@@ -3,8 +3,8 @@
  * Scope membership invariants and visible_peers maintenance.
  * Contract §3, §7.1.
  *
- * Always reject invariant violations (including superuser). Fixtures must
- * send valid membership sets.
+ * Strict policy: reject invariant breaks. On non-superuser create, only
+ * auto-add the creator to all three sets (not a general membership repair).
  */
 
 onRecordCreateRequest((e) => {
@@ -17,32 +17,17 @@ onRecordCreateRequest((e) => {
     if (!e.auth || !e.auth.id) {
       throw new ForbiddenError("authentication required to create a scope")
     }
-    // Force creator into all three sets.
+    // Only auto-add creator — do not expand arbitrary subsets.
     var id = e.auth.id
     owners = lib.unique(owners.concat([id]))
-    editors = lib.unique(editors.concat(owners))
-    members = lib.unique(members.concat(editors))
-  } else {
-    // Superuser: still require a non-empty owner set and the invariant.
-    if (!owners.length && e.auth && e.auth.id) {
-      owners = [e.auth.id]
-    }
-    if (!owners.length) {
-      throw new BadRequestError("scope requires at least one owner")
-    }
-    editors = lib.unique(editors.concat(owners))
-    members = lib.unique(members.concat(editors))
+    editors = lib.unique(editors.concat([id]))
+    members = lib.unique(members.concat([id]))
   }
 
-  if (!lib.isSubset(owners, editors) || !lib.isSubset(editors, members)) {
-    throw new BadRequestError(
-      "scope membership invariant violated: owners ⊆ editors ⊆ members required"
-    )
-  }
-
-  e.record.set("owners", owners)
-  e.record.set("editors", editors)
-  e.record.set("members", members)
+  var sets = lib.assertMembershipInvariant(owners, editors, members)
+  e.record.set("owners", sets.owners)
+  e.record.set("editors", sets.editors)
+  e.record.set("members", sets.members)
   e.next()
 }, "scopes")
 
@@ -56,29 +41,19 @@ onRecordUpdateRequest((e) => {
     throw new BadRequestError("scope not found")
   }
 
-  // Merge partial updates with stored membership (omitted fields keep existing).
-  var owners = lib.mergeIdList(e.record, existing, "owners")
-  var editors = lib.mergeIdList(e.record, existing, "editors")
-  var members = lib.mergeIdList(e.record, existing, "members")
+  // Body-aware: explicit [] clears; omitted key keeps stored list.
+  var owners = lib.resolvedIdList(e, existing, "owners")
+  var editors = lib.resolvedIdList(e, existing, "editors")
+  var members = lib.resolvedIdList(e, existing, "members")
 
-  // Detect explicit empty owners in the request body (last-owner removal).
-  var rawOwners = e.record.get("owners")
-  if (Array.isArray(rawOwners) && rawOwners.length === 0) {
-    throw new BadRequestError("cannot remove the last owner from a scope")
-  }
-  if (!owners.length) {
-    throw new BadRequestError("cannot remove the last owner from a scope")
-  }
+  var sets = lib.assertMembershipInvariant(owners, editors, members)
+  e.record.set("owners", sets.owners)
+  e.record.set("editors", sets.editors)
+  e.record.set("members", sets.members)
 
-  if (!lib.isSubset(owners, editors) || !lib.isSubset(editors, members)) {
-    throw new BadRequestError(
-      "scope membership invariant violated: owners ⊆ editors ⊆ members required"
-    )
-  }
+  // Old members for peer recompute (old ∪ new). Not stored on the record.
+  lib.rememberPrevMembers(e.record.id, existing.get("members"))
 
-  e.record.set("owners", owners)
-  e.record.set("editors", editors)
-  e.record.set("members", members)
   e.next()
 }, "scopes")
 
@@ -91,13 +66,8 @@ onRecordAfterCreateSuccess((e) => {
 onRecordAfterUpdateSuccess((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
   var members = lib.asIdList(e.record.get("members"))
-  var extra = []
-  try {
-    if (e.record.originalCopy) {
-      extra = lib.asIdList(e.record.originalCopy().get("members"))
-    }
-  } catch (err) {}
-  lib.recomputeVisiblePeers(e.app, members.concat(extra))
+  var prev = lib.takePrevMembers(e.record.id)
+  lib.recomputeVisiblePeers(e.app, members.concat(prev))
   e.next()
 }, "scopes")
 

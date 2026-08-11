@@ -168,18 +168,15 @@ export async function seedReferenceTrip(baseUrl, admin) {
     }))
   )
 
+  // T5 places: unscoped (no scope / created_by fields).
   const [placeGib, placePd] = await bulk(pb, "places", [
     {
-      scope: sc("A"),
-      created_by: kelby.id,
       name: "Gibraltar Rock",
       country: "UK territory",
       type: "attraction",
       coords: { lat: 36.1408, lon: -5.3536 },
     },
     {
-      scope: sc("A"),
-      created_by: kelby.id,
       name: "Ponta Delgada Marina",
       country: "Portugal",
       type: "port",
@@ -644,17 +641,14 @@ export async function seedReferenceTrip(baseUrl, admin) {
     },
   ])
 
+  // T5 sources/facts: unscoped.
   const [srcNcl, srcEes] = await bulk(pb, "sources", [
     {
-      scope: sc("A"),
-      created_by: kelby.id,
       name: "NCL Escape deck plans",
       url: "https://www.ncl.com/",
       class: "vendor",
     },
     {
-      scope: sc("A"),
-      created_by: kelby.id,
       name: "EU EES official",
       class: "official",
     },
@@ -662,8 +656,6 @@ export async function seedReferenceTrip(baseUrl, admin) {
 
   await bulk(pb, "facts", [
     {
-      scope: sc("A"),
-      created_by: kelby.id,
       subject_ref: "place/gibraltar",
       key: "currency",
       value: { primary: "GBP", also: "EUR" },
@@ -672,8 +664,6 @@ export async function seedReferenceTrip(baseUrl, admin) {
       confidence: 0.95,
     },
     {
-      scope: sc("A"),
-      created_by: kelby.id,
       subject_ref: "entry/schengen",
       key: "ees_operational",
       value: { since: "2026-04" },

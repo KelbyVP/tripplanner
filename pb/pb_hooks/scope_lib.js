@@ -55,16 +55,63 @@ function asId(val) {
 }
 
 /**
- * Merge request membership with stored values for partial updates.
- * If the request omits a field, keep the existing list.
+ * Request body when present (create/update request hooks).
  */
-function mergeIdList(record, existing, field) {
-  // PocketBase may leave omitted multi-relations empty on the inbound record.
-  // Prefer explicit non-empty request; else fall back to stored.
-  var incoming = asIdList(record.get(field))
-  if (incoming.length) return incoming
+function requestBody(e) {
+  try {
+    if (e.requestInfo) {
+      var info = e.requestInfo()
+      if (info && info.body) return info.body
+    }
+  } catch (err) {}
+  return null
+}
+
+/**
+ * Resolve a multi-relation list: explicit body key (including []) wins;
+ * omitted key keeps the stored list.
+ */
+function resolvedIdList(e, existing, field) {
+  var body = requestBody(e)
+  if (body && Object.prototype.hasOwnProperty.call(body, field)) {
+    return asIdList(body[field])
+  }
   if (existing) return asIdList(existing.get(field))
-  return incoming
+  // Create with no body key: use whatever is already on the record.
+  return asIdList(e.record.get(field))
+}
+
+/**
+ * Enforce owners ⊆ editors ⊆ members. Does not rewrite sets.
+ * @returns {{ owners, editors, members }}
+ */
+function assertMembershipInvariant(owners, editors, members) {
+  if (!owners.length) {
+    throw new BadRequestError("cannot remove the last owner from a scope")
+  }
+  if (!isSubset(owners, editors) || !isSubset(editors, members)) {
+    throw new BadRequestError(
+      "scope membership invariant violated: owners ⊆ editors ⊆ members required"
+    )
+  }
+  return {
+    owners: unique(owners),
+    editors: unique(editors),
+    members: unique(members),
+  }
+}
+
+/** scopeId -> previous members[] (for peer recompute after update). */
+var _prevMembersByScope = {}
+
+function rememberPrevMembers(scopeId, memberIds) {
+  _prevMembersByScope[scopeId] = asIdList(memberIds)
+}
+
+function takePrevMembers(scopeId) {
+  var prev = _prevMembersByScope[scopeId] || []
+  delete _prevMembersByScope[scopeId]
+  return prev
 }
 
 function recomputeVisiblePeers(app, userIds) {
@@ -99,7 +146,6 @@ function recomputeVisiblePeers(app, userIds) {
     }
     peers.sort()
     user.set("visible_peers", peers)
-    // Fail loud — silent peer drift breaks users.viewRule isolation.
     try {
       app.saveNoValidate(user)
     } catch (err) {
@@ -136,9 +182,6 @@ function collectionHasScopeField(collection) {
   }
 }
 
-/**
- * album_media: memory must live in the same scope as the album (or the row).
- */
 function assertAlbumMediaScope(app, record) {
   var albumId = asId(record.get("album"))
   var memoryId = asId(record.get("memory"))
@@ -154,16 +197,33 @@ function assertAlbumMediaScope(app, record) {
   }
 }
 
+/** Run catalog AFTER_WRITE check for this collection, if any. */
+function runAfterWriteChecks(app, collectionName, record) {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var map = catalog.AFTER_WRITE || {}
+  var fnName = map[collectionName]
+  if (!fnName) return
+  var fn = module.exports[fnName]
+  if (typeof fn === "function") {
+    fn(app, record)
+  }
+}
+
 module.exports = {
   asIdList: asIdList,
   unique: unique,
   isSubset: isSubset,
   isSuperuser: isSuperuser,
   asId: asId,
-  mergeIdList: mergeIdList,
+  requestBody: requestBody,
+  resolvedIdList: resolvedIdList,
+  assertMembershipInvariant: assertMembershipInvariant,
+  rememberPrevMembers: rememberPrevMembers,
+  takePrevMembers: takePrevMembers,
   recomputeVisiblePeers: recomputeVisiblePeers,
   userInMembers: userInMembers,
   parentScope: parentScope,
   collectionHasScopeField: collectionHasScopeField,
   assertAlbumMediaScope: assertAlbumMediaScope,
+  runAfterWriteChecks: runAfterWriteChecks,
 }

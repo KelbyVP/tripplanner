@@ -3,7 +3,7 @@
  * Denormalization contract (access-control-contract.md §6).
  *
  * Applies to any collection that has a `scope` field (discovered at request
- * time). No hand-maintained SCOPED name list.
+ * time). AFTER_WRITE checks come from catalog.js (one call site).
  */
 
 onRecordCreateRequest((e) => {
@@ -23,9 +23,7 @@ onRecordCreateRequest((e) => {
     if (e.auth && e.auth.id && !lib.asId(e.record.get("created_by"))) {
       e.record.set("created_by", e.auth.id)
     }
-    if (name === "album_media") {
-      lib.assertAlbumMediaScope(e.app, e.record)
-    }
+    lib.runAfterWriteChecks(e.app, name, e.record)
     e.next()
     return
   }
@@ -49,10 +47,7 @@ onRecordCreateRequest((e) => {
     }
   }
 
-  if (name === "album_media") {
-    lib.assertAlbumMediaScope(e.app, e.record)
-  }
-
+  lib.runAfterWriteChecks(e.app, name, e.record)
   e.next()
 })
 
@@ -70,9 +65,7 @@ onRecordUpdateRequest((e) => {
   }
 
   if (lib.isSuperuser(e)) {
-    if (name === "album_media") {
-      lib.assertAlbumMediaScope(e.app, e.record)
-    }
+    lib.runAfterWriteChecks(e.app, name, e.record)
     e.next()
     return
   }
@@ -99,9 +92,6 @@ onRecordUpdateRequest((e) => {
     e.record.set("created_by", oldAuthor)
   }
 
-  if (name === "album_media") {
-    lib.assertAlbumMediaScope(e.app, e.record)
-  }
-
+  lib.runAfterWriteChecks(e.app, name, e.record)
   e.next()
 })

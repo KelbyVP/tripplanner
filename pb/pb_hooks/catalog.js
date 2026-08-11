@@ -1,19 +1,13 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Runtime catalog for hooks (access-control contract).
+ * Runtime catalog for hooks.
  *
- * Parent map: when a row carries this relation, scope is copied from the parent.
- * Do not hand-list SCOPED collections here — denorm discovers any collection
- * that has a `scope` field (except scopes itself).
+ * PARENT_OF: when a row carries this relation, scope is copied from the parent.
+ * AFTER_WRITE: per-collection integrity checks (one call site in denorm).
  *
- * Schema fields and API rules live in pb_migrations (single factory). When you
- * add a parented collection, add it here so scope is derived correctly.
+ * Schema + API rules live in pb_migrations/002 (define factory).
  */
 module.exports = {
-  /**
-   * collectionName -> { field, collection }
-   * field: relation on the new row; collection: parent collection name.
-   */
   PARENT_OF: {
     segments: { field: "trip", collection: "trips" },
     days: { field: "trip", collection: "trips" },
@@ -26,6 +20,11 @@ module.exports = {
     med_plans: { field: "traveler", collection: "travelers" },
   },
 
-  /** Collections with null rules (server-only). Client denorm still skips them. */
-  SERVER_ONLY: ["places", "facts", "sources"],
+  /**
+   * Name of check functions exported from scope_lib (resolved at call time).
+   * Keeps feature checks out of denorm branches.
+   */
+  AFTER_WRITE: {
+    album_media: "assertAlbumMediaScope",
+  },
 }

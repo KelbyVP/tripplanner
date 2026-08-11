@@ -22,8 +22,6 @@ $TmpRoot = Join-Path $Root "_verify"
 $DataDir = Join-Path $TmpRoot ("pb_data_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $LogFile = Join-Path $TmpRoot "pocketbase.log"
 $ErrFile = Join-Path $TmpRoot "pocketbase.err"
-$ASSERT_TOTAL = 15
-
 function Write-Fail([string]$msg) {
   Write-Host "FAIL  $msg"
   exit 1
@@ -120,14 +118,20 @@ try {
   if ($outText -match '(?m)(?:^#\s*)?fail\s+(\d+)') { $failAssert = [int]$Matches[1] }
   if ($outText -match '(?m)(?:^#\s*)?tests\s+(\d+)') { $testsRun = [int]$Matches[1] }
 
-  if ($null -eq $passAssert -or $null -eq $failAssert) {
+  if ($null -eq $passAssert -or $null -eq $failAssert -or $null -eq $testsRun) {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host $outText
-    Write-Fail "could not parse node:test pass/fail summary (fail closed)"
+    Write-Fail "could not parse node:test pass/fail/tests summary (fail closed)"
   }
 
-  if ($testProc.ExitCode -ne 0 -or $failAssert -ne 0 -or $passAssert -lt $ASSERT_TOTAL) {
-    $reason = "tests failed (pass=$passAssert fail=$failAssert exit=$($testProc.ExitCode))"
+  # All tests must pass; count must match (no magic "15").
+  if (
+    $testProc.ExitCode -ne 0 -or
+    $failAssert -ne 0 -or
+    $testsRun -lt 1 -or
+    $passAssert -ne $testsRun
+  ) {
+    $reason = "tests failed (pass=$passAssert fail=$failAssert tests=$testsRun exit=$($testProc.ExitCode))"
     if ($outText -match "not ok \d+ - ([^\r\n]+)") {
       $reason = $Matches[1].Trim()
     } elseif ($outText -match "Error: ([^\r\n]+)") {
@@ -173,7 +177,7 @@ try {
     Write-Fail "collections with open rules: $colPass/$colTotal ruled"
   }
 
-  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}" -f $migCount, $colPass, $ASSERT_TOTAL)
+  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}" -f $migCount, $colPass, $passAssert)
   $exitCode = 0
 } finally {
   Pop-Location
