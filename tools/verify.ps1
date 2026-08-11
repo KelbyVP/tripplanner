@@ -4,15 +4,8 @@
   Single gate for Build Brief 01 — foundation access control.
 
 .DESCRIPTION
-  1. Create superuser on a fresh data dir (BEFORE serve — prevents installer UI)
-  2. Start PocketBase (migrations + hooks)
-  3. Run the isolation suite
-  4. Tear down
-  5. Print one PASS/FAIL line
-
-.OUTPUTS
-  PASS  migrations N/N  collections N/N ruled  assertions 15/15
-  FAIL  <reason>
+  Superuser is created BEFORE serve (no installer browser).
+  Fresh temp data dir every run. Fail closed if summary cannot be parsed.
 #>
 param(
   [int]$Port = 18091,
@@ -22,7 +15,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
-
 $PbExe = Join-Path $Root "pb\pocketbase.exe"
 $MigDir = Join-Path $Root "pb\pb_migrations"
 $HookDir = Join-Path $Root "pb\pb_hooks"
@@ -30,6 +22,7 @@ $TmpRoot = Join-Path $Root "_verify"
 $DataDir = Join-Path $TmpRoot ("pb_data_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $LogFile = Join-Path $TmpRoot "pocketbase.log"
 $ErrFile = Join-Path $TmpRoot "pocketbase.err"
+$ASSERT_TOTAL = 15
 
 function Write-Fail([string]$msg) {
   Write-Host "FAIL  $msg"
@@ -40,14 +33,13 @@ function Ensure-Dir($p) {
   if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
 }
 
-if (-not (Test-Path $PbExe)) { Write-Fail "pocketbase.exe missing at $PbExe" }
+if (-not (Test-Path $PbExe)) { Write-Fail "pocketbase.exe missing at $PbExe — download 0.39.5 into pb\" }
 if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
 
 Ensure-Dir $TmpRoot
 if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
 Ensure-Dir $DataDir
 
-# Kill any stale process on this port.
 Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
   ForEach-Object {
     try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
@@ -57,12 +49,9 @@ $migFiles = @(Get-ChildItem $MigDir -Filter "*.js" | Sort-Object Name)
 $migCount = $migFiles.Count
 if ($migCount -lt 1) { Write-Fail "no migration files in $MigDir" }
 
-# CRITICAL: create superuser BEFORE serve.
-# An empty data dir + serve opens the installer page in the browser.
+# Superuser BEFORE serve — prevents installer browser popup.
 & $PbExe superuser upsert $AdminEmail $AdminPassword --dir $DataDir | Out-Null
-if ($LASTEXITCODE -ne 0) {
-  Write-Fail "superuser upsert failed (before serve)"
-}
+if ($LASTEXITCODE -ne 0) { Write-Fail "superuser upsert failed (before serve)" }
 
 $pbArgs = @(
   "serve",
@@ -123,37 +112,43 @@ try {
   if (Test-Path $testOut) { $outText = Get-Content $testOut -Raw }
   if (Test-Path $testErr) { $outText += "`n" + (Get-Content $testErr -Raw) }
 
-  # node:test prints "# pass N" (TAP) or "pass N" depending on reporter/encoding.
-  $passAssert = 0
-  $failAssert = 0
-  $testsRun = 0
+  # Fail closed: require parseable pass/fail counts. Never invent "15".
+  $passAssert = $null
+  $failAssert = $null
+  $testsRun = $null
   if ($outText -match '(?m)(?:^#\s*)?pass\s+(\d+)') { $passAssert = [int]$Matches[1] }
   if ($outText -match '(?m)(?:^#\s*)?fail\s+(\d+)') { $failAssert = [int]$Matches[1] }
   if ($outText -match '(?m)(?:^#\s*)?tests\s+(\d+)') { $testsRun = [int]$Matches[1] }
 
-  # Prefer process exit code when summary parsing is ambiguous.
-  if ($testProc.ExitCode -eq 0 -and $failAssert -eq 0 -and $passAssert -eq 0 -and $testsRun -ge $assertTotal) {
-    $passAssert = $testsRun
-  }
-  if ($testProc.ExitCode -eq 0 -and $failAssert -eq 0 -and $passAssert -eq 0) {
-    # Last resort: exit 0 from node --test means all tests passed.
-    $passAssert = 15
+  if ($null -eq $passAssert -or $null -eq $failAssert) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $outText
+    Write-Fail "could not parse node:test pass/fail summary (fail closed)"
   }
 
+  if ($testProc.ExitCode -ne 0 -or $failAssert -ne 0 -or $passAssert -lt $ASSERT_TOTAL) {
+    $reason = "tests failed (pass=$passAssert fail=$failAssert exit=$($testProc.ExitCode))"
+    if ($outText -match "not ok \d+ - ([^\r\n]+)") {
+      $reason = $Matches[1].Trim()
+    } elseif ($outText -match "Error: ([^\r\n]+)") {
+      $reason = $Matches[1].Trim()
+    }
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $outText
+    Write-Fail $reason
+  }
+
+  # Collection rule audit (must succeed).
   $colPass = 0
   $colTotal = 0
   try {
     $loginBody = @{ identity = $AdminEmail; password = $AdminPassword } | ConvertTo-Json
     $login = Invoke-RestMethod -Uri "$baseUrl/api/collections/_superusers/auth-with-password" `
       -Method POST -Body $loginBody -ContentType "application/json"
-    $token = $login.token
-    $headers = @{ Authorization = $token }
+    $headers = @{ Authorization = $login.token }
     $cols = Invoke-RestMethod -Uri "$baseUrl/api/collections?perPage=200" -Headers $headers
-    $items = $cols.items
-    $skip = @("_superusers", "_authOrigins", "_externalAuths", "_mfas", "_otps")
-    foreach ($c in $items) {
+    foreach ($c in $cols.items) {
       if ($c.name -like "_*") { continue }
-      if ($skip -contains $c.name) { continue }
       if ($c.type -eq "view") { continue }
       $colTotal++
       $open =
@@ -164,31 +159,21 @@ try {
         ($c.deleteRule -eq "")
       if (-not $open) { $colPass++ }
     }
-  } catch {}
-
-  $assertTotal = 15
-  $assertPass = $passAssert
-  if ($testsRun -gt 0 -and $passAssert -eq 0 -and $testProc.ExitCode -eq 0) {
-    $assertPass = $testsRun
-  }
-
-  $ok = ($testProc.ExitCode -eq 0) -and ($failAssert -eq 0) -and ($assertPass -ge $assertTotal)
-
-  if (-not $ok) {
-    $reason = "tests failed"
-    if ($outText -match "not ok \d+ - ([^\r\n]+)") {
-      $reason = $Matches[1].Trim()
-    } elseif ($outText -match "Error: ([^\r\n]+)") {
-      $reason = $Matches[1].Trim()
-    } elseif ($outText -match "ClientResponseError[^\r\n]+") {
-      $reason = $Matches[0].Trim()
-    }
+  } catch {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
-    Write-Host $outText
-    Write-Fail $reason
+    Write-Fail ("collection rule audit failed: " + $_.Exception.Message)
   }
 
-  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}" -f $migCount, $colPass, $assertTotal)
+  if ($colTotal -lt 1) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Fail "collection rule audit found zero collections"
+  }
+  if ($colPass -ne $colTotal) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Fail "collections with open rules: $colPass/$colTotal ruled"
+  }
+
+  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}" -f $migCount, $colPass, $ASSERT_TOTAL)
   $exitCode = 0
 } finally {
   Pop-Location

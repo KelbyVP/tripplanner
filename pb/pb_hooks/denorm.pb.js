@@ -1,15 +1,30 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
  * Denormalization contract (access-control-contract.md §6).
- * Helpers via require inside each callback.
+ *
+ * Applies to any collection that has a `scope` field (discovered at request
+ * time). No hand-maintained SCOPED name list.
  */
 
 onRecordCreateRequest((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
+  var name = e.collection.name
+
+  if (name === "scopes" || name === "users" || name.indexOf("_") === 0) {
+    e.next()
+    return
+  }
+  if (!lib.collectionHasScopeField(e.collection)) {
+    e.next()
+    return
+  }
 
   if (lib.isSuperuser(e)) {
     if (e.auth && e.auth.id && !lib.asId(e.record.get("created_by"))) {
       e.record.set("created_by", e.auth.id)
+    }
+    if (name === "album_media") {
+      lib.assertAlbumMediaScope(e.app, e.record)
     }
     e.next()
     return
@@ -21,7 +36,6 @@ onRecordCreateRequest((e) => {
 
   e.record.set("created_by", e.auth.id)
 
-  var name = e.collection.name
   var parent = lib.parentScope(e.app, name, e.record)
   if (parent) {
     e.record.set("scope", parent)
@@ -35,23 +49,37 @@ onRecordCreateRequest((e) => {
     }
   }
 
+  if (name === "album_media") {
+    lib.assertAlbumMediaScope(e.app, e.record)
+  }
+
   e.next()
-}, "devices", "trips", "segments", "days", "occasions", "activities",
-   "travelers", "documents", "med_plans", "tasks", "expenses", "cash_plans",
-   "items", "outfits", "attribute_packs", "quota_targets", "memories", "albums",
-   "album_media", "share_proposals", "conflicts", "device_clocks", "sync_log")
+})
 
 onRecordUpdateRequest((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
+  var name = e.collection.name
+
+  if (name === "scopes" || name === "users" || name.indexOf("_") === 0) {
+    e.next()
+    return
+  }
+  if (!lib.collectionHasScopeField(e.collection)) {
+    e.next()
+    return
+  }
 
   if (lib.isSuperuser(e)) {
+    if (name === "album_media") {
+      lib.assertAlbumMediaScope(e.app, e.record)
+    }
     e.next()
     return
   }
 
   var existing
   try {
-    existing = e.app.findRecordById(e.collection.name, e.record.id)
+    existing = e.app.findRecordById(name, e.record.id)
   } catch (err) {
     e.next()
     return
@@ -71,8 +99,9 @@ onRecordUpdateRequest((e) => {
     e.record.set("created_by", oldAuthor)
   }
 
+  if (name === "album_media") {
+    lib.assertAlbumMediaScope(e.app, e.record)
+  }
+
   e.next()
-}, "devices", "trips", "segments", "days", "occasions", "activities",
-   "travelers", "documents", "med_plans", "tasks", "expenses", "cash_plans",
-   "items", "outfits", "attribute_packs", "quota_targets", "memories", "albums",
-   "album_media", "share_proposals", "conflicts", "device_clocks", "sync_log")
+})

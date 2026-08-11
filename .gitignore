@@ -23,6 +23,7 @@ Thumbs.db
 
 # Local secrets and runtime
 *.secrets.json
+**/pb-superuser.secrets.json
 .env
 .env.*
 

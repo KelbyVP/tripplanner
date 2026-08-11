@@ -1,7 +1,7 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
  * Shared helpers for scope membership + denormalization hooks.
- * Loaded via require(`${__hooks}/scope_lib.js`) inside hook callbacks.
+ * Load via require(`${__hooks}/scope_lib.js`) inside each callback.
  */
 
 function asIdList(val) {
@@ -54,30 +54,32 @@ function asId(val) {
   return String(val)
 }
 
+/**
+ * Merge request membership with stored values for partial updates.
+ * If the request omits a field, keep the existing list.
+ */
+function mergeIdList(record, existing, field) {
+  // PocketBase may leave omitted multi-relations empty on the inbound record.
+  // Prefer explicit non-empty request; else fall back to stored.
+  var incoming = asIdList(record.get(field))
+  if (incoming.length) return incoming
+  if (existing) return asIdList(existing.get(field))
+  return incoming
+}
+
 function recomputeVisiblePeers(app, userIds) {
   var ids = unique(userIds)
   if (!ids.length) return
 
-  var allScopes = []
-  try {
-    allScopes = app.findAllRecords("scopes")
-  } catch (err) {
-    allScopes = []
-  }
+  var allScopes = app.findAllRecords("scopes")
 
   for (var u = 0; u < ids.length; u++) {
     var userId = ids[u]
-    var user
-    try {
-      user = app.findRecordById("users", userId)
-    } catch (err) {
-      continue
-    }
+    var user = app.findRecordById("users", userId)
 
     var peerSet = {}
     for (var s = 0; s < allScopes.length; s++) {
-      var scope = allScopes[s]
-      var members = asIdList(scope.get("members"))
+      var members = asIdList(allScopes[s].get("members"))
       var inScope = false
       for (var m = 0; m < members.length; m++) {
         if (members[m] === userId) {
@@ -97,51 +99,58 @@ function recomputeVisiblePeers(app, userIds) {
     }
     peers.sort()
     user.set("visible_peers", peers)
+    // Fail loud — silent peer drift breaks users.viewRule isolation.
     try {
       app.saveNoValidate(user)
     } catch (err) {
-      try {
-        app.save(user)
-      } catch (err2) {}
+      app.save(user)
     }
   }
 }
 
 function userInMembers(app, scopeId, userId) {
   if (!scopeId || !userId) return false
+  var scope = app.findRecordById("scopes", scopeId)
+  var members = asIdList(scope.get("members"))
+  for (var i = 0; i < members.length; i++) {
+    if (members[i] === userId) return true
+  }
+  return false
+}
+
+function parentScope(app, collectionName, record) {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var meta = catalog.PARENT_OF[collectionName]
+  if (!meta) return null
+  var parentId = asId(record.get(meta.field))
+  if (!parentId) return null
+  var parent = app.findRecordById(meta.collection, parentId)
+  return asId(parent.get("scope"))
+}
+
+function collectionHasScopeField(collection) {
   try {
-    var scope = app.findRecordById("scopes", scopeId)
-    var members = asIdList(scope.get("members"))
-    for (var i = 0; i < members.length; i++) {
-      if (members[i] === userId) return true
-    }
-    return false
+    return !!collection.fields.getByName("scope")
   } catch (err) {
     return false
   }
 }
 
-function parentScope(app, collectionName, record) {
-  var parents = {
-    segments: { field: "trip", collection: "trips" },
-    days: { field: "trip", collection: "trips" },
-    occasions: { field: "day", collection: "days" },
-    activities: { field: "occasion", collection: "occasions" },
-    outfits: { field: "occasion", collection: "occasions" },
-    album_media: { field: "album", collection: "albums" },
-    quota_targets: { field: "pack", collection: "attribute_packs" },
-    device_clocks: { field: "device", collection: "devices" },
-    med_plans: { field: "traveler", collection: "travelers" },
-  }
-  var meta = parents[collectionName]
-  if (!meta) return null
-  var parentId = asId(record.get(meta.field))
-  if (!parentId) return null
-  try {
-    var parent = app.findRecordById(meta.collection, parentId)
-    return asId(parent.get("scope"))
-  } catch (err) {
-    return null
+/**
+ * album_media: memory must live in the same scope as the album (or the row).
+ */
+function assertAlbumMediaScope(app, record) {
+  var albumId = asId(record.get("album"))
+  var memoryId = asId(record.get("memory"))
+  if (!albumId || !memoryId) return
+  var album = app.findRecordById("albums", albumId)
+  var memory = app.findRecordById("memories", memoryId)
+  var albumScope = asId(album.get("scope"))
+  var memoryScope = asId(memory.get("scope"))
+  if (albumScope && memoryScope && albumScope !== memoryScope) {
+    throw new BadRequestError(
+      "album_media memory must share the album scope (promote/copy first)"
+    )
   }
 }
 
@@ -151,7 +160,10 @@ module.exports = {
   isSubset: isSubset,
   isSuperuser: isSuperuser,
   asId: asId,
+  mergeIdList: mergeIdList,
   recomputeVisiblePeers: recomputeVisiblePeers,
   userInMembers: userInMembers,
   parentScope: parentScope,
+  collectionHasScopeField: collectionHasScopeField,
+  assertAlbumMediaScope: assertAlbumMediaScope,
 }

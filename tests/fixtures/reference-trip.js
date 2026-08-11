@@ -1,17 +1,12 @@
 /**
- * Seed the reference trip (product-spec.md §9.7 / HANDOFF scopes).
- *
- * Four users, five scopes, ≥2 rows per collection per relevant scope.
- * Uses superuser auth so T5 and membership setup are unrestricted.
- *
- * Returns { users, scopes, trip, days, ...ids } for the isolation suite.
+ * Seed the reference trip (product-spec.md §9.7).
+ * Table-driven rows where possible; returns ids for the isolation suite.
  */
 
 import PocketBase from "pocketbase"
 
 const PASSWORD = "TestPass-Escape-2026!"
 
-/** Tiny 1×1 PNG for memory/document file assertions. */
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64"
@@ -22,8 +17,7 @@ function formFile(name, buf, type = "image/png") {
 }
 
 async function createUser(pb, email, displayName) {
-  // Superuser create on auth collection.
-  const rec = await pb.collection("users").create({
+  return pb.collection("users").create({
     email,
     password: PASSWORD,
     passwordConfirm: PASSWORD,
@@ -31,23 +25,23 @@ async function createUser(pb, email, displayName) {
     display_name: displayName,
     verified: true,
   })
-  return rec
 }
 
-async function createScope(pb, { label, trip, members, editors, owners, modules }) {
-  const body = {
-    label,
-    enabled_modules: modules || [],
-    members,
-    editors,
-    owners,
-  }
-  if (trip) body.trip = trip
+async function createScope(pb, body) {
   return pb.collection("scopes").create(body)
 }
 
+/** Create many rows: { collection, rows: object[] } */
+async function bulk(pb, collection, rows) {
+  const out = []
+  for (const row of rows) {
+    out.push(await pb.collection(collection).create(row))
+  }
+  return out
+}
+
 /**
- * @param {string} baseUrl e.g. http://127.0.0.1:18091
+ * @param {string} baseUrl
  * @param {{ email: string, password: string }} admin
  */
 export async function seedReferenceTrip(baseUrl, admin) {
@@ -55,26 +49,22 @@ export async function seedReferenceTrip(baseUrl, admin) {
   pb.autoCancellation(false)
   await pb.collection("_superusers").authWithPassword(admin.email, admin.password)
 
-  // --- users ---
   const kelby = await createUser(pb, "kelby@tripplanner.test", "Kelby")
   const jill = await createUser(pb, "jill@tripplanner.test", "Jill")
   const clint = await createUser(pb, "clint@tripplanner.test", "Clint")
   const dawnell = await createUser(pb, "dawnell@tripplanner.test", "Dawnell")
-  // Lonely user with zero scopes (assertion 13).
   const outsider = await createUser(pb, "outsider@tripplanner.test", "Outsider")
 
   const allFour = [kelby.id, jill.id, clint.id, dawnell.id]
   const coupleKJ = [kelby.id, jill.id]
   const coupleCD = [clint.id, dawnell.id]
 
-  // --- trip (Scope A first without trip, then trip, then link) ---
-  // Create Scope A without trip relation first.
   const scopeA = await createScope(pb, {
     label: "Trip — Escape 2026",
     members: allFour,
     editors: allFour,
     owners: [kelby.id],
-    modules: ["timeline", "budget", "ports", "journal"],
+    enabled_modules: ["timeline", "budget", "ports", "journal"],
   })
 
   const trip = await pb.collection("trips").create({
@@ -87,8 +77,12 @@ export async function seedReferenceTrip(baseUrl, admin) {
     reservation: "65851725",
     ship: "Norwegian Escape",
   })
-
-  await pb.collection("scopes").update(scopeA.id, { trip: trip.id })
+  await pb.collection("scopes").update(scopeA.id, {
+    trip: trip.id,
+    members: allFour,
+    editors: allFour,
+    owners: [kelby.id],
+  })
 
   const scopeB = await createScope(pb, {
     label: "Kelby & Jill",
@@ -96,7 +90,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
     members: coupleKJ,
     editors: coupleKJ,
     owners: [kelby.id],
-    modules: ["wardrobe", "private", "journal"],
+    enabled_modules: ["wardrobe", "private", "journal"],
   })
   const scopeC = await createScope(pb, {
     label: "Clint & Dawnell",
@@ -104,7 +98,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
     members: coupleCD,
     editors: coupleCD,
     owners: [clint.id],
-    modules: ["wardrobe", "journal"],
+    enabled_modules: ["wardrobe", "journal"],
   })
   const scopeD = await createScope(pb, {
     label: "Kelby",
@@ -112,7 +106,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
     members: [kelby.id],
     editors: [kelby.id],
     owners: [kelby.id],
-    modules: ["documents", "medication"],
+    enabled_modules: ["documents", "medication"],
   })
   const scopeE = await createScope(pb, {
     label: "Jill",
@@ -120,32 +114,34 @@ export async function seedReferenceTrip(baseUrl, admin) {
     members: [jill.id],
     editors: [jill.id],
     owners: [jill.id],
-    modules: ["documents", "medication"],
+    enabled_modules: ["documents", "medication"],
   })
 
   const scopes = { A: scopeA, B: scopeB, C: scopeC, D: scopeD, E: scopeE }
+  const by = (userId) => userId
+  const sc = (letter) => scopes[letter].id
 
-  // --- segments (Scope A) ---
-  const segSail = await pb.collection("segments").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    trip: trip.id,
-    kind: "sail",
-    start: "2026-09-26",
-    end: "2026-10-12",
-    operator: "Norwegian Cruise Line",
-  })
-  const segFlight = await pb.collection("segments").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    trip: trip.id,
-    kind: "flight",
-    start: "2026-10-12",
-    end: "2026-10-13",
-    operator: "TBD homebound",
-  })
+  const [segSail, segFlight] = await bulk(pb, "segments", [
+    {
+      scope: sc("A"),
+      created_by: by(kelby.id),
+      trip: trip.id,
+      kind: "sail",
+      start: "2026-09-26",
+      end: "2026-10-12",
+      operator: "Norwegian Cruise Line",
+    },
+    {
+      scope: sc("A"),
+      created_by: by(kelby.id),
+      trip: trip.id,
+      kind: "flight",
+      start: "2026-10-12",
+      end: "2026-10-13",
+      operator: "TBD homebound",
+    },
+  ])
 
-  // --- days (ports from §9.7) ---
   const dayDefs = [
     { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA", currency: "USD" },
     { date: "2026-09-28", kind: "port", port_name: "Halifax", country: "Canada", currency: "CAD" },
@@ -160,539 +156,551 @@ export async function seedReferenceTrip(baseUrl, admin) {
     { date: "2026-10-11", kind: "port", port_name: "Palma de Mallorca", country: "Spain", currency: "EUR" },
     { date: "2026-10-12", kind: "disembark", port_name: "Barcelona", country: "Spain", currency: "EUR" },
   ]
-  const days = []
-  for (const d of dayDefs) {
-    days.push(
-      await pb.collection("days").create({
-        scope: scopeA.id,
+  const days = await bulk(
+    pb,
+    "days",
+    dayDefs.map((d) => ({
+      scope: sc("A"),
+      created_by: kelby.id,
+      trip: trip.id,
+      ship_time_offset_min: 0,
+      ...d,
+    }))
+  )
+
+  const [placeGib, placePd] = await bulk(pb, "places", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      name: "Gibraltar Rock",
+      country: "UK territory",
+      type: "attraction",
+      coords: { lat: 36.1408, lon: -5.3536 },
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      name: "Ponta Delgada Marina",
+      country: "Portugal",
+      type: "port",
+      coords: { lat: 37.7394, lon: -25.6687 },
+    },
+  ])
+
+  const [occExcursion, occDinner, occShow] = await bulk(pb, "occasions", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      day: days[4].id,
+      kind: "excursion",
+      start: "09:00",
+      end: "14:00",
+      dress_code: "casual",
+      exposure: "outdoor",
+      activity_level: "high",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      day: days[4].id,
+      kind: "dinner",
+      start: "18:30",
+      end: "21:00",
+      dress_code: "smart casual",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      day: days[3].id,
+      kind: "show",
+      start: "20:00",
+      end: "21:30",
+      dress_code: "evening",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+  ])
+
+  await bulk(pb, "activities", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      occasion: occExcursion.id,
+      place: placePd.id,
+      cost: 89,
+      booking_ref: "NCL-AZORES-01",
+      cash_required: false,
+      status: "booked",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      occasion: occDinner.id,
+      cost: 0,
+      status: "planned",
+    },
+  ])
+
+  const [travKelby, travJill, travClint, travDawnell] = await bulk(pb, "travelers", [
+    {
+      scope: sc("D"),
+      created_by: kelby.id,
+      user: kelby.id,
+      sizes: { shirt: "L", shoe: 11 },
+      dietary: { notes: "none" },
+    },
+    {
+      scope: sc("E"),
+      created_by: jill.id,
+      user: jill.id,
+      sizes: { dress: 8, shoe: 7 },
+      dietary: { notes: "none" },
+    },
+    { scope: sc("C"), created_by: clint.id, user: clint.id, sizes: { shirt: "XL" } },
+    { scope: sc("C"), created_by: clint.id, user: dawnell.id, sizes: { dress: 10 } },
+  ])
+
+  await bulk(pb, "documents", [
+    {
+      scope: sc("D"),
+      created_by: kelby.id,
+      traveler: travKelby.id,
+      kind: "passport",
+      label: "Kelby US passport",
+      expires_on: "2032-04-15",
+      remediation_days: 42,
+    },
+    {
+      scope: sc("E"),
+      created_by: jill.id,
+      traveler: travJill.id,
+      kind: "passport",
+      label: "Jill US passport",
+      expires_on: "2031-11-02",
+      remediation_days: 42,
+    },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      kind: "insurance",
+      label: "Couple travel insurance",
+      expires_on: "2026-10-20",
+    },
+  ])
+
+  await bulk(pb, "med_plans", [
+    {
+      scope: sc("D"),
+      created_by: kelby.id,
+      traveler: travKelby.id,
+      drug: "Atorvastatin",
+      form: "tablet",
+      schedule: { time: "21:00", ship: true },
+    },
+    {
+      scope: sc("E"),
+      created_by: jill.id,
+      traveler: travJill.id,
+      drug: "Vitamin D",
+      form: "capsule",
+      schedule: { time: "08:00", ship: true },
+    },
+  ])
+
+  const tasks = await bulk(pb, "tasks", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      title: "Confirm passport validity for Schengen",
+      due_rule: "depart - 42d",
+      lead_days: 42,
+      status: "open",
+      module: "documents",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      title: "Book Barcelona homebound flight",
+      due_rule: "depart - 21d",
+      lead_days: 21,
+      status: "open",
+      module: "timeline",
+    },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      title: "Pack formal night outfits",
+      status: "open",
+      module: "wardrobe",
+    },
+  ])
+
+  await bulk(pb, "expenses", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      trip: trip.id,
+      day: days[0].id,
+      amount: 120,
+      currency: "USD",
+      payer: kelby.id,
+      split_rule: "equal4",
+      note: "Embark taxi share",
+    },
+    {
+      scope: sc("B"),
+      created_by: jill.id,
+      trip: trip.id,
+      amount: 45,
+      currency: "EUR",
+      payer: jill.id,
+      split_rule: "couple",
+      note: "Madeira café",
+    },
+    {
+      scope: sc("C"),
+      created_by: clint.id,
+      trip: trip.id,
+      amount: 30,
+      currency: "EUR",
+      payer: clint.id,
+      note: "Ibiza gelato",
+    },
+  ])
+
+  await bulk(pb, "cash_plans", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      trip: trip.id,
+      country: "Canada",
+      currency: "CAD",
+      amount: 200,
+      denominations: { "20": 10 },
+      reasons: ["tips", "taxi"],
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      trip: trip.id,
+      country: "Portugal",
+      currency: "EUR",
+      amount: 300,
+      denominations: { "50": 4, "20": 5 },
+      reasons: ["shore cash", "cafés"],
+    },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      trip: trip.id,
+      country: "Spain",
+      currency: "EUR",
+      amount: 150,
+      reasons: ["personal buffer"],
+    },
+  ])
+
+  const [itemK1, itemJ1, itemC1] = await bulk(pb, "items", [
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      traveler: travKelby.id,
+      category: "shirt",
+      name: "Navy blazer shirt",
+      attributes: { color: "navy", formal: true },
+      state: "owned",
+    },
+    {
+      scope: sc("B"),
+      created_by: jill.id,
+      traveler: travJill.id,
+      category: "dress",
+      name: "Black evening dress",
+      attributes: { color: "black", formal: true },
+      state: "owned",
+    },
+    {
+      scope: sc("C"),
+      created_by: clint.id,
+      traveler: travClint.id,
+      category: "shirt",
+      name: "Clint polo",
+      state: "owned",
+    },
+    {
+      scope: sc("C"),
+      created_by: clint.id,
+      traveler: travDawnell.id,
+      category: "dress",
+      name: "Dawnell sundress",
+      state: "owned",
+    },
+  ])
+
+  await bulk(pb, "outfits", [
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      occasion: occDinner.id,
+      traveler: travJill.id,
+      items: [itemJ1.id],
+      score: 0.9,
+    },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      occasion: occShow.id,
+      traveler: travKelby.id,
+      items: [itemK1.id],
+      score: 0.8,
+    },
+  ])
+
+  const [pack] = await bulk(pb, "attribute_packs", [
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      name: "Neckline plan",
+      rules: { version: 1, note: "private module pack" },
+    },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      name: "Formal nights",
+      rules: { nights: 4 },
+    },
+  ])
+
+  await bulk(pb, "quota_targets", [
+    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "v_neck_min", target: 3 },
+    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "strapless_max", target: 1 },
+  ])
+
+  const [devKelby, devJill] = await bulk(pb, "devices", [
+    {
+      scope: sc("D"),
+      created_by: kelby.id,
+      user: kelby.id,
+      label: "Kelby Pixel",
+      platform: "android",
+    },
+    {
+      scope: sc("E"),
+      created_by: jill.id,
+      user: jill.id,
+      label: "Jill Pixel",
+      platform: "android",
+    },
+    {
+      scope: sc("C"),
+      created_by: clint.id,
+      user: clint.id,
+      label: "Clint phone",
+      platform: "android",
+    },
+  ])
+
+  const [memJillPrivate, memKelbyPrivate, memBNote, memCNote, memBPhoto, memANote] =
+    await bulk(pb, "memories", [
+      {
+        scope: sc("E"),
+        created_by: jill.id,
+        day: days[4].id,
+        kind: "photo",
+        media: formFile("jill-azores.png", TINY_PNG),
+        captured_at: "2026-10-04T11:22:00",
+        device: devJill.id,
+        ship_time: "2026-10-04T11:22:00",
+        caption: "Jill private Azores photo — unpromoted",
+      },
+      {
+        scope: sc("D"),
         created_by: kelby.id,
-        trip: trip.id,
-        ...d,
-        ship_time_offset_min: 0,
-      })
-    )
-  }
+        day: days[6].id,
+        kind: "photo",
+        media: formFile("kelby-gib.png", TINY_PNG),
+        captured_at: "2026-10-07T10:00:00",
+        device: devKelby.id,
+        caption: "Kelby Gibraltar rock",
+      },
+      {
+        scope: sc("B"),
+        created_by: kelby.id,
+        day: days[0].id,
+        kind: "note",
+        caption: "Embark day note for couple",
+      },
+      {
+        scope: sc("C"),
+        created_by: clint.id,
+        day: days[9].id,
+        kind: "note",
+        caption: "Clint Ibiza note",
+      },
+      {
+        scope: sc("B"),
+        created_by: jill.id,
+        day: days[5].id,
+        kind: "photo",
+        media: formFile("madeira-share.png", TINY_PNG),
+        caption: "Madeira couple photo",
+      },
+      {
+        scope: sc("A"),
+        created_by: kelby.id,
+        day: days[0].id,
+        kind: "note",
+        caption: "Trip-wide embark note",
+      },
+    ])
 
-  // --- places (T5, two+) ---
-  const placeGib = await pb.collection("places").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    name: "Gibraltar Rock",
-    country: "UK territory",
-    type: "attraction",
-    coords: { lat: 36.1408, lon: -5.3536 },
-  })
-  const placePd = await pb.collection("places").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    name: "Ponta Delgada Marina",
-    country: "Portugal",
-    type: "port",
-    coords: { lat: 37.7394, lon: -25.6687 },
-  })
+  const [albumB, albumA] = await bulk(pb, "albums", [
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      audience_label: "Kelby & Jill — family",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      audience_label: "Trip group album",
+    },
+  ])
 
-  // --- occasions (2+ per a couple of days) ---
-  const occExcursion = await pb.collection("occasions").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    day: days[4].id, // Ponta Delgada
-    kind: "excursion",
-    start: "09:00",
-    end: "14:00",
-    dress_code: "casual",
-    exposure: "outdoor",
-    activity_level: "high",
-  })
-  const occDinner = await pb.collection("occasions").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    day: days[4].id,
-    kind: "dinner",
-    start: "18:30",
-    end: "21:00",
-    dress_code: "smart casual",
-    exposure: "indoor",
-    activity_level: "low",
-  })
-  const occShow = await pb.collection("occasions").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    day: days[3].id, // sea day
-    kind: "show",
-    start: "20:00",
-    end: "21:30",
-    dress_code: "evening",
-    exposure: "indoor",
-    activity_level: "low",
-  })
+  // album_media must share scope with its memory (hook-enforced).
+  await bulk(pb, "album_media", [
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      album: albumB.id,
+      memory: memBPhoto.id,
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      album: albumA.id,
+      memory: memANote.id,
+    },
+  ])
 
-  // --- activities ---
-  await pb.collection("activities").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    occasion: occExcursion.id,
-    place: placePd.id,
-    cost: 89,
-    booking_ref: "NCL-AZORES-01",
-    cash_required: false,
-    status: "booked",
-  })
-  await pb.collection("activities").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    occasion: occDinner.id,
-    cost: 0,
-    status: "planned",
-  })
+  await bulk(pb, "share_proposals", [
+    {
+      scope: sc("E"),
+      created_by: jill.id,
+      memory: memJillPrivate.id,
+      target_scope: sc("B"),
+      status: "pending",
+    },
+    {
+      scope: sc("D"),
+      created_by: kelby.id,
+      memory: memKelbyPrivate.id,
+      target_scope: sc("A"),
+      status: "pending",
+    },
+  ])
 
-  // --- travelers (one per person, personal or couple scope) ---
-  const travKelby = await pb.collection("travelers").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    user: kelby.id,
-    sizes: { shirt: "L", shoe: 11 },
-    dietary: { notes: "none" },
-  })
-  const travJill = await pb.collection("travelers").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    user: jill.id,
-    sizes: { dress: 8, shoe: 7 },
-    dietary: { notes: "none" },
-  })
-  const travClint = await pb.collection("travelers").create({
-    scope: scopeC.id,
-    created_by: clint.id,
-    user: clint.id,
-    sizes: { shirt: "XL" },
-  })
-  const travDawnell = await pb.collection("travelers").create({
-    scope: scopeC.id,
-    created_by: clint.id,
-    user: dawnell.id,
-    sizes: { dress: 10 },
-  })
+  await bulk(pb, "conflicts", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      entity_ref: `days/${days[7].id}`,
+      field: "port_name",
+      versions: [
+        { by: kelby.id, value: "Motril" },
+        { by: clint.id, value: "Motril Marina" },
+      ],
+      participants: [kelby.id, clint.id],
+      resolution: "",
+    },
+    {
+      scope: sc("B"),
+      created_by: jill.id,
+      entity_ref: "outfits/pending",
+      field: "items",
+      versions: [{ by: jill.id, value: [itemJ1.id] }],
+      participants: [jill.id, kelby.id],
+    },
+  ])
 
-  // --- documents (T2) — Kelby passport in D; Jill passport in E; couple share in B ---
-  await pb.collection("documents").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    traveler: travKelby.id,
-    kind: "passport",
-    label: "Kelby US passport",
-    expires_on: "2032-04-15",
-    remediation_days: 42,
-  })
-  await pb.collection("documents").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    traveler: travJill.id,
-    kind: "passport",
-    label: "Jill US passport",
-    expires_on: "2031-11-02",
-    remediation_days: 42,
-  })
-  await pb.collection("documents").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    kind: "insurance",
-    label: "Couple travel insurance",
-    expires_on: "2026-10-20",
-  })
+  await bulk(pb, "device_clocks", [
+    {
+      scope: sc("D"),
+      created_by: kelby.id,
+      device: devKelby.id,
+      segment: segSail.id,
+      detected_offset: -240,
+      confidence: 0.7,
+    },
+    {
+      scope: sc("E"),
+      created_by: jill.id,
+      device: devJill.id,
+      segment: segSail.id,
+      detected_offset: -240,
+      confidence: 0.6,
+    },
+  ])
 
-  // --- med_plans (T2) ---
-  await pb.collection("med_plans").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    traveler: travKelby.id,
-    drug: "Atorvastatin",
-    form: "tablet",
-    schedule: { time: "21:00", ship: true },
-  })
-  await pb.collection("med_plans").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    traveler: travJill.id,
-    drug: "Vitamin D",
-    form: "capsule",
-    schedule: { time: "08:00", ship: true },
-  })
+  const [srcNcl, srcEes] = await bulk(pb, "sources", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      name: "NCL Escape deck plans",
+      url: "https://www.ncl.com/",
+      class: "vendor",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      name: "EU EES official",
+      class: "official",
+    },
+  ])
 
-  // --- tasks (T1) ---
-  await pb.collection("tasks").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    title: "Confirm passport validity for Schengen",
-    due_rule: "depart - 42d",
-    lead_days: 42,
-    status: "open",
-    module: "documents",
-  })
-  await pb.collection("tasks").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    title: "Book Barcelona homebound flight",
-    due_rule: "depart - 21d",
-    lead_days: 21,
-    status: "open",
-    module: "timeline",
-  })
-  await pb.collection("tasks").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    title: "Pack formal night outfits",
-    status: "open",
-    module: "wardrobe",
-  })
+  await bulk(pb, "facts", [
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      subject_ref: "place/gibraltar",
+      key: "currency",
+      value: { primary: "GBP", also: "EUR" },
+      source: srcNcl.id,
+      observed_on: "2026-08-01",
+      confidence: 0.95,
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      subject_ref: "entry/schengen",
+      key: "ees_operational",
+      value: { since: "2026-04" },
+      source: srcEes.id,
+      observed_on: "2026-08-01",
+      confidence: 0.9,
+    },
+  ])
 
-  // --- expenses (T2) ---
-  await pb.collection("expenses").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    trip: trip.id,
-    day: days[0].id,
-    amount: 120,
-    currency: "USD",
-    payer: kelby.id,
-    split_rule: "equal4",
-    note: "Embark taxi share",
-  })
-  await pb.collection("expenses").create({
-    scope: scopeB.id,
-    created_by: jill.id,
-    trip: trip.id,
-    amount: 45,
-    currency: "EUR",
-    payer: jill.id,
-    split_rule: "couple",
-    note: "Madeira café",
-  })
-  await pb.collection("expenses").create({
-    scope: scopeC.id,
-    created_by: clint.id,
-    trip: trip.id,
-    amount: 30,
-    currency: "EUR",
-    payer: clint.id,
-    note: "Ibiza gelato",
-  })
+  await bulk(pb, "sync_log", [
+    {
+      scope: sc("D"),
+      created_by: kelby.id,
+      device: devKelby.id,
+      status: "ok",
+      detail: "initial seed sync",
+    },
+    {
+      scope: sc("E"),
+      created_by: jill.id,
+      device: devJill.id,
+      status: "ok",
+      detail: "initial seed sync",
+    },
+  ])
 
-  // --- cash_plans (T1) ---
-  await pb.collection("cash_plans").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    trip: trip.id,
-    country: "Canada",
-    currency: "CAD",
-    amount: 200,
-    denominations: { "20": 10 },
-    reasons: ["tips", "taxi"],
-  })
-  await pb.collection("cash_plans").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    trip: trip.id,
-    country: "Portugal",
-    currency: "EUR",
-    amount: 300,
-    denominations: { "50": 4, "20": 5 },
-    reasons: ["shore cash", "cafés"],
-  })
-  await pb.collection("cash_plans").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    trip: trip.id,
-    country: "Spain",
-    currency: "EUR",
-    amount: 150,
-    reasons: ["personal buffer"],
-  })
-
-  // --- wardrobe ---
-  const itemK1 = await pb.collection("items").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    traveler: travKelby.id,
-    category: "shirt",
-    name: "Navy blazer shirt",
-    attributes: { color: "navy", formal: true },
-    state: "owned",
-  })
-  const itemJ1 = await pb.collection("items").create({
-    scope: scopeB.id,
-    created_by: jill.id,
-    traveler: travJill.id,
-    category: "dress",
-    name: "Black evening dress",
-    attributes: { color: "black", formal: true },
-    state: "owned",
-  })
-  const itemC1 = await pb.collection("items").create({
-    scope: scopeC.id,
-    created_by: clint.id,
-    traveler: travClint.id,
-    category: "shirt",
-    name: "Clint polo",
-    state: "owned",
-  })
-  await pb.collection("items").create({
-    scope: scopeC.id,
-    created_by: clint.id,
-    traveler: travDawnell.id,
-    category: "dress",
-    name: "Dawnell sundress",
-    state: "owned",
-  })
-
-  await pb.collection("outfits").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    occasion: occDinner.id,
-    traveler: travJill.id,
-    items: [itemJ1.id],
-    score: 0.9,
-  })
-  await pb.collection("outfits").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    occasion: occShow.id,
-    traveler: travKelby.id,
-    items: [itemK1.id],
-    score: 0.8,
-  })
-
-  // T3 — attribute packs / quotas (Scope B private module authorship)
-  const pack = await pb.collection("attribute_packs").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    name: "Neckline plan",
-    rules: { version: 1, note: "private module pack" },
-  })
-  await pb.collection("attribute_packs").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    name: "Formal nights",
-    rules: { nights: 4 },
-  })
-  await pb.collection("quota_targets").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    pack: pack.id,
-    key: "v_neck_min",
-    target: 3,
-  })
-  await pb.collection("quota_targets").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    pack: pack.id,
-    key: "strapless_max",
-    target: 1,
-  })
-
-  // --- devices (T4) ---
-  const devKelby = await pb.collection("devices").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    user: kelby.id,
-    label: "Kelby Pixel",
-    platform: "android",
-  })
-  const devJill = await pb.collection("devices").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    user: jill.id,
-    label: "Jill Pixel",
-    platform: "android",
-  })
-  await pb.collection("devices").create({
-    scope: scopeC.id,
-    created_by: clint.id,
-    user: clint.id,
-    label: "Clint phone",
-    platform: "android",
-  })
-
-  // --- memories (T4) with file for assertion 9 ---
-  const memJillPrivate = await pb.collection("memories").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    day: days[4].id,
-    kind: "photo",
-    media: formFile("jill-azores.png", TINY_PNG),
-    captured_at: "2026-10-04T11:22:00",
-    device: devJill.id,
-    ship_time: "2026-10-04T11:22:00",
-    caption: "Jill private Azores photo — unpromoted",
-  })
-  const memKelbyPrivate = await pb.collection("memories").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    day: days[6].id,
-    kind: "photo",
-    media: formFile("kelby-gib.png", TINY_PNG),
-    captured_at: "2026-10-07T10:00:00",
-    device: devKelby.id,
-    caption: "Kelby Gibraltar rock",
-  })
-  // Scope B shared journal note (still T4 until promotion path copies)
-  await pb.collection("memories").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    day: days[0].id,
-    kind: "note",
-    caption: "Embark day note for couple",
-  })
-  await pb.collection("memories").create({
-    scope: scopeC.id,
-    created_by: clint.id,
-    day: days[9].id,
-    kind: "note",
-    caption: "Clint Ibiza note",
-  })
-
-  // --- albums + album_media ---
-  const albumB = await pb.collection("albums").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    audience_label: "Kelby & Jill — family",
-  })
-  const albumA = await pb.collection("albums").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    audience_label: "Trip group album",
-  })
-  // album_media only for rows the author can see — couple album uses promoted path later;
-  // seed a join in Scope B pointing at a Scope B memory.
-  const memB = await pb.collection("memories").create({
-    scope: scopeB.id,
-    created_by: jill.id,
-    day: days[5].id,
-    kind: "photo",
-    media: formFile("madeira-share.png", TINY_PNG),
-    caption: "Madeira couple photo",
-  })
-  await pb.collection("album_media").create({
-    scope: scopeB.id,
-    created_by: kelby.id,
-    album: albumB.id,
-    memory: memB.id,
-  })
-  await pb.collection("album_media").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    album: albumA.id,
-    memory: memB.id, // cross-scope memory id is fine as a pointer; access is on album_media row
-  })
-
-  // --- share_proposals (T4) ---
-  await pb.collection("share_proposals").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    memory: memJillPrivate.id,
-    target_scope: scopeB.id,
-    status: "pending",
-  })
-  await pb.collection("share_proposals").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    memory: memKelbyPrivate.id,
-    target_scope: scopeA.id,
-    status: "pending",
-  })
-
-  // --- conflicts ---
-  await pb.collection("conflicts").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    entity_ref: `days/${days[7].id}`,
-    field: "port_name",
-    versions: [
-      { by: kelby.id, value: "Motril" },
-      { by: clint.id, value: "Motril Marina" },
-    ],
-    participants: [kelby.id, clint.id],
-    resolution: "",
-  })
-  await pb.collection("conflicts").create({
-    scope: scopeB.id,
-    created_by: jill.id,
-    entity_ref: "outfits/pending",
-    field: "items",
-    versions: [{ by: jill.id, value: [itemJ1.id] }],
-    participants: [jill.id, kelby.id],
-  })
-
-  // --- device_clocks (T4) ---
-  await pb.collection("device_clocks").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    device: devKelby.id,
-    segment: segSail.id,
-    detected_offset: -240,
-    confidence: 0.7,
-  })
-  await pb.collection("device_clocks").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    device: devJill.id,
-    segment: segSail.id,
-    detected_offset: -240,
-    confidence: 0.6,
-  })
-
-  // --- sources + facts (T5) ---
-  const srcNcl = await pb.collection("sources").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    name: "NCL Escape deck plans",
-    url: "https://www.ncl.com/",
-    class: "vendor",
-  })
-  const srcEes = await pb.collection("sources").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    name: "EU EES official",
-    class: "official",
-  })
-  await pb.collection("facts").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    subject_ref: "place/gibraltar",
-    key: "currency",
-    value: { primary: "GBP", also: "EUR" },
-    source: srcNcl.id,
-    observed_on: "2026-08-01",
-    confidence: 0.95,
-  })
-  await pb.collection("facts").create({
-    scope: scopeA.id,
-    created_by: kelby.id,
-    subject_ref: "entry/schengen",
-    key: "ees_operational",
-    value: { since: "2026-04" },
-    source: srcEes.id,
-    observed_on: "2026-08-01",
-    confidence: 0.9,
-  })
-
-  // --- sync_log (T4) ---
-  await pb.collection("sync_log").create({
-    scope: scopeD.id,
-    created_by: kelby.id,
-    device: devKelby.id,
-    status: "ok",
-    detail: "initial seed sync",
-  })
-  await pb.collection("sync_log").create({
-    scope: scopeE.id,
-    created_by: jill.id,
-    device: devJill.id,
-    status: "ok",
-    detail: "initial seed sync",
-  })
-
-  // Re-fetch scopes so visible_peers hooks have run; force peer recompute via
-  // a no-op membership rewrite if needed.
+  // Refresh peers after all membership is final.
   for (const s of Object.values(scopes)) {
     const fresh = await pb.collection("scopes").getOne(s.id)
     await pb.collection("scopes").update(s.id, {
@@ -702,7 +710,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
     })
   }
 
-  const result = {
+  return {
     password: PASSWORD,
     users: {
       kelby: { id: kelby.id, email: kelby.email, display: "Kelby" },
@@ -724,17 +732,30 @@ export async function seedReferenceTrip(baseUrl, admin) {
     memories: {
       jillPrivate: memJillPrivate.id,
       kelbyPrivate: memKelbyPrivate.id,
-      couplePhoto: memB.id,
+      couplePhoto: memBPhoto.id,
     },
-    files: {
-      jillPrivate: memJillPrivate.media,
+    /** Positive-control rows each user must see (collection, id). */
+    mustSee: {
+      kelby: [
+        { collection: "tasks", id: tasks[0].id },
+        { collection: "trips", id: trip.id },
+      ],
+      jill: [
+        { collection: "tasks", id: tasks[0].id },
+        { collection: "expenses", id: (await pb.collection("expenses").getFullList()).find((e) => e.note === "Madeira café").id },
+      ],
+      clint: [
+        { collection: "tasks", id: tasks[0].id },
+        { collection: "items", id: itemC1.id },
+      ],
+      dawnell: [
+        { collection: "tasks", id: tasks[0].id },
+        { collection: "items", id: itemC1.id },
+      ],
     },
     attributePack: pack.id,
     items: { j1: itemJ1.id, k1: itemK1.id, c1: itemC1.id },
     devices: { kelby: devKelby.id, jill: devJill.id },
+    placeGib: placeGib.id,
   }
-
-  return result
 }
-
-

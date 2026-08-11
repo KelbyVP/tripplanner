@@ -17,6 +17,16 @@ the isolation test suite. **No phone app in this slice.**
 | `tests/fixtures/` | Reference-trip seed |
 | `tools/verify.ps1` | One-command build gate |
 
+### Schema layout
+
+| Path | Role |
+|---|---|
+| `pb/pb_migrations/001_access_spine.js` | users, scopes, devices |
+| `pb/pb_migrations/002_collections.js` | All other collections; **one** `RULES` + `define()` factory |
+| `pb/pb_hooks/catalog.js` | Parent → scope map only |
+| `pb/pb_hooks/denorm.pb.js` | Auto-discovers collections with a `scope` field |
+| `pb/pb_hooks/scopes.pb.js` | Membership invariant + `visible_peers` |
+
 ### Verify
 
 ```powershell
@@ -26,8 +36,10 @@ pwsh -NoProfile -File D:\projects\tripplanner\tools\verify.ps1
 Expected:
 
 ```
-PASS  migrations N/N  collections N/N ruled  assertions 15/15
+PASS  migrations 2/2  collections 28/28 ruled  assertions 15/15
 ```
+
+The gate fails closed if the test summary cannot be parsed. It never invents pass counts.
 
 ### Production instance (SERVER-2019)
 
@@ -36,6 +48,12 @@ PASS  migrations N/N  collections N/N ruled  assertions 15/15
 | Path | `Z:\Dad\Coding\TripPlanner\pb\` |
 | Port | **8091** (8090 is Health Tracker — do not touch) |
 | Bind | Tailscale only (`100.102.12.105:8091`) |
+| Superuser | `TP_ADMIN_EMAIL` / `TP_ADMIN_PASSWORD`, or `pb-superuser.secrets.json` (gitignored) |
+
+```powershell
+# On SERVER-2019
+powershell -File Z:\Dad\Coding\TripPlanner\pb\install-server.ps1 -Start
+```
 
 ## Specs
 
