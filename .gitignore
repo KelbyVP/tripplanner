@@ -1,0 +1,42 @@
+# Live PocketBase data (database + uploaded files)
+pb_data/
+**/pb_data/
+
+# PocketBase binary (download 0.39.5; do not commit)
+pb/pocketbase.exe
+**/pocketbase.exe
+
+# Nested git repos / local agent state
+docs/brochure-share/
+.claude/
+
+# Node
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
+
+# Local secrets and runtime
+*.secrets.json
+.env
+.env.*
+
+# Temp / verify scratch
+_tmp/
+_verify/
+*.log
+*.tmp
+*.bak
+*.out
+
+# PocketBase auto-generated types (local only)
+pb/pb_data/
+
+# Build / test artifacts
+coverage/
+.nyc_output/

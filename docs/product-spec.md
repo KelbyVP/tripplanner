@@ -1,0 +1,1285 @@
+# TripPlanner — Product Specification
+
+**Working name:** TripPlanner (final name open)
+**Author:** Kelby
+**Revised:** 2026-08-11 (Draft 2)
+**Status:** Design only — no code
+**Primary cruise line:** Norwegian Cruise Line (NCL). Others follow.
+
+---
+
+## 1. Vision
+
+TripPlanner is one app for planning, living, and remembering a trip. It targets cruises
+first. It extends to road trips and general travel on the same data model.
+
+Four principles drive every design decision:
+
+1. **Offline first.** Ship internet is slow, costly, and often absent. The app must do its
+   whole job with no network. It syncs when a network returns.
+2. **The app absorbs the research.** The user never reads a forum thread or a deck plan PDF.
+   The app ingests that information and presents it as a plain answer at the decision point.
+3. **The app prompts, early.** It does not wait for the user to ask. It raises each need
+   with enough lead time to fix the problem, not merely to notice it.
+4. **Each trip teaches the next one.** The app records what the user packed, wore, spent,
+   and enjoyed. The next trip's plan starts from that record.
+
+---
+
+## 2. Scopes and access model
+
+### 2.1 A scope is not a trip
+
+Kelby and Jill sail with Clint and Dawnell. All four share one trip. Kelby and Jill have
+private modules the other couple must never see. Clint and Dawnell may have their own.
+
+Therefore **scope is a first-class entity, independent of trip**. A trip carries several
+overlapping scopes at once.
+
+```
+Trip: Caribbean, March 2027
+ ├─ Scope A  "Trip"           members: Kelby, Jill, Clint, Dawnell   (itinerary, group budget)
+ ├─ Scope B  "Kelby & Jill"   members: Kelby, Jill                   (private modules, wardrobe)
+ ├─ Scope C  "Clint & Dawnell" members: Clint, Dawnell               (their own)
+ ├─ Scope D  "Kelby"          members: Kelby                         (personal: documents, meds)
+ └─ Scope E  "Jill"           members: Jill                          (personal)
+```
+
+### 2.2 Rules
+
+- Every row of every table carries a `scope_id`. There is no unscoped data.
+- A scope has an explicit member list. Membership is per user, not per trip.
+- A module is enabled per scope, not per trip. Scope B runs modules that Scope C does not
+  know exist.
+- A user's view of a trip is the union of the scopes they belong to. Nothing else is
+  fetched, and nothing else exists in their local database.
+
+### 2.3 Enforcement
+
+Every query runs through a scoped view keyed on the requesting user's scope membership. The
+server never returns a row from a scope the requester does not belong to. A client-side
+filter is not acceptable: it leaks through an API response, a sync payload, a backup
+export, or a screenshot.
+
+Local databases sync only the scopes that device's user belongs to. Clint's phone never
+holds Kelby's private rows, encrypted or otherwise.
+
+### 2.4 Roles within a scope
+
+| Role | Capability |
+|---|---|
+| `owner` | Creates the scope, adds and removes members, enables modules |
+| `editor` | Reads and edits scope data |
+| `contributor` | Adds data, edits only their own |
+| `viewer` | Reads only |
+
+Role is per scope. Kelby is `owner` of Scope B and `editor` in Scope A.
+
+---
+
+## 3. Core data model
+
+```
+User          id, name, auth, devices[]
+Scope         id, trip_id, label, member_ids[], enabled_modules[]
+Traveler      id, user_id, scope_id, sizes, preferences, dietary needs, loyalty
+Trip          id, type (cruise | road | general), start, end
+Segment       id, trip_id, kind (sail | flight | drive | stay), start, end, operator
+Day           id, trip_id, date, kind (port | sea | drive | rest), ship_time, local_time
+Place         id, name, country, coords, type (port | city | stop | attraction)
+Occasion      id, day_id, kind (excursion | dinner | show | pool | transit), start, end,
+              dress_code, exposure (indoor | outdoor), activity_level
+Activity      id, occasion_id, place_id, cost, booking_ref, cash_required, status
+Item          id, traveler_id, category, attributes{}, photos[], state
+Outfit        id, occasion_id, traveler_id, item_ids[], score
+Expense       id, trip_id, scope_id, day_id, amount, currency, payer, split_rule
+CashPlan      id, trip_id, country, amount, denominations, reasons[]
+Document      id, scope_id, kind, file, expires_on, remediation_days
+MedPlan       id, traveler_id, drug, form, schedule, storage, docs[], customs_flags[]
+Task          id, scope_id, title, due_rule, lead_days, status, module
+Memory        id, scope_id, day_id, kind, media, coords, captured_at, device_id, ship_time
+Album         id, scope_id, audience_label, chapters[], excluded_media[]
+Conflict      id, entity_ref, field, versions[], participants[], thread[], resolution
+DeviceClock   id, device_id, segment_id, detected_offset, confidence
+Fact          id, subject_ref, key, value, source_id, observed_on, confidence
+```
+
+**Occasion** is the key addition. A day holds several occasions. Each one gets its own
+outfit, its own weather exposure, and its own dress code.
+
+---
+
+## 4. Trip timeline and proactive prompts
+
+### 4.1 Lead time, not deadlines
+
+A deadline reminder is useless if the user cannot act in time. Every task therefore carries
+a **remediation duration**: how long the fix takes in the worst case.
+
+```
+fire_date = deadline − remediation_days − buffer_days
+```
+
+A passport renewal can take many weeks, and longer in peak season. The app raises the
+passport check the moment a trip is created, and again on a schedule until the user
+confirms it. It never raises it for the first time thirty days out.
+
+### 4.2 Rule set
+
+| Prompt | Remediation reason |
+|---|---|
+| Passport validity, six months past return | Renewal takes weeks to months |
+| Passport for each traveler, including children | Child passports have shorter validity |
+| Visa or travel authorization per country | Processing time varies by country |
+| Vaccination requirements | Some schedules need multiple doses |
+| Prescription supply and documentation | Refill limits and doctor's letters take time |
+| Travel insurance | Pre-existing-condition waivers expire early |
+| Final payment | Fixed date, no remediation |
+| Fare-drop check | Only actionable before final payment |
+| Specialty dining reservations open | Popular slots go fast |
+| Shore excursions open | Popular tours sell out |
+| Online check-in and boarding slot | Earlier check-in gets earlier boarding |
+| Dietary notice to the line | Needs advance notice |
+| Loyalty number on booking | Points do not backfill easily |
+| Cash order from the bank | Foreign currency is ordered, not stocked |
+| Card travel notice | Prevents a freeze abroad |
+| Parking or transport to port | Books out at peak |
+
+### 4.3 Prompt behavior
+
+- Prompts repeat until the user confirms or dismisses with a reason.
+- A confirmation is recorded with a date. "Passport checked on 2026-09-02, expires
+  2031-04-11." The app never asks again unless the expiry falls inside the window.
+- Prompts are per traveler, not per trip. Dawnell's passport is her own task.
+- Prompts escalate in tone as the remediation window closes.
+
+---
+
+## 5. Budget
+
+Unchanged from Draft 1 in structure. Category planning, break-even calculators for the
+drink package, Wi-Fi, and specialty dining, live spend tracking, onboard credit tracking,
+and what-if modelling.
+
+**NCL specifics to encode:** the Free at Sea promotion structure, the daily service charge,
+the beverage package price threshold above which the guest pays the difference, and
+specialty dining package rules. See section 8.6.
+
+---
+
+## 6. Ports, days, and movement
+
+### 6.1 Time ashore
+
+For each port the app computes **effective time ashore**, not the published call time.
+
+```
+effective = (all_aboard − arrival)
+          − tender_time_out − tender_time_back
+          − gangway_queue
+          − pier_to_town_transit ×2
+          − safety_buffer
+```
+
+A tender port with a long queue can turn a nine-hour call into five usable hours. The app
+states that number plainly before the user plans anything.
+
+### 6.2 Things to see and do
+
+Given the effective time ashore, the interests on file, and the weather, the app proposes
+what to do. It ranks each candidate on:
+
+- **Time fit.** Does it fit inside the effective window with the return buffer intact?
+- **Interest match.** Scored against the travelers' recorded preferences.
+- **Effort.** Walking distance, terrain, and heat, matched to the party's mobility.
+- **Cost**, against the remaining port-day budget.
+- **Weather fit.** A cave is a good rainy-day answer. A beach is not.
+- **Group fit.** Four travelers with different interests. The app flags where the party
+  should split and where it should stay together.
+- **Independence.** Ship excursion, independent operator, or do it yourself. Each carries a
+  different price and a different missed-ship risk.
+
+Output is a short list with a plain reason for each, not a directory. "Three hours ashore
+after tendering. Enough for the old town and lunch. Not enough for the volcano tour."
+
+### 6.3 Cash planning per country
+
+The app tells the user how much hard currency to carry into each country, and why.
+
+It walks the planned occasions and collects each cash need:
+
+- Taxis and local transit, where card acceptance is unreliable.
+- Independent tour operators who take cash only.
+- Market stalls and small vendors.
+- Tips, at the local norm and in the expected currency.
+- Beach chairs, lockers, entry fees, and restrooms.
+- A contingency reserve for a missed connection.
+
+It then answers per country:
+
+| Question | Example output |
+|---|---|
+| Which currency? | Euro. USD accepted at tourist sites, at a poor rate. |
+| How much cash? | 180 EUR for two people across two port days. |
+| What denominations? | Small notes. Vendors rarely break a 50. |
+| Where to get it? | Order from your bank before departure. Port ATMs charge a fee. |
+| Card or cash? | Restaurants take cards. Taxis and stalls do not. |
+| Tipping? | Rounded up, in cash, in euro. |
+
+The plan updates when the user changes an excursion. It also reconciles afterwards: the app
+records what the user actually spent in cash and improves the next estimate.
+
+### 6.4 Return-to-transport alerts
+
+**The single most important live feature.** The ship does not wait.
+
+The app runs a continuous countdown against every hard departure: all-aboard time, a flight
+gate close, a train departure, or a hotel checkout.
+
+It computes, from the user's current position:
+
+```
+leave_by = departure_time
+         − travel_time_back (live, by the mode in use)
+         − tender_queue (if tendered)
+         − security or gangway time
+         − personal buffer
+         − contingency for the mode's failure rate
+```
+
+Notifications escalate:
+
+| Trigger | Message |
+|---|---|
+| Two hours of slack left | "You have two hours before you must start back." |
+| Thirty minutes to leave-by | "Start heading back in 30 minutes." |
+| At leave-by | "Leave now for the ship." |
+| Past leave-by | "You are behind schedule. Take a taxi." Shows the port agent number. |
+| Well past | Alerts the rest of the party, with the user's position. |
+
+Requirements:
+
+- **Works with no network.** Offline maps, offline routing, and GPS. Cellular data abroad
+  is unreliable and expensive. This feature cannot depend on it.
+- **Runs on ship time,** always. The clock on the phone may be wrong. See section 9.2.
+- **Mode-aware.** Walking, taxi, and tour bus have different return times and different
+  failure rates.
+- **Group-aware.** If the party splits, each member gets their own countdown, and the group
+  view shows who is furthest out.
+- **Applies to airports too.** Same engine, different departure: check-in close, security
+  wait, and gate close, with the airport's historical queue times.
+
+### 6.5 Cabin intelligence
+
+See section 8.5 for the corrected data approach.
+
+---
+
+## 7. Wardrobe, packing, and outfits
+
+### 7.1 Correction to Draft 1: packing comes first
+
+Draft 1 generated outfits from an already-packed set. That is the wrong order. The hard
+problem is deciding what to put in the suitcase.
+
+The flow runs:
+
+```
+Itinerary + weather + occasions + dress codes
+        ↓
+   What to pack        ← the primary output
+        ↓
+   Outfits per occasion
+        ↓
+   What was actually worn  → feeds the next trip
+```
+
+### 7.2 The packing recommender
+
+Input: the trip's occasion list, the forecast per day per place, the dress codes, the
+activity levels, and the traveler's full item library at home.
+
+The recommender selects a set that:
+
+- Covers every occasion at the required formality.
+- Covers the full temperature and precipitation range, with layers rather than bulk.
+- Maximizes outfit combinations per item. It prefers a piece that works in four outfits
+  over a piece that works in one.
+- Anchors on a coherent color base so that most tops match most bottoms.
+- Respects the bag's volume and the airline's weight limit.
+- Accounts for laundry, if the user plans a laundry package.
+- Includes the awkward specifics: one warm layer for an over-air-conditioned dining room, a
+  rain shell, water shoes for a tender beach, and closed shoes for a hike.
+
+Output: a packing list with a reason on each line. "Navy blazer — covers three dinners and
+the dress-up night. Pairs with both pairs of trousers."
+
+It also names what to leave out, and why. That is the part that saves the suitcase.
+
+### 7.3 Gap detection and buying
+
+If the library cannot cover the trip, the app says so before the trip, not during it. "You
+have no outfit at the required formality for two of the four dress-up nights. One dark
+jacket closes both gaps."
+
+### 7.4 Outfits per occasion
+
+A day holds several occasions and each gets its own outfit. An excursion outfit and a
+dinner outfit on the same day are unrelated garments.
+
+The day view shows the day's occasions in order, each with its outfit:
+
+```
+Tue 14 — Cozumel        Ship time 07:00–17:00
+  09:00  Snorkel excursion   28 °C, sun, sea       → swim, rash guard, water shoes, hat
+  13:00  Town and lunch      31 °C, humid          → linen shirt, shorts, sandals
+  19:30  Dinner, Le Bistro   dress-up night        → navy blazer, dress shirt, dark trousers
+  21:30  Show                indoor, cold          → add the light layer
+```
+
+The scoring inputs per occasion:
+
+- Dress code and formality target.
+- Temperature, humidity, precipitation, wind, and sun exposure.
+- Activity level, and whether the clothes will get wet, salty, or dusty.
+- Indoor cold. Ship dining rooms and theaters run cold regardless of the weather outside.
+- Repetition cost against the last few days.
+- Laundry state. A garment worn snorkeling is not available for tomorrow.
+
+The user locks a piece and regenerates around it. The user rejects an outfit with a reason,
+and the reason adjusts the weights for that traveler.
+
+### 7.5 Visual try-on
+
+Generative garment editing on the traveler's stored base photos. Generation runs as a
+queued batch job on dad2023's RTX 4070, not on the server and not on the phone. Results
+store on SERVER-2019 and cache to the device before departure, so they are available
+offline at sea. See section 14.3.
+
+Try-on is a pre-trip activity by nature. The user builds the wardrobe at home, weeks ahead.
+Nothing here needs real time or a network at sea.
+
+The likeness registry stands: the data model records per traveler whose likeness may be
+generated and by whom. With four travelers on one trip, this is a functional requirement,
+not a formality. Try-on images inherit their source photo's scope.
+
+### 7.6 Attribute quota engine
+
+A generic engine over any item or outfit attribute. The user sets a target distribution
+across a trip. The app reports feasibility against the packed set, names the item that
+closes a shortfall, and produces a night-by-night assignment.
+
+Examples: 60% of evening outfits at formality 3 or above; at least two outfits per required
+dress code; no more than three outfits from one color family.
+
+### 7.7 Neckline plan (private module)
+
+A `private` module. It runs only in Scope B — Kelby and Jill. It does not exist in Scope A,
+C, D, or E. Clint and Dawnell's devices never sync it, and the shared album builder cannot
+read it.
+
+**Permissions.**
+
+| Action | Kelby | Jill |
+|---|---|---|
+| Define the depth scale | Yes | No |
+| Set target percentages | Yes | No |
+| Set which occasions apply | Yes | No |
+| View the scale and targets | Yes | Yes |
+| Correct a tag on her own item | Yes | Yes |
+| Plan outfits against the targets | Yes | Yes |
+
+Elsewhere in the app both partners edit freely. This module is the only exception.
+
+**Operation.** Jill sees the full scale and targets — she cannot plan against a target she
+cannot read. The app tags each item at extraction; a tag is a measurement of a garment, not
+a rule, so she corrects a wrong one. At packing time she sees whether her set meets the
+targets and what to add. The app produces the assignment.
+
+**Rules.** It plans; it does not score her or report deviations. Its data never enters an
+album, an export, a share link, or the shareable spec. She can disable the module on her own
+device, as with every module in the app.
+
+### 7.8 Packing mechanics
+
+- Prohibited items per line. NCL bans specific items; the app checks the list before packing.
+- Carry-on split. Checked bags reach the cabin hours after boarding.
+- Flight weight and size limits, from the flight legs.
+- Photo inventory at pack time, re-run at disembarkation.
+
+---
+
+## 8. Health and medication
+
+A distinct module. It runs in the traveler's personal scope, never the trip scope.
+
+### 8.1 Supply
+
+- Quantity for the trip length, plus a margin for delays. A missed port or a mechanical
+  delay adds days.
+- Refill timing against the departure date. Insurers limit early refills, so this needs
+  lead time. It joins the section 4 prompt set.
+
+### 8.2 Injections and devices
+
+- **Refrigeration.** Cabin refrigerators are often cooling boxes, not true refrigerators,
+  and may not hold a required temperature. The app raises this and names the options: a
+  medical fridge request to the line in advance, or a validated cooling case.
+- **Sharps.** Needles and auto-injectors need a doctor's letter and original labeled
+  packaging for security screening and customs. The app generates the document checklist.
+- **Sharps disposal.** The ship's medical center accepts sharps. The app records how to ask.
+- **Carry-on rule.** Medication, needles, and cooling cases go in the carry-on, always.
+  Checked bags get lost and get too hot or too cold.
+
+### 8.3 Schedule across time zones
+
+A cruise crosses time zones, sometimes repeatedly. A fixed-interval medication schedule
+drifts against the ship's clock.
+
+The app models the dosing schedule against the ship's time zone changes and shows the
+adjusted times. For interval-critical drugs it flags the conflict rather than guessing.
+
+**Boundary:** the app presents schedule arithmetic and the ship's clock changes. It does not
+give medical advice. Every schedule change carries a plain instruction to confirm with the
+prescriber, and the app supports exporting the plan to take to that appointment.
+
+### 8.4 Customs and controls
+
+Some countries restrict drugs that are routine elsewhere, including common stimulants,
+strong painkillers, and some cold remedies. Penalties can be severe.
+
+The app checks each drug on the traveler's list against each country on the itinerary and
+flags anything that needs a permit, a declaration, or a prescription copy. This fires at
+trip creation, because a permit takes time.
+
+### 8.5 Onboard and ashore
+
+- Ship medical center hours, and the cost model. It is not covered by most domestic health
+  insurance.
+- Evacuation cost, as the real argument for the right insurance.
+- Seasickness plan matched to the itinerary's roughness.
+- A one-page emergency card per traveler: conditions, drugs, allergies, blood type,
+  emergency contacts. Available offline, and available to the party in Scope A if the
+  traveler opts in.
+
+---
+
+## 9. The enrichment pipeline
+
+### 9.1 Correction to Draft 1: crowdsourcing does not work here
+
+Draft 1 proposed generating cabin data from the app's own users. With a handful of users,
+that produces nothing. Drop it as a source for anything requiring volume.
+
+### 9.2 Derive structurally instead
+
+Most cabin intelligence does not need reviews at all. It is derivable from the deck plan.
+
+Parse the deck plans once per ship. Build a spatial model: every cabin's position, and what
+occupies the space directly above, below, and beside it. Then apply rules:
+
+| Signal | Rule |
+|---|---|
+| Noise, above | A pool deck, buffet, gym, or crew area above means high noise risk |
+| Noise, below | A theater, nightclub, or galley below means high evening noise |
+| Noise, side | Adjacent to an elevator bank, a service door, or a laundry |
+| Motion | Distance from the ship's center, fore and aft, and deck height |
+| Obstruction | Lifeboat position against balcony position on the deck plan |
+| Convenience | Walking distance to dining, the pool, and the theater |
+| Connecting door | Marked on the plan |
+
+This produces a defensible answer for every cabin on every ship, from one licensed or
+parsed document per ship, with no user volume required. It is stronger than review
+aggregation because it is complete and it is current with the plan.
+
+Community reports then serve only to confirm or contradict, at low weight, on demand.
+
+### 9.3 Source classes and cost
+
+Prices below are magnitude bands, not quotes. Confirm each before committing.
+
+| Need | Candidate source | Cost band |
+|---|---|---|
+| Weather forecast | Open-Meteo; national weather services | Free to low |
+| Historical climate | Open-Meteo archive; NOAA | Free |
+| Maps and offline tiles | OpenStreetMap; MapLibre; self-hosted tiles | Free, plus your server |
+| Routing, offline | Self-hosted routing engine on OSM data | Free, plus your server |
+| Geocoding | Self-hosted Nominatim; Photon | Free, plus your server |
+| Points of interest | OpenStreetMap; Wikidata | Free |
+| Destination guides | Wikivoyage (CC licensed, attribution required) | Free |
+| Tides | National tide services | Free to low |
+| Currency rates | Central bank feeds | Free |
+| Flight schedules and status | Commercial flight APIs | Low to medium |
+| Historical flight delay rates | Government aviation statistics | Free |
+| Cruise itineraries and deck plans | Published line documents, parsed | Effort, not fee |
+| Cabin reviews | Constrained. See 9.5 | — |
+| Visa and entry rules | Government sources; commercial aggregators | Free to medium |
+| Drug import rules | Government sources; embassy pages | Free, high effort |
+
+**Recommendation on sequencing.** Everything in the "free" band covers the majority of the
+app's needs, and much of it self-hosts on your server, which removes both the fee and the
+network dependency. Start there. Add one paid flight data source when the flight sandbox
+becomes real. Defer everything else.
+
+### 9.4 Claim extraction and aggregation
+
+Unstructured text becomes typed claims with a subject, key, value, source, observation
+date, and confidence. Claims aggregate into facts. Confidence rises with agreement, falls
+with age, and drops on conflict. Facts observed before a ship's last refit are down-weighted
+or dropped.
+
+### 9.5 Licensing
+
+Official APIs, open data, and published line documents are the safe path. Community review
+sites forbid bulk extraction in their terms. Do not build a dependency on scraping them. For
+the residual gap, use an on-demand search-and-summarize call for a single subject at
+question time.
+
+### 9.6 Norwegian Cruise Line first
+
+NCL is the first line encoded. The rule set to build, per line:
+
+- **Dining model.** NCL uses freestyle dining rather than fixed seating. This changes the
+  reservation strategy the app recommends.
+- **Dress code.** NCL is relaxed for most nights and holds a dress-up night. The app needs
+  the real per-venue rules, because they drive the packing recommender.
+- **Promotion structure.** The Free at Sea bundle and which perks it includes.
+- **Beverage package.** The per-drink price ceiling above which the guest pays the
+  difference. This changes the break-even math.
+- **Service charge.** Daily amount, per person, and whether it is prepaid.
+- **Loyalty.** Latitudes tiers and the benefits per tier.
+- **Prohibited items.** NCL's specific list.
+- **Booking windows.** When dining and excursions open, by loyalty tier.
+- **Fleet.** Ship names, classes, deck plans, and refit dates.
+
+#### Ship priority — confirmed from the booking record
+
+| Order | Ship | Why |
+|---|---|---|
+| 1 | **Norwegian Escape** | Booked. Sails **2026-09-26**, reservation 65851725. |
+| 2 | **Norwegian Epic** | Sailed 2025-09-11 (res. 61688278). A second class to test against. |
+
+Escape is Breakaway-Plus class. Epic is its own class. Two different deck plan layouts is
+the right test for the parser — a parser tuned to one ship proves nothing.
+
+---
+
+## 9.7 The reference trip
+
+This is not a Caribbean week. It is a **16-night one-way transatlantic crossing**, New York
+to Barcelona, and it exercises nearly every hard case in this specification.
+
+**Norwegian Escape, 2026-09-26 → 2026-10-12. Reservation 65851725.**
+
+| Day | Port | Country | Currency | Notes |
+|---|---|---|---|---|
+| Embark | New York | USA | USD | |
+| | Halifax | Canada | CAD | |
+| | Sydney, Nova Scotia | Canada | CAD | |
+| | *Atlantic crossing* | — | — | Several consecutive sea days |
+| | Ponta Delgada, Azores | Portugal | EUR | **First Schengen entry** |
+| | Madeira | Portugal | EUR | |
+| | Gibraltar | UK territory | GBP / EUR | Not Schengen |
+| | Motril | Spain | EUR | |
+| | Melilla | Spain (North Africa) | EUR | |
+| | Ibiza | Spain | EUR | |
+| | Palma de Mallorca | Spain | EUR | |
+| Disembark | Barcelona | Spain | EUR | |
+
+#### Why this trip is the right thing to build against
+
+1. **Four currencies.** USD, CAD, EUR, and GBP in Gibraltar. The cash planner of section 6.3
+   is not a convenience on this itinerary; it is the difference between carrying the right
+   money and not.
+2. **Six hours of clock advance, eastbound, mostly at sea.** New York is UTC−4 in late
+   September; Barcelona is UTC+2. The ship advances its clock repeatedly during the
+   crossing, when no phone has cell service to correct itself. **This is the worst case for
+   the `DeviceClock` problem in section 10.2**, and the reason that design has to be right
+   rather than approximate.
+3. **Long stretches with no connectivity.** Several consecutive sea days mid-Atlantic. The
+   offline-first requirement stops being a principle and becomes the only thing that works.
+4. **Three entry regimes.** Canada, Schengen, and Gibraltar, on one trip. Section 4's
+   document prompts have real work to do.
+5. **A genuine two-climate packing problem.** Nova Scotia in early October runs cool; the
+   western Mediterranean in mid-October runs warm. Roughly 10 °C to 27 °C across one
+   suitcase. This is exactly the case the packing recommender of section 7.2 exists for,
+   and it cannot be solved by packing more.
+6. **One-way.** The flight home departs Barcelona. Return legs score against disembarkation
+   in a different country from embarkation, so the flight sandbox needs one-way logic, not
+   a round-trip assumption.
+7. **A 16-night cruise carries more dress-up nights** than a 7-night one, and more repeat
+   pressure on a fixed wardrobe. The quota engine has something to solve.
+8. **EU VAT applies to onboard purchases in EU waters,** which is why NCL sent the VAT
+   notice on 2026-07-17. The budget module needs to model it.
+
+#### Time-critical items for this sailing
+
+At the time of writing the ship sails in roughly seven weeks. These are live, not
+hypothetical:
+
+- **Passport validity.** Schengen requires validity beyond the departure date from the
+  area, and passports issued within the last ten years. Canada requires a valid passport.
+  Seven weeks is enough to renew, but not with much room. **Check first, before anything
+  else in this project.**
+- **EU Entry/Exit System.** The EES became fully operational in April 2026. Biometric
+  registration happens at the first Schengen entry, which on this itinerary is Ponta
+  Delgada. Travellers are routinely surprised by it.
+- **ETIAS.** Scheduled to begin in the last quarter of 2026, with enforcement reported as
+  not strict until spring 2027. This sailing enters Schengen in October 2026, so it sits
+  exactly on that boundary. **Verify the current position before departure rather than
+  relying on this note.**
+- **The flight home from Barcelona.** One-way, seven weeks out, and rising.
+- **Shore excursions and dining** for ten ports.
+
+---
+
+**Verification requirement.** These policies change. Every value is a `Fact` with a source
+and an observation date, refreshed on a schedule, never a constant in code.
+
+---
+
+## 10. Journal and memories
+
+### 10.1 Automatic filing
+
+Photos file themselves by day and place. Timestamps plus the itinerary give the day.
+Coordinates give the place. At sea, the ship's track by time gives the position.
+
+### 10.2 The clock problem — corrected
+
+Draft 1 said cameras do not change time zone. That is wrong for phones, which update
+automatically from the network or from location. The real problem is more complex:
+
+1. **EXIF carries no time zone.** `DateTimeOriginal` is local wall time. `OffsetTimeOriginal`
+   exists in the newer standard but not every device writes it.
+2. **At sea, phones stop updating.** With no cell service, a phone holds its last known zone
+   across several sea days while the ship advances its clock, then jumps when it acquires a
+   local carrier in port.
+3. **Dedicated cameras hold a manually set clock** and never change it.
+4. **The ship's clock may match no port.** Lines set it operationally.
+5. **Four travelers means four devices disagreeing differently.**
+
+**The design.** Do not assume one offset. Maintain a `DeviceClock` record per device per
+segment.
+
+- Read `OffsetTimeOriginal` where the device writes it. That resolves the photo outright.
+- Otherwise, solve for the offset. Anchor on photos with GPS coordinates: the coordinates
+  give the true place, the itinerary gives the true ship time at that place, and the
+  difference from the EXIF timestamp is the device's offset for that segment.
+- Detect jumps. A step change in the solved offset marks the moment the device re-acquired
+  a network. Split the segment there.
+- Propagate the solved offset to photos with no GPS fix, from the same device, in the same
+  segment.
+- **Normalize everything to ship time.** Ship time is the trip's canonical clock, because it
+  is the clock the itinerary runs on and the clock the all-aboard alarm runs on.
+- Show a confidence flag where the offset is solved rather than read, and let the user
+  correct a whole segment with one adjustment.
+
+The payoff: four travelers' photos interleave correctly into one timeline. This is the
+feature that makes a pooled album work at all.
+
+### 10.3 Voice notes
+
+Voice is the primary journal input. One button, works with the screen locked, no network,
+one hand.
+
+Context is stamped at capture, not at transcription: wall time, ship time, local port time,
+coordinates and fix accuracy, the resolved place name, the ship's position and heading at
+sea, the day record, the occasion in progress, and the weather.
+
+Audio transcribes on device where hardware allows, and otherwise when a network returns. The
+app keeps the original audio. A transcript is a convenience; the recording is the memory.
+
+### 10.4 The wardrobe link
+
+The app matches clothing in photos against the item library and records what was actually
+worn, per occasion. This feeds the next trip's packing recommender at no cost to the user.
+
+### 10.5 The drafted entry
+
+The app knows the day, port, weather, plan, spend, route, and photos. It drafts the entry;
+the user edits it. An empty text box gets abandoned by day three. A draft gets edited.
+
+### 10.6 Media purge
+
+Storage is not the constraint — attention is. Thousands of photos make an album impossible
+to build and a memory impossible to find.
+
+**End-of-day pass.** A short review each evening, while the day is fresh:
+
+- **Near-duplicate clusters.** Burst frames and repeated shots of the same subject. The app
+  picks the sharpest, best-exposed, best-eyes-open frame and proposes discarding the rest.
+- **Technical failures.** Out of focus, badly over- or under-exposed, severe motion blur.
+- **Accidents.** Pocket shots, lens-covered frames, a photo of the ground.
+- **Redundant video.** Long clips where nothing changes, and clips with unusable audio.
+
+**End-of-trip pass.** A wider sweep across the whole trip, including cross-day duplicates —
+the fourth photo of the same church from the same angle on a different day.
+
+**Rules:**
+
+1. **Recommend, never delete.** The app proposes; the user confirms. There is no automatic
+   deletion, ever.
+2. **Staged deletion.** Confirmed items go to a trash with a retention period, recoverable
+   until it expires.
+3. **Protect what is used.** A photo used as a hero image, placed in an album, or linked to
+   a wardrobe item is never proposed for purge.
+4. **One-tap manual purge.** A swipe in the day view, always available, independent of the
+   recommender.
+5. **Purge is per scope.** A user purges their own media. It never removes another
+   traveler's copy.
+6. **Report the result.** "Reviewed 480 photos, proposed 210 for purge, kept 270. 1.9 GB
+   recovered."
+
+### 10.7 Sensitive media and share consent
+
+People take intimate photos on trips. Two couples travel together. Nothing may reach the
+shared pool by default, and the app must actively help the user catch what should never
+leave their own device.
+
+#### Default deny
+
+**Every photo lands in the photographer's personal scope. Nothing pools automatically.**
+Promotion to a shared scope is an explicit act by the owner, per item. There is no setting
+that shares by default, and there is no "share this day" that skips the review.
+
+This replaces the Draft 2 model, which pooled by default with an opt-out. Opt-out is the
+wrong shape for this. The cost of one mistake is permanent.
+
+#### The proposed-share gallery
+
+When the user promotes media, the app does not act on it. It builds a **proposed share
+gallery** and sorts it into two groups first:
+
+| Group | Meaning | Default |
+|---|---|---|
+| **Proposed** | Screened, nothing detected | Awaiting approval |
+| **Held back** | The app recommends against sharing | Excluded, with a reason |
+
+The user reviews both. Nothing moves until the user approves the proposed set. The user can
+override a held-back item and share it anyway; the app states its reason and does not argue
+twice.
+
+#### What the screen looks for
+
+Not only nudity. The costly mistakes are broader:
+
+- Nudity and partial undress.
+- Intimate context: bedroom, bathroom, changing.
+- **Documents and credentials.** Passports, boarding passes, payment cards, driver's
+  licenses, hotel keys, and screenshots of confirmations. People photograph their passport
+  for safekeeping and then share the day it was taken. This may be the highest-value check
+  in the whole feature.
+- Medical: devices, injections, treatments, prescriptions.
+- Screenshots generally, which are rarely intended for an album.
+- Unflattering frames: eyes closed, mid-speech, mid-fall.
+- Other people's children, where the party did not photograph them deliberately.
+
+#### Where the screening runs
+
+The user's concern is correct: a hosted vision service will refuse or flag exactly this
+content, and sending an intimate photo to a vendor to ask whether it is intimate is the
+wrong trade in the first place.
+
+**The screen runs on the phone, and the photo never leaves it.**
+
+| Tier | Where | What |
+|---|---|---|
+| 1 | On device, always | Small bundled classifiers: nudity, document, screenshot, quality |
+| 2 | dad2023, opt-in | A larger open-weight vision model for nuanced cases |
+| 3 | — | **Never.** No hosted service sees unscreened personal media. |
+
+Tier 1 is the whole feature in practice. This does not need a general-purpose vision model.
+Purpose-built image classifiers for nudity detection and document detection are small, run
+in milliseconds on a phone, and ship inside the application package. They work offline,
+which matters, because most of this screening happens at sea.
+
+Tier 2 exists for the cases tier 1 flags as uncertain, and only when the owner opts in for
+that item. It runs on hardware Kelby owns.
+
+#### Rules
+
+1. **Screening is advisory.** The app recommends; the owner decides. It never blocks a
+   share the owner insists on, and never shares something the owner did not approve.
+2. **Screening results stay local.** A "held back because nudity" label never syncs. The
+   label is as sensitive as the photo.
+3. **Screening runs before any sync,** not after. Media in a personal scope may sync to
+   SERVER-2019 for backup, encrypted, but never into a shared scope without approval.
+4. **Approval is per item, per audience.** Approving a photo for the group album does not
+   approve it for the family album.
+5. **Revocable.** Removing a photo from a shared scope removes it from every album and
+   every share link built from it.
+6. **A false negative is the failure that matters.** Tune the classifiers to over-flag.
+   A wrongly held-back photo costs one tap. A wrongly shared one cannot be undone.
+
+### 10.8 Albums — one per audience, not one per trip
+
+Kelby and Jill's family is not Clint and Dawnell's family. One trip therefore produces
+several albums.
+
+An `Album` belongs to a scope and names its audience. Each is independently built, curated,
+and shared.
+
+```
+Trip: Caribbean 2027
+ ├─ Album "Kelby & Jill — family"      scope B   shared to their family
+ ├─ Album "Clint & Dawnell — family"   scope C   shared to theirs
+ └─ Album "The four of us"             scope A   shared to both
+```
+
+**Pooling is opt-in, per item, through section 10.7.** An album built in Scope B draws on
+Scope B's own media plus whatever each traveler has explicitly approved into Scope A. It
+cannot draw on Scope C's private media, and it cannot draw on anything a traveler has not
+approved. An empty shared pool is the correct starting state.
+
+**Build.** One chapter per day, hero photo opening each, the edited journal entry as the
+text, photos deduplicated and ordered by time, voice notes playing in place, and the map
+story front and back.
+
+**Curation.** The app proposes a cut to a target length, chosen for sharpness, faces,
+variety of place, and coverage of every day. The user accepts, adds, or removes. This is the
+step that turns 3,000 photos into something family will finish.
+
+**Exclusions.** Private-scope photos, try-on images, and wardrobe items are invisible to the
+album builder. It queries a scoped view that cannot return them.
+
+There is no face blurring and no automatic exclusion of people. Photos of people are the
+point of a family album.
+
+### 10.8 Sharing and output
+
+| Form | Use |
+|---|---|
+| Web album | A link for family. Phone, tablet, and television. |
+| Print book | Print-ready layout, day by day. |
+| Video reel | Two to three minutes, with voice notes as narration. |
+| Plain export | Files, folders, and a readable document. |
+
+Each share link carries an expiry, a revoke control, and an optional passcode. A link
+exposes only the album — never the plan, budget, or documents.
+
+### 10.9 Resurfacing and retrospective
+
+A year later: "One year ago today, you were in Santorini." One hero photo, one line of
+journal.
+
+The retrospective covers planned against actual spend, items packed and never worn,
+excursions and operators with ratings, a cabin verdict, cash actually spent per country
+against the plan, and notes to the next trip. It is the input to the next trip.
+
+---
+
+## 11. Flight sandbox
+
+A what-if layer over the whole trip. Change one element; see the ripple through schedule,
+budget, and risk.
+
+Each flight option carries a **missed-ship risk score** from the connection count, the
+arrival buffer against all-aboard, the route's historical delay rate, and the season. The
+fly-in-a-day-early option sits beside every same-day option with its true cost: one hotel
+night against the price of a missed cruise. Return flights score against disembarkation
+time, not docking time.
+
+The return-to-transport engine of section 6.4 covers the airport legs on the day.
+
+---
+
+## 12. Group coordination
+
+- Multiple cabins, and who sleeps where.
+- A shared budget in Scope A with per-expense split rules, settled at the end.
+- Excursion voting, with the split-the-party suggestion of section 6.2.
+- Meeting points and times, held offline. Phones do not work reliably onboard.
+- Packing assignments across the party. Who brings the sunscreen.
+- Live party view on a port day: who is where, and who is closest to their leave-by time.
+
+---
+
+## 13. Sync, conflicts, and offline
+
+### 13.1 Offline first
+
+- The local database is the source of truth. The interface never waits on a network.
+- Sync is background reconciliation. Changes queue and replay.
+- Pre-download at the dock: maps, routing graphs, deck plans, the daily program, currency
+  rates, tickets, and every enrichment fact for the itinerary.
+- Degraded mode is the normal mode. Design each screen for no network first.
+
+### 13.2 Conflict resolution — corrected
+
+Draft 1 proposed last-write-wins. Reject that. Silently discarding a traveler's input is
+the worst outcome in a group app.
+
+When two or more users edit the same field offline and the edits disagree, the app creates a
+`Conflict` record. It does not choose.
+
+**Behavior:**
+
+1. **Nothing is discarded.** Every version is preserved with its author and timestamp.
+2. **Everyone who contributed is notified,** and only them. A conflict between Kelby and
+   Clint does not bother Dawnell.
+3. **The app shows the versions side by side,** with who entered what and when.
+4. **A thread attaches to the conflict.** The participants discuss it in place, rather than
+   in a separate chat where the decision gets lost.
+5. **Any participant proposes a resolution.** It applies when the participants agree, or
+   when the scope owner decides after a set period.
+6. **The field is marked in conflict** everywhere it appears until resolution. No screen
+   shows a contested value as settled fact.
+7. **The resolution is recorded** with who decided and why.
+
+**Money and bookings never auto-resolve.** They always go to the participants.
+
+**Genuinely independent edits merge.** Two users adding different photos to the same day is
+not a conflict. Two users setting a different dinner time is.
+
+---
+
+## 14. Infrastructure — resolved
+
+### 14.1 The hardware that exists
+
+| Host | Role | Specification |
+|---|---|---|
+| **SERVER-2019** | Backend, media, sync | Windows 11 Pro, i7-8700K (6c/12t), 16 GB RAM, **Quadro P2000 5 GB**, 78 TB pool with 25 TB free |
+| **dad2023** | Workstation, generation worker | **RTX 4070 12 GB**, 128 GB RAM |
+
+Both sit on the same Tailscale tailnet (`tail5a971b.ts.net`), owner `kelbyvp@`.
+
+### 14.2 Remote access — already solved
+
+Tailscale is the answer and it is already running. SERVER-2019 has MagicDNS at
+`server-2019.tail5a971b.ts.net`, and an existing service publishes to the internet over
+HTTPS at a public hostname. The same pattern serves this app: tailnet-bound service, public
+HTTPS front for the phone when it is off the tailnet.
+
+Ship and foreign-port access rides the ordinary internet path. When the network fails, the
+app runs on its local cache, which is the design anyway.
+
+### 14.3 Generative try-on cannot run on the server
+
+**The Quadro P2000 is not viable for this workload.** It is a Pascal card with 5 GB of
+VRAM and no tensor cores, and Pascal has no useful half-precision throughput. A model
+capable of identity-preserving garment editing needs far more memory and much faster
+matrix throughput. The card is fine for display and light transcode. It is the wrong tool
+here.
+
+**The RTX 4070 on dad2023 is the right machine.** Ada architecture, 12 GB of VRAM, tensor
+cores, and 128 GB of system memory behind it. It runs current open-weight image models,
+including quantized large editing models.
+
+**This is not a compromise, because try-on is inherently a pre-trip activity.** The user
+photographs garments at home, builds the library at home, and generates try-on images at
+home, weeks before sailing. Nothing about it needs to happen at sea or in real time.
+
+```
+Phone (Android)  →  photograph garment
+      ↓ sync
+SERVER-2019      →  store item, queue a generation job
+      ↓ pull
+dad2023 (4070)   →  run the generation worker
+      ↓ push
+SERVER-2019      →  store the result
+      ↓ pre-trip sync
+Phone            →  cached locally, viewable offline at sea
+```
+
+The worker polls a job queue. When dad2023 is off, jobs wait. That is acceptable for a
+batch that runs weeks ahead of a trip.
+
+**Bonus:** private images never leave dad2023 except as finished results, and never touch a
+vendor at all.
+
+### 14.4 Stack
+
+Reuse what already works. The existing health tracker on this same server is C++ with Qt
+and QML, targets Android from one codebase, syncs to PocketBase on SERVER-2019 over
+Tailscale, and ships through a release script. That toolchain is installed, proven, and
+understood.
+
+| Concern | Decision | Reason |
+|---|---|---|
+| Platform | **Android only** | Confirmed. No iOS work. |
+| Client | Qt / QML, C++ | Existing toolchain, existing Android build |
+| Local store | SQLite on device | Offline is the core constraint |
+| Backend | PocketBase on SERVER-2019 | Already installed, already reachable |
+| Transport | Tailscale, plus public HTTPS front | Already running |
+| Media | SERVER-2019 pool, per-trip device cache | 25 TB free. Retention is a non-issue. |
+| Generation | Job queue, worker on dad2023 | Section 14.3 |
+| Maps and routing | Self-hosted tiles and routing engine | Free, offline, no vendor |
+| Image tagging | On-device segmentation | Privacy and offline |
+| Transcription | On device, else deferred | Voice must work at sea |
+| Enrichment | Pipeline on SERVER-2019, facts shipped to devices | The P2000 is fine for this |
+
+### 14.5 Compute fallback while travelling
+
+dad2023 may be asleep or unreachable while the party is at sea. Some work cannot wait for
+the trip to end.
+
+**First, sort the work by whether it needs a fallback at all.**
+
+| Workload | When it runs | Fallback needed? |
+|---|---|---|
+| Try-on generation | Pre-trip, at home | **No.** It is finished before departure. |
+| Sensitive media screening | On trip, continuously | **No, and never.** On device only. See 10.7. |
+| Voice transcription | On trip | No. On device, else deferred. |
+| Photo clustering, purge candidates | On trip | No. On device. |
+| Journal draft generation | On trip, nightly | Yes, useful. Not urgent. |
+| Port questions, "what do we do with four hours here" | On trip, live | **Yes. This is the real case.** |
+| Enrichment gap lookups | On trip | Yes |
+
+Only the last three want a remote fallback, and none of them involve personal media. That
+is the line: **anything touching photos, wardrobe, or medication stays on hardware Kelby
+owns. Text and public-data questions may go out.**
+
+**The ladder:**
+
+```
+1. dad2023, if awake        → preferred, free, private
+2. SERVER-2019              → text-only work; the P2000 is irrelevant to this
+3. A hosted model API       → text and public data only, never personal media
+4. Cached answers           → the pre-downloaded fact store always works offline
+```
+
+Step 4 matters more than it looks. Most port questions are answerable from the enrichment
+facts already pulled at the dock. Build that first and the fallback rarely fires.
+
+#### The premise problem with the existing accounts
+
+Kelby holds consumer subscriptions to Gemini, Grok, and Claude Max. **A consumer
+subscription does not grant an application programmatic access.** These are seats for the
+vendors' own apps and tools, not API quota an Android client can call.
+
+This is the same trap already recorded in the health tracker's notes: a consumer Gemini
+subscription grants no API quota there either.
+
+To call a model from this app, Kelby needs a **pay-per-token API key**, which is a separate
+account from any of the three subscriptions. The good news is that the fallback workload is
+small and text-only — a few hundred questions across a trip — so the cost is negligible.
+The subscriptions stay useful for Kelby's own use; they are simply not a backend.
+
+**Decision (Kelby, 2026-08-11): provision one pay-per-token API key, text only. No image
+API.**
+
+#### Why no image API
+
+Image generation is not expensive, but it is unnecessary here, which is a better reason to
+skip it.
+
+- Hosted image generation runs on the order of cents per image. A full wardrobe build for
+  two travelers is a few hundred images, so a trip's generation would cost single-digit to
+  low double-digit dollars. Cost is not the objection.
+- **The objection is that it buys nothing.** Try-on is a pre-trip activity that finishes at
+  home, where the RTX 4070 does the same work for the price of electricity.
+- The private module cannot use a hosted image service at all, for the reasons in section
+  7.5. Provisioning image credits would create a path that must never be taken.
+
+**Text budget.** The fallback workload is a few hundred short questions across a trip. At
+current per-token rates this is dollars per trip, not hundreds. Set a hard monthly spend
+cap on the key regardless, so a bug cannot run up a bill.
+
+### 14.6 Offsite backup — per scope, not per server
+
+The storage pool survives a dead disk. It does not survive fire, theft, ransomware, or a
+bad delete. SERVER-2019 will hold the only copy of several families' trip memories, so an
+offsite copy is required before the first trip's photos land.
+
+**Backup destination is a property of the scope, not of the server.** Each user names their
+own destination for their own data. Nobody's private media lands in another person's cloud
+account.
+
+| Scope | Destination | Chosen by |
+|---|---|---|
+| Shared trip scope (Scope A) | Kelby's personal OneDrive | Kelby, as trip owner |
+| Couple scope (B, C, …) | That couple's own choice | The scope owner |
+| Personal scope (D, E, …) | That person's own choice | That person |
+
+**Kelby's destination:** the **personal** OneDrive at `E:\OneDrive`
+(`kelbyvp@outlook.com`), in a dedicated folder. **Not the work OneDrive.** The work account
+has no synced folder configured on dad2023, which reduces the chance of a wrong-account
+mistake, but the backup job must still target the personal account explicitly rather than
+resolving a bare `OneDrive` path. The drive has roughly 1.3 TB free today.
+
+**Rules:**
+
+1. **Per-scope destination.** Each scope carries its own backup target and its own
+   credentials. Clint's private media never enters Kelby's OneDrive.
+2. **Encryption is an option, not a default.** A user backing up their own media to their
+   own cloud account has already accepted that provider with the rest of their data, and
+   client-side encryption adds a key the user can lose. So the app offers it per scope,
+   off by default, and explains the trade in one line. Turning it on is worth it for a
+   scope holding private-module or intimate media, where the content is more sensitive
+   than an ordinary photo library. Where it is on, the key belongs to the scope owner and
+   the app makes losing it a deliberate act, not an accident.
+3. **A scope with no destination is not backed up,** and the app says so plainly rather
+   than silently defaulting to the owner's account.
+4. **Verify restores.** A backup nobody has restored is a hypothesis. Test one trip's
+   restore before the next trip.
+5. **Quota awareness.** Consumer cloud storage is far smaller than the 78 TB pool. The
+   backup job reports projected size against the destination's free space, and the purge
+   feature (section 10.6) runs before the backup, not after.
+
+### 14.7 The scope model needs care in PocketBase
+
+The existing health tracker uses per-user records with a `shares_data_with` relation. That
+is a simpler model than this app needs. Section 2 requires a `scopes` collection, a
+membership join, and API rules that filter every collection on scope membership.
+
+**This is the single highest-risk implementation detail in the project.** A wrong API rule
+exposes a private scope to another traveler. Every collection needs an explicit rule, and
+the rules need a test suite that asserts each traveler sees exactly their own scopes and
+nothing else.
+
+---
+
+## 15. Phasing
+
+**Superseded for the first release by section 17.3,** which re-cuts this around the
+26 September departure. The order below is the steady-state plan after that trip.
+
+**Phase 1 — the planner.** Accounts, scopes, trip and day model, occasions, the proactive
+prompt engine, budget, document vault, offline architecture, and conflict handling.
+
+**Phase 2 — ports and movement.** Effective time ashore, things to do, cash planning, and
+the return-to-transport engine with offline maps and routing. High value, and it is what
+prevents the disaster case.
+
+**Phase 3 — wardrobe.** Item library, packing recommender, per-occasion outfits, quota
+engine, and generative try-on.
+
+**Phase 4 — intelligence.** The enrichment pipeline, deck plan parsing and cabin scoring,
+NCL rule set, and the flight sandbox.
+
+**Phase 5 — memory.** Journal, clock normalization, voice capture, drafted entries, purge,
+per-audience albums, and the retrospective loop back into Phase 3.
+
+**Phase 6 — road trips.** Same model. Drive-time realism, fuel and charging, detour cost,
+seasonal closures, and cargo-volume packing.
+
+Health and medication (section 8) builds alongside Phase 1, because its prompts need the
+longest lead time.
+
+---
+
+## 16. Shared component libraries
+
+TripPlanner is the second app on this stack. It will not be the last. Extract the common
+layer into libraries now, while there are two real consumers to shape them.
+
+### 16.1 Extract at boundaries, not by hunting duplicates
+
+The rule from the coding standards applies directly: get the module boundary right first,
+deduplicate second. Two consumers is the minimum evidence for a real abstraction, and it is
+still thin evidence. Extract a component only when both apps need the same **capability**,
+not merely when they contain similar code.
+
+### 16.2 Candidates, in order of confidence
+
+| Library | Contents | Confidence |
+|---|---|---|
+| **Sync** | PocketBase client, offline queue, replay, conflict records | High. Both apps need identical behavior. |
+| **Store** | SQLite schema management, migrations, scoped queries | High |
+| **Auth** | Account onboarding, session handling, key storage | High |
+| **Media** | Capture, local cache, upload queue, thumbnails | High, once TripPlanner defines it |
+| **Packaging** | Android build, signing, deploy, release script | High. Already proven twice. |
+| **Voice** | Capture, on-device transcription, deferred queue | Medium. Both apps want it. |
+| **Screening** | On-device classifiers from section 10.7 | Medium. Useful anywhere media is shared. |
+| **UI kit** | Shared QML components | **Low. Extract last, or not at all.** |
+
+### 16.3 Why the UI kit is last
+
+A nutrition tracker and a trip planner look nothing alike and want different components. A
+premature shared UI layer becomes the thing every app fights. Let both apps grow their own
+views, then extract only the primitives that genuinely converge.
+
+### 16.4 What stays out
+
+Domain logic stays in its app. There is no shared "model" library. The health tracker's
+food entities and TripPlanner's itinerary entities have nothing in common, and a shared
+domain layer would couple two apps that should be able to change independently.
+
+### 16.5 Sequencing
+
+Do not stop and refactor the health tracker first. Build TripPlanner against the health
+tracker's patterns, and extract a library at the moment the second real use appears and the
+shape is clear. Extracting from one consumer is guessing.
+
+**One caution:** the health tracker is a working, shipped app. Every extraction is a chance
+to break it. Each library lands with the health tracker's test suite green before
+TripPlanner adopts it.
+
+---
+
+## 17. Resolved and open
+
+### 17.1 Resolved
+
+| Question | Answer |
+|---|---|
+| Server | SERVER-2019. Specifications in 14.1. |
+| Remote access | Tailscale, already running, plus a public HTTPS front. |
+| Local generative try-on | Not on the server. Worker on dad2023's RTX 4070. See 14.3. |
+| Platform | Android only. |
+| Media retention | Not a constraint. 25 TB free. Purge is for attention, not storage. |
+| Stack | Qt / QML / C++ with PocketBase, matching the existing app on this server. |
+
+### 17.2 Still open
+
+1. **Which API vendor for the text fallback,** and the monthly spend cap.
+2. **The return flight from Barcelona.** One-way, seven weeks out, and rising. Outside the
+   app, but it is the largest open cost on the reference trip.
+3. **Backup destinations for the other travelers.** Kelby's are set. Jill, Clint, and
+   Dawnell each need to name their own, or accept no offsite copy of their private scopes.
+4. **Generation worker scheduling.** Continuous on dad2023 costs idle power.
+   Drain-when-awake means the user waits, and is probably right, given try-on is pre-trip.
+5. **Group members outside the tailnet.** Clint and Dawnell's phones need the public HTTPS
+   path. Account provisioning for them needs a decision.
+
+### 17.3 The first target — the Escape crossing drives the schedule
+
+**Norwegian Escape, 26 September 2026.** Roughly seven weeks out.
+
+The trip is the deadline. Features earn their place by whether they help on this sailing,
+and the ship does not move for a slipped build. The itinerary in section 9.7 is the fixture
+set: real ports, real currencies, real clock changes, real weather.
+
+The schedule splits at departure.
+
+#### Before the ship sails — seven weeks
+
+Everything here has a hard date and real consequences if it misses.
+
+| Priority | Capability | Why it cannot wait |
+|---|---|---|
+| 1 | Document and entry prompts (§4) | Passport renewal needs the whole window. Check on day one. |
+| 2 | Cash planner (§6.3) | Four currencies, and banks order foreign cash rather than stock it. |
+| 3 | Trip, day, and occasion model (§3) | Everything else needs it. |
+| 4 | Packing recommender (§7.2) | Two climates in one suitcase. Useful from about two weeks out. |
+| 5 | Offline pre-download (§13.1) | Must be tested before the connectivity disappears, not during. |
+| 6 | Port plans and excursions (§6.2) | Ten ports. Bookable now. |
+
+#### While at sea — sixteen nights
+
+This is the only chance to test these against real conditions before the next trip.
+
+| Capability | Why it must be aboard |
+|---|---|
+| Voice journal capture (§10.3) | The trip is the data. It cannot be recreated afterwards. |
+| Photo capture with device clock records (§10.2) | The eastbound clock advance happens once. |
+| Return-to-ship alerts (§6.4) | Ten ports of live testing, including tender calls. |
+| Offline operation, everything | Several consecutive mid-Atlantic sea days. |
+
+Even a rough version of the journal and clock capture is worth shipping. **Raw captured data
+with correct timestamps is recoverable later; data never captured is gone.** If the drafted
+entries, albums, and purge tools are not finished by departure, capture anyway and process
+after.
+
+#### After the trip
+
+Wardrobe learning, albums, retrospective, and the enrichment pipeline all build against a
+complete real trip rather than an invented one. Try-on and the private module follow, with
+the next sailing as their target.
+
+#### What this displaces
+
+The flight sandbox, road trips, deck plan parsing, and the shared library extraction all
+move behind the departure date. None of them helps on 26 September.

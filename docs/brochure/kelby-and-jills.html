@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kelby &amp; Jill&rsquo;s Trip Planning App</title>
+<style>
+  :root {
+    --navy: #143342;
+    --teal: #0d7377;
+    --teal-bright: #1aa6a8;
+    --coral: #e85a4f;
+    --coral-deep: #d4453a;
+    --gold: #f0a35e;
+    --gold-soft: #ffe8c8;
+    --cream: #fff8f0;
+    --lilac: #f3e8ff;
+    --sky: #e0f4f5;
+    --white: #ffffff;
+    --muted: #3d5560;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--navy);
+    background: #0f1c26;
+    line-height: 1.5;
+  }
+
+  /* ——— Shared page shell ——— */
+  .page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    position: relative;
+  }
+
+  /* ——— Page 1: Cover ——— */
+  .cover {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: clamp(2.5rem, 7vw, 5rem);
+    color: #fff;
+    background:
+      linear-gradient(
+        to top,
+        rgba(15, 28, 38, 0.88) 0%,
+        rgba(15, 28, 38, 0.5) 40%,
+        rgba(15, 28, 38, 0.18) 65%,
+        rgba(15, 28, 38, 0.1) 100%
+      ),
+      url("cover.jpg") center / cover no-repeat;
+  }
+
+  .cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 80% 55% at 70% 18%,
+      rgba(244, 162, 97, 0.22),
+      transparent 58%
+    );
+  }
+
+  .cover-content {
+    position: relative;
+    z-index: 1;
+    max-width: 42rem;
+  }
+
+  .cover .eyebrow {
+    display: inline-block;
+    font-size: clamp(0.95rem, 1.8vw, 1.1rem);
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #f5d9b8;
+    margin-bottom: 1rem;
+  }
+
+  .cover h1 {
+    font-size: clamp(2.6rem, 7.5vw, 4.1rem);
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    margin-bottom: 1.1rem;
+    text-shadow: 0 3px 28px rgba(0, 0, 0, 0.3);
+  }
+
+  .cover .rule {
+    width: 4rem;
+    height: 4px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #f0a35e, #7ec8c4, #e85a4f);
+    margin-bottom: 1.15rem;
+  }
+
+  .cover .tagline {
+    font-size: clamp(1.25rem, 2.8vw, 1.55rem);
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.95);
+    letter-spacing: 0.02em;
+  }
+
+  .page-badge {
+    position: absolute;
+    top: 1.5rem;
+    right: 1.5rem;
+    z-index: 50;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.45rem 0.85rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+    backdrop-filter: blur(6px);
+  }
+
+  /* ——— Feature pages: vacation photo full page ——— */
+  .feature-page {
+    padding: clamp(2.75rem, 5vw, 3.75rem) clamp(1.5rem, 4vw, 3rem) clamp(3rem, 6vw, 4rem);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  .feature-page.plan {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-sea.jpg");
+  }
+
+  .feature-page.plan .page-badge {
+    background: #2c3e48;
+    color: #f0e6d8;
+  }
+
+  .feature-page.pack {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-pool.jpg");
+  }
+
+  .feature-page.pack .feature-header {
+    background: linear-gradient(120deg, #2a3a42 0%, #3d4f58 55%, #5c4f42 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.pack .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.pack .page-badge {
+    background: #2a3a42;
+    color: #f0e6d8;
+  }
+
+  .feature-page.capture {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-harbor.jpg");
+  }
+
+  .feature-page.capture .feature-header {
+    background: linear-gradient(120deg, #2f3a4a 0%, #3d4a5c 55%, #4a5568 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.capture .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.capture .page-badge {
+    background: #2f3a4a;
+    color: #f0e6d8;
+  }
+
+  .feature-page.album {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-terrace.jpg");
+  }
+
+  .feature-page.album .feature-header {
+    background: linear-gradient(120deg, #2c3838 0%, #3d4a48 55%, #5a5248 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.album .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.album .page-badge {
+    background: #2c3838;
+    color: #f0e6d8;
+  }
+
+  .feature-page.group {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-square.jpg");
+  }
+
+  .feature-page.group .feature-header {
+    background: linear-gradient(120deg, #2d3840 0%, #3e4a52 55%, #4a5248 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.group .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.group .page-badge {
+    background: #2d3840;
+    color: #f0e6d8;
+  }
+
+  .feature-page.money {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-cafe.jpg");
+  }
+
+  .feature-page.money .feature-header {
+    background: linear-gradient(120deg, #2e3a36 0%, #3f4a42 55%, #524a40 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.money .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.money .page-badge {
+    background: #2e3a36;
+    color: #f0e6d8;
+  }
+
+  .feature-page.ontime {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-pier.jpg");
+  }
+
+  .feature-page.ontime .feature-header {
+    background: linear-gradient(120deg, #2c3840 0%, #3d4850 55%, #4a5248 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.ontime .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.ontime .page-badge {
+    background: #2c3840;
+    color: #f0e6d8;
+  }
+
+  .feature-page.meds {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-ocean.jpg");
+  }
+
+  .feature-page.meds .feature-header {
+    background: linear-gradient(120deg, #2a3840 0%, #3a4850 55%, #4a524c 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.meds .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.meds .page-badge {
+    background: #2a3840;
+    color: #f0e6d8;
+  }
+
+  .feature-page.next {
+    background-image:
+      linear-gradient(165deg, rgba(255, 252, 248, 0.88) 0%, rgba(255, 252, 248, 0.82) 100%),
+      url("bg-coast.jpg");
+  }
+
+  .feature-page.next .feature-header {
+    background: linear-gradient(120deg, #2c383c 0%, #3d484c 55%, #524a42 100%);
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+  }
+
+  .feature-page.next .shots-label {
+    color: #4a5560;
+  }
+
+  .feature-page.next .page-badge {
+    background: #2c383c;
+    color: #f0e6d8;
+  }
+
+  .feature-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+
+  .feature-header {
+    background: linear-gradient(120deg, #2c3e48 0%, #3a4f58 55%, #4a5c55 100%);
+    color: #f7f3ee;
+    border-radius: 1rem;
+    padding: clamp(1.35rem, 3vw, 1.85rem) clamp(1.35rem, 3vw, 1.85rem);
+    margin-bottom: 1.75rem;
+    box-shadow: 0 12px 32px rgba(30, 40, 48, 0.18);
+    border: 1px solid rgba(212, 196, 168, 0.28);
+  }
+
+  .feature-header h2 {
+    font-size: clamp(2.25rem, 5vw, 3rem);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.12;
+    color: #f7f3ee;
+  }
+
+  .bullets {
+    list-style: none;
+    display: grid;
+    gap: 0.75rem;
+    margin-bottom: 2.25rem;
+  }
+
+  .bullets li {
+    font-size: clamp(1.12rem, 2vw, 1.28rem);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--navy);
+    background: rgba(255, 255, 255, 0.94);
+    border-radius: 0.75rem;
+    padding: 0.95rem 1.1rem 0.95rem 1.15rem;
+    box-shadow:
+      0 6px 18px rgba(30, 40, 48, 0.06),
+      0 0 0 1px rgba(30, 40, 48, 0.06);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.85rem;
+    align-items: start;
+    border-left: 3px solid #9a8b74;
+  }
+
+  .bullets li:nth-child(n) { border-left-color: #9a8b74; }
+
+  .bullets li .n {
+    flex-shrink: 0;
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #f7f3ee;
+    background: #3a4a52;
+    margin-top: 0.12rem;
+    letter-spacing: 0.02em;
+  }
+
+  .bullets li:nth-child(n) .n {
+    background: #3a4a52;
+  }
+
+  .shots-label {
+    font-size: clamp(1rem, 1.7vw, 1.12rem);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #4a5560;
+    margin-bottom: 1rem;
+  }
+
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+    justify-items: center;
+  }
+
+  .shot {
+    margin: 0;
+    text-align: center;
+    width: 100%;
+    max-width: 280px;
+  }
+
+  /* Phone only — same size for every shot */
+  .shot img {
+    display: block;
+    width: 240px;
+    height: 480px;
+    object-fit: contain;
+    margin: 0 auto;
+    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.28));
+  }
+
+  .shot figcaption {
+    margin-top: 0.9rem;
+    font-size: clamp(1.05rem, 1.8vw, 1.2rem);
+    font-weight: 800;
+    color: var(--navy);
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 0.65rem;
+    padding: 0.55rem 0.65rem 0.65rem;
+  }
+
+  .shot figcaption span {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: clamp(0.95rem, 1.5vw, 1.05rem);
+    font-weight: 550;
+    color: var(--muted);
+  }
+
+  @media (max-width: 900px) {
+    .shots {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media print {
+    .page {
+      min-height: 100vh;
+      break-after: page;
+      break-inside: avoid;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- PAGE 1 — Cover -->
+  <section class="page cover" aria-label="Cover">
+    <div class="page-badge">Page 1</div>
+    <div class="cover-content">
+      <div class="eyebrow">Overview</div>
+      <h1>Kelby &amp; Jill&rsquo;s<br />Trip Planning App</h1>
+      <div class="rule" aria-hidden="true"></div>
+      <p class="tagline">Plan. Pack. Capture. Share.</p>
+    </div>
+  </section>
+
+  <!-- PAGE 2 — Plan the trip -->
+  <section class="page feature-page plan" id="plan" aria-label="Plan the trip">
+    <div class="page-badge">Page 2</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Plan the trip</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Try &ldquo;what if&rdquo; changes &mdash; different cruises, excursions, or flights &mdash; and see how plan, cost, and risk shift</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Build a day-by-day trip with dinners, shows, and outings in one place</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Get a short &ldquo;do this / skip that&rdquo; list for each port that matches your time, weather, and interests</span>
+        </li>
+        <li>
+          <span class="n">4</span>
+          <span>Pick a cabin with a plain read on noise, motion, and view</span>
+        </li>
+        <li>
+          <span class="n">5</span>
+          <span>Play with the budget: packages, onboard credit, and whether an upgrade is worth it</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-plan-sandbox.png" alt="What if comparison screen" />
+          <figcaption>
+            What if?
+            <span>Compare cruises, cost, and risk</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-plan-itinerary.png" alt="Day by day itinerary screen" />
+          <figcaption>
+            Your days
+            <span>Ports, dinners, shows, outings</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-plan-port.png" alt="Port day do this skip this screen" />
+          <figcaption>
+            In port
+            <span>Do this / skip that</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 3 — Pack for the trip -->
+  <section class="page feature-page pack" id="pack" aria-label="Pack for the trip">
+    <div class="page-badge">Page 3</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Pack for the trip</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Build a full packing list for this sailing &mdash; clothes, shoes, gear, chargers, toiletries, documents</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Wardrobe plan for this trip&rsquo;s weather and events, with more outfits from fewer pieces</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Match clothes to each part of the day (excursion, lunch, dress-up dinner, show)</span>
+        </li>
+        <li>
+          <span class="n">4</span>
+          <span>Spot gaps before you shop or pack (&ldquo;you still need one warm layer for dress-up nights&rdquo;)</span>
+        </li>
+        <li>
+          <span class="n">5</span>
+          <span>Flag extras you do not need because other pieces already cover those days</span>
+        </li>
+        <li>
+          <span class="n">6</span>
+          <span>See yourself in AI try-on images wearing different combinations</span>
+        </li>
+        <li>
+          <span class="n">7</span>
+          <span>Embarkation-day bag: what you need until checked luggage reaches the cabin (change of clothes, meds, chargers, documents)</span>
+        </li>
+        <li>
+          <span class="n">8</span>
+          <span>Warn about cruise-line banned items before they end up in the suitcase</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-pack-tryon.png" alt="AI try-on screen" />
+          <figcaption>
+            Try it on
+            <span>See combinations on you</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-pack-outfits.png" alt="Daily outfits screen" />
+          <figcaption>
+            Outfits by day
+            <span>Morning through evening</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-pack-list.png" alt="Packing list screen" />
+          <figcaption>
+            Your list
+            <span>What to pack &mdash; and why</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 4 — Capture the trip -->
+  <section class="page feature-page capture" id="capture" aria-label="Capture the trip">
+    <div class="page-badge">Page 4</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Capture the trip</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>One-tap voice notes while you&rsquo;re out (even mid-ocean)</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Photos sorted onto the right day and place for you</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>A ready-to-edit journal draft each day instead of a blank page</span>
+        </li>
+        <li>
+          <span class="n">4</span>
+          <span>Find near-duplicate shots and recommend which to keep and which to delete</span>
+        </li>
+        <li>
+          <span class="n">5</span>
+          <span>Optionally blend the best of similar shots into one stronger photo with AI</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-capture-photos.png" alt="Photos by day screen" />
+          <figcaption>
+            My day
+            <span>Photos sorted for you</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-capture-voice.png" alt="Voice note screen" />
+          <figcaption>
+            Voice notes
+            <span>One tap, anywhere</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-capture-cleanup.png" alt="Keep or delete screen" />
+          <figcaption>
+            Keep or delete
+            <span>Duplicates &mdash; or blend the best</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 5 — Create a shareable album -->
+  <section class="page feature-page album" id="album" aria-label="Create a shareable album">
+    <div class="page-badge">Page 5</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Create a shareable album</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Turn the trip&rsquo;s photos into an album people will actually finish</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Separate albums for different audiences (family vs. the four of you)</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Share as a pretty web link, a print book, or a short video with your voice notes</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-album-build.png" alt="Album builder screen" />
+          <figcaption>
+            Build the album
+            <span>Day by day, ready to finish</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-album-audiences.png" alt="Albums by audience screen" />
+          <figcaption>
+            By audience
+            <span>Family, the four of you, friends</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-album-share.png" alt="Share album options screen" />
+          <figcaption>
+            Share it
+            <span>Web link, print book, or short video</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 6 — Coordinate with travel partners -->
+  <section class="page feature-page group" id="group" aria-label="Coordinate with travel partners">
+    <div class="page-badge">Page 6</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Coordinate with travel partners</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Share the plan, votes on excursions, and meeting spots</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Split expenses fairly and settle up at the end</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Share photos and video with the people on the trip &mdash; only what each person approves</span>
+        </li>
+        <li>
+          <span class="n">4</span>
+          <span>Keep couple and personal things private while the group still has a shared trip</span>
+        </li>
+        <li>
+          <span class="n">5</span>
+          <span>On a port day, see who is where and who is running late for the ship</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-group-plan.png" alt="Shared plan and votes screen" />
+          <figcaption>
+            Shared plan
+            <span>Votes, meeting spots, outings</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-group-expenses.png" alt="Expense split screen" />
+          <figcaption>
+            Split expenses
+            <span>Fair split, settle at the end</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-group-port.png" alt="Port day group view screen" />
+          <figcaption>
+            Port day
+            <span>Who is where, who is late</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 7 — Track spending and local cash -->
+  <section class="page feature-page money" id="money" aria-label="Track spending and local cash">
+    <div class="page-badge">Page 7</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Track spending and local cash</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Watch spend against the plan as you go</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Know whether drink, Wi&#8209;Fi, and dining packages are paying off</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Get a cash plan built from your planned activities in each country &mdash; how much, which currency, small bills</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-money-spend.png" alt="Live spending versus plan screen" />
+          <figcaption>
+            Live spend
+            <span>Against the plan, in dollars</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-money-packages.png" alt="Package break-even screen" />
+          <figcaption>
+            Packages
+            <span>Drinks, Wi&#8209;Fi, dining &mdash; worth it?</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-money-cash.png" alt="Cash plan by country screen" />
+          <figcaption>
+            Cash by country
+            <span>From your activities, small bills</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 8 — Stay on time -->
+  <section class="page feature-page ontime" id="ontime" aria-label="Stay on time">
+    <div class="page-badge">Page 8</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Stay on time</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Gentle early nudges so passports, entry rules, insurance, and booking windows do not sneak up</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Reminders that belong to the right person (your passport vs. someone else&rsquo;s)</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Live &ldquo;leave now for the ship&rdquo; countdown on port days</span>
+        </li>
+        <li>
+          <span class="n">4</span>
+          <span>Nudges that escalate if you are cutting it close &mdash; and can ping the rest of the party</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-ontime-prep.png" alt="Per-person prep deadlines screen" />
+          <figcaption>
+            Before you sail
+            <span>Passports, bookings, insurance</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-ontime-leaveby.png" alt="Leave-by ship countdown screen" />
+          <figcaption>
+            Leave by
+            <span>Countdown to all-aboard</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-ontime-escalate.png" alt="Escalating group alert screen" />
+          <figcaption>
+            Leave now
+            <span>Escalate and notify the party</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 9 — Manage medications -->
+  <section class="page feature-page meds" id="meds" aria-label="Manage medications">
+    <div class="page-badge">Page 9</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Manage medications</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Build a personal med plan for the sailing (private to you)</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Show dosing times as the ship&rsquo;s clock jumps east</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Flag meds that need special handling or paperwork for the countries on this itinerary</span>
+        </li>
+        <li>
+          <span class="n">4</span>
+          <span>Warn when cabin storage is not cold enough and what options the app found</span>
+        </li>
+        <li>
+          <span class="n">5</span>
+          <span>Keep a one-page emergency card ready on your phone</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-meds-plan.png" alt="Personal med plan checklist screen" />
+          <figcaption>
+            Your med plan
+            <span>Private supply checklist</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-meds-schedule.png" alt="Dosing schedule across ship time zones" />
+          <figcaption>
+            Ship-time dosing
+            <span>Adjusted when the clock jumps</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-meds-safety.png" alt="Cabin storage and emergency card screen" />
+          <figcaption>
+            Safety card
+            <span>Storage rules and emergency info</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 10 — Use this trip for the next one -->
+  <section class="page feature-page next" id="next" aria-label="Use this trip for the next one">
+    <div class="page-badge">Page 10</div>
+    <div class="feature-inner">
+      <header class="feature-header">
+        <h2>Use this trip for the next one</h2>
+      </header>
+
+      <ul class="bullets">
+        <li>
+          <span class="n">1</span>
+          <span>Remember what you packed and never wore</span>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <span>Compare what you planned to spend vs. what you did</span>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <span>Keep ratings on tours and operators you would book again</span>
+        </li>
+        <li>
+          <span class="n">4</span>
+          <span>Get a &ldquo;one year ago today&hellip;&rdquo; memory with a photo and a line from the journal</span>
+        </li>
+        <li>
+          <span class="n">5</span>
+          <span>Start the next trip&rsquo;s plan from this trip&rsquo;s lessons</span>
+        </li>
+      </ul>
+
+      <p class="shots-label">What it might look like</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="phone-next-lessons.png" alt="Trip lessons retrospective screen" />
+          <figcaption>
+            Trip lessons
+            <span>Packed unused, spend, tour ratings</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-next-memory.png" alt="One year ago today memory screen" />
+          <figcaption>
+            One year ago today
+            <span>One photo, one journal line</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="phone-next-plan.png" alt="Next trip planner from lessons screen" />
+          <figcaption>
+            Next trip
+            <span>Plan starts from last trip&rsquo;s lessons</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>
+
+
+
+
+
+
+
+

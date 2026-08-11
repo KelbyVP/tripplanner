@@ -1,0 +1,13 @@
+{
+  "name": "tripplanner",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "TripPlanner — access-control foundation tests",
+  "scripts": {
+    "test:access": "node --test tests/access/*.js"
+  },
+  "dependencies": {
+    "pocketbase": "^0.26.2"
+  }
+}

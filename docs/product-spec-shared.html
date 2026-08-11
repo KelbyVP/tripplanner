@@ -1,0 +1,878 @@
+<title>TripPlanner — Product Specification</title>
+
+<style>
+:root{
+  --ground:#E7EDEC; --surface:#F7F5EF; --surface-2:#DFE7E6;
+  --ink:#14262B; --ink-soft:#4B6068; --ink-faint:#7A8E93;
+  --rule:#BFCFCE; --rule-soft:#D3DEDD;
+  --accent:#0C6157; --accent-soft:#0C61571A;
+  --signal:#A5401F; --signal-soft:#A5401F14;
+  --f-display:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --f-body:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --f-util:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --measure:68ch;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#0E1A1C; --surface:#162326; --surface-2:#1B2C2F;
+    --ink:#DEE7E5; --ink-soft:#9DB1B2; --ink-faint:#6E8385;
+    --rule:#2C4145; --rule-soft:#233539;
+    --accent:#4FB6A5; --accent-soft:#4FB6A51F;
+    --signal:#E08155; --signal-soft:#E0815518;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0E1A1C; --surface:#162326; --surface-2:#1B2C2F;
+  --ink:#DEE7E5; --ink-soft:#9DB1B2; --ink-faint:#6E8385;
+  --rule:#2C4145; --rule-soft:#233539;
+  --accent:#4FB6A5; --accent-soft:#4FB6A51F;
+  --signal:#E08155; --signal-soft:#E0815518;
+}
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);font-family:var(--f-body);font-size:17px;line-height:1.62;margin:0;-webkit-font-smoothing:antialiased}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);max-width:1180px;margin:0 auto;padding:0 clamp(20px,5vw,56px) 96px}
+@media (min-width:1000px){.wrap{grid-template-columns:210px minmax(0,1fr);gap:clamp(40px,6vw,80px)}}
+.masthead{grid-column:1/-1;border-bottom:1px solid var(--rule);padding:clamp(48px,8vw,88px) 0 28px;margin-bottom:44px}
+.eyebrow{font-family:var(--f-util);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin:0 0 18px}
+.masthead h1{font-family:var(--f-display);font-size:clamp(2.4rem,6vw,4rem);line-height:1.04;font-weight:600;letter-spacing:-.02em;text-wrap:balance;margin:0 0 14px}
+.standfirst{font-size:clamp(1.05rem,2vw,1.25rem);color:var(--ink-soft);max-width:52ch;margin:0 0 30px;text-wrap:pretty}
+.meta{display:flex;flex-wrap:wrap;gap:8px 30px;font-family:var(--f-util);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);margin:0;padding:0;list-style:none}
+.meta b{color:var(--ink-soft);font-weight:400}
+.rail{display:none}
+@media (min-width:1000px){.rail{display:block;position:sticky;top:34px;align-self:start;max-height:calc(100vh - 68px);overflow-y:auto}}
+.rail h2{font-family:var(--f-util);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint);font-weight:400;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--rule-soft)}
+.rail ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.rail a{display:grid;grid-template-columns:22px 1fr;gap:6px;font-family:var(--f-util);font-size:12px;line-height:1.4;color:var(--ink-soft);text-decoration:none;border-radius:2px;padding:2px 3px}
+.rail a span{color:var(--ink-faint);font-variant-numeric:tabular-nums}
+.rail a:hover{color:var(--accent);background:var(--accent-soft)}
+main{min-width:0}
+section{border-top:1px solid var(--rule-soft);padding-top:14px;margin-bottom:60px;scroll-margin-top:24px}
+section:first-of-type{border-top:0;padding-top:0}
+.snum{font-family:var(--f-util);font-size:11px;letter-spacing:.16em;color:var(--accent);display:block;margin-bottom:12px;font-variant-numeric:tabular-nums}
+h2.sec{font-family:var(--f-display);font-size:clamp(1.55rem,3.2vw,2.05rem);line-height:1.16;font-weight:600;letter-spacing:-.015em;text-wrap:balance;margin:0 0 20px;max-width:24ch}
+h3{font-family:var(--f-display);font-size:1.13rem;font-weight:600;line-height:1.3;margin:34px 0 10px;text-wrap:balance}
+h4{font-family:var(--f-util);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);font-weight:400;margin:26px 0 8px}
+p,ul,ol{max-width:var(--measure)}
+p{margin:0 0 14px;text-wrap:pretty}
+ul,ol{margin:0 0 16px;padding-left:1.15em}
+li{margin-bottom:6px}
+li::marker{color:var(--ink-faint)}
+strong{font-weight:600}
+em{font-style:italic;color:var(--ink-soft)}
+.lede{font-size:1.08rem;color:var(--ink-soft);border-left:2px solid var(--accent);padding-left:18px;margin:0 0 24px;max-width:56ch}
+.tscroll{overflow-x:auto;margin:0 0 20px;border:1px solid var(--rule-soft);border-radius:2px}
+table{border-collapse:collapse;width:100%;min-width:440px;font-size:14.5px;background:var(--surface)}
+th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--rule-soft);vertical-align:top}
+th{font-family:var(--f-util);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);font-weight:400;background:var(--surface-2);white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}
+.note{background:var(--surface);border:1px solid var(--rule-soft);border-left:2px solid var(--accent);border-radius:2px;padding:16px 18px 4px;margin:0 0 22px;max-width:var(--measure)}
+.note.watch{border-left-color:var(--signal);background:var(--signal-soft)}
+.note .tag{font-family:var(--f-util);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:8px}
+.note.watch .tag{color:var(--signal)}
+.note p:last-child{margin-bottom:14px}
+pre.flow{font-family:var(--f-util);font-size:12.5px;line-height:1.7;background:var(--surface);border:1px solid var(--rule-soft);border-radius:2px;padding:16px 18px;overflow-x:auto;margin:0 0 20px;color:var(--ink-soft)}
+code{font-family:var(--f-util);font-size:.86em;background:var(--surface-2);padding:1px 5px;border-radius:2px}
+pre code{background:none;padding:0;font-size:inherit}
+.phases{list-style:none;padding:0;margin:0;max-width:var(--measure)}
+.phases li{display:grid;grid-template-columns:64px 1fr;gap:18px;padding:15px 0;border-top:1px solid var(--rule-soft);margin:0}
+.phases li:last-child{border-bottom:1px solid var(--rule-soft)}
+.phases .ph{font-family:var(--f-util);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);padding-top:4px}
+.phases h3{margin:0 0 4px;font-size:1.02rem}
+.phases p{margin:0;font-size:15px;color:var(--ink-soft)}
+footer{grid-column:1/-1;border-top:1px solid var(--rule);margin-top:20px;padding-top:20px;font-family:var(--f-util);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Product specification &middot; Draft 3</p>
+    <h1>TripPlanner</h1>
+    <p class="standfirst">One app to plan a trip, live it, and keep it. Cruise first, on a model that extends to road trips.</p>
+    <ul class="meta">
+      <li><b>Status</b> Design only</li>
+      <li><b>Revised</b> 2026-08-11</li>
+      <li><b>First line</b> Norwegian</li>
+    </ul>
+  </header>
+
+  <nav class="rail" aria-label="Contents">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#s1"><span>01</span>Vision</a></li>
+      <li><a href="#s2"><span>02</span>Scopes</a></li>
+      <li><a href="#s3"><span>03</span>Data model</a></li>
+      <li><a href="#s4"><span>04</span>Prompts</a></li>
+      <li><a href="#s5"><span>05</span>Budget</a></li>
+      <li><a href="#s6"><span>06</span>Ports &amp; movement</a></li>
+      <li><a href="#s7"><span>07</span>Wardrobe</a></li>
+      <li><a href="#s8"><span>08</span>Health</a></li>
+      <li><a href="#s9"><span>09</span>Enrichment</a></li>
+      <li><a href="#s10"><span>10</span>Journal</a></li>
+      <li><a href="#s11"><span>11</span>Flight sandbox</a></li>
+      <li><a href="#s12"><span>12</span>Groups</a></li>
+      <li><a href="#s13"><span>13</span>Sync &amp; conflicts</a></li>
+      <li><a href="#s14"><span>14</span>Infrastructure</a></li>
+      <li><a href="#s15"><span>15</span>Phasing</a></li>
+      <li><a href="#s16"><span>16</span>Shared libraries</a></li>
+      <li><a href="#s17"><span>17</span>Resolved &amp; open</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <section id="s1">
+      <span class="snum">01</span>
+      <h2 class="sec">Vision</h2>
+      <p class="lede">One app for planning, living, and remembering a trip. Cruises first, extending to road trips on the same data model.</p>
+      <ol>
+        <li><strong>Offline first.</strong> Ship internet is slow, costly, and often absent. The app must do its whole job with no network.</li>
+        <li><strong>The app absorbs the research.</strong> The user never reads a forum thread or a deck plan PDF. The app presents a plain answer at the decision point.</li>
+        <li><strong>The app prompts, early.</strong> It raises each need with enough lead time to fix the problem, not merely to notice it.</li>
+        <li><strong>Each trip teaches the next one.</strong> The next trip's plan starts from the last trip's record.</li>
+      </ol>
+    </section>
+
+    <section id="s2">
+      <span class="snum">02</span>
+      <h2 class="sec">Scopes and access</h2>
+      <h3>A scope is not a trip</h3>
+      <p>Two couples sail together on one trip. Each couple has modules the other must never see. Scope is therefore a <strong>first-class entity, independent of trip</strong>. One trip carries several overlapping scopes.</p>
+<pre class="flow"><code>Trip: Caribbean, March 2027
+ ├─ Scope A  "Trip"       members: all four      itinerary, group budget
+ ├─ Scope B  "Couple 1"   members: two           private modules, wardrobe
+ ├─ Scope C  "Couple 2"   members: two           their own
+ ├─ Scope D  "Person 1"   members: one           documents, medication
+ └─ Scope E  "Person 2"   members: one           personal</code></pre>
+      <h3>Rules</h3>
+      <ul>
+        <li>Every row of every table carries a <code>scope_id</code>. There is no unscoped data.</li>
+        <li>A scope has an explicit member list. Membership is per user, not per trip.</li>
+        <li>Modules are enabled per scope. Scope B runs modules Scope C does not know exist.</li>
+        <li>A user's view of a trip is the union of the scopes they belong to. Nothing else is fetched, and nothing else exists in their local database.</li>
+      </ul>
+      <div class="note watch">
+        <span class="tag">Enforcement</span>
+        <p>Every query runs through a scoped view keyed on the requesting user's membership. A client-side filter is not acceptable &mdash; it leaks through an API response, a sync payload, a backup export, or a screenshot. Local databases sync only the scopes that device's user belongs to.</p>
+      </div>
+      <h3>Roles within a scope</h3>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Role</th><th>Capability</th></tr></thead>
+          <tbody>
+            <tr><td>owner</td><td>Creates the scope, manages members, enables modules</td></tr>
+            <tr><td>editor</td><td>Reads and edits scope data</td></tr>
+            <tr><td>contributor</td><td>Adds data, edits only their own</td></tr>
+            <tr><td>viewer</td><td>Reads only</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Role is per scope. A user is <code>owner</code> of their own and <code>editor</code> in the shared one.</p>
+    </section>
+
+    <section id="s3">
+      <span class="snum">03</span>
+      <h2 class="sec">Core data model</h2>
+<pre class="flow"><code>User        id, name, auth, devices[]
+Scope       id, trip_id, label, member_ids[], enabled_modules[]
+Traveler    id, user_id, scope_id, sizes, preferences, dietary, loyalty
+Trip        id, type (cruise | road | general), start, end
+Segment     id, trip_id, kind (sail | flight | drive | stay), start, end
+Day         id, trip_id, date, kind, ship_time, local_time
+Place       id, name, country, coords, type
+Occasion    id, day_id, kind (excursion | dinner | show | pool | transit),
+            start, end, dress_code, exposure, activity_level
+Activity    id, occasion_id, place_id, cost, booking_ref, cash_required
+Item        id, traveler_id, category, attributes{}, photos[], state
+Outfit      id, occasion_id, traveler_id, item_ids[], score
+Expense     id, trip_id, scope_id, day_id, amount, currency, payer, split_rule
+CashPlan    id, trip_id, country, amount, denominations, reasons[]
+Document    id, scope_id, kind, file, expires_on, remediation_days
+MedPlan     id, traveler_id, drug, form, schedule, storage, docs[], customs_flags[]
+Task        id, scope_id, title, due_rule, lead_days, status, module
+Memory      id, scope_id, day_id, kind, media, coords, captured_at,
+            device_id, ship_time
+Album       id, scope_id, audience_label, chapters[], excluded_media[]
+Conflict    id, entity_ref, field, versions[], participants[], thread[]
+DeviceClock id, device_id, segment_id, detected_offset, confidence
+Fact        id, subject_ref, key, value, source_id, observed_on, confidence</code></pre>
+      <p><strong>Occasion</strong> is the key addition. A day holds several occasions. Each gets its own outfit, its own weather exposure, and its own dress code.</p>
+    </section>
+
+    <section id="s4">
+      <span class="snum">04</span>
+      <h2 class="sec">Proactive prompts</h2>
+      <p class="lede">A deadline reminder is useless if the user cannot act in time.</p>
+      <p>Every task carries a <strong>remediation duration</strong>: how long the fix takes in the worst case.</p>
+<pre class="flow"><code>fire_date = deadline − remediation_days − buffer_days</code></pre>
+      <p>A passport renewal takes weeks to months, and longer in peak season. The app raises the passport check the moment a trip is created, and again on a schedule until the user confirms. It never raises it for the first time thirty days out.</p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Prompt</th><th>Remediation reason</th></tr></thead>
+          <tbody>
+            <tr><td>Passport validity</td><td>Renewal takes weeks to months</td></tr>
+            <tr><td>Passports for children</td><td>Shorter validity periods</td></tr>
+            <tr><td>Visa or authorization</td><td>Processing time varies by country</td></tr>
+            <tr><td>Vaccinations</td><td>Some schedules need multiple doses</td></tr>
+            <tr><td>Prescription supply</td><td>Refill limits and doctor's letters take time</td></tr>
+            <tr><td>Travel insurance</td><td>Pre-existing-condition waivers expire early</td></tr>
+            <tr><td>Final payment</td><td>Fixed date, no remediation</td></tr>
+            <tr><td>Fare-drop check</td><td>Only actionable before final payment</td></tr>
+            <tr><td>Dining reservations</td><td>Popular slots go fast</td></tr>
+            <tr><td>Shore excursions</td><td>Popular tours sell out</td></tr>
+            <tr><td>Dietary notice</td><td>The line needs advance notice</td></tr>
+            <tr><td>Cash order</td><td>Banks order foreign currency, they do not stock it</td></tr>
+            <tr><td>Card travel notice</td><td>Prevents a freeze abroad</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Prompts repeat until confirmed or dismissed with a reason. A confirmation records a date and a fact: "Passport checked 2026-09-02, expires 2031-04-11." Prompts are per traveler, not per trip, and escalate as the window closes.</p>
+    </section>
+
+    <section id="s5">
+      <span class="snum">05</span>
+      <h2 class="sec">Budget</h2>
+      <p>Category planning, live spend tracking against plan, onboard credit tracking with an expiry prompt, and what-if modelling where changing one line moves the whole budget.</p>
+      <h3>Break-even calculators</h3>
+      <p>Each takes the user's real habit and returns a number: the beverage package against drinks per day, the Wi-Fi tier against devices and hours, specialty dining package against nights planned, and ship excursions against independent operators with missed-ship risk priced in.</p>
+      <p>Line-specific inputs matter. A beverage package with a per-drink price ceiling changes the break-even math, and the ceiling is a line policy, not a constant.</p>
+    </section>
+
+    <section id="s6">
+      <span class="snum">06</span>
+      <h2 class="sec">Ports and movement</h2>
+
+      <h3>Effective time ashore</h3>
+      <p>The app computes usable time, not the published call time.</p>
+<pre class="flow"><code>effective = (all_aboard − arrival)
+          − tender_out − tender_back
+          − gangway_queue
+          − pier_to_town_transit ×2
+          − safety_buffer</code></pre>
+      <p>A tender port with a long queue turns a nine-hour call into five usable hours. The app states that number before the user plans anything.</p>
+
+      <h3>Things to see and do</h3>
+      <p>Given the effective window, the interests on file, and the weather, the app proposes what to do. It ranks each candidate on:</p>
+      <ul>
+        <li><strong>Time fit.</strong> Does it fit inside the window with the return buffer intact?</li>
+        <li><strong>Interest match</strong> against recorded preferences.</li>
+        <li><strong>Effort.</strong> Distance, terrain, and heat against the party's mobility.</li>
+        <li><strong>Cost</strong> against the remaining port-day budget.</li>
+        <li><strong>Weather fit.</strong> A cave is a good rainy-day answer. A beach is not.</li>
+        <li><strong>Group fit.</strong> The app flags where the party should split and where it should stay together.</li>
+        <li><strong>Independence.</strong> Ship excursion, independent operator, or do it yourself &mdash; each a different price and a different risk.</li>
+      </ul>
+      <p>Output is a short list with a plain reason for each, not a directory. "Three hours ashore after tendering. Enough for the old town and lunch. Not enough for the volcano tour."</p>
+
+      <h3>Cash planning per country</h3>
+      <p>The app walks the planned occasions, collects every cash need &mdash; taxis, cash-only operators, market stalls, tips, beach chairs, entry fees, a contingency reserve &mdash; and answers per country:</p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Question</th><th>Example output</th></tr></thead>
+          <tbody>
+            <tr><td>Which currency?</td><td>Euro. USD accepted at tourist sites, at a poor rate.</td></tr>
+            <tr><td>How much?</td><td>180 EUR for two people across two port days.</td></tr>
+            <tr><td>Denominations?</td><td>Small notes. Vendors rarely break a 50.</td></tr>
+            <tr><td>Where to get it?</td><td>Order from your bank. Port ATMs charge a fee.</td></tr>
+            <tr><td>Card or cash?</td><td>Restaurants take cards. Taxis and stalls do not.</td></tr>
+            <tr><td>Tipping?</td><td>Rounded up, in cash, in euro.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The plan updates when an excursion changes. Afterwards it reconciles against what was actually spent and improves the next estimate.</p>
+
+      <h3>Return-to-transport alerts</h3>
+      <div class="note watch">
+        <span class="tag">The most important live feature</span>
+        <p>The ship does not wait. The app runs a continuous countdown against every hard departure: all-aboard, a gate close, a train, a checkout.</p>
+      </div>
+<pre class="flow"><code>leave_by = departure_time
+         − travel_time_back (live, by the mode in use)
+         − tender_queue (if tendered)
+         − security or gangway time
+         − personal buffer
+         − contingency for the mode's failure rate</code></pre>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Trigger</th><th>Message</th></tr></thead>
+          <tbody>
+            <tr><td>Two hours slack</td><td>"You have two hours before you must start back."</td></tr>
+            <tr><td>30 min to leave-by</td><td>"Start heading back in 30 minutes."</td></tr>
+            <tr><td>At leave-by</td><td>"Leave now for the ship."</td></tr>
+            <tr><td>Past leave-by</td><td>"You are behind schedule. Take a taxi." Shows the port agent number.</td></tr>
+            <tr><td>Well past</td><td>Alerts the rest of the party, with the user's position.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>Requirements</h4>
+      <ul>
+        <li><strong>Works with no network.</strong> Offline maps, offline routing, GPS. Cellular data abroad is unreliable and expensive. This cannot depend on it.</li>
+        <li><strong>Runs on ship time,</strong> always. The phone's clock may be wrong. See section 10.</li>
+        <li><strong>Mode-aware.</strong> Walking, taxi, and tour bus have different return times and failure rates.</li>
+        <li><strong>Group-aware.</strong> Each member gets their own countdown; the group view shows who is furthest out.</li>
+        <li><strong>Applies to airports.</strong> Same engine, different departure: check-in close, security wait, gate close, with historical queue times.</li>
+      </ul>
+    </section>
+
+    <section id="s7">
+      <span class="snum">07</span>
+      <h2 class="sec">Wardrobe and packing</h2>
+
+      <div class="note">
+        <span class="tag">Order correction</span>
+        <p>An earlier draft generated outfits from an already-packed set. That is the wrong order. The hard problem is deciding what to put in the suitcase.</p>
+      </div>
+<pre class="flow"><code>Itinerary + weather + occasions + dress codes
+        ↓
+   What to pack          ← the primary output
+        ↓
+   Outfits per occasion
+        ↓
+   What was actually worn → feeds the next trip</code></pre>
+
+      <h3>The packing recommender</h3>
+      <p>Input: the occasion list, the forecast per day per place, the dress codes, the activity levels, and the traveler's full item library at home. It selects a set that:</p>
+      <ul>
+        <li>Covers every occasion at the required formality.</li>
+        <li>Covers the temperature and precipitation range, with layers rather than bulk.</li>
+        <li>Maximizes outfit combinations per item. It prefers a piece that works in four outfits over one that works in one.</li>
+        <li>Anchors on a coherent color base, so most tops match most bottoms.</li>
+        <li>Respects bag volume and the airline's weight limit.</li>
+        <li>Accounts for a laundry package, if planned.</li>
+        <li>Includes the awkward specifics: a warm layer for an over-air-conditioned dining room, a rain shell, water shoes for a tender beach, closed shoes for a hike.</li>
+      </ul>
+      <p>Output is a list with a reason on each line. "Navy blazer &mdash; covers three dinners and the dress-up night. Pairs with both pairs of trousers." It also names what to leave out. That is the part that saves the suitcase.</p>
+
+      <h3>Gap detection</h3>
+      <p>If the library cannot cover the trip, the app says so beforehand. "You have no outfit at the required formality for two of the four dress-up nights. One dark jacket closes both gaps."</p>
+
+      <h3>Outfits per occasion</h3>
+      <p>A day holds several occasions and each gets its own outfit. An excursion outfit and a dinner outfit on the same day are unrelated garments.</p>
+<pre class="flow"><code>Tue 14 — Cozumel                    Ship time 07:00–17:00
+  09:00  Snorkel excursion   28 °C, sun, sea    → swim, rash guard, water shoes, hat
+  13:00  Town and lunch      31 °C, humid       → linen shirt, shorts, sandals
+  19:30  Dinner, specialty   dress-up night     → blazer, dress shirt, dark trousers
+  21:30  Show                indoor, cold       → add the light layer</code></pre>
+      <p>Scoring inputs per occasion: dress code and formality target; temperature, humidity, precipitation, wind, and sun exposure; activity level and whether clothes will get wet, salty, or dusty; indoor cold, since dining rooms and theaters run cold regardless of the weather outside; repetition cost against recent days; and laundry state, since a garment worn snorkeling is not available tomorrow.</p>
+      <p>The user locks a piece and regenerates around it, or rejects an outfit with a reason that adjusts the weights for that traveler.</p>
+
+      <h3>Visual try-on</h3>
+      <p>Generative garment editing on the traveler's stored base photos. Generation runs as a queued batch job on a workstation GPU, not on the server and not on the phone. Results cache to the device before departure, so they are available offline at sea.</p>
+      <p>Try-on is a pre-trip activity by nature. The user builds the wardrobe at home, weeks ahead. Nothing here needs real time or a network at sea.</p>
+      <div class="note">
+        <span class="tag">Likeness registry</span>
+        <p>The data model records, per traveler, whose likeness may be generated and by whom. With four travelers on one trip this is a functional requirement, not a formality. Try-on images inherit their source photo's scope.</p>
+      </div>
+
+      <h3>Attribute quota engine</h3>
+      <p>A generic engine over any item or outfit attribute. The user sets a target distribution across a trip; the app reports feasibility against the packed set, names the item that closes a shortfall, and produces a night-by-night assignment. Examples: 60% of evening outfits at formality 3 or above; at least two outfits per required dress code; no more than three outfits from one color family.</p>
+    </section>
+
+    <section id="s8">
+      <span class="snum">08</span>
+      <h2 class="sec">Health and medication</h2>
+      <p>A distinct module. It runs in the traveler's personal scope, never the trip scope.</p>
+
+      <h3>Supply</h3>
+      <p>Quantity for the trip length plus a margin for delays &mdash; a missed port or a mechanical delay adds days. Refill timing against departure needs lead time, because insurers limit early refills. It joins the prompt set in section 4.</p>
+
+      <h3>Injections and devices</h3>
+      <ul>
+        <li><strong>Refrigeration.</strong> Cabin refrigerators are often cooling boxes, not true refrigerators, and may not hold a required temperature. The app raises this and names the options: a medical fridge request to the line in advance, or a validated cooling case.</li>
+        <li><strong>Sharps.</strong> Needles and auto-injectors need a doctor's letter and original labeled packaging for screening and customs. The app generates the document checklist.</li>
+        <li><strong>Disposal.</strong> The ship's medical center accepts sharps. The app records how to ask.</li>
+        <li><strong>Carry-on rule.</strong> Medication, needles, and cooling cases go in the carry-on. Checked bags get lost, and get too hot or too cold.</li>
+      </ul>
+
+      <h3>Schedule across time zones</h3>
+      <p>A cruise crosses time zones, sometimes repeatedly. A fixed-interval schedule drifts against the ship's clock. The app models the dosing schedule against the ship's zone changes and shows adjusted times. For interval-critical drugs it flags the conflict rather than guessing.</p>
+      <div class="note watch">
+        <span class="tag">Boundary</span>
+        <p>The app presents schedule arithmetic and the ship's clock changes. It does not give medical advice. Every schedule change carries a plain instruction to confirm with the prescriber, and the plan exports for that appointment.</p>
+      </div>
+
+      <h3>Customs and controls</h3>
+      <p>Some countries restrict drugs that are routine elsewhere, including common stimulants, strong painkillers, and some cold remedies. Penalties can be severe. The app checks each drug against each country on the itinerary and flags anything needing a permit, a declaration, or a prescription copy. It fires at trip creation, because a permit takes time.</p>
+
+      <h3>Onboard and ashore</h3>
+      <p>Ship medical center hours and cost, which most domestic health insurance does not cover. Evacuation cost, as the real argument for the right insurance. A seasickness plan matched to the itinerary's roughness. A one-page offline emergency card per traveler: conditions, drugs, allergies, blood type, contacts.</p>
+    </section>
+
+    <section id="s9">
+      <span class="snum">09</span>
+      <h2 class="sec">The enrichment pipeline</h2>
+      <p class="lede">Use the information available online, but never show a web page. Present it as the app's own plain answer.</p>
+
+      <div class="note">
+        <span class="tag">Source correction</span>
+        <p>An earlier draft proposed generating cabin data from the app's own users. With a small user base that produces nothing. Drop crowdsourcing as a source for anything requiring volume.</p>
+      </div>
+
+      <h3>Derive structurally instead</h3>
+      <p>Most cabin intelligence needs no reviews at all. It is derivable from the deck plan. Parse the plans once per ship, build a spatial model of every cabin and what occupies the space above, below, and beside it, then apply rules:</p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Signal</th><th>Rule</th></tr></thead>
+          <tbody>
+            <tr><td>Noise, above</td><td>Pool deck, buffet, gym, or crew area above means high noise risk</td></tr>
+            <tr><td>Noise, below</td><td>Theater, nightclub, or galley below means high evening noise</td></tr>
+            <tr><td>Noise, side</td><td>Adjacent to an elevator bank, service door, or laundry</td></tr>
+            <tr><td>Motion</td><td>Distance from the ship's center, fore and aft, and deck height</td></tr>
+            <tr><td>Obstruction</td><td>Lifeboat position against balcony position on the plan</td></tr>
+            <tr><td>Convenience</td><td>Walking distance to dining, pool, and theater</td></tr>
+            <tr><td>Connecting door</td><td>Marked on the plan</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>This produces a defensible answer for every cabin on every ship, from one document per ship, with no user volume required. It is stronger than review aggregation because it is complete and it stays current with the plan. Community reports then serve only to confirm or contradict, at low weight, on demand.</p>
+
+      <h3>Source classes and cost</h3>
+      <p>Magnitude bands, not quotes. Confirm each before committing.</p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Need</th><th>Candidate source</th><th>Cost band</th></tr></thead>
+          <tbody>
+            <tr><td>Weather forecast</td><td>Open-Meteo; national weather services</td><td>Free to low</td></tr>
+            <tr><td>Historical climate</td><td>Open-Meteo archive; NOAA</td><td>Free</td></tr>
+            <tr><td>Maps, offline tiles</td><td>OpenStreetMap; MapLibre; self-hosted</td><td>Free + server</td></tr>
+            <tr><td>Routing, offline</td><td>Self-hosted engine on OSM data</td><td>Free + server</td></tr>
+            <tr><td>Geocoding</td><td>Self-hosted Nominatim; Photon</td><td>Free + server</td></tr>
+            <tr><td>Points of interest</td><td>OpenStreetMap; Wikidata</td><td>Free</td></tr>
+            <tr><td>Destination guides</td><td>Wikivoyage (CC licensed, attribution)</td><td>Free</td></tr>
+            <tr><td>Tides</td><td>National tide services</td><td>Free to low</td></tr>
+            <tr><td>Currency rates</td><td>Central bank feeds</td><td>Free</td></tr>
+            <tr><td>Flight schedules and status</td><td>Commercial flight APIs</td><td>Low to medium</td></tr>
+            <tr><td>Flight delay history</td><td>Government aviation statistics</td><td>Free</td></tr>
+            <tr><td>Itineraries, deck plans</td><td>Published line documents, parsed</td><td>Effort, not fee</td></tr>
+            <tr><td>Visa and entry rules</td><td>Government sources; aggregators</td><td>Free to medium</td></tr>
+            <tr><td>Drug import rules</td><td>Government and embassy sources</td><td>Free, high effort</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Sequencing.</strong> Everything in the free band covers the majority of the app's needs, and much of it self-hosts, which removes both the fee and the network dependency. Start there. Add one paid flight data source when the flight sandbox becomes real. Defer everything else.</p>
+
+      <h3>Claims and aggregation</h3>
+      <p>Unstructured text becomes typed claims with a subject, key, value, source, observation date, and confidence. Claims aggregate into facts. Confidence rises with agreement, falls with age, and drops on conflict. Facts observed before a ship's last refit are down-weighted or dropped.</p>
+
+      <div class="note watch">
+        <span class="tag">Licensing</span>
+        <p>Official APIs, open data, and published line documents are the safe path. Community review sites forbid bulk extraction in their terms. Do not build a dependency on scraping them. For the residual gap, use an on-demand search-and-summarize call for a single subject at question time.</p>
+      </div>
+
+      <h3>The first line</h3>
+      <p>One line is encoded first, then others follow the same schema. The per-line rule set:</p>
+      <ul>
+        <li><strong>Dining model.</strong> Freestyle against fixed seating changes the reservation strategy the app recommends.</li>
+        <li><strong>Dress code</strong> per venue and per night. This drives the packing recommender.</li>
+        <li><strong>Promotion structure.</strong> Which perks a bundle includes.</li>
+        <li><strong>Beverage package ceiling</strong> above which the guest pays the difference. This changes the break-even math.</li>
+        <li><strong>Service charge.</strong> Daily amount per person, and whether it is prepaid.</li>
+        <li><strong>Loyalty tiers</strong> and the benefits per tier.</li>
+        <li><strong>Prohibited items,</strong> which differ by line.</li>
+        <li><strong>Booking windows,</strong> which often vary by loyalty tier.</li>
+        <li><strong>Fleet.</strong> Ship names, classes, deck plans, refit dates.</li>
+      </ul>
+      <div class="note watch">
+        <span class="tag">Verification requirement</span>
+        <p>These policies change. Every value is a fact with a source and an observation date, refreshed on a schedule. None of them is a constant in code.</p>
+      </div>
+    </section>
+
+    <section id="s10">
+      <span class="snum">10</span>
+      <h2 class="sec">Journal and memories</h2>
+
+      <h3>Automatic filing</h3>
+      <p>Photos file themselves by day and place. Timestamps plus the itinerary give the day. Coordinates give the place. At sea, the ship's track by time gives the position.</p>
+
+      <h3>The clock problem</h3>
+      <div class="note watch">
+        <span class="tag">Correction</span>
+        <p>An earlier draft claimed cameras do not change time zone. That is wrong for phones, which update automatically from the network or from location. The real problem is more complex.</p>
+      </div>
+      <ol>
+        <li><strong>EXIF carries no time zone.</strong> <code>DateTimeOriginal</code> is local wall time. <code>OffsetTimeOriginal</code> exists in the newer standard, but not every device writes it.</li>
+        <li><strong>At sea, phones stop updating.</strong> With no cell service a phone holds its last known zone across several sea days while the ship advances its clock, then jumps when it acquires a local carrier in port.</li>
+        <li><strong>Dedicated cameras hold a manually set clock</strong> and never change it.</li>
+        <li><strong>The ship's clock may match no port.</strong> Lines set it operationally.</li>
+        <li><strong>Several travelers means several devices,</strong> each wrong differently.</li>
+      </ol>
+      <h4>The design</h4>
+      <ul>
+        <li>Maintain a <code>DeviceClock</code> record per device per segment. Do not assume one offset.</li>
+        <li>Read <code>OffsetTimeOriginal</code> where the device writes it. That resolves the photo outright.</li>
+        <li>Otherwise solve for the offset. Anchor on photos with GPS: coordinates give the true place, the itinerary gives the true ship time there, and the difference from the EXIF timestamp is that device's offset for the segment.</li>
+        <li>Detect jumps. A step change in the solved offset marks the moment the device re-acquired a network. Split the segment there.</li>
+        <li>Propagate the solved offset to photos with no GPS fix from the same device in the same segment.</li>
+        <li><strong>Normalize everything to ship time.</strong> It is the clock the itinerary runs on and the clock the all-aboard alarm runs on.</li>
+        <li>Show a confidence flag where the offset is solved rather than read, and let the user correct a whole segment with one adjustment.</li>
+      </ul>
+      <p>The payoff: several travelers' photos interleave correctly into one timeline. This is the feature that makes a pooled album work at all.</p>
+
+      <h3>Voice notes</h3>
+      <p>Voice is the primary journal input. One button, screen locked, no network, one hand. Context is stamped at capture, not at transcription: wall time, ship time, local port time, coordinates and fix accuracy, the resolved place name, the ship's position and heading at sea, the day record, the occasion in progress, and the weather.</p>
+      <p>Audio transcribes on device where hardware allows, otherwise when a network returns. The app keeps the original audio. A transcript is a convenience; the recording is the memory.</p>
+
+      <h3>The wardrobe link and the drafted entry</h3>
+      <p>The app matches clothing in photos against the item library and records what was actually worn, per occasion, feeding the next trip's packing recommender at no cost to the user.</p>
+      <p>It then drafts each day's journal entry from the day, port, weather, plan, spend, route, and photos. The user edits it. An empty text box gets abandoned by day three. A draft gets edited.</p>
+
+      <h3>Media purge</h3>
+      <p>Storage is not the constraint &mdash; attention is. Thousands of photos make an album impossible to build and a memory impossible to find.</p>
+      <h4>End-of-day pass</h4>
+      <ul>
+        <li><strong>Near-duplicate clusters.</strong> Burst frames and repeats of one subject. The app keeps the sharpest, best-exposed, best-eyes-open frame and proposes discarding the rest.</li>
+        <li><strong>Technical failures.</strong> Out of focus, badly exposed, severe motion blur.</li>
+        <li><strong>Accidents.</strong> Pocket shots, covered lens, a photo of the ground.</li>
+        <li><strong>Redundant video.</strong> Long clips where nothing changes, and clips with unusable audio.</li>
+      </ul>
+      <p>An end-of-trip pass sweeps wider, including cross-day duplicates &mdash; the fourth photo of the same church from the same angle on a different day.</p>
+      <div class="note">
+        <span class="tag">Purge rules</span>
+        <p><strong>1. Recommend, never delete.</strong> The app proposes; the user confirms. There is no automatic deletion, ever. <strong>2. Staged deletion.</strong> Confirmed items go to a trash with a retention period. <strong>3. Protect what is used.</strong> A hero image, an album photo, or a wardrobe-linked photo is never proposed. <strong>4. One-tap manual purge</strong> in the day view, always available. <strong>5. Per scope.</strong> A user purges their own media, never another traveler's copy. <strong>6. Report the result.</strong> "Reviewed 480, proposed 210, kept 270. 1.9 GB recovered."</p>
+      </div>
+
+      <h3>Sensitive media and share consent</h3>
+      <p>People take intimate photos on trips, and couples travel together. Nothing may reach a shared pool by default, and the app must actively help the user catch what should never leave their own device.</p>
+
+      <div class="note watch">
+        <span class="tag">Default deny</span>
+        <p>Every photo lands in the photographer's personal scope. Nothing pools automatically. Promotion to a shared scope is an explicit act by the owner, per item. An earlier draft pooled by default with an opt-out; opt-out is the wrong shape here, because the cost of one mistake is permanent.</p>
+      </div>
+
+      <h4>The proposed-share gallery</h4>
+      <p>When the user promotes media, the app does not act on it. It builds a gallery and sorts it in two:</p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Group</th><th>Meaning</th><th>Default</th></tr></thead>
+          <tbody>
+            <tr><td>Proposed</td><td>Screened, nothing detected</td><td>Awaiting approval</td></tr>
+            <tr><td>Held back</td><td>The app recommends against sharing</td><td>Excluded, with a reason</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Nothing moves until the user approves the proposed set. The user can override a held-back item; the app states its reason once and does not argue twice.</p>
+
+      <h4>What the screen looks for</h4>
+      <p>Not only nudity. The costly mistakes are broader:</p>
+      <ul>
+        <li>Nudity and partial undress; intimate context such as bedroom, bathroom, or changing.</li>
+        <li><strong>Documents and credentials.</strong> Passports, boarding passes, payment cards, licenses, and screenshots of confirmations. People photograph a passport for safekeeping and then share the day it was taken. This may be the highest-value check in the feature.</li>
+        <li>Medical: devices, injections, treatments, prescriptions.</li>
+        <li>Screenshots generally, which are rarely intended for an album.</li>
+        <li>Unflattering frames &mdash; eyes closed, mid-speech, mid-fall.</li>
+      </ul>
+
+      <h4>Where the screening runs</h4>
+      <p>A hosted vision service will refuse or flag exactly this content, and sending an intimate photo to a vendor to ask whether it is intimate is the wrong trade to begin with. <strong>The screen runs on the phone, and the photo never leaves it.</strong></p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Tier</th><th>Where</th><th>What</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>On device, always</td><td>Small bundled classifiers: nudity, document, screenshot, quality</td></tr>
+            <tr><td>2</td><td>Owner's GPU workstation, opt-in</td><td>A larger open-weight vision model for uncertain cases</td></tr>
+            <tr><td>3</td><td>&mdash;</td><td><strong>Never.</strong> No hosted service sees unscreened personal media.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Tier 1 is the whole feature in practice, and it needs no general-purpose vision model. Purpose-built classifiers for nudity and document detection are small, run in milliseconds on a phone, and ship inside the application package. They work offline, which matters, because most of this screening happens at sea.</p>
+
+      <div class="note">
+        <span class="tag">Rules</span>
+        <p><strong>1. Advisory.</strong> The app recommends; the owner decides. <strong>2. Results stay local.</strong> A "held back because nudity" label is as sensitive as the photo and never syncs. <strong>3. Screen before sync,</strong> not after. <strong>4. Approval is per item, per audience</strong> &mdash; approving for the group album does not approve for the family album. <strong>5. Revocable</strong> across every album and share link built from it. <strong>6. Tune to over-flag.</strong> A wrongly held-back photo costs one tap; a wrongly shared one cannot be undone.</p>
+      </div>
+
+      <h3>Albums — one per audience</h3>
+      <p>Two couples on one trip do not share a family. One trip therefore produces several albums. An <code>Album</code> belongs to a scope and names its audience. Each is independently built, curated, and shared.</p>
+<pre class="flow"><code>Trip: Caribbean 2027
+ ├─ Album "Couple 1 — family"    scope B   shared to their family
+ ├─ Album "Couple 2 — family"    scope C   shared to theirs
+ └─ Album "All four of us"       scope A   shared to both</code></pre>
+      <p><strong>Pooling is opt-in, per item,</strong> through the consent flow above. An album in Scope B draws on Scope B's own media plus whatever each traveler has explicitly approved into the shared scope. It cannot draw on Scope C's private media, and it cannot draw on anything a traveler has not approved. An empty shared pool is the correct starting state.</p>
+      <p><strong>Build.</strong> One chapter per day, hero photo opening each, the edited journal entry as the text, photos deduplicated and time-ordered, voice notes playing in place, map story front and back.</p>
+      <p><strong>Curation.</strong> The app proposes a cut to a target length, chosen for sharpness, faces, variety of place, and coverage of every day. This is the step that turns 3,000 photos into something family will finish.</p>
+      <p><strong>Exclusions.</strong> Private-scope photos, try-on images, and wardrobe items are invisible to the album builder. It queries a scoped view that cannot return them.</p>
+
+      <h3>Sharing, resurfacing, retrospective</h3>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Form</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td>Web album</td><td>A link for family. Phone, tablet, television.</td></tr>
+            <tr><td>Print book</td><td>Print-ready layout, day by day.</td></tr>
+            <tr><td>Video reel</td><td>Two to three minutes, voice notes as narration.</td></tr>
+            <tr><td>Plain export</td><td>Files, folders, and a readable document.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Each share link carries an expiry, a revoke control, and an optional passcode. A link exposes only the album, never the plan, budget, or documents.</p>
+      <p>A year later: "One year ago today, you were in Santorini." One hero photo, one line of journal.</p>
+      <p>The retrospective covers planned against actual spend, items packed and never worn, excursions and operators with ratings, a cabin verdict, cash actually spent per country against the plan, and notes to the next trip. It is the input to the next trip.</p>
+    </section>
+
+    <section id="s11">
+      <span class="snum">11</span>
+      <h2 class="sec">Flight sandbox</h2>
+      <p>A what-if layer over the whole trip. Change one element; see the ripple through schedule, budget, and risk.</p>
+      <p>Each option carries a <strong>missed-ship risk score</strong> from connection count, arrival buffer against all-aboard, the route's historical delay rate, and the season. The fly-in-a-day-early option sits beside every same-day option with its true cost: one hotel night against the price of a missed cruise. Return flights score against disembarkation time, not docking time.</p>
+      <p>The return-to-transport engine of section 6 covers the airport legs on the day itself.</p>
+    </section>
+
+    <section id="s12">
+      <span class="snum">12</span>
+      <h2 class="sec">Group coordination</h2>
+      <ul>
+        <li>Multiple cabins, and who sleeps where.</li>
+        <li>A shared budget in the trip scope with per-expense split rules, settled at the end.</li>
+        <li>Excursion voting, with the split-the-party suggestion from section 6.</li>
+        <li>Meeting points and times, held offline. Phones do not work reliably onboard.</li>
+        <li>Packing assignments across the party. Who brings the sunscreen.</li>
+        <li>Live party view on a port day: who is where, and who is closest to their leave-by time.</li>
+      </ul>
+    </section>
+
+    <section id="s13">
+      <span class="snum">13</span>
+      <h2 class="sec">Sync and conflicts</h2>
+      <h3>Offline first</h3>
+      <ul>
+        <li>The local database is the source of truth. The interface never waits on a network.</li>
+        <li>Sync is background reconciliation. Changes queue and replay.</li>
+        <li>Pre-download at the dock: maps, routing graphs, deck plans, the daily program, currency rates, tickets, and every enrichment fact for the itinerary.</li>
+        <li>Degraded mode is the normal mode. Design each screen for no network first.</li>
+      </ul>
+
+      <h3>Conflict resolution</h3>
+      <div class="note watch">
+        <span class="tag">Correction</span>
+        <p>An earlier draft proposed last-write-wins. Reject it. Silently discarding a traveler's input is the worst outcome in a group app.</p>
+      </div>
+      <p>When two or more users edit the same field offline and the edits disagree, the app creates a <code>Conflict</code> record. It does not choose.</p>
+      <ol>
+        <li><strong>Nothing is discarded.</strong> Every version is preserved with its author and timestamp.</li>
+        <li><strong>Everyone who contributed is notified,</strong> and only them. A conflict between two travelers does not bother the other two.</li>
+        <li><strong>Versions appear side by side,</strong> with who entered what and when.</li>
+        <li><strong>A thread attaches to the conflict.</strong> Participants discuss it in place, rather than in a separate chat where the decision gets lost.</li>
+        <li><strong>Any participant proposes a resolution.</strong> It applies when they agree, or when the scope owner decides after a set period.</li>
+        <li><strong>The field is marked in conflict</strong> everywhere it appears until resolution. No screen shows a contested value as settled fact.</li>
+        <li><strong>The resolution is recorded</strong> with who decided and why.</li>
+      </ol>
+      <p>Money and bookings never auto-resolve. Genuinely independent edits merge: two users adding different photos to the same day is not a conflict. Two users setting a different dinner time is.</p>
+    </section>
+
+    <section id="s14">
+      <span class="snum">14</span>
+      <h2 class="sec">Infrastructure</h2>
+
+      <h3>Two machines, two jobs</h3>
+      <p>A self-hosted server carries the backend, the media, and the enrichment pipeline. A separate workstation with a modern GPU carries generation. They are not the same machine, and they should not be.</p>
+
+      <div class="note watch">
+        <span class="tag">Generation does not belong on a file server</span>
+        <p>Server-class display GPUs are built for output, not for matrix throughput. A card without tensor cores and with limited memory cannot run a model capable of identity-preserving garment editing, regardless of how much storage sits behind it. Check the GPU generation and VRAM before assuming a server can do this work.</p>
+      </div>
+
+      <p><strong>The split costs nothing, because try-on is inherently a pre-trip activity.</strong> The user photographs garments at home and builds the library weeks before departure. Nothing about it needs real time or a network at sea.</p>
+<pre class="flow"><code>Phone         →  photograph garment
+   ↓ sync
+Server        →  store item, queue a generation job
+   ↓ pull
+GPU worker    →  run the generation
+   ↓ push
+Server        →  store the result
+   ↓ pre-trip sync
+Phone         →  cached locally, viewable offline at sea</code></pre>
+      <p>The worker polls a job queue. When the workstation is off, jobs wait. That is acceptable for a batch that runs weeks ahead of a trip. It also means personal media never reaches a vendor at all.</p>
+
+      <h3>Remote access</h3>
+      <p>A server on a home network needs a reachable path from a ship or a foreign port. A mesh VPN with stable hostnames handles the private path; a public HTTPS front handles phones that are not on the mesh &mdash; which includes every traveler outside the household. When the network fails, the app runs on its local cache, which is the design anyway.</p>
+
+      <h3>Stack</h3>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Concern</th><th>Decision</th><th>Reason</th></tr></thead>
+          <tbody>
+            <tr><td>Platform</td><td>Android only</td><td>Scoped deliberately</td></tr>
+            <tr><td>Client</td><td>Qt / QML, C++</td><td>One codebase, existing toolchain</td></tr>
+            <tr><td>Local store</td><td>SQLite on device</td><td>Offline is the core constraint</td></tr>
+            <tr><td>Backend</td><td>Self-hosted, scope-aware API</td><td>Scope filtering must be server-side</td></tr>
+            <tr><td>Media</td><td>Server pool, per-trip device cache</td><td>Offline access at sea</td></tr>
+            <tr><td>Generation</td><td>Job queue, worker on a GPU workstation</td><td>See above</td></tr>
+            <tr><td>Maps and routing</td><td>Self-hosted tiles and routing engine</td><td>Free, offline, no vendor</td></tr>
+            <tr><td>Image tagging</td><td>On-device segmentation</td><td>Privacy and offline</td></tr>
+            <tr><td>Transcription</td><td>On device where possible</td><td>Voice must work at sea</td></tr>
+            <tr><td>Enrichment</td><td>Server-side pipeline, facts shipped to devices</td><td>Heavy work, shared</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Compute fallback while travelling</h3>
+      <p>The GPU workstation may be asleep or unreachable while the party is at sea. First, sort the work by whether it needs a fallback at all.</p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Workload</th><th>When</th><th>Fallback needed?</th></tr></thead>
+          <tbody>
+            <tr><td>Try-on generation</td><td>Pre-trip, at home</td><td>No. It finishes before departure.</td></tr>
+            <tr><td>Sensitive media screening</td><td>On trip, continuously</td><td>No, and never. On device only.</td></tr>
+            <tr><td>Voice transcription</td><td>On trip</td><td>No. On device, else deferred.</td></tr>
+            <tr><td>Photo clustering and purge</td><td>On trip</td><td>No. On device.</td></tr>
+            <tr><td>Journal drafts</td><td>On trip, nightly</td><td>Useful, not urgent</td></tr>
+            <tr><td>Live port questions</td><td>On trip, live</td><td>Yes. This is the real case.</td></tr>
+            <tr><td>Enrichment gap lookups</td><td>On trip</td><td>Yes</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Only the last three want a remote fallback, and none involve personal media. <strong>That is the line: anything touching photos, wardrobe, or medication stays on hardware the owner controls. Text and public-data questions may go out.</strong></p>
+<pre class="flow"><code>1. GPU workstation, if awake  →  preferred, free, private
+2. The server                 →  text-only work
+3. A hosted model API         →  text and public data only, never personal media
+4. Cached answers             →  the pre-downloaded fact store always works offline</code></pre>
+      <p>Step 4 matters more than it looks. Most port questions are answerable from the enrichment facts already pulled at the dock. Build that first and the fallback rarely fires.</p>
+
+      <div class="note watch">
+        <span class="tag">A subscription is not an API</span>
+        <p>Consumer subscriptions to model vendors grant seats in those vendors' own apps. They do not grant an application programmatic access. Calling a model from this app needs a pay-per-token API key, which is a separate account. The fallback workload here is small and text-only, so the cost is negligible &mdash; but it must be provisioned deliberately, not assumed from an existing subscription.</p>
+      </div>
+
+      <h4>Text only, no image API</h4>
+      <p>Image generation is not expensive &mdash; on the order of cents per image, so a full wardrobe build costs single-digit dollars. Cost is not the objection. <strong>The objection is that it buys nothing:</strong> try-on finishes at home, where the workstation GPU does the same work for the price of electricity. Private-scope images cannot use a hosted service at all, so provisioning image credits would only create a path that must never be taken.</p>
+      <p>Set a hard monthly spend cap on the text key regardless, so a bug cannot run up a bill.</p>
+
+      <h3>Offsite backup — per scope, not per server</h3>
+      <p>A storage pool survives a dead disk. It does not survive fire, theft, ransomware, or a bad delete. The server will hold the only copy of several families' trip memories, so an offsite copy is required before the first trip's photos land.</p>
+      <div class="note watch">
+        <span class="tag">Destination is a property of the scope</span>
+        <p>Each user names their own backup destination for their own data. Nobody's private media lands in another person's cloud account. The shared trip scope backs up to the trip owner's account; each couple scope and each personal scope backs up wherever its own owner chooses.</p>
+      </div>
+      <ol>
+        <li><strong>Per-scope destination and credentials.</strong> One traveler's private media never enters another's storage.</li>
+        <li><strong>Encryption is an option, not a default.</strong> A user backing up their own media to their own cloud account has already accepted that provider with the rest of their data, and client-side encryption adds a key they can lose. Offer it per scope, off by default, and explain the trade in one line. It earns its cost on a scope holding genuinely private media. Where it is on, the key belongs to the scope owner, and losing it must be a deliberate act rather than an accident.</li>
+        <li><strong>A scope with no destination is not backed up,</strong> and the app says so plainly rather than silently defaulting to the owner's account.</li>
+        <li><strong>Verify restores.</strong> A backup nobody has restored is a hypothesis.</li>
+        <li><strong>Quota awareness.</strong> Consumer cloud storage is far smaller than a local pool. The backup job reports projected size against free space, and the purge pass runs before the backup, not after.</li>
+        <li><strong>Target the account explicitly.</strong> Where a user holds both a personal and a work cloud account, the job resolves the named account, never a bare default path.</li>
+      </ol>
+
+      <div class="note watch">
+        <span class="tag">Highest-risk implementation detail</span>
+        <p>The scope model of section 2 needs an explicit API rule on every collection, filtering on scope membership. A single wrong rule exposes a private scope to another traveler. The rules need a test suite that asserts each traveler sees exactly their own scopes and nothing else.</p>
+      </div>
+    </section>
+
+    <section id="s15">
+      <span class="snum">15</span>
+      <h2 class="sec">Phasing</h2>
+      <ol class="phases">
+        <li><div class="ph">Phase 1</div><div><h3>The planner</h3><p>Accounts, scopes, trip and day model, occasions, the proactive prompt engine, budget, document vault, offline architecture, and conflict handling.</p></div></li>
+        <li><div class="ph">Phase 2</div><div><h3>Ports and movement</h3><p>Effective time ashore, things to do, cash planning, and the return-to-transport engine with offline maps and routing. High value, and it prevents the disaster case.</p></div></li>
+        <li><div class="ph">Phase 3</div><div><h3>Wardrobe</h3><p>Item library, packing recommender, per-occasion outfits, quota engine, and generative try-on.</p></div></li>
+        <li><div class="ph">Phase 4</div><div><h3>Intelligence</h3><p>The enrichment pipeline, deck plan parsing and cabin scoring, the first line's rule set, and the flight sandbox.</p></div></li>
+        <li><div class="ph">Phase 5</div><div><h3>Memory</h3><p>Journal, clock normalization, voice capture, drafted entries, purge, per-audience albums, and the retrospective loop back into Phase 3.</p></div></li>
+        <li><div class="ph">Phase 6</div><div><h3>Road trips</h3><p>Same model. Drive-time realism, fuel and charging, detour cost, seasonal closures, and cargo-volume packing.</p></div></li>
+      </ol>
+      <p>Health and medication builds alongside Phase 1, because its prompts need the longest lead time.</p>
+    </section>
+
+    <section id="s16">
+      <span class="snum">16</span>
+      <h2 class="sec">Shared component libraries</h2>
+      <p class="lede">This is the second app on this stack. It will not be the last. Extract the common layer while there are two real consumers to shape it.</p>
+
+      <h3>Extract at boundaries, not by hunting duplicates</h3>
+      <p>Get the module boundary right first; deduplicate second. Two consumers is the minimum evidence for a real abstraction, and it is still thin evidence. Extract a component only when both apps need the same <strong>capability</strong>, not merely when they contain similar code.</p>
+
+      <h3>Candidates, in order of confidence</h3>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Library</th><th>Contents</th><th>Confidence</th></tr></thead>
+          <tbody>
+            <tr><td>Sync</td><td>Backend client, offline queue, replay, conflict records</td><td>High</td></tr>
+            <tr><td>Store</td><td>SQLite schema management, migrations, scoped queries</td><td>High</td></tr>
+            <tr><td>Auth</td><td>Account onboarding, sessions, key storage</td><td>High</td></tr>
+            <tr><td>Media</td><td>Capture, local cache, upload queue, thumbnails</td><td>High</td></tr>
+            <tr><td>Packaging</td><td>Android build, signing, deploy, release script</td><td>High &mdash; proven twice</td></tr>
+            <tr><td>Voice</td><td>Capture, on-device transcription, deferred queue</td><td>Medium</td></tr>
+            <tr><td>Screening</td><td>On-device classifiers from section 10</td><td>Medium</td></tr>
+            <tr><td>UI kit</td><td>Shared QML components</td><td><strong>Low. Extract last, or never.</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Why the UI kit is last.</strong> Two apps in different domains want different components. A premature shared UI layer becomes the thing every app fights. Let both grow their own views, then extract only the primitives that genuinely converge.</p>
+      <p><strong>What stays out.</strong> Domain logic. There is no shared model library &mdash; coupling two apps' entities stops them changing independently.</p>
+
+      <div class="note watch">
+        <span class="tag">Sequencing</span>
+        <p>Do not stop and refactor the first app. Build the second against the first's patterns, and extract a library at the moment the second real use appears and the shape is clear. Extracting from one consumer is guessing. Every extraction also risks breaking a shipped app, so each library lands with the first app's tests green before the second adopts it.</p>
+      </div>
+    </section>
+
+    <section id="s17">
+      <span class="snum">17</span>
+      <h2 class="sec">Resolved and open</h2>
+      <h3>Resolved</h3>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><td>Hosting</td><td>Self-hosted server, already running and reachable</td></tr>
+            <tr><td>Remote access</td><td>Mesh VPN plus a public HTTPS front</td></tr>
+            <tr><td>Generative try-on</td><td>Not on the server. Queued worker on a GPU workstation.</td></tr>
+            <tr><td>Platform</td><td>Android only</td></tr>
+            <tr><td>Media retention</td><td>Not a constraint. Purge is for attention, not storage.</td></tr>
+            <tr><td>Stack</td><td>Qt / QML / C++ with a self-hosted backend</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Still open</h3>
+      <ol>
+        <li><strong>The first sailing's port list.</strong> Needed to build against a real trip rather than invented data.</li>
+        <li><strong>API vendor for the text fallback,</strong> and the monthly spend cap.</li>
+        <li><strong>Flight data source.</strong> The one likely paid dependency. Defer until the sandbox is real.</li>
+        <li><strong>Backup destinations for the other travelers.</strong> Each must name their own, or accept no offsite copy of their private scopes.</li>
+        <li><strong>Worker scheduling.</strong> Continuous costs idle power; drain-when-awake means the user waits, and is probably right, given try-on is pre-trip.</li>
+        <li><strong>Travelers outside the mesh.</strong> Guests' phones need the public path, not the VPN. Account provisioning for them needs a decision.</li>
+      </ol>
+
+      <h3>The reference trip drives the schedule</h3>
+      <p>Build against a real, booked sailing rather than invented data, and let its departure date set the release schedule. The reference trip here is a <strong>16-night one-way transatlantic crossing, New York to Barcelona</strong>, about seven weeks out at the time of writing.</p>
+      <div class="tscroll">
+        <table>
+          <thead><tr><th>Stage</th><th>Ports</th><th>Currency</th></tr></thead>
+          <tbody>
+            <tr><td>Embark</td><td>New York</td><td>USD</td></tr>
+            <tr><td>Canada</td><td>Halifax; Sydney, Nova Scotia</td><td>CAD</td></tr>
+            <tr><td>Crossing</td><td>Several consecutive sea days</td><td>&mdash;</td></tr>
+            <tr><td>Atlantic islands</td><td>Ponta Delgada (Azores); Madeira</td><td>EUR</td></tr>
+            <tr><td>Gibraltar</td><td>Gibraltar</td><td>GBP / EUR</td></tr>
+            <tr><td>Mediterranean</td><td>Motril; Melilla; Ibiza; Palma de Mallorca</td><td>EUR</td></tr>
+            <tr><td>Disembark</td><td>Barcelona</td><td>EUR</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>It exercises nearly every hard case in this specification at once:</p>
+      <ul>
+        <li><strong>Four currencies.</strong> The cash planner stops being a convenience.</li>
+        <li><strong>Six hours of eastbound clock advance, mostly at sea,</strong> where no phone has service to correct itself. This is the worst case for device-clock normalization, and the reason that design must be right rather than approximate.</li>
+        <li><strong>Consecutive mid-Atlantic sea days.</strong> Offline-first stops being a principle and becomes the only thing that works.</li>
+        <li><strong>Three entry regimes</strong> on one trip.</li>
+        <li><strong>Two climates in one suitcase</strong> &mdash; roughly 10 °C to 27 °C. Exactly what the packing recommender exists for, and not solvable by packing more.</li>
+        <li><strong>One-way.</strong> The flight home leaves from a different country than embarkation, so the sandbox needs one-way logic.</li>
+      </ul>
+
+      <h3>Splitting the schedule at departure</h3>
+      <p><strong>Before the ship sails,</strong> in priority order: document and entry prompts (a passport renewal needs the whole window); the cash planner; the trip, day, and occasion model; the packing recommender; offline pre-download, tested before connectivity disappears rather than during; and port plans.</p>
+      <p><strong>While at sea:</strong> voice journal capture, photo capture with device-clock records, and return-to-transport alerts. These get one chance against real conditions.</p>
+      <div class="note">
+        <span class="tag">Capture beats polish</span>
+        <p>Even a rough version of journal and clock capture is worth shipping before departure. Raw captured data with correct timestamps is recoverable later; data never captured is gone. If drafted entries, albums, and purge tools are not finished in time, capture anyway and process afterwards.</p>
+      </div>
+      <p><strong>After the trip:</strong> wardrobe learning, albums, retrospective, and the enrichment pipeline, all built against one complete real trip. The flight sandbox, road trips, deck plan parsing, and library extraction all move behind the departure date &mdash; none of them helps on sailing day.</p>
+    </section>
+
+  </main>
+
+  <footer>TripPlanner &middot; Product specification, Draft 3 &middot; Design only</footer>
+</div>
