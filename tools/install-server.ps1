@@ -25,14 +25,9 @@ if ($Start) {
     Write-Host "Port 8091 already listening"
   } else {
     Write-Host "Starting PocketBase on 100.102.12.105:8091"
-    $a = @(
-      "serve"
-      "--http=100.102.12.105:8091"
-      "--dir=$data"
-      "--migrationsDir=$root\pb_migrations"
-      "--hooksDir=$root\pb_hooks"
-    )
-    Start-Process -FilePath $exe -ArgumentList $a -WorkingDirectory $root -WindowStyle Hidden
+    # cmd start /B detaches cleanly under SSH; Start-Process alone can die with the session.
+    $arg = "serve --http=100.102.12.105:8091 --dir=$data --migrationsDir=$root\pb_migrations --hooksDir=$root\pb_hooks"
+    cmd /c "start /B `"$exe`" $arg"
     Start-Sleep -Seconds 3
   }
 }
