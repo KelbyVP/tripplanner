@@ -2,7 +2,7 @@
 
 **For:** the next assistant taking over this project
 **From:** Claude (Opus 5), session of 2026-08-11
-**Status:** Design complete through Draft 4. **No code written yet.**
+**Status:** Design complete through Draft 4. **Foundation (build brief 01) is in code.**
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This document is self-contained. You do not need the previous conversation.
