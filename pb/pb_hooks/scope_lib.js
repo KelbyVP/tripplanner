@@ -197,7 +197,21 @@ function recomputeVisiblePeers(app, userIds) {
 
   for (var u = 0; u < ids.length; u++) {
     var userId = ids[u]
-    var user = app.findRecordById("users", userId)
+    var user
+    try {
+      user = app.findRecordById("users", userId)
+    } catch (err) {
+      // The id no longer resolves. The usual cause is this recompute running
+      // inside PocketBase's user-delete cascade: deleting a user strips their
+      // id from every scope relation, which fires the scope update hooks while
+      // the user row is on its way out. A deleted user needs no peer list.
+      //
+      // Skip and carry on. Throwing here would abandon the pass part-written,
+      // leaving some users updated and the rest stale - the half-revoked state
+      // the rest of this design exists to prevent - and it made every deletion
+      // of a scope member fail outright.
+      continue
+    }
     var peers = []
     var set = peerSets[userId] || {}
     for (var p in set) {

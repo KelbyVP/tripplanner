@@ -82,9 +82,16 @@ onRecordUpdateRequest((e) => {
   } catch (err) {
     // Fail closed. Swallowing this skipped the scope-immutability check, the
     // created_by restore, and the integrity checks, for any lookup failure -
-    // a database error as much as a missing row. Re-throw so the request
-    // fails instead of silently losing its guards.
-    throw err
+    // a database error as much as a missing row.
+    //
+    // Log the real cause, then raise a typed API error so the caller gets a
+    // meaningful status instead of a raw internal error string. The lookup is
+    // by primary key, so a missing row is by far the likeliest cause; the log
+    // line carries the truth when it is not.
+    console.log(
+      "denorm: findRecordById failed for " + name + "/" + e.record.id + ": " + err
+    )
+    throw new NotFoundError("record not found")
   }
 
   // Contract §6.2: scope immutable after create (superuser included).

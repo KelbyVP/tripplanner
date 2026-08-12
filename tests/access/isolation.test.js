@@ -545,4 +545,79 @@ describe("TripPlanner access isolation", () => {
       }
     )
   })
+
+  it("20: deleting a user who is still a scope member succeeds and clears peers", async () => {
+    // Regression. Deleting a user makes PocketBase strip their id from every
+    // scope relation, which fires the scope update hooks while that user row
+    // is on its way out. A peer recompute that looked the user up without a
+    // guard threw, and the delete failed with 400.
+    //
+    // Assertion 16 steps around this: it deletes the scope before the users.
+    // This one deletes the user while the membership still exists.
+    const stamp = Math.random().toString(36).slice(2, 10)
+    const mkUser = (tag) =>
+      adminPb.collection("users").create({
+        email: `del-${tag}-${stamp}@tripplanner.test`,
+        password: fixture.password,
+        passwordConfirm: fixture.password,
+        emailVisibility: true,
+        display_name: `Del ${tag}`,
+        verified: true,
+      })
+
+    let keeper = null
+    let leaver = null
+    let scopeId = null
+
+    try {
+      keeper = await mkUser("keeper")
+      leaver = await mkUser("leaver")
+
+      const scope = await adminPb.collection("scopes").create({
+        label: `member-delete-${stamp}`,
+        members: [keeper.id, leaver.id],
+        editors: [keeper.id, leaver.id],
+        owners: [keeper.id],
+      })
+      scopeId = scope.id
+
+      const before = await adminPb.collection("users").getOne(keeper.id)
+      assert.ok(
+        (before.visible_peers || []).includes(leaver.id),
+        "keeper should have the leaver as a peer before deletion"
+      )
+
+      // Hold the id: the cleanup marker below clears the variable, and the
+      // peer check must compare against the real id, not an empty string.
+      const leaverId = leaver.id
+
+      // The delete itself is the assertion: it must not fail.
+      await adminPb.collection("users").delete(leaverId)
+      leaver = null
+
+      const after = await adminPb.collection("users").getOne(keeper.id)
+      assert.ok(
+        !(after.visible_peers || []).includes(leaverId),
+        "keeper must not keep a deleted user as a peer"
+      )
+
+      const scopeAfter = await adminPb.collection("scopes").getOne(scopeId)
+      assert.ok(
+        (scopeAfter.members || []).includes(keeper.id),
+        "the remaining member must survive the deletion"
+      )
+    } finally {
+      if (scopeId) {
+        try {
+          await adminPb.collection("scopes").delete(scopeId)
+        } catch {}
+      }
+      for (const u of [keeper, leaver]) {
+        if (!u) continue
+        try {
+          await adminPb.collection("users").delete(u.id)
+        } catch {}
+      }
+    }
+  })
 })
