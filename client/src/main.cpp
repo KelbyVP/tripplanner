@@ -6,6 +6,7 @@
 
 #include "TodayViewModel.h"
 #include "FixtureTrip.h"
+#include "SkinController.h"
 
 static void loadBundledFonts()
 {
@@ -39,9 +40,12 @@ int main(int argc, char *argv[])
     TodayViewModel todayVm;
     todayVm.setFixture(&fixture);
 
+    SkinController skinController;
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("todayVm"), &todayVm);
     engine.rootContext()->setContextProperty(QStringLiteral("fixtureTrip"), &fixture);
+    engine.rootContext()->setContextProperty(QStringLiteral("skinController"), &skinController);
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));
     QObject::connect(

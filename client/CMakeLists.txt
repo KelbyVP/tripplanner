@@ -13,6 +13,8 @@ set(TP_SOURCES
     src/main.cpp
     src/TodayViewModel.cpp
     src/fixture/FixtureTrip.cpp
+    src/theme/SkinCatalogue.cpp
+    src/theme/SkinController.cpp
 )
 
 qt_add_executable(TripPlannerApp ${TP_SOURCES})
@@ -35,6 +37,7 @@ qt_add_qml_module(TripPlannerApp
         qml/components/BridgePanel.qml
         qml/components/DisabledDestination.qml
         qml/components/InboxBell.qml
+        qml/components/SkinSwatchRow.qml
     RESOURCES
         fixtures/escape_day6.json
         assets/placeholders/hero_day6.png
@@ -51,7 +54,7 @@ qt_add_qml_module(TripPlannerApp
         assets/fonts/Inter-Italic.ttf
 )
 
-target_include_directories(TripPlannerApp PRIVATE src src/fixture)
+target_include_directories(TripPlannerApp PRIVATE src src/fixture src/theme)
 target_link_libraries(TripPlannerApp PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 get_target_property(_tp_libs TripPlannerApp LINK_LIBRARIES)

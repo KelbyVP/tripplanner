@@ -43,7 +43,7 @@ Item {
             text: card.nameText
             color: Theme.textPrimary
             font.family: Theme.titleFont()
-            font.pixelSize: 16
+            font.pixelSize: Theme.bodySize
             font.weight: Font.DemiBold
             elide: Text.ElideRight
             width: parent.width

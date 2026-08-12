@@ -15,34 +15,32 @@ def contrast(a: str, b: str) -> float:
     lighter, darker = max(la, lb), min(la, lb)
     return (lighter + 0.05) / (darker + 0.05)
 
-# PR1: Programme only. PR2 expands to all five.
 SKINS = {
-    "programme": {
-        "ground": "#FAF6EE",
-        "text": "#14202C",
-        "secondary": "#4A5A6B",
-        "large": "#14202C",
-        "border": "#E0D3BC",
-    },
+    "programme": {"ground": "#FAF6EE", "text": "#14202C", "secondary": "#4A5A6B", "border": "#E0D3BC", "soft_border": True},
+    "port": {"ground": "#FFFFFF", "text": "#000000", "secondary": "#000000", "border": "#000000", "soft_border": False},
+    "deck": {"ground": "#0B1B2E", "text": "#F7F2E7", "secondary": "#DCC189", "border": "#2A5075", "soft_border": False},
+    "night": {"ground": "#05070B", "text": "#C9BFAE", "secondary": "#A89F8F", "border": "#2A241C", "soft_border": True},
+    "plain": {"ground": "#FFFFFF", "text": "#000000", "secondary": "#000000", "border": "#000000", "soft_border": False},
 }
 
 failed = 0
 for name, t in SKINS.items():
     body = contrast(t["text"], t["ground"])
     sec = contrast(t["secondary"], t["ground"])
-    large = contrast(t["large"], t["ground"])
     border = contrast(t["border"], t["ground"])
-    print(f"skin {name}: body={body:.2f} secondary={sec:.2f} large={large:.2f} border={border:.2f}")
-    if body < 4.5 or sec < 4.5:
-        print(f"FAIL contrast body/secondary for {name}")
+    print(f"skin {name}: body={body:.2f} secondary={sec:.2f} border={border:.2f}")
+    if body < 4.5:
+        print(f"FAIL contrast body for {name}")
         failed += 1
-    if large < 3.0:
-        print(f"FAIL contrast large for {name}")
+    if sec < 4.5:
+        print(f"FAIL contrast secondary for {name}")
         failed += 1
-    # border on paper may be soft; require only when meaningful (>= 3) OR skip for ornament hairlines
-    # Spec: 3:1 for meaningful borders. Hairline paper/300 on paper/50 is decorative — warn only.
     if border < 3.0:
-        print(f"WARN border contrast soft for {name}: {border:.2f} (ornament hairline)")
+        if t.get("soft_border"):
+            print(f"WARN border contrast soft for {name}: {border:.2f} (ornament hairline)")
+        else:
+            print(f"FAIL contrast border for {name}")
+            failed += 1
 
 if failed:
     print("FAIL contrast")

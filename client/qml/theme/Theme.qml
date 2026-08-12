@@ -1,38 +1,38 @@
 pragma Singleton
 import QtQuick
 
-// Programme skin tokens for PR1. PR2 replaces with SkinCatalogue-driven tokens.
+// Token facade — geometry knobs unchanged across skins (K4). Paint from SkinController.
 QtObject {
     id: theme
 
-    readonly property string skinId: "programme"
-    readonly property string skinName: "Programme"
+    readonly property string skinId: skinController.skinId
+    readonly property string skinName: skinController.skinName
 
-    readonly property color ground: "#FAF6EE"
-    readonly property color groundCard: "#F2EADA"
-    readonly property color groundRule: "#E0D3BC"
-    readonly property color textPrimary: "#14202C"
-    readonly property color textSecondary: "#4A5A6B"
-    readonly property color accent: "#C19A4B"
-    readonly property color bridgeGround: "#0B1B2E"
-    readonly property color bridgeText: "#F7F2E7"
-    readonly property color bridgeAccent: "#DCC189"
-    readonly property color warn: "#C57B1E"
-    readonly property color alert: "#B3402F"
-    readonly property color ok: "#2F6B4F"
-    readonly property color info: "#2D6180"
-    readonly property color scopeAccent: "#1F5C8B"
+    readonly property color ground: skinController.ground
+    readonly property color groundCard: skinController.groundCard
+    readonly property color groundRule: skinController.groundRule
+    readonly property color textPrimary: skinController.textPrimary
+    readonly property color textSecondary: skinController.textSecondary
+    readonly property color accent: skinController.accent
+    readonly property color bridgeGround: skinController.bridgeGround
+    readonly property color bridgeText: skinController.bridgeText
+    readonly property color bridgeAccent: skinController.bridgeAccent
+    readonly property color warn: skinController.warn
+    readonly property color alert: skinController.alert
+    readonly property color ok: skinController.ok
+    readonly property color info: skinController.info
+    readonly property color scopeAccent: skinController.scopeAccent
 
-    readonly property bool ornament: true
-    readonly property bool useSerif: true
-    readonly property int bodySize: 16
-    readonly property int bodyWeight: 400
-    readonly property int targetMin: 48
-    readonly property real radiusCard: 12
-    readonly property real hairline: 1
+    readonly property bool ornament: skinController.ornament
+    readonly property bool useSerif: skinController.useSerif
+    readonly property int bodySize: skinController.bodySize
+    readonly property int bodyWeight: skinController.bodyWeight
+    readonly property int targetMin: skinController.targetMin
+    readonly property real radiusCard: skinController.radiusCard
+    readonly property real hairline: skinController.hairline
 
-    readonly property string fontSerif: "Source Serif 4"
-    readonly property string fontSans: "Inter"
+    readonly property string fontSerif: skinController.fontSerif
+    readonly property string fontSans: skinController.fontSans
 
-    function titleFont() { return useSerif ? fontSerif : fontSans }
+    function titleFont() { return skinController.titleFont() }
 }

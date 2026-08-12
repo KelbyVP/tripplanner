@@ -73,23 +73,8 @@ Item {
                 }
             }
 
-            // Skin swatch stub (PR2 fills)
-            Row {
+            SkinSwatchRow {
                 Layout.alignment: Qt.AlignHCenter
-                spacing: 8
-                Text {
-                    text: Theme.skinName
-                    color: Theme.textSecondary
-                    font.family: Theme.fontSans
-                    font.pixelSize: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Rectangle {
-                    width: 28; height: 28; radius: 14
-                    color: Theme.ground
-                    border.color: Theme.accent
-                    border.width: 2
-                }
             }
 
             BridgePanel {
@@ -139,7 +124,7 @@ Item {
                         color: Theme.textPrimary
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.bodySize
-                        font.weight: Font.Medium
+                        font.weight: Theme.bodyWeight >= 500 ? Font.Medium : Font.Normal
                     }
                     Text {
                         text: todayVm.medDueCount + " due"
