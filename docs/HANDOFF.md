@@ -248,5 +248,5 @@ build order after entry/document prompts.
 
 Scope isolation (Brief 01) and the document/reminder engine (Brief 02) are already in
 code; do not restart those. Before enabling real FCM on `:8091`, follow the ops checklist
-in Brief 03 Step 5 (zero non-Kelby `push_tokens`).
+in Brief 03 Step 5 (zero non-Kelby `push_tokens`). Cron emits for all trip-scope members; seed allowlist is Kelby+Jill only.
 
