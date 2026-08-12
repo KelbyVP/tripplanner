@@ -1,5 +1,5 @@
 /**
- * Static data for the reference-trip seed (product-spec.md §9.7).
+ * Static data for the reference-trip seed (product-spec.md 9.7).
  * Seed engine: reference-trip.js
  */
 
@@ -10,6 +10,15 @@ export const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64"
 )
+
+/** Production Escape reservation (Norwegian Escape NY->BCN). */
+export const ESCAPE_RESERVATION = "65851725"
+
+/** Production Escape entry party traveler keys (users table keys). Kelby+Jill only. */
+export const ESCAPE_PARTY_KEYS = ["kelby", "jill"]
+
+/** Locked nationality for Escape party travelers. */
+export const ESCAPE_PARTY_NATIONALITY = "US"
 
 export const DAY_DEFS = [
   { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA", currency: "USD" },

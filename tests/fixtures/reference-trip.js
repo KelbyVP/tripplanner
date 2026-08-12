@@ -229,6 +229,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("D"),
       created_by: kelby.id,
       user: kelby.id,
+      nationality: "US",
       sizes: { shirt: "L", shoe: 11 },
       dietary: { notes: "none" },
     },
@@ -236,6 +237,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("E"),
       created_by: jill.id,
       user: jill.id,
+      nationality: "US",
       sizes: { dress: 8, shoe: 7 },
       dietary: { notes: "none" },
     },
@@ -251,6 +253,8 @@ export async function seedReferenceTrip(baseUrl, admin) {
       kind: "passport",
       label: "Kelby US passport",
       expires_on: "2032-04-15",
+      issued_on: "2022-04-15",
+      issuing_country: "US",
       remediation_days: 42,
     },
     {
@@ -260,6 +264,8 @@ export async function seedReferenceTrip(baseUrl, admin) {
       kind: "passport",
       label: "Jill US passport",
       expires_on: "2031-11-02",
+      issued_on: "2021-11-02",
+      issuing_country: "US",
       remediation_days: 42,
     },
     {
