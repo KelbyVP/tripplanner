@@ -18,7 +18,10 @@ const {
   buildRelativeTripPrompts,
   buildPassportTripPrompts,
   watchConcernKey,
+  noticeToTaskFields,
 } = require(join(root, "pb/pb_hooks/reminders_lib.js"))
+const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
+const entry = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
 
 describe("reminders evaluate", () => {
   it("rejects bad today", () => {
@@ -302,4 +305,201 @@ describe("reminders evaluate", () => {
     assert.equal(out.length, 1)
     assert.equal(out[0].concern_key, "watch:d2:10")
   })
+
+
+  it("preserves entry vs trip sources and prefers pr.scope_id", () => {
+    const out = evaluate({
+      today: "2026-08-11",
+      travelers: [],
+      documents: [],
+      trips: [
+        {
+          id: "trip1",
+          scope_id: "tripScope",
+          prompts: [
+            {
+              source: "entry",
+              concern_key: "entry:trip1:schengen:eta:trav1",
+              deadline: "2026-07-01",
+              remediation_days: 0,
+              buffer_days: 0,
+              title: "ETA check",
+              scope_id: "docScope",
+              authority: "check",
+              pack_version: "2026.08.1",
+              detail: "Checklist only",
+              module: "entry",
+              traveler_id: "trav1",
+            },
+            {
+              concern_key: "trip:trip1:checkin",
+              deadline: "2026-07-01",
+              remediation_days: 0,
+              buffer_days: 0,
+              title: "Online check-in",
+              module: "timeline",
+            },
+          ],
+        },
+      ],
+    })
+    const entryN = out.find((n) => n.concern_key.startsWith("entry:"))
+    const tripN = out.find((n) => n.concern_key === "trip:trip1:checkin")
+    assert.ok(entryN)
+    assert.equal(entryN.source, "entry")
+    assert.equal(entryN.scope_id, "docScope")
+    assert.equal(entryN.authority, "check")
+    assert.equal(entryN.pack_version, "2026.08.1")
+    assert.equal(entryN.detail, "Checklist only")
+    assert.ok(tripN)
+    assert.equal(tripN.source, "trip")
+    assert.equal(tripN.scope_id, "tripScope")
+  })
+
+  it("relative/passport without pr.scope_id resolve to trip scope (Brief 02 parity)", () => {
+    const tripPlain = {
+      id: "tripA",
+      scope_id: "scopeA",
+      start: "2026-09-26",
+      end: "2026-10-12",
+    }
+    const relative = buildRelativeTripPrompts(tripPlain)
+    const passport = buildPassportTripPrompts(tripPlain, [
+      {
+        id: "d1",
+        kind: "passport",
+        traveler_id: "t1",
+        expires_on: "2027-08-11",
+      },
+    ])
+    assert.ok(relative.every((pr) => pr.scope_id === "scopeA"))
+    assert.ok(passport.every((pr) => pr.scope_id === "scopeA"))
+    // today after relative/passport fire dates so notices are emitted
+    const out = evaluate({
+      today: "2026-09-25",
+      travelers: [{ id: "t1" }],
+      documents: [],
+      trips: [
+        {
+          id: "tripA",
+          scope_id: "scopeA",
+          prompts: relative.concat(passport),
+        },
+      ],
+    })
+    const checkin = out.find((n) => n.concern_key === "trip:tripA:checkin")
+    const watch = out.find((n) => n.concern_key === "watch:d1:365")
+    assert.ok(checkin)
+    assert.equal(checkin.scope_id, "scopeA")
+    assert.equal(checkin.source, "trip")
+    assert.ok(watch)
+    assert.equal(watch.scope_id, "scopeA")
+    assert.equal(watch.source, "trip")
+  })
+
+  it("defensive: entry: concern_key without source becomes entry", () => {
+    const out = evaluate({
+      today: "2026-08-11",
+      travelers: [],
+      documents: [],
+      trips: [
+        {
+          id: "trip1",
+          scope_id: "s1",
+          prompts: [
+            {
+              concern_key: "entry:trip1:meta:nationality_needed:trav1",
+              deadline: "2026-07-01",
+              remediation_days: 0,
+              buffer_days: 0,
+              title: "Need nationality",
+            },
+          ],
+        },
+      ],
+    })
+    assert.equal(out.length, 1)
+    assert.equal(out[0].source, "entry")
+  })
+
+  it("noticeToTaskFields passes authority pack_version detail source concern_key", () => {
+    const fields = noticeToTaskFields({
+      title: "ETA",
+      module: "entry",
+      source: "entry",
+      concern_key: "entry:t:schengen:eta:tr",
+      fire_date: "2026-08-01",
+      deadline: "2026-09-01",
+      remediation_days: 3,
+      buffer_days: 7,
+      offset_days: 0,
+      traveler_id: "tr",
+      document_id: "d1",
+      trip_id: "trip1",
+      authority: "check",
+      pack_version: "2026.08.1",
+      detail: "Official checklist",
+    })
+    assert.equal(fields.source, "entry")
+    assert.equal(fields.concern_key, "entry:t:schengen:eta:tr")
+    assert.equal(fields.authority, "check")
+    assert.equal(fields.pack_version, "2026.08.1")
+    assert.equal(fields.detail, "Official checklist")
+  })
+
+  it("shouldStampDocumentOnConfirm only for watch: keys", () => {
+    assert.equal(util.shouldStampDocumentOnConfirm("watch:d1:365"), true)
+    assert.equal(util.shouldStampDocumentOnConfirm("entry:trip:schengen:eta:t1"), false)
+    assert.equal(util.shouldStampDocumentOnConfirm("trip:t1:checkin"), false)
+    assert.equal(util.shouldStampDocumentOnConfirm(""), false)
+    assert.equal(util.shouldStampDocumentOnConfirm(null), false)
+  })
+
+  it("party-filtered passport: outsider docs excluded from trip bundle", () => {
+    const pack = entry.loadPack()
+    const trip = {
+      id: "trip1",
+      scope_id: "scopeTrip",
+      start: "2026-09-26",
+      end: "2026-10-12",
+    }
+    const scopes = [
+      { id: "scopeTrip", members: ["userIn"], trip: "" },
+      { id: "scopeOut", members: ["userOut"], trip: "" },
+    ]
+    const travelers = [
+      { id: "travIn", user: "userIn", scope: "scopeTrip", nationality: "US" },
+      { id: "travOut", user: "userOut", scope: "scopeOut", nationality: "US" },
+    ]
+    const docs = [
+      {
+        id: "passIn",
+        kind: "passport",
+        traveler_id: "travIn",
+        expires_on: "2027-08-11",
+        scope_id: "scopeTrip",
+      },
+      {
+        id: "passOut",
+        kind: "passport",
+        traveler_id: "travOut",
+        expires_on: "2027-08-11",
+        scope_id: "scopeOut",
+      },
+    ]
+    const party = entry.selectTripParty(trip, travelers, scopes, {})
+    assert.equal(party.length, 1)
+    assert.equal(party[0].id, "travIn")
+    const partyIds = new Set(party.map((t) => t.id))
+    const partyDocs = docs.filter((d) => partyIds.has(d.traveler_id))
+    assert.equal(partyDocs.length, 1)
+    assert.equal(partyDocs[0].id, "passIn")
+    const bundle = entry.buildTripPromptBundle(trip, [], party, partyDocs, pack)
+    const passportKeys = bundle
+      .map((p) => p.concern_key)
+      .filter((k) => String(k).startsWith("watch:"))
+    assert.ok(passportKeys.includes("watch:passIn:365"))
+    assert.ok(!passportKeys.some((k) => k.includes("passOut")))
+  })
+
 })

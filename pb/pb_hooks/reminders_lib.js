@@ -186,8 +186,14 @@ function evaluate(input) {
         pr.concern_key ||
         ("trip:" + asId(trip.id || "t") + ":" + (pr.concern || pr.title || i))
 
-      notices.push({
-        source: "trip",
+      // Prefer explicit source; defensive: entry: keys without source => entry.
+      var source = pr.source
+      if (!source) {
+        source = String(ckey).indexOf("entry:") === 0 ? "entry" : "trip"
+      }
+
+      var notice = {
+        source: source,
         concern_key: ckey,
         fire_date: fire,
         deadline: pr.deadline,
@@ -198,9 +204,13 @@ function evaluate(input) {
         traveler_id: tTrav || null,
         document_id: tDoc || null,
         trip_id: asId(trip.id) || null,
-        scope_id: asId(trip.scope_id || trip.scope || pr.scope_id) || null,
+        scope_id: asId(pr.scope_id || trip.scope_id || trip.scope) || null,
         module: pr.module || "timeline",
-      })
+      }
+      if (pr.authority) notice.authority = pr.authority
+      if (pr.pack_version) notice.pack_version = pr.pack_version
+      if (pr.detail) notice.detail = pr.detail
+      notices.push(notice)
     }
   }
 
@@ -311,7 +321,7 @@ function buildPassportTripPrompts(tripPlain, documents) {
  * Does not set status — hooks derive status from state.
  */
 function noticeToTaskFields(notice) {
-  return {
+  var fields = {
     title: notice.title || "A document needs attention",
     module: notice.module || "documents",
     source: notice.source,
@@ -327,6 +337,10 @@ function noticeToTaskFields(notice) {
     document: notice.document_id || undefined,
     trip: notice.trip_id || undefined,
   }
+  if (notice.authority) fields.authority = notice.authority
+  if (notice.pack_version) fields.pack_version = notice.pack_version
+  if (notice.detail) fields.detail = notice.detail
+  return fields
 }
 
 module.exports = {

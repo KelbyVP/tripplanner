@@ -9,6 +9,9 @@
 import { readFileSync, existsSync } from "node:fs"
 import { createSign } from "node:crypto"
 
+/** Lock-screen safe copy for every source (Brief 03). */
+export const FCM_GENERIC_COPY = "Something needs your attention"
+
 function b64url(input) {
   return Buffer.from(input)
     .toString("base64")
@@ -74,8 +77,8 @@ export async function sendFcm({ serviceAccountPath, deviceToken, title, body }) 
     message: {
       token: deviceToken,
       notification: {
-        title: title || "TripPlanner",
-        body: body || "A document needs attention",
+        title: title || FCM_GENERIC_COPY,
+        body: body || FCM_GENERIC_COPY,
       },
       data: {
         kind: "reminder",
@@ -111,8 +114,8 @@ if (process.argv[1] && process.argv[1].includes("fcm-send")) {
   sendFcm({
     serviceAccountPath: path,
     deviceToken: token,
-    title: "TripPlanner",
-    body: "A document needs attention",
+    title: FCM_GENERIC_COPY,
+    body: FCM_GENERIC_COPY,
   })
     .then((r) => {
       console.log(JSON.stringify(r))
