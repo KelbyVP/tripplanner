@@ -2,7 +2,7 @@
 
 **For:** the next assistant taking over this project
 **From:** Grok session of 2026-08-12
-**Status:** Briefs **01–04 shipped in code** (foundation, reminders, entry, cash planner). Gate green: `PASS migrations 7/7 collections 30/30 ruled assertions 129/129`. Production `:8091` deploy of Brief 04 follows this commit. Design: `D:\projects\tripplanner\docs\design-brief-04-cash-planner.md`. Work order: `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md`. Next product slice: trip/day/occasion model (Brief 05).
+**Status:** Briefs **01–04 shipped and production-deployed** (foundation, reminders, entry, cash). Gate green: `PASS migrations 7/7 collections 30/30 ruled assertions 129/129`. Production `:8091` has cash plans + Scope B cash_order with amounts (K21). **Brief 05 design approved:** `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` (trip/day/occasion graph). Next: write Build Brief 05 then implement.
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This document is self-contained. You do not need the previous conversation.
@@ -242,9 +242,12 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**Deploy Brief 04 to `:8091`** then run Escape cash seed (plans → K21 cutover → eval).
-See ops checklist in `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md` §6 Step 5.
-Next product slice after cash is live: **trip / day / occasion model** (priority 3).
+**Write Build Brief 05** from `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md`,
+then implement PR1–PR5 (timeline_lib → migration 008 + outfit denorm fix → fixture graph →
+production seed → brief polish). Do not restart Briefs 01–04.
+
+Brief 04 ops script: `D:\projects\tripplanner\tools\ops-brief04-cash.ps1`
+(and on server `Z:\Dad\Coding\TripPlanner\tools\ops-brief04-cash.ps1`).
 
 **Brief 03 ops (done 2026-08-12 on SERVER-2019):** migrations 005–006 applied; entry hooks
 deployed; Escape seed upserted entry tasks (no false US eTA); `push_tokens` are Kelby-only
