@@ -16,6 +16,11 @@ class TodayViewModel : public QObject
     Q_PROPERTY(int dayNumber READ dayNumber NOTIFY changed)
     Q_PROPERTY(QString portTitle READ portTitle NOTIFY changed)
     Q_PROPERTY(QString weather READ weather NOTIFY changed)
+    Q_PROPERTY(QString ashoreMeta READ ashoreMeta NOTIFY changed)
+    Q_PROPERTY(QString needsLookTitle READ needsLookTitle NOTIFY changed)
+    Q_PROPERTY(QString needsLookMeta READ needsLookMeta NOTIFY changed)
+    Q_PROPERTY(QString cashTitle READ cashTitle NOTIFY changed)
+    Q_PROPERTY(QString cashMeta READ cashMeta NOTIFY changed)
     Q_PROPERTY(int unreadCount READ unreadCount NOTIFY changed)
     Q_PROPERTY(int offlinePending READ offlinePending NOTIFY changed)
     Q_PROPERTY(int medDueCount READ medDueCount NOTIFY changed)
@@ -24,6 +29,7 @@ class TodayViewModel : public QObject
     Q_PROPERTY(int slackMinutes READ slackMinutes NOTIFY changed)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner CONSTANT)
     Q_PROPERTY(QVariantList occasions READ occasions NOTIFY changed)
+    Q_PROPERTY(QVariantList eveningRows READ eveningRows NOTIFY changed)
     Q_PROPERTY(bool captureVisible READ captureVisible CONSTANT)
 
 public:
@@ -37,6 +43,11 @@ public:
     int dayNumber() const;
     QString portTitle() const;
     QString weather() const;
+    QString ashoreMeta() const;
+    QString needsLookTitle() const;
+    QString needsLookMeta() const;
+    QString cashTitle() const;
+    QString cashMeta() const;
     int unreadCount() const;
     int offlinePending() const;
     int medDueCount() const;
@@ -45,9 +56,10 @@ public:
     int slackMinutes() const;
     QString fixtureBanner() const { return QStringLiteral("design fixture - not sync"); }
     QVariantList occasions() const;
-    bool captureVisible() const { return false; } // hidden on wide/Windows (K16)
+    QVariantList eveningRows() const;
+    bool captureVisible() const { return false; }
 
-    Q_INVOKABLE void occasionTapped(int index); // no-op (Q4 default)
+    Q_INVOKABLE void occasionTapped(int index);
 
 signals:
     void changed();

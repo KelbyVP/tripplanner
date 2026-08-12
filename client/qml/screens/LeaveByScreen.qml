@@ -3,179 +3,276 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import TripPlanner
 
+// Jill "Get-back-to-ship alerts" — matches screens.html #s2
 Item {
     id: leave
     signal backRequested()
 
-    readonly property color stateBorder: leaveByVm.borderState === "alert" ? Theme.alert
-                                       : leaveByVm.borderState === "warn" ? Theme.warn
-                                       : Theme.bridgeAccent
-
     Rectangle {
         anchors.fill: parent
-        color: Theme.bridgeGround
+        color: Theme.jillNavy
     }
 
-    ColumnLayout {
+    Flickable {
+        id: flick
         anchors.fill: parent
-        anchors.margins: 24
-        spacing: 16
+        contentWidth: width
+        contentHeight: col.implicitHeight + 24
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-        RowLayout {
-            Layout.fillWidth: true
-            Button {
-                text: "Back"
-                onClicked: leave.backRequested()
+        ColumnLayout {
+            id: col
+            width: flick.width
+            spacing: 0
+
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 28
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "2:47"
+                    color: "#ffffff"
+                    font.family: Theme.fontSans
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "GPS"
+                    color: Theme.jillLive
+                    font.family: Theme.fontSans
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                }
             }
-            Item { Layout.fillWidth: true }
-            Text {
-                text: leaveByVm.fixtureBanner
-                color: Theme.bridgeText
-                opacity: 0.7
-                font.family: Theme.fontSans
-                font.pixelSize: 11
+
+            Column {
+                Layout.fillWidth: true
+                Layout.leftMargin: 18
+                Layout.rightMargin: 18
+                Layout.topMargin: 8
+                spacing: 4
+                Text {
+                    text: "Live · works without signal"
+                    color: Theme.jillLive
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                }
+                Text {
+                    text: "Time to start back"
+                    color: "#ffffff"
+                    font.family: Theme.fontSans
+                    font.pixelSize: 22
+                    font.weight: Font.Bold
+                }
             }
-        }
 
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 120
+            Item { Layout.preferredHeight: 14; Layout.fillWidth: true }
 
-            Rectangle {
-                anchors.centerIn: parent
-                width: Math.min(parent.width, 360)
-                height: 110
-                radius: 12
-                color: Theme.bridgeGround
-                border.color: leave.stateBorder
-                border.width: 3
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 14
+                Layout.rightMargin: 14
+                spacing: 10
 
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 4
-                    Row {
-                        spacing: 12
+                // Coral Leave-by card
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: coralCol.implicitHeight + 40
+                    radius: Theme.radiusCard
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Theme.jillCoral }
+                        GradientStop { position: 1.0; color: Theme.jillCoralEnd }
+                    }
+                    Column {
+                        id: coralCol
                         anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
                         Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
                             text: "LEAVE BY"
-                            color: Theme.bridgeText
+                            color: "#ffffff"
+                            opacity: 0.9
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: leaveByVm.leaveBy
+                            color: "#ffffff"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 36
+                            font.weight: Font.Black
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: leaveByVm.leaveByMeta
+                            color: "#ffffff"
+                            opacity: 0.95
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+
+                // Dark location + progress
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: locCol.implicitHeight + 28
+                    radius: Theme.radiusCard
+                    color: Theme.jillNavyCard
+                    Column {
+                        id: locCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 14
+                        spacing: 6
+                        Text {
+                            text: leaveByVm.locationTitle
+                            color: "#ffffff"
                             font.family: Theme.fontSans
                             font.pixelSize: 14
-                            font.weight: Font.Medium
-                            anchors.verticalCenter: parent.verticalCenter
+                            font.weight: Font.Bold
                         }
                         Text {
-                            // Fixed position large time (K / §6.2)
-                            text: leaveByVm.leaveBy
-                            color: Theme.bridgeText
-                            font.family: Theme.titleFont()
-                            font.pixelSize: 56
-                            font.weight: Font.DemiBold
-                        }
-                        Text {
-                            id: whyBtn
-                            text: "?"
-                            color: Theme.bridgeAccent
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            text: leaveByVm.locationMeta
+                            color: "#ffffff"
+                            opacity: 0.9
                             font.family: Theme.fontSans
-                            font.pixelSize: 22
+                            font.pixelSize: 12
+                        }
+                        Rectangle {
+                            width: parent.width
+                            height: 8
+                            radius: 4
+                            color: "#4dffffff"
+                            Rectangle {
+                                width: parent.width * 0.62
+                                height: parent.height
+                                radius: 4
+                                color: "#ffffff"
+                            }
+                        }
+                        Text {
+                            text: leaveByVm.slackLine
+                            color: "#ffffff"
+                            opacity: 0.85
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+
+                // Soft group card
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: groupCol.implicitHeight + 20
+                    radius: Theme.radiusCard
+                    color: Theme.jillSoft
+                    Column {
+                        id: groupCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 14
+                        spacing: 0
+                        Text {
+                            text: "YOUR GROUP"
+                            color: Theme.jillTeal
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
                             font.weight: Font.DemiBold
-                            anchors.verticalCenter: parent.verticalCenter
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -8
-                                onClicked: whyPopup.visible = !whyPopup.visible
+                            font.letterSpacing: 1.0
+                            bottomPadding: 4
+                        }
+                        Repeater {
+                            model: leaveByVm.groupRows
+                            delegate: Row {
+                                width: groupCol.width
+                                spacing: 10
+                                topPadding: 8
+                                bottomPadding: 8
+                                Rectangle {
+                                    width: 10; height: 10; radius: 5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: modelData.dot === "warn" ? Theme.jillWarnDot : Theme.jillOkDot
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.line
+                                    color: Theme.jillInk
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                }
                             }
                         }
                     }
-                    Text {
+                }
+
+                // Navy standby
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: standCol.implicitHeight + 28
+                    radius: Theme.radiusCard
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#1b3a4b" }
+                        GradientStop { position: 1.0; color: "#264653" }
+                    }
+                    border.color: "#355a68"
+                    border.width: 1
+                    Column {
+                        id: standCol
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: leaveByVm.slackLabel
-                        color: Theme.bridgeText
-                        font.family: Theme.fontSans
-                        font.pixelSize: 18
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "Port agent · on standby"
+                            color: "#ffffff"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "Shown if you fall behind"
+                            color: "#ffffff"
+                            opacity: 0.85
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                        }
                     }
                 }
-            }
 
-            WhyPopover {
-                id: whyPopup
-                visible: false
-                anchors.top: parent.top
-                anchors.right: parent.right
-                rows: leaveByVm.subtraction
-            }
-        }
-
-        // Slack arc (simple arc meter)
-        Item {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 180
-            Layout.preferredHeight: 100
-            Canvas {
-                id: arc
-                anchors.fill: parent
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.lineWidth = 10
-                    ctx.strokeStyle = Theme.groundRule
-                    ctx.beginPath()
-                    ctx.arc(width/2, height-10, 70, Math.PI, 0, false)
-                    ctx.stroke()
-                    var frac = Math.max(0, Math.min(1, leaveByVm.slackMinutes / 180))
-                    ctx.strokeStyle = leave.stateBorder
-                    ctx.beginPath()
-                    ctx.arc(width/2, height-10, 70, Math.PI, Math.PI + Math.PI * frac, false)
-                    ctx.stroke()
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                        text: "Back"
+                        onClicked: leave.backRequested()
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: leaveByVm.fixtureBanner
+                        color: Theme.jillLive
+                        opacity: 0.7
+                        font.family: Theme.fontSans
+                        font.pixelSize: 10
+                    }
                 }
-            }
-            Connections {
-                target: leaveByVm
-                function onChanged() { arc.requestPaint() }
-                function onAlertChanged() { arc.requestPaint() }
-            }
-            Component.onCompleted: arc.requestPaint()
-        }
 
-        GrayGridMap {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 180
-            distanceKm: leaveByVm.distanceKm
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Text {
-                text: "⏱ " + leaveByVm.allAboard
-                color: Theme.bridgeText
-                font.family: Theme.fontSans
-                font.pixelSize: 14
-            }
-            Item { Layout.fillWidth: true }
-            Text {
-                text: leaveByVm.shipTimeLabel
-                color: Theme.bridgeText
-                opacity: 0.7
-                font.family: Theme.fontSans
-                font.pixelSize: 12
+                Item { Layout.preferredHeight: 8; Layout.fillWidth: true }
             }
         }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Button {
-                text: leaveByVm.primaryAction
-                Layout.preferredHeight: Theme.targetMin
-            }
-            Item { Layout.fillWidth: true }
-            // Debug control for warn/alert demo
-            ComboBox {
-                model: ["ok", "warn", "alert"]
-                Layout.preferredWidth: 120
-                onActivated: leaveByVm.setDemoState(currentText)
-            }
-        }
-
-        Item { Layout.fillHeight: true }
     }
 }

@@ -6,117 +6,80 @@ import TripPlanner
 Item {
     id: frame
 
+    // today | leaveby | ports | pack | memories
     property string currentDestination: "today"
+    property string activeTab: "today"
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.ground
+        color: Theme.jillDesktopWash
     }
 
-    ColumnLayout {
-        anchors.fill: parent
-        spacing: 0
+    // Phone-width column centered on desktop (Jill mockups ~390–420)
+    Item {
+        id: phone
+        width: Math.min(Theme.phoneWidth, parent.width - 24)
+        height: Math.min(parent.height - 24, 780)
+        anchors.centerIn: parent
 
         Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 56
-            color: Theme.ground
-            border.color: Theme.ornament ? Theme.groundRule : "transparent"
-            border.width: Theme.ornament ? Theme.hairline : 0
+            anchors.fill: parent
+            radius: 28
+            color: frame.currentDestination === "leaveby" ? Theme.jillNavy : Theme.jillGround
+            clip: true
+            border.color: "#2a3a48"
+            border.width: 1
 
-            RowLayout {
+            ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                spacing: 12
+                spacing: 0
 
-                Text {
-                    text: todayVm.tripLabel
-                    color: Theme.textPrimary
-                    font.family: Theme.titleFont()
-                    font.pixelSize: 18
-                    font.weight: Font.DemiBold
-                }
-
-                Item { Layout.fillWidth: true }
-
-                SyncChip {
-                    pendingCount: todayVm.offlinePending
-                }
-
-                InboxBell {
-                    unread: todayVm.unreadCount
-                }
-
-                ScopeChip {
-                    label: todayVm.scopeLabel
-                    accent: todayVm.scopeAccent
-                }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 0
-
-            Rectangle {
-                Layout.preferredWidth: 168
-                Layout.fillHeight: true
-                color: Theme.groundCard
-                border.color: Theme.ornament ? Theme.groundRule : "transparent"
-                border.width: Theme.ornament ? 1 : 0
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
-
-                    Text {
-                        text: "Today"
-                        color: Theme.textPrimary
-                        font.family: Theme.fontSans
-                        font.pixelSize: 16
-                        font.weight: Font.DemiBold
-                        Layout.preferredHeight: Theme.targetMin
-                        verticalAlignment: Text.AlignVCenter
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                frame.currentDestination = "today"
-                                stack.pop(null)
-                                if (stack.depth === 0)
-                                    stack.push(todayPage)
-                            }
+                StackView {
+                    id: stack
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    initialItem: todayPage
+                    Component.onCompleted: {
+                        if (typeof initialPage !== "undefined" && initialPage === "leaveby") {
+                            frame.currentDestination = "leaveby"
+                            frame.activeTab = "ports"
+                            stack.push(leaveByPage)
                         }
                     }
-
-                    DisabledDestination { Layout.fillWidth: true; Layout.preferredHeight: Theme.targetMin; label: "Plan"; pointer: "Plan · A03" }
-                    DisabledDestination { Layout.fillWidth: true; Layout.preferredHeight: Theme.targetMin; label: "Prepare"; pointer: "Prepare · A02" }
-                    DisabledDestination { Layout.fillWidth: true; Layout.preferredHeight: Theme.targetMin; label: "Money"; pointer: "Money · A04" }
-                    DisabledDestination { Layout.fillWidth: true; Layout.preferredHeight: Theme.targetMin; label: "Memories"; pointer: "Memories · A09" }
-
-                    Item { Layout.fillHeight: true }
-
-                    Text {
-                        text: todayVm.fixtureBanner
-                        color: Theme.textSecondary
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
                 }
-            }
 
-            StackView {
-                id: stack
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                initialItem: todayPage
-                Component.onCompleted: {
-                    if (typeof initialPage !== "undefined" && initialPage === "leaveby")
-                        stack.push(leaveByPage)
+                JillBottomNav {
+                    id: bottomNav
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 58
+                    activeTab: frame.activeTab
+                    dark: frame.currentDestination === "leaveby"
+                    onTabClicked: function(tab) {
+                        if (tab === "today") {
+                            frame.activeTab = "today"
+                            frame.currentDestination = "today"
+                            stack.pop(null)
+                            if (stack.depth === 0)
+                                stack.push(todayPage)
+                        } else if (tab === "ports") {
+                            // Leave-by is the Ports deep screen for this look-lock
+                            frame.activeTab = "ports"
+                            frame.currentDestination = "leaveby"
+                            if (stack.currentItem && stack.currentItem.objectName === "leaveByScreen")
+                                return
+                            stack.pop(null)
+                            if (stack.depth === 0)
+                                stack.push(todayPage)
+                            stack.push(leaveByPage)
+                        } else {
+                            frame.activeTab = tab
+                            frame.currentDestination = tab
+                            stack.pop(null)
+                            if (stack.depth === 0)
+                                stack.push(todayPage)
+                            stack.push(stubPage, { stubId: tab })
+                        }
+                    }
                 }
             }
         }
@@ -125,19 +88,37 @@ Item {
     Component {
         id: todayPage
         TodayScreen {
-            onRequestLeaveBy: stack.push(leaveByPage)
+            onRequestLeaveBy: {
+                frame.activeTab = "ports"
+                frame.currentDestination = "leaveby"
+                stack.push(leaveByPage)
+            }
         }
     }
 
     Component {
         id: leaveByPage
         LeaveByScreen {
-            onBackRequested: stack.pop()
+            objectName: "leaveByScreen"
+            onBackRequested: {
+                frame.activeTab = "today"
+                frame.currentDestination = "today"
+                stack.pop()
+            }
         }
+    }
+
+    Component {
+        id: stubPage
+        StubScreen { }
     }
 
     Connections {
         target: todayVm
-        function onOpenLeaveByRequested() { stack.push(leaveByPage) }
+        function onOpenLeaveByRequested() {
+            frame.activeTab = "ports"
+            frame.currentDestination = "leaveby"
+            stack.push(leaveByPage)
+        }
     }
 }

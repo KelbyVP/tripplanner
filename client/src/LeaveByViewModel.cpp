@@ -18,6 +18,26 @@ QString LeaveByViewModel::leaveBy() const
     return m_fixture ? m_fixture->leaveBy() : QString();
 }
 
+QString LeaveByViewModel::leaveByMeta() const
+{
+    return m_fixture ? m_fixture->leaveByMeta() : QString();
+}
+
+QString LeaveByViewModel::locationTitle() const
+{
+    return m_fixture ? m_fixture->locationTitle() : QString();
+}
+
+QString LeaveByViewModel::locationMeta() const
+{
+    return m_fixture ? m_fixture->locationMeta() : QString();
+}
+
+QString LeaveByViewModel::slackLine() const
+{
+    return m_fixture ? m_fixture->slackLine() : QString();
+}
+
 QString LeaveByViewModel::slackLabel() const
 {
     const int m = effectiveSlack();
@@ -53,6 +73,11 @@ QString LeaveByViewModel::shipTimeLabel() const
 QVariantList LeaveByViewModel::subtraction() const
 {
     return m_fixture ? m_fixture->subtraction() : QVariantList{};
+}
+
+QVariantList LeaveByViewModel::groupRows() const
+{
+    return m_fixture ? m_fixture->groupRows() : QVariantList{};
 }
 
 int LeaveByViewModel::effectiveSlack() const
@@ -92,7 +117,7 @@ void LeaveByViewModel::setDemoState(const QString &state)
     if (state == QLatin1String("ok"))
         setDemoOffsetMinutes(0);
     else if (state == QLatin1String("warn"))
-        setDemoOffsetMinutes(m_fixture ? m_fixture->slackMinutes() - 20 : 141);
+        setDemoOffsetMinutes(m_fixture ? m_fixture->slackMinutes() - 20 : 60);
     else if (state == QLatin1String("alert"))
-        setDemoOffsetMinutes(m_fixture ? m_fixture->slackMinutes() + 5 : 166);
+        setDemoOffsetMinutes(m_fixture ? m_fixture->slackMinutes() + 5 : 85);
 }

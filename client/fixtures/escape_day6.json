@@ -1,34 +1,42 @@
-# design fixture - not sync
-# Brief 06 look-lock paint for Escape Day 6 / Ponta Delgada. Not a PocketBase export.
 {
   "label": "design fixture - not sync",
-  "tripLabel": "Escape",
+  "tripLabel": "Norwegian Escape · Day 4",
   "scopeLabel": "Trip",
-  "scopeAccent": "#1F5C8B",
-  "dayNumber": 6,
-  "portTitle": "PONTA DELGADA",
-  "weather": "20°",
-  "unreadCount": 3,
-  "offlinePending": 3,
-  "medDueCount": 2,
-  "leaveBy": "14:35",
-  "slackLabel": "2h 41m",
-  "slackMinutes": 161,
-  "allAboard": "17:00",
-  "distanceKm": 1.4,
+  "scopeAccent": "#0d7377",
+  "dayNumber": 4,
+  "portTitle": "Halifax, Canada",
+  "weather": "58°F · Light rain",
+  "ashoreMeta": "Ashore 8:00a – All aboard 4:30p\nAbout 6½ useful hours after the tender",
+  "needsLookTitle": "Passport check still open",
+  "needsLookMeta": "We ask early so there is time to renew if needed.",
+  "cashTitle": "You still need ~$80 CAD",
+  "cashMeta": "Small bills for taxis & market stalls",
+  "unreadCount": 0,
+  "offlinePending": 0,
+  "medDueCount": 0,
+  "leaveBy": "3:05",
+  "leaveByMeta": "All aboard 4:30 · 18 min walk + buffer",
+  "locationTitle": "You're near the Citadel",
+  "locationMeta": "Suggested: walk to pier · taxi if rain picks up",
+  "slackLine": "Plenty of time if you leave soon",
+  "slackLabel": "plenty",
+  "slackMinutes": 80,
+  "allAboard": "4:30",
+  "distanceKm": 1.2,
   "shipTimeLabel": "ship time",
-  "subtraction": [
-    {"label": "all aboard", "value": "17:00"},
-    {"label": "tender", "value": "-20"},
-    {"label": "queue", "value": "-12"},
-    {"label": "walk", "value": "-6"},
-    {"label": "your buffer", "value": "-15"},
-    {"label": "leave by", "value": "14:35"}
+  "eveningRows": [
+    {"dot": "ok", "title": "Dinner · Main dining", "meta": "Smart casual · Bring a light layer"},
+    {"dot": "warn", "title": "Show · Theater", "meta": "8:30p · Cool indoors"}
   ],
-  "occasions": [
-    {"time": "09:30", "name": "Sete Cidades", "outfit": "18°", "image": "occ_sete.png"},
-    {"time": "13:00", "name": "Lunch", "outfit": "20°", "image": "occ_lunch.png"},
-    {"time": "19:30", "name": "Dinner", "outfit": "dress", "image": "occ_dinner.png"},
-    {"time": "21:30", "name": "Show", "outfit": "cold", "image": "occ_show.png"}
-  ]
+  "groupRows": [
+    {"dot": "ok", "line": "Kelby · near you"},
+    {"dot": "warn", "line": "Clint & Dawnell · 25 min out"}
+  ],
+  "subtraction": [
+    {"label": "all aboard", "value": "4:30"},
+    {"label": "walk", "value": "-18"},
+    {"label": "buffer", "value": "-15"},
+    {"label": "leave by", "value": "3:05"}
+  ],
+  "occasions": []
 }

@@ -1,6 +1,6 @@
 # TripPlanner client (Brief 06 — A01 visual core)
 
-Qt/QML shell for look-lock: persistent frame, **five skins**, design-fixture **Today** + **Leave-by**.
+Qt/QML shell retargeted to **Jill mockups** (`docs/jill-review`): phone-width cream Today + dark Leave-by, bottom tabs Today/Ports/Pack/Memories. Skins still cycle via Ctrl+T; Programme default is Jill cream.
 
 ## Hard rule
 
@@ -26,7 +26,7 @@ Optional look-lock page: `TripPlannerApp.exe --page leaveby`
 
 ## Skins
 
-Programme (default), Port, Deck, Night ashore, Plain — swatches on Today; **Ctrl+T** cycles. Device-local persistence via QSettings.
+Jill/Programme (default cream), Port, Deck, Night ashore, Plain — **Ctrl+T** cycles. Look-lock launch forces Jill/Programme.
 
 ## Verify
 

@@ -4,25 +4,26 @@ QVector<SkinTokens> SkinCatalogue::all()
 {
     QVector<SkinTokens> skins;
 
+    // Programme default retargeted to Jill cream / screens.html palette
     SkinTokens programme;
     programme.id = QStringLiteral("programme");
-    programme.name = QStringLiteral("Programme");
-    programme.ground = QStringLiteral("#FAF6EE");
-    programme.groundCard = QStringLiteral("#F2EADA");
-    programme.groundRule = QStringLiteral("#E0D3BC");
-    programme.textPrimary = QStringLiteral("#14202C");
-    programme.textSecondary = QStringLiteral("#4A5A6B");
-    programme.accent = QStringLiteral("#C19A4B");
-    programme.bridgeGround = QStringLiteral("#0B1B2E");
-    programme.bridgeText = QStringLiteral("#F7F2E7");
-    programme.bridgeAccent = QStringLiteral("#DCC189");
-    programme.warn = QStringLiteral("#C57B1E");
-    programme.alert = QStringLiteral("#B3402F");
-    programme.ok = QStringLiteral("#2F6B4F");
-    programme.info = QStringLiteral("#2D6180");
-    programme.ornament = true;
-    programme.useSerif = true;
-    programme.bodySize = 16;
+    programme.name = QStringLiteral("Jill");
+    programme.ground = QStringLiteral("#fff8f0");
+    programme.groundCard = QStringLiteral("#ffffff");
+    programme.groundRule = QStringLiteral("#eee5d9");
+    programme.textPrimary = QStringLiteral("#1b3a4b");
+    programme.textSecondary = QStringLiteral("#455a64");
+    programme.accent = QStringLiteral("#0d7377");
+    programme.bridgeGround = QStringLiteral("#1b3a4b");
+    programme.bridgeText = QStringLiteral("#ffffff");
+    programme.bridgeAccent = QStringLiteral("#e9c46a");
+    programme.warn = QStringLiteral("#e9c46a");
+    programme.alert = QStringLiteral("#e85a4f");
+    programme.ok = QStringLiteral("#2a9d8f");
+    programme.info = QStringLiteral("#14919b");
+    programme.ornament = false;
+    programme.useSerif = false;
+    programme.bodySize = 14;
     programme.bodyWeight = 400;
     programme.targetMin = 48;
     skins.push_back(programme);

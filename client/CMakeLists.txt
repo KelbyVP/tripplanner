@@ -42,6 +42,8 @@ qt_add_qml_module(TripPlannerApp
         qml/components/SkinSwatchRow.qml
         qml/components/GrayGridMap.qml
         qml/components/WhyPopover.qml
+        qml/components/JillBottomNav.qml
+        qml/screens/StubScreen.qml
     RESOURCES
         fixtures/escape_day6.json
         assets/placeholders/hero_day6.png

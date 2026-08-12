@@ -24,7 +24,7 @@ QString TodayViewModel::scopeLabel() const
 
 QString TodayViewModel::scopeAccent() const
 {
-    return m_fixture ? m_fixture->scopeAccent() : QStringLiteral("#1F5C8B");
+    return m_fixture ? m_fixture->scopeAccent() : QStringLiteral("#0d7377");
 }
 
 int TodayViewModel::dayNumber() const
@@ -40,6 +40,31 @@ QString TodayViewModel::portTitle() const
 QString TodayViewModel::weather() const
 {
     return m_fixture ? m_fixture->weather() : QString();
+}
+
+QString TodayViewModel::ashoreMeta() const
+{
+    return m_fixture ? m_fixture->ashoreMeta() : QString();
+}
+
+QString TodayViewModel::needsLookTitle() const
+{
+    return m_fixture ? m_fixture->needsLookTitle() : QString();
+}
+
+QString TodayViewModel::needsLookMeta() const
+{
+    return m_fixture ? m_fixture->needsLookMeta() : QString();
+}
+
+QString TodayViewModel::cashTitle() const
+{
+    return m_fixture ? m_fixture->cashTitle() : QString();
+}
+
+QString TodayViewModel::cashMeta() const
+{
+    return m_fixture ? m_fixture->cashMeta() : QString();
 }
 
 int TodayViewModel::unreadCount() const
@@ -77,7 +102,11 @@ QVariantList TodayViewModel::occasions() const
     return m_fixture ? m_fixture->occasions() : QVariantList{};
 }
 
+QVariantList TodayViewModel::eveningRows() const
+{
+    return m_fixture ? m_fixture->eveningRows() : QVariantList{};
+}
+
 void TodayViewModel::occasionTapped(int)
 {
-    // Brief 06 default: no-op
 }

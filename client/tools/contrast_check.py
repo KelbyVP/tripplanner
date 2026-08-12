@@ -16,7 +16,8 @@ def contrast(a: str, b: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 SKINS = {
-    "programme": {"ground": "#FAF6EE", "text": "#14202C", "secondary": "#4A5A6B", "border": "#E0D3BC", "soft_border": True},
+    # Jill cream (Programme default)
+    "programme": {"ground": "#fff8f0", "text": "#1b3a4b", "secondary": "#455a64", "border": "#eee5d9", "soft_border": True},
     "port": {"ground": "#FFFFFF", "text": "#000000", "secondary": "#000000", "border": "#000000", "soft_border": False},
     "deck": {"ground": "#0B1B2E", "text": "#F7F2E7", "secondary": "#DCC189", "border": "#2A5075", "soft_border": True},
     "night": {"ground": "#05070B", "text": "#C9BFAE", "secondary": "#A89F8F", "border": "#2A241C", "soft_border": True},

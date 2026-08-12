@@ -50,6 +50,7 @@ void SkinController::persist() const
 void SkinController::restore()
 {
     QSettings settings;
-    const QString id = settings.value(QStringLiteral("skin/id"), QStringLiteral("programme")).toString();
-    m_tokens = SkinCatalogue::byId(id);
+    Q_UNUSED(settings);
+    // Jill look-lock: always start on Programme/Jill cream
+    m_tokens = SkinCatalogue::byId(QStringLiteral("programme"));
 }

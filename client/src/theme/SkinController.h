@@ -62,10 +62,10 @@ public:
     int bodySize() const { return m_tokens.bodySize; }
     int bodyWeight() const { return m_tokens.bodyWeight; }
     int targetMin() const { return m_tokens.targetMin; }
-    qreal radiusCard() const { return 12; }
+    qreal radiusCard() const { return 16; }
     qreal hairline() const { return 1; }
     QString fontSerif() const { return QStringLiteral("Source Serif 4"); }
-    QString fontSans() const { return QStringLiteral("Inter"); }
+    QString fontSans() const { return QStringLiteral("Segoe UI"); }
     QVariantList swatches() const;
 
     Q_INVOKABLE QString titleFont() const;

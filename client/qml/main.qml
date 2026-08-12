@@ -4,11 +4,11 @@ import TripPlanner
 
 Window {
     id: root
-    width: 1100
-    height: 720
+    width: 480
+    height: 820
     visible: true
-    title: "TripPlanner — Brief 06 look lock (" + Theme.skinName + ")"
-    color: Theme.ground
+    title: "TripPlanner - Jill look (" + Theme.skinName + ")"
+    color: Theme.jillDesktopWash
 
     AppFrame {
         anchors.fill: parent
