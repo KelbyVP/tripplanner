@@ -7,6 +7,12 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import {
+  buildEscapeDayDrafts,
+  buildEscapeOccasionDrafts,
+  ESCAPE_ACTIVITY_SPECS,
+  ESCAPE_EVENING_SEA_DATES,
+} from "../../tools/escape-timeline-drafts.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -60,10 +66,11 @@ describe("parseShipTime", () => {
 })
 
 describe("templates", () => {
-  it("port template times are zero-padded and valid", () => {
+  it("port template times are zero-padded and valid with template_id", () => {
     const drafts = timeline.defaultOccasionsForDayKind("port")
     assert.ok(drafts.length >= 5)
     for (const d of drafts) {
+      assert.ok(d.template_id, "stable template_id required")
       assert.ok(timeline.parseShipTime(d.start) != null, d.start)
       assert.ok(timeline.parseShipTime(d.end) != null, d.end)
       assert.equal(timeline.validateOccasion(d).ok, true)
@@ -74,6 +81,37 @@ describe("templates", () => {
     const d = timeline.defaultOccasionsForDayKind("disembark")
     assert.equal(d.length, 1)
     assert.equal(d[0].kind, "transit")
+    assert.equal(d[0].template_id, "disembark.transit")
+  })
+
+  it("evening sea nights come from opts, not pure hardcode", () => {
+    const plain = timeline.materializeOccasionsForDay(
+      { date: "2026-10-01", kind: "sea" },
+      {}
+    )
+    assert.equal(
+      plain.find((x) => x.kind === "dinner").dress_code,
+      "smart casual"
+    )
+    const evening = timeline.materializeOccasionsForDay(
+      { date: "2026-10-01", kind: "sea" },
+      { eveningDates: new Set(ESCAPE_EVENING_SEA_DATES) }
+    )
+    assert.equal(
+      evening.find((x) => x.kind === "dinner").dress_code,
+      "evening"
+    )
+  })
+})
+
+describe("shared Escape drafts", () => {
+  it("day drafts are 17 and occasion drafts use template_id", () => {
+    const days = buildEscapeDayDrafts()
+    assert.equal(days.length, 17)
+    const occs = buildEscapeOccasionDrafts(days)
+    assert.ok(occs.length >= 40)
+    assert.ok(occs.every((o) => o.template_id && o.date))
+    assert.ok(ESCAPE_ACTIVITY_SPECS.every((s) => s.template_id && s.date))
   })
 })
 

@@ -1,19 +1,24 @@
 /**
- * Production Escape timeline upsert (Brief 05 PR4).
- * Days + occasions + thin activities on Scope A. Idempotent natural keys.
+ * Production Escape timeline upsert (Brief 05).
+ * Days + occasions + thin activities on Scope A via shared drafts + upsertByKey.
  *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
- * Optional: ESCAPE_TIMELINE_SCOPE_ID (trip Scope A); else trip.scope for reservation.
+ * Optional: ESCAPE_TIMELINE_SCOPE_ID (trip Scope A); else trip.scope.
+ *
+ * Partial failure: re-run is safe (idempotent natural keys). No multi-writer.
  */
 import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
-import {
-  DAY_DEFS,
-  ESCAPE_RESERVATION,
-} from "../tests/fixtures/reference-trip-data.js"
 import { findEscapeTrip } from "./seed-escape-helpers.mjs"
+import {
+  ESCAPE_RESERVATION,
+  buildEscapeDayDrafts,
+  buildEscapeOccasionDrafts,
+  ESCAPE_ACTIVITY_SPECS,
+} from "./escape-timeline-drafts.mjs"
+import { upsertByKey, indexByKey } from "./pb-upsert.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -49,22 +54,21 @@ if (!createdBy || !scopeA) {
   process.exit(1)
 }
 
-const start = String(trip.start).slice(0, 10)
-const end = String(trip.end).slice(0, 10)
-const expanded = timeline.expandCalendar(start, end, DAY_DEFS)
+const dayDrafts = buildEscapeDayDrafts()
+const occasionDrafts = buildEscapeOccasionDrafts(dayDrafts)
 
+// --- days: key = date ---
 const existingDays = await pb.collection("days").getFullList({
   filter: pb.filter("trip = {:id}", { id: trip.id }),
 })
-const dayByDateKey = {}
-for (const d of existingDays) {
-  dayByDateKey[String(d.date).slice(0, 10)] = d
-}
+const dayIndex = indexByKey(existingDays, (d) =>
+  String(d.date).slice(0, 10)
+)
 
 let daysCreated = 0
 let daysUpdated = 0
-const dayRecords = []
-for (const def of expanded) {
+const dayByDate = {}
+for (const def of dayDrafts) {
   const body = {
     scope: scopeA,
     created_by: createdBy,
@@ -76,120 +80,81 @@ for (const def of expanded) {
     currency: def.currency || "",
     ship_time_offset_min: 0,
   }
-  const prev = dayByDateKey[def.date]
-  let saved
-  if (prev) {
-    saved = await pb.collection("days").update(prev.id, body)
-    daysUpdated++
-  } else {
-    saved = await pb.collection("days").create(body)
-    daysCreated++
-  }
-  dayRecords.push(saved)
-  dayByDateKey[def.date] = saved
+  const { saved, created } = await upsertByKey(
+    pb,
+    "days",
+    dayIndex,
+    def.date,
+    body
+  )
+  if (created) daysCreated++
+  else daysUpdated++
+  dayByDate[def.date] = saved
 }
 
+// --- occasions: key = dayId|kind|start (template uniqueness); load by escape day ids ---
+const escapeDayIds = Object.values(dayByDate).map((d) => d.id)
 const existingOcc = await pb.collection("occasions").getFullList({
   filter: pb.filter("scope = {:s}", { s: scopeA }),
 })
-function occKey(dayId, kind, startT, label) {
-  return [dayId, kind, startT || "", label || ""].join("|")
-}
-const occIndex = {}
-for (const o of existingOcc) {
-  occIndex[occKey(o.day, o.kind, o.start, o.label)] = o
-}
+const occOnEscape = existingOcc.filter((o) =>
+  escapeDayIds.includes(util.asId(o.day))
+)
+const occIndex = indexByKey(occOnEscape, (o) =>
+  timeline.occasionDraftKey(o.day, { kind: o.kind, start: o.start })
+)
 
 let occCreated = 0
 let occUpdated = 0
-const occasionRecords = []
-for (const day of dayRecords) {
-  const drafts = timeline.materializeOccasionsForDay({
-    date: String(day.date).slice(0, 10),
-    kind: day.kind,
-  })
-  for (const draft of drafts) {
-    const key = occKey(day.id, draft.kind, draft.start, draft.label)
-    const body = {
-      scope: scopeA,
-      created_by: createdBy,
-      day: day.id,
-      kind: draft.kind,
-      label: draft.label,
-      start: draft.start,
-      end: draft.end,
-      dress_code: draft.dress_code,
-      exposure: draft.exposure,
-      activity_level: draft.activity_level,
-    }
-    const prev = occIndex[key]
-    let saved
-    if (prev) {
-      saved = await pb.collection("occasions").update(prev.id, body)
-      occUpdated++
-    } else {
-      saved = await pb.collection("occasions").create(body)
-      occCreated++
-      occIndex[key] = saved
-    }
-    occasionRecords.push(saved)
+/** date|template_id → saved occasion */
+const occByTemplate = {}
+for (const draft of occasionDrafts) {
+  const day = dayByDate[draft.date]
+  if (!day) continue
+  const key = timeline.occasionDraftKey(day.id, draft)
+  const body = {
+    scope: scopeA,
+    created_by: createdBy,
+    day: day.id,
+    kind: draft.kind,
+    label: draft.label,
+    start: draft.start,
+    end: draft.end,
+    dress_code: draft.dress_code,
+    exposure: draft.exposure,
+    activity_level: draft.activity_level,
   }
-}
-
-// Thin cash-required activities (curated shells only)
-function findOcc(date, kind, labelPart) {
-  const day = dayByDateKey[date]
-  if (!day) return null
-  return occasionRecords.find(
-    (o) =>
-      o.day === day.id &&
-      o.kind === kind &&
-      (!labelPart || String(o.label || "").includes(labelPart))
+  const { saved, created } = await upsertByKey(
+    pb,
+    "occasions",
+    occIndex,
+    key,
+    body
   )
+  if (created) occCreated++
+  else occUpdated++
+  occByTemplate[draft.date + "|" + draft.template_id] = saved
 }
 
-const activitySpecs = [
-  {
-    date: "2026-10-04",
-    kind: "lunch",
-    name: "Café / market",
-    cash_required: true,
-    cost: 25,
-  },
-  {
-    date: "2026-10-07",
-    kind: "transit",
-    labelPart: "Ashore",
-    name: "Taxi / cable cash buffer",
-    cash_required: true,
-    cost: 30,
-  },
-  {
-    date: "2026-10-10",
-    kind: "lunch",
-    name: "Shore cash buffer",
-    cash_required: true,
-    cost: 40,
-  },
-]
-
+// --- activities: key = occasionId|name; resolve occasion via template_id ---
 const existingActs = await pb.collection("activities").getFullList({
   filter: pb.filter("scope = {:s}", { s: scopeA }),
 })
-function actKey(occId, name) {
-  return occId + "|" + (name || "")
-}
-const actIndex = {}
-for (const a of existingActs) {
-  actIndex[actKey(a.occasion, a.name)] = a
-}
+const actOnEscape = existingActs.filter((a) => {
+  const oid = util.asId(a.occasion)
+  return Object.values(occByTemplate).some((o) => o.id === oid)
+})
+const actIndex = indexByKey(
+  actOnEscape,
+  (a) => util.asId(a.occasion) + "|" + (a.name || "")
+)
 
 let actCreated = 0
 let actUpdated = 0
-for (const spec of activitySpecs) {
-  const occ = findOcc(spec.date, spec.kind, spec.labelPart)
+for (const spec of ESCAPE_ACTIVITY_SPECS) {
+  const occ = occByTemplate[spec.date + "|" + spec.template_id]
   if (!occ) continue
-  const key = actKey(occ.id, spec.name)
+  const key = occ.id + "|" + spec.name
   const body = {
     scope: scopeA,
     created_by: createdBy,
@@ -197,16 +162,13 @@ for (const spec of activitySpecs) {
     name: spec.name,
     cost: spec.cost,
     cash_required: !!spec.cash_required,
-    status: "planned",
+    status: spec.status || "planned",
   }
-  const prev = actIndex[key]
-  if (prev) {
-    await pb.collection("activities").update(prev.id, body)
-    actUpdated++
-  } else {
-    await pb.collection("activities").create(body)
-    actCreated++
-  }
+  if (spec.booking_ref) body.booking_ref = spec.booking_ref
+  // place links optional; production may not have place rows — skip if unknown
+  const { created } = await upsertByKey(pb, "activities", actIndex, key, body)
+  if (created) actCreated++
+  else actUpdated++
 }
 
 console.log(
@@ -216,16 +178,17 @@ console.log(
       trip: trip.id,
       scope: scopeA,
       days: {
-        total: dayRecords.length,
+        total: dayDrafts.length,
         created: daysCreated,
         updated: daysUpdated,
       },
       occasions: {
-        total: occasionRecords.length,
+        total: occasionDrafts.length,
         created: occCreated,
         updated: occUpdated,
       },
       activities: { created: actCreated, updated: actUpdated },
+      note: "partial failure: re-run is safe (idempotent natural keys)",
     },
     null,
     2

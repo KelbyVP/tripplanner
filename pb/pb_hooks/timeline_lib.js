@@ -43,12 +43,6 @@ function pad2(n) {
   return n < 10 ? "0" + n : String(n)
 }
 
-function formatMinutes(mins) {
-  var h = Math.floor(mins / 60)
-  var m = mins % 60
-  return pad2(h) + ":" + pad2(m)
-}
-
 function asId(v) {
   return cash.asId(v)
 }
@@ -84,11 +78,16 @@ function daysBetweenInclusive(start, end) {
 /**
  * Templates by day.kind (Brief 05 K8). Times zero-padded.
  */
+/**
+ * Templates by day.kind. Each draft has stable template_id (not Escape-specific).
+ * Natural uniqueness per day: kind + start (or template_id in seed maps).
+ */
 function defaultOccasionsForDayKind(kind) {
   var k = String(kind || "")
   if (k === "port") {
     return [
       {
+        template_id: "port.transit.ashore",
         kind: "transit",
         label: "Ashore / tender",
         start: "08:00",
@@ -98,6 +97,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "moderate",
       },
       {
+        template_id: "port.excursion",
         kind: "excursion",
         label: "Port time / excursion",
         start: "09:00",
@@ -107,6 +107,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "high",
       },
       {
+        template_id: "port.lunch",
         kind: "lunch",
         label: "Lunch ashore",
         start: "13:00",
@@ -116,6 +117,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "low",
       },
       {
+        template_id: "port.transit.return",
         kind: "transit",
         label: "Return to ship",
         start: "15:00",
@@ -125,6 +127,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "moderate",
       },
       {
+        template_id: "port.dinner",
         kind: "dinner",
         label: "Dinner onboard",
         start: "18:30",
@@ -134,6 +137,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "low",
       },
       {
+        template_id: "port.show",
         kind: "show",
         label: "Evening entertainment",
         start: "20:30",
@@ -147,6 +151,7 @@ function defaultOccasionsForDayKind(kind) {
   if (k === "sea") {
     return [
       {
+        template_id: "sea.pool",
         kind: "pool",
         label: "Pool / open deck",
         start: "10:00",
@@ -156,6 +161,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "low",
       },
       {
+        template_id: "sea.dinner",
         kind: "dinner",
         label: "Dinner onboard",
         start: "18:30",
@@ -165,6 +171,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "low",
       },
       {
+        template_id: "sea.show",
         kind: "show",
         label: "Show / theater",
         start: "20:00",
@@ -178,6 +185,7 @@ function defaultOccasionsForDayKind(kind) {
   if (k === "embark") {
     return [
       {
+        template_id: "embark.transit",
         kind: "transit",
         label: "Embark / muster",
         start: "14:00",
@@ -187,6 +195,7 @@ function defaultOccasionsForDayKind(kind) {
         activity_level: "moderate",
       },
       {
+        template_id: "embark.dinner",
         kind: "dinner",
         label: "First night dinner",
         start: "18:30",
@@ -200,6 +209,7 @@ function defaultOccasionsForDayKind(kind) {
   if (k === "disembark") {
     return [
       {
+        template_id: "disembark.transit",
         kind: "transit",
         label: "Disembark / transfer",
         start: "06:30",
@@ -214,13 +224,28 @@ function defaultOccasionsForDayKind(kind) {
 }
 
 /**
- * Mark two Atlantic sea nights as evening dress (packing pressure).
- * Dates for Escape: first two full sea days after Canada before Azores.
+ * Optional evening dress for sea dinner/show on selected dates (caller supplies dates).
+ * Pure lib does not hardcode Escape calendar dates.
+ *
+ * @param {object} day
+ * @param {object[]} drafts
+ * @param {object} [opts]
+ * @param {Set|object|string[]} [opts.eveningDates] ISO dates that get evening dress
  */
-function applyEveningSeaNights(day, drafts) {
+function applyEveningSeaNights(day, drafts, opts) {
+  opts = opts || {}
   var date = String(day.date || "").slice(0, 10)
-  var eveningDates = { "2026-10-01": true, "2026-10-02": true }
-  if (!eveningDates[date]) return drafts
+  var evening = opts.eveningDates
+  var hit = false
+  if (!evening) return drafts
+  if (typeof evening.has === "function") {
+    hit = evening.has(date)
+  } else if (Array.isArray(evening)) {
+    hit = evening.indexOf(date) >= 0
+  } else {
+    hit = !!evening[date]
+  }
+  if (!hit) return drafts
   var out = []
   for (var i = 0; i < drafts.length; i++) {
     var d = Object.assign({}, drafts[i])
@@ -435,23 +460,37 @@ function expandCalendar(start, end, existingDays) {
 }
 
 /**
- * Materialize occasion drafts for a day plain (with optional evening sea tweak).
+ * Materialize occasion drafts for a day plain.
+ * @param {object} day
+ * @param {object} [opts] eveningDates for sea packing pressure (Escape seed supplies)
  */
-function materializeOccasionsForDay(day) {
+function materializeOccasionsForDay(day, opts) {
   var drafts = defaultOccasionsForDayKind(day.kind)
   if (String(day.kind) === "sea") {
-    drafts = applyEveningSeaNights(day, drafts)
+    drafts = applyEveningSeaNights(day, drafts, opts)
   }
   return drafts
+}
+
+/** Natural key for template drafts on a day: kind + start (unique in templates). */
+function occasionDraftKey(dayId, draft) {
+  return (
+    asId(dayId) +
+    "|" +
+    String((draft && draft.kind) || "") +
+    "|" +
+    String((draft && draft.start) || "")
+  )
 }
 
 module.exports = {
   OCCASION_KINDS: OCCASION_KINDS,
   DAY_KINDS: DAY_KINDS,
   parseShipTime: parseShipTime,
-  formatMinutes: formatMinutes,
   defaultOccasionsForDayKind: defaultOccasionsForDayKind,
   materializeOccasionsForDay: materializeOccasionsForDay,
+  applyEveningSeaNights: applyEveningSeaNights,
+  occasionDraftKey: occasionDraftKey,
   sortOccasions: sortOccasions,
   occasionsForDay: occasionsForDay,
   buildDayTimeline: buildDayTimeline,

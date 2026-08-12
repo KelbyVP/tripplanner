@@ -5,15 +5,11 @@
  */
 
 import PocketBase from "pocketbase"
-import { createRequire } from "node:module"
-import { fileURLToPath } from "node:url"
-import { dirname, join } from "node:path"
 import { PASSWORD, TINY_PNG, DAY_DEFS, USERS, ESCAPE_PARTY_NATIONALITY } from "./reference-trip-data.js"
-
-const require = createRequire(import.meta.url)
-const timeline = require(
-  join(dirname(fileURLToPath(import.meta.url)), "../../pb/pb_hooks/timeline_lib.js")
-)
+import {
+  buildEscapeOccasionDrafts,
+  ESCAPE_ACTIVITY_SPECS,
+} from "../../tools/escape-timeline-drafts.mjs"
 
 function formFile(name, buf, type = "image/png") {
   return new File([buf], name, { type })
@@ -194,102 +190,68 @@ export async function seedReferenceTrip(baseUrl, admin) {
   ])
   const placeByName = Object.fromEntries(places.map((p) => [p.name, p]))
 
-  // Brief 05: materialize occasion templates for every day (Scope A).
+  // Brief 05: shared Escape drafts (same graph as production seed).
+  const dayPlain = days.map((d) => ({
+    date: String(d.date).slice(0, 10),
+    kind: d.kind,
+  }))
+  const occasionDrafts = buildEscapeOccasionDrafts(dayPlain)
   const occasionRows = []
-  for (const day of days) {
-    const drafts = timeline.materializeOccasionsForDay({
-      date: String(day.date).slice(0, 10),
-      kind: day.kind,
+  /** date|template_id → will fill after create */
+  const occTemplateKeys = []
+  for (const draft of occasionDrafts) {
+    const day = dayByDate(days, draft.date)
+    occasionRows.push({
+      scope: sc("A"),
+      created_by: kelby.id,
+      day: day.id,
+      kind: draft.kind,
+      label: draft.label,
+      start: draft.start,
+      end: draft.end,
+      dress_code: draft.dress_code,
+      exposure: draft.exposure,
+      activity_level: draft.activity_level,
     })
-    for (const draft of drafts) {
-      occasionRows.push({
-        scope: sc("A"),
-        created_by: kelby.id,
-        day: day.id,
-        kind: draft.kind,
-        label: draft.label,
-        start: draft.start,
-        end: draft.end,
-        dress_code: draft.dress_code,
-        exposure: draft.exposure,
-        activity_level: draft.activity_level,
-      })
-    }
+    occTemplateKeys.push(draft.date + "|" + draft.template_id)
   }
   const allOccasions = await bulk(pb, "occasions", occasionRows)
-
-  function findOcc(dayDate, kind, labelContains) {
-    const day = dayByDate(days, dayDate)
-    return allOccasions.find(
-      (o) =>
-        o.day === day.id &&
-        o.kind === kind &&
-        (!labelContains || String(o.label || "").includes(labelContains))
-    )
+  const occByTemplate = {}
+  for (let i = 0; i < allOccasions.length; i++) {
+    occByTemplate[occTemplateKeys[i]] = allOccasions[i]
   }
 
-  const occPdExcursion = findOcc("2026-10-04", "excursion")
-  const occPdDinner = findOcc("2026-10-04", "dinner")
-  const occPdLunch = findOcc("2026-10-04", "lunch")
-  const occSeaShow = findOcc("2026-10-01", "show")
-  const occGibTransit = findOcc("2026-10-07", "transit", "Return")
-  const occGibTaxi = findOcc("2026-10-07", "transit", "Ashore")
-  const occIbizaLunch = findOcc("2026-10-10", "lunch")
+  const activityRows = []
+  for (const spec of ESCAPE_ACTIVITY_SPECS) {
+    const occ = occByTemplate[spec.date + "|" + spec.template_id]
+    if (!occ) {
+      throw new Error(
+        "missing occasion for activity " + spec.date + " " + spec.template_id
+      )
+    }
+    const row = {
+      scope: sc("A"),
+      created_by: kelby.id,
+      occasion: occ.id,
+      name: spec.name,
+      cost: spec.cost,
+      cash_required: !!spec.cash_required,
+      status: spec.status || "planned",
+    }
+    if (spec.booking_ref) row.booking_ref = spec.booking_ref
+    if (spec.placeName && placeByName[spec.placeName]) {
+      row.place = placeByName[spec.placeName].id
+    }
+    activityRows.push(row)
+  }
+  await bulk(pb, "activities", activityRows)
 
-  await bulk(pb, "activities", [
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      occasion: occPdExcursion.id,
-      place: placeByName["Ponta Delgada Marina"].id,
-      name: "NCL or independent Azores",
-      cost: 89,
-      booking_ref: "NCL-AZORES-01",
-      cash_required: false,
-      status: "booked",
-    },
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      occasion: occPdLunch.id,
-      name: "Café / market",
-      cost: 25,
-      cash_required: true,
-      status: "planned",
-    },
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      occasion: occPdDinner.id,
-      name: "Dinner onboard",
-      cost: 0,
-      status: "planned",
-    },
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      occasion: occGibTaxi.id,
-      place: placeByName["Gibraltar Rock"].id,
-      name: "Taxi / cable cash buffer",
-      cost: 30,
-      cash_required: true,
-      status: "planned",
-    },
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      occasion: occIbizaLunch.id,
-      name: "Shore cash buffer",
-      cost: 40,
-      cash_required: true,
-      status: "planned",
-    },
-  ])
-
-  // Aliases used by outfit / memory seed below
-  const occDinner = occPdDinner
-  const occShow = occSeaShow
-  void occGibTransit
+  // Outfits hang off shared occasions (Scope B private after PARENT_OF fix).
+  const occDinner = occByTemplate["2026-10-04|port.dinner"]
+  const occShow = occByTemplate["2026-10-01|sea.show"]
+  if (!occDinner || !occShow) {
+    throw new Error("missing dinner/show occasions for outfit seed")
+  }
 
   const [travKelby, travJill, travClint, travDawnell] = await bulk(pb, "travelers", [
     {

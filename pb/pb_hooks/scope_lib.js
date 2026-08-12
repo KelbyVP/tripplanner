@@ -270,44 +270,47 @@ function assertAlbumMediaScope(app, record) {
   }
 }
 
-/** Brief 05 K18: occasion.day exists; occasion.scope === day.scope */
-function assertOccasionDayScope(app, record) {
-  var dayId = asId(record.get("day"))
-  if (!dayId) {
-    throw new BadRequestError("occasion.day is required")
+/**
+ * Fail-closed: parent exists; child and parent scopes both required and equal.
+ * Brief 05 K18 occasion/activity path.
+ */
+function assertChildParentScopeEqual(
+  app,
+  record,
+  parentField,
+  parentCollection,
+  childLabel
+) {
+  var parentId = asId(record.get(parentField))
+  if (!parentId) {
+    throw new BadRequestError(childLabel + "." + parentField + " is required")
   }
-  var day
+  var parent
   try {
-    day = app.findRecordById("days", dayId)
+    parent = app.findRecordById(parentCollection, parentId)
   } catch (err) {
-    throw new BadRequestError("occasion.day not found")
+    throw new BadRequestError(childLabel + "." + parentField + " not found")
   }
-  var dayScope = asId(day.get("scope"))
-  var occScope = asId(record.get("scope"))
-  if (dayScope && occScope && dayScope !== occScope) {
+  var parentScope = asId(parent.get("scope"))
+  var childScope = asId(record.get("scope"))
+  if (!parentScope || !childScope) {
     throw new BadRequestError(
-      "occasion scope must match day scope (cannot re-parent across scopes)"
+      childLabel + " and parent must both have a non-empty scope"
+    )
+  }
+  if (parentScope !== childScope) {
+    throw new BadRequestError(
+      childLabel + " scope must match parent scope (cannot re-parent across scopes)"
     )
   }
 }
 
-/** Brief 05 K18: activity.occasion exists; scopes equal */
+function assertOccasionDayScope(app, record) {
+  assertChildParentScopeEqual(app, record, "day", "days", "occasion")
+}
+
 function assertActivityOccasionScope(app, record) {
-  var occId = asId(record.get("occasion"))
-  if (!occId) {
-    throw new BadRequestError("activity.occasion is required")
-  }
-  var occ
-  try {
-    occ = app.findRecordById("occasions", occId)
-  } catch (err) {
-    throw new BadRequestError("activity.occasion not found")
-  }
-  var occScope = asId(occ.get("scope"))
-  var actScope = asId(record.get("scope"))
-  if (occScope && actScope && occScope !== actScope) {
-    throw new BadRequestError("activity scope must match occasion scope")
-  }
+  assertChildParentScopeEqual(app, record, "occasion", "occasions", "activity")
 }
 
 /**
@@ -389,6 +392,7 @@ module.exports = {
   parentScope: parentScope,
   collectionHasScopeField: collectionHasScopeField,
   assertAlbumMediaScope: assertAlbumMediaScope,
+  assertChildParentScopeEqual: assertChildParentScopeEqual,
   assertOccasionDayScope: assertOccasionDayScope,
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
