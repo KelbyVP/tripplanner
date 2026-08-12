@@ -74,7 +74,7 @@ FCM: put service account at `Z:\Dad\Coding\TripPlanner\pb\firebase-service-accou
 Absolute Escape calendar dates live only in the seed script; the engine uses relative
 start/end prompts only. Entry rules ship as curated pack data (`pack_version` on tasks).
 
-**Next:** Deploy Brief 05 timeline to production; then packing recommender (Brief 06).
+**Next:** Packing recommender (Brief 06). Brief 05 timeline is on production `:8091` (2026-08-12).
 
 ### Production instance (SERVER-2019)
 
@@ -109,6 +109,7 @@ Tailscale URL: `http://100.102.12.105:8091` (dashboard `/_/`).
 ## Specs
 
 - `D:\projects\tripplanner\docs\product-spec.md` — master product document
+- `D:\projects\tripplanner\docs\app-spec.md` — client UI spec: navigation, skins, screens, app briefs A01–A09
 - `D:\projects\tripplanner\docs\access-control-contract.md` — who may read/write each row
 - `D:\projects\tripplanner\docs\build-brief-01-foundation.md` — foundation work order
 - `D:\projects\tripplanner\docs\build-brief-02-documents-and-reminders.md` — reminders work order

@@ -2,7 +2,7 @@
 
 **For:** the next assistant taking over this project
 **From:** Grok session of 2026-08-12
-**Status:** Briefs **01–05 shipped in code** (foundation, reminders, entry, cash, timeline). Gate green: `PASS migrations 8/8 collections 30/30 ruled assertions 145/145`. Production `:8091` has Brief 04 cash; **deploy Brief 05** (migration 008 + denorm + timeline seed) when ready. Design/work order: `docs/design-brief-05-trip-day-occasion.md`, `docs/build-brief-05-trip-day-occasion.md`.
+**Status:** Briefs **01–05 shipped in code and on production `:8091`** (foundation, reminders, entry, cash, timeline). Gate green: `PASS migrations 8/8 collections 30/30 ruled assertions 145/145`. Brief 05 deployed 2026-08-12: migration 008, hooks, Escape timeline seed (17 days, ~75 occasions Scope A). Next product slice: **Brief 06** = A01 visual core (frame, skins, scope chip, Today + Leave-by, fixture-only; `design-brief-06-ui-appearance.md`, `build-brief-06-ui-appearance.md`). **Brief 06b** = rest of A01 (registration, store, sync, Windows installer). **Brief 07** = packing recommender.
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This document is self-contained. You do not need the previous conversation.
@@ -242,8 +242,13 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**Deploy Brief 05 to `:8091`** then run `tools/seed-escape-timeline.mjs` /
-`ops-brief05-timeline.ps1`. Next product slice: **packing recommender** (priority 4).
+**Next product slice: Brief 06** — A01 visual core (frame, skins, scope chip, Today + Leave-by, fixture-only). Design: `docs\design-brief-06-ui-appearance.md`. Build: `docs\build-brief-06-ui-appearance.md`. **Brief 06b** = registration / store / sync / Windows installer. **Brief 07** = packing recommender after look lock.
+
+**Brief 05 ops (done 2026-08-12 on SERVER-2019):** migration 008 applied (`occasions.label`,
+`activities.name`); hooks reloaded (outfits out of `PARENT_OF`); `ops-brief05-timeline.ps1`
+printed `OPS_BRIEF05_OK` — Escape **17** days, **75** occasion upserts (scope A list **78**),
+Health Tracker `:8090` still healthy. Cash: `cash_order` still Scope B; push tokens still
+Kelby-only and **disabled**. Ops: `Z:\Dad\Coding\TripPlanner\tools\ops-brief05-timeline.ps1`.
 
 Brief 04 cash ops: `D:\projects\tripplanner\tools\ops-brief04-cash.ps1`  
 Brief 05 timeline ops: `D:\projects\tripplanner\tools\ops-brief05-timeline.ps1`
