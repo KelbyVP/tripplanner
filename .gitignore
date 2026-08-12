@@ -27,6 +27,17 @@ Thumbs.db
 .env
 .env.*
 
+# Service-account and private keys. A Firebase admin key grants full send
+# rights on the project, so it must never reach the repository (Brief 02 §5).
+*service-account*.json
+*serviceAccount*.json
+firebase-adminsdk*.json
+*-private-key.json
+*.p12
+*.pem
+*.pfx
+*.key
+
 # Temp / verify scratch
 _tmp/
 _verify/
