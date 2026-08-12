@@ -4,7 +4,7 @@
  */
 
 import PocketBase from "pocketbase"
-import { PASSWORD, TINY_PNG, DAY_DEFS, USERS } from "./reference-trip-data.js"
+import { PASSWORD, TINY_PNG, DAY_DEFS, USERS, ESCAPE_PARTY_NATIONALITY } from "./reference-trip-data.js"
 
 function formFile(name, buf, type = "image/png") {
   return new File([buf], name, { type })
@@ -229,6 +229,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("D"),
       created_by: kelby.id,
       user: kelby.id,
+      nationality: ESCAPE_PARTY_NATIONALITY,
       sizes: { shirt: "L", shoe: 11 },
       dietary: { notes: "none" },
     },
@@ -236,6 +237,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("E"),
       created_by: jill.id,
       user: jill.id,
+      nationality: ESCAPE_PARTY_NATIONALITY,
       sizes: { dress: 8, shoe: 7 },
       dietary: { notes: "none" },
     },
@@ -251,6 +253,8 @@ export async function seedReferenceTrip(baseUrl, admin) {
       kind: "passport",
       label: "Kelby US passport",
       expires_on: "2032-04-15",
+      issued_on: "2022-04-15",
+      issuing_country: "US",
       remediation_days: 42,
     },
     {
@@ -260,6 +264,8 @@ export async function seedReferenceTrip(baseUrl, admin) {
       kind: "passport",
       label: "Jill US passport",
       expires_on: "2031-11-02",
+      issued_on: "2021-11-02",
+      issuing_country: "US",
       remediation_days: 42,
     },
     {

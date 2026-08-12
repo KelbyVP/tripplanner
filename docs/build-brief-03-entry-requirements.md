@@ -211,6 +211,8 @@ string audit, ops checklist in the brief or HANDOFF:
 **Before real FCM on `:8091`:** zero non-Kelby `push_tokens`. Entry multiplies per-traveler
 tasks — more important than Brief 02.
 
+Cron emits entry for **all trip-scope members**; seed allowlist is Kelby+Jill only. Remove extra travelers from the Escape scope or accept cron fan-out (keep their push_tokens off).
+
 ---
 
 ## 7. Definition of done

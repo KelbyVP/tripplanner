@@ -103,6 +103,23 @@ try {
   $env:TP_ADMIN_PASSWORD = $AdminPassword
 
 
+  # Brief 03: Escape party dry-run (no live :8091) - both keys + aliases required.
+  $dryOut = Join-Path $TmpRoot "escape-dry-out.txt"
+  $dryErr = Join-Path $TmpRoot "escape-dry-err.txt"
+  $dryProc = Start-Process -FilePath "node" `
+    -ArgumentList @("tools/seed-escape-deadlines.mjs", "--dry-run") `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput $dryOut -RedirectStandardError $dryErr `
+    -PassThru -NoNewWindow -Wait
+  if ($dryProc.ExitCode -ne 0) {
+    $dryText = ""
+    if (Test-Path $dryOut) { $dryText = Get-Content $dryOut -Raw }
+    if (Test-Path $dryErr) { $dryText += "`n" + (Get-Content $dryErr -Raw) }
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $dryText
+    Write-Fail "Escape party dry-run failed (both ESCAPE_PARTY_KEYS + aliases required)"
+  }
+
   # Brief 03: pack JSON vs JS twin must match (fail closed).
   $syncOut = Join-Path $TmpRoot "sync-entry-out.txt"
   $syncErr = Join-Path $TmpRoot "sync-entry-err.txt"
@@ -123,7 +140,7 @@ try {
   $testErr = Join-Path $TmpRoot "test-err.txt"
   # Isolation + pure evaluator + reminder integration (against this temp PB).
   $testProc = Start-Process -FilePath "node" `
-    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js") `
+    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js", "tests/entry/seed_bundle.test.js") `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $testOut -RedirectStandardError $testErr `
     -PassThru -NoNewWindow -Wait

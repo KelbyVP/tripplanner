@@ -26,6 +26,22 @@ var COUNTRY_TO_REGIME = {
   Gibraltar: "gibraltar",
 }
 
+/** Case-insensitive index of COUNTRY_TO_REGIME keys. */
+var COUNTRY_TO_REGIME_CI = {}
+;(function buildCountryCi() {
+  var keys = Object.keys(COUNTRY_TO_REGIME)
+  for (var i = 0; i < keys.length; i++) {
+    COUNTRY_TO_REGIME_CI[keys[i].toLowerCase()] = COUNTRY_TO_REGIME[keys[i]]
+  }
+})()
+
+/** Common non-alpha-2 inputs -> ISO 3166-1 alpha-2 (uppercase). */
+var NATIONALITY_ALIASES = {
+  USA: "US",
+  UK: "GB",
+  GBR: "GB",
+}
+
 function loadPack(override) {
   var pack = override || packModule
   if (!pack || typeof pack !== "object") {
@@ -47,7 +63,25 @@ function normalizeCountry(str) {
   if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME, s)) {
     return COUNTRY_TO_REGIME[s]
   }
+  var lower = s.toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME_CI, lower)) {
+    return COUNTRY_TO_REGIME_CI[lower]
+  }
   return ""
+}
+
+/**
+ * Normalize traveler nationality to ISO 3166-1 alpha-2 uppercase when possible.
+ * Maps common aliases (USA->US). Empty/missing stays "".
+ */
+function normalizeNationality(raw) {
+  if (raw == null) return ""
+  var s = String(raw).trim().toUpperCase()
+  if (!s) return ""
+  if (Object.prototype.hasOwnProperty.call(NATIONALITY_ALIASES, s)) {
+    return NATIONALITY_ALIASES[s]
+  }
+  return s
 }
 
 function addYears(iso, years) {
@@ -71,6 +105,15 @@ function cmpDate(a, b) {
 }
 
 /**
+ * Country->regime via normalizeCountry (case-fold static map) then pack
+ * match_countries (case-fold). Tests enforce COUNTRY_TO_REGIME <-> pack consistency.
+ *
+ * first_entry_only:
+ *   true  -> one visit spanning all matching days (Schengen/Gibraltar), gaps ok
+ *   false -> one visit per contiguous day-run (Canada). Contiguous means the next
+ *            matched day is exactly +1 calendar day (86400000 ms); any larger gap
+ *            starts a new visit split.
+ *
  * @returns {object[]} { regimeId, firstEntryDate, lastExitDate, countries[] }
  */
 function resolveRegimeVisits(days, pack) {
@@ -80,7 +123,12 @@ function resolveRegimeVisits(days, pack) {
     return cmpDate(String(a.date || ""), String(b.date || ""))
   })
 
-  var byRegime = {}
+  var regimeById = {}
+  for (var ri = 0; ri < pack.regimes.length; ri++) {
+    regimeById[pack.regimes[ri].id] = pack.regimes[ri]
+  }
+
+  var daysByRegime = {}
   for (var i = 0; i < list.length; i++) {
     var day = list[i]
     var country = day && day.country != null ? String(day.country).trim() : ""
@@ -88,42 +136,126 @@ function resolveRegimeVisits(days, pack) {
     var date = day.date ? String(day.date).slice(0, 10) : ""
     if (!date || !parseUTC(date)) continue
 
-    for (var r = 0; r < pack.regimes.length; r++) {
-      var regime = pack.regimes[r]
-      var matches = Array.isArray(regime.match_countries) ? regime.match_countries : []
-      var hit = false
-      for (var m = 0; m < matches.length; m++) {
-        if (matches[m] === country) {
-          hit = true
-          break
+    var regimeId = normalizeCountry(country)
+    if (!regimeId) {
+      var countryLower = country.toLowerCase()
+      for (var r = 0; r < pack.regimes.length; r++) {
+        var matches = Array.isArray(pack.regimes[r].match_countries)
+          ? pack.regimes[r].match_countries
+          : []
+        for (var m = 0; m < matches.length; m++) {
+          if (String(matches[m]).toLowerCase() === countryLower) {
+            regimeId = pack.regimes[r].id
+            break
+          }
         }
+        if (regimeId) break
       }
-      if (!hit) continue
-      var id = regime.id
-      var visit = byRegime[id]
-      if (!visit) {
-        byRegime[id] = {
-          regimeId: id,
-          firstEntryDate: date,
-          lastExitDate: date,
-          countries: [country],
+    }
+    if (!regimeId || !regimeById[regimeId]) continue
+    if (!daysByRegime[regimeId]) daysByRegime[regimeId] = []
+    daysByRegime[regimeId].push({ date: date, country: country })
+  }
+
+  var out = []
+  var ids = Object.keys(daysByRegime)
+  for (var k = 0; k < ids.length; k++) {
+    var id = ids[k]
+    var regime = regimeById[id]
+    var matched = daysByRegime[id]
+    var firstOnly = regime.first_entry_only !== false
+
+    if (firstOnly) {
+      var countries = []
+      for (var c = 0; c < matched.length; c++) {
+        if (countries.indexOf(matched[c].country) < 0) countries.push(matched[c].country)
+      }
+      out.push({
+        regimeId: id,
+        firstEntryDate: matched[0].date,
+        lastExitDate: matched[matched.length - 1].date,
+        countries: countries,
+      })
+    } else {
+      var runStart = 0
+      while (runStart < matched.length) {
+        var runEnd = runStart
+        while (runEnd + 1 < matched.length) {
+          var prev = parseUTC(matched[runEnd].date)
+          var next = parseUTC(matched[runEnd + 1].date)
+          if (!prev || !next) break
+          if (next.getTime() - prev.getTime() !== 24 * 60 * 60 * 1000) break
+          runEnd++
         }
-      } else {
-        if (cmpDate(date, visit.firstEntryDate) < 0) visit.firstEntryDate = date
-        if (cmpDate(date, visit.lastExitDate) > 0) visit.lastExitDate = date
-        if (visit.countries.indexOf(country) < 0) visit.countries.push(country)
+        var runCountries = []
+        for (var rc = runStart; rc <= runEnd; rc++) {
+          if (runCountries.indexOf(matched[rc].country) < 0) {
+            runCountries.push(matched[rc].country)
+          }
+        }
+        out.push({
+          regimeId: id,
+          firstEntryDate: matched[runStart].date,
+          lastExitDate: matched[runEnd].date,
+          countries: runCountries,
+        })
+        runStart = runEnd + 1
       }
     }
   }
 
-  var out = []
-  var keys = Object.keys(byRegime)
-  for (var k = 0; k < keys.length; k++) out.push(byRegime[keys[k]])
   out.sort(function (a, b) {
-    return cmpDate(a.firstEntryDate, b.firstEntryDate) ||
+    return (
+      cmpDate(a.firstEntryDate, b.firstEntryDate) ||
       String(a.regimeId).localeCompare(String(b.regimeId))
+    )
   })
   return out
+}
+
+/** Assert COUNTRY_TO_REGIME and pack.match_countries agree (case-fold). */
+function assertCountryMapsConsistent(pack) {
+  pack = loadPack(pack)
+  var issues = []
+  for (var r = 0; r < pack.regimes.length; r++) {
+    var regime = pack.regimes[r]
+    var matches = Array.isArray(regime.match_countries) ? regime.match_countries : []
+    for (var m = 0; m < matches.length; m++) {
+      var c = matches[m]
+      var got = normalizeCountry(c)
+      if (got !== regime.id) {
+        issues.push(
+          "match_countries " + JSON.stringify(c) + " for regime " + regime.id +
+          " normalizes to " + JSON.stringify(got)
+        )
+      }
+    }
+  }
+  var keys = Object.keys(COUNTRY_TO_REGIME)
+  for (var i = 0; i < keys.length; i++) {
+    var country = keys[i]
+    var rid = COUNTRY_TO_REGIME[country]
+    var found = false
+    for (var rr = 0; rr < pack.regimes.length; rr++) {
+      if (pack.regimes[rr].id !== rid) continue
+      var mc = Array.isArray(pack.regimes[rr].match_countries)
+        ? pack.regimes[rr].match_countries
+        : []
+      for (var mm = 0; mm < mc.length; mm++) {
+        if (String(mc[mm]).toLowerCase() === String(country).toLowerCase()) {
+          found = true
+          break
+        }
+      }
+    }
+    if (!found) {
+      issues.push(
+        "COUNTRY_TO_REGIME " + JSON.stringify(country) + " -> " + rid +
+        " missing from pack.match_countries"
+      )
+    }
+  }
+  return { ok: issues.length === 0, issues: issues }
 }
 
 /**
@@ -153,7 +285,9 @@ function selectTripParty(trip, travelers, scopes, opts) {
   }
 
   var allow = opts.allowlistTravelerIds
-  if (Array.isArray(allow) && allow.length > 0) {
+  // Fail-closed: if caller passed an array (even empty), honor it as the party.
+  // Empty allowlist => no one. Only omit the option to use membership fallback.
+  if (Array.isArray(allow)) {
     var allowSet = {}
     for (var a = 0; a < allow.length; a++) {
       var aid = asId(allow[a])
@@ -311,10 +445,10 @@ function findPassport(documents, travelerId) {
 function nationalityAllowed(check, nationality) {
   var list = check.for_nationalities
   if (!Array.isArray(list) || list.length === 0) return true
-  if (!nationality) return false
-  var nat = String(nationality).toUpperCase()
+  var nat = normalizeNationality(nationality)
+  if (!nat) return false
   for (var i = 0; i < list.length; i++) {
-    if (String(list[i]).toUpperCase() === nat) return true
+    if (normalizeNationality(list[i]) === nat) return true
   }
   return false
 }
@@ -392,12 +526,11 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
     var traveler = party[t]
     var travelerId = asId(traveler.id)
     if (!travelerId) continue
-    var nationality = traveler.nationality
-      ? String(traveler.nationality).toUpperCase()
-      : ""
+    var nationality = normalizeNationality(traveler.nationality)
     var passport = findPassport(documents, travelerId)
 
     if (!nationality) {
+      // Fail-closed: nationality_needed only; skip regime checks until set.
       prompts.push({
         concern_key: entryMetaConcernKey(tripId, "nationality_needed", travelerId),
         deadline: tripPlain.start
@@ -419,6 +552,7 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
           "Nationality is required to select entry checklist items. Checklist only; not legal advice.",
         offset_days: 0,
       })
+      continue
     }
 
     for (var v = 0; v < visits.length; v++) {
@@ -481,6 +615,8 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
     }
   }
 
+  // Meta trip checks (e.g. pre_departure_verify) use trip scope. Ops: keep
+  // non-Kelby push_tokens disabled on :8091 before real FCM to avoid fan-out spam.
   var metaChecks = Array.isArray(pack.trip_meta_checks)
     ? pack.trip_meta_checks
     : []
@@ -512,10 +648,12 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
       scope_id: asId(tripPlain.scope_id || tripPlain.scope) || null,
       authority: meta.authority || "check",
       pack_version: pack.pack_version,
-      detail:
-        (meta.detail_template ||
-          "Re-check official entry pages before departure; bump pack if needed. Checklist only; not legal advice.") +
-        "",
+      detail: fillDetail(
+        meta.detail_template ||
+          "Re-check official entry pages before departure; bump pack if needed. Checklist only; not legal advice. Official: {source_url}",
+        pack,
+        meta
+      ),
       offset_days: 0,
     })
   }
@@ -545,6 +683,7 @@ function buildTripPromptBundle(
 module.exports = {
   loadPack: loadPack,
   normalizeCountry: normalizeCountry,
+  normalizeNationality: normalizeNationality,
   resolveRegimeVisits: resolveRegimeVisits,
   selectTripParty: selectTripParty,
   buildEntryPrompts: buildEntryPrompts,
@@ -554,4 +693,6 @@ module.exports = {
   passportMeetsRule: passportMeetsRule,
   ACTIVE_PACK_VERSION: ACTIVE_PACK_VERSION,
   addYears: addYears,
+  assertCountryMapsConsistent: assertCountryMapsConsistent,
+  COUNTRY_TO_REGIME: COUNTRY_TO_REGIME,
 }
