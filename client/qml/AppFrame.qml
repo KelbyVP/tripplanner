@@ -114,6 +114,10 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 initialItem: todayPage
+                Component.onCompleted: {
+                    if (typeof initialPage !== "undefined" && initialPage === "leaveby")
+                        stack.push(leaveByPage)
+                }
             }
         }
     }

@@ -1,18 +1,19 @@
 # TripPlanner client (Brief 06 — A01 visual core)
 
-Qt/QML shell for look-lock: persistent frame, Programme theme (PR1), design-fixture Today.
+Qt/QML shell for look-lock: persistent frame, **five skins**, design-fixture **Today** + **Leave-by**.
 
 ## Hard rule
 
 **design fixture - not sync.** No PocketBase, no HTTP to `:8091`, no half-sync.
-See `fixtures/escape_day6.json`.
+See `fixtures/escape_day6.json`. Calling the network is a Brief 06 defect.
 
 ## Qt kit (dad2023)
 
-- **Primary:** `C:\Qt\6.8.3\msvc2022_64` (documented default)
+- **Primary:** `C:\Qt\6.8.3\msvc2022_64` (documented default for this slice)
 - Also installed: 6.10.3, 6.11.1 — do not switch without noting it here.
+- Toolchain: Visual Studio 2026 (MSVC 14.51) + Ninja from `C:\Qt\Tools\Ninja`.
 
-## Build (VS 2022+/MSVC + Ninja)
+## Build
 
 ```bat
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
@@ -20,6 +21,12 @@ cmake -S client -B client/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREF
 cmake --build client/build --config Release
 client\build\TripPlannerApp.exe
 ```
+
+Optional look-lock page: `TripPlannerApp.exe --page leaveby`
+
+## Skins
+
+Programme (default), Port, Deck, Night ashore, Plain — swatches on Today; **Ctrl+T** cycles. Device-local persistence via QSettings.
 
 ## Verify
 
@@ -29,7 +36,11 @@ client\tools\verify-ui.ps1
 
 Server gate stays separate: `tools\verify.ps1` (do not fold UI checks into it).
 
+## Look lock
+
+Screenshot matrix: [`docs/look-lock/`](docs/look-lock/README.md).
+
 ## Next slices (not this tree yet)
 
-- **Brief 06b** — registration, store, sync, Windows installer
-- **Brief 07** — packing recommender
+- **Brief 06b** — device registration, SQLite store, PocketBase sync, Windows installer
+- **Brief 07** — packing recommender (after look lock)

@@ -110,6 +110,7 @@ Tailscale URL: `http://100.102.12.105:8091` (dashboard `/_/`).
 
 - `D:\projects\tripplanner\docs\product-spec.md` — master product document
 - `D:\projects\tripplanner\docs\app-spec.md` — client UI spec: navigation, skins, screens, app briefs A01–A09
+- `D:\projects\tripplanner\client\` — Brief 06 Qt/QML visual core (fixture-only; see `client\README.md`, look-lock `client\docs\look-lock\`)
 - `D:\projects\tripplanner\docs\access-control-contract.md` — who may read/write each row
 - `D:\projects\tripplanner\docs\build-brief-01-foundation.md` — foundation work order
 - `D:\projects\tripplanner\docs\build-brief-02-documents-and-reminders.md` — reminders work order

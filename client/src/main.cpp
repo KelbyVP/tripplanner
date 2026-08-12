@@ -52,6 +52,13 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("skinController"), &skinController);
     engine.rootContext()->setContextProperty(QStringLiteral("leaveByVm"), &leaveByVm);
 
+    QString initialPage = QStringLiteral("today");
+    const QStringList args = app.arguments();
+    const int pageIdx = args.indexOf(QStringLiteral("--page"));
+    if (pageIdx >= 0 && pageIdx + 1 < args.size())
+        initialPage = args.at(pageIdx + 1);
+    engine.rootContext()->setContextProperty(QStringLiteral("initialPage"), initialPage);
+
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,

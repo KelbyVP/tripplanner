@@ -242,7 +242,7 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**Next product slice: Brief 06** — A01 visual core (frame, skins, scope chip, Today + Leave-by, fixture-only). Design: `docs\design-brief-06-ui-appearance.md`. Build: `docs\build-brief-06-ui-appearance.md`. **Brief 06b** = registration / store / sync / Windows installer. **Brief 07** = packing recommender after look lock.
+**Next product slice: Brief 06** — A01 visual core landed in `client\` (fixture-only). Look-lock: `client\docs\look-lock\`. Design: `docs\design-brief-06-ui-appearance.md`. Build: `docs\build-brief-06-ui-appearance.md`. **Brief 06b** = registration / store / sync / Windows installer. **Brief 07** = packing recommender after look lock.
 
 **Brief 05 ops (done 2026-08-12 on SERVER-2019):** migration 008 applied (`occasions.label`,
 `activities.name`); hooks reloaded (outfits out of `PARENT_OF`); `ops-brief05-timeline.ps1`
