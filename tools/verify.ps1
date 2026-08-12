@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Single gate for TripPlanner - foundation + reminders (Brief 01-02).
+  Single gate for TripPlanner - foundation + reminders (Brief 01-02) + Brief 03 entry pure tests.
 
   ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
   em dash decodes to a curly quote that terminates a string early and breaks
@@ -102,11 +102,28 @@ try {
   $env:TP_ADMIN_EMAIL = $AdminEmail
   $env:TP_ADMIN_PASSWORD = $AdminPassword
 
+
+  # Brief 03: pack JSON vs JS twin must match (fail closed).
+  $syncOut = Join-Path $TmpRoot "sync-entry-out.txt"
+  $syncErr = Join-Path $TmpRoot "sync-entry-err.txt"
+  $syncProc = Start-Process -FilePath "node" `
+    -ArgumentList @("tools/sync-entry-pack.mjs") `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput $syncOut -RedirectStandardError $syncErr `
+    -PassThru -NoNewWindow -Wait
+  if ($syncProc.ExitCode -ne 0) {
+    $syncText = ""
+    if (Test-Path $syncOut) { $syncText = Get-Content $syncOut -Raw }
+    if (Test-Path $syncErr) { $syncText += "`n" + (Get-Content $syncErr -Raw) }
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $syncText
+    Write-Fail "entry pack JSON/JS twin drift (sync-entry-pack failed)"
+  }
   $testOut = Join-Path $TmpRoot "test-out.txt"
   $testErr = Join-Path $TmpRoot "test-err.txt"
   # Isolation + pure evaluator + reminder integration (against this temp PB).
   $testProc = Start-Process -FilePath "node" `
-    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/integration.test.js") `
+    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js") `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $testOut -RedirectStandardError $testErr `
     -PassThru -NoNewWindow -Wait
