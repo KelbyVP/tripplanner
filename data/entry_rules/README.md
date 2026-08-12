@@ -31,3 +31,13 @@ node tools/sync-entry-pack.mjs --write
 - Gibraltar border guidance (official URL may be empty until a curator fills it)
 
 Do not claim US citizens need a Canada eTA for this cruise; use verify/check wording only.
+
+## Regime flag: first_entry_only
+
+Wired in `resolveRegimeVisits`:
+
+- `true` (Schengen, Gibraltar): one visit spanning all matching itinerary days.
+- `false` (Canada): one visit per contiguous calendar-day run (gaps start a new visit).
+
+Deadlines still use each check's `deadline_mode` (usually `first_regime_entry` on that visit).
+

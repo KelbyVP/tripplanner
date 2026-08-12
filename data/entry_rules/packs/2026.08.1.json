@@ -186,7 +186,12 @@
       "deadline_mode": "trip_start_minus_days",
       "deadline_offset_days": 14,
       "title": "Re-check official entry pages before departure; bump pack if needed",
-      "traveler_slot": "system"
+      "traveler_slot": "system",
+      "source_ids": [
+        "eu_ees",
+        "travel_gc_ca_eta"
+      ],
+      "detail_template": "Re-check official entry pages before departure; bump pack if needed. Checklist only; not legal advice. Official: {source_url}"
     }
   ]
 }

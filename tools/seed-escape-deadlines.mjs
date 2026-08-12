@@ -5,22 +5,28 @@
  * Ops note — party selection:
  *   - Cron (reminders_eval_lib) uses membership-only selectTripParty (no allowlist).
  *   - This seed uses Kelby+Jill ESCAPE_PARTY_KEYS allowlist for production Escape parity.
+ *   - Allowlist emails = fixture USERS + ESCAPE_PARTY_EMAIL_ALIASES (e.g. kelbyvp@gmail.com)
+ *     or ESCAPE_PARTY_EMAILS env override. Empty allowlist aborts (fail-closed).
  *
  * Absolute Escape calendar deadlines (2026-05-29 dining/excursions, 2026-07-15 final
  * payment) may already be past relative to "today". Catch-up due upserts are
  * intentional so the Escape sailing checklist is complete after seed.
  *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
+ * Optional: ESCAPE_PARTY_EMAILS (comma-separated) overrides party email set.
  */
 import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
-  ESCAPE_PARTY_KEYS,
+  assertEscapeAllowlistNonEmpty,
+  findEscapeTrip,
+  resolveAllowlistTravelerIds,
+  resolveEscapePartyEmails,
+  ESCAPE_PARTY_NATIONALITY,
   ESCAPE_RESERVATION,
-  USERS,
-} from "../tests/fixtures/reference-trip-data.js"
+} from "./seed-escape-helpers.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -43,13 +49,11 @@ pb.autoCancellation(false)
 await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
 
 const trips = await pb.collection("trips").getFullList()
-const trip = trips.find((t) => t.reservation === ESCAPE_RESERVATION)
-if (!trip) {
-  console.error(
-    "Escape reservation " +
-      ESCAPE_RESERVATION +
-      " not found; refusing trips[0] fallback"
-  )
+let trip
+try {
+  trip = findEscapeTrip(trips, ESCAPE_RESERVATION)
+} catch (err) {
+  console.error(err.message || String(err))
   process.exit(1)
 }
 
@@ -73,15 +77,42 @@ const [docs, travelers, scopes, users, dayRows] = await Promise.all([
   }),
 ])
 
-const partyEmails = new Set(
-  USERS.filter((u) => ESCAPE_PARTY_KEYS.includes(u.key)).map((u) => u.email)
-)
-const partyUserIds = new Set(
-  users.filter((u) => partyEmails.has(u.email)).map((u) => u.id)
-)
-const allowlistTravelerIds = travelers
-  .filter((t) => partyUserIds.has(util.asId(t.user)))
-  .map((t) => t.id)
+const partyEmails = resolveEscapePartyEmails(process.env)
+let allowlistTravelerIds
+try {
+  allowlistTravelerIds = assertEscapeAllowlistNonEmpty(
+    resolveAllowlistTravelerIds(users, travelers, partyEmails, util.asId),
+    ESCAPE_RESERVATION
+  )
+} catch (err) {
+  console.error(err.message || String(err))
+  process.exit(1)
+}
+
+// M2: upsert nationality for allowlisted Escape travelers, then assert.
+const allowSet = new Set(allowlistTravelerIds)
+const nationalityWrites = []
+for (const t of travelers) {
+  if (!allowSet.has(t.id)) continue
+  const next = ESCAPE_PARTY_NATIONALITY
+  if (String(t.nationality || "") !== next) {
+    await pb.collection("travelers").update(t.id, { nationality: next })
+    nationalityWrites.push(t.id)
+  }
+  t.nationality = next
+}
+for (const tid of allowlistTravelerIds) {
+  const fresh = await pb.collection("travelers").getOne(tid)
+  if (String(fresh.nationality || "") !== ESCAPE_PARTY_NATIONALITY) {
+    console.error(
+      "nationality assert failed for traveler " +
+        tid +
+        ": got " +
+        JSON.stringify(fresh.nationality)
+    )
+    process.exit(1)
+  }
+}
 
 const plainDocs = docs.map((d) => {
   const plain = {
@@ -134,10 +165,18 @@ const tripPlain = {
   scope_id: scopeId,
 }
 
-// Production Escape party = Kelby + Jill only (allowlist for parity with design).
+// Production Escape party = Kelby + Jill only (allowlist; empty => abort above).
 const party = entry.selectTripParty(tripPlain, plainTrav, plainScopes, {
   allowlistTravelerIds,
 })
+if (!party.length) {
+  console.error(
+    "Escape reservation " +
+      ESCAPE_RESERVATION +
+      " selectTripParty returned empty after allowlist; abort"
+  )
+  process.exit(1)
+}
 const partyIds = {}
 for (const t of party) {
   const pid = util.asId(t.id)
@@ -235,7 +274,9 @@ console.log(
       upserted: n,
       today,
       trip: trip.id,
+      party_emails: partyEmails,
       party_traveler_ids: party.map((t) => t.id),
+      nationality_writes: nationalityWrites,
       bundle_prompts: bundle.length,
       absolute_prompts: absolutePrompts.length,
     },

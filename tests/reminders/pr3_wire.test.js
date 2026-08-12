@@ -79,4 +79,27 @@ describe("brief03 pr3 wire", () => {
       "source=entry must not stamp"
     )
   })
+
+  it("clears stale authority/detail/pack_version when absent on rewrite", () => {
+    const sets = {}
+    const rec = {
+      set(k, v) {
+        sets[k] = v
+      },
+    }
+    evalLib.applyNoticeToRecord(rec, {
+      title: "plain",
+      module: "documents",
+      source: "watch",
+      concern_key: "watch:d1:365",
+      fire_date: "2026-08-01",
+      deadline: "2026-09-01",
+      remediation_days: 1,
+      buffer_days: 2,
+      offset_days: 0,
+    })
+    assert.equal(sets.authority, "")
+    assert.equal(sets.pack_version, "")
+    assert.equal(sets.detail, "")
+  })
 })

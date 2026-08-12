@@ -20,6 +20,16 @@ export const ESCAPE_PARTY_KEYS = ["kelby", "jill"]
 /** Locked nationality for Escape party travelers. */
 export const ESCAPE_PARTY_NATIONALITY = "US"
 
+/**
+ * Production / alternate emails for Escape party keys.
+ * Seed allowlist matches fixture USERS emails OR these aliases OR ESCAPE_PARTY_EMAILS env.
+ * kelbyvp@gmail.com is the production Kelby identity on :8091.
+ */
+export const ESCAPE_PARTY_EMAIL_ALIASES = {
+  kelby: ["kelbyvp@gmail.com"],
+  jill: [],
+}
+
 export const DAY_DEFS = [
   { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA", currency: "USD" },
   { date: "2026-09-28", kind: "port", port_name: "Halifax", country: "Canada", currency: "CAD" },

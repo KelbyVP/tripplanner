@@ -337,9 +337,10 @@ function noticeToTaskFields(notice) {
     document: notice.document_id || undefined,
     trip: notice.trip_id || undefined,
   }
-  if (notice.authority) fields.authority = notice.authority
-  if (notice.pack_version) fields.pack_version = notice.pack_version
-  if (notice.detail) fields.detail = notice.detail
+  // Clear stale authority/detail/pack_version when absent on rewrite.
+  fields.authority = notice.authority || ""
+  fields.pack_version = notice.pack_version || ""
+  fields.detail = notice.detail || ""
   return fields
 }
 

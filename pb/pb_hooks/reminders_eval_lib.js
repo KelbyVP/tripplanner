@@ -92,9 +92,10 @@ function applyNoticeToRecord(rec, notice) {
   if (notice.traveler_id) rec.set("traveler", notice.traveler_id)
   if (notice.document_id) rec.set("document", notice.document_id)
   if (notice.trip_id) rec.set("trip", notice.trip_id)
-  if (notice.authority) rec.set("authority", notice.authority)
-  if (notice.pack_version) rec.set("pack_version", notice.pack_version)
-  if (notice.detail) rec.set("detail", notice.detail)
+  // Clear stale authority/detail/pack_version when absent on rewrite.
+  rec.set("authority", notice.authority || "")
+  rec.set("pack_version", notice.pack_version || "")
+  rec.set("detail", notice.detail || "")
   rec.set("state", "due")
   // status derived by tasks hook on create/update
 }

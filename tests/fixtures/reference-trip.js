@@ -4,7 +4,7 @@
  */
 
 import PocketBase from "pocketbase"
-import { PASSWORD, TINY_PNG, DAY_DEFS, USERS } from "./reference-trip-data.js"
+import { PASSWORD, TINY_PNG, DAY_DEFS, USERS, ESCAPE_PARTY_NATIONALITY } from "./reference-trip-data.js"
 
 function formFile(name, buf, type = "image/png") {
   return new File([buf], name, { type })
@@ -229,7 +229,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("D"),
       created_by: kelby.id,
       user: kelby.id,
-      nationality: "US",
+      nationality: ESCAPE_PARTY_NATIONALITY,
       sizes: { shirt: "L", shoe: 11 },
       dietary: { notes: "none" },
     },
@@ -237,7 +237,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("E"),
       created_by: jill.id,
       user: jill.id,
-      nationality: "US",
+      nationality: ESCAPE_PARTY_NATIONALITY,
       sizes: { dress: 8, shoe: 7 },
       dietary: { notes: "none" },
     },

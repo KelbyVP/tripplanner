@@ -13,6 +13,12 @@ import {
   ESCAPE_PARTY_NATIONALITY,
   ESCAPE_RESERVATION,
 } from "../fixtures/reference-trip-data.js"
+import {
+  resolveEscapePartyEmails,
+  findEscapeTrip,
+  resolveAllowlistTravelerIds,
+  assertEscapeAllowlistNonEmpty,
+} from "../../tools/seed-escape-helpers.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -265,8 +271,8 @@ describe("brief03 pr4 seed bundle", () => {
     assert.match(seedSrc, /buildTripPromptBundle/)
     assert.match(seedSrc, /selectTripParty/)
     assert.match(seedSrc, /allowlistTravelerIds/)
-    assert.match(seedSrc, /ESCAPE_PARTY_KEYS/)
-    assert.match(seedSrc, /ESCAPE_RESERVATION/)
+    assert.match(seedSrc, /ESCAPE_RESERVATION|seed-escape-helpers/)
+    assert.match(seedSrc, /ESCAPE_RESERVATION|findEscapeTrip/)
     assert.match(seedSrc, /absolutePrompts\.concat\(bundle\)/)
     assert.doesNotMatch(seedSrc, /buildRelativeTripPrompts/)
     assert.doesNotMatch(seedSrc, /buildPassportTripPrompts/)
@@ -276,8 +282,13 @@ describe("brief03 pr4 seed bundle", () => {
       "must pass party travelers, not empty array"
     )
     // Major: never fall back to trips[0] when Escape reservation is missing.
+    const helperSrc = readFileSync(
+      join(root, "tools/seed-escape-helpers.mjs"),
+      "utf8"
+    )
     assert.doesNotMatch(seedSrc, /\|\|\s*trips\[0\]/)
-    assert.match(seedSrc, /refusing trips\[0\] fallback/)
+    assert.match(helperSrc, /refusing trips\[0\] fallback/)
+    assert.match(seedSrc, /findEscapeTrip/)
     assert.match(seedSrc, /process\.exit\(1\)/)
     // PB filter injection: use parameterized pb.filter, not raw interpolation.
     assert.match(seedSrc, /pb\.filter\(\s*["']concern_key = \{:k\}/)
@@ -292,5 +303,119 @@ describe("brief03 pr4 seed bundle", () => {
     assert.match(seedSrc, /catch-up/i)
     // FCM spam ops note near emit/seed path.
     assert.match(seedSrc, /push_tokens must stay disabled on :8091/)
+  })
+})
+
+
+describe("brief03 QA seed allowlist + party", () => {
+  it("empty allowlist array fail-closed (no membership fallback)", () => {
+    const party = selectTripParty(trip, travelersAll, scopes, {
+      allowlistTravelerIds: [],
+    })
+    assert.equal(party.length, 0)
+  })
+
+  it("cron membership party is superset of seed allowlist; outsider zero entry", () => {
+    const seedParty = selectTripParty(trip, travelersAll, scopes, {
+      allowlistTravelerIds: ["travKelby", "travJill"],
+    })
+    const cronParty = selectTripParty(trip, travelersAll, scopes, {})
+    const seedIds = new Set(seedParty.map((t) => t.id))
+    const cronIds = new Set(cronParty.map((t) => t.id))
+    for (const id of seedIds) {
+      assert.ok(cronIds.has(id), "cron must include seed party member " + id)
+    }
+    assert.ok(cronIds.has("travClint"), "cron membership includes Clint")
+    assert.ok(!seedIds.has("travClint"), "seed allowlist excludes Clint")
+    assert.ok(!cronIds.has("travOut"))
+    assert.ok(!seedIds.has("travOut"))
+    const outPrompts = buildTripPromptBundle(
+      trip,
+      DAY_DEFS,
+      travelersAll.filter((t) => t.id === "travOut"),
+      docsUS,
+      pack
+    )
+    // outsider alone still has no trip membership for selectTripParty; force empty entry via party []
+    const forced = buildTripPromptBundle(trip, DAY_DEFS, [], docsUS, pack)
+    assert.equal(
+      forced.filter((p) => String(p.concern_key).startsWith("entry:")).length,
+      0
+    )
+    void outPrompts
+  })
+
+  it("seed source uses helpers, nationality upsert, pb.filter, no trips[0]", async () => {
+    const { readFileSync } = await import("node:fs")
+    const seedSrc = readFileSync(
+      join(root, "tools/seed-escape-deadlines.mjs"),
+      "utf8"
+    )
+    assert.match(seedSrc, /buildTripPromptBundle/)
+    assert.match(seedSrc, /selectTripParty/)
+    assert.match(seedSrc, /allowlistTravelerIds/)
+    assert.match(seedSrc, /seed-escape-helpers/)
+    assert.match(seedSrc, /resolveEscapePartyEmails/)
+    assert.match(seedSrc, /assertEscapeAllowlistNonEmpty/)
+    assert.match(seedSrc, /findEscapeTrip/)
+    assert.match(seedSrc, /ESCAPE_PARTY_NATIONALITY/)
+    assert.match(seedSrc, /nationality/)
+    assert.match(seedSrc, /pb\.filter/)
+    assert.doesNotMatch(seedSrc, /\|\|\s*trips\[0\]/)
+    assert.doesNotMatch(seedSrc, /buildRelativeTripPrompts/)
+    assert.doesNotMatch(seedSrc, /buildPassportTripPrompts/)
+  })
+})
+
+describe("seed-escape-helpers", () => {
+  it("resolveEscapePartyEmails includes prod kelbyvp alias and env override", () => {
+    const emails = resolveEscapePartyEmails({})
+    assert.ok(emails.includes("kelby@tripplanner.test"))
+    assert.ok(emails.includes("kelbyvp@gmail.com"))
+    assert.ok(emails.includes("jill@tripplanner.test"))
+    const ov = resolveEscapePartyEmails({
+      ESCAPE_PARTY_EMAILS: "a@x.com, B@Y.com",
+    })
+    assert.deepEqual(ov, ["a@x.com", "b@y.com"])
+  })
+
+  it("findEscapeTrip aborts without reservation (no trips[0])", () => {
+    assert.throws(
+      () => findEscapeTrip([{ reservation: "other" }, { reservation: "x" }]),
+      /65851725|not found|refusing trips\[0\]/
+    )
+    const t = findEscapeTrip([{ reservation: "65851725", id: "ok" }])
+    assert.equal(t.id, "ok")
+  })
+
+  it("empty email match / empty allowlist assert fails closed", () => {
+    const ids = resolveAllowlistTravelerIds(
+      [{ id: "u1", email: "nobody@example.com" }],
+      [{ id: "t1", user: "u1" }],
+      ["kelbyvp@gmail.com"],
+      (x) => x
+    )
+    assert.deepEqual(ids, [])
+    assert.throws(
+      () => assertEscapeAllowlistNonEmpty([]),
+      /allowlist resolved empty|fail-open/
+    )
+  })
+
+  it("resolveAllowlistTravelerIds matches prod alias case-insensitively", () => {
+    const ids = resolveAllowlistTravelerIds(
+      [
+        { id: "uK", email: "KelbyVP@gmail.com" },
+        { id: "uJ", email: "jill@tripplanner.test" },
+      ],
+      [
+        { id: "tK", user: "uK" },
+        { id: "tJ", user: "uJ" },
+        { id: "tX", user: "uOther" },
+      ],
+      resolveEscapePartyEmails({}),
+      (x) => x
+    )
+    assert.deepEqual(ids.sort(), ["tJ", "tK"])
   })
 })

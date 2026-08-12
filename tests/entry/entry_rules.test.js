@@ -32,6 +32,7 @@ const {
   entryMetaConcernKey,
   passportMeetsRule,
   ACTIVE_PACK_VERSION,
+  assertCountryMapsConsistent,
 } = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
 
 const pack = loadPack()
@@ -522,5 +523,127 @@ describe("entry rules pack + library", () => {
     assert.equal(res.status, 0, res.stderr || res.stdout)
     assert.match(res.stdout || "", /OK sync-entry-pack/)
     assert.ok(contentHash(pack).length === 64)
+  })
+})
+
+
+describe("brief03 QA pass extras", () => {
+  it("empty allowlist array is fail-closed (no membership fallback)", () => {
+    const party = selectTripParty(trip, travelersUS, scopes, {
+      allowlistTravelerIds: [],
+    })
+    assert.equal(party.length, 0)
+    const prompts = buildEntryPrompts(trip, DAY_DEFS, party, docsUS, pack)
+    assert.equal(prompts.length, 0)
+  })
+
+  it("country match is case/alias insensitive via normalizeCountry", () => {
+    assert.equal(normalizeCountry("canada"), "canada")
+    assert.equal(normalizeCountry("CANADA"), "canada")
+    assert.equal(normalizeCountry("Canada"), "canada")
+    assert.equal(normalizeCountry("portugal"), "schengen")
+    assert.equal(normalizeCountry("SPAIN"), "schengen")
+    assert.equal(normalizeCountry("gibraltar"), "gibraltar")
+    assert.equal(normalizeCountry("uk territory"), "gibraltar")
+    const visits = resolveRegimeVisits(
+      [
+        { date: "2026-09-28", country: "canada" },
+        { date: "2026-10-04", country: "PORTUGAL" },
+        { date: "2026-10-07", country: "gibraltar" },
+      ],
+      pack
+    )
+    const by = Object.fromEntries(visits.map((v) => [v.regimeId, v]))
+    assert.ok(by.canada)
+    assert.ok(by.schengen)
+    assert.ok(by.gibraltar)
+  })
+
+  it("COUNTRY_TO_REGIME and pack.match_countries stay consistent", () => {
+    const res = assertCountryMapsConsistent(pack)
+    assert.equal(res.ok, true, (res.issues || []).join("; "))
+  })
+
+  it("normalizeNationality maps USA->US; fail-closed skips regimes", () => {
+    assert.equal(normalizeNationality("USA"), "US")
+    assert.equal(normalizeNationality("us"), "US")
+    assert.equal(normalizeNationality(""), "")
+    const noNat = [
+      { id: "travKelby", user: "userKelby", scope_id: "scopeKelby" },
+    ]
+    const prompts = buildEntryPrompts(trip, DAY_DEFS, noNat, docsUS, pack)
+    assert.ok(
+      prompts.some((p) =>
+        p.concern_key.includes(":meta:nationality_needed:travKelby")
+      )
+    )
+    assert.ok(
+      !prompts.some((p) => p.concern_key.includes(":canada:")),
+      "must skip regime checks without nationality"
+    )
+    assert.ok(!prompts.some((p) => p.concern_key.includes(":schengen:")))
+  })
+
+  it("USA nationality unlocks US-gated canada entry_docs", () => {
+    const party = [
+      {
+        id: "travKelby",
+        user: "userKelby",
+        scope_id: "scopeKelby",
+        nationality: "USA",
+      },
+    ]
+    const prompts = buildEntryPrompts(trip, DAY_DEFS, party, docsUS, pack)
+    assert.ok(
+      prompts.some((p) => p.concern_key.includes(":canada:entry_docs:travKelby"))
+    )
+    assert.ok(
+      prompts.some((p) => p.concern_key.includes(":schengen:etias:travKelby"))
+    )
+  })
+
+  it("first_entry_only false splits non-contiguous Canada visits", () => {
+    const days = [
+      { date: "2026-09-28", country: "Canada" },
+      { date: "2026-09-29", country: "Canada" },
+      // gap
+      { date: "2026-10-05", country: "Canada" },
+    ]
+    const visits = resolveRegimeVisits(days, pack)
+    const canada = visits.filter((v) => v.regimeId === "canada")
+    assert.equal(canada.length, 2, "canada first_entry_only=false => contiguous runs")
+    assert.equal(canada[0].firstEntryDate, "2026-09-28")
+    assert.equal(canada[0].lastExitDate, "2026-09-29")
+    assert.equal(canada[1].firstEntryDate, "2026-10-05")
+    assert.equal(canada[1].lastExitDate, "2026-10-05")
+
+    // Schengen first_entry_only=true collapses across gap
+    const schDays = [
+      { date: "2026-10-04", country: "Portugal" },
+      { date: "2026-10-08", country: "Spain" },
+    ]
+    const sch = resolveRegimeVisits(schDays, pack).filter(
+      (v) => v.regimeId === "schengen"
+    )
+    assert.equal(sch.length, 1)
+    assert.equal(sch[0].firstEntryDate, "2026-10-04")
+    assert.equal(sch[0].lastExitDate, "2026-10-08")
+  })
+
+  it("pre_departure_verify detail goes through fillDetail/{source_url}", () => {
+    const prompts = buildEntryPrompts(trip, DAY_DEFS, [travelersUS[0]], docsUS, pack)
+    const meta = prompts.find((p) =>
+      p.concern_key.includes(":meta:pre_departure_verify:system")
+    )
+    assert.ok(meta)
+    assert.ok(typeof meta.detail === "string" && meta.detail.length > 0)
+    // Default template includes Official: {source_url}; with empty source_ids URL may be blank
+    assert.match(meta.detail, /Checklist only|not legal advice|Official:/i)
+  })
+
+  it("defaultPaths derives JSON name from ACTIVE_PACK_VERSION", () => {
+    const paths = defaultPaths()
+    assert.ok(paths.jsonPath.endsWith(ACTIVE_PACK_VERSION + ".json"))
+    assert.equal(paths.packVersion, ACTIVE_PACK_VERSION)
   })
 })
