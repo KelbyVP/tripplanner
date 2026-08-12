@@ -2,6 +2,14 @@
  * Seed Escape absolute calendar deadlines + party-aware relative/passport/entry
  * prompts via the same buildTripPromptBundle path as cron (Brief 03 PR4).
  *
+ * Ops note — party selection:
+ *   - Cron (reminders_eval_lib) uses membership-only selectTripParty (no allowlist).
+ *   - This seed uses Kelby+Jill ESCAPE_PARTY_KEYS allowlist for production Escape parity.
+ *
+ * Absolute Escape calendar deadlines (2026-05-29 dining/excursions, 2026-07-15 final
+ * payment) may already be past relative to "today". Catch-up due upserts are
+ * intentional so the Escape sailing checklist is complete after seed.
+ *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
  */
 import PocketBase from "pocketbase"
@@ -35,10 +43,13 @@ pb.autoCancellation(false)
 await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
 
 const trips = await pb.collection("trips").getFullList()
-const trip =
-  trips.find((t) => t.reservation === ESCAPE_RESERVATION) || trips[0]
+const trip = trips.find((t) => t.reservation === ESCAPE_RESERVATION)
 if (!trip) {
-  console.error("no trips; seed reference trip first")
+  console.error(
+    "Escape reservation " +
+      ESCAPE_RESERVATION +
+      " not found; refusing trips[0] fallback"
+  )
   process.exit(1)
 }
 
@@ -58,7 +69,7 @@ const [docs, travelers, scopes, users, dayRows] = await Promise.all([
   pb.collection("scopes").getFullList(),
   pb.collection("users").getFullList(),
   pb.collection("days").getFullList({
-    filter: `trip = "${trip.id}"`,
+    filter: pb.filter("trip = {:id}", { id: trip.id }),
   }),
 ])
 
@@ -137,7 +148,8 @@ const partyDocs = plainDocs.filter((d) => {
   return tid && partyIds[tid]
 })
 
-// Absolute Escape calendar dates (this sailing only) — prepended, not from bundle.
+// Absolute Escape calendar dates (this sailing only) - prepended, not from bundle.
+// Past dates still upsert as due (catch-up); intentional for Escape ops checklist.
 const absolutePrompts = [
   {
     concern_key: `trip:${trip.id}:final_payment`,
@@ -187,6 +199,8 @@ const notices = evaluate({
   ],
 })
 
+// Ops: entry meta (incl. pre_departure_verify) keeps trip scope fan-out.
+// Non-Kelby push_tokens must stay disabled on :8091 before real FCM.
 let n = 0
 for (const notice of notices) {
   if (!notice.scope_id && !scopeId) continue
@@ -202,7 +216,7 @@ for (const notice of notices) {
   if (!body.document) delete body.document
 
   const existing = await pb.collection("tasks").getList(1, 1, {
-    filter: `concern_key = "${notice.concern_key}"`,
+    filter: pb.filter("concern_key = {:k}", { k: notice.concern_key }),
   })
   if (existing.items.length) {
     const st = existing.items[0].state

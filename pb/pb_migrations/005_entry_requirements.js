@@ -6,6 +6,8 @@
  */
 migrate((app) => {
   const travelers = app.findCollectionByNameOrId("travelers")
+  // ISO 3166-1 alpha-2 (e.g. US not USA). max 2 enforces length; entry_rules_lib
+  // normalizeNationality maps common aliases (USA->US) at read/eval time.
   travelers.fields.add(new TextField({
     name: "nationality",
     required: false,

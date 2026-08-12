@@ -275,5 +275,22 @@ describe("brief03 pr4 seed bundle", () => {
       /travelers:\s*\[\s*\]/,
       "must pass party travelers, not empty array"
     )
+    // Major: never fall back to trips[0] when Escape reservation is missing.
+    assert.doesNotMatch(seedSrc, /\|\|\s*trips\[0\]/)
+    assert.match(seedSrc, /refusing trips\[0\] fallback/)
+    assert.match(seedSrc, /process\.exit\(1\)/)
+    // PB filter injection: use parameterized pb.filter, not raw interpolation.
+    assert.match(seedSrc, /pb\.filter\(\s*["']concern_key = \{:k\}/)
+    assert.doesNotMatch(
+      seedSrc,
+      /filter:\s*`concern_key = "\$\{notice\.concern_key\}"`/
+    )
+    // Ops docs: cron membership vs seed allowlist.
+    assert.match(seedSrc, /membership-only selectTripParty/)
+    assert.match(seedSrc, /ESCAPE_PARTY_KEYS allowlist/)
+    // Past absolute deadlines: catch-up upserts intentional.
+    assert.match(seedSrc, /catch-up/i)
+    // FCM spam ops note near emit/seed path.
+    assert.match(seedSrc, /push_tokens must stay disabled on :8091/)
   })
 })

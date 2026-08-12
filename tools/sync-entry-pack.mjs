@@ -69,13 +69,24 @@ export function comparePacks(jsonPack, jsPack) {
 }
 
 export function defaultPaths() {
+  const require = createRequire(import.meta.url)
+  const { ACTIVE_PACK_VERSION } = require(
+    path.join(root, "pb", "pb_hooks", "entry_rules_lib.js")
+  )
   return {
     jsonPath:
       process.env.ENTRY_PACK_JSON ||
-      path.join(root, "data", "entry_rules", "packs", "2026.08.1.json"),
+      path.join(
+        root,
+        "data",
+        "entry_rules",
+        "packs",
+        ACTIVE_PACK_VERSION + ".json"
+      ),
     jsPath:
       process.env.ENTRY_PACK_JS ||
       path.join(root, "pb", "pb_hooks", "entry_rules_pack.js"),
+    packVersion: ACTIVE_PACK_VERSION,
   }
 }
 
@@ -92,10 +103,13 @@ export function loadJsPack(jsPath) {
 }
 
 export function writeJsTwin(jsonPack, jsPath) {
+  const ver = jsonPack.pack_version || "unknown"
   const header =
     "/**\n" +
     " * Entry rules pack twin (Brief 03 PR1).\n" +
-    " * Keep in sync with data/entry_rules/packs/2026.08.1.json via tools/sync-entry-pack.mjs\n" +
+    " * Keep in sync with data/entry_rules/packs/" +
+    ver +
+    ".json via tools/sync-entry-pack.mjs\n" +
     " */\n" +
     "module.exports = "
   fs.writeFileSync(jsPath, header + JSON.stringify(jsonPack, null, 2) + "\n", "utf8")

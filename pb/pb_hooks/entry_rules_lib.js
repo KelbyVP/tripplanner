@@ -26,6 +26,22 @@ var COUNTRY_TO_REGIME = {
   Gibraltar: "gibraltar",
 }
 
+/** Case-insensitive index of COUNTRY_TO_REGIME keys. */
+var COUNTRY_TO_REGIME_CI = {}
+;(function buildCountryCi() {
+  var keys = Object.keys(COUNTRY_TO_REGIME)
+  for (var i = 0; i < keys.length; i++) {
+    COUNTRY_TO_REGIME_CI[keys[i].toLowerCase()] = COUNTRY_TO_REGIME[keys[i]]
+  }
+})()
+
+/** Common non-alpha-2 inputs -> ISO 3166-1 alpha-2 (uppercase). */
+var NATIONALITY_ALIASES = {
+  USA: "US",
+  UK: "GB",
+  GBR: "GB",
+}
+
 function loadPack(override) {
   var pack = override || packModule
   if (!pack || typeof pack !== "object") {
@@ -47,7 +63,25 @@ function normalizeCountry(str) {
   if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME, s)) {
     return COUNTRY_TO_REGIME[s]
   }
+  var lower = s.toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME_CI, lower)) {
+    return COUNTRY_TO_REGIME_CI[lower]
+  }
   return ""
+}
+
+/**
+ * Normalize traveler nationality to ISO 3166-1 alpha-2 uppercase when possible.
+ * Maps common aliases (USA->US). Empty/missing stays "".
+ */
+function normalizeNationality(raw) {
+  if (raw == null) return ""
+  var s = String(raw).trim().toUpperCase()
+  if (!s) return ""
+  if (Object.prototype.hasOwnProperty.call(NATIONALITY_ALIASES, s)) {
+    return NATIONALITY_ALIASES[s]
+  }
+  return s
 }
 
 function addYears(iso, years) {
@@ -88,14 +122,20 @@ function resolveRegimeVisits(days, pack) {
     var date = day.date ? String(day.date).slice(0, 10) : ""
     if (!date || !parseUTC(date)) continue
 
+    var regimeHint = normalizeCountry(country)
+    var countryLower = country.toLowerCase()
     for (var r = 0; r < pack.regimes.length; r++) {
       var regime = pack.regimes[r]
       var matches = Array.isArray(regime.match_countries) ? regime.match_countries : []
       var hit = false
-      for (var m = 0; m < matches.length; m++) {
-        if (matches[m] === country) {
-          hit = true
-          break
+      if (regimeHint && regimeHint === regime.id) {
+        hit = true
+      } else {
+        for (var m = 0; m < matches.length; m++) {
+          if (String(matches[m]).toLowerCase() === countryLower) {
+            hit = true
+            break
+          }
         }
       }
       if (!hit) continue
@@ -311,10 +351,10 @@ function findPassport(documents, travelerId) {
 function nationalityAllowed(check, nationality) {
   var list = check.for_nationalities
   if (!Array.isArray(list) || list.length === 0) return true
-  if (!nationality) return false
-  var nat = String(nationality).toUpperCase()
+  var nat = normalizeNationality(nationality)
+  if (!nat) return false
   for (var i = 0; i < list.length; i++) {
-    if (String(list[i]).toUpperCase() === nat) return true
+    if (normalizeNationality(list[i]) === nat) return true
   }
   return false
 }
@@ -392,12 +432,11 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
     var traveler = party[t]
     var travelerId = asId(traveler.id)
     if (!travelerId) continue
-    var nationality = traveler.nationality
-      ? String(traveler.nationality).toUpperCase()
-      : ""
+    var nationality = normalizeNationality(traveler.nationality)
     var passport = findPassport(documents, travelerId)
 
     if (!nationality) {
+      // Fail-closed: nationality_needed only; skip regime checks until set.
       prompts.push({
         concern_key: entryMetaConcernKey(tripId, "nationality_needed", travelerId),
         deadline: tripPlain.start
@@ -419,6 +458,7 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
           "Nationality is required to select entry checklist items. Checklist only; not legal advice.",
         offset_days: 0,
       })
+      continue
     }
 
     for (var v = 0; v < visits.length; v++) {
@@ -481,6 +521,8 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
     }
   }
 
+  // Meta trip checks (e.g. pre_departure_verify) use trip scope. Ops: keep
+  // non-Kelby push_tokens disabled on :8091 before real FCM to avoid fan-out spam.
   var metaChecks = Array.isArray(pack.trip_meta_checks)
     ? pack.trip_meta_checks
     : []
@@ -545,6 +587,7 @@ function buildTripPromptBundle(
 module.exports = {
   loadPack: loadPack,
   normalizeCountry: normalizeCountry,
+  normalizeNationality: normalizeNationality,
   resolveRegimeVisits: resolveRegimeVisits,
   selectTripParty: selectTripParty,
   buildEntryPrompts: buildEntryPrompts,

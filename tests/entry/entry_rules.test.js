@@ -23,6 +23,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const {
   loadPack,
   normalizeCountry,
+  normalizeNationality,
   resolveRegimeVisits,
   selectTripParty,
   buildEntryPrompts,
@@ -139,6 +140,28 @@ describe("entry rules pack + library", () => {
     assert.equal(normalizeCountry("Portugal"), "schengen")
     assert.equal(normalizeCountry("Spain"), "schengen")
     assert.equal(normalizeCountry("Canada"), "canada")
+    assert.equal(normalizeCountry("canada"), "canada")
+    assert.equal(normalizeCountry("CANADA"), "canada")
+    assert.equal(normalizeCountry("uk territory"), "gibraltar")
+  })
+
+  it("resolveRegimeVisits matches wrong case / alias countries for Escape DAY_DEFS", () => {
+    const weirdDays = DAY_DEFS.map((d) => {
+      const c = (d.country || "").trim()
+      if (c === "Canada") return { ...d, country: "canada" }
+      if (c === "Portugal") return { ...d, country: "PORTUGAL" }
+      if (c === "Spain") return { ...d, country: "spain" }
+      if (c === "UK territory") return { ...d, country: "gibraltar" }
+      return { ...d }
+    })
+    const visits = resolveRegimeVisits(weirdDays, pack)
+    const by = Object.fromEntries(visits.map((v) => [v.regimeId, v]))
+    assert.ok(by.canada, "canada regime from lowercase")
+    assert.ok(by.schengen, "schengen from PORTUGAL/spain")
+    assert.ok(by.gibraltar, "gibraltar alias from normalizeCountry map")
+    assert.equal(by.canada.firstEntryDate, "2026-09-28")
+    assert.equal(by.schengen.firstEntryDate, "2026-10-04")
+    assert.equal(by.gibraltar.firstEntryDate, "2026-10-07")
   })
 
   it("US cruise has canada entry_docs + passport_valid and no eTA-required claim", () => {
@@ -193,6 +216,50 @@ describe("entry rules pack + library", () => {
         (p) =>
           p.concern_key ===
           entryMetaConcernKey("escape1", "nationality_needed", "travClint")
+      )
+    )
+    // Fail-closed: no regime traveler checks until nationality is set.
+    // Trip-meta (pre_departure_verify) may still emit.
+    const travEntry = prompts.filter(
+      (p) =>
+        p.traveler_id === "travClint" &&
+        String(p.concern_key).startsWith("entry:") &&
+        !String(p.concern_key).includes(":meta:nationality_needed:")
+    )
+    assert.equal(travEntry.length, 0)
+    assert.ok(
+      !prompts.some(
+        (p) =>
+          p.traveler_id === "travClint" &&
+          /:(canada|schengen|gibraltar):/.test(p.concern_key)
+      )
+    )
+  })
+
+  it("normalizeNationality maps USA to US so for_nationalities match", () => {
+    assert.equal(normalizeNationality("USA"), "US")
+    assert.equal(normalizeNationality("us"), "US")
+    assert.equal(normalizeNationality(""), "")
+    assert.equal(normalizeNationality(null), "")
+    const usaTrav = [
+      {
+        id: "travKelby",
+        user: "userKelby",
+        scope_id: "scopeKelby",
+        nationality: "USA",
+      },
+    ]
+    const prompts = buildEntryPrompts(trip, DAY_DEFS, usaTrav, docsUS, pack)
+    assert.ok(
+      prompts.some((p) => p.concern_key.includes(":canada:entry_docs:travKelby")),
+      "USA must normalize to US for canada entry_docs"
+    )
+    assert.ok(
+      prompts.some((p) => p.concern_key.includes(":schengen:etias:travKelby"))
+    )
+    assert.ok(
+      !prompts.some((p) =>
+        p.concern_key.includes(":meta:nationality_needed:travKelby")
       )
     )
   })
