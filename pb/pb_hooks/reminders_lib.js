@@ -4,6 +4,8 @@
  * No database, no network, no clock: pass `today` as YYYY-MM-DD (UTC date).
  *
  * Also loaded by Node tests via createRequire.
+ *
+ * Date helpers here are the single pure source of truth for day math.
  */
 
 /** Default watch offsets (days before expires_on) when document.watch_rule is empty. */
@@ -99,10 +101,18 @@ function asId(v) {
 }
 
 /**
+ * Standing-watch concern identity. Trip passport prompts reuse the same key
+ * so trip + standing collapse on (document, offset).
+ */
+function watchConcernKey(docId, offset) {
+  return "watch:" + asId(docId || "unknown") + ":" + offset
+}
+
+/**
  * @param {object} input
  * @param {object[]} input.travelers
  * @param {object[]} input.documents
- * @param {object[]} input.trips  each may have prompts: [{ concern, deadline, remediation_days, buffer_days, title, traveler_id? }]
+ * @param {object[]} input.trips  each may have prompts: [...]
  * @param {string} input.today YYYY-MM-DD UTC
  * @returns {object[]} notices ready for task upsert
  */
@@ -130,24 +140,18 @@ function evaluate(input) {
     var travId = asId(doc.traveler_id || doc.traveler)
     var offsets = watchOffsets(doc)
     var confirmed = doc.last_confirmed_on ? String(doc.last_confirmed_on).slice(0, 10) : ""
+    var docId = asId(doc.id)
 
     for (var o = 0; o < offsets.length; o++) {
       var offset = offsets[o]
       var fireDate = addDays(expires, -offset)
       if (!fireDate) continue
-
-      // Already past expiry: still surface one expired concern once if unconfirmed
-      // and fire window reached (fireDate <= today).
       if (cmpDate(fireDate, today) > 0) continue
-
-      // If user confirmed on/after this fire date against current expiry, skip.
       if (confirmed && cmpDate(confirmed, fireDate) >= 0) continue
 
-      var concern =
-        "watch:" + asId(doc.id || "unknown") + ":" + offset
       notices.push({
         source: "watch",
-        concern_key: concern,
+        concern_key: watchConcernKey(docId, offset),
         fire_date: fireDate,
         deadline: expires,
         remediation_days: 0,
@@ -155,7 +159,7 @@ function evaluate(input) {
         offset_days: offset,
         title: "A document needs attention",
         traveler_id: travId || null,
-        document_id: asId(doc.id) || null,
+        document_id: docId || null,
         trip_id: null,
         scope_id: asId(doc.scope_id || doc.scope) || null,
         module: "documents",
@@ -189,6 +193,7 @@ function evaluate(input) {
         deadline: pr.deadline,
         remediation_days: typeof rem === "number" ? Math.trunc(rem) : 0,
         buffer_days: typeof buf === "number" ? Math.trunc(buf) : 0,
+        offset_days: pr.offset_days,
         title: pr.title || "A document needs attention",
         traveler_id: tTrav || null,
         document_id: tDoc || null,
@@ -200,7 +205,6 @@ function evaluate(input) {
   }
 
   // ---- Deduplicate on concern_key; keep earliest fire_date ----
-  // Trip prompt and standing watch collapse when they share concern_key.
   var byKey = {}
   for (var n = 0; n < notices.length; n++) {
     var notice = notices[n]
@@ -223,12 +227,119 @@ function evaluate(input) {
   return result
 }
 
+/**
+ * Relative trip prompts from start/end only (no Escape calendar dates).
+ * Passport validity is expanded separately so keys match standing watches.
+ */
+function buildRelativeTripPrompts(tripPlain) {
+  var start = tripPlain.start ? String(tripPlain.start).slice(0, 10) : ""
+  var end = tripPlain.end ? String(tripPlain.end).slice(0, 10) : ""
+  if (!start || !parseUTC(start)) return []
+  var id = tripPlain.id || "t"
+  var scope = asId(tripPlain.scope_id || tripPlain.scope)
+  return [
+    {
+      concern_key: "trip:" + id + ":checkin",
+      deadline: start,
+      remediation_days: 0,
+      buffer_days: 1,
+      title: "Online check-in opens",
+      module: "timeline",
+      scope_id: scope,
+    },
+    {
+      concern_key: "trip:" + id + ":card_notice",
+      deadline: start,
+      remediation_days: 0,
+      buffer_days: 7,
+      title: "Card travel notice",
+      module: "timeline",
+      scope_id: scope,
+    },
+    {
+      concern_key: "trip:" + id + ":cash_order",
+      deadline: start,
+      remediation_days: 14,
+      buffer_days: 3,
+      title: "Order foreign cash",
+      module: "budget",
+      scope_id: scope,
+    },
+  ]
+}
+
+/**
+ * Trip passport prompts that reuse standing-watch concern keys so they collapse.
+ * fire formula: deadline = trip end (or start), rem 42, buffer 14.
+ */
+function buildPassportTripPrompts(tripPlain, documents) {
+  var start = tripPlain.start ? String(tripPlain.start).slice(0, 10) : ""
+  var end = tripPlain.end ? String(tripPlain.end).slice(0, 10) : ""
+  var deadline = end && parseUTC(end) ? end : start
+  if (!deadline || !parseUTC(deadline)) return []
+  var scope = asId(tripPlain.scope_id || tripPlain.scope)
+  var docs = Array.isArray(documents) ? documents : []
+  var out = []
+  for (var i = 0; i < docs.length; i++) {
+    var doc = docs[i]
+    if ((doc.kind || "") !== "passport") continue
+    var docId = asId(doc.id)
+    if (!docId) continue
+    var travId = asId(doc.traveler_id || doc.traveler)
+    var offsets = watchOffsets(doc)
+    for (var o = 0; o < offsets.length; o++) {
+      var offset = offsets[o]
+      out.push({
+        concern_key: watchConcernKey(docId, offset),
+        deadline: deadline,
+        remediation_days: 42,
+        buffer_days: 14,
+        offset_days: offset,
+        title: "Passport validity for this sailing",
+        module: "documents",
+        scope_id: scope,
+        traveler_id: travId || null,
+        document_id: docId,
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * Shared field bag for task create/update (Node seed + tests).
+ * Does not set status — hooks derive status from state.
+ */
+function noticeToTaskFields(notice) {
+  return {
+    title: notice.title || "A document needs attention",
+    module: notice.module || "documents",
+    source: notice.source,
+    concern_key: notice.concern_key,
+    fire_date: notice.fire_date,
+    deadline: notice.deadline,
+    remediation_days: notice.remediation_days || 0,
+    buffer_days: notice.buffer_days || 0,
+    lead_days: notice.offset_days || notice.remediation_days || 0,
+    due_rule: "fire_date=" + notice.fire_date,
+    state: "due",
+    traveler: notice.traveler_id || undefined,
+    document: notice.document_id || undefined,
+    trip: notice.trip_id || undefined,
+  }
+}
+
 module.exports = {
   evaluate: evaluate,
   computeFireDate: computeFireDate,
   addDays: addDays,
   parseUTC: parseUTC,
   formatUTC: formatUTC,
+  asId: asId,
   watchOffsets: watchOffsets,
+  watchConcernKey: watchConcernKey,
+  buildRelativeTripPrompts: buildRelativeTripPrompts,
+  buildPassportTripPrompts: buildPassportTripPrompts,
+  noticeToTaskFields: noticeToTaskFields,
   DEFAULT_WATCH: DEFAULT_WATCH,
 }

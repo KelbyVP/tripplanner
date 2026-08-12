@@ -1,10 +1,7 @@
 /**
- * Seed Escape-only absolute calendar deadlines as trip.extra_prompts is not
- * in schema; write task rows directly with concern_keys for Escape dates.
- *
- * Relative prompts (check-in, cash, card, passport buffer) come from the
- * engine via start/end. Absolute Escape dates (final payment, dining window)
- * are data for this sailing only — not hard-coded in the hook.
+ * Seed Escape-only absolute calendar deadlines as data (not hook constants).
+ * Relative prompts come from the engine via start/end.
+ * Passport trip concerns reuse standing-watch keys via evaluate + passport expand.
  *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
  */
@@ -14,12 +11,14 @@ import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
-const util = require(
-  join(dirname(fileURLToPath(import.meta.url)), "../pb/pb_hooks/reminders_util.js")
-)
-const { evaluate } = require(
-  join(dirname(fileURLToPath(import.meta.url)), "../pb/pb_hooks/reminders_lib.js")
-)
+const root = join(dirname(fileURLToPath(import.meta.url)), "..")
+const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
+const {
+  evaluate,
+  noticeToTaskFields,
+  buildRelativeTripPrompts,
+  buildPassportTripPrompts,
+} = require(join(root, "pb/pb_hooks/reminders_lib.js"))
 
 const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL
@@ -43,6 +42,30 @@ if (!trip) {
 const createdBy = util.asId(trip.created_by)
 const scopeId = util.asId(trip.scope)
 const today = util.todayUTC()
+if (!createdBy) {
+  console.error("trip.created_by missing; cannot create tasks")
+  process.exit(1)
+}
+
+const docs = await pb.collection("documents").getFullList()
+const plainDocs = docs.map((d) => ({
+  id: d.id,
+  kind: d.kind,
+  expires_on: d.expires_on ? String(d.expires_on).slice(0, 10) : "",
+  watch_rule: d.watch_rule,
+  last_confirmed_on: d.last_confirmed_on
+    ? String(d.last_confirmed_on).slice(0, 10)
+    : "",
+  traveler_id: util.asId(d.traveler),
+  scope_id: util.asId(d.scope),
+}))
+
+const tripPlain = {
+  id: trip.id,
+  start: trip.start ? String(trip.start).slice(0, 10) : "",
+  end: trip.end ? String(trip.end).slice(0, 10) : "",
+  scope_id: scopeId,
+}
 
 // Absolute Escape calendar dates (this sailing only).
 const absolutePrompts = [
@@ -72,47 +95,36 @@ const absolutePrompts = [
   },
 ]
 
-const relative = util.buildRelativeTripPrompts({
-  id: trip.id,
-  start: trip.start,
-  end: trip.end,
-  scope_id: scopeId,
-})
+const relative = buildRelativeTripPrompts(tripPlain)
+const passport = buildPassportTripPrompts(tripPlain, plainDocs)
 
 const notices = evaluate({
   today,
   travelers: [],
-  documents: [],
+  documents: plainDocs,
   trips: [
     {
       id: trip.id,
       scope_id: scopeId,
-      prompts: absolutePrompts.concat(relative),
+      prompts: absolutePrompts.concat(relative).concat(passport),
     },
   ],
 })
 
 let n = 0
 for (const notice of notices) {
-  if (!createdBy) {
-    console.error("trip.created_by missing; cannot create tasks")
-    process.exit(1)
-  }
+  if (!notice.scope_id && !scopeId) continue
+  const fields = noticeToTaskFields(notice)
   const body = {
-    scope: scopeId,
+    scope: notice.scope_id || scopeId,
     created_by: createdBy,
-    title: notice.title,
-    module: notice.module || "timeline",
-    source: "trip",
-    concern_key: notice.concern_key,
-    fire_date: notice.fire_date,
-    deadline: notice.deadline,
-    remediation_days: notice.remediation_days || 0,
-    buffer_days: notice.buffer_days || 0,
-    state: "due",
-    status: util.statusFromState("due"),
-    trip: trip.id,
+    ...fields,
+    trip: notice.trip_id || trip.id,
   }
+  // Drop undefined relation fields so PB does not reject
+  if (!body.traveler) delete body.traveler
+  if (!body.document) delete body.document
+
   const existing = await pb.collection("tasks").getList(1, 1, {
     filter: `concern_key = "${notice.concern_key}"`,
   })

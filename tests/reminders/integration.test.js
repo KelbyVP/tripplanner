@@ -152,5 +152,23 @@ describe("reminders integration", { skip }, () => {
       )
     }
     assert.ok(prompts.some((p) => p.concern_key.endsWith(":checkin")))
+    assert.ok(prompts.every((p) => !String(p.concern_key).includes("passport")))
+  })
+
+  it("task create derives status from state (hook)", async () => {
+    const row = await pb.collection("tasks").create({
+      scope: scope.id,
+      created_by: user.id,
+      title: "status derive",
+      module: "documents",
+      source: "watch",
+      concern_key: `watch:status-${stamp}:30`,
+      fire_date: "2026-08-11",
+      deadline: "2026-09-10",
+      state: "due",
+    })
+    assert.equal(row.status, "open")
+    const conf = await pb.collection("tasks").update(row.id, { state: "confirmed" })
+    assert.equal(conf.status, "done")
   })
 })

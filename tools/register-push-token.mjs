@@ -1,9 +1,13 @@
 /**
  * Register an FCM device token into push_tokens (T4).
+ * Ops bootstrap only — the phone app will own registration later.
+ *
+ * Tokens are personal (user + author scope). Delivery fans out by user
+ * membership on the task scope, not by matching push_tokens.scope to task.scope.
  *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
- * Args: --token=... --user=email --scope=id (optional)
- *        --platform=android|desktop|other
+ * Args: --token=... --user=email --scope=id (optional personal scope)
+ *        --platform=android|other
  */
 import PocketBase from "pocketbase"
 
@@ -43,7 +47,6 @@ if (!userId && args.user) {
   userId = users[0].id
 }
 if (!userId) {
-  // Prefer kelby from seed
   const users = await pb.collection("users").getFullList()
   const kelby =
     users.find((u) => /kelby/i.test(u.email || "")) || users[0]
@@ -55,28 +58,32 @@ if (!userId) {
   console.log("using user", kelby.email, userId)
 }
 
+// T4 personal scope: prefer an explicit scope, else a personal scope for user, else any membership.
 let scopeId = args.scope
 if (!scopeId) {
-  // Prefer scope that already has due/sent reminder tasks (delivery filters by task.scope).
-  const due = await pb.collection("tasks").getList(1, 1, {
-    filter: `state = "due" || state = "sent"`,
-  })
-  if (due.items.length) {
-    scopeId = due.items[0].scope
-  }
-}
-if (!scopeId) {
   const scopes = await pb.collection("scopes").getFullList()
-  const trip =
-    scopes.find((s) => /trip|escape/i.test(s.label || "")) || scopes[0]
-  scopeId = trip?.id
+  const personal = scopes.find((s) => {
+    const members = Array.isArray(s.members) ? s.members : []
+    const ids = members.map((m) => (typeof m === "string" ? m : m?.id))
+    return (
+      ids.includes(userId) &&
+      ids.length === 1 &&
+      /kelby|^me$|personal/i.test(s.label || "")
+    )
+  })
+  const any = scopes.find((s) => {
+    const members = Array.isArray(s.members) ? s.members : []
+    const ids = members.map((m) => (typeof m === "string" ? m : m?.id))
+    return ids.includes(userId)
+  })
+  scopeId = personal?.id || any?.id
 }
 if (!scopeId) {
-  console.error("no scope")
+  console.error("no scope for user; pass --scope=")
   process.exit(1)
 }
 
-const platform = args.platform || "android"
+const platform = args.platform === "other" ? "other" : "android"
 const existing = await pb.collection("push_tokens").getList(1, 1, {
   filter: `token = "${token.replace(/"/g, '\\"')}"`,
 })
@@ -94,8 +101,8 @@ const body = {
 let row
 if (existing.items.length) {
   row = await pb.collection("push_tokens").update(existing.items[0].id, body)
-  console.log(JSON.stringify({ ok: true, updated: row.id, scope: scopeId }))
+  console.log(JSON.stringify({ ok: true, updated: row.id, user: userId, scope: scopeId }))
 } else {
   row = await pb.collection("push_tokens").create(body)
-  console.log(JSON.stringify({ ok: true, created: row.id, scope: scopeId }))
+  console.log(JSON.stringify({ ok: true, created: row.id, user: userId, scope: scopeId }))
 }

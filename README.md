@@ -48,12 +48,12 @@ The gate fails closed if the test summary cannot be parsed. It never invents pas
 |---|---|
 | `pb/pb_migrations/003_reminders.js` | watch_rule, task fields, push_tokens, notice_log |
 | `pb/pb_migrations/004_reminder_delivery.js` | tasks.last_sent_at (delivery backoff) |
-| `pb/pb_hooks/reminders_lib.js` | Pure `evaluate({ today, ... })` (CJS; hooks package.json) |
-| `pb/pb_hooks/reminders_util.js` | Shared dates, shouldResend, relative trip prompts |
+| `pb/pb_hooks/reminders_lib.js` | Pure `evaluate`, date math, concern keys, trip prompts |
+| `pb/pb_hooks/reminders_util.js` | Clock, shouldResend; re-exports pure helpers |
 | `pb/pb_hooks/reminders_eval_lib.js` | Cron evaluate + task upsert |
 | `pb/pb_hooks/reminders.pb.js` | Daily cron evaluation (06:15 UTC) |
-| `pb/pb_hooks/reminders_deliver.pb.js` | Confirm/dismiss only; derives status from state |
-| `tools/deliver-notices.mjs` | Scope-filtered tokens, FCM, notice_log, last_sent_at |
+| `pb/pb_hooks/reminders_deliver.pb.js` | Derive status from state; confirm stamps document |
+| `tools/deliver-notices.mjs` | Recipients = scope members; FCM; notice_log; last_sent_at |
 | `tools/fcm-send.mjs` | Real FCM HTTP v1 send (service account) |
 | `tools/seed-escape-deadlines.mjs` | Escape absolute dates as data (not in hooks) |
 

@@ -1,9 +1,12 @@
 /**
- * Real delivery worker: due tasks -> FCM -> notice_log -> last_sent_at.
+ * Real delivery worker: due tasks -> users -> FCM tokens -> notice_log -> last_sent_at.
  * Run daily after evaluation (e.g. 06:30 UTC).
  *
+ * Recipients: members of task.scope (plus traveler.user when set).
+ * push_tokens.scope is T4 ownership only — not the fan-out key.
+ *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD,
- *      FCM_SERVICE_ACCOUNT_PATH (optional; dry_run without it)
+ *      FCM_SERVICE_ACCOUNT_PATH (optional; dry_run without it — does not advance state)
  *
  * Never puts document names or expiry dates in notification text.
  */
@@ -37,6 +40,50 @@ const tasks = await pb.collection("tasks").getFullList({
   filter: `state = "due" || state = "sent"`,
 })
 
+/** @type {Map<string, string[]>} */
+const scopeMembersCache = new Map()
+
+async function memberIdsForScope(scopeId) {
+  if (!scopeId) return []
+  if (scopeMembersCache.has(scopeId)) return scopeMembersCache.get(scopeId)
+  try {
+    const scope = await pb.collection("scopes").getOne(scopeId)
+    const ids = util.asIdList(scope.members)
+    scopeMembersCache.set(scopeId, ids)
+    return ids
+  } catch {
+    scopeMembersCache.set(scopeId, [])
+    return []
+  }
+}
+
+async function recipientUserIds(task) {
+  const scopeId = util.asId(task.scope)
+  const users = new Set(await memberIdsForScope(scopeId))
+  // Traveler's linked user when present
+  const travId = util.asId(task.traveler)
+  if (travId) {
+    try {
+      const tr = await pb.collection("travelers").getOne(travId)
+      const uid = util.asId(tr.user)
+      if (uid) users.add(uid)
+    } catch {}
+  }
+  const author = util.asId(task.created_by)
+  if (author) users.add(author)
+  return [...users]
+}
+
+async function tokensForUsers(userIds) {
+  if (!userIds.length) return []
+  // Batch: load enabled tokens and filter in process (PB filter OR lists get long).
+  const all = await pb.collection("push_tokens").getFullList({
+    filter: `enabled = true`,
+  })
+  const want = new Set(userIds)
+  return all.filter((t) => want.has(util.asId(t.user)))
+}
+
 let sent = 0
 let skipped = 0
 let failed = 0
@@ -53,25 +100,22 @@ for (const task of tasks) {
   }
 
   const scopeId = util.asId(task.scope)
-  // Tokens for this scope only (T4 rows are per-user; scope is personal or shared).
+  const recipients = await recipientUserIds(task)
   let tokens = []
   try {
-    tokens = await pb.collection("push_tokens").getFullList({
-      filter: `enabled = true && scope = "${scopeId}"`,
-    })
+    tokens = await tokensForUsers(recipients)
   } catch {
     tokens = []
   }
 
   if (!tokens.length) {
-    // Still log a skip so ops can see missing registration.
     try {
       await pb.collection("notice_log").create({
         scope: scopeId,
         created_by: util.asId(task.created_by),
         task: task.id,
         outcome: "skipped",
-        detail: "no enabled push_tokens for scope",
+        detail: "no enabled push_tokens for task recipients",
         attempted_on: today,
       })
     } catch {}
@@ -79,7 +123,7 @@ for (const task of tasks) {
     continue
   }
 
-  let anyOk = false
+  let anySent = false
   for (const tok of tokens) {
     const result = await sendFcm({
       serviceAccountPath: SA,
@@ -100,15 +144,19 @@ for (const task of tasks) {
     } catch (err) {
       console.error("notice_log", err.message)
     }
-    if (result.outcome === "sent" || result.outcome === "dry_run") anyOk = true
-    if (result.outcome === "failed") failed++
-    else if (result.outcome === "sent") sent++
+    if (result.outcome === "sent") {
+      anySent = true
+      sent++
+    } else if (result.outcome === "failed") {
+      failed++
+    }
+    // dry_run / skipped: log only; do not advance task state
   }
 
-  if (anyOk) {
+  if (anySent) {
+    // status derived by tasks hook from state
     await pb.collection("tasks").update(task.id, {
       state: "sent",
-      status: util.statusFromState("sent"),
       last_sent_at: today,
     })
   }

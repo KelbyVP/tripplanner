@@ -1,10 +1,15 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
  * Evaluation + task upsert (loaded via require inside cron callback).
+ * Callers set state only; status is derived by the tasks hook.
  */
 
 function loadUtil() {
   return require(`${__hooks}/reminders_util.js`)
+}
+
+function loadLib() {
+  return require(`${__hooks}/reminders_lib.js`)
 }
 
 function loadAll(app, name) {
@@ -15,8 +20,7 @@ function loadAll(app, name) {
   }
 }
 
-function recordToPlainDoc(rec) {
-  var u = loadUtil()
+function recordToPlainDoc(rec, u) {
   return {
     id: rec.id,
     kind: rec.get("kind"),
@@ -32,17 +36,7 @@ function recordToPlainDoc(rec) {
   }
 }
 
-function recordToPlainTraveler(rec) {
-  var u = loadUtil()
-  return {
-    id: rec.id,
-    user: u.asId(rec.get("user")),
-    scope: u.asId(rec.get("scope")),
-  }
-}
-
-function resolveCreatedBy(app, notice) {
-  var u = loadUtil()
+function resolveCreatedBy(app, notice, u) {
   if (notice.created_by && u.asId(notice.created_by)) {
     return u.asId(notice.created_by)
   }
@@ -75,8 +69,26 @@ function resolveCreatedBy(app, notice) {
   return ""
 }
 
-function upsertTask(app, notice) {
-  var u = loadUtil()
+function applyNoticeToRecord(rec, notice) {
+  rec.set("title", notice.title || "A document needs attention")
+  rec.set("module", notice.module || "documents")
+  rec.set("source", notice.source)
+  rec.set("concern_key", notice.concern_key)
+  rec.set("fire_date", notice.fire_date)
+  rec.set("deadline", notice.deadline)
+  rec.set("remediation_days", notice.remediation_days || 0)
+  rec.set("buffer_days", notice.buffer_days || 0)
+  rec.set("lead_days", notice.offset_days || notice.remediation_days || 0)
+  rec.set("due_rule", "fire_date=" + notice.fire_date)
+  if (notice.traveler_id) rec.set("traveler", notice.traveler_id)
+  if (notice.document_id) rec.set("document", notice.document_id)
+  if (notice.trip_id) rec.set("trip", notice.trip_id)
+  rec.set("state", "due")
+  // status derived by tasks hook on create/update
+}
+
+function upsertTask(app, notice, u) {
+  u = u || loadUtil()
   var col = app.findCollectionByNameOrId("tasks")
   var existing = null
   try {
@@ -89,7 +101,7 @@ function upsertTask(app, notice) {
     existing = null
   }
 
-  var createdBy = resolveCreatedBy(app, notice)
+  var createdBy = resolveCreatedBy(app, notice, u)
   if (!existing && !createdBy) {
     console.log(
       "reminders: skip " + notice.concern_key + " (no users id for created_by)"
@@ -108,40 +120,31 @@ function upsertTask(app, notice) {
     return existing
   }
 
-  rec.set("title", notice.title || "A document needs attention")
-  rec.set("module", notice.module || "documents")
-  rec.set("source", notice.source)
-  rec.set("concern_key", notice.concern_key)
-  rec.set("fire_date", notice.fire_date)
-  rec.set("deadline", notice.deadline)
-  rec.set("remediation_days", notice.remediation_days || 0)
-  rec.set("buffer_days", notice.buffer_days || 0)
-  rec.set("lead_days", notice.offset_days || notice.remediation_days || 0)
-  rec.set("due_rule", "fire_date=" + notice.fire_date)
-  if (notice.traveler_id) rec.set("traveler", notice.traveler_id)
-  if (notice.document_id) rec.set("document", notice.document_id)
-  if (notice.trip_id) rec.set("trip", notice.trip_id)
-
-  rec.set("state", "due")
-  rec.set("status", u.statusFromState("due"))
-
+  applyNoticeToRecord(rec, notice)
   app.save(rec)
   return rec
 }
 
 function runEvaluation(app) {
   var u = loadUtil()
-  var lib = require(`${__hooks}/reminders_lib.js`)
+  var lib = loadLib()
   var docs = loadAll(app, "documents")
   var travelers = loadAll(app, "travelers")
   var trips = loadAll(app, "trips")
 
   var plainDocs = []
-  for (var i = 0; i < docs.length; i++) plainDocs.push(recordToPlainDoc(docs[i]))
+  for (var i = 0; i < docs.length; i++) plainDocs.push(recordToPlainDoc(docs[i], u))
+
   var plainTrav = []
   for (var j = 0; j < travelers.length; j++) {
-    plainTrav.push(recordToPlainTraveler(travelers[j]))
+    var trv = travelers[j]
+    plainTrav.push({
+      id: trv.id,
+      user: u.asId(trv.get("user")),
+      scope: u.asId(trv.get("scope")),
+    })
   }
+
   var plainTrips = []
   for (var k = 0; k < trips.length; k++) {
     var tr = trips[k]
@@ -152,7 +155,10 @@ function runEvaluation(app) {
       start: tr.get("start") ? String(tr.get("start")).slice(0, 10) : "",
       end: tr.get("end") ? String(tr.get("end")).slice(0, 10) : "",
     }
-    plain.prompts = u.buildRelativeTripPrompts(plain)
+    // Relative prompts + passport prompts that share standing-watch concern keys.
+    var relative = u.buildRelativeTripPrompts(plain)
+    var passport = u.buildPassportTripPrompts(plain, plainDocs)
+    plain.prompts = relative.concat(passport)
     plainTrips.push(plain)
   }
 
@@ -168,7 +174,7 @@ function runEvaluation(app) {
     var notice = notices[n]
     if (!notice.scope_id) continue
     try {
-      if (upsertTask(app, notice)) written++
+      if (upsertTask(app, notice, u)) written++
     } catch (err) {
       console.log("reminders: upsert failed " + notice.concern_key + ": " + err)
     }
@@ -183,4 +189,5 @@ module.exports = {
   runEvaluation: runEvaluation,
   upsertTask: upsertTask,
   resolveCreatedBy: resolveCreatedBy,
+  applyNoticeToRecord: applyNoticeToRecord,
 }

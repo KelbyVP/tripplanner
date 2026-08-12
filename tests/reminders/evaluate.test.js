@@ -15,6 +15,9 @@ const {
   computeFireDate,
   addDays,
   parseUTC,
+  buildRelativeTripPrompts,
+  buildPassportTripPrompts,
+  watchConcernKey,
 } = require(join(root, "pb/pb_hooks/reminders_lib.js"))
 
 describe("reminders evaluate", () => {
@@ -164,40 +167,53 @@ describe("reminders evaluate", () => {
     assert.equal(afterRenew.length, 0)
   })
 
-  it("trip prompt and standing watch with same concern_key collapse to earliest fire", () => {
+  it("trip passport and standing watch share concern keys and collapse to earliest fire", () => {
+    const docs = [
+      {
+        id: "d1",
+        kind: "passport",
+        traveler_id: "t1",
+        expires_on: "2027-08-11",
+        scope_id: "sA",
+      },
+    ]
+    const tripPlain = {
+      id: "trip1",
+      scope_id: "sA",
+      start: "2026-09-26",
+      end: "2026-10-12",
+    }
+    const passportPrompts = buildPassportTripPrompts(tripPlain, docs)
+    assert.ok(passportPrompts.some((p) => p.concern_key === watchConcernKey("d1", 365)))
+
     const out = evaluate({
       today: "2026-08-11",
-      documents: [
-        {
-          id: "d1",
-          kind: "passport",
-          traveler_id: "t1",
-          expires_on: "2027-08-11",
-        },
-      ],
+      documents: docs,
       trips: [
         {
           id: "trip1",
-          scope: "sA",
-          prompts: [
-            {
-              concern_key: "watch:d1:365",
-              deadline: "2026-09-26",
-              remediation_days: 60,
-              buffer_days: 0,
-              title: "Passport for trip",
-              traveler_id: "t1",
-              document_id: "d1",
-            },
-          ],
+          scope_id: "sA",
+          prompts: passportPrompts,
         },
       ],
       travelers: [{ id: "t1" }],
     })
     const matches = out.filter((n) => n.concern_key === "watch:d1:365")
     assert.equal(matches.length, 1)
-    // watch fire 2026-08-11 vs trip fire 2026-07-28 -> earliest is trip
-    assert.equal(matches[0].fire_date, "2026-07-28")
+    // standing fire 2026-08-11; trip fire = end - 42 - 14 = 2026-08-17
+    // earliest is standing 2026-08-11
+    assert.equal(matches[0].fire_date, "2026-08-11")
+  })
+
+  it("relative trip prompts exclude passport (expanded separately)", () => {
+    const prompts = buildRelativeTripPrompts({
+      id: "tx",
+      start: "2027-01-01",
+      end: "2027-01-15",
+      scope_id: "s1",
+    })
+    assert.ok(prompts.every((p) => !p.concern_key.includes("passport")))
+    assert.ok(prompts.some((p) => p.concern_key.endsWith(":checkin")))
   })
 
   it("trip prompts fire using remediation and buffer", () => {
