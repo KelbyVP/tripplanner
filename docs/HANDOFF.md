@@ -2,7 +2,7 @@
 
 **For:** the next assistant taking over this project
 **From:** Claude (Opus 5), session of 2026-08-11
-**Status:** Design complete through Draft 4. **Foundation (build brief 01) is in code.**
+**Status:** Design complete through Draft 4. **Brief 01 foundation and Brief 02 documents/reminders are in code.** Brief 03 (entry requirements) is the open PR stack (`brief03-pr1` through `pr5`); work order is `docs/build-brief-03-entry-requirements.md`. Next product slice after that stack: **cash planner.**
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This document is self-contained. You do not need the previous conversation.
@@ -242,11 +242,11 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**The PocketBase scope schema and its API rules,** with the test suite from correction #2.
+**Finish merging Brief 03** (`docs/build-brief-03-entry-requirements.md`) if any of PRs
+#1-#5 are still open, then start the **cash planner** slice - next on the pre-departure
+build order after entry/document prompts.
 
-It is the foundation for every other module, it is the highest-risk piece, and it is the
-thing that is hardest to retrofit. Everything else depends on getting scope isolation right.
+Scope isolation (Brief 01) and the document/reminder engine (Brief 02) are already in
+code; do not restart those. Before enabling real FCM on `:8091`, follow the ops checklist
+in Brief 03 Step 5 (zero non-Kelby `push_tokens`).
 
-If you would rather deliver visible value first, the **entry and document prompt engine**
-is the alternative — it is the one feature with a real deadline attached, because a passport
-renewal needs the whole seven weeks.
