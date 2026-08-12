@@ -242,9 +242,11 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**Write Build Brief 05** from `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md`,
-then implement PR1–PR5 (timeline_lib → migration 008 + outfit denorm fix → fixture graph →
-production seed → brief polish). Do not restart Briefs 01–04.
+**Implement Build Brief 05** — work order
+`D:\projects\tripplanner\docs\build-brief-05-trip-day-occasion.md`. Design locked in
+`D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` (Brief 05 K1–K22).
+PR stack: pure timeline_lib → migration 008 + outfit denorm fix → fixture graph →
+production seed → ops. Do not restart Briefs 01–04.
 
 Brief 04 ops script: `D:\projects\tripplanner\tools\ops-brief04-cash.ps1`
 (and on server `Z:\Dad\Coding\TripPlanner\tools\ops-brief04-cash.ps1`).

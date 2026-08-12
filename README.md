@@ -72,8 +72,9 @@ FCM: put service account at `Z:\Dad\Coding\TripPlanner\pb\firebase-service-accou
 Absolute Escape calendar dates live only in the seed script; the engine uses relative
 start/end prompts only. Entry rules ship as curated pack data (`pack_version` on tasks).
 
-**Next:** Build Brief 05 (trip/day/occasion) from
-`D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md`, then implement.
+**Next:** Implement Brief 05 — work order
+`D:\projects\tripplanner\docs\build-brief-05-trip-day-occasion.md`
+(design: `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md`).
 
 ### Production instance (SERVER-2019)
 
@@ -115,5 +116,6 @@ Tailscale URL: `http://100.102.12.105:8091` (dashboard `/_/`).
 - `D:\projects\tripplanner\docs\design-brief-03-entry-requirements.md` — entry design + PR plan
 - `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md` — cash planner work order
 - `D:\projects\tripplanner\docs\design-brief-04-cash-planner.md` — cash design + PR plan
+- `D:\projects\tripplanner\docs\build-brief-05-trip-day-occasion.md` — occasion work order
 - `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` — occasion design + PR plan
 - `D:\projects\tripplanner\docs\HANDOFF.md` — project handoff
