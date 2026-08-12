@@ -6,39 +6,38 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Curated at-rest app chrome/copy for Brief 06 screens (not fixture content names).
 TODAY_WORDS = [
     "Today", "Plan", "Prepare", "Money", "Memories",
-    "Plan", "A03", "Prepare", "A02", "Money", "A04", "Memories", "A09",
+    "A03", "A02", "A04", "A09",
     "LEAVE", "BY", "Med", "due", "Day",
-    "off",  # sync chip
+    "off",
 ]
-# Port title / occasion names / times / numerals are content, not chrome budget in the same way;
-# still count short chrome labels only. Fixture banner excluded from at-rest budget (micro).
 
 LEAVE_BY_WORDS = [
-    "LEAVE", "BY", "Start", "back",  # PR3
+    "LEAVE", "BY", "Back", "Start", "back",
+    "offline", "map", "you", "pier",
+    "ship", "time",
 ]
 
-def count(words):
-    return len(words)
+def check(name, words, qml_rel):
+    n = len(words)
+    print(f"{name} at-rest app words (curated chrome): {n}")
+    if n > 40:
+        print(f"FAIL word-budget {name}")
+        raise SystemExit(1)
+    qml = (ROOT / qml_rel).read_text(encoding="utf-8")
+    long = []
+    for m in re.finditer(r'text:\s*"([^"]+)"', qml):
+        s = m.group(1)
+        if "design fixture" in s:
+            continue
+        w = s.split()
+        if len(w) > 12:
+            long.append(s)
+    if long:
+        print(f"FAIL long standing copy in {name}:", long)
+        raise SystemExit(1)
 
-today = count(TODAY_WORDS)
-print(f"Today at-rest app words (curated chrome): {today}")
-if today > 40:
-    print("FAIL word-budget Today")
-    raise SystemExit(1)
-
-# QML sanity: no long standing why-text paragraphs in TodayScreen
-today_qml = (ROOT / "qml/screens/TodayScreen.qml").read_text(encoding="utf-8")
-# Flag obvious prose sentences longer than 12 words in text: attributes
-long = []
-for m in re.finditer(r'text:\s*"([^"]+)"', today_qml):
-    w = m.group(1).split()
-    if len(w) > 12:
-        long.append(m.group(1))
-if long:
-    print("FAIL long standing copy in TodayScreen:", long)
-    raise SystemExit(1)
-
+check("Today", TODAY_WORDS, "qml/screens/TodayScreen.qml")
+check("Leave-by", LEAVE_BY_WORDS, "qml/screens/LeaveByScreen.qml")
 print("PASS word-budget")

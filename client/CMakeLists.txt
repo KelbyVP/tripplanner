@@ -15,6 +15,7 @@ set(TP_SOURCES
     src/fixture/FixtureTrip.cpp
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
+    src/LeaveByViewModel.cpp
 )
 
 qt_add_executable(TripPlannerApp ${TP_SOURCES})
@@ -29,6 +30,7 @@ qt_add_qml_module(TripPlannerApp
         qml/main.qml
         qml/AppFrame.qml
         qml/screens/TodayScreen.qml
+        qml/screens/LeaveByScreen.qml
         qml/theme/Theme.qml
         qml/components/ScopeChip.qml
         qml/components/SyncChip.qml
@@ -38,6 +40,8 @@ qt_add_qml_module(TripPlannerApp
         qml/components/DisabledDestination.qml
         qml/components/InboxBell.qml
         qml/components/SkinSwatchRow.qml
+        qml/components/GrayGridMap.qml
+        qml/components/WhyPopover.qml
     RESOURCES
         fixtures/escape_day6.json
         assets/placeholders/hero_day6.png

@@ -6,9 +6,7 @@ import TripPlanner
 Item {
     id: frame
 
-    // stack: Today only in PR1; Leave-by arrives PR3
     property string currentDestination: "today"
-    property string stackPage: "today"
 
     Rectangle {
         anchors.fill: parent
@@ -19,7 +17,6 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        // Top bar
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 56
@@ -58,13 +55,11 @@ Item {
             }
         }
 
-        // Body + nav
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
 
-            // Left nav rail (Windows / expanded)
             Rectangle {
                 Layout.preferredWidth: 168
                 Layout.fillHeight: true
@@ -89,7 +84,9 @@ Item {
                             anchors.fill: parent
                             onClicked: {
                                 frame.currentDestination = "today"
-                                frame.stackPage = "today"
+                                stack.pop(null)
+                                if (stack.depth === 0)
+                                    stack.push(todayPage)
                             }
                         }
                     }
@@ -112,7 +109,6 @@ Item {
                 }
             }
 
-            // Content stack
             StackView {
                 id: stack
                 Layout.fillWidth: true
@@ -125,10 +121,19 @@ Item {
     Component {
         id: todayPage
         TodayScreen {
-            onRequestLeaveBy: {
-                // PR3 wires Leave-by; PR1 no-op toast via console
-                console.log("Leave-by stack push deferred to PR3")
-            }
+            onRequestLeaveBy: stack.push(leaveByPage)
         }
+    }
+
+    Component {
+        id: leaveByPage
+        LeaveByScreen {
+            onBackRequested: stack.pop()
+        }
+    }
+
+    Connections {
+        target: todayVm
+        function onOpenLeaveByRequested() { stack.push(leaveByPage) }
     }
 }
