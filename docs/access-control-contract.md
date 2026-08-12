@@ -208,8 +208,8 @@ what makes a trip visible.
 
 | Collection | Template | Notes |
 |---|---|---|
-| `expenses` | T2 | Anyone in the scope records one; only the recorder edits it |
-| `cash_plans` | T1 | |
+| `expenses` | T2 | Anyone in the scope records one; only the recorder edits it. Brief 04: optional `payment_method` (`cash`/`card`/`other`), optional `country` (for cash recon) |
+| `cash_plans` | T1 | Brief 04: `party_size`, `lines`, `guidance`, `pack_version`, `status`, `user_edited`, `actual_amount`, `notes`. Escape production plans on couple Scope B — not trip Scope A |
 
 ### Wardrobe
 

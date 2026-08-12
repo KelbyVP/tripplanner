@@ -266,15 +266,8 @@ function buildRelativeTripPrompts(tripPlain) {
       module: "timeline",
       scope_id: scope,
     },
-    {
-      concern_key: "trip:" + id + ":cash_order",
-      deadline: start,
-      remediation_days: 14,
-      buffer_days: 3,
-      title: "Order foreign cash",
-      module: "budget",
-      scope_id: scope,
-    },
+    // cash_order moved to cash_planner_lib.buildCashOrderPrompt (Brief 04) —
+    // Scope B bank-order scope with amount detail; not trip Scope A.
   ]
 }
 

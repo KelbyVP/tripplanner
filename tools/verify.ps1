@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Single gate for TripPlanner - foundation + reminders (Brief 01-02) + Brief 03 entry (pack/engine/seed) + PR5 FCM audit via pr3_wire.
+  Single gate for TripPlanner - Briefs 01-04 (access, reminders, entry, cash planner).
 
   ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
   em dash decodes to a curly quote that terminates a string early and breaks
@@ -136,11 +136,29 @@ try {
     Write-Host $syncText
     Write-Fail "entry pack JSON/JS twin drift (sync-entry-pack failed)"
   }
+
+  # Brief 04: cash defaults pack twin must match (fail closed).
+  $cashSyncOut = Join-Path $TmpRoot "sync-cash-out.txt"
+  $cashSyncErr = Join-Path $TmpRoot "sync-cash-err.txt"
+  $cashSyncProc = Start-Process -FilePath "node" `
+    -ArgumentList @("tools/sync-cash-defaults.mjs") `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput $cashSyncOut -RedirectStandardError $cashSyncErr `
+    -PassThru -NoNewWindow -Wait
+  if ($cashSyncProc.ExitCode -ne 0) {
+    $cashSyncText = ""
+    if (Test-Path $cashSyncOut) { $cashSyncText = Get-Content $cashSyncOut -Raw }
+    if (Test-Path $cashSyncErr) { $cashSyncText += "`n" + (Get-Content $cashSyncErr -Raw) }
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $cashSyncText
+    Write-Fail "cash pack JSON/JS twin drift (sync-cash-defaults failed)"
+  }
+
   $testOut = Join-Path $TmpRoot "test-out.txt"
   $testErr = Join-Path $TmpRoot "test-err.txt"
-  # Isolation + pure evaluator + reminder integration (against this temp PB).
+  # Isolation + pure evaluator + reminder integration + entry + cash (against this temp PB).
   $testProc = Start-Process -FilePath "node" `
-    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js", "tests/entry/seed_bundle.test.js") `
+    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js", "tests/entry/seed_bundle.test.js", "tests/cash/cash_planner.test.js", "tests/cash/integration.test.js") `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $testOut -RedirectStandardError $testErr `
     -PassThru -NoNewWindow -Wait

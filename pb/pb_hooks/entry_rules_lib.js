@@ -12,8 +12,6 @@ var addDays = reminders.addDays
 var asId = reminders.asId
 var parseUTC = reminders.parseUTC
 var formatUTC = reminders.formatUTC
-var buildRelativeTripPrompts = reminders.buildRelativeTripPrompts
-var buildPassportTripPrompts = reminders.buildPassportTripPrompts
 
 var ACTIVE_PACK_VERSION = "2026.08.1"
 
@@ -661,25 +659,6 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
   return prompts
 }
 
-function buildTripPromptBundle(
-  tripPlain,
-  days,
-  partyTravelers,
-  partyDocuments,
-  pack
-) {
-  var relative = buildRelativeTripPrompts(tripPlain)
-  var passport = buildPassportTripPrompts(tripPlain, partyDocuments)
-  var entry = buildEntryPrompts(
-    tripPlain,
-    days,
-    partyTravelers,
-    partyDocuments,
-    pack
-  )
-  return relative.concat(passport).concat(entry)
-}
-
 module.exports = {
   loadPack: loadPack,
   normalizeCountry: normalizeCountry,
@@ -687,7 +666,6 @@ module.exports = {
   resolveRegimeVisits: resolveRegimeVisits,
   selectTripParty: selectTripParty,
   buildEntryPrompts: buildEntryPrompts,
-  buildTripPromptBundle: buildTripPromptBundle,
   entryConcernKey: entryConcernKey,
   entryMetaConcernKey: entryMetaConcernKey,
   passportMeetsRule: passportMeetsRule,

@@ -512,7 +512,10 @@ describe("reminders evaluate", () => {
     const partyDocs = docs.filter((d) => partyIds.has(d.traveler_id))
     assert.equal(partyDocs.length, 1)
     assert.equal(partyDocs[0].id, "passIn")
-    const bundle = entry.buildTripPromptBundle(trip, [], party, partyDocs, pack)
+    const { buildTripPromptBundle } = require(
+      join(root, "pb/pb_hooks/prompt_bundle_lib.js")
+    )
+    const bundle = buildTripPromptBundle(trip, [], party, partyDocs, pack)
     const passportKeys = bundle
       .map((p) => p.concern_key)
       .filter((k) => String(k).startsWith("watch:"))

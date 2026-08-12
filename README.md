@@ -3,30 +3,41 @@
 Android trip planner (Qt/QML/C++), PocketBase backend, offline-first. Built for the
 Norwegian Escape sailing 2026-09-26 → 2026-10-12 (New York → Barcelona).
 
-## Current slice — Build Brief 01 + 02
+## Current slice — Build Briefs 01–04
 
-Server foundation (access control) plus document watches and the reminder engine.
+Server foundation (access control), document watches, reminder engine, entry / visa
+checklists, and **cash planner** (Scope B plans + bank-order task with amounts).
 **No phone UI in this slice** beyond receiving a generic FCM notice.
 
 | Path | Role |
 |---|---|
-| `docs/` | Product + access-control specs |
-| `pb/pb_migrations/` | Schema and rules as code |
-| `pb/pb_hooks/` | Membership, denorm, reminder evaluate + confirm |
-| `tests/access/` | Isolation suite (contract §9) |
-| `tests/reminders/` | Pure evaluator + integration |
-| `tests/fixtures/` | Reference-trip seed |
-| `tools/verify.ps1` | One-command build gate |
+| `D:\projects\tripplanner\docs\` | Product + access-control specs + build briefs |
+| `D:\projects\tripplanner\pb\pb_migrations\` | Schema and rules as code |
+| `D:\projects\tripplanner\pb\pb_hooks\` | Membership, denorm, reminders, entry rules |
+| `D:\projects\tripplanner\data\entry_rules\` | Curated entry pack JSON (source of truth) |
+| `D:\projects\tripplanner\data\cash_defaults\` | Curated cash pack JSON (source of truth) |
+| `D:\projects\tripplanner\tests\access\` | Isolation suite (contract §9) |
+| `D:\projects\tripplanner\tests\reminders\` | Pure evaluator + integration |
+| `D:\projects\tripplanner\tests\entry\` | Entry pack pure tests |
+| `D:\projects\tripplanner\tests\fixtures\` | Reference-trip seed |
+| `D:\projects\tripplanner\tools\verify.ps1` | One-command build gate |
 
 ### Schema layout
 
 | Path | Role |
 |---|---|
-| `pb/pb_migrations/001_access_spine.js` | users, scopes, devices |
-| `pb/pb_migrations/002_collections.js` | All other collections; **one** `RULES` + `define()` factory |
-| `pb/pb_hooks/catalog.js` | Parent → scope map only |
-| `pb/pb_hooks/denorm.pb.js` | Auto-discovers collections with a `scope` field |
-| `pb/pb_hooks/scopes.pb.js` | Membership invariant + `visible_peers` |
+| `D:\projects\tripplanner\pb\pb_migrations\001_access_spine.js` | users, scopes, devices |
+| `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` | All other collections; **one** `RULES` + `define()` factory |
+| `D:\projects\tripplanner\pb\pb_migrations\003_reminders.js` | watch_rule, task fields, push_tokens, notice_log |
+| `D:\projects\tripplanner\pb\pb_migrations\004_reminder_delivery.js` | tasks.last_sent_at |
+| `D:\projects\tripplanner\pb\pb_migrations\005_entry_requirements.js` | nationality, issued_on, source=entry, authority/detail |
+| `D:\projects\tripplanner\pb\pb_migrations\006_unique_concern_key.js` | unique concern_key index |
+| `D:\projects\tripplanner\pb\pb_migrations\007_cash_planner.js` | cash_plans / expenses Brief 04 fields |
+| `D:\projects\tripplanner\pb\pb_hooks\catalog.js` | Parent → scope map only |
+| `D:\projects\tripplanner\pb\pb_hooks\denorm.pb.js` | Auto-discovers collections with a `scope` field |
+| `D:\projects\tripplanner\pb\pb_hooks\scopes.pb.js` | Membership invariant + `visible_peers` |
+| `D:\projects\tripplanner\pb\pb_hooks\entry_rules_lib.js` | Pure entry prompts from pack |
+| `D:\projects\tripplanner\pb\pb_hooks\entry_rules_pack.js` | JS twin of pack JSON |
 
 ### Verify
 
@@ -34,33 +45,34 @@ Server foundation (access control) plus document watches and the reminder engine
 pwsh -NoProfile -File D:\projects\tripplanner\tools\verify.ps1
 ```
 
-Expected (Brief 01+02):
+Expected (Briefs 01–04):
 
 ```
-PASS  migrations 4/4  collections 30/30 ruled  assertions 37/37
+PASS  migrations 7/7  collections 30/30 ruled  assertions 127/127
 ```
 
 The gate fails closed if the test summary cannot be parsed. It never invents pass counts.
 
-### Reminders (Brief 02)
+### Reminders + entry (Briefs 02–03)
 
 | Path | Role |
 |---|---|
-| `pb/pb_migrations/003_reminders.js` | watch_rule, task fields, push_tokens, notice_log |
-| `pb/pb_migrations/004_reminder_delivery.js` | tasks.last_sent_at (delivery backoff) |
-| `pb/pb_hooks/reminders_lib.js` | Pure `evaluate`, date math, concern keys, trip prompts |
-| `pb/pb_hooks/reminders_util.js` | Clock, shouldResend; re-exports pure helpers |
-| `pb/pb_hooks/reminders_eval_lib.js` | Cron evaluate + task upsert |
-| `pb/pb_hooks/reminders.pb.js` | Daily cron evaluation (06:15 UTC) |
-| `pb/pb_hooks/reminders_deliver.pb.js` | Derive status from state; confirm stamps document |
-| `tools/deliver-notices.mjs` | Recipients = scope members; FCM; notice_log; last_sent_at |
-| `tools/fcm-send.mjs` | Real FCM HTTP v1 send (service account) |
-| `tools/seed-escape-deadlines.mjs` | Escape absolute dates as data (not in hooks) |
+| `D:\projects\tripplanner\pb\pb_hooks\reminders_lib.js` | Pure `evaluate`, date math, concern keys, trip prompts |
+| `D:\projects\tripplanner\pb\pb_hooks\reminders_util.js` | Clock, shouldResend; re-exports pure helpers |
+| `D:\projects\tripplanner\pb\pb_hooks\reminders_eval_lib.js` | Cron evaluate + task upsert + entry bundle |
+| `D:\projects\tripplanner\pb\pb_hooks\reminders.pb.js` | Daily cron evaluation (06:15 UTC) |
+| `D:\projects\tripplanner\pb\pb_hooks\reminders_deliver.pb.js` | Derive status; stamp docs only for `watch:` concerns |
+| `D:\projects\tripplanner\tools\deliver-notices.mjs` | Recipients = scope members; FCM; notice_log |
+| `D:\projects\tripplanner\tools\fcm-send.mjs` | Real FCM HTTP v1 send (service account) |
+| `D:\projects\tripplanner\tools\seed-escape-deadlines.mjs` | Escape absolute + entry seed (party allowlist) |
+| `D:\projects\tripplanner\tools\ops-brief03-closeout.ps1` | Production schema/token/seed check on SERVER-2019 |
 
 FCM: put service account at `Z:\Dad\Coding\TripPlanner\pb\firebase-service-account.json`
 (gitignored). Notification text is always generic: title and body are both "Something needs your attention".
 Absolute Escape calendar dates live only in the seed script; the engine uses relative
-start/end prompts only.
+start/end prompts only. Entry rules ship as curated pack data (`pack_version` on tasks).
+
+**Next:** deploy Brief 04 to production `:8091`, then trip/day/occasion model (priority 3).
 
 ### Production instance (SERVER-2019)
 
@@ -94,7 +106,12 @@ Tailscale URL: `http://100.102.12.105:8091` (dashboard `/_/`).
 
 ## Specs
 
-- `docs/product-spec.md` — master product document
-- `docs/access-control-contract.md` — who may read/write each row
-- `docs/build-brief-01-foundation.md` — this slice's work order
-- `docs/HANDOFF.md` — project handoff
+- `D:\projects\tripplanner\docs\product-spec.md` — master product document
+- `D:\projects\tripplanner\docs\access-control-contract.md` — who may read/write each row
+- `D:\projects\tripplanner\docs\build-brief-01-foundation.md` — foundation work order
+- `D:\projects\tripplanner\docs\build-brief-02-documents-and-reminders.md` — reminders work order
+- `D:\projects\tripplanner\docs\build-brief-03-entry-requirements.md` — entry/visa work order
+- `D:\projects\tripplanner\docs\design-brief-03-entry-requirements.md` — entry design + PR plan
+- `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md` — cash planner work order
+- `D:\projects\tripplanner\docs\design-brief-04-cash-planner.md` — cash design + PR plan
+- `D:\projects\tripplanner\docs\HANDOFF.md` — project handoff

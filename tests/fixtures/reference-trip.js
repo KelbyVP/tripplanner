@@ -88,7 +88,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
     members: coupleKJ,
     editors: coupleKJ,
     owners: [kelby.id],
-    enabled_modules: ["wardrobe", "private", "journal"],
+    enabled_modules: ["wardrobe", "private", "journal", "budget"],
   })
   const scopeC = await createScope(pb, {
     label: "Clint & Dawnell",
@@ -357,26 +357,50 @@ export async function seedReferenceTrip(baseUrl, admin) {
     },
   ])
 
+  // Brief 04: Escape production cash plans on Scope B only (couple privacy).
+  // Amounts are seed placeholders; ops seed rebuilds from cash_defaults pack.
   await bulk(pb, "cash_plans", [
     {
-      scope: sc("A"),
+      scope: sc("B"),
       created_by: kelby.id,
       trip: trip.id,
       country: "Canada",
       currency: "CAD",
       amount: 200,
+      party_size: 2,
       denominations: { "20": 10 },
       reasons: ["tips", "taxi"],
+      pack_version: "2026.08.1",
+      status: "draft",
+      user_edited: false,
     },
     {
-      scope: sc("A"),
+      scope: sc("B"),
       created_by: kelby.id,
       trip: trip.id,
       country: "Portugal",
       currency: "EUR",
-      amount: 300,
-      denominations: { "50": 4, "20": 5 },
-      reasons: ["shore cash", "cafés"],
+      amount: 194,
+      party_size: 2,
+      denominations: { "20": 9, "10": 1, "5": 0 },
+      reasons: ["shore cash"],
+      pack_version: "2026.08.1",
+      status: "draft",
+      user_edited: false,
+    },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      trip: trip.id,
+      country: "UK territory",
+      currency: "GBP",
+      amount: 85,
+      party_size: 2,
+      denominations: { "20": 4, "5": 1 },
+      reasons: ["taxi"],
+      pack_version: "2026.08.1",
+      status: "draft",
+      user_edited: false,
     },
     {
       scope: sc("B"),
@@ -384,8 +408,12 @@ export async function seedReferenceTrip(baseUrl, admin) {
       trip: trip.id,
       country: "Spain",
       currency: "EUR",
-      amount: 150,
-      reasons: ["personal buffer"],
+      amount: 385,
+      party_size: 2,
+      reasons: ["personal buffer", "ports"],
+      pack_version: "2026.08.1",
+      status: "draft",
+      user_edited: false,
     },
   ])
 

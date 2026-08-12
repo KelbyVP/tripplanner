@@ -1,8 +1,8 @@
 # TripPlanner — Handoff
 
 **For:** the next assistant taking over this project
-**From:** Claude (Opus 5), session of 2026-08-11
-**Status:** Design complete through Draft 4. **Brief 01 foundation and Brief 02 documents/reminders are in code.** Brief 03 (entry requirements) is the open PR stack (`brief03-pr1` through `pr5`); work order is `docs/build-brief-03-entry-requirements.md`. Next product slice after that stack: **cash planner.**
+**From:** Grok session of 2026-08-12
+**Status:** Briefs **01–04 shipped in code** (foundation, reminders, entry, cash planner). Gate green: `PASS migrations 7/7 collections 30/30 ruled assertions 129/129`. Production `:8091` deploy of Brief 04 follows this commit. Design: `D:\projects\tripplanner\docs\design-brief-04-cash-planner.md`. Work order: `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md`. Next product slice: trip/day/occasion model (Brief 05).
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This document is self-contained. You do not need the previous conversation.
@@ -242,11 +242,14 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**Finish merging Brief 03** (`docs/build-brief-03-entry-requirements.md`) if any of PRs
-#1-#5 are still open, then start the **cash planner** slice - next on the pre-departure
-build order after entry/document prompts.
+**Deploy Brief 04 to `:8091`** then run Escape cash seed (plans → K21 cutover → eval).
+See ops checklist in `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md` §6 Step 5.
+Next product slice after cash is live: **trip / day / occasion model** (priority 3).
 
-Scope isolation (Brief 01) and the document/reminder engine (Brief 02) are already in
-code; do not restart those. Before enabling real FCM on `:8091`, follow the ops checklist
-in Brief 03 Step 5 (zero non-Kelby `push_tokens`). Cron emits for all trip-scope members; seed allowlist is Kelby+Jill only.
+**Brief 03 ops (done 2026-08-12 on SERVER-2019):** migrations 005–006 applied; entry hooks
+deployed; Escape seed upserted entry tasks (no false US eTA); `push_tokens` are Kelby-only
+and currently **disabled** (no live FCM probe until Kelby enables a token). Cron still emits
+entry for all trip-scope members; seed allowlist is Kelby+Jill only. Ops script:
+`Z:\Dad\Coding\TripPlanner\tools\ops-brief03-closeout.ps1` (and
+`D:\projects\tripplanner\tools\ops-brief03-closeout.ps1` in repo).
 

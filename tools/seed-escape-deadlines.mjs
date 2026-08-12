@@ -1,10 +1,11 @@
 /**
  * Seed Escape absolute calendar deadlines + party-aware relative/passport/entry
  * prompts via the same buildTripPromptBundle path as cron (Brief 03 PR4).
+ * Brief 04: Scope B cash_plans + cash_order via seed-escape-cash + task-upsert-sdk.
  *
  * Ops note - party selection:
  *   - Cron = all trip-scope members (membership-only selectTripParty; no allowlist).
- *     Clint/Dawnell included if on Escape scope. Keep non-Kelby push_tokens off :8091.
+ *     Clint/Dawnell included if on Escape scope. Non-Kelby push_tokens must stay disabled on :8091.
  *   - Seed = Kelby+Jill only via ESCAPE_PARTY_KEYS allowlist (production Escape parity).
  *   - Allowlist emails = fixture USERS + ESCAPE_PARTY_EMAIL_ALIASES
  *     (kelbyvp@gmail.com, jillvp@hotmail.com) or ESCAPE_PARTY_EMAILS env override.
@@ -16,6 +17,8 @@
  *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
  * Optional: ESCAPE_PARTY_EMAILS (comma-separated) overrides party email set.
+ * Optional: ESCAPE_BANK_SCOPE_ID — couple Scope B id (else label "Kelby & Jill").
+ * Optional: --force-pack rebuilds cash plan lines even if user_edited.
  * Dry-run: --dry-run or ESCAPE_SEED_DRY_RUN=1 (no PB; prints resolved emails/keys).
  */
 import PocketBase from "pocketbase"
@@ -31,6 +34,12 @@ import {
   ESCAPE_PARTY_NATIONALITY,
   ESCAPE_RESERVATION,
 } from "./seed-escape-helpers.mjs"
+import {
+  resolveEscapeBankScope,
+  ensureBudgetModule,
+  upsertEscapeCashPlans,
+  upsertNotices,
+} from "./seed-escape-cash.mjs"
 
 const dryRun =
   process.argv.includes("--dry-run") ||
@@ -53,18 +62,26 @@ if (dryRun) {
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
-const { evaluate, noticeToTaskFields } = require(
-  join(root, "pb/pb_hooks/reminders_lib.js")
-)
+const { evaluate } = require(join(root, "pb/pb_hooks/reminders_lib.js"))
 const entry = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
+const bundle = require(join(root, "pb/pb_hooks/prompt_bundle_lib.js"))
+
+const forcePack =
+  process.argv.includes("--force-pack") ||
+  process.env.ESCAPE_FORCE_PACK === "1"
 
 const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 if (!EMAIL || !PASS) {
-  // No live PB credentials (verify gate): dry-run party resolution and exit.
   const report = dryRunEscapePartyResolution(process.env)
-  console.log(JSON.stringify({ dry_run: true, reason: "missing_credentials", ...report }, null, 2))
+  console.log(
+    JSON.stringify(
+      { dry_run: true, reason: "missing_credentials", ...report },
+      null,
+      2
+    )
+  )
   process.exit(report.ok ? 0 : 1)
 }
 
@@ -91,15 +108,34 @@ if (!createdBy) {
 
 const pack = entry.loadPack()
 
-const [docs, travelers, scopes, users, dayRows] = await Promise.all([
-  pb.collection("documents").getFullList(),
-  pb.collection("travelers").getFullList(),
-  pb.collection("scopes").getFullList(),
-  pb.collection("users").getFullList(),
-  pb.collection("days").getFullList({
-    filter: pb.filter("trip = {:id}", { id: trip.id }),
-  }),
-])
+const [docs, travelers, scopes, users, dayRows, existingCashPlans] =
+  await Promise.all([
+    pb.collection("documents").getFullList(),
+    pb.collection("travelers").getFullList(),
+    pb.collection("scopes").getFullList(),
+    pb.collection("users").getFullList(),
+    pb.collection("days").getFullList({
+      filter: pb.filter("trip = {:id}", { id: trip.id }),
+    }),
+    pb.collection("cash_plans").getFullList({
+      filter: pb.filter("trip = {:id}", { id: trip.id }),
+    }),
+  ])
+
+const bankScopeId = resolveEscapeBankScope(scopes, trip, process.env)
+if (!bankScopeId) {
+  console.error(
+    "Escape bank-order scope (Scope B) not found; set ESCAPE_BANK_SCOPE_ID"
+  )
+  process.exit(1)
+}
+
+try {
+  await ensureBudgetModule(pb, bankScopeId)
+} catch (err) {
+  console.error("failed to enable budget on bank scope: " + (err.message || err))
+  process.exit(1)
+}
 
 const partyEmails = resolveEscapePartyEmails(process.env)
 let allowlistTravelerIds
@@ -192,9 +228,9 @@ const tripPlain = {
   end: trip.end ? String(trip.end).slice(0, 10) : "",
   scope: scopeId,
   scope_id: scopeId,
+  reservation: trip.reservation || ESCAPE_RESERVATION,
 }
 
-// Production Escape party = Kelby + Jill only (both keys required; empty/partial => abort above).
 const party = entry.selectTripParty(tripPlain, plainTrav, plainScopes, {
   allowlistTravelerIds,
 })
@@ -216,8 +252,16 @@ const partyDocs = plainDocs.filter((d) => {
   return tid && partyIds[tid]
 })
 
-// Absolute Escape calendar dates (this sailing only) - prepended, not from bundle.
-// Past dates still upsert as due (catch-up); intentional for Escape ops checklist.
+// Brief 04: plans → cutover → eval (shared helpers)
+const cashResult = await upsertEscapeCashPlans(pb, {
+  tripPlain,
+  days,
+  bankScopeId,
+  createdBy,
+  existingCashPlans,
+  forcePack,
+})
+
 const absolutePrompts = [
   {
     concern_key: `trip:${trip.id}:final_payment`,
@@ -245,14 +289,15 @@ const absolutePrompts = [
   },
 ]
 
-const bundle = entry.buildTripPromptBundle(
+const bundlePrompts = bundle.buildTripPromptBundle(
   tripPlain,
   days,
   party,
   partyDocs,
-  pack
+  pack,
+  cashResult.cashOpts
 )
-const prompts = absolutePrompts.concat(bundle)
+const prompts = absolutePrompts.concat(bundlePrompts)
 
 const notices = evaluate({
   today,
@@ -267,47 +312,31 @@ const notices = evaluate({
   ],
 })
 
-// Ops: entry meta (incl. pre_departure_verify) keeps trip scope fan-out.
-// Non-Kelby push_tokens must stay disabled on :8091 before real FCM.
-let n = 0
+// Stamp trip primary on notices for sanitize (K15/K21)
 for (const notice of notices) {
-  if (!notice.scope_id && !scopeId) continue
-  const fields = noticeToTaskFields(notice)
-  const body = {
-    scope: notice.scope_id || scopeId,
-    created_by: createdBy,
-    ...fields,
-    trip: notice.trip_id || trip.id,
-  }
-  // Drop undefined relation fields so PB does not reject
-  if (!body.traveler) delete body.traveler
-  if (!body.document) delete body.document
-
-  const existing = await pb.collection("tasks").getList(1, 1, {
-    filter: pb.filter("concern_key = {:k}", { k: notice.concern_key }),
-  })
-  if (existing.items.length) {
-    const st = existing.items[0].state
-    if (st === "confirmed" || st === "dismissed") continue
-    await pb.collection("tasks").update(existing.items[0].id, body)
-  } else {
-    await pb.collection("tasks").create(body)
-  }
-  n++
+  notice.trip_primary_scope_id = scopeId
 }
+
+const n = await upsertNotices(pb, notices, {
+  createdBy,
+  tripPrimaryScopeId: scopeId,
+})
 
 console.log(
   JSON.stringify(
     {
       ok: true,
       upserted: n,
+      cash_plans_upserted: cashResult.upserted,
+      bank_scope_id: bankScopeId,
       today,
       trip: trip.id,
       party_emails: partyEmails,
       party_traveler_ids: party.map((t) => t.id),
       nationality_writes: nationalityWrites,
-      bundle_prompts: bundle.length,
+      bundle_prompts: bundlePrompts.length,
       absolute_prompts: absolutePrompts.length,
+      force_pack: forcePack,
     },
     null,
     2

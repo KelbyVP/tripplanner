@@ -4,12 +4,20 @@
  * Callers set state only; status is derived by the tasks hook.
  */
 
+/** PB JSVM: __hooks absolute. Node tests: relative next to this file. */
+function hookRequire(name) {
+  if (typeof __hooks !== "undefined" && __hooks) {
+    return require(__hooks + "/" + name)
+  }
+  return require("./" + name)
+}
+
 function loadUtil() {
-  return require(`${__hooks}/reminders_util.js`)
+  return hookRequire("reminders_util.js")
 }
 
 function loadLib() {
-  return require(`${__hooks}/reminders_lib.js`)
+  return hookRequire("reminders_lib.js")
 }
 
 function loadAll(app, name) {
@@ -21,7 +29,19 @@ function loadAll(app, name) {
 }
 
 function loadEntryRules() {
-  return require(`${__hooks}/entry_rules_lib.js`)
+  return hookRequire("entry_rules_lib.js")
+}
+
+function loadCashPlanner() {
+  return hookRequire("cash_planner_lib.js")
+}
+
+function loadPromptBundle() {
+  return hookRequire("prompt_bundle_lib.js")
+}
+
+function loadCutover() {
+  return hookRequire("task_cutover_lib.js")
 }
 
 function recordToPlainDoc(rec, u) {
@@ -101,57 +121,96 @@ function applyNoticeToRecord(rec, notice) {
   // status derived by tasks hook on create/update
 }
 
+/**
+ * Upsert task by concern_key.
+ * Policy (K21, amount_bearing) lives in task_cutover_lib — pure; this is I/O only.
+ */
 function upsertTask(app, notice, u) {
   u = u || loadUtil()
-  var col = app.findCollectionByNameOrId("tasks")
-  var existing = null
+  var cutover = loadCutover()
+  var sanitized = cutover.sanitizeCashOrderNotice(
+    notice,
+    notice.trip_primary_scope_id
+  )
+
+  var existingRec = null
   try {
-    existing = app.findFirstRecordByFilter(
+    existingRec = app.findFirstRecordByFilter(
       "tasks",
       "concern_key = {:k}",
-      { k: notice.concern_key }
+      { k: sanitized.concern_key }
     )
   } catch (err) {
-    existing = null
+    existingRec = null
   }
 
-  var createdBy = resolveCreatedBy(app, notice, u)
-  if (!existing && !createdBy) {
+  var existingPlain = null
+  if (existingRec) {
+    existingPlain = {
+      scope_id: u.asId(existingRec.get("scope")),
+      state: existingRec.get("state") || "",
+    }
+  }
+
+  var plan = cutover.planTaskUpsert(existingPlain, sanitized)
+  if (plan.action === "skip") {
+    if (plan.reason === "terminal_state") return existingRec
+    if (plan.reason === "no_scope" || plan.reason === "no_concern") return null
+    return existingRec
+  }
+
+  var workNotice = plan.notice
+  var createdBy = resolveCreatedBy(app, workNotice, u)
+
+  if (plan.action === "delete_then_create" && existingRec) {
+    try {
+      app.delete(existingRec)
+      console.log(
+        "reminders: cutover deleted scope-mismatch row for " +
+          workNotice.concern_key
+      )
+    } catch (delErr) {
+      console.log(
+        "reminders: cutover delete failed " +
+          workNotice.concern_key +
+          ": " +
+          delErr
+      )
+      throw delErr
+    }
+    existingRec = null
+  }
+
+  if (!existingRec && !createdBy) {
     console.log(
-      "reminders: skip " + notice.concern_key + " (no users id for created_by)"
+      "reminders: skip " + workNotice.concern_key + " (no users id for created_by)"
     )
     return null
   }
 
+  var col = app.findCollectionByNameOrId("tasks")
   var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
-  if (!existing && typeof RecType !== "function") {
+  if (!existingRec && typeof RecType !== "function") {
     throw new Error("upsertTask: Record constructor unavailable")
   }
-  var rec = existing || new RecType(col)
-  if (!existing) {
-    rec.set("scope", notice.scope_id)
+  var rec = existingRec || new RecType(col)
+  if (!existingRec) {
+    rec.set("scope", workNotice.scope_id)
     rec.set("created_by", createdBy)
   }
 
-  var prevState = existing ? existing.get("state") : ""
-  if (prevState === "confirmed" || prevState === "dismissed") {
-    return existing
-  }
-
-  applyNoticeToRecord(rec, notice)
+  applyNoticeToRecord(rec, workNotice)
   try {
     app.save(rec)
     return rec
   } catch (err) {
-    // Unique/constraint race on create: re-fetch by concern_key and update
-    // unless confirmed/dismissed. Re-throw unrelated save failures.
-    if (existing) throw err
+    if (existingRec) throw err
     var raced = null
     try {
       raced = app.findFirstRecordByFilter(
         "tasks",
         "concern_key = {:k}",
-        { k: notice.concern_key }
+        { k: workNotice.concern_key }
       )
     } catch (e2) {
       raced = null
@@ -161,7 +220,20 @@ function upsertTask(app, notice, u) {
     if (racedState === "confirmed" || racedState === "dismissed") {
       return raced
     }
-    applyNoticeToRecord(raced, notice)
+    var racedPlan = cutover.planTaskUpsert(
+      {
+        scope_id: u.asId(raced.get("scope")),
+        state: racedState,
+      },
+      workNotice
+    )
+    if (racedPlan.action === "delete_then_create") {
+      try {
+        app.delete(raced)
+      } catch (e3) {}
+      throw err
+    }
+    applyNoticeToRecord(raced, workNotice)
     app.save(raced)
     return raced
   }
@@ -171,12 +243,16 @@ function runEvaluation(app) {
   var u = loadUtil()
   var lib = loadLib()
   var entry = loadEntryRules()
+  var cash = loadCashPlanner()
+  var bundle = loadPromptBundle()
   var pack = entry.loadPack()
+  var cashPack = cash.loadCashPack()
   var docs = loadAll(app, "documents")
   var travelers = loadAll(app, "travelers")
   var trips = loadAll(app, "trips")
   var days = loadAll(app, "days")
   var scopes = loadAll(app, "scopes")
+  var cashPlanRecs = loadAll(app, "cash_plans")
 
   var plainDocs = []
   for (var i = 0; i < docs.length; i++) plainDocs.push(recordToPlainDoc(docs[i], u))
@@ -205,6 +281,23 @@ function runEvaluation(app) {
     })
   }
 
+  var plainCashPlans = []
+  for (var cp = 0; cp < cashPlanRecs.length; cp++) {
+    var cpr = cashPlanRecs[cp]
+    var country = cpr.get("country") || ""
+    plainCashPlans.push({
+      id: cpr.id,
+      trip_id: u.asId(cpr.get("trip")),
+      scope_id: u.asId(cpr.get("scope")),
+      scope: u.asId(cpr.get("scope")),
+      country: country,
+      currency: cpr.get("currency") || "",
+      amount: cpr.get("amount"),
+      include_in_bank_order: cash.includeInBankOrder(cashPack, country),
+      pack_version: cpr.get("pack_version") || "",
+    })
+  }
+
   var daysByTrip = {}
   for (var d = 0; d < days.length; d++) {
     var dayRec = days[d]
@@ -219,6 +312,7 @@ function runEvaluation(app) {
   }
 
   var plainTrips = []
+  var primaryByTrip = {}
   for (var k = 0; k < trips.length; k++) {
     var tr = trips[k]
     var plain = {
@@ -227,8 +321,10 @@ function runEvaluation(app) {
       scope_id: u.asId(tr.get("scope")),
       start: tr.get("start") ? String(tr.get("start")).slice(0, 10) : "",
       end: tr.get("end") ? String(tr.get("end")).slice(0, 10) : "",
+      reservation: tr.get("reservation") || "",
     }
-    // Cron path: party filter + party docs only into passport/entry expand.
+    primaryByTrip[plain.id] = plain.scope_id
+
     var party = entry.selectTripParty(plain, plainTrav, plainScopes, {})
     var partyIds = {}
     for (var p = 0; p < party.length; p++) {
@@ -241,13 +337,34 @@ function runEvaluation(app) {
       if (docTrav && partyIds[docTrav]) partyDocs.push(plainDocs[pd])
     }
     var daysForTrip = daysByTrip[plain.id] || []
-    plain.prompts = entry.buildTripPromptBundle(
+
+    var tripPlans = []
+    var planScopeIds = []
+    for (var tpi = 0; tpi < plainCashPlans.length; tpi++) {
+      if (plainCashPlans[tpi].trip_id !== plain.id) continue
+      tripPlans.push(plainCashPlans[tpi])
+      if (plainCashPlans[tpi].scope_id) planScopeIds.push(plainCashPlans[tpi].scope_id)
+    }
+    var bankScope = cash.resolveBankOrderScope({}, planScopeIds, plain)
+    var cashOpts = null
+    if (bankScope) {
+      cashOpts = {
+        bank_order_scope_id: bankScope,
+        cash_plans: tripPlans,
+        pack_version: cashPack.pack_version,
+        home_currency: cashPack.home_currency || "USD",
+      }
+    }
+
+    plain.prompts = bundle.buildTripPromptBundle(
       plain,
       daysForTrip,
       party,
       partyDocs,
-      pack
+      pack,
+      cashOpts
     )
+    plain.trip_primary_scope_id = plain.scope_id
     plainTrips.push(plain)
   }
 
@@ -262,6 +379,9 @@ function runEvaluation(app) {
   for (var n = 0; n < notices.length; n++) {
     var notice = notices[n]
     if (!notice.scope_id) continue
+    if (notice.trip_id && primaryByTrip[notice.trip_id]) {
+      notice.trip_primary_scope_id = primaryByTrip[notice.trip_id]
+    }
     try {
       if (upsertTask(app, notice, u)) written++
     } catch (err) {

@@ -29,9 +29,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const {
   loadPack,
   selectTripParty,
-  buildTripPromptBundle,
   entryMetaConcernKey,
 } = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
+const { buildTripPromptBundle } = require(
+  join(root, "pb/pb_hooks/prompt_bundle_lib.js")
+)
 
 const pack = loadPack()
 
@@ -277,7 +279,7 @@ describe("brief03 pr4 seed bundle", () => {
     assert.match(seedSrc, /allowlistTravelerIds/)
     assert.match(seedSrc, /ESCAPE_RESERVATION|seed-escape-helpers/)
     assert.match(seedSrc, /ESCAPE_RESERVATION|findEscapeTrip/)
-    assert.match(seedSrc, /absolutePrompts\.concat\(bundle\)/)
+    assert.match(seedSrc, /absolutePrompts\.concat\(bundlePrompts\)/)
     assert.doesNotMatch(seedSrc, /buildRelativeTripPrompts/)
     assert.doesNotMatch(seedSrc, /buildPassportTripPrompts/)
     assert.doesNotMatch(
@@ -294,8 +296,12 @@ describe("brief03 pr4 seed bundle", () => {
     assert.match(helperSrc, /refusing trips\[0\] fallback/)
     assert.match(seedSrc, /findEscapeTrip/)
     assert.match(seedSrc, /process\.exit\(1\)/)
-    // PB filter injection: use parameterized pb.filter, not raw interpolation.
-    assert.match(seedSrc, /pb\.filter\(\s*["']concern_key = \{:k\}/)
+    // PB filter injection lives in shared task-upsert-sdk (not inline in seed).
+    const upsertSrc = readFileSync(
+      join(root, "tools/task-upsert-sdk.mjs"),
+      "utf8"
+    )
+    assert.match(upsertSrc, /pb\.filter\(\s*["']concern_key = \{:k\}/)
     assert.doesNotMatch(
       seedSrc,
       /filter:\s*`concern_key = "\$\{notice\.concern_key\}"`/

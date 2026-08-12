@@ -27,13 +27,15 @@ const {
   resolveRegimeVisits,
   selectTripParty,
   buildEntryPrompts,
-  buildTripPromptBundle,
   entryConcernKey,
   entryMetaConcernKey,
   passportMeetsRule,
   ACTIVE_PACK_VERSION,
   assertCountryMapsConsistent,
 } = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
+const { buildTripPromptBundle } = require(
+  join(root, "pb/pb_hooks/prompt_bundle_lib.js")
+)
 
 const pack = loadPack()
 
