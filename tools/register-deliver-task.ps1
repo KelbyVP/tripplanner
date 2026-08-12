@@ -1,0 +1,67 @@
+# Register daily FCM delivery as a Windows scheduled task on SERVER-2019.
+# Runs 06:35 UTC after reminder eval cron (06:15).
+# ASCII only.
+param(
+  [switch]$Restart
+)
+
+$ErrorActionPreference = "Stop"
+$root = "Z:\Dad\Coding\TripPlanner"
+$taskName = "TripPlannerDeliverNotices"
+$script = Join-Path $root "tools\run-deliver-notices.ps1"
+
+if (-not (Test-Path (Join-Path $root "pb\firebase-service-account.json"))) {
+  throw "missing firebase-service-account.json under $root\pb"
+}
+if (-not (Test-Path (Join-Path $root "tools\deliver-notices.mjs"))) {
+  throw "missing deliver-notices.mjs"
+}
+
+# Task body: load admin creds, set env, run node deliver
+@'
+$ErrorActionPreference = "Stop"
+$root = "Z:\Dad\Coding\TripPlanner"
+. (Join-Path $root "pb\secrets.ps1")
+$creds = Get-TripPlannerAdminCreds -Root (Join-Path $root "pb")
+$env:TP_URL = "http://100.102.12.105:8091"
+$env:TP_ADMIN_EMAIL = $creds.Email
+$env:TP_ADMIN_PASSWORD = $creds.Password
+$env:FCM_SERVICE_ACCOUNT_PATH = Join-Path $root "pb\firebase-service-account.json"
+Set-Location $root
+# Prefer system node
+$node = (Get-Command node -ErrorAction SilentlyContinue).Source
+if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
+& $node (Join-Path $root "tools\deliver-notices.mjs")
+exit $LASTEXITCODE
+'@ | Set-Content -Path $script -Encoding ASCII
+
+if ($Restart) {
+  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+}
+
+$action = New-ScheduledTaskAction `
+  -Execute "powershell.exe" `
+  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`"" `
+  -WorkingDirectory $root
+
+# 06:35 UTC daily. On Windows, use server local time: SERVER-2019 is often Pacific.
+# Use At 23:35 local if server is UTC-7 (06:35 UTC), else document.
+# Safer: run every day at 23:35 local (PDT = 06:35 UTC).
+$trigger = New-ScheduledTaskTrigger -Daily -At "11:35PM"
+$settings = New-ScheduledTaskSettingsSet `
+  -AllowStartIfOnBatteries `
+  -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable `
+  -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+$principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
+  -Settings $settings -Principal $principal -Force | Out-Null
+
+Write-Host "Registered $taskName"
+Get-ScheduledTask -TaskName $taskName | Format-List TaskName, State
+# One-shot run now for proof
+Start-ScheduledTask -TaskName $taskName
+Start-Sleep -Seconds 8
+Write-Host "Started once for proof"
+Get-ScheduledTaskInfo -TaskName $taskName | Format-List LastRunTime, LastTaskResult
