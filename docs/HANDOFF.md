@@ -2,7 +2,7 @@
 
 **For:** the next assistant taking over this project
 **From:** Grok session of 2026-08-12
-**Status:** Briefs **01–04 shipped and production-deployed** (foundation, reminders, entry, cash). Gate green: `PASS migrations 7/7 collections 30/30 ruled assertions 129/129`. Production `:8091` has cash plans + Scope B cash_order with amounts (K21). **Brief 05 design approved:** `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` (trip/day/occasion graph). Next: write Build Brief 05 then implement.
+**Status:** Briefs **01–05 shipped in code** (foundation, reminders, entry, cash, timeline). Gate green: `PASS migrations 8/8 collections 30/30 ruled assertions 145/145`. Production `:8091` has Brief 04 cash; **deploy Brief 05** (migration 008 + denorm + timeline seed) when ready. Design/work order: `docs/design-brief-05-trip-day-occasion.md`, `docs/build-brief-05-trip-day-occasion.md`.
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This document is self-contained. You do not need the previous conversation.
@@ -242,14 +242,11 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**Implement Build Brief 05** — work order
-`D:\projects\tripplanner\docs\build-brief-05-trip-day-occasion.md`. Design locked in
-`D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` (Brief 05 K1–K22).
-PR stack: pure timeline_lib → migration 008 + outfit denorm fix → fixture graph →
-production seed → ops. Do not restart Briefs 01–04.
+**Deploy Brief 05 to `:8091`** then run `tools/seed-escape-timeline.mjs` /
+`ops-brief05-timeline.ps1`. Next product slice: **packing recommender** (priority 4).
 
-Brief 04 ops script: `D:\projects\tripplanner\tools\ops-brief04-cash.ps1`
-(and on server `Z:\Dad\Coding\TripPlanner\tools\ops-brief04-cash.ps1`).
+Brief 04 cash ops: `D:\projects\tripplanner\tools\ops-brief04-cash.ps1`  
+Brief 05 timeline ops: `D:\projects\tripplanner\tools\ops-brief05-timeline.ps1`
 
 **Brief 03 ops (done 2026-08-12 on SERVER-2019):** migrations 005–006 applied; entry hooks
 deployed; Escape seed upserted entry tasks (no false US eTA); `push_tokens` are Kelby-only

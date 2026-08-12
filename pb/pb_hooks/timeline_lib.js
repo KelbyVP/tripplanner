@@ -1,0 +1,467 @@
+/// <reference path="../pb_data/types.d.ts" />
+/**
+ * Pure trip timeline helpers (Brief 05).
+ * No database, no network, no clock.
+ * Cash geography: require cash_planner_lib only (Brief 04 K17/K18).
+ */
+
+var cash = require("./cash_planner_lib.js")
+
+var OCCASION_KINDS = [
+  "excursion",
+  "dinner",
+  "show",
+  "pool",
+  "transit",
+  "lunch",
+  "other",
+]
+
+var DAY_KINDS = ["port", "sea", "drive", "rest", "embark", "disembark"]
+
+var EXPOSURE = ["indoor", "outdoor", "mixed"]
+var ACTIVITY_LEVEL = ["low", "moderate", "high"]
+
+var TIME_RE = /^(\d{2}):(\d{2})$/
+
+/**
+ * Accept only zero-padded HH:MM (00-23:00-59). Unpadded → null.
+ * @returns {number|null} minutes 0..1439
+ */
+function parseShipTime(str) {
+  if (str == null || str === "") return null
+  var s = String(str).trim()
+  var m = TIME_RE.exec(s)
+  if (!m) return null
+  var h = parseInt(m[1], 10)
+  var min = parseInt(m[2], 10)
+  if (h > 23 || min > 59) return null
+  return h * 60 + min
+}
+
+function pad2(n) {
+  return n < 10 ? "0" + n : String(n)
+}
+
+function formatMinutes(mins) {
+  var h = Math.floor(mins / 60)
+  var m = mins % 60
+  return pad2(h) + ":" + pad2(m)
+}
+
+function asId(v) {
+  return cash.asId(v)
+}
+
+function addDaysISO(iso, delta) {
+  var p = String(iso).slice(0, 10).split("-")
+  if (p.length !== 3) return ""
+  var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))
+  d.setUTCDate(d.getUTCDate() + delta)
+  return (
+    d.getUTCFullYear() +
+    "-" +
+    pad2(d.getUTCMonth() + 1) +
+    "-" +
+    pad2(d.getUTCDate())
+  )
+}
+
+function daysBetweenInclusive(start, end) {
+  var out = []
+  var cur = String(start).slice(0, 10)
+  var last = String(end).slice(0, 10)
+  if (!cur || !last || cur > last) return out
+  var guard = 0
+  while (cur <= last && guard < 400) {
+    out.push(cur)
+    cur = addDaysISO(cur, 1)
+    guard++
+  }
+  return out
+}
+
+/**
+ * Templates by day.kind (Brief 05 K8). Times zero-padded.
+ */
+function defaultOccasionsForDayKind(kind) {
+  var k = String(kind || "")
+  if (k === "port") {
+    return [
+      {
+        kind: "transit",
+        label: "Ashore / tender",
+        start: "08:00",
+        end: "09:00",
+        dress_code: "casual",
+        exposure: "mixed",
+        activity_level: "moderate",
+      },
+      {
+        kind: "excursion",
+        label: "Port time / excursion",
+        start: "09:00",
+        end: "14:00",
+        dress_code: "active / sportswear",
+        exposure: "outdoor",
+        activity_level: "high",
+      },
+      {
+        kind: "lunch",
+        label: "Lunch ashore",
+        start: "13:00",
+        end: "14:30",
+        dress_code: "casual",
+        exposure: "mixed",
+        activity_level: "low",
+      },
+      {
+        kind: "transit",
+        label: "Return to ship",
+        start: "15:00",
+        end: "16:30",
+        dress_code: "casual",
+        exposure: "mixed",
+        activity_level: "moderate",
+      },
+      {
+        kind: "dinner",
+        label: "Dinner onboard",
+        start: "18:30",
+        end: "21:00",
+        dress_code: "smart casual",
+        exposure: "indoor",
+        activity_level: "low",
+      },
+      {
+        kind: "show",
+        label: "Evening entertainment",
+        start: "20:30",
+        end: "22:00",
+        dress_code: "smart casual",
+        exposure: "indoor",
+        activity_level: "low",
+      },
+    ]
+  }
+  if (k === "sea") {
+    return [
+      {
+        kind: "pool",
+        label: "Pool / open deck",
+        start: "10:00",
+        end: "16:00",
+        dress_code: "casual",
+        exposure: "outdoor",
+        activity_level: "low",
+      },
+      {
+        kind: "dinner",
+        label: "Dinner onboard",
+        start: "18:30",
+        end: "21:00",
+        dress_code: "smart casual",
+        exposure: "indoor",
+        activity_level: "low",
+      },
+      {
+        kind: "show",
+        label: "Show / theater",
+        start: "20:00",
+        end: "21:30",
+        dress_code: "smart casual",
+        exposure: "indoor",
+        activity_level: "low",
+      },
+    ]
+  }
+  if (k === "embark") {
+    return [
+      {
+        kind: "transit",
+        label: "Embark / muster",
+        start: "14:00",
+        end: "17:00",
+        dress_code: "casual",
+        exposure: "mixed",
+        activity_level: "moderate",
+      },
+      {
+        kind: "dinner",
+        label: "First night dinner",
+        start: "18:30",
+        end: "21:00",
+        dress_code: "smart casual",
+        exposure: "indoor",
+        activity_level: "low",
+      },
+    ]
+  }
+  if (k === "disembark") {
+    return [
+      {
+        kind: "transit",
+        label: "Disembark / transfer",
+        start: "06:30",
+        end: "10:00",
+        dress_code: "casual",
+        exposure: "mixed",
+        activity_level: "moderate",
+      },
+    ]
+  }
+  return []
+}
+
+/**
+ * Mark two Atlantic sea nights as evening dress (packing pressure).
+ * Dates for Escape: first two full sea days after Canada before Azores.
+ */
+function applyEveningSeaNights(day, drafts) {
+  var date = String(day.date || "").slice(0, 10)
+  var eveningDates = { "2026-10-01": true, "2026-10-02": true }
+  if (!eveningDates[date]) return drafts
+  var out = []
+  for (var i = 0; i < drafts.length; i++) {
+    var d = Object.assign({}, drafts[i])
+    if (d.kind === "show" || d.kind === "dinner") {
+      d.dress_code = "evening"
+    }
+    out.push(d)
+  }
+  return out
+}
+
+function sortOccasions(occasions) {
+  var list = Array.isArray(occasions) ? occasions.slice() : []
+  list.sort(function (a, b) {
+    var ma = parseShipTime(a && a.start)
+    var mb = parseShipTime(b && b.start)
+    if (ma == null && mb == null) {
+      var la = String((a && a.label) || "")
+      var lb = String((b && b.label) || "")
+      if (la !== lb) return la < lb ? -1 : 1
+      return String((a && a.id) || "").localeCompare(String((b && b.id) || ""))
+    }
+    if (ma == null) return 1
+    if (mb == null) return -1
+    if (ma !== mb) return ma - mb
+    var la2 = String((a && a.label) || "")
+    var lb2 = String((b && b.label) || "")
+    if (la2 !== lb2) return la2 < lb2 ? -1 : 1
+    return String((a && a.id) || "").localeCompare(String((b && b.id) || ""))
+  })
+  return list
+}
+
+function occasionsForDay(dayId, occasions) {
+  var id = asId(dayId)
+  var list = Array.isArray(occasions) ? occasions : []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var o = list[i]
+    if (asId(o.day_id || o.day) === id) out.push(o)
+  }
+  return sortOccasions(out)
+}
+
+function buildDayTimeline(day, occasions, activities) {
+  var dayId = asId(day && (day.id || day.date))
+  var occs = occasionsForDay(day && day.id ? day.id : dayId, occasions)
+  var acts = Array.isArray(activities) ? activities : []
+  var nested = []
+  for (var i = 0; i < occs.length; i++) {
+    var o = occs[i]
+    var oid = asId(o.id)
+    var aFor = []
+    for (var j = 0; j < acts.length; j++) {
+      if (asId(acts[j].occasion_id || acts[j].occasion) === oid) {
+        aFor.push(acts[j])
+      }
+    }
+    nested.push(Object.assign({}, o, { activities: aFor }))
+  }
+  return { day: day, occasions: nested }
+}
+
+function buildTripTimeline(days, occasions, activities) {
+  var list = Array.isArray(days) ? days.slice() : []
+  list.sort(function (a, b) {
+    return String(a.date || "").localeCompare(String(b.date || ""))
+  })
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    out.push(buildDayTimeline(list[i], occasions, activities))
+  }
+  return out
+}
+
+function resolveActivityCountry(activity, occasionsById, daysById) {
+  if (!activity) return ""
+  var oid = asId(activity.occasion_id || activity.occasion)
+  var occ = occasionsById && occasionsById[oid]
+  if (!occ) return ""
+  var did = asId(occ.day_id || occ.day)
+  var day = daysById && daysById[did]
+  if (!day) return ""
+  return cash.normalizeCashCountry(day.country || "")
+}
+
+function activitiesForCash(activities, occasions, days) {
+  var occBy = {}
+  var dayBy = {}
+  var olist = Array.isArray(occasions) ? occasions : []
+  var dlist = Array.isArray(days) ? days : []
+  for (var i = 0; i < olist.length; i++) {
+    var o = olist[i]
+    if (o && o.id) occBy[asId(o.id)] = o
+  }
+  for (var j = 0; j < dlist.length; j++) {
+    var d = dlist[j]
+    if (d && d.id) dayBy[asId(d.id)] = d
+  }
+  var alist = Array.isArray(activities) ? activities : []
+  var out = []
+  for (var k = 0; k < alist.length; k++) {
+    var a = alist[k]
+    if (!a || !a.cash_required) continue
+    out.push({
+      id: asId(a.id),
+      name: a.name || a.label || "",
+      cost: a.cost,
+      cash_required: true,
+      country: resolveActivityCountry(a, occBy, dayBy),
+    })
+  }
+  return out
+}
+
+function validateOccasion(occ) {
+  var errors = []
+  if (!occ || typeof occ !== "object") {
+    return { ok: false, errors: ["occasion required"] }
+  }
+  var kind = String(occ.kind || "")
+  if (!kind || OCCASION_KINDS.indexOf(kind) < 0) {
+    errors.push("kind invalid")
+  }
+  var start = occ.start
+  var end = occ.end
+  var sm = null
+  var em = null
+  if (start != null && String(start).trim() !== "") {
+    sm = parseShipTime(start)
+    if (sm == null) errors.push("start must be zero-padded HH:MM")
+  }
+  if (end != null && String(end).trim() !== "") {
+    em = parseShipTime(end)
+    if (em == null) errors.push("end must be zero-padded HH:MM")
+  }
+  if (sm != null && em != null && sm >= em) {
+    errors.push("start must be before end")
+  }
+  if (occ.exposure != null && String(occ.exposure) !== "") {
+    if (EXPOSURE.indexOf(String(occ.exposure)) < 0) {
+      errors.push("exposure invalid")
+    }
+  }
+  if (occ.activity_level != null && String(occ.activity_level) !== "") {
+    if (ACTIVITY_LEVEL.indexOf(String(occ.activity_level)) < 0) {
+      errors.push("activity_level invalid")
+    }
+  }
+  return { ok: errors.length === 0, errors: errors }
+}
+
+function validateDay(day) {
+  var errors = []
+  if (!day || typeof day !== "object") {
+    return { ok: false, errors: ["day required"] }
+  }
+  if (!day.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(day.date).slice(0, 10))) {
+    errors.push("date required YYYY-MM-DD")
+  }
+  var kind = String(day.kind || "")
+  if (!kind || DAY_KINDS.indexOf(kind) < 0) {
+    errors.push("kind invalid")
+  }
+  if (
+    (kind === "port" || kind === "embark" || kind === "disembark") &&
+    day.country != null &&
+    String(day.country).trim() === "" &&
+    kind === "port"
+  ) {
+    errors.push("port day should have country")
+  }
+  return { ok: errors.length === 0, errors: errors }
+}
+
+function assertParentScope(childScope, parentScope) {
+  var c = asId(childScope)
+  var p = asId(parentScope)
+  if (!c || !p) return false
+  return c === p
+}
+
+/**
+ * Expand [start..end] inclusive. Existing days (by date) preserved.
+ * Gaps filled as sea with empty country/currency. Does not invent ports.
+ */
+function expandCalendar(start, end, existingDays) {
+  var known = {}
+  var list = Array.isArray(existingDays) ? existingDays : []
+  for (var i = 0; i < list.length; i++) {
+    var d = list[i]
+    var key = String(d.date || "").slice(0, 10)
+    if (key) known[key] = d
+  }
+  var dates = daysBetweenInclusive(start, end)
+  var out = []
+  for (var j = 0; j < dates.length; j++) {
+    var dt = dates[j]
+    if (known[dt]) {
+      out.push(Object.assign({}, known[dt], { date: dt }))
+    } else {
+      out.push({
+        date: dt,
+        kind: "sea",
+        port_name: "",
+        country: "",
+        currency: "",
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * Materialize occasion drafts for a day plain (with optional evening sea tweak).
+ */
+function materializeOccasionsForDay(day) {
+  var drafts = defaultOccasionsForDayKind(day.kind)
+  if (String(day.kind) === "sea") {
+    drafts = applyEveningSeaNights(day, drafts)
+  }
+  return drafts
+}
+
+module.exports = {
+  OCCASION_KINDS: OCCASION_KINDS,
+  DAY_KINDS: DAY_KINDS,
+  parseShipTime: parseShipTime,
+  formatMinutes: formatMinutes,
+  defaultOccasionsForDayKind: defaultOccasionsForDayKind,
+  materializeOccasionsForDay: materializeOccasionsForDay,
+  sortOccasions: sortOccasions,
+  occasionsForDay: occasionsForDay,
+  buildDayTimeline: buildDayTimeline,
+  buildTripTimeline: buildTripTimeline,
+  resolveActivityCountry: resolveActivityCountry,
+  activitiesForCash: activitiesForCash,
+  validateOccasion: validateOccasion,
+  validateDay: validateDay,
+  assertParentScope: assertParentScope,
+  expandCalendar: expandCalendar,
+  daysBetweenInclusive: daysBetweenInclusive,
+  asId: asId,
+}

@@ -13,7 +13,7 @@ module.exports = {
     days: { field: "trip", collection: "trips" },
     occasions: { field: "day", collection: "days" },
     activities: { field: "occasion", collection: "occasions" },
-    outfits: { field: "occasion", collection: "occasions" },
+    // outfits REMOVED (Brief 05 K4): private scope; may point at shared occasion
     album_media: { field: "album", collection: "albums" },
     quota_targets: { field: "pack", collection: "attribute_packs" },
     device_clocks: { field: "device", collection: "devices" },
@@ -26,5 +26,8 @@ module.exports = {
    */
   AFTER_WRITE: {
     album_media: "assertAlbumMediaScope",
+    occasions: "assertOccasionDayScope",
+    activities: "assertActivityOccasionScope",
+    outfits: "assertOutfitOccasionExists",
   },
 }

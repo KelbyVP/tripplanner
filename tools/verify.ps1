@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Single gate for TripPlanner - Briefs 01-04 (access, reminders, entry, cash planner).
+  Single gate for TripPlanner - Briefs 01-05 (access, reminders, entry, cash, timeline).
 
   ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
   em dash decodes to a curly quote that terminates a string early and breaks
@@ -156,9 +156,10 @@ try {
 
   $testOut = Join-Path $TmpRoot "test-out.txt"
   $testErr = Join-Path $TmpRoot "test-err.txt"
-  # Isolation + pure evaluator + reminder integration + entry + cash (against this temp PB).
+  # Isolation + pure evaluator + reminder integration + entry + cash + timeline (against this temp PB).
+  # Explicit file list only - do not glob tests/** (Brief 05 K: verify.ps1 path).
   $testProc = Start-Process -FilePath "node" `
-    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js", "tests/entry/seed_bundle.test.js", "tests/cash/cash_planner.test.js", "tests/cash/integration.test.js") `
+    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js", "tests/entry/seed_bundle.test.js", "tests/cash/cash_planner.test.js", "tests/cash/integration.test.js", "tests/timeline/timeline.test.js") `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $testOut -RedirectStandardError $testErr `
     -PassThru -NoNewWindow -Wait

@@ -1,13 +1,29 @@
 /**
  * Seed engine for the reference trip (product-spec.md §9.7).
  * Static tables: reference-trip-data.js
+ * Brief 05: full 17-day calendar + occasion graph via timeline_lib.
  */
 
 import PocketBase from "pocketbase"
+import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
+import { dirname, join } from "node:path"
 import { PASSWORD, TINY_PNG, DAY_DEFS, USERS, ESCAPE_PARTY_NATIONALITY } from "./reference-trip-data.js"
+
+const require = createRequire(import.meta.url)
+const timeline = require(
+  join(dirname(fileURLToPath(import.meta.url)), "../../pb/pb_hooks/timeline_lib.js")
+)
 
 function formFile(name, buf, type = "image/png") {
   return new File([buf], name, { type })
+}
+
+/** Prefer date lookup over days[i] (Brief 05 Appendix B). */
+function dayByDate(days, date) {
+  const d = days.find((x) => String(x.date).slice(0, 10) === date)
+  if (!d) throw new Error("missing day for date " + date)
+  return d
 }
 
 async function createUser(pb, email, displayName) {
@@ -152,64 +168,81 @@ export async function seedReferenceTrip(baseUrl, admin) {
     }))
   )
 
-  // T5 places: unscoped (no scope / created_by fields).
-  const [placeGib, placePd] = await bulk(pb, "places", [
-    {
-      name: "Gibraltar Rock",
-      country: "UK territory",
-      type: "attraction",
-      coords: { lat: 36.1408, lon: -5.3536 },
-    },
+  // T5 places: unscoped (no scope / created_by fields). Admin/seed only.
+  const places = await bulk(pb, "places", [
+    { name: "New York Port", country: "USA", type: "port" },
+    { name: "Halifax waterfront", country: "Canada", type: "port" },
+    { name: "Sydney NS pier", country: "Canada", type: "port" },
     {
       name: "Ponta Delgada Marina",
       country: "Portugal",
       type: "port",
       coords: { lat: 37.7394, lon: -25.6687 },
     },
+    { name: "Funchal", country: "Portugal", type: "city" },
+    {
+      name: "Gibraltar Rock",
+      country: "UK territory",
+      type: "attraction",
+      coords: { lat: 36.1408, lon: -5.3536 },
+    },
+    { name: "Motril", country: "Spain", type: "port" },
+    { name: "Melilla", country: "Spain", type: "port" },
+    { name: "Ibiza", country: "Spain", type: "port" },
+    { name: "Palma de Mallorca", country: "Spain", type: "port" },
+    { name: "Barcelona", country: "Spain", type: "port" },
   ])
+  const placeByName = Object.fromEntries(places.map((p) => [p.name, p]))
 
-  const [occExcursion, occDinner, occShow] = await bulk(pb, "occasions", [
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      day: days[4].id,
-      kind: "excursion",
-      start: "09:00",
-      end: "14:00",
-      dress_code: "casual",
-      exposure: "outdoor",
-      activity_level: "high",
-    },
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      day: days[4].id,
-      kind: "dinner",
-      start: "18:30",
-      end: "21:00",
-      dress_code: "smart casual",
-      exposure: "indoor",
-      activity_level: "low",
-    },
-    {
-      scope: sc("A"),
-      created_by: kelby.id,
-      day: days[3].id,
-      kind: "show",
-      start: "20:00",
-      end: "21:30",
-      dress_code: "evening",
-      exposure: "indoor",
-      activity_level: "low",
-    },
-  ])
+  // Brief 05: materialize occasion templates for every day (Scope A).
+  const occasionRows = []
+  for (const day of days) {
+    const drafts = timeline.materializeOccasionsForDay({
+      date: String(day.date).slice(0, 10),
+      kind: day.kind,
+    })
+    for (const draft of drafts) {
+      occasionRows.push({
+        scope: sc("A"),
+        created_by: kelby.id,
+        day: day.id,
+        kind: draft.kind,
+        label: draft.label,
+        start: draft.start,
+        end: draft.end,
+        dress_code: draft.dress_code,
+        exposure: draft.exposure,
+        activity_level: draft.activity_level,
+      })
+    }
+  }
+  const allOccasions = await bulk(pb, "occasions", occasionRows)
+
+  function findOcc(dayDate, kind, labelContains) {
+    const day = dayByDate(days, dayDate)
+    return allOccasions.find(
+      (o) =>
+        o.day === day.id &&
+        o.kind === kind &&
+        (!labelContains || String(o.label || "").includes(labelContains))
+    )
+  }
+
+  const occPdExcursion = findOcc("2026-10-04", "excursion")
+  const occPdDinner = findOcc("2026-10-04", "dinner")
+  const occPdLunch = findOcc("2026-10-04", "lunch")
+  const occSeaShow = findOcc("2026-10-01", "show")
+  const occGibTransit = findOcc("2026-10-07", "transit", "Return")
+  const occGibTaxi = findOcc("2026-10-07", "transit", "Ashore")
+  const occIbizaLunch = findOcc("2026-10-10", "lunch")
 
   await bulk(pb, "activities", [
     {
       scope: sc("A"),
       created_by: kelby.id,
-      occasion: occExcursion.id,
-      place: placePd.id,
+      occasion: occPdExcursion.id,
+      place: placeByName["Ponta Delgada Marina"].id,
+      name: "NCL or independent Azores",
       cost: 89,
       booking_ref: "NCL-AZORES-01",
       cash_required: false,
@@ -218,11 +251,45 @@ export async function seedReferenceTrip(baseUrl, admin) {
     {
       scope: sc("A"),
       created_by: kelby.id,
-      occasion: occDinner.id,
+      occasion: occPdLunch.id,
+      name: "Café / market",
+      cost: 25,
+      cash_required: true,
+      status: "planned",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      occasion: occPdDinner.id,
+      name: "Dinner onboard",
       cost: 0,
       status: "planned",
     },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      occasion: occGibTaxi.id,
+      place: placeByName["Gibraltar Rock"].id,
+      name: "Taxi / cable cash buffer",
+      cost: 30,
+      cash_required: true,
+      status: "planned",
+    },
+    {
+      scope: sc("A"),
+      created_by: kelby.id,
+      occasion: occIbizaLunch.id,
+      name: "Shore cash buffer",
+      cost: 40,
+      cash_required: true,
+      status: "planned",
+    },
   ])
+
+  // Aliases used by outfit / memory seed below
+  const occDinner = occPdDinner
+  const occShow = occSeaShow
+  void occGibTransit
 
   const [travKelby, travJill, travClint, travDawnell] = await bulk(pb, "travelers", [
     {
@@ -329,7 +396,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("A"),
       created_by: kelby.id,
       trip: trip.id,
-      day: days[0].id,
+      day: dayByDate(days, "2026-09-26").id,
       amount: 120,
       currency: "USD",
       payer: kelby.id,
@@ -522,7 +589,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       {
         scope: sc("E"),
         created_by: jill.id,
-        day: days[4].id,
+        day: dayByDate(days, "2026-10-04").id,
         kind: "photo",
         media: formFile("jill-azores.png", TINY_PNG),
         captured_at: "2026-10-04T11:22:00",
@@ -533,7 +600,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       {
         scope: sc("D"),
         created_by: kelby.id,
-        day: days[6].id,
+        day: dayByDate(days, "2026-10-07").id,
         kind: "photo",
         media: formFile("kelby-gib.png", TINY_PNG),
         captured_at: "2026-10-07T10:00:00",
@@ -543,21 +610,21 @@ export async function seedReferenceTrip(baseUrl, admin) {
       {
         scope: sc("B"),
         created_by: kelby.id,
-        day: days[0].id,
+        day: dayByDate(days, "2026-09-26").id,
         kind: "note",
         caption: "Embark day note for couple",
       },
       {
         scope: sc("C"),
         created_by: clint.id,
-        day: days[9].id,
+        day: dayByDate(days, "2026-10-10").id,
         kind: "note",
         caption: "Clint Ibiza note",
       },
       {
         scope: sc("B"),
         created_by: jill.id,
-        day: days[5].id,
+        day: dayByDate(days, "2026-10-06").id,
         kind: "photo",
         media: formFile("madeira-share.png", TINY_PNG),
         caption: "Madeira couple photo",
@@ -565,7 +632,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       {
         scope: sc("A"),
         created_by: kelby.id,
-        day: days[0].id,
+        day: dayByDate(days, "2026-09-26").id,
         kind: "note",
         caption: "Trip-wide embark note",
       },
@@ -621,7 +688,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
     {
       scope: sc("A"),
       created_by: kelby.id,
-      entity_ref: `days/${days[7].id}`,
+      entity_ref: `days/${dayByDate(days, "2026-10-08").id}`,
       field: "port_name",
       versions: [
         { by: kelby.id, value: "Motril" },
@@ -764,6 +831,8 @@ export async function seedReferenceTrip(baseUrl, admin) {
     attributePack: pack.id,
     items: { j1: itemJ1.id, k1: itemK1.id, c1: itemC1.id },
     devices: { kelby: devKelby.id, jill: devJill.id },
-    placeGib: placeGib.id,
+    placeGib: placeByName["Gibraltar Rock"].id,
+    placePd: placeByName["Ponta Delgada Marina"].id,
+    occasionCount: allOccasions.length,
   }
 }

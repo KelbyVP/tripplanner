@@ -176,9 +176,9 @@ across scopes. Do not build such an aggregate.
 | `trips` | T1 | See §5.2 — a trip is multi-scope |
 | `segments` | T1 | |
 | `days` | T1 | |
-| `places` | T5 | Reference data, world-readable via §7.2 |
-| `occasions` | T1 | |
-| `activities` | T1 | |
+| `places` | T5 | Server-only API rules null today; not client-synced offline (Brief 05). Labels on device use activity/occasion text until §7.2 |
+| `occasions` | T1 | Brief 05: optional `label`. AFTER_WRITE: day exists; scope matches day |
+| `activities` | T1 | Brief 05: optional `name`. AFTER_WRITE: occasion exists; scope matches occasion |
 
 #### 5.2 Trips are the one shared object
 
@@ -216,7 +216,7 @@ what makes a trip visible.
 | Collection | Template | Notes |
 |---|---|---|
 | `items` | T1 | |
-| `outfits` | T1 | |
+| `outfits` | T1 | Brief 05: **not** in PARENT_OF. Client supplies scope (private B/D/E). May relate to a Scope A occasion. AFTER_WRITE: occasion must exist; scopes may differ |
 | `attribute_packs` | T3 | Owner authors the quotas. See §8 |
 | `quota_targets` | T3 | See §8 |
 
@@ -247,8 +247,8 @@ what makes a trip visible.
 
 **6.1 The client never sets `scope` freely.** A `beforeCreate` hook derives it:
 
-- If the record has a parent (`occasion.day`), copy the parent's scope.
-- Otherwise the client supplies it, and the hook verifies the user is in `scope.editors`.
+- If the record has a parent in `PARENT_OF` (e.g. `occasion.day`, `activity.occasion`), copy the parent's scope; client scope is ignored.
+- Otherwise (non-parent path, e.g. **outfits** after Brief 05, tasks, cash_plans) the client supplies `scope`, and the hook verifies the user is a **member** of that scope. API `createRule` still requires **editor** (T1). Both must pass.
 
 A client that sends a scope it does not belong to gets a 403, not a silent write.
 

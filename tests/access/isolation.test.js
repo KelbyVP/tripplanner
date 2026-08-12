@@ -621,4 +621,83 @@ describe("TripPlanner access isolation", () => {
       }
     }
   })
+
+  it("21: Brief 05 — non-superuser outfit on Scope B for Scope A occasion keeps scope B", async () => {
+    const kelby = await authAs("kelby")
+    const occasions = await adminPb.collection("occasions").getFullList({
+      filter: adminPb.filter("scope = {:s}", { s: fixture.scopes.A }),
+    })
+    assert.ok(occasions.length > 0, "fixture must seed occasions on Scope A")
+    const occ = occasions[0]
+    const travelers = await adminPb.collection("travelers").getFullList({
+      filter: adminPb.filter("user = {:u}", { u: fixture.users.kelby.id }),
+    })
+    const trav = travelers[0]
+    const outfit = await kelby.collection("outfits").create({
+      scope: fixture.scopes.B,
+      occasion: occ.id,
+      traveler: trav.id,
+      items: [],
+      score: 0.5,
+    })
+    assert.equal(
+      outfit.scope,
+      fixture.scopes.B,
+      "outfit must stay on couple scope B (not stamped to occasion scope A)"
+    )
+  })
+
+  it("22: Brief 05 — Clint cannot list Scope B outfits", async () => {
+    const clint = await authAs("clint")
+    const rows = await listAll(clint, "outfits")
+    for (const row of rows) {
+      assert.notEqual(
+        rowScopeId(row),
+        fixture.scopes.B,
+        "Clint must not see Scope B outfits"
+      )
+    }
+  })
+
+  it("23: Brief 05 — re-parent occasion to other-scope day is rejected", async () => {
+    const daysB = await adminPb.collection("days").getFullList({
+      filter: adminPb.filter("scope = {:s}", { s: fixture.scopes.B }),
+    })
+    // Scope B has no days in fixture; create a private day would need a trip on B.
+    // Use a day from Scope A and an occasion from A, try to move to a day that is
+    // on a different scope by creating a second trip day... Simpler: create a day
+    // under Scope A and attempt re-parent is same scope. Instead create day on a
+    // new scope with trip.
+    const stamp = Math.random().toString(36).slice(2, 8)
+    const tripB = await adminPb.collection("trips").create({
+      scope: fixture.scopes.B,
+      created_by: fixture.users.kelby.id,
+      type: "general",
+      name: `reparent-${stamp}`,
+      start: "2027-01-01",
+      end: "2027-01-02",
+    })
+    const dayB = await adminPb.collection("days").create({
+      scope: fixture.scopes.B,
+      created_by: fixture.users.kelby.id,
+      trip: tripB.id,
+      date: "2027-01-01",
+      kind: "sea",
+    })
+    const occA = (
+      await adminPb.collection("occasions").getList(1, 1, {
+        filter: adminPb.filter("scope = {:s}", { s: fixture.scopes.A }),
+      })
+    ).items[0]
+    assert.ok(occA)
+    let rejected = false
+    try {
+      await adminPb.collection("occasions").update(occA.id, { day: dayB.id })
+    } catch (err) {
+      rejected = true
+      const st = statusOf(err)
+      assert.ok(st === 400 || st === 403, "expected 400/403, got " + st)
+    }
+    assert.ok(rejected, "re-parent across scopes must fail")
+  })
 })

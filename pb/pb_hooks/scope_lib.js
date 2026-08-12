@@ -270,12 +270,71 @@ function assertAlbumMediaScope(app, record) {
   }
 }
 
+/** Brief 05 K18: occasion.day exists; occasion.scope === day.scope */
+function assertOccasionDayScope(app, record) {
+  var dayId = asId(record.get("day"))
+  if (!dayId) {
+    throw new BadRequestError("occasion.day is required")
+  }
+  var day
+  try {
+    day = app.findRecordById("days", dayId)
+  } catch (err) {
+    throw new BadRequestError("occasion.day not found")
+  }
+  var dayScope = asId(day.get("scope"))
+  var occScope = asId(record.get("scope"))
+  if (dayScope && occScope && dayScope !== occScope) {
+    throw new BadRequestError(
+      "occasion scope must match day scope (cannot re-parent across scopes)"
+    )
+  }
+}
+
+/** Brief 05 K18: activity.occasion exists; scopes equal */
+function assertActivityOccasionScope(app, record) {
+  var occId = asId(record.get("occasion"))
+  if (!occId) {
+    throw new BadRequestError("activity.occasion is required")
+  }
+  var occ
+  try {
+    occ = app.findRecordById("occasions", occId)
+  } catch (err) {
+    throw new BadRequestError("activity.occasion not found")
+  }
+  var occScope = asId(occ.get("scope"))
+  var actScope = asId(record.get("scope"))
+  if (occScope && actScope && occScope !== actScope) {
+    throw new BadRequestError("activity scope must match occasion scope")
+  }
+}
+
+/**
+ * Brief 05 K4/K18: outfit.occasion must exist; scopes may differ
+ * (private wardrobe on shared trip occasion).
+ */
+function assertOutfitOccasionExists(app, record) {
+  var occId = asId(record.get("occasion"))
+  if (!occId) {
+    throw new BadRequestError("outfit.occasion is required")
+  }
+  try {
+    app.findRecordById("occasions", occId)
+  } catch (err) {
+    throw new BadRequestError("outfit.occasion not found")
+  }
+}
+
 /**
  * Implementations of the catalog AFTER_WRITE checks, by name.
  * A name in catalog.js that is missing here is a bug, not a no-op.
  */
 var AFTER_WRITE_IMPL = {
   assertAlbumMediaScope: assertAlbumMediaScope,
+  assertOccasionDayScope: assertOccasionDayScope,
+  assertActivityOccasionScope: assertActivityOccasionScope,
+  assertOutfitOccasionExists: assertOutfitOccasionExists,
 }
 
 function resolveAfterWriteCheck(fnName) {
@@ -330,6 +389,9 @@ module.exports = {
   parentScope: parentScope,
   collectionHasScopeField: collectionHasScopeField,
   assertAlbumMediaScope: assertAlbumMediaScope,
+  assertOccasionDayScope: assertOccasionDayScope,
+  assertActivityOccasionScope: assertActivityOccasionScope,
+  assertOutfitOccasionExists: assertOutfitOccasionExists,
   runAfterWriteChecks: runAfterWriteChecks,
   validateAfterWriteCatalog: validateAfterWriteCatalog,
 }

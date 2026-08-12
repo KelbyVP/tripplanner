@@ -3,10 +3,10 @@
 Android trip planner (Qt/QML/C++), PocketBase backend, offline-first. Built for the
 Norwegian Escape sailing 2026-09-26 → 2026-10-12 (New York → Barcelona).
 
-## Current slice — Build Briefs 01–04
+## Current slice — Build Briefs 01–05
 
-Server foundation (access control), document watches, reminder engine, entry / visa
-checklists, and **cash planner** (Scope B plans + bank-order task with amounts).
+Server foundation, reminders, entry checklists, cash planner, and **trip/day/occasion
+timeline** (17-day Escape graph, private outfits denorm fix).
 **No phone UI in this slice** beyond receiving a generic FCM notice.
 
 | Path | Role |
@@ -33,6 +33,8 @@ checklists, and **cash planner** (Scope B plans + bank-order task with amounts).
 | `D:\projects\tripplanner\pb\pb_migrations\005_entry_requirements.js` | nationality, issued_on, source=entry, authority/detail |
 | `D:\projects\tripplanner\pb\pb_migrations\006_unique_concern_key.js` | unique concern_key index |
 | `D:\projects\tripplanner\pb\pb_migrations\007_cash_planner.js` | cash_plans / expenses Brief 04 fields |
+| `D:\projects\tripplanner\pb\pb_migrations\008_timeline_fields.js` | occasions.label, activities.name |
+| `D:\projects\tripplanner\pb\pb_hooks\timeline_lib.js` | Pure calendar/occasion helpers |
 | `D:\projects\tripplanner\pb\pb_hooks\catalog.js` | Parent → scope map only |
 | `D:\projects\tripplanner\pb\pb_hooks\denorm.pb.js` | Auto-discovers collections with a `scope` field |
 | `D:\projects\tripplanner\pb\pb_hooks\scopes.pb.js` | Membership invariant + `visible_peers` |
@@ -72,9 +74,7 @@ FCM: put service account at `Z:\Dad\Coding\TripPlanner\pb\firebase-service-accou
 Absolute Escape calendar dates live only in the seed script; the engine uses relative
 start/end prompts only. Entry rules ship as curated pack data (`pack_version` on tasks).
 
-**Next:** Implement Brief 05 — work order
-`D:\projects\tripplanner\docs\build-brief-05-trip-day-occasion.md`
-(design: `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md`).
+**Next:** Deploy Brief 05 timeline to production; then packing recommender (Brief 06).
 
 ### Production instance (SERVER-2019)
 
