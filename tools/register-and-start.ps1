@@ -1,38 +1,28 @@
-# Register a durable scheduled task and start TripPlanner PocketBase.
-# Survives SSH session end (unlike Start-Process under OpenSSH Job Object).
+# Register durable scheduled task and start TripPlanner PocketBase.
+# Human entrypoint for SERVER-2019. Survives SSH session end.
 # ASCII only for Windows PowerShell 5.1.
 
 $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner\pb"
 $taskName = "TripPlannerPocketBase"
 $launcher = Join-Path $root "start-pocketbase.ps1"
+$secretsHelper = Join-Path $root "secrets.ps1"
+if (-not (Test-Path $secretsHelper)) {
+  $secretsHelper = Join-Path $PSScriptRoot "secrets.ps1"
+}
+. $secretsHelper
 
 if (-not (Test-Path $launcher)) { throw "missing $launcher" }
 
-# Ensure superuser exists before serve (no installer browser).
 $exe = Join-Path $root "pocketbase.exe"
 $data = Join-Path $root "pb_data"
 if (-not (Test-Path $data)) { New-Item -ItemType Directory -Path $data -Force | Out-Null }
 
-$AdminEmail = $env:TP_ADMIN_EMAIL
-$AdminPassword = $env:TP_ADMIN_PASSWORD
-$secretsPath = Join-Path $root "pb-superuser.secrets.json"
-if (-not $AdminEmail -or -not $AdminPassword) {
-  if (Test-Path $secretsPath) {
-    $sec = Get-Content $secretsPath -Raw | ConvertFrom-Json
-    $AdminEmail = $sec.email
-    $AdminPassword = $sec.password
-  }
-}
-if (-not $AdminEmail -or -not $AdminPassword) {
-  throw "Set TP_ADMIN_EMAIL/TP_ADMIN_PASSWORD or create $secretsPath"
-}
-
+$creds = Get-TripPlannerAdminCreds -Root $root
 Write-Host "Upserting superuser..."
-& $exe superuser upsert $AdminEmail $AdminPassword --dir $data
+& $exe superuser upsert $creds.Email $creds.Password --dir $data
 if ($LASTEXITCODE -ne 0) { throw "superuser upsert failed" }
 
-# Kill any leftover listener so the task binds cleanly.
 Get-NetTCPConnection -LocalPort 8091 -State Listen -ErrorAction SilentlyContinue |
   ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
 

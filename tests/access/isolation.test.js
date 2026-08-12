@@ -497,4 +497,32 @@ describe("TripPlanner access isolation", () => {
       }
     )
   })
+
+  it("18: superuser scoped create without created_by fails with a clear message", async () => {
+    // Same class of bug as assertion 17: stamping e.auth.id (a _superusers
+    // record) into created_by (relation to users) yields missing_rel_records.
+    await assert.rejects(
+      () =>
+        adminPb.collection("tasks").create({
+          scope: fixture.scopes.A,
+          title: "superuser no created_by probe",
+          status: "open",
+        }),
+      (err) => {
+        const s = statusOf(err)
+        assert.ok(s === 400 || s === 403, `expected reject, got ${s}`)
+        const text =
+          (err?.message || "") + " " + JSON.stringify(err?.response ?? err?.data ?? {})
+        assert.ok(
+          /created_by/i.test(text),
+          `assertion 18: expected created_by message, got: ${text}`
+        )
+        assert.ok(
+          !/missing_rel_records/i.test(text),
+          `assertion 18: relation error means superuser id was stamped into created_by: ${text}`
+        )
+        return true
+      }
+    )
+  })
 })

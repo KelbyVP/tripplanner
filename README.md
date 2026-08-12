@@ -50,15 +50,23 @@ The gate fails closed if the test summary cannot be parsed. It never invents pas
 | Bind | Tailscale only (`100.102.12.105:8091`) |
 | Superuser | `TP_ADMIN_EMAIL` / `TP_ADMIN_PASSWORD`, or `pb-superuser.secrets.json` (gitignored) |
 
-```powershell
-# On SERVER-2019 (or via ssh server2019): durable task + start
-powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\register-and-start.ps1
+**Ops entrypoints (only these two for humans):**
 
-# Health check
+| Script | Role |
+|---|---|
+| `register-and-start.ps1` | Superuser upsert + scheduled task + start |
+| `check-foundation.ps1` | Health + collection list + task state |
+
+`start-pocketbase.ps1` is the task body only. `install-server.ps1` redirects to register.
+Credentials: `TP_ADMIN_*` env or `pb-superuser.secrets.json` (via `secrets.ps1`).
+
+```powershell
+# On SERVER-2019 (or via ssh server2019)
+powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\register-and-start.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\check-foundation.ps1
 ```
 
-Scheduled task name: `TripPlannerPocketBase` (SYSTEM, AtStartup, restart on failure).
+Scheduled task: `TripPlannerPocketBase` (SYSTEM, AtStartup).
 Tailscale URL: `http://100.102.12.105:8091` (dashboard `/_/`).
 
 ## Specs

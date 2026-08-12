@@ -22,7 +22,7 @@ function asIdList(val) {
     if (!v) continue
     if (typeof v === "string") out.push(v)
     else if (v.id) out.push(String(v.id))
-    else out.push(String(v))
+    // Never String(v): that becomes "[object Object]" and looks like an id.
   }
   return out
 }
@@ -144,21 +144,22 @@ function assertMembershipInvariant(owners, editors, members, op) {
  * record.original() is per-record and has neither failure mode.
  */
 function previousMembers(record) {
+  // Fail closed: if we cannot read prior members, do not let the write look
+  // successful while leaving visible_peers stale for removed users.
+  var original
   try {
-    var original = record.original()
-    if (!original) {
-      // Log: an empty result here silently skips revocation, so a removed
-      // member would keep visible_peers pointing at their old scope-mates.
-      console.log("scope_lib: record.original() empty; peer revocation skipped")
-      return []
-    }
-    return asIdList(original.get("members"))
+    original = record.original()
   } catch (err) {
-    console.log(
-      "scope_lib: record.original() failed; peer revocation skipped: " + err
+    throw new BadRequestError(
+      "cannot recompute peer visibility: record.original() failed: " + err
     )
-    return []
   }
+  if (!original) {
+    throw new BadRequestError(
+      "cannot recompute peer visibility: record.original() empty"
+    )
+  }
+  return asIdList(original.get("members"))
 }
 
 function recomputeVisiblePeers(app, userIds) {

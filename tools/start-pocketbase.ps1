@@ -1,9 +1,9 @@
-# start-pocketbase.ps1 - TripPlanner PocketBase launcher for SERVER-2019.
+# start-pocketbase.ps1 - task body for TripPlannerPocketBase (not a human entrypoint).
+# Use register-and-start.ps1 to register the task and start it.
 #
-# Port 8091, Tailscale bind only. Superuser must exist before first serve
-# (see tools/install-server.ps1). Never open the installer browser.
-#
+# Port 8091, Tailscale bind only. Superuser must exist before first serve.
 # Health Tracker owns 8090 - do not touch it.
+# ASCII only for Windows PowerShell 5.1.
 
 $ErrorActionPreference = "Stop"
 $port = 8091
@@ -16,9 +16,36 @@ function Write-Log([string]$m) {
   ("{0} {1}" -f (Get-Date -Format o), $m) | Out-File -FilePath $log -Append -Encoding utf8
 }
 
+function ListenerPid {
+  $c = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+  if ($c) { return [int]$c.OwningProcess }
+  return 0
+}
+
+function IsPocketBaseProcess([int]$procId) {
+  if ($procId -le 0) { return $false }
+  try {
+    $p = Get-Process -Id $procId -ErrorAction Stop
+    $name = ($p.ProcessName + " " + $p.Path)
+    return ($name -match "pocketbase")
+  } catch {
+    return $false
+  }
+}
+
 Write-Log "=== TripPlanner launcher started ==="
 while ($true) {
-  if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
+  $pidListen = ListenerPid
+  if ($pidListen -gt 0) {
+    if (-not (IsPocketBaseProcess $pidListen)) {
+      Write-Log ("WARN port $port listening by non-pocketbase pid=$pidListen; sleeping")
+    }
+    try {
+      $null = Invoke-WebRequest -Uri "http://$bind/api/health" -UseBasicParsing -TimeoutSec 3
+    } catch {
+      Write-Log ("WARN port $port listening (pid=$pidListen) but health failed: " + $_.Exception.Message)
+    }
     Start-Sleep -Seconds 30
     continue
   }

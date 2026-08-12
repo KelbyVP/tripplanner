@@ -1,0 +1,36 @@
+# Shared admin credential load for TripPlanner ops scripts.
+# ASCII only (Windows PowerShell 5.1). Dot-source from register-and-start / check.
+#
+# Order: env TP_ADMIN_EMAIL + TP_ADMIN_PASSWORD, else pb-superuser.secrets.json
+# next to the calling script (or under Z:\Dad\Coding\TripPlanner\pb\).
+
+function Get-TripPlannerAdminCreds {
+  param(
+    [string]$Root = ""
+  )
+
+  $email = $env:TP_ADMIN_EMAIL
+  $password = $env:TP_ADMIN_PASSWORD
+  if ($email -and $password) {
+    return @{ Email = $email; Password = $password }
+  }
+
+  $candidates = @()
+  if ($Root) { $candidates += (Join-Path $Root "pb-superuser.secrets.json") }
+  if ($PSScriptRoot) {
+    $candidates += (Join-Path $PSScriptRoot "pb-superuser.secrets.json")
+  }
+  $candidates += "Z:\Dad\Coding\TripPlanner\pb\pb-superuser.secrets.json"
+
+  foreach ($path in $candidates) {
+    if ($path -and (Test-Path $path)) {
+      $sec = Get-Content $path -Raw | ConvertFrom-Json
+      if (-not $sec.email -or -not $sec.password) {
+        throw "secrets file $path missing email or password"
+      }
+      return @{ Email = [string]$sec.email; Password = [string]$sec.password }
+    }
+  }
+
+  throw "Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD, or create pb-superuser.secrets.json"
+}

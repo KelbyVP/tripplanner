@@ -27,8 +27,15 @@ onRecordCreateRequest((e) => {
   }
 
   if (lib.isSuperuser(e)) {
-    if (e.auth && e.auth.id && !lib.asId(e.record.get("created_by"))) {
-      e.record.set("created_by", e.auth.id)
+    // Do NOT stamp created_by from e.auth. On a superuser request e.auth is a
+    // _superusers record, and created_by is a relation to users - writing
+    // e.auth.id yields validation_missing_rel_records (same class of bug as
+    // defaulting scope owners to e.auth.id). Superuser creates must name a
+    // real users id, or leave created_by required-field validation to fail.
+    if (!lib.asId(e.record.get("created_by"))) {
+      throw new BadRequestError(
+        "created_by is required and must be a users id (not a superuser id)"
+      )
     }
     lib.runAfterWriteChecks(e.app, name, e.record)
     e.next()
