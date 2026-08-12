@@ -51,9 +51,15 @@ The gate fails closed if the test summary cannot be parsed. It never invents pas
 | Superuser | `TP_ADMIN_EMAIL` / `TP_ADMIN_PASSWORD`, or `pb-superuser.secrets.json` (gitignored) |
 
 ```powershell
-# On SERVER-2019
-powershell -File Z:\Dad\Coding\TripPlanner\pb\install-server.ps1 -Start
+# On SERVER-2019 (or via ssh server2019): durable task + start
+powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\register-and-start.ps1
+
+# Health check
+powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\check-foundation.ps1
 ```
+
+Scheduled task name: `TripPlannerPocketBase` (SYSTEM, AtStartup, restart on failure).
+Tailscale URL: `http://100.102.12.105:8091` (dashboard `/_/`).
 
 ## Specs
 
