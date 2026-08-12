@@ -86,6 +86,14 @@ function shouldResend(task, today, resendAfterDays) {
   return gap >= n
 }
 
+/**
+ * Confirm stamp gate: only concern keys that start with watch: update documents.
+ * entry: never stamps. Trip passport prompts reuse watch: keys and must stamp.
+ */
+function shouldStampDocumentOnConfirm(concernKey) {
+  return String(concernKey || "").indexOf("watch:") === 0
+}
+
 function asIdList(val) {
   if (!val) return []
   if (!Array.isArray(val)) {
@@ -110,6 +118,7 @@ module.exports = {
   daysBetween: daysBetween,
   statusFromState: statusFromState,
   shouldResend: shouldResend,
+  shouldStampDocumentOnConfirm: shouldStampDocumentOnConfirm,
   RESEND_AFTER_DAYS: RESEND_AFTER_DAYS,
   buildRelativeTripPrompts: buildRelativeTripPrompts,
   buildPassportTripPrompts: buildPassportTripPrompts,

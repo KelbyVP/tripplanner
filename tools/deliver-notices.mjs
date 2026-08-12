@@ -14,7 +14,7 @@ import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
-import { sendFcm } from "./fcm-send.mjs"
+import { sendFcm, FCM_GENERIC_COPY } from "./fcm-send.mjs"
 
 const require = createRequire(import.meta.url)
 const util = require(
@@ -128,8 +128,8 @@ for (const task of tasks) {
     const result = await sendFcm({
       serviceAccountPath: SA,
       deviceToken: tok.token,
-      title: "TripPlanner",
-      body: "A document needs attention",
+      title: FCM_GENERIC_COPY,
+      body: FCM_GENERIC_COPY,
     })
     try {
       await pb.collection("notice_log").create({

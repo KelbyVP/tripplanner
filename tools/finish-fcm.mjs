@@ -14,7 +14,7 @@ import { createRequire } from "node:module"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
-import { sendFcm } from "./fcm-send.mjs"
+import { sendFcm, FCM_GENERIC_COPY } from "./fcm-send.mjs"
 
 const require = createRequire(import.meta.url)
 const { getAccessToken } = require("firebase-tools/lib/auth.js")
@@ -163,8 +163,8 @@ console.log("webApp", web.status, JSON.stringify(web.json).slice(0, 300))
 const probe = await sendFcm({
   serviceAccountPath: saPath,
   deviceToken: "probe-token-not-a-real-device",
-  title: "TripPlanner",
-  body: "A document needs attention",
+  title: FCM_GENERIC_COPY,
+  body: FCM_GENERIC_COPY,
 })
 console.log("fcm_probe", probe)
 

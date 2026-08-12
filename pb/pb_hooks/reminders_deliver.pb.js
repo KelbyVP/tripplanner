@@ -33,8 +33,10 @@ onRecordUpdateRequest((e) => {
     var state = e.record.get("state")
 
     if (state === "confirmed") {
+      // Stamp only standing/trip passport watches (watch: keys). entry: never stamps.
+      var concernKey = e.record.get("concern_key")
       var docId = u.asId(e.record.get("document"))
-      if (docId) {
+      if (docId && u.shouldStampDocumentOnConfirm(concernKey)) {
         try {
           var doc = e.app.findRecordById("documents", docId)
           doc.set("last_confirmed_on", u.todayUTC())

@@ -58,7 +58,7 @@ The gate fails closed if the test summary cannot be parsed. It never invents pas
 | `tools/seed-escape-deadlines.mjs` | Escape absolute dates as data (not in hooks) |
 
 FCM: put service account at `Z:\Dad\Coding\TripPlanner\pb\firebase-service-account.json`
-(gitignored). Notification text is always generic: "A document needs attention".
+(gitignored). Notification text is always generic: title and body are both "Something needs your attention".
 Absolute Escape calendar dates live only in the seed script; the engine uses relative
 start/end prompts only.
 

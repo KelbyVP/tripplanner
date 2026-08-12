@@ -123,7 +123,7 @@ try {
   $testErr = Join-Path $TmpRoot "test-err.txt"
   # Isolation + pure evaluator + reminder integration (against this temp PB).
   $testProc = Start-Process -FilePath "node" `
-    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js") `
+    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js") `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $testOut -RedirectStandardError $testErr `
     -PassThru -NoNewWindow -Wait

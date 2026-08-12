@@ -20,8 +20,12 @@ function loadAll(app, name) {
   }
 }
 
+function loadEntryRules() {
+  return require(`${__hooks}/entry_rules_lib.js`)
+}
+
 function recordToPlainDoc(rec, u) {
-  return {
+  var plain = {
     id: rec.id,
     kind: rec.get("kind"),
     expires_on: rec.get("expires_on") ? String(rec.get("expires_on")).slice(0, 10) : "",
@@ -34,6 +38,11 @@ function recordToPlainDoc(rec, u) {
     scope: u.asId(rec.get("scope")),
     scope_id: u.asId(rec.get("scope")),
   }
+  var issued = rec.get("issued_on")
+  if (issued) plain.issued_on = String(issued).slice(0, 10)
+  var issuing = rec.get("issuing_country")
+  if (issuing) plain.issuing_country = issuing
+  return plain
 }
 
 function resolveCreatedBy(app, notice, u) {
@@ -83,6 +92,9 @@ function applyNoticeToRecord(rec, notice) {
   if (notice.traveler_id) rec.set("traveler", notice.traveler_id)
   if (notice.document_id) rec.set("document", notice.document_id)
   if (notice.trip_id) rec.set("trip", notice.trip_id)
+  if (notice.authority) rec.set("authority", notice.authority)
+  if (notice.pack_version) rec.set("pack_version", notice.pack_version)
+  if (notice.detail) rec.set("detail", notice.detail)
   rec.set("state", "due")
   // status derived by tasks hook on create/update
 }
@@ -128,9 +140,13 @@ function upsertTask(app, notice, u) {
 function runEvaluation(app) {
   var u = loadUtil()
   var lib = loadLib()
+  var entry = loadEntryRules()
+  var pack = entry.loadPack()
   var docs = loadAll(app, "documents")
   var travelers = loadAll(app, "travelers")
   var trips = loadAll(app, "trips")
+  var days = loadAll(app, "days")
+  var scopes = loadAll(app, "scopes")
 
   var plainDocs = []
   for (var i = 0; i < docs.length; i++) plainDocs.push(recordToPlainDoc(docs[i], u))
@@ -138,10 +154,37 @@ function runEvaluation(app) {
   var plainTrav = []
   for (var j = 0; j < travelers.length; j++) {
     var trv = travelers[j]
-    plainTrav.push({
+    var travPlain = {
       id: trv.id,
       user: u.asId(trv.get("user")),
       scope: u.asId(trv.get("scope")),
+      scope_id: u.asId(trv.get("scope")),
+    }
+    var nationality = trv.get("nationality")
+    if (nationality) travPlain.nationality = nationality
+    plainTrav.push(travPlain)
+  }
+
+  var plainScopes = []
+  for (var s = 0; s < scopes.length; s++) {
+    var sc = scopes[s]
+    plainScopes.push({
+      id: sc.id,
+      members: u.asIdList(sc.get("members")),
+      trip: u.asId(sc.get("trip")),
+    })
+  }
+
+  var daysByTrip = {}
+  for (var d = 0; d < days.length; d++) {
+    var dayRec = days[d]
+    var dayTripId = u.asId(dayRec.get("trip"))
+    if (!dayTripId) continue
+    if (!daysByTrip[dayTripId]) daysByTrip[dayTripId] = []
+    daysByTrip[dayTripId].push({
+      date: dayRec.get("date") ? String(dayRec.get("date")).slice(0, 10) : "",
+      country: dayRec.get("country") || "",
+      kind: dayRec.get("kind"),
     })
   }
 
@@ -155,10 +198,26 @@ function runEvaluation(app) {
       start: tr.get("start") ? String(tr.get("start")).slice(0, 10) : "",
       end: tr.get("end") ? String(tr.get("end")).slice(0, 10) : "",
     }
-    // Relative prompts + passport prompts that share standing-watch concern keys.
-    var relative = u.buildRelativeTripPrompts(plain)
-    var passport = u.buildPassportTripPrompts(plain, plainDocs)
-    plain.prompts = relative.concat(passport)
+    // Cron path: party filter + party docs only into passport/entry expand.
+    var party = entry.selectTripParty(plain, plainTrav, plainScopes, {})
+    var partyIds = {}
+    for (var p = 0; p < party.length; p++) {
+      var pid = u.asId(party[p].id)
+      if (pid) partyIds[pid] = true
+    }
+    var partyDocs = []
+    for (var pd = 0; pd < plainDocs.length; pd++) {
+      var docTrav = u.asId(plainDocs[pd].traveler_id || plainDocs[pd].traveler)
+      if (docTrav && partyIds[docTrav]) partyDocs.push(plainDocs[pd])
+    }
+    var daysForTrip = daysByTrip[plain.id] || []
+    plain.prompts = entry.buildTripPromptBundle(
+      plain,
+      daysForTrip,
+      party,
+      partyDocs,
+      pack
+    )
     plainTrips.push(plain)
   }
 
