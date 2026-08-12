@@ -60,7 +60,8 @@ function asId(val) {
   if (!val) return ""
   if (typeof val === "string") return val
   if (val.id) return String(val.id)
-  return String(val)
+  // Never String(val): that becomes "[object Object]".
+  return ""
 }
 
 /**
@@ -135,62 +136,42 @@ function assertMembershipInvariant(owners, editors, members, op) {
 }
 
 /**
- * Members as they were before this write, read from the record itself.
+ * Rebuild visible_peers for the given user ids.
  *
- * Do NOT carry this between hooks in a module-level variable. PocketBase runs
- * each hook callback on a runtime borrowed from a pool, and every runtime has
- * its own require cache, so state written in one hook is often missing in the
- * next. Concurrent writes to the same scope also overwrite each other.
- * record.original() is per-record and has neither failure mode.
+ * One pass over scopes: for each scope, every member who is in the id set
+ * receives the other members as peers. Avoids O(users x scopes x members)
+ * nested scans when many users share few scopes.
  */
-function previousMembers(record) {
-  // Fail closed: if we cannot read prior members, do not let the write look
-  // successful while leaving visible_peers stale for removed users.
-  var original
-  try {
-    original = record.original()
-  } catch (err) {
-    throw new BadRequestError(
-      "cannot recompute peer visibility: record.original() failed: " + err
-    )
-  }
-  if (!original) {
-    throw new BadRequestError(
-      "cannot recompute peer visibility: record.original() empty"
-    )
-  }
-  return asIdList(original.get("members"))
-}
-
 function recomputeVisiblePeers(app, userIds) {
   var ids = unique(userIds)
   if (!ids.length) return
 
+  var idSet = {}
+  for (var i = 0; i < ids.length; i++) idSet[ids[i]] = true
+
+  var peerSets = {}
+  for (var j = 0; j < ids.length; j++) peerSets[ids[j]] = {}
+
   var allScopes = app.findAllRecords("scopes")
+  for (var s = 0; s < allScopes.length; s++) {
+    var members = asIdList(allScopes[s].get("members"))
+    for (var m = 0; m < members.length; m++) {
+      var uid = members[m]
+      if (!idSet[uid]) continue
+      for (var n = 0; n < members.length; n++) {
+        var other = members[n]
+        if (other && other !== uid) peerSets[uid][other] = true
+      }
+    }
+  }
 
   for (var u = 0; u < ids.length; u++) {
     var userId = ids[u]
     var user = app.findRecordById("users", userId)
-
-    var peerSet = {}
-    for (var s = 0; s < allScopes.length; s++) {
-      var members = asIdList(allScopes[s].get("members"))
-      var inScope = false
-      for (var m = 0; m < members.length; m++) {
-        if (members[m] === userId) {
-          inScope = true
-          break
-        }
-      }
-      if (!inScope) continue
-      for (var n = 0; n < members.length; n++) {
-        if (members[n] !== userId) peerSet[members[n]] = true
-      }
-    }
-
     var peers = []
-    for (var p in peerSet) {
-      if (Object.prototype.hasOwnProperty.call(peerSet, p)) peers.push(p)
+    var set = peerSets[userId] || {}
+    for (var p in set) {
+      if (Object.prototype.hasOwnProperty.call(set, p)) peers.push(p)
     }
     peers.sort()
     user.set("visible_peers", peers)
@@ -299,7 +280,6 @@ module.exports = {
   requestBody: requestBody,
   resolvedIdList: resolvedIdList,
   assertMembershipInvariant: assertMembershipInvariant,
-  previousMembers: previousMembers,
   recomputeVisiblePeers: recomputeVisiblePeers,
   userInMembers: userInMembers,
   parentScope: parentScope,

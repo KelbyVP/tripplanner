@@ -5,6 +5,10 @@
  *
  * Strict policy: reject invariant breaks. On non-superuser create, only
  * auto-add the creator to all three sets (not a general membership repair).
+ *
+ * Peer recompute runs in the same update callback after e.next() so prior
+ * members come from the loaded existing row (not a later after-success hook
+ * that can fail after membership is already committed).
  */
 
 onRecordCreateRequest((e) => {
@@ -17,23 +21,21 @@ onRecordCreateRequest((e) => {
     if (!e.auth || !e.auth.id) {
       throw new ForbiddenError("authentication required to create a scope")
     }
-    // Only auto-add creator - do not expand arbitrary subsets.
     var id = e.auth.id
     owners = lib.unique(owners.concat([id]))
     editors = lib.unique(editors.concat([id]))
     members = lib.unique(members.concat([id]))
   }
-  // No owner default for superuser create. On a superuser request e.auth is a
-  // _superusers record, and owners/editors/members are relations to `users`, so
-  // defaulting to e.auth.id writes an id that cannot resolve: PocketBase then
-  // returns validation_missing_rel_records and hides the real problem. A
-  // superuser create must name its owners explicitly.
+  // Superuser must name owners explicitly (e.auth is _superusers, not users).
 
   var sets = lib.assertMembershipInvariant(owners, editors, members, "create")
   e.record.set("owners", sets.owners)
   e.record.set("editors", sets.editors)
   e.record.set("members", sets.members)
+
   e.next()
+  // After create is persisted: peers for new members.
+  lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
 }, "scopes")
 
 onRecordUpdateRequest((e) => {
@@ -46,7 +48,9 @@ onRecordUpdateRequest((e) => {
     throw new BadRequestError("scope not found")
   }
 
-  // Body-aware: explicit [] clears; omitted key keeps stored list.
+  // Capture prior members before the write (same hook runtime; no module map).
+  var prevMembers = lib.asIdList(existing.get("members"))
+
   var owners = lib.resolvedIdList(e, existing, "owners")
   var editors = lib.resolvedIdList(e, existing, "editors")
   var members = lib.resolvedIdList(e, existing, "members")
@@ -57,26 +61,18 @@ onRecordUpdateRequest((e) => {
   e.record.set("members", sets.members)
 
   e.next()
+  // After membership is persisted: recompute for old U new so removed users
+  // lose peers in the same request path.
+  lib.recomputeVisiblePeers(
+    e.app,
+    lib.asIdList(e.record.get("members")).concat(prevMembers)
+  )
 }, "scopes")
 
-onRecordAfterCreateSuccess((e) => {
+onRecordDeleteRequest((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
-  lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
-  e.next()
-}, "scopes")
-
-onRecordAfterUpdateSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
-  // Recompute for old members too. A removed member must lose their peers,
-  // and they are no longer in the current list.
+  // Capture members before delete removes the row.
   var members = lib.asIdList(e.record.get("members"))
-  var prev = lib.previousMembers(e.record)
-  lib.recomputeVisiblePeers(e.app, members.concat(prev))
   e.next()
-}, "scopes")
-
-onRecordAfterDeleteSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
-  lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
-  e.next()
+  lib.recomputeVisiblePeers(e.app, members)
 }, "scopes")

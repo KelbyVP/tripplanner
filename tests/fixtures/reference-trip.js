@@ -1,16 +1,10 @@
 /**
- * Seed the reference trip (product-spec.md §9.7).
- * Table-driven rows where possible; returns ids for the isolation suite.
+ * Seed engine for the reference trip (product-spec.md §9.7).
+ * Static tables: reference-trip-data.js
  */
 
 import PocketBase from "pocketbase"
-
-const PASSWORD = "TestPass-Escape-2026!"
-
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-  "base64"
-)
+import { PASSWORD, TINY_PNG, DAY_DEFS, USERS } from "./reference-trip-data.js"
 
 function formFile(name, buf, type = "image/png") {
   return new File([buf], name, { type })
@@ -49,11 +43,15 @@ export async function seedReferenceTrip(baseUrl, admin) {
   pb.autoCancellation(false)
   await pb.collection("_superusers").authWithPassword(admin.email, admin.password)
 
-  const kelby = await createUser(pb, "kelby@tripplanner.test", "Kelby")
-  const jill = await createUser(pb, "jill@tripplanner.test", "Jill")
-  const clint = await createUser(pb, "clint@tripplanner.test", "Clint")
-  const dawnell = await createUser(pb, "dawnell@tripplanner.test", "Dawnell")
-  const outsider = await createUser(pb, "outsider@tripplanner.test", "Outsider")
+  const byKey = {}
+  for (const u of USERS) {
+    byKey[u.key] = await createUser(pb, u.email, u.display)
+  }
+  const kelby = byKey.kelby
+  const jill = byKey.jill
+  const clint = byKey.clint
+  const dawnell = byKey.dawnell
+  const outsider = byKey.outsider
 
   const allFour = [kelby.id, jill.id, clint.id, dawnell.id]
   const coupleKJ = [kelby.id, jill.id]
@@ -142,24 +140,10 @@ export async function seedReferenceTrip(baseUrl, admin) {
     },
   ])
 
-  const dayDefs = [
-    { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA", currency: "USD" },
-    { date: "2026-09-28", kind: "port", port_name: "Halifax", country: "Canada", currency: "CAD" },
-    { date: "2026-09-29", kind: "port", port_name: "Sydney NS", country: "Canada", currency: "CAD" },
-    { date: "2026-10-01", kind: "sea", port_name: "Atlantic crossing", country: "", currency: "" },
-    { date: "2026-10-04", kind: "port", port_name: "Ponta Delgada", country: "Portugal", currency: "EUR" },
-    { date: "2026-10-06", kind: "port", port_name: "Madeira", country: "Portugal", currency: "EUR" },
-    { date: "2026-10-07", kind: "port", port_name: "Gibraltar", country: "UK territory", currency: "GBP" },
-    { date: "2026-10-08", kind: "port", port_name: "Motril", country: "Spain", currency: "EUR" },
-    { date: "2026-10-09", kind: "port", port_name: "Melilla", country: "Spain", currency: "EUR" },
-    { date: "2026-10-10", kind: "port", port_name: "Ibiza", country: "Spain", currency: "EUR" },
-    { date: "2026-10-11", kind: "port", port_name: "Palma de Mallorca", country: "Spain", currency: "EUR" },
-    { date: "2026-10-12", kind: "disembark", port_name: "Barcelona", country: "Spain", currency: "EUR" },
-  ]
   const days = await bulk(
     pb,
     "days",
-    dayDefs.map((d) => ({
+    DAY_DEFS.map((d) => ({
       scope: sc("A"),
       created_by: kelby.id,
       trip: trip.id,

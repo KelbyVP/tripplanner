@@ -525,4 +525,24 @@ describe("TripPlanner access isolation", () => {
       }
     )
   })
+
+  it("19: superuser cannot change scope after create (contract §6.2)", async () => {
+    const tasks = await adminPb.collection("tasks").getFullList()
+    const task = tasks.find((t) => t.scope === fixture.scopes.A)
+    assert.ok(task, "need a Scope A task")
+    await assert.rejects(
+      () => adminPb.collection("tasks").update(task.id, { scope: fixture.scopes.D }),
+      (err) => {
+        const s = statusOf(err)
+        assert.ok(s === 400 || s === 403, `expected reject, got ${s}: ${err.message}`)
+        const text =
+          (err?.message || "") + " " + JSON.stringify(err?.response ?? err?.data ?? {})
+        assert.ok(
+          /scope cannot be changed/i.test(text),
+          `assertion 19: expected immutability message, got: ${text}`
+        )
+        return true
+      }
+    )
+  })
 })

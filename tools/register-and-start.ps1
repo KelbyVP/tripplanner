@@ -1,6 +1,13 @@
 # Register durable scheduled task and start TripPlanner PocketBase.
 # Human entrypoint for SERVER-2019. Survives SSH session end.
 # ASCII only for Windows PowerShell 5.1.
+#
+#   register-and-start.ps1           register task + start
+#   register-and-start.ps1 -Restart  stop listener + restart task (hook reload)
+
+param(
+  [switch]$Restart
+)
 
 $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner\pb"
@@ -18,36 +25,46 @@ $exe = Join-Path $root "pocketbase.exe"
 $data = Join-Path $root "pb_data"
 if (-not (Test-Path $data)) { New-Item -ItemType Directory -Path $data -Force | Out-Null }
 
-$creds = Get-TripPlannerAdminCreds -Root $root
-Write-Host "Upserting superuser..."
-& $exe superuser upsert $creds.Email $creds.Password --dir $data
-if ($LASTEXITCODE -ne 0) { throw "superuser upsert failed" }
+if ($Restart) {
+  Write-Host "Restarting $taskName..."
+  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+  Get-NetTCPConnection -LocalPort 8091 -State Listen -ErrorAction SilentlyContinue |
+    ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+  Start-Sleep -Seconds 2
+  Start-ScheduledTask -TaskName $taskName
+  Start-Sleep -Seconds 5
+} else {
+  $creds = Get-TripPlannerAdminCreds -Root $root
+  Write-Host "Upserting superuser..."
+  & $exe superuser upsert $creds.Email $creds.Password --dir $data
+  if ($LASTEXITCODE -ne 0) { throw "superuser upsert failed" }
 
-Get-NetTCPConnection -LocalPort 8091 -State Listen -ErrorAction SilentlyContinue |
-  ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+  Get-NetTCPConnection -LocalPort 8091 -State Listen -ErrorAction SilentlyContinue |
+    ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
 
-$action = New-ScheduledTaskAction `
-  -Execute "powershell.exe" `
-  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$launcher`"" `
-  -WorkingDirectory $root
+  $action = New-ScheduledTaskAction `
+    -Execute "powershell.exe" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$launcher`"" `
+    -WorkingDirectory $root
 
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$settings = New-ScheduledTaskSettingsSet `
-  -AllowStartIfOnBatteries `
-  -DontStopIfGoingOnBatteries `
-  -StartWhenAvailable `
-  -RestartCount 3 `
-  -RestartInterval (New-TimeSpan -Minutes 1) `
-  -ExecutionTimeLimit ([TimeSpan]::Zero)
+  $trigger = New-ScheduledTaskTrigger -AtStartup
+  $settings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -RestartCount 3 `
+    -RestartInterval (New-TimeSpan -Minutes 1) `
+    -ExecutionTimeLimit ([TimeSpan]::Zero)
 
-$principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+  $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
 
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
-  -Settings $settings -Principal $principal -Force | Out-Null
+  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
+    -Settings $settings -Principal $principal -Force | Out-Null
 
-Write-Host "Starting task $taskName..."
-Start-ScheduledTask -TaskName $taskName
-Start-Sleep -Seconds 5
+  Write-Host "Starting task $taskName..."
+  Start-ScheduledTask -TaskName $taskName
+  Start-Sleep -Seconds 5
+}
 
 $ok8091 = $false
 try {

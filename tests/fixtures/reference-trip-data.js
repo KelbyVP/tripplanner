@@ -1,0 +1,35 @@
+/**
+ * Static data for the reference-trip seed (product-spec.md §9.7).
+ * Seed engine: reference-trip.js
+ */
+
+export const PASSWORD = "TestPass-Escape-2026!"
+
+/** Tiny 1x1 PNG for media file assertions. */
+export const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+)
+
+export const DAY_DEFS = [
+  { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA", currency: "USD" },
+  { date: "2026-09-28", kind: "port", port_name: "Halifax", country: "Canada", currency: "CAD" },
+  { date: "2026-09-29", kind: "port", port_name: "Sydney NS", country: "Canada", currency: "CAD" },
+  { date: "2026-10-01", kind: "sea", port_name: "Atlantic crossing", country: "", currency: "" },
+  { date: "2026-10-04", kind: "port", port_name: "Ponta Delgada", country: "Portugal", currency: "EUR" },
+  { date: "2026-10-06", kind: "port", port_name: "Madeira", country: "Portugal", currency: "EUR" },
+  { date: "2026-10-07", kind: "port", port_name: "Gibraltar", country: "UK territory", currency: "GBP" },
+  { date: "2026-10-08", kind: "port", port_name: "Motril", country: "Spain", currency: "EUR" },
+  { date: "2026-10-09", kind: "port", port_name: "Melilla", country: "Spain", currency: "EUR" },
+  { date: "2026-10-10", kind: "port", port_name: "Ibiza", country: "Spain", currency: "EUR" },
+  { date: "2026-10-11", kind: "port", port_name: "Palma de Mallorca", country: "Spain", currency: "EUR" },
+  { date: "2026-10-12", kind: "disembark", port_name: "Barcelona", country: "Spain", currency: "EUR" },
+]
+
+export const USERS = [
+  { key: "kelby", email: "kelby@tripplanner.test", display: "Kelby" },
+  { key: "jill", email: "jill@tripplanner.test", display: "Jill" },
+  { key: "clint", email: "clint@tripplanner.test", display: "Clint" },
+  { key: "dawnell", email: "dawnell@tripplanner.test", display: "Dawnell" },
+  { key: "outsider", email: "outsider@tripplanner.test", display: "Outsider" },
+]

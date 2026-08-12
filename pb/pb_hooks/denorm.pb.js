@@ -4,11 +4,13 @@
  *
  * Applies to any collection that has a `scope` field (discovered at request
  * time). AFTER_WRITE checks come from catalog.js (one call site).
+ *
+ * Scope is immutable after create for everyone, including superuser.
+ * Superuser is break-glass for data seed, not a second access model.
  */
 
 onBootstrap((e) => {
   e.next()
-  // Fail at startup if catalog.js names a check that does not exist.
   var lib = require(`${__hooks}/scope_lib.js`)
   lib.validateAfterWriteCatalog()
 })
@@ -27,11 +29,7 @@ onRecordCreateRequest((e) => {
   }
 
   if (lib.isSuperuser(e)) {
-    // Do NOT stamp created_by from e.auth. On a superuser request e.auth is a
-    // _superusers record, and created_by is a relation to users - writing
-    // e.auth.id yields validation_missing_rel_records (same class of bug as
-    // defaulting scope owners to e.auth.id). Superuser creates must name a
-    // real users id, or leave created_by required-field validation to fail.
+    // Do NOT stamp created_by from e.auth (_superusers vs users relation).
     if (!lib.asId(e.record.get("created_by"))) {
       throw new BadRequestError(
         "created_by is required and must be a users id (not a superuser id)"
@@ -78,12 +76,6 @@ onRecordUpdateRequest((e) => {
     return
   }
 
-  if (lib.isSuperuser(e)) {
-    lib.runAfterWriteChecks(e.app, name, e.record)
-    e.next()
-    return
-  }
-
   var existing
   try {
     existing = e.app.findRecordById(name, e.record.id)
@@ -92,6 +84,7 @@ onRecordUpdateRequest((e) => {
     return
   }
 
+  // Contract §6.2: scope immutable after create (superuser included).
   var oldScope = lib.asId(existing.get("scope"))
   var newScope = lib.asId(e.record.get("scope"))
   if (oldScope && newScope && oldScope !== newScope) {
@@ -101,9 +94,16 @@ onRecordUpdateRequest((e) => {
     e.record.set("scope", oldScope)
   }
 
+  // created_by is server-owned; never rewritable (superuser included).
   var oldAuthor = lib.asId(existing.get("created_by"))
   if (oldAuthor) {
     e.record.set("created_by", oldAuthor)
+  }
+
+  if (!lib.isSuperuser(e)) {
+    if (!e.auth || !e.auth.id) {
+      throw new ForbiddenError("authentication required")
+    }
   }
 
   lib.runAfterWriteChecks(e.app, name, e.record)

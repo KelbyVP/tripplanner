@@ -50,19 +50,21 @@ The gate fails closed if the test summary cannot be parsed. It never invents pas
 | Bind | Tailscale only (`100.102.12.105:8091`) |
 | Superuser | `TP_ADMIN_EMAIL` / `TP_ADMIN_PASSWORD`, or `pb-superuser.secrets.json` (gitignored) |
 
-**Ops entrypoints (only these two for humans):**
+**Ops entrypoints (humans):**
 
 | Script | Role |
 |---|---|
-| `register-and-start.ps1` | Superuser upsert + scheduled task + start |
+| `register-and-start.ps1` | Superuser + scheduled task + start |
+| `register-and-start.ps1 -Restart` | Reload after hook deploy |
 | `check-foundation.ps1` | Health + collection list + task state |
 
-`start-pocketbase.ps1` is the task body only. `install-server.ps1` redirects to register.
-Credentials: `TP_ADMIN_*` env or `pb-superuser.secrets.json` (via `secrets.ps1`).
+`start-pocketbase.ps1` is the task body only. Credentials: `TP_ADMIN_*` or
+`pb-superuser.secrets.json` (via `secrets.ps1`).
 
 ```powershell
 # On SERVER-2019 (or via ssh server2019)
 powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\register-and-start.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\register-and-start.ps1 -Restart
 powershell -NoProfile -ExecutionPolicy Bypass -File Z:\Dad\Coding\TripPlanner\pb\check-foundation.ps1
 ```
 
