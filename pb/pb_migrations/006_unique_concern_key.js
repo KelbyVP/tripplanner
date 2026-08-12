@@ -8,23 +8,48 @@
  */
 migrate((app) => {
   const tasks = app.findCollectionByNameOrId("tasks")
-  let rows = []
-  try {
-    rows = app.findAllRecords("tasks")
-  } catch (e) {
-    rows = app.findRecordsByFilter("tasks", "id != ''", "", 5000, 0)
-  }
   const seen = {}
   const dupes = []
-  for (let i = 0; i < rows.length; i++) {
-    const k = String(rows[i].get("concern_key") || "")
-    if (!k) continue
-    if (seen[k]) {
-      if (dupes.indexOf(k) < 0) dupes.push(k)
-    } else {
-      seen[k] = true
+  const pageSize = 200
+  let offset = 0
+  let usedFallback = false
+
+  // Paginate duplicate scan until exhausted (do not rely on a single 5000 cap).
+  for (;;) {
+    let page = []
+    try {
+      page = app.findRecordsByFilter("tasks", "id != ''", "", pageSize, offset)
+    } catch (e) {
+      page = null
     }
+    if (!page) {
+      if (offset === 0 && !usedFallback) {
+        usedFallback = true
+        try {
+          page = app.findAllRecords("tasks")
+        } catch (e2) {
+          page = []
+        }
+      } else {
+        page = []
+      }
+    }
+    if (!page || page.length === 0) break
+
+    for (let i = 0; i < page.length; i++) {
+      const k = String(page[i].get("concern_key") || "")
+      if (!k) continue
+      if (seen[k]) {
+        if (dupes.indexOf(k) < 0) dupes.push(k)
+      } else {
+        seen[k] = true
+      }
+    }
+
+    if (usedFallback || page.length < pageSize) break
+    offset += pageSize
   }
+
   if (dupes.length > 0) {
     throw new Error(
       "006_unique_concern_key: duplicate concern_key values exist (" +

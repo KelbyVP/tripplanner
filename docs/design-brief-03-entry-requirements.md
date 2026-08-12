@@ -45,7 +45,7 @@ Brief 03 finishes product-spec §4 for this sailing: entry prompts driven by **i
 | Gate | `tools/verify.ps1` — one PASS/FAIL line, fail-closed parse |
 | Scope on trip prompts | Today: `scope_id: asId(trip.scope_id \|\| trip.scope \|\| pr.scope_id)` — trip wins when set |
 
-`days` already carry `country` (`pb_migrations/002_collections.js`). Escape ports live in `tests/fixtures/reference-trip-data.js` (`DAY_DEFS`). Travelers have no nationality field. Documents have kinds `passport | visa | boarding_pass | insurance | other` but no issuance date. Tasks `source` is `trip | watch` only. `tasks.concern_key` max length **200** (migration 003). Index `idx_tasks_concern` is **non-unique**; dedup is application-level in `upsertTask`.
+`days` already carry `country` (`pb_migrations/002_collections.js`). Escape ports live in `tests/fixtures/reference-trip-data.js` (`DAY_DEFS`). Travelers have no nationality field. Documents have kinds `passport | visa | boarding_pass | insurance | other` but no issuance date. Tasks `source` is `trip | watch` only. `tasks.concern_key` max length **200** (migration 003). Index `idx_tasks_concern` is a **partial UNIQUE** index (`WHERE concern_key != ''`) from migration `006_unique_concern_key.js` (empty keys may repeat). Dedup remains find-then-save in `upsertTask`, with unique-conflict retry on create race.
 
 ### Pain points Brief 03 must close
 

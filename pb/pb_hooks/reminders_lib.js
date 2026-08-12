@@ -337,10 +337,11 @@ function noticeToTaskFields(notice) {
     document: notice.document_id || undefined,
     trip: notice.trip_id || undefined,
   }
-  // Clear stale authority/detail/pack_version when absent on rewrite.
-  fields.authority = notice.authority || ""
-  fields.pack_version = notice.pack_version || ""
-  fields.detail = notice.detail || ""
+  // Clear stale meta on rewrite. SelectField authority: null/omit, never "".
+  // pack_version/detail (text) use null clear for the same rewrite semantics.
+  fields.authority = notice.authority ? notice.authority : null
+  fields.pack_version = notice.pack_version ? notice.pack_version : null
+  fields.detail = notice.detail ? notice.detail : null
   return fields
 }
 

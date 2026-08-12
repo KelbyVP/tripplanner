@@ -109,8 +109,10 @@ function cmpDate(a, b) {
  * match_countries (case-fold). Tests enforce COUNTRY_TO_REGIME <-> pack consistency.
  *
  * first_entry_only:
- *   true  -> one visit spanning all matching days (Schengen/Gibraltar)
- *   false -> one visit per contiguous day-run (Canada)
+ *   true  -> one visit spanning all matching days (Schengen/Gibraltar), gaps ok
+ *   false -> one visit per contiguous day-run (Canada). Contiguous means the next
+ *            matched day is exactly +1 calendar day (86400000 ms); any larger gap
+ *            starts a new visit split.
  *
  * @returns {object[]} { regimeId, firstEntryDate, lastExitDate, countries[] }
  */

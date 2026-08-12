@@ -23,11 +23,12 @@ export const ESCAPE_PARTY_NATIONALITY = "US"
 /**
  * Production / alternate emails for Escape party keys.
  * Seed allowlist matches fixture USERS emails OR these aliases OR ESCAPE_PARTY_EMAILS env.
- * kelbyvp@gmail.com is the production Kelby identity on :8091.
+ * Real emails: kelbyvp@gmail.com / jillvp@hotmail.com. PB :8091 user.email should match
+ * (do not invent silent alternate aliases — fix PB or set ESCAPE_PARTY_EMAILS).
  */
 export const ESCAPE_PARTY_EMAIL_ALIASES = {
   kelby: ["kelbyvp@gmail.com"],
-  jill: [],
+  jill: ["jillvp@hotmail.com"],
 }
 
 export const DAY_DEFS = [

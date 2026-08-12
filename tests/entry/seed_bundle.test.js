@@ -18,6 +18,10 @@ import {
   findEscapeTrip,
   resolveAllowlistTravelerIds,
   assertEscapeAllowlistNonEmpty,
+  assertEscapeAllowlistCoversParty,
+  dryRunEscapePartyResolution,
+  emailsForPartyKey,
+  ESCAPE_PARTY_EMAIL_ALIASES,
 } from "../../tools/seed-escape-helpers.mjs"
 
 const require = createRequire(import.meta.url)
@@ -307,6 +311,19 @@ describe("brief03 pr4 seed bundle", () => {
 })
 
 
+describe("brief03 QA gate locks", () => {
+  it("assertCountryMapsConsistent stays exported and used in entry_rules tests", async () => {
+    const { readFileSync } = await import("node:fs")
+    const libSrc = readFileSync(join(root, "pb/pb_hooks/entry_rules_lib.js"), "utf8")
+    const testSrc = readFileSync(join(root, "tests/entry/entry_rules.test.js"), "utf8")
+    const verifySrc = readFileSync(join(root, "tools/verify.ps1"), "utf8")
+    assert.match(libSrc, /assertCountryMapsConsistent/)
+    assert.match(testSrc, /assertCountryMapsConsistent/)
+    assert.match(verifySrc, /entry_rules\.test\.js/)
+    assert.match(libSrc, /contiguous day-run|\+1 calendar day/)
+  })
+})
+
 describe("brief03 QA seed allowlist + party", () => {
   it("empty allowlist array fail-closed (no membership fallback)", () => {
     const party = selectTripParty(trip, travelersAll, scopes, {
@@ -356,7 +373,9 @@ describe("brief03 QA seed allowlist + party", () => {
     assert.match(seedSrc, /allowlistTravelerIds/)
     assert.match(seedSrc, /seed-escape-helpers/)
     assert.match(seedSrc, /resolveEscapePartyEmails/)
-    assert.match(seedSrc, /assertEscapeAllowlistNonEmpty/)
+    assert.match(seedSrc, /assertEscapeAllowlistCoversParty/)
+    assert.match(seedSrc, /dry-run|dryRunEscapePartyResolution|--dry-run/)
+    assert.match(seedSrc, /Escape-specific|mixed-nationality/)
     assert.match(seedSrc, /findEscapeTrip/)
     assert.match(seedSrc, /ESCAPE_PARTY_NATIONALITY/)
     assert.match(seedSrc, /nationality/)
@@ -368,11 +387,12 @@ describe("brief03 QA seed allowlist + party", () => {
 })
 
 describe("seed-escape-helpers", () => {
-  it("resolveEscapePartyEmails includes prod kelbyvp alias and env override", () => {
+  it("resolveEscapePartyEmails includes prod kelbyvp+jillvp aliases and env override", () => {
     const emails = resolveEscapePartyEmails({})
     assert.ok(emails.includes("kelby@tripplanner.test"))
     assert.ok(emails.includes("kelbyvp@gmail.com"))
     assert.ok(emails.includes("jill@tripplanner.test"))
+    assert.ok(emails.includes("jillvp@hotmail.com"))
     const ov = resolveEscapePartyEmails({
       ESCAPE_PARTY_EMAILS: "a@x.com, B@Y.com",
     })
@@ -406,7 +426,7 @@ describe("seed-escape-helpers", () => {
     const ids = resolveAllowlistTravelerIds(
       [
         { id: "uK", email: "KelbyVP@gmail.com" },
-        { id: "uJ", email: "jill@tripplanner.test" },
+        { id: "uJ", email: "JillVP@hotmail.com" },
       ],
       [
         { id: "tK", user: "uK" },
@@ -417,5 +437,73 @@ describe("seed-escape-helpers", () => {
       (x) => x
     )
     assert.deepEqual(ids.sort(), ["tJ", "tK"])
+  })
+
+  it("both ESCAPE_PARTY_KEYS required; Kelby-only allowlist aborts", () => {
+    const users = [{ id: "uK", email: "kelbyvp@gmail.com", key: "kelby" }]
+    const travelers = [{ id: "tK", user: "uK" }]
+    const emails = ["kelbyvp@gmail.com"]
+    const ids = resolveAllowlistTravelerIds(users, travelers, emails, (x) => x)
+    assert.deepEqual(ids, ["tK"])
+    assert.throws(
+      () =>
+        assertEscapeAllowlistCoversParty(
+          users,
+          travelers,
+          emails,
+          ids,
+          (x) => x
+        ),
+      /missing party key|jill|both ESCAPE_PARTY_KEYS|INCOMPLETE/i
+    )
+  })
+
+  it("both prod aliases resolve to two travelers (US nationality path)", () => {
+    const emails = resolveEscapePartyEmails({})
+    assert.ok(emails.includes("kelbyvp@gmail.com"))
+    assert.ok(emails.includes("jillvp@hotmail.com"))
+    const users = [
+      { id: "uK", email: "kelbyvp@gmail.com", key: "kelby" },
+      { id: "uJ", email: "jillvp@hotmail.com", key: "jill" },
+    ]
+    const travelers = [
+      { id: "tK", user: "uK" },
+      { id: "tJ", user: "uJ" },
+    ]
+    const ids = resolveAllowlistTravelerIds(users, travelers, emails, (x) => x)
+    assert.deepEqual(ids.sort(), ["tJ", "tK"])
+    const covered = assertEscapeAllowlistCoversParty(
+      users,
+      travelers,
+      emails,
+      ids,
+      (x) => x
+    )
+    assert.deepEqual([...covered].sort(), ["tJ", "tK"])
+    assert.equal(ESCAPE_PARTY_NATIONALITY, "US")
+  })
+
+  it("Jill alias present for every ESCAPE_PARTY_KEYS entry (no empty arrays)", () => {
+    for (const key of ESCAPE_PARTY_KEYS) {
+      const aliases = ESCAPE_PARTY_EMAIL_ALIASES[key]
+      assert.ok(Array.isArray(aliases), key + " aliases must be array")
+      assert.ok(aliases.length > 0, key + " must not have empty alias array")
+      assert.ok(emailsForPartyKey(key).length > 0)
+    }
+    assert.deepEqual(ESCAPE_PARTY_EMAIL_ALIASES.kelby, ["kelbyvp@gmail.com"])
+    assert.deepEqual(ESCAPE_PARTY_EMAIL_ALIASES.jill, ["jillvp@hotmail.com"])
+  })
+
+  it("dry-run resolution ok for fixture aliases; missing key fails closed", () => {
+    const ok = dryRunEscapePartyResolution({})
+    assert.equal(ok.ok, true)
+    assert.ok(ok.party_emails.includes("kelbyvp@gmail.com"))
+    assert.ok(ok.party_emails.includes("jillvp@hotmail.com"))
+    assert.equal(ok.nationality, "US")
+    const bad = dryRunEscapePartyResolution({
+      ESCAPE_PARTY_EMAILS: "kelbyvp@gmail.com",
+    })
+    assert.equal(bad.ok, false)
+    assert.ok(bad.missing_keys.includes("jill"))
   })
 })

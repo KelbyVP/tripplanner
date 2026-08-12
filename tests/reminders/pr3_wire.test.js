@@ -80,7 +80,7 @@ describe("brief03 pr3 wire", () => {
     )
   })
 
-  it("clears stale authority/detail/pack_version when absent on rewrite", () => {
+  it("clears stale authority/detail/pack_version with null (not empty string)", () => {
     const sets = {}
     const rec = {
       set(k, v) {
@@ -98,8 +98,94 @@ describe("brief03 pr3 wire", () => {
       buffer_days: 2,
       offset_days: 0,
     })
-    assert.equal(sets.authority, "")
-    assert.equal(sets.pack_version, "")
-    assert.equal(sets.detail, "")
+    // SelectField authority must not be "" (invalid value); null clears.
+    assert.equal(sets.authority, null)
+    assert.equal(sets.pack_version, null)
+    assert.equal(sets.detail, null)
+    assert.notEqual(sets.authority, "")
+  })
+
+  it("FCM title===body locked to generic copy", () => {
+    const fcmSrc = readFileSync(join(root, "tools/fcm-send.mjs"), "utf8")
+    const deliverSrc = readFileSync(join(root, "tools/deliver-notices.mjs"), "utf8")
+    assert.match(fcmSrc, /title===body locked/)
+    assert.match(deliverSrc, /title===body locked/)
+    assert.equal(FCM_GENERIC_COPY, "Something needs your attention")
+    // deliver path passes the same constant for both fields
+    assert.match(deliverSrc, /title:\s*FCM_GENERIC_COPY/)
+    assert.match(deliverSrc, /body:\s*FCM_GENERIC_COPY/)
+  })
+
+  it("upsertTask recovers from unique/constraint create race via re-fetch update", () => {
+    const prevRecord = globalThis.Record
+    globalThis.Record = function Record() {
+      this._fields = {}
+      this.set = function (k, v) {
+        this._fields[k] = v
+      }
+      this.get = function (k) {
+        return this._fields[k]
+      }
+    }
+    let saveCalls = 0
+    let filterCalls = 0
+    const raced = {
+      _state: "due",
+      _fields: {},
+      get(k) {
+        if (k === "state") return this._state
+        return this._fields[k]
+      },
+      set(k, v) {
+        this._fields[k] = v
+      },
+    }
+    const app = {
+      findCollectionByNameOrId() {
+        return { name: "tasks" }
+      },
+      findFirstRecordByFilter() {
+        filterCalls++
+        // First lookup: miss (create path). Second: race winner exists.
+        if (filterCalls === 1) {
+          throw new Error("not found")
+        }
+        return raced
+      },
+      save(rec) {
+        saveCalls++
+        if (saveCalls === 1) {
+          throw new Error("UNIQUE constraint failed: tasks.concern_key")
+        }
+        return rec
+      },
+    }
+    try {
+      const out = evalLib.upsertTask(
+        app,
+        {
+          title: "plain",
+          module: "documents",
+          source: "watch",
+          concern_key: "watch:race:30",
+          fire_date: "2026-08-01",
+          deadline: "2026-09-01",
+          remediation_days: 1,
+          buffer_days: 0,
+          offset_days: 30,
+          scope_id: "scope1",
+          created_by: "user1",
+        },
+        { asId: (x) => (x == null ? "" : String(x)) }
+      )
+      assert.equal(out, raced)
+      assert.ok(saveCalls >= 2, "create fail then update save")
+      assert.equal(filterCalls, 2)
+      assert.equal(raced._fields.title, "plain")
+      assert.equal(raced._fields.authority, null)
+    } finally {
+      if (prevRecord === undefined) delete globalThis.Record
+      else globalThis.Record = prevRecord
+    }
   })
 })

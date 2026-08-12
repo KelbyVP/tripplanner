@@ -128,6 +128,7 @@ for (const task of tasks) {
     const result = await sendFcm({
       serviceAccountPath: SA,
       deviceToken: tok.token,
+      // title===body locked (generic non-PII).
       title: FCM_GENERIC_COPY,
       body: FCM_GENERIC_COPY,
     })

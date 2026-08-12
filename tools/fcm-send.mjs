@@ -77,6 +77,7 @@ export async function sendFcm({ serviceAccountPath, deviceToken, title, body }) 
     message: {
       token: deviceToken,
       notification: {
+        // title===body locked: lock-screen must stay generic non-PII for every source.
         title: title || FCM_GENERIC_COPY,
         body: body || FCM_GENERIC_COPY,
       },

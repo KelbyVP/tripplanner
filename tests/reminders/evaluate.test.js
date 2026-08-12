@@ -447,6 +447,24 @@ describe("reminders evaluate", () => {
     assert.equal(fields.detail, "Official checklist")
   })
 
+  it("noticeToTaskFields clears authority with null not empty string for trip/watch", () => {
+    const fields = noticeToTaskFields({
+      title: "watch due",
+      module: "documents",
+      source: "watch",
+      concern_key: "watch:d1:365",
+      fire_date: "2026-08-01",
+      deadline: "2026-09-01",
+      remediation_days: 1,
+      buffer_days: 2,
+      offset_days: 0,
+    })
+    assert.equal(fields.authority, null)
+    assert.equal(fields.pack_version, null)
+    assert.equal(fields.detail, null)
+    assert.notEqual(fields.authority, "")
+  })
+
   it("shouldStampDocumentOnConfirm only for watch: keys", () => {
     assert.equal(util.shouldStampDocumentOnConfirm("watch:d1:365"), true)
     assert.equal(util.shouldStampDocumentOnConfirm("entry:trip:schengen:eta:t1"), false)

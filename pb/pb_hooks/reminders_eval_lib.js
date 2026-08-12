@@ -92,10 +92,11 @@ function applyNoticeToRecord(rec, notice) {
   if (notice.traveler_id) rec.set("traveler", notice.traveler_id)
   if (notice.document_id) rec.set("document", notice.document_id)
   if (notice.trip_id) rec.set("trip", notice.trip_id)
-  // Clear stale authority/detail/pack_version when absent on rewrite.
-  rec.set("authority", notice.authority || "")
-  rec.set("pack_version", notice.pack_version || "")
-  rec.set("detail", notice.detail || "")
+  // Clear stale meta on rewrite. SelectField authority must use null (not "").
+  // Text fields pack_version/detail also null-clear so SDK/JSVM stay consistent.
+  rec.set("authority", notice.authority ? notice.authority : null)
+  rec.set("pack_version", notice.pack_version ? notice.pack_version : null)
+  rec.set("detail", notice.detail ? notice.detail : null)
   rec.set("state", "due")
   // status derived by tasks hook on create/update
 }
@@ -122,7 +123,11 @@ function upsertTask(app, notice, u) {
     return null
   }
 
-  var rec = existing || new Record(col)
+  var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
+  if (!existing && typeof RecType !== "function") {
+    throw new Error("upsertTask: Record constructor unavailable")
+  }
+  var rec = existing || new RecType(col)
   if (!existing) {
     rec.set("scope", notice.scope_id)
     rec.set("created_by", createdBy)
@@ -134,8 +139,32 @@ function upsertTask(app, notice, u) {
   }
 
   applyNoticeToRecord(rec, notice)
-  app.save(rec)
-  return rec
+  try {
+    app.save(rec)
+    return rec
+  } catch (err) {
+    // Unique/constraint race on create: re-fetch by concern_key and update
+    // unless confirmed/dismissed. Re-throw unrelated save failures.
+    if (existing) throw err
+    var raced = null
+    try {
+      raced = app.findFirstRecordByFilter(
+        "tasks",
+        "concern_key = {:k}",
+        { k: notice.concern_key }
+      )
+    } catch (e2) {
+      raced = null
+    }
+    if (!raced) throw err
+    var racedState = raced.get("state") || ""
+    if (racedState === "confirmed" || racedState === "dismissed") {
+      return raced
+    }
+    applyNoticeToRecord(raced, notice)
+    app.save(raced)
+    return raced
+  }
 }
 
 function runEvaluation(app) {
