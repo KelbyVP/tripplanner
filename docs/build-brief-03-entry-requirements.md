@@ -203,13 +203,41 @@ Gate: migrations **5/5**.
 - Meta `pre_departure_verify` with trip scope and subject `system`
 - Assert seed entry keys ⊆ cron/eval keys for non-absolute concerns
 
-### Step 5 — Build brief polish + ops (PR5)
+### Step 5 - Build brief polish + ops (PR5)
 
-This file is the work order (already). In PR5: HANDOFF touch-up if needed, final FCM
-string audit, ops checklist in the brief or HANDOFF:
+This file is the work order. PR5 lands the ops checklist, FCM audit result, and a light
+`docs/HANDOFF.md` status touch-up so the next assistant does not restart Brief 03.
 
-**Before real FCM on `:8091`:** zero non-Kelby `push_tokens`. Entry multiplies per-traveler
-tasks — more important than Brief 02.
+#### FCM string audit (done in PR5)
+
+| Surface | Expected | Result |
+|---|---|---|
+| `tools/fcm-send.mjs` (`FCM_GENERIC_COPY`) | `"Something needs your attention"` | OK |
+| `tools/deliver-notices.mjs` / `tools/finish-fcm.mjs` | use `FCM_GENERIC_COPY` only | OK |
+| `README.md` examples | generic string | OK |
+| Gate | `tests/reminders/pr3_wire.test.js` asserts no `"A document needs attention"` in those tools | OK |
+| In-app task `title` fallbacks in `reminders_lib` / `reminders_eval_lib` | may stay specific (`"A document needs attention"`) | OK by design (lock-screen != in-app) |
+
+Do **not** put nationality, country names, passport numbers, or expiry/issue dates in any
+FCM title/body/`data` payload. Brief 02 lock-screen copy ("a document needs attention") is
+superseded for **every** source.
+
+#### Ops checklist - before real FCM on `:8091`
+
+Entry multiplies per-traveler tasks, so a stray token is worse than in Brief 02.
+
+1. On production PocketBase `:8091`, list `push_tokens` and confirm **only Kelby** rows
+   (no Jill / Clint / Dawnell / guest devices).
+2. Dry-run deliver (`tools/deliver-notices.mjs` without `FCM_SERVICE_ACCOUNT_PATH`, or with
+   dry_run) and confirm candidate notices look right before enabling the service account.
+3. First live probe: Kelby's device only; confirm lock-screen text is exactly
+   `"Something needs your attention"` for trip, watch, and entry sources.
+4. Keep non-Kelby tokens off `:8091` until an explicit delivery allowlist exists (out of
+   this slice - ops discipline only).
+5. After seed/eval spikes, re-check token inventory; entry cron can create many tasks fast.
+
+Also in this PR: refresh `docs/HANDOFF.md` status so Brief 02 is marked shipped and Brief 03
+points at the PR stack + this brief.
 
 Cron emits entry for **all trip-scope members**; seed allowlist is Kelby+Jill only. Remove extra travelers from the Escape scope or accept cron fan-out (keep their push_tokens off).
 

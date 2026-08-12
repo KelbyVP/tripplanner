@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Single gate for TripPlanner - foundation + reminders (Brief 01-02) + Brief 03 entry pure tests.
+  Single gate for TripPlanner - foundation + reminders (Brief 01-02) + Brief 03 entry (pack/engine/seed) + PR5 FCM audit via pr3_wire.
 
   ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
   em dash decodes to a curly quote that terminates a string early and breaks
