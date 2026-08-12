@@ -47,10 +47,10 @@ timeline** (17-day Escape graph, private outfits denorm fix).
 pwsh -NoProfile -File D:\projects\tripplanner\tools\verify.ps1
 ```
 
-Expected (Briefs 01–04):
+Expected (Briefs 01–05):
 
 ```
-PASS  migrations 7/7  collections 30/30 ruled  assertions 127/127
+PASS  migrations 8/8  collections 30/30 ruled  assertions 145/145
 ```
 
 The gate fails closed if the test summary cannot be parsed. It never invents pass counts.
