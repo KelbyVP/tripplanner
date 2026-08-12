@@ -15,7 +15,7 @@ const {
   computeFireDate,
   addDays,
   parseUTC,
-} = require(join(root, "pb/pb_hooks/reminders_lib.cjs"))
+} = require(join(root, "pb/pb_hooks/reminders_lib.js"))
 
 describe("reminders evaluate", () => {
   it("rejects bad today", () => {

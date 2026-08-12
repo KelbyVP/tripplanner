@@ -200,7 +200,7 @@ what makes a trip visible.
 | `travelers` | T1 | Sizes and dietary needs. Scope decides who sees them |
 | `documents` | T2 | Passports. Usually a personal scope. See §7.3. Fields include `watch_rule`, `last_confirmed_on` (Brief 02) |
 | `med_plans` | T2 | See §7.3 |
-| `tasks` | T1 | Reminder engine rows. Fields include `source`, `concern_key`, `fire_date`, `buffer_days` (Brief 02) |
+| `tasks` | T1 | Reminder engine rows. Fields include `source`, `concern_key`, `fire_date`, `buffer_days`, `state` (engine of record; `status` is derived), `last_sent_at` (delivery backoff) (Brief 02) |
 | `push_tokens` | T4 | FCM registration; one row per device per user. Author only |
 | `notice_log` | T4 | Delivery attempts for a task to a device. Author only |
 

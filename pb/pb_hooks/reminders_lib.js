@@ -115,16 +115,8 @@ function evaluate(input) {
     throw new Error("evaluate: today must be YYYY-MM-DD")
   }
 
-  var travelers = Array.isArray(input.travelers) ? input.travelers : []
   var documents = Array.isArray(input.documents) ? input.documents : []
   var trips = Array.isArray(input.trips) ? input.trips : []
-
-  var travelerById = {}
-  for (var t = 0; t < travelers.length; t++) {
-    var tr = travelers[t]
-    var tid = asId(tr.id)
-    if (tid) travelerById[tid] = tr
-  }
 
   var notices = []
 
