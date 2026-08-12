@@ -100,7 +100,8 @@ try {
 
 const createdBy = util.asId(trip.created_by)
 const scopeId = util.asId(trip.scope)
-const today = util.todayUTC()
+// Ops may set ESCAPE_EVAL_TODAY=YYYY-MM-DD to force near-term tasks (e.g. cash_order) due.
+const today = process.env.ESCAPE_EVAL_TODAY || util.todayUTC()
 if (!createdBy) {
   console.error("trip.created_by missing; cannot create tasks")
   process.exit(1)
