@@ -84,6 +84,34 @@ migrate((app) => {
           rel("created_by", users.id, { required: true }),
         ]
       : []
+    const allFields = baseFields.concat(extraFields || [])
+
+    // A collection may already exist if an earlier revision of these migrations
+    // created it under a different file number (devices moved from 001 to 002).
+    //
+    // Do NOT adopt it. Adoption looks helpful and is not: this migration's down
+    // step deletes every collection it names, so an adopted collection and its
+    // rows would be dropped by a `migrate down` that never created them. An
+    // adopted collection also keeps fields the current catalog no longer
+    // defines, and that recovery path is untestable from the gate, which builds
+    // a fresh data dir on every run. Fail with the remedy instead.
+    let existing = null
+    try {
+      existing = app.findCollectionByNameOrId(name)
+    } catch (err) {
+      existing = null
+    }
+    if (existing) {
+      throw new Error(
+        "collection '" +
+          name +
+          "' already exists, so this data dir was built by an earlier revision " +
+          "of these migrations. Delete pb_data and re-run, or migrate down " +
+          "before applying 002. This migration will not adopt a collection it " +
+          "did not create, because its down step would then delete it."
+      )
+    }
+
     const collection = new Collection({
       type: "base",
       name: name,
@@ -92,8 +120,9 @@ migrate((app) => {
       createRule: rules.createRule,
       updateRule: rules.updateRule,
       deleteRule: rules.deleteRule,
-      fields: baseFields.concat(extraFields || []),
+      fields: allFields,
     })
+
     app.save(collection)
     return collection.id
   }

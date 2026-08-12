@@ -1,9 +1,9 @@
-# start-pocketbase.ps1 — TripPlanner PocketBase launcher for SERVER-2019.
+# start-pocketbase.ps1 - TripPlanner PocketBase launcher for SERVER-2019.
 #
 # Port 8091, Tailscale bind only. Superuser must exist before first serve
 # (see tools/install-server.ps1). Never open the installer browser.
 #
-# Health Tracker owns 8090 — do not touch it.
+# Health Tracker owns 8090 - do not touch it.
 
 $ErrorActionPreference = "Stop"
 $port = 8091

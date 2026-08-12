@@ -1,7 +1,11 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Single gate for Build Brief 01 — foundation access control.
+  Single gate for Build Brief 01 - foundation access control.
+
+  ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
+  em dash decodes to a curly quote that terminates a string early and breaks
+  parsing. Do not put non-ASCII characters in this file.
 
 .DESCRIPTION
   Superuser is created BEFORE serve (no installer browser).
@@ -31,7 +35,7 @@ function Ensure-Dir($p) {
   if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
 }
 
-if (-not (Test-Path $PbExe)) { Write-Fail "pocketbase.exe missing at $PbExe — download 0.39.5 into pb\" }
+if (-not (Test-Path $PbExe)) { Write-Fail "pocketbase.exe missing at $PbExe - download 0.39.5 into pb\" }
 if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
 
 Ensure-Dir $TmpRoot
@@ -47,7 +51,7 @@ $migFiles = @(Get-ChildItem $MigDir -Filter "*.js" | Sort-Object Name)
 $migCount = $migFiles.Count
 if ($migCount -lt 1) { Write-Fail "no migration files in $MigDir" }
 
-# Superuser BEFORE serve — prevents installer browser popup.
+# Superuser BEFORE serve - prevents installer browser popup.
 & $PbExe superuser upsert $AdminEmail $AdminPassword --dir $DataDir | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Fail "superuser upsert failed (before serve)" }
 
@@ -101,7 +105,7 @@ try {
   $testOut = Join-Path $TmpRoot "test-out.txt"
   $testErr = Join-Path $TmpRoot "test-err.txt"
   $testProc = Start-Process -FilePath "node" `
-    -ArgumentList @("--test", "tests/access/isolation.test.js") `
+    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js") `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $testOut -RedirectStandardError $testErr `
     -PassThru -NoNewWindow -Wait
@@ -186,8 +190,10 @@ try {
   try {
     if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue }
     if ($exitCode -eq 0) {
-      Get-ChildItem $TmpRoot -ErrorAction SilentlyContinue |
-        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+      # Leave nothing behind on success, including the scratch root itself.
+      Remove-Item -Recurse -Force $TmpRoot -ErrorAction SilentlyContinue
+    } else {
+      Write-Host "logs kept in $TmpRoot"
     }
   } catch {}
 }

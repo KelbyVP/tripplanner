@@ -17,14 +17,19 @@ onRecordCreateRequest((e) => {
     if (!e.auth || !e.auth.id) {
       throw new ForbiddenError("authentication required to create a scope")
     }
-    // Only auto-add creator — do not expand arbitrary subsets.
+    // Only auto-add creator - do not expand arbitrary subsets.
     var id = e.auth.id
     owners = lib.unique(owners.concat([id]))
     editors = lib.unique(editors.concat([id]))
     members = lib.unique(members.concat([id]))
   }
+  // No owner default for superuser create. On a superuser request e.auth is a
+  // _superusers record, and owners/editors/members are relations to `users`, so
+  // defaulting to e.auth.id writes an id that cannot resolve: PocketBase then
+  // returns validation_missing_rel_records and hides the real problem. A
+  // superuser create must name its owners explicitly.
 
-  var sets = lib.assertMembershipInvariant(owners, editors, members)
+  var sets = lib.assertMembershipInvariant(owners, editors, members, "create")
   e.record.set("owners", sets.owners)
   e.record.set("editors", sets.editors)
   e.record.set("members", sets.members)
@@ -46,13 +51,10 @@ onRecordUpdateRequest((e) => {
   var editors = lib.resolvedIdList(e, existing, "editors")
   var members = lib.resolvedIdList(e, existing, "members")
 
-  var sets = lib.assertMembershipInvariant(owners, editors, members)
+  var sets = lib.assertMembershipInvariant(owners, editors, members, "update")
   e.record.set("owners", sets.owners)
   e.record.set("editors", sets.editors)
   e.record.set("members", sets.members)
-
-  // Old members for peer recompute (old ∪ new). Not stored on the record.
-  lib.rememberPrevMembers(e.record.id, existing.get("members"))
 
   e.next()
 }, "scopes")
@@ -65,8 +67,10 @@ onRecordAfterCreateSuccess((e) => {
 
 onRecordAfterUpdateSuccess((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
+  // Recompute for old members too. A removed member must lose their peers,
+  // and they are no longer in the current list.
   var members = lib.asIdList(e.record.get("members"))
-  var prev = lib.takePrevMembers(e.record.id)
+  var prev = lib.previousMembers(e.record)
   lib.recomputeVisiblePeers(e.app, members.concat(prev))
   e.next()
 }, "scopes")

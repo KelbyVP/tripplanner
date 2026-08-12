@@ -6,6 +6,13 @@
  * time). AFTER_WRITE checks come from catalog.js (one call site).
  */
 
+onBootstrap((e) => {
+  e.next()
+  // Fail at startup if catalog.js names a check that does not exist.
+  var lib = require(`${__hooks}/scope_lib.js`)
+  lib.validateAfterWriteCatalog()
+})
+
 onRecordCreateRequest((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
   var name = e.collection.name

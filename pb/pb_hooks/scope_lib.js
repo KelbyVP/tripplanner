@@ -6,7 +6,16 @@
 
 function asIdList(val) {
   if (!val) return []
-  if (!Array.isArray(val)) return []
+  // PocketBase accepts a bare id for a multi-relation field. Treat a string, or
+  // a record-like object, as a one-element list; returning [] here previously
+  // read "owners":"u1" as empty and rejected the write as removing the last
+  // owner. Anything else stays [] rather than becoming "[object Object]", which
+  // would pass the non-empty owners check and fail later as a relation error.
+  if (!Array.isArray(val)) {
+    if (typeof val === "string") val = [val]
+    else if (val.id) val = [val]
+    else return []
+  }
   var out = []
   for (var i = 0; i < val.length; i++) {
     var v = val[i]
@@ -68,13 +77,31 @@ function requestBody(e) {
 }
 
 /**
- * Resolve a multi-relation list: explicit body key (including []) wins;
- * omitted key keeps the stored list.
+ * Resolve a multi-relation list for this write.
+ *
+ * Three cases, in order:
+ *  1. Plain key present ("members") - it wins, including an explicit [].
+ *  2. A modifier key present ("members+", "+members", "members-") - PocketBase
+ *     has already applied it to e.record, so trust the record. Reading the
+ *     stored list here would write the old membership back over the change and
+ *     return 200, silently discarding a removal.
+ *  3. Neither - keep the stored list.
  */
+function hasModifierKey(body, field) {
+  var keys = [field + "+", "+" + field, field + "-"]
+  for (var i = 0; i < keys.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(body, keys[i])) return true
+  }
+  return false
+}
+
 function resolvedIdList(e, existing, field) {
   var body = requestBody(e)
   if (body && Object.prototype.hasOwnProperty.call(body, field)) {
     return asIdList(body[field])
+  }
+  if (body && hasModifierKey(body, field)) {
+    return asIdList(e.record.get(field))
   }
   if (existing) return asIdList(existing.get(field))
   // Create with no body key: use whatever is already on the record.
@@ -83,11 +110,17 @@ function resolvedIdList(e, existing, field) {
 
 /**
  * Enforce owners ⊆ editors ⊆ members. Does not rewrite sets.
+ * @param {string} op - "create" or "update", so the empty-owners error names
+ *                      the actual problem instead of describing a removal.
  * @returns {{ owners, editors, members }}
  */
-function assertMembershipInvariant(owners, editors, members) {
+function assertMembershipInvariant(owners, editors, members, op) {
   if (!owners.length) {
-    throw new BadRequestError("cannot remove the last owner from a scope")
+    throw new BadRequestError(
+      op === "create"
+        ? "a scope requires at least one owner"
+        : "cannot remove the last owner from a scope"
+    )
   }
   if (!isSubset(owners, editors) || !isSubset(editors, members)) {
     throw new BadRequestError(
@@ -101,17 +134,31 @@ function assertMembershipInvariant(owners, editors, members) {
   }
 }
 
-/** scopeId -> previous members[] (for peer recompute after update). */
-var _prevMembersByScope = {}
-
-function rememberPrevMembers(scopeId, memberIds) {
-  _prevMembersByScope[scopeId] = asIdList(memberIds)
-}
-
-function takePrevMembers(scopeId) {
-  var prev = _prevMembersByScope[scopeId] || []
-  delete _prevMembersByScope[scopeId]
-  return prev
+/**
+ * Members as they were before this write, read from the record itself.
+ *
+ * Do NOT carry this between hooks in a module-level variable. PocketBase runs
+ * each hook callback on a runtime borrowed from a pool, and every runtime has
+ * its own require cache, so state written in one hook is often missing in the
+ * next. Concurrent writes to the same scope also overwrite each other.
+ * record.original() is per-record and has neither failure mode.
+ */
+function previousMembers(record) {
+  try {
+    var original = record.original()
+    if (!original) {
+      // Log: an empty result here silently skips revocation, so a removed
+      // member would keep visible_peers pointing at their old scope-mates.
+      console.log("scope_lib: record.original() empty; peer revocation skipped")
+      return []
+    }
+    return asIdList(original.get("members"))
+  } catch (err) {
+    console.log(
+      "scope_lib: record.original() failed; peer revocation skipped: " + err
+    )
+    return []
+  }
 }
 
 function recomputeVisiblePeers(app, userIds) {
@@ -197,15 +244,48 @@ function assertAlbumMediaScope(app, record) {
   }
 }
 
+/**
+ * Implementations of the catalog AFTER_WRITE checks, by name.
+ * A name in catalog.js that is missing here is a bug, not a no-op.
+ */
+var AFTER_WRITE_IMPL = {
+  assertAlbumMediaScope: assertAlbumMediaScope,
+}
+
+function resolveAfterWriteCheck(fnName) {
+  var fn = AFTER_WRITE_IMPL[fnName]
+  if (typeof fn !== "function") {
+    // Fail loudly. Skipping silently disables an integrity guard - a typo in
+    // catalog.js would let cross-scope media into an album with no error.
+    throw new Error(
+      "catalog AFTER_WRITE names unknown check '" +
+        fnName +
+        "'; known checks: " +
+        Object.keys(AFTER_WRITE_IMPL).join(", ")
+    )
+  }
+  return fn
+}
+
 /** Run catalog AFTER_WRITE check for this collection, if any. */
 function runAfterWriteChecks(app, collectionName, record) {
   var catalog = require(`${__hooks}/catalog.js`)
   var map = catalog.AFTER_WRITE || {}
   var fnName = map[collectionName]
   if (!fnName) return
-  var fn = module.exports[fnName]
-  if (typeof fn === "function") {
-    fn(app, record)
+  resolveAfterWriteCheck(fnName)(app, record)
+}
+
+/**
+ * Verify every catalog AFTER_WRITE entry resolves. Called at boot so a typo
+ * fails on startup rather than on the first write that needed the guard.
+ */
+function validateAfterWriteCatalog() {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var map = catalog.AFTER_WRITE || {}
+  for (var collectionName in map) {
+    if (!Object.prototype.hasOwnProperty.call(map, collectionName)) continue
+    resolveAfterWriteCheck(map[collectionName])
   }
 }
 
@@ -218,12 +298,12 @@ module.exports = {
   requestBody: requestBody,
   resolvedIdList: resolvedIdList,
   assertMembershipInvariant: assertMembershipInvariant,
-  rememberPrevMembers: rememberPrevMembers,
-  takePrevMembers: takePrevMembers,
+  previousMembers: previousMembers,
   recomputeVisiblePeers: recomputeVisiblePeers,
   userInMembers: userInMembers,
   parentScope: parentScope,
   collectionHasScopeField: collectionHasScopeField,
   assertAlbumMediaScope: assertAlbumMediaScope,
   runAfterWriteChecks: runAfterWriteChecks,
+  validateAfterWriteCatalog: validateAfterWriteCatalog,
 }

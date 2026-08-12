@@ -373,4 +373,128 @@ describe("TripPlanner access isolation", () => {
       }
     }
   })
+  it("16: visible_peers is granted on join and revoked on removal", async () => {
+    // Assertion 10 covers scope DATA after removal, which the scope rules
+    // enforce directly. Peer visibility is separate: it depends on the
+    // visible_peers relation being recomputed by the scopes hooks, and nothing
+    // else in this suite exercises that path.
+    //
+    // Fresh users and a fresh scope are required. Every reference-trip user
+    // shares Scope A, so removing one from another scope leaves their peer set
+    // unchanged and the test would pass without testing anything.
+    const stamp = Math.random().toString(36).slice(2, 10)
+    const mkUser = (tag) =>
+      adminPb.collection("users").create({
+        email: `peer-${tag}-${stamp}@tripplanner.test`,
+        password: fixture.password,
+        passwordConfirm: fixture.password,
+        emailVisibility: true,
+        display_name: `Peer ${tag}`,
+        verified: true,
+      })
+
+    // Declared before the try so cleanup covers a failure part-way through
+    // creation. A stray user row pollutes assertions that enumerate users.
+    let alpha = null
+    let beta = null
+    let scopeId = null
+
+    try {
+      alpha = await mkUser("alpha")
+      beta = await mkUser("beta")
+
+      const scope = await adminPb.collection("scopes").create({
+        label: `peer-visibility-${stamp}`,
+        members: [alpha.id, beta.id],
+        editors: [alpha.id, beta.id],
+        owners: [alpha.id],
+      })
+      scopeId = scope.id
+
+      const alphaPb = client()
+      await alphaPb
+        .collection("users")
+        .authWithPassword(`peer-alpha-${stamp}@tripplanner.test`, fixture.password)
+
+      const seen = await alphaPb.collection("users").getOne(beta.id)
+      assert.equal(seen.id, beta.id, "alpha should see a co-member before removal")
+
+      // Remove beta. Alpha and beta now share no scope.
+      await adminPb.collection("scopes").update(scopeId, {
+        members: [alpha.id],
+        editors: [alpha.id],
+        owners: [alpha.id],
+      })
+
+      const alphaAfter = client()
+      await alphaAfter
+        .collection("users")
+        .authWithPassword(`peer-alpha-${stamp}@tripplanner.test`, fixture.password)
+
+      await assert.rejects(
+        () => alphaAfter.collection("users").getOne(beta.id),
+        (err) => {
+          const s = statusOf(err)
+          assert.ok(
+            s === 404 || s === 403,
+            `assertion 16: alpha still sees a removed peer (status ${s})`
+          )
+          return true
+        }
+      )
+
+      const betaPb = client()
+      await betaPb
+        .collection("users")
+        .authWithPassword(`peer-beta-${stamp}@tripplanner.test`, fixture.password)
+      await assert.rejects(
+        () => betaPb.collection("users").getOne(alpha.id),
+        (err) => {
+          const s = statusOf(err)
+          assert.ok(
+            s === 404 || s === 403,
+            `assertion 16: removed user still sees their old peer (status ${s})`
+          )
+          return true
+        }
+      )
+    } finally {
+      if (scopeId) {
+        try {
+          await adminPb.collection("scopes").delete(scopeId)
+        } catch {}
+      }
+      for (const u of [alpha, beta]) {
+        if (!u) continue
+        try {
+          await adminPb.collection("users").delete(u.id)
+        } catch {}
+      }
+    }
+  })
+
+  it("17: scope create with no owners fails with the owner message", async () => {
+    // Guards against re-adding a superuser owner default. On a superuser
+    // request e.auth is a _superusers record, and owners/editors/members are
+    // relations to `users`, so defaulting to e.auth.id yields
+    // validation_missing_rel_records and buries the real cause.
+    await assert.rejects(
+      () => adminPb.collection("scopes").create({ label: "no-owner-probe" }),
+      (err) => {
+        const s = statusOf(err)
+        assert.ok(s === 400 || s === 403, `expected reject, got ${s}`)
+        const text =
+          (err?.message || "") + " " + JSON.stringify(err?.response ?? err?.data ?? {})
+        assert.ok(
+          /at least one owner/i.test(text),
+          `assertion 17: expected the owner message, got: ${text}`
+        )
+        assert.ok(
+          !/missing_rel_records/i.test(text),
+          `assertion 17: relation error means an owner default was reintroduced: ${text}`
+        )
+        return true
+      }
+    )
+  })
 })

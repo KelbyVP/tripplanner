@@ -1,4 +1,4 @@
-# install-server.ps1 — ensure superuser exists, start TripPlanner PB on SERVER-2019.
+# install-server.ps1 - ensure superuser exists, start TripPlanner PB on SERVER-2019.
 # Superuser credentials: env TP_ADMIN_EMAIL / TP_ADMIN_PASSWORD, or
 # Z:\Dad\Coding\TripPlanner\pb\pb-superuser.secrets.json (gitignored).
 

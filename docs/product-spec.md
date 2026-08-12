@@ -94,7 +94,9 @@ Item          id, traveler_id, category, attributes{}, photos[], state
 Outfit        id, occasion_id, traveler_id, item_ids[], score
 Expense       id, trip_id, scope_id, day_id, amount, currency, payer, split_rule
 CashPlan      id, trip_id, country, amount, denominations, reasons[]
-Document      id, scope_id, kind, file, expires_on, remediation_days
+Document      id, scope_id, kind, file, expires_on, remediation_days,
+              watch_rule (PLANNED, not yet in the schema - notice offsets,
+              e.g. [365, 180] days before expiry; see §4.3)
 MedPlan       id, traveler_id, drug, form, schedule, storage, docs[], customs_flags[]
 Task          id, scope_id, title, due_rule, lead_days, status, module
 Memory        id, scope_id, day_id, kind, media, coords, captured_at, device_id, ship_time
@@ -145,7 +147,57 @@ confirms it. It never raises it for the first time thirty days out.
 | Card travel notice | Prevents a freeze abroad |
 | Parking or transport to port | Books out at peak |
 
-### 4.3 Prompt behavior
+### 4.3 Standing document watches — no trip required
+
+Section 4.1 and 4.2 describe prompts a trip triggers. A passport expires whether or not a
+trip exists, and the traveler who books nothing this year is exactly the traveler who
+discovers the problem too late.
+
+**The app therefore watches document expiry continuously, with no trip in the system.**
+
+| Document | First notice | Second notice |
+|---|---|---|
+| Passport | 12 months before expiry | 6 months before expiry |
+
+Both notices fire from `Document.expires_on` alone.
+
+**Why these two dates.** Many countries require six months of validity beyond the date of
+entry, so a passport is effectively unusable for months before it expires. The six-month
+notice is the last comfortable moment to act. The twelve-month notice exists because renewal
+in peak season can take a long time, and because a traveler who plans a trip nine months out
+should already hold a valid document when they start planning.
+
+**Behavior.**
+
+- The notice is per traveler and per document, not per trip.
+- The notice repeats on a schedule until the user confirms a renewal or records a new
+  expiry date.
+- Recording a renewal replaces the document's `expires_on` and re-arms both watches against
+  the new date.
+- If a trip exists, the trip-triggered passport prompt in §4.2 and the standing watch
+  collapse into one task. The user never sees the same concern twice.
+- The watch runs on a personal scope by default, because a passport belongs to one person.
+
+**Generalize, do not special-case the passport.** The same mechanism serves any document
+with an expiry: driver licence, global entry, visa, travel insurance, vaccination
+certificate. `Document` gains a `watch_rule` describing the notice offsets, so a new document
+type is data, not code.
+
+**Not yet built.** The `documents` collection has no `watch_rule` field today, and no
+scheduled evaluation exists. This section is the design, not the current state.
+
+**Architectural consequence — this is the part that matters.** Until now every prompt hung
+off a trip. A standing watch does not. Two things follow:
+
+1. The task engine must run against travelers and documents with no trip in scope. It cannot
+   be built as a trip subsystem.
+2. A notice must reach the user when the app is not open and no trip is active. That means a
+   scheduled server-side evaluation and a push notification, not an in-app check on trip
+   open.
+
+Neither is hard, but both are cheap now and expensive to retrofit. See §17.2.
+
+### 4.4 Prompt behavior
 
 - Prompts repeat until the user confirms or dismisses with a reason.
 - A confirmation is recorded with a date. "Passport checked on 2026-09-02, expires
@@ -1233,6 +1285,10 @@ TripPlanner adopts it.
    Drain-when-awake means the user waits, and is probably right, given try-on is pre-trip.
 5. **Group members outside the tailnet.** Clint and Dawnell's phones need the public HTTPS
    path. Account provisioning for them needs a decision.
+6. **Push delivery for standing document watches (§4.3).** A twelve-month passport notice
+   must arrive when no trip exists and the app is closed. That needs a scheduled server-side
+   evaluation and a push channel. Decide the channel before the task engine is built, since
+   a trip-only design cannot be retrofitted cheaply.
 
 ### 17.3 The first target — the Escape crossing drives the schedule
 
