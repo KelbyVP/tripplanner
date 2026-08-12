@@ -80,19 +80,28 @@ onRecordUpdateRequest((e) => {
   try {
     existing = e.app.findRecordById(name, e.record.id)
   } catch (err) {
-    e.next()
-    return
+    // Fail closed. Swallowing this skipped the scope-immutability check, the
+    // created_by restore, and the integrity checks, for any lookup failure -
+    // a database error as much as a missing row. Re-throw so the request
+    // fails instead of silently losing its guards.
+    throw err
   }
 
   // Contract §6.2: scope immutable after create (superuser included).
   var oldScope = lib.asId(existing.get("scope"))
   var newScope = lib.asId(e.record.get("scope"))
-  if (oldScope && newScope && oldScope !== newScope) {
+  if (!oldScope) {
+    // scope is a required relation, so an empty stored value means the row is
+    // corrupt. Refuse rather than accept whatever the client supplied: this
+    // path has no membership check, unlike create.
+    throw new BadRequestError(
+      "stored scope is empty on " + name + "/" + e.record.id + "; refusing to update"
+    )
+  }
+  if (newScope && newScope !== oldScope) {
     throw new BadRequestError("scope cannot be changed after create")
   }
-  if (oldScope) {
-    e.record.set("scope", oldScope)
-  }
+  e.record.set("scope", oldScope)
 
   // created_by is server-owned; never rewritable (superuser included).
   var oldAuthor = lib.asId(existing.get("created_by"))

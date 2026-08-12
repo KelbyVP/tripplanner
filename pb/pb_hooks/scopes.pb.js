@@ -6,9 +6,15 @@
  * Strict policy: reject invariant breaks. On non-superuser create, only
  * auto-add the creator to all three sets (not a general membership repair).
  *
- * Peer recompute runs in the same update callback after e.next() so prior
- * members come from the loaded existing row (not a later after-success hook
- * that can fail after membership is already committed).
+ * Peer recompute runs in the after-success hooks, NOT after e.next() in a
+ * request hook. Measured on PocketBase 0.39.5: a throw after e.next() is
+ * swallowed and the client still receives a success response, so a partial
+ * recompute would leave some users with stale visible_peers and report 200.
+ * A throw inside an after-success hook reaches the client as a 400.
+ *
+ * Both placements commit the row first, so the only difference is whether the
+ * caller learns of the failure. After-success hooks also fire for
+ * programmatic writes (app.save / app.delete), which request hooks do not.
  */
 
 onRecordCreateRequest((e) => {
@@ -34,8 +40,12 @@ onRecordCreateRequest((e) => {
   e.record.set("members", sets.members)
 
   e.next()
-  // After create is persisted: peers for new members.
+}, "scopes")
+
+onRecordAfterCreateSuccess((e) => {
+  var lib = require(`${__hooks}/scope_lib.js`)
   lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
+  e.next()
 }, "scopes")
 
 onRecordUpdateRequest((e) => {
@@ -48,9 +58,6 @@ onRecordUpdateRequest((e) => {
     throw new BadRequestError("scope not found")
   }
 
-  // Capture prior members before the write (same hook runtime; no module map).
-  var prevMembers = lib.asIdList(existing.get("members"))
-
   var owners = lib.resolvedIdList(e, existing, "owners")
   var editors = lib.resolvedIdList(e, existing, "editors")
   var members = lib.resolvedIdList(e, existing, "members")
@@ -61,18 +68,20 @@ onRecordUpdateRequest((e) => {
   e.record.set("members", sets.members)
 
   e.next()
-  // After membership is persisted: recompute for old U new so removed users
-  // lose peers in the same request path.
-  lib.recomputeVisiblePeers(
-    e.app,
-    lib.asIdList(e.record.get("members")).concat(prevMembers)
-  )
 }, "scopes")
 
-onRecordDeleteRequest((e) => {
+onRecordAfterUpdateSuccess((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
-  // Capture members before delete removes the row.
+  // Old members too: a removed member must lose their peers, and they are no
+  // longer in the current list.
   var members = lib.asIdList(e.record.get("members"))
+  var prev = lib.previousMembers(e.record)
+  lib.recomputeVisiblePeers(e.app, members.concat(prev))
   e.next()
-  lib.recomputeVisiblePeers(e.app, members)
+}, "scopes")
+
+onRecordAfterDeleteSuccess((e) => {
+  var lib = require(`${__hooks}/scope_lib.js`)
+  lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
+  e.next()
 }, "scopes")

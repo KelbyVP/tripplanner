@@ -26,6 +26,12 @@ $data = Join-Path $root "pb_data"
 if (-not (Test-Path $data)) { New-Item -ItemType Directory -Path $data -Force | Out-Null }
 
 if ($Restart) {
+  # -Restart only restarts. If the task was never registered, Start-ScheduledTask
+  # throws a raw "No MSFT_ScheduledTask objects found" under -ErrorAction Stop
+  # and the script exits before the health check. Say what to do instead.
+  if (-not (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) {
+    throw "Scheduled task '$taskName' is not registered. Run this script without -Restart first."
+  }
   Write-Host "Restarting $taskName..."
   Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
   Get-NetTCPConnection -LocalPort 8091 -State Listen -ErrorAction SilentlyContinue |

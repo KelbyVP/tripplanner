@@ -136,6 +136,36 @@ function assertMembershipInvariant(owners, editors, members, op) {
 }
 
 /**
+ * Members as they were before this write.
+ *
+ * record.original() holds the state loaded from the database and is NOT
+ * refreshed by a save, so inside an after-update hook it still reports the
+ * pre-update membership. Verified against PocketBase 0.39.5.
+ *
+ * Fail closed: a removed member who keeps stale visible_peers keeps read
+ * access to those user rows, so an unreadable prior state must fail the
+ * request rather than quietly skip revocation. Thrown from an after-success
+ * hook this reaches the client as a 400 (measured), which is the loudest
+ * signal available once the row is committed.
+ */
+function previousMembers(record) {
+  var original
+  try {
+    original = record.original()
+  } catch (err) {
+    throw new BadRequestError(
+      "cannot recompute peer visibility: record.original() failed: " + err
+    )
+  }
+  if (!original) {
+    throw new BadRequestError(
+      "cannot recompute peer visibility: record.original() empty"
+    )
+  }
+  return asIdList(original.get("members"))
+}
+
+/**
  * Rebuild visible_peers for the given user ids.
  *
  * One pass over scopes: for each scope, every member who is in the id set
@@ -280,6 +310,7 @@ module.exports = {
   requestBody: requestBody,
   resolvedIdList: resolvedIdList,
   assertMembershipInvariant: assertMembershipInvariant,
+  previousMembers: previousMembers,
   recomputeVisiblePeers: recomputeVisiblePeers,
   userInMembers: userInMembers,
   parentScope: parentScope,
