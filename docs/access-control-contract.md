@@ -198,9 +198,11 @@ what makes a trip visible.
 | Collection | Template | Notes |
 |---|---|---|
 | `travelers` | T1 | Sizes and dietary needs. Scope decides who sees them |
-| `documents` | T2 | Passports. Usually a personal scope. See §7.3 |
+| `documents` | T2 | Passports. Usually a personal scope. See §7.3. Fields include `watch_rule`, `last_confirmed_on` (Brief 02) |
 | `med_plans` | T2 | See §7.3 |
-| `tasks` | T1 | |
+| `tasks` | T1 | Reminder engine rows. Fields include `source`, `concern_key`, `fire_date`, `buffer_days` (Brief 02) |
+| `push_tokens` | T4 | FCM registration; one row per device per user. Author only |
+| `notice_log` | T4 | Delivery attempts for a task to a device. Author only |
 
 ### Money
 
@@ -280,6 +282,20 @@ the two `?=` may legitimately match different scope records. Two candidate fixes
 - Maintain a `visible_peers` relation on each user, updated by the membership hook.
 
 **Decide before writing the schema.** The second is more code and more obviously correct.
+
+**Implemented:** `visible_peers` on `users`, maintained by the scopes hooks after
+membership create/update/delete. Peer recompute runs in after-success hooks (not in the
+request path after `e.next()`). Measured on PocketBase 0.39.5: a throw after `e.next()` in
+a request hook is swallowed and the client still sees success; a throw in an after-success
+hook returns 400. Membership is therefore committed first; `visible_peers` is derived and
+must fail loudly if prior members cannot be read. Do not treat a lagging peer list as
+acceptable silent success.
+
+**Superuser is break-glass for seed and repair, not a second access model.** Superuser
+create of scoped rows must name a real `users` id for `created_by` (never a `_superusers`
+id). Scope and `created_by` stay immutable after create for superuser as well as for
+travelers. Superuser create may place rows in any scope for fixtures; that is intentional
+and must not become a client capability.
 
 ### 7.2 Reference data — `places`, `facts`, `sources`
 

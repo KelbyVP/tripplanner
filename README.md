@@ -33,13 +33,27 @@ the isolation test suite. **No phone app in this slice.**
 pwsh -NoProfile -File D:\projects\tripplanner\tools\verify.ps1
 ```
 
-Expected:
+Expected (Brief 01+02):
 
 ```
-PASS  migrations 2/2  collections 28/28 ruled  assertions 15/15
+PASS  migrations 3/3  collections 30/30 ruled  assertions 34/34
 ```
 
 The gate fails closed if the test summary cannot be parsed. It never invents pass counts.
+
+### Reminders (Brief 02)
+
+| Path | Role |
+|---|---|
+| `pb/pb_migrations/003_reminders.js` | watch_rule, task fields, push_tokens, notice_log |
+| `pb/pb_hooks/reminders_lib.cjs` | Pure `evaluate(today, ...)` |
+| `pb/pb_hooks/reminders.pb.js` | Daily cron evaluation |
+| `pb/pb_hooks/reminders_deliver.pb.js` | Delivery + confirm stamps |
+| `tools/fcm-send.mjs` | Real FCM HTTP v1 send (service account) |
+| `tools/seed-escape-deadlines.mjs` | Load Escape deadlines as tasks |
+
+FCM: put service account at `Z:\Dad\Coding\TripPlanner\pb\firebase-service-account.json`
+(gitignored). Notification text is always generic: "A document needs attention".
 
 ### Production instance (SERVER-2019)
 
