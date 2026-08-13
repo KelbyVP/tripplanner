@@ -84,115 +84,40 @@ migrate((app) => {
   tasks.indexes.push("CREATE INDEX idx_tasks_fire ON tasks (fire_date)")
   app.save(tasks)
 
-  // ---- push_tokens (T4) ----
-  const AUTH = '@request.auth.id != ""'
-  const BY = "created_by = @request.auth.id"
-  const SM = "scope.members.id ?= @request.auth.id"
-  const T4 = {
-    listRule: AUTH + " && " + BY,
-    viewRule: AUTH + " && " + BY,
-    createRule: AUTH + " && " + SM,
-    updateRule: AUTH + " && " + BY,
-    deleteRule: AUTH + " && " + BY,
-  }
-
-  const pushTokens = new Collection({
-    type: "base",
-    name: "push_tokens",
-    listRule: T4.listRule,
-    viewRule: T4.viewRule,
-    createRule: T4.createRule,
-    updateRule: T4.updateRule,
-    deleteRule: T4.deleteRule,
-    fields: [
-      {
-        type: "relation",
-        name: "scope",
-        collectionId: scopes.id,
-        maxSelect: 1,
-        required: true,
-      },
-      {
-        type: "relation",
-        name: "created_by",
-        collectionId: users.id,
-        maxSelect: 1,
-        required: true,
-      },
-      {
-        type: "relation",
-        name: "user",
-        collectionId: users.id,
-        maxSelect: 1,
-        required: true,
-      },
-      { type: "text", name: "token", required: true, max: 512 },
-      {
-        type: "select",
-        name: "platform",
-        required: false,
-        maxSelect: 1,
-        values: ["android", "other"],
-      },
-      { type: "text", name: "label", required: false, max: 120 },
-      { type: "bool", name: "enabled", required: false },
-    ],
+  // ---- push_tokens / notice_log (T4 via shared define) ----
+  const { define, rel } = require(`${__hooks}/collection_rules.js`)
+  const pushTokensId = define(app, users, scopes, "push_tokens", "T4", [
+    rel("user", users.id, { required: true }),
+    { type: "text", name: "token", required: true, max: 512 },
+    {
+      type: "select",
+      name: "platform",
+      required: false,
+      maxSelect: 1,
+      values: ["android", "other"],
+    },
+    { type: "text", name: "label", required: false, max: 120 },
+    { type: "bool", name: "enabled", required: false },
+  ], {
+    migration: "003",
     indexes: [
       "CREATE UNIQUE INDEX idx_push_tokens_token ON push_tokens (token)",
     ],
   })
-  app.save(pushTokens)
 
-  // ---- notice_log (T4) ----
-  const noticeLog = new Collection({
-    type: "base",
-    name: "notice_log",
-    listRule: T4.listRule,
-    viewRule: T4.viewRule,
-    createRule: T4.createRule,
-    updateRule: T4.updateRule,
-    deleteRule: T4.deleteRule,
-    fields: [
-      {
-        type: "relation",
-        name: "scope",
-        collectionId: scopes.id,
-        maxSelect: 1,
-        required: true,
-      },
-      {
-        type: "relation",
-        name: "created_by",
-        collectionId: users.id,
-        maxSelect: 1,
-        required: true,
-      },
-      {
-        type: "relation",
-        name: "task",
-        collectionId: tasks.id,
-        maxSelect: 1,
-        required: true,
-      },
-      {
-        type: "relation",
-        name: "push_token",
-        collectionId: pushTokens.id,
-        maxSelect: 1,
-        required: false,
-      },
-      {
-        type: "select",
-        name: "outcome",
-        required: true,
-        maxSelect: 1,
-        values: ["sent", "failed", "skipped", "dry_run"],
-      },
-      { type: "text", name: "detail", required: false, max: 1000 },
-      { type: "date", name: "attempted_on", required: false },
-    ],
-  })
-  app.save(noticeLog)
+  define(app, users, scopes, "notice_log", "T4", [
+    rel("task", tasks.id, { required: true }),
+    rel("push_token", pushTokensId, { required: false }),
+    {
+      type: "select",
+      name: "outcome",
+      required: true,
+      maxSelect: 1,
+      values: ["sent", "failed", "skipped", "dry_run"],
+    },
+    { type: "text", name: "detail", required: false, max: 1000 },
+    { type: "date", name: "attempted_on", required: false },
+  ], { migration: "003" })
 }, (app) => {
   try { app.delete(app.findCollectionByNameOrId("notice_log")) } catch (e) {}
   try { app.delete(app.findCollectionByNameOrId("push_tokens")) } catch (e) {}

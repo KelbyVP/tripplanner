@@ -1,94 +1,90 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import TripPlanner
 
-// Jill "Get-back-to-ship alerts" — matches screens.html #s2
+// Page ground is Skin.navy. Numbers come from LeaveBy.
 Item {
     id: leave
+    objectName: "leaveByScreen"
     signal backRequested()
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.jillNavy
+        color: Skin.navy
     }
 
     Flickable {
         id: flick
         anchors.fill: parent
         contentWidth: width
-        contentHeight: col.implicitHeight + 24
+        contentHeight: col.height + 24
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        ColumnLayout {
+        Column {
             id: col
             width: flick.width
             spacing: 0
 
             Item {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 28
+                width: parent.width
+                height: 28
                 Text {
                     anchors.left: parent.left
-                    anchors.leftMargin: 20
+                    anchors.leftMargin: Theme.pageInset
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "2:47"
-                    color: "#ffffff"
-                    font.family: Theme.fontSans
+                    text: LeaveBy.clockLine
+                    color: Skin.frame
+                    font.family: Skin.fontSans
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
                 }
                 Text {
                     anchors.right: parent.right
-                    anchors.rightMargin: 20
+                    anchors.rightMargin: Theme.pageInset
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "GPS"
-                    color: Theme.jillLive
-                    font.family: Theme.fontSans
+                    text: LeaveBy.positionLabel
+                    color: Skin.frame
+                    font.family: Skin.fontSans
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
                 }
             }
 
             Column {
-                Layout.fillWidth: true
-                Layout.leftMargin: 18
-                Layout.rightMargin: 18
-                Layout.topMargin: 8
+                x: Theme.leaveByInset
+                width: parent.width - 2 * Theme.leaveByInset
                 spacing: 4
+                topPadding: 8
                 Text {
-                    text: "Live · works without signal"
-                    color: Theme.jillLive
-                    font.family: Theme.fontSans
+                    text: LeaveBy.liveLine
+                    color: Skin.frame
+                    font.family: Skin.fontSans
                     font.pixelSize: 12
                 }
                 Text {
-                    text: "Time to start back"
-                    color: "#ffffff"
-                    font.family: Theme.fontSans
+                    text: LeaveBy.pageTitle
+                    color: Skin.frame
+                    font.family: Skin.fontSans
                     font.pixelSize: 22
                     font.weight: Font.Bold
                 }
             }
 
-            Item { Layout.preferredHeight: 14; Layout.fillWidth: true }
+            Item { width: parent.width; height: 14 }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 14
-                Layout.rightMargin: 14
+            Column {
+                x: Theme.leaveByCardInset
+                width: parent.width - 2 * Theme.leaveByCardInset
                 spacing: 10
 
-                // Coral Leave-by card
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: coralCol.implicitHeight + 40
-                    radius: Theme.radiusCard
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: Theme.jillCoral }
-                        GradientStop { position: 1.0; color: Theme.jillCoralEnd }
-                    }
+                    objectName: "leaveByCard"
+                    width: parent.width
+                    height: coralCol.implicitHeight + 40
+                    radius: Skin.radiusCard
+                    color: LeaveBy.borderColor
+
                     Column {
                         id: coralCol
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -96,39 +92,36 @@ Item {
                         spacing: 6
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: "LEAVE BY"
-                            color: "#ffffff"
-                            opacity: 0.9
-                            font.family: Theme.fontSans
+                            text: LeaveBy.leaveByLabel
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 10
                             font.weight: Font.DemiBold
                             font.letterSpacing: 1.2
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: leaveByVm.leaveBy
-                            color: "#ffffff"
-                            font.family: Theme.fontSans
+                            text: LeaveBy.leaveBy
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 36
-                            font.weight: Font.Black
+                            font.weight: Font.DemiBold
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: leaveByVm.leaveByMeta
-                            color: "#ffffff"
-                            opacity: 0.95
-                            font.family: Theme.fontSans
+                            text: LeaveBy.leaveByMeta
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 12
                         }
                     }
                 }
 
-                // Dark location + progress
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: locCol.implicitHeight + 28
-                    radius: Theme.radiusCard
-                    color: Theme.jillNavyCard
+                    width: parent.width
+                    height: locCol.implicitHeight + 28
+                    radius: Skin.radiusCard
+                    color: Skin.ink
                     Column {
                         id: locCol
                         anchors.left: parent.left
@@ -137,49 +130,47 @@ Item {
                         anchors.margins: 14
                         spacing: 6
                         Text {
-                            text: leaveByVm.locationTitle
-                            color: "#ffffff"
-                            font.family: Theme.fontSans
+                            text: LeaveBy.locationTitle
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 14
                             font.weight: Font.Bold
                         }
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
-                            text: leaveByVm.locationMeta
-                            color: "#ffffff"
-                            opacity: 0.9
-                            font.family: Theme.fontSans
+                            text: LeaveBy.locationMeta
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 12
                         }
                         Rectangle {
+                            id: track
                             width: parent.width
                             height: 8
                             radius: 4
-                            color: "#4dffffff"
+                            color: Skin.rule
                             Rectangle {
-                                width: parent.width * 0.62
+                                width: track.width * LeaveBy.journeyProgress
                                 height: parent.height
                                 radius: 4
-                                color: "#ffffff"
+                                color: Skin.frame
                             }
                         }
                         Text {
-                            text: leaveByVm.slackLine
-                            color: "#ffffff"
-                            opacity: 0.85
-                            font.family: Theme.fontSans
+                            text: LeaveBy.slackLine
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 11
                         }
                     }
                 }
 
-                // Soft group card
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: groupCol.implicitHeight + 20
-                    radius: Theme.radiusCard
-                    color: Theme.jillSoft
+                    width: parent.width
+                    height: groupCol.implicitHeight + 20
+                    radius: Skin.radiusCard
+                    color: Skin.card
                     Column {
                         id: groupCol
                         anchors.left: parent.left
@@ -188,17 +179,21 @@ Item {
                         anchors.margins: 14
                         spacing: 0
                         Text {
-                            text: "YOUR GROUP"
-                            color: Theme.jillTeal
-                            font.family: Theme.fontSans
+                            text: LeaveBy.groupTitle
+                            color: Skin.navy
+                            font.family: Skin.fontSans
                             font.pixelSize: 10
                             font.weight: Font.DemiBold
                             font.letterSpacing: 1.0
                             bottomPadding: 4
                         }
                         Repeater {
-                            model: leaveByVm.groupRows
+                            model: LeaveBy.groupRows
                             delegate: Row {
+                                id: groupRow
+                                required property color dotColor
+                                required property string line
+
                                 width: groupCol.width
                                 spacing: 10
                                 topPadding: 8
@@ -206,13 +201,13 @@ Item {
                                 Rectangle {
                                     width: 10; height: 10; radius: 5
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: modelData.dot === "warn" ? Theme.jillWarnDot : Theme.jillOkDot
+                                    color: groupRow.dotColor
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.line
-                                    color: Theme.jillInk
-                                    font.family: Theme.fontSans
+                                    text: groupRow.line
+                                    color: Skin.ink
+                                    font.family: Skin.fontSans
                                     font.pixelSize: 12
                                 }
                             }
@@ -220,16 +215,12 @@ Item {
                     }
                 }
 
-                // Navy standby
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: standCol.implicitHeight + 28
-                    radius: Theme.radiusCard
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#1b3a4b" }
-                        GradientStop { position: 1.0; color: "#264653" }
-                    }
-                    border.color: "#355a68"
+                    width: parent.width
+                    height: standCol.implicitHeight + 28
+                    radius: Skin.radiusCard
+                    color: Skin.ink
+                    border.color: Skin.muted
                     border.width: 1
                     Column {
                         id: standCol
@@ -238,40 +229,50 @@ Item {
                         spacing: 4
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: "Port agent · on standby"
-                            color: "#ffffff"
-                            font.family: Theme.fontSans
+                            text: LeaveBy.standbyTitle
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 13
                             font.weight: Font.Bold
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: "Shown if you fall behind"
-                            color: "#ffffff"
-                            opacity: 0.85
-                            font.family: Theme.fontSans
+                            text: LeaveBy.standbyMeta
+                            color: Skin.frame
+                            font.family: Skin.fontSans
                             font.pixelSize: 12
                         }
                     }
                 }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Button {
-                        text: "Back"
-                        onClicked: leave.backRequested()
-                    }
-                    Item { Layout.fillWidth: true }
+                Item {
+                    width: parent.width
+                    height: 36
                     Text {
-                        text: leaveByVm.fixtureBanner
-                        color: Theme.jillLive
-                        opacity: 0.7
-                        font.family: Theme.fontSans
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: LeaveBy.backLabel
+                        color: Skin.frame
+                        font.family: Skin.fontSans
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            onClicked: leave.backRequested()
+                        }
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: LeaveBy.fixtureBanner
+                        color: Skin.frame
+                        font.family: Skin.fontSans
                         font.pixelSize: 10
                     }
                 }
 
-                Item { Layout.preferredHeight: 8; Layout.fillWidth: true }
+                Item { width: parent.width; height: 8 }
             }
         }
     }

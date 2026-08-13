@@ -1,0 +1,542 @@
+/// <reference path="../pb_data/types.d.ts" />
+/**
+ * Pure artwork prompt library (Brief 08).
+ * No database, no clock, no network, no randomness.
+ * Requires only artwork_style_pack.js and catalog.js.
+ */
+
+var catalog = require("./catalog.js")
+
+var ACTIVE_ARTWORK_PACK_VERSION = "2026.08.1"
+
+function loadPack() {
+  return require("./artwork_style_pack.js")
+}
+
+function factPhrases() {
+  var pack = loadPack()
+  return (pack && pack.fact_phrases) || {}
+}
+
+function renderFact(name, value) {
+  var spec = factPhrases()[name]
+  if (!spec) return ""
+  if (spec.mode === "value") return value == null ? "" : String(value)
+  if (spec.mode === "empty") return ""
+  if (spec.mode === "map") {
+    var values = spec.values || {}
+    return Object.prototype.hasOwnProperty.call(values, value) ? String(values[value]) : ""
+  }
+  return ""
+}
+
+var LEGAL_TRANSITIONS = {
+  requested: { generating: true, failed: true },
+  generating: { review: true, failed: true, requested: true },
+  review: { approved: true, rejected: true },
+  approved: { published: true },
+  published: { superseded: true },
+}
+
+var SUBJECT_IDENTITY_FIELDS = [
+  "subject_collection",
+  "subject_id",
+  "role",
+  "subject_key",
+]
+
+var WORKER_ONLY_FIELDS = [
+  "provider_id",
+  "model_id",
+  "params_json",
+  "image_sha256",
+  "width",
+  "height",
+]
+
+var TIME_OF_DAY = {
+  port: "morning",
+  sea: "morning",
+  embark: "morning",
+  disembark: "morning",
+  dinner: "evening",
+  show: "evening",
+  pool: "late afternoon",
+  lunch: "midday",
+  excursion: "morning",
+}
+
+var PROVENANCE_FIELDS = [
+  "prompt",
+  "prompt_hash",
+  "prompt_version",
+  "style_version",
+  "provider_id",
+  "model_id",
+  "seed",
+  "params_json",
+]
+
+function stableStringify(value) {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    var parts = []
+    for (var i = 0; i < value.length; i++) parts.push(stableStringify(value[i]))
+    return "[" + parts.join(",") + "]"
+  }
+  var keys = Object.keys(value).sort()
+  var out = []
+  for (var k = 0; k < keys.length; k++) {
+    out.push(JSON.stringify(keys[k]) + ":" + stableStringify(value[keys[k]]))
+  }
+  return "{" + out.join(",") + "}"
+}
+
+function sha256WithBackend(text, backend) {
+  if (backend && backend.node) {
+    var crypto = require("crypto")
+    return crypto.createHash("sha256").update(String(text)).digest("hex")
+  }
+  if (backend && backend.security && backend.security.sha256) {
+    return backend.security.sha256(String(text))
+  }
+  throw new Error("sha256 unavailable")
+}
+
+function sha256Hex(text) {
+  // Never require("crypto") in the PocketBase JSVM: that abort is
+  // uncatchable and the client sees a generic 400.
+  var isNode =
+    typeof process !== "undefined" &&
+    process.versions &&
+    process.versions.node
+  return sha256WithBackend(String(text), {
+    node: isNode,
+    security: typeof $security !== "undefined" ? $security : null,
+  })
+}
+
+function sha256Bytes(buf) {
+  if (!buf || buf.length < 1) return ""
+  var isNode =
+    typeof process !== "undefined" &&
+    process.versions &&
+    process.versions.node
+  if (isNode) {
+    var crypto = require("crypto")
+    return crypto.createHash("sha256").update(buf).digest("hex")
+  }
+  throw new Error("sha256 unavailable")
+}
+
+function isEmptyValue(v) {
+  return v == null || v === ""
+}
+
+function subjectFacts(collection, row, spec) {
+  if (!row || !spec || !Array.isArray(spec.facts)) return []
+  var out = []
+  for (var i = 0; i < spec.facts.length; i++) {
+    var name = spec.facts[i]
+    var value = row[name]
+    if (isEmptyValue(value)) continue
+    out.push({ name: name, value: value })
+  }
+  return out
+}
+
+function slugPart(value) {
+  if (value == null) return ""
+  var s = String(value).toLowerCase()
+  if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  s = s.replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")
+  return s
+}
+
+function subjectKey(collection, row, spec) {
+  var fields = (spec && spec.subjectKey) || []
+  var parts = []
+  for (var i = 0; i < fields.length; i++) {
+    parts.push(slugPart(row && row[fields[i]]))
+  }
+  return String(collection || "") + ":" + parts.join("/")
+}
+
+function nonEmpty(s) {
+  return s != null && String(s) !== ""
+}
+
+function derivePrompt(facts, style, context) {
+  var list = Array.isArray(facts) ? facts : []
+  var subjectBits = []
+  for (var i = 0; i < list.length; i++) {
+    var phrase = renderFact(list[i].name, list[i].value)
+    if (nonEmpty(phrase)) subjectBits.push(phrase)
+  }
+  var ctx = context || {}
+  var contextBits = []
+  if (nonEmpty(ctx.season)) contextBits.push(ctx.season)
+  if (nonEmpty(ctx.timeOfDay)) contextBits.push(ctx.timeOfDay)
+  var palette = (style && Array.isArray(style.palette)) ? style.palette : []
+  var palettePhrase = palette.length ? "palette: " + palette.join(", ") : ""
+  var parts = [
+    subjectBits.join(", "),
+    contextBits.join(", "),
+    style && style.medium,
+    style && style.composition,
+    style && style.line,
+    palettePhrase,
+  ].filter(nonEmpty)
+  var pack = loadPack()
+  return {
+    prompt: parts.join(", "),
+    negative: pack.negative,
+  }
+}
+
+function curatedPrompt(row, spec, pack) {
+  if (!pack || !pack.curated) return ""
+  var key = row && row.subject_key
+  if (!key) key = subjectKey(row && row.subject_collection, row, spec)
+  if (!key) return ""
+  var value = pack.curated[key]
+  return nonEmpty(value) ? String(value) : ""
+}
+
+function resolvePrompt(row, spec, style, context, packOverride) {
+  var pack = packOverride || loadPack()
+  var negative = pack.negative
+  if (row && nonEmpty(row.prompt_override)) {
+    return { prompt: String(row.prompt_override), negative: negative, source: "override" }
+  }
+  var curated = curatedPrompt(row, spec, pack)
+  if (curated) {
+    return { prompt: curated, negative: negative, source: "curated" }
+  }
+  var facts = subjectFacts(row && row.subject_collection, row, spec)
+  var derived = derivePrompt(facts, style, context)
+  return { prompt: derived.prompt, negative: negative || derived.negative, source: "derived" }
+}
+
+function fieldValue(subject, name) {
+  if (!subject) return undefined
+  if (typeof subject.get === "function") return subject.get(name)
+  return subject[name]
+}
+
+function copySubjectFacts(target, subject, spec) {
+  var dest = target || {}
+  var facts = (spec && spec.facts) || []
+  if (!subject) return dest
+  for (var i = 0; i < facts.length; i++) {
+    var name = facts[i]
+    var v = fieldValue(subject, name)
+    if (v && typeof v.toISOString === "function") {
+      dest[name] = String(v.toISOString()).slice(0, 10)
+    } else {
+      dest[name] = v
+    }
+  }
+  return dest
+}
+
+function monthOf(date) {
+  var s = String(date || "")
+  var m = parseInt(s.slice(5, 7), 10)
+  return isFinite(m) ? m : 0
+}
+
+function seasonFromDate(date) {
+  var m = monthOf(date)
+  if (m === 9 || m === 10) return "early autumn light"
+  if (m === 11) return "late autumn light"
+  if (m === 12 || m === 1 || m === 2) return "winter light"
+  if (m === 3 || m === 4 || m === 5) return "spring light"
+  if (m === 6 || m === 7 || m === 8) return "summer light"
+  return ""
+}
+
+function contextFromSubject(row) {
+  var out = {}
+  var season = seasonFromDate(row && row.date)
+  if (nonEmpty(season)) out.season = season
+  var kind = row && row.kind
+  var tod = kind && TIME_OF_DAY[kind]
+  if (nonEmpty(tod)) out.timeOfDay = tod
+  return out
+}
+
+function dayNumber(tripStart, date) {
+  if (!tripStart || !date) return 0
+  var a = Date.parse(String(tripStart).slice(0, 10) + "T00:00:00Z")
+  var b = Date.parse(String(date).slice(0, 10) + "T00:00:00Z")
+  if (!isFinite(a) || !isFinite(b)) return 0
+  return Math.round((b - a) / 86400000) + 1
+}
+
+function deriveBundleKey(row) {
+  if (row && nonEmpty(row.bundle_key)) return String(row.bundle_key)
+  var n = dayNumber(row && (row.trip_start || row.tripStart), row && row.date)
+  var slug = slugPart(row && row.port_name)
+  if (!slug) slug = slugPart(row && row.kind)
+  if (!slug && row && row.subject_key) {
+    var sk = String(row.subject_key)
+    var tail = sk.includes(":") ? sk.slice(sk.indexOf(":") + 1) : sk
+    var last = tail.split("/").pop()
+    slug = slugPart(last)
+  }
+  if (!slug) slug = "artwork"
+  if (n > 0) return "day" + n + "-" + slug
+  return slug
+}
+
+function readPromptContext(source) {
+  if (!source || typeof source !== "object") return {}
+  var ctx = source.context
+  if (typeof ctx === "string") {
+    try {
+      ctx = JSON.parse(ctx)
+    } catch (err) {
+      return {}
+    }
+  }
+  if (ctx && typeof ctx === "object" && !Array.isArray(ctx)) {
+    return ctx
+  }
+  var out = {}
+  if (nonEmpty(source.season)) out.season = source.season
+  if (nonEmpty(source.timeOfDay)) out.timeOfDay = source.timeOfDay
+  return out
+}
+
+function promptHash(prompt, negative) {
+  return sha256Hex(stableStringify({ negative: negative, prompt: prompt }))
+}
+
+function normalizeAttempt(value) {
+  if (value == null || value === "" || value === 0) return 1
+  var n = Number(value)
+  if (!isFinite(n) || n < 1) return 1
+  return n
+}
+
+function imagePresent(row) {
+  if (!row) return false
+  var img = row.image
+  if (img == null || img === "") return false
+  if (Array.isArray(img) && img.length < 1) return false
+  return true
+}
+
+function seedFor(subjectKeyValue, role, hash, attempt) {
+  var hex = sha256Hex(
+    stableStringify({
+      attempt: attempt,
+      promptHash: hash,
+      role: role,
+      subjectKey: subjectKeyValue,
+    })
+  )
+  return parseInt(hex.slice(0, 8), 16) >>> 0
+}
+
+function fillArtworkCreate(row, spec, style, context, packOverride) {
+  var check = validateRequest(row, spec, style, packOverride)
+  if (!check.ok) return check
+  var pack = packOverride || loadPack()
+  var key = subjectKey(row && row.subject_collection, row, spec)
+  var resolved = resolvePrompt(row, spec, style, context || {}, pack)
+  var hash = promptHash(resolved.prompt, resolved.negative)
+  var attempt = normalizeAttempt(row && row.attempt)
+  var seed = seedFor(key, row && row.role, hash, attempt)
+  var status = "requested"
+  var promptVersion = pack.prompt_version
+  var styleVersion = pack.pack_version
+  return {
+    ok: true,
+    errors: [],
+    subject_key: key,
+    bundle_key: deriveBundleKey({
+      bundle_key: row && row.bundle_key,
+      date: row && row.date,
+      port_name: row && row.port_name,
+      kind: row && row.kind,
+      trip_start: row && (row.trip_start || row.tripStart),
+      subject_key: key,
+    }),
+    role: row.role,
+    status: status,
+    prompt: resolved.prompt,
+    negative: resolved.negative,
+    prompt_source: resolved.source,
+    prompt_hash: hash,
+    prompt_version: promptVersion,
+    style_version: styleVersion,
+    seed: seed,
+    attempt: attempt,
+  }
+}
+
+function validateRequest(row, spec, style, packOverride) {
+  var errors = []
+  if (row == null) {
+    errors.push("row is null or undefined")
+    return { ok: false, errors: errors }
+  }
+  var artworkOf = catalog.ARTWORK_OF
+  var collection = row.subject_collection
+  if (!collection || !Object.prototype.hasOwnProperty.call(artworkOf, collection)) {
+    errors.push("subject_collection is not a key of ARTWORK_OF")
+  }
+  if (isEmptyValue(row.subject_id)) {
+    errors.push("subject_id is empty")
+  }
+  var roles = (spec && spec.roles) || []
+  if (!row.role || roles.indexOf(row.role) < 0) {
+    errors.push("role is not in spec.roles")
+  }
+  var recipes = (packOverride || loadPack()).roles
+  if (!row.role || !recipes[row.role]) {
+    errors.push("role has no recipe in the pack")
+  }
+  var resolved = resolvePrompt(row, spec, style, {}, packOverride)
+  if (!nonEmpty(resolved.prompt)) {
+    errors.push("resolved prompt is empty")
+  }
+  return { ok: errors.length === 0, errors: errors }
+}
+
+function nextStatusAllowed(from, to) {
+  var node = LEGAL_TRANSITIONS[from]
+  if (!node) return false
+  return !!node[to]
+}
+
+function fieldPresent(row, name) {
+  if (!row || !Object.prototype.hasOwnProperty.call(row, name)) return false
+  var v = row[name]
+  if (v == null || v === "") return false
+  return true
+}
+
+function provenanceComplete(row) {
+  var missing = []
+  for (var i = 0; i < PROVENANCE_FIELDS.length; i++) {
+    var name = PROVENANCE_FIELDS[i]
+    if (!fieldPresent(row, name) && !(name === "seed" && row && typeof row.seed === "number")) {
+      missing.push(name)
+    }
+  }
+  return { ok: missing.length === 0, missing: missing }
+}
+
+function validateArtworkOf(table, schema, pack) {
+  var issues = []
+  var t = table || {}
+  var keys = Object.keys(t)
+  for (var i = 0; i < keys.length; i++) {
+    var name = keys[i]
+    var spec = t[name] || {}
+    var col = schema && schema[name]
+    if (!col) {
+      issues.push("unknown collection " + name)
+      continue
+    }
+    if (!col.hasScope) {
+      issues.push("unscoped collection " + name)
+    }
+    var facts = spec.facts
+    if (!Array.isArray(facts) || facts.length < 1) {
+      issues.push("empty facts list for " + name)
+    } else {
+      var fields = col.fields || []
+      for (var f = 0; f < facts.length; f++) {
+        if (fields.indexOf(facts[f]) < 0) {
+          issues.push("unknown field " + facts[f] + " on " + name)
+        }
+      }
+    }
+    var roles = spec.roles || []
+    var recipes = (pack && pack.roles) || {}
+    for (var r = 0; r < roles.length; r++) {
+      if (!recipes[roles[r]]) {
+        issues.push("unknown role " + roles[r])
+      }
+    }
+    var styles = (pack && pack.styles) || {}
+    var styleName = spec.style
+    if (!styleName || !styles[styleName]) {
+      issues.push("unknown style " + (styleName || "(missing)"))
+    }
+    var keyFields = spec.subjectKey || []
+    var colFields = col.fields || []
+    for (var k = 0; k < keyFields.length; k++) {
+      if (colFields.indexOf(keyFields[k]) < 0) {
+        issues.push("unknown subjectKey field " + keyFields[k] + " on " + name)
+      }
+    }
+  }
+  return { ok: issues.length === 0, issues: issues }
+}
+
+function leaseClaimAllowed(existing, incoming, now) {
+  if (!existing) return { ok: true }
+  if (!incoming || incoming.status !== "generating") return { ok: true }
+  if (existing.status !== "generating") return { ok: true }
+  if (!nonEmpty(existing.lease_token)) return { ok: true }
+  var t = now instanceof Date ? now : new Date(now || Date.now())
+  if (!existing.lease_expires) return { ok: false, error: "lease held" }
+  var exp = existing.lease_expires instanceof Date
+    ? existing.lease_expires
+    : new Date(existing.lease_expires)
+  if (!isFinite(exp.getTime())) return { ok: false, error: "lease held" }
+  if (exp.getTime() <= t.getTime()) return { ok: true }
+  if (String(existing.lease_token) === String(incoming.lease_token || "")) {
+    return { ok: true }
+  }
+  return { ok: false, error: "lease held" }
+}
+
+function reproduceCheck(row, spec, style, context) {
+  var ctx = context
+  if (!ctx || (!nonEmpty(ctx.season) && !nonEmpty(ctx.timeOfDay))) {
+    ctx = contextFromSubject(row)
+  }
+  var resolved = resolvePrompt(row, spec, style, ctx)
+  var expected = promptHash(resolved.prompt, resolved.negative)
+  var stored = row && row.prompt_hash
+  return { ok: expected === stored, expected: expected, stored: stored }
+}
+
+module.exports = {
+  ACTIVE_ARTWORK_PACK_VERSION: ACTIVE_ARTWORK_PACK_VERSION,
+  PROVENANCE_FIELDS: PROVENANCE_FIELDS,
+  SUBJECT_IDENTITY_FIELDS: SUBJECT_IDENTITY_FIELDS,
+  WORKER_ONLY_FIELDS: WORKER_ONLY_FIELDS,
+  subjectFacts: subjectFacts,
+  subjectKey: subjectKey,
+  slugPart: slugPart,
+  derivePrompt: derivePrompt,
+  resolvePrompt: resolvePrompt,
+  copySubjectFacts: copySubjectFacts,
+  readPromptContext: readPromptContext,
+  contextFromSubject: contextFromSubject,
+  deriveBundleKey: deriveBundleKey,
+  renderFact: renderFact,
+  promptHash: promptHash,
+  seedFor: seedFor,
+  fillArtworkCreate: fillArtworkCreate,
+  validateRequest: validateRequest,
+  nextStatusAllowed: nextStatusAllowed,
+  provenanceComplete: provenanceComplete,
+  reproduceCheck: reproduceCheck,
+  validateArtworkOf: validateArtworkOf,
+  leaseClaimAllowed: leaseClaimAllowed,
+  stableStringify: stableStringify,
+  sha256WithBackend: sha256WithBackend,
+  sha256Bytes: sha256Bytes,
+  imagePresent: imagePresent,
+  normalizeAttempt: normalizeAttempt,
+}

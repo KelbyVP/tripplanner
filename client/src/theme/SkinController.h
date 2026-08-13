@@ -1,74 +1,82 @@
 #pragma once
 
-#include <QObject>
-#include <QString>
-#include <QVariantList>
 #include <QColor>
+#include <QObject>
+#include <QQmlEngine>
+#include <QString>
 
 #include "SkinCatalogue.h"
 
-// Device-local current skin. Ctrl+T cycles. No automatic proposals (K14).
+/// The current skin, exposed to QML as the singleton `Skin`.
+///
+/// The choice is device-local: persist() writes it and restore() reads it back
+/// on the next start. Ctrl+T cycles. No automatic proposals (K14).
 class SkinController : public QObject
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Skin)
+    QML_SINGLETON
+
     Q_PROPERTY(QString skinId READ skinId NOTIFY skinChanged)
     Q_PROPERTY(QString skinName READ skinName NOTIFY skinChanged)
-    Q_PROPERTY(QColor ground READ ground NOTIFY skinChanged)
-    Q_PROPERTY(QColor groundCard READ groundCard NOTIFY skinChanged)
-    Q_PROPERTY(QColor groundRule READ groundRule NOTIFY skinChanged)
-    Q_PROPERTY(QColor textPrimary READ textPrimary NOTIFY skinChanged)
-    Q_PROPERTY(QColor textSecondary READ textSecondary NOTIFY skinChanged)
-    Q_PROPERTY(QColor accent READ accent NOTIFY skinChanged)
-    Q_PROPERTY(QColor bridgeGround READ bridgeGround NOTIFY skinChanged)
-    Q_PROPERTY(QColor bridgeText READ bridgeText NOTIFY skinChanged)
-    Q_PROPERTY(QColor bridgeAccent READ bridgeAccent NOTIFY skinChanged)
+    Q_PROPERTY(QColor kraft READ kraft NOTIFY skinChanged)
+    Q_PROPERTY(QColor card READ card NOTIFY skinChanged)
+    Q_PROPERTY(QColor frame READ frame NOTIFY skinChanged)
+    Q_PROPERTY(QColor ink READ ink NOTIFY skinChanged)
+    Q_PROPERTY(QColor muted READ muted NOTIFY skinChanged)
+    Q_PROPERTY(QColor penRed READ penRed NOTIFY skinChanged)
+    Q_PROPERTY(QColor stampFill READ stampFill NOTIFY skinChanged)
+    Q_PROPERTY(QColor navy READ navy NOTIFY skinChanged)
+    Q_PROPERTY(QColor rule READ rule NOTIFY skinChanged)
+    Q_PROPERTY(QColor tape READ tape NOTIFY skinChanged)
+    Q_PROPERTY(QColor grainLight READ grainLight NOTIFY skinChanged)
+    Q_PROPERTY(QColor grainDark READ grainDark NOTIFY skinChanged)
+    Q_PROPERTY(QColor ok READ ok NOTIFY skinChanged)
     Q_PROPERTY(QColor warn READ warn NOTIFY skinChanged)
     Q_PROPERTY(QColor alert READ alert NOTIFY skinChanged)
-    Q_PROPERTY(QColor ok READ ok NOTIFY skinChanged)
-    Q_PROPERTY(QColor info READ info NOTIFY skinChanged)
-    Q_PROPERTY(QColor scopeAccent READ scopeAccent NOTIFY skinChanged)
-    Q_PROPERTY(bool ornament READ ornament NOTIFY skinChanged)
-    Q_PROPERTY(bool useSerif READ useSerif NOTIFY skinChanged)
-    Q_PROPERTY(int bodySize READ bodySize NOTIFY skinChanged)
-    Q_PROPERTY(int bodyWeight READ bodyWeight NOTIFY skinChanged)
-    Q_PROPERTY(int targetMin READ targetMin NOTIFY skinChanged)
-    Q_PROPERTY(qreal radiusCard READ radiusCard NOTIFY skinChanged)
-    Q_PROPERTY(qreal hairline READ hairline NOTIFY skinChanged)
+    Q_PROPERTY(qreal radiusCard READ radiusCard CONSTANT)
     Q_PROPERTY(QString fontSerif READ fontSerif CONSTANT)
     Q_PROPERTY(QString fontSans READ fontSans CONSTANT)
-    Q_PROPERTY(QVariantList swatches READ swatches CONSTANT)
 
 public:
-    explicit SkinController(QObject *parent = nullptr);
+    // No default argument: Qt would pick it over create() for the singleton.
+    explicit SkinController(QObject *parent);
+
+    /// The one Skin the application and Leave-by share.
+    static SkinController *instance();
+    static SkinController *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    /// Forces the next SkinController to start on programme, whatever the
+    /// device stored. Look-lock captures must paint one known skin.
+    static void setLookLock(bool lookLock);
+    static bool lookLock();
 
     QString skinId() const { return m_tokens.id; }
     QString skinName() const { return m_tokens.name; }
-    QColor ground() const { return QColor(m_tokens.ground); }
-    QColor groundCard() const { return QColor(m_tokens.groundCard); }
-    QColor groundRule() const { return QColor(m_tokens.groundRule); }
-    QColor textPrimary() const { return QColor(m_tokens.textPrimary); }
-    QColor textSecondary() const { return QColor(m_tokens.textSecondary); }
-    QColor accent() const { return QColor(m_tokens.accent); }
-    QColor bridgeGround() const { return QColor(m_tokens.bridgeGround); }
-    QColor bridgeText() const { return QColor(m_tokens.bridgeText); }
-    QColor bridgeAccent() const { return QColor(m_tokens.bridgeAccent); }
-    QColor warn() const { return QColor(m_tokens.warn); }
-    QColor alert() const { return QColor(m_tokens.alert); }
-    QColor ok() const { return QColor(m_tokens.ok); }
-    QColor info() const { return QColor(m_tokens.info); }
-    QColor scopeAccent() const { return QColor(QStringLiteral("#1F5C8B")); }
-    bool ornament() const { return m_tokens.ornament; }
-    bool useSerif() const { return m_tokens.useSerif; }
-    int bodySize() const { return m_tokens.bodySize; }
-    int bodyWeight() const { return m_tokens.bodyWeight; }
-    int targetMin() const { return m_tokens.targetMin; }
+    QColor kraft() const { return m_tokens.kraft; }
+    QColor card() const { return m_tokens.card; }
+    QColor frame() const { return m_tokens.frame; }
+    QColor ink() const { return m_tokens.ink; }
+    QColor muted() const { return m_tokens.muted; }
+    QColor penRed() const { return m_tokens.penRed; }
+    QColor stampFill() const { return m_tokens.stampFill; }
+    QColor navy() const { return m_tokens.navy; }
+    QColor rule() const { return m_tokens.rule; }
+    QColor tape() const { return m_tokens.tape; }
+    QColor grainLight() const { return m_tokens.grainLight; }
+    QColor grainDark() const { return m_tokens.grainDark; }
+    QColor ok() const { return m_tokens.ok; }
+    QColor warn() const { return m_tokens.warn; }
+    QColor alert() const { return m_tokens.alert; }
     qreal radiusCard() const { return 16; }
-    qreal hairline() const { return 1; }
     QString fontSerif() const { return QStringLiteral("Source Serif 4"); }
-    QString fontSans() const { return QStringLiteral("Segoe UI"); }
-    QVariantList swatches() const;
+    QString fontSans() const { return QStringLiteral("Inter"); }
 
-    Q_INVOKABLE QString titleFont() const;
+    const SkinTokens &tokens() const { return m_tokens; }
+
+    /// One nav ink. selected × dark is resolved here, not in QML.
+    Q_INVOKABLE QColor tabInk(bool selected, bool dark) const;
+
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();
 

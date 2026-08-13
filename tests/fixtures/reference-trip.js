@@ -5,7 +5,8 @@
  */
 
 import PocketBase from "pocketbase"
-import { PASSWORD, TINY_PNG, DAY_DEFS, USERS, ESCAPE_PARTY_NATIONALITY } from "./reference-trip-data.js"
+import { PASSWORD, TINY_PNG, DAY_DEFS, USERS, ESCAPE_PARTY_NATIONALITY, ITEM_DEFS, ISOLATION_ITEM_DEFS } from "./reference-trip-data.js"
+import { itemBodies } from "../../tools/escape-packing.mjs"
 import {
   buildEscapeOccasionDrafts,
   ESCAPE_ACTIVITY_SPECS,
@@ -446,42 +447,60 @@ export async function seedReferenceTrip(baseUrl, admin) {
     },
   ])
 
-  const [itemK1, itemJ1, itemC1] = await bulk(pb, "items", [
+  const itemRows = []
+    .concat(
+      itemBodies(ITEM_DEFS.kelby, {
+        scopeId: sc("B"),
+        createdBy: kelby.id,
+        travelerId: travKelby.id,
+      })
+    )
+    .concat(
+      itemBodies(ITEM_DEFS.jill, {
+        scopeId: sc("B"),
+        createdBy: jill.id,
+        travelerId: travJill.id,
+      })
+    )
+    .concat(
+      ISOLATION_ITEM_DEFS.map((d) => ({
+        scope: sc("C"),
+        created_by: clint.id,
+        traveler: d.owner === "clint" ? travClint.id : travDawnell.id,
+        category: d.category,
+        name: d.name,
+        attributes: {},
+        state: d.state || "owned",
+      }))
+    )
+  const seededItems = await bulk(pb, "items", itemRows)
+  const itemK1 = seededItems.find((r) => r.name === "Navy blazer")
+  const itemJ1 = seededItems.find((r) => r.name === "Black evening dress")
+  const itemC1 = seededItems.find((r) => r.name === "Clint polo")
+  if (!itemK1 || !itemJ1 || !itemC1) {
+    throw new Error("missing named wardrobe items for outfits/isolation")
+  }
+
+  // Isolation packing plans are draft rows. Full Escape recommend stays in packing seed.
+  const [planKelby, planJill] = await bulk(pb, "packing_plans", [
     {
       scope: sc("B"),
       created_by: kelby.id,
+      trip: trip.id,
       traveler: travKelby.id,
-      category: "shirt",
-      name: "Navy blazer shirt",
-      attributes: { color: "navy", formal: true },
-      state: "owned",
+      status: "draft",
+      lines: [],
     },
     {
       scope: sc("B"),
-      created_by: jill.id,
+      created_by: kelby.id,
+      trip: trip.id,
       traveler: travJill.id,
-      category: "dress",
-      name: "Black evening dress",
-      attributes: { color: "black", formal: true },
-      state: "owned",
-    },
-    {
-      scope: sc("C"),
-      created_by: clint.id,
-      traveler: travClint.id,
-      category: "shirt",
-      name: "Clint polo",
-      state: "owned",
-    },
-    {
-      scope: sc("C"),
-      created_by: clint.id,
-      traveler: travDawnell.id,
-      category: "dress",
-      name: "Dawnell sundress",
-      state: "owned",
+      status: "draft",
+      lines: [],
     },
   ])
+  const packingPlans = { kelby: planKelby.id, jill: planJill.id }
 
   await bulk(pb, "outfits", [
     {
@@ -737,6 +756,46 @@ export async function seedReferenceTrip(baseUrl, admin) {
     },
   ])
 
+  const halifax = dayByDate(days, "2026-09-28")
+  const gibraltar = dayByDate(days, "2026-10-07")
+  const seedArtwork = async (label, body) => {
+    try {
+      return await pb.collection("artworks").create(body)
+    } catch (err) {
+      const data = err && err.response && err.response.data
+      const unique =
+        data &&
+        data.subject_key &&
+        data.subject_key.code === "validation_not_unique"
+      if (!unique) {
+        throw new Error(
+          "artwork seed " + label + ": " + JSON.stringify(err && err.response)
+        )
+      }
+      const rows = await pb.collection("artworks").getFullList({
+        filter: `subject_id = "${body.subject_id}" && role = "${body.role}"`,
+      })
+      if (!rows.length) {
+        throw new Error("artwork seed " + label + ": unique miss and no row")
+      }
+      return rows[0]
+    }
+  }
+  const artHalifax = await seedArtwork("halifax", {
+    scope: sc("A"),
+    created_by: kelby.id,
+    subject_collection: "days",
+    subject_id: halifax.id,
+    role: "postcard",
+  })
+  const artGib = await seedArtwork("gibraltar", {
+    scope: sc("A"),
+    created_by: kelby.id,
+    subject_collection: "days",
+    subject_id: gibraltar.id,
+    role: "postcard",
+  })
+
   // Refresh peers after all membership is final.
   for (const s of Object.values(scopes)) {
     const fresh = await pb.collection("scopes").getOne(s.id)
@@ -776,22 +835,30 @@ export async function seedReferenceTrip(baseUrl, admin) {
       kelby: [
         { collection: "tasks", id: tasks[0].id },
         { collection: "trips", id: trip.id },
+        { collection: "packing_plans", id: packingPlans.kelby },
+        { collection: "artworks", id: artHalifax.id },
       ],
       jill: [
         { collection: "tasks", id: tasks[0].id },
         { collection: "expenses", id: (await pb.collection("expenses").getFullList()).find((e) => e.note === "Madeira café").id },
+        { collection: "packing_plans", id: packingPlans.jill },
+        { collection: "artworks", id: artHalifax.id },
       ],
       clint: [
         { collection: "tasks", id: tasks[0].id },
         { collection: "items", id: itemC1.id },
+        { collection: "artworks", id: artHalifax.id },
       ],
       dawnell: [
         { collection: "tasks", id: tasks[0].id },
         { collection: "items", id: itemC1.id },
+        { collection: "artworks", id: artHalifax.id },
       ],
     },
     attributePack: pack.id,
     items: { j1: itemJ1.id, k1: itemK1.id, c1: itemC1.id },
+    packingPlans,
+    artworks: { halifax: artHalifax.id, gibraltar: artGib.id },
     devices: { kelby: devKelby.id, jill: devJill.id },
     placeGib: placeByName["Gibraltar Rock"].id,
     placePd: placeByName["Ponta Delgada Marina"].id,

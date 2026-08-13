@@ -329,6 +329,20 @@ function assertOutfitOccasionExists(app, record) {
   }
 }
 
+function assertPackingPlanRefsExist(app, record) {
+  return require(`${__hooks}/after_write_lib.js`).assertPackingPlanRefsExist(
+    app,
+    record
+  )
+}
+
+function assertArtworkSubjectScope(app, record) {
+  return require(`${__hooks}/after_write_lib.js`).assertArtworkSubjectScope(
+    app,
+    record
+  )
+}
+
 /**
  * Implementations of the catalog AFTER_WRITE checks, by name.
  * A name in catalog.js that is missing here is a bug, not a no-op.
@@ -338,6 +352,8 @@ var AFTER_WRITE_IMPL = {
   assertOccasionDayScope: assertOccasionDayScope,
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
+  assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertArtworkSubjectScope: assertArtworkSubjectScope,
 }
 
 function resolveAfterWriteCheck(fnName) {
@@ -357,6 +373,7 @@ function resolveAfterWriteCheck(fnName) {
 
 /** Run catalog AFTER_WRITE check for this collection, if any. */
 function runAfterWriteChecks(app, collectionName, record) {
+  require(`${__hooks}/after_write_lib.js`).ensureCatalog(app)
   var catalog = require(`${__hooks}/catalog.js`)
   var map = catalog.AFTER_WRITE || {}
   var fnName = map[collectionName]
@@ -367,13 +384,18 @@ function runAfterWriteChecks(app, collectionName, record) {
 /**
  * Verify every catalog AFTER_WRITE entry resolves. Called at boot so a typo
  * fails on startup rather than on the first write that needed the guard.
+ * When app is passed, also checks PARENT_OF fields and ARTWORK_OF against
+ * the live schema and style pack.
  */
-function validateAfterWriteCatalog() {
+function validateAfterWriteCatalog(app) {
   var catalog = require(`${__hooks}/catalog.js`)
   var map = catalog.AFTER_WRITE || {}
   for (var collectionName in map) {
     if (!Object.prototype.hasOwnProperty.call(map, collectionName)) continue
     resolveAfterWriteCheck(map[collectionName])
+  }
+  if (app) {
+    require(`${__hooks}/after_write_lib.js`).validateCatalog(app)
   }
 }
 
@@ -396,6 +418,9 @@ module.exports = {
   assertOccasionDayScope: assertOccasionDayScope,
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
+  assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertArtworkSubjectScope: assertArtworkSubjectScope,
   runAfterWriteChecks: runAfterWriteChecks,
   validateAfterWriteCatalog: validateAfterWriteCatalog,
+  AFTER_WRITE_IMPL: AFTER_WRITE_IMPL,
 }

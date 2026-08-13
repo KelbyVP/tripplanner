@@ -14,10 +14,10 @@
 ## How to re-capture
 
 ```powershell
-$exe = "D:\Projects\TripPlanner\client\build\TripPlannerApp.exe"
-# Today default; Leave-by: --page leaveby  OR tap teal Today card / Ports tab
-& $exe
-& $exe --page leaveby
+$exe = "D:\projects\tripplanner\client\build\TripPlannerApp.exe"
+# Today is the default page. Leave-by: --page leaveby, or tap the Today leave-by cue.
+& $exe --look-lock
+& $exe --look-lock --page leaveby
 ```
 
 Automation: `PrintWindow` into `client/docs/look-lock/jill-*-live.png`.

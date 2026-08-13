@@ -1,0 +1,65 @@
+#pragma once
+
+#include <QDate>
+#include <QString>
+#include <QVector>
+
+// Plain fixture data. No QObject, no parsing, no Qt UI types.
+
+/// One artwork_manifest.json entry. An empty file means the key is absent.
+struct ArtworkEntry {
+    QString file;
+    int w{0};
+    int h{0};
+    QString sha256;
+};
+
+/// One row of the Today occasion list.
+///
+/// `clock` and `meridiem` are the two halves of `time`, split once at load so
+/// the diary can set them at different sizes. `critical` marks the one entry of
+/// the day that carries a consequence; the screen never picks that row itself.
+struct Occasion {
+    QString time;
+    QString clock;
+    QString meridiem;
+    QString name;
+    QString note;
+    QString eyebrow;
+    QString detail;
+    bool critical{false};
+};
+
+/// One member of the travelling group on the Leave-by screen.
+struct GroupRow {
+    QString dot;
+    QString line;
+};
+
+/// Every value the design fixture carries. Empty until a document loads.
+struct TripData {
+    QString label{QStringLiteral("fixture missing")};
+    QString shipShortName;
+    int dayCount{0};
+    QString ashoreRange;
+    QString postcardNote;
+    int dayNumber{0};
+    QString artworkKey;
+    QString dayKind;
+    QDate date;
+    QString portTitle;
+    QString leaveBy;
+    QString travelMeta;
+    QString locationTitle;
+    QString locationMeta;
+    QString slackLine;
+    int slackMinutes{0};
+    QString allAboard;
+    QString shipTimeLabel;
+    QString clockLabel;
+    QString positionLabel;
+    QString groupTitle;
+    double journeyProgress{0};
+    QVector<Occasion> occasions;
+    QVector<GroupRow> groupRows;
+};

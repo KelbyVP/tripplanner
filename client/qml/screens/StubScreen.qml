@@ -1,20 +1,16 @@
 import QtQuick
-import QtQuick.Layouts
 import TripPlanner
 
+// A destination that is not built yet. The caller supplies the copy, so this
+// screen borrows nothing from another screen's ViewModel.
 Item {
     id: stub
-    property string stubId: "ports"
-
-    readonly property var copy: ({
-        "ports": { title: "Ports", line: "Port days arrive in a later slice." },
-        "pack": { title: "Pack", line: "Packing list arrives in Brief 07." },
-        "memories": { title: "Memories", line: "Captures arrive in a later slice." }
-    })
+    property string title: ""
+    property string line: ""
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.jillGround
+        color: Skin.kraft
     }
 
     Column {
@@ -24,9 +20,9 @@ Item {
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: (stub.copy[stub.stubId] || stub.copy.ports).title
-            color: Theme.jillInk
-            font.family: Theme.fontSans
+            text: stub.title
+            color: Skin.ink
+            font.family: Skin.fontSans
             font.pixelSize: 22
             font.weight: Font.Bold
         }
@@ -34,17 +30,17 @@ Item {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: (stub.copy[stub.stubId] || stub.copy.ports).line
-            color: Theme.jillMuted
-            font.family: Theme.fontSans
+            text: stub.line
+            color: Skin.muted
+            font.family: Skin.fontSans
             font.pixelSize: 14
         }
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: todayVm.fixtureBanner
-            color: Theme.jillMuted2
-            font.family: Theme.fontSans
+            text: Today.fixtureBanner
+            color: Skin.muted
+            font.family: Skin.fontSans
             font.pixelSize: 11
         }
     }

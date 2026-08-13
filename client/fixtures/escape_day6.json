@@ -1,42 +1,68 @@
 {
   "label": "design fixture - not sync",
-  "tripLabel": "Norwegian Escape · Day 4",
-  "scopeLabel": "Trip",
-  "scopeAccent": "#0d7377",
+  "shipShortName": "Escape",
+  "dayCount": 16,
+  "ashoreRange": "ashore 8:00 – 4:30",
+  "postcardNote": "the morning we went ashore",
   "dayNumber": 4,
+  "artworkKey": "day4-halifax",
+  "dayKind": "port",
+  "date": "2026-09-29",
   "portTitle": "Halifax, Canada",
-  "weather": "58°F · Light rain",
-  "ashoreMeta": "Ashore 8:00a – All aboard 4:30p\nAbout 6½ useful hours after the tender",
-  "needsLookTitle": "Passport check still open",
-  "needsLookMeta": "We ask early so there is time to renew if needed.",
-  "cashTitle": "You still need ~$80 CAD",
-  "cashMeta": "Small bills for taxis & market stalls",
-  "unreadCount": 0,
-  "offlinePending": 0,
-  "medDueCount": 0,
   "leaveBy": "3:05",
-  "leaveByMeta": "All aboard 4:30 · 18 min walk + buffer",
+  "travelMeta": "18 min walk + buffer",
   "locationTitle": "You're near the Citadel",
   "locationMeta": "Suggested: walk to pier · taxi if rain picks up",
   "slackLine": "Plenty of time if you leave soon",
-  "slackLabel": "plenty",
   "slackMinutes": 80,
   "allAboard": "4:30",
-  "distanceKm": 1.2,
   "shipTimeLabel": "ship time",
-  "eveningRows": [
-    {"dot": "ok", "title": "Dinner · Main dining", "meta": "Smart casual · Bring a light layer"},
-    {"dot": "warn", "title": "Show · Theater", "meta": "8:30p · Cool indoors"}
-  ],
+  "clockLabel": "2:47",
+  "positionLabel": "GPS",
+  "groupTitle": "YOUR GROUP",
+  "journeyProgress": 0.62,
   "groupRows": [
-    {"dot": "ok", "line": "Kelby · near you"},
-    {"dot": "warn", "line": "Clint & Dawnell · 25 min out"}
+    {
+      "dot": "ok",
+      "line": "Kelby · near you"
+    },
+    {
+      "dot": "warn",
+      "line": "Clint & Dawnell · 25 min out"
+    }
   ],
-  "subtraction": [
-    {"label": "all aboard", "value": "4:30"},
-    {"label": "walk", "value": "-18"},
-    {"label": "buffer", "value": "-15"},
-    {"label": "leave by", "value": "3:05"}
-  ],
-  "occasions": []
+  "occasions": [
+    {
+      "time": "7:30 AM",
+      "name": "Breakfast",
+      "note": "Garden Cafe, deck 15",
+      "detail": "Breakfast on the ship at the Garden Cafe. Ship casual. Ask for a window table if open."
+    },
+    {
+      "time": "9:15 AM",
+      "name": "Off the ship",
+      "note": "Gangway on deck 6",
+      "detail": "Meet at the gangway to head ashore. Wear walking shoes. Bring a light layer."
+    },
+    {
+      "time": "10:00 AM",
+      "name": "Old Town walk",
+      "note": "Market at the pier",
+      "detail": "Old Town walk and market. Bring a light layer and small bills for stalls."
+    },
+    {
+      "time": "3:40 PM",
+      "name": "Back aboard",
+      "note": "She sails at 4:30 sharp",
+      "eyebrow": "DON'T MISS THE BOAT",
+      "critical": true,
+      "detail": "Be back at the pier by 3:40 PM. All aboard is 4:30 PM."
+    },
+    {
+      "time": "6:45 PM",
+      "name": "Dinner",
+      "note": "Manhattan Room, deck 7",
+      "detail": "Dinner in the Manhattan Room. Smart casual. Bring a light layer for the AC."
+    }
+  ]
 }

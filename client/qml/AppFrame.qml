@@ -1,84 +1,99 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import TripPlanner
 
+// The phone shell: one tab stack over one bottom nav. Leave-by is a stack
+// push from Today, not a tab.
 Item {
     id: frame
 
-    // today | leaveby | ports | pack | memories
-    property string currentDestination: "today"
-    property string activeTab: "today"
+    property string initialPage: "today"
+    property string destination: Destinations.has(frame.initialPage)
+                                 ? frame.initialPage : "today"
+    property bool leaveByOpen: frame.initialPage === "leaveby"
+
+    readonly property bool onPhone: Theme.phoneChrome
+    readonly property bool onDarkPage: frame.leaveByOpen
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.jillDesktopWash
+        color: frame.onPhone ? Skin.kraft : Skin.navy
     }
 
-    // Phone-width column centered on desktop (Jill mockups ~390–420)
     Item {
         id: phone
-        width: Math.min(Theme.phoneWidth, parent.width - 24)
-        height: Math.min(parent.height - 24, 780)
+        width: frame.onPhone ? parent.width : Math.min(Theme.phoneWidth, parent.width - 24)
+        height: frame.onPhone ? parent.height : Math.min(parent.height - 24, 852)
         anchors.centerIn: parent
 
         Rectangle {
             anchors.fill: parent
-            radius: 28
-            color: frame.currentDestination === "leaveby" ? Theme.jillNavy : Theme.jillGround
+            radius: frame.onPhone ? 0 : 28
+            color: frame.onDarkPage ? Skin.navy : Skin.kraft
             clip: true
-            border.color: "#2a3a48"
-            border.width: 1
+            border.color: frame.onPhone ? "transparent" : Skin.ink
+            border.width: frame.onPhone ? 0 : 1
 
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
 
-                StackView {
-                    id: stack
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    initialItem: todayPage
-                    Component.onCompleted: {
-                        if (typeof initialPage !== "undefined" && initialPage === "leaveby") {
-                            frame.currentDestination = "leaveby"
-                            frame.activeTab = "ports"
-                            stack.push(leaveByPage)
+
+                    StackLayout {
+                        id: pages
+                        anchors.fill: parent
+                        currentIndex: Destinations.indexOf(frame.destination)
+
+                        Repeater {
+                            model: Destinations.tabs
+
+                            delegate: Loader {
+                                id: pageLoader
+                                required property int index
+                                required property var modelData
+
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                readonly property bool current: pageLoader.index === pages.currentIndex
+                                property bool everVisited: false
+                                onCurrentChanged: if (pageLoader.current) pageLoader.everVisited = true
+                                active: pageLoader.current || pageLoader.everVisited
+
+                                sourceComponent: pageLoader.modelData.page === "today"
+                                                 ? todayPage : stubPage
+
+                                Component {
+                                    id: stubPage
+                                    StubScreen {
+                                        title: pageLoader.modelData.label
+                                        line: pageLoader.modelData.stubLine
+                                    }
+                                }
+                            }
                         }
+                    }
+
+                    Loader {
+                        anchors.fill: parent
+                        active: frame.leaveByOpen
+                        sourceComponent: leaveByPage
                     }
                 }
 
                 JillBottomNav {
-                    id: bottomNav
+                    objectName: "bottomNav"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 58
-                    activeTab: frame.activeTab
-                    dark: frame.currentDestination === "leaveby"
+                    Layout.preferredHeight: 64
+                    activeTab: frame.destination
+                    dark: frame.onDarkPage
                     onTabClicked: function(tab) {
-                        if (tab === "today") {
-                            frame.activeTab = "today"
-                            frame.currentDestination = "today"
-                            stack.pop(null)
-                            if (stack.depth === 0)
-                                stack.push(todayPage)
-                        } else if (tab === "ports") {
-                            // Leave-by is the Ports deep screen for this look-lock
-                            frame.activeTab = "ports"
-                            frame.currentDestination = "leaveby"
-                            if (stack.currentItem && stack.currentItem.objectName === "leaveByScreen")
-                                return
-                            stack.pop(null)
-                            if (stack.depth === 0)
-                                stack.push(todayPage)
-                            stack.push(leaveByPage)
-                        } else {
-                            frame.activeTab = tab
-                            frame.currentDestination = tab
-                            stack.pop(null)
-                            if (stack.depth === 0)
-                                stack.push(todayPage)
-                            stack.push(stubPage, { stubId: tab })
-                        }
+                        frame.destination = tab
+                        frame.leaveByOpen = false
                     }
                 }
             }
@@ -88,37 +103,14 @@ Item {
     Component {
         id: todayPage
         TodayScreen {
-            onRequestLeaveBy: {
-                frame.activeTab = "ports"
-                frame.currentDestination = "leaveby"
-                stack.push(leaveByPage)
-            }
+            onLeaveByRequested: frame.leaveByOpen = true
         }
     }
 
     Component {
         id: leaveByPage
         LeaveByScreen {
-            objectName: "leaveByScreen"
-            onBackRequested: {
-                frame.activeTab = "today"
-                frame.currentDestination = "today"
-                stack.pop()
-            }
-        }
-    }
-
-    Component {
-        id: stubPage
-        StubScreen { }
-    }
-
-    Connections {
-        target: todayVm
-        function onOpenLeaveByRequested() {
-            frame.activeTab = "ports"
-            frame.currentDestination = "leaveby"
-            stack.push(leaveByPage)
+            onBackRequested: frame.leaveByOpen = false
         }
     }
 }

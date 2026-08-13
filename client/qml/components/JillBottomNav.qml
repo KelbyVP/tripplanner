@@ -1,15 +1,18 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import TripPlanner
 
+// The icons are drawn from Rectangle primitives, not written as glyphs, so no
+// destination can ever fall back to a tofu box on a device that lacks a symbol.
 Rectangle {
     id: nav
     property string activeTab: "today"
     property bool dark: false
     signal tabClicked(string tab)
 
-    color: dark ? "#162a36" : "#ffffff"
-    border.color: dark ? "#264653" : Theme.jillNavBorder
+    color: nav.dark ? Skin.navy : Skin.kraft
+    border.color: nav.dark ? Skin.ink : Skin.rule
     border.width: 1
 
     RowLayout {
@@ -18,41 +21,41 @@ Rectangle {
         spacing: 0
 
         Repeater {
-            model: [
-                { id: "today", icon: "⌂", label: "Today" },
-                { id: "ports", icon: "▦", label: "Ports" },
-                { id: "pack", icon: "◫", label: "Pack" },
-                { id: "memories", icon: "◎", label: "Memories" }
-            ]
+            model: Destinations.tabs
+
             delegate: Item {
+                id: tab
+                required property var modelData
+
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                readonly property bool on: modelData.id === nav.activeTab
-                readonly property color onColor: dark ? Theme.jillGoldEnd : Theme.jillTeal
-                readonly property color offColor: dark ? "#88aabb" : Theme.jillNavMuted
+
+                readonly property bool selected: tab.modelData.id === nav.activeTab
+                readonly property color tabColor: Skin.tabInk(tab.selected, nav.dark)
 
                 Column {
                     anchors.centerIn: parent
-                    spacing: 2
-                    Text {
+                    spacing: 3
+
+                    NavIcon {
+                        dest: tab.modelData.id
+                        ink: tab.tabColor
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: modelData.icon
-                        color: on ? onColor : offColor
-                        font.pixelSize: 16
-                        font.family: Theme.fontSans
                     }
+
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: modelData.label
-                        color: on ? onColor : offColor
-                        font.pixelSize: 10
-                        font.family: Theme.fontSans
-                        font.weight: on ? Font.Bold : Font.Normal
+                        text: tab.modelData.label
+                        color: tab.tabColor
+                        font.pixelSize: 12
+                        font.family: Skin.fontSerif
+                        font.weight: tab.selected ? Font.Bold : Font.Normal
                     }
                 }
                 MouseArea {
+                    objectName: "tabHit-" + tab.modelData.id
                     anchors.fill: parent
-                    onClicked: nav.tabClicked(modelData.id)
+                    onClicked: nav.tabClicked(tab.modelData.id)
                 }
             }
         }

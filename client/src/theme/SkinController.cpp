@@ -1,6 +1,16 @@
 #include "SkinController.h"
 
+#include <QQmlEngine>
 #include <QSettings>
+
+namespace {
+
+// Set once at start-up, before the QML engine builds the singleton.
+bool g_lookLock = false;
+
+const char *const kSkinIdKey = "skin/id";
+
+} // namespace
 
 SkinController::SkinController(QObject *parent)
     : QObject(parent)
@@ -8,17 +18,27 @@ SkinController::SkinController(QObject *parent)
     restore();
 }
 
-QVariantList SkinController::swatches() const
+SkinController *SkinController::instance()
 {
-    QVariantList list;
-    for (const auto &s : SkinCatalogue::all())
-        list.push_back(SkinCatalogue::toVariantMap(s));
-    return list;
+    static SkinController *const skin = new SkinController(nullptr);
+    return skin;
 }
 
-QString SkinController::titleFont() const
+SkinController *SkinController::create(QQmlEngine *, QJSEngine *)
 {
-    return m_tokens.useSerif ? fontSerif() : fontSans();
+    SkinController *skin = instance();
+    QQmlEngine::setObjectOwnership(skin, QQmlEngine::CppOwnership);
+    return skin;
+}
+
+void SkinController::setLookLock(bool lookLock)
+{
+    g_lookLock = lookLock;
+}
+
+bool SkinController::lookLock()
+{
+    return g_lookLock;
 }
 
 void SkinController::setSkin(const QString &id)
@@ -28,29 +48,44 @@ void SkinController::setSkin(const QString &id)
 
 void SkinController::cycle()
 {
-    const auto ids = SkinCatalogue::ids();
-    const int idx = ids.indexOf(m_tokens.id);
-    const int next = (idx + 1) % ids.size();
-    apply(SkinCatalogue::byId(ids.at(next)));
+    const QStringList ids = SkinCatalogue::ids();
+    const int index = ids.indexOf(m_tokens.id);
+    apply(SkinCatalogue::byId(ids.at((index + 1) % ids.size())));
+}
+
+QColor SkinController::tabInk(bool selected, bool dark) const
+{
+    if (selected)
+        return dark ? m_tokens.frame : m_tokens.penRed;
+    return dark ? m_tokens.card : m_tokens.navy;
 }
 
 void SkinController::apply(const SkinTokens &tokens)
 {
+    if (tokens.id == m_tokens.id)
+        return;
     m_tokens = tokens;
-    persist();
+    if (!lookLock())
+        persist();
     emit skinChanged();
 }
 
 void SkinController::persist() const
 {
     QSettings settings;
-    settings.setValue(QStringLiteral("skin/id"), m_tokens.id);
+    settings.setValue(QLatin1String(kSkinIdKey), m_tokens.id);
 }
 
 void SkinController::restore()
 {
+    if (g_lookLock) {
+        // Look-lock path: the capture must paint programme every time, so
+        // the stored choice is deliberately ignored here.
+        m_tokens = SkinCatalogue::byId(QStringLiteral("programme"));
+        return;
+    }
+    // byId falls back to the first skin, so an id from an older build cannot
+    // leave the screen without tokens.
     QSettings settings;
-    Q_UNUSED(settings);
-    // Jill look-lock: always start on Programme/Jill cream
-    m_tokens = SkinCatalogue::byId(QStringLiteral("programme"));
+    m_tokens = SkinCatalogue::byId(settings.value(QLatin1String(kSkinIdKey)).toString());
 }

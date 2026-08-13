@@ -5,8 +5,28 @@
 
 import { describe, it, before, after } from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import PocketBase from "pocketbase"
 import { seedReferenceTrip } from "../fixtures/reference-trip.js"
+
+const CONTRACT = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "../../docs/access-control-contract.md"),
+  "utf8"
+)
+
+/** Collection names from contract §5 tables (first-column backticks). */
+function contractCollectionNames() {
+  const section = CONTRACT.split("## 5. Collection inventory")[1] || ""
+  const until = section.split("## 6.")[0] || section
+  const names = new Set()
+  const re = /^\|\s*`([a-z_]+)`\s*\|/gm
+  let m
+  while ((m = re.exec(until))) names.add(m[1])
+  names.delete("users")
+  return names
+}
 
 const URL = process.env.TP_URL || "http://127.0.0.1:18091"
 const ADMIN_EMAIL = process.env.TP_ADMIN_EMAIL || "admin@tripplanner.test"
@@ -46,7 +66,7 @@ async function listAll(pb, collection) {
     return await pb.collection(collection).getFullList({ batch: 200 })
   } catch (err) {
     const status = err?.status || err?.response?.status || 0
-    if (status === 403 || status === 404 || status === 400) return []
+    if (status === 403 || status === 404) return []
     throw err
   }
 }
@@ -95,7 +115,8 @@ describe("TripPlanner access isolation", () => {
 
   it("1: unfiltered list returns only rows in the user's scopes (with positive control)", async () => {
     const collections = await liveCollections(adminPb)
-    assert.ok(collections.length >= 20, `expected many collections, got ${collections.length}`)
+    const expected = [...contractCollectionNames()].sort()
+    assert.deepEqual(collections, expected)
 
     const travelers = ["kelby", "jill", "clint", "dawnell"]
     for (const who of travelers) {
@@ -259,17 +280,18 @@ describe("TripPlanner access isolation", () => {
       `assertion 9: anon expected deny, got HTTP ${anonRes.status}`
     )
 
+    const kelbyFileToken = await kelby.files.getToken()
     const kelbyRes = await fetch(
-      baseFileUrl + (baseFileUrl.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(kelby.authStore.token)
+      baseFileUrl + (baseFileUrl.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(kelbyFileToken)
     )
     assert.ok(
       kelbyRes.status === 403 || kelbyRes.status === 404 || kelbyRes.status === 401,
       `assertion 9: expected file deny for Kelby, got HTTP ${kelbyRes.status}`
     )
 
-    const fileToken = await jill.files.getToken()
+    const jillFileToken = await jill.files.getToken()
     const jillRes = await fetch(
-      baseFileUrl + (baseFileUrl.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(fileToken)
+      baseFileUrl + (baseFileUrl.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(jillFileToken)
     )
     assert.equal(jillRes.status, 200, `assertion 9: Jill should read her own file, got ${jillRes.status}`)
   })
@@ -660,44 +682,103 @@ describe("TripPlanner access isolation", () => {
   })
 
   it("23: Brief 05 — re-parent occasion to other-scope day is rejected", async () => {
-    const daysB = await adminPb.collection("days").getFullList({
-      filter: adminPb.filter("scope = {:s}", { s: fixture.scopes.B }),
-    })
-    // Scope B has no days in fixture; create a private day would need a trip on B.
-    // Use a day from Scope A and an occasion from A, try to move to a day that is
-    // on a different scope by creating a second trip day... Simpler: create a day
-    // under Scope A and attempt re-parent is same scope. Instead create day on a
-    // new scope with trip.
     const stamp = Math.random().toString(36).slice(2, 8)
-    const tripB = await adminPb.collection("trips").create({
-      scope: fixture.scopes.B,
-      created_by: fixture.users.kelby.id,
-      type: "general",
-      name: `reparent-${stamp}`,
-      start: "2027-01-01",
-      end: "2027-01-02",
-    })
-    const dayB = await adminPb.collection("days").create({
-      scope: fixture.scopes.B,
-      created_by: fixture.users.kelby.id,
-      trip: tripB.id,
-      date: "2027-01-01",
-      kind: "sea",
-    })
-    const occA = (
-      await adminPb.collection("occasions").getList(1, 1, {
-        filter: adminPb.filter("scope = {:s}", { s: fixture.scopes.A }),
+    let tripB
+    let dayB
+    try {
+      tripB = await adminPb.collection("trips").create({
+        scope: fixture.scopes.B,
+        created_by: fixture.users.kelby.id,
+        type: "general",
+        name: `reparent-${stamp}`,
+        start: "2027-01-01",
+        end: "2027-01-02",
       })
-    ).items[0]
-    assert.ok(occA)
+      dayB = await adminPb.collection("days").create({
+        scope: fixture.scopes.B,
+        created_by: fixture.users.kelby.id,
+        trip: tripB.id,
+        date: "2027-01-01",
+        kind: "sea",
+      })
+      const occA = (
+        await adminPb.collection("occasions").getList(1, 1, {
+          filter: adminPb.filter("scope = {:s}", { s: fixture.scopes.A }),
+        })
+      ).items[0]
+      assert.ok(occA)
+      let rejected = false
+      try {
+        await adminPb.collection("occasions").update(occA.id, { day: dayB.id })
+      } catch (err) {
+        rejected = true
+        const st = statusOf(err)
+        assert.ok(st === 400 || st === 403, "expected 400/403, got " + st)
+      }
+      assert.ok(rejected, "re-parent across scopes must fail")
+    } finally {
+      if (dayB) {
+        try { await adminPb.collection("days").delete(dayB.id) } catch {}
+      }
+      if (tripB) {
+        try { await adminPb.collection("trips").delete(tripB.id) } catch {}
+      }
+    }
+  })
+
+  it("24: Brief 07 — Clint cannot list Scope B packing_plans", async () => {
+    assert.ok(fixture.packingPlans?.kelby && fixture.packingPlans?.jill, "seed must return packing plan ids")
+    const clint = await authAs("clint")
+    const rows = await listAll(clint, "packing_plans")
+    for (const row of rows) {
+      assert.notEqual(
+        rowScopeId(row),
+        fixture.scopes.B,
+        "Clint must not see Scope B packing_plans"
+      )
+    }
+  })
+
+  it("25: Brief 07 — Clint cannot getOne a Scope B packing plan", async () => {
+    assert.equal(typeof fixture.packingPlans?.kelby, "string", "seed must return packingPlans.kelby as an id")
+    const clint = await authAs("clint")
+    let leaked = false
+    try {
+      await clint.collection("packing_plans").getOne(fixture.packingPlans.kelby)
+      leaked = true
+    } catch (err) {
+      const st = statusOf(err)
+      assert.ok(st === 403 || st === 404, "expected 403/404, got " + st)
+    }
+    assert.equal(leaked, false, "Clint must not getOne Kelby packing plan")
+  })
+
+  it("26: Brief 07 — Kelby lists both traveler packing plans on Scope B", async () => {
+    const kelby = await authAs("kelby")
+    const rows = await listAll(kelby, "packing_plans")
+    const onB = rows.filter((r) => rowScopeId(r) === fixture.scopes.B)
+    const travelers = new Set(onB.map((r) => r.traveler))
+    assert.ok(onB.length >= 2, "Kelby must see both Scope B plans")
+    assert.equal(travelers.size >= 2, true, "Kelby lists both travelers")
+  })
+
+  it("27: Brief 07 — packing plan with unknown trip is rejected", async () => {
+    const travelers = await adminPb.collection("travelers").getFullList()
+    const kelbyTrav = travelers.find((t) => t.user === fixture.users.kelby.id)
     let rejected = false
     try {
-      await adminPb.collection("occasions").update(occA.id, { day: dayB.id })
+      await adminPb.collection("packing_plans").create({
+        scope: fixture.scopes.B,
+        created_by: fixture.users.kelby.id,
+        trip: "nopkxxxxxxxxxx",
+        traveler: kelbyTrav.id,
+        status: "draft",
+      })
     } catch (err) {
       rejected = true
       const st = statusOf(err)
-      assert.ok(st === 400 || st === 403, "expected 400/403, got " + st)
+      assert.ok(st === 400 || st === 404, "expected 400/404, got " + st)
     }
-    assert.ok(rejected, "re-parent across scopes must fail")
+    assert.ok(rejected, "unknown trip must fail")
   })
 })

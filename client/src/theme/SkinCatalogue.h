@@ -1,39 +1,36 @@
 #pragma once
 
+#include <QColor>
 #include <QString>
 #include <QStringList>
-#include <QVariantMap>
 #include <QVector>
 
 struct SkinTokens {
     QString id;
     QString name;
-    QString ground;
-    QString groundCard;
-    QString groundRule;
-    QString textPrimary;
-    QString textSecondary;
-    QString accent;
-    QString bridgeGround;
-    QString bridgeText;
-    QString bridgeAccent;
-    QString warn;
-    QString alert;
-    QString ok;
-    QString info;
-    bool ornament{true};
-    bool useSerif{true};
-    int bodySize{16};
-    int bodyWeight{400};
-    int targetMin{48};
+    QColor kraft;
+    QColor card;
+    QColor frame;
+    QColor ink;
+    QColor muted;
+    QColor penRed;
+    QColor stampFill;
+    QColor navy;
+    QColor rule;
+    QColor tape;
+    QColor grainLight;
+    QColor grainDark;
+    QColor ok;
+    QColor warn;
+    QColor alert;
 };
 
 // Normative skin table — Brief 06 / app-spec §2.7
 class SkinCatalogue
 {
 public:
-    static QVector<SkinTokens> all();
+    /// The normative table, built once and shared by every caller.
+    static const QVector<SkinTokens> &all();
     static SkinTokens byId(const QString &id);
     static QStringList ids();
-    static QVariantMap toVariantMap(const SkinTokens &t);
 };

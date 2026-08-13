@@ -38,7 +38,7 @@ firebase-adminsdk*.json
 *.pfx
 *.key
 
-# Temp / verify scratch
+# Temp / verify scratch. pb_data is ignored at the top of this file.
 _tmp/
 _verify/
 *.log
@@ -46,12 +46,15 @@ _verify/
 *.bak
 *.out
 
-# PocketBase auto-generated types (local only)
-pb/pb_data/
-
 # Build / test artifacts
 coverage/
 .nyc_output/
 
 client/build/
+client/build-tests/
+client/build-android-*/
+
+# Python bytecode from the client gate scripts
+__pycache__/
+*.pyc
 

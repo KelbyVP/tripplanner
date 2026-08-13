@@ -1,28 +1,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include <QQmlContext>
-#include <QFontDatabase>
 #include <QCoreApplication>
 
-#include "TodayViewModel.h"
-#include "FixtureTrip.h"
+#include "Fonts.h"
 #include "SkinController.h"
-#include "LeaveByViewModel.h"
-
-static void loadBundledFonts()
-{
-    const QStringList fonts = {
-        QStringLiteral(":/qt/qml/TripPlanner/assets/fonts/SourceSerif4-Regular.otf"),
-        QStringLiteral(":/qt/qml/TripPlanner/assets/fonts/SourceSerif4-Semibold.otf"),
-        QStringLiteral(":/qt/qml/TripPlanner/assets/fonts/SourceSerif4-Bold.otf"),
-        QStringLiteral(":/qt/qml/TripPlanner/assets/fonts/Inter-Regular.ttf"),
-        QStringLiteral(":/qt/qml/TripPlanner/assets/fonts/Inter-Medium.ttf"),
-        QStringLiteral(":/qt/qml/TripPlanner/assets/fonts/Inter-SemiBold.ttf"),
-        QStringLiteral(":/qt/qml/TripPlanner/assets/fonts/Inter-Italic.ttf"),
-    };
-    for (const QString &path : fonts)
-        QFontDatabase::addApplicationFont(path);
-}
 
 int main(int argc, char *argv[])
 {
@@ -31,33 +12,35 @@ int main(int argc, char *argv[])
     app.setApplicationName(QStringLiteral("TripPlanner"));
     app.setApplicationVersion(QStringLiteral("0.6.0-brief06"));
 
-    loadBundledFonts();
+    QStringList failedFonts;
+    if (!loadBundledFonts(&failedFonts)) {
+        for (const QString &path : failedFonts)
+            qWarning("Font load failed: %s", qUtf8Printable(path));
+    }
 
-    // design fixture - not sync (Brief 06)
-    FixtureTrip fixture;
-    if (!fixture.loadFromResource(QStringLiteral(":/qt/qml/TripPlanner/fixtures/escape_day6.json")))
-        fixture.loadFromResource(QStringLiteral(":/fixtures/escape_day6.json"));
+    const QStringList args = app.arguments();
 
-    TodayViewModel todayVm;
-    todayVm.setFixture(&fixture);
-
-    LeaveByViewModel leaveByVm;
-    leaveByVm.setFixture(&fixture);
-
-    SkinController skinController;
-
-    QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("todayVm"), &todayVm);
-    engine.rootContext()->setContextProperty(QStringLiteral("fixtureTrip"), &fixture);
-    engine.rootContext()->setContextProperty(QStringLiteral("skinController"), &skinController);
-    engine.rootContext()->setContextProperty(QStringLiteral("leaveByVm"), &leaveByVm);
+    // Gate-only: load the QML module (the ABI-sensitive import) and exit.
+    if (args.contains(QStringLiteral("--smoke"))) {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("initialPage"), QStringLiteral("today")}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml")));
+        return engine.rootObjects().isEmpty() ? 1 : 0;
+    }
 
     QString initialPage = QStringLiteral("today");
-    const QStringList args = app.arguments();
-    const int pageIdx = args.indexOf(QStringLiteral("--page"));
-    if (pageIdx >= 0 && pageIdx + 1 < args.size())
-        initialPage = args.at(pageIdx + 1);
-    engine.rootContext()->setContextProperty(QStringLiteral("initialPage"), initialPage);
+    const int pageIndex = args.indexOf(QStringLiteral("--page"));
+    if (pageIndex >= 0 && pageIndex + 1 < args.size())
+        initialPage = args.at(pageIndex + 1);
+
+    SkinController::setLookLock(args.contains(QStringLiteral("--look-lock")));
+    if (SkinController::lookLock() && !journalFamiliesPresent()) {
+        qWarning("Look-lock requires Source Serif 4 and Inter");
+        return 1;
+    }
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("initialPage"), initialPage}});
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));
     QObject::connect(

@@ -2,7 +2,7 @@
 
 **For:** the next assistant taking over this project
 **From:** Grok session of 2026-08-12
-**Status:** Briefs **01–05 shipped in code and on production `:8091`** (foundation, reminders, entry, cash, timeline). Gate green: `PASS migrations 8/8 collections 30/30 ruled assertions 145/145`. Brief 05 deployed 2026-08-12: migration 008, hooks, Escape timeline seed (17 days, ~75 occasions Scope A). Next product slice: **Brief 06** = A01 visual core (frame, skins, scope chip, Today + Leave-by, fixture-only; `design-brief-06-ui-appearance.md`, `build-brief-06-ui-appearance.md`). **Brief 06b** = rest of A01 (registration, store, sync, Windows installer). **Brief 07** = packing recommender.
+**Status:** Briefs **01–05 shipped in code and on production `:8091`**. **Brief 07 packing is in-tree** (migration 009, `packing_lib.js`, climate twin, Escape fixture plans). Ops deploy of 009 + packing seed to `:8091` is deferred. **Brief 08 artwork is in-tree** (migration 010, prompt lib, style pack, client `heroSource` + Halifax stand-in). ComfyUI live render is deferred; Halifax is a stand-in, not a live render. **Brief 06** visual core is dirty in this workspace. Next remaining: **Brief 06b** sync, production packing seed, live ComfyUI.
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This document is self-contained. You do not need the previous conversation.
@@ -176,7 +176,8 @@ nothing else exists in their local database.
 ### Core entities
 
 `User, Scope, Traveler, Trip, Segment, Day, Place, Occasion, Activity, Item, Outfit,
-Expense, CashPlan, Document, MedPlan, Task, Memory, Album, Conflict, DeviceClock, Fact`
+PackingPlan, Artwork, Expense, CashPlan, Document, MedPlan, Task, Memory, Album,
+Conflict, DeviceClock, Fact`
 
 Full field lists are in the specification, section 3.
 
@@ -242,7 +243,9 @@ What you need to know to build correctly:
 
 ## 10. Suggested first task
 
-**Next product slice: Brief 06** — A01 visual core landed in `client\` (fixture-only). Look-lock: `client\docs\look-lock\`. Design: `docs\design-brief-06-ui-appearance.md`. Build: `docs\build-brief-06-ui-appearance.md`. **Brief 06b** = registration / store / sync / Windows installer. **Brief 07** = packing recommender after look lock.
+**Next product slices:** **Brief 06** A01 visual core in `client\` (fixture-only). Look-lock: `client\docs\look-lock\`. Design: `docs\design-brief-06-ui-appearance.md`. Build: `docs\build-brief-06-ui-appearance.md`. **Brief 06b** = registration / store / sync / Windows installer.
+
+**Brief 07 packing and Brief 08 artwork (in-tree, ops deferred):** migrations 009/010, hooks, twins, and isolation seed are in the repo. Production seed of packing plans and live ComfyUI render stay deferred. Design + build briefs: `docs\design-brief-07-packing-recommender.md`, `docs\build-brief-07-packing-recommender.md`, `docs\design-brief-08-artwork.md`, `docs\build-brief-08-artwork.md`.
 
 **Brief 05 ops (done 2026-08-12 on SERVER-2019):** migration 008 applied (`occasions.label`,
 `activities.name`); hooks reloaded (outfits out of `PARENT_OF`); `ops-brief05-timeline.ps1`
