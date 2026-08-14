@@ -238,6 +238,7 @@ what makes a trip visible.
 |---|---|---|
 | `conflicts` | T1 | Visible to the scope whose row is contested |
 | `artworks` | T1 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal |
+| `captions` | T1 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. |
 | `device_clocks` | T4 | A device's offset is the owner's business |
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | |

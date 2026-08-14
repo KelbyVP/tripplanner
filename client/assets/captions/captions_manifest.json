@@ -1,0 +1,142 @@
+{
+  "bundle_version": "2026.08.14.10",
+  "voice_version": "2026.08.1",
+  "entries": {
+    "2026-09-26": {
+      "text": "Golden light on the Hudson.",
+      "words": 5,
+      "chars": 27,
+      "sha256": "b4245bafc5e59f9987a6fa482802ac49fb30fb9310bd844a6a7a455cb94d1363",
+      "caption_id": "ollama-2026-09-26",
+      "subject_key": "days:2026-09-26"
+    },
+    "2026-09-27": {
+      "text": "Golden sun sets over ocean.",
+      "words": 5,
+      "chars": 27,
+      "sha256": "85470d8e71ba4fe47e1f17b1607c8e45ccda2d070bb809dc971feea1203db48e",
+      "caption_id": "ollama-2026-09-27",
+      "subject_key": "days:2026-09-27"
+    },
+    "2026-09-28": {
+      "text": "Lobster boats on the harbor.",
+      "words": 5,
+      "chars": 28,
+      "sha256": "a25bbe01da598964c7084a2e2984f36d8f72054024b343806ab072370ef3ab1a",
+      "caption_id": "ollama-2026-09-28",
+      "subject_key": "days:2026-09-28"
+    },
+    "2026-09-29": {
+      "text": "Golden hour at Bluff cliffs.",
+      "words": 5,
+      "chars": 28,
+      "sha256": "45ac8e323caf4a4255871e62334feaa908503000a333fb81e65c51cb17b15f28",
+      "caption_id": "ollama-2026-09-29",
+      "subject_key": "days:2026-09-29"
+    },
+    "2026-09-30": {
+      "text": "Sunset on the endless blue.",
+      "words": 5,
+      "chars": 27,
+      "sha256": "4e9d4a001c22ee03b6cef59c5fef1e796809a931db8f6f686de61146cb23efcf",
+      "caption_id": "ollama-2026-09-30",
+      "subject_key": "days:2026-09-30"
+    },
+    "2026-10-01": {
+      "text": "Sun sets over endless blue.",
+      "words": 5,
+      "chars": 27,
+      "sha256": "401a60941c55dc1d977bf11d08d408d55e611912ee3b90cb8dd2e99b1b28d0a2",
+      "caption_id": "ollama-2026-10-01",
+      "subject_key": "days:2026-10-01"
+    },
+    "2026-10-02": {
+      "text": "Sea spray on skin tonight.",
+      "words": 5,
+      "chars": 26,
+      "sha256": "b29cfb8654f00554dbe1900f2fa04a4ae11e2bbbd89e4f9a3bde425e76ef61f8",
+      "caption_id": "ollama-2026-10-02",
+      "subject_key": "days:2026-10-02"
+    },
+    "2026-10-03": {
+      "text": "Misty dawn on endless sea.",
+      "words": 5,
+      "chars": 26,
+      "sha256": "d60ee8b2961e229f329ebf583fadcfbb4322bda08a2f31326df28f95dc19aa77",
+      "caption_id": "ollama-2026-10-03",
+      "subject_key": "days:2026-10-03"
+    },
+    "2026-10-04": {
+      "text": "Softly falls sea salt magic.",
+      "words": 5,
+      "chars": 28,
+      "sha256": "8c4cacc58b517cba1a9cab335c106d7826e68c48079cea67ac4849bde60686f5",
+      "caption_id": "ollama-2026-10-04",
+      "subject_key": "days:2026-10-04"
+    },
+    "2026-10-05": {
+      "text": "Waves whisper secrets to me.",
+      "words": 5,
+      "chars": 28,
+      "sha256": "f4126950819beffbcf7babf4885568bece0628dd4d9bc744834d497e72cbcb46",
+      "caption_id": "ollama-2026-10-05",
+      "subject_key": "days:2026-10-05"
+    },
+    "2026-10-06": {
+      "text": "Gentle sea mist on my skin.",
+      "words": 6,
+      "chars": 27,
+      "sha256": "ee12660d0a3c421d33b876ef38df58c38f7afe2f06a9680bf79962597e85a5d3",
+      "caption_id": "ollama-2026-10-06",
+      "subject_key": "days:2026-10-06"
+    },
+    "2026-10-07": {
+      "text": "Warm sunlight on my skin",
+      "words": 5,
+      "chars": 24,
+      "sha256": "522561b1cacae304de6ce5d98ea14ed4e05a166e0b463874a91802c8013fbcca",
+      "caption_id": "ollama-2026-10-07",
+      "subject_key": "days:2026-10-07"
+    },
+    "2026-10-08": {
+      "text": "Golden sunset on old walls.",
+      "words": 5,
+      "chars": 27,
+      "sha256": "0d2c3e0937ccc201352a716b25097fce50df5175aefa9cff036a6b629186016e",
+      "caption_id": "ollama-2026-10-08",
+      "subject_key": "days:2026-10-08"
+    },
+    "2026-10-09": {
+      "text": "Moonlight on the Alhambra.",
+      "words": 4,
+      "chars": 26,
+      "sha256": "9adb69d202ba6cc131e9002a3b296d2ea381d9f73772d0a41a1843695a6cb39e",
+      "caption_id": "ollama-2026-10-09",
+      "subject_key": "days:2026-10-09"
+    },
+    "2026-10-10": {
+      "text": "Warmth on white sand fades.",
+      "words": 5,
+      "chars": 27,
+      "sha256": "438fe45e731e5ecd6f3c29f35874da7da82aada6999f13fd87448a6c39b9e5cb",
+      "caption_id": "ollama-2026-10-10",
+      "subject_key": "days:2026-10-10"
+    },
+    "2026-10-11": {
+      "text": "Sunset over La Seu.",
+      "words": 4,
+      "chars": 19,
+      "sha256": "2d3eece745439977bf0003c46212d9d621f00b3bec99de0f5c03529a2b5db3ea",
+      "caption_id": "ollama-2026-10-11",
+      "subject_key": "days:2026-10-11"
+    },
+    "2026-10-12": {
+      "text": "Siesta beneath La Sagrada.",
+      "words": 4,
+      "chars": 26,
+      "sha256": "7bcc48e66be06b7ce552b045a4bad9b716eb628a32091cb580b1fc7761b5bdae",
+      "caption_id": "ollama-2026-10-12",
+      "subject_key": "days:2026-10-12"
+    }
+  }
+}

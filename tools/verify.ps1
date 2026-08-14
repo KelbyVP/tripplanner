@@ -1,8 +1,8 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Single gate for TripPlanner - Briefs 01-08 (access, reminders, entry, cash,
-  timeline, packing, artwork). UI Brief 06 is separate.
+  Single gate for TripPlanner - Briefs 01-09 (access, reminders, entry, cash,
+  timeline, packing, artwork, captions). UI Brief 06 is separate.
 
   ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
   em dash decodes to a curly quote that terminates a string early and breaks
@@ -155,7 +155,9 @@ try {
     @{ Script = "tools/sync-entry-pack.mjs"; Fail = "entry pack JSON/JS twin drift (sync-entry-pack failed)"; LogName = "sync-entry" },
     @{ Script = "tools/sync-cash-defaults.mjs"; Fail = "cash pack JSON/JS twin drift (sync-cash-defaults failed)"; LogName = "sync-cash" },
     @{ Script = "tools/sync-packing-climate.mjs"; Fail = "packing climate JSON/JS twin drift (sync-packing-climate failed)"; LogName = "sync-packing" },
-    @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" }
+    @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" },
+    @{ Script = "tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
+    @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" }
   )
   foreach ($t in $twins) {
     Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName
@@ -183,22 +185,36 @@ try {
     "pb/pb_hooks/after_write_lib.js",
     "pb/pb_hooks/artwork_prompt_lib.js",
     "pb/pb_hooks/artwork_style_pack.js",
+    "pb/pb_hooks/caption_lib.js",
+    "pb/pb_hooks/caption_voice_pack.js",
+    "pb/pb_hooks/caption_facts_pack.js",
+    "pb/pb_hooks/days_caption_lib.js",
     "tools/artwork-request-lib.mjs",
     "tools/artwork-review-lib.mjs",
     "tools/artwork-worker-lib.mjs",
     "tools/export-artwork-bundle-lib.mjs",
     "tools/seed-escape-artwork-lib.mjs",
     "tools/sync-artwork-styles.mjs",
+    "tools/sync-caption-voice.mjs",
+    "tools/sync-caption-facts.mjs",
+    "tools/caption-request-lib.mjs",
+    "tools/caption-worker-lib.mjs",
+    "tools/caption-review-lib.mjs",
+    "tools/export-caption-bundle-lib.mjs",
     "tools/sync-pack-twin.mjs",
     "tools/escape-packing.mjs",
     "tools/artwork-providers/index.mjs",
     "tools/artwork-providers/fake.mjs",
-    "tools/artwork-providers/sdxl-comfyui.mjs"
+    "tools/artwork-providers/sdxl-comfyui.mjs",
+    "tools/caption-providers/index.mjs",
+    "tools/caption-providers/fake.mjs",
+    "tools/caption-providers/ollama-local.mjs"
   )
   $coverageExcludes = @(
     "tests/**",
     "node_modules/**",
-    "tools/artwork-providers/comfy-http.mjs"
+    "tools/artwork-providers/comfy-http.mjs",
+    "tools/caption-providers/ollama-http.mjs"
   )
   $testFiles = @(
     "tests/access/isolation.test.js",
@@ -242,7 +258,23 @@ try {
     "tests/artwork/worker_export.test.js",
     "tests/artwork/seed_request.test.js",
     "tests/artwork/days_request.test.js",
-    "tests/artwork/seed_client.test.js"
+    "tests/artwork/seed_client.test.js",
+    "tests/caption/voice_pack.test.js",
+    "tests/caption/facts_pack.test.js",
+    "tests/caption/lib_punctuate.test.js",
+    "tests/caption/lib_unique.test.js",
+    "tests/caption/lib_prompt.test.js",
+    "tests/caption/lib_fill.test.js",
+    "tests/caption/lib_branches.test.js",
+    "tests/caption/catalog.test.js",
+    "tests/caption/integration_hooks.test.js",
+    "tests/caption/days_enqueue.test.js",
+    "tests/caption/integration_request.test.js",
+    "tests/caption/worker_queue.test.js",
+    "tests/caption/worker_lease.test.js",
+    "tests/caption/provider.test.js",
+    "tests/caption/export.test.js",
+    "tests/caption/generate.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")

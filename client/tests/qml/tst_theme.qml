@@ -211,7 +211,7 @@ TestCase {
         compare(Today.stampPlace, "HALIFAX")
         compare(Today.stampRegion, "CANADA")
         compare(Today.stampDate, "28 SEP 2026")
-        compare(Today.postcardCaption, "the morning we went ashore")
+        compare(Today.postcardCaption, "Lobster boats on the harbor.")
         compare(Today.ashoreRange, "ashore 8:00 – 4:30")
     }
 

@@ -15,6 +15,7 @@
 #include "ArtworkChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
+#include "CaptionChannel.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
@@ -34,6 +35,10 @@ private slots:
     void stampReadsThePortAndTheVoyageDate();
     void stampDropsTheRegionWhenThePortHasNone();
     void postcardCaptionIsTheNote();
+    void postcardCaptionPrefersBundleText();
+    void postcardCaptionPrefersChannelCache();
+    void captionChannelEnsurePollAndEnv();
+    void captionPasswordComesFromArtworkChannel();
     void ashoreRangeComesFromTheFixture();
     void selectionDrivesTheDetailText();
     void selectionFallsBackToTheNoteLine();
@@ -176,6 +181,22 @@ void TstTodayViewModel::postcardCaptionIsTheNote()
     vm.setFixture(&m_fixture);
     QCOMPARE(vm.postcardCaption(),
              QStringLiteral("the morning we went ashore"));
+}
+
+void TstTodayViewModel::postcardCaptionPrefersBundleText()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-cap-bundle.json"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(R"({"entries":{"2026-09-28":{"text":"We sat on the rail.","sha256":"x","subject_key":"days:2026-09-28"}}})");
+    f.close();
+    QVERIFY(fixture.loadCaptionsManifest(path));
+    TodayViewModel vm(nullptr);
+    vm.setFixture(&fixture);
+    QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
+    QFile::remove(path);
 }
 
 void TstTodayViewModel::ashoreRangeComesFromTheFixture()
@@ -1479,6 +1500,92 @@ void TstTodayViewModel::skinChangeRefreshesOccasionColors()
     skin->cycle();
     QVERIFY(spy.count() >= 1);
     skin->setSkin(before);
+}
+
+void TstTodayViewModel::postcardCaptionPrefersChannelCache()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/captions/records"), 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
+                    "\"text\":\"We sat on the rail.\"}]}"));
+    QTemporaryDir tmp;
+    CaptionChannel captions(fake);
+    captions.setCacheRoot(tmp.path());
+    qputenv("TP_ARTWORK_PASSWORD", "secret");
+    TodayViewModel vm(nullptr);
+    vm.setCaptionChannel(&captions);
+    vm.setCaptionChannel(&captions);
+    vm.setBaseUrl(kTestHost);
+    vm.setFixture(&m_fixture);
+    QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
+    qunsetenv("TP_ARTWORK_PASSWORD");
+}
+
+void TstTodayViewModel::captionChannelEnsurePollAndEnv()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    ArtworkReply empty;
+    empty.status = 200;
+    empty.body = QByteArrayLiteral("{\"items\":[]}");
+    fake.scriptOnce(QStringLiteral("GET"),
+                    QStringLiteral("/api/collections/captions/records"), empty);
+    scriptReply(fake, QStringLiteral("POST"),
+                QStringLiteral("/api/collections/captions/records"), 201,
+                QByteArrayLiteral("{\"id\":\"c-new\",\"status\":\"requested\"}"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/captions/records"), 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"c-new\",\"status\":\"approved\",\"role\":\"hero\","
+                    "\"text\":\"We sat on the rail.\"}]}"));
+
+    qputenv("TP_ARTWORK_EMAIL", "override@tripplanner.local");
+    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
+    QTemporaryDir tmp;
+    CaptionChannel captions(fake);
+    captions.setPollIntervalMs(1);
+    captions.setCacheRoot(tmp.path());
+    TodayViewModel vm(nullptr);
+    vm.setCaptionChannel(&captions);
+    vm.setBaseUrl(kTestHost);
+    vm.setFixture(&m_fixture);
+    QCOMPARE(captions.captionState(), QStringLiteral("requesting"));
+    QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
+    QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
+    qunsetenv("TP_ARTWORK_EMAIL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+}
+
+void TstTodayViewModel::captionPasswordComesFromArtworkChannel()
+{
+    FakeArtworkTransport artFake;
+    FakeArtworkTransport capFake;
+    scriptAuthOk(capFake);
+    scriptReply(capFake, QStringLiteral("GET"), kDaysPath, 200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    scriptReply(capFake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/captions/records"), 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
+                    "\"text\":\"We sat on the rail.\"}]}"));
+    ArtworkChannel art(artFake);
+    art.setPassword(QStringLiteral("secret"));
+    QTemporaryDir tmp;
+    CaptionChannel captions(capFake);
+    captions.setCacheRoot(tmp.path());
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setCaptionChannel(&captions);
+    vm.setBaseUrl(kTestHost);
+    vm.setFixture(&m_fixture);
+    QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
 }
 
 QTEST_MAIN(TstTodayViewModel)

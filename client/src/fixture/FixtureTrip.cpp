@@ -16,6 +16,9 @@ const char *const kFixturePath =
 const char *const kManifestPath =
     ":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json";
 
+const char *const kCaptionsManifestPath =
+    ":/qt/qml/TripPlanner/assets/captions/captions_manifest.json";
+
 } // namespace
 
 FixtureTrip::FixtureTrip(QObject *parent)
@@ -32,6 +35,7 @@ FixtureTrip *FixtureTrip::instance()
         if (!loaded->load(path))
             qWarning("FixtureTrip: failed to load %s", qUtf8Printable(path));
         loaded->loadManifest(QString::fromLatin1(kManifestPath));
+        loaded->loadCaptionsManifest(QString::fromLatin1(kCaptionsManifestPath));
         return loaded;
     }();
     return trip;
@@ -172,4 +176,37 @@ bool FixtureTrip::loadManifest(const QString &path)
 ArtworkEntry FixtureTrip::manifestEntry(const QString &key) const
 {
     return m_manifest.value(key);
+}
+
+bool FixtureTrip::loadCaptionsManifest(const QString &path)
+{
+    m_captions.clear();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        emit tripChanged();
+        return false;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (!document.isObject()) {
+        emit tripChanged();
+        return false;
+    }
+    const QJsonObject entries = document.object().value(QStringLiteral("entries")).toObject();
+    for (auto it = entries.begin(); it != entries.end(); ++it) {
+        const QJsonObject obj = it.value().toObject();
+        CaptionEntry entry;
+        entry.text = obj.value(QStringLiteral("text")).toString();
+        entry.sha256 = obj.value(QStringLiteral("sha256")).toString();
+        entry.subjectKey = obj.value(QStringLiteral("subject_key")).toString();
+        m_captions.insert(it.key(), entry);
+    }
+    emit tripChanged();
+    return true;
+}
+
+CaptionEntry FixtureTrip::captionEntry(const QDate &date) const
+{
+    if (!date.isValid())
+        return {};
+    return m_captions.value(date.toString(QStringLiteral("yyyy-MM-dd")));
 }

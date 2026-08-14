@@ -45,17 +45,18 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     LeaveByViewModel leaveBy(nullptr);
     leaveBy.setFixture(&m_fixture);
 
-    // Today at rest. closeLabel is on the sheet, not the page.
-    const int todayWords = wordCount(today.journalLine())
+    // Today chrome without the caption is a fixed pin (Brief 09 K22).
+    const int todayChrome = wordCount(today.journalLine())
         + wordCount(today.dateLabel())
         + wordCount(today.ashoreRange())
-        + wordCount(today.postcardCaption())
         + wordCount(today.stampPlace())
         + wordCount(today.stampRegion())
         + wordCount(today.stampDate())
         + wordCount(leaveBy.leaveByLabel())
         + wordCount(leaveBy.leaveBy());
-    QCOMPARE(todayWords, 26);
+    QCOMPARE(todayChrome, 21);
+    const int captionWords = wordCount(today.postcardCaption());
+    QVERIFY(captionWords >= 4 && captionWords <= 6);
 
     const int leaveByWords = wordCount(leaveBy.clockLine())
         + wordCount(leaveBy.positionLabel())

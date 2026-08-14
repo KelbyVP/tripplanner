@@ -61,6 +61,7 @@ private slots:
     void writeFailsWhenDestPathIsADirectory();
     void writePngBytesUsesPngExtension();
     void pathIfFreshRejectsWebpNameWithPngMagic();
+    void pathIfFreshAcceptsUnknownExtension();
 };
 
 void TstArtworkCache::writeCreatesFileManifestAndFileUrl()
@@ -291,6 +292,7 @@ void TstArtworkCache::writePngBytesUsesPngExtension()
              QStringLiteral("canada-halifax.7f3a91c2.png"));
     QCOMPARE(readEntry(tmp.path()).value(QStringLiteral("file")).toString(),
              QStringLiteral("canada-halifax.7f3a91c2.png"));
+    QCOMPARE(cache.pathIfFresh(kKey, kRole, kSha), path);
 }
 
 void TstArtworkCache::pathIfFreshRejectsWebpNameWithPngMagic()
@@ -323,6 +325,37 @@ void TstArtworkCache::pathIfFreshRejectsWebpNameWithPngMagic()
     ArtworkCache cache(tmp.path());
     QVERIFY(cache.pathIfFresh(kKey, kRole, kSha).isEmpty());
     QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(staleName)));
+}
+
+void TstArtworkCache::pathIfFreshAcceptsUnknownExtension()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString staleName = QStringLiteral("canada-halifax.7f3a91c2.bin");
+    QFile stale(QDir(tmp.path()).filePath(staleName));
+    QVERIFY(stale.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(stale.write(kBytes) == kBytes.size());
+    stale.close();
+
+    QJsonObject entry;
+    entry.insert(QStringLiteral("file"), staleName);
+    entry.insert(QStringLiteral("sha256"), kSha);
+    entry.insert(QStringLiteral("w"), 1080);
+    entry.insert(QStringLiteral("h"), 720);
+    entry.insert(QStringLiteral("artwork_id"), kArtworkId);
+    QJsonObject entries;
+    entries.insert(kManifestKey, entry);
+    QJsonObject root;
+    root.insert(QStringLiteral("entries"), entries);
+    QFile manifest(QDir(tmp.path()).filePath(QStringLiteral("manifest.json")));
+    QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(manifest.write(QJsonDocument(root).toJson()) > 0);
+    manifest.close();
+
+    ArtworkCache cache(tmp.path());
+    const QString fresh = cache.pathIfFresh(kKey, kRole, kSha);
+    QVERIFY(!fresh.isEmpty());
+    QCOMPARE(QFileInfo(fresh).fileName(), staleName);
 }
 
 QTEST_MAIN(TstArtworkCache)

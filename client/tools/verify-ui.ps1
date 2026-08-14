@@ -35,7 +35,7 @@ function Write-Fail([string]$msg) {
     exit 1
 }
 
-Write-Host "TripPlanner client verify-ui (Briefs 06 and 08)"
+Write-Host "TripPlanner client verify-ui (Briefs 06, 08, and 09)"
 Write-Host "Qt kit: $QtPrefix"
 
 # 1) No-network greps. Artwork C++ and tst_artwork_channel may use QNetwork.
@@ -172,6 +172,42 @@ if ($cmakeText -notlike "*assets/artwork/artwork_manifest.json*") {
     Write-Fail "artwork_manifest.json not in RESOURCES"
 }
 Write-Host "PASS artwork-resources"
+
+# 2c) Captions manifest. Empty entries is legal. Populated entries must
+# carry text, sha256, subject_key; sha256 matches UTF-8 text; 4-6 words;
+# at most 28 characters.
+$captionsPath = Join-Path $ClientRoot "assets\captions\captions_manifest.json"
+if (-not (Test-Path $captionsPath)) { Write-Fail "missing captions_manifest.json" }
+$captions = Get-Content $captionsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not ($captions.PSObject.Properties.Name -contains "entries")) {
+    Write-Fail "captions manifest has no entries object"
+}
+$capEntries = $captions.entries
+if ($capEntries) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    foreach ($name in $capEntries.PSObject.Properties.Name) {
+        $entry = $capEntries.$name
+        if (-not $entry.text) { Write-Fail "captions entry $name missing text" }
+        if (-not $entry.sha256) { Write-Fail "captions entry $name missing sha256" }
+        if (-not $entry.subject_key) { Write-Fail "captions entry $name missing subject_key" }
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$entry.text)
+        $hash = -join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString("x2") })
+        if ($hash -ne ([string]$entry.sha256).ToLowerInvariant()) {
+            Write-Fail "captions sha256 mismatch for $name"
+        }
+        $words = @(([string]$entry.text) -replace '[.!?]+$','' -split '\s+' | Where-Object { $_ })
+        if ($words.Count -lt 4 -or $words.Count -gt 6) {
+            Write-Fail "captions entry $name word count $($words.Count)"
+        }
+        if (([string]$entry.text).Length -gt 28) {
+            Write-Fail "captions entry $name over 28 chars"
+        }
+    }
+}
+if ($cmakeText -notlike "*assets/captions/captions_manifest.json*") {
+    Write-Fail "captions_manifest.json not in RESOURCES"
+}
+Write-Host "PASS captions-manifest"
 
 $plates = @("plate_port.webp", "plate_sea.webp", "plate_embark.webp", "plate_disembark.webp")
 $plateDir = Join-Path $ClientRoot "assets\placeholders"

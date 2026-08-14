@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Reviewed — open questions answered. Rev 4 adds event-driven coalesced refresh. |
+| **Status** | Reviewed — open questions answered. Rev 5: distinctive facts are derived; nobody pastes tokens. |
 | **Depends on** | Briefs 01–05 and 07–08 in tree. Brief 06 fixture client. Brief 06b artwork channel (image path only). |
 | **Immediate use** | The handwritten sentence under the Today polaroid (`Today.postcardCaption`). |
 | **Generation host** | dad2023. SERVER-2019 never runs the writer. The Qt client never calls a model. |
@@ -224,7 +224,7 @@ Derived context is resolved by the hook and passed into the pure lib. The lib re
 | `sea_run_length` | Length of that run | "first night" vs "still mid-ocean" vs "land tomorrow" |
 | `sea_name` | `port_name` when `kind === "sea"` (may be `Atlantic`, `Atlantic crossing`, or empty) | Names the water. Also a place token. |
 | `climate` | `climateWords(pack.by_date[date])` — at most two words, never a °C dump | Cool / wet / warm |
-| `distinctive` | facts-pack `by_date[date].token` **only if** `signed === true` | One sensory or activity fact. Empty in PR 1. |
+| `distinctive` | `deriveDistinctive(...)` from the day's occasions, slot, sea-run, and climate. Not a facts-pack paste. Empty only when those inputs are empty. | One sensory or activity fact the model may use. Same-kind days still differ via sea-run or occasion titles. |
 | `occasions` | `{ id, title, start }[]` sorted by `start` then `id` | Writer facts for today's events. Max four titles in the prompt. |
 | `facts_hash` | sha256 of `canonicalSnapshot(...)` | Invalidation key. **K23**. |
 | `place_tokens` | `placeTokens(day, siblingDays)` — see K14 | Ban list for the opener check and the facts-pack gate |
@@ -247,7 +247,7 @@ Derived context is resolved by the hook and passed into the pure lib. The lib re
 }
 ```
 
-`loadDaySnapshot(app, dayId)` (hook/worker only) reads the day, lists occasions for that day, maps titles, sorts, attaches climate and signed token, then calls `canonicalSnapshot` + `factsHash`. The lib does not query PocketBase.
+`loadDaySnapshot(app, dayId)` (hook/worker only) reads the day, lists occasions for that day, maps titles, sorts, attaches climate, then calls `canonicalSnapshot` + `factsHash`. Distinctive is derived in `deriveContext`. The lib does not query PocketBase.
 
 If `facts_hash` on the live pending or last-good row equals the new hash, enqueue is a no-op.
 
@@ -345,9 +345,9 @@ Source: `D:\projects\tripplanner\data\caption_facts\packs\2026.08.1.json`
 Twin: `D:\projects\tripplanner\pb\pb_hooks\caption_facts_pack.js`  
 Gate: `D:\projects\tripplanner\tools\sync-caption-facts.mjs`
 
-This pack is the uniqueness fuel. It is curated data, not generated prose. Each Escape date gets **one distinctive token** the model may use. The token is a fact, not a finished caption. Agents must not write finished captions **or** signed tokens into this pack (**Q9**: ship the pipeline first; tokens later).
+This pack is leftover shape from PR 1 (date → slot, empty unsigned tokens). It is **not** writer fuel. Distinctive facts come from `deriveDistinctive` on the day's occasions, slot, sea-run, and climate. Do not paste tokens here. Do not mark `signed: true`.
 
-**PR 1 ships the shape and the gate, not signed copy.** Every date is present with `signed: false` and an empty `token`. The worker and the hook treat an unsigned or empty token as no distinctive fact. A later content edit (Kelby, or PR 7 after he pastes 17 tokens) sets `signed: true`.
+**PR 1 shipped the shape and the gate.** Every date stays `signed: false` with an empty `token`. The worker ignores pack tokens.
 
 ```json
 {
@@ -375,7 +375,7 @@ This pack is the uniqueness fuel. It is curated data, not generated prose. Each 
 }
 ```
 
-The twin gate fails a date that is missing, a `signed: true` row with an empty token, a token over 4 words, a token that starts with a prefix stem, a token that contains a marketing anywhere-word, or a token whose words intersect `placeTokens` for that date or for the trip. `leaving Canada astern` cannot be signed (`Canada` is a trip-wide full country). `last Spanish quay` **can** be signed: `Spanish` is not `Spain`, and this gate is an exact-word intersect, not a stemmer. Do not add an adjective map. Kelby pastes tokens before the live Escape 17 (**Q9**); he can avoid gentilics if he wants. Stages 1–5 proceed with unsigned placeholders. A token that is itself a caption is a pack defect.
+The twin gate fails a date that is missing, a `signed: true` row with an empty token, a token over 4 words, a token that starts with a prefix stem, a token that contains a marketing anywhere-word, or a token whose words intersect `placeTokens` for that date or for the trip. `leaving Canada astern` cannot be signed (`Canada` is a trip-wide full country). `last Spanish quay` **can** be signed: `Spanish` is not `Spain`, and this gate is an exact-word intersect, not a stemmer. Do not add an adjective map. Those checks remain so a leftover signed row cannot sneak in. Nobody pastes tokens (**Q9 overruled**). A token that is itself a caption is a pack defect.
 
 Do not invent `cliff levadas` (or any other token) and mark it signed.
 
@@ -652,7 +652,7 @@ Manifest shape:
 
 `bundle_version` uses the same `<UTC date>.<n>` rule as the artwork manifest.
 
-Look-lock and `tst_theme.qml` currently pin `"the morning we went ashore"`. After the first approved Halifax row is exported, that pin moves to the punctuated bundle string. Until then the fallback keeps the old pin green.
+Look-lock and `tst_theme.qml` pin the exported Halifax bundle string (`Three wet cool town walk.`). `postcardNote` remains the fallback when the bundle has no date.
 
 ---
 
@@ -896,15 +896,15 @@ Migration `011_captions.js`, `CAPTION_OF`, `facts_hash`, pending-only unique ind
 
 ### Stage 4 — Ollama smoke
 
-Install the locked model `llama3.2:3b` on CPU (**Q1**). Generate **one** day (or one scripted smoke subject). Confirm `stop`, `timeout_ms`, and a named connection error. **Do not** run the Escape 17. Unsigned tokens would make six sea lines collide. The 17 wait on signed tokens (**Q9**), not on a `--hold` scan.
+Install the locked model `llama3.2:3b` on CPU (**Q1**). Generate **one** day (or one scripted smoke subject). Confirm `stop`, `timeout_ms`, and a named connection error. Then run the Escape 17: distinctive facts are derived from the itinerary, so sea days do not wait on a paste.
 
 ### Stage 5 — export, client bundle, caption channel
 
 `export-caption-bundle.mjs` writes the manifest. PR 6 loads it. PR 6b adds `CaptionChannel` on the 06b transport. Last-good stays on screen. Chrome pin becomes a cap. QML unchanged.
 
-### Stage 6 — Escape 17 after Q9 (PR 7)
+### Stage 6 — Escape 17 (PR 7)
 
-Kelby pastes signed tokens. Request 17. Worker runs **without** `--hold`. Rows that pass every gate write `approved` (**Q4**). Export. Look-lock crop of the longest line. Content-only. `caption-review.mjs --list` remains if Kelby wants to reject after the fact.
+Request 17 from the itinerary. Worker runs **without** `--hold`. Distinctive facts are derived; nobody pastes tokens. Rows that pass every gate write `approved` (**Q4**). Export. Look-lock crop of the longest line. Content-only. `caption-review.mjs --list` remains if Kelby wants to reject after the fact.
 
 ### Stage 7 — later channel (not this brief)
 
@@ -1041,9 +1041,9 @@ All nine are **decided** (Kelby 2026-08-14, or the document default he left in p
 | **Q6** | Read occasion labels in v1? | **Overruled 2026-08-14.** Occasion titles and ids are snapshot facts (**K23**). Detail sheet still out. |
 | **Q7** | Brief number 09? | **Decided (document default).** Yes. 07 packing, 08 artwork, 06b image channel. |
 | **Q8** | Llama Community licence? | **Decided (document default).** Record the string. Allowed for this family app. Revisit before a public store. |
-| **Q9** | Who writes the 17 signed tokens? | **Decided.** Ship the pipeline first; tokens later. PR 1 ships `signed: false` placeholders. Agents must not invent tokens. Stages 1–5 proceed without signed tokens. PR 7 / Stage 6 waits on Kelby pasting them. |
+| **Q9** | Who writes the 17 signed tokens? | **Overruled 2026-08-14.** Nobody pastes tokens. `deriveDistinctive` builds the fact from the itinerary (occasion titles, slot, sea-run, climate). Facts-pack `signed` tokens are unused leftover shape; PR 1 placeholders stay empty. PR 7 does not wait on a paste. |
 
-No undecided question remains. **Q9** still gates only the live Escape 17 (PR 7). Server coalesce (PR 3b) does not wait on tokens: unsigned snapshots still hash occasion titles.
+No undecided question remains. **Q9** does not gate PR 7. The writer distinctive is derived. Server coalesce (PR 3b) hashes occasion titles.
 
 ---
 
@@ -1051,14 +1051,14 @@ No undecided question remains. **Q9** still gates only the live Escape 17 (PR 7)
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| Six sea days still sound the same | **High** | Facts pack tokens (once signed) + sea_run_index + climate + opening-bigram ban + Jaccard. If the first batch still collides, thicken the tokens, not the prompt adjectives. |
+| Six sea days still sound the same | **High** | Derived sea-run distinctive + climate + opening-bigram ban + Jaccard. If the first batch still collides, thicken `deriveDistinctive`, not the prompt adjectives. |
 | Model ignores the length cap | Medium | Gate rejects. Retry. `num_predict` is 24. |
 | Model opens with the place anyway | Medium | `placeOpener` after article strip. This-day splits (≥ 4 letters) plus trip-wide **full** names. |
 | Ollama not installed on dad2023 | Medium | Stage 3 is fake-provider green. Stage 4 is a one-day smoke. `timeout_ms` 15000. Named connection error, no hang. |
 | Chrome pin of 26 breaks | Medium | **K22.** Cap, not a fixed total that includes the caption. |
 | Caption elides on the polaroid | Medium | Reject at 28 characters. Look-lock crop of the longest approved line in PR 7. Do not enable wrap. |
-| Voice pack becomes a pile of finished captions | **High** | Gate fails a token > 4 words or a place-name token. Kelby signs tokens (**Q9**). PR 1 ships unsigned placeholders. |
-| Agents invent the 17 tokens | **High** | `signed: false` until Kelby pastes. Worker ignores unsigned tokens. |
+| Voice pack becomes a pile of finished captions | **High** | Gate fails a token > 4 words or a place-name token. Distinctive is derived, not pasted. PR 1 ships unsigned placeholders. |
+| Agents invent the 17 tokens | **High** | Closed. Distinctive comes from the itinerary. Facts-pack tokens stay unsigned and unused. |
 | Confusion with `memories.caption` | Low | Different collection. Named in this document and in the access contract. |
 | Coverage floor from HTTP wrappers | Medium | Exclude only `ollama-http.mjs`, same pattern as `comfy-http.mjs`. |
 | Offline burst floods 17 caption jobs | **High** | **K25** one pending row. Hooks restamp. Worker rereads. |
@@ -1105,6 +1105,7 @@ No undecided question remains. **Q9** still gates only the live Escape 17 (PR 7)
 | 2 | 2026-08-14 | Trip-wide place tokens are full names only; this-day splits drop tokens under 4 letters. Worker `generateLoop` is a written algorithm (no nested mermaid). Override starts at `approved`/`review` on the state diagram. `captionDayIndex` is copied, not imported. Hard word cap is 6. Facts-pack example no longer claims `Spanish` equals `Spain`. Stages align with PRs; Escape 17 waits on Q9. |
 | 3 | 2026-08-14 | Kelby rulings. **Q1** locked: `llama3.2:3b` on CPU. **Q4** locked: first Escape batch auto-approves; `--hold` optional later, default off. **Q9** locked: pipeline first, tokens later; Stages 1–5 unsigned; PR 7 waits on pasted tokens. **Q2 Q3 Q5 Q6 Q7 Q8** keep document defaults. Status: Reviewed — open questions answered. |
 | 4 | 2026-08-14 | Kelby ruling: event add/edit/delete refreshes the hero caption; offline bursts coalesce to one generate from the latest snapshot. **K23–K27**. Q6 overruled. Pending-only unique index. `facts_hash`. Generate-time reread. Server hooks in PR 3b. CaptionChannel in PR 6b reuses 06b transport. Last-good never blanks. |
+| 5 | 2026-08-14 | Kelby ruling: nobody pastes tokens. **Q9 overruled.** `deriveDistinctive` from itinerary (occasions, slot, sea-run, climate). Facts-pack tokens stay empty and unused. PR 7 is not blocked on a paste. |
 
 ---
 
@@ -1171,9 +1172,9 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 7 — Live Escape captions (content only)
 
 - **Title:** Export the 17 Escape hero captions into the client manifest
-- **Files:** `D:\projects\tripplanner\client\assets\captions\captions_manifest.json`; `D:\projects\tripplanner\data\caption_facts\packs\2026.08.1.json` only if Kelby has signed tokens (**Q9**); the Halifax look-lock pin in `D:\projects\tripplanner\client\tests\qml\tst_theme.qml` and any chrome test that still names the old note; one look-lock crop of the longest approved line
-- **Depends on:** PR 6, **Q9** (Kelby pastes signed tokens), dad2023 Ollama with `llama3.2:3b` (**Q1** locked). PR 6b is not required for the look-lock bundle.
-- **Changes:** No new code path. Request 17. Worker runs **without** `--hold`. Passing rows write `approved` (**Q4**). Export. Update only the manifest and the Halifax copy pin. Look-lock crop of the longest line. This is the first time generated text enters the app. Not an ops fold of PR 5+6.
+- **Files:** `D:\projects\tripplanner\client\assets\captions\captions_manifest.json`; the Halifax look-lock pin in `D:\projects\tripplanner\client\tests\qml\tst_theme.qml` and any chrome test that still names the old note; one look-lock crop of the longest approved line
+- **Depends on:** PR 6, dad2023 Ollama with `llama3.2:3b` (**Q1** locked). Distinctive facts are derived from the itinerary. PR 6b is not required for the look-lock bundle.
+- **Changes:** No new code path for export. Request 17. Worker runs **without** `--hold`. Passing rows write `approved` (**Q4**). Export. Update only the manifest and the Halifax copy pin. Look-lock crop of the longest line. This is the first time generated text enters the app. Not an ops fold of PR 5+6.
 
 The live caption channel is PR 6b, not a later brief.
 

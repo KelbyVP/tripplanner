@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 
@@ -23,6 +24,9 @@ private slots:
     void emptyPathWritesNothing();
     void defaultPathIsRoamingTripPlannerLogs();
     void omitsPasswordText();
+    void omitsBarePasswordWord();
+    void writeFailsWhenParentCannotBeCreated();
+    void writeFailsWhenPathIsADirectory();
 };
 
 void TstArtworkPipelineLog::init()
@@ -138,6 +142,50 @@ void TstArtworkPipelineLog::omitsPasswordText()
     QVERIFY(!raw.contains("ArtClient-TripPlanner-01!"));
     QVERIFY(!raw.contains("password="));
     QVERIFY(raw.contains("token"));
+}
+
+void TstArtworkPipelineLog::omitsBarePasswordWord()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
+    ArtworkPipelineLog::instance().setPath(path);
+    ArtworkPipelineLog::instance().write(QStringLiteral("token"),
+                                         QStringLiteral("leaked Password in detail"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray raw = f.readAll();
+    QVERIFY(!raw.contains("Password"));
+    QVERIFY(!raw.contains("leaked"));
+    QVERIFY(raw.contains("token"));
+}
+
+void TstArtworkPipelineLog::writeFailsWhenParentCannotBeCreated()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString blocker = QDir(tmp.path()).filePath(QStringLiteral("blocker"));
+    QFile f(blocker);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    QVERIFY(f.write(QByteArrayLiteral("x")) == 1);
+    f.close();
+    const QString path = QDir(blocker).filePath(QStringLiteral("logs/artwork-pipeline.log"));
+    ArtworkPipelineLog::instance().setPath(path);
+    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+                                         QStringLiteral("days:canada/halifax"));
+    QVERIFY(!QFile::exists(path));
+}
+
+void TstArtworkPipelineLog::writeFailsWhenPathIsADirectory()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = QDir(tmp.path()).filePath(QStringLiteral("artwork-pipeline.log"));
+    QVERIFY(QDir().mkpath(path));
+    ArtworkPipelineLog::instance().setPath(path);
+    ArtworkPipelineLog::instance().write(QStringLiteral("ensure start"),
+                                         QStringLiteral("days:canada/halifax"));
+    QVERIFY(QFileInfo(path).isDir());
 }
 
 QTEST_MAIN(TstArtworkPipelineLog)

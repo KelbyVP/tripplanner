@@ -343,6 +343,13 @@ function assertArtworkSubjectScope(app, record) {
   )
 }
 
+function assertCaptionSubjectScope(app, record) {
+  return require(`${__hooks}/after_write_lib.js`).assertCaptionSubjectScope(
+    app,
+    record
+  )
+}
+
 /**
  * Implementations of the catalog AFTER_WRITE checks, by name.
  * A name in catalog.js that is missing here is a bug, not a no-op.
@@ -354,6 +361,7 @@ var AFTER_WRITE_IMPL = {
   assertOutfitOccasionExists: assertOutfitOccasionExists,
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
+  assertCaptionSubjectScope: assertCaptionSubjectScope,
 }
 
 function resolveAfterWriteCheck(fnName) {
@@ -420,6 +428,7 @@ module.exports = {
   assertOutfitOccasionExists: assertOutfitOccasionExists,
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
+  assertCaptionSubjectScope: assertCaptionSubjectScope,
   runAfterWriteChecks: runAfterWriteChecks,
   validateAfterWriteCatalog: validateAfterWriteCatalog,
   AFTER_WRITE_IMPL: AFTER_WRITE_IMPL,
