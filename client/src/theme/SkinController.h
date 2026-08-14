@@ -37,6 +37,7 @@ class SkinController : public QObject
     Q_PROPERTY(qreal radiusCard READ radiusCard CONSTANT)
     Q_PROPERTY(QString fontSerif READ fontSerif CONSTANT)
     Q_PROPERTY(QString fontSans READ fontSans CONSTANT)
+    Q_PROPERTY(QString fontScript READ fontScript CONSTANT)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -71,6 +72,7 @@ public:
     qreal radiusCard() const { return 16; }
     QString fontSerif() const { return QStringLiteral("Source Serif 4"); }
     QString fontSans() const { return QStringLiteral("Inter"); }
+    QString fontScript() const { return QStringLiteral("Dancing Script"); }
 
     const SkinTokens &tokens() const { return m_tokens; }
 

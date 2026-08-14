@@ -109,7 +109,13 @@ export function refuseDuplicate(existing, subjectKey, role) {
     ok: false,
     error: "live artwork already exists for " + subjectKey + " / " + role,
     id: hit.id,
+    subject_key: subjectKey,
   }
+}
+
+export function isLiveDuplicateError(result) {
+  if (!result || result.ok !== false) return false
+  return String(result.error || "").startsWith("live artwork already exists")
 }
 
 export async function requestArtwork(pb, flags, createdBy) {
@@ -183,6 +189,7 @@ async function requestTrip(pb, flags, createdBy) {
   })
   const roles = flags.role ? [flags.role] : spec.roles
   const rows = []
+  const skipped = []
   for (const day of days) {
     for (const role of roles) {
       if (!spec.roles.includes(role)) {
@@ -198,9 +205,20 @@ async function requestTrip(pb, flags, createdBy) {
         },
         actor
       )
-      if (!result.ok) return result
+      if (!result.ok) {
+        if (isLiveDuplicateError(result)) {
+          skipped.push({
+            id: result.id,
+            dayId: day.id,
+            role,
+            subject_key: result.subject_key,
+          })
+          continue
+        }
+        return result
+      }
       rows.push(result.row)
     }
   }
-  return { ok: true, rows }
+  return { ok: true, rows, skipped }
 }

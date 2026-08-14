@@ -237,8 +237,8 @@ describe("lease", () => {
         }
       },
     })
-    assert.equal(s.get("r1").status, "review")
-    assert.ok(result.log.some((l) => l.result === "review"))
+    assert.equal(s.get("r1").status, "approved")
+    assert.ok(result.log.some((l) => l.result === "approved"))
     assert.ok(written)
     assert.match(String(written), /^[0-9a-f]{32}$/)
   })

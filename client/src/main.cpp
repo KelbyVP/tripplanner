@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
 
     SkinController::setLookLock(args.contains(QStringLiteral("--look-lock")));
     if (SkinController::lookLock() && !journalFamiliesPresent()) {
-        qWarning("Look-lock requires Source Serif 4 and Inter");
+        qWarning("Look-lock requires Source Serif 4, Inter, and Dancing Script");
         return 1;
     }
 

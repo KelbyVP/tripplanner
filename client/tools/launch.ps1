@@ -9,6 +9,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "artwork-channel-env.ps1")
+Import-ArtworkChannelEnv
 $ClientRoot = Split-Path -Parent $PSScriptRoot
 $BuildDir = Join-Path $ClientRoot "build"
 $Exe = Join-Path $BuildDir "TripPlannerApp.exe"

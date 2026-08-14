@@ -75,6 +75,25 @@ describe("subjectKey", () => {
     )
   })
 
+  it("empty country sea day is days:/port slug (expected)", () => {
+    assert.equal(
+      lib.subjectKey(
+        "days",
+        { country: "", port_name: "Atlantic crossing", kind: "sea" },
+        DAYS_SPEC
+      ),
+      "days:/atlantic-crossing"
+    )
+    assert.equal(
+      lib.subjectKey(
+        "days",
+        { country: "", port_name: "Atlantic", kind: "sea" },
+        DAYS_SPEC
+      ),
+      "days:/atlantic"
+    )
+  })
+
   it("accents and spaces become an ASCII slug, stable (edge)", () => {
     const row = { country: "Portugal", port_name: "Ponta Delgada" }
     assert.equal(

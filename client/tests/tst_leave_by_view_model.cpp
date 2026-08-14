@@ -4,6 +4,7 @@
 
 #include <QtTest>
 #include <QColor>
+#include <QDate>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlEngine>
@@ -46,6 +47,10 @@ private slots:
     void journeyProgressClamped();
     void demoApiIsNotQml();
     void singletonFactoryWiresTheFixture();
+    void halifaxHasLeaveBy();
+    void seaDayHasEmptyLeaveBy();
+    void hasLeaveByFollowsLeaveByText();
+    void sydneyHasEmptyLeaveByAndLiveRestoresHalifax();
 
 private:
     FixtureTrip m_fixture{nullptr};
@@ -141,6 +146,7 @@ void TstLeaveByViewModel::leaveByWithoutFixtureIsEmpty()
 {
     LeaveByViewModel vm(nullptr);
     QVERIFY(vm.leaveBy().isEmpty());
+    QVERIFY(!vm.hasLeaveBy());
     QVERIFY(vm.leaveByMeta().isEmpty());
     QVERIFY(vm.clockLine().isEmpty());
     QVERIFY(vm.fixtureBanner().isEmpty());
@@ -430,6 +436,65 @@ void TstLeaveByViewModel::singletonFactoryWiresTheFixture()
     QVERIFY(leaveBy);
     QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:05"));
     delete leaveBy;
+}
+
+void TstLeaveByViewModel::halifaxHasLeaveBy()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setFixture(&m_fixture);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+    QVERIFY(vm.hasLeaveBy());
+    QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
+}
+
+void TstLeaveByViewModel::seaDayHasEmptyLeaveBy()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setFixture(&m_fixture);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+    QVERIFY(vm.hasLeaveBy());
+
+    m_fixture.selectPrevDay();
+    QCOMPARE(m_fixture.data().dayKind, QStringLiteral("sea"));
+    QVERIFY(vm.leaveBy().isEmpty());
+    QVERIFY(!vm.hasLeaveBy());
+}
+
+void TstLeaveByViewModel::hasLeaveByFollowsLeaveByText()
+{
+    LeaveByViewModel bare(nullptr);
+    QVERIFY(bare.leaveBy().isEmpty());
+    QVERIFY(!bare.hasLeaveBy());
+
+    LeaveByViewModel vm(nullptr);
+    vm.setFixture(&m_fixture);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+    QVERIFY(vm.hasLeaveBy());
+
+    m_fixture.selectPrevDay();
+    QCOMPARE(m_fixture.data().dayKind, QStringLiteral("sea"));
+    QVERIFY(vm.leaveBy().isEmpty());
+    QVERIFY(!vm.hasLeaveBy());
+}
+
+void TstLeaveByViewModel::sydneyHasEmptyLeaveByAndLiveRestoresHalifax()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setFixture(&m_fixture);
+    QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
+    QVERIFY(vm.hasLeaveBy());
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+
+    m_fixture.selectNextDay();
+    QCOMPARE(m_fixture.data().date, QDate(2026, 9, 29));
+    QCOMPARE(m_fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
+    QVERIFY(!vm.hasLeaveBy());
+    QVERIFY(vm.leaveBy().isEmpty());
+
+    m_fixture.selectLiveDay();
+    QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
+    QVERIFY(vm.hasLeaveBy());
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
 }
 
 QTEST_MAIN(TstLeaveByViewModel)

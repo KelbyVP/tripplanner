@@ -5,6 +5,7 @@
 // only points QSettings at a test name, because a QML test changes the skin
 // and SkinController persists that choice.
 #include "TpNoModalDialogs.h"
+#include "Fonts.h"
 
 #include <QtQuickTest>
 #include <QCoreApplication>
@@ -20,6 +21,7 @@ public slots:
         QCoreApplication::setOrganizationName(QStringLiteral("TripPlannerTest"));
         QCoreApplication::setApplicationName(QStringLiteral("QmlTest"));
         QSettings().clear();
+        loadBundledFonts();
     }
 };
 

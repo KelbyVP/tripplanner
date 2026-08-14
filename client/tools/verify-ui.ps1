@@ -38,21 +38,52 @@ function Write-Fail([string]$msg) {
 Write-Host "TripPlanner client verify-ui (Briefs 06 and 08)"
 Write-Host "Qt kit: $QtPrefix"
 
-# 1) No network libs in sources (CMake may mention Network only inside FATAL_ERROR guard)
+# 1) No-network greps. Artwork C++ and tst_artwork_channel may use QNetwork.
+# QML and all other C++ stay off the network (Brief 06b K7, K20).
 $netHits = @()
-Get-ChildItem -Path (Join-Path $ClientRoot "src") -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+Get-ChildItem -Path (Join-Path $ClientRoot "qml") -Recurse -Include *.qml -ErrorAction SilentlyContinue | ForEach-Object {
+    $hits = Select-String -Path $_.FullName -Pattern "XMLHttpRequest|WebSocket|http://|https://|QNetwork|:8091"
+    foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+}
+$srcRoot = Join-Path $ClientRoot "src"
+Get-ChildItem -Path $srcRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
+    $_.FullName -notmatch '[\\/]artwork[\\/]'
+} | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|PocketBase|:8091|http://|https://"
     foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
 }
-Get-ChildItem -Path (Join-Path $ClientRoot "qml") -Recurse -Include *.qml -ErrorAction SilentlyContinue | ForEach-Object {
-    $hits = Select-String -Path $_.FullName -Pattern "XMLHttpRequest|WebSocket|http://|https://"
+$artRoot = Join-Path $srcRoot "artwork"
+if (Test-Path $artRoot) {
+    Get-ChildItem -Path $artRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+        $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket"
+        foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+    }
+}
+$channelTest = Join-Path $ClientRoot "tests\tst_artwork_channel.cpp"
+if (Test-Path $channelTest) {
+    $hits = Select-String -Path $channelTest -Pattern ":8091"
     foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
 }
-# CMake: every CMakeLists.txt. FATAL_ERROR is the only allowed Network hit.
+# CMake: skip FATAL_ERROR. Allow Qt6::Network on the artwork-linked target
+# and on tst_artwork_channel. Still fail https:// and Qt6::Http.
 Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction SilentlyContinue | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://"
     foreach ($h in $hits) {
         if ($h.Line -match "FATAL_ERROR") { continue }
+        $line = $h.Line
+        $isHttpLiteral = ($line -match "http://|https://|Qt6::Http")
+        $isNetwork = ($line -match "Qt6::Network|find_package\(Qt6.*Network")
+        if ($isNetwork -and -not $isHttpLiteral) {
+            $rel = $h.Path
+            if ($rel.StartsWith($ClientRoot)) {
+                $rel = $rel.Substring($ClientRoot.Length).TrimStart("\")
+            }
+            $allow = $false
+            if ($rel -eq "CMakeLists.txt" -and $line -match "find_package\(Qt6") { $allow = $true }
+            if ($line -match "TripPlannerCore" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($line -match "tst_artwork_channel" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($allow) { continue }
+        }
         $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())"
     }
 }
@@ -63,6 +94,16 @@ if ($netHits.Count -gt 0) {
     exit 1
 }
 Write-Host "PASS no-network"
+
+# 1b) Artwork channel env loader. Isolated; does not read User env.
+$envTest = Join-Path $PSScriptRoot "tst_artwork_channel_env.ps1"
+if (-not (Test-Path $envTest)) { Write-Fail "missing tst_artwork_channel_env.ps1" }
+$prevEapEnv = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $envTest
+$envTestExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEapEnv
+if ($envTestExit -ne 0) { Write-Fail "artwork-channel-env" }
 
 # 2) Fixture labeling
 $fx = Get-Content (Join-Path $ClientRoot "fixtures\escape_day6.json") -Raw
@@ -82,6 +123,11 @@ if (-not $manifest.entries) { Write-Fail "artwork manifest has no entries" }
 $fxObj = $fx | ConvertFrom-Json
 $keys = @()
 if ($fxObj.artworkKey) { $keys += $fxObj.artworkKey }
+if ($fxObj.days) {
+    foreach ($day in @($fxObj.days)) {
+        if ($day.artworkKey) { $keys += $day.artworkKey }
+    }
+}
 foreach ($k in $keys) {
     $entry = $manifest.entries.$k
     if (-not $entry) { Write-Fail "artworkKey $k has no manifest entry" }

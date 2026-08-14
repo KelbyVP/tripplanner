@@ -11,6 +11,14 @@ TestCase {
     width: 400
     height: 700
 
+    function init() {
+        Today.selectLiveDay()
+    }
+
+    function cleanup() {
+        Today.selectLiveDay()
+    }
+
     function test_skin_exposes_its_tokens() {
         verify(Skin.skinId.length > 0)
         verify(Skin.skinName.length > 0)
@@ -77,8 +85,13 @@ TestCase {
         compare(Theme.pageInset, 20)
         compare(Theme.cueInset, 20)
         compare(Theme.polaroidWidthRatio, 0.835)
+        compare(Theme.stampWidth, 132)
+        compare(Theme.stampHeight, 80)
+        compare(Theme.stampInnerInset, 10)
         compare(Theme.diaryRowHeight, 72)
         compare(Theme.diaryCriticalRowHeight, 98)
+        compare(Theme.diaryHeadDateOnly, 34)
+        compare(Theme.diaryHeadWithAshore, 52)
         compare(typeof Theme.phoneChrome, "boolean")
     }
 
@@ -153,6 +166,8 @@ TestCase {
     }
 
     function test_today_cue_opens_leaveby() {
+        // The cue hides on a sea day. Restore Halifax first.
+        Today.selectLiveDay()
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
         verify(f)
         waitForRendering(f)
@@ -192,11 +207,11 @@ TestCase {
     }
 
     function test_journal_chrome_reaches_qml() {
-        compare(Today.journalLine, "Escape · day 4 of 16")
+        compare(Today.journalLine, "Escape · day 3 of 17")
         compare(Today.stampPlace, "HALIFAX")
         compare(Today.stampRegion, "CANADA")
-        compare(Today.stampDate, "29 SEP 2026")
-        compare(Today.postcardCaption, "Halifax — the morning we went ashore")
+        compare(Today.stampDate, "28 SEP 2026")
+        compare(Today.postcardCaption, "the morning we went ashore")
         compare(Today.ashoreRange, "ashore 8:00 – 4:30")
     }
 
@@ -224,7 +239,7 @@ TestCase {
         compare(Today.fixtureBanner, "design fixture - not sync")
         verify(Today.occasions !== null)
         compare(occasionProbe.count, 5)
-        compare(Today.dateLabel, "Tuesday, September 29")
+        compare(Today.dateLabel, "Monday, September 28")
         verify(Today.occasions !== null)
         compare(LeaveBy.leaveBy, "3:05")
         compare(LeaveBy.fixtureBanner, "design fixture - not sync")

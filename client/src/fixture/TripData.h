@@ -36,6 +36,14 @@ struct GroupRow {
     QString line;
 };
 
+/// Voyage fields that sit on the fixture root, not on a day page.
+struct TripHeader {
+    QString label{QStringLiteral("fixture missing")};
+    QString shipShortName;
+    int dayCount{0};
+    QDate liveDate;
+};
+
 /// Every value the design fixture carries. Empty until a document loads.
 struct TripData {
     QString label{QStringLiteral("fixture missing")};
@@ -47,6 +55,7 @@ struct TripData {
     QString artworkKey;
     QString dayKind;
     QDate date;
+    QDate liveDate;
     QString portTitle;
     QString leaveBy;
     QString travelMeta;

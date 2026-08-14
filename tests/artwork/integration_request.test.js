@@ -12,6 +12,7 @@ import {
   parseSubjectFlag,
   requestArtwork,
   findLiveDuplicate,
+  isLiveDuplicateError,
 } from "../../tools/artwork-request-lib.mjs"
 import {
   canApprove,
@@ -29,6 +30,7 @@ import {
   applyPbFilter,
 } from "../../tools/artwork-request-lib.mjs"
 import { parseReviewFlags } from "../../tools/artwork-review-lib.mjs"
+import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -40,6 +42,52 @@ const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 const hasPb = Boolean(URL && EMAIL && PASS)
 const PASSWORD = "TestPass-TripPlanner-01!"
+
+/**
+ * PocketBase mock for --trip.
+ * artworks.getFullList returns seed rows plus every row create() already
+ * pushed. That store is the same-stop cache the real server would expose.
+ */
+function mockTripPb(days, seedArtworks = [], opts = {}) {
+  const byId = new Map(days.map((d) => [d.id, d]))
+  const artworks = seedArtworks.map((r) => ({ ...r }))
+  const created = []
+  return {
+    created,
+    artworks,
+    collection(name) {
+      return {
+        getOne: async (id) => {
+          if (name === "days") {
+            const day = byId.get(id)
+            if (!day) throw new Error("missing day " + id)
+            return day
+          }
+          throw new Error("missing " + name)
+        },
+        getFullList: async () => {
+          if (name === "days") return days.slice()
+          if (name === "artworks") return artworks.slice()
+          return []
+        },
+        create: async (body) => {
+          if (opts.failCreate) throw new Error(opts.failCreate)
+          const day = byId.get(body.subject_id)
+          const key = lib.subjectKey("days", day, catalog.ARTWORK_OF.days)
+          const row = {
+            id: "art" + created.length,
+            ...body,
+            subject_key: key,
+            status: "requested",
+          }
+          created.push(row)
+          artworks.push(row)
+          return row
+        },
+      }
+    },
+  }
+}
 
 function errStatus(e) {
   return e?.status || e?.response?.status || 0
@@ -626,6 +674,158 @@ describe("request/review pure cores", () => {
     assert.equal(result.ok, true)
     assert.equal(result.rows.length, 2)
     assert.equal(created.every((r) => r.prompt_override === "hand written"), true)
+  })
+
+  it("requestArtwork --trip skips a live stop and continues (expected)", async () => {
+    const spec = catalog.ARTWORK_OF.days
+    const days = [
+      {
+        id: "d-halifax",
+        port_name: "Halifax",
+        country: "Canada",
+        kind: "port",
+        date: "2026-09-28",
+        scope: "scopeA",
+      },
+      {
+        id: "d-sydney",
+        port_name: "Sydney NS",
+        country: "Canada",
+        kind: "port",
+        date: "2026-09-29",
+        scope: "scopeA",
+      },
+    ]
+    const halifaxKey = lib.subjectKey("days", days[0], spec)
+    const sydneyKey = lib.subjectKey("days", days[1], spec)
+    const pb = mockTripPb(days, [
+      {
+        id: "art-halifax-live",
+        subject_key: halifaxKey,
+        role: "postcard",
+        status: "published",
+      },
+    ])
+    const single = await requestArtwork(
+      pb,
+      { subject: "days:d-halifax", role: "postcard" },
+      "u1"
+    )
+    assert.equal(single.ok, false)
+    assert.match(single.error, /live artwork already exists/)
+    const result = await requestArtwork(pb, { trip: "trip1" }, "u1")
+    assert.equal(result.ok, true)
+    assert.equal(result.rows.length, 1)
+    assert.equal(result.rows[0].subject_key, sydneyKey)
+    assert.equal(pb.created.length, 1)
+    assert.ok(Array.isArray(result.skipped))
+    assert.ok(result.skipped.some((s) => s.id === "art-halifax-live"))
+  })
+
+  it("requestArtwork --trip creates one image per stop in one run (expected)", async () => {
+    const spec = catalog.ARTWORK_OF.days
+    const days = [
+      {
+        id: "d-atl-1",
+        port_name: "Atlantic crossing",
+        country: "",
+        kind: "sea",
+        date: "2026-09-30",
+        scope: "scopeA",
+      },
+      {
+        id: "d-atl-2",
+        port_name: "Atlantic crossing",
+        country: "",
+        kind: "sea",
+        date: "2026-10-01",
+        scope: "scopeA",
+      },
+      {
+        id: "d-ponta",
+        port_name: "Ponta Delgada",
+        country: "Portugal",
+        kind: "port",
+        date: "2026-10-04",
+        scope: "scopeA",
+      },
+    ]
+    const pb = mockTripPb(days)
+    const result = await requestArtwork(pb, { trip: "trip1" }, "u1")
+    assert.equal(result.ok, true)
+    assert.equal(result.rows.length, 2)
+    assert.equal(pb.created.length, 2)
+    assert.ok(result.skipped.length >= 1)
+    const createdKeys = result.rows.map((r) => r.subject_key).sort()
+    assert.deepEqual(
+      createdKeys,
+      [
+        lib.subjectKey("days", days[0], spec),
+        lib.subjectKey("days", days[2], spec),
+      ].sort()
+    )
+  })
+
+  it("requestArtwork --trip covers 17 DAY_DEFS unique stops (edge)", async () => {
+    const spec = catalog.ARTWORK_OF.days
+    const days = DAY_DEFS.map((d, i) => ({
+      id: "d" + String(i + 1).padStart(2, "0"),
+      ...d,
+      scope: "scopeA",
+    }))
+    assert.equal(days.length, 17)
+    const uniqueKeys = new Set(days.map((d) => lib.subjectKey("days", d, spec)))
+    const pb = mockTripPb(days)
+    const result = await requestArtwork(pb, { trip: "trip1" }, "u1")
+    assert.equal(result.ok, true)
+    assert.equal(result.rows.length, uniqueKeys.size)
+    assert.equal(pb.created.length, uniqueKeys.size)
+    assert.equal(result.rows.length + result.skipped.length, 17)
+    const createdKeys = new Set(result.rows.map((r) => r.subject_key))
+    assert.equal(createdKeys.size, uniqueKeys.size)
+  })
+
+  it("requestArtwork --trip still aborts on a real create failure (error)", async () => {
+    const days = [
+      {
+        id: "d-a",
+        port_name: "Halifax",
+        country: "Canada",
+        kind: "port",
+        date: "2026-09-28",
+        scope: "scopeA",
+      },
+      {
+        id: "d-b",
+        port_name: "Sydney NS",
+        country: "Canada",
+        kind: "port",
+        date: "2026-09-29",
+        scope: "scopeA",
+      },
+    ]
+    const pb = mockTripPb(days, [], { failCreate: "disk full" })
+    const result = await requestArtwork(pb, { trip: "trip1" }, "u1")
+    assert.equal(result.ok, false)
+    assert.match(String(result.error), /disk full/)
+    assert.equal(isLiveDuplicateError(result), false)
+    assert.equal(isLiveDuplicateError(null), false)
+    assert.equal(isLiveDuplicateError({ ok: true }), false)
+    assert.equal(
+      isLiveDuplicateError({
+        ok: false,
+        error: "live artwork already exists for days:canada/halifax / postcard",
+      }),
+      true
+    )
+  })
+
+  it("requestArtwork --trip with zero days is empty success (boundary)", async () => {
+    const pb = mockTripPb([])
+    const result = await requestArtwork(pb, { trip: "trip1" }, "u1")
+    assert.equal(result.ok, true)
+    assert.deepEqual(result.rows, [])
+    assert.deepEqual(result.skipped, [])
   })
 
   it("reproduceCheck matches a filled request with empty context (expected)", () => {

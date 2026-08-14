@@ -55,6 +55,13 @@ Item {
             }
 
             MouseArea {
+                id: liveDayCue
+                objectName: "liveDayCue"
+                anchors.fill: journalHead
+                onClicked: Today.selectLiveDay()
+            }
+
+            MouseArea {
                 id: leaveByCue
                 objectName: "leaveByCue"
                 anchors.right: parent.right
@@ -62,6 +69,7 @@ Item {
                 y: 16
                 width: cueRow.width
                 height: Math.max(cueRow.height, 22)
+                visible: LeaveBy.hasLeaveBy
                 preventStealing: true
                 onClicked: screen.leaveByRequested()
 
@@ -108,20 +116,66 @@ Item {
 
                 Item {
                     id: diaryHead
+                    objectName: "diaryHead"
                     x: 16
                     y: 14
                     width: diary.width - 32
-                    height: 34
+                    // Date and chevrons on one row, ashore on the next,
+                    // so a long weekday never paints over the call window.
+                    height: Today.hasAshoreRange ? Theme.diaryHeadWithAshore
+                                                : Theme.diaryHeadDateOnly
 
-                    Text {
+                    MouseArea {
+                        id: prevDayCue
+                        objectName: "prevDayCue"
                         anchors.left: parent.left
+                        anchors.top: parent.top
+                        width: 24
+                        height: 24
+                        enabled: Today.canGoPrev
+                        // Voyage ends stay drawn so the hit area does not jump.
+                        opacity: enabled ? 1.0 : 0.28
+                        onClicked: Today.selectPrevDay()
+
+                        DayChevron {
+                            anchors.centerIn: parent
+                            pointLeft: true
+                        }
+                    }
+                    Text {
+                        id: dateText
+                        objectName: "dateLabel"
+                        anchors.left: prevDayCue.right
+                        anchors.leftMargin: 2
+                        anchors.right: nextDayCue.left
+                        anchors.rightMargin: 2
+                        anchors.verticalCenter: prevDayCue.verticalCenter
                         text: Today.dateLabel
                         color: Skin.ink
                         font.family: Skin.fontSerif
                         font.pixelSize: 20
                         font.weight: Font.Bold
+                        elide: Text.ElideRight
+                    }
+                    MouseArea {
+                        id: nextDayCue
+                        objectName: "nextDayCue"
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        width: 24
+                        height: 24
+                        enabled: Today.canGoNext
+                        opacity: enabled ? 1.0 : 0.28
+                        onClicked: Today.selectNextDay()
+
+                        DayChevron {
+                            anchors.centerIn: parent
+                            pointLeft: false
+                        }
                     }
                     Text {
+                        id: ashoreText
+                        objectName: "ashoreRange"
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 4
@@ -129,6 +183,7 @@ Item {
                         color: Skin.muted
                         font.family: Skin.fontSerif
                         font.pixelSize: 14
+                        visible: Today.hasAshoreRange
                     }
                     Rectangle {
                         anchors.left: parent.left
@@ -165,5 +220,30 @@ Item {
     OccasionSheet {
         id: detailSheet
         page: screen
+    }
+
+    component DayChevron: Item {
+        property bool pointLeft: false
+        width: 10
+        height: 14
+
+        Rectangle {
+            width: 8
+            height: 1.6
+            radius: 0.8
+            color: Skin.ink
+            rotation: pointLeft ? -40 : 40
+            x: 1
+            y: 3.2
+        }
+        Rectangle {
+            width: 8
+            height: 1.6
+            radius: 0.8
+            color: Skin.ink
+            rotation: pointLeft ? 40 : -40
+            x: 1
+            y: 8.8
+        }
     }
 }

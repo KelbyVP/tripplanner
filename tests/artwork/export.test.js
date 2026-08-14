@@ -4,7 +4,8 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { tmpdir } from "node:os"
 import {
   deliverName,
@@ -19,7 +20,27 @@ import {
   deliverSizeFor,
   downloadArtworkImage,
   loadFixtureKeys,
+  dateToArtworkKeyMap,
+  stampFixtureArtworkKeys,
+  writeStampedFixture,
+  dayDateKey,
 } from "../../tools/export-artwork-bundle-lib.mjs"
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+
+describe("export CLI stamps the fixture", () => {
+  it("writes stamped keys after a live export, not on dry-run (source)", () => {
+    const src = readFileSync(
+      join(root, "tools", "export-artwork-bundle.mjs"),
+      "utf8"
+    )
+    assert.match(src, /escape_day6\.json/)
+    const dryAt = src.indexOf("if (!dryRun)")
+    const stampAt = src.indexOf("writeStampedFixture(fixturePath")
+    assert.ok(dryAt > 0)
+    assert.ok(stampAt > dryAt)
+  })
+})
 
 describe("deliverName", () => {
   it("file name carries the content hash (expected)", () => {
@@ -711,6 +732,29 @@ describe("runExport orchestrator", () => {
     assert.equal(noAuth[0], 1)
   })
 
+  it("downloadArtworkImage appends a protected-file token (expected)", async () => {
+    const pb = {
+      files: {
+        getURL: () => "http://pb.test/img",
+        getToken: async () => "file-tok",
+      },
+      authStore: { token: "tok" },
+    }
+    const buf = await downloadArtworkImage(
+      pb,
+      { id: "a5", image: "x.png" },
+      async (url, opts) => {
+        assert.match(url, /[?&]token=file-tok/)
+        assert.equal(opts.headers.Authorization, "tok")
+        return {
+          ok: true,
+          arrayBuffer: async () => Uint8Array.from([3]).buffer,
+        }
+      }
+    )
+    assert.equal(buf[0], 3)
+  })
+
   it("runExport uses an injected existingManifest and default download (edge)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-man-"))
     const updates = []
@@ -804,6 +848,250 @@ describe("runExport orchestrator", () => {
       assert.equal(result.published, 0)
       assert.equal(existsSync(join(dir, file)), true)
       assert.equal(readFileSync(join(dir, file), "utf8"), "keep-me")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("loadFixtureKeys walks days", () => {
+  it("returns root, days[], and occasions[] keys (expected)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-fix-days-"))
+    try {
+      const p = join(dir, "fixture.json")
+      writeFileSync(
+        p,
+        JSON.stringify({
+          label: "design fixture - not sync",
+          artworkKey: "root-key",
+          days: [
+            { date: "2026-09-28", artworkKey: "day4-halifax" },
+            { date: "2026-10-04", artworkKey: "day9-ponta-delgada" },
+          ],
+          occasions: [{ artworkKey: "occ-dinner" }],
+        })
+      )
+      assert.deepEqual(loadFixtureKeys(p), [
+        "root-key",
+        "day4-halifax",
+        "day9-ponta-delgada",
+        "occ-dinner",
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("days without keys yield an empty list (edge)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-fix-nokey-"))
+    try {
+      const p = join(dir, "fixture.json")
+      writeFileSync(
+        p,
+        JSON.stringify({
+          label: "design fixture - not sync",
+          days: [{ date: "2026-09-27" }],
+        })
+      )
+      assert.deepEqual(loadFixtureKeys(p), [])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("stamp fixture by stop", () => {
+  const pbDays = [
+    {
+      date: "2026-09-28",
+      country: "Canada",
+      port_name: "Halifax",
+      kind: "port",
+    },
+    {
+      date: "2026-09-30",
+      country: "",
+      port_name: "Atlantic crossing",
+      kind: "sea",
+    },
+    {
+      date: "2026-10-01",
+      country: "",
+      port_name: "Atlantic crossing",
+      kind: "sea",
+    },
+    {
+      date: "2026-10-04",
+      country: "Portugal",
+      port_name: "Ponta Delgada",
+      kind: "port",
+    },
+  ]
+  const published = [
+    {
+      status: "published",
+      subject_key: "days:canada/halifax",
+      bundle_key: "day4-halifax",
+      role: "postcard",
+    },
+    {
+      status: "published",
+      subject_key: "days:/atlantic-crossing",
+      bundle_key: "day5-atlantic-crossing",
+      role: "postcard",
+    },
+  ]
+
+  it("stamps by stop, not by subject_id date only (expected)", () => {
+    const map = dateToArtworkKeyMap(pbDays, published)
+    assert.equal(map["2026-09-28"], "day4-halifax")
+    assert.equal(map["2026-09-30"], "day5-atlantic-crossing")
+    assert.equal(map["2026-10-01"], "day5-atlantic-crossing")
+    assert.equal(map["2026-10-04"], undefined)
+
+    const fixture = {
+      label: "design fixture - not sync",
+      days: pbDays.map((d) => ({ date: d.date })),
+    }
+    const frozen = JSON.parse(JSON.stringify(fixture))
+    const stamped = stampFixtureArtworkKeys(fixture, map)
+    assert.deepEqual(fixture, frozen)
+    assert.equal(stamped.days[0].artworkKey, "day4-halifax")
+    assert.equal(stamped.days[1].artworkKey, "day5-atlantic-crossing")
+    assert.equal(stamped.days[2].artworkKey, "day5-atlantic-crossing")
+    assert.equal(stamped.days[3].artworkKey, undefined)
+    assert.equal("artworkKey" in stamped.days[3], false)
+  })
+
+  it("returns the same shape when the fixture has no days (boundary)", () => {
+    const bare = { label: "design fixture - not sync" }
+    const out = stampFixtureArtworkKeys(bare, { "2026-09-28": "day4-halifax" })
+    assert.deepEqual(out, { label: "design fixture - not sync" })
+    assert.equal(out.days, undefined)
+  })
+
+  it("keeps an existing fixture key when the stop has no published art (edge)", () => {
+    const fixture = {
+      days: [{ date: "2026-09-28", artworkKey: "day4-halifax" }],
+    }
+    const stamped = stampFixtureArtworkKeys(fixture, {})
+    assert.equal(stamped.days[0].artworkKey, "day4-halifax")
+    assert.notEqual(stamped, fixture)
+    assert.notEqual(stamped.days, fixture.days)
+  })
+
+  it("normalizes PocketBase datetimes to YYYY-MM-DD (edge)", () => {
+    const map = dateToArtworkKeyMap(
+      [
+        {
+          date: "2026-09-28 00:00:00.000Z",
+          country: "Canada",
+          port_name: "Halifax",
+        },
+      ],
+      published
+    )
+    assert.equal(map["2026-09-28"], "day4-halifax")
+    const stamped = stampFixtureArtworkKeys(
+      { days: [{ date: "2026-09-28" }] },
+      map
+    )
+    assert.equal(stamped.days[0].artworkKey, "day4-halifax")
+  })
+
+  it("writeStampedFixture writes keys then leaves other days alone (expected)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-stamp-write-"))
+    try {
+      const p = join(dir, "escape_day6.json")
+      writeFileSync(
+        p,
+        JSON.stringify({
+          label: "design fixture - not sync",
+          days: [
+            { date: "2026-09-28", portTitle: "Halifax, Canada" },
+            { date: "2026-10-04", portTitle: "Ponta Delgada, Portugal" },
+          ],
+        }) + "\n"
+      )
+      const out = writeStampedFixture(p, pbDays, published)
+      assert.equal(out.days[0].artworkKey, "day4-halifax")
+      assert.equal("artworkKey" in out.days[1], false)
+      const disk = JSON.parse(readFileSync(p, "utf8"))
+      assert.equal(disk.days[0].artworkKey, "day4-halifax")
+      assert.equal(disk.label, "design fixture - not sync")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("writeStampedFixture returns ok:false on missing file (error)", () => {
+    const missing = join(tmpdir(), "no-such-tp-fixture.json")
+    const result = writeStampedFixture(missing, pbDays, published)
+    assert.equal(result.ok, false)
+    assert.match(String(result.error || ""), /no-such-tp-fixture|ENOENT|no such/i)
+  })
+
+  it("skips review rows, empty days, and bad fixture shapes (error)", () => {
+    assert.equal(dayDateKey(null), "")
+    assert.equal(dayDateKey(undefined), "")
+    assert.deepEqual(dateToArtworkKeyMap(null, null), {})
+    const mixed = dateToArtworkKeyMap(
+      [
+        null,
+        { date: "", country: "Canada", port_name: "Halifax" },
+        {
+          date: "2026-09-28",
+          country: "Canada",
+          port_name: "Halifax",
+        },
+      ],
+      [
+        null,
+        { status: "review", subject_key: "days:canada/halifax", bundle_key: "nope" },
+        { status: "approved", subject_key: "days:canada/halifax", bundle_key: "approved-hfx" },
+        { status: "published", subject_key: "days:canada/halifax", bundle_key: "day4-halifax" },
+        { status: "published", bundle_key: "no-subject" },
+      ]
+    )
+    assert.equal(mixed["2026-09-28"], "day4-halifax")
+    assert.deepEqual(stampFixtureArtworkKeys(null, mixed), {})
+    assert.deepEqual(stampFixtureArtworkKeys("x", mixed), {})
+    const messy = stampFixtureArtworkKeys(
+      { days: [null, "x", { date: "" }, { date: "2026-09-28" }] },
+      mixed
+    )
+    assert.equal(messy.days[0], null)
+    assert.equal(messy.days[1], "x")
+    assert.equal(messy.days[2].artworkKey, undefined)
+    assert.equal(messy.days[3].artworkKey, "day4-halifax")
+    const approvedOnly = dateToArtworkKeyMap(
+      [{ date: "2026-10-10", country: "Spain", port_name: "Ibiza" }],
+      [
+        {
+          status: "approved",
+          subject_key: "days:spain/ibiza",
+          date: "2026-10-10",
+          port_name: "Ibiza",
+          trip_start: "2026-09-26",
+        },
+      ]
+    )
+    assert.equal(approvedOnly["2026-10-10"], "day15-ibiza")
+    const noMap = stampFixtureArtworkKeys(
+      { days: [{ date: "2026-09-28" }] },
+      undefined
+    )
+    assert.equal(noMap.days[0].artworkKey, undefined)
+  })
+
+  it("writeStampedFixture names invalid JSON (error)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-stamp-bad-"))
+    try {
+      const p = join(dir, "bad.json")
+      writeFileSync(p, "{not json")
+      const result = writeStampedFixture(p, pbDays, published)
+      assert.equal(result.ok, false)
+      assert.match(String(result.error || ""), /JSON|Unexpected/i)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

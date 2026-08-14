@@ -15,11 +15,16 @@ QtObject {
     readonly property int leaveByInset: 18
     readonly property int leaveByCardInset: 14
     readonly property real polaroidWidthRatio: 0.835
+    readonly property int stampWidth: 132
+    readonly property int stampHeight: 80
+    readonly property int stampInnerInset: 10
     readonly property int ruleX: 100
     readonly property int gutter: 14
 
     readonly property int diaryRowHeight: 72
     readonly property int diaryCriticalRowHeight: 98
+    readonly property int diaryHeadDateOnly: 34
+    readonly property int diaryHeadWithAshore: 52
 
     readonly property int sheetOpenDuration: 280
     readonly property int sheetCloseDuration: 230

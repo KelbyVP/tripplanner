@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(TP_BUILD_TESTS "Build the client test suite" ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick Network)
 if(TP_BUILD_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test QuickTest)
 endif()
@@ -29,6 +29,11 @@ set(TP_SOURCES
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp
+    src/artwork/ArtworkCache.cpp
+    src/artwork/ArtworkChannel.cpp
+    src/artwork/ArtworkPipelineLog.cpp
+    src/artwork/ArtworkSession.cpp
+    src/artwork/QNetworkArtworkTransport.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
@@ -80,10 +85,12 @@ qt_add_qml_module(TripPlannerCore
         assets/fonts/Inter-Medium.ttf
         assets/fonts/Inter-SemiBold.ttf
         assets/fonts/Inter-Italic.ttf
+        assets/fonts/DancingScript-Regular.ttf
 )
 
-target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme)
+target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork)
 target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
 
 qt_add_executable(TripPlannerApp src/main.cpp)
 target_link_libraries(TripPlannerApp PRIVATE TripPlannerCore TripPlannerCoreplugin)
@@ -94,14 +101,17 @@ if(WIN32)
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.rc")
     set(TP_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.ico")
     set(TP_APP_ICON_MASTER "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/app-icon-master.png")
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.rc"
+        PROPERTIES OBJECT_DEPENDS "${TP_APP_ICON}")
 endif()
 
-# The no-network rule covers every target, not only the app (Brief 06).
+# WebSockets stay forbidden. The artwork channel may link the Network module.
 foreach(_tp_target TripPlannerCore TripPlannerApp)
     get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
     foreach(_lib IN LISTS _tp_libs)
-        if(_lib MATCHES "Network|Http|WebSockets|RemoteObjects")
-            message(FATAL_ERROR "Brief 06 forbids network Qt modules: ${_lib}")
+        if(_lib MATCHES "Http|WebSockets|RemoteObjects")
+            message(FATAL_ERROR "Brief 06b forbids ${_lib}")
         endif()
     endforeach()
 endforeach()

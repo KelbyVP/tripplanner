@@ -3,7 +3,8 @@
  * Holds no prompt logic. The prompt is already on the row.
  *
  *   node tools/artwork-worker.mjs --max-images 1
- * One pass, then exit.
+ *   node tools/artwork-worker.mjs --interval-seconds 30
+ * Default --interval-seconds 0 is one pass, then exit.
  */
 import crypto from "node:crypto"
 import { promptLib, roleRecipe } from "./artwork-hooks.mjs"
@@ -46,14 +47,26 @@ export function parseWorkerFlags(argv) {
     maxImages: 1,
     providerId: "sdxl-comfyui",
     leaseMinutes: 20,
+    intervalSeconds: 0,
   }
   const args = Array.isArray(argv) ? argv : []
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--max-images") flags.maxImages = Number(args[++i])
     else if (args[i] === "--provider") flags.providerId = args[++i]
     else if (args[i] === "--lease-minutes") flags.leaseMinutes = Number(args[++i])
+    else if (args[i] === "--interval-seconds") {
+      flags.intervalSeconds = Number(args[++i])
+    }
   }
   return flags
+}
+
+export function shouldContinueLoop(opts) {
+  const o = opts || {}
+  if (o.stop) return false
+  const n = Number(o.intervalSeconds)
+  if (!Number.isFinite(n) || n <= 0) return false
+  return true
 }
 
 export function artworkImageFile(bytes, name) {
@@ -303,7 +316,7 @@ export async function processQueue({
       }
       const sha = sha256Bytes(result.bytes)
       await attachFile(row.id, result.bytes, {
-        status: "review",
+        status: "approved",
         provider_id: provider.id || "fake",
         model_id: result.model_id,
         seed: row.seed,
@@ -317,7 +330,7 @@ export async function processQueue({
       log.push({
         id: row.id,
         subject_key: row.subject_key,
-        result: "review",
+        result: "approved",
         seconds: Math.round((Date.now() - started) / 1000),
       })
       processed += 1

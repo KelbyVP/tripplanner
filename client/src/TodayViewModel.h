@@ -5,10 +5,12 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 
 #include "TripData.h"
 
+class ArtworkChannel;
 class FixtureTrip;
 
 /// Typed occasion list owned by Today. QML and the detail getters share it.
@@ -60,7 +62,9 @@ class TodayViewModel : public QObject
     Q_PROPERTY(QString stampDate READ stampDate NOTIFY journalChanged)
     Q_PROPERTY(QString postcardCaption READ postcardCaption NOTIFY journalChanged)
     Q_PROPERTY(QString heroSource READ heroSource NOTIFY journalChanged)
+    Q_PROPERTY(QString artworkState READ artworkState NOTIFY artworkStateChanged)
     Q_PROPERTY(QString ashoreRange READ ashoreRange NOTIFY journalChanged)
+    Q_PROPERTY(bool hasAshoreRange READ hasAshoreRange NOTIFY journalChanged)
     Q_PROPERTY(QAbstractItemModel *occasions READ occasions NOTIFY occasionsChanged)
     Q_PROPERTY(int selectedOccasion READ selectedOccasion WRITE setSelectedOccasion
                    NOTIFY selectedOccasionChanged)
@@ -72,6 +76,9 @@ class TodayViewModel : public QObject
     Q_PROPERTY(QString toastVoiceSaved READ toastVoiceSaved CONSTANT)
     Q_PROPERTY(QString toastPhoto READ toastPhoto CONSTANT)
     Q_PROPERTY(QString toastVideo READ toastVideo CONSTANT)
+    Q_PROPERTY(bool canGoPrev READ canGoPrev NOTIFY journalChanged)
+    Q_PROPERTY(bool canGoNext READ canGoNext NOTIFY journalChanged)
+    Q_PROPERTY(bool isLiveDay READ isLiveDay NOTIFY journalChanged)
 
 public:
     // No default argument on purpose: Qt picks the default constructor over
@@ -83,6 +90,16 @@ public:
 
     void setFixture(FixtureTrip *fixture);
 
+    /// Non-owning. Tests pass FakeArtworkTransport + ArtworkChannel.
+    void setArtworkChannel(ArtworkChannel *channel);
+    /// Test seam or TP_URL override. Empty leaves the channel idle.
+    void setBaseUrl(const QString &url);
+
+    /// Test seam: inject a local cache file URL. Empty clears the override.
+    void setCacheFileUrl(const QString &url);
+    QString artworkState() const;
+    void setArtworkState(const QString &state);
+
     QString dateLabel() const;
     QString fixtureBanner() const;
     QString journalLine() const;
@@ -92,6 +109,7 @@ public:
     QString postcardCaption() const;
     QString heroSource() const;
     QString ashoreRange() const;
+    bool hasAshoreRange() const;
 
     QAbstractItemModel *occasions() const;
     int selectedOccasion() const { return m_selectedOccasion; }
@@ -105,6 +123,13 @@ public:
     QString toastPhoto() const;
     QString toastVideo() const;
 
+    Q_INVOKABLE void selectPrevDay();
+    Q_INVOKABLE void selectNextDay();
+    Q_INVOKABLE void selectLiveDay();
+    bool canGoPrev() const;
+    bool canGoNext() const;
+    bool isLiveDay() const;
+
 signals:
     void dateLabelChanged();
     void fixtureChanged();
@@ -112,11 +137,29 @@ signals:
     void occasionsChanged();
     void selectedOccasionChanged();
     void detailChanged();
+    void artworkStateChanged();
+
+private slots:
+    void onPollTimeout();
 
 private:
     void notifyAll();
+    void maybeEnsurePostcard();
+    void prefetchOtherDays();
+    void syncPollTimer();
+    void rememberVisibleHero();
+    void logTodayHero();
+    QString effectiveBaseUrl() const;
 
     FixtureTrip *m_fixture{nullptr};
+    ArtworkChannel *m_channel{nullptr};
+    QTimer m_pollTimer;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};
+    QString m_cacheFileUrl;
+    QString m_visibleHeroUrl;
+    QString m_visibleHeroPort;
+    QString m_baseUrl;
+    QString m_artworkState{QStringLiteral("idle")};
+    bool m_prefetchedAll{false};
 };

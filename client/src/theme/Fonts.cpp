@@ -13,6 +13,7 @@ const char *const kBundledFonts[] = {
     ":/qt/qml/TripPlanner/assets/fonts/Inter-Medium.ttf",
     ":/qt/qml/TripPlanner/assets/fonts/Inter-SemiBold.ttf",
     ":/qt/qml/TripPlanner/assets/fonts/Inter-Italic.ttf",
+    ":/qt/qml/TripPlanner/assets/fonts/DancingScript-Regular.ttf",
 };
 
 } // namespace
@@ -42,5 +43,6 @@ bool journalFamiliesPresent()
 {
     const QStringList families = QFontDatabase::families();
     return families.contains(QLatin1String("Source Serif 4"))
-        && families.contains(QLatin1String("Inter"));
+        && families.contains(QLatin1String("Inter"))
+        && families.contains(QLatin1String("Dancing Script"));
 }

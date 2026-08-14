@@ -23,7 +23,7 @@ import { connectWorker } from "../../tools/artwork-cli-bootstrap.mjs"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { store, hashOf, requested, resultOrStatus } from "./worker_support.js"
+import { store, hashOf, requested } from "./worker_support.js"
 
 const require = createRequire(import.meta.url)
 const promptLib = require(
@@ -31,7 +31,7 @@ const promptLib = require(
 )
 
 describe("processQueue", () => {
-  it("one requested row is leased, generated, moved to review (expected)", async () => {
+  it("one requested row is leased, generated, moved to approved (expected)", async () => {
     const s = store([requested("r1")])
     let attached = 0
     const result = await processQueue({
@@ -49,7 +49,7 @@ describe("processQueue", () => {
     assert.equal(result.processed, 1)
     assert.equal(attached, 1)
     const row = s.get("r1")
-    assert.equal(row.status, "review")
+    assert.equal(row.status, "approved")
     assert.equal(row.provider_id, "fake")
     assert.equal(row.model_id, "fake")
     assert.ok(row.prompt)
@@ -111,7 +111,7 @@ describe("processQueue", () => {
     })
     const row = s.get("r1")
     assert.ok(row.attempt >= 2)
-    assert.ok(resultOrStatus(s, "r1"))
+    assert.equal(row.status, "approved")
   })
 
   it("--max-images 1 with three rows processes exactly one (edge)", async () => {
@@ -126,9 +126,9 @@ describe("processQueue", () => {
       attachFile: s.attachFile,
     })
     assert.equal(result.processed, 1)
-    const reviews = s.rows().filter((r) => r.status === "review")
+    const approved = s.rows().filter((r) => r.status === "approved")
     const still = s.rows().filter((r) => r.status === "requested")
-    assert.equal(reviews.length, 1)
+    assert.equal(approved.length, 1)
     assert.equal(still.length, 2)
   })
 

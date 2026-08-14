@@ -26,6 +26,7 @@ Thumbs.db
 **/pb-superuser.secrets.json
 .env
 .env.*
+client/tools/artwork.env.ps1
 
 # Service-account and private keys. A Firebase admin key grants full send
 # rights on the project, so it must never reach the repository (Brief 02 §5).

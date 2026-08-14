@@ -74,6 +74,12 @@ describe("registry", () => {
     }
     const result = await fakeGenerate(args)
     assert.ok(result.bytes.length > 0)
+    const sig = Buffer.from(result.bytes.subarray(0, 8)).toString("hex")
+    assert.equal(sig, "89504e470d0a1a0a")
+    const ihdrW = (result.bytes[16] << 24) | (result.bytes[17] << 16) | (result.bytes[18] << 8) | result.bytes[19]
+    const ihdrH = (result.bytes[20] << 24) | (result.bytes[21] << 16) | (result.bytes[22] << 8) | result.bytes[23]
+    assert.equal(ihdrW, 8)
+    assert.equal(ihdrH, 8)
     assert.deepEqual(Object.keys(args).sort(), [
       "height",
       "negative",
@@ -84,6 +90,26 @@ describe("registry", () => {
     ])
     assert.equal(Object.prototype.hasOwnProperty.call(args, "reservation"), false)
     assert.equal(Object.prototype.hasOwnProperty.call(args, "traveler"), false)
+  })
+
+  it("fake postcard is a solid-red PNG at the requested size (expected)", async () => {
+    const result = await fakeGenerate({
+      prompt: "Halifax",
+      negative: "text",
+      seed: 1,
+      width: 1080,
+      height: 720,
+      params: {},
+    })
+    assert.equal(result.width, 1080)
+    assert.equal(result.height, 720)
+    assert.ok(result.bytes.length > 200)
+    const sig = Buffer.from(result.bytes.subarray(0, 8)).toString("hex")
+    assert.equal(sig, "89504e470d0a1a0a")
+    const ihdrW = (result.bytes[16] << 24) | (result.bytes[17] << 16) | (result.bytes[18] << 8) | result.bytes[19]
+    const ihdrH = (result.bytes[20] << 24) | (result.bytes[21] << 16) | (result.bytes[22] << 8) | result.bytes[23]
+    assert.equal(ihdrW, 1080)
+    assert.equal(ihdrH, 720)
   })
 })
 

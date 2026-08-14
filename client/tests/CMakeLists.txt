@@ -77,6 +77,27 @@ tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)
 tp_add_cpp_test(tst_hero_chrome tst_hero_chrome.cpp)
 
+# Seam 1: fake transport. Do not link the Network module on this binary.
+tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
+target_include_directories(tst_artwork_transport PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+# Seam 5: on-device cache. Temp root. No Network module.
+tp_add_cpp_test(tst_artwork_cache tst_artwork_cache.cpp)
+
+# Pipeline file log. Temp path. No Network module.
+tp_add_cpp_test(tst_artwork_pipeline_log tst_artwork_pipeline_log.cpp)
+
+# Seam 1b: production transport against a local QTcpServer. Never port 8091.
+qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
+target_link_libraries(tst_artwork_channel PRIVATE
+    TripPlannerCore TripPlannerCoreplugin Qt6::Test Qt6::Network)
+target_compile_definitions(tst_artwork_channel PRIVATE
+    TP_FIXTURE_JSON="${TP_FIXTURE_JSON}")
+add_test(NAME tst_artwork_channel COMMAND tst_artwork_channel)
+tp_set_test_environment(tst_artwork_channel)
+tp_install_qt_conf(tst_artwork_channel)
+
 # Qt Quick Test: one binary that runs every tst_*.qml in qml/.
 qt_add_executable(tst_qml tst_qml_main.cpp)
 target_link_libraries(tst_qml PRIVATE TripPlannerCore TripPlannerCoreplugin Qt6::QuickTest Qt6::Qml)

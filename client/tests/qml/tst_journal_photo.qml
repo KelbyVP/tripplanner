@@ -42,6 +42,20 @@ TestCase {
         tryCompare(img, "status", Image.Ready, 3000)
     }
 
+    function test_injected_cache_file_is_the_image_source() {
+        // Real WebP on disk so Image.Ready can fire. Injected as file://,
+        // the same form ArtworkChannel writes for a cache hit.
+        var cacheUrl = "file:///D:/projects/tripplanner/client/assets/artwork/day4-halifax.830fb332.webp"
+        var photo = createTemporaryObject(photoComponent, suite, {
+            heroUrl: cacheUrl
+        })
+        verify(photo)
+        var img = findNamed(photo, "heroImage")
+        verify(img)
+        compare(img.source.toString(), cacheUrl)
+        tryCompare(img, "status", Image.Ready, 3000)
+    }
+
     function test_plate_when_source_is_the_port_plate() {
         var photo = createTemporaryObject(photoComponent, suite, {
             heroUrl: "qrc:/qt/qml/TripPlanner/assets/placeholders/plate_port.webp"
@@ -78,5 +92,73 @@ TestCase {
         compare(scrim.width, stamp.width)
         compare(scrim.height, stamp.height)
         compare(scrim.opacity, 1.0)
+    }
+
+    function init() {
+        Today.selectLiveDay()
+    }
+
+    function cleanup() {
+        Today.selectLiveDay()
+    }
+
+    function selectPalma() {
+        Today.selectLiveDay()
+        var hops = 0
+        while (Today.stampPlace !== "PALMA DE MALLORCA" && Today.canGoNext && hops < 20) {
+            Today.selectNextDay()
+            hops += 1
+        }
+        compare(Today.stampPlace, "PALMA DE MALLORCA")
+    }
+
+    function itemInside(outer, inner) {
+        var tl = inner.mapToItem(outer, 0, 0)
+        var br = inner.mapToItem(outer, inner.width, inner.height)
+        return tl.x >= -0.5 && tl.y >= -0.5
+                && br.x <= outer.width + 0.5
+                && br.y <= outer.height + 0.5
+    }
+
+    function test_palma_de_mallorca_stays_inside_the_stamp() {
+        selectPalma()
+        var photo = createTemporaryObject(photoComponent, suite)
+        verify(photo)
+        waitForRendering(photo)
+        var stamp = findNamed(photo, "stamp")
+        var place = findNamed(photo, "stampPlace")
+        var region = findNamed(photo, "stampRegion")
+        var date = findNamed(photo, "stampDate")
+        verify(stamp)
+        verify(place)
+        verify(region)
+        verify(date)
+        compare(place.text, "PALMA DE MALLORCA")
+        verify(place.paintedWidth <= stamp.width)
+        verify(place.width <= stamp.width)
+        verify(itemInside(stamp, place))
+        verify(itemInside(stamp, region))
+        verify(itemInside(stamp, date))
+        compare(place.truncated, false)
+        verify(place.lineCount >= 2 || place.font.pixelSize < 15)
+    }
+
+    function test_caption_uses_the_script_family() {
+        var photo = createTemporaryObject(photoComponent, suite)
+        verify(photo)
+        var caption = findNamed(photo, "postcardCaption")
+        verify(caption)
+        compare(caption.font.family, Skin.fontScript)
+        compare(Skin.fontScript, "Dancing Script")
+    }
+
+    FontLoader {
+        id: scriptFace
+        source: "qrc:/qt/qml/TripPlanner/assets/fonts/DancingScript-Regular.ttf"
+    }
+
+    function test_dancing_script_font_loads() {
+        tryCompare(scriptFace, "status", FontLoader.Ready, 3000)
+        compare(scriptFace.name, "Dancing Script")
     }
 }

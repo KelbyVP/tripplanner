@@ -19,7 +19,26 @@ class TstFixtureTrip : public QObject
 
 private slots:
     void loadsRealFixture();
+    void instanceDaysMatchBundledFixture();
     void loadNotifiesEveryReader();
+
+    void daysArrayLoadsNDays();
+    void dayCountMatchesDaysArrayOnBundledFixture();
+    void daysArrayOverridesLyingDayCount();
+    void singleObjectRootKeepsParsedDayCount();
+    void singleObjectRootMissingDayCountIsOne();
+    void missingDaysKeyParsesRootAsOnePage();
+    void unreadableDaysKeepsFallback();
+    void firstLoadOfUnreadableDaysProjectsEmpty();
+    void isLiveDayFalseWhenLiveDateIsMissing();
+    void emptyDaysCannotPage();
+    void liveDateSelectsHalifax();
+    void readsLiveDate();
+
+    void selectPrevNextClampAtEnds();
+    void selectLiveDayReturnsToHalifax();
+    void tripChangedEmitsOnRealChangeOnly();
+    void dataAfterNextDayIsSydney();
 
     void missingKeysKeepDefaults();
     void missingListKeysKeepDefaults();
@@ -53,6 +72,7 @@ private slots:
     void resolveHeroLadder();
 
     void instanceLoadsTheBundledFixture();
+    void fixtureAndTripDataHaveNoCountryOrPortNameKeys();
 
 private:
     static QString writeTemp(const QString &name, const QByteArray &body);
@@ -75,8 +95,9 @@ void TstFixtureTrip::loadsRealFixture()
     QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 
     QCOMPARE(fixture.data().label, QStringLiteral("design fixture - not sync"));
-    QCOMPARE(fixture.data().dayNumber, 4);
-    QCOMPARE(fixture.data().date, QDate(2026, 9, 29));
+    QCOMPARE(fixture.data().dayNumber, 3);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().liveDate, QDate(2026, 9, 28));
     QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(fixture.data().slackMinutes, 80);
     QCOMPARE(fixture.data().allAboard, QStringLiteral("4:30"));
@@ -86,6 +107,25 @@ void TstFixtureTrip::loadsRealFixture()
     QCOMPARE(fixture.data().groupTitle, QStringLiteral("YOUR GROUP"));
     QCOMPARE(fixture.data().journeyProgress, 0.62);
     QCOMPARE(fixture.data().occasions.size(), 5);
+    QVERIFY(fixture.isLiveDay());
+
+    while (fixture.canGoPrev())
+        fixture.selectPrevDay();
+    int dayCount = 1;
+    while (fixture.canGoNext()) {
+        fixture.selectNextDay();
+        ++dayCount;
+    }
+    QCOMPARE(dayCount, 17);
+    QCOMPARE(fixture.data().date, QDate(2026, 10, 12));
+}
+
+void TstFixtureTrip::instanceDaysMatchBundledFixture()
+{
+    FixtureTrip *trip = FixtureTrip::instance();
+    QVERIFY(trip);
+    QCOMPARE(trip->days().size(), 17);
+    QCOMPARE(trip->data().portTitle, QStringLiteral("Halifax, Canada"));
 }
 
 void TstFixtureTrip::loadNotifiesEveryReader()
@@ -94,6 +134,299 @@ void TstFixtureTrip::loadNotifiesEveryReader()
     QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
     QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
     QCOMPARE(spy.count(), 1);
+}
+
+static QByteArray threeDayBody()
+{
+    return R"({
+      "label": "design fixture - not sync",
+      "shipShortName": "Escape",
+      "dayCount": 17,
+      "liveDate": "2026-09-28",
+      "days": [
+        {"date":"2026-09-26","dayNumber":1,"dayKind":"embark","portTitle":"New York, USA"},
+        {"date":"2026-09-28","dayNumber":3,"dayKind":"port","portTitle":"Halifax, Canada","artworkKey":"day4-halifax","leaveBy":"3:05"},
+        {"date":"2026-09-29","dayNumber":4,"dayKind":"port","portTitle":"Sydney NS, Canada","leaveBy":"3:00"}
+      ]
+    })";
+}
+
+void TstFixtureTrip::daysArrayLoadsNDays()
+{
+    const QJsonObject root{
+        {QStringLiteral("days"),
+         QJsonArray{
+             QJsonObject{{QStringLiteral("date"), QStringLiteral("2026-09-26")},
+                         {QStringLiteral("portTitle"), QStringLiteral("New York, USA")}},
+             QStringLiteral("skip-me"),
+             QJsonObject{{QStringLiteral("date"), QStringLiteral("2026-09-28")},
+                         {QStringLiteral("portTitle"), QStringLiteral("Halifax, Canada")}},
+             QJsonObject{{QStringLiteral("date"), QStringLiteral("2026-09-29")},
+                         {QStringLiteral("portTitle"), QStringLiteral("Sydney NS, Canada")}},
+         }},
+    };
+    QVector<TripData> days;
+    QVERIFY(parseDays(root, &days));
+    QCOMPARE(days.size(), 3);
+    QCOMPARE(days.at(0).portTitle, QStringLiteral("New York, USA"));
+    QCOMPARE(days.at(1).portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(days.at(2).portTitle, QStringLiteral("Sydney NS, Canada"));
+}
+
+void TstFixtureTrip::dayCountMatchesDaysArrayOnBundledFixture()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+
+    while (fixture.canGoPrev())
+        fixture.selectPrevDay();
+    int daysInArray = 1;
+    while (fixture.canGoNext()) {
+        fixture.selectNextDay();
+        ++daysInArray;
+    }
+    QCOMPARE(fixture.data().dayCount, daysInArray);
+    QCOMPARE(fixture.data().dayCount, 17);
+    QCOMPARE(fixture.days().size(), 17);
+    QCOMPARE(fixture.days().at(0).portTitle, QStringLiteral("New York, USA"));
+    QCOMPARE(fixture.days().at(2).portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(fixture.days().at(16).portTitle, QStringLiteral("Barcelona, Spain"));
+}
+
+void TstFixtureTrip::daysArrayOverridesLyingDayCount()
+{
+    const QString path = writeTemp(QStringLiteral("tp-lying-daycount.json"),
+                                   R"({"dayCount":99,"days":[{"date":"2026-09-26"},{"date":"2026-09-27"}]})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().dayCount, 2);
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::singleObjectRootKeepsParsedDayCount()
+{
+    const QString path = writeTemp(QStringLiteral("tp-one-daycount.json"),
+                                   R"({"dayCount":16,"date":"2026-09-28"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().dayCount, 16);
+    QVERIFY(!fixture.canGoPrev());
+    QVERIFY(!fixture.canGoNext());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::singleObjectRootMissingDayCountIsOne()
+{
+    const QString path = writeTemp(QStringLiteral("tp-one-no-daycount.json"),
+                                   R"({"date":"2026-09-28","portTitle":"Halifax, Canada"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().dayCount, 1);
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::missingDaysKeyParsesRootAsOnePage()
+{
+    const QString path = writeTemp(QStringLiteral("tp-one-page.json"),
+                                   R"({"date":"2026-09-28","portTitle":"Halifax, Canada","dayNumber":3})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().dayNumber, 3);
+    QVERIFY(!fixture.canGoPrev());
+    QVERIFY(!fixture.canGoNext());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::unreadableDaysKeepsFallback()
+{
+    QVector<TripData> days;
+    QVERIFY(parseDays(QJsonDocument::fromJson(threeDayBody()).object(), &days));
+    QCOMPARE(days.size(), 3);
+
+    const QJsonObject unreadable{{QStringLiteral("days"), QStringLiteral("not-an-array")}};
+    QVERIFY(!parseDays(unreadable, &days));
+    QCOMPARE(days.size(), 3);
+    QCOMPARE(days.at(1).portTitle, QStringLiteral("Halifax, Canada"));
+
+    const QString first = writeTemp(QStringLiteral("tp-days-ok.json"), threeDayBody());
+    QVERIFY(!first.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(first));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QVERIFY(fixture.canGoPrev());
+    QVERIFY(fixture.canGoNext());
+
+    const QString bad = writeTemp(QStringLiteral("tp-days-bad.json"),
+                                  R"({"days":"nope","portTitle":"should-not-replace-days"})");
+    QVERIFY(!bad.isEmpty());
+    QVERIFY(fixture.load(bad));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QVERIFY(fixture.canGoPrev());
+    QVERIFY(fixture.canGoNext());
+    fixture.selectNextDay();
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
+    QFile::remove(first);
+    QFile::remove(bad);
+}
+
+void TstFixtureTrip::firstLoadOfUnreadableDaysProjectsEmpty()
+{
+    const QString path = writeTemp(QStringLiteral("tp-days-nope-first.json"),
+                                   R"({"days":"nope"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QVERIFY(fixture.data().portTitle.isEmpty());
+    QVERIFY(!fixture.data().date.isValid());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::isLiveDayFalseWhenLiveDateIsMissing()
+{
+    const QString path = writeTemp(QStringLiteral("tp-no-live-date.json"),
+                                   R"({"date":"2026-09-28","portTitle":"Halifax, Canada"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QVERIFY(!fixture.data().liveDate.isValid());
+    QVERIFY(!fixture.isLiveDay());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::emptyDaysCannotPage()
+{
+    const QString path = writeTemp(QStringLiteral("tp-days-nope-page.json"),
+                                   R"({"days":"nope","liveDate":"2026-09-28"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QVERIFY(!fixture.canGoPrev());
+    QVERIFY(!fixture.canGoNext());
+    QVERIFY(!fixture.isLiveDay());
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    fixture.selectNextDay();
+    QCOMPARE(spy.count(), 0);
+    QVERIFY(fixture.data().portTitle.isEmpty());
+    QVERIFY(!fixture.data().date.isValid());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::liveDateSelectsHalifax()
+{
+    const QString path = writeTemp(QStringLiteral("tp-live-halifax.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().liveDate, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(fixture.data().dayNumber, 3);
+    QVERIFY(fixture.isLiveDay());
+    QVERIFY(fixture.canGoPrev());
+    QVERIFY(fixture.canGoNext());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::readsLiveDate()
+{
+    const QJsonObject obj{{QStringLiteral("liveDate"), QStringLiteral("2026-09-28")}};
+    QCOMPARE(parseTripHeader(obj, TripHeader{}).liveDate, QDate(2026, 9, 28));
+}
+
+void TstFixtureTrip::selectPrevNextClampAtEnds()
+{
+    const QString path = writeTemp(QStringLiteral("tp-clamp.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+
+    while (fixture.canGoPrev())
+        fixture.selectPrevDay();
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 26));
+    QVERIFY(!fixture.canGoPrev());
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    fixture.selectPrevDay();
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 26));
+
+    while (fixture.canGoNext())
+        fixture.selectNextDay();
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 29));
+    QVERIFY(!fixture.canGoNext());
+
+    const int afterWalk = spy.count();
+    fixture.selectNextDay();
+    QCOMPARE(spy.count(), afterWalk);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 29));
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::selectLiveDayReturnsToHalifax()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-live.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    fixture.selectNextDay();
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
+    QVERIFY(!fixture.isLiveDay());
+
+    fixture.selectLiveDay();
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QVERIFY(fixture.isLiveDay());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::tripChangedEmitsOnRealChangeOnly()
+{
+    const QString path = writeTemp(QStringLiteral("tp-emit.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    fixture.selectNextDay();
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
+
+    fixture.selectLiveDay();
+    QCOMPARE(spy.count(), 2);
+    QVERIFY(fixture.isLiveDay());
+
+    fixture.selectLiveDay();
+    QCOMPARE(spy.count(), 2);
+
+    while (fixture.canGoPrev())
+        fixture.selectPrevDay();
+    const int atStart = spy.count();
+    fixture.selectPrevDay();
+    QCOMPARE(spy.count(), atStart);
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::dataAfterNextDayIsSydney()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+
+    fixture.selectNextDay();
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 29));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
+    QCOMPARE(fixture.data().dayNumber, 4);
+    QCOMPARE(fixture.data().dayKind, QStringLiteral("port"));
+    QVERIFY(fixture.data().artworkKey.isEmpty());
+    QVERIFY(!fixture.isLiveDay());
 }
 
 void TstFixtureTrip::missingKeysKeepDefaults()
@@ -114,18 +447,14 @@ void TstFixtureTrip::missingKeysKeepDefaults()
 
 void TstFixtureTrip::missingListKeysKeepDefaults()
 {
-    QFile file(QStringLiteral(TP_FIXTURE_JSON));
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-    QVERIFY(document.isObject());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QCOMPARE(fixture.data().occasions.size(), 5);
+    QCOMPARE(fixture.data().groupRows.size(), 2);
 
-    const TripData loaded = parseTripData(document.object(), TripData{});
-    QCOMPARE(loaded.occasions.size(), 5);
-    QCOMPARE(loaded.groupRows.size(), 2);
-
-    const TripData kept = parseTripData(QJsonObject{}, loaded);
-    QCOMPARE(kept.occasions.size(), loaded.occasions.size());
-    QCOMPARE(kept.groupRows.size(), loaded.groupRows.size());
+    const TripData kept = parseTripData(QJsonObject{}, fixture.data());
+    QCOMPARE(kept.occasions.size(), fixture.data().occasions.size());
+    QCOMPARE(kept.groupRows.size(), fixture.data().groupRows.size());
 }
 
 void TstFixtureTrip::unreadableListKeysKeepDefaults()
@@ -232,7 +561,7 @@ void TstFixtureTrip::carriesTheJournalFields()
     QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 
     QCOMPARE(fixture.data().shipShortName, QStringLiteral("Escape"));
-    QCOMPARE(fixture.data().dayCount, 16);
+    QCOMPARE(fixture.data().dayCount, 17);
     QCOMPARE(fixture.data().ashoreRange, QStringLiteral("ashore 8:00 – 4:30"));
     QCOMPARE(fixture.data().postcardNote, QStringLiteral("the morning we went ashore"));
 }
@@ -438,6 +767,31 @@ void TstFixtureTrip::instanceLoadsTheBundledFixture()
     QCOMPARE(fixture->data().portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(fixture->data().occasions.size(), 5);
     QCOMPARE(fixture, FixtureTrip::instance());
+}
+
+void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPortNameKeys()
+{
+    QFile f(QStringLiteral(TP_FIXTURE_JSON));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    QVERIFY(doc.isObject());
+    const QJsonObject root = doc.object();
+    QVERIFY(!root.contains(QStringLiteral("country")));
+    QVERIFY(!root.contains(QStringLiteral("port_name")));
+    QVERIFY(root.contains(QStringLiteral("days")));
+    const QJsonArray days = root.value(QStringLiteral("days")).toArray();
+    QVERIFY(!days.isEmpty());
+    for (const QJsonValue &value : days) {
+        QVERIFY(value.isObject());
+        const QJsonObject day = value.toObject();
+        QVERIFY(day.contains(QStringLiteral("portTitle")));
+        QVERIFY(!day.contains(QStringLiteral("country")));
+        QVERIFY(!day.contains(QStringLiteral("port_name")));
+    }
+
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QVERIFY(!fixture.data().portTitle.isEmpty());
 }
 
 QTEST_MAIN(TstFixtureTrip)

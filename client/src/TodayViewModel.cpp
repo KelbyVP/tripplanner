@@ -1,11 +1,52 @@
 #include "TodayViewModel.h"
+#include "ArtworkChannel.h"
+#include "ArtworkPipelineLog.h"
+#include "ArtworkSession.h"
 #include "FixtureBind.h"
 #include "FixtureTrip.h"
 #include "HeroResolve.h"
 #include "SkinController.h"
 #include "TripDataParser.h"
 
+#include <QDebug>
+#include <QFile>
 #include <QLocale>
+#include <QSet>
+#include <QUrl>
+
+namespace {
+
+/// K14 first tier: a local cache file URL. Remote URLs never win.
+QString localPathFromCacheUrl(const QString &url)
+{
+    if (url.isEmpty())
+        return {};
+    if (url.startsWith(QLatin1String("http:")) || url.startsWith(QLatin1String("https:")))
+        return {};
+    if (!url.startsWith(QLatin1String("file:")))
+        return url;
+    const QString fromUrl = QUrl(url).toLocalFile();
+    if (!fromUrl.isEmpty())
+        return fromUrl;
+    QString stripped = url;
+    if (stripped.startsWith(QLatin1String("file:///")))
+        stripped = stripped.mid(8);
+    else if (stripped.startsWith(QLatin1String("file://")))
+        stripped = stripped.mid(7);
+    return stripped;
+}
+
+QString usableCacheFileUrl(const QString &url)
+{
+    const QString path = localPathFromCacheUrl(url);
+    if (path.isEmpty() || !QFile::exists(path))
+        return {};
+    if (url.startsWith(QLatin1String("file:")))
+        return QUrl::fromLocalFile(path).toString();
+    return QUrl::fromLocalFile(path).toString();
+}
+
+} // namespace
 
 OccasionModel::OccasionModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -96,6 +137,8 @@ TodayViewModel::TodayViewModel(QObject *parent)
     : QObject(parent)
     , m_occasions(this)
 {
+    m_pollTimer.setSingleShot(true);
+    connect(&m_pollTimer, &QTimer::timeout, this, &TodayViewModel::onPollTimeout);
     connect(SkinController::instance(), &SkinController::skinChanged,
             &m_occasions, &OccasionModel::refreshColors);
 }
@@ -103,6 +146,9 @@ TodayViewModel::TodayViewModel(QObject *parent)
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new TodayViewModel(nullptr);
+    auto *session = new ArtworkSession(viewModel);
+    session->configureFromEnvironment();
+    viewModel->setArtworkChannel(session->channel());
     viewModel->setFixture(FixtureTrip::instance());
     return viewModel;
 }
@@ -113,19 +159,145 @@ void TodayViewModel::setFixture(FixtureTrip *fixture)
     notifyAll();
 }
 
+void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
+{
+    if (m_channel == channel)
+        return;
+    m_channel = channel;
+    maybeEnsurePostcard();
+    emit journalChanged();
+}
+
+void TodayViewModel::setBaseUrl(const QString &url)
+{
+    if (m_baseUrl == url)
+        return;
+    m_baseUrl = url;
+    maybeEnsurePostcard();
+    emit journalChanged();
+}
+
+void TodayViewModel::setCacheFileUrl(const QString &url)
+{
+    if (m_cacheFileUrl == url)
+        return;
+    m_cacheFileUrl = url;
+    emit journalChanged();
+}
+
+QString TodayViewModel::artworkState() const
+{
+    if (m_channel) {
+        const QString state = m_channel->artworkState();
+        return state.isEmpty() ? QStringLiteral("idle") : state;
+    }
+    return m_artworkState;
+}
+
+QString TodayViewModel::effectiveBaseUrl() const
+{
+    if (!m_baseUrl.isEmpty())
+        return m_baseUrl;
+    return qEnvironmentVariable("TP_URL").trimmed();
+}
+
+void TodayViewModel::maybeEnsurePostcard()
+{
+    if (!m_channel || !m_fixture)
+        return;
+
+    const QString url = effectiveBaseUrl();
+    if (!url.isEmpty())
+        m_channel->setBaseUrl(url);
+
+    if (m_channel->password().isEmpty()) {
+        const QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
+        if (!email.isEmpty())
+            m_channel->setEmail(email);
+        m_channel->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
+    }
+
+    const QString visible = m_fixture->data().portTitle;
+    if (!m_prefetchedAll) {
+        m_prefetchedAll = true;
+        prefetchOtherDays();
+        return;
+    }
+
+    m_channel->setPortTitle(visible);
+    const QString previous = artworkState();
+    m_channel->ensurePostcard();
+    rememberVisibleHero();
+    if (artworkState() != previous)
+        emit artworkStateChanged();
+    syncPollTimer();
+    logTodayHero();
+}
+
+void TodayViewModel::prefetchOtherDays()
+{
+    if (!m_channel || !m_fixture)
+        return;
+
+    const QString visible = m_fixture->data().portTitle;
+    const QString previous = artworkState();
+    QSet<QString> seen;
+    for (const TripData &day : m_fixture->days()) {
+        const QString title = day.portTitle.trimmed();
+        if (title.isEmpty() || seen.contains(title))
+            continue;
+        seen.insert(title);
+        if (title == visible.trimmed())
+            continue;
+        m_channel->setPortTitle(day.portTitle);
+        m_channel->ensurePostcard();
+    }
+    m_channel->setPortTitle(visible);
+    m_channel->ensurePostcard();
+    rememberVisibleHero();
+    if (artworkState() != previous)
+        emit artworkStateChanged();
+    syncPollTimer();
+    logTodayHero();
+}
+
+void TodayViewModel::syncPollTimer()
+{
+    if (m_channel && m_channel->artworkState() == QLatin1String("requesting"))
+        m_pollTimer.start(m_channel->pollIntervalMs());
+    else
+        m_pollTimer.stop();
+}
+
+void TodayViewModel::onPollTimeout()
+{
+    if (!m_channel)
+        return;
+    m_channel->tick();
+    rememberVisibleHero();
+    if (m_channel->artworkState() != QLatin1String("requesting"))
+        prefetchOtherDays();
+    emit journalChanged();
+    emit artworkStateChanged();
+    syncPollTimer();
+    logTodayHero();
+}
+
+void TodayViewModel::setArtworkState(const QString &state)
+{
+    if (m_artworkState == state)
+        return;
+    m_artworkState = state;
+    emit artworkStateChanged();
+    emit journalChanged();
+}
+
 void TodayViewModel::notifyAll()
 {
     m_occasions.setRows(m_fixture ? m_fixture->data().occasions : QVector<Occasion>{});
-    const int last = m_occasions.rowCount() - 1;
-    int selected = m_selectedOccasion;
-    if (last < 0)
-        selected = -1;
-    else if (selected > last)
-        selected = last;
-    else if (selected < -1)
-        selected = -1;
-    const bool selectionChanged = selected != m_selectedOccasion;
-    m_selectedOccasion = selected;
+    const bool selectionChanged = m_selectedOccasion != -1;
+    m_selectedOccasion = -1;
+    maybeEnsurePostcard();
     emit fixtureChanged();
     emit dateLabelChanged();
     emit journalChanged();
@@ -183,13 +355,60 @@ QString TodayViewModel::postcardCaption() const
 {
     if (!m_fixture)
         return QString();
-    return splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first
-        + QStringLiteral(" — ") + m_fixture->data().postcardNote;
+    return m_fixture->data().postcardNote;
+}
+
+void TodayViewModel::rememberVisibleHero()
+{
+    if (!m_channel || !m_fixture)
+        return;
+    const QString visiblePort =
+        splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first;
+    if (m_channel->portName() != visiblePort)
+        return;
+    const QString url = usableCacheFileUrl(m_channel->cachedFileUrl());
+    if (!url.isEmpty()) {
+        m_visibleHeroUrl = url;
+        m_visibleHeroPort = visiblePort;
+        return;
+    }
+    if (m_visibleHeroPort != visiblePort) {
+        m_visibleHeroUrl.clear();
+        m_visibleHeroPort = visiblePort;
+    }
+}
+
+void TodayViewModel::logTodayHero()
+{
+    QString path = heroSource();
+    if (path.isEmpty() && !m_visibleHeroUrl.isEmpty())
+        path = m_visibleHeroUrl;
+    if (path.isEmpty() && m_channel)
+        path = m_channel->cachedFileUrl();
+    const QString detail = artworkState() + QLatin1Char(' ') + path;
+    ArtworkPipelineLog::instance().write(QStringLiteral("today-hero"), detail);
+    qInfo().noquote() << QStringLiteral("today-hero") << artworkState() << path;
 }
 
 QString TodayViewModel::heroSource() const
 {
     if (!m_fixture)
+        return QString();
+    QString cached;
+    if (m_channel)
+        cached = usableCacheFileUrl(m_channel->cachedFileUrl());
+    if (cached.isEmpty()) {
+        const QString visiblePort =
+            splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first;
+        if (m_visibleHeroPort == visiblePort)
+            cached = usableCacheFileUrl(m_visibleHeroUrl);
+    }
+    if (cached.isEmpty())
+        cached = usableCacheFileUrl(m_cacheFileUrl);
+    if (!cached.isEmpty())
+        return cached;
+    // Live channel: missing approved file is empty, never a bundled postcard.
+    if (!effectiveBaseUrl().isEmpty())
         return QString();
     const QString rel = resolveHero(m_fixture->data(), m_fixture->manifest()).relativePath;
     if (rel.isEmpty())
@@ -200,6 +419,11 @@ QString TodayViewModel::heroSource() const
 QString TodayViewModel::ashoreRange() const
 {
     return m_fixture ? m_fixture->data().ashoreRange : QString();
+}
+
+bool TodayViewModel::hasAshoreRange() const
+{
+    return !ashoreRange().isEmpty();
 }
 
 QAbstractItemModel *TodayViewModel::occasions() const
@@ -259,4 +483,37 @@ QString TodayViewModel::toastPhoto() const
 QString TodayViewModel::toastVideo() const
 {
     return QStringLiteral("Video (fixture)");
+}
+
+void TodayViewModel::selectPrevDay()
+{
+    if (m_fixture)
+        m_fixture->selectPrevDay();
+}
+
+void TodayViewModel::selectNextDay()
+{
+    if (m_fixture)
+        m_fixture->selectNextDay();
+}
+
+void TodayViewModel::selectLiveDay()
+{
+    if (m_fixture)
+        m_fixture->selectLiveDay();
+}
+
+bool TodayViewModel::canGoPrev() const
+{
+    return m_fixture && m_fixture->canGoPrev();
+}
+
+bool TodayViewModel::canGoNext() const
+{
+    return m_fixture && m_fixture->canGoNext();
+}
+
+bool TodayViewModel::isLiveDay() const
+{
+    return m_fixture && m_fixture->isLiveDay();
 }

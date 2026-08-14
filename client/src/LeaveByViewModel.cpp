@@ -105,6 +105,11 @@ QString LeaveByViewModel::leaveBy() const
     return m_fixture ? m_fixture->data().leaveBy : QString();
 }
 
+bool LeaveByViewModel::hasLeaveBy() const
+{
+    return !leaveBy().isEmpty();
+}
+
 QString LeaveByViewModel::leaveByMeta() const
 {
     if (!m_fixture)

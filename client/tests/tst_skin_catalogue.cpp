@@ -3,6 +3,7 @@
 #include "TpPropertySweep.h"
 
 #include <QtTest>
+#include <QFontDatabase>
 #include <QQmlEngine>
 #include <QSettings>
 
@@ -56,6 +57,7 @@ private slots:
     // fontSans names the bundled Inter family. Segoe UI is not on Android/iOS,
     // so a Windows-only family would leave the registered Inter unused.
     void fontSansIsInter();
+    void fontScriptIsDancingScript();
 };
 
 void TstSkinCatalogue::initTestCase()
@@ -263,6 +265,7 @@ void TstSkinCatalogue::bundledFontsLoad()
 {
     QVERIFY(loadBundledFonts());
     QVERIFY(journalFamiliesPresent());
+    QVERIFY(QFontDatabase::families().contains(QLatin1String("Dancing Script")));
 }
 
 void TstSkinCatalogue::missingFontPathIsReported()
@@ -285,6 +288,12 @@ void TstSkinCatalogue::fontSansIsInter()
 {
     SkinController c(nullptr);
     QCOMPARE(c.fontSans(), QStringLiteral("Inter"));
+}
+
+void TstSkinCatalogue::fontScriptIsDancingScript()
+{
+    SkinController c(nullptr);
+    QCOMPARE(c.fontScript(), QStringLiteral("Dancing Script"));
 }
 
 QTEST_MAIN(TstSkinCatalogue)

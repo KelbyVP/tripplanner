@@ -23,6 +23,7 @@ const LEGAL = [
   ["requested", "generating"],
   ["requested", "failed"],
   ["generating", "review"],
+  ["generating", "approved"],
   ["generating", "failed"],
   ["generating", "requested"],
   ["review", "approved"],
@@ -354,6 +355,8 @@ describe("nextStatusAllowed", () => {
   it("unknown status is false (error)", () => {
     assert.equal(lib.nextStatusAllowed("nope", "requested"), false)
     assert.equal(lib.nextStatusAllowed("review", "approved"), true)
+    assert.equal(lib.nextStatusAllowed("generating", "approved"), true)
+    assert.equal(lib.nextStatusAllowed("generating", "review"), true)
   })
 })
 

@@ -24,6 +24,10 @@ async function main() {
   for (const row of rows) {
     console.log("OK artwork-request " + row.id + " " + row.subject_key)
   }
+  for (const skip of result.skipped || []) {
+    const mark = skip.id || skip.dayId || skip.subject_key || "stop"
+    console.log("SKIP artwork-request " + mark + " live")
+  }
 }
 
 runCli(import.meta.url, main)

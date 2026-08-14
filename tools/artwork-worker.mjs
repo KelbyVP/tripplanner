@@ -2,7 +2,8 @@
  * Artwork worker. Runs on dad2023 (Brief 08 K12).
  *   node tools/artwork-worker.mjs --max-images 1
  *   node tools/artwork-worker.mjs --lease-minutes 20 --provider sdxl-comfyui
- * One pass, then exit.
+ *   node tools/artwork-worker.mjs --interval-seconds 30
+ * Default is one pass, then exit. --interval-seconds N>0 loops.
  */
 import { getProvider } from "./artwork-providers/index.mjs"
 import {
@@ -10,17 +11,17 @@ import {
   parseWorkerFlags,
   attachArtworkFile,
   claimableFilter,
+  shouldContinueLoop,
 } from "./artwork-worker-lib.mjs"
 import { connectWorker, runCli } from "./artwork-cli-bootstrap.mjs"
+import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
+import { exportAfterQueue } from "./artwork-auto-export.mjs"
 
-async function main() {
-  const flags = parseWorkerFlags(process.argv.slice(2))
-  const got = getProvider(flags.providerId)
-  if (!got.ok) {
-    console.error("FAIL artwork-worker: " + got.error)
-    process.exit(1)
-  }
-  const pb = await connectWorker()
+function sleepSeconds(n) {
+  return new Promise((resolve) => setTimeout(resolve, n * 1000))
+}
+
+async function runPass(flags, got, pb) {
   const now = new Date()
   const rows = await pb.collection("artworks").getFullList({
     filter: claimableFilter(now),
@@ -43,6 +44,44 @@ async function main() {
     console.log(
       [line.id, line.subject_key || "", got.id, line.seconds || 0, line.result].join(" ")
     )
+  }
+  const exported = await exportAfterQueue({
+    processed: result.processed,
+    dryRun: process.argv.includes("--dry-run"),
+    pb,
+    convertImage: convertToDeliverWebp,
+  })
+  if (!exported.ok) {
+    console.error(
+      "FAIL artwork-worker export: " + (exported.issues || []).join("; ")
+    )
+    process.exit(1)
+  }
+}
+
+async function main() {
+  const flags = parseWorkerFlags(process.argv.slice(2))
+  const got = getProvider(flags.providerId)
+  if (!got.ok) {
+    console.error("FAIL artwork-worker: " + got.error)
+    process.exit(1)
+  }
+  const pb = await connectWorker()
+  let passIndex = 0
+  const stop = false
+  for (;;) {
+    await runPass(flags, got, pb)
+    if (
+      !shouldContinueLoop({
+        intervalSeconds: flags.intervalSeconds,
+        passIndex,
+        stop,
+      })
+    ) {
+      break
+    }
+    await sleepSeconds(flags.intervalSeconds)
+    passIndex += 1
   }
 }
 

@@ -68,6 +68,19 @@ QString meridiemOf(const QString &time)
     return splitOnce(time, QLatin1Char(' ')).second.toLower();
 }
 
+TripHeader parseTripHeader(const QJsonObject &object, const TripHeader &fallback)
+{
+    TripHeader header = fallback;
+    header.label = str(object, "label", fallback.label);
+    header.shipShortName = str(object, "shipShortName", fallback.shipShortName);
+    header.dayCount = integer(object, "dayCount", fallback.dayCount);
+
+    const QDate liveDate = QDate::fromString(str(object, "liveDate", QString()), Qt::ISODate);
+    if (liveDate.isValid())
+        header.liveDate = liveDate;
+    return header;
+}
+
 TripData parseTripData(const QJsonObject &object, const TripData &fallback)
 {
     TripData data = fallback;
@@ -127,4 +140,18 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
     }
 
     return data;
+}
+
+bool parseDays(const QJsonObject &object, QVector<TripData> *out)
+{
+    QJsonArray days;
+    if (!readableArray(object, "days", &days))
+        return false;
+    out->clear();
+    for (const QJsonValue &row : days) {
+        if (!row.isObject())
+            continue;
+        out->push_back(parseTripData(row.toObject(), TripData{}));
+    }
+    return true;
 }

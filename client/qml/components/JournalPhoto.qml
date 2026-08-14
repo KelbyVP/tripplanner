@@ -40,13 +40,14 @@ Item {
         }
 
         Text {
+            objectName: "postcardCaption"
             x: 14
             y: Math.round(parent.width * 0.585)
             width: parent.width - 28
             text: Today.postcardCaption
             color: Skin.muted
-            font.family: Skin.fontSerif
-            font.pixelSize: 15
+            font.family: Skin.fontScript
+            font.pixelSize: 20
             elide: Text.ElideRight
         }
     }
@@ -78,10 +79,10 @@ Item {
     Item {
         id: stamp
         objectName: "stamp"
-        x: photoBlock.width - 152
+        x: photoBlock.width - Theme.stampWidth - 20
         y: 34
-        width: 132
-        height: 62
+        width: Theme.stampWidth
+        height: Theme.stampHeight
         rotation: -9
 
         Rectangle {
@@ -107,36 +108,81 @@ Item {
             radius: 2
         }
         Column {
+            objectName: "stampCopy"
             anchors.centerIn: parent
+            width: parent.width - 2 * Theme.stampInnerInset
             spacing: 1
 
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
+                objectName: "stampPlace"
+                width: parent.width
                 text: Today.stampPlace
                 color: Skin.penRed
                 font.family: Skin.fontSans
                 font.pixelSize: 15
                 font.weight: Font.Bold
                 font.letterSpacing: 1.6
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
             }
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
+                objectName: "stampRegion"
+                width: parent.width
                 text: Today.stampRegion
                 color: Skin.penRed
                 font.family: Skin.fontSans
                 font.pixelSize: 9
                 font.weight: Font.Bold
                 font.letterSpacing: 2.6
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
             }
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
+                objectName: "stampDate"
+                width: parent.width
                 text: Today.stampDate
                 color: Skin.penRed
                 font.family: Skin.fontSans
                 font.pixelSize: 10
                 font.weight: Font.Bold
                 font.letterSpacing: 0.8
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
             }
         }
+    }
+
+    MouseArea {
+        id: daySwipe
+        anchors.fill: parent
+        // Steal only after the drag is horizontal. The parent Flickable
+        // still owns a vertical flick.
+        property real originX: 0
+        property real originY: 0
+        property bool horizontal: false
+        preventStealing: horizontal
+
+        onPressed: function(mouse) {
+            originX = mouse.x
+            originY = mouse.y
+            horizontal = false
+        }
+        onPositionChanged: function(mouse) {
+            if (horizontal)
+                return
+            var dx = mouse.x - originX
+            var dy = mouse.y - originY
+            if (Math.abs(dx) >= 8 && Math.abs(dx) > Math.abs(dy))
+                horizontal = true
+        }
+        onReleased: function(mouse) {
+            var dx = mouse.x - originX
+            if (horizontal && dx <= -40)
+                Today.selectNextDay()
+            else if (horizontal && dx >= 40)
+                Today.selectPrevDay()
+            horizontal = false
+        }
+        onCanceled: horizontal = false
     }
 }

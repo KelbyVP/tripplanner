@@ -48,6 +48,7 @@ class LeaveByViewModel : public QObject
     QML_SINGLETON
 
     Q_PROPERTY(QString leaveBy READ leaveBy NOTIFY fixtureChanged)
+    Q_PROPERTY(bool hasLeaveBy READ hasLeaveBy NOTIFY fixtureChanged)
     Q_PROPERTY(QString leaveByMeta READ leaveByMeta NOTIFY fixtureChanged)
     Q_PROPERTY(QString clockLine READ clockLine NOTIFY fixtureChanged)
     Q_PROPERTY(QString locationTitle READ locationTitle NOTIFY fixtureChanged)
@@ -80,6 +81,7 @@ public:
     void setFixture(FixtureTrip *fixture);
 
     QString leaveBy() const;
+    bool hasLeaveBy() const;
     QString leaveByMeta() const;
     QString clockLine() const;
     QString locationTitle() const;

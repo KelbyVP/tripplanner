@@ -7,7 +7,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
+import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
 
 export function sha256Bytes(buf) {
   return promptLib.sha256Bytes(buf)
@@ -193,12 +193,91 @@ export function loadFixtureKeys(fixturePath) {
     const json = JSON.parse(fs.readFileSync(p, "utf8"))
     const keys = []
     if (json.artworkKey) keys.push(json.artworkKey)
+    for (const day of json.days || []) {
+      if (day && day.artworkKey) keys.push(day.artworkKey)
+    }
     for (const occ of json.occasions || []) {
       if (occ.artworkKey) keys.push(occ.artworkKey)
     }
     return keys
   } catch (err) {
     return []
+  }
+}
+
+export function dayDateKey(date) {
+  return String(date == null ? "" : date).slice(0, 10)
+}
+
+/**
+ * Map each PB day date to the published (or approved) bundle key for that stop.
+ * A stop is subjectKey(days, day, ARTWORK_OF.days): country + port_name.
+ * Days that share a stop share one key.
+ */
+export function dateToArtworkKeyMap(days, artworks) {
+  const spec = catalog.ARTWORK_OF.days
+  const bySubject = {}
+  for (const row of artworks || []) {
+    if (!row) continue
+    const status = row.status
+    if (status && status !== "published" && status !== "approved") continue
+    const subject = row.subject_key
+    if (!subject) continue
+    const key = row.bundle_key || promptLib.deriveBundleKey(row)
+    if (!bySubject[subject] || status === "published") {
+      bySubject[subject] = String(key)
+    }
+  }
+  const map = {}
+  for (const day of days || []) {
+    if (!day || !day.date) continue
+    const subject = promptLib.subjectKey("days", day, spec)
+    const dateKey = dayDateKey(day.date)
+    if (dateKey && bySubject[subject]) map[dateKey] = bySubject[subject]
+  }
+  return map
+}
+
+/**
+ * Copy a fixture and set day.artworkKey from date → key.
+ * Does not mutate the input. Days with no map entry keep their existing key.
+ */
+export function stampFixtureArtworkKeys(fixture, dateMap) {
+  const src = fixture && typeof fixture === "object" ? fixture : {}
+  const map = dateMap || {}
+  if (!Array.isArray(src.days)) return { ...src }
+  return {
+    ...src,
+    days: src.days.map((day) => {
+      if (!day || typeof day !== "object") return day
+      const stamped = day.date ? map[dayDateKey(day.date)] : undefined
+      if (stamped) return { ...day, artworkKey: String(stamped) }
+      return { ...day }
+    }),
+  }
+}
+
+/**
+ * Read a fixture, stamp stop keys, write atomically.
+ * Returns the stamped object, or { ok:false, error } if the file is missing.
+ */
+export function writeStampedFixture(fixturePath, days, artworks) {
+  try {
+    const raw = fs.readFileSync(fixturePath, "utf8")
+    const json = JSON.parse(raw)
+    const stamped = stampFixtureArtworkKeys(
+      json,
+      dateToArtworkKeyMap(days, artworks)
+    )
+    const tmp = String(fixturePath) + ".tmp"
+    fs.writeFileSync(tmp, JSON.stringify(stamped, null, 2) + "\n", "utf8")
+    fs.renameSync(tmp, fixturePath)
+    return stamped
+  } catch (err) {
+    return {
+      ok: false,
+      error: String(err && err.message ? err.message : err),
+    }
   }
 }
 
@@ -214,7 +293,19 @@ export async function downloadArtworkImage(pb, row, fetchFn) {
   if (!name) {
     throw new Error("artwork " + (row && row.id) + " has no image")
   }
-  const url = pb.files.getURL(row, name)
+  let url = pb.files.getURL(row, name)
+  if (pb.files && typeof pb.files.getToken === "function") {
+    try {
+      const fileToken = await pb.files.getToken()
+      if (fileToken) {
+        const parsed = new URL(url)
+        parsed.searchParams.set("token", String(fileToken))
+        url = parsed.toString()
+      }
+    } catch {
+      // Protected token is optional. Fall back to the bare file URL.
+    }
+  }
   const impl = fetchFn || fetch
   const headers = {}
   if (pb.authStore && pb.authStore.token) {

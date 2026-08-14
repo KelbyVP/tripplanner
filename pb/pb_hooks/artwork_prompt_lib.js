@@ -32,7 +32,7 @@ function renderFact(name, value) {
 
 var LEGAL_TRANSITIONS = {
   requested: { generating: true, failed: true },
-  generating: { review: true, failed: true, requested: true },
+  generating: { review: true, approved: true, failed: true, requested: true },
   review: { approved: true, rejected: true },
   approved: { published: true },
   published: { superseded: true },

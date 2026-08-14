@@ -55,7 +55,7 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
         + wordCount(today.stampDate())
         + wordCount(leaveBy.leaveByLabel())
         + wordCount(leaveBy.leaveBy());
-    QCOMPARE(todayWords, 28);
+    QCOMPARE(todayWords, 26);
 
     const int leaveByWords = wordCount(leaveBy.clockLine())
         + wordCount(leaveBy.positionLabel())

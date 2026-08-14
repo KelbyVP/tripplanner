@@ -12,6 +12,7 @@ import {
   renderSizeFor,
   leaseExpiry,
   parseWorkerFlags,
+  shouldContinueLoop,
   artworkImageFile,
   attachArtworkFile,
   hashBytes,
@@ -123,7 +124,7 @@ describe("helpers", () => {
       attachFile: s.attachFile,
     })
     assert.equal(s.get("g1").status, "generating")
-    assert.equal(s.get("r1").status, "review")
+    assert.equal(s.get("r1").status, "approved")
     assert.equal(result.log.some((l) => l.id === "g1" && l.result === "skipped"), false)
   })
 
@@ -147,7 +148,7 @@ describe("helpers", () => {
       updateRow: s.updateRow,
       attachFile: s.attachFile,
     })
-    assert.equal(s.get("r1").status, "review")
+    assert.equal(s.get("r1").status, "approved")
     assert.equal(s.get("r1").provider_id, "fake")
   })
 
@@ -209,6 +210,47 @@ describe("helpers", () => {
     assert.equal(parseWorkerFlags(null).once, undefined)
   })
 
+  it("parseWorkerFlags reads --interval-seconds (expected)", () => {
+    const flags = parseWorkerFlags(["--interval-seconds", "30", "--once"])
+    assert.equal(flags.intervalSeconds, 30)
+    assert.equal(flags.once, undefined)
+    assert.equal(parseWorkerFlags([]).intervalSeconds, 0)
+    assert.equal(parseWorkerFlags(null).intervalSeconds, 0)
+    assert.equal(parseWorkerFlags(["--max-images", "1"]).intervalSeconds, 0)
+  })
+
+  it("shouldContinueLoop is one-pass at interval 0 and loops when N > 0 (expected)", () => {
+    assert.equal(
+      shouldContinueLoop({ intervalSeconds: 0, passIndex: 0, stop: false }),
+      false
+    )
+    assert.equal(
+      shouldContinueLoop({ intervalSeconds: 30, passIndex: 0, stop: false }),
+      true
+    )
+    assert.equal(
+      shouldContinueLoop({ intervalSeconds: 30, passIndex: 0, stop: true }),
+      false
+    )
+  })
+
+  it("shouldContinueLoop treats a missing or bad interval as one-pass (boundary)", () => {
+    assert.equal(shouldContinueLoop({ passIndex: 0, stop: false }), false)
+    assert.equal(shouldContinueLoop(null), false)
+    assert.equal(
+      shouldContinueLoop({ intervalSeconds: "nope", passIndex: 0 }),
+      false
+    )
+    assert.equal(
+      shouldContinueLoop({ intervalSeconds: -1, passIndex: 0 }),
+      false
+    )
+    assert.equal(
+      shouldContinueLoop({ intervalSeconds: 30, passIndex: 4, stop: false }),
+      true
+    )
+  })
+
   it("hashes attached bytes when the provider omits sha256 (expected)", async () => {
     const s = store([requested("r1")])
     const size = renderSizeFor("postcard")
@@ -230,11 +272,11 @@ describe("helpers", () => {
       updateRow: s.updateRow,
       attachFile: s.attachFile,
     })
-    assert.equal(s.get("r1").status, "review")
+    assert.equal(s.get("r1").status, "approved")
     assert.equal(s.get("r1").image_sha256, hashOf(bytes))
   })
 
-  it("attach and review fields are one write (expected)", async () => {
+  it("attach and approved fields are one write (expected)", async () => {
     const s = store([requested("r1")])
     const patches = []
     const orig = s.updateRow
@@ -255,9 +297,9 @@ describe("helpers", () => {
         return s.attachFile(id, bytes, fields)
       },
     })
-    assert.equal(attachFields.status, "review")
+    assert.equal(attachFields.status, "approved")
     assert.equal(attachFields.image_sha256.length, 64)
-    assert.equal(patches.some((p) => p.status === "review"), false)
+    assert.equal(patches.some((p) => p.status === "approved"), false)
   })
 
   it("connectWorker requires TP_WORKER_EMAIL and TP_WORKER_PASSWORD (error)", async () => {
@@ -393,7 +435,7 @@ describe("helpers", () => {
       updateRow: ok.updateRow,
       attachFile: ok.attachFile,
     })
-    assert.equal(ok.get("r2").status, "review")
+    assert.equal(ok.get("r2").status, "approved")
     assert.equal(ok.get("r2").params_json, "{}")
     assert.equal(ok.get("r2").image_sha256.length, 64)
   })

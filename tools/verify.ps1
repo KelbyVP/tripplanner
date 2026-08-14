@@ -187,6 +187,7 @@ try {
     "tools/artwork-review-lib.mjs",
     "tools/artwork-worker-lib.mjs",
     "tools/export-artwork-bundle-lib.mjs",
+    "tools/seed-escape-artwork-lib.mjs",
     "tools/sync-artwork-styles.mjs",
     "tools/sync-pack-twin.mjs",
     "tools/escape-packing.mjs",
@@ -237,7 +238,11 @@ try {
     "tests/artwork/worker_lease.test.js",
     "tests/artwork/worker_queue.test.js",
     "tests/artwork/provider.test.js",
-    "tests/artwork/export.test.js"
+    "tests/artwork/export.test.js",
+    "tests/artwork/worker_export.test.js",
+    "tests/artwork/seed_request.test.js",
+    "tests/artwork/days_request.test.js",
+    "tests/artwork/seed_client.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")

@@ -4,6 +4,7 @@
 
 #include <QPair>
 #include <QString>
+#include <QVector>
 
 class QJsonObject;
 
@@ -11,7 +12,15 @@ class QJsonObject;
 ///
 /// Parsing is separate from exposure: this function knows the JSON key names
 /// and nothing else. A key that is absent keeps the value from `fallback`.
+/// `liveDate` is a root field; use parseTripHeader.
 TripData parseTripData(const QJsonObject &object, const TripData &fallback);
+
+/// Reads the voyage header from the fixture root.
+TripHeader parseTripHeader(const QJsonObject &object, const TripHeader &fallback);
+
+/// Fills `out` when `days` is present and is an array. Returns false when
+/// the key is missing or unreadable, so the caller keeps its fallback.
+bool parseDays(const QJsonObject &object, QVector<TripData> *out);
 
 /// Left and right of the first `sep`. No separator leaves the right empty.
 QPair<QString, QString> splitOnce(const QString &input, QChar sep);
