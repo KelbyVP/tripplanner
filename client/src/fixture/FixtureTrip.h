@@ -27,6 +27,7 @@ public:
     const TripData &data() const { return m_data; }
     const QVector<TripData> &days() const { return m_days; }
     const QHash<QString, ArtworkEntry> &manifest() const { return m_manifest; }
+    const QHash<QString, CaptionEntry> &captionsManifest() const { return m_captions; }
 
     void selectPrevDay();
     void selectNextDay();
@@ -39,6 +40,11 @@ public:
     /// false and leaves the table empty. Never throws.
     bool loadManifest(const QString &path);
     ArtworkEntry manifestEntry(const QString &key) const;
+
+    /// Loads captions_manifest.json. Does not touch the artwork map.
+    /// A missing or unparseable file returns false and leaves captions empty.
+    bool loadCaptionsManifest(const QString &path);
+    CaptionEntry captionEntry(const QDate &date) const;
 
 signals:
     void tripChanged();
@@ -53,4 +59,5 @@ private:
     QVector<TripData> m_days;
     int m_selected{0};
     QHash<QString, ArtworkEntry> m_manifest;
+    QHash<QString, CaptionEntry> m_captions;
 };

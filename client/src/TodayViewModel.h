@@ -11,6 +11,7 @@
 #include "TripData.h"
 
 class ArtworkChannel;
+class CaptionChannel;
 class FixtureTrip;
 
 /// Typed occasion list owned by Today. QML and the detail getters share it.
@@ -92,6 +93,8 @@ public:
 
     /// Non-owning. Tests pass FakeArtworkTransport + ArtworkChannel.
     void setArtworkChannel(ArtworkChannel *channel);
+    /// Non-owning. Tests pass FakeArtworkTransport + CaptionChannel.
+    void setCaptionChannel(CaptionChannel *channel);
     /// Test seam or TP_URL override. Empty leaves the channel idle.
     void setBaseUrl(const QString &url);
 
@@ -145,6 +148,7 @@ private slots:
 private:
     void notifyAll();
     void maybeEnsurePostcard();
+    void maybeEnsureCaption();
     void prefetchOtherDays();
     void syncPollTimer();
     void rememberVisibleHero();
@@ -153,6 +157,7 @@ private:
 
     FixtureTrip *m_fixture{nullptr};
     ArtworkChannel *m_channel{nullptr};
+    CaptionChannel *m_captions{nullptr};
     QTimer m_pollTimer;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};

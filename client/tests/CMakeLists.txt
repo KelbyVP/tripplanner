@@ -77,6 +77,11 @@ tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)
 tp_add_cpp_test(tst_hero_chrome tst_hero_chrome.cpp)
 
+# Seam: last-good caption text. Fake transport. No Network module.
+tp_add_cpp_test(tst_caption_channel tst_caption_channel.cpp)
+target_include_directories(tst_caption_channel PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Seam 1: fake transport. Do not link the Network module on this binary.
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE

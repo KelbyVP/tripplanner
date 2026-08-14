@@ -14,6 +14,13 @@ struct ArtworkEntry {
     QString sha256;
 };
 
+/// One captions_manifest.json entry, keyed by yyyy-MM-dd.
+struct CaptionEntry {
+    QString text;
+    QString sha256;
+    QString subjectKey;
+};
+
 /// One row of the Today occasion list.
 ///
 /// `clock` and `meridiem` are the two halves of `time`, split once at load so

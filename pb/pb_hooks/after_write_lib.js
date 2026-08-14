@@ -112,6 +112,43 @@ function assertArtworkSubjectScope(app, record) {
   }
 }
 
+function assertCaptionSubjectScope(app, record) {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var collection = String(record.get("subject_collection") || "")
+  var table = catalog.CAPTION_OF
+  if (!collection || !Object.prototype.hasOwnProperty.call(table, collection)) {
+    throw new BadRequestError(
+      "subject_collection is not a key of CAPTION_OF"
+    )
+  }
+  var spec = table[collection]
+  var role = String(record.get("role") || "")
+  var allowed = spec.roles
+  if (!role || allowed.indexOf(role) < 0) {
+    throw new BadRequestError("role is not in CAPTION_OF[" + collection + "].roles")
+  }
+  var subjectId = String(record.get("subject_id") || "")
+  if (!subjectId) {
+    throw new BadRequestError("subject_id is required")
+  }
+  var subject
+  try {
+    subject = app.findRecordById(collection, subjectId)
+  } catch (err) {
+    throw new BadRequestError("subject_id not found")
+  }
+  var capScope = asId(record.get("scope"))
+  var subScope = asId(subject.get("scope"))
+  if (!capScope || !subScope) {
+    throw new BadRequestError(
+      "caption and subject must both have a non-empty scope"
+    )
+  }
+  if (capScope !== subScope) {
+    throw new BadRequestError("caption scope must match subject scope")
+  }
+}
+
 function collectionFieldNames(col) {
   if (Array.isArray(col.fieldNames)) return col.fieldNames.slice()
   var names = []
@@ -240,6 +277,7 @@ function ensureCatalog(app) {
 module.exports = {
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
+  assertCaptionSubjectScope: assertCaptionSubjectScope,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
   validateCatalog: validateCatalog,

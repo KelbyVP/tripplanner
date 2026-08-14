@@ -2,6 +2,7 @@
 #include "ArtworkChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
+#include "CaptionChannel.h"
 #include "FixtureBind.h"
 #include "FixtureTrip.h"
 #include "HeroResolve.h"
@@ -149,6 +150,7 @@ TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
     auto *session = new ArtworkSession(viewModel);
     session->configureFromEnvironment();
     viewModel->setArtworkChannel(session->channel());
+    viewModel->setCaptionChannel(session->captionChannel());
     viewModel->setFixture(FixtureTrip::instance());
     return viewModel;
 }
@@ -157,6 +159,15 @@ void TodayViewModel::setFixture(FixtureTrip *fixture)
 {
     attachFixture(m_fixture, fixture, this, &TodayViewModel::notifyAll);
     notifyAll();
+}
+
+void TodayViewModel::setCaptionChannel(CaptionChannel *channel)
+{
+    if (m_captions == channel)
+        return;
+    m_captions = channel;
+    maybeEnsureCaption();
+    emit journalChanged();
 }
 
 void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
@@ -174,6 +185,7 @@ void TodayViewModel::setBaseUrl(const QString &url)
         return;
     m_baseUrl = url;
     maybeEnsurePostcard();
+    maybeEnsureCaption();
     emit journalChanged();
 }
 
@@ -261,18 +273,51 @@ void TodayViewModel::prefetchOtherDays()
     logTodayHero();
 }
 
+void TodayViewModel::maybeEnsureCaption()
+{
+    if (!m_captions || !m_fixture)
+        return;
+
+    const QString url = effectiveBaseUrl();
+    if (!url.isEmpty())
+        m_captions->setBaseUrl(url);
+
+    const QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
+    if (!email.isEmpty())
+        m_captions->setEmail(email);
+    if (m_channel && !m_channel->password().isEmpty())
+        m_captions->setPassword(m_channel->password());
+    else
+        m_captions->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
+
+    m_captions->setVisibleDate(m_fixture->data().date);
+    m_captions->ensureHeroCaption();
+    syncPollTimer();
+}
+
 void TodayViewModel::syncPollTimer()
 {
-    if (m_channel && m_channel->artworkState() == QLatin1String("requesting"))
+    const bool artRequesting =
+        m_channel && m_channel->artworkState() == QLatin1String("requesting");
+    const bool capRequesting =
+        m_captions && m_captions->captionState() == QLatin1String("requesting");
+    if (artRequesting)
         m_pollTimer.start(m_channel->pollIntervalMs());
+    else if (capRequesting)
+        m_pollTimer.start(m_captions->pollIntervalMs());
     else
         m_pollTimer.stop();
 }
 
 void TodayViewModel::onPollTimeout()
 {
-    if (!m_channel)
+    if (m_captions)
+        m_captions->tick();
+    if (!m_channel) {
+        emit journalChanged();
+        syncPollTimer();
         return;
+    }
     m_channel->tick();
     rememberVisibleHero();
     if (m_channel->artworkState() != QLatin1String("requesting"))
@@ -298,6 +343,7 @@ void TodayViewModel::notifyAll()
     const bool selectionChanged = m_selectedOccasion != -1;
     m_selectedOccasion = -1;
     maybeEnsurePostcard();
+    maybeEnsureCaption();
     emit fixtureChanged();
     emit dateLabelChanged();
     emit journalChanged();
@@ -353,8 +399,16 @@ QString TodayViewModel::stampDate() const
 
 QString TodayViewModel::postcardCaption() const
 {
+    if (m_captions) {
+        const QString live = m_captions->cachedText();
+        if (!live.isEmpty())
+            return live;
+    }
     if (!m_fixture)
         return QString();
+    const CaptionEntry entry = m_fixture->captionEntry(m_fixture->data().date);
+    if (!entry.text.isEmpty())
+        return entry.text;
     return m_fixture->data().postcardNote;
 }
 

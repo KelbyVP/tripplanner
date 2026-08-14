@@ -66,6 +66,11 @@ private slots:
     void loadManifestRejectsMissingFile();
     void loadManifestAcceptsObjectWithoutEntries();
     void loadManifestEmitsTripChanged();
+    void loadCaptionsManifestResolvesADate();
+    void loadCaptionsManifestDoesNotClearArtwork();
+    void loadCaptionsManifestRejectsBadJson();
+    void loadCaptionsManifestRejectsMissingFile();
+    void captionEntryMissIsEmpty();
     void webpIsASupportedImageFormat();
 
     void resolveHeroLadder_data();
@@ -692,6 +697,72 @@ void TstFixtureTrip::loadManifestEmitsTripChanged()
     QVERIFY(!fixture.loadManifest(QStringLiteral("sadf1sakj:/nope/artwork_manifest.json")));
     QCOMPARE(spy.count(), 2);
     QFile::remove(path);
+}
+
+void TstFixtureTrip::loadCaptionsManifestResolvesADate()
+{
+    const QByteArray body = R"({
+      "bundle_version": "2026.08.14.1",
+      "voice_version": "2026.08.1",
+      "entries": {
+        "2026-09-28": {
+          "text": "We sat on the rail.",
+          "words": 5,
+          "chars": 19,
+          "sha256": "abc",
+          "caption_id": "c1",
+          "subject_key": "days:2026-09-28"
+        }
+      }
+    })";
+    const QString path = writeTemp(QStringLiteral("tp-captions.json"), body);
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.loadCaptionsManifest(path));
+    const CaptionEntry entry = fixture.captionEntry(QDate(2026, 9, 28));
+    QCOMPARE(entry.text, QStringLiteral("We sat on the rail."));
+    QCOMPARE(entry.sha256, QStringLiteral("abc"));
+    QCOMPARE(entry.subjectKey, QStringLiteral("days:2026-09-28"));
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::loadCaptionsManifestDoesNotClearArtwork()
+{
+    const QString art = writeTemp(QStringLiteral("tp-art-keep.json"),
+                                  R"({"entries":{"day4-halifax":{"file":"x.webp","w":1,"h":1,"sha256":"aa"}}})");
+    const QString caps = writeTemp(QStringLiteral("tp-cap-keep.json"),
+                                   R"({"entries":{}})");
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.loadManifest(art));
+    QCOMPARE(fixture.manifestEntry(QStringLiteral("day4-halifax")).file,
+             QStringLiteral("x.webp"));
+    QVERIFY(fixture.loadCaptionsManifest(caps));
+    QCOMPARE(fixture.manifestEntry(QStringLiteral("day4-halifax")).file,
+             QStringLiteral("x.webp"));
+    QFile::remove(art);
+    QFile::remove(caps);
+}
+
+void TstFixtureTrip::loadCaptionsManifestRejectsBadJson()
+{
+    const QString path = writeTemp(QStringLiteral("tp-captions-bad.json"), "{ not json");
+    FixtureTrip fixture(nullptr);
+    QVERIFY(!fixture.loadCaptionsManifest(path));
+    QVERIFY(fixture.captionEntry(QDate(2026, 9, 28)).text.isEmpty());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::loadCaptionsManifestRejectsMissingFile()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(!fixture.loadCaptionsManifest(QStringLiteral("sadf1sakj:/nope/captions_manifest.json")));
+}
+
+void TstFixtureTrip::captionEntryMissIsEmpty()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.captionEntry(QDate()).text.isEmpty());
+    QVERIFY(fixture.captionEntry(QDate(2026, 1, 1)).text.isEmpty());
 }
 
 void TstFixtureTrip::webpIsASupportedImageFormat()

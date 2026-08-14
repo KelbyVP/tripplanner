@@ -6,7 +6,7 @@
  * AFTER_WRITE: per-collection integrity checks. denorm runs them on the
  * create/update request, before e.next(); they must not need the new row id.
  *
- * RULES and define() live in collection_rules.js. 002, 009, and 010 call define().
+ * RULES and define() live in collection_rules.js. 002, 009, 010, and 011 call define().
  */
 module.exports = {
   /**
@@ -20,6 +20,20 @@ module.exports = {
       facts: ["port_name", "country", "kind", "date"],
       subjectKey: ["country", "port_name"],
       style: "journal-watercolour",
+    },
+  },
+
+  /**
+   * Subject types that may request a hero caption. Day-keyed, not stop-keyed.
+   * Do not merge with ARTWORK_OF (Brief 09 K5/K9).
+   */
+  CAPTION_OF: {
+    days: {
+      roles: ["hero"],
+      facts: ["kind", "date", "port_name", "country", "currency", "ship_time_offset_min"],
+      occasionFacts: ["id", "label", "kind", "start"],
+      subjectKey: ["date"],
+      voice: "journal-note",
     },
   },
 
@@ -46,5 +60,6 @@ module.exports = {
     outfits: "assertOutfitOccasionExists",
     packing_plans: "assertPackingPlanRefsExist",
     artworks: "assertArtworkSubjectScope",
+    captions: "assertCaptionSubjectScope",
   },
 }

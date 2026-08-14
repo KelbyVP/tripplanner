@@ -31,6 +31,7 @@ set(TP_SOURCES
     src/theme/Fonts.cpp
     src/artwork/ArtworkCache.cpp
     src/artwork/ArtworkChannel.cpp
+    src/artwork/CaptionChannel.cpp
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp
     src/artwork/QNetworkArtworkTransport.cpp
@@ -70,6 +71,7 @@ qt_add_qml_module(TripPlannerCore
     RESOURCES
         fixtures/escape_day6.json
         assets/artwork/artwork_manifest.json
+        assets/captions/captions_manifest.json
         assets/artwork/day4-halifax.830fb332.webp
         assets/placeholders/plate_port.webp
         assets/placeholders/plate_sea.webp
