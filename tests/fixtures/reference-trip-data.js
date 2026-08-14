@@ -64,3 +64,84 @@ export const USERS = [
   { key: "dawnell", email: "dawnell@tripplanner.test", display: "Dawnell" },
   { key: "outsider", email: "outsider@tripplanner.test", display: "Outsider" },
 ]
+
+function attrs(partial) {
+  return Object.assign(
+    {
+      color_family: "navy",
+      formality: 1,
+      layer: "base",
+      warmth: 1,
+      waterproof: false,
+      wet_ok: false,
+      roles: [],
+    },
+    partial
+  )
+}
+
+function staples(prefix, category, count, extra) {
+  const out = []
+  for (let i = 1; i <= count; i++) {
+    out.push({
+      category,
+      name: prefix + " " + i,
+      state: "owned",
+      attributes: attrs(extra),
+    })
+  }
+  return out
+}
+
+/** Canonical Escape wardrobe. ~28 owned items per couple traveler. */
+export const ITEM_DEFS = {
+  kelby: [
+    { category: "top", name: "Navy polo", state: "owned", attributes: attrs({ color_family: "navy", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "shirt", name: "White oxford", state: "owned", attributes: attrs({ color_family: "white", formality: 2, layer: "base", warmth: 1 }) },
+    { category: "top", name: "Grey henley", state: "owned", attributes: attrs({ color_family: "grey", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "shirt", name: "Blue linen shirt", state: "owned", attributes: attrs({ color_family: "blue", formality: 2, layer: "base", warmth: 1 }) },
+    { category: "top", name: "White tee", state: "owned", attributes: attrs({ color_family: "white", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "top", name: "Navy tee", state: "owned", attributes: attrs({ color_family: "navy", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "bottom", name: "Navy trousers", state: "owned", attributes: attrs({ color_family: "navy", formality: 3, layer: "bottom", warmth: 1 }) },
+    { category: "bottom", name: "Khaki chinos", state: "owned", attributes: attrs({ color_family: "khaki", formality: 2, layer: "bottom", warmth: 1 }) },
+    { category: "bottom", name: "Grey jeans", state: "owned", attributes: attrs({ color_family: "grey", formality: 2, layer: "bottom", warmth: 1 }) },
+    { category: "jacket", name: "Navy blazer", state: "owned", attributes: attrs({ color_family: "navy", formality: 3, layer: "outer", warmth: 3, roles: ["evening_anchor"] }) },
+    { category: "layer", name: "Merino sweater", state: "owned", attributes: attrs({ color_family: "grey", formality: 2, layer: "mid", warmth: 3, roles: ["ac_layer"] }) },
+    { category: "outer", name: "Rain shell", state: "owned", attributes: attrs({ color_family: "grey", formality: 1, layer: "outer", warmth: 2, waterproof: true, roles: ["rain"] }) },
+    { category: "shoe", name: "Leather oxfords", state: "owned", attributes: attrs({ color_family: "black", formality: 2, layer: "shoe", warmth: 0, shoe_type: "closed" }) },
+    { category: "shoe", name: "Hiking shoes", state: "owned", attributes: attrs({ color_family: "black", formality: 1, layer: "shoe", warmth: 0, shoe_type: "closed", roles: ["hike"] }) },
+    { category: "shoe", name: "Water shoes", state: "owned", attributes: attrs({ color_family: "black", formality: 1, layer: "shoe", warmth: 0, shoe_type: "water", wet_ok: true }) },
+    { category: "swim", name: "Swim trunks", state: "owned", attributes: attrs({ color_family: "navy", formality: 1, layer: "swim", warmth: 0, roles: ["swim"] }) },
+    ...staples("Underwear", "underwear", 10, { color_family: "white", formality: 0, layer: "base", warmth: 0 }),
+    { category: "sleep", name: "Sleep tee", state: "owned", attributes: attrs({ color_family: "grey", formality: 0, layer: "base", warmth: 1 }) },
+    { category: "sleep", name: "Sleep shorts", state: "owned", attributes: attrs({ color_family: "grey", formality: 0, layer: "base", warmth: 1 }) },
+  ],
+  jill: [
+    { category: "dress", name: "Black evening dress", state: "owned", attributes: attrs({ color_family: "black", formality: 3, layer: "base", warmth: 1, roles: ["evening_anchor"] }) },
+    { category: "dress", name: "Navy wrap dress", state: "owned", attributes: attrs({ color_family: "navy", formality: 2, layer: "base", warmth: 1 }) },
+    { category: "shirt", name: "White blouse", state: "owned", attributes: attrs({ color_family: "white", formality: 2, layer: "base", warmth: 1 }) },
+    { category: "top", name: "Blue knit top", state: "owned", attributes: attrs({ color_family: "blue", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "top", name: "Grey tee", state: "owned", attributes: attrs({ color_family: "grey", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "top", name: "Navy henley", state: "owned", attributes: attrs({ color_family: "navy", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "top", name: "White tank", state: "owned", attributes: attrs({ color_family: "white", formality: 1, layer: "base", warmth: 1 }) },
+    { category: "shirt", name: "Linen shirt", state: "owned", attributes: attrs({ color_family: "white", formality: 2, layer: "base", warmth: 1 }) },
+    { category: "bottom", name: "Black trousers", state: "owned", attributes: attrs({ color_family: "black", formality: 3, layer: "bottom", warmth: 1 }) },
+    { category: "bottom", name: "Khaki chinos", state: "owned", attributes: attrs({ color_family: "khaki", formality: 2, layer: "bottom", warmth: 1 }) },
+    { category: "bottom", name: "Navy jeans", state: "owned", attributes: attrs({ color_family: "navy", formality: 2, layer: "bottom", warmth: 1 }) },
+    { category: "jacket", name: "Navy blazer", state: "owned", attributes: attrs({ color_family: "navy", formality: 3, layer: "outer", warmth: 3, roles: ["evening_anchor"] }) },
+    { category: "layer", name: "Cardigan", state: "owned", attributes: attrs({ color_family: "grey", formality: 2, layer: "mid", warmth: 3, roles: ["ac_layer"] }) },
+    { category: "outer", name: "Rain shell", state: "owned", attributes: attrs({ color_family: "grey", formality: 1, layer: "outer", warmth: 2, waterproof: true, roles: ["rain"] }) },
+    { category: "shoe", name: "Closed flats", state: "owned", attributes: attrs({ color_family: "black", formality: 2, layer: "shoe", warmth: 0, shoe_type: "closed" }) },
+    { category: "shoe", name: "Hiking shoes", state: "owned", attributes: attrs({ color_family: "black", formality: 1, layer: "shoe", warmth: 0, shoe_type: "closed", roles: ["hike"] }) },
+    { category: "shoe", name: "Water shoes", state: "owned", attributes: attrs({ color_family: "black", formality: 1, layer: "shoe", warmth: 0, shoe_type: "water", wet_ok: true }) },
+    { category: "swim", name: "Swim one-piece", state: "owned", attributes: attrs({ color_family: "black", formality: 1, layer: "swim", warmth: 0, roles: ["swim"] }) },
+    ...staples("Underwear", "underwear", 10, { color_family: "white", formality: 0, layer: "base", warmth: 0 }),
+    { category: "sleep", name: "Sleep tee", state: "owned", attributes: attrs({ color_family: "grey", formality: 0, layer: "base", warmth: 1 }) },
+    { category: "sleep", name: "Sleep shorts", state: "owned", attributes: attrs({ color_family: "grey", formality: 0, layer: "base", warmth: 1 }) },
+  ],
+}
+
+export const ISOLATION_ITEM_DEFS = [
+  { owner: "clint", category: "shirt", name: "Clint polo", state: "owned" },
+  { owner: "dawnell", category: "dress", name: "Dawnell sundress", state: "owned" },
+]

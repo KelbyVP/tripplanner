@@ -26,6 +26,7 @@ Thumbs.db
 **/pb-superuser.secrets.json
 .env
 .env.*
+client/tools/artwork.env.ps1
 
 # Service-account and private keys. A Firebase admin key grants full send
 # rights on the project, so it must never reach the repository (Brief 02 §5).
@@ -38,7 +39,7 @@ firebase-adminsdk*.json
 *.pfx
 *.key
 
-# Temp / verify scratch
+# Temp / verify scratch. pb_data is ignored at the top of this file.
 _tmp/
 _verify/
 *.log
@@ -46,9 +47,15 @@ _verify/
 *.bak
 *.out
 
-# PocketBase auto-generated types (local only)
-pb/pb_data/
-
 # Build / test artifacts
 coverage/
 .nyc_output/
+
+client/build/
+client/build-tests/
+client/build-android-*/
+
+# Python bytecode from the client gate scripts
+__pycache__/
+*.pyc
+

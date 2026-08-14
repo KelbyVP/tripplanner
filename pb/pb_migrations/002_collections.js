@@ -6,131 +6,14 @@
  * Templates match access-control-contract.md §4 (T1–T5).
  */
 migrate((app) => {
+  const { define, rel } = require(`${__hooks}/collection_rules.js`)
   const users = app.findCollectionByNameOrId("users")
   const scopes = app.findCollectionByNameOrId("scopes")
-
-  // ---- Rule templates (single definition) ----
-  // Contract prose uses `members ?=`; PB 0.39 requires `members.id ?=`.
-  const AUTH = '@request.auth.id != ""'
-  const SM = "scope.members.id ?= @request.auth.id"
-  const SE = "scope.editors.id ?= @request.auth.id"
-  const SO = "scope.owners.id ?= @request.auth.id"
-  const BY = "created_by = @request.auth.id"
-
-  const RULES = {
-    T1: {
-      listRule: AUTH + " && " + SM,
-      viewRule: AUTH + " && " + SM,
-      createRule: AUTH + " && " + SE,
-      updateRule: AUTH + " && " + SE,
-      deleteRule: AUTH + " && " + SE,
-    },
-    T2: {
-      listRule: AUTH + " && " + SM,
-      viewRule: AUTH + " && " + SM,
-      createRule: AUTH + " && " + SM,
-      updateRule: AUTH + " && " + SM + " && " + BY,
-      deleteRule: AUTH + " && " + SM + " && " + BY,
-    },
-    T3: {
-      listRule: AUTH + " && " + SM,
-      viewRule: AUTH + " && " + SM,
-      createRule: AUTH + " && " + SO,
-      updateRule: AUTH + " && " + SO,
-      deleteRule: AUTH + " && " + SO,
-    },
-    T4: {
-      listRule: AUTH + " && " + BY,
-      viewRule: AUTH + " && " + BY,
-      createRule: AUTH + " && " + SM,
-      updateRule: AUTH + " && " + BY,
-      deleteRule: AUTH + " && " + BY,
-    },
-    T5: {
-      listRule: null,
-      viewRule: null,
-      createRule: null,
-      updateRule: null,
-      deleteRule: null,
-    },
-  }
-
-  function rel(name, collectionId, opts) {
-    opts = opts || {}
-    return {
-      type: "relation",
-      name: name,
-      collectionId: collectionId,
-      maxSelect: opts.maxSelect != null ? opts.maxSelect : 1,
-      required: !!opts.required,
-    }
-  }
-
-  /**
-   * @param {string} name
-   * @param {string} template T1–T5
-   * @param {object[]} extraFields
-   * @param {{ scoped?: boolean }} opts  scoped:false = no scope/created_by (T5 reference data)
-   */
-  function define(name, template, extraFields, opts) {
-    opts = opts || {}
-    const rules = RULES[template]
-    if (!rules) throw new Error("unknown template " + template + " for " + name)
-    // Default: T5 is unscoped; all others carry scope + created_by.
-    const scoped = opts.scoped != null ? !!opts.scoped : template !== "T5"
-    const baseFields = scoped
-      ? [
-          rel("scope", scopes.id, { required: true }),
-          rel("created_by", users.id, { required: true }),
-        ]
-      : []
-    const allFields = baseFields.concat(extraFields || [])
-
-    // A collection may already exist if an earlier revision of these migrations
-    // created it under a different file number (devices moved from 001 to 002).
-    //
-    // Do NOT adopt it. Adoption looks helpful and is not: this migration's down
-    // step deletes every collection it names, so an adopted collection and its
-    // rows would be dropped by a `migrate down` that never created them. An
-    // adopted collection also keeps fields the current catalog no longer
-    // defines, and that recovery path is untestable from the gate, which builds
-    // a fresh data dir on every run. Fail with the remedy instead.
-    let existing = null
-    try {
-      existing = app.findCollectionByNameOrId(name)
-    } catch (err) {
-      existing = null
-    }
-    if (existing) {
-      throw new Error(
-        "collection '" +
-          name +
-          "' already exists, so this data dir was built by an earlier revision " +
-          "of these migrations. Delete pb_data and re-run, or migrate down " +
-          "before applying 002. This migration will not adopt a collection it " +
-          "did not create, because its down step would then delete it."
-      )
-    }
-
-    const collection = new Collection({
-      type: "base",
-      name: name,
-      listRule: rules.listRule,
-      viewRule: rules.viewRule,
-      createRule: rules.createRule,
-      updateRule: rules.updateRule,
-      deleteRule: rules.deleteRule,
-      fields: allFields,
-    })
-
-    app.save(collection)
-    return collection.id
-  }
 
   // ---- Catalog (order respects relations) ----
 
   // devices first so later T4 rows can relate to them (uses RULES, not hand-built).
-  const devicesId = define("devices", "T4", [
+  const devicesId = define(app, users, scopes, "devices", "T4", [
     rel("user", users.id, { required: true }),
     { type: "text", name: "label", required: false, max: 120 },
     {
@@ -142,7 +25,7 @@ migrate((app) => {
     },
   ])
 
-  const tripsId = define("trips", "T1", [
+  const tripsId = define(app, users, scopes, "trips", "T1", [
     {
       type: "select",
       name: "type",
@@ -166,7 +49,7 @@ migrate((app) => {
   }))
   app.save(scopes)
 
-  define("segments", "T1", [
+  define(app, users, scopes, "segments", "T1", [
     rel("trip", tripsId, { required: true }),
     {
       type: "select",
@@ -180,7 +63,7 @@ migrate((app) => {
     { type: "text", name: "operator", required: false, max: 120 },
   ])
 
-  const daysId = define("days", "T1", [
+  const daysId = define(app, users, scopes, "days", "T1", [
     rel("trip", tripsId, { required: true }),
     { type: "date", name: "date", required: true },
     {
@@ -196,7 +79,7 @@ migrate((app) => {
     { type: "number", name: "ship_time_offset_min", required: false },
   ])
 
-  const placesId = define("places", "T5", [
+  const placesId = define(app, users, scopes, "places", "T5", [
     { type: "text", name: "name", required: true, max: 200 },
     { type: "text", name: "country", required: false, max: 80 },
     { type: "json", name: "coords", required: false },
@@ -207,9 +90,9 @@ migrate((app) => {
       maxSelect: 1,
       values: ["port", "city", "stop", "attraction"],
     },
-  ], { scoped: false })
+  ])
 
-  const occasionsId = define("occasions", "T1", [
+  const occasionsId = define(app, users, scopes, "occasions", "T1", [
     rel("day", daysId, { required: true }),
     {
       type: "select",
@@ -237,7 +120,7 @@ migrate((app) => {
     },
   ])
 
-  define("activities", "T1", [
+  define(app, users, scopes, "activities", "T1", [
     rel("occasion", occasionsId, { required: true }),
     rel("place", placesId, { required: false }),
     { type: "number", name: "cost", required: false },
@@ -252,7 +135,7 @@ migrate((app) => {
     },
   ])
 
-  const travelersId = define("travelers", "T1", [
+  const travelersId = define(app, users, scopes, "travelers", "T1", [
     rel("user", users.id, { required: true }),
     { type: "json", name: "sizes", required: false },
     { type: "json", name: "preferences", required: false },
@@ -260,7 +143,7 @@ migrate((app) => {
     { type: "json", name: "loyalty", required: false },
   ])
 
-  define("documents", "T2", [
+  define(app, users, scopes, "documents", "T2", [
     rel("traveler", travelersId, { required: false }),
     {
       type: "select",
@@ -283,7 +166,7 @@ migrate((app) => {
     { type: "text", name: "label", required: false, max: 120 },
   ])
 
-  define("med_plans", "T2", [
+  define(app, users, scopes, "med_plans", "T2", [
     rel("traveler", travelersId, { required: true }),
     { type: "text", name: "drug", required: true, max: 200 },
     { type: "text", name: "form", required: false, max: 80 },
@@ -292,7 +175,7 @@ migrate((app) => {
     { type: "json", name: "customs_flags", required: false },
   ])
 
-  define("tasks", "T1", [
+  define(app, users, scopes, "tasks", "T1", [
     { type: "text", name: "title", required: true, max: 200 },
     { type: "text", name: "due_rule", required: false, max: 200 },
     { type: "number", name: "lead_days", required: false },
@@ -306,7 +189,7 @@ migrate((app) => {
     { type: "text", name: "module", required: false, max: 80 },
   ])
 
-  define("expenses", "T2", [
+  define(app, users, scopes, "expenses", "T2", [
     rel("trip", tripsId, { required: false }),
     rel("day", daysId, { required: false }),
     { type: "number", name: "amount", required: true },
@@ -316,7 +199,7 @@ migrate((app) => {
     { type: "text", name: "note", required: false, max: 400 },
   ])
 
-  define("cash_plans", "T1", [
+  define(app, users, scopes, "cash_plans", "T1", [
     rel("trip", tripsId, { required: true }),
     { type: "text", name: "country", required: true, max: 80 },
     { type: "text", name: "currency", required: true, max: 8 },
@@ -325,7 +208,7 @@ migrate((app) => {
     { type: "json", name: "reasons", required: false },
   ])
 
-  const itemsId = define("items", "T1", [
+  const itemsId = define(app, users, scopes, "items", "T1", [
     rel("traveler", travelersId, { required: false }),
     { type: "text", name: "category", required: true, max: 80 },
     { type: "text", name: "name", required: false, max: 120 },
@@ -339,26 +222,26 @@ migrate((app) => {
     },
   ])
 
-  define("outfits", "T1", [
+  define(app, users, scopes, "outfits", "T1", [
     rel("occasion", occasionsId, { required: true }),
     rel("traveler", travelersId, { required: false }),
     rel("items", itemsId, { maxSelect: 50, required: false }),
     { type: "number", name: "score", required: false },
   ])
 
-  const packsId = define("attribute_packs", "T3", [
+  const packsId = define(app, users, scopes, "attribute_packs", "T3", [
     { type: "text", name: "name", required: true, max: 120 },
     { type: "json", name: "rules", required: false },
   ])
 
-  define("quota_targets", "T3", [
+  define(app, users, scopes, "quota_targets", "T3", [
     rel("pack", packsId, { required: true }),
     { type: "text", name: "key", required: true, max: 80 },
     { type: "number", name: "target", required: true },
   ])
 
   // memories: create then add self-relation source_memory
-  const memoriesId = define("memories", "T4", [
+  const memoriesId = define(app, users, scopes, "memories", "T4", [
     rel("day", daysId, { required: false }),
     {
       type: "select",
@@ -399,17 +282,17 @@ migrate((app) => {
   }))
   app.save(memoriesCol)
 
-  const albumsId = define("albums", "T1", [
+  const albumsId = define(app, users, scopes, "albums", "T1", [
     { type: "text", name: "audience_label", required: true, max: 120 },
     { type: "json", name: "chapters", required: false },
   ])
 
-  define("album_media", "T1", [
+  define(app, users, scopes, "album_media", "T1", [
     rel("album", albumsId, { required: true }),
     rel("memory", memoriesId, { required: true }),
   ])
 
-  define("share_proposals", "T4", [
+  define(app, users, scopes, "share_proposals", "T4", [
     rel("memory", memoriesId, { required: true }),
     rel("target_scope", scopes.id, { required: true }),
     {
@@ -421,7 +304,7 @@ migrate((app) => {
     },
   ])
 
-  define("conflicts", "T1", [
+  define(app, users, scopes, "conflicts", "T1", [
     { type: "text", name: "entity_ref", required: true, max: 200 },
     { type: "text", name: "field", required: true, max: 80 },
     { type: "json", name: "versions", required: false },
@@ -431,7 +314,7 @@ migrate((app) => {
   ])
 
   const segmentsCol = app.findCollectionByNameOrId("segments")
-  define("device_clocks", "T4", [
+  define(app, users, scopes, "device_clocks", "T4", [
     rel("device", devicesId, { required: true }),
     rel("segment", segmentsCol.id, { required: false }),
     { type: "number", name: "detected_offset", required: false },
@@ -439,7 +322,7 @@ migrate((app) => {
   ])
 
   // T5: unscoped reference data (no scope / created_by fields).
-  const sourcesId = define("sources", "T5", [
+  const sourcesId = define(app, users, scopes, "sources", "T5", [
     { type: "text", name: "name", required: true, max: 200 },
     { type: "url", name: "url", required: false },
     {
@@ -449,18 +332,18 @@ migrate((app) => {
       maxSelect: 1,
       values: ["official", "vendor", "derived", "manual"],
     },
-  ], { scoped: false })
+  ])
 
-  define("facts", "T5", [
+  define(app, users, scopes, "facts", "T5", [
     { type: "text", name: "subject_ref", required: true, max: 200 },
     { type: "text", name: "key", required: true, max: 120 },
     { type: "json", name: "value", required: false },
     rel("source", sourcesId, { required: false }),
     { type: "date", name: "observed_on", required: false },
     { type: "number", name: "confidence", required: false },
-  ], { scoped: false })
+  ])
 
-  define("sync_log", "T4", [
+  define(app, users, scopes, "sync_log", "T4", [
     rel("device", devicesId, { required: false }),
     {
       type: "select",

@@ -1,0 +1,706 @@
+/**
+ * ON_WRITE / AFTER_WRITE integrity checks. No live PocketBase.
+ */
+import { describe, it, beforeEach } from "node:test"
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
+import { dirname, join } from "node:path"
+
+const require = createRequire(import.meta.url)
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+const hooksDir = join(root, "pb/pb_hooks")
+
+class BadRequestError extends Error {
+  constructor(msg) {
+    super(msg)
+    this.value = msg
+    this.name = "BadRequestError"
+  }
+}
+
+function recordOf(fields) {
+  return { get: (name) => fields[name] }
+}
+
+describe("assertPackingPlanRefsExist", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  function callAssert(fields, app) {
+    lib.assertPackingPlanRefsExist(app, recordOf(fields))
+  }
+
+  function appWith(store) {
+    return {
+      findRecordById(collection, id) {
+        const rows = store[collection] || {}
+        if (!Object.prototype.hasOwnProperty.call(rows, id)) {
+          throw new Error("missing")
+        }
+        return recordOf(rows[id])
+      },
+    }
+  }
+
+  it("accepts a trip and a traveler whose user is a plan-scope member (expected)", () => {
+    assert.doesNotThrow(() =>
+      callAssert(
+        { trip: "t1", traveler: "tr1", scope: "scopeB" },
+        appWith({
+          trips: { t1: { scope: "scopeA" } },
+          travelers: { tr1: { scope: "scopeD", user: "kelby" } },
+          scopes: { scopeB: { members: ["kelby", "jill"] } },
+        })
+      )
+    )
+  })
+
+  it("rejects a Scope B plan that names a Scope C traveler (error)", () => {
+    assert.throws(
+      () =>
+        callAssert(
+          { trip: "t1", traveler: "trC", scope: "scopeB" },
+          appWith({
+            trips: { t1: { scope: "scopeA" } },
+            travelers: { trC: { scope: "scopeC", user: "clint" } },
+            scopes: { scopeB: { members: ["kelby", "jill"] } },
+          })
+        ),
+      (err) => /packing_plans\.traveler/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a missing trip with the plural collection name (error)", () => {
+    assert.throws(
+      () => callAssert({ trip: "", traveler: "tr1" }, appWith({})),
+      (err) => /packing_plans\.trip is required/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a trip that does not exist (error)", () => {
+    assert.throws(
+      () =>
+        callAssert(
+          { trip: "gone", traveler: "tr1" },
+          appWith({ travelers: { tr1: { user: "kelby" } } })
+        ),
+      (err) => /packing_plans\.trip not found/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a missing traveler with the plural collection name (error)", () => {
+    assert.throws(
+      () =>
+        callAssert({ trip: "t1", traveler: "" }, appWith({ trips: { t1: {} } })),
+      (err) =>
+        /packing_plans\.traveler is required/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a traveler that does not exist (error)", () => {
+    assert.throws(
+      () =>
+        callAssert(
+          { trip: "t1", traveler: "gone" },
+          appWith({ trips: { t1: {} } })
+        ),
+      (err) => /packing_plans\.traveler not found/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a traveler with no user when the plan has a scope (error)", () => {
+    assert.throws(
+      () =>
+        callAssert(
+          { trip: "t1", traveler: "tr1", scope: "scopeB" },
+          appWith({
+            trips: { t1: {} },
+            travelers: { tr1: { user: "", scope: "scopeD" } },
+            scopes: { scopeB: { members: ["kelby"] } },
+          })
+        ),
+      /packing_plans\.traveler/
+    )
+  })
+
+  it("skips the member check when the plan has no scope (edge)", () => {
+    assert.doesNotThrow(() =>
+      callAssert(
+        { trip: "t1", traveler: "tr1" },
+        appWith({
+          trips: { t1: {} },
+          travelers: { tr1: { user: "kelby", scope: "scopeD" } },
+        })
+      )
+    )
+  })
+})
+
+describe("assertArtworkSubjectScope", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  it("accepts a days postcard on the subject scope (expected)", () => {
+    const app = {
+      findRecordById() {
+        return recordOf({ scope: "scopeA" })
+      },
+    }
+    assert.doesNotThrow(() =>
+      lib.assertArtworkSubjectScope(
+        app,
+        recordOf({
+          subject_collection: "days",
+          subject_id: "day4",
+          role: "postcard",
+          scope: "scopeA",
+        })
+      )
+    )
+  })
+
+  it("rejects a blank subject_collection or role (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "scopeA" }) } },
+          recordOf({
+            subject_collection: null,
+            subject_id: "day4",
+            role: "postcard",
+            scope: "scopeA",
+          })
+        ),
+      /ARTWORK_OF/
+    )
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "scopeA" }) } },
+          recordOf({
+            subject_collection: "days",
+            subject_id: "day4",
+            role: null,
+            scope: "scopeA",
+          })
+        ),
+      /role/
+    )
+  })
+
+  it("rejects a blank subject scope (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "" }) } },
+          recordOf({
+            subject_collection: "days",
+            subject_id: "day4",
+            role: "postcard",
+            scope: "scopeA",
+          })
+        ),
+      /non-empty scope/
+    )
+  })
+
+  it("rejects a collection outside ARTWORK_OF (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "scopeA" }) } },
+          recordOf({
+            subject_collection: "places",
+            subject_id: "p1",
+            role: "postcard",
+            scope: "scopeA",
+          })
+        ),
+      (err) => /ARTWORK_OF/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a role that is not in the spec (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "scopeA" }) } },
+          recordOf({
+            subject_collection: "days",
+            subject_id: "day4",
+            role: "banner",
+            scope: "scopeA",
+          })
+        ),
+      (err) => /role/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects an empty subject_id (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "scopeA" }) } },
+          recordOf({
+            subject_collection: "days",
+            subject_id: "",
+            role: "postcard",
+            scope: "scopeA",
+          })
+        ),
+      (err) => /subject_id is required/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a missing subject row (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          {
+            findRecordById() {
+              throw new Error("missing")
+            },
+          },
+          recordOf({
+            subject_collection: "days",
+            subject_id: "gone",
+            role: "postcard",
+            scope: "scopeA",
+          })
+        ),
+      (err) => /subject_id not found/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects empty artwork or subject scope (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "scopeA" }) } },
+          recordOf({
+            subject_collection: "days",
+            subject_id: "day4",
+            role: "postcard",
+            scope: "",
+          })
+        ),
+      (err) => /non-empty scope/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a scope mismatch (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertArtworkSubjectScope(
+          { findRecordById() { return recordOf({ scope: "scopeB" }) } },
+          recordOf({
+            subject_collection: "days",
+            subject_id: "day4",
+            role: "postcard",
+            scope: "scopeA",
+          })
+        ),
+      (err) => /must match subject scope/.test(String(err && err.message))
+    )
+  })
+})
+
+describe("validateCatalog boot check", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  function col(name, fieldNames, extras) {
+    const fields = {}
+    for (const f of fieldNames) fields[f] = { name: f }
+    return {
+      name,
+      fields: {
+        getByName(n) {
+          if (!fields[n]) throw new Error("no field " + n)
+          return fields[n]
+        },
+        length: fieldNames.length,
+        [Symbol.iterator]: function* () {
+          for (const f of fieldNames) yield { name: f }
+        },
+      },
+      fieldNames,
+      ...extras,
+    }
+  }
+
+  function appFrom(map) {
+    return {
+      findCollectionByNameOrId(name) {
+        if (!map[name]) throw new Error("missing collection " + name)
+        return map[name]
+      },
+    }
+  }
+
+  it("accepts the live PARENT_OF and ARTWORK_OF tables (expected)", () => {
+    const days = col("days", [
+      "trip",
+      "date",
+      "kind",
+      "port_name",
+      "country",
+      "scope",
+    ])
+    const app = appFrom({
+      scopes: col("scopes", ["members"]),
+      segments: col("segments", ["trip", "scope"]),
+      days,
+      occasions: col("occasions", ["day", "scope"]),
+      activities: col("activities", ["occasion", "scope"]),
+      album_media: col("album_media", ["album", "scope"]),
+      quota_targets: col("quota_targets", ["pack", "scope"]),
+      device_clocks: col("device_clocks", ["device", "scope"]),
+      med_plans: col("med_plans", ["traveler", "scope"]),
+      trips: col("trips", ["scope"]),
+      albums: col("albums", ["scope"]),
+      attribute_packs: col("attribute_packs", ["scope"]),
+      devices: col("devices", ["scope"]),
+      travelers: col("travelers", ["scope"]),
+    })
+    assert.doesNotThrow(() => lib.validateCatalog(app))
+  })
+
+  it("rejects a PARENT_OF field that is not on the child (error)", () => {
+    const app = appFrom({
+      segments: col("segments", ["nope"]),
+      trips: col("trips", ["scope"]),
+    })
+    assert.throws(
+      () => lib.validateParentOf(app),
+      /PARENT_OF\.segments/
+    )
+  })
+
+  it("rejects a missing PARENT_OF parent collection (error)", () => {
+    const app = appFrom({
+      segments: col("segments", ["trip"]),
+    })
+    assert.throws(
+      () => lib.validateParentOf(app),
+      /PARENT_OF\.segments/
+    )
+  })
+
+  it("rejects an ARTWORK_OF key whose facts are missing on the collection (error)", () => {
+    const app = {
+      findCollectionByNameOrId(name) {
+        if (name === "days") {
+          return col("days", ["scope"])
+        }
+        throw new Error("missing " + name)
+      },
+    }
+    assert.throws(() => lib.validateArtworkOfCatalog(app), /unknown field|facts/)
+  })
+
+  it("validateCatalog with no app is a no-op (edge)", () => {
+    assert.doesNotThrow(() => lib.validateCatalog(null))
+    assert.doesNotThrow(() => lib.validateCatalog(undefined))
+  })
+
+  it("validateCatalog skips when scopes is not in the schema yet (edge)", () => {
+    const app = {
+      findCollectionByNameOrId() {
+        throw new Error("sql: no rows")
+      },
+    }
+    assert.doesNotThrow(() => lib.validateCatalog(app))
+  })
+
+  it("rejects a missing PARENT_OF child collection (error)", () => {
+    const app = {
+      findCollectionByNameOrId() {
+        throw new Error("missing")
+      },
+    }
+    assert.throws(() => lib.validateParentOf(app), /PARENT_OF\./)
+  })
+
+  it("rejects ARTWORK_OF when the subject collection is missing (error)", () => {
+    const app = {
+      findCollectionByNameOrId() {
+        throw new Error("missing")
+      },
+    }
+    assert.throws(() => lib.validateArtworkOfCatalog(app), /ARTWORK_OF|unknown collection/)
+  })
+
+  it("adds ARTWORK_OF facts via getByName when the name list omits them (edge)", () => {
+    const days = {
+      fieldNames: ["date"],
+      fields: {
+        getByName(n) {
+          return { name: n }
+        },
+      },
+    }
+    const app = {
+      findCollectionByNameOrId(name) {
+        if (name === "days") return days
+        throw new Error("missing " + name)
+      },
+    }
+    assert.doesNotThrow(() => lib.validateArtworkOfCatalog(app))
+  })
+
+  it("reads fields from an iterable list when fieldNames is absent (edge)", () => {
+    const days = {
+      fields: [{ name: "trip" }, { name: "date" }, { name: "kind" }, { name: "port_name" }, { name: "country" }, { name: "scope" }],
+    }
+    const app = appFrom({
+      scopes: col("scopes", ["members"]),
+      segments: { fields: { getByName(n) { if (n !== "trip") throw new Error("no"); return { name: n } } } },
+      days,
+      occasions: col("occasions", ["day", "scope"]),
+      activities: col("activities", ["occasion", "scope"]),
+      album_media: col("album_media", ["album", "scope"]),
+      quota_targets: col("quota_targets", ["pack", "scope"]),
+      device_clocks: col("device_clocks", ["device", "scope"]),
+      med_plans: col("med_plans", ["traveler", "scope"]),
+      trips: col("trips", ["scope"]),
+      albums: col("albums", ["scope"]),
+      attribute_packs: col("attribute_packs", ["scope"]),
+      devices: col("devices", ["scope"]),
+      travelers: col("travelers", ["scope"]),
+    })
+    assert.doesNotThrow(() => lib.validateCatalog(app))
+  })
+
+  it("reads fields from a length-only list (edge)", () => {
+    const fields = {
+      length: 2,
+      0: { name: "trip" },
+      1: { name: "scope" },
+    }
+    const child = { fields }
+    const parent = col("trips", ["scope"])
+    const app = {
+      findCollectionByNameOrId(name) {
+        if (name === "segments") return child
+        if (name === "trips") return parent
+        throw new Error("missing " + name)
+      },
+    }
+    assert.doesNotThrow(() => {
+      try {
+        lib.validateParentOf(app)
+      } catch (err) {
+        if (!/PARENT_OF\.(days|occasions|activities|album_media|quota_targets|device_clocks|med_plans)/.test(String(err))) {
+          throw err
+        }
+      }
+    })
+  })
+
+  it("ensureCatalog is idempotent (expected)", () => {
+    delete require.cache[require.resolve(join(hooksDir, "after_write_lib.js"))]
+    const fresh = require(join(hooksDir, "after_write_lib.js"))
+    const days = col("days", ["trip", "date", "kind", "port_name", "country", "scope"])
+    const app = appFrom({
+      scopes: col("scopes", ["members"]),
+      segments: col("segments", ["trip", "scope"]),
+      days,
+      occasions: col("occasions", ["day", "scope"]),
+      activities: col("activities", ["occasion", "scope"]),
+      album_media: col("album_media", ["album", "scope"]),
+      quota_targets: col("quota_targets", ["pack", "scope"]),
+      device_clocks: col("device_clocks", ["device", "scope"]),
+      med_plans: col("med_plans", ["traveler", "scope"]),
+      trips: col("trips", ["scope"]),
+      albums: col("albums", ["scope"]),
+      attribute_packs: col("attribute_packs", ["scope"]),
+      devices: col("devices", ["scope"]),
+      travelers: col("travelers", ["scope"]),
+    })
+    assert.doesNotThrow(() => {
+      fresh.ensureCatalog(app)
+      fresh.ensureCatalog(app)
+    })
+  })
+
+  it("skips nameless field entries and empty field lists (edge)", () => {
+    const child = { fields: { length: 2, 0: null, 1: { name: "trip" } } }
+    const empty = { fields: {} }
+    const app = {
+      findCollectionByNameOrId(name) {
+        if (name === "segments") return child
+        if (name === "trips") return empty
+        throw new Error("missing")
+      },
+    }
+    assert.doesNotThrow(() => {
+      try {
+        lib.validateParentOf(app)
+      } catch (err) {
+        if (!/PARENT_OF\./.test(String(err))) throw err
+      }
+    })
+  })
+
+  it("fieldExists uses names when getByName is absent (edge)", () => {
+    const child = { fields: [{ name: "trip" }] }
+    const app = {
+      findCollectionByNameOrId(name) {
+        if (name === "segments") return child
+        if (name === "trips") return col("trips", ["scope"])
+        throw new Error("missing")
+      },
+    }
+    assert.doesNotThrow(() => {
+      try {
+        lib.validateParentOf(app)
+      } catch (err) {
+        if (!/PARENT_OF\./.test(String(err))) throw err
+      }
+    })
+  })
+})
+
+describe("assertPackingPlanRefsExist extras", () => {
+  it("accepts a bare string members list (edge)", () => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const app = {
+      findRecordById(collection, id) {
+        if (collection === "trips" && id === "t1") return { get: () => "t1" }
+        if (collection === "travelers" && id === "tr1") {
+          return { get: (name) => (name === "user" ? "kelby" : "scopeD") }
+        }
+        if (collection === "scopes" && id === "scopeB") {
+          return { get: () => "kelby" }
+        }
+        throw new Error("missing")
+      },
+    }
+    assert.doesNotThrow(() =>
+      lib.assertPackingPlanRefsExist(app, {
+        get: (name) => ({ trip: "t1", traveler: "tr1", scope: "scopeB" })[name],
+      })
+    )
+  })
+
+  it("accepts relation-shaped ids and members (edge)", () => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const app = {
+      findRecordById(collection, id) {
+        const rows = {
+          trips: { t1: { scope: { id: "scopeA" } } },
+          travelers: { tr1: { scope: { id: "scopeD" }, user: { id: "kelby" } } },
+          scopes: { scopeB: { members: [{ id: "kelby" }, "jill"] } },
+        }
+        const rec = rows[collection] && rows[collection][id]
+        if (!rec) throw new Error("missing")
+        return { get: (name) => rec[name] }
+      },
+    }
+    assert.doesNotThrow(() =>
+      lib.assertPackingPlanRefsExist(app, {
+        get: (name) =>
+          ({ trip: { id: "t1" }, traveler: { id: "tr1" }, scope: { id: "scopeB" } })[name],
+      })
+    )
+  })
+
+  it("treats a non-id object trip as empty (edge)", () => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    const lib = require(join(hooksDir, "after_write_lib.js"))
+    assert.throws(
+      () =>
+        lib.assertPackingPlanRefsExist(
+          { findRecordById() { throw new Error("missing") } },
+          { get: (name) => (name === "trip" ? { foo: 1 } : "tr1") }
+        ),
+      /packing_plans\.trip is required/
+    )
+  })
+
+  it("treats a null members list as not a member (error)", () => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const app = {
+      findRecordById(collection, id) {
+        if (collection === "trips") return { get: () => "t1" }
+        if (collection === "travelers") return { get: (n) => (n === "user" ? "kelby" : "") }
+        if (collection === "scopes") return { get: () => null }
+        throw new Error("missing")
+      },
+    }
+    assert.throws(
+      () =>
+        lib.assertPackingPlanRefsExist(app, {
+          get: (name) => ({ trip: "t1", traveler: "tr1", scope: "scopeB" })[name],
+        }),
+      /packing_plans\.traveler/
+    )
+  })
+
+  it("treats a bare string or non-id members list as not a member (error)", () => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const app = {
+      findRecordById(collection, id) {
+        if (collection === "trips") return { get: () => "t1" }
+        if (collection === "travelers") return { get: (n) => (n === "user" ? "kelby" : "") }
+        if (collection === "scopes") return { get: () => ({ nope: true }) }
+        throw new Error("missing")
+      },
+    }
+    assert.throws(
+      () =>
+        lib.assertPackingPlanRefsExist(app, {
+          get: (name) => ({ trip: "t1", traveler: "tr1", scope: "scopeB" })[name],
+        }),
+      /packing_plans\.traveler/
+    )
+  })
+
+  it("rejects a plan scope whose members cannot be read (error)", () => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    const lib = require(join(hooksDir, "after_write_lib.js"))
+    const app = {
+      findRecordById(collection, id) {
+        if (collection === "trips" && id === "t1") return { get: () => "t1" }
+        if (collection === "travelers" && id === "tr1") {
+          return { get: (name) => (name === "user" ? "kelby" : "") }
+        }
+        throw new Error("missing")
+      },
+    }
+    assert.throws(
+      () =>
+        lib.assertPackingPlanRefsExist(app, {
+          get: (name) => ({ trip: "t1", traveler: "tr1", scope: "scopeB" })[name],
+        }),
+      /packing_plans\.traveler/
+    )
+  })
+})

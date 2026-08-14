@@ -1,0 +1,63 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import TripPlanner
+
+// The icons are drawn from Rectangle primitives, not written as glyphs, so no
+// destination can ever fall back to a tofu box on a device that lacks a symbol.
+Rectangle {
+    id: nav
+    property string activeTab: "today"
+    property bool dark: false
+    signal tabClicked(string tab)
+
+    color: nav.dark ? Skin.navy : Skin.kraft
+    border.color: nav.dark ? Skin.ink : Skin.rule
+    border.width: 1
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.bottomMargin: 4
+        spacing: 0
+
+        Repeater {
+            model: Destinations.tabs
+
+            delegate: Item {
+                id: tab
+                required property var modelData
+
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                readonly property bool selected: tab.modelData.id === nav.activeTab
+                readonly property color tabColor: Skin.tabInk(tab.selected, nav.dark)
+
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 3
+
+                    NavIcon {
+                        dest: tab.modelData.id
+                        ink: tab.tabColor
+                        anchors.horizontalCenter: parent.horizontalCenter
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: tab.modelData.label
+                        color: tab.tabColor
+                        font.pixelSize: 12
+                        font.family: Skin.fontSerif
+                        font.weight: tab.selected ? Font.Bold : Font.Normal
+                    }
+                }
+                MouseArea {
+                    objectName: "tabHit-" + tab.modelData.id
+                    anchors.fill: parent
+                    onClicked: nav.tabClicked(tab.modelData.id)
+                }
+            }
+        }
+    }
+}

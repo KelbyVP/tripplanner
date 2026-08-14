@@ -1,0 +1,432 @@
+# Brief 06 client verify - separate from server tools\verify.ps1
+#
+# ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
+# em dash decodes to a curly quote that terminates a string early and breaks
+# parsing. Do not put non-ASCII characters in this file.
+#
+# Coverage floor is 99 percent lines (CLAUDE.md). Override with -MinLineCoverage
+# to measure without gating. Do not lower the default in this file to make a red
+# gate green. MSVC and OpenCppCoverage report line coverage only. There is no
+# branch number for this client, so this gate enforces lines only.
+param(
+    [string]$QtPrefix = "C:\Qt\6.8.3\msvc2022_64",
+    [string]$Config = "Release",
+    [string]$TestConfig = "Debug",
+    [double]$MinLineCoverage = 99,
+    [double]$MinBranchCoverage = 0,
+    [string]$CTestExe = "C:\Program Files\CMake\bin\ctest.exe",
+    [string]$CoverageExe = ""
+)
+
+$ErrorActionPreference = "Stop"
+$ClientRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $ClientRoot
+
+# Every temp file this script makes is listed here and removed on every exit path.
+$script:TempFiles = @()
+function Remove-TempFiles {
+    foreach ($f in $script:TempFiles) {
+        if ($f -and (Test-Path $f)) { Remove-Item -Force $f -ErrorAction SilentlyContinue }
+    }
+}
+function Write-Fail([string]$msg) {
+    Write-Host "FAIL $msg"
+    Remove-TempFiles
+    exit 1
+}
+
+Write-Host "TripPlanner client verify-ui (Briefs 06 and 08)"
+Write-Host "Qt kit: $QtPrefix"
+
+# 1) No-network greps. Artwork C++ and tst_artwork_channel may use QNetwork.
+# QML and all other C++ stay off the network (Brief 06b K7, K20).
+$netHits = @()
+Get-ChildItem -Path (Join-Path $ClientRoot "qml") -Recurse -Include *.qml -ErrorAction SilentlyContinue | ForEach-Object {
+    $hits = Select-String -Path $_.FullName -Pattern "XMLHttpRequest|WebSocket|http://|https://|QNetwork|:8091"
+    foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+}
+$srcRoot = Join-Path $ClientRoot "src"
+Get-ChildItem -Path $srcRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
+    $_.FullName -notmatch '[\\/]artwork[\\/]'
+} | ForEach-Object {
+    $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|PocketBase|:8091|http://|https://"
+    foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+}
+$artRoot = Join-Path $srcRoot "artwork"
+if (Test-Path $artRoot) {
+    Get-ChildItem -Path $artRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+        $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket"
+        foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+    }
+}
+$channelTest = Join-Path $ClientRoot "tests\tst_artwork_channel.cpp"
+if (Test-Path $channelTest) {
+    $hits = Select-String -Path $channelTest -Pattern ":8091"
+    foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+}
+# CMake: skip FATAL_ERROR. Allow Qt6::Network on the artwork-linked target
+# and on tst_artwork_channel. Still fail https:// and Qt6::Http.
+Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction SilentlyContinue | ForEach-Object {
+    $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://"
+    foreach ($h in $hits) {
+        if ($h.Line -match "FATAL_ERROR") { continue }
+        $line = $h.Line
+        $isHttpLiteral = ($line -match "http://|https://|Qt6::Http")
+        $isNetwork = ($line -match "Qt6::Network|find_package\(Qt6.*Network")
+        if ($isNetwork -and -not $isHttpLiteral) {
+            $rel = $h.Path
+            if ($rel.StartsWith($ClientRoot)) {
+                $rel = $rel.Substring($ClientRoot.Length).TrimStart("\")
+            }
+            $allow = $false
+            if ($rel -eq "CMakeLists.txt" -and $line -match "find_package\(Qt6") { $allow = $true }
+            if ($line -match "TripPlannerCore" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($line -match "tst_artwork_channel" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($allow) { continue }
+        }
+        $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())"
+    }
+}
+
+if ($netHits.Count -gt 0) {
+    Write-Host "FAIL no-network assert"
+    $netHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS no-network"
+
+# 1b) Artwork channel env loader. Isolated; does not read User env.
+$envTest = Join-Path $PSScriptRoot "tst_artwork_channel_env.ps1"
+if (-not (Test-Path $envTest)) { Write-Fail "missing tst_artwork_channel_env.ps1" }
+$prevEapEnv = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $envTest
+$envTestExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEapEnv
+if ($envTestExit -ne 0) { Write-Fail "artwork-channel-env" }
+
+# 2) Fixture labeling
+$fx = Get-Content (Join-Path $ClientRoot "fixtures\escape_day6.json") -Raw
+if ($fx -notmatch "design fixture - not sync") {
+    Write-Host "FAIL fixture label"
+    exit 1
+}
+Write-Host "PASS fixture-label"
+
+# 2b) Artwork manifest: every fixture artworkKey resolves, every entry
+# file exists, every sha256 matches. Orphans in assets/artwork fail.
+$manifestPath = Join-Path $ClientRoot "assets\artwork\artwork_manifest.json"
+$artDir = Join-Path $ClientRoot "assets\artwork"
+if (-not (Test-Path $manifestPath)) { Write-Fail "missing artwork_manifest.json" }
+$manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+if (-not $manifest.entries) { Write-Fail "artwork manifest has no entries" }
+$fxObj = $fx | ConvertFrom-Json
+$keys = @()
+if ($fxObj.artworkKey) { $keys += $fxObj.artworkKey }
+if ($fxObj.days) {
+    foreach ($day in @($fxObj.days)) {
+        if ($day.artworkKey) { $keys += $day.artworkKey }
+    }
+}
+foreach ($k in $keys) {
+    $entry = $manifest.entries.$k
+    if (-not $entry) { Write-Fail "artworkKey $k has no manifest entry" }
+    $artFile = Join-Path $artDir $entry.file
+    if (-not (Test-Path $artFile)) { Write-Fail "manifest file missing: $($entry.file)" }
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $artFile).Hash.ToLowerInvariant()
+    if ($hash -ne ([string]$entry.sha256).ToLowerInvariant()) {
+        Write-Fail "sha256 mismatch for $($entry.file)"
+    }
+}
+foreach ($name in $manifest.entries.PSObject.Properties.Name) {
+    $entry = $manifest.entries.$name
+    $artFile = Join-Path $artDir $entry.file
+    if (-not (Test-Path $artFile)) { Write-Fail "manifest entry $name names missing file" }
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $artFile).Hash.ToLowerInvariant()
+    if ($hash -ne ([string]$entry.sha256).ToLowerInvariant()) {
+        Write-Fail "sha256 mismatch for $($entry.file)"
+    }
+}
+Write-Host "PASS manifest"
+
+$artworkNames = @("artwork_manifest.json")
+foreach ($name in $manifest.entries.PSObject.Properties.Name) {
+    $artworkNames += $manifest.entries.$name.file
+}
+Get-ChildItem $artDir -File | ForEach-Object {
+    if ($artworkNames -notcontains $_.Name) {
+        Write-Fail ("artwork orphan: " + $_.Name)
+    }
+}
+Write-Host "PASS artwork-orphans"
+
+$cmakePath = Join-Path $ClientRoot "CMakeLists.txt"
+$cmakeText = Get-Content $cmakePath -Raw
+foreach ($name in $manifest.entries.PSObject.Properties.Name) {
+    $rel = "assets/artwork/" + $manifest.entries.$name.file
+    if ($cmakeText -notlike ("*" + $rel + "*")) {
+        Write-Fail ("manifest file not in RESOURCES: " + $rel)
+    }
+}
+if ($cmakeText -notlike "*assets/artwork/artwork_manifest.json*") {
+    Write-Fail "artwork_manifest.json not in RESOURCES"
+}
+Write-Host "PASS artwork-resources"
+
+$plates = @("plate_port.webp", "plate_sea.webp", "plate_embark.webp", "plate_disembark.webp")
+$plateDir = Join-Path $ClientRoot "assets\placeholders"
+foreach ($plate in $plates) {
+    $disk = Join-Path $plateDir $plate
+    if (-not (Test-Path $disk)) { Write-Fail ("missing plate: " + $plate) }
+    $rel = "assets/placeholders/" + $plate
+    if ($cmakeText -notlike ("*" + $rel + "*")) {
+        Write-Fail ("plate not in RESOURCES: " + $rel)
+    }
+}
+Write-Host "PASS plates"
+
+$assetRoot = Join-Path $ClientRoot "assets"
+Get-ChildItem $assetRoot -Recurse -File | ForEach-Object {
+    if ($_.Name -match "LICENSE") { return }
+    $rel = $_.FullName.Substring($ClientRoot.Length).TrimStart("\").Replace("\", "/")
+    if ($cmakeText -notlike ("*" + $rel + "*")) {
+        Write-Fail ("unreferenced asset: " + $rel)
+    }
+}
+Write-Host "PASS asset-references"
+
+# 3) Word budget
+python (Join-Path $PSScriptRoot "word_budget_check.py")
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# 4) Contrast
+python (Join-Path $PSScriptRoot "contrast_check.py")
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# 5) Configure + build
+$BuildDir = Join-Path $ClientRoot "build"
+$VsDev = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"
+if (-not (Test-Path $VsDev)) {
+    Write-Host "FAIL missing VsDevCmd at $VsDev"
+    exit 1
+}
+
+$configure = @"
+call "$VsDev" -arch=amd64 -host_arch=amd64 >nul
+set PATH=C:\Qt\Tools\Ninja;%PATH%
+cmake -S "$ClientRoot" -B "$BuildDir" -G Ninja -DCMAKE_BUILD_TYPE=$Config -DCMAKE_PREFIX_PATH="$QtPrefix"
+if errorlevel 1 exit /b 1
+cmake --build "$BuildDir" --config $Config
+if errorlevel 1 exit /b 1
+"@
+$cmdPath = Join-Path $env:TEMP "tp-verify-ui-build.cmd"
+$script:TempFiles += $cmdPath
+Set-Content -Path $cmdPath -Value $configure -Encoding ASCII
+cmd /c $cmdPath
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "FAIL build"
+    Remove-TempFiles
+    exit 1
+}
+Write-Host "PASS build"
+
+# 5b) qmllint. The QML module declares its DEPENDENCIES, so qmllint can resolve
+# every Controls type. A warning fails the target, and the target fails the gate.
+$lint = @"
+call "$VsDev" -arch=amd64 -host_arch=amd64 >nul
+set PATH=C:\Qt\Tools\Ninja;%PATH%
+cmake --build "$BuildDir" --target all_qmllint
+if errorlevel 1 exit /b 1
+"@
+$lintPath = Join-Path $env:TEMP "tp-verify-ui-qmllint.cmd"
+$script:TempFiles += $lintPath
+Set-Content -Path $lintPath -Value $lint -Encoding ASCII
+cmd /c $lintPath
+if ($LASTEXITCODE -ne 0) { Write-Fail "qmllint" }
+Write-Host "PASS qmllint"
+
+$exe = Join-Path $BuildDir "TripPlannerApp.exe"
+if (-not (Test-Path $exe)) {
+    $exe = Join-Path $BuildDir "$Config\TripPlannerApp.exe"
+}
+if (-not (Test-Path $exe)) { Write-Fail "missing exe" }
+Write-Host "PASS exe-present"
+
+# 5c) Qt runtime pin. Explorer launches the raw build-tree exe. Without a
+# local runtime, ambient PATH can load Perforce 6.5.3 or another C:\Qt kit.
+# Invoke with -File so the child exit code reaches LASTEXITCODE.
+$runtimeScript = Join-Path $PSScriptRoot "check-qt-runtime.ps1"
+$prevEapRt = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeScript -Exe $exe -QtPrefix $QtPrefix
+$runtimeExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEapRt
+if ($runtimeExit -ne 0) { Write-Fail "qt-runtime" }
+
+# 6) Test build. A separate build tree, because the coverage tool needs PDBs and
+# unoptimized code. The Release app tree above carries neither.
+$TestBuildDir = Join-Path $ClientRoot "build-tests"
+$testBuild = @"
+call "$VsDev" -arch=amd64 -host_arch=amd64 >nul
+set PATH=C:\Qt\Tools\Ninja;%PATH%
+cmake -S "$ClientRoot" -B "$TestBuildDir" -G Ninja -DCMAKE_BUILD_TYPE=$TestConfig -DTP_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$QtPrefix"
+if errorlevel 1 exit /b 1
+cmake --build "$TestBuildDir"
+if errorlevel 1 exit /b 1
+"@
+$testCmdPath = Join-Path $env:TEMP "tp-verify-ui-testbuild.cmd"
+$script:TempFiles += $testCmdPath
+Set-Content -Path $testCmdPath -Value $testBuild -Encoding ASCII
+cmd /c $testCmdPath
+if ($LASTEXITCODE -ne 0) { Write-Fail "test build" }
+Write-Host "PASS test-build"
+
+# 7) Tests + line coverage in one run.
+# OpenCppCoverage drives ctest with --cover_children, so the per-test environment
+# that tests\CMakeLists.txt sets (offscreen platform, Qt bin on PATH) still applies
+# and this gate keeps no second copy of it. ctest's exit code passes through the
+# coverage tool, so a test failure and a coverage shortfall stay distinguishable.
+if (-not (Test-Path $CTestExe)) { Write-Fail "missing ctest at $CTestExe" }
+if ($CoverageExe -eq "") {
+    foreach ($cand in @(
+        "C:\Program Files\OpenCppCoverage\OpenCppCoverage.exe",
+        "C:\Users\kelby\Tools\OpenCppCoverage\OpenCppCoverage.exe")) {
+        if (Test-Path $cand) { $CoverageExe = $cand; break }
+    }
+}
+if ($CoverageExe -eq "" -or -not (Test-Path $CoverageExe)) {
+    Write-Fail "missing OpenCppCoverage - install it or pass -CoverageExe"
+}
+if ($MinBranchCoverage -gt 0) {
+    Write-Host "NOTE MSVC and OpenCppCoverage report no branch number; -MinBranchCoverage is ignored"
+}
+
+$covXml = Join-Path $env:TEMP ("tp-verify-ui-coverage-" + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".xml")
+$script:TempFiles += $covXml
+$SrcDir = Join-Path $ClientRoot "src"
+$covArgs = @(
+    "--quiet",
+    "--cover_children",
+    "--sources", $SrcDir,
+    "--excluded_sources", $TestBuildDir,
+    "--excluded_sources", (Join-Path $ClientRoot "build"),
+    "--excluded_sources", (Join-Path $ClientRoot "tests"),
+    "--excluded_sources", $QtPrefix,
+    "--export_type", "cobertura:$covXml",
+    "--", $CTestExe, "--test-dir", $TestBuildDir, "--output-on-failure"
+)
+# A failing ctest writes to stderr. Under "Stop" that would raise NativeCommandError
+# and kill the script before it can name the reason, so relax the preference here.
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+# ToString() keeps stderr lines as plain text; otherwise they print as error records.
+$ctestText = ((& $CoverageExe $covArgs 2>&1 | ForEach-Object { $_.ToString() }) -join "`r`n")
+$ctestExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+Write-Host $ctestText
+
+# Fail closed: require a parseable ctest summary. Never assume the suite ran.
+$testsTotal = $null
+$testsFailed = $null
+if ($ctestText -match '(?m)^\s*\d+% tests passed,\s*(\d+) tests failed out of\s*(\d+)') {
+    $testsFailed = [int]$Matches[1]
+    $testsTotal = [int]$Matches[2]
+}
+if ($null -eq $testsTotal) {
+    Write-Fail "could not parse the ctest summary (fail closed) - exit $ctestExit"
+}
+if ($testsTotal -lt 1) { Write-Fail "ctest ran zero tests" }
+if ($testsFailed -ne 0) {
+    $failedTests = @()
+    foreach ($row in ($ctestText -split "`r?`n")) {
+        if ($row -match '^\s*\d+\s*-\s*(\S+)\s*\(') { $failedTests += $Matches[1] }
+    }
+    $why = ""
+    if ($failedTests.Count -gt 0) { $why = " - " + ($failedTests -join ", ") }
+    Write-Fail ("tests failed: {0}/{1} passed, {2} failed (ctest exit {3}){4}" -f `
+        ($testsTotal - $testsFailed), $testsTotal, $testsFailed, $ctestExit, $why)
+}
+if ($ctestExit -ne 0) {
+    # Every test passed, so the nonzero code came from the run itself, not from a test.
+    Write-Fail "test run exited $ctestExit while every test passed (fail closed)"
+}
+Write-Host ("PASS tests {0}/{0}" -f $testsTotal)
+
+# 8) Line coverage floor.
+# The report holds one package per test executable, so the same source file appears
+# once per executable. The document-level line-rate therefore counts every file four
+# times and understates the truth. Union the per-line hits by file instead.
+if (-not (Test-Path $covXml)) { Write-Fail "coverage report was not written (fail closed)" }
+$covered = @{}
+$known = @{}
+try {
+    $xml = New-Object System.Xml.XmlDocument
+    $xml.Load($covXml)
+    foreach ($cls in $xml.SelectNodes("//class")) {
+        $file = $cls.GetAttribute("filename")
+        if (-not $file) { continue }
+        $key = $file.ToLower()
+        if (-not $known.ContainsKey($key)) {
+            $known[$key] = New-Object 'System.Collections.Generic.HashSet[int]'
+            $covered[$key] = New-Object 'System.Collections.Generic.HashSet[int]'
+        }
+        foreach ($ln in $cls.SelectNodes("lines/line")) {
+            $n = [int]$ln.GetAttribute("number")
+            [void]$known[$key].Add($n)
+            if ([int]$ln.GetAttribute("hits") -gt 0) { [void]$covered[$key].Add($n) }
+        }
+    }
+} catch {
+    Write-Fail ("could not read the coverage report (fail closed): " + $_.Exception.Message)
+}
+if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file (fail closed)" }
+
+# A source file the tests never load reports nothing at all. Treat that silence as
+# zero, not as an absent row, or a wholly untested file would raise the average.
+# main.cpp defines main(), so no test binary can link it.
+$missing = @()
+$rootPrefix = $ClientRoot.ToLower()
+Get-ChildItem -Path $SrcDir -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.Name -ieq "main.cpp") { return }
+    # Report paths are relative to the drive, so match on the path below the client root.
+    $rel = $_.FullName.ToLower()
+    if ($rel.StartsWith($rootPrefix)) { $rel = $rel.Substring($rootPrefix.Length).TrimStart("\") }
+    $found = $false
+    foreach ($k in $known.Keys) { if ($k.EndsWith($rel)) { $found = $true; break } }
+    if (-not $found) { $missing += $_.FullName }
+}
+if ($missing.Count -gt 0) {
+    Write-Host "Source files with no coverage data at all:"
+    foreach ($m in $missing) { Write-Host ("  " + $m) }
+    Write-Fail ("{0} source file(s) were never loaded by a test (fail closed)" -f $missing.Count)
+}
+
+$totalLines = 0
+$totalHit = 0
+foreach ($k in $known.Keys) {
+    $totalLines += $known[$k].Count
+    $totalHit += $covered[$k].Count
+}
+if ($totalLines -lt 1) { Write-Fail "coverage report held zero measurable lines (fail closed)" }
+# Truncate, never round up: 98.999 must not print as 99.00.
+$lineCov = [math]::Truncate(($totalHit / $totalLines) * 10000) / 100
+
+if ($lineCov -lt $MinLineCoverage) {
+    $offenders = @()
+    foreach ($k in ($known.Keys | Sort-Object)) {
+        $t = $known[$k].Count
+        if ($t -lt 1) { continue }
+        $r = [math]::Truncate(($covered[$k].Count / $t) * 10000) / 100
+        if ($r -lt $MinLineCoverage) {
+            $offenders += ("{0} line {1} ({2}/{3})" -f $k, $r, $covered[$k].Count, $t)
+        }
+    }
+    Write-Host "Files under the coverage floor:"
+    foreach ($o in $offenders) { Write-Host ("  " + $o) }
+    Write-Fail ("coverage below floor: line {0}/{1} (branch not measured on MSVC)" -f $lineCov, $MinLineCoverage)
+}
+
+Remove-TempFiles
+Write-Host ("PASS verify-ui  tests {0}/{0}  coverage line {1} floor {2}  branch n/a (MSVC reports no branch number)" -f `
+    $testsTotal, $lineCov, $MinLineCoverage)
+exit 0

@@ -28,8 +28,10 @@ private scope to another traveler, permanently, with no error message.
 **Every collection carries a direct `scope` relation. Every rule is one hop.**
 
 ```
-record.scope → scopes.members ?= @request.auth.id
+record.scope → scopes.members.id ?= @request.auth.id
 ```
+
+PocketBase 0.39 evaluates the older prose form `members ?= @request.auth.id` as zero rows. The older prose form matches nothing. Live rules use `.id ?=`.
 
 No rule traverses two relations. No rule reaches a scope through a parent record.
 
@@ -80,7 +82,7 @@ Three sets remove the failure mode. Each rule tests one field of one record. The
 second row to match.
 
 The `contributor` role from spec §2.4 becomes a per-row test instead of a set:
-`scope.members ?= @request.auth.id && created_by = @request.auth.id`.
+`scope.members.id ?= @request.auth.id && created_by = @request.auth.id`.
 
 ---
 
@@ -91,31 +93,31 @@ Five shapes cover every collection. Each collection in §5 names one.
 **T1 — Scope read, editor write.** The default.
 
 ```
-listRule   = @request.auth.id != "" && scope.members ?= @request.auth.id
-viewRule   = @request.auth.id != "" && scope.members ?= @request.auth.id
-createRule = @request.auth.id != "" && scope.editors ?= @request.auth.id
-updateRule = @request.auth.id != "" && scope.editors ?= @request.auth.id
-deleteRule = @request.auth.id != "" && scope.editors ?= @request.auth.id
+listRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+viewRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+createRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
+updateRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
+deleteRule = @request.auth.id != "" && scope.editors.id ?= @request.auth.id
 ```
 
 **T2 — Scope read, author write.** Contributions others may see but not alter.
 
 ```
-listRule   = @request.auth.id != "" && scope.members ?= @request.auth.id
-viewRule   = @request.auth.id != "" && scope.members ?= @request.auth.id
-createRule = @request.auth.id != "" && scope.members ?= @request.auth.id
-updateRule = @request.auth.id != "" && scope.members ?= @request.auth.id && created_by = @request.auth.id
-deleteRule = @request.auth.id != "" && scope.members ?= @request.auth.id && created_by = @request.auth.id
+listRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+viewRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+createRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+updateRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id && created_by = @request.auth.id
+deleteRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id && created_by = @request.auth.id
 ```
 
 **T3 — Scope read, owner write.** Rules the scope owner authors and members obey.
 
 ```
-listRule   = @request.auth.id != "" && scope.members ?= @request.auth.id
-viewRule   = @request.auth.id != "" && scope.members ?= @request.auth.id
-createRule = @request.auth.id != "" && scope.owners ?= @request.auth.id
-updateRule = @request.auth.id != "" && scope.owners ?= @request.auth.id
-deleteRule = @request.auth.id != "" && scope.owners ?= @request.auth.id
+listRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+viewRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+createRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
+updateRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
+deleteRule = @request.auth.id != "" && scope.owners.id ?= @request.auth.id
 ```
 
 **T4 — Author only.** The row is invisible to the rest of the scope until the author
@@ -124,7 +126,7 @@ promotes it. Sensitive media before consent lands here.
 ```
 listRule   = @request.auth.id != "" && created_by = @request.auth.id
 viewRule   = @request.auth.id != "" && created_by = @request.auth.id
-createRule = @request.auth.id != "" && scope.members ?= @request.auth.id
+createRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id
 updateRule = @request.auth.id != "" && created_by = @request.auth.id
 deleteRule = @request.auth.id != "" && created_by = @request.auth.id
 ```
@@ -154,11 +156,11 @@ absent from this table must not ship.**
 #### 5.1 `scopes` rules
 
 ```
-listRule   = @request.auth.id != "" && members ?= @request.auth.id
-viewRule   = @request.auth.id != "" && members ?= @request.auth.id
+listRule   = @request.auth.id != "" && members.id ?= @request.auth.id
+viewRule   = @request.auth.id != "" && members.id ?= @request.auth.id
 createRule = @request.auth.id != ""
-updateRule = @request.auth.id != "" && owners ?= @request.auth.id
-deleteRule = @request.auth.id != "" && owners ?= @request.auth.id
+updateRule = @request.auth.id != "" && owners.id ?= @request.auth.id
+deleteRule = @request.auth.id != "" && owners.id ?= @request.auth.id
 ```
 
 `createRule` is open to any authenticated user. A hook forces the creator into all three
@@ -217,6 +219,7 @@ what makes a trip visible.
 |---|---|---|
 | `items` | T1 | |
 | `outfits` | T1 | Brief 05: **not** in PARENT_OF. Client supplies scope (private B/D/E). May relate to a Scope A occasion. AFTER_WRITE: occasion must exist; scopes may differ |
+| `packing_plans` | T1 | Brief 07: grain `(trip, scope, traveler)`. Escape Scope B. **Not** in PARENT_OF. AFTER_WRITE: `assertPackingPlanRefsExist` — trip exists, traveler exists, and `traveler.user` is a member of the plan scope. Trip may stay on Scope A. |
 | `attribute_packs` | T3 | Owner authors the quotas. See §8 |
 | `quota_targets` | T3 | See §8 |
 
@@ -224,7 +227,7 @@ what makes a trip visible.
 
 | Collection | Template | Notes |
 |---|---|---|
-| `memories` | T4 → T1 | See §7.4 — the promotion path |
+| `memories` | T4 | Author-only. Live rules stay T4. Promotion as specified in §7.4 cannot work on a single T4 collection: a copy in a shared scope is still author-only. Album rows are T1, so a member can list `album_media` and then fail to read the memory file. |
 | `albums` | T1 | |
 | `album_media` | T1 | Join. Carries its own `scope`, matching the album |
 | `share_proposals` | T4 | Author-only until approved |
@@ -234,6 +237,7 @@ what makes a trip visible.
 | Collection | Template | Notes |
 |---|---|---|
 | `conflicts` | T1 | Visible to the scope whose row is contested |
+| `artworks` | T1 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal |
 | `device_clocks` | T4 | A device's offset is the owner's business |
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | |
@@ -248,7 +252,7 @@ what makes a trip visible.
 **6.1 The client never sets `scope` freely.** A `beforeCreate` hook derives it:
 
 - If the record has a parent in `PARENT_OF` (e.g. `occasion.day`, `activity.occasion`), copy the parent's scope; client scope is ignored.
-- Otherwise (non-parent path, e.g. **outfits** after Brief 05, tasks, cash_plans) the client supplies `scope`, and the hook verifies the user is a **member** of that scope. API `createRule` still requires **editor** (T1). Both must pass.
+- Otherwise (non-parent path, e.g. **outfits** after Brief 05, tasks, cash_plans, **packing_plans**, **artworks**) the client supplies `scope`, and the hook verifies the user is a **member** of that scope. API `createRule` still requires **editor** (T1). Both must pass.
 
 A client that sends a scope it does not belong to gets a 403, not a silent write.
 
@@ -329,6 +333,11 @@ reaches a shared scope only after explicit approval.
 3. Approval creates a **new** `memories` row in the target scope, with `source_memory` set.
 4. The original stays. Revoking a share deletes the copy.
 
+The live `memories` collection is T4 only. Rules are per collection, not per row.
+A promoted copy in a shared scope stays author-only. Promotion as specified here
+cannot work until a later brief splits unpromoted vs published collections, or
+uses personal scopes for default-deny and T1 for the shared copy.
+
 **Trap:** file attachments. PocketBase file URLs carry an access token but the filename is
 guessable in some configurations. Verify that a file on a T4 record is unreachable by a user
 outside the scope, by URL, with a valid session. That is a required test, not an assumption.
@@ -401,10 +410,15 @@ specified yet.
 
 ---
 
-## 11. Decisions still open
+## 11. Decisions
 
-1. **`users` visibility** (§7.1) — server route or `visible_peers` relation. Blocks the
-   schema.
+### Decided
+
+1. **`users` visibility** (§7.1) — `visible_peers` on `users`, maintained by the scopes
+   hooks. This does not block the schema.
+
+### Still open
+
 2. **File token behavior** (§7.4) — verify against PocketBase v0.39.5 before relying on it.
 3. **Scope A membership as the trip gate** (§5.2) — confirm no traveler is meant to see the
    itinerary without joining the trip scope.

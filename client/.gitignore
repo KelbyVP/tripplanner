@@ -1,0 +1,9 @@
+build/
+build-tests/
+build-android-*/
+.qt/
+CMakeFiles/
+CMakeCache.txt
+*.user
+_gen*.py
+_font_tmp/

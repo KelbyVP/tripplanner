@@ -1,0 +1,132 @@
+cmake_minimum_required(VERSION 3.21)
+project(TripPlannerClient VERSION 0.6.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+option(TP_BUILD_TESTS "Build the client test suite" ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick Network)
+if(TP_BUILD_TESTS)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Test QuickTest)
+endif()
+
+qt_standard_project_setup(REQUIRES 6.8)
+
+# qmllint finds a module by looking for <import path>/<URI>/qmldir. Generating
+# the module under a qml/ root gives it that layout; without this the qmldir
+# lands in the build root and qmllint cannot import TripPlanner.
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
+
+# Everything except main.cpp lives in a library so the test targets can link the
+# same objects the app runs, and so the QML module is importable from tests.
+set(TP_SOURCES
+    src/TodayViewModel.cpp
+    src/LeaveByViewModel.cpp
+    src/fixture/FixtureTrip.cpp
+    src/fixture/HeroResolve.cpp
+    src/fixture/TripDataParser.cpp
+    src/theme/SkinCatalogue.cpp
+    src/theme/SkinController.cpp
+    src/theme/Fonts.cpp
+    src/artwork/ArtworkCache.cpp
+    src/artwork/ArtworkChannel.cpp
+    src/artwork/ArtworkPipelineLog.cpp
+    src/artwork/ArtworkSession.cpp
+    src/artwork/QNetworkArtworkTransport.cpp
+)
+
+qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
+
+set_source_files_properties(
+    qml/theme/Theme.qml
+    qml/Destinations.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+
+qt_add_qml_module(TripPlannerCore
+    URI TripPlanner
+    VERSION 1.0
+    # qmllint and qmlcachegen need the imported modules named here, or they
+    # cannot resolve a Controls type and fall back to a warning.
+    DEPENDENCIES
+        QtQuick
+        QtQuick.Controls
+    QML_FILES
+        qml/main.qml
+        qml/AppFrame.qml
+        qml/Destinations.qml
+        qml/theme/Theme.qml
+        qml/screens/TodayScreen.qml
+        qml/screens/LeaveByScreen.qml
+        qml/screens/StubScreen.qml
+        qml/components/JillBottomNav.qml
+        qml/components/CaptureBar.qml
+        qml/components/JournalGrain.qml
+        qml/components/JournalPhoto.qml
+        qml/components/DiaryEntry.qml
+        qml/components/OccasionSheet.qml
+        qml/components/NavIcon.qml
+    RESOURCES
+        fixtures/escape_day6.json
+        assets/artwork/artwork_manifest.json
+        assets/artwork/day4-halifax.830fb332.webp
+        assets/placeholders/plate_port.webp
+        assets/placeholders/plate_sea.webp
+        assets/placeholders/plate_embark.webp
+        assets/placeholders/plate_disembark.webp
+        assets/icons/capture_mic.png
+        assets/icons/capture_camera.png
+        assets/icons/capture_video.png
+        assets/fonts/SourceSerif4-Regular.otf
+        assets/fonts/SourceSerif4-Semibold.otf
+        assets/fonts/SourceSerif4-Bold.otf
+        assets/fonts/Inter-Regular.ttf
+        assets/fonts/Inter-Medium.ttf
+        assets/fonts/Inter-SemiBold.ttf
+        assets/fonts/Inter-Italic.ttf
+        assets/fonts/DancingScript-Regular.ttf
+)
+
+target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork)
+target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
+
+qt_add_executable(TripPlannerApp src/main.cpp)
+target_link_libraries(TripPlannerApp PRIVATE TripPlannerCore TripPlannerCoreplugin)
+
+# Windows exe icon. Paths must stay in this file so verify-ui.ps1 sees them.
+if(WIN32)
+    target_sources(TripPlannerApp PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.rc")
+    set(TP_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.ico")
+    set(TP_APP_ICON_MASTER "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/app-icon-master.png")
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.rc"
+        PROPERTIES OBJECT_DEPENDS "${TP_APP_ICON}")
+endif()
+
+# WebSockets stay forbidden. The artwork channel may link the Network module.
+foreach(_tp_target TripPlannerCore TripPlannerApp)
+    get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
+    foreach(_lib IN LISTS _tp_libs)
+        if(_lib MATCHES "Http|WebSockets|RemoteObjects")
+            message(FATAL_ERROR "Brief 06b forbids ${_lib}")
+        endif()
+    endforeach()
+endforeach()
+
+if(TP_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+install(TARGETS TripPlannerApp
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION bin
+    LIBRARY DESTINATION lib
+    ARCHIVE DESTINATION lib)
+
+# App-dir Qt runtime. Tests already pin the kit; Explorer launches do not.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/DeployQtRuntime.cmake")
+

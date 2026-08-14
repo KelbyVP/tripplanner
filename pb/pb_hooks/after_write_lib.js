@@ -1,0 +1,247 @@
+/// <reference path="../pb_data/types.d.ts" />
+/**
+ * ON_WRITE integrity checks named by catalog.AFTER_WRITE.
+ * denorm.pb.js calls these on the create/update request, before e.next().
+ * Checks must not need the new row id.
+ */
+
+function asId(val) {
+  if (!val) return ""
+  if (typeof val === "string") return val
+  if (val.id) return String(val.id)
+  return ""
+}
+
+function asIdList(val) {
+  if (!val) return []
+  var list = Array.isArray(val) ? val : [val]
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var id = asId(list[i])
+    if (id) out.push(id)
+  }
+  return out
+}
+
+function userInMembers(app, scopeId, userId) {
+  if (!scopeId || !userId) return false
+  try {
+    var members = asIdList(app.findRecordById("scopes", scopeId).get("members"))
+    return members.indexOf(userId) >= 0
+  } catch (err) {
+    return false
+  }
+}
+
+/**
+ * Brief 07 A3: trip and traveler must exist.
+ * Traveler.user must be a member of the plan scope.
+ * Travelers stay on personal scopes; plans stay on the couple scope.
+ * Trip may stay on Scope A.
+ */
+function assertPackingPlanRefsExist(app, record) {
+  var tripId = asId(record.get("trip"))
+  if (!tripId) {
+    throw new BadRequestError("packing_plans.trip is required")
+  }
+  try {
+    app.findRecordById("trips", tripId)
+  } catch (err) {
+    throw new BadRequestError("packing_plans.trip not found")
+  }
+  var travId = asId(record.get("traveler"))
+  if (!travId) {
+    throw new BadRequestError("packing_plans.traveler is required")
+  }
+  var traveler
+  try {
+    traveler = app.findRecordById("travelers", travId)
+  } catch (err) {
+    throw new BadRequestError("packing_plans.traveler not found")
+  }
+  var planScope = asId(record.get("scope"))
+  if (!planScope) return
+  var travUser = asId(traveler.get("user"))
+  if (!userInMembers(app, planScope, travUser)) {
+    throw new BadRequestError(
+      "packing_plans.traveler is not a member of the plan scope"
+    )
+  }
+}
+
+/**
+ * Brief 08 K4: artworks is not in PARENT_OF. The client supplies scope.
+ * The subject collection must be an ARTWORK_OF key, role must be in
+ * that spec's roles, the subject row must exist, and artwork.scope
+ * must equal subject.scope.
+ */
+function assertArtworkSubjectScope(app, record) {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var collection = String(record.get("subject_collection") || "")
+  var table = catalog.ARTWORK_OF
+  if (!collection || !Object.prototype.hasOwnProperty.call(table, collection)) {
+    throw new BadRequestError(
+      "subject_collection is not a key of ARTWORK_OF"
+    )
+  }
+  var spec = table[collection]
+  var role = String(record.get("role") || "")
+  var allowed = spec.roles
+  if (!role || allowed.indexOf(role) < 0) {
+    throw new BadRequestError("role is not in ARTWORK_OF[" + collection + "].roles")
+  }
+  var subjectId = String(record.get("subject_id") || "")
+  if (!subjectId) {
+    throw new BadRequestError("subject_id is required")
+  }
+  var subject
+  try {
+    subject = app.findRecordById(collection, subjectId)
+  } catch (err) {
+    throw new BadRequestError("subject_id not found")
+  }
+  var artScope = asId(record.get("scope"))
+  var subScope = asId(subject.get("scope"))
+  if (!artScope || !subScope) {
+    throw new BadRequestError(
+      "artwork and subject must both have a non-empty scope"
+    )
+  }
+  if (artScope !== subScope) {
+    throw new BadRequestError("artwork scope must match subject scope")
+  }
+}
+
+function collectionFieldNames(col) {
+  if (Array.isArray(col.fieldNames)) return col.fieldNames.slice()
+  var names = []
+  var fields = col.fields
+  var n = fields && fields.length
+  if (!n) return names
+  for (var i = 0; i < n; i++) {
+    var fname = fields[i] && fields[i].name
+    if (fname) names.push(fname)
+  }
+  return names
+}
+
+function fieldExists(col, name) {
+  try {
+    if (col.fields && typeof col.fields.getByName === "function") {
+      return !!col.fields.getByName(name)
+    }
+  } catch (err) {
+    return false
+  }
+  return collectionFieldNames(col).indexOf(name) >= 0
+}
+
+function validateParentOf(app) {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var table = catalog.PARENT_OF
+  var childNames = Object.keys(table)
+  for (var i = 0; i < childNames.length; i++) {
+    var childName = childNames[i]
+    var meta = table[childName]
+    var child
+    try {
+      child = app.findCollectionByNameOrId(childName)
+    } catch (err) {
+      throw new Error(
+        "PARENT_OF." + childName + " collection is missing: " + err
+      )
+    }
+    try {
+      app.findCollectionByNameOrId(meta.collection)
+    } catch (err) {
+      throw new Error(
+        "PARENT_OF." +
+          childName +
+          " parent collection '" +
+          meta.collection +
+          "' is missing"
+      )
+    }
+    if (!fieldExists(child, meta.field)) {
+      throw new Error(
+        "PARENT_OF." + childName + " field '" + meta.field + "' is missing"
+      )
+    }
+  }
+}
+
+function schemaForArtworkOf(app, table) {
+  var schema = {}
+  var keys = Object.keys(table)
+  for (var i = 0; i < keys.length; i++) {
+    var name = keys[i]
+    var spec = table[name]
+    var col
+    try {
+      col = app.findCollectionByNameOrId(name)
+    } catch (err) {
+      continue
+    }
+    var fields = collectionFieldNames(col)
+    var toCheck = [].concat(spec.facts, spec.subjectKey, ["scope"])
+    for (var f = 0; f < toCheck.length; f++) {
+      var fname = toCheck[f]
+      if (fields.indexOf(fname) >= 0) continue
+      if (fieldExists(col, fname)) fields.push(fname)
+    }
+    var hasScope = fields.indexOf("scope") >= 0
+    if (!hasScope) hasScope = fieldExists(col, "scope")
+    schema[name] = {
+      fields: fields,
+      hasScope: hasScope,
+    }
+  }
+  return schema
+}
+
+function validateArtworkOfCatalog(app) {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var promptLib = require(`${__hooks}/artwork_prompt_lib.js`)
+  var pack = require(`${__hooks}/artwork_style_pack.js`)
+  var result = promptLib.validateArtworkOf(
+    catalog.ARTWORK_OF,
+    schemaForArtworkOf(app, catalog.ARTWORK_OF),
+    pack
+  )
+  if (!result.ok) {
+    throw new Error("ARTWORK_OF: " + result.issues.join("; "))
+  }
+}
+
+var catalogChecked = false
+
+function collectionsReady(app) {
+  try {
+    app.findCollectionByNameOrId("scopes")
+    return true
+  } catch (err) {
+    return false
+  }
+}
+
+function validateCatalog(app) {
+  if (!app) return
+  if (!collectionsReady(app)) return
+  validateParentOf(app)
+  validateArtworkOfCatalog(app)
+  catalogChecked = true
+}
+
+function ensureCatalog(app) {
+  if (catalogChecked) return
+  validateCatalog(app)
+}
+
+module.exports = {
+  assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertArtworkSubjectScope: assertArtworkSubjectScope,
+  validateParentOf: validateParentOf,
+  validateArtworkOfCatalog: validateArtworkOfCatalog,
+  validateCatalog: validateCatalog,
+  ensureCatalog: ensureCatalog,
+}

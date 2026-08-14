@@ -3,7 +3,8 @@
  * Denormalization contract (access-control-contract.md §6).
  *
  * Applies to any collection that has a `scope` field (discovered at request
- * time). AFTER_WRITE checks come from catalog.js (one call site).
+ * time). Catalog AFTER_WRITE checks run on the request, before e.next(),
+ * and must not need the new row id (one call site).
  *
  * Scope is immutable after create for everyone, including superuser.
  * Superuser is break-glass for data seed, not a second access model.
@@ -12,7 +13,7 @@
 onBootstrap((e) => {
   e.next()
   var lib = require(`${__hooks}/scope_lib.js`)
-  lib.validateAfterWriteCatalog()
+  lib.validateAfterWriteCatalog(e.app)
 })
 
 onRecordCreateRequest((e) => {

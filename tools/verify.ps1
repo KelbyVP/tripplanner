@@ -1,7 +1,8 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Single gate for TripPlanner - Briefs 01-05 (access, reminders, entry, cash, timeline).
+  Single gate for TripPlanner - Briefs 01-08 (access, reminders, entry, cash,
+  timeline, packing, artwork). UI Brief 06 is separate.
 
   ASCII ONLY. Windows PowerShell 5.1 reads a BOM-less file as ANSI, so a UTF-8
   em dash decodes to a curly quote that terminates a string early and breaks
@@ -10,11 +11,17 @@
 .DESCRIPTION
   Superuser is created BEFORE serve (no installer browser).
   Fresh temp data dir every run. Fail closed if summary cannot be parsed.
+
+  Coverage floor is 99 percent lines and 95 percent branches (CLAUDE.md). Override with
+  -MinLineCoverage / -MinBranchCoverage to measure without gating. Do not lower the
+  defaults in this file to make a red gate green.
 #>
 param(
   [int]$Port = 18091,
   [string]$AdminEmail = "admin@tripplanner.test",
-  [string]$AdminPassword = "AdminPass-TripPlanner-01!"
+  [string]$AdminPassword = "AdminPass-TripPlanner-01!",
+  [double]$MinLineCoverage = 99,
+  [double]$MinBranchCoverage = 95
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,6 +40,29 @@ function Write-Fail([string]$msg) {
 
 function Ensure-Dir($p) {
   if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
+}
+
+function Assert-PackTwin {
+  param(
+    [string]$Script,
+    [string]$Fail,
+    [string]$LogName
+  )
+  $out = Join-Path $TmpRoot ($LogName + "-out.txt")
+  $err = Join-Path $TmpRoot ($LogName + "-err.txt")
+  $proc = Start-Process -FilePath "node" `
+    -ArgumentList @($Script) `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput $out -RedirectStandardError $err `
+    -PassThru -NoNewWindow -Wait
+  if ($proc.ExitCode -ne 0) {
+    $text = ""
+    if (Test-Path $out) { $text = Get-Content $out -Raw }
+    if (Test-Path $err) { $text += "`n" + (Get-Content $err -Raw) }
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $text
+    Write-Fail $Fail
+  }
 }
 
 if (-not (Test-Path $PbExe)) { Write-Fail "pocketbase.exe missing at $PbExe - download 0.39.5 into pb\" }
@@ -120,46 +150,107 @@ try {
     Write-Fail "Escape party dry-run failed (both ESCAPE_PARTY_KEYS + aliases required)"
   }
 
-  # Brief 03: pack JSON vs JS twin must match (fail closed).
-  $syncOut = Join-Path $TmpRoot "sync-entry-out.txt"
-  $syncErr = Join-Path $TmpRoot "sync-entry-err.txt"
-  $syncProc = Start-Process -FilePath "node" `
-    -ArgumentList @("tools/sync-entry-pack.mjs") `
-    -WorkingDirectory $Root `
-    -RedirectStandardOutput $syncOut -RedirectStandardError $syncErr `
-    -PassThru -NoNewWindow -Wait
-  if ($syncProc.ExitCode -ne 0) {
-    $syncText = ""
-    if (Test-Path $syncOut) { $syncText = Get-Content $syncOut -Raw }
-    if (Test-Path $syncErr) { $syncText += "`n" + (Get-Content $syncErr -Raw) }
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
-    Write-Host $syncText
-    Write-Fail "entry pack JSON/JS twin drift (sync-entry-pack failed)"
-  }
-
-  # Brief 04: cash defaults pack twin must match (fail closed).
-  $cashSyncOut = Join-Path $TmpRoot "sync-cash-out.txt"
-  $cashSyncErr = Join-Path $TmpRoot "sync-cash-err.txt"
-  $cashSyncProc = Start-Process -FilePath "node" `
-    -ArgumentList @("tools/sync-cash-defaults.mjs") `
-    -WorkingDirectory $Root `
-    -RedirectStandardOutput $cashSyncOut -RedirectStandardError $cashSyncErr `
-    -PassThru -NoNewWindow -Wait
-  if ($cashSyncProc.ExitCode -ne 0) {
-    $cashSyncText = ""
-    if (Test-Path $cashSyncOut) { $cashSyncText = Get-Content $cashSyncOut -Raw }
-    if (Test-Path $cashSyncErr) { $cashSyncText += "`n" + (Get-Content $cashSyncErr -Raw) }
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
-    Write-Host $cashSyncText
-    Write-Fail "cash pack JSON/JS twin drift (sync-cash-defaults failed)"
+  # Pack JSON vs JS twins must match (fail closed).
+  $twins = @(
+    @{ Script = "tools/sync-entry-pack.mjs"; Fail = "entry pack JSON/JS twin drift (sync-entry-pack failed)"; LogName = "sync-entry" },
+    @{ Script = "tools/sync-cash-defaults.mjs"; Fail = "cash pack JSON/JS twin drift (sync-cash-defaults failed)"; LogName = "sync-cash" },
+    @{ Script = "tools/sync-packing-climate.mjs"; Fail = "packing climate JSON/JS twin drift (sync-packing-climate failed)"; LogName = "sync-packing" },
+    @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" }
+  )
+  foreach ($t in $twins) {
+    Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName
   }
 
   $testOut = Join-Path $TmpRoot "test-out.txt"
   $testErr = Join-Path $TmpRoot "test-err.txt"
-  # Isolation + pure evaluator + reminder integration + entry + cash + timeline (against this temp PB).
-  # Explicit file list only - do not glob tests/** (Brief 05 K: verify.ps1 path).
+  # Explicit file list only - do not glob tests/**.
+  # Coverage is measured here, not by node's own --test-coverage-* thresholds.
+  # after_write_lib.js holds packing/artwork ON_WRITE bodies (floor below).
+  # scope_lib.js stays out: Brief 01-05 denorm paths run in PocketBase.
+  # comfy-http.mjs is excluded (Brief 08: fetch wrappers, no logic).
+  $coverageIncludes = @(
+    "pb/pb_hooks/packing_lib.js",
+    "pb/pb_hooks/packing_helpers.js",
+    "pb/pb_hooks/packing_stages.js",
+    "pb/pb_hooks/packing_attributes.js",
+    "pb/pb_hooks/packing_climate.js",
+    "pb/pb_hooks/packing_covers.js",
+    "pb/pb_hooks/packing_ncl_stub.js",
+    "pb/pb_hooks/packing_validate.js",
+    "pb/pb_hooks/packing_climate_pack.js",
+    "pb/pb_hooks/collection_rules.js",
+    "pb/pb_hooks/catalog.js",
+    "pb/pb_hooks/after_write_lib.js",
+    "pb/pb_hooks/artwork_prompt_lib.js",
+    "pb/pb_hooks/artwork_style_pack.js",
+    "tools/artwork-request-lib.mjs",
+    "tools/artwork-review-lib.mjs",
+    "tools/artwork-worker-lib.mjs",
+    "tools/export-artwork-bundle-lib.mjs",
+    "tools/seed-escape-artwork-lib.mjs",
+    "tools/sync-artwork-styles.mjs",
+    "tools/sync-pack-twin.mjs",
+    "tools/escape-packing.mjs",
+    "tools/artwork-providers/index.mjs",
+    "tools/artwork-providers/fake.mjs",
+    "tools/artwork-providers/sdxl-comfyui.mjs"
+  )
+  $coverageExcludes = @(
+    "tests/**",
+    "node_modules/**",
+    "tools/artwork-providers/comfy-http.mjs"
+  )
+  $testFiles = @(
+    "tests/access/isolation.test.js",
+    "tests/access/collection_rules.test.js",
+    "tests/access/after_write.test.js",
+    "tests/access/pack_twin.test.js",
+    "tests/reminders/evaluate.test.js",
+    "tests/reminders/pr3_wire.test.js",
+    "tests/reminders/integration.test.js",
+    "tests/entry/entry_rules.test.js",
+    "tests/entry/seed_bundle.test.js",
+    "tests/cash/cash_planner.test.js",
+    "tests/cash/integration.test.js",
+    "tests/timeline/timeline.test.js",
+    "tests/packing/climate.test.js",
+    "tests/packing/formality.test.js",
+    "tests/packing/recommend_toy.test.js",
+    "tests/packing/recommend_input.test.js",
+    "tests/packing/recommend_stages_cd.test.js",
+    "tests/packing/recommend_stages_ef.test.js",
+    "tests/packing/recommend_stages_ghi.test.js",
+    "tests/packing/merge.test.js",
+    "tests/packing/prompts.test.js",
+    "tests/packing/validate.test.js",
+    "tests/packing/integration.test.js",
+    "tests/packing/seed_tasks.test.js",
+    "tests/packing/sync_twin.test.js",
+    "tests/artwork/style_pack.test.js",
+    "tests/artwork/catalog.test.js",
+    "tests/artwork/prompt_facts.test.js",
+    "tests/artwork/prompt_resolve.test.js",
+    "tests/artwork/prompt_fill.test.js",
+    "tests/artwork/convert.test.js",
+    "tests/artwork/integration_hooks.test.js",
+    "tests/artwork/integration_request.test.js",
+    "tests/artwork/worker_helpers.test.js",
+    "tests/artwork/worker_lease.test.js",
+    "tests/artwork/worker_queue.test.js",
+    "tests/artwork/provider.test.js",
+    "tests/artwork/export.test.js",
+    "tests/artwork/worker_export.test.js",
+    "tests/artwork/seed_request.test.js",
+    "tests/artwork/days_request.test.js",
+    "tests/artwork/seed_client.test.js"
+  )
+  # One PocketBase. Parallel files race on artworks unique (subject_key, role).
+  $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")
+  foreach ($inc in $coverageIncludes) { $nodeArgs += "--test-coverage-include=$inc" }
+  foreach ($exc in $coverageExcludes) { $nodeArgs += "--test-coverage-exclude=$exc" }
+  $nodeArgs += $testFiles
   $testProc = Start-Process -FilePath "node" `
-    -ArgumentList @("--test", "--test-reporter=tap", "tests/access/isolation.test.js", "tests/reminders/evaluate.test.js", "tests/reminders/pr3_wire.test.js", "tests/reminders/integration.test.js", "tests/entry/entry_rules.test.js", "tests/entry/seed_bundle.test.js", "tests/cash/cash_planner.test.js", "tests/cash/integration.test.js", "tests/timeline/timeline.test.js") `
+    -ArgumentList $nodeArgs `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $testOut -RedirectStandardError $testErr `
     -PassThru -NoNewWindow -Wait
@@ -200,9 +291,80 @@ try {
     Write-Fail $reason
   }
 
+  # Coverage gate. Floor: 99 percent lines, 95 percent branches (CLAUDE.md).
+  # Fail closed: an unparseable "all files" row is a failure, not a pass.
+  $lineCov = $null
+  $branchCov = $null
+  if ($outText -match '(?m)^#\s*all files\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|') {
+    $lineCov = [double]$Matches[1]
+    $branchCov = [double]$Matches[2]
+  }
+
+  if ($null -eq $lineCov -or $null -eq $branchCov) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $outText
+    Write-Fail "could not parse coverage 'all files' row (fail closed)"
+  }
+
+  if ($lineCov -lt $MinLineCoverage -or $branchCov -lt $MinBranchCoverage) {
+    # Name the files under the floor so the reason is actionable.
+    $offenders = @()
+    foreach ($row in ($outText -split "`r?`n")) {
+      if ($row -match '^#\s*(\S+\.(?:js|mjs|cjs))\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|') {
+        $f = $Matches[1]
+        $l = [double]$Matches[2]
+        $b = [double]$Matches[3]
+        if ($l -lt $MinLineCoverage -or $b -lt $MinBranchCoverage) {
+          $offenders += ("{0} line {1} branch {2}" -f $f, $l, $b)
+        }
+      }
+    }
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host "Files under the coverage floor:"
+    foreach ($o in $offenders) { Write-Host ("  " + $o) }
+    Write-Fail ("coverage below floor: line {0}/{1} branch {2}/{3}" -f `
+      $lineCov, $MinLineCoverage, $branchCov, $MinBranchCoverage)
+  }
+
+  # Brief 07: packing libs have their own floor so a large file cannot hide
+  # behind well-covered neighbours.
+  foreach ($packFile in @(
+    "packing_lib.js",
+    "packing_helpers.js",
+    "packing_stages.js",
+    "packing_attributes.js",
+    "packing_climate.js",
+    "packing_ncl_stub.js",
+    "packing_validate.js",
+    "collection_rules.js",
+    "after_write_lib.js"
+  )) {
+    $packLine = $null
+    $packBranch = $null
+    $packRe = '^#\s*(\S*' + [regex]::Escape($packFile) + ')\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|'
+    foreach ($row in ($outText -split "`r?`n")) {
+      if ($row -match $packRe) {
+        $packLine = [double]$Matches[2]
+        $packBranch = [double]$Matches[3]
+        break
+      }
+    }
+    if ($null -eq $packLine -or $null -eq $packBranch) {
+      try { Stop-Process -Id $pbProc.Id -Force } catch {}
+      Write-Host $outText
+      Write-Fail ("could not parse {0} coverage row (fail closed)" -f $packFile)
+    }
+    if ($packLine -lt $MinLineCoverage -or $packBranch -lt $MinBranchCoverage) {
+      try { Stop-Process -Id $pbProc.Id -Force } catch {}
+      Write-Fail ("{0} coverage below floor: line {1}/{2} branch {3}/{4}" -f `
+        $packFile, $packLine, $MinLineCoverage, $packBranch, $MinBranchCoverage)
+    }
+  }
+
   # Collection rule audit (must succeed).
   $colPass = 0
   $colTotal = 0
+  $openHits = @()
   try {
     $loginBody = @{ identity = $AdminEmail; password = $AdminPassword } | ConvertTo-Json
     $login = Invoke-RestMethod -Uri "$baseUrl/api/collections/_superusers/auth-with-password" `
@@ -213,13 +375,17 @@ try {
       if ($c.name -like "_*") { continue }
       if ($c.type -eq "view") { continue }
       $colTotal++
-      $open =
-        ($c.listRule -eq "") -or
-        ($c.viewRule -eq "") -or
-        ($c.createRule -eq "") -or
-        ($c.updateRule -eq "") -or
-        ($c.deleteRule -eq "")
-      if (-not $open) { $colPass++ }
+      $emptyRules = @()
+      if ($c.listRule -eq "") { $emptyRules += "listRule" }
+      if ($c.viewRule -eq "") { $emptyRules += "viewRule" }
+      if ($c.createRule -eq "") { $emptyRules += "createRule" }
+      if ($c.updateRule -eq "") { $emptyRules += "updateRule" }
+      if ($c.deleteRule -eq "") { $emptyRules += "deleteRule" }
+      if ($emptyRules.Count -gt 0) {
+        $openHits += ($c.name + " " + ($emptyRules -join ","))
+      } else {
+        $colPass++
+      }
     }
   } catch {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
@@ -232,10 +398,11 @@ try {
   }
   if ($colPass -ne $colTotal) {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
-    Write-Fail "collections with open rules: $colPass/$colTotal ruled"
+    Write-Fail ("collections with open rules: {0}/{1} ruled ({2})" -f $colPass, $colTotal, ($openHits -join "; "))
   }
 
-  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}" -f $migCount, $colPass, $passAssert)
+  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}  coverage line {3} branch {4}" -f `
+    $migCount, $colPass, $passAssert, $lineCov, $branchCov)
   $exitCode = 0
 } finally {
   Pop-Location
