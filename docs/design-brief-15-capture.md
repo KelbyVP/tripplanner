@@ -6,15 +6,15 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft. Rev 5: import reversed into scope. Two media source classes, `app_capture` and `imported`. Full-resolution import through the system photo picker on Android and a chosen folder on Windows (**K37**, **PR 8**). Rev 4: one `media-capture` library and one `MediaSource`; Health Tracker reuse named; enroll once globally, match per scope; Android package proof first; transcription reversed back into scope. |
-| **Depends on** | Briefs 01–05, 06, 06b, 07–09 in tree. **Brief 10** for the visible day’s `date`, `id`, and `portName`, **and for `extra.ship_time_offset_min`, which PR 1 requires** (**K9**). **Brief 12** persists the same field. Brief 11 occasion id is optional. **TDD 01 §6.4** owns device identity through `IPlatformServices` (**K21**). |
+| **Status** | Draft. Rev 9: Kelby challenged **K39**, and verification against the Android source upheld him. The elapsed span comes from the monotonic counter, never from two displayed times. **K39** section 3 becomes a seven-rung resolution ladder, **R0** through **R6**, and every rung below **R0** emits an estimate marker. Rung **A3** of the correlation rule drops to `offset_source = mtime_derived`, so **W2** is the one measurement deciding how much of the trip resolves exactly. The itinerary corroborates a measured jump; it never adjusts a displayed time. Windows keeps **R1**, **R2**, and **R5** disabled until **W4** passes. Gap **C45** is absent for the offset of **2026-10-13**, so every rung fails closed on the photographs of **2026-10-12**, the last trip day. Rev 8: the near-duplicate hash swaps to `blockhash.c`, and the best-frame choice gains an eye-state model (**K40**, **K41**, **PR 9**). The library survey that settled both sits in sections 4 and 6. Rev 7: a "Needs a day" item gets a ranked day shortlist from clock anchors on the existing `clocks[]` array (**K39**, **PR 10**). Rev 6: the app scans the device library on every open, suggests a frame, and imports on approval (**K38**, **PR 9**). PR 8 stays as the manual route and the fallback. Rev 5: import reversed into scope. Two media source classes, `app_capture` and `imported`. Full-resolution import through the system photo picker on Android and a chosen folder on Windows (**K37**, **PR 8**). Rev 4: one `media-capture` library and one `MediaSource`; Health Tracker reuse named; enroll once globally, match per scope; Android package proof first; transcription reversed back into scope. |
+| **Depends on** | Briefs 01–05, 06, 06b, 07–09 in tree. **Brief 10** for the visible day’s `date`, `id`, and `portName`, **and for `extra.ship_time_offset_min`, which PR 1 requires** (**K9**). **Brief 12** persists the same field. Brief 11 occasion id is optional for a live capture stamp (**K28**). **PR 9** additionally reads Brief 11 **occasion windows** for correlation Step C; with no windows the scan keeps the day and leaves the occasion null, which is a supported path, not a failure (**K38**). **PR 9** also needs the **K9** offset for **two** days, `D` and `D+1`, because Step B binds a half-open interval. **TDD 01 §6.4** owns device identity through `IPlatformServices` (**K21**). |
 | **Immediate use** | Today `CaptureBar`. Voice, photo, and video write files on the device. |
 | **Generation host** | None. Capture is local sensors plus the filesystem. dad2023 does not see media. |
 | **Numbering** | This brief is **15**. Cross-brief references use the full form, for example **Brief 15 K9** or **Brief 06b K1**. |
 
 This document locks what capture **is**. It is detailed enough that a build brief can be written largely by transcription.
 
-**Key Decision numbering:** all **K1–K37** below are **Brief 15** decisions.
+**Key Decision numbering:** all **K1–K41** below are **Brief 15** decisions.
 
 **Where this brief and Brief 06 disagree, this brief wins for capture only.** Brief 06 left A05 as a toast. A toast is not a write.
 
@@ -28,7 +28,10 @@ This document locks what capture **is**. It is detailed enough that a build brie
 
 `D:\projects\tripplanner\client\qml\components\CaptureBar.qml` flashes three fixture toasts and writes nothing. App-spec **A05** outranks later polish: raw media with correct timestamps can be processed later; media never captured is gone. Product §10.2–10.3 and HANDOFF §5 item 7 require a `DeviceClock` record. Sharing is default-deny. Screening, if it runs at all, runs on the phone in Brief 18.
 
-This brief replaces the toast with real capture. Voice, photo, and video land in app-private files. One `CaptureIndex` records each file, the clock stamp, the visible day, a personal-scope flag, a poster (video), and duration. Radio off is the happy path. There is no T4 upload in this brief: `ArtworkSession` is `artwork-client@tripplanner.local`, which must not author T4. Video stays on the device. Albums, share links, and the Memories tab stay in Brief 18.
+This brief replaces the toast with real capture. It also stops the traveler from having to remember
+to import: on every app open the app scans the device library, proposes what is relevant, and
+imports what the traveler approves (**K38**, **PR 9**). Voice, photo, and video land in app-private
+files. One `CaptureIndex` records each file, the clock stamp, the visible day, a personal-scope flag, a poster (video), and duration. Radio off is the happy path. There is no T4 upload in this brief: `ArtworkSession` is `artwork-client@tripplanner.local`, which must not author T4. Video stays on the device. Albums, share links, and the Memories tab stay in Brief 18.
 
 ---
 
@@ -89,6 +92,13 @@ This brief replaces the toast with real capture. Voice, photo, and video land in
 10. **Gate coverage.** Every seam gets expected, edge, and error cases. Qt Multimedia bodies are not on `TripPlannerCore`.
 11. **Selective import at full resolution.** The traveler picks a photo the phone's own camera app
     took, and the app copies it whole (**K37**, **PR 8**). The app never imports a camera roll.
+12. **An automatic scan that ends in a human approval.** On every app open the app examines the
+    device library for new photos and video, shows what is relevant to the trip, suggests one
+    frame per near-duplicate group, and imports only what the traveler approves (**K38**,
+    **PR 9**). The scan proposes. The traveler disposes. Nothing lands unapproved.
+13. **A useful "Needs a day" chooser.** When the clock cannot settle a day, the app ranks the
+    realistic days from anchors it already holds and shows the top three, with one word of
+    confidence and one falsifiable reason (**K39**, **PR 10**). It narrows; it never decides.
 
 ### Non-goals
 
@@ -108,7 +118,11 @@ This brief replaces the toast with real capture. Voice, photo, and video land in
   is the one route on Android, and a chosen folder is the one route on Windows. **K37** states the
   rule and **PR 8** ships it. Two limits stay: the traveler picks each photo, and the app never
   reads a whole camera roll.
-- An automatic import, a background sweep, or a camera-roll mirror. Every import is a pick (**K37**).
+- ~~An automatic import, a background sweep, or a camera-roll mirror. Every import is a pick
+  (**K37**).~~ **Kelby reversed the "no automatic sweep" half of this line on 2026-08-15.** An
+  automatic **scan** is in scope (**K38**, **PR 9**). An automatic **import** is still out of
+  scope, and so is a camera-roll mirror. The scan reads and proposes; a traveler approval is the
+  only thing that writes a row. **K37** still holds, because an approval is a pick.
 - QML Network. QML still computes nothing.
 
 ---
@@ -154,6 +168,10 @@ This brief replaces the toast with real capture. Voice, photo, and video land in
 | **K35** | **Enroll once, globally. The face signature is an attribute of the person, not of a scope.** Migration `012_face_enrollment.js` adds three fields to `users`: `enrollment_photos` (file, `maxSelect: 5`, images only), `face_signature` (JSON under 4 KB, up to five L2-normalized 128-float SFace embeddings), and `face_signature_model` (text). **Keep five vectors. Do not average them.** A match scores the best cosine across the five. The only enrollment source is the person's own `enrollment_photos`; **a photograph taken inside a scope is rejected as an enrollment source.** The rule is compiler-enforced: `EnrollmentPhoto` is a distinct C++ type from `CaptureMedia`, and `FaceSignature::compute()` accepts only `EnrollmentPhoto`. | Kelby, 2026-08-15: name Jill once, and the app finds her in the other photographs. The mean of a bearded face and a clean-shaven face matches neither, so five vectors stay. `face_signature_model` makes a model change invalidate the signature instead of mismatching in silence. Invariant **I6** holds by flow direction: the signature travels into a scope and carries nothing out, because nothing from any scope ever entered it. |
 | **K36** | **Matches stay per scope, and nothing refines the signature.** One `faces/index.json` per scope, on one device. It never syncs, never exports, never enters a backup, and never merges with another scope's file. A search in one scope reads that scope's matches and that scope's media only. **No self-refinement:** the global signature changes only when a person adds or removes an enrollment photo. Match quality improves through a **local confirmed gallery** inside that scope's `faces/index.json`, and each scope scores against the global signature plus its own local gallery. See "Face data" below. | TDD 01 §4 **I6**: no derived artifact crosses a scope boundary. A merged index reports that a person appears in a scope the searcher cannot open, which leaks membership without a photograph on screen. A vector re-fitted on one scope's pixels is a lossy encoding of that scope's faces on a globally readable row, which is the same breach one layer down. |
 | **K37** | **Two media source classes, and the class is a field.** `source` is `app_capture` or `imported`. `app_capture` means the app took the media through `MediaSource` (**K4**, **K20**). `imported` means the traveler picked the file from the device (**PR 8**). **The class is a value on the media row. It is never a branch in code, and never a second type, a second library, a second index, or a second folder.** One `MediaKindTable()` row still names the medium (**K34**); `source` names where the bytes came from. Every later reader treats the two classes alike: the review list, the face index, the trash, the tombstone, and the import to `store`. **Import is selective and full resolution.** The traveler picks each photo. The app copies the whole file and never downscales it. **An imported photo takes the scope of the row it joins, and it never crosses a scope boundary.** | TDD 01 §4 invariant **I3**: a new media type is a table row, not a branch. A branch on origin would fork every reader, and the fourth reader would forget the second class. Three facts force full resolution and the picker. (1) A full-page photo in a Blurb 10 by 8 album needs about 3000 pixels on the long edge for 300 DPI. A 2048-pixel copy gives about 205 DPI and prints soft, and print is the end product of the trip. (2) The application cannot fetch the Google original later: a picked item's URL is documented as active for 60 minutes, the documentation says not to store it, and whether a picked item id stays stable between sessions is undocumented. So the copy the app takes at pick time is the only copy it will ever have. (3) Since 2025-03-31 a third-party application cannot enumerate or address a photo the stock camera app took, because the platform withdrew the library scopes. The picker is the one route. Scope follows invariant **I6**: an imported photo is a derived artifact of nothing outside the row it joins, so it inherits that row's scope and leaves no path across a boundary. |
+| **K38** | **The app scans the device library on every open, and a human approves every import. Ruled by Kelby on 2026-08-15.** On each app open the app examines the device library for photos and video added since the last scan, keeps what is relevant to the trip, groups near-duplicate photos, suggests one frame per group, and shows the result in a review tray. **The scan writes nothing to the index and copies no bytes.** An approval writes the row, copies the bytes whole, and advances the watermark. **This extends PR 8; it does not replace it.** The **PR 8** picker stays as the manual route and as the fallback when the gate denies a scan. Eight rules bind the scan, and each has its own section below: the **access gate**, the **generation watermark**, **relevance**, **near-duplicate grouping** (photos only), the **suggested frame**, **approval**, the **correlation rule** (day and occasion), and the **Windows identity watermark**. The scan is read-only. It holds no lock on the library, and it never deletes, moves, or edits a device file. An `imported` row from the scan is the same `source = "imported"` row **PR 8** writes. The scan is a second route to one field, never a third class (**K37**, invariant **I3**). | Kelby, 2026-08-15: the traveler must not have to remember to import. A picker that a person opens by hand is a picker a person forgets, and the memory then lives only in Google Photos, where the album pipeline cannot reach it. A scan is cheap and reversible. An import is neither, because bytes cost storage and a wrong day survives every later copy. So the machine reads and proposes, and the person writes. That split keeps consent where **K37** put it. A scan that imported on its own is a camera-roll mirror under a new name, and it fills a phone with frames nobody chose. |
+| **K39** | **A "Needs a day" item gets a ranked shortlist, not a bare list of sixteen days. Ruled by Kelby on 2026-08-15, and corrected on 2026-08-15 against the Android source.** The app measures the real time that passed after a known-good moment, then reads the itinerary to name the zone. **The elapsed span comes from the monotonic counter. It never comes from two displayed times.** That sentence stands first, because it is the trap. A subtraction of two wall-clock readings restates the problem instead of solving it: if a person set the clock between the two readings, that subtraction is wrong by exactly the amount the app wants to detect. Only the suspend-aware counter measures the span. The app then narrows the day to one or two. **The mechanism extends the `clocks[]` array of K7; it adds no new store.** An anchor row carries `boot_id`, `mono_ms`, `wall_ms`, `trusted_ms`, `trusted_source`, `uncertainty_ms`, `tz_offset_min`, and `ship_offset_min`. The app writes an anchor on every app open, every capture, and every position fix, and it **never turns on a radio** for one. **`mono_ms` must count time while the device sleeps:** `SystemClock.elapsedRealtimeNanos()` on Android and `QueryInterruptTime()` on Windows, both through `IPlatformServices`. **`QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64` are forbidden here**, because each stops during sleep and would manufacture a phantom clock jump out of an ordinary night. **The arithmetic is `boot_wall = wall_ms − mono_ms`**, which stays constant inside one boot session while nobody changes the clock, so **any change in it is the jump, exactly**. **A jump is a step, so the app never interpolates across one:** it brackets the item between the two nearest anchors, takes the skew at each end, and produces one candidate when the skews match and two when a jump lies inside. It collapses duplicates, orders by weight, and keeps the top three. **One ladder, seven rungs, and the app takes the first rung that answers:** **R0** a self-dating file, **R1** an epoch timestamp inside a trusted no-jump bracket, **R2** the same inside an untrusted bracket, **R3** the invariant-day test, **R4** the anchor-recorded zone, **R5** the jump bracket, **R6** fail closed. **Every rung below R0 emits an estimate marker.** **Build the candidate offsets from the zones the bracketing anchors recorded. Never build them from the itinerary alone.** **The itinerary has two roles and no third:** it never adjusts a displayed time, and it corroborates a measured jump. **`DATE_TAKEN` is weaker than the old rung A3 assumed:** when it answers and the EXIF offset did not, Android derived the offset from the file modification time, so the row records `offset_source = mtime_derived`. **Work item W2 is therefore the one measurement that decides how much of the trip resolves exactly.** **On Windows, rungs R1, R2, and R5 stay disabled until W4 proves that `QueryInterruptTime()` excludes suspend time.** **Gap C45: the offset for 2026-10-13 is absent, so the photographs of 2026-10-12 take no day.** 2026-10-12 is the disembarkation day and the last trip day. **Cheaper evidence still runs first:** library order by `GENERATION_ADDED` over camera-written items on one device, one GPS photograph that anchors its whole boot session retroactively, and a traveler confirmation that pins the skew and re-ranks the bracket. **The traveler sees three words only — `Probably`, `Maybe`, `Cannot tell` — never a percentage**, plus one reason line so a wrong suggestion is falsifiable on sight, plus a "Use for the next 7 items" offer. **Preselection buys a tap, never consent.** **Fail closed:** an empty shortlist, a span over three days, or a missing offset at either day boundary shows `Cannot tell` and the plain day list with no chips. **Never truncate a wide shortlist and paint it as a narrow one.** Drift gets no correction. **PR 10** ships it. | Kelby, 2026-08-15: *"The needs a day is fine, but it should suggest the realistic alternatives."* **K38** Step B fails closed correctly and unhelpfully — sixteen days is a long list, and a traveler who taps through it learns nothing. The evidence to narrow it already sits on the device, and it costs no radio and no network. The bound is a property of the trip: the sailing spans six hours of zone change, and six hours crosses one day boundary, never two, so a shortlist of two is the normal answer. The forbidden monotonic calls are the trap that would break it: a clock that stops during sleep reports every night as an eight-hour jump, and the shortlist would widen to nonsense on the sea days that need it most. Drift is ignored because a crystal runs about 1.7 seconds a day, about 28 seconds across the crossing, and 28 seconds cannot move a photograph across a day boundary; the real error is always a deliberate change, a network re-latch in port, or the ship advancing the clock. The truncation ban is TDD 01 gap C13 restated: a wide shortlist painted narrow is an assumption printed as an answer, and a confident wrong chip gets tapped. **Kelby challenged the first draft of this decision on 2026-08-15, and verification against the Android source upheld him and corrected three things.** (1) The span must come from the counter, because two displayed times cannot measure a change to the display. (2) `DATE_TAKEN` is not an independent medium-confidence source; `ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java` show it falling back to the file modification time, rounded to 15 minutes and refused past 24 hours, and to null after that. (3) Library order must use `GENERATION_ADDED`, because Android documents that counter as more robust than a date when the system clock is set incorrectly, and an incorrect system clock is the condition this whole decision reasons about. |
+| **K40** | **Near-duplicate grouping stays hand-rolled, and the hash swaps to `blockhash.c`. Settled 2026-08-15.** Kelby asked whether the duplicate picker reinvents the wheel, and whether a library already does it. The answer is no on both counts. **A perceptual hash on a thumbnail is the standard technique for this problem. It is not a shortcut around a library.** The app keeps one hash, computed in this repository, and it adds no image-processing framework beside Qt. **One swap:** drop the 64-bit dHash and take **`blockhash.c`** from `https://github.com/commonsmachinery/blockhash`. It is MIT licensed, it is one C file with no dependency, and it gives a stronger hash at near-zero build cost. Section 4 below states the new thresholds and lists every rejected library with its reason. | A library must earn its place against a hash that already works. `blockhash.c` earns it, because a single MIT-licensed C file costs one build rule. The four rejected libraries cost a framework, a licence breach, the wrong tuning, or a runtime the Android package cannot hold. The question will recur, so the table records the answer instead of the conclusion alone. |
+| **K41** | **The best-frame choice gains an eye-state model. Settled 2026-08-15.** Sharpness cannot see a blink, and a blink is the failure a traveler notices first. Adopt **OCEC** from `https://github.com/PINTO0309/OCEC`: MIT licensed, **112 KB** in its smallest form, **0.16 to 0.41 ms** per face crop on a processor, and **F1 about 0.992**. It runs on the **ONNX Runtime this project already ships** for the face work of **PR 6**, so it adds one file and no framework. **The order:** YuNet already returns eye positions, so crop each face YuNet found, run OCEC on each crop, demote any frame that holds a closed eye, then let the sharpness score break the remaining tie. **The model never removes a frame. It only reorders the suggestion.** Section 6 below states the order in full and lists every rejected model. | Variance of the Laplacian scores one number for the whole frame, and a sharp photograph of a blink scores well. A traveler forgives a soft frame and does not forgive a closed eye. OCEC costs 112 KB and a fraction of a millisecond on a runtime already in the package, so the cheapest fix closes the most visible failure. The **K38** section 6 rules still bind it: nothing is hidden, and nothing is discarded. |
 
 ---
 
@@ -270,6 +288,7 @@ There is no backup sequence in this brief. `drain()` is a no-op.
   captures/
     index.json
     index.json.tmp
+    scan_state.json            # library scan cursor (K38); not a media ledger
     2026-09-27/
       <uuid>.m4a
       <uuid>.jpg
@@ -282,6 +301,38 @@ On a configured Windows box that path is `C:\Users\<user>\AppData\Roaming\TripPl
 Day folder uses `day_date` when Brief 10 supplies it, else `wall_at` date in the device zone. A later day correction in Brief 18 moves the index field, not the file, unless the traveler asks.
 
 No per-file sidecar. `index.json` is the only ledger (**K3**).
+
+`scan_state.json` is a **cursor, not a ledger**, so it does not breach **K3**. It holds no media
+row and no clock observation. It records where the last scan stopped and what the traveler already
+answered about permission. The Phase 5 step 5.4 import to `store` **ignores it**: a cursor is
+rebuildable from the library and the index, and a ledger is not. Delete it and the next scan makes
+one full pass over the trip window, which is the same recovery a `getVersion()` change triggers.
+
+```json
+{
+  "version": 1,
+  "access_level": "full",
+  "prompt_refused_at": "",
+  "watermark_kind": "generation",
+  "media_store_version": "abc123...",
+  "generation_added": 48213,
+  "date_added_mark": 0,
+  "windows_folders": [
+    {
+      "root": "C:/Users/kelby/Pictures/Escape",
+      "seen": {
+        "2026-09-27/DSC_0041.JPG": { "bytes": 8412160, "mtime": 1790000000, "sha256": "64 hex" }
+      }
+    }
+  ]
+}
+```
+
+`access_level`: `full` | `partial` | `denied` (**K38** section 1). `prompt_refused_at` stops the
+re-ask on every open; an empty string means the app has not asked yet. `watermark_kind` is
+`generation` on API 30 and later, else `date_added`. `windows_folders` is empty on Android, and
+`generation_added` / `media_store_version` are empty on Windows. Neither platform reads the
+other's keys.
 
 ### `index.json` schema
 
@@ -321,6 +372,8 @@ No per-file sidecar. `index.json` is the only ledger (**K3**).
       "caption": "",
       "transcript": "",
       "screened": false,
+      "screen_state": "unscreened",
+      "import_route": "picker",
       "review_state": "kept",
       "trash_after": "",
       "backup": "local_only",
@@ -338,10 +391,30 @@ No per-file sidecar. `index.json` is the only ledger (**K3**).
       "confidence": 0.4,
       "source": "day_field",
       "observed_at": "2026-09-27T14:03:11-03:00"
+    },
+    {
+      "id": "a9-...",
+      "row_kind": "anchor",
+      "boot_id": "b7f2c1d0-...",
+      "mono_ms": 51240000,
+      "wall_ms": 1791668400000,
+      "trusted_ms": 1791668399820,
+      "trusted_source": "gnss",
+      "uncertainty_ms": 250,
+      "tz_offset_min": -180,
+      "ship_offset_min": -180
     }
   ]
 }
 ```
+
+`clocks[]` holds two row kinds (**K39**). An **observation** row is the one capture already writes,
+and it omits `row_kind` or sets it to `observation`. An **anchor** row sets `row_kind: "anchor"`
+and carries the eight fields above. **This is the same array and the same ledger. K39 adds no
+store**, so the Phase 5 step 5.4 import still asserts one `clocks[]` count before and after.
+
+`trusted_source`: `gnss` | `network_time` | `user_confirmed` | `none`. `mono_ms` counts time while
+the device sleeps; the forbidden calls are named in **K39** section 1.
 
 `backup` enum: `local_only` | `pending` | `uploaded` | `pending_too_large` | `failed`. This brief writes **`local_only` only**. `pending_too_large` is reserved for a later traveler drain of video. Do not write `pending` here (that would imply a drain).
 
@@ -358,6 +431,18 @@ The application cannot fetch it.** A picked item's URL is active for about 60 mi
 platform documentation says not to store it, and the stability of a picked item id between
 sessions is undocumented. These three fields are a paper trail for a person, never a handle for
 code. Never store a picked URL, and never store a picked item id as a fetch key.
+
+`screen_state`: `unscreened` | `screened` | `held` (**K38** section 11). Every row starts
+`unscreened`, and **`unscreened` never means "clean"**. The promotion gate refuses a row that is
+not `screened`. This key supersedes the boolean `screened`, which stays only so a row written
+before PR 9 still parses. A reader that meets a row with no `screen_state` treats it as
+`unscreened`. **Brief 18 K5** drops this key on ingest, exactly as it drops `screened`: a
+screening label never syncs.
+
+`import_route`: `picker` | `scan` on an `imported` row, and empty on an `app_capture` row. It
+records which route the traveler used, for the W1 measurement and for a later question about
+whether the scan earns its place. **No reader branches on it**, the same rule `source` obeys
+(**K37**, invariant **I3**). It is evidence, never control flow.
 
 `review_state`: `kept` on create, or omitted. Brief 18 may set `trash`. No `rejected` state.
 
@@ -426,6 +511,977 @@ picks each photo, and picking is the consent.
 boundary, per invariant **I6**. A pick made while one scope is open lands in that scope, and no
 copy, no derived thumbnail, no face row, and no gallery row from it reaches a second scope. The
 default write rule of **K6** still applies: with no row named, an import lands personal.
+
+### The automatic library scan (**K38**, **PR 9**)
+
+**Read this section before you write one line of PR 9.** The scan touches the device library, the
+clock, and the scope boundary. Each of those three has a rule that a reasonable implementer would
+otherwise get wrong.
+
+The shape is one sentence. **On every app open the app examines the device library for new photos
+and video, shows the traveler what is relevant, suggests which frame of a near-duplicate group to
+keep, takes their approval, and imports the approved items correlated to a trip day and an event.**
+
+```mermaid
+flowchart TB
+    Open[App open] --> Gate{Access gate}
+    Gate -->|denied or partial| Fallback[PR 8 picker only<br/>say it once, never re-ask]
+    Gate -->|full| Water[Read the watermark]
+    Water --> Enum[Enumerate new items]
+    Enum --> Rel{In the widened trip window?}
+    Rel -->|no| Drop[Never shown, never imported]
+    Rel -->|yes| Group[Group near-duplicate photos<br/>video never groups]
+    Group --> Pick[Suggest one frame per group]
+    Pick --> Tray[Review tray, Brief 18]
+    Tray --> Approve{Traveler approves}
+    Approve -->|no| Tray
+    Approve -->|yes| Copy[Copy whole bytes]
+    Copy --> Correlate[Correlate day, then occasion]
+    Correlate --> Row[Write the index row]
+    Row --> Advance[Advance the watermark]
+    Row --> Screen[screen_state = unscreened]
+```
+
+The tray itself is **Brief 18**. This brief owns the scan, the grouping, the frame suggestion, the
+copy, and the correlation. Brief 18 owns the surface that shows them.
+
+#### 1. The access gate
+
+Check access in this order, and stop at the first hit.
+
+| Order | Condition | Result | Platform |
+|---|---|---|---|
+| 1 | `READ_MEDIA_IMAGES` **and** `READ_MEDIA_VIDEO` granted | **Full access.** Scan runs. | API 33 and later |
+| 2 | `READ_MEDIA_VISUAL_USER_SELECTED` granted | **Partial access.** Scan is impossible. | API 34 and later |
+| 3 | `READ_EXTERNAL_STORAGE` granted | **Full access.** Scan runs. | API 32 and lower |
+| 4 | none of the above | **Denied.** Scan is impossible. | any |
+
+**Under partial access a scan returns only the items the traveler already selected.** So a scan
+finds nothing new, by construction. It is not a degraded scan. It is not a scan at all. Treat
+partial access and denial as one outcome.
+
+On that outcome the app does three things:
+
+1. **Degrade to the PR 8 picker.** The manual route is the whole feature under partial access.
+2. **Say so once, plainly.** One line, one time: `Pick photos yourself.` (3 words). Bind it, do
+   not write a QML literal.
+3. **Never re-ask on every open.** Persist the refusal in `scan_state.json`. The app asks again
+   only when the traveler opens the import control by hand. A permission prompt on every launch
+   trains a person to deny it, and a denial is then permanent.
+
+Store the resolved level in `scan_state.json` as `access_level`: `full` | `partial` | `denied`.
+Re-read the live permission on each open; never trust the stored value as the answer. The stored
+value governs the prompt, not the gate.
+
+#### 2. The generation watermark
+
+Query `MediaStore` for items whose `GENERATION_ADDED` is greater than the stored high-water mark.
+
+**Generation is the watermark, not capture time.** A backdated item and an out-of-order item both
+carry an old capture time and a new generation. A capture-time cursor misses both, and the
+traveler never learns that it did. `GENERATION_ADDED` rises on every insert, so it catches an item
+whatever instant that item claims.
+
+Guard the mark with `MediaStore.getVersion()`:
+
+- Store `media_store_version` beside `generation_added` in `scan_state.json`.
+- On each open, compare the live version with the stored one.
+- **A changed version resets generations.** Generation numbers are only meaningful inside one
+  version. Treat the whole generation cursor as void, and force **one full pass over the trip
+  window**. The pass is bounded by the window, not by the library, so it stays cheap.
+- Write the new version and the new mark together, after the pass ends.
+
+On API below 30 there is no `GENERATION_ADDED`. Fall back to `DATE_ADDED`, and apply a **48-hour
+re-check margin**: query `DATE_ADDED > (mark − 48 h)` and drop what the index already holds by
+`sha256`. The margin absorbs a clock adjustment and a delayed insert. Record `watermark_kind` as
+`generation` or `date_added` so a later reader knows which cursor produced a row.
+
+**Do not use `GROUP_ID` for burst grouping.** It is annotated removed and it is not public API.
+Grouping comes from the rule in section 4, which needs no platform support.
+
+#### 3. Relevance
+
+Keep an item when its resolved instant (section 8, Step A) falls inside the trip window, **widened
+one day on each side**.
+
+**Location never filters.** A photo with no position fix is the normal photo on this trip: an
+interior cabin has no sky, and a mid-ocean sea day has no cell tower. A location filter would
+discard exactly the photographs the crossing produces. **Location is a tie-breaker only**, and
+section 8 Step C is the one place it breaks a tie.
+
+The widening is one day on each side because a traveler photographs the drive to the pier and the
+morning after the ship docks. One day is enough for both. It is not two, because a second day
+starts to pull in ordinary home photographs.
+
+#### 4. Near-duplicate grouping — photos only
+
+Compute a **256-bit blockhash** for each candidate photo with `blockhash.c` (**K40**):
+
+1. Read the **MediaStore thumbnail**. **Never decode the full image.** A full decode of 200 frames
+   on a phone is seconds of work and megabytes of peak memory, for a hash that a thumbnail answers
+   as well.
+2. Pass the thumbnail pixels to `blockhash.c` at **16 by 16 blocks**. Each block yields one bit
+   against the median, so the hash is 256 bits.
+3. Compare two hashes by **Hamming distance**.
+
+Two photos join a group when **both** conditions hold:
+
+- their resolved instants fall within **3 seconds**, **and**
+- the Hamming distance between their hashes is **24 or less** out of 256.
+
+**A matching filename prefix relaxes the distance to 40.** A burst writer names its frames from
+one stem, so a shared prefix is independent evidence of one burst. It buys tolerance for the frame
+where the subject moved.
+
+**The two thresholds carry the proportions the 64-bit dHash used**: 6 of 64 becomes 24 of 256, and
+10 of 64 becomes 40 of 256. They are a starting point, not a measurement. **W1** measures them on
+Kelby's own bursts and records the numbers it lands on.
+
+Grouping is transitive through the pair rule: A groups with B, and B with C, so A, B, and C form
+one group. Order the group by instant. A singleton is a group of one, and it needs no suggestion.
+
+##### Why the hash is hand-rolled, and which libraries were rejected
+
+Kelby asked on 2026-08-15 whether this reinvents a wheel. It does not. **A perceptual hash on a
+thumbnail is the standard technique for near-duplicate grouping.** Every candidate library below
+computes the same kind of number. The question is only what each one charges for it, and each
+charges more than the answer is worth (**K40**).
+
+| Library | Licence and size | Why it is rejected |
+|---|---|---|
+| OpenCV `img_hash` | About **8 to 9 MB per processor architecture** | The module sits in `opencv_contrib`, which the official Android package omits, so it needs a from-source build on **Windows and Android both**. **Rejected:** a new image-processing framework beside Qt, for a result the hand-rolled hash already reaches. |
+| pHash | **GPLv3** | **Rejected on the licence alone.** It would force source disclosure on a private family application. Size and quality never entered the decision. |
+| Meta **PDQ** | BSD or MIT, small, and it carries a quality score | Tuned for **crop and re-encode**, which is the content-matching problem, not for burst frames a fraction of a second apart. **Rejected as the wrong tuning, not as bad work.** Revisit it if the app ever matches a photograph against a re-encoded copy. |
+| **imagededup** | Python, desktop only | **Rejected:** it cannot embed in a Qt Android application. |
+| **Czkawka** | Rust, desktop only | **Rejected:** same reason. It is a desktop tool, not a library for a phone. |
+
+`blockhash.c` is the one library that charges less than it gives: MIT, one C file, no dependency,
+and a slightly stronger hash than the dHash it replaces.
+
+#### 5. Video does not group
+
+**Each video is its own item, always.** State the reason in the code comment as well as here:
+
+1. **Image hashing does not apply.** A block hash describes one still frame. A clip has thousands, and
+   two clips of one scene differ frame by frame. There is no cheap answer to "are these the same
+   clip" that a thumbnail hash gives.
+2. **A burst of video does not occur.** No camera writes ten clips in three seconds. The problem
+   near-duplicate grouping solves does not exist for video.
+
+So the grouping stage passes video through untouched, and section 6 never runs on a clip. This is
+not a limitation to fix later. It is the correct answer.
+
+#### 6. The suggested frame
+
+For each group of two or more photos, score every frame and preselect the winner.
+
+The score has **two stages**, and the eye stage runs first (**K41**).
+
+**Stage 1 — eye state.** A blink is the failure a traveler notices first, and no sharpness measure
+can see one. Run **OCEC** on each face:
+
+1. **YuNet already returns eye positions.** The detector of **PR 6** runs on the frame anyway, so
+   the eye coordinates cost nothing extra.
+2. **Crop each face YuNet found.** One crop per face, not one per frame.
+3. **Run OCEC on each crop.** The model is MIT licensed, **112 KB** in its smallest form, and it
+   answers in **0.16 to 0.41 ms** per crop on a processor, at **F1 about 0.992**. It runs on the
+   **ONNX Runtime this project already ships**, so it adds one file and no framework.
+4. **Demote any frame that holds a closed eye.** Demoted frames sort below open-eyed frames.
+5. **Let stage 2 break the remaining tie.**
+
+**The model never removes a frame. It only reorders the suggestion.** A frame with every eye shut
+stays in the group, stays visible, and stays one tap away. If OCEC finds no face, stage 1 is a
+no-op and stage 2 decides alone.
+
+**Stage 2 — sharpness.** **Score = variance of the Laplacian** on the thumbnail. That is a
+sharpness proxy: a sharp frame has strong second derivatives, and a blurred frame has weak ones.
+Break ties in this order:
+
+1. Higher variance of the Laplacian.
+2. Then larger byte size.
+3. Then later instant.
+
+What the two stages do and do not do:
+
+- **Stage 2 rejects motion blur reliably.** That is the failure it was chosen for, and the common one.
+- **Stage 1 catches a closed eye.** A sharp photograph of a blink no longer wins by default.
+- **Neither stage can see a better framing two seconds later.** Neither one knows what the
+  photograph is of.
+
+##### The rejected eye and quality models
+
+| Model | Licence and size | Why it is rejected |
+|---|---|---|
+| `open-closed-eye-0001` (OpenVINO model zoo) | Model licence **not stated** | Weaker than OCEC on the same task, and an unstated model licence is a licence the project cannot accept. **Rejected on both counts.** |
+| **NIMA** MobileNet | **12.9 MB**, licence **not stated** | It scores the wrong thing. NIMA ranks pictures against each other in general; this problem ranks near-identical frames inside one burst. **Rejected as the wrong question**, before the size and the licence are even weighed. |
+| **MUSIQ**, **TOPIQ**, **HyperIQA** | About **27 million parameters**, TensorFlow rather than ONNX | Far too large for a phone package, and a second runtime beside the ONNX Runtime already in the build. **Rejected.** |
+
+##### What no method can do
+
+**Read this before you judge the feature by its hit rate.** A purpose-built burst ranker, trained
+directly on human preferences, picks the person's own top choice **64.1%** of the time, and holds
+it in its top three **86.2%** of the time (arXiv **1803.07212**). So a model built for exactly this
+task, with human labels behind it, still misses about **one time in three**.
+
+The conclusion the design already follows: **no scoring method is reliably right, so the rule that
+the app preselects but never hides a frame carries the real weight.** The suggestion buys a tap. It
+does not buy the decision. **A later session must not read a poor suggestion rate as a reason to
+hide frames.** A worse score is an argument for showing more, never for showing less.
+
+**No source measures how often a sharpness score disagrees with a person specifically.** The
+one-in-three figure in this brief is an **engineering estimate anchored on the 64.1% result**. It
+is not a measurement of this method. **W1** in section 15 is the work that would make it one.
+
+**So the score only preselects.** Three rules follow, and none of them is optional:
+
+- Every other frame in the group stays **visible**.
+- Every other frame is **one tap away**.
+- **The app never hides a frame and never discards a frame.** A group the traveler ignores leaves
+  every frame in the library, untouched.
+
+A suggestion the traveler overrides costs one tap. A frame the app discarded costs the memory.
+Those two are not comparable, so the design never trades the second for the first.
+
+#### 7. Approval
+
+An approval is the write. It does five things, in this order:
+
+1. **Copy whole bytes.** **Never downscale. Never re-encode. Keep the EXIF intact.** This is the
+   **K37** print rule, and the scan does not weaken it. The album page needs about 3000 pixels on
+   the long edge.
+2. **Refuse a `sha256` already in the index.** Report the existing row; do not write a second one.
+   The scan will meet the same file again after a `getVersion()` reset, so this refusal is a
+   normal path, not an error path.
+3. **Correlate** the day and the occasion, per section 8.
+4. **Commit the index row** with `source = "imported"` and `screen_state = "unscreened"`.
+5. **Advance the watermark only after the index write commits.** Never before. A crash between the
+   two must re-offer the item, not lose it. An item offered twice costs one tap. An item lost is
+   lost.
+
+Approval is per item and per day. Brief 18 owns the controls that batch it.
+
+#### 8. The correlation rule
+
+Three steps, in order. **No step may be skipped, and no step may borrow from a later one.**
+
+##### Step A — resolve one UTC instant
+
+Take the first source that answers. Stop there.
+
+| Order | Source | Confidence | Why |
+|---|---|---|---|
+| A1 | EXIF `DateTimeOriginal` **with** `OffsetTimeOriginal` | **High** | The offset is recorded, so the instant is exact. |
+| A2 | EXIF `GPSDateStamp` **with** `GPSTimeStamp` | **High** | Both are UTC by definition. No offset is needed. |
+| A3 | `MediaStore` `DATE_TAKEN` | **Low, and re-derivable** | It is milliseconds since the epoch, in UTC, and it is zone-independent. Android populates it **only** from `OffsetTimeOriginal`; failing that from GPS time; failing that from the file modification time, rounded to 15 minutes and refused past 24 hours; failing that it is **null**. Verified in `ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java`. |
+| A4 | File mtime | **Low** | It records a filesystem event, not a photograph. |
+
+**Rung A3 is not an independent source, and rev 9 demotes it.** Rungs A1 and A2 already take the
+EXIF offset and the GPS stamp. So when A3 answers, the EXIF offset was absent, and Android derived
+the offset from the file modification time. **Write `offset_source = mtime_derived` on that row.
+Never write `date_taken`.** The value is re-derivable: a re-scan after a file touch can change it,
+because the modification time moved. Treat A3 as one rung above a bare mtime, never as a
+medium-confidence answer beside A1 and A2.
+
+**The consequence, stated plainly.** The exact path exists only for a photograph whose camera
+writes the offset tag or writes GPS time. Every other photograph resolves as an estimate.
+**That makes W2 the one measurement deciding how much of the trip resolves exactly**, so W2
+outranks W1 and W3 in section 15.
+
+**The device's current time zone is never consulted at any step.** Not as a default, not as a
+fallback, and not to "fix" a naive timestamp.
+
+This is not caution for its own sake. **TDD 01 gap C13** records how a clock assumption failed
+here before: the substitution of a current zone for a recorded one is exactly that failure. The
+traveler's phone may sit on ship time, on port time, or on home time, and it may have changed zone
+after the photograph. **The true offset is gone with the moment.** A guess written into `wall_at`
+is indistinguishable from a fact, and no later pass can tell them apart.
+
+Write the winner into `clock_confidence` and `offset_source` so a later reader knows which rung
+answered. Rungs A1 and A2 give `exif`; A3 gives `mtime_derived`; A4 gives `mtime`. **K22** reserved
+`exif` for exactly this path, and this is that later import path.
+
+##### Vendor evidence for the offset tag
+
+Rung A1 needs `OffsetTimeOriginal`, and only the phone decides whether that tag exists. Kelby and
+Jill carry Pixel phones. Clint and Dawnell carry Samsung phones. The two families stand on
+different evidence, and the difference is recorded rather than smoothed over.
+
+| Phone family | Standing | Evidence |
+|---|---|---|
+| **Pixel** | **Proven** | Two independent tag dumps show the offset tag written, on a **Pixel 3a XL** and a **Pixel 6 Pro**, together with sub-second fields and GPS UTC fields. |
+| **Pixel 7 and later** | **Expected, not proven** | No dump covers these models. The behaviour is expected because the earlier models write the tag, and expected is not proven. |
+| **Samsung** | **Unproven** | The research reached **no direct evidence**. |
+
+**The Samsung line is an access gap, not a finding.** The sources were blocked or offline, so the
+research produced no answer either way. One user report says a Galaxy S10 and a Galaxy S22 store
+UTC or an offset, and **it never names the tag**, so it cannot settle rung A1. **Treat Clint's and
+Dawnell's phones as unproven, and keep them on the weaker rung until a test says otherwise.**
+
+**The fallback, when the offset tag is absent.** Local time minus the GPS UTC stamp yields the
+offset, and both Pixel dumps carry the GPS fields that method needs. That is rung A2 doing rung
+A1's work. Two caveats bound it:
+
+1. **The GPS fields appear only when the photograph got a location fix.** An interior cabin and a
+   mid-ocean sea day both produce photographs with no fix.
+2. **Several Android phones skip the offset tags entirely when location is off.** So the two
+   failures arrive together: no fix means no GPS stamp, and it may also mean no offset tag.
+
+**W2** in section 15 tests both conditions on all four phones.
+
+##### Step B — resolve the trip day
+
+**Day D covers the half-open UTC interval:**
+
+```
+[ D 00:00 − offset(D) ,  (D+1) 00:00 − offset(D+1) )
+```
+
+Both ends carry their **own** offset. That is the whole point.
+
+**On an eastbound sea day that interval is 23 hours, not 24.** The ship advances the clock
+overnight, so the day loses an hour. The reference sailing does that about six times between New
+York and Barcelona.
+
+Two prohibitions follow:
+
+- **Never add 24 hours** to the start to get the end.
+- **Never use a fixed offset** for both ends.
+
+**If either offset is missing, fail closed.** Assign no day. Place the item in a **"Needs a day"**
+bucket with a one-tap chooser, and let the traveler answer. **Never fall back to zero, to UTC, or
+to the device zone.** A wrong day is silent and permanent; an unassigned day is visible and takes
+one tap.
+
+**K39** narrows that chooser. The bucket is correct, and a bare list of sixteen days is not
+helpful, so **PR 10** ranks the realistic days from the clock ledger and shows the top three. The
+plain day list stays as the fail-closed path. See "The day shortlist" below.
+
+The offsets come from the **K9** order, read for day `D` and for day `D+1` independently. A day
+row with no numeric `extra.ship_time_offset_min` is a missing offset for this purpose. **K9** step
+(3) supplies `0` for a live capture stamp; it does **not** supply an offset here, because here a
+wrong day is the failure and `0` would hide it.
+
+##### Step C — resolve the occasion
+
+Convert the instant to ship time:
+
+```
+t_ship = t_utc + offset(D)
+```
+
+Then compare `t_ship` with the day's occasion windows.
+
+| Case | Result |
+|---|---|
+| Inside exactly one occasion window | **Suggest that occasion.** |
+| Between two windows | **Suggest neither.** Offer both as chips. GPS breaks the tie when a fix is present. |
+| Outside every window | **Keep the day. Leave the occasion null.** |
+
+**The app never writes an unconfirmed occasion.** A suggestion is a chip the traveler taps. An
+occasion the app assigned on its own is a claim the traveler never made, and **K28** already ruled
+that a wrong occasion is worse than an empty one.
+
+This is the one place location is used, per section 3. A fix inside one occasion's place and
+outside the other's breaks the tie. No fix means no tie-break, and both chips stay.
+
+##### Step D — outside the widened window
+
+**Never shown, never imported.** No bucket, no chooser, no "other" group. An item outside the
+window is not a trip memory, and the tray does not ask the traveler about it. Section 3 defines
+the window.
+
+#### 9. Video timestamps — the second ladder
+
+**EXIF does not apply to an MP4.** Steps A1 and A2 have no meaning for a clip, so video needs its
+own ordered ladder in the same shape. Steps B, C, and D are unchanged; only Step A is replaced.
+
+**This ladder applies to an imported clip only.** An `app_capture` clip is stamped at capture by
+`CaptureClock` (**K22**), and it never reads its own container back.
+
+| Order | Source | Confidence | Note |
+|---|---|---|---|
+| V1 | `moov/udta/meta/keys` + `ilst` key `com.apple.quicktime.creationdate` | **High** | ISO 8601 **with an explicit offset**. Verified: Apple devices write local time plus the zone in this non-standard key, and readers such as Google Photos use it for that reason. It is not always present. |
+| V2 | Any `udta` / `ilst` date string that carries an explicit offset or a trailing `Z` | **High** | Same argument as V1. The offset is recorded, so the instant is exact. |
+| V3 | `moov/mvhd` `creation_time` | **Medium** | Seconds since 1904-01-01 00:00:00 **UTC**, per ISO/IEC 14496-12. Verified as UTC by specification, and verified that it carries **no** offset. It is **not** high confidence; see the cross-check below. |
+| V4 | `MediaStore.Video.Media.DATE_TAKEN` | **Medium** | Derived from `MediaMetadataRetriever` `METADATA_KEY_DATE`. **Unverified** — see below. |
+| V5 | File mtime | **Low** | A filesystem event, not a recording. |
+
+**The device's current time zone is never consulted at any step**, exactly as in Step A.
+
+**Why V3 is medium and not high.** The specification says UTC, but writers disagree in practice. A
+device that writes device-local seconds into a field the specification calls UTC produces an
+instant that is wrong by the zone offset, and nothing in the file says so. Some Android devices do
+follow the specification; a survey found Samsung and Nexus devices writing UTC correctly, and
+recording no zone. So the field is right often enough to use and wrong often enough to distrust.
+
+**The V3 cross-check, required.** When V3 answers, compare it with V4:
+
+- The two agree within 60 seconds → keep **medium** confidence and use V3.
+- The two differ by a **whole number of minutes that matches a plausible zone offset** → that is
+  the local-time-in-a-UTC-field defect. **Drop to low confidence.** If the two candidate instants
+  fall on different trip days under Step B, **fail closed** and send the item to the "Needs a day"
+  bucket. A day the traveler picks beats a day the app guessed.
+- The two differ some other way → keep V3, at low confidence.
+
+**What is verified and what is not.** A session verified V1, V2, and V3 against current
+documentation and reader behaviour on 2026-08-15, and the results above carry that verification.
+**V4 is not verified.** The exact string format of `METADATA_KEY_DATE`, and whether Android
+guarantees it as UTC, were not confirmed from primary documentation.
+
+> **Needs a test against a real phone.** Two questions stay open on V4. (a) What exact string does
+> `METADATA_KEY_DATE` return on each of the four travelers' phones? (b) Does `DATE_TAKEN` for a
+> video equal the UTC instant, or the device-local instant? Record the answers before PR 9 merges.
+> Section 15 carries this as work, and it shares the phone pass with the EXIF-offset check there.
+> Until the answers land, treat V4 as **low** confidence, not medium. Fail closed rather than
+> guess.
+
+#### 10. Windows: identity, not time
+
+Windows has **no media library and no permission to ask for**. The gate in section 1 is an Android
+gate. On Windows the flow is:
+
+1. **The traveler names folders once.** A native folder picker, and the choice persists in
+   `scan_state.json`.
+2. **The scan walks them recursively** on every app open.
+3. **The watermark is identity, not time.** Store a per-folder map of **relative path → { size,
+   mtime, `sha256` }**. **An item is new when the tuple is unseen.**
+
+**Why identity beats an mtime cursor here.** A file copied in from a camera card, from a phone, or
+from a backup carries its original mtime. An mtime cursor sits past that instant and never sees
+the file. The traveler copied it in deliberately, so missing it is the worst possible outcome. A
+tuple of path, size, and hash catches a backdated file, a copied-in file, and a file restored from
+a backup. It also catches an edit in place, because the hash changes.
+
+Compute the `sha256` lazily: compare relative path, size, and mtime first, and hash only when
+those three match a known entry inexactly or not at all. That keeps a rescan of a large folder
+cheap while it keeps the identity guarantee.
+
+**Everything after enumeration is shared code.** Relevance, grouping, the suggested frame,
+approval, and the correlation rule are one implementation on both platforms. Only the enumerator
+differs, and it sits behind one seam, `LibraryScanner`, with two implementations and one fake.
+This mirrors the **PR 8** `PhotoPicker` seam and it is the same argument: the platform difference
+is where the items come from, never what happens to them.
+
+#### 11. Screening runs after the index row
+
+`screen_state` starts at **`unscreened`**, and the promotion gate refuses until it is screened.
+**`unscreened` means "not classified". It never means "clean"**, exactly as **K10** ruled for
+`screened`.
+
+**Screening runs after the index row exists, and before any promotion or share is admitted. It
+does NOT run before or during import.** State the reason plainly:
+
+**The tray shows the traveler items that are already on their own phone. Screening there protects
+nobody.** A screen at import would examine a photograph the traveler took, on the device the
+traveler holds, and hide it from the person who already has it. That is friction with no benefit.
+The risk **K10** named is a share path over unscreened media — media reaching a person who did not
+take it. That risk begins at promotion, so the control belongs at promotion.
+
+So the order is fixed: **import → index row → `screen_state = "unscreened"` → (later brief) screen
+→ promotion gate allows a promotion or a share.** **K10** still blocks: no promotion path and no
+share path ships until Screening has an owner. PR 9 does not take that work, and it does not
+weaken that block.
+
+#### 12. Face index
+
+**An imported item joins the open scope's face index once the bytes are on disk and the row is
+committed.** Not before. The order matters for the same reason as section 7: a face row that
+points at bytes that failed to land is a dangling row.
+
+The scan changes nothing else about faces. **K35** and **K36** stand as written: one global
+signature, per-scope matches, no self-refinement. An imported photograph is the same pixels as a
+captured one, and **Brief 18 K28** already rules that the face index branches on no source class.
+
+**Video uses the sample cadence this brief already defines** in **K10**: every 1 s up to 60 s,
+every 2 s after, plus the first frame, the last frame, and each scene change. That cadence was
+written for the screening owner, and the face index reuses it unchanged. Do not invent a second
+cadence.
+
+Face work stays idle-only, per **PR 6**. An approval never waits on a detector.
+
+#### 13. Default scope, ruled by Kelby
+
+**An imported item lands in the traveler's own scope. It is private until they deliberately share
+it.** That is **K6** and **K37** applied to the scan, with no exception.
+
+Kelby ruled the friction on 2026-08-15. A private default is right, and it costs something: a
+traveler who wants the trip to see a day must act. So **buy the friction back at the day level, not
+at the item level**:
+
+**One "Share this day with the trip" control sits on the day header.** Promoting a whole day is
+one deliberate tap. The control is deliberate, it names what it shares, and it shares a day, never
+a library.
+
+Brief 18 paints that control (**Brief 18 K29**). This brief states the rule the control obeys:
+
+- The default write is the traveler's own scope, always.
+- No control on the tray offers a second scope per item.
+- The day control is the one promotion affordance, and **K10** still gates it: it does not ship
+  until Screening has an owner.
+
+A per-item share control was rejected. It turns one decision into forty, and a person who must
+make forty decisions makes them badly.
+
+#### 14. Storage arithmetic, with video
+
+Section 14.6 of `D:\projects\tripplanner\docs\product-spec.md` priced photos alone: about **900 MB
+per traveler** and about **3.6 GB for four**. That figure predates video. Recompute it with this
+brief's own quality settings.
+
+**Inputs, all from this brief.** Encode targets are the table above: video Smooth is 1080p 60 at
+about **16 Mbps**, video Standard is 1080p 30 at about **9 Mbps**, and voice is AAC LC 64 kbps.
+The clip cap is 180 s (**K5**). The trip is 16 nights.
+
+**Rates.** 16 Mbps ÷ 8 = **2.0 MB/s**. 9 Mbps ÷ 8 = **1.125 MB/s**. 64 kbps ÷ 8 = **8 kB/s**.
+
+**Volumes, confirmed by Kelby on 2026-08-15.** 200 approved photos (product-spec §10.1). 3 kept
+clips per day over 16 days = **48 clips**, average **30 s**. 2 voice notes per day = **32
+notes**, average **45 s**. These were a planning guess; Kelby has now confirmed them as
+realistic upper bounds, so they rest on the owner's own answer, not on judgment alone.
+
+| Line | Arithmetic | Smooth (default) | Standard |
+|---|---|---|---|
+| Photos | 200 × 4.5 MB | 900 MB | 900 MB |
+| Video | 48 × 30 s × 2.0 MB/s | 2880 MB | — |
+| Video | 48 × 30 s × 1.125 MB/s | — | 1620 MB |
+| Posters | 48 × 0.3 MB | 14 MB | 14 MB |
+| Voice | 32 × 45 s × 8 kB/s | 12 MB | 12 MB |
+| Ledger + face index | flat | 5 MB | 5 MB |
+| **Per traveler** | sum | **3811 MB ≈ 3.8 GB** | **2551 MB ≈ 2.6 GB** |
+| **Four travelers** | × 4 | **15.2 GB** | **10.2 GB** |
+
+**Video is the whole change.** It is about 76% of a traveler's total at the Smooth default, and it
+turns 900 MB into 3.8 GB. The old 3.6 GB four-traveler figure was the photo total; the new
+four-traveler figure at the default setting is **15.2 GB**, about **4.2 times** larger.
+
+**Three sensitivities, each worth stating.**
+
+1. **The scan raises the approved photo count.** A traveler who sees every frame approves more
+   than a traveler who opens a picker. At 250 photos instead of 200, photos add 225 MB, and a
+   traveler reaches **4.0 GB**.
+2. **Imported video is not bound by this brief's encode targets.** Section 7 copies whole bytes, so
+   a clip the phone's own camera app wrote arrives at the phone's bitrate. A 4K 30 clip runs about
+   48 Mbps, which is **6.0 MB/s**. Twenty such clips of 30 s add 3600 MB, and a traveler reaches
+   **7.4 GB**, so four reach **29.6 GB**. This is the largest single number in the estimate, and
+   the app does not control it.
+3. **Standard instead of Smooth saves about 1.3 GB per traveler.** That is a real lever, and
+   **K5** keeps it on `CameraView` where the traveler can reach it.
+
+**What the arithmetic changes.**
+
+- **Google Drive, the real picture (2026-08-15).** product-spec §14.6 priced a **5 GB** free
+  account. That is not the common case. Kelby's own account carries a 5 TB plan, confirmed.
+  Against 5 TB, the four-traveler total of **15.2 GB** is about 0.3%, so capacity is a non-issue
+  for Kelby's scope. Jill is believed to hold a 5 TB plan too, though that is not yet confirmed;
+  if so, her scope is likely settled as well. Clint and Dawnell's plans are unknown, and Kelby is
+  asking them. For their scopes, the 5 GB free-tier case still holds until they answer: photos
+  alone fit with room, but photos plus video at the default do **not** leave room, at 3.8 GB of
+  5 GB, with mail and a phone backup competing for the rest. The quota report of §14.6 must keep
+  reporting a real shortfall for those two scopes, not a guess. Kelby's 2026-08-15 ruling governs
+  the outcome for any traveler with no room: they keep their media on the device and on
+  SERVER-2019.
+- **SERVER-2019.** 15.2 GB against a 78 TB pool is nothing. Video does not change the server story.
+- **The device.** **K24** already guards free space per write. 3.8 GB is comfortable on a modern
+  phone, and it is not comfortable on a 128 GB phone that already holds a full Google Photos
+  cache. The 80% warning in **K24** is the control, and this arithmetic is why it exists.
+
+These figures rest on two kinds of input. The encode settings are this brief's own design,
+stated above. The volumes are Kelby's confirmed upper bounds, dated 2026-08-15. Every input
+above is named, so a reader who measures a different figure can find which one moved.
+
+#### 15. Three unmeasured items
+
+**Record these as work, not as caveats.** Each has an owner, an action, and a done condition. None
+of them blocks PR 9 from merging, and all three land before the sailing on 2026-09-26.
+
+| # | Work | Done when |
+|---|---|---|
+| **W1** | **Measure the one-in-three figure.** Take Kelby's own burst photographs. Run the section 6 score over each group. Record how often the top-scoring frame differs from the frame Kelby picks by hand. | A number replaces the estimate in section 6, and the section says "measured on N groups" rather than "engineering estimate". |
+| **W2** | **Test the EXIF offset tag on all four phones, twice each.** Each of the four travelers takes **two** photographs: **one with location on, and one with location off**. Two photographs are needed because the offset tags may depend on the location fix, so **a Pixel with location off may behave like an untested Samsung**. Copy the eight files to a temporary folder **outside this repository**, then run `exiftool -time:all -G1 -a -s` against each file. Read whether `OffsetTimeOriginal` is present, and whether `GPSDateStamp` and `GPSTimeStamp` are present. | Each of the four phones is recorded as capable of the high-confidence path or not, **in both location states**. A phone that never writes the tag falls to A3, and the tray shows more "Needs a day" items for that traveler. The Samsung line of Step A moves from unproven to a recorded answer. Kelby learns all of this before the sailing, not during it. |
+| **W3** | **Confirm `GENERATION_ADDED` behaviour across a Google Photos purge.** A purge or a "free up space" pass deletes and re-inserts library items. Confirm whether generation numbers survive it, and whether `MediaStore.getVersion()` changes. | The behaviour is recorded. `getVersion()` is the **only** stated guard in section 2, so if a purge changes generations without changing the version, section 2 has a hole and needs a second guard. |
+
+**W2 outranks W1 and W3. Run it first.** Rev 9 demoted rung A3, so the exact timestamp path now
+depends on one condition: the camera writes `OffsetTimeOriginal`, or it writes GPS time. W2 is the
+only measurement of that condition on the four phones that will sail. **Its answer sets how much
+of the trip resolves exactly and how much resolves as an estimate.** A phone that writes neither
+tag sends every photograph below rung R0 of **K39**, and the traveler then taps a chooser for the
+whole trip. W1 tunes a suggestion, and W3 guards a cursor. Neither changes how many days the app
+can state as fact.
+
+**W2 and the V4 question in section 9 share one phone pass.** Run them together: two photographs
+and one clip from each of the four phones answer both. **Keep every file in a temporary folder
+outside `D:\projects\tripplanner\`.** Project rules forbid a scratch folder at a workspace root,
+and none of these files belongs in the repository. Record the `exiftool` result in this brief and
+delete the folder.
+
+**W1 also measures the two grouping thresholds** of section 4, because the swap to `blockhash.c`
+scaled them by proportion rather than by measurement.
+
+### The day shortlist (**K39**, **PR 10**)
+
+Kelby ruled this on 2026-08-15. His words: *"The needs a day is fine, but it should suggest the
+realistic alternatives. We should be able to track the last time the phone knew for sure what time
+it was, and how long after that a given photo was taken, and give an estimate that at least
+narrows it down to a day or two."*
+
+**K38** Step B fails closed to a "Needs a day" bucket with a plain day list. That is correct and it
+is not helpful. Sixteen days is a long list. This section narrows it, and it narrows it with
+evidence the app already holds. **It never replaces the traveler's tap.**
+
+#### 1. The mechanism — anchors on the existing `clocks[]`
+
+**Extend the `clocks[]` array of K7. Add no new store.** A clock anchor is a row in that array,
+beside the observation rows capture already writes. One array, one ledger, one Phase 5 step 5.4
+import.
+
+An anchor row carries eight fields:
+
+| Field | Meaning |
+|---|---|
+| `boot_id` | Identifies one boot session. It changes on every reboot. |
+| `mono_ms` | Monotonic milliseconds since boot. **It must count time while the device sleeps.** |
+| `wall_ms` | The device wall clock, in milliseconds since the Unix epoch. |
+| `trusted_ms` | The last instant the device knew for certain, or 0. |
+| `trusted_source` | `gnss` \| `network_time` \| `user_confirmed` \| `none`. |
+| `uncertainty_ms` | The bound on `trusted_ms`. Larger means less trust. |
+| `tz_offset_min` | The device zone offset at the moment of the anchor. |
+| `ship_offset_min` | The **K9** ship offset for the visible day, or absent. |
+
+**Write an anchor on every app open, on every capture, and on every position fix.** All three are
+free: each already happens for another reason. **Never turn on a radio for an anchor.** A position
+fix contributes an anchor only when a fix arrived anyway (**K23**). The clock ledger must never
+become a reason to drain a battery mid-ocean.
+
+##### `mono_ms` must survive sleep
+
+Read `mono_ms` through `IPlatformServices` (**K21**):
+
+- **Android:** `SystemClock.elapsedRealtimeNanos()`.
+- **Windows:** `QueryInterruptTime()`.
+
+**`QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64` are forbidden here.** State the reason in
+the code comment as well as here: **each of them stops during sleep.** A phone that sleeps eight
+hours overnight reports eight hours less monotonic time than wall time. Section 2 reads exactly
+that difference as a clock jump. So a forbidden call would **manufacture a phantom eight-hour jump
+out of an ordinary night**, on every night of the crossing, and the shortlist would widen to
+nonsense on the days it matters most. A grep test fails all three names under
+`D:\projects\tripplanner\client\src\capture\`.
+
+#### 2. The arithmetic
+
+Define:
+
+```
+boot_wall = wall_ms - mono_ms
+```
+
+**Within one boot session that value stays constant while nobody changes the clock.** Both terms
+advance at the same rate, so the difference does not move. **Any change in `boot_wall` IS the
+jump, exactly.** It is not an estimate of the jump and it is not a symptom of the jump. It is the
+jump, to the millisecond.
+
+##### A worked example from the Escape
+
+An eastbound sea day. The ship advances the clock one hour overnight, between 2026-10-02 and
+2026-10-03. The phone stays on through the night, so both anchors share one `boot_id`.
+
+| Anchor | Event | `mono_ms` | `wall_ms` | `boot_wall = wall_ms − mono_ms` |
+|---|---|---|---|---|
+| A | App open, evening of 10-02 | 51 240 000 | 1 791 668 400 000 | **1 791 617 160 000** |
+| B | App open, morning of 10-03 | 96 840 000 | 1 791 717 600 000 | **1 791 620 760 000** |
+
+Read the two differences:
+
+- Monotonic elapsed: 96 840 000 − 51 240 000 = 45 600 000 ms = **12 h 40 m**. The phone lived
+  through 12 h 40 m.
+- Wall elapsed: 1 791 717 600 000 − 1 791 668 400 000 = 49 200 000 ms = **13 h 40 m**. The clock
+  claims 13 h 40 m.
+- `boot_wall` change: 1 791 620 760 000 − 1 791 617 160 000 = 3 600 000 ms = **exactly +1 hour**.
+
+The clock gained an hour that the device did not live. That is the ship's overnight advance,
+measured rather than assumed.
+
+##### What the example proves, and what it cannot
+
+**It proves the total signed jump between two samples in one boot session.** Exactly +1 hour here,
+with no tolerance and no guess.
+
+**It cannot prove three things, and the design never pretends otherwise:**
+
+1. **When inside the interval the jump happened.** The clock moved somewhere between the two
+   anchors. Nothing in the ledger says when.
+2. **Whether it was one jump or four.** A single +1 h and a sequence of +2 h then −1 h are
+   indistinguishable from the endpoints alone.
+3. **Anything across a reboot.** `mono_ms` restarts at zero and `boot_id` changes, so `boot_wall`
+   from one session says nothing about another. A bracket that spans a reboot has no arithmetic at
+   all.
+
+Those three limits are why the output is a shortlist and not an answer.
+
+#### 3. The resolution ladder
+
+**This ladder replaces the flat ordering of rev 7.** Kelby challenged that ordering on 2026-08-15.
+He argued that the app should compute the elapsed real time from a known-good moment, and then
+read the itinerary to decide the zone. Verification against the Android source upheld him, so the
+rungs below carry his shape.
+
+**The app takes the first rung that answers, and it stops there.** **Every rung below R0 emits an
+estimate marker on the row.** An estimate marker is a value the traveler and every later reader can
+see. A rung never borrows from a rung below it.
+
+| Rung | What answers | Result |
+|---|---|---|
+| **R0** | **A self-dating file.** EXIF `DateTimeOriginal` with `OffsetTimeOriginal`; or `GPSDateStamp` with `GPSTimeStamp`; or a container key that carries an explicit offset. | **Exact.** The ledger is never consulted, because the file carries its own offset. |
+| **R1** | **An epoch timestamp inside a trusted no-jump bracket.** Two anchors with equal `boot_wall`, and at least one of them with a trusted source. | **Exact to the recorded `uncertainty_ms`.** |
+| **R2** | **An epoch timestamp inside an untrusted no-jump bracket.** The clock did not move; nothing proves it was right. | **An estimate.** |
+| **R3** | **The invariant-day test.** Map the reading under every candidate offset. | When every candidate lands on one trip day, **publish the day as a fact and leave the ship-clock hour blank**. |
+| **R4** | **The anchor-recorded zone.** The zones the bracketing anchors recorded. | Agreeing zones give one candidate. Differing zones give two. |
+| **R5** | **The jump bracket.** A change in `boot_wall` lies inside the bracket. | Two candidates, plus the itinerary corroboration below. **An estimate.** |
+| **R6** | **Nothing answers.** | **Fail closed.** `Cannot tell`, the plain day list, no chips. |
+
+**R3 never interpolates the hour.** A midday photograph collapses this way, because six hours of
+candidate offset still land it on one day. A photograph near midnight does not collapse, and the
+app then falls to R4. **Publish the day and blank the hour.** The day is what the traveler needs,
+and the hour is what the ledger cannot supply.
+
+##### The bracket procedure, for rungs R1, R2, and R5
+
+**A jump is a step, so never interpolate across one.** There is no "half the jump had happened by
+then". The instant is on one side of the step or the other, and the ledger does not say which.
+Interpolation would invent a third instant that never existed.
+
+1. **Bracket the photo** between the two nearest anchors by wall time.
+2. **Take the skew at each end.** Skew is that anchor's `boot_wall`.
+   - **Equal skews → one candidate.** No jump lies inside the bracket, so the instant is settled.
+     A trusted source at either end gives **R1**; no trusted source gives **R2**.
+   - **A jump inside → two candidates**, one per skew. That is **R5**.
+3. **Take the zone offsets at each end** (`tz_offset_min`) and the **ship offsets of the days in
+   the bracket** (`ship_offset_min`, per **K9**).
+4. **For each pair, compute the instant and map it through the day rule** of **K38** Step B. Step B
+   is unchanged: half-open interval, each end with its own offset.
+5. **Collapse duplicates.** Two pairs that land on one day are one candidate.
+6. **Order by weight** and **keep the top three.**
+
+Weight order, applied in sequence:
+
+1. The larger share of the bracket's monotonic span that produces this day.
+2. The lower `uncertainty_ms` on the anchor that produced it.
+3. `trusted_source` ranked `gnss` > `network_time` > `user_confirmed` > `none`.
+4. The earlier day, so a tie resolves the same way on every run.
+
+##### The candidate offsets come from the anchors, never from the itinerary
+
+**Never build the candidate set from the itinerary alone.** The phone may sit on a stale port zone,
+on a ship offset a traveler set by hand, or on home time. The itinerary knows none of those three.
+
+**Use the zones the bracketing anchors recorded.** A zone recorded at a known instant is a
+measurement. A current-zone read is not, because the zone may have changed after the photograph.
+This is the **K38** Step A rule, one layer up: the device's current time zone is never consulted.
+
+##### The itinerary's two roles
+
+Kelby's question turned on this point, so the two roles stay apart.
+
+**What the itinerary does NOT do.** **It never adjusts the phone's displayed time.** The itinerary
+knows when the **ship** advances its clock. It says nothing about when the **phone's** zone changes.
+Mid-ocean, with no radio, the phone's zone does not change at all. Using the itinerary to adjust a
+displayed time would write an assumption into the place a measurement belongs. **TDD 01 gap C13**
+records what that costs: a guess written into `wall_at` is indistinguishable from a fact, and no
+later pass can tell the two apart.
+
+**What the itinerary DOES do.** **It corroborates a measured jump.**
+`D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` runs from −240 to +120 minutes,
+with **six advances of exactly 60 minutes**. So:
+
+- A measured 60-minute jump on a scheduled night is **explained**. The reason line says so.
+- The same jump on an unscheduled night is **not explained**. The reason line says that instead.
+
+**Corroboration changes the reason line and the weight. It never narrows when inside the bracket
+the jump happened.** Section 2 limit 1 still holds.
+
+##### Losing connectivity corrupts nothing by itself
+
+State this, because it reads as a threat and it is not one. **A phone with no signal keeps UTC
+correctly.** The counter runs, the clock runs, and `boot_wall` stays constant. Mid-ocean silence is
+the calm case, not the hard one.
+
+**The threat is a deliberate change.** A traveler sets ship time by hand, or the phone re-latches to
+a carrier when the ship reaches port. Both are steps of an hour or more, and both are what the
+ladder exists to catch.
+
+##### Why this bounds at two days
+
+**The whole sailing spans six hours of zone change**, New York to Barcelona. **Six hours crosses
+one day boundary, never two.** An instant misplaced by at most six hours therefore lands on the
+right day or on one neighbour, and the shortlist holds two entries.
+
+It exceeds two days in exactly three cases, and each is visible in the ledger:
+
+1. **Somebody set the clock by hand.** An arbitrary jump has no six-hour bound.
+2. **The item carries a modification time alone** (**K38** rung A4 or V5). A filesystem event is
+   not a photograph, and it may sit any distance from one.
+3. **The bracket spans a reboot.** Section 2 limit 3: there is no arithmetic across `boot_id`.
+
+#### 4. Drift gets no correction
+
+A phone crystal runs about **1.7 seconds a day**. Across the 16-night crossing that is about **28
+seconds**.
+
+**The app ignores it, and here is why.** Twenty-eight seconds cannot move a photograph across a day
+boundary, and the day is the whole question. **The real error is always one of three deliberate
+events:** a person changing the clock, a network re-latch when the ship reaches port, or the ship
+advancing the clock overnight. Each of those is measured in hours. A drift correction would add a
+model, a fitted rate, and a new failure mode, and it would buy 28 seconds against errors of six
+hours. It is not worth one line of code.
+
+#### 5. The cheaper evidence, applied before the ledger
+
+Run these three before any clock reasoning. Each is cheaper and each is stronger.
+
+**a. Library order, ordered by `GENERATION_ADDED`.** A photo that sits between two already-placed
+photos in library order takes **the intersection of their days**. When both neighbours hold the
+same day, that day settles the item **with no clock reasoning at all**.
+
+**Order by `GENERATION_ADDED`, never by a date field.** Android documents that counter as more
+robust than a date when the system clock is set incorrectly, and an incorrect system clock is
+exactly the condition this section reasons about. A date-ordered neighbour bound would inherit the
+error it is supposed to bracket. Section 2 of **K38** already reads the same counter as the scan
+watermark, so this rule adds no query and no store.
+
+> **Restrict this to camera-written items on one device.** A restored backup breaks capture order:
+> files arrive in whatever order the restore wrote them, and the order then means nothing. A
+> downloaded or messaged photo carries somebody else's moment. Camera-written items on one device
+> is the condition under which the order is a fact about that camera.
+
+**On Windows there is no `GENERATION_ADDED`.** The neighbour bound there uses one directory on one
+machine, per the identity watermark of **K38** section 10, and it carries the weaker standing that
+a filesystem order deserves.
+
+**b. One GPS photo anchors a whole boot session, retroactively.** **GPS time is UTC by
+definition.** A single photograph carrying `GPSDateStamp` and `GPSTimeStamp` (**K38** rung A2)
+fixes `boot_wall` for its session, so every other item in that session inherits a solved skew. One
+photograph out of a cabin window can settle a day of frames.
+
+**c. A traveler confirmation propagates.** When the traveler confirms one day, **pin the skew for
+that region** and **re-rank the rest of the bracket** against it. One tap is evidence, and the app
+spends it on every item the tap can reach.
+
+#### 6. What the traveler sees
+
+**Three confidence words only. No percentages.**
+
+| Word | Words | When |
+|---|---|---|
+| `Probably` | 1 | One candidate, or the top candidate outweighs the rest combined, and the bracket sits in one boot session. |
+| `Maybe` | 1 | Two or three candidates with no clear leader, still inside one boot session. |
+| `Cannot tell` | 2 | Any fail-closed case in section 7. |
+
+A percentage is a precision the ledger does not have. Section 2 lists three things the arithmetic
+cannot prove, and a number would paper over all three.
+
+**One reason line, so a wrong suggestion is falsifiable on sight.** Examples:
+
+| Reason line | Words |
+|---|---|
+| `The clock moved one hour that night.` | 7 |
+| `The photo has no time zone.` | 6 |
+| `The phone restarted in between.` | 5 |
+
+The traveler who was there knows whether the clock moved that night. A suggestion with a stated
+reason can be rejected on sight; a bare suggestion cannot. That is the whole point of the line.
+
+**Offer "Use for the next 7 items"** (6 words). A bracket usually holds a run of frames from one
+sitting, and one decision should settle the run.
+
+**Every string above binds on the ViewModel and passes
+`D:\projects\tripplanner\client\tools\word_budget_check.py`.** No QML literal. Reason lines and
+confidence words are CHROME; the candidate day dates are CONTENT.
+
+#### 7. Preselection, and what it buys
+
+**Preselection highlights a day when both conditions hold:**
+
+- One candidate holds most of the weight — its share strictly exceeds the sum of the others.
+- The bracket sits inside **one** boot session.
+
+**It still takes the traveler's tap.** Say it plainly: **preselection buys a tap, never consent.**
+A highlighted day is a shorter reach, not a decision already made. This is the same rule
+**K38** section 6 applies to the suggested frame, for the same reason.
+
+#### 8. Fail closed
+
+Three conditions show **`Cannot tell`** and **the plain day list with no chips**:
+
+1. The shortlist is empty.
+2. The span covers more than three days.
+3. An offset is missing at either day boundary (**K38** Step B).
+
+**Never truncate a wide shortlist and paint it as a narrow one.** A shortlist of nine days cut to
+three, and shown in the same chips a real shortlist uses, tells the traveler the app narrowed it
+down when the app did nothing of the kind.
+
+**Cite gap C13:** that is an assumption printed as an answer, and gap C13 records what that costs
+here. The day is permanent, and a confident wrong chip gets tapped.
+
+Those three conditions are rung **R6** of section 3.
+
+##### Windows: rungs R1, R2, and R5 stay disabled until W4 passes
+
+**Ship Windows with those three rungs off. Do not assume the Windows call is correct.** W4 asks
+whether `QueryInterruptTime()` excludes suspend time. If that call counts sleep wrongly, then
+**every night reads as an eight-hour jump**, and the ladder answers R5 on items that R1 should
+settle. Windows therefore runs R0, R3, R4, and R6 only, until W4 returns a measured answer.
+
+**A wrong rung is worse than a missing rung.** A missing rung shows the plain day list. A wrong
+rung shows a confident chip on the wrong day. Enable the three rungs on Windows in the same change
+that records the W4 result, and never before.
+
+##### Gap C45: every rung fails closed on the photographs of 2026-10-12
+
+**Two dates appear here, and a reader must not swap them. The offset for 2026-10-13 is absent, so
+the photographs of 2026-10-12 take no day.** 2026-10-12 is the disembarkation day and the last trip
+day.
+
+The mechanism: `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` ends its map at
+`2026-10-12`, and `escapeShipTimeOffsetMin` throws for any later date. **K38** Step B closes day `D`
+with `offset(D+1)`. So day `D = 2026-10-12` needs `offset(2026-10-13)`, the map has no such row, and
+Step B refuses every instant on 2026-10-12.
+
+**The failing day is 2026-10-12. The missing row is 2026-10-13.** A reader who extends the table for
+the wrong date will believe the gap is closed while every photograph from the last day of the trip
+still fails. The disembarkation morning in Barcelona produces exactly the frames a traveler wants
+placed, and today the app would send all of them to the plain day list.
+
+**Gap C45 must be fixed before the sailing on 2026-09-26.** It is a one-row extension of the offset
+table, and the row to add is **2026-10-13**. It is a hard precondition of **PR 10**, not a caveat on
+it. Gap C45 sits in the High table of section 7 of
+`D:\projects\tripplanner\docs\tdd-01-architecture.md`, and it stays High.
+
+#### 9. Two items needing verification, and one guard
+
+**Mark these as unverified. Do not write them up as settled.**
+
+| # | Question | Why it matters |
+|---|---|---|
+| **W4** | **Does `QueryInterruptTime()` exclude suspend time on Windows?** | The whole design of section 1 rests on a monotonic clock that counts sleep. If the Windows call stops during suspend, Windows needs a different call, and until then Windows anchors are unsound. **Until W4 passes, rungs R1, R2, and R5 stay disabled on Windows** (section 8). Test: sample the call, suspend the machine for a measured interval, resume, and sample again. |
+| **W5** | **What is the Qt Positioning path to a satellite-derived timestamp on Android?** | Evidence **5b** and `trusted_source = gnss` both need a timestamp that came from the satellites, not from the system clock. If Qt Positioning exposes only the system-filled field, the strongest evidence in this section is unavailable and rung A2 stays the only GPS route. |
+
+**The guard, and it is not optional.** **Reject a GNSS reading whose timestamp equals the wall clock
+to the millisecond.** Some devices echo system time into the position timestamp rather than the
+satellite value. An echoed reading looks like the strongest evidence the app can get, and it is
+worth nothing: it confirms the clock against itself. A reading that agrees to the millisecond is
+not corroboration, it is a copy. Set `trusted_source = none` for that fix and move on.
+
+Section 15 records **W1–W3** for the scan. **W4** and **W5** extend that list to five, and the
+guard above ships with **PR 10** rather than waiting on either answer.
+
+**Two of the five carry the ladder.** **W2** decides how many photographs reach rung R0, and it is
+the one measurement of that. **W4** decides whether Windows may run rungs R1, R2, and R5 at all.
+Rank them ahead of W1, W3, and W5.
+
+**Gap C45 is not a work item on this list. It is a defect with a date.** The offset table must gain
+the row for **2026-10-13** before the sailing. Without that row, every rung fails closed on the
+photographs of **2026-10-12**, the last trip day.
 
 ### Why the offset is Critical (**K9**)
 
@@ -847,6 +1903,22 @@ holds no `face_signature`, because the signature is global.
 | **Cost** | Three CMake targets, three permission paths, and three test suites. Each library has one consumer, `CaptureController`. The fourth medium becomes a fourth library, which breaches invariant **I3**. |
 | **Verdict** | **Reject (K34).** One `media-capture` library and one `MediaCapture` API. A medium is a row in `MediaKindTable()`. |
 
+### A8. A computer-vision library for near-duplicate grouping
+
+| | |
+|---|---|
+| **Claim** | The duplicate picker reinvents a wheel. OpenCV `img_hash`, pHash, Meta PDQ, imagededup, or Czkawka already groups near-duplicate photographs. |
+| **Cost** | OpenCV `img_hash` costs about 8 to 9 MB per architecture plus a from-source build on Windows and Android. pHash costs source disclosure under GPLv3. PDQ is tuned for crop and re-encode, not for burst frames. imagededup and Czkawka cannot embed in a Qt Android application at all. |
+| **Verdict** | **Reject (K40).** A perceptual hash on a thumbnail **is** the standard technique, so the hand-rolled path is not a shortcut around a library. One swap lands: `blockhash.c`, MIT, one C file. Section 4 holds the full table. |
+
+### A9. A general image-quality model for the best-frame choice
+
+| | |
+|---|---|
+| **Claim** | NIMA, MUSIQ, TOPIQ, or HyperIQA scores photograph quality, so one of them should pick the frame. |
+| **Cost** | NIMA is 12.9 MB with no stated licence, and it ranks pictures against each other in general rather than near-identical frames inside one burst. MUSIQ, TOPIQ, and HyperIQA carry about 27 million parameters and need TensorFlow, a second runtime beside the ONNX Runtime already in the package. |
+| **Verdict** | **Reject (K41).** The gap in the sharpness score is a closed eye, not general quality. OCEC closes exactly that gap for 112 KB on the runtime already shipped. Section 6 holds the full table. |
+
 ---
 
 ## Security and privacy considerations
@@ -896,6 +1968,8 @@ No metric backend. No `MemoryChannel` lastError in this brief.
 | PR 3–5 | Real voice / photo / video on the app target | App falls back to fakes if Multimedia is missing at configure time; do not stub a toast. Files stay. |
 | PR 6–7 | Face enrollment plus per-scope matching, then transcription | Revert. Captures, `index.json`, and `faces/index.json` stay on disk. |
 | PR 8 | Selective full-resolution import: the system picker on Android, a chosen folder on Windows | Revert. Imported files and their rows stay on disk. `source` stays a field, so a reverted build still lists them. |
+| PR 9 | The library scan, the near-duplicate grouping, the suggested frame, and the correlated import | Revert. The **PR 8** picker is the fallback and it stays, so the manual route never leaves. Imported rows and files stay on disk. Delete `scan_state.json` to reset the cursor; nothing else depends on it. |
+| PR 10 | Clock anchors on `clocks[]`, and the ranked day shortlist for a "Needs a day" item | Revert. Anchors are extra rows in an array the importer already carries, so they are inert without the shortlist. The plain day list of **PR 9** returns, which is the fail-closed path this PR narrows. |
 
 No feature flag. No `TP_PERSONAL_SCOPE`. Look-lock `--page capture` opens the overlay. Do not claim “fixed” without a file on disk and an index row.
 
@@ -914,6 +1988,19 @@ Document defaults below. Reopen one only with a new argument.
 | **Q5** | Lock-screen start with the app closed? | **No (K19).** |
 | **Q6** | Which on-device transcript engine? | **The adopted `SpeechController` (K11).** Kelby reversed the old "out of scope" answer on 2026-08-15. Android drives the platform recognizer. A platform with no recognizer gets the null back end. PR 7 ships it. |
 | **Q7** | GPS-anchor DeviceClock solver? | **Later PR, not Brief 18 (K22).** Stamp only in v1. |
+| **Q8** | Should the scan import on its own, with no approval? | **No (K38).** The machine reads and proposes. The person writes. An automatic import is a camera-roll mirror under a new name. |
+| **Q9** | Should the app scan under partial media access? | **No (K38 section 1).** A partial-access scan returns only items the traveler already selected, so it finds nothing new. Degrade to the **PR 8** picker, say so once, and never re-ask on open. |
+| **Q10** | Should a location filter cut the candidate list? | **No (K38 section 3).** An interior cabin and a sea day both produce photographs with no fix. Location is a tie-breaker in Step C only. |
+| **Q11** | Should the app drop the frames it did not suggest? | **No (K38 section 6).** The measure cannot see closed eyes or a better framing. It preselects. Every frame stays visible and one tap away. |
+| **Q12** | Should screening run at import? | **No (K38 section 11).** The tray shows items already on the traveler's own phone, so screening there protects nobody. It runs before promotion, per **K10**. |
+| **Q13** | Should a share control sit on each item? | **No (K38 section 13).** Kelby ruled one "Share this day with the trip" control on the day header. Forty decisions get made badly. |
+| **Q14** | Should a "Needs a day" item show all sixteen days? | **No (K39).** Rank the realistic days from the clock ledger and show the top three. The plain list stays as the fail-closed path. |
+| **Q15** | Should the shortlist show a percentage? | **No (K39 section 6).** Three words only: `Probably`, `Maybe`, `Cannot tell`. A number would hide the three things the arithmetic cannot prove. |
+| **Q16** | Should the app correct for crystal drift? | **No (K39 section 4).** About 1.7 s a day, about 28 s across the crossing. That cannot move a photograph across a day boundary. The real error is always hours. |
+| **Q17** | Should a wide shortlist be trimmed to three chips? | **No (K39 section 8).** Never truncate a wide shortlist and paint it as narrow. Show `Cannot tell` and the plain list. Gap C13. |
+| **Q18** | May the app start a position fix to refresh an anchor? | **No (K39 section 1).** Anchors are opportunistic. The clock ledger never becomes a reason to drain a battery mid-ocean. |
+| **Q19** | May the app read the itinerary to adjust a photograph's displayed time? | **No (K39 section 3).** The itinerary knows when the **ship** advances its clock. It says nothing about the **phone's** zone. It corroborates a measured jump and nothing else. Gap C13. |
+| **Q20** | May the candidate offsets come from the itinerary? | **No (K39 section 3).** The phone may sit on a stale port zone, a hand-set ship offset, or home time. Use the zones the bracketing anchors recorded. |
 
 ---
 
@@ -942,6 +2029,30 @@ Document defaults below. Reopen one only with a new argument.
 | An implementer stores a picked URL or a picked item id and fetches later | **High** | **K37** and **PR 8.** The URL is live about 60 minutes and must not be stored, and item-id stability is undocumented. A test pins that the index holds no URL and no picked item id. |
 | A reader branches on `source` and forgets the second class | Medium | **K37.** The class is a field, per invariant **I3**. A test lists one row of each class and expects one list. |
 | An import lands in the wrong scope | **High** | **K37** and **K6.** The row takes the scope of the row it joins, personal by default. No control offers a second scope. Invariant **I6**. |
+| The scan reads the device time zone to fill a missing offset | **Critical** | **K38** section 8. TDD 01 gap C13 is that failure. A grep test fails a system-zone call inside `MediaInstant` and `DayBinder`, and a test pins that a missing offset yields "Needs a day", never `0` and never UTC. |
+| A day binder adds 24 hours and mis-files an eastbound sea day | **Critical** | **K38** section 8 Step B. Each end of the interval carries its own offset. A test pins a 23-hour day at both ends. The crossing advances about six hours, so this error hits about six days of sixteen. |
+| An implementer uses `GROUP_ID` for burst grouping | **High** | **K38** section 2. It is annotated removed and it is not public. A grep test fails the symbol. Section 4 needs no platform support. |
+| A `getVersion()` change voids the generation cursor and the scan misses a trip | **High** | **K38** section 2. The version is stored beside the mark, and a change forces one full pass over the trip window. **W3** confirms the behaviour across a Google Photos purge, because `getVersion()` is the only stated guard. |
+| The scan re-asks for permission on every open, and the traveler denies it permanently | **High** | **K38** section 1. Persist `prompt_refused_at`. Ask again only when the traveler opens the import control by hand. |
+| The suggested frame becomes the only frame | **High** | **K38** section 6. It preselects and nothing else. Tests pin that every non-suggested frame is listed and reachable, and that the group count never falls. |
+| A later session reads a poor suggestion rate as a reason to hide frames | **High** | **K41** and section 6. A purpose-built burst ranker trained on human preferences still misses about one time in three (arXiv 1803.07212). No method is reliably right, so a worse score argues for showing more, never less. Tests pin that no model removes, hides, or trashes a frame. |
+| The eye model is treated as a filter rather than a sort key | **High** | **K41.** A closed eye demotes a frame; it never drops one. A test pins that a group where every frame holds a closed eye still returns a suggestion and an unchanged group count. |
+| Clint's and Dawnell's Samsung phones write no offset tag, and their days go unbound | Medium | **K38** section 8. The Samsung standing is **unproven**, and that is an access gap, not a finding. **W2** tests two photographs per phone, one with location on and one with location off. The fallback is local time minus the GPS UTC stamp, which needs a location fix. |
+| The watermark advances before the index write and an item is lost | **High** | **K38** section 7. Advance only after the commit. A test crashes between the copy and the write, then pins that the item is re-offered. |
+| The scan downscales to save space | **High** | **K37** and **K38** section 7. Copy whole bytes. A test pins byte count and pixel dimensions against the source. Storage is section 14's problem, not the copy's. |
+| A Windows mtime cursor misses a copied-in file | **High** | **K38** section 10. The watermark is identity: relative path, size, and `sha256`. A test copies a file with an old mtime and expects it as new. |
+| Video storage is planned against the old photo-only figure | Medium | **K38** section 14. Video is about 76% of a traveler's total at the Smooth default. Four travelers reach about 15.2 GB, not 3.6 GB. A 5 GB Google account no longer has room. |
+| An imported 4K clip arrives at a bitrate this brief does not set | Medium | **K38** section 14, sensitivity 2. The copy is whole, so the phone's bitrate wins. Twenty such clips add about 3.6 GB per traveler. **K24** guards the device; the quota report of product-spec §14.6 guards the backup. |
+| The V4 video timestamp is trusted before a phone confirms it | Medium | **K38** section 9. V4 scores **low** until the phone pass lands. **W3** and section 15 carry the work, and section 9 marks the rung unverified. |
+| A sleep-stopping monotonic call reports every night as an eight-hour jump | **Critical** | **K39** section 1. `QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64` are forbidden, and a grep test fails all three. A fake-clock test advances through a simulated sleep and expects **zero** jump. The failure would widen the shortlist on the sea days that need it most. |
+| The shortlist interpolates across a clock jump | **High** | **K39** section 3. A jump is a step. A bracket that holds a jump returns **two** candidates, never a blended third. A test pins that no path averages two skews. |
+| A wide shortlist is trimmed to three chips and shown as a narrow one | **High** | **K39** section 8. Fail closed to `Cannot tell` plus the plain list. A nine-day case asserts a chip count of zero. Gap C13: an assumption printed as an answer. |
+| A device echoes system time into the GNSS timestamp and the app trusts it | **High** | **K39** section 9. A fix equal to the wall clock to the millisecond sets `trusted_source = none`. It confirms the clock against itself, so it is a copy, never corroboration. |
+| `QueryInterruptTime()` counts suspend time on Windows | **High** | **K39** **W4**, unverified. **Rungs R1, R2, and R5 stay disabled on Windows until W4 passes.** A call that counts sleep wrongly reads every night as an eight-hour jump. Do not assume the call is correct. |
+| The offset for 2026-10-13 is absent, so the photographs of 2026-10-12 take no day | **High** | **Gap C45**, section 7 of `D:\projects\tripplanner\docs\tdd-01-architecture.md`. `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` ends at 2026-10-12, and Step B closes day `D` with `offset(D+1)`. **The failing day is 2026-10-12, the disembarkation day; the missing row is 2026-10-13.** It carries the last photographs of the trip. **Add the 2026-10-13 row before the sailing on 2026-09-26.** |
+| `DATE_TAKEN` is read as an independent medium-confidence source | **High** | **K38** Step A, rung A3. Android derives it from the file modification time when the EXIF offset is absent, so the row records `offset_source = mtime_derived` and the value is re-derivable. A test pins the string, and a second test pins that a file touch can change it. |
+| A restored backup breaks library order and the cheap evidence lies | Medium | **K39** section 5a. The order comes from `GENERATION_ADDED`, over camera-written items on one device. A second device, or an item the camera did not write, disables the rule, and a test pins that. |
+| An anchor path starts a position fix and drains the battery at sea | Medium | **K39** section 1. Anchors are opportunistic only. A test pins zero positioning starts on the anchor path. |
 
 ---
 
@@ -973,6 +2084,21 @@ Document defaults below. Reopen one only with a new argument.
 | `D:\Projects\Diet\src\services\barcode\camerascancontroller.h` | `QPointer` sink lifetime rule |
 | `D:\Projects\Diet\src\platform\speech\speechcontroller.h` | Recognizer with owner arbitration, adopted (**K11**) |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` §4 | Invariants **I3** and **I6** |
+| `D:\projects\tripplanner\docs\tdd-01-architecture.md` gap C13 | `ship_time_offset_min` Critical; the clock assumption that failed (**K38** Step A) |
+| `D:\projects\tripplanner\docs\tdd-01-architecture.md` section 7, gap C45 (High) | The offset for 2026-10-13 is absent, so the photographs of 2026-10-12 take no day (**K39** section 8) |
+| `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` | −240 to +120 minutes, six advances of exactly 60 minutes; the itinerary corroboration of **K39** section 3 |
+| Android `ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java` | `DATE_TAKEN` falls back to GPS time, then to the file modification time, then to null (**K38** rung A3) |
+| `D:\projects\tripplanner\docs\product-spec.md` §14.6 | The 5 GB Google account and the quota report the storage arithmetic now fires |
+| `D:\projects\tripplanner\docs\product-spec.md` §10.1 | About 200 approved photographs per traveler, the photo input to section 14 |
+| `D:\projects\tripplanner\docs\design-brief-18-memories.md` **K29** | The review tray, the day headers, and the "Share this day with the trip" control |
+| ISO/IEC 14496-12 §8.2.2 `mvhd` | `creation_time` is UTC by specification and carries no offset (**K38** rung V3) |
+| `android.os.SystemClock.elapsedRealtimeNanos()` | The Android monotonic clock that counts sleep (**K39** section 1) |
+| `QueryInterruptTime()` (Windows) | The Windows monotonic clock candidate; suspend behaviour is **W4**, unverified |
+| `D:\projects\tripplanner\docs\tdd-01-architecture.md` Phase 5 step 5.4 | The `clocks[]` count assertion that **K39** anchors must not break |
+| `https://github.com/commonsmachinery/blockhash` | MIT, one C file. The 256-bit perceptual hash that replaces the dHash (**K40**, section 4) |
+| `https://github.com/PINTO0309/OCEC` | MIT, about 112 KB, ONNX. The eye-state model (**K41**, section 6) |
+| arXiv **1803.07212** | A purpose-built burst ranker picks the person's own top choice 64.1% of the time, and holds it in its top three 86.2% of the time (section 6) |
+| `exiftool -time:all -G1 -a -s` | The **W2** command that reads the offset tag and the GPS fields from each test photograph |
 
 ---
 
@@ -1128,6 +2254,208 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
   `imported` row returns both, in one list, with no class filter. A pin that the index stores no
   URL and no picked item id.
 
+### PR 9 — Scan the device library on open, suggest a frame, import on approval
+
+- **Title:** Scan the device library on every open and import approved items correlated to a day
+- **Files:** `D:\projects\tripplanner\client\src\capture\LibraryScanner.h`;
+  `D:\projects\tripplanner\client\src\capture\LibraryScanner.cpp`;
+  `D:\projects\tripplanner\client\src\capture\AndroidLibraryScanner.cpp`;
+  `D:\projects\tripplanner\client\src\capture\FolderLibraryScanner.cpp`;
+  `D:\projects\tripplanner\client\src\capture\ScanState.h`;
+  `D:\projects\tripplanner\client\src\capture\ScanState.cpp`;
+  `D:\projects\tripplanner\client\src\capture\DuplicateGrouper.h`;
+  `D:\projects\tripplanner\client\src\capture\DuplicateGrouper.cpp`;
+  `D:\projects\tripplanner\client\src\capture\blockhash.c` (vendored, MIT, **K40**);
+  `D:\projects\tripplanner\client\src\capture\blockhash.h`;
+  `D:\projects\tripplanner\client\src\capture\FrameScore.h`;
+  `D:\projects\tripplanner\client\src\capture\FrameScore.cpp`;
+  `D:\projects\tripplanner\client\src\capture\EyeState.h`;
+  `D:\projects\tripplanner\client\src\capture\EyeState.cpp`;
+  `D:\projects\tripplanner\client\assets\models\ocec.onnx` (MIT, about 112 KB, **K41**);
+  `D:\projects\tripplanner\client\tests\tst_eye_state.cpp`;
+  `D:\projects\tripplanner\client\src\capture\MediaInstant.h`;
+  `D:\projects\tripplanner\client\src\capture\MediaInstant.cpp`;
+  `D:\projects\tripplanner\client\src\capture\DayBinder.h`;
+  `D:\projects\tripplanner\client\src\capture\DayBinder.cpp`;
+  `D:\projects\tripplanner\client\src\capture\MediaImport.cpp`;
+  `D:\projects\tripplanner\client\src\capture\CaptureIndex.h`;
+  `D:\projects\tripplanner\client\src\capture\CaptureController.h`;
+  `D:\projects\tripplanner\client\CMakeLists.txt`;
+  `D:\projects\tripplanner\client\tests\fake\FakeLibraryScanner.h`;
+  `D:\projects\tripplanner\client\tests\tst_library_scan.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_duplicate_group.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_media_instant.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_day_binder.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_capture_index.cpp`;
+  `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Depends on:** **PR 1** for the index, the `source` field, and the **K9** offset. **PR 8** for
+  `MediaImport` and the copy-whole path, which this PR reuses rather than duplicates. It does
+  **not** depend on PR 3, PR 4, or PR 5, because it opens no sensor. It does **not** depend on
+  PR 6 to merge; section 12 adds an imported row to the face index exactly as **PR 8** does.
+  **The eye stage of section 6 does need PR 6**, for the YuNet detector and the ONNX Runtime.
+  Until PR 6 lands, stage 1 is a no-op and the sharpness score decides alone, which is the same
+  path a frame with no face takes (**K41**).
+  **Brief 18 PR 7** paints the tray this PR feeds. PR 9 ships behind the **PR 8** picker until
+  that tray lands, so the two may merge in either order.
+- **Changes:** One seam, `LibraryScanner`, with two implementations and one fake. Everything after
+  enumeration is shared code (**K38** section 10).
+  - **Gate.** The four-step order of section 1. Partial access and denial are one outcome: fall
+    back to the **PR 8** picker, say `Pick photos yourself.` once, persist the refusal, and never
+    re-ask on open. Re-read the live permission each open; the stored value governs the prompt only.
+  - **Watermark.** `GENERATION_ADDED > mark`, guarded by `MediaStore.getVersion()`. A changed
+    version forces one full pass over the trip window. `DATE_ADDED` with a 48-hour margin below
+    API 30. **Do not reference `GROUP_ID`.**
+  - **Relevance.** Trip window widened one day each side. **Location never filters.**
+  - **Grouping.** 256-bit `blockhash.c` at 16 by 16 blocks on the **thumbnail** (**K40**). Never a
+    full decode. Group on instants within 3 s **and** Hamming ≤ 24 of 256; a matching filename
+    prefix relaxes the distance to 40. **Video never groups.**
+  - **Suggestion, two stages (K41).** Stage 1: crop each face YuNet found, run OCEC, demote a frame
+    holding a closed eye. Stage 2: variance of the Laplacian, then byte size, then later instant.
+    Preselect only. Every other frame stays visible and one tap away. **Nothing is hidden and
+    nothing is discarded.** **No model removes a frame.**
+  - **Correlation.** Steps A–D. The photo ladder and the video ladder of section 9. **The device
+    time zone is never read.** A missing offset on either end fails closed to "Needs a day".
+  - **Approval.** Copy whole, refuse a duplicate `sha256`, commit the row, then advance the
+    watermark. `source = "imported"`, `import_route = "scan"`, `screen_state = "unscreened"`.
+  - **Radio off.** The scan and the import call no network. Gate: a full scan and an approval with
+    a live fake `ArtworkSession` record **zero** transport calls, the same rule as **K29**.
+- **Tests:** expected, edge, and error on every seam.
+  - **Gate:** each of the four rows resolves correctly. Partial access yields no scan and one line.
+    A second open after a refusal produces **zero** permission prompts.
+  - **Watermark:** a new item above the mark is offered. An item below it is not. A changed
+    `getVersion()` forces a full window pass. A backdated item with a new generation is offered. On
+    API 29 the 48-hour margin re-offers, and the `sha256` refusal absorbs the repeat. A grep test
+    fails any reference to `GROUP_ID`.
+  - **Relevance:** inside the window, one day outside on each side, and two days outside. A photo
+    with **no** location is kept (the interior-cabin case). A photo with a location outside the
+    trip is still kept, because location never filters.
+  - **Grouping:** three frames within 3 s at Hamming 16 form one group. Two frames at Hamming 32 do
+    not, unless the filename prefix matches, when they do. Two frames 4 s apart never group. A pin
+    that grouping reads the thumbnail and **never** decodes the full image. A pin that two videos
+    3 s apart stay two items.
+  - **Suggestion:** the sharp frame of a blurred pair wins. A tie on variance breaks on bytes, then
+    on instant. A pin that every non-suggested frame is still listed and reachable, and a pin that
+    the group count never falls.
+  - **Eye stage:** with a fake eye model, a closed-eye frame loses to an open-eyed frame that scores
+    lower on sharpness. A group where every frame holds a closed eye still returns a suggestion, and
+    the group count is unchanged. A frame with no face detected falls through to stage 2. A pin that
+    **no** code path removes, hides, or trashes a frame on an eye result. ctest injects a fake, so
+    it never loads `ocec.onnx`.
+  - **Correlation:** A1 through A4 each win in turn, and each records its `offset_source`. A grep
+    test fails any call that reads the current system zone inside `MediaInstant` or `DayBinder`. A
+    23-hour eastbound day binds correctly at both ends. A missing `offset(D)` and a missing
+    `offset(D+1)` each produce **no day** and a "Needs a day" item, never `0` and never UTC. One
+    occasion window suggests one occasion. A gap between two windows suggests neither and offers
+    two chips. Outside every window keeps the day and leaves the occasion null. A pin that no code
+    path writes an unconfirmed `occasion_id`.
+  - **Video ladder:** V1 through V5 each win in turn. The V3 cross-check: agreement keeps medium;
+    a whole-minute zone-shaped disagreement drops to low; a disagreement that crosses a trip-day
+    boundary fails closed to "Needs a day". A pin that V4 scores **low** until W3 and the section 9
+    phone test land.
+  - **Approval:** copy whole and pin byte count plus pixel dimensions against the source. A
+    duplicate `sha256` is refused and reports the existing row. A crash after the copy and before
+    the index write re-offers the item; the watermark did not move. A pin that the watermark
+    advances **only** after the index write commits.
+  - **Windows:** a copied-in file with an old mtime is new, because the tuple is unseen. An unchanged
+    file is not new. An edited file is new, because the hash changed. A renamed file is new. A
+    deleted `scan_state.json` triggers one full window pass and imports nothing twice.
+  - **Screening and scope:** a fresh imported row is `unscreened`. The promotion gate refuses it. A
+    pin that the scan does **not** screen. A pin that an approved item lands in the traveler's own
+    scope and that no tray control offers a second scope per item.
+
+### PR 10 — Clock anchors and the day shortlist
+
+- **Title:** Rank the realistic days for a "Needs a day" item from the clock ledger
+- **Files:** `D:\projects\tripplanner\client\src\capture\ClockAnchor.h`;
+  `D:\projects\tripplanner\client\src\capture\ClockAnchor.cpp`;
+  `D:\projects\tripplanner\client\src\capture\DayShortlist.h`;
+  `D:\projects\tripplanner\client\src\capture\DayShortlist.cpp`;
+  `D:\projects\tripplanner\client\src\capture\CaptureIndex.h`;
+  `D:\projects\tripplanner\client\src\capture\CaptureController.h`;
+  `D:\projects\tripplanner\client\src\platform\IPlatformServices.h` (monotonic clock accessor);
+  `D:\projects\tripplanner\client\tests\fake\FakeMonotonicClock.h`;
+  `D:\projects\tripplanner\client\tests\tst_clock_anchor.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_day_shortlist.cpp`;
+  `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Depends on:** **PR 1** for `clocks[]` and the **K9** offset. **PR 9** for the "Needs a day"
+  bucket this PR narrows. **K21** for `IPlatformServices`, which gains the monotonic accessor.
+  **Brief 18 PR 7** paints the chips, the confidence word, and the reason line. **Gap C45 is a hard
+  precondition:** the ship-offset table must gain the row for **2026-10-13**. Without it, every rung
+  fails closed on the photographs of **2026-10-12**, the last trip day.
+- **Changes:** Anchors extend `clocks[]` (**K39**). **No new store.**
+  - **Anchor writes** on app open, on capture, and on a position fix that arrived anyway. **No
+    radio is turned on for an anchor.**
+  - **Monotonic clock** through `IPlatformServices`: `elapsedRealtimeNanos()` on Android,
+    `QueryInterruptTime()` on Windows. **`QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64`
+    are forbidden.**
+  - **`boot_wall = wall_ms − mono_ms`.** A change inside one `boot_id` is the jump, exactly.
+  - **The resolution ladder, R0 through R6** (**K39** section 3). The app takes the first rung that
+    answers. **Every rung below R0 writes an estimate marker on the row.**
+  - **Shortlist, for rungs R1, R2, and R5:** bracket by wall time, skew at each end, one candidate on
+    equal skews and two on a jump inside, **never interpolate across a step**. Cross each skew with
+    the zone offsets at the ends and the ship offsets of the days in the bracket, map through
+    **K38** Step B, collapse duplicates, order by weight, keep the top three.
+  - **R3, the invariant-day test:** map the reading under every candidate offset; when all land on
+    one day, **publish the day and leave the ship-clock hour blank**. Never interpolate the hour.
+  - **Candidate offsets come from the bracketing anchors.** A grep test fails any read of the
+    itinerary as a source of candidates, and a test pins that a stale port zone still produces the
+    anchor-recorded candidate set.
+  - **The itinerary corroborates only.** A measured 60-minute jump on one of the six scheduled
+    nights of `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` changes the reason
+    line and the weight. **It never adjusts a displayed time, and it never narrows when inside the
+    bracket the jump happened.**
+  - **Windows ships with rungs R1, R2, and R5 disabled** until **W4** returns a measured answer.
+  - **Cheaper evidence first:** library order by `GENERATION_ADDED` over camera-written items on one
+    device; one GPS photograph anchors its boot session retroactively; a traveler confirmation pins
+    the skew and re-ranks the bracket.
+  - **Surface:** `Probably` / `Maybe` / `Cannot tell`, one reason line, and "Use for the next 7
+    items". **No percentage.** Preselection highlights, and it still takes the tap.
+  - **Fail closed:** empty shortlist, span over three days, or a missing offset at either day
+    boundary → `Cannot tell` plus the plain day list, no chips.
+  - **GNSS echo guard:** a fix whose timestamp equals the wall clock to the millisecond sets
+    `trusted_source = none`.
+- **Tests:** expected, edge, and error on every seam.
+  - **Anchors:** one row per open, per capture, and per fix. A grep test fails `QElapsedTimer`,
+    `uptimeMillis`, and `GetTickCount64` under `client\src\capture\`. A pin that no anchor path
+    calls a positioning start, so a scan never turns on a radio.
+  - **Sleep:** a fake monotonic clock that advances through a simulated 8-hour sleep produces
+    **zero** jump. The same case on a sleep-stopping clock produces a phantom 8-hour jump, and the
+    test asserts the production path takes the first branch.
+  - **Arithmetic:** the worked Escape example reproduces exactly +3 600 000 ms. A session with no
+    clock change produces a constant `boot_wall` across ten anchors.
+  - **Shortlist:** equal skews give one candidate. A jump inside gives two. Duplicate days collapse
+    to one. A four-candidate bracket returns the top three, ordered by the stated weight rule, and
+    the order is stable across runs. A pin that no code path interpolates across a jump.
+  - **Bounds:** a six-hour zone span yields at most two days. A hand-set clock, an mtime-only item,
+    and a bracket spanning a reboot each widen past two, and each is reported rather than trimmed.
+  - **Cheaper evidence:** two neighbours on one day settle an item with **zero** anchor reads. Two
+    neighbours on different days give the intersection. The order comes from `GENERATION_ADDED`; a
+    test with a date field that disagrees with the counter asserts the counter wins. A second
+    device, or an item the camera did not write, disables the rule. One GPS photograph settles its
+    whole session. A confirmation re-ranks the remaining bracket.
+  - **Ladder order:** a file that answers R0 reads **zero** anchors and writes **no** estimate
+    marker. Every rung below R0 writes one. A rung never reads a rung below it.
+  - **R3:** a midday reading whose candidate offsets all land on one day publishes that day and
+    leaves the ship-clock hour **empty**. A reading near midnight falls to R4. A pin that no code
+    path interpolates the hour.
+  - **Itinerary:** a measured 60-minute jump on a scheduled night and the same jump on an
+    unscheduled night produce **different reason lines and the same bracket width**. A pin that no
+    itinerary read changes any displayed time.
+  - **Candidate offsets:** a phone on a stale port zone still yields the anchor-recorded candidates.
+    A pin that the candidate set is never built from the itinerary alone.
+  - **Windows gating:** on the Windows build, R1, R2, and R5 return "not available", and the ladder
+    falls to R3, R4, or R6. Removing the gate needs the W4 result in the same change.
+  - **Gap C45:** an item on **2026-10-12**, whose day rule needs `offset(2026-10-13)`, fails closed
+    today. The test asserts `Cannot tell` and a chip count of **zero**. It flips to a placed day once
+    the offset table gains the **2026-10-13** row, and it names both dates so a later reader cannot
+    swap them.
+  - **Surface:** the three words map per the table. A pin that no percentage string reaches the
+    ViewModel. `word_budget_check.py` passes with the reason lines bound, not literal.
+  - **Fail closed:** each of the three conditions yields `Cannot tell` and a chip count of **zero**.
+    A nine-day shortlist is **never** returned as three chips; the test asserts the plain list.
+  - **GNSS echo:** a fix equal to the wall clock to the millisecond yields `trusted_source = none`.
+    A fix differing by 250 ms yields `gnss`.
+
 Traveler-auth drain is a later brief.
 
 ---
@@ -1141,7 +2469,11 @@ Traveler-auth drain is a later brief.
 | 2 | 2026-08-14 | K9 offset order: `extra.ship_time_offset_min` → fixture → 0. Ask Brief 10/12 extra. `tst_qt_capture_sources.cpp` plus verify-ui skip. `ingestRemote(row, bytes)`. `remote_id` only. Drop `server_id` and `markRejected`. Poster + `duration_ms` stay. |
 | 3 | 2026-08-14 | Architecture pass against TDD 01. **K9** raised to Critical and made a hard dependency of PR 1: Brief 10 and Brief 12 land `extra.ship_time_offset_min` first, and step 3 is no longer the production path (gap C13). **K21** drops `device_local.json`; the one device id comes from `IPlatformServices` and `core-kernel` `deviceid.h`, because `sync` breaks conflict ties on device id. `first_use_done` moves to `app_state.json`. **K3** names `CaptureIndex` a sanctioned interim store and adds the `index.json` to `store` import as an owned exit condition of Phase 5 step 5.4. **K10** states the block: no media promotion path and no share path ships until Screening has an owner. |
 | 5 | 2026-08-15 | Kelby's import ruling. **The non-goal "Windows file-import as a substitute for the camera" is reversed.** Import is in scope, and it is the only route to a photo the phone's own camera app took, because the platform withdrew the library scopes on 2025-03-31. **K37** adds two media source classes, `app_capture` and `imported`, as one `source` field on the media row, never a branch in code (invariant **I3**). The index gains `source`, `import_filename`, `import_captured_at`, and `import_device`; the last three let a person find the Google Photos copy by hand, and the application cannot fetch it. Import is selective and full resolution: a Blurb 10 by 8 page needs about 3000 pixels on the long edge for 300 DPI, and the picked URL lives about 60 minutes and must not be stored. An imported photo takes the scope of the row it joins and never crosses a scope boundary (invariant **I6**). **PR 8** ships the import path: the system photo picker on Android, and a chosen folder on Windows, which has no camera roll. |
+| 7 | 2026-08-15 | Kelby's clock ruling: *"The needs a day is fine, but it should suggest the realistic alternatives."* **K39** narrows the **K38** Step B bucket to a ranked shortlist. The mechanism **extends the `clocks[]` array of K7 and adds no new store**: an anchor row carries `boot_id`, `mono_ms`, `wall_ms`, `trusted_ms`, `trusted_source`, `uncertainty_ms`, `tz_offset_min`, and `ship_offset_min`, written on every app open, every capture, and every position fix, and **never with a radio turned on**. **`mono_ms` must count sleep**: `elapsedRealtimeNanos()` on Android and `QueryInterruptTime()` on Windows, through `IPlatformServices`. **`QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64` are forbidden**, because each stops during sleep and would manufacture a phantom jump out of an ordinary night. **`boot_wall = wall_ms − mono_ms` is constant inside one boot session, so any change in it is the jump, exactly**; a worked Escape example measures the ship's overnight +1 hour. It proves the total signed jump between two samples in one session; it cannot prove when inside the interval, whether one jump or four, or anything across a reboot. **A jump is a step, so the app never interpolates across one**: bracket by wall time, take the skew at each end, cross with the zone offsets and the ship offsets in the bracket, map through Step B, collapse, order by weight, keep three. The bound is two days, because the sailing spans six hours of zone change and six hours crosses one boundary, never two; it widens only on a hand-set clock, an mtime-only item, or a bracket over a reboot. **Drift gets no correction** — about 1.7 s a day, about 28 s across the crossing, against errors of hours. **Cheaper evidence runs first**: library order within one device and one directory, one GPS photograph anchoring a whole boot session retroactively, and a traveler confirmation that pins the skew. The traveler sees **`Probably`, `Maybe`, `Cannot tell`, never a percentage**, plus one falsifiable reason line and a "Use for the next 7 items" offer. **Preselection buys a tap, never consent.** **Fail closed** on an empty shortlist, a span over three days, or a missing offset at either boundary, and **never truncate a wide shortlist and paint it narrow** (gap C13). **W4** (does `QueryInterruptTime()` exclude suspend time) and **W5** (the Qt Positioning path to a satellite-derived timestamp) are marked unverified, and a GNSS reading equal to the wall clock to the millisecond is **rejected**, because some devices echo system time. **PR 10** ships it. |
+| 6 | 2026-08-15 | Kelby's scan ruling. **K38**: on every app open the app examines the device library for new photos and video, shows what is relevant, suggests which frame of a near-duplicate group to keep, takes the traveler's approval, and imports the approved items correlated to a trip day and an event. **This extends PR 8; it does not replace it.** The picker stays as the manual route and as the fallback. The non-goal "an automatic import, a background sweep, or a camera-roll mirror" is **half** reversed: an automatic **scan** is in scope, an automatic **import** is not. Eight rules bind the scan: the access gate (full, else partial, else legacy, else denied — and partial means no scan at all), the `GENERATION_ADDED` watermark guarded by `MediaStore.getVersion()` with a `DATE_ADDED` fallback below API 30 and **no** `GROUP_ID`, relevance by the trip window widened one day each side with **location never filtering**, 64-bit dHash grouping on thumbnails at 3 s and Hamming 6 (10 on a matching filename prefix) for photos only, the variance-of-Laplacian frame suggestion that **only preselects**, whole-byte approval that advances the watermark last, the three-step correlation rule that **never reads the device time zone** and fails closed to "Needs a day", and the Windows identity watermark of path, size, and `sha256`. Video does not group, and section 9 gives it its own timestamp ladder: V1 and V2 are offset-bearing container keys, V3 is `mvhd` at medium with a required cross-check, V4 is `DATE_TAKEN` and is **unverified pending a phone test**, V5 is mtime. Screening runs **after** the index row and before promotion, never at import, because the tray shows the traveler their own phone. An imported item joins the open scope's face index after the bytes land, at the **K10** video cadence. Kelby ruled the default scope personal, with one "Share this day with the trip" control on the day header. Section 14 recomputes storage with video: about **3.8 GB per traveler** and **15.2 GB for four** at the Smooth default, against 900 MB and 3.6 GB for photos alone. New keys `screen_state` and `import_route`, and a new `scan_state.json` cursor. **PR 9** ships it. Section 15 records three unmeasured items as work: the one-in-three figure, the EXIF offset tag on four phones, and `GENERATION_ADDED` across a Google Photos purge. |
+| 8 | 2026-08-15 | Kelby asked whether the duplicate picker reinvents the wheel, and whether a library already does it. Research settled both questions, and the answers land as two decisions. **K40**: **grouping stays hand-rolled, with one swap.** A perceptual hash on a thumbnail **is** the standard technique, so this is not a shortcut around a library. The 64-bit dHash gives way to **`blockhash.c`** (MIT, one C file, no dependency), at 256 bits and 16 by 16 blocks, so the thresholds scale to Hamming ≤ 24 and ≤ 40 on a matching filename prefix. Four libraries are rejected on the record: **OpenCV `img_hash`** (about 8 to 9 MB per architecture, and `opencv_contrib` is absent from the official Android package, so it needs a from-source build on Windows and Android both — a new framework beside Qt for a result the hand-rolled hash already reaches); **pHash** (**GPLv3**, rejected on the licence alone); **Meta PDQ** (BSD or MIT, small, with a quality score, but tuned for crop and re-encode rather than burst frames — rejected as the wrong tuning, not as bad work); **imagededup** and **Czkawka** (Python and Rust, desktop only, so neither can embed in a Qt Android application). **K41**: **the best-frame choice gains an eye-state model**, because sharpness cannot see a blink and a blink is the failure a traveler notices. **OCEC** (MIT, 112 KB, 0.16 to 0.41 ms per face crop, F1 about 0.992) runs on the **ONNX Runtime this project already ships**, so it adds a file and no framework. The order: YuNet returns eye positions, crop each face, run OCEC, demote a frame holding a closed eye, then break the remaining tie on sharpness. **The model never removes a frame; it only reorders the suggestion.** Rejected models: `open-closed-eye-0001` (weaker, model licence not stated), **NIMA** MobileNet (12.9 MB, no licence stated, and it ranks pictures against each other in general rather than near-identical frames within one burst), and **MUSIQ / TOPIQ / HyperIQA** (about 27 million parameters, TensorFlow rather than ONNX). **What no method can do:** a purpose-built burst ranker trained on human preferences picks the person's own top choice **64.1%** of the time and holds it in its top three **86.2%** (arXiv **1803.07212**), so even a model built for this task misses about one time in three. **The rule that the app preselects but never hides a frame therefore carries the real weight, and a later session must not read a poor suggestion rate as a reason to hide frames.** No source measures how often a sharpness score disagrees with a person specifically; the one-in-three figure is an engineering estimate anchored on the 64.1% result. **Vendor evidence, updated:** Kelby and Jill carry **Pixel** phones and Clint and Dawnell carry **Samsung** phones. Pixel is **proven** — two independent tag dumps show the offset tag on a Pixel 3a XL and a Pixel 6 Pro, with sub-second and GPS UTC fields; Pixel 7 and later are **expected, not proven**. Samsung is **unproven**, and that is an **access gap, not a finding**: the sources were blocked or offline, and the one user report on a Galaxy S10 and S22 never names the tag. The fallback is local time minus the GPS UTC stamp, with two caveats — the GPS fields appear only on a location fix, and several Android phones skip the offset tags entirely when location is off. **W2** is rewritten to match: **two** photographs per traveler, one with location on and one with location off, checked with `exiftool -time:all -G1 -a -s`, in a temporary folder outside the repository. |
 | 4 | 2026-08-15 | Kelby's media pass. **K34**: one `media-capture` static library and one `MediaCapture` API for all three media; a medium is a row in `MediaKindTable()`; a `voice-capture` library is rejected by name (**A7**). The sensor seam is one `MediaSource`, and one wrapper `QtMediaSource.cpp` replaces `QtMicSource.cpp` and `QtCameraSource.cpp` in **K4**, **K20**, the diagrams, the controller surface, and the PR plan. New section names what TripPlanner takes from the Health Tracker at `D:\Projects\Diet`. **K35**: enroll once, globally; the face signature is an attribute of the person, so migration `012_face_enrollment.js` adds `enrollment_photos`, `face_signature`, and `face_signature_model` to `users`; five vectors, never averaged, best cosine; `EnrollmentPhoto` is a distinct C++ type and `FaceSignature::compute()` takes nothing else. **K36**: matches stay per scope in `faces/index.json`, under invariant **I6**, with no self-refinement and a local confirmed gallery. **PR 0** proves the Android package and the native face library in one command. **PR 6** adds enrollment, detection, embedding, and per-scope matching at idle only, with ONNX Runtime, YuNet, and SFace. **K11 is reversed:** transcription ships for this trip, `speech` is a second static library beside `media-capture`, TripPlanner adopts the Health Tracker `SpeechController`, and **PR 7** ships it. |
+| 9 | 2026-08-15 | **Kelby challenged K39, and verification against the Android source upheld him and corrected three things.** He argued that the app should compute the elapsed real time from a known-good moment, and then read the itinerary to decide the zone. **(1) The elapsed span comes from the monotonic counter, never from two displayed times.** That statement now opens **K39**, because it is the trap: a subtraction of two wall-clock readings restates the problem, since a clock set by hand between them makes the subtraction wrong by exactly the amount the app wants to detect. **(2) `DATE_TAKEN` is weaker than the ladder assumed**, verified in `ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java`. It is milliseconds since the epoch, in UTC, and zone-independent, but Android populates it only from `OffsetTimeOriginal`, failing that from GPS time, failing that from the file modification time rounded to 15 minutes and refused past 24 hours, failing that **null**. Rungs A1 and A2 already take the first two, so when A3 answers the offset came from the modification time. **A3 now records `offset_source = mtime_derived`, not `date_taken`**, and the value is **re-derivable**: a re-scan after a file touch can change it. **The exact path therefore exists only for a camera that writes the offset tag or GPS time, which makes W2 the one measurement deciding how much of the trip resolves exactly.** W2 now outranks W1 and W3. **(3) Library order uses `GENERATION_ADDED`** over camera-written items on one device, because Android documents that counter as more robust than a date when the system clock is set incorrectly, and that is the condition the section reasons about. **K39 section 3 becomes a seven-rung resolution ladder**, and the app takes the first rung that answers: **R0** a self-dating file (exact; the ledger is never consulted), **R1** an epoch timestamp inside a trusted no-jump bracket (exact to `uncertainty_ms`), **R2** the same inside an untrusted bracket (an estimate), **R3** the invariant-day test (publish the day, leave the ship-clock hour blank, never interpolate the hour), **R4** the anchor-recorded zone, **R5** the jump bracket, **R6** fail closed. **Every rung below R0 emits an estimate marker.** **The itinerary has two roles and no third.** It never adjusts the phone's displayed time: it knows when the **ship** advances its clock, it says nothing about the **phone's** zone, and mid-ocean with no radio that zone does not change at all (gap C13). It corroborates a **measured** jump: `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` runs −240 to +120 with six advances of exactly 60 minutes, so a measured 60-minute jump on a scheduled night is explained and the same jump on an unscheduled night is not. The reason line says which, and corroboration never narrows when inside the bracket the jump happened. **Never build the candidate offsets from the itinerary alone**, because the phone may sit on a stale port zone, a hand-set ship offset, or home time; use the zones the bracketing anchors recorded, since a recorded zone at a known instant is a measurement. **Losing connectivity corrupts nothing by itself** — UTC keeps running correctly, and the threat is a deliberate change such as a traveler setting ship time by hand or a phone re-latching to a carrier in port. **Two failure statements land plainly.** **Windows keeps rungs R1, R2, and R5 disabled until W4 proves that `QueryInterruptTime()` excludes suspend time**; a call that counts sleep wrongly reads every night as an eight-hour jump. **Gap C45**, in the High table of section 7 of `D:\projects\tripplanner\docs\tdd-01-architecture.md`: the ship-offset table of `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` ends at 2026-10-12, and **K38** Step B closes day `D` with `offset(D+1)`. **The offset for 2026-10-13 is absent, so the photographs of 2026-10-12 take no day.** **The failing day is 2026-10-12, the disembarkation day and the last trip day. The missing row is 2026-10-13.** A reader who extends the table for the wrong date will believe the gap is closed while every photograph from the last day still fails. **Add the 2026-10-13 row before the sailing on 2026-09-26.** |
 
 ---
 

@@ -803,8 +803,35 @@ back to Google. Three reasons settle this:
   lives 60 minutes, and Google's documentation says not to store it. The app copies the file
   during the import or it loses the chance.
 
-The trade is storage, and section 14.6 prices it: about 200 selected shots of 800 per traveler,
-about 900 MB each, about 3.6 GB for four. `app-spec.md` §3.3 and §6.3 give the client routes.
+The trade is storage, and section 14.6 prices it: about 200 selected shots and about 20 minutes
+of kept video per traveler, about 3.3 GB each, about 13 GB for four. `app-spec.md` §3.3 and
+§6.3 give the client routes.
+
+#### The app looks for new photos each time it opens (Kelby, 2026-08-15)
+
+A traveler must not remember to import. Route 2 above waits on the traveler today, and a
+traveler at sea forgets. So the app does the looking, and the traveler does the deciding.
+The scan covers **photos and video** from the first version.
+
+1. **The app examines the device library at every open.** It looks at what the library gained
+   since the last scan. The scan never blocks the interface. The local store is the source of
+   truth, so no screen waits on the library.
+2. **The app shows what falls inside the trip.** An item whose capture time lands inside the
+   trip dates is a candidate. The app groups near-identical shots and suggests one frame from
+   each group. It never hides the other frames. The traveler opens the group and picks another
+   frame, or keeps several.
+3. **The traveler approves. Nothing imports without approval.** The app imports no item on its
+   own, and it imports no item in the background. The traveler may approve one item, or a whole
+   day at once.
+4. **An approved item joins a trip day.** It also joins an event within that day when its time
+   fits one. The app never guesses an event it cannot place. An item the app cannot place on a
+   day waits for the traveler to choose the day. Section 10.2 gives the clock rules that resolve
+   the time.
+5. **An imported item is private to the traveler who imported it.** Section 10.7 carries the
+   rule and the reason.
+
+The mechanism lives in `docs/design-brief-15-capture.md`. `app-spec.md` §6.3 and §10.1 give the
+screens, the permission story, and the Windows route.
 
 ### 10.2 The clock problem — corrected
 
@@ -921,6 +948,13 @@ leave their own device.
 **Every photo lands in the photographer's personal scope. Nothing pools automatically.**
 Promotion to a shared scope is an explicit act by the owner, per item. There is no setting
 that shares by default, and there is no "share this day" that skips the review.
+
+**An imported item obeys the same rule (Kelby, 2026-08-15).** An item the traveler approves in
+the scan of section 10.1 lands in that traveler's own scope. It is private until the traveler
+deliberately shares it. The reason is the reason for the whole section: a photo that reaches
+four people cannot be unseen. A traveler may share a whole day at once, and that act still runs
+the screen and the proposed-share gallery below. Speed changes the number of taps; it never
+skips the review.
 
 This replaces the Draft 2 model, which pooled by default with an opt-out. Opt-out is the
 wrong shape for this. The cost of one mistake is permanent.
@@ -1348,21 +1382,57 @@ mechanism, one credential shape, and one code path, rather than two.
    backup job reports projected size against the destination's free space, and the purge
    feature (section 10.6) runs before the backup, not after.
 
-**Google Drive storage is a real constraint.** A free Google account includes **5 GB**, shared
-across Gmail, Google Photos, and Drive. Google cut the free tier from 15 GB to 5 GB in March
-2026. An account with a verified phone number linked keeps the old 15 GB. Assume 5 GB until the
-app reads the real number from the account. One trip's photos and video can exceed either
-number. The app reports the space a backup needs against the space available, before the first
-backup runs. A traveler learns the shortfall before the copy fails.
+**Google Drive storage is a real constraint for an account on the free tier.** A free Google
+account includes **5 GB**, shared across Gmail, Google Photos, and Drive. Google cut the free
+tier from 15 GB to 5 GB in March 2026. An account with a verified phone number linked keeps the
+old 15 GB. One trip's photos and video can exceed either number. The app reports the space a
+backup needs against the space available, before the first backup runs. A traveler learns the
+shortfall before the copy fails.
 
-**The size to plan against.** A traveler shoots about 800 frames on this crossing and selects
-about 200 of them, per section 10.1. Those 200 full-resolution files run about **900 MB per
-traveler**, so four travelers total about **3.6 GB**. That figure counts the media alone. Each
-traveler backs up their own scope, so 900 MB is the number that meets a personal quota. The
-3.6 GB total lands on one account only where a scope pools all four travelers' media, which is
-Scope A in the table above. Both numbers fit an old 15 GB account with room to spare. Against a
-5 GB account the margin is thin, and mail plus a phone backup can consume it. The quota check
-now has a number, so it reports a real shortfall rather than a guess.
+**Plan tiers, per traveler (2026-08-15).** Kelby holds a 5 TB Google plan. Confirmed. Jill is
+believed to hold one too, but that is not yet confirmed. Clint and Dawnell's plans are unknown;
+Kelby is asking them. Assume the 5 GB free tier only for a scope whose plan is still unknown.
+
+**The size to plan against, photos and video together (revised 2026-08-15).** A traveler shoots
+about 800 frames on this crossing and selects about 200 of them, per section 10.1. Those 200
+full-resolution files run about **900 MB**. Video is the larger share. The app records 1080p at
+60 frames per second by default, at about 16 Mbps, with a 3-minute cap per clip; `app-spec.md`
+§6.3 and `docs/design-brief-15-capture.md` carry those settings. Plan on about **20 minutes of
+kept video** per traveler across 16 nights, which is roughly one 75-second clip a day.
+
+**Kelby confirmed these volumes on 2026-08-15.** The photo count and the video minutes above
+were a planning guess. Kelby has now confirmed them as realistic upper bounds, so the numbers
+below rest on the owner's own answer, not on judgment alone.
+
+The arithmetic, in one line: **16 Mbps ÷ 8 = 2 MB per second; 20 min = 1200 s; 1200 × 2 MB =
+2400 MB; 2400 MB + 900 MB photos = about 3.3 GB per traveler; × 4 travelers = about 13 GB.**
+
+Each traveler backs up their own scope, so **3.3 GB** is the number that meets a personal quota.
+The **13 GB** total lands on one account only where a scope pools all four travelers' media,
+which is Scope A in the table above.
+
+**The capacity picture, corrected (2026-08-15).** The free-tier comparison below is not the
+common case. Kelby's own account carries a 5 TB plan, confirmed, and Kelby's Drive is the
+destination for Scope A. Against 5 TB, the pooled **13 GB** is about 0.3%, so capacity is a
+non-issue for Scope A. Jill is believed to hold a 5 TB plan too, though that is not yet
+confirmed; if so, her scope is settled as well. Clint and Dawnell's plans are unknown, and
+Kelby is asking them. For their scopes, read the free-tier comparison below as the working
+case until they answer.
+
+Read both numbers against the free tiers, for a scope whose plan is still unknown. A 5 GB
+account holds one traveler's media and little else, and mail plus a phone backup can take the
+rest. A 15 GB account holds one traveler comfortably and holds the pooled 13 GB with almost no
+margin. Video raised these figures by about 3.7 times, so the quota check earns its place for
+that scope. It carries a real number now, so it reports a real shortfall rather than a guess.
+
+These are planning figures, not limits. The app never caps what a traveler keeps. A traveler who
+films more sees a larger number in the same report.
+
+**The arithmetic above rests on the video settings, so the two move together.** The 16 Mbps and
+the 3-minute cap come from the Smooth default in `app-spec.md` §6.3, which design brief 15 fixes
+in K5. That brief ships two settings, Smooth and Standard, and defers 4K until a Settings brief
+exists. A 4K setting would multiply the video figure by about three. Whoever changes a bit rate,
+a default, or a clip cap recomputes this paragraph in the same edit.
 
 **That report is information, not a gate.** It blocks nothing. The app never requires a paid
 Google plan, and it never pushes a traveler toward one.

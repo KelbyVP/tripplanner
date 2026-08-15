@@ -495,27 +495,34 @@ cosmetic.
 #### Photo import on Windows — from a folder
 
 Windows has no camera roll. A Windows machine holds photos in folders, so the Windows client
-imports from a folder the person chooses. This is the Windows half of the two media sources in
+imports from folders the person names. This is the Windows half of the two media sources in
 product-spec §10.1.
+
+**The traveler names the folders once (Kelby, 2026-08-15).** Windows offers no device library,
+so the named folders are the library. The app scans them each time it opens, exactly as the
+phone scans the camera roll. The traveler adds a folder or drops one at any time, from Memories.
 
 The flow:
 
-1. The person opens Memories and picks **Import photos**.
-2. The app opens the standard Windows folder picker. The person picks one folder.
-3. The app reads the image and video files in that folder and shows them as a grid, newest
-   first. It does not recurse into subfolders unless the person turns that on.
-4. The person selects the ones that belong to the trip. Nothing is selected by default.
-5. The app copies each selected file at **full resolution** into the scope, then files it by
-   day and place per product-spec §10.1.
+1. The first time, the person names one or more folders. The app remembers them.
+2. At every open, the app scans the named folders for image and video files it has not seen.
+   It does not recurse into subfolders unless the person turns that on.
+3. What the scan finds joins the import review of section 10.6, under trip-day headers.
+4. The person approves. The app copies each approved file at **full resolution** into the
+   scope, then files it by day and place per product-spec §10.1.
+5. **Import photos** still opens the standard Windows folder picker, for a one-time folder the
+   person does not want in the list. That grid preselects nothing.
 
 Fixed rules:
 
-- **The person selects; the app never selects for them.** A folder import is not a folder sync.
+- **The app recognizes an item by its content, not by its path or its file date.** It hashes
+  every file it reads. A file the person copied to a second folder, renamed, or backdated still
+  appears in the review, because the scan never trusts the file date. An item already imported
+  never appears twice, because the hash matches.
+- **The person approves; the app never imports for them.** A folder scan is not a folder sync.
 - **The app copies the file. It never links to the original.** The original may move or be
   deleted, and the album needs the pixels. Product-spec §10.1 carries the reasons.
-- **The app never watches the folder.** One import is one deliberate act.
-- **A re-import of the same file is a no-op.** The app matches on content hash and reports the
-  count it skipped.
+- **The app never watches a folder in the background.** It scans at open, and only at open.
 - Drag and drop onto the grid does the same thing as the folder picker.
 
 ### 3.4 Keyboard shortcuts, Windows only
@@ -660,8 +667,8 @@ Rules for this step:
   runs.** A free Google account includes **5 GB** across Gmail, Photos, and Drive. Google cut
   the free tier from 15 GB in March 2026, and an account with a verified phone number linked
   keeps the old 15 GB. The app reads the real number from the account rather than assuming
-  either one. A trip's media can exceed both: product-spec §14.6 puts the selected photos at
-  about 900 MB per traveler and about 3.6 GB for four.
+  either one. A trip's media can exceed both: product-spec §14.6 puts the selected photos and
+  the kept video at about 3.3 GB per traveler and about 13 GB for four.
 - **That report is information, not a gate.** It blocks nothing. The app never requires a
   paid Google plan, and it never offers one. Kelby ruled it on 2026-08-15: "If they don't
   have room on Google Drive, then they just have to rely on their phone." A traveler with no
@@ -738,7 +745,7 @@ client presents **five destinations** and files the nine modules under them.
 | **Plan** | "What does this trip look like?" | Trip timeline, days, occasions, ports, excursions, flight sandbox, group coordination |
 | **Prepare** | "What must I do before we sail?" | Task inbox, documents, entry requirements, health and medication, packing, wardrobe |
 | **Money** | "What will it cost and what has it cost?" | Budget, cash plan, expenses, packages, settle-up |
-| **Memories** | "What happened, and who may see it?" | Capture review, purge, journal, albums, sharing, retrospective |
+| **Memories** | "What happened, and who may see it?" | Import review, capture review, purge, journal, albums, sharing, retrospective |
 
 **Today is the default destination during a trip. Prepare is the default before it.** The
 switch happens at the first segment start date.
@@ -768,6 +775,11 @@ Every screen carries the same three-part frame.
 - **Top bar, right:** the scope chip, then the inbox bell with an unread count.
 - **Status strip:** present only when the state is not "synced". Section 5.2.
 - **Navigation:** bottom bar on the phone, left rail on the wide layout.
+- **One destination carries a badge, and it is Memories.** The badge counts the items the scan
+  found and the traveler has not reviewed, per section 10.6. It is permanent and quiet: a small
+  numeral in the destination accent, never red and never animated. It clears when the review
+  list empties. No other destination carries a badge, because a second badge makes both of them
+  wallpaper.
 
 ### 4.3 The scope chip — the most important control in the app
 
@@ -1022,6 +1034,21 @@ Bridge-surface panel inside the Programme scroll.
 - **Words visible at rest: about 20.** Everything else is picture, number, or glyph.
 - **On Windows the capture pair does not render.** The rail becomes a row of larger cards.
 
+**The new-photos line.** The scan of product-spec §10.1 needs one way to reach a traveler who
+never opens Memories. Today carries it: a single line above the occasion rail, "14 new photos to
+review", with one control that opens the import review of section 10.6. Four rules hold it down.
+
+- **At most once per calendar day.** A second open on the same day shows nothing.
+- **Only when the count grew.** The line appears when the scan found items the traveler has not
+  seen since the last line. A flat count shows nothing.
+- **Dismissing waits for new items, not for the next launch.** A dismissed line returns when the
+  scan finds something new, and not before.
+- **The line is text and a count. It carries no thumbnail** and it never covers the hero.
+
+The reason is one sentence: the app must not nag on every open. The badge on Memories holds the
+count permanently and silently, so the line on Today has no duty to repeat. On a day it shows,
+it adds about four words to the count in the bullet above.
+
 **Acceptance check.** Cold-start the app in airplane mode with the reference trip loaded. The
 Today screen paints complete content within 2.0 s, with no spinner frame and no empty
 placeholder, measured from process start to first complete frame.
@@ -1108,8 +1135,9 @@ attempted, because the recording is the memory and the transcript is a convenien
 - A mode strip offers Photo and Video for a deliberate long take.
 - The app records audio with the video and keeps it. A clip with unusable audio is a purge
   candidate, not a silent clip.
-- The per-clip cap is 3 minutes by default, because a 20-minute clip is never watched and
-  never edited. Settings raise the cap.
+- The per-clip cap is 3 minutes, because a 20-minute clip is never watched and never edited.
+  **The cap is fixed in this version.** Design brief 15, K5, builds no Settings screen, so no
+  control raises it. A later Settings brief may make it adjustable.
 
 **A photo taken here never enters the camera roll.** The app writes it into the scope and
 nowhere else, so Google never holds a copy. That is source class 1 in product-spec §10.1, and
@@ -1147,17 +1175,59 @@ Fixed rules:
 - Over a metered connection the app copies from the local file where the picker gives one, and
   it states the cost before it downloads anything.
 
+#### The scan on Android — one permission ask, one fallback
+
+Product-spec §10.1 makes the app look at the device library each time it opens. That scan needs
+read access to photos **and** video. The app asks for it **once**.
+
+**The purpose sheet comes first.** Before the system dialog, the app shows one plain screen. It
+says what the app looks at, what it keeps, and what it never does: it reads capture times, it
+imports nothing without approval, and it sends nothing anywhere. The sheet names photos and
+video together. It carries two controls, "Allow access" and "Not now".
+
+Three answers, three outcomes:
+
+| The traveler answers | What the app does |
+|---|---|
+| **Full access to photos and video** | The scan runs at every open. Section 10.6 shows the result. |
+| **Selected items only** | **The scan cannot work at all.** The system then returns only the items the traveler picked, so the app never sees a new item, however long it looks. The app falls back to manual picking. |
+| **Deny** | The same fallback. |
+
+Rules for the fallback:
+
+- **The app says so once, and then it stops.** It states the position in one line on the
+  Memories screen: manual picking is on, and the app will not look on its own. One control
+  beside that line opens the system settings page for the app.
+- **The app never asks again on a later open.** It shows the purpose sheet once in the life of
+  the install. A prompt at every open teaches the traveler to dismiss the app's prompts, and
+  the leave-by alert is the prompt that must never be dismissed by habit.
+- The traveler may reopen the ask themselves, from the same line in Memories. The ask is one
+  tap away and never in the way.
+- Manual picking loses the looking and nothing else. Every picked item still runs the import
+  review of section 10.6, still lands in the traveler's own scope, and still files by day.
+
 #### Video quality — smooth by default
 
-**Decision (Kelby, 2026-08-12): 1080p 60 is the default. The user may drop to 30 or raise to
-4K.** The setting names the effect, not the specification, and states the cost in plain words.
+**Decision (Kelby, 2026-08-12): 1080p 60 is the default. The user may drop to 30.** The setting
+names the effect, not the specification, and states the cost in plain words.
+
+**Two settings ship, and the strip lives on the camera screen (design brief 15, K5).** K5 reads:
+"**Video default is 1080p 60, 3-minute cap, audio kept.** HEVC (`hvc1`) when `QMediaFormat`
+supports it; else H.264 (`avc1`). Smooth vs Standard lives on `CameraView` (two-item strip).
+**No 4K control. No Settings row.**" The 2026-08-12 decision offered two 4K settings as well.
+Briefs 10–18 build no Settings screen, so those rows named a control the app does not have. This
+table drops them. The brief defers 4K rather than rejecting it — Q1 reads "Ship 4K in v1? **No
+(K5).** Out of the tree until a Settings brief exists" — so the rows return when that brief does.
 
 | Setting | Records | One hour | Use it for |
 |---|---|---|---|
-| **Smooth** *(default)* | 1080p 60 | ~7 GB | Everything on a ship. A moving horizon, a tender, water, a running child. |
-| **Standard** | 1080p 30 | ~4 GB | A still subject, or a device short of space |
-| **Sharp** | 4K 60 | ~22 GB | A view you will print a frame from, or crop hard later |
-| **Sharp and steady** | 4K 30 | ~12 GB | 4K on a device that cannot hold 4K 60, or to halve the size |
+| **Smooth** *(default)* | 1080p 60, about 16 Mbps | ~7 GB | Everything on a ship. A moving horizon, a tender, water, a running child. |
+| **Standard** | 1080p 30, about 9 Mbps | ~4 GB | A still subject, or a device short of space |
+
+**This table feeds the storage arithmetic in product-spec §14.6.** That section prices a trip's
+media from the default row: 16 Mbps across about 20 minutes of kept video, plus the selected
+photos. A change to a bit rate, a default, or a clip cap here changes that arithmetic. Edit the
+two together, or edit neither.
 
 **Why 60 is the default here.** The horizon moves for 16 nights. A pan at 30 judders against a
 moving sea, and almost every shot on this trip is a pan against a moving sea. Fast motion
@@ -1171,10 +1241,12 @@ Rules:
 
 - The setting is per device, not per account. Jill's phone and Kelby's phone hold different
   settings.
+- **The two-item strip sits on the camera screen.** There is no Settings row, because Briefs
+  10–18 build no Settings screen.
 - The app records **HEVC** where the device supports it, and H.264 where it does not. HEVC
   roughly halves the size at the same quality. Every export and every share link renders
   H.264, because HEVC is not safe to assume on a family member's television.
-- Raising the setting shows the new one-hour figure and the device's free space on the same
+- A change to the setting shows the new one-hour figure and the device's free space on the same
   screen. The user changes a storage decision, so the app shows the storage number.
 - The trip cache budget in section 14 counts video separately, and the storage line names it.
 
@@ -1498,6 +1570,9 @@ Settle-up produces one line per person: who owes whom, and how much.
 The end-of-day pass, over photos and video together. Near-duplicate clusters render as a
 strip with the app's pick enlarged and the rest small. The user confirms the cut.
 
+The import review of section 10.6 runs first and decides what enters the scope. This pass runs
+second and decides what stays. Both screens speak of near-identical shots in the same words.
+
 Video adds two candidate classes of its own: a long clip where nothing changes, and a clip
 with unusable audio. Each renders with its first frame, its length, and its reason line.
 
@@ -1680,6 +1755,66 @@ Planned against actual spend, items packed and never worn, excursions with ratin
 verdict, cash spent per country against the plan, and notes to the next trip. Each line
 carries a "use this next time" control that writes the lesson into the next trip's defaults.
 
+### 10.6 Import review — approve what the scan found
+
+Product-spec §10.1 rules the behavior. This section fixes the screen. The scan feeds it on both
+platforms: the camera roll on Android, the named folders on Windows per section 3.3.
+
+```
+   New since Tuesday                                    52 items
+
+   ── Day 5 · Ponta Delgada ──    [ Approve day ]  [ Share with the trip ]
+   ┌─────┬─────┬─────┬─────┐
+   │ ▣ ✓ │ ▣ ✓ │ ▣ ✓ │ ▣ ✓3│      ✓3 = a group of three, one frame suggested
+   └─────┴─────┴─────┴─────┘
+
+   ── Day 6 · At sea ──           [ Approve day ]  [ Share with the trip ]
+   ┌─────┬─────┬─────┐
+   │ ▣ ✓ │ ▶ ✓ │ ▣ ✓ │           ▶ = video, with its length in the corner
+   └─────┴─────┴─────┘
+
+   ── Needs a day ──                            [ Choose a day ]
+```
+
+Fixed shape:
+
+- **Items group under trip-day headers.** A header names the day number and the place. Days run
+  in trip order, newest first.
+- **Every single item arrives preselected.** So does one suggested frame from each group of
+  near-identical shots. The other frames of a group arrive unselected and **never hidden**. The
+  group tile carries its count and opens to the whole set, where the traveler picks a different
+  frame or keeps several.
+- **Each header carries two controls: "Approve day" and "Share with the trip".** Approve day
+  imports that day's selected items into the traveler's own scope. Share with the trip hands
+  that day's approved items to the share flow of section 10.2, which screens them and holds back
+  what it must. Sharing never skips that screen, per product-spec §10.7.
+- **A whole day costs two taps.** This screen runs at sea, on a phone, on a tired person at the
+  end of a long day. Two taps is the target, and the acceptance check measures it.
+- **Video obeys every rule on this screen, exactly as a photo does.** It renders as its poster
+  frame with the length in the corner.
+- One line at the top names the scope in plain words: new items go to the traveler alone.
+
+**What the app never does on this screen:**
+
+- **It never imports without approval.** No background import, no automatic import, and no
+  control that imports the whole library in one act.
+- **It never downscales an approved item, and it never re-encodes one.** The bytes the app
+  copies are the bytes the camera wrote. Full resolution is the print requirement of
+  product-spec §10.1.
+- **It never assigns a day it cannot resolve.** An item the clock rules of product-spec §10.2
+  cannot place waits under a **"Needs a day"** header. One tap opens a chooser that lists the
+  trip's days with their dates. Picking a day files the item and imports it with the rest.
+- **It never guesses an event.** An item whose time fits no occasion joins the day and stops
+  there. The traveler may attach it to an occasion later, from the day view.
+- **It never touches the device library.** It reads, and it copies. The purge of section 10.1
+  removes the app's copy alone.
+
+**Acceptance check.** Load the reference trip and a library of 52 unreviewed items across four
+trip days, one of which the clock rules cannot place. The screen paints four day headers plus a
+"Needs a day" header. Approving one whole day takes two taps and imports every selected item of
+that day. The unplaced item stays unimported until the traveler picks a day for it. Every
+imported row carries the traveler's own scope.
+
 ---
 
 ## 11. Notifications
@@ -1714,6 +1849,7 @@ The client obeys that and makes it work:
 | Packing, wardrobe, outfits | `items`, `outfits` | Brief 06, not built |
 | Leave-by | `segments`, `places`, offline tiles, routing | Not built |
 | Capture, journal, purge | `memories` (photo, **video**, audio), `device_clocks` | Not built |
+| Import review (§10.6) | `memories` with `source=imported`, `days`, `occasions`, `device_clocks` | Not built |
 | Albums and sharing | `albums` | Not built |
 | Invite, device registration, revoke | `devices` | `devices` is **Live** (Brief 01). The invite route is not built. |
 | Flight sandbox | — | Not built |
@@ -1833,7 +1969,7 @@ Kelby settled these. Reopen one only with a new argument.
 | Capture | **Voice, photo, and video, all in the app.** | §6.3 |
 | Look and density | **No screen may read like a document or a spreadsheet.** Pictures, numerals, bars, and glyphs carry the information. 40 app words per screen, enforced by the gate. | §2.8, §2.9 |
 | The why | **Never standing on the screen.** One tap on a `?`, or on the row, or a hover on Windows. Three safety exceptions only. | §5.1 |
-| Video quality | **1080p 60 default.** The user drops to 30 or raises to 4K. HEVC where supported; H.264 for every export. | §6.3 |
+| Video quality | **1080p 60 default, Smooth or Standard, on the camera screen.** The user drops to 30. **4K is deferred**, per design brief 15 K5 and Q1: no Settings screen exists in Briefs 10–18. HEVC where supported; H.264 for every export. | §6.3 |
 | Video screening | Sample frames: every second up to 60 s, every two seconds beyond, plus first, last, and each scene change. One flagged frame holds the clip. | §10.2 |
 | Print book | Per-vendor profiles. Blurb 10 × 8 landscape is the default; Lulu stays the second PDF profile for the reasons in §16. The app does not place the order, per the 2026-08-15 ruling in §17. **Shutterfly is required** and ships as an editor pack. | §10.4 |
 

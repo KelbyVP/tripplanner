@@ -2004,10 +2004,15 @@ the imported bytes in application-private storage, under the per-scope subdirect
 the metadata from every derivative of them. Rule 3 sends any share of one through the §6.8.2 gate.
 An import is an inbound path, and no inbound path opens an exemption from a storage rule.
 
-**An imported photograph takes the scope of the row it joins.** The traveler imports into a day,
-an occasion, or a memory, and that row already names exactly one scope. The import never sets a
-second scope, and the imported bytes never cross a scope boundary, per I6. A copy into another
-scope is a promotion, and it goes through §6.8.2 like every other promotion.
+**A photograph imported into an existing row takes the scope of that row.** The traveler imports
+into a day, an occasion, or a memory, and that row already names exactly one scope. The import
+never sets a second scope, and the imported bytes never cross a scope boundary, per I6. A copy
+into another scope is a promotion, and it goes through §6.8.2 like every other promotion.
+
+**The library scan of §6.8.11 is the other import route, and it lands in the traveler's own
+scope.** The scan correlates each item to a trip day, per §6.8.12. The day names the date and the
+event; it never names the scope. §12 D29 records the ruling, and §6.8.11 states the reason. Both
+routes obey the three rules above, and neither route crosses a scope boundary.
 
 #### 6.8.1 Screening
 
@@ -2354,6 +2359,223 @@ A mis-shared album is an accident, and an accident is the failure D11 keeps cont
 states the same thing directly: the principle removes work aimed at an attacker, and it removes no
 work aimed at a mistake.
 
+#### 6.8.11 The device library scan
+
+**Kelby ruled this on 2026-08-15.** §12 records the three rulings as D28, D29, and D30. The
+application scans the device library on every open. It shows the traveler the new photographs and
+the new video from the trip. It groups near-identical frames, and it suggests one frame per group.
+The traveler approves, and the application imports the approved items. Each imported item
+correlates to a trip day and, where one window contains it, to an occasion. §6.8.12 states the
+correlation rule.
+
+**The scan writes `imported` rows and adds no source class.** §6.8.10 defines the class, and this
+subsection adds no third value and no second code path. The scan is the user interface over the
+import route §6.8.0 already binds. `source_class` stays a field, per I3.
+
+**Video is in scope from the first version.** D16 already rules that a medium is a table row and
+never a class, and D30 applies that ruling here. A video carries the same capture metadata as a
+photograph, so step A of §6.8.12 reads it unchanged. The near-duplicate hash and the sharpness
+score run on the poster frame. Video that waits for a second version would need a second scan, a
+second review tray, and a second import path, which is the copy defect I3 forbids.
+
+**Where the scan runs.** It runs on a worker thread, on every open. It never blocks the interface,
+per I2. The interface paints the trip from the local database while the scan runs behind it, and a
+slow library delays only the review tray.
+
+**Every step is local.** The table names them in order.
+
+| Step | What it does | What it reads |
+|---|---|---|
+| Library query | Lists items newer than the last scan mark. | The device library index |
+| Metadata parse | Reads the EXIF and container tags step A of §6.8.12 needs. | The item's own bytes |
+| Near-duplicate hash | Groups near-identical frames into one group. | The pixels |
+| Sharpness score | Picks the frame the application suggests for each group. | The pixels |
+| Day and occasion lookup | Applies §6.8.12 steps B and C. | The local `days` and `occasions` rows |
+| Byte copy | Copies the approved original into application-private storage, at full resolution. | The item's own bytes |
+| Index write | Writes the `index.json` entry with `screen_state = unscreened`. | Nothing remote |
+
+**The whole feature works with no network.** No step in the table opens a socket, and every input
+sits on the device. This is I2 read at its strongest: the traveler imports a photograph at sea, on
+the crossing, with the radio off, and the review tray behaves the same way it behaves in port.
+
+**One step can fail without a network, and its cause is local data rather than connectivity.**
+Step B of §6.8.12 fails when a `days` row lacks its offset. It then fails closed: the item takes
+no day, and it waits for the traveler to choose one. Gap C13 covers the schema half of that
+dependency, and gap C45 covers the data half.
+
+**An imported item takes the traveler's own scope, never the shared trip scope.** The item is
+private until a deliberate act shares it, and that act is a promotion through the §6.8.2 gate.
+D11 gives the reason. A photograph that reaches four people cannot be unseen, and that permanent
+accident is exactly the failure D11 keeps controls for. §4.1 states it: the principle removes work
+aimed at an attacker, and it removes no work aimed at a mistake. A default of the trip scope would
+publish every candid frame, every screenshot, and every accidental shot to three other people
+before the traveler saw the review tray.
+
+**Invariant I6 holds on import.** The bytes move from the device library into one scope, and they
+enter no second scope. The correlated day gives the item a date and an event; it does not give the
+item a scope. Nothing derived from the item, and no thumbnail of it, reaches another scope until a
+promotion admits it.
+
+**Screening runs after the index row exists, and before any promotion or share is admitted.** It
+does not run before the import, and it does not run during the import. §6.8.1 already states the
+timing for capture, and import takes the same timing for the same reason.
+
+**The reason is that the review tray protects nobody.** The tray shows the traveler photographs
+that already sit on the traveler's own phone, taken by the traveler's own camera. Screening there
+would hide from a person what that person already holds. Promotion is the boundary that matters,
+because promotion is the first moment another person can see the item. §6.8.2 is that gate, and
+`screen_state` on `media_screen_state` is the value the server checks there.
+
+#### 6.8.12 The correlation rule
+
+This is the part of the scan most likely to be got wrong, so every clause below carries its
+reason. Correlation runs in three steps, and each step consumes the step before it.
+
+**Step A. Resolve one UTC instant.** Read the four sources in this order, and stop at the first
+one that resolves. Each source carries a confidence, and the confidence rides on the index row.
+
+| Order | Source | Confidence | Why it ranks here |
+|---|---|---|---|
+| 1 | EXIF `DateTimeOriginal` with `OffsetTimeOriginal` | high | The two tags together name the local instant and the offset the camera recorded at that instant. The conversion to UTC adds no assumption. |
+| 2 | `GPSDateStamp` with `GPSTimeStamp` | high | Both are UTC by definition, so the instant needs no offset at all. It ranks second only because fewer items carry it. |
+| 3 | `DATE_TAKEN` | low. It is order 4 refined, not a third source. | The value is milliseconds from the epoch, in UTC, and it is zone-independent. `ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java` name where its offset came from, in order: `OffsetTimeOriginal`, then GPS time, then the file modification time rounded to 15 minutes and refused past 24 hours, then null. Order 1 consumes the first case and order 2 consumes the second. A `DATE_TAKEN` that answers here therefore carries an offset the platform derived from the file modification time. |
+| 4 | File modification time | low | It records the last write, not the exposure. A copy, an edit, a restore, or a sync moves it. It is a floor, not a fact. |
+
+**Order 3 is order 4 with a refinement, so record where its offset came from.** BLUE verified this
+against the Android source on 2026-08-15. The earlier ranking called order 3 an independent source
+at medium confidence, and that was wrong. Write `offset_source = mtime_derived` on the index row,
+beside the confidence. Also record that the value is **re-derivable**: Android computes it again on
+a re-scan, so a file touch can move the answer after the traveler read the first one. An
+independent measurement cannot move that way. This one can.
+
+**The exact path is narrow, and everything else is an estimate.** Two kinds of item resolve
+exactly. The first is a photograph whose camera writes `OffsetTimeOriginal`. The second is a
+photograph that carries GPS timestamps. Orders 3 and 4 both rest on the file modification time, so
+both produce an estimate. This sets the expectation for the whole feature: most items carry an
+estimate, and every later step must carry an estimate without painting it as a measurement.
+
+**The device's current time zone is never consulted, at any step.** It is not a fifth source, it
+is not a tie-breaker, and it never fills a missing offset. The device zone is the zone the phone
+sits in now, not the zone the camera sat in then. A traveler who flies home and then opens the
+application would restamp the whole trip against a zone the trip never visited.
+
+**Gap C13 is the record of that mistake in this project.** It exists because a reader may take an
+absent `ship_time_offset_min` for zero, and a clock assumption then substitutes for a measurement.
+§6.4.3 answers it in the same direction: `offsetFor` returns `nullopt` rather than `0`, so a
+missing offset paints a blocked state instead of a wrong time. **A wrong hour is unrecoverable.**
+The true offset dies with the moment. No later step can derive it, no re-scan can recover it, and
+no traveler can testify to it a week later.
+
+**The itinerary never decides a zone, and it does corroborate a measured jump.** Kelby asked
+whether the itinerary could decide the zone, so the answer belongs here. The two clauses below
+divide the one job the itinerary may take from the one it may not.
+
+1. **It never adjusts a phone's displayed time.** The itinerary knows when the **ship** advances
+   its clock. It says nothing about when a **phone** changes its zone. At sea with the radio off, a
+   phone's zone does not change at all. Using the itinerary to adjust a displayed time writes an
+   assumption where a measurement belongs. Gap C13 is the record of that mistake in this project.
+2. **It corroborates a clock jump the client already measured.** The reference trip advances the
+   ship clock by exactly 60 minutes on six scheduled nights; `tools/escape-timeline-drafts.mjs:65-83`
+   holds the table. A measured 60-minute jump on a scheduled night is explained. The same jump on an
+   unscheduled night is not. The itinerary never narrows a value inside a gap. It agrees or
+   disagrees with a measurement somebody already took.
+
+**The ladder that implements this rule lives in design brief 15.** This section states the rule.
+`D:\projects\tripplanner\docs\design-brief-15-capture.md` K39 section 3 states the ladder, as seven
+rungs. R0 is a self-dating file. R1 and R2 are epoch timestamps inside a no-jump bracket, trusted
+and untrusted. R3 is the invariant-day test above. R4 is the anchor-recorded zone. R5 is the jump
+bracket. R6 fails closed. Edit the brief when a rung changes. Edit this section when the rule
+changes. Neither document restates the other's half, so one ladder never carries two vocabularies.
+
+**Rungs R1, R2, and R5 need a counter that keeps counting through sleep, and Windows has no
+verified one.** Those three read elapsed time across a device sleep. R0, R3, R4, and R6 read none,
+so all four stay live on Windows. Android gives `SystemClock.elapsedRealtime()`, which counts while
+the device sleeps. The Windows equivalent is unverified in this client today. **R1, R2, and R5
+therefore stay disabled on Windows until the brief 15 check W4 verifies such a counter.** The
+reason is the size of the error: a counter that stops during sleep loses the whole night, so the
+client reads every night as an eight-hour jump and writes a clock correction that never happened.
+
+**Step B. Resolve the trip day.** Day D covers the half-open UTC interval below.
+
+```
+[  D 00:00 - offset(D)  ,  (D+1) 00:00 - offset(D+1)  )
+```
+
+`offset(D)` is the ship-time offset of day D, in minutes from UTC. It is
+`days.ship_time_offset_min` today, and Phase G renames it with the rest of the `ship_time`
+vocabulary, per D14. The interval is half-open, so the start instant belongs to D and the end
+instant belongs to D+1. No instant lands in two days, and no instant between the first and the
+last day lands in none.
+
+**The end boundary reads the next day's offset, never the current day's.** The traveler reads the
+new day's clock at the moment the new day starts, so `offset(D+1)` is the offset that defines that
+moment.
+
+**On an eastbound sea day the interval is 23 hours, not 24.** The ship advances its clock overnight
+on most Escape sea days. `tools/escape-timeline-drafts.mjs:65-83` holds the frozen 17-day table,
+and it runs from -240 to +120 minutes. A day whose successor advances one hour is 23 hours long. A
+westbound crossing gives the mirror case at 25 hours.
+
+Two errors follow from that, and both are forbidden:
+
+1. **Never add 24 hours to the start to get the end.** That computes a 24-hour day, so every
+   eastbound advance pushes an hour of one day into the next day.
+2. **Never use one fixed offset at both ends.** Using `offset(D)` at the end boundary is the same
+   error written a second way, and it produces the same wrong hour.
+
+**Run the invariant-day test before you fail closed.** An estimate carries a set of candidate
+offsets rather than one. Map the reading under every candidate, and read each result through the
+interval above. Then apply the two rules below.
+
+1. **Every candidate lands on the same trip day.** Publish that day as a fact, and leave the
+   ship-clock hour blank. The day is the one value every candidate agrees on.
+2. **The candidates split across two days.** Publish nothing. The item takes no day, and it waits
+   for the traveler to choose one.
+
+**Never interpolate the hour.** The test publishes what the candidates agree on, and it publishes
+nothing else. A midday photograph collapses this way, because an hour either side of the reading
+stays inside the same day. A photograph near midnight does not collapse, because one candidate
+lands on one day and the next candidate lands on the next. The test therefore earns its place: it
+settles the items it can settle, and it guesses on none of them.
+
+**If either offset is missing, fail closed.** The item takes no day, and it waits for the traveler
+to choose one. **Never fall back to zero, to UTC, or to the device zone.** All three read as an
+answer and carry no measurement, and I5 forbids a path that fails open. §6.4.3 already binds the
+client to the same behavior.
+
+**This creates a data dependency, and it must hold before the sailing.** Every `days` row needs its
+offset, and the end boundary of the last trip day needs the offset of the day that follows the
+trip. Gap C13 covers the schema half: `pb/pb_migrations/002_collections.js:79` marks the field
+`required: false`, and §8 step 1.16 makes the reader fail closed. Gap C45 covers the data half,
+which C13 does not reach: the frozen table ends at `2026-10-12`, and the last day's end boundary
+asks for `2026-10-13`. **That breaks the day test for the whole of `2026-10-12`, not for its last
+hours alone.** The interval needs both ends, so a missing `offset(D+1)` refuses every instant on
+day D. No rung of step A rescues it, because the failure sits in step B. A high-confidence EXIF
+instant fails there exactly as an estimate does.
+
+**Step C. Resolve the occasion.** Convert the instant to ship time with the day from step B.
+
+```
+t_ship = t_utc + offset(D)
+```
+
+Then read the occasion windows of day D:
+
+| Case | What the application suggests | Why |
+|---|---|---|
+| The instant falls inside exactly one occasion window | That occasion | One window contains it, so one event is the answer. |
+| The instant falls inside two or more windows, because the windows overlap | Neither one | An ambiguity is not a decision the application may take on the traveler's behalf. Two windows over one instant mean the application cannot know which event the item belongs to. |
+| The instant falls between two windows, inside neither | Neither one. **Never the nearer window.** | Proximity is not membership. A photograph taken ten minutes before dinner is not a dinner photograph, and snapping to the nearer window would invent an event the traveler never confirmed. |
+| The instant falls inside no window at all | Nothing. The day stands, and the occasion stays null. | A photograph taken between two events is still a photograph taken on that day. Discarding a correct day to punish a missing occasion loses information the application did resolve. |
+
+**The application never writes an unconfirmed occasion.** A suggestion is a suggestion until the
+traveler approves it. The occasion drives the caption, the album, and the story the trip tells, so
+a wrong occasion written silently propagates into every derived artifact that reads it.
+
+**Step C needs step B.** Without a day there is no offset, so there is no ship time and no window
+to test. An item with no day therefore carries no occasion suggestion either, and both wait on the
+traveler's choice of day.
+
 ### 6.9 The conflict mechanism
 
 This is a mechanism, not a plane. It spans Plane 1's schema, Plane 4's repository, and the
@@ -2624,6 +2846,7 @@ by file. Six changes follow, and each names its evidence in the row itself:
 | C42 | **`conflicts.participants` exists and nothing populates it, so a T6 rule matches no row** | `pb/pb_migrations/002_collections.js:311` creates `rel("participants", users.id, { maxSelect: 50, required: false })`. §6.9.4 defines it as the union of `versions[].by`, and §6.9.4's template T6 reads `participants.id ?= @request.auth.id`. BLUE searched `pb/pb_hooks/`, `tools/`, and `tests/`: the only writers are `tests/fixtures/reference-trip.js:677` and `:686`. No hook and no tool sets the field. | **High.** The earlier draft of this row said the field does not exist. **It exists; nothing fills it.** The consequence is the same and the fix is different. `required: false` plus no writer means a real conflict row carries an empty `participants`, so T6 grants read to the scope owner alone and hides the conflict from the two people in it. The field needs a writer in the same change that first writes a `conflicts` row. §6.9. |
 | C43 | **Six hook libraries hard-code the cruise vocabulary, so a road trip needs new code** | Four branch on the literal strings, and two more key data tables on them. Branching: `timeline_lib.js:20,87,151,414,417,452,469`; `cash_planner_lib.js:84,210` (`if (kind !== "port" && kind !== "disembark") continue`); `caption_lib.js:126,129,191,266,279,281,398,399,450,702`; `artwork_prompt_lib.js:62-64`, where `TIME_OF_DAY` keys on `port` and `sea`. Keyed tables: `packing_climate_pack.js:134,140` and `caption_voice_pack.js:18-19`. `pb/pb_migrations/002_collections.js:34` already declares `trips.type` as `["cruise", "road", "general"]`, and BLUE found **no code anywhere in `pb/pb_hooks/` that branches on `trips.type`**. | **High. Breaks I3.** The schema promises three trip types and the logic serves one. A road trip is not a configuration change today; it is an edit to four libraries and two packs. Move the day-kind vocabulary into a pack, per §6.7, and make `trips.type` select the pack. |
 | C44 | **`days_artwork_lib.js` and `occasions_artwork_lib.js` are near-duplicates; the second subject type cost about 241 lines** | `days_artwork_lib.js` is 221 lines and `occasions_artwork_lib.js` is 241 lines. `git diff --no-index` between them reports **62 insertions and 42 deletions**, so about 179 lines are identical. `pb/pb_hooks/catalog.js:14-16` states the promise in the tree: "A new subject type is a table entry, never a new branch (Brief 08 K5)." | **High. Breaks I3, in the file that documents the rule.** The second subject type was a whole library, not a table row. The third will be another. §6.3 folds both into one enqueue library driven by `ARTWORK_OF`. Gap S1 is the same defect one layer up. |
+| C45 | **The correlation rule needs an offset on every trip day and on the day after the last one, and the offset table stops at the last day** | §6.8.12 step B ends day D at `(D+1) 00:00 - offset(D+1)`, so the last trip day's end boundary reads the offset of the day after the trip. `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` freezes seventeen entries, `2026-09-26` through `2026-10-12`, and holds no `2026-10-13`. `escapeShipTimeOffsetMin` at `:90-97` throws on a date the table does not hold. `pb/pb_migrations/002_collections.js:79` marks `ship_time_offset_min` `required: false`, so no `days` row is obliged to carry one either. | **High. New on 2026-08-15. Severity re-checked the same day and kept at High.** C13 covers the schema half of this dependency, and this row covers the data half. **The consequence is larger than the first draft of this row stated.** Step B's interval needs both ends, so a missing `offset(D+1)` refuses **every** instant on `2026-10-12`, not the last hours alone. **No rung of step A rescues it**, because the failure sits in step B: a high-confidence EXIF instant fails there exactly as an estimate does. Every photograph of disembarkation day therefore takes no day and waits for the traveler, and that is the day of the last photographs of the trip. **Why the row stays High rather than rising to Critical.** Step B fails closed, so the defect is silent rather than wrong. No item and no hour is lost, the traveler keeps a manual choice, and the two closing changes are known and small. This register keeps Critical for a broken security invariant, an unrecoverable loss, or an unmeasured risk against a fixed date. This row is none of the three. Two changes close it, and both must land before the sailing: extend the offset table by one day past the trip end, and populate `ship_time_offset_min` on every `days` row. §6.8.12 step B states the rule that needs it. |
 | C12 | `devices` rules key on `created_by`, and the `user` relation is referenced by no rule | `002_collections.js:16-17`; `collection_rules.js:37-43` makes T4 list, view, update, and delete `created_by = @request.auth.id`. | **High.** Two consequences, not the contract drift alone. **It breaks the device-revoke path:** app-spec §3.5 requires a device to appear in Settings on every other device of that user and any device to revoke another, but a device Kelby registers for Jill is Kelby's row and stays invisible to Jill. **And no device can create its own registration row:** the T4 `createRule` requires an authenticated scope member, while a joining device has no token by definition (app-spec §3.5 steps 3-4). Raised from Low. This is a usability defect, not a security one; §6.4.14 states it and §4.1 states why it still earns the work. **The invite design closes this row, and the work is scheduled.** §6.4.14 moves `devices` off T4 and onto a new template T7. T7 keys list, view, update, and delete on `user = @request.auth.id`, so every device of one person is visible to every other device of that person. T7's `createRule` is `null`, so no rule admits an unauthenticated write. `POST /api/tp/register` creates the row with server privilege and is the only writer. That deletes the token-less premise: the device never creates its own row. Phase 1 lands the template and the route. |
 | C21 | The delivery script exits 0 whatever `failed` holds, and defaults `TP_URL` to the gate's port | `tools/deliver-notices.mjs:166`; `:24` defaults to `http://127.0.0.1:18091` | High. The scheduled task reports success after a total failure. A missing variable points production ops at nothing. |
 | C22 | The model-level `status` derivation catches, logs, and calls `e.next()`; it also skips on a falsy `state` | `pb/pb_hooks/reminders_deliver.pb.js:32-35` and `:45-48` wrap each body in a `try` and then call `e.next()`. `:29` and `:42` guard on `if (state)`. | High. **This row supersedes C2 and stays live.** C2's symptom returns silently on any raise. A task written without `state` keeps a stale `status`. |
@@ -2660,7 +2883,7 @@ by file. Six changes follow, and each names its evidence in the row itself:
 | C6 | No `cascadeDelete` anywhere, and no deletion contract | `collection_rules.js:53-62`. Brief 18 K12 purges local files and never deletes the server row. | Medium. Orphans block updates permanently. A purged local file re-pulls once `sync` lands with a collection registry, so the traveler's deletion does not stick. Tombstones are needed alongside the `created` and `updated` fields of C3. Revocation propagation also needs it on `album_media.memory` (§6.8.3). See §8, step 5.3. |
 | C7 | Synchronous transport blocks the interface | `QNetworkArtworkTransport.cpp:42-44` | Medium. Violates I2. |
 | C8 | Rule audit accepts wrong non-empty rules | `verify.ps1:420-430` tests each of the five rules against `""` only. The earlier citation of `:411-418` pointed at the superuser login and the collection fetch. | Medium. Gate blind spot. |
-| C13 | `ship_time_offset_min` is optional in the schema | **The earlier evidence was wrong and is replaced.** `tools/seed-escape-timeline.mjs:81` is `dayIndex`, and `tests/fixtures/reference-trip.js:163` is `tripId`. Neither writes the field. The real writer is `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:125`, fed by `escapeShipTimeOffsetMin` at `:90-97` and a frozen 17-day table at `:65-83`. That table carries -240 through +120, not a literal `0`. `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pins it. `pb/pb_migrations/002_collections.js:79` marks the field `required: false`. | **Medium. Lowered from Critical on 2026-08-15.** The disaster case does not exist: the Escape seed writes the real eastbound offsets, and a test holds them. One real gap survives. A day row written by any other path may omit the field, and `required: false` lets it. Make the field required, or make the reader fail closed on an absent value. §8 step 1.16 carries that one change, inside migration `012`. |
+| C13 | `ship_time_offset_min` is optional in the schema | **The earlier evidence was wrong and is replaced.** `tools/seed-escape-timeline.mjs:81` is `dayIndex`, and `tests/fixtures/reference-trip.js:163` is `tripId`. Neither writes the field. The real writer is `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:125`, fed by `escapeShipTimeOffsetMin` at `:90-97` and a frozen 17-day table at `:65-83`. That table carries -240 through +120, not a literal `0`. `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pins it. `pb/pb_migrations/002_collections.js:79` marks the field `required: false`. | **Medium. Lowered from Critical on 2026-08-15.** The disaster case does not exist: the Escape seed writes the real eastbound offsets, and a test holds them. One real gap survives. A day row written by any other path may omit the field, and `required: false` lets it. Make the field required, or make the reader fail closed on an absent value. §8 step 1.16 carries that one change, inside migration `012`. **This row covers the schema half alone. Gap C45 covers the data half**, which §6.8.12 step B added on 2026-08-15: the day after the last trip day also needs an offset, and no table holds one. |
 | C9 | `*.pb.js` files are unmeasured, and no include can reach them | `verify.ps1:173-212`. They execute inside PocketBase's JSVM rather than node. | Medium. 176 lines of policy uncovered in `artwork.pb.js:112-170`. This is the smaller half of the coverage hole; C14 is the larger half. |
 | C32 | `reminders_eval_lib.js` fails open on load and on lookup | `:24-29` (`loadAll` returns `[]`), `:143-145` (a failed `findFirstRecordByFilter` reads as "no existing task"), empty catches at `:77,:86,:96,:233` | Medium. The engine creates a duplicate task. C4's shape in the oldest subsystem. |
 | C33 | A total evaluation failure is swallowed, and an ambiguous bank scope removes the cash-order prompt | `pb/pb_hooks/reminders.pb.js:15-17`; `cash_planner_lib.js:462-463` returns `null`, so `prompt_bundle_lib.js:35` emits nothing | Medium. |
@@ -3965,6 +4188,9 @@ questions on 2026-08-15; decisions D22 and D23 record them.
 | D25 | **An invite code never expires.** Single use stays. | The `invites` collection loses its `expires` field. `POST /api/tp/register` checks `redeemed` alone. Design principle D11 removes the expiry, because an expiry defends against a person who finds an old code, and that is an attacker rather than a mistake. `redeemed` stays, because a spent code cannot register a second device by mistake, and that is an accident. §6.4.14 carries the field table and the reason. §8 table 1.A and step 1.7 drop the expiry, and step 1.7 gains a test that asserts no `expires` field exists. |
 | D26 | **Every backup goes to the traveler's own Google Drive.** The app offers the connection at first run, straight after invite redemption. **Kelby's destination moves there too. No traveler needs a paid Google plan.** | The offer stays an offer, and a traveler who declines gets no offsite copy and reads that plainly, per product-spec §14.6 rule 3. Kelby's personal OneDrive at `E:\OneDrive` is superseded on 2026-08-15: one destination type gives one mechanism, one credential shape, and one code path, rather than two. `backup_targets` drops `destination_path` and gains `provider`, `account_id`, `folder_id`, and `token_ref`; it stays T3 and owner-only. §6.8.7 carries the fields, the credential store, and the rule that TripPlanner uses its own Google OAuth client rather than the Stock Tracker's of gap C37. §8 step 1.11 carries the schema work. `app-spec.md` §3.5 carries the first-run offer. Per-scope destinations, optional encryption, and invariant I6 are all unchanged. **Kelby ruled the storage shortfall on 2026-08-15: "If they don't have room on Google Drive, then they just have to rely on their phone."** A free Google account gives 5 GB across Gmail, Photos, and Drive since March 2026, or 15 GB if the account has a phone number linked. A trip's media can exceed either figure: about 200 selected shots per traveler is about 900 MB, and four travelers give about 3.6 GB. The app reports the space a backup needs against the space available, and that report gates nothing. A traveler with no room keeps their media on the device and on SERVER-2019, which is the same unbacked state as a decline, so rule 3 covers it. The ruling exposes one hazard, and product-spec §10.6 rule 7 closes it: a scope with no offsite backup gets no purge suggestion for media held only on the device and on SERVER-2019, because the purge would leave one copy on the single point of failure the offsite copy exists to cover. Rule 7 binds both purge paths, because closing the automatic one alone left the manual one open: the recommender withholds the proposal, and the manual purge warns in the same words and then proceeds. It warns and never blocks, per working agreement 5. Every purge path therefore reads `backup_targets` for the scope. Product-spec §14.4 adds the matching constraint on the per-trip device cache: a trim may evict only data the server still holds, never a captured original held on the device alone. |
 | D27 | **Media carries two source classes.** A photograph taken through TripPlanner lives on the device and the server alone. A photograph taken with another camera application imports selectively, at full resolution. **A reference to a Google original is not available, and nothing relies on one.** | Kelby asked whether the application needs its own copy, or whether it could point at the copy in his Google account. §6.8.10 carries the answer, the source-class field, and the rejected reference-only model. `source_class` is a field on the media row with values `app_capture` and `imported`, never a branch, per I3. A captured photograph never enters the camera roll, per §6.8.0 rule 1, so Google never holds it and the server copy is the only copy. The traveler picks which camera-roll photographs become trip memories, and the import keeps the full resolution, because a 2048 pixel copy prints at 205 DPI in the Blurb 10 by 8 album and the album needs 300. About 200 of 800 shots per traveler, across four travelers, is about 3.6 GB against a 78 TB pool. An imported row stores the original filename, the capture time, and the device, so a person can find the Google copy by hand; the application cannot fetch it. The reference-only model is rejected on the record: the Photos library scopes were withdrawn on 2025-03-31, a picked base URL is documented as active for 60 minutes and as not storable, and the design breaks I2 at sea, I1 and I6 on visibility, and I5 on a silent dangling reference. Design principle D11 does not rescue it, because a mis-shared album is an accident. §6.8.0 gains the read side, and §6.8.7 pins the backup OAuth scope and bars Google Photos as a destination. |
+| D28 | **The application scans the device library on every open.** It shows the new photographs and the new video from the trip, suggests one frame per near-identical group, takes the traveler's approval, and imports each approved item correlated to a trip day and an event. | §6.8.11 carries the feature and §6.8.12 carries the correlation rule. The scan writes `imported` rows and adds no source class, so §6.8.10 is unchanged. It runs on a worker thread and never blocks the interface, per I2. Every step is local: the library query, the metadata parse, the near-duplicate hash, the sharpness score, the day and occasion lookup, the byte copy, and the index write. The feature therefore works with the radio off, which is I2 read at its strongest. Correlation resolves one UTC instant from four ranked sources and **never consults the device time zone**, because the device zone is the zone the phone sits in now rather than the zone the camera sat in then. A day is a half-open UTC interval bounded by `offset(D)` and `offset(D+1)`, so an eastbound sea day is 23 hours and not 24. A missing offset fails closed and the item waits for the traveler, per I5. The application suggests an occasion inside exactly one window, suggests neither inside two, and keeps the day with a null occasion outside all. It never writes an unconfirmed occasion. §7 gains gap C45 for the one data dependency the rule creates. |
+| D29 | **An imported item is private by default.** It takes the traveler's own scope, never the shared trip scope. | §6.8.11 carries the rule and §6.8.0 records that the library scan is the second import route. Design principle D11 gives the reason: a photograph that reaches four people cannot be unseen, and that permanent accident is the failure D11 keeps controls for. A trip-scope default would publish every candid frame and every accidental shot to three other people before the traveler saw the review tray. The correlated day names the date and the event; it never names the scope. Invariant I6 holds on import, because the bytes enter one scope and no second scope. Sharing stays a deliberate act through the §6.8.2 promotion gate. Screening runs after the index row exists and before any promotion is admitted, never before or during the import, because the review tray shows the traveler items already on the traveler's own phone. |
+| D30 | **Video is in scope from the first version.** | §6.8.11 states it. D16 already rules that a medium is a table row and never a class, and this ruling applies that decision to the scan. A video carries the same capture metadata as a photograph, so §6.8.12 step A reads it unchanged; the near-duplicate hash and the sharpness score run on the poster frame. Deferring video would need a second scan, a second review tray, and a second import path, which is the copy defect I3 forbids. §8 Phase 4 step 4.3 is already the test of D16: adding video must add a row and no class. |
 
 #### D6 - the platform target, ruled
 
@@ -4302,6 +4528,37 @@ rows below record what **changed**.
 | CG | The media plane gains two source classes. | §6.8.10 is new. `app_capture` and `imported` are values of a `source_class` field on the media row, never a branch in code, per I3. A captured photograph never enters the camera roll, per §6.8.0 rule 1, so the server copy is the only copy rather than a duplicate. An imported photograph arrives at full resolution, because the Blurb 10 by 8 album needs about 3000 pixels on the long edge and a 2048 pixel copy prints at 205 DPI. The import is selective: the traveler picks, and the application never takes a whole camera roll. An imported row stores the original filename, the capture time, and the device, so a person can find the Google copy by hand. Display derivatives and thumbnails are renderings of whichever original the application holds, not duplicates. §6.8's opening points a reader at the new subsection. |
 | CH | §6.8.0 gains the read side, and §6.8.7 pins the backup account. | §6.8.0 stated three client-storage rules against the write path alone. It now states that an import obeys the same three rules, and that an imported photograph takes the scope of the row it joins and never crosses a scope boundary, per I6. §6.8.7 pins the OAuth scope to `https://www.googleapis.com/auth/drive.file`, the narrowest scope that works, and refuses the broad `drive` scope. It also states that Google Photos is never a backup destination, because Android backs up to Photos, a backup writes to Drive, and the two are separate products that share one quota. |
 | CI | The reference-only media model is rejected on the record. | §6.8.10 records the two Google facts that kill it: the Photos library scopes were withdrawn on 2025-03-31 and the sharing endpoints return 403, and a picked item returns a base URL documented as active for 60 minutes and as not storable. It then records the three invariants the design breaks: I2 at sea, where neither the network nor the phone's own upload has run; I1 and I6 on visibility, which would move to a Google sharing setting the application can neither read nor set; and I5 on a reference that dangles in silence when somebody tidies their library later. Design principle D11 does not rescue it, because a mis-shared album is an accident and not an attacker. |
+
+### What Kelby's library-scan ruling of 2026-08-15 changed
+
+Kelby ruled three matters the same day: the application scans the device library on every open, an
+imported item is private by default, and video is in scope from the first version. §12 records them
+as D28, D29, and D30. The rows below record what **changed**.
+
+| # | Change | What it altered here |
+|---|---|---|
+| CM | The media plane gains a device library scan. | §6.8.11 is new. The application scans on every open, groups near-identical frames, suggests one frame per group, and imports what the traveler approves. It runs on a worker thread and never blocks the interface, per I2. A step table names every step and shows that all of them are local, so the feature works with the radio off. The scan writes `imported` rows and adds no source class, so §6.8.10 is unchanged and `source_class` stays a field per I3. Video rides in from the first version, per D30 and D16: the medium is a table row, and the hash and the sharpness score run on the poster frame. |
+| CN | The correlation rule becomes architecture, clause by clause. | §6.8.12 is new, and it is written as three ordered steps with a reason on every clause. Step A ranks four instant sources by confidence and **forbids the device time zone at every step**, because a wrong hour is unrecoverable once the true offset dies with the moment; gap C13 is the record of that mistake in this project, and §6.4.3 already answers it the same way. Step B makes a day a half-open UTC interval bounded by `offset(D)` and `offset(D+1)`, so an eastbound sea day is 23 hours; it forbids adding 24 hours and forbids one fixed offset at both ends, and it fails closed on a missing offset rather than falling back to zero, to UTC, or to the device zone. Step C converts with `t_ship = t_utc + offset(D)`, suggests one occasion inside one window, suggests neither inside two, keeps the day with a null occasion outside all, and never writes an unconfirmed occasion. |
+| CO | The import scope default is stated, and §6.8.0 no longer reads as one rule. | §6.8.0 said an imported photograph takes the scope of the row it joins. That sentence now covers the manual route alone, and a new paragraph names the library scan as the second route. An item from the scan takes the traveler's own scope and stays private until a deliberate act shares it, per D29. D11 gives the reason: a photograph that reaches four people cannot be unseen. The correlated day names the date and the event and never the scope, so I6 holds on import. §6.8.11 also fixes where screening sits: after the index row exists, before any promotion or share is admitted, and never before or during the import, because the review tray shows the traveler items already on the traveler's own phone. |
+| CP | §7 gains gap C45 at High severity. | Step B's end boundary reads the offset of the day after day D, so the last trip day needs an offset from a row that follows the trip. `tools/escape-timeline-drafts.mjs:65-83` freezes seventeen entries and stops at `2026-10-12`, and `escapeShipTimeOffsetMin` throws on any date the table does not hold. C13 already covered the schema half, `required: false` on `ship_time_offset_min`, and it does not reach this. C13 gains a pointer to C45 so neither row reads as the whole dependency. The failure is silent rather than wrong, because step B fails closed: every item from the disembarkation day would take no day and wait for the traveler. |
+
+### What the Android source verification of 2026-08-15 changed
+
+BLUE verified §6.8.12 step A against the Android source, in
+`ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java`. One rung was ranked wrongly. The
+rows below record what **changed**. Row CN describes the rule before the verification and stays as
+written, because a change log records what happened. Rows CQ to CV use the next free letters after
+CP.
+
+| # | Change | What it altered here |
+|---|---|---|
+| CQ | Step A's third rung is not an independent source. | `DATE_TAKEN` is milliseconds from the epoch, in UTC, and zone-independent. Android derives its offset from `OffsetTimeOriginal` first, then from GPS time, then from the file modification time rounded to 15 minutes and refused past 24 hours, then it writes null. Orders 1 and 2 already consume the first two cases, so a `DATE_TAKEN` that answers at order 3 carries an offset derived from the file modification time. §6.8.12 drops the row's **medium** confidence to **low**, states that the rung is order 4 refined, and requires `offset_source = mtime_derived` on the index row. It also records that the value is re-derivable, because a re-scan after a file touch can move the answer. |
+| CR | The exact path is stated as the narrow case it is. | §6.8.12 now says which items resolve exactly: a photograph whose camera writes `OffsetTimeOriginal`, and a photograph that carries GPS timestamps. Orders 3 and 4 both rest on the file modification time, so both produce an estimate. The statement sits where the rule is defined, because it sets the expectation for the whole feature: most items carry an estimate, and no later step may paint an estimate as a measurement. |
+| CS | The correlation rule gains the invariant-day test. | §6.8.12 step B runs it between the instant resolution and the fail-closed. An estimate carries a set of candidate offsets. The rule maps the reading under every candidate and reads each result through the day interval. When every candidate lands on one trip day, the application publishes that day as a fact and leaves the ship-clock hour blank. When the candidates split, it publishes nothing and waits for the traveler. **It never interpolates the hour.** The reason is stated: a midday photograph collapses this way and a photograph near midnight does not, so the test settles what it can settle and guesses on nothing. Step lettering is unchanged, so every citation of steps A, B, and C still resolves. |
+| CT | The itinerary's two roles are separated on the record. | Kelby asked whether the itinerary could decide the zone. §6.8.12 answers both halves. It never adjusts a phone's displayed time: it knows when the **ship** advances its clock and says nothing about when a **phone** changes its zone, and at sea with the radio off a phone's zone does not change at all. Using it that way would write an assumption where a measurement belongs, which is gap C13's mistake. It does corroborate a **measured** clock jump: the reference trip advances the ship clock by exactly 60 minutes on six scheduled nights, per `tools/escape-timeline-drafts.mjs:65-83`, so a measured 60-minute jump on a scheduled night is explained and the same jump on an unscheduled night is not. It never narrows a value inside a gap. |
+| CU | Gap C45's consequence is larger, and its severity is re-checked. | §6.8.12 and §7 now state that a missing `offset(D+1)` refuses **every** instant on `2026-10-12`, not the last hours alone, because the interval needs both ends. **No rung of step A rescues it**, because the failure sits in step B, where a high-confidence EXIF instant fails exactly as an estimate does. That is the whole of disembarkation day, which is the day of the last photographs of the trip. **BLUE re-checked the severity against that consequence and kept the row at High.** Step B fails closed, so nothing is lost and the traveler keeps a manual choice, and the two closing changes are known and small. Critical in this register means a broken security invariant, an unrecoverable loss, or an unmeasured risk against a fixed date, and this row is none of the three. The row now carries that reasoning, so no later reader re-opens the ranking without new evidence. |
+| CV | One platform dependency is recorded against the elapsed-time rungs. | §6.8.12 states that an elapsed-time rung needs a counter which keeps counting while the device sleeps. Android gives `SystemClock.elapsedRealtime()`. The Windows equivalent is unverified in this client today, so **every elapsed-time rung stays disabled on Windows until a test verifies such a counter.** The reason is the size of the error: a counter that stops during sleep loses the whole night, so the client reads every night as an eight-hour jump and writes a clock correction that never happened. **Row CW later narrowed this constraint to the three rungs it governs.** |
+| CW | The rule points at the ladder that implements it, and the platform constraint narrows to three rungs. | Design brief 15 K39 section 3 now holds a seven-rung ladder, R0 to R6. §6.8.12 names it and states the division: the architecture states the rule, and `D:\projects\tripplanner\docs\design-brief-15-capture.md` states the ladder, so a later reader knows which document to edit. R3 is the invariant-day test row CS added. Row CV's constraint read as though it covered every rung. It governs **R1, R2, and R5 alone**, because those three read elapsed time across a device sleep. R0, R3, R4, and R6 read none, so all four stay live on Windows. The three stay disabled there until the brief 15 check W4 verifies a counter that keeps counting through sleep. |
 
 ---
 

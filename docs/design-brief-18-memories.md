@@ -6,15 +6,15 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft. Rev 6: the tab shows both media source classes, `app_capture` and `imported` (**K28**, Brief 15 **K37**); the Windows client renders server bytes; the face index covers imported photographs. Rev 5: enroll once globally, match per scope; enrollment sheet; a scope picker; results never merge across scopes. |
-| **Depends on** | Brief 15 (capture). Briefs 01–09 in tree. Brief 06 fixture client. Brief 06b artwork channel (transport only). Brief 09 hero captions stay a different field. **TDD 01 §6.4** for `AssetChannel` and the asynchronous transport. **TDD 01 Phase 5 step 5.5** owns the conflict policy and the deletion registry this brief writes against. **Brief 15 PR 6** writes `faces/index.json`; this brief's PR 6 consumes it (**K27**). **Brief 15 K37** defines the `source` field, and **Brief 15 PR 8** writes the imported rows this tab lists (**K28**). |
+| **Status** | Draft. Rev 7: the review tray (**K29**, **PR 7**). It reaches from the Memories tab and from a Today banner, groups under trip-day headers, preselects a suggested frame per group, and approves a whole day in two taps. It also paints the **Brief 15 K39** day shortlist. Rev 6: the tab shows both media source classes, `app_capture` and `imported` (**K28**, Brief 15 **K37**); the Windows client renders server bytes; the face index covers imported photographs. Rev 5: enroll once globally, match per scope; enrollment sheet; a scope picker; results never merge across scopes. |
+| **Depends on** | Brief 15 (capture), and specifically **Brief 15 K38** / **PR 9** for the scan that fills the review tray, and **Brief 15 K39** / **PR 10** for the day shortlist the tray paints (**K29**). Briefs 01–09 in tree. Brief 06 fixture client. Brief 06b artwork channel (transport only). Brief 09 hero captions stay a different field. **TDD 01 §6.4** for `AssetChannel` and the asynchronous transport. **TDD 01 Phase 5 step 5.5** owns the conflict policy and the deletion registry this brief writes against. **Brief 15 PR 6** writes `faces/index.json`; this brief's PR 6 consumes it (**K27**). **Brief 15 K37** defines the `source` field, and **Brief 15 PR 8** writes the imported rows this tab lists (**K28**). |
 | **Immediate use** | The Memories destination. Review of local captures Brief 15 wrote. Honest empty when the store is empty. |
 | **Generation host** | None. Agents do not write `memories.caption`. No model writes this field. |
 | **Numbering** | This brief is **18**. Cross-brief references use the full form, for example **Brief 15 K1** or **Brief 09 K17**. |
 
 This document locks what the v1 Memories tab **is**. It is detailed enough that a build brief can be written largely by transcription.
 
-**Key Decision numbering:** all **K1–K28** below are **Brief 18** decisions.
+**Key Decision numbering:** all **K1–K29** below are **Brief 18** decisions.
 
 **Where this brief and Brief 15 disagree, Brief 15 wins on the capture host and the disk ledger.** Brief 18 wins on review, caption edit, and purge UI.
 
@@ -65,7 +65,8 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 - App-spec §10.3 drafted journal entry.
 - App-spec §10.4 albums, print book, or share links.
 - App-spec §10.5 retrospective.
-- Product-spec §10.6 near-duplicate recommender and end-of-trip sweep.
+- Product-spec §10.6 end-of-trip sweep. The near-duplicate recommender now exists in **Brief 15
+  K38**, and **K29** paints its groups; this tab still does not compute them.
 - Product-spec §10.2 GPS-anchor DeviceClock solver and jump detection (Brief 15 Q7). This brief refuses that work.
 - Access-control-contract §7.4 promotion path.
 - A change to Brief 09 `captions.text` or to `Today.postcardCaption`.
@@ -90,12 +91,23 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
     photograph of that person in the open scope. One scope answers. Results never merge (**K27**).
 11. **One list for both source classes.** A memory may be `app_capture` or `imported`. The tab
     lists both, sorts both, captions both, and trashes both. It paints no source badge (**K28**).
+12. **A review tray that never nags.** The traveler reaches the scanned items from a permanent
+    Memories badge or from one non-modal Today banner. The banner appears at most once per calendar
+    day, and only when the count grew (**K29**).
+13. **A whole day in two taps.** The tray groups under trip-day headers. `Approve day` and
+    `Share this day with the trip` sit on every header, so the traveler decides by day, not by
+    item (**K29**).
 
 ### Non-goals
 
 - Albums, `album_media`, share proposals, share links, print book, `captions.txt` book pack.
 - Retrospective and "use this next time".
-- Near-duplicate clusters, sharpness scoring, video "nothing changes" detector.
+- **Computing** near-duplicate clusters or sharpness scores. **Brief 15 K38** owns both, and **K29**
+  paints what it produced. This tab groups nothing and scores nothing. A video "nothing changes"
+  detector stays out of both briefs.
+- Scanning the device library. **Brief 15 K38** owns the scan, the watermark, and the correlation.
+- Computing a day, an occasion, or a day shortlist. **Brief 15 K38** Step B and **K39** own those.
+  This tab renders chips it did not rank.
 - **Tier-1 on-device classifiers.** Brief 15 K10 assigned that work here. This brief does **not** take it. A later share brief (A09+) runs classifiers before any promotion. Video sample rule stays in Brief 15 K10 for that brief.
 - Promotion / `source_memory` writes.
 - PocketBase schema change. This brief adds no collection, no T4 rule change, and **no** `AFTER_WRITE` hook.
@@ -124,7 +136,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | **K2** | **Honest empty. Do not invent fixture memories.** `escape_day6.json` gains no `memories` key. Look-lock Memories is an empty page. | Brief 06 K12 no-fake. |
 | **K3** | **Default-deny on this tab's writes.** The tab does not set `scope`, does not write `source_memory`, and does not POST create. Brief 15 write path stays `scope_kind = "personal"`. | Product-spec §10.7. Access §7.4. |
 | **K4** | **`memories.caption` is the user's photo note.** Not Brief 09 `captions.text`. Agents never author it. Tests use empty string or a token such as `x`. | Brief 09 non-goal. Schema max 500. |
-| **K5** | **Screening labels never sync.** Do not add a screening field on PocketBase. List ingest drops keys `screen`, `screening`, `held_back`, `reason`, `screenFlags`, and **`screened`**. Brief 15 `screened: false` is "not classified," not clean. Tier-1 classifiers are **not** this brief (A09+ before promotion). | App-spec §10.2. Product §10.7 rule 2. Brief 15 K10 deferred screening; this brief does not take the hand-off. |
+| **K5** | **Screening labels never sync.** Do not add a screening field on PocketBase. List ingest drops keys `screen`, `screening`, `held_back`, `reason`, `screenFlags`, **`screened`**, and **`screen_state`** (**Brief 15 K38** section 11). Brief 15 `screened: false` and `screen_state: "unscreened"` both mean "not classified," never clean. Tier-1 classifiers are **not** this brief (A09+ before promotion). | App-spec §10.2. Product §10.7 rule 2. Brief 15 K10 deferred screening; this brief does not take the hand-off. |
 | **K6** | **No Network in QML, and no new channel class.** Do not write a `MemoriesChannel` class. Register a `memories` **descriptor** on the one `AssetChannel` of TDD 01 §6.4, in a file under `D:\projects\tripplanner\client\src\artwork\`. The descriptor names the collection, the traveler-credential gate (**K8**), the paging, the file-token dance, and the ingest rule (**K22**). Every call on that transport is asynchronous: it returns at once and delivers by signal. `MemoriesViewModel` lives under `client\src\memories\`, reads the local index, and must not include Qt Network or name the descriptor's type. | TDD 01 §4 invariant I3 binds the client: a new client subject type is a descriptor, never a new class. TDD 01 §6.4 lists this brief's channel among the four queued classes and rules them out. Phase 3 step 3.3 merges `ArtworkChannel` and `CaptionChannel` into `AssetChannel`, so a new class would be merged out again. Brief 06b K7 / K20. `verify-ui.ps1` allows Network only in `artwork\`. |
 | **K7** | **Optional list channel is GET only.** GET records + file-token GET. No POST create. No PATCH. No DELETE. No new transport verbs. Brief 15 does not upload and does not add verbs. | Brief 15 K13–K15. Shared lock: no full sync. |
 | **K8** | **Channel idle without traveler credentials.** Never send `artwork-client@tripplanner.local` to T4. There is no Brief 15 `MemoryChannel`. `MemoriesChannel` is this brief's optional list only. A T1 editor token that lists memories must ingest **zero** rows. | T4 list is `created_by = auth`. Artwork mailbox must not author T4 (Brief 15 K13). |
@@ -148,6 +160,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | **K26** | **`kind = note` is ingest-only.** Brief 15 K12/K32 does not write `note`. If a T4 list row is `note`, show `noteLabel` and caption. Do not add a note composer. | Keep the server enum. Do not invent a capture kind Brief 15 forbids. |
 | **K27** | **Memories paints the enrollment sheet and the person search. Enrollment happens once, globally.** A person enrolls with `enrollPerson(userId, photos)`, which hands the person's own photographs to the Brief 15 enrollment seam. Brief 15 PR 6 writes `users.enrollment_photos` and computes the signature (**Brief 15 K35**). This brief adds no transport verb (**K7**). The app then finds that person in every scope the traveler can open. **There is no `tagFace(faceId, name)` slot.** A correction is `confirmMatch(faceId, userId)`, and it writes to the **local confirmed gallery** in the open scope's `faces/index.json` only. It never re-fits the global signature. **A scope picker names the one scope that answers, and results never merge across scopes.** A search reads that scope's matches and that scope's media only. `MemoriesViewModel` holds a `FaceIndex *` the same way it holds a `CaptureIndex *`: null means no search, no crash, and no fake result. Brief 15 owns the migration, both files, and the models. | Kelby, 2026-08-15: name Jill once, and the app finds her in the other photographs. Per-scope naming failed that test. **Brief 15 K35** keeps the signature an attribute of the person: it travels into a scope and carries nothing out, because only that person's enrollment photos ever entered it. **Brief 15 K36** keeps matches inside the scope under TDD 01 §4 invariant **I6**, and forbids self-refinement, because a vector re-fitted on one scope's pixels is that scope's data on a globally readable row. A merged result would report that a person appears in a scope the searcher cannot open. **Brief 15 K34** keeps capture one library and one `MediaCapture` API, so this tab names no per-medium type. |
 | **K28** | **The tab shows both source classes, and it does not separate them.** A memory may be `app_capture` (the app took it) or `imported` (the traveler picked it from the device). Brief 15 **K37** makes the class a `source` field on the row. **This tab reads that field and branches on nothing.** One list, one sort, one caption path, one trash path, one detail sheet. **It adds no source badge, no source filter, and no second list.** A quiet marker may stay only where one already exists; this brief adds none. **The face index covers both classes** (**K27**): an imported photograph joins the open scope's `faces/index.json` exactly as a captured one does, and a person search returns both. **The Windows client renders the same bytes every other client renders.** Windows has no camera roll and no picker on this tab, so it paints the local `CaptureIndex` rows plus whatever the traveler list channel ingested from the server (**K7**, **K22**). | Brief 15 **K37** and TDD 01 §4 invariant **I3**: origin is a value, not a branch. A badge would turn one list into two and would ask the traveler a question the traveler already answered at pick time. A filter would hide a memory that the traveler expects to find. The face index reads pixels, and the pixels of an imported photograph are the same pixels; a class test there would drop the very photographs the traveler chose to keep. Windows needs no special path: one server copy, one render, so a memory looks the same on every device. Invariant **I6** still holds, because an imported photograph takes the scope of the row it joins (Brief 15 **K37**), and this tab still answers from one scope. |
+| **K29** | **The review tray, and it never nags.** **Brief 15 K38** scans the device library on every app open and proposes items. This tab shows them. **Two entry points, and they behave differently on purpose.** (1) **The Memories tab carries a count badge. The badge is permanent and it never nags:** it shows the pending count whenever the count is above zero, it never animates, it never interrupts, and it waits for the traveler to come to it. (2) **A Today banner is one line and non-modal.** It appears **at most once per calendar day**, and **only when the pending count grew** since the traveler last saw it. **Dismissing it snoozes until new items arrive, not until the next launch.** **The tray groups under trip-day headers.** Preselected on open: **every singleton, plus one suggested frame per near-duplicate group** (**Brief 15 K38** section 6). **Each day header carries two controls, "Approve day" and "Share this day with the trip"**, so **a whole day costs two taps**. **A group paints a "+3" style chip that expands** to show every other frame; nothing is hidden and nothing is discarded. The tray also paints the **Brief 15 K39** day shortlist on a "Needs a day" item: up to three day chips, one confidence word from `Probably` / `Maybe` / `Cannot tell`, one reason line, and a "Use for the next 7 items" offer. **No percentage ever reaches the screen.** | A tray nobody opens is a scan nobody benefits from, so the feature needs a way in. A tray that interrupts is a tray the traveler learns to dismiss, and then the badge is worthless too. So the two entry points split the job: the badge is patient and always true, and the banner is the one nudge, rate-limited twice over — once per day, and only on growth. "Only when the count grew" is the important half: a banner that repeats for items the traveler already declined is nagging, and a snooze that expires at next launch is nagging on a timer. Two taps for a day is the number that matters, because the scan produces days, not items: a traveler who must approve forty items approves none. The "+3" chip keeps **Brief 15 K38** section 6 honest on screen — the suggestion preselects, and every other frame stays one tap away. |
 
 ---
 
@@ -437,6 +450,115 @@ names no per-medium type.
 **QML computes nothing here either (K15).** Match ranking, the person list, the face box geometry,
 and the scope label are C++.
 
+### The review tray (**K29**)
+
+**Brief 15 K38** produces a list of proposed items on every app open. This tab shows that list, and
+this section locks how. **Brief 15 owns the scan, the grouping, the frame suggestion, the copy, and
+the correlation. This brief owns the surface.** Nothing here re-derives a day, a group, or a
+suggestion.
+
+#### Two entry points
+
+| Entry | Shape | Rate |
+|---|---|---|
+| **Memories badge** | A count on the nav item. Permanent. | Always visible while the pending count is above zero. |
+| **Today banner** | One line. Non-modal. | At most once per calendar day, **and** only when the pending count grew. |
+
+**The badge never nags.** It shows a true number and it waits. It never animates, it never pulses,
+and it never interrupts anything. A traveler who ignores it for a week sees the same quiet number,
+larger.
+
+**The banner is the one nudge, and it is rate-limited twice.**
+
+1. **At most once per calendar day.** Not once per launch. A traveler who opens the app eight
+   times in a port day sees the banner once.
+2. **Only when the pending count grew.** A count that has not moved since the traveler last saw
+   the tray produces **no** banner. Repeating a prompt for items the traveler already declined is
+   the definition of nagging.
+
+**Dismissing snoozes until new items arrive, not until the next launch.** Persist
+`banner_seen_count` and `banner_seen_date`. The banner shows again only when the pending count
+exceeds `banner_seen_count`. A next-launch snooze is a timer, and a timer nags.
+
+The banner is **non-modal**. It never blocks Today, it never takes focus, and it never covers the
+day. Tapping it opens the tray; ignoring it costs nothing.
+
+**Windows** paints the badge and the banner the same way. The Windows scan of **Brief 15 K38**
+section 10 walks named folders, so the tray has content there too. This is not a `Theme.phoneChrome`
+surface.
+
+#### The tray body
+
+**Group under trip-day headers.** The day comes from **Brief 15 K38** Step B; this tab formats it
+and never computes it. Order days newest first, and order items inside a day by `ship_at` desc,
+which matches `refresh()` above.
+
+A **"Needs a day"** header collects the fail-closed items of Step B. It sorts last, so it never
+pushes settled days off the first screen.
+
+**Preselected on open:**
+
+- **every singleton**, and
+- **one suggested frame per near-duplicate group** (**Brief 15 K38** section 6).
+
+Preselection is a checkbox state, not a write. It survives a scroll and it resets on nothing.
+
+**Each day header carries two controls:**
+
+| Control | Words | Effect |
+|---|---|---|
+| `Approve day` | 2 | Imports every preselected item under that header. |
+| `Share this day with the trip` | 6 | Promotes that day's approved items out of the personal scope. |
+
+**A whole day costs two taps.** That is the number the design is built around: `Approve day`, then
+`Share this day with the trip`. A traveler who must decide item by item decides nothing.
+
+**`Share this day with the trip` is gated.** **Brief 15 K10** blocks every promotion path and every
+share path until Screening has an owner, and **Brief 15 K38** section 11 starts every imported row
+at `screen_state = "unscreened"`. So the control ships **disabled with a stated reason** until that
+owner exists. It does not ship hidden, because a hidden control gets re-invented, and it does not
+ship working, because **K10** is a block this brief does not get to lift.
+
+**A group paints a "+3" style chip.** The chip carries the count of the frames not preselected.
+Tapping it expands the group and shows every frame. Three rules, carried straight from **Brief 15
+K38** section 6:
+
+- Every other frame stays **visible**.
+- Every other frame is **one tap away**.
+- **The tab never hides a frame and never discards a frame.**
+
+A traveler who taps a different frame changes the preselection. The suggested frame is not special
+after that; it is one frame among the group's frames.
+
+#### The day shortlist on a "Needs a day" item (**Brief 15 K39**)
+
+An item under the "Needs a day" header paints what **Brief 15 PR 10** computed. This tab renders
+it and computes none of it.
+
+| Element | Class | Rule |
+|---|---|---|
+| Up to **three** day chips | CONTENT | The ranked shortlist. Never more than three, and never a truncated wider list painted as three. |
+| One confidence word | CHROME | `Probably` (1) \| `Maybe` (1) \| `Cannot tell` (2). **No percentage.** |
+| One reason line | CHROME | A fixed enumerated set, so a wrong suggestion is falsifiable on sight. |
+| `Use for the next 7 items` | CHROME | 6 words. Applies the tapped day to the next seven items in the bracket. |
+
+**On `Cannot tell`, paint the plain day list and no chips.** That is the **Brief 15 K39** section 8
+fail-closed path, and this tab must not dress it up. A shortlist the ledger could not narrow looks
+different from one it could, and the traveler can see which they are looking at.
+
+**A preselected day chip still takes the traveler's tap.** **Brief 15 K39** section 7:
+**preselection buys a tap, never consent.**
+
+#### What the tray does not do
+
+- It does not scan. **Brief 15 K38** owns the scan, and this tab reads its output.
+- It does not import. It calls the **Brief 15** approval path, which copies the bytes and advances
+  the watermark.
+- It does not screen (**K5**), and it does not lift the **Brief 15 K10** block.
+- It does not host the picker. **Brief 15 PR 8** owns that, on the capture overlay (**K20**).
+- It does not offer a per-item scope control. **Brief 15 K38** section 13 rules one day-level share
+  control, and this tab paints exactly that one.
+
 ### MemoriesViewModel
 
 Plain `QObject`. `QML_NAMED_ELEMENT(Memories)`. `QML_SINGLETON`. Same `create()` pattern as `TodayViewModel` (`D:\projects\tripplanner\client\src\TodayViewModel.h:85–91`).
@@ -465,10 +587,32 @@ Plain `QObject`. `QML_NAMED_ELEMENT(Memories)`. `QML_SINGLETON`. Same `create()`
 | `scopeName` | CONTENT | The one scope that answers. Never a list of scopes |
 | `people` | CONTENT | Enrolled people. Names come from `users`, not from a per-scope tag |
 | `matches` | CONTENT | `MemoryListModel *` of media in this scope only |
+| `pendingCount` | CONTENT | The review-tray badge number (**K29**). 0 hides the badge |
+| `bannerVisible` | CONTENT | True at most once per calendar day, and only when `pendingCount` grew |
+| `bannerLine` | CHROME | `New photos to review.` (4 words) |
+| `approveDayLabel` | CHROME | `Approve day` (2 words) |
+| `shareDayLabel` | CHROME | `Share this day with the trip` (6 words) |
+| `shareDayEnabled` | CONTENT | **False until Screening has an owner** (**Brief 15 K10**) |
+| `shareDayBlockedLine` | CHROME | `Screening is not ready.` (4 words). Shown when `shareDayEnabled` is false |
+| `needsDayLabel` | CHROME | `Needs a day` (3 words). The last header |
+| `pickerFallbackLine` | CHROME | `Pick photos yourself.` (3 words). Partial access (**Brief 15 K38** section 1) |
+| `confidenceWord` | CHROME | `Probably` \| `Maybe` \| `Cannot tell`. **Never a percentage** |
+| `reasonLine` | CHROME | One line from a fixed set, for example `The clock moved one hour that night.` |
+| `useForNextLabel` | CHROME | `Use for the next 7 items` (6 words) |
+| `dayChips` | CONTENT | Up to three ranked day dates from **Brief 15 K39**. Empty on `Cannot tell` |
+| `groupExtraCount` | CONTENT | The `+3` chip number. Frames in the group that are not preselected |
+| `tray` | CONTENT | `MemoryListModel *` of proposed items, grouped by day header |
 
 Do not bind an on-page `pageTitle`. Nav already paints `Memories`.
 
 Slots: `select(id)`, `clearSelection()`, `setSelectedCaption(text)`, `confirmTrashSelected()`, `restoreSelected()`, `openTrash()`, `closeTrash()`, `refresh()`. No `rejectSelected`.
+
+Tray slots (**K29**): `openTray()`, `closeTray()`, `dismissBanner()`, `togglePreselect(id)`,
+`expandGroup(groupId)`, `approveDay(dayDate)`, `shareDay(dayDate)`, `chooseDay(id, dayDate)`, and
+`useForNext(id, dayDate)`. `approveDay` calls the **Brief 15** approval path once per preselected
+item; it copies no bytes itself. `shareDay` is a no-op while `shareDayEnabled` is false. There is
+no `approveAll` slot and no `approveItem` slot that bypasses a day header: the day is the unit
+(**K29**).
 
 Person slots (**K27**): `setScope(scopeId)`, `enrollPerson(userId, photos)`,
 `confirmMatch(faceId, userId)`, `findPerson(userId)`, and `clearFind()`. There is no
@@ -593,6 +737,28 @@ Rules:
   `confirmMatch(faceId, userId)`. It writes the local gallery only.
 - No literal strings. No Network. No detector call.
 
+**`D:\projects\tripplanner\client\qml\components\ReviewTray.qml`** (**K29**)
+
+- `ListView` of day headers plus item tiles. Header bound to the day string the ViewModel made.
+- Header controls: `approveDayLabel` and `shareDayLabel`. `shareDayLabel` renders disabled while
+  `shareDayEnabled` is false, with `shareDayBlockedLine` beside it. Do not hide it.
+- A tile in a group paints the `+N` chip from `groupExtraCount`. Tap expands the group in place.
+- A "Needs a day" tile paints `dayChips`, `confidenceWord`, `reasonLine`, and `useForNextLabel`.
+  When `dayChips` is empty, paint the plain day list instead, and paint no chips.
+- Preselection is a checkbox bound to the model role. QML computes no preselection.
+- `pickerFallbackLine` shows once when access is partial or denied. It never re-prompts.
+- No literal strings. No Network. No scan call. No day arithmetic.
+
+**`D:\projects\tripplanner\client\qml\components\ReviewBanner.qml`** (**K29**)
+
+- Hosted on `TodayScreen.qml`. One line bound to `bannerLine`. `visible: Memories.bannerVisible`.
+- **Non-modal.** No overlay, no focus grab, no dim. It never covers the day.
+- Tap opens the tray. A dismiss control calls `dismissBanner()`.
+- It never animates and it never repeats inside one calendar day.
+
+**Nav badge** (**K29**): `JillBottomNav` binds `Memories.pendingCount` on the Memories item. Zero
+hides it. It never animates.
+
 **Trash sheet:** `listTrash()` rows. Each shows `trashLeaveLine` and `restoreLabel`. Hide the sheet when `trashCount` hits 0.
 
 `AppFrame.qml`:
@@ -611,6 +777,11 @@ Do not load `CaptureScreen` from this tab.
 
 PR 1 clears the 6-word memories stub (`CHROME_BUDGET` measured 23 → 17 if Ports/Pack stubs stay). Put every chrome word on `Memories.*`. Add to `CHROME`: `emptyLine`, `trashLabel`, `keepLabel`, `trashAction`, `confirmLabel`, `restoreLabel`, `captionLabel`, `photoLabel`, `videoLabel`, `voiceLabel`, `noteLabel`, `trashLeaveLine`. PR 6 adds
 `scopeLabel`, `enrollLabel`, `enrollPromptLine`, `confirmMatchLabel`, and `noMatchLine` (**K27**).
+PR 7 adds `bannerLine`, `approveDayLabel`, `shareDayLabel`, `shareDayBlockedLine`, `needsDayLabel`,
+`pickerFallbackLine`, `confidenceWord`, `reasonLine`, and `useForNextLabel` (**K29**). Add
+`pendingCount`, `dayChips`, and `groupExtraCount` to `CONTENT`; a count and a date are content, not
+chrome. **Every tray string binds. `ReviewTray.qml` and `ReviewBanner.qml` carry no QML literal**,
+so `CHROME_BUDGET` does not move for PR 7.
 Add caption binds to `CONTENT`. Extend `BIND_RE` to `Today|LeaveBy|Memories`. Do not raise `CHROME_BUDGET` unless a literal remains.
 
 `tst_memories_chrome.cpp` pins: null index → `emptyLine` is 2 words; `hasItems` is false.
@@ -979,6 +1150,40 @@ Extend Brief 15 `tst_capture_index.cpp` after glue, or `tst_memories_review.cpp`
 | An imported photograph with a face, in a scope with no enrolled person | edge | it joins `faces[]`; `matches` stays empty |
 | Any export, album, or backup path | **error** | the face index is never named |
 
+### Seam 8 — The review tray and the banner (**K29**)
+
+| Case | Kind | Expect |
+|---|---|---|
+| Pending count 0 | expected | no badge; no banner |
+| Pending count 5, never seen | expected | badge shows 5; banner shows once |
+| Same calendar day, second app open | **edge** | badge shows 5; **banner does not show** |
+| Next calendar day, count still 5 | **edge** | **banner does not show**; the count did not grow |
+| Next calendar day, count grew to 9 | expected | banner shows once |
+| Dismiss at 5, then count grows to 9 | expected | banner shows again |
+| Dismiss at 5, then relaunch the app at 5 | **error** | **banner does not show**; a snooze is not a launch timer |
+| Banner painted | boundary | non-modal; Today keeps focus; no overlay and no dim |
+| Tray opens with 3 singletons and one group of 4 | expected | 4 items preselected: 3 singletons plus 1 suggested frame |
+| Expand the group | expected | all 4 frames listed; the `+3` chip count matches |
+| Group count after any tray action | boundary | never falls; no frame is hidden and none is discarded |
+| Tap a non-suggested frame | expected | preselection moves; the suggested frame stays listed |
+| `Approve day` on a day with 4 preselected items | expected | 4 approval calls; **two taps** reach a shared day |
+| `Approve day` with nothing preselected | edge | zero approval calls; no error |
+| `shareDayEnabled` before Screening has an owner | **error** | false; `shareDay` is a no-op; `shareDayBlockedLine` paints |
+| `Share this day with the trip` control | boundary | present and **disabled**, never hidden (**Brief 15 K10**) |
+| A per-item scope control | **error** | the symbol is absent; only the day header shares |
+| An `approveAll` slot | **error** | absent; the day is the unit |
+| "Needs a day" header position | expected | sorts last, after every settled day |
+| Shortlist of 2 with `Probably` | expected | 2 chips; one confidence word; one reason line |
+| Shortlist of 3 with `Maybe` | expected | 3 chips |
+| `Cannot tell` | **boundary** | **zero chips**; the plain day list paints instead |
+| Any percentage string | **error** | absent from the ViewModel and from QML |
+| A preselected day chip | boundary | still requires a tap; no write happens on paint |
+| `useForNext` on a bracket of 10 | expected | 7 items take the day; the 8th does not |
+| Partial media access | expected | `pickerFallbackLine` once; tray empty; **zero** re-prompts on a second open |
+| Windows | expected | badge, banner, and tray all paint; not `Theme.phoneChrome` |
+| QML computes a day, a group, or a preselection | **error** | absent; C++ owns all three (**K15**) |
+| Any tray QML literal | **error** | absent; every string binds |
+
 ---
 
 ## PR Plan
@@ -1036,7 +1241,53 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
   file, no ONNX Runtime call, and no transport verb in this brief. Per Brief 15 **K34**, name no
   per-medium type.
 
-PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 5 is the compile-time include, not a runtime miss.
+### PR 7 — The review tray, the badge, and the Today banner
+
+- **Title:** Review and approve scanned items by trip day, in two taps
+- **Files:** `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.h`;
+  `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.cpp`;
+  `D:\projects\tripplanner\client\src\memories\ReviewTrayModel.h`;
+  `D:\projects\tripplanner\client\src\memories\ReviewTrayModel.cpp`;
+  `D:\projects\tripplanner\client\src\memories\BannerPolicy.h`;
+  `D:\projects\tripplanner\client\src\memories\BannerPolicy.cpp`;
+  `D:\projects\tripplanner\client\qml\components\ReviewTray.qml`;
+  `D:\projects\tripplanner\client\qml\components\ReviewBanner.qml`;
+  `D:\projects\tripplanner\client\qml\components\JillBottomNav.qml`;
+  `D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml`;
+  `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml`;
+  `D:\projects\tripplanner\client\CMakeLists.txt`;
+  `D:\projects\tripplanner\client\tests\tst_review_tray.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_banner_policy.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_memories_chrome.cpp`;
+  `D:\projects\tripplanner\client\tools\word_budget_check.py`
+- **Depends on:** PR 1 and PR 5. **Brief 15 PR 9** produces the proposed items, and **Brief 15
+  PR 10** produces the day shortlist. The tray paints an empty list without either, so PR 7 may
+  merge first and light up when Brief 15 lands.
+- **Changes:** **K29**. The tray is a surface over **Brief 15** output. It scans nothing, imports
+  nothing itself, and computes no day.
+  - **Badge.** `pendingCount` on the Memories nav item. Zero hides it. **It never animates and it
+    never nags.**
+  - **Banner.** `BannerPolicy` is pure and testable: it returns true at most **once per calendar
+    day**, and **only when the pending count grew** past `banner_seen_count`. A dismiss writes the
+    current count, so the snooze ends when new items arrive, **not at the next launch**.
+    Non-modal, no focus grab, no dim.
+  - **Tray.** Group under trip-day headers, newest first, "Needs a day" last. Preselect **every
+    singleton plus one suggested frame per group**. A `+N` chip expands a group, and **no frame is
+    ever hidden or discarded**.
+  - **Day controls.** `Approve day` (2 words) and `Share this day with the trip` (6 words) on every
+    header. **A whole day costs two taps.** `Share` ships **disabled** with
+    `shareDayBlockedLine`, because **Brief 15 K10** blocks every promotion path until Screening has
+    an owner. Disabled, never hidden.
+  - **Shortlist.** Paint up to three chips, one word of `Probably` / `Maybe` / `Cannot tell`, one
+    reason line, and `Use for the next 7 items`. **No percentage.** On `Cannot tell`, paint the
+    plain day list and **zero** chips.
+  - **Word budget.** Every string binds. No QML literal, so `CHROME_BUDGET` does not move.
+- **Tests:** Seam 8 above, in full. Expected, edge, and error on each. `BannerPolicy` is pure, so
+  its whole truth table is a unit test with an injected clock and no Qt UI type. Pin that
+  `shareDay` is a no-op while disabled, that no `approveAll` slot exists, that no per-item scope
+  control exists, and that no percentage string reaches the ViewModel or QML.
+
+PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 5 is the compile-time include, not a runtime miss. PR 7 paints an empty tray until Brief 15 PR 9 lands, so neither brief blocks the other.
 
 ---
 
@@ -1066,6 +1317,10 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K36** | Per-scope matches, `faces/index.json`, no self-refinement |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K37** | Two media source classes; `source` is a field, never a branch; full-resolution import |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **PR 8** | The import path: the system photo picker on Android, a chosen folder on Windows |
+| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K38** | The library scan, the near-duplicate grouping, and the suggested frame this tray shows |
+| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K38** section 13 | One day-level share control; no per-item scope control |
+| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K39** | The day shortlist: three chips, one confidence word, one reason line, no percentage |
+| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K10** | Screening has no owner, so `Share this day with the trip` ships disabled |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` §4 | Invariant **I6**: no derived artifact crosses a scope boundary |
 
 ---
@@ -1077,16 +1332,42 @@ PR 1 destub + nullable index   (mergeable now)
  ├─ PR 2 caption / detail
  │    ├─ PR 3 confirm-trash
  │    └─ PR 6 enrollment sheet + person search   (needs Brief 15 PR 6)
- └─ PR 4 list channel (idle without traveler auth)
+ ├─ PR 4 list channel (idle without traveler auth)
+ └─ PR 7 review tray + badge + banner   (empty until Brief 15 PR 9;
+                                         chips until Brief 15 PR 10)
 
 Brief 15 CaptureIndex ── PR 5 glue (main.cpp)
 ```
 
-Independently mergeable: PR 1 alone.
+Independently mergeable: PR 1 alone. PR 7 merges on PR 1 and PR 5, and it paints an honest empty
+tray until **Brief 15 PR 9** produces items.
 
 ---
 
 ## Revision summary
+
+Rev 7 (2026-08-15), Kelby's scan and clock rulings, on the surface side.
+
+- **K29**: the review tray. **Brief 15 K38** scans the device library on every app open and proposes
+  items; this tab shows them.
+- **Two entry points.** A **count badge on Memories is permanent and never nags**. A **Today banner
+  is one line and non-modal**, appears **at most once per calendar day**, and **only when the
+  pending count grew**. **Dismissing snoozes until new items arrive, not until the next launch.**
+- **The tray groups under trip-day headers.** Preselected on open: **every singleton, plus one
+  suggested frame per near-duplicate group**. A group paints a **`+3` style chip that expands**, and
+  **no frame is ever hidden or discarded**.
+- **Each day header carries `Approve day` and `Share this day with the trip`, so a whole day costs
+  two taps.** The share control ships **disabled**, never hidden, because **Brief 15 K10** blocks
+  every promotion path until Screening has an owner.
+- **The tray paints the Brief 15 K39 day shortlist**: up to three day chips, one word from
+  `Probably` / `Maybe` / `Cannot tell`, one falsifiable reason line, and `Use for the next 7 items`.
+  **No percentage.** `Cannot tell` paints the plain day list and zero chips.
+- New ViewModel members, all bound: `pendingCount`, `bannerVisible`, `bannerLine`,
+  `approveDayLabel`, `shareDayLabel`, `shareDayEnabled`, `shareDayBlockedLine`, `needsDayLabel`,
+  `pickerFallbackLine`, `confidenceWord`, `reasonLine`, `useForNextLabel`, `dayChips`,
+  `groupExtraCount`, and `tray`. New QML: `ReviewTray.qml` and `ReviewBanner.qml`, with **no
+  literal**, so `CHROME_BUDGET` does not move.
+- New **Seam 8** covers the tray and the banner. **PR 7** ships it.
 
 Rev 6 (2026-08-15), Kelby's import ruling.
 
