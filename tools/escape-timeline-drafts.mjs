@@ -61,6 +61,10 @@ export const ESCAPE_EVENING_SEA_DATES = ["2026-10-01", "2026-10-02"]
  *      because Azores summer time is UTC+0 and Madeira is UTC+1.
  *      Madeira to Gibraltar: 1 hour with no sea night between. The step is
  *      the port's own real offset, not an invented sea-day step.
+ *
+ * 4. The table holds one closing row past the sailing end, 2026-10-13. It
+ *    is not a trip day. It exists because the capture ladder closes trip
+ *    day D with the offset of day D+1. See the comment beside the row.
  */
 export const ESCAPE_SHIP_TIME_OFFSET_MIN = Object.freeze({
   "2026-09-26": -240,
@@ -80,6 +84,13 @@ export const ESCAPE_SHIP_TIME_OFFSET_MIN = Object.freeze({
   "2026-10-10": 120,
   "2026-10-11": 120,
   "2026-10-12": 120,
+  // The day after the sailing ends. It is not a trip day. The capture ladder
+  // closes trip day D with the offset of day D+1 (design brief 15, gap C45,
+  // rule K38 Step B), so the last trip day, 2026-10-12, needs this row.
+  // Without it every photograph from the disembarkation day resolves to no
+  // day. The value is 120 because Barcelona is UTC+2 in October and the ship
+  // has already arrived. Do not delete this row and do not change the value.
+  "2026-10-13": 120,
 })
 
 /**

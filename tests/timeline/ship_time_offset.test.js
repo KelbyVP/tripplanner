@@ -9,6 +9,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
 import {
+  ESCAPE_END,
   ESCAPE_SHIP_TIME_OFFSET_MIN,
   escapeShipTimeOffsetMin,
   escapeDayBodies,
@@ -131,11 +132,45 @@ describe("Escape ship time offset table", () => {
     }
   })
 
-  it("holds one entry per sailing date and no more", () => {
+  it("holds one entry per sailing date, plus the one closing row", () => {
+    // 17 sailing dates, then 2026-10-13. That last row is not a trip day.
+    // It closes the last trip day, 2026-10-12. Nothing else may join it.
     const keys = Object.keys(ESCAPE_SHIP_TIME_OFFSET_MIN).sort()
-    assert.equal(keys.length, 17)
+    assert.equal(keys.length, 18)
     assert.equal(keys[0], "2026-09-26")
     assert.equal(keys[16], "2026-10-12")
+    assert.equal(keys[17], "2026-10-13")
+    const sailing = keys.filter((k) => k <= ESCAPE_END)
+    assert.equal(sailing.length, 17)
+  })
+
+  it("resolves the morning after the last trip day", () => {
+    // Gap C45. The table must reach one day past the sailing end. Barcelona
+    // is UTC+2 in October and the ship has arrived, so the value is 120.
+    const offset = escapeShipTimeOffsetMin("2026-10-13")
+    assert.equal(typeof offset, "number")
+    assert.equal(offset, 120)
+  })
+
+  it("closes the last trip day, 2026-10-12, with the offset of 2026-10-13", () => {
+    // Design brief 15, gap C45, rule K38 Step B: the capture ladder closes
+    // trip day D with offset(D+1). The last trip day is 2026-10-12, the
+    // disembarkation day. Without the 2026-10-13 row this throws, and every
+    // photograph taken on the last day of the trip resolves to no day.
+    // Delete the 2026-10-13 row and this test fails.
+    const closeDayWithNextOffset = (day) => {
+      const next = new Date(day + "T00:00:00Z")
+      next.setUTCDate(next.getUTCDate() + 1)
+      return escapeShipTimeOffsetMin(next.toISOString().slice(0, 10))
+    }
+    assert.doesNotThrow(() => closeDayWithNextOffset(ESCAPE_END))
+    assert.equal(ESCAPE_END, "2026-10-12")
+    assert.equal(closeDayWithNextOffset("2026-10-12"), 120)
+    assert.equal(
+      closeDayWithNextOffset("2026-10-12"),
+      escapeShipTimeOffsetMin("2026-10-12"),
+      "the ship has arrived, so the closing offset holds Barcelona time"
+    )
   })
 
   it("rejects a date outside the sailing", () => {

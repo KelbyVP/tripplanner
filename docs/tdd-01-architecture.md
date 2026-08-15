@@ -1687,6 +1687,34 @@ and stamps no provenance of its own. It reports; the kernel decides.
 and `provenance` is a bag the kernel writes through. A new capability is a module and a table row,
 per I3, and never a new plane.
 
+**The on-device face runtime is ruled, and nothing in the tree ships it yet.**
+`D:\projects\tripplanner\client\assets\models\` does not exist today. Any claim that this project
+already ships an ONNX Runtime is false. Decision D21 names the runtime and the model pair; the
+table below closes the rest, and §8 Phase P carries the same ruling with the steps that land it.
+
+| Item | Source | Licence | Where it lives |
+|---|---|---|---|
+| ONNX Runtime, Android | `com.microsoft.onnxruntime:onnxruntime-android:1.20.1`, Maven Central | MIT | A gradle dependency. Gradle puts `libonnxruntime.so` in the package. |
+| ONNX Runtime, Windows | The `onnxruntime-win-x64-1.20.1` release asset of `https://github.com/microsoft/onnxruntime` | MIT | Fetched once, with a recorded `sha256`. |
+| YuNet, the detector | `face_detection_yunet_2023mar.onnx`, OpenCV Zoo | Apache 2.0 | `D:\projects\tripplanner\client\assets\models\` |
+| SFace, the recognizer | `face_recognition_sface_2021dec.onnx`, OpenCV Zoo | Apache 2.0 | The same directory. |
+| OCEC, the eye state | `https://github.com/PINTO0309/OCEC` | MIT | The same directory. |
+
+**One version is pinned, and a later version is a decision.** Version 1.20.1 sits in one variable
+in `D:\projects\tripplanner\client\CMakeLists.txt`, and every consumer reads that variable. The
+Phase P pass line prints the version the run resolved, so drift shows itself in a line rather than
+in a crash on a phone.
+
+**Every model file is named in `D:\projects\tripplanner\client\CMakeLists.txt`.**
+`verify-ui.ps1:225-231` walks `client\assets` and fails on any file the CMake file does not name.
+An unnamed model therefore breaks the client gate. `verify-ui.ps1:226` skips any name holding
+`LICENSE`, so an upstream licence file needs no row.
+
+**No licence here forces source disclosure.** MIT and Apache 2.0 ask for attribution alone. The
+application reaches four named people, so a copyleft runtime would bind Kelby to publish; neither
+of these does. This is why the runtime choice is recorded with its licence rather than with its
+version alone.
+
 #### Extract now - five more, from the Health Tracker and from TripPlanner
 
 **Kelby's decision, 2026-08-14: transition all six libraries. Defer none.**
@@ -2401,7 +2429,7 @@ the crossing, with the radio off, and the review tray behaves the same way it be
 **One step can fail without a network, and its cause is local data rather than connectivity.**
 Step B of §6.8.12 fails when a `days` row lacks its offset. It then fails closed: the item takes
 no day, and it waits for the traveler to choose one. Gap C13 covers the schema half of that
-dependency, and gap C45 covers the data half.
+dependency and stays open. Gap C45 covered the data half and resolved on 2026-08-15.
 
 **An imported item takes the traveler's own scope, never the shared trip scope.** The item is
 private until a deliberate act shares it, and that act is a promotion through the §6.8.2 gate.
@@ -2475,7 +2503,8 @@ divide the one job the itinerary may take from the one it may not.
    phone's zone does not change at all. Using the itinerary to adjust a displayed time writes an
    assumption where a measurement belongs. Gap C13 is the record of that mistake in this project.
 2. **It corroborates a clock jump the client already measured.** The reference trip advances the
-   ship clock by exactly 60 minutes on six scheduled nights; `tools/escape-timeline-drafts.mjs:65-83`
+   ship clock by exactly 60 minutes on six scheduled nights; the constant
+   `ESCAPE_SHIP_TIME_OFFSET_MIN` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs`
    holds the table. A measured 60-minute jump on a scheduled night is explained. The same jump on an
    unscheduled night is not. The itinerary never narrows a value inside a gap. It agrees or
    disagrees with a measurement somebody already took.
@@ -2512,8 +2541,9 @@ new day's clock at the moment the new day starts, so `offset(D+1)` is the offset
 moment.
 
 **On an eastbound sea day the interval is 23 hours, not 24.** The ship advances its clock overnight
-on most Escape sea days. `tools/escape-timeline-drafts.mjs:65-83` holds the frozen 17-day table,
-and it runs from -240 to +120 minutes. A day whose successor advances one hour is 23 hours long. A
+on most Escape sea days. The constant `ESCAPE_SHIP_TIME_OFFSET_MIN` in
+`D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` holds the frozen table, and it runs from
+-240 to +120 minutes. It carries the 17 trip days and one closing row for 2026-10-13. A day whose successor advances one hour is 23 hours long. A
 westbound crossing gives the mirror case at 25 hours.
 
 Two errors follow from that, and both are forbidden:
@@ -2545,13 +2575,21 @@ client to the same behavior.
 
 **This creates a data dependency, and it must hold before the sailing.** Every `days` row needs its
 offset, and the end boundary of the last trip day needs the offset of the day that follows the
-trip. Gap C13 covers the schema half: `pb/pb_migrations/002_collections.js:79` marks the field
-`required: false`, and §8 step 1.16 makes the reader fail closed. Gap C45 covers the data half,
-which C13 does not reach: the frozen table ends at `2026-10-12`, and the last day's end boundary
-asks for `2026-10-13`. **That breaks the day test for the whole of `2026-10-12`, not for its last
-hours alone.** The interval needs both ends, so a missing `offset(D+1)` refuses every instant on
-day D. No rung of step A rescues it, because the failure sits in step B. A high-confidence EXIF
-instant fails there exactly as an estimate does.
+trip. Gap C13 covers the schema half, and it stays open:
+`pb/pb_migrations/002_collections.js:79` marks the field `required: false`, and §8 step 1.16 makes
+the reader fail closed.
+
+**The data half is closed.** Gap C45 covered it and resolved on 2026-08-15.
+`ESCAPE_SHIP_TIME_OFFSET_MIN` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` now
+carries a closing row for `2026-10-13`, and
+`D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pins it with two tests. **The
+history is worth keeping, because it shows how the rule bites.** Before that row existed, the last
+day's end boundary asked for an offset the table did not hold, and the day test broke for the
+whole of `2026-10-12` rather than for its last hours alone. The interval needs both ends, so a
+missing `offset(D+1)` refuses every instant on day D. No rung of step A rescues that, because the
+failure sits in step B: a high-confidence EXIF instant fails there exactly as an estimate does. A
+later trip therefore extends its own offset table one day past its end, or it loses its
+disembarkation day the same way.
 
 **Step C. Resolve the occasion.** Convert the instant to ship time with the day from step B.
 
@@ -2846,7 +2884,6 @@ by file. Six changes follow, and each names its evidence in the row itself:
 | C42 | **`conflicts.participants` exists and nothing populates it, so a T6 rule matches no row** | `pb/pb_migrations/002_collections.js:311` creates `rel("participants", users.id, { maxSelect: 50, required: false })`. §6.9.4 defines it as the union of `versions[].by`, and §6.9.4's template T6 reads `participants.id ?= @request.auth.id`. BLUE searched `pb/pb_hooks/`, `tools/`, and `tests/`: the only writers are `tests/fixtures/reference-trip.js:677` and `:686`. No hook and no tool sets the field. | **High.** The earlier draft of this row said the field does not exist. **It exists; nothing fills it.** The consequence is the same and the fix is different. `required: false` plus no writer means a real conflict row carries an empty `participants`, so T6 grants read to the scope owner alone and hides the conflict from the two people in it. The field needs a writer in the same change that first writes a `conflicts` row. §6.9. |
 | C43 | **Six hook libraries hard-code the cruise vocabulary, so a road trip needs new code** | Four branch on the literal strings, and two more key data tables on them. Branching: `timeline_lib.js:20,87,151,414,417,452,469`; `cash_planner_lib.js:84,210` (`if (kind !== "port" && kind !== "disembark") continue`); `caption_lib.js:126,129,191,266,279,281,398,399,450,702`; `artwork_prompt_lib.js:62-64`, where `TIME_OF_DAY` keys on `port` and `sea`. Keyed tables: `packing_climate_pack.js:134,140` and `caption_voice_pack.js:18-19`. `pb/pb_migrations/002_collections.js:34` already declares `trips.type` as `["cruise", "road", "general"]`, and BLUE found **no code anywhere in `pb/pb_hooks/` that branches on `trips.type`**. | **High. Breaks I3.** The schema promises three trip types and the logic serves one. A road trip is not a configuration change today; it is an edit to four libraries and two packs. Move the day-kind vocabulary into a pack, per §6.7, and make `trips.type` select the pack. |
 | C44 | **`days_artwork_lib.js` and `occasions_artwork_lib.js` are near-duplicates; the second subject type cost about 241 lines** | `days_artwork_lib.js` is 221 lines and `occasions_artwork_lib.js` is 241 lines. `git diff --no-index` between them reports **62 insertions and 42 deletions**, so about 179 lines are identical. `pb/pb_hooks/catalog.js:14-16` states the promise in the tree: "A new subject type is a table entry, never a new branch (Brief 08 K5)." | **High. Breaks I3, in the file that documents the rule.** The second subject type was a whole library, not a table row. The third will be another. §6.3 folds both into one enqueue library driven by `ARTWORK_OF`. Gap S1 is the same defect one layer up. |
-| C45 | **The correlation rule needs an offset on every trip day and on the day after the last one, and the offset table stops at the last day** | §6.8.12 step B ends day D at `(D+1) 00:00 - offset(D+1)`, so the last trip day's end boundary reads the offset of the day after the trip. `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:65-83` freezes seventeen entries, `2026-09-26` through `2026-10-12`, and holds no `2026-10-13`. `escapeShipTimeOffsetMin` at `:90-97` throws on a date the table does not hold. `pb/pb_migrations/002_collections.js:79` marks `ship_time_offset_min` `required: false`, so no `days` row is obliged to carry one either. | **High. New on 2026-08-15. Severity re-checked the same day and kept at High.** C13 covers the schema half of this dependency, and this row covers the data half. **The consequence is larger than the first draft of this row stated.** Step B's interval needs both ends, so a missing `offset(D+1)` refuses **every** instant on `2026-10-12`, not the last hours alone. **No rung of step A rescues it**, because the failure sits in step B: a high-confidence EXIF instant fails there exactly as an estimate does. Every photograph of disembarkation day therefore takes no day and waits for the traveler, and that is the day of the last photographs of the trip. **Why the row stays High rather than rising to Critical.** Step B fails closed, so the defect is silent rather than wrong. No item and no hour is lost, the traveler keeps a manual choice, and the two closing changes are known and small. This register keeps Critical for a broken security invariant, an unrecoverable loss, or an unmeasured risk against a fixed date. This row is none of the three. Two changes close it, and both must land before the sailing: extend the offset table by one day past the trip end, and populate `ship_time_offset_min` on every `days` row. §6.8.12 step B states the rule that needs it. |
 | C12 | `devices` rules key on `created_by`, and the `user` relation is referenced by no rule | `002_collections.js:16-17`; `collection_rules.js:37-43` makes T4 list, view, update, and delete `created_by = @request.auth.id`. | **High.** Two consequences, not the contract drift alone. **It breaks the device-revoke path:** app-spec §3.5 requires a device to appear in Settings on every other device of that user and any device to revoke another, but a device Kelby registers for Jill is Kelby's row and stays invisible to Jill. **And no device can create its own registration row:** the T4 `createRule` requires an authenticated scope member, while a joining device has no token by definition (app-spec §3.5 steps 3-4). Raised from Low. This is a usability defect, not a security one; §6.4.14 states it and §4.1 states why it still earns the work. **The invite design closes this row, and the work is scheduled.** §6.4.14 moves `devices` off T4 and onto a new template T7. T7 keys list, view, update, and delete on `user = @request.auth.id`, so every device of one person is visible to every other device of that person. T7's `createRule` is `null`, so no rule admits an unauthenticated write. `POST /api/tp/register` creates the row with server privilege and is the only writer. That deletes the token-less premise: the device never creates its own row. Phase 1 lands the template and the route. |
 | C21 | The delivery script exits 0 whatever `failed` holds, and defaults `TP_URL` to the gate's port | `tools/deliver-notices.mjs:166`; `:24` defaults to `http://127.0.0.1:18091` | High. The scheduled task reports success after a total failure. A missing variable points production ops at nothing. |
 | C22 | The model-level `status` derivation catches, logs, and calls `e.next()`; it also skips on a falsy `state` | `pb/pb_hooks/reminders_deliver.pb.js:32-35` and `:45-48` wrap each body in a `try` and then call `e.next()`. `:29` and `:42` guard on `if (state)`. | High. **This row supersedes C2 and stays live.** C2's symptom returns silently on any raise. A task written without `state` keeps a stale `status`. |
@@ -2883,7 +2920,7 @@ by file. Six changes follow, and each names its evidence in the row itself:
 | C6 | No `cascadeDelete` anywhere, and no deletion contract | `collection_rules.js:53-62`. Brief 18 K12 purges local files and never deletes the server row. | Medium. Orphans block updates permanently. A purged local file re-pulls once `sync` lands with a collection registry, so the traveler's deletion does not stick. Tombstones are needed alongside the `created` and `updated` fields of C3. Revocation propagation also needs it on `album_media.memory` (§6.8.3). See §8, step 5.3. |
 | C7 | Synchronous transport blocks the interface | `QNetworkArtworkTransport.cpp:42-44` | Medium. Violates I2. |
 | C8 | Rule audit accepts wrong non-empty rules | `verify.ps1:420-430` tests each of the five rules against `""` only. The earlier citation of `:411-418` pointed at the superuser login and the collection fetch. | Medium. Gate blind spot. |
-| C13 | `ship_time_offset_min` is optional in the schema | **The earlier evidence was wrong and is replaced.** `tools/seed-escape-timeline.mjs:81` is `dayIndex`, and `tests/fixtures/reference-trip.js:163` is `tripId`. Neither writes the field. The real writer is `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:125`, fed by `escapeShipTimeOffsetMin` at `:90-97` and a frozen 17-day table at `:65-83`. That table carries -240 through +120, not a literal `0`. `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pins it. `pb/pb_migrations/002_collections.js:79` marks the field `required: false`. | **Medium. Lowered from Critical on 2026-08-15.** The disaster case does not exist: the Escape seed writes the real eastbound offsets, and a test holds them. One real gap survives. A day row written by any other path may omit the field, and `required: false` lets it. Make the field required, or make the reader fail closed on an absent value. §8 step 1.16 carries that one change, inside migration `012`. **This row covers the schema half alone. Gap C45 covers the data half**, which §6.8.12 step B added on 2026-08-15: the day after the last trip day also needs an offset, and no table holds one. |
+| C13 | `ship_time_offset_min` is optional in the schema | **The earlier evidence was wrong and is replaced.** `tools/seed-escape-timeline.mjs:81` is `dayIndex`, and `tests/fixtures/reference-trip.js:163` is `tripId`. Neither writes the field. The real writer is `buildEscapeDayDrafts` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs`, fed by `escapeShipTimeOffsetMin` and the frozen table `ESCAPE_SHIP_TIME_OFFSET_MIN`. That table carries -240 through +120, not a literal `0`. Cite the three names rather than their line numbers; the table grew when C45 closed, and every earlier line citation rotted. `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pins it. `pb/pb_migrations/002_collections.js:79` marks the field `required: false`. | **Medium. Lowered from Critical on 2026-08-15.** The disaster case does not exist: the Escape seed writes the real eastbound offsets, and a test holds them. One real gap survives. A day row written by any other path may omit the field, and `required: false` lets it. Make the field required, or make the reader fail closed on an absent value. §8 step 1.16 carries that one change, inside migration `012`. **This row covers the schema half alone. Gap C45 covered the data half and resolved on 2026-08-15**: the day after the last trip day also needs an offset, and the table now holds one for `2026-10-13`. |
 | C9 | `*.pb.js` files are unmeasured, and no include can reach them | `verify.ps1:173-212`. They execute inside PocketBase's JSVM rather than node. | Medium. 176 lines of policy uncovered in `artwork.pb.js:112-170`. This is the smaller half of the coverage hole; C14 is the larger half. |
 | C32 | `reminders_eval_lib.js` fails open on load and on lookup | `:24-29` (`loadAll` returns `[]`), `:143-145` (a failed `findFirstRecordByFilter` reads as "no existing task"), empty catches at `:77,:86,:96,:233` | Medium. The engine creates a duplicate task. C4's shape in the oldest subsystem. |
 | C33 | A total evaluation failure is swallowed, and an ambiguous bank scope removes the cash-order prompt | `pb/pb_hooks/reminders.pb.js:15-17`; `cash_planner_lib.js:462-463` returns `null`, so `prompt_bundle_lib.js:35` emits nothing | Medium. |
@@ -2924,6 +2961,7 @@ by file. Six changes follow, and each names its evidence in the row itself:
 
 | # | Gap | Evidence | Risk |
 |---|---|---|---|
+| C45 | **The correlation rule needs an offset on every trip day and on the day after the last one, and the offset table stopped at the last day** | §6.8.12 step B ends day D at `(D+1) 00:00 - offset(D+1)`, so the last trip day's end boundary reads the offset of the day after the trip. The table held `2026-09-26` through `2026-10-12` and no `2026-10-13`, and `escapeShipTimeOffsetMin` throws on a date the table does not hold. The consequence was the whole of disembarkation day: step B's interval needs both ends, so a missing `offset(D+1)` refused **every** instant on `2026-10-12`, and no rung of step A rescued it. | **Resolved 2026-08-15.** `ESCAPE_SHIP_TIME_OFFSET_MIN` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` now carries the row `"2026-10-13": 120`. A comment beside the row names the rule that needs it and tells a later reader not to delete it. Two tests in `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pin it. The second builds the day-after date arithmetically from `ESCAPE_END`, so it reproduces the rule rather than a literal, and a change to the trip end carries the test with it. The server gate passes at 1103 assertions, up from 1101. **C13 stays live and covers the schema half**: `pb/pb_migrations/002_collections.js:79` still marks `ship_time_offset_min` `required: false`, so no `days` row is obliged to carry one. |
 | S8 | Toolchain mismatch blocked any shared C++ library | C++17/Qt 6.8 against C++20/Qt 6.11 | **Resolved 2026-08-14.** The client is C++20 and Qt 6.11.1. See §6.6, prerequisite 1. **No §8 step carries this row**, because decision D1 already landed the change. |
 | C2 | `tasks.status` never derived for engine-written tasks | The derivation moved to the model hooks. `pb/pb_hooks/reminders_deliver.pb.js:25-49` registers `onRecordCreate` and `onRecordUpdate` on the `tasks` tag, and both call `u.statusFromState(state)`. A model hook fires for `app.save()`, so the engine write at `reminders_eval_lib.js:204` now derives status. The docblock at `:8-13` records the reason. | **Resolved 2026-08-15.** BLUE verified it against the working tree. **Superseded by C22, which stays live.** The repair catches, logs, and calls `e.next()` (`:32-35`, `:45-48`), and it skips when `state` is falsy (`:29`, `:42`). The symptom returns on any raise. Read C22 with this row. |
 | C4 | `loadLiveRows` fails open | `pb/pb_hooks/days_artwork_lib.js:131-134` now logs the real cause and rethrows. `:118-120` raises when `app.findRecordsByFilter` is absent, so a missing method can no longer read as "no rows". The docblock at `:108-116` states the policy: an empty list and a failure stay distinct outcomes. | **Resolved 2026-08-15.** BLUE verified it against the working tree. |
@@ -3000,9 +3038,32 @@ probe. It touches no server, no production data, and no migration, so nothing Ph
 at risk from it. It also carries no owner decision, which makes it the one phase that starts
 before Kelby rules anything.
 
+**Phase P's wave-1 exit is its stage 1, which needs no device.** The phase proves the package by
+opening it as an archive, and a file answers questions about itself. Stage 2 boots a phone and
+gates design brief 15 PR 6 in wave 11 alone. Wave 2 therefore never waits for hardware.
+
 **Phase 4 sits in wave 9 because its real dependency is wave 8.** It adopts `media-capture` from
 step 5.4 and `speech` from step 5.5. It does not depend on step 3.5 or step 3.6, because it writes
 to `CaptureIndex` rather than to `LocalStoreRepository` or `SyncEngine`.
+
+**Wave 11 executes each brief's pull-request plan verbatim, in the order that brief gives.** A
+brief's own plan is the authoritative step list for its own screens. This section does not
+duplicate one, and it never will. A copied plan is a second source of truth that ages the moment
+its brief changes, and the brief is where the screen, the strings, and the acceptance checks
+already live. Read the brief; do not read a summary of it here.
+
+**The counts are named here, so a reader can tell whether a brief's plan is complete.** Design
+brief 15, at `D:\projects\tripplanner\docs\design-brief-15-capture.md`, carries eleven pull
+requests, numbered PR 0 to PR 10. Design brief 18, at
+`D:\projects\tripplanner\docs\design-brief-18-memories.md`, carries seven, numbered PR 1 to PR 7.
+A brief that has lost a pull request is short against these counts. Brief 15's PR 0 is the one
+exception to the verbatim rule: Phase P owns that job in wave 1, so PR 0 restates this plan's
+ruling and adds nothing.
+
+**Wave 11 therefore delivers the import path, the device library scan, face enrolment and
+matching, the day shortlist, and the review tray.** None of the five is unscheduled, and none of
+them earns a step of its own in this section. §6.8.10, §6.8.11, and §6.8.12 state the architecture
+each one must obey; the two briefs state the steps that build them.
 
 **Depth is the number to attack.** A step that leaves its wave shortens the plan. A step that
 needs a wave of its own lengthens it. Nothing else in this section moves the plan.
@@ -3016,7 +3077,8 @@ A verification cycle is wall-clock time that no agent can compress. It is the se
 | Server gate | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify.ps1` | 21 seconds, measured 2026-08-15. It starts a temporary PocketBase, runs the pack twins, runs the node test list, measures coverage, and audits the rules. |
 | Client gate, warm build tree | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\verify-ui.ps1` | 32 seconds, measured 2026-08-15 against an up-to-date `client/build-tests`. `ctest` alone is 13 seconds of it. |
 | Client gate, cold build tree | the same command against an empty build directory | unmeasured. The Ninja build of the Qt target dominates it. Measure it once and record the number here. |
-| Android package cycle | `D:\projects\tripplanner\client\tools\build-android.ps1` | unmeasured, and the script does not exist. No Android build has ever run, per gap S30. Phase P step P.3 writes the script, and its pass line produces the first number. |
+| Android package cycle, stage 1 | `D:\projects\tripplanner\client\tools\build-android.ps1` with no device | unmeasured, and the script does not exist. No Android build has ever run, per gap S30. Phase P step P.3 writes the script, and its stage-1 pass line produces the first number. |
+| Android package cycle, stage 2 | the same script with a phone attached, per physical prerequisite PP1 | unmeasured. It adds an install and an application launch to stage 1. It runs rarely: once in Phase P, and again before design brief 15 PR 6. |
 
 **Measure a cycle before you quote it.** The two numbers above rest on timed runs of 2026-08-15.
 Both runs failed when they were timed, and a failing run is not always the length of a passing
@@ -3051,8 +3113,8 @@ The phase table below names which phases carry an expensive cycle. Three cycle s
 expensive, and each for its own reason:
 
 - **The client gate**, because it configures and builds a Qt target before it asserts anything.
-- **The Android package cycle**, because it adds `androiddeployqt`, an install, and a device or
-  emulator boot to the client build.
+- **The Android package cycle**, because it adds `androiddeployqt` and archive assertions to the
+  client build at stage 1, and an install and a boot on a physical phone at stage 2.
 - **The production cycles of Phase A and Phase 1**, because a restore rehearsal, `verify-prod.ps1`,
   and a canary write each run against a copy of production rather than against a scratch instance.
 
@@ -3079,6 +3141,19 @@ exist. Nine sit inside a phase; the tenth bounds every server phase.
 every phase except Phase P waits for it. Phase P is the one exception, and that is why it sits in
 wave 1: it needs no server, no backup, and no ruling, so it starts while K1 is still pending.
 
+##### Physical prerequisites, which are not decisions
+
+**A physical prerequisite is a hand on a cable, not a ruling.** It carries no judgment and no
+design call, so it does not belong in the table above. It still stops work when nobody does it, so
+it is written down rather than left to surface at a pass line. One exists.
+
+| # | Owner | The act | What waits |
+|---|---|---|---|
+| PP1 | Kelby | Attach a physical `arm64-v8a` phone on API 33 or later over USB, and give its `adb` serial to `build-android.ps1` as `TP_ANDROID_SERIAL`. | Phase P stage 2 alone, and through it design brief 15 PR 6 in wave 11. **Nothing in waves 1 to 10 waits for it.** Phase P's wave-1 exit is stage 1, which opens the package as an archive and needs no device. |
+
+**PP1 has a long runway on purpose.** It is named in wave 1 and it binds in wave 11, so Kelby sees
+it ten waves before it costs anything. A reader who meets it at the pass line has met it too late.
+
 ##### 4. Rework risk
 
 A wrong call early forces a re-run of everything downstream. These are the steps where a wrong
@@ -3095,14 +3170,14 @@ call is expensive, and what makes it expensive.
 | G.3 to G.5, the renames | 46 sites carry `ship_time` alone, and all three renames touch a column on live rows. A wrong field name is paid twice, and the second payment needs a second quiet window. |
 | 5.0, `core-kernel` | Three C++ consumers depend on the subset it draws. A wrong subset drags `models.h` and the Health Tracker's whole domain into every library extracted after it. |
 | 5.3, `sync` | `collections()` order is load-bearing, and pull advances the watermark over skipped rows, so a loss is never re-pulled. The cost is a traveler's data, not effort. |
-| P.1 to P.4, the Android package | A toolchain surprise found late means every client phase wrote code that nobody compiled for the target. Phase P sits in wave 1 for this reason alone. |
+| P.0 to P.5, the Android package | A toolchain surprise found late means every client phase wrote code that nobody compiled for the target. Phase P sits in wave 1 for this reason alone. **Stage 1 is what buys the early warning**, because it needs no phone: a missing native library, a missing model, or a wrong manifest fails in wave 1 rather than in wave 11. |
 
 ##### The phase table
 
 | Phase | Wave | Beside its wave siblings | Owner decisions | Expensive verification cycle |
 |---|---|---|---|---|
 | A, depth 1 | 1 | yes, beside Phase P | 1 (K1) | no. A service stop, a copy, and a `sha256`. |
-| P | 1 | yes, beside Phase A depth 1 | 0 | yes. An Android configure, build, `androiddeployqt`, install, and device or emulator boot. |
+| P | 1 | yes, beside Phase A depth 1 | 0, plus physical prerequisite PP1 for stage 2 | yes. Stage 1 is an Android configure, build, and `androiddeployqt`, then archive assertions with no device. Stage 2 adds an install and a boot on a physical `arm64-v8a` phone, and it does not gate wave 2. |
 | 0 | 2 | no sibling | 0 | yes. Step 0.11 re-runs the server gate against every file it newly covers. |
 | A, depth 2 | 3 | no sibling | 1 (K2) | yes. A full restore rehearsal on a copy of production. |
 | 3, steps 3.1 to 3.4 | 4 | the four steps run in order | 0 | yes. Each step re-runs the client gate. |
@@ -3328,31 +3403,196 @@ script. Every later client phase writes code that nobody has compiled for the ta
 **The toolchain is installed. The gap is configuration, not tooling.** The Qt
 `android_arm64_v8a` kit sits at `C:\Qt\6.11.1\android_arm64_v8a`. `androiddeployqt.exe` ships in
 the host kit at `C:\Qt\6.11.1\msvc2022_64\bin\androiddeployqt.exe`. NDK 28 and NDK 29, the full
-SDK, and JDK 17 are present. This phase writes the four missing files and proves the result.
+SDK, and JDK 17 are present. This phase writes the missing files and proves the result. **That is
+why this phase is small.** Nothing here installs a toolchain or resolves a version conflict. Every
+step writes a file or runs a command against tooling that already sits on the machine.
 
 **This phase runs beside Phase A depth 1, and nothing gates it.** It touches no server, no
 production data, and no migration, so no backup protects anything it can damage. It needs no quiet
 window and no owner decision. It is therefore the work that starts first, before Kelby rules K1.
 
+**It does need one physical act from Kelby, and that is not a decision.** Stage 2 of the pass
+condition installs the package on a phone, so somebody must attach one. §8 records it as physical
+prerequisite **PP1**, with Kelby as its owner, in a table of its own beside the owner-decision
+table. A decision is a ruling that work waits on; a physical prerequisite is a hand on a cable. The
+two are separated so a reader sees PP1 coming rather than meeting it at the pass line. Stage 1
+needs no device, so PP1 blocks nothing in wave 1 and nothing in wave 2.
+
+**Phase P owns the Android package proof for the whole plan.** Design brief 15 PR 0 describes the
+same work at
+`D:\projects\tripplanner\docs\design-brief-15-capture.md`. That brief executes in wave 11, and a
+wave-11 brief cannot own a wave-1 job. This section is the authority. The brief points here and
+adds nothing of its own. Where the two disagree on a value or on a pass line, this section wins.
+
+##### The package identity, ruled here
+
+**These values are settled now, so no later phase edits the manifest.** A manifest change forces a
+new package build and a new device run, which is the most expensive cycle in the plan.
+
+| Setting | Value | Why this value |
+|---|---|---|
+| Package name | `com.kelbyvp.tripplanner` | A reverse-domain name Kelby controls. It is the identity Android and the update channel key on, so it never changes after the first install. |
+| Minimum SDK | 33, Android 13 | `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` first exist at API 33. A lower minimum forces the retired `READ_EXTERNAL_STORAGE` beside them, which is two permission models for one feature. |
+| Target SDK | 35, Android 15 | The current target Qt 6.11 supports. |
+| ABI | `arm64-v8a`, one ABI | Every phone in scope is arm64. A second ABI doubles the package and the native runtime for no reader. |
+| Version name | The `VERSION` of `project(TripPlannerClient ...)` at `D:\projects\tripplanner\client\CMakeLists.txt:2` | One version number for both targets. |
+
+##### The permission list, declared in full now
+
+**The manifest declares all eight permissions in Phase P.** Later phases request them at run time;
+none of them adds a permission. The scan, the capture, and the channel are all known today, so
+declaring them one at a time buys nothing and costs a package cycle each time.
+
+| Permission | Which feature needs it |
+|---|---|
+| `android.permission.CAMERA` | Photograph and video capture, Phase 4. |
+| `android.permission.RECORD_AUDIO` | Voice capture and transcription, Phase 4. |
+| `android.permission.READ_MEDIA_IMAGES` | The device library scan, §6.8.11. |
+| `android.permission.READ_MEDIA_VIDEO` | The same scan over video, per decision D30. |
+| `android.permission.READ_MEDIA_VISUAL_USER_SELECTED` | The partial-access state of the scan. It first exists at API 34. Android ignores an unknown permission at API 33, so one manifest serves both levels. |
+| `android.permission.INTERNET` | The artwork and caption channel of Brief 06b. It is the one network path the client holds. |
+| `android.permission.POST_NOTIFICATIONS` | The reminder deliveries of `reminders_deliver.pb.js`. It is a run-time permission from API 33. |
+| `android.permission.ACCESS_NETWORK_STATE` | Qt reads reachability through it. The Qt Android template declares it, so omitting it now means adding it later. |
+
+**The manifest declares nothing else.** It refuses `READ_EXTERNAL_STORAGE` and
+`WRITE_EXTERNAL_STORAGE`, which the media permissions replaced. It refuses every location
+permission: §6.8.12 reads a GPS timestamp out of a photograph's own metadata and never asks the
+device where it is.
+
+##### The face runtime and the models, ruled here
+
+**Nothing in the tree ships a runtime or a model today.**
+`D:\projects\tripplanner\client\assets\models\` does not exist. Decision D21 named the runtime and
+the model pair and stopped there. The rows below close the rest, and §6.6 carries the same ruling
+beside the `local-ai` library.
+
+| Item | Source | Licence | How it arrives |
+|---|---|---|---|
+| ONNX Runtime, Android | `com.microsoft.onnxruntime:onnxruntime-android:1.20.1`, Maven Central | MIT | The gradle file of step P.1 declares the dependency. Gradle puts `libonnxruntime.so` in the package. |
+| ONNX Runtime, Windows | The `onnxruntime-win-x64-1.20.1` release asset of `https://github.com/microsoft/onnxruntime` | MIT | Step P.0 fetches it once and records its `sha256`. |
+| YuNet, the detector | `face_detection_yunet_2023mar.onnx`, OpenCV Zoo | Apache 2.0 | `D:\projects\tripplanner\client\assets\models\yunet.onnx` |
+| SFace, the recognizer | `face_recognition_sface_2021dec.onnx`, OpenCV Zoo | Apache 2.0 | `D:\projects\tripplanner\client\assets\models\sface.onnx` |
+| OCEC, the eye state | `https://github.com/PINTO0309/OCEC`, about 112 KB | MIT | `D:\projects\tripplanner\client\assets\models\ocec.onnx`. Brief 15 K41 uses it; Phase P only proves it loads. |
+
+**Phase P ships the two face models as package assets. A later phase consumes them.** Neither
+`D:\projects\tripplanner\client\assets\models\` nor either file exists today, so step P.0 creates
+the directory and both files. Design brief 15 PR 6 lists the same two paths and annotates them
+"Phase P ships both; this PR consumes them", so the two documents name one artifact each and
+neither claims to create it twice. Read the split the same way from either side: **Phase P ships;
+brief 15 consumes.**
+
+**Version 1.20.1 is pinned, and a later version is a decision rather than an accident.** One
+variable in `D:\projects\tripplanner\client\CMakeLists.txt` holds it, and
+`build-android.ps1` reads that variable rather than a second copy. The pass line prints the
+version the run resolved, so a drift shows itself in the line rather than in a crash on a phone.
+A version change re-runs Phase P in full.
+
+**Every licence here is permissive, and none of them forces source disclosure.** MIT and Apache 2.0
+both ask for attribution alone. The application reaches four named people, so a copyleft runtime
+would be a real constraint; neither of these is one. Each model carries its upstream `LICENSE`
+file beside it in `D:\projects\tripplanner\client\assets\models\`. `verify-ui.ps1:226` skips any
+file whose name holds `LICENSE`, so a licence file needs no row in the CMake file.
+
 | Step | Test written first | Then |
 |---|---|---|
-| P.1 | A build test asserts that `D:\projects\tripplanner\client\android\AndroidManifest.xml` exists and declares the package name, the minimum SDK, and the camera and microphone permissions. It fails; the directory does not exist. | Seed `D:\projects\tripplanner\client\android\` from the Qt template. Add the manifest and the gradle files. |
-| P.2 | A CMake test configures the client for Android and asserts the configure step succeeds. It fails. | Add an `if(ANDROID)` block to `D:\projects\tripplanner\client\CMakeLists.txt`, beside the existing `if(WIN32)` block. Set `QT_ANDROID_PACKAGE_SOURCE_DIR`, the ABI, and the deployment settings. |
-| P.3 | A script test runs `D:\projects\tripplanner\client\tools\build-android.ps1` and asserts a nonzero exit on any failed sub-step. It fails; the script does not exist. | Write `build-android.ps1`. It configures, builds, and runs `androiddeployqt`. It fails closed on the first failed sub-step. |
-| P.4 | A probe test loads the two face models on the device and asserts the reported embedding dimension. It fails; no probe is linked. | Link a probe into the package. It loads the YuNet detector and the SFace recognizer through ONNX Runtime, per decision D21, and prints the embedding dimension. |
+| P.0 | An asset test asserts that `D:\projects\tripplanner\client\assets\models\` holds the three models and the one bundled test image, that each `sha256` matches a recorded value, and that `D:\projects\tripplanner\client\CMakeLists.txt` names every one of them. It fails; the directory does not exist. | Add the directory, the three models, the test image, and the four `LICENSE` files. Name each model and the image in the CMake file. `verify-ui.ps1:225-231` walks `client\assets` and fails on any file the CMake file does not name, so an unnamed model breaks the client gate rather than the Android build. |
+| P.1 | A build test asserts that `D:\projects\tripplanner\client\android\AndroidManifest.xml` exists and declares the package name `com.kelbyvp.tripplanner`, minimum SDK 33, target SDK 35, and all eight permissions of the table above. It fails; the directory does not exist. | Seed `D:\projects\tripplanner\client\android\` from the Qt template. Add the manifest and the gradle files. The gradle file declares the pinned ONNX Runtime dependency. |
+| P.2 | A CMake test configures the client for Android and asserts the configure step succeeds. It fails. | Add an `if(ANDROID)` block to `D:\projects\tripplanner\client\CMakeLists.txt`, beside the existing `if(WIN32)` block at `:104`. Set `QT_ANDROID_PACKAGE_SOURCE_DIR`, the ABI, and the deployment settings. |
+| P.3 | A script test runs `D:\projects\tripplanner\client\tools\build-android.ps1` with no device and asserts a nonzero exit on any failed sub-step. It fails; the script does not exist. | Write `build-android.ps1`. Stage 1 configures, builds, runs `androiddeployqt`, then opens the package as an archive and asserts the four facts of the stage-1 table. It fails closed on the first failed sub-step. Stage 1 never touches `adb`. |
+| P.4 | A probe test loads the two face models on the device and asserts the reported embedding dimension. It fails; no probe is linked. | Link a probe into the package. It loads the YuNet detector and the SFace recognizer through ONNX Runtime, per decision D21, and prints the embedding dimension. The stage-2 half of `build-android.ps1` installs, launches, and reads that line. Stage 2 needs physical prerequisite PP1, so it may land after the wave-1 exit. |
+| P.5 | A gate test runs `verify-ui.ps1` with the probe source in the tree and asserts a pass. It fails. `verify-ui.ps1:425-437` fails closed on any file under `D:\projects\tripplanner\client\src\` that no ctest binary loads, and `:426` exempts `main.cpp` alone. The probe is device-only arm64 code, so no ctest binary can load it. | Extend the exemption in `verify-ui.ps1` to the device-only probe source, named file by file, never by a wildcard. The comment above `:422` states the reason for each name. Land this in the same change as the probe. Without it the client gate breaks on the first pull request of the phase. |
 
-**Pass condition: one command, one line, fails closed.** `build-android.ps1` prints a single
-line naming the ABI, the package size in bytes, that the Qt runtime loaded on the device or the
-emulator, and that both face models answered with the expected embedding dimension. Any failed
-sub-step exits nonzero and prints no pass line.
+##### The pass condition runs in two stages
 
-**Proof of the package without proof of the native library proves the wrong half.** An `.apk`
-that installs and shows a blank window says nothing about whether ONNX Runtime resolved its
-`.so`, whether the model files reached the assets, or whether the ABI matches the device. The
-probe is the half that matters, and the package is only its carrier.
+**Most of what this phase proves needs no hardware, so the phase does not wait for hardware.** A
+package is a file, and a file answers questions about itself. `build-android.ps1` therefore runs
+two stages, and each prints one line and fails closed.
 
-**Exit:** the pass line prints from one command on a clean checkout. The four artifacts are in
-the tree. Gap S30's Android half closes here. Its Windows half closes at step 5.10, where `packaging` publishes the Windows installer and its download page.
+**Stage 1: no device. This is the phase's gating exit.** The script configures, builds, and
+packages. It then opens the package as an archive and asserts four facts about the file:
+
+| Assertion | Read from |
+|---|---|
+| The package exists, and its size is reported in bytes. | The file itself. |
+| The package holds the ONNX Runtime native library for `arm64-v8a`. | The `lib/arm64-v8a/` entry for `libonnxruntime.so` inside the archive. |
+| The package holds all three model assets at their declared paths. | The asset entries for `yunet.onnx`, `sface.onnx`, and `ocec.onnx`. |
+| The manifest declares the eight permissions, the package name, the minimum SDK, and the target SDK. | The manifest inside the archive. |
+
+```
+PASS  stage 1  abi arm64-v8a  package 88214016 bytes  onnxruntime lib present  models 3/3  manifest ok
+```
+
+**Wave 2 starts when stage 1 passes.** Nothing in the rest of the plan waits for stage 2. Stage 1
+catches every failure that would otherwise let a client phase write code nobody compiled for the
+target, which is the whole reason §8 rework puts Phase P in wave 1.
+
+**Stage 2: device attached. It confirms the runtime runs on real hardware.** The script installs
+the package, launches it, and runs the probe:
+
+```
+PASS  stage 2  device <model> api <level>  qt loaded  onnxruntime 1.20.1  yunet faces 1  sface dim 128
+```
+
+**Stage 1 cannot prove any of that, and the difference is the point.** A native library present in
+an archive is not a native library that resolved its symbols on a device. A model file at a
+declared path is not a model the runtime parsed. Stage 1 proves the package carries the right
+bytes; stage 2 proves the bytes work.
+
+**Stage 2 does not block wave 2, and it is not left floating.** It must pass before any face work
+ships. **The named step that waits on it is design brief 15 PR 6**, global enrolment, face
+detection, embedding, and the per-scope index, in wave 11. PR 6 does not start until stage 2
+prints its `PASS` line. Between wave 1 and that point, a stage-2 failure costs a fix and no
+rework, because no shipped code depends on the runtime yet.
+
+**The size is bytes, and never megabytes.** A rounded megabyte hides a regression of several
+hundred kilobytes, and package size is the number decision point K9 trades against the offline
+promise. Design brief 15 PR 0 prints megabytes today; it follows this line instead. §11 condition
+P4 states the same unit.
+
+**Stage 2 names one target.** It is a physical `arm64-v8a` phone on API 33 or later, attached over
+USB, chosen by its `adb` serial in the environment variable `TP_ANDROID_SERIAL`. The script reads
+the model and the API level from the device and prints both, so the line records which device
+answered rather than which device somebody meant.
+
+**The emulator is a fallback, and it never prints `PASS`.** A Windows x86_64 host cannot boot an
+`arm64-v8a` system image, so an emulator run cannot prove the native library on the shipping ABI.
+The AVD `tp_api35_x86_64`, from `system-images;android-35;google_apis;x86_64`, exercises the Qt
+runtime and the probe logic on the wrong ABI. It prints `PARTIAL` in place of `PASS`, it prints
+`abi x86_64`, and it exits nonzero. **A `PARTIAL` line is not a broken toolchain.** It is the
+expected result of this host, and a reader who sees one should attach a phone rather than debug
+the build.
+
+**Proof of the package alone would prove the wrong half, and that is why stage 2 exists.** An
+`.apk` that installs and shows a blank window says nothing about whether ONNX Runtime resolved its
+`.so` on the device. Stage 1 closes the cheap half of that hole without hardware: it reads the
+archive, so a missing native library, a missing model, or a wrong manifest fails in wave 1 rather
+than in wave 11. Stage 2 closes the rest. Neither stage is the whole proof, and the plan ships
+both. What the split buys is timing, never a lower standard.
+
+**This is why the probe reads one bundled test image.** The image ships beside the models in
+`D:\projects\tripplanner\client\assets\models\`, and step P.0 names it in
+`D:\projects\tripplanner\client\CMakeLists.txt` with them. The probe runs YuNet on that image and
+runs SFace on the face YuNet found, so the pass line reports a detection count and an embedding
+dimension rather than "the library loaded". A load says the `.so` resolved. A detection and a
+dimension say the runtime, the models, and the ABI all agree on the device.
+
+**Exit, and it is the stage-1 line.** The stage-1 `PASS` line prints from one command on a clean
+checkout, with no device attached. The artifacts of steps P.0 to P.5 are in the tree. Wave 2 starts
+there. Gap S30's Android half closes there. Its Windows half closes at step 5.10, where `packaging`
+publishes the Windows installer and its download page.
+
+**Stage 2 is a second exit with a later deadline.** It is not part of the wave-1 exit. It gates
+design brief 15 PR 6 in wave 11, and nothing before it.
+
+**Phase P exits on neither gate, and that is deliberate.** Every other phase in §11 exits on
+`D:\projects\tripplanner\tools\verify.ps1` or on
+`D:\projects\tripplanner\client\tools\verify-ui.ps1`. Phase P exits on the pass lines of
+`D:\projects\tripplanner\client\tools\build-android.ps1`, and no gate calls that script. Two
+reasons, one per stage. **Stage 2** installs a package on a physical phone, so a gate that called
+it would put a device attach in front of every pull request in the repository. **Stage 1** needs no
+device but pays a full Android configure, build, and package, which no other gate run pays. Step
+P.5 keeps the client gate green through the phase, so the two gates still guard everything they
+guarded before. Phase P is the one phase whose own proof a person runs by hand.
 
 ### Phase 1 - the access kernel and one migration wave (wave 6, beside Phases 2 and 2b)
 
@@ -4019,8 +4259,30 @@ P2. `D:\projects\tripplanner\client\CMakeLists.txt` holds an `if(ANDROID)` block
     configure for Android succeeds.
 P3. `D:\projects\tripplanner\client\tools\build-android.ps1` exists and exits nonzero on any
     failed sub-step.
-P4. One command prints one pass line naming the ABI, the package size in bytes, that the Qt
-    runtime loaded, and that both face models answered with the expected embedding dimension.
+P4. **Stage 1, with no device attached.** One command prints one `PASS` line naming the ABI and the
+    package size **in bytes**, and asserting that the package holds the ONNX Runtime native library
+    for `arm64-v8a`, all three model assets at their declared paths, and a manifest declaring the
+    eight permissions, the package name, the minimum SDK, and the target SDK.
+P5. `D:\projects\tripplanner\client\assets\models\` holds the three pinned models and their
+    `LICENSE` files, and `D:\projects\tripplanner\client\CMakeLists.txt` names every model file.
+P6. `D:\projects\tripplanner\client\tools\verify-ui.ps1` passes with the device-only probe source
+    in the tree, and its exemption names that source file by file rather than by a wildcard.
+
+**Conditions P1 to P6 are the whole of Phase P's gating exit. Wave 2 starts there.** None of the
+six needs hardware.
+
+P7. **Stage 2, with a phone attached, per physical prerequisite PP1.** One command prints one
+    `PASS` line naming the device model and API level, the resolved ONNX Runtime version, that the
+    Qt runtime loaded, that the face detector found one face in the bundled test image, and that
+    the recognizer returned a 128-value result. A `PARTIAL` line from the emulator fallback is not
+    done.
+
+**P7 does not gate wave 2, and it is not optional.** It gates design brief 15 PR 6, in wave 11. No
+face work ships until it prints. §8 Phase P states the split and the reason.
+
+**Phase P alone exits on no gate.** Its exits are the two pass lines of
+`D:\projects\tripplanner\client\tools\build-android.ps1`, and no gate calls that script. §8 Phase P
+states why. Condition P6 is what keeps the client gate green in spite of that.
 
 Phase 0 to 2b, and Phase G, are done when all of the following hold:
 
@@ -4181,7 +4443,7 @@ questions on 2026-08-15; decisions D22 and D23 record them.
 | D18 | **Person search ships.** A face signature is an attribute of the person. The matches stay inside one scope, per invariant I6. | `users` carries `enrollment_photos`, `face_signature`, and `face_signature_model`, per contract §5. Phase P step P.4 proves the runtime on Android before any client code depends on it. No match, no cluster, and no derived index crosses a scope boundary. |
 | D19 | **The client never posts a generation request.** Generation stays a server-side pipeline: request, lease, render, review, export. | §8 step 5.6 keeps `local-ai` server-side. The considered alternative was a client that posts a media kind, a prompt, and an id, then receives the artifact by id. It is rejected: it puts a provider host, a model name, and a prompt on a device that must work with the radio off, and it opens a second write path past the access kernel. The client asks for an artifact by key and receives it through the existing manifest path. |
 | D20 | **A person is enrolled once, globally.** The face signature lives on the `users` row. The face matches stay inside one scope. | **Invariant I6 reads by flow direction.** The signature travels into a scope and carries nothing out, because nothing from any scope ever entered it. A person attribute may cross a scope boundary; a scope-derived artifact may not. Effect: no per-scope tagging, and the client never re-asks who a person is. §4 carries the clause on I6 itself. |
-| D21 | **The face runtime is ONNX Runtime, with the YuNet detector and the SFace recognizer.** | The reason is correctness, not convenience. A second recognizer on a second platform gives a second embedding space, so a signature enrolled on Windows would not match on Android. One runtime and one model pair keep one embedding space across both targets. Phase P step P.4 proves the two models load and report the expected embedding dimension inside the Android package. |
+| D21 | **The face runtime is ONNX Runtime, with the YuNet detector and the SFace recognizer.** | The reason is correctness, not convenience. A second recognizer on a second platform gives a second embedding space, so a signature enrolled on Windows would not match on Android. One runtime and one model pair keep one embedding space across both targets. Phase P step P.4 proves the two models load and report the expected embedding dimension inside the Android package. **§8 Phase P and §6.6 carry the rest of the ruling**: the pinned version 1.20.1, the package source for each target, the OCEC eye-state model, the licence of each, and the directory `D:\projects\tripplanner\client\assets\models\` that holds them. |
 | D22 | **`packaging` joins Phase 5, after the release-channel step.** | §8 gains step 5.10. `D:\Projects\Diet\Tools\auto-publish.ps1` and `D:\Projects\Stocks\kvp-stock-tracker\scripts\auto-publish.ps1` are the same capability written twice, and they save about 400 lines. It lands after step 5.9 because it publishes what that contract defines. Signing identities stay per-application parameters. §11 item 31 proves it. This replaces the former open item D7.1. |
 | D23 | **The Stock Tracker OAuth secret is a handoff, not an item on this register.** | Gap C37 records the evidence: `D:\Projects\Stocks\kvp-stock-tracker\lib\drive_sync.dart:60` commits `desktopClientSecret`, and `:279-321` stores the refresh token as cleartext. That is a different repository with a different threat model. **Owner: Kelby.** The rotation happens before that repository becomes public. This plan does not schedule it and does not perform it. This replaces the former open item D7.2. |
 | D24 | **The plan is measured in dependency waves, verification cycles, owner decisions, and rework risk. Never in person-days.** | Agents execute the plan, so a person-day measures nothing. §8 drops every duration and states the four constraints instead: eleven dependency waves, four verification cycles of which two are measured, ten owner decision points named K1 to K10, and ten steps where a wrong call is expensive. The wave count read twelve until the dependency corrections of 2026-08-15 moved Phase P into wave 1 and Phase 4 into wave 9. Every phase heading and the phase table carry the new units. Hours, minutes, and agent-hours are refused too, because they repeat the same error in a smaller unit. The sailing on 2026-09-26 stays a real deadline for the trip and stays Kelby's to manage, per D5, but it is no longer the thing phases are measured against. The appendix finding that the plan cannot fit six weeks is void in its estimate half, and its scope-cut half was already refused under D5. |
@@ -4540,7 +4802,7 @@ as D28, D29, and D30. The rows below record what **changed**.
 | CM | The media plane gains a device library scan. | §6.8.11 is new. The application scans on every open, groups near-identical frames, suggests one frame per group, and imports what the traveler approves. It runs on a worker thread and never blocks the interface, per I2. A step table names every step and shows that all of them are local, so the feature works with the radio off. The scan writes `imported` rows and adds no source class, so §6.8.10 is unchanged and `source_class` stays a field per I3. Video rides in from the first version, per D30 and D16: the medium is a table row, and the hash and the sharpness score run on the poster frame. |
 | CN | The correlation rule becomes architecture, clause by clause. | §6.8.12 is new, and it is written as three ordered steps with a reason on every clause. Step A ranks four instant sources by confidence and **forbids the device time zone at every step**, because a wrong hour is unrecoverable once the true offset dies with the moment; gap C13 is the record of that mistake in this project, and §6.4.3 already answers it the same way. Step B makes a day a half-open UTC interval bounded by `offset(D)` and `offset(D+1)`, so an eastbound sea day is 23 hours; it forbids adding 24 hours and forbids one fixed offset at both ends, and it fails closed on a missing offset rather than falling back to zero, to UTC, or to the device zone. Step C converts with `t_ship = t_utc + offset(D)`, suggests one occasion inside one window, suggests neither inside two, keeps the day with a null occasion outside all, and never writes an unconfirmed occasion. |
 | CO | The import scope default is stated, and §6.8.0 no longer reads as one rule. | §6.8.0 said an imported photograph takes the scope of the row it joins. That sentence now covers the manual route alone, and a new paragraph names the library scan as the second route. An item from the scan takes the traveler's own scope and stays private until a deliberate act shares it, per D29. D11 gives the reason: a photograph that reaches four people cannot be unseen. The correlated day names the date and the event and never the scope, so I6 holds on import. §6.8.11 also fixes where screening sits: after the index row exists, before any promotion or share is admitted, and never before or during the import, because the review tray shows the traveler items already on the traveler's own phone. |
-| CP | §7 gains gap C45 at High severity. | Step B's end boundary reads the offset of the day after day D, so the last trip day needs an offset from a row that follows the trip. `tools/escape-timeline-drafts.mjs:65-83` freezes seventeen entries and stops at `2026-10-12`, and `escapeShipTimeOffsetMin` throws on any date the table does not hold. C13 already covered the schema half, `required: false` on `ship_time_offset_min`, and it does not reach this. C13 gains a pointer to C45 so neither row reads as the whole dependency. The failure is silent rather than wrong, because step B fails closed: every item from the disembarkation day would take no day and wait for the traveler. |
+| CP | §7 gains gap C45 at High severity. | Step B's end boundary reads the offset of the day after day D, so the last trip day needs an offset from a row that follows the trip. `ESCAPE_SHIP_TIME_OFFSET_MIN` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` then froze seventeen entries and stopped at `2026-10-12`, and `escapeShipTimeOffsetMin` throws on any date the table does not hold. **Row DB closes this gap.** C13 already covered the schema half, `required: false` on `ship_time_offset_min`, and it does not reach this. C13 gains a pointer to C45 so neither row reads as the whole dependency. The failure is silent rather than wrong, because step B fails closed: every item from the disembarkation day would take no day and wait for the traveler. |
 
 ### What the Android source verification of 2026-08-15 changed
 
@@ -4555,10 +4817,29 @@ CP.
 | CQ | Step A's third rung is not an independent source. | `DATE_TAKEN` is milliseconds from the epoch, in UTC, and zone-independent. Android derives its offset from `OffsetTimeOriginal` first, then from GPS time, then from the file modification time rounded to 15 minutes and refused past 24 hours, then it writes null. Orders 1 and 2 already consume the first two cases, so a `DATE_TAKEN` that answers at order 3 carries an offset derived from the file modification time. §6.8.12 drops the row's **medium** confidence to **low**, states that the rung is order 4 refined, and requires `offset_source = mtime_derived` on the index row. It also records that the value is re-derivable, because a re-scan after a file touch can move the answer. |
 | CR | The exact path is stated as the narrow case it is. | §6.8.12 now says which items resolve exactly: a photograph whose camera writes `OffsetTimeOriginal`, and a photograph that carries GPS timestamps. Orders 3 and 4 both rest on the file modification time, so both produce an estimate. The statement sits where the rule is defined, because it sets the expectation for the whole feature: most items carry an estimate, and no later step may paint an estimate as a measurement. |
 | CS | The correlation rule gains the invariant-day test. | §6.8.12 step B runs it between the instant resolution and the fail-closed. An estimate carries a set of candidate offsets. The rule maps the reading under every candidate and reads each result through the day interval. When every candidate lands on one trip day, the application publishes that day as a fact and leaves the ship-clock hour blank. When the candidates split, it publishes nothing and waits for the traveler. **It never interpolates the hour.** The reason is stated: a midday photograph collapses this way and a photograph near midnight does not, so the test settles what it can settle and guesses on nothing. Step lettering is unchanged, so every citation of steps A, B, and C still resolves. |
-| CT | The itinerary's two roles are separated on the record. | Kelby asked whether the itinerary could decide the zone. §6.8.12 answers both halves. It never adjusts a phone's displayed time: it knows when the **ship** advances its clock and says nothing about when a **phone** changes its zone, and at sea with the radio off a phone's zone does not change at all. Using it that way would write an assumption where a measurement belongs, which is gap C13's mistake. It does corroborate a **measured** clock jump: the reference trip advances the ship clock by exactly 60 minutes on six scheduled nights, per `tools/escape-timeline-drafts.mjs:65-83`, so a measured 60-minute jump on a scheduled night is explained and the same jump on an unscheduled night is not. It never narrows a value inside a gap. |
+| CT | The itinerary's two roles are separated on the record. | Kelby asked whether the itinerary could decide the zone. §6.8.12 answers both halves. It never adjusts a phone's displayed time: it knows when the **ship** advances its clock and says nothing about when a **phone** changes its zone, and at sea with the radio off a phone's zone does not change at all. Using it that way would write an assumption where a measurement belongs, which is gap C13's mistake. It does corroborate a **measured** clock jump: the reference trip advances the ship clock by exactly 60 minutes on six scheduled nights, per the constant `ESCAPE_SHIP_TIME_OFFSET_MIN` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs`, so a measured 60-minute jump on a scheduled night is explained and the same jump on an unscheduled night is not. It never narrows a value inside a gap. |
 | CU | Gap C45's consequence is larger, and its severity is re-checked. | §6.8.12 and §7 now state that a missing `offset(D+1)` refuses **every** instant on `2026-10-12`, not the last hours alone, because the interval needs both ends. **No rung of step A rescues it**, because the failure sits in step B, where a high-confidence EXIF instant fails exactly as an estimate does. That is the whole of disembarkation day, which is the day of the last photographs of the trip. **BLUE re-checked the severity against that consequence and kept the row at High.** Step B fails closed, so nothing is lost and the traveler keeps a manual choice, and the two closing changes are known and small. Critical in this register means a broken security invariant, an unrecoverable loss, or an unmeasured risk against a fixed date, and this row is none of the three. The row now carries that reasoning, so no later reader re-opens the ranking without new evidence. |
 | CV | One platform dependency is recorded against the elapsed-time rungs. | §6.8.12 states that an elapsed-time rung needs a counter which keeps counting while the device sleeps. Android gives `SystemClock.elapsedRealtime()`. The Windows equivalent is unverified in this client today, so **every elapsed-time rung stays disabled on Windows until a test verifies such a counter.** The reason is the size of the error: a counter that stops during sleep loses the whole night, so the client reads every night as an eight-hour jump and writes a clock correction that never happened. **Row CW later narrowed this constraint to the three rungs it governs.** |
 | CW | The rule points at the ladder that implements it, and the platform constraint narrows to three rungs. | Design brief 15 K39 section 3 now holds a seven-rung ladder, R0 to R6. §6.8.12 names it and states the division: the architecture states the rule, and `D:\projects\tripplanner\docs\design-brief-15-capture.md` states the ladder, so a later reader knows which document to edit. R3 is the invariant-day test row CS added. Row CV's constraint read as though it covered every rung. It governs **R1, R2, and R5 alone**, because those three read elapsed time across a device sleep. R0, R3, R4, and R6 read none, so all four stay live on Windows. The three stay disabled there until the brief 15 check W4 verifies a counter that keeps counting through sleep. |
+
+### What the plan-executability pass of 2026-08-15 changed
+
+A readiness check found that §8 was not executable as written. Four holes blocked it. Three further
+changes arrived while the pass ran: the session that closed gap C45 in code, the session that
+struck design brief 15's PR 0, and a review that found Phase P's own pass condition needed a phone
+in wave 1. The rows below record what **changed**. They use the next free letters after CW. Rows
+CX and DB point forward to the rows that later narrowed them, because a change log records what
+happened rather than only where it landed.
+
+| # | Change | What it altered here |
+|---|---|---|
+| CX | Phase P owns the Android package proof, and it now holds every value that proof needs. | §8 Phase P and design brief 15 PR 0 both built the Android package, wrote the same five files, and disagreed on the pass line. Phase P is wave 1 and the brief is wave 11, so a wave-11 brief owned a wave-1 job. §8 Phase P now states that it is the authority and that the brief adds nothing. It gains the values it lacked: package name `com.kelbyvp.tripplanner`, minimum SDK 33, target SDK 35, one ABI, and a table of all eight permissions the manifest declares now, so no later phase edits the manifest. The five media and capture permissions are named there, including `READ_MEDIA_VISUAL_USER_SELECTED`, which API 33 ignores and API 34 honors. The pass line's unit is settled as **bytes**, never megabytes, because a rounded megabyte hides a regression of hundreds of kilobytes. The pass condition names its target: a physical `arm64-v8a` phone chosen by `TP_ANDROID_SERIAL`, with the AVD `tp_api35_x86_64` as a fallback that prints `PARTIAL` and exits nonzero. **Row DD later split that pass condition into two stages**, so the device target belongs to stage 2 alone. New step P.5 adds the client-gate exemption: `verify-ui.ps1:425-437` fails closed on any file under `client\src` that no ctest binary loads and exempts `main.cpp` alone, so the device-only probe would break the gate on the first pull request. |
+| CY | The face runtime is ruled, and the claim that the project already ships one is corrected. | No document named where ONNX Runtime comes from, and `D:\projects\tripplanner\client\assets\models\` does not exist. §6.6 and §8 Phase P now carry the same table. The runtime is Microsoft's ONNX Runtime, MIT: Android takes `com.microsoft.onnxruntime:onnxruntime-android:1.20.1` from Maven Central, and Windows takes the `onnxruntime-win-x64-1.20.1` release asset. The version is pinned in one CMake variable and printed in the pass line, so a drift shows in a line rather than in a crash on a phone. The models are YuNet and SFace from the OpenCV Zoo, Apache 2.0, and OCEC for eye state, MIT. All live under `D:\projects\tripplanner\client\assets\models\`, and every one is named in `D:\projects\tripplanner\client\CMakeLists.txt`, because `verify-ui.ps1:225-231` fails on any asset the CMake file does not name. Each licence is stated, because the application is distributed to four people and a copyleft runtime would bind Kelby to publish; none of the three is copyleft. New step P.0 lands the directory before the probe of step P.4 needs it. |
+| CZ | Wave 11's rule is stated, and the features that had a brief and no step are scheduled. | §8 scheduled `media-capture`, `speech`, `local-ai`, and video, and nothing for the import path, the library scan, face enrolment and matching, or the day shortlist. Wave 11 read as one row. §8 now states the rule where wave 11 is defined: wave 11 executes each brief's pull-request plan verbatim, in the order that brief gives, and a brief's plan is the authoritative step list for its own screens. §8 copies no plan, because a copy ages the moment its brief changes. The counts are named so a reader can tell whether a brief's plan is complete: design brief 15 carries eleven pull requests, PR 0 to PR 10, and design brief 18 carries seven, PR 1 to PR 7. Brief 15's PR 0 is the one exception, under row CX. One sentence names what wave 11 delivers: the import path, the device library scan, face enrolment and matching, the day shortlist, and the review tray. |
+| DA | Phase P exits on neither gate, and that is recorded as deliberate. | §11 defines every other exit by `D:\projects\tripplanner\tools\verify.ps1` or `D:\projects\tripplanner\client\tools\verify-ui.ps1`. Phase P exits on the pass line of `D:\projects\tripplanner\client\tools\build-android.ps1`, and no gate calls that script. §8 Phase P and §11 both say so now, and both give the reason: the pass condition installs a package on a phone and boots it, so a gate that called it would put a device attach in front of every pull request. Step P.5 keeps the client gate green through the phase. §11 gains conditions P5 and P6 for the models and the exemption, and P4 gains the byte unit, the device model, and the resolved runtime version. |
+| DB | Gap C45 is closed, and seven rotted line citations are repaired. | `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` now carries the row `"2026-10-13": 120`, with a comment naming the rule that needs it. Two tests in `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pin it, and the second builds the day-after date arithmetically from `ESCAPE_END`. The server gate passes at 1103 assertions, up from 1101. §7 moves C45 from High to Resolved. §6.8.11 and §6.8.12 now read the disembarkation-day consequence as history rather than as a live risk, and they keep it, because it shows how the rule bites and warns the next trip. C13 stays open and keeps the schema half. Seven citations named a line range in that file, carrying nine spans between them, and every one had rotted as the file grew: §6.8.12 twice at `:65-83`, §7 C13 at `:125`, `:90-97`, and `:65-83`, Appendix A at `:65-80`, Appendix C at `:115-126`, and change-log rows CP and CT at `:65-83`. Each now cites the constant `ESCAPE_SHIP_TIME_OFFSET_MIN` or the function by name. The constant sits at lines 69 to 94 as of 2026-08-15, and that number is written once, in Appendix A, beside the reason it is written at all. **Prefer the named constant to a line range wherever the sentence allows it.** A line span rots whenever the file grows; a name does not. |
+| DC | Design brief 15 struck its PR 0, and the four facts it carried land here. | The brief now points at §8 Phase P and describes no Android package work of its own, per row CX. Four facts PR 0 held and Phase P did not are added. **One**: step P.2 names the anchor, the `if(WIN32)` block at `D:\projects\tripplanner\client\CMakeLists.txt:104`, so a builder does not hunt for it. **Two**: the model paths are written in full, `D:\projects\tripplanner\client\assets\models\yunet.onnx` and `...\sface.onnx`, and Phase P states that neither the directory nor either file exists today, so step P.0 creates all three. **Three**: the probe reads one bundled test image, and Phase P states the reason. A load says the `.so` resolved; a detection count and an embedding dimension say the runtime, the models, and the ABI agree on the device. **Four**: the toolchain is installed, so the gap is configuration rather than tooling, and that is why this phase is small. **The ownership split reads the same from both sides.** Phase P **ships** the two models; design brief 15 PR 6 **consumes** them and annotates them so. Neither document claims to create the same artifact. |
+| DD | Phase P's pass condition splits into two stages, so wave 1 no longer waits for a phone. | Row CX left the pass condition booting a device, and a Windows x86_64 host cannot boot an `arm64-v8a` image. Phase P is the first job anybody does, so as written nobody could finish it without Kelby at the machine with a cable. **Most of what the probe proves needs no hardware.** §8 Phase P now runs two stages. **Stage 1 attaches no device and is the phase's gating exit.** It configures, builds, packages, then opens the package as an archive and asserts four facts about the file: the package exists and its size is reported in bytes; it holds the ONNX Runtime native library for `arm64-v8a`; it holds all three model assets at their declared paths; and the manifest declares the eight permissions, the package name, the minimum SDK, and the target SDK. Wave 2 starts when stage 1 passes. **Stage 2 attaches a phone** and confirms the runtime runs on hardware: the runtime loads, the detector finds a face in the bundled test image, and the recognizer returns a 128-value result. Stage 1 cannot prove any of that, because a library in an archive is not a library that resolved its symbols. **Stage 2 does not block wave 2 and it is not left floating**: it gates design brief 15 PR 6, global enrolment and matching, in wave 11, and no face work ships before it. §11 splits its conditions the same way, P1 to P6 for stage 1 and P7 for stage 2. **The owner-decision claim is corrected rather than dropped.** Phase P still needs no ruling. It does need one physical act, so §8 gains a table of physical prerequisites beside the owner-decision table, holding **PP1**: Kelby attaches an `arm64-v8a` phone on API 33 or later and gives its `adb` serial as `TP_ANDROID_SERIAL`. A decision is a ruling work waits on; a physical prerequisite is a hand on a cable. PP1 is named in wave 1 and binds in wave 11, so a reader sees it ten waves early rather than at a pass line. The emulator note stays and gains a sentence: a `PARTIAL` line is the expected result on this host, not a broken toolchain, so a reader attaches a phone rather than debugging the build. |
 
 ---
 
@@ -4828,8 +5109,10 @@ writers of literal `0`. On 2026-08-15:
 - `seed-escape-timeline.mjs:81` is `"days"` in an `upsertByKey` call. Bodies come from
   `escapeDayBodies`.
 - `reference-trip.js:163` is `tripId: trip.id`.
-- `tools/escape-timeline-drafts.mjs:65-80` holds `ESCAPE_SHIP_TIME_OFFSET_MIN` from -240
-  to +120. The comment records Kelby's 2026-08-14 override of brief 13 Q3.
+- `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` holds `ESCAPE_SHIP_TIME_OFFSET_MIN`
+  from -240 to +120, at lines 69 to 94 as of 2026-08-15. The comment records Kelby's 2026-08-14
+  override of brief 13 Q3. Cite the constant by name; the table grew when gap C45 closed, and the
+  earlier citation of lines 65 to 80 rotted with that growth.
 - `tests/timeline/ship_time_offset.test.js` already pins every day, the 360-minute
   advance, and both seed writers.
 
@@ -5107,7 +5390,7 @@ Counts: 1 critical, 8 major, 3 minor, 1 nit. Every issue below is **open**.
   3. C4 says `loadLiveRows` returns `[]` at `days_artwork_lib.js:124-126`. That function logs and **throws** at `:132-133`. The comment at `:110-115` records the old fail-open bug.
   4. C5 says four `.pb.js` files discard enqueue results. `days_artwork.pb.js:17-21`, `days_caption.pb.js:13-16`, `occasions_caption.pb.js:17-20`, and `occasions_artwork.pb.js:17-21` all read `{ok:false}` and write a log line.
   5. §5 I5 says `buildContext` falls back at `days_caption_lib.js:167`. Line 167 sets `tripStart = ""`. Lines 169-178 throw on a sibling-list failure.
-  6. C13, ranked Critical, says `tools/seed-escape-timeline.mjs:81` and `tests/fixtures/reference-trip.js:163` write offset `0`. Line 81 is `body.date` in an upsert. Line 163 is `tripId: trip.id`. Both seeds call `escapeDayBodies()` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs:115-126`, which writes `escapeShipTimeOffsetMin`. `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pins the 17-day table. Halifax is -180. Barcelona is 120.
+  6. C13, ranked Critical, says `tools/seed-escape-timeline.mjs:81` and `tests/fixtures/reference-trip.js:163` write offset `0`. Line 81 is `body.date` in an upsert. Line 163 is `tripId: trip.id`. Both seeds call `escapeDayBodies()` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs`, which calls `buildEscapeDayDrafts()`, which writes `escapeShipTimeOffsetMin`. `D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js` pins the table. Halifax is -180. Barcelona is 120.
 
   Phase 0.1, 0.2, 0.3, and 0.4 say those tests fail. They pass against this tree. An implementer who follows §8 will chase closed bugs and miss the live ones (C1, C15, C19, C20, C21).
 - **Suggestion**: Re-read the working tree. Move C2, C4, C5, the caption fallback, and C13 to Resolved. Rewrite the §5 I1 hook table. Count request, model, and after-success hooks again. Keep C22: the model hooks still catch, log, and call `e.next()` at `reminders_deliver.pb.js:32-35,45-48`.

@@ -882,9 +882,11 @@ This brief: `get` (and the existing `post` for auth + file token). No new verbs 
 
 ## Data model changes
 
-**None on PocketBase from this brief.** Brief 15 migration `012_face_enrollment.js` adds
+**None on PocketBase from this brief.** Brief 15 migration `015_face_enrollment.js` adds
 `enrollment_photos`, `face_signature`, and `face_signature_model` to `users`. That migration is
 Brief 15's, and this brief only paints the sheet that fills the first field (**K27**).
+**The number is 015, not 012:** Phase 1 of the access wave holds `012`, Brief 12 holds `013`, and
+Brief 11 holds `014`, so `015` is the first free number. Do not renumber it back.
 
 Brief 15 already stores `review_state`, `trash_after`, `poster`, `duration_ms`, `backup = local_only`. This tab mutates `caption`, `review_state`, and `trash_after`. No sidecar. Do not treat `screened` as a share verdict.
 
@@ -1190,6 +1192,15 @@ Extend Brief 15 `tst_capture_index.cpp` after glue, or `tst_memories_review.cpp`
 
 Each PR is independently reviewable and leaves both gates green. Tests land in the same PR as the code, written first.
 
+**The count: seven numbered, seven live.** The numbers run PR 1 to PR 7, and none is struck. Always
+give both numbers together, the same form design brief 15 uses. A bare count invites a
+disagreement, because a struck number makes the two figures differ.
+
+**The precedence rule, so the next disagreement settles itself.** `D:\projects\tripplanner\docs\tdd-01-architecture.md`
+owns the plan, the waves, and the phases. This plan owns the step list for the Memories screens.
+Where `D:\projects\tripplanner\docs\channel-pr-tracker.md` disagrees with a title or a dependency
+below, this plan wins and the tracker is corrected.
+
 ### PR 1 — Destub Memories (honest empty)
 
 - **Title:** Destub the Memories tab with a nullable CaptureIndex
@@ -1229,7 +1240,7 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 
 - **Title:** Enroll a person once and find that person in one scope
 - **Files:** `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.h`; `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\qml\components\PersonSearch.qml`; `D:\projects\tripplanner\client\qml\components\MemoryDetail.qml`; `D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml`; `D:\projects\tripplanner\client\tests\fake\FakeFaceIndex.h`; `D:\projects\tripplanner\client\tests\tst_memories_person_search.cpp`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
-- **Depends on:** PR 2 and **Brief 15 PR 6**, which owns migration `012_face_enrollment.js`, the signature, `faces/index.json`, the detector, and the models.
+- **Depends on:** PR 2 and **Brief 15 PR 6**, which owns migration `015_face_enrollment.js`, the signature, `faces/index.json`, the detector, and the models.
 - **Changes:** The enrollment sheet takes up to five photographs of one person and calls
   `enrollPerson(userId, photos)`. Enrollment happens **once, globally** (**K27**, Brief 15
   **K35**). A wrong match is corrected with `confirmMatch(faceId, userId)`, which writes the open
@@ -1313,7 +1324,7 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | Literal + nav + stub count |
 | `D:\projects\tripplanner\docs\channel-pr-tracker.md` | Item 14, Brief 15 → 18, shared locks |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K34** | One `media-capture` library, one `MediaCapture` API |
-| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K35** | Enroll once, globally; `users.face_signature`; migration `012_face_enrollment.js` |
+| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K35** | Enroll once, globally; `users.face_signature`; migration `015_face_enrollment.js` |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K36** | Per-scope matches, `faces/index.json`, no self-refinement |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K37** | Two media source classes; `source` is a field, never a branch; full-resolution import |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **PR 8** | The import path: the system photo picker on Android, a chosen folder on Windows |
@@ -1331,8 +1342,9 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 PR 1 destub + nullable index   (mergeable now)
  ├─ PR 2 caption / detail
  │    ├─ PR 3 confirm-trash
+ │    │    └─ PR 4 traveler list descriptor   (needs PR 1 and PR 3 for tombstones;
+ │    │                                        idle without traveler env)
  │    └─ PR 6 enrollment sheet + person search   (needs Brief 15 PR 6)
- ├─ PR 4 list channel (idle without traveler auth)
  └─ PR 7 review tray + badge + banner   (empty until Brief 15 PR 9;
                                          chips until Brief 15 PR 10)
 
@@ -1408,6 +1420,11 @@ Rev 3 (2026-08-14) matches Brief 15 rev 1.
 - Ledger: `QStandardPaths::AppDataLocation + "/captures/"`.
 - PR 4 does not append seed T4 Scope A/B/C. Unknown `remote_id` → ingested 0. Default path is local index only.
 - Rev 2 locks that still hold: one `CaptureIndex`, confirm-trash, screening bounce, no Windows capture host, no DeviceClock solver.
+
+Rev 8 (2026-08-15) corrects one number. The Brief 15 face-enrollment migration is
+`015_face_enrollment.js`, not `012_face_enrollment.js`. Phase 1 of the access wave holds `012`,
+Brief 12 holds `013`, and Brief 11 holds `014`, so `015` is the first free number. All three
+citations in this brief now read `015`. Nothing else changed, and no design decision moved.
 
 ---
 
