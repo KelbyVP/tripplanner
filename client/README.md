@@ -9,15 +9,18 @@ See `fixtures/escape_day6.json`. Calling the network is a Brief 06 defect.
 
 ## Qt kit (dad2023)
 
-- **Primary:** `C:\Qt\6.8.3\msvc2022_64` (documented default for this slice)
-- Also installed: 6.10.3, 6.11.1 — do not switch without noting it here.
+- **Primary:** `C:\Qt\6.11.1\msvc2022_64` (documented default for this slice)
+- Also installed: 6.8.3, 6.10.3 — do not switch without noting it here.
+- Language standard: **C++20**. `CMakeLists.txt` sets it and requires it.
+- The sibling app in `D:\Projects\Diet` uses the same kit and the same standard.
+  The two apps must share static C++ libraries, so both toolchains must match.
 - Toolchain: Visual Studio 2026 (MSVC 14.51) + Ninja from `C:\Qt\Tools\Ninja`.
 
 ## Build
 
 ```bat
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
-cmake -S client -B client/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64
+cmake -S client -B client/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/msvc2022_64
 cmake --build client/build --config Release
 client\tools\launch.ps1
 ```
@@ -40,8 +43,8 @@ The build writes `qt.conf` beside the exe. The Prefix is the kit that compiled t
 
 Kits on this machine:
 
-- Primary: `C:\Qt\6.8.3\msvc2022_64`
-- Also installed: 6.10.3, 6.11.1. Do not switch without a note here.
+- Primary: `C:\Qt\6.11.1\msvc2022_64`
+- Also installed: 6.8.3, 6.10.3. Do not switch without a note here.
 
 ## Skins
 

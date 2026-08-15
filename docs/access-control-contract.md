@@ -1,11 +1,35 @@
 # TripPlanner — Access Control Contract
 
-**Status:** Draft 1, 2026-08-11
+**Status:** Draft 1, 2026-08-11. Amended 2026-08-15. Fully ruled 2026-08-15
 **Governs:** the PocketBase schema and every collection API rule
 **Depends on:** `product-spec.md` §2 (scopes), §3 (data model), §14.7 (PocketBase risk)
 
+**This document holds no open item.** Every rule here is decided. A reader who needs an answer
+finds it in the section that owns the subject. Nothing waits for a later pass.
+
 This document is the authority on who can read and write each row. The schema serves this
 document, not the reverse. A collection that this document does not cover must not ship.
+
+**Amendment, 2026-08-15.** This contract admits two templates and four collections. The
+templates are T6 (conflict) and T7 (own row, server create). The collections are `invites`,
+`published_media`, `backup_targets`, and `album_exclusions`. `devices` moves from T4 to T7,
+and `conflicts` moves from T1 to T6. Section 7.5 names the one route that writes with server
+privilege. Sections 4, 7.5, 9, and 11 carry the change.
+
+**The four collections and the two template moves land with migration 012, and §11 holds them
+until it runs.** Section 5 records the shipped schema alone, because assertion 1 of §9 compares
+§5 to the live server. A collection listed in §5 before its migration exists fails that
+assertion and reports a schema defect that nobody introduced.
+
+**Second amendment, 2026-08-15.** Five carried-over decisions are now ruled. Section 7.1 records
+the shipped `users` rule. Section 5.2 rules Scope A as the trip gate. Section 7.4 records the
+file-token verdict. Section 7.6 rules deleted-member data. Section 7.7 rules credential custody.
+Section 9 gains assertions 18 to 24. The former section 11 is deleted, because it held the five
+items and a list of items for later is a list of items nobody reads.
+
+**Person search, 2026-08-15.** The `users` row gains `enrollment_photos`, `face_signature`, and
+`face_signature_model`. Sections 5 and 7.1 carry the fields and the audience rule. No new API
+rule is needed, because the shipped `users` rules already answer both questions.
 
 ---
 
@@ -88,7 +112,7 @@ The `contributor` role from spec §2.4 becomes a per-row test instead of a set:
 
 ## 4. Rule templates
 
-Five shapes cover every collection. Each collection in §5 names one.
+Seven shapes cover every collection. Each collection in §5 names one.
 
 **T1 — Scope read, editor write.** The default.
 
@@ -138,6 +162,46 @@ Written by server hooks and by the enrichment worker with an admin token.
 listRule = viewRule = createRule = updateRule = deleteRule = null
 ```
 
+**T6 — Conflict.** Several travelers read one conflict record. The participants read it, and
+the scope owners read it.
+
+```
+listRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id && (participants.id ?= @request.auth.id || scope.owners.id ?= @request.auth.id)
+viewRule   = @request.auth.id != "" && scope.members.id ?= @request.auth.id && (participants.id ?= @request.auth.id || scope.owners.id ?= @request.auth.id)
+createRule = null
+updateRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id && (participants.id ?= @request.auth.id || scope.owners.id ?= @request.auth.id)
+deleteRule = null
+```
+
+The `scope.members` conjunct is not redundant. Without it, a person the owner removes from a
+scope keeps a `participants` entry on every past conflict of that scope. That person then
+reads the scope's conflict history after the removal. Invariant I1 forbids that. The
+membership test closes the path. The conjunct stays on `updateRule` for the same reason.
+
+**`createRule` is `null`.** The server merge route creates a conflict record. No client
+creates one directly.
+
+**`updateRule` repeats the read rule.** A participant records their choice on the record. A
+scope owner may decide the conflict.
+
+**`deleteRule` is `null`.** A conflict record is never deleted. Spec §13.2 forbids
+last-write-wins and requires a record that preserves every version. A delete path would
+defeat the purpose of the collection.
+
+**T7 — Own row, server create.** A device row belongs to one user.
+
+```
+listRule   = @request.auth.id != "" && user = @request.auth.id
+viewRule   = @request.auth.id != "" && user = @request.auth.id
+createRule = null
+updateRule = @request.auth.id != "" && user = @request.auth.id
+deleteRule = @request.auth.id != "" && user = @request.auth.id
+```
+
+**`createRule` is `null` on purpose. It is not an oversight.** A new device holds no auth
+token yet, so no rule can admit its create request. Every rule form fails closed for a caller
+with no identity. A server route creates the row with server privilege instead. See §7.5.
+
 ---
 
 ## 5. Collection inventory
@@ -145,13 +209,28 @@ listRule = viewRule = createRule = updateRule = deleteRule = null
 Every collection in spec §3, plus the ones the rules themselves need. **Any collection
 absent from this table must not ship.**
 
+**Section 5 records the shipped schema, and only the shipped schema.** Each row names the
+collection a migration in `D:\projects\tripplanner\pb\pb_migrations\` creates, and the template
+that migration applies. Assertion 1 of §9 compares this table to the live server on every
+schema change, so a row that names a collection nobody built fails the gate.
+
+**Schema that migration 012 lands sits in §11 until the migration runs.** Section 11 carries
+the four new collections, the two template moves, and the reason for each. The two sections
+swap content in one change, on the day `012` applies. Neither section holds a collection the
+other one holds.
+
 ### Access spine
 
 | Collection | Template | Notes |
 |---|---|---|
-| `users` | auth | PocketBase auth collection. `viewRule` limited to co-members; see §7.1 |
+| `users` | auth | PocketBase auth collection. `listRule` and `viewRule` limited to self plus `visible_peers`; see §7.1. Person search adds `enrollment_photos` (file, images only, five maximum), `face_signature` (JSON under 4 KB, up to five 128-float face embeddings), and `face_signature_model` (text, the model name) |
 | `scopes` | special | See §5.1 |
-| `devices` | T4 | Owner sees own devices only |
+| `devices` | T4 | Keys on `created_by` today. Migration 012 moves the row to T7 and keys it on `user`. See §5.0, §7.5, and §11 |
+
+#### 5.0 Why `devices` moves from T4 to T7
+
+T4 keys on `created_by`, so a device the owner registers for another traveler stays invisible
+to that traveler and that traveler cannot revoke it.
 
 #### 5.1 `scopes` rules
 
@@ -178,7 +257,7 @@ across scopes. Do not build such an aggregate.
 | `trips` | T1 | See §5.2 — a trip is multi-scope |
 | `segments` | T1 | |
 | `days` | T1 | |
-| `places` | T5 | Server-only API rules null today; not client-synced offline (Brief 05). Labels on device use activity/occasion text until §7.2 |
+| `places` | T5 | Server-only. All five rules are null and they stay null. The client never syncs `places`. A device label comes from the activity text or the occasion text. Place detail reaches the client only through the §7.2 route |
 | `occasions` | T1 | Brief 05: optional `label`. AFTER_WRITE: day exists; scope matches day |
 | `activities` | T1 | Brief 05: optional `name`. AFTER_WRITE: occasion exists; scope matches occasion |
 
@@ -191,6 +270,27 @@ personal scopes and reference the trip by id.
 **Consequence:** a member of Scope B who is not in Scope A cannot read the trip row. That is
 correct and it must be handled in the UI, not by loosening the rule. Scope A membership is
 what makes a trip visible.
+
+**Ruling, 2026-08-15. Scope A membership is the trip gate. No traveler reads the itinerary
+without it.** The rule stays T1 on `trips`:
+
+```
+listRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+viewRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id
+```
+
+Three facts settle it. `product-spec.md` §2.1 puts all four travelers in Scope A. §2.2 states
+that a user's view of a trip is the union of the scopes they belong to. The reference-trip
+fixture at `D:\projects\tripplanner\tests\fixtures\reference-trip.js:75-78` gives Scope A all
+four members, all four editors, and Kelby as the owner.
+
+**The owner grants Scope A at invite mint.** Section 7.5 puts membership on the `scopes` record
+at mint time, so a new traveler holds Scope A before the first sync. One grant, one place to
+audit.
+
+**A client that reads no trip row shows an empty state.** The text names the fix: ask the trip
+owner for Scope A. The client never widens a rule. The client never reads the trip through a
+second scope. Invariant I5 makes the empty state the correct result, not a defect.
 
 **Rejected alternative:** making `trips` readable by any user in any scope carrying the same
 `trip_id`. That is a two-hop rule and it re-admits the traversal problems in §2.
@@ -227,22 +327,26 @@ what makes a trip visible.
 
 | Collection | Template | Notes |
 |---|---|---|
-| `memories` | T4 | Author-only. Live rules stay T4. Promotion as specified in §7.4 cannot work on a single T4 collection: a copy in a shared scope is still author-only. Album rows are T1, so a member can list `album_media` and then fail to read the memory file. |
+| `memories` | T4 | Author-only. Live rules stay T4. Promotion as specified in §7.4 cannot work on a single T4 collection: a copy in a shared scope is still author-only. Album rows are T1, so a member can list `album_media` and then fail to read the memory file. Migration 012 resolves this with `published_media`; see §11 |
 | `albums` | T1 | |
 | `album_media` | T1 | Join. Carries its own `scope`, matching the album |
-| `share_proposals` | T4 | Author-only until approved |
+| `share_proposals` | T4 | Author-only until approved. Brief adds `decided_at`, `published_memory`, `revoked_at`. TDD-01 §6.8.3 |
 
 ### Machinery
 
 | Collection | Template | Notes |
 |---|---|---|
-| `conflicts` | T1 | Visible to the scope whose row is contested |
+| `conflicts` | T1 | Visible to the scope whose row is contested. Migration 012 moves the row to T6 and narrows it to the participants and the scope owners. See §11 |
 | `artworks` | T1 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal |
 | `captions` | T1 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. |
 | `device_clocks` | T4 | A device's offset is the owner's business |
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | |
 | `sync_log` | T4 | |
+
+**Section 11 carries the Phase 1 additions to this table.** It names `invites`,
+`published_media`, `album_exclusions`, and `backup_targets`, and it carries the `devices` and
+`conflicts` template moves.
 
 ---
 
@@ -275,26 +379,73 @@ sent. Templates T2 and T4 depend on it entirely.
 A user must resolve the names of people they share a scope with. A user must not enumerate
 every account on the server.
 
+**Ruled and shipped, 2026-08-15.** `users` carries a `visible_peers` relation. The rules read
+that field and traverse nothing:
+
+```
+listRule   = @request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)
+viewRule   = @request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)
+createRule = null
+updateRule = id = @request.auth.id
+deleteRule = null
+```
+
+These are the live rules in `D:\projects\tripplanner\pb\pb_migrations\001_access_spine.js:26-32`.
+
+**Rejected draft rule.** An earlier draft tested two `?=` conditions on `@collection.scopes`:
+
 ```
 viewRule = @request.auth.id != "" && (id = @request.auth.id ||
            @collection.scopes.members ?= @request.auth.id && @collection.scopes.members ?= id)
 ```
 
-**This expression is suspect** — it is exactly the two-row pattern §3 warns about, and here
-the two `?=` may legitimately match different scope records. Two candidate fixes:
+That is the two-row pattern §3 warns about. The two `?=` conditions may match two different
+scope records, so a user reads the name of a person who shares no scope with them. Invariant
+I1 forbids that. The rule is dead and no collection may reuse it.
 
-- Expose names through a server route instead of a collection rule.
-- Maintain a `visible_peers` relation on each user, updated by the membership hook.
+**Rejected alternative:** a server route that returns peer names. A route is one more surface to
+audit, and the rule form already answers the question in one field test.
 
-**Decide before writing the schema.** The second is more code and more obviously correct.
+**The hook owns the field.** The scopes hooks recompute `visible_peers` after a membership
+create, update, or delete. The recompute runs in an after-success hook, never in the request
+path after `e.next()`. Measured on PocketBase 0.39.5: a throw after `e.next()` in a request hook
+is swallowed and the client still sees success; a throw in an after-success hook returns 400.
+Membership commits first. `visible_peers` is derived, and it must fail loudly when the hook
+cannot read the prior members. A lagging peer list is a failure, not a slow success.
 
-**Implemented:** `visible_peers` on `users`, maintained by the scopes hooks after
-membership create/update/delete. Peer recompute runs in after-success hooks (not in the
-request path after `e.next()`). Measured on PocketBase 0.39.5: a throw after `e.next()` in
-a request hook is swallowed and the client still sees success; a throw in an after-success
-hook returns 400. Membership is therefore committed first; `visible_peers` is derived and
-must fail loudly if prior members cannot be read. Do not treat a lagging peer list as
-acceptable silent success.
+**`createRule` and `deleteRule` are `null` on purpose.** No client creates an account, because
+§7.5 gives that job to the register route. No client deletes an account. Section 7.6 rules what
+deletion means.
+
+#### The person-search fields
+
+Person search puts three fields on the `users` row. The design is settled.
+
+| Field | Type | Limit |
+|---|---|---|
+| `enrollment_photos` | file | images only, five maximum |
+| `face_signature` | JSON | under 4 KB. Up to five face embeddings of 128 floats each |
+| `face_signature_model` | text | the model name. A model change invalidates the signature |
+
+**`visible_peers` is the correct audience for a face signature**, because those are the people
+who may already know that the person exists, and the rules above give them nothing more.
+
+**Each traveler's own device writes their own signature.** `users.updateRule` is
+`id = @request.auth.id`, so no new rule is needed and no other traveler can write the field.
+
+**A signature is a person attribute. A face match is a derived artifact.** The two obey
+different rules, and the difference decides what may cross a scope boundary.
+
+- **The signature may cross a scope boundary.** It is computed only from the enrollment photos
+  attached to the person. Nothing from any scope enters it. A person who holds the signature
+  learns nothing about which photos exist in a scope they cannot open.
+- **A face match may not cross a scope boundary.** A match names a photo, so it reports that a
+  row exists in a scope. Invariant I6 forbids that crossing. Every match runs inside one scope,
+  and the result carries that scope with it.
+
+**`face_signature_model` is a gate, not a label.** A search compares two signatures only when
+both rows name the same model. Two models produce two coordinate spaces, and a comparison across
+them returns a confident wrong answer. Re-enrollment is the one path to a new model.
 
 **Superuser is break-glass for seed and repair, not a second access model.** Superuser
 create of scoped rows must name a real `users` id for `created_by` (never a `_superusers`
@@ -336,12 +487,145 @@ reaches a shared scope only after explicit approval.
 
 The live `memories` collection is T4 only. Rules are per collection, not per row.
 A promoted copy in a shared scope stays author-only. Promotion as specified here
-cannot work until a later brief splits unpromoted vs published collections, or
-uses personal scopes for default-deny and T1 for the shared copy.
+cannot work on `memories` alone.
 
-**Trap:** file attachments. PocketBase file URLs carry an access token but the filename is
-guessable in some configurations. Verify that a file on a T4 record is unreachable by a user
-outside the scope, by URL, with a valid session. That is a required test, not an assumption.
+**Resolved by the 2026-08-15 amendment.** Step 3 writes the copy into `published_media`, a
+T1 collection (§5, Journal). `memories` stays T4 and stays the default-deny store.
+
+**Trap:** file attachments. A PocketBase file URL carries an access token, and the filename is
+guessable in some configurations. A record rule that hides a row is worthless if the file behind
+the row answers a direct request.
+
+**Ruling, 2026-08-15. A file token grants no access that the record rules deny.** PocketBase
+0.39.5 evaluates the owning record's `viewRule` against the identity inside the file token, so a
+T4 file answers the author alone. The verdict is measured, not assumed. Assertion 9 of the
+isolation suite proves all three cases against a live server, at
+`D:\projects\tripplanner\tests\access\isolation.test.js:268-297`:
+
+- An anonymous request for the file URL returns 401, 403, or 404.
+- Kelby's valid file token on Jill's T4 memory returns 401, 403, or 404.
+- Jill's valid file token on Jill's own memory returns 200.
+
+**The rule this creates:** a scoped file needs no second control. Put the file on the record whose
+template already answers the question, and let the record rule decide. Never build a second gate
+in front of a file, and never publish a file URL from a T4 row into a shared surface. The
+promotion path above copies the record into `published_media`, so the shared copy carries its
+own T1 rules and its own file.
+
+Assertion 9 runs on every schema change. A PocketBase upgrade that changes file-token behavior
+fails the gate on the day of the upgrade.
+
+### 7.5 Registration is a route
+
+**A route writes with server privilege, and that bypasses the rule templates by design.** The
+templates in §4 answer one question: how does this row reach a scope the caller belongs to? A
+caller who holds no token has no scope, so no template can answer it. The route answers it
+instead. Every such bypass is named here, and nowhere else.
+
+**`POST /api/tp/register` is the only path that creates a `devices` row.** The route reads an
+`invites` row by `code`, checks `redeemed`, creates the `devices` row, and
+stamps `redeemed`. No client create rule opens on `devices` (§4, T7). No client reads
+`invites` at all (§5, T5).
+
+**A redeemed invite never changes scope membership.** The invite carries `home_scope` and
+`granted_scopes` as a record of what the owner already granted. The route does not act on
+them. An owner grants membership at mint, on the `scopes` record, the ordinary way (§3, §5.1).
+Two paths to membership would give two places to audit, and §8 containment depends on one.
+
+### 7.6 Deleted-member data
+
+Two questions live here. One asks what happens to a row when its author leaves a scope. The
+other asks what happens to a row when the account itself goes away. Both are ruled.
+
+**Ruling 1, 2026-08-15. A row stays in its scope when its author leaves the scope.** The row
+does not move. The row does not vanish. Membership decides who reads a row, and authorship
+decides who edits a T2 or T4 row. The two answers are separate on purpose.
+
+- The scope keeps the expense, the task, the album, and the packing plan. The remaining members
+  still need them. A trip loses its shared record if a departure deletes rows.
+- The departed user loses read access at once, for every row of that scope. Assertion 10 proves
+  it. Section 4 template T6 carries the same conjunct for the same reason.
+- A T2 or T4 row keeps its `created_by`, so nobody inherits the edit right. The row becomes
+  read-only for the scope, because `created_by` no longer matches any member.
+- The scope owner copies the content into a new row when the scope still needs to edit it.
+  `scope` is immutable (§6.2), and `created_by` is server-set (§6.3), so a copy is the one
+  supported path. This matches the promotion path in §7.4.
+
+**Ruling 2, 2026-08-15. Authorship survives account deletion, because the account cannot be
+deleted while it holds authorship.** `users.deleteRule` is `null`, so no client deletes an
+account (§7.1). A superuser delete of an authoring user fails. Measured on PocketBase 0.39.5
+against these migrations, on 2026-08-15:
+
+```
+DELETE /api/collections/users/records/<id>
+400 "Failed to delete record. Make sure that the record is not part of a required relation
+     reference."
+```
+
+The mechanism is the schema. `created_by` is a required relation to `users`, built by `rel()` in
+`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js:53-62`, and no field anywhere sets
+`cascadeDelete`. PocketBase strips a deleted id from every relation that references it. A
+required single relation cannot become empty, so the delete fails and the authored rows stay
+whole. A user who holds only membership deletes cleanly, because `members`, `editors`, and
+`owners` are optional relations; assertion 20 proves that case.
+
+**The supported removal is membership removal, not account deletion.** The owner removes the
+person from every scope. The person then reads nothing and edits nothing. Each row keeps a
+`created_by` that resolves to a real name, so the audit trail stays readable.
+
+**This ruling is one the owner may reverse.** The alternative is a tombstone user row plus a
+`cascadeDelete` audit, which TDD-01 gap C6 already tracks. Ship the closed reading now, because
+a cascade deletes rows nobody asked to delete, and no undo exists after it runs.
+
+### 7.7 Credentials that write with server privilege
+
+T5 collections carry five `null` rules, so no session writes them. Server hooks write them
+in-process, with no credential at all. A tool writes them from outside, and that tool needs a
+credential. This section rules where each credential lives.
+
+**Ruling, 2026-08-15. Two credentials exist, and neither is a long-lived token at rest.**
+
+| Credential | Identity | Holder | Writes |
+|---|---|---|---|
+| `TP_ADMIN_EMAIL` + `TP_ADMIN_PASSWORD` | a `_superusers` row | Kelby's machine and `SERVER-2019` | seed, migration repair, T5 reference data, export |
+| `TP_WORKER_EMAIL` + `TP_WORKER_PASSWORD` | an ordinary `users` row | the render host `dad2023` | `artworks` and `captions`, under T1 rules |
+
+Three properties follow, and each one is already true in the tree.
+
+1. **The pipeline worker holds no admin credential.** `connectWorker` in
+   `D:\projects\tripplanner\tools\artwork-cli-bootstrap.mjs:54-73` authenticates against the
+   `users` collection. The worker is an editor in the scopes it serves, and the T1 rules bind
+   it. A stolen worker password reaches exactly the scopes that user already reads.
+2. **The admin credential is a password, and the token is short-lived and in memory.** Each tool
+   run calls `authWithPassword` and discards the token when the process exits. No token file
+   exists, so no token file leaks and no token file needs rotation.
+3. **The password lives in a gitignored file, not in the repository.**
+   `D:\projects\tripplanner\tools\secrets.ps1:4-35` reads `TP_ADMIN_EMAIL` and
+   `TP_ADMIN_PASSWORD` from the environment first, then from `pb-superuser.secrets.json`.
+   `.gitignore` blocks `**/pb-superuser.secrets.json`, `*.secrets.json`, `.env`, and
+   `client/tools/artwork.env.ps1`. A tool that cannot find a credential exits with an error. It
+   never falls back to an open path.
+
+**Rotation is on demand, not on a clock.** Kelby changes the password in PocketBase and edits the
+one secrets file. There is no scheduled rotation, and the contract does not ask for one.
+
+**The reason is design principle D11.** A scheduled rotation, a hardware key store, and a
+machine binding all defend one thing: a credential that an attacker already reads off a machine
+Kelby owns. That is the adversary side of the line, and TDD-01 §12 D11 excludes it. TDD-01 §6.3
+removes worker machine binding on the same grounds. Say so plainly, because §4.1 of TDD-01
+requires every control to name its side.
+
+**What still earns its place, on the accident side.** These are gates, and they stay:
+
+- A tool that runs with the admin credential must name its target scope on the command line.
+  Invariant I6 needs a chokepoint, and a silent default sends a scope's art to the wrong bundle.
+- A superuser create must name a real `users` id for `created_by`, never a `_superusers` id
+  (§7.1). Assertion 18 proves it.
+- Scope stays immutable for the superuser (§6.2). Assertion 19 proves it.
+
+**The enrichment worker uses the admin credential and nothing else.** `places`, `facts`, and
+`sources` are unscoped T5 collections, so no `users` identity can write them and no scope bounds
+them. The client reads them only through the §7.2 route.
 
 ---
 
@@ -387,10 +671,27 @@ per scope.
 | 13 | A user with no scopes sees zero rows in every collection |
 | 14 | Assertion 1 repeated with an expired token, then with no token |
 | 15 | Clint's session returns no Scope B row from any collection (§8) |
+| 16 | No client can list `invites`. Every user session gets a 403 or 404, never a row |
+| 17 | Redeeming an invite adds no scope membership. Every `scopes` membership set is byte-identical before and after the redemption |
+| 18 | A superuser create of a scoped row without a real `users` id for `created_by` fails with a clear message (§7.1) |
+| 19 | A superuser cannot change `scope` after create (§6.2) |
+| 20 | Deleting a user who is still a scope member succeeds and clears every peer list (§7.6) |
+| 21 | Deleting a user who authored a scoped row fails. The authored row survives the attempt (§7.6) |
+| 22 | A user removed from a scope keeps `created_by` on their rows. The remaining members read those rows and cannot update a T2 row (§7.6) |
+| 23 | A traveler outside Scope A reads no `trips` row. The same traveler reads their own scope rows (§5.2) |
+| 24 | `visible_peers` is granted on scope join and revoked on scope removal (§7.1) |
+| 25 | A second `POST /api/tp/register` with an already-redeemed code fails. The call creates no `devices` row (§7.5) |
 
 **Assertion 1 must be generated, not hand-written.** It iterates the live collection list.
 A collection added without a rule then fails the suite on the day it appears, which is the
 only mechanism that survives contact with new features.
+
+**The numbers in this table are requirement ids, not test names.**
+`D:\projects\tripplanner\tests\access\isolation.test.js` numbers its own cases in the order they
+were written, and the two sequences diverged when the 2026-08-15 amendment added assertions 16
+and 17 for `invites`, a collection that has not shipped. The gate owes the contract the
+assertion, never the number. Every row of this table must map to at least one live case, and the
+test comment names the row it satisfies.
 
 ---
 
@@ -409,21 +710,75 @@ before any collection is created.
 The answers map to a template in §4. A feature that cannot answer question 1 is not
 specified yet.
 
+**A new feature carries no open item into this document.** Answer the five questions, name the
+template, and write the rule in the section that owns the subject. A contract with a list of
+items for later is a contract that nobody can trust on the day it matters.
+
 ---
 
-## 11. Decisions
+## 11. Migration 012 — the schema Phase 1 lands
 
-### Decided
+**This section is not an open item. Every rule below is decided.** It holds the four
+collections and the two template moves that the 2026-08-15 amendment rules, and it holds them
+here because migration `012` has not run. TDD-01 §8 step 1.2 claims the migration number, and
+TDD-01 §8 gates the wave on the production backup of Phase A and on Kelby's quiet-window
+ruling K3.
 
-1. **`users` visibility** (§7.1) — `visible_peers` on `users`, maintained by the scopes
-   hooks. This does not block the schema.
+**Section 5 and this section swap content in one change.** On the day `012` applies, each row
+below moves into the §5 table it names, and this section goes away. A row lives in one section,
+never in both. Section 5 must equal the live schema, because assertion 1 of §9 compares the two
+on every schema change, and a contract that claims an unbuilt collection fails that comparison
+without naming a real defect.
 
-### Still open
+### The four new collections
 
-2. **File token behavior** (§7.4) — verify against PocketBase v0.39.5 before relying on it.
-3. **Scope A membership as the trip gate** (§5.2) — confirm no traveler is meant to see the
-   itinerary without joining the trip scope.
-4. **Deleted-member data.** When a user leaves a scope, their rows stay. Confirm that is
-   intended, and decide whether authorship survives account deletion.
-5. **Admin token custody.** T5 collections are written by the enrichment worker. Decide
-   where that token lives and how it rotates.
+| Collection | Template | Lands in §5 table | Notes |
+|---|---|---|---|
+| `invites` | T5 | Access spine | Server-only, unscoped. Fields `code`, `user`, `home_scope`, `granted_scopes`, `redeemed`, `created_by`. No client ever lists it. See §7.5 |
+| `published_media` | T1 | Journal | The published surface of the media plane. Carries `source_memory` and `scope`. Approval writes the copy here, so members of the target scope read it. `memories` stays T4. TDD-01 §6.8.3 |
+| `album_exclusions` | T3 | Journal | Fields `album`, `memory`, `reason`. Render subtracts these rows server-side, never on the client. Exclusion is reversible; revocation is not. TDD-01 §6.8.4 |
+| `backup_targets` | T3 | Machinery | Owner-only. One row per scope. A destination is a cloud account, not a file path. Fields `scope`, `provider` (`google_drive`), `account_id` (the connected Google account), `folder_id` (the destination folder in that Drive), `token_ref` (a reference to the stored OAuth token, never the token), `encrypt` (default false), `key_ref`, `last_run_at`, `last_verified_at`. A scope with no row is reported as unbacked, never defaulted to another person's destination. The row set replicates to ops configuration outside `pb_data`. TDD-01 §6.8.7 |
+
+`invites` is unscoped, so `define()` gets `scoped: false`. The row names its target scopes as
+data, not as a `scope` relation.
+
+An invite code never expires. Design principle D11 removes the expiry, because an expiry
+defends against a stranger who finds an old code, and that is an attacker, not a mistake. This
+application serves four named people. The code still carries `redeemed`: a spent code cannot
+register a second device by mistake.
+
+**`album_exclusions` is T3, so the scope owner alone writes it.** An exclusion decides what
+leaves a scope, which is the invariant I6 boundary, and a wrong exclusion is a permanent
+accident, because a person cannot unsee a photo that reached an album. `backup_targets` is T3
+for the same reason, so the two rows stay consistent.
+
+### The two template moves
+
+| Collection | Today | After 012 | Reason |
+|---|---|---|---|
+| `devices` | T4 | T7 | §5.0. T4 keys on `created_by`, so a device the owner registers for another traveler stays invisible to that traveler |
+| `conflicts` | T1 | T6 | §4 template T6. T1 shows a contested row to the whole scope; T6 narrows it to the participants and the scope owners |
+
+**`conflicts.participants` carries no writer yet.** TDD-01 §6.9 defines the participants as the
+union of `versions[].by`, so the field is denormalized from that array, and the Phase 1
+migration must fill it before any T6 rule can evaluate. Rule of thumb from §6: a hook must own
+the field, because the rule references it.
+
+**Ruling, 2026-08-15. T6 and T7 land with their fields, in one migration, or not at all.**
+`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js` holds T1 to T5 today, and the live
+schema puts `devices` on T4 and `conflicts` on T1. A rule that names a field the schema lacks
+evaluates to no match, so it fails closed and hides live rows. Four steps run together in
+migration 012:
+
+1. Add `participants` to `conflicts` and the hook that fills it.
+2. Add T6 and T7 to `RULES` in `collection_rules.js`.
+3. Move `conflicts` to T6 and `devices` to T7, and ship the §7.5 route in the same change.
+4. Move every row of this section into the §5 table it names, and delete this section.
+
+No code names T6 or T7 before that migration. No collection moves template on its own.
+
+### Assertions that wait on this migration
+
+Rows 16, 17, and 25 of the §9 table read `invites` and the register route. Each one becomes a
+live case in the same change, per step 4 above. Until then the §9 table states the requirement
+and the gate carries no case for it, which §9 already records.

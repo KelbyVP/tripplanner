@@ -161,4 +161,19 @@ TestCase {
         tryCompare(scriptFace, "status", FontLoader.Ready, 3000)
         compare(scriptFace.name, "Dancing Script")
     }
+
+    function test_detail_photo_hides_stamp_caption_and_swipe() {
+        var photo = createTemporaryObject(photoComponent, suite, {
+            showStamp: false,
+            showCaption: false,
+            enableSwipe: false
+        })
+        verify(photo)
+        var stamp = findNamed(photo, "stamp")
+        var caption = findNamed(photo, "postcardCaption")
+        verify(stamp)
+        verify(caption)
+        compare(stamp.visible, false)
+        compare(caption.visible, false)
+    }
 }

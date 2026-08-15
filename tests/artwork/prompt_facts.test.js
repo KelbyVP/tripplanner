@@ -16,6 +16,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
 const pack = require(join(root, "pb/pb_hooks/artwork_style_pack.js"))
 
@@ -126,12 +127,51 @@ describe("derivePrompt", () => {
     assert.equal(out.negative, pack.negative)
   })
 
-  it("occasion kind and exposure phrases (edge)", () => {
-    const spec = {
-      roles: ["card"],
-      facts: ["label", "kind", "exposure", "dress_code"],
-      subjectKey: ["kind"],
+  it("getUniqueID is the occasion id assigned at add (expected)", () => {
+    assert.equal(lib.getUniqueID({ id: "occ-pool-1" }), "occ-pool-1")
+    assert.equal(lib.getUniqueID({ id: { id: "nested-id" } }), "nested-id")
+    assert.equal(lib.getUniqueID(null), "")
+    assert.equal(lib.getUniqueID({}), "")
+    assert.notEqual(lib.getUniqueID({ id: "occ1" }), lib.getUniqueID({ id: "occ2" }))
+  })
+
+  it("two occasions of one kind keep distinct keys (expected)", () => {
+    const spec = catalog.ARTWORK_OF.occasions
+    const a = {
+      id: "occ1",
+      day: "day4",
+      start: "08:00",
+      label: "Breakfast",
+      kind: "other",
     }
+    const b = {
+      id: "occ2",
+      day: "day5",
+      start: "08:00",
+      label: "Breakfast",
+      kind: "other",
+    }
+    assert.equal(lib.subjectKey("occasions", a, spec), "occasions:occ1")
+    assert.equal(lib.subjectKey("occasions", b, spec), "occasions:occ2")
+    assert.notEqual(
+      lib.subjectKey("occasions", a, spec),
+      lib.subjectKey("occasions", b, spec)
+    )
+    const sameFacts = {
+      id: "occ-pool-2",
+      day: "day4",
+      start: "08:00",
+      label: "Breakfast",
+      kind: "other",
+    }
+    assert.notEqual(
+      lib.subjectKey("occasions", a, spec),
+      lib.subjectKey("occasions", sameFacts, spec)
+    )
+  })
+
+  it("occasion prompt conveys itinerary fields and never a kind scene (expected)", () => {
+    const spec = catalog.ARTWORK_OF.occasions
     const facts = lib.subjectFacts(
       "occasions",
       {
@@ -142,24 +182,34 @@ describe("derivePrompt", () => {
       },
       spec
     )
-    const out = lib.derivePrompt(facts, styleOf("journal-ink-wash"), {
+    const out = lib.derivePrompt(facts, styleOf("journal-watercolour"), {
       timeOfDay: "evening",
     })
     assert.match(out.prompt, /Captain's dinner/)
-    assert.match(out.prompt, /a ship dining room/)
     assert.match(out.prompt, /interior light/)
+    assert.match(out.prompt, /smart/)
+    assert.doesNotMatch(out.prompt, /a ship dining room/)
+    assert.doesNotMatch(out.prompt, /cruise/)
+    assert.equal(
+      facts.some((f) => f.name === "kind"),
+      false
+    )
     const outdoor = lib.subjectFacts(
       "occasions",
-      { kind: "pool", exposure: "outdoor" },
+      { label: "Pool / open deck", kind: "pool", exposure: "outdoor" },
       spec
     )
     const pool = lib.derivePrompt(
       outdoor,
-      styleOf("journal-ink-wash"),
+      styleOf("journal-watercolour"),
       {}
     )
-    assert.match(pool.prompt, /a sun deck/)
+    assert.match(pool.prompt, /Pool and open deck/)
     assert.match(pool.prompt, /open air/)
+    assert.doesNotMatch(pool.prompt, /sun deck/)
+    assert.doesNotMatch(pool.prompt, /cruise/)
+    assert.doesNotMatch(pool.prompt, /ship's swimming pool/)
+    assert.doesNotMatch(pool.prompt, /a ship dining room/)
   })
 
   it("sea day with no port_name has no empty fragment and no double comma (edge)", () => {
@@ -226,6 +276,132 @@ describe("derivePrompt", () => {
     assert.equal(lib.contextFromSubject({ date: "2026-00-01", kind: "port" }).season, undefined)
   })
 
+  it("start hour fills timeOfDay when kind has none (edge)", () => {
+    assert.equal(lib.contextFromSubject({ start: "08:00", kind: "other" }).timeOfDay, "morning")
+    assert.equal(lib.contextFromSubject({ start: "13:00" }).timeOfDay, "midday")
+    assert.equal(lib.contextFromSubject({ start: "15:30" }).timeOfDay, "late afternoon")
+    assert.equal(lib.contextFromSubject({ start: "18:30" }).timeOfDay, "evening")
+    assert.equal(lib.contextFromSubject({ start: "24:00" }).timeOfDay, undefined)
+    assert.equal(lib.contextFromSubject({ start: "00:15" }).timeOfDay, "morning")
+    assert.equal(lib.contextFromSubject({ start: "" }).timeOfDay, undefined)
+    assert.equal(
+      lib.contextFromSubject({ start: "08:00", kind: "dinner" }).timeOfDay,
+      "evening"
+    )
+  })
+
+  it("occasion context carries the parent port as place (expected)", () => {
+    const ctx = lib.contextFromOccasion({
+      date: "2026-09-29",
+      start: "08:00",
+      kind: "other",
+      port_name: "Halifax",
+    })
+    assert.equal(ctx.season, "early autumn light")
+    assert.equal(ctx.timeOfDay, "morning")
+    assert.equal(
+      lib.contextFromOccasion({
+        start: "08:00",
+        kind: "dinner",
+        port_name: "Halifax",
+      }).timeOfDay,
+      "morning"
+    )
+    assert.equal(
+      lib.contextFromOccasion({
+        start: "10:00",
+        kind: "pool",
+        port_name: "Atlantic",
+      }).timeOfDay,
+      "morning"
+    )
+    assert.equal(ctx.place, "set in Halifax on 2026-09-29")
+    assert.equal(
+      lib.contextFromOccasion({ port_name: "Halifax" }).place,
+      "set in Halifax"
+    )
+    assert.notEqual(
+      lib.contextFromOccasion({
+        port_name: "Atlantic crossing",
+        date: "2026-10-01",
+      }).place,
+      lib.contextFromOccasion({
+        port_name: "Atlantic crossing",
+        date: "2026-10-02",
+      }).place
+    )
+    assert.match(ctx.composition, /that event filling the frame/)
+    assert.doesNotMatch(ctx.composition, /landmark/)
+    assert.equal(lib.contextFromOccasion(null).place, undefined)
+    assert.equal(lib.contextFromSubject({ port_name: "Halifax", kind: "port" }).place, undefined)
+  })
+
+  it("occasion prompt puts the event first, not a harbour landmark (expected)", () => {
+    const spec = catalog.ARTWORK_OF.occasions
+    const row = {
+      label: "Breakfast",
+      kind: "other",
+      exposure: "indoor",
+      dress_code: "casual",
+      date: "2026-09-29",
+      start: "08:00",
+      port_name: "Halifax",
+    }
+    const facts = lib.subjectFacts("occasions", row, spec)
+    const ctx = lib.contextFromOccasion(row)
+    const out = lib.derivePrompt(facts, styleOf("journal-watercolour"), ctx)
+    assert.match(out.prompt, /^the event itself: Breakfast, every part of that name visible in the scene, as the main subject of the picture/)
+    assert.match(out.prompt, /set in Halifax on 2026-09-29/)
+    assert.match(out.prompt, /morning/)
+    assert.match(out.prompt, /loose watercolour/)
+    assert.doesNotMatch(out.prompt, /one landmark/)
+    assert.doesNotMatch(out.prompt, /low horizon/)
+    assert.doesNotMatch(out.prompt, /generous sky/)
+  })
+
+  it("an arbitrary unseen event still fills the form from its fields (expected)", () => {
+    const spec = catalog.ARTWORK_OF.occasions
+    const row = {
+      label: "Stargazing on deck",
+      kind: "other",
+      exposure: "outdoor",
+      dress_code: "casual",
+      date: "2026-10-02",
+      start: "21:00",
+      port_name: "Atlantic",
+    }
+    const facts = lib.subjectFacts("occasions", row, spec)
+    const ctx = lib.contextFromOccasion(row)
+    const out = lib.derivePrompt(facts, styleOf("journal-watercolour"), ctx)
+    assert.match(
+      out.prompt,
+      /^the event itself: Stargazing on deck, every part of that name visible in the scene, as the main subject of the picture/
+    )
+    assert.match(out.prompt, /set in Atlantic/)
+    assert.match(out.prompt, /evening/)
+    assert.match(out.prompt, /open air/)
+    assert.doesNotMatch(out.prompt, /one landmark/)
+    assert.doesNotMatch(out.prompt, /Breakfast/)
+    assert.doesNotMatch(out.prompt, /Ashore/)
+  })
+
+  it("derivePrompt includes place when context names it (edge)", () => {
+    const out = lib.derivePrompt(
+      [{ name: "label", value: "Breakfast" }],
+      styleOf("journal-watercolour"),
+      { place: "Halifax", timeOfDay: "morning" }
+    )
+    assert.match(out.prompt, /Breakfast/)
+    assert.match(out.prompt, /Halifax/)
+    assert.match(out.prompt, /morning/)
+    const without = lib.derivePrompt(
+      [{ name: "label", value: "Breakfast" }],
+      styleOf("journal-watercolour"),
+      { timeOfDay: "morning" }
+    )
+    assert.equal(without.prompt.includes("Halifax"), false)
+  })
+
   it("contextFromSubject yields the pinned Halifax prompt (expected)", () => {
     const ctx = lib.contextFromSubject(HALIFAX_ROW)
     assert.deepEqual(ctx, {
@@ -278,6 +454,54 @@ describe("renderFact phrases", () => {
     assert.equal(lib.renderFact("kind", "other"), "")
     assert.equal(lib.renderFact("date", "2026-09-29"), "")
     assert.equal(lib.renderFact("dress_code", "smart"), "smart")
+  })
+
+  it("wraps the occasion label as the picture subject (expected)", () => {
+    assert.equal(
+      lib.renderFact("label", "Breakfast"),
+      "the event itself: Breakfast, every part of that name visible in the scene, as the main subject of the picture"
+    )
+    assert.equal(
+      lib.renderFact("label", "Captain's dinner"),
+      "the event itself: Captain's dinner, every part of that name visible in the scene, as the main subject of the picture"
+    )
+    assert.equal(lib.renderFact("label", ""), "")
+    assert.equal(lib.renderFact("label", null), "")
+    pack.fact_phrases.wrap_only = { mode: "wrap" }
+    try {
+      assert.equal(lib.renderFact("wrap_only", "Breakfast"), "Breakfast")
+    } finally {
+      delete pack.fact_phrases.wrap_only
+    }
+  })
+
+  it("a slashed event name keeps every part of the name in the prompt (expected)", () => {
+    assert.equal(
+      lib.renderFact("label", "Pool / open deck"),
+      "the event itself: Pool and open deck, every part of that name visible in the scene, as the main subject of the picture"
+    )
+    assert.equal(
+      lib.renderFact("label", "Ashore / tender"),
+      "the event itself: Ashore and tender, every part of that name visible in the scene, as the main subject of the picture"
+    )
+    const spec = catalog.ARTWORK_OF.occasions
+    const facts = lib.subjectFacts(
+      "occasions",
+      { label: "Pool / open deck", kind: "pool", exposure: "outdoor" },
+      spec
+    )
+    const out = lib.derivePrompt(facts, styleOf("journal-watercolour"), {})
+    assert.match(out.prompt, /Pool and open deck/)
+    assert.match(out.prompt, /every part of that name visible/)
+    assert.match(out.prompt, /\bPool\b/)
+    assert.match(out.prompt, /open deck/)
+    assert.doesNotMatch(out.prompt, /Pool \/ open deck/)
+    assert.doesNotMatch(out.prompt, /cruise/)
+    assert.doesNotMatch(out.prompt, /sun deck/)
+    assert.doesNotMatch(out.prompt, /ship's swimming pool/)
+    assert.doesNotMatch(out.prompt, /a ship dining room/)
+    assert.doesNotMatch(pack.negative, /hotel pool/)
+    assert.doesNotMatch(pack.negative, /backyard pool/)
   })
 })
 
@@ -332,6 +556,56 @@ describe("copySubjectFacts and readPromptContext", () => {
     assert.equal(fromPlain.date, "2026-09-29")
     const noFacts = lib.copySubjectFacts({}, { port_name: "Halifax" }, null)
     assert.equal(noFacts.port_name, undefined)
+  })
+
+  it("copies subjectKey fields and relation ids (edge)", () => {
+    const spec = catalog.ARTWORK_OF.occasions
+    const merged = lib.copySubjectFacts(
+      {},
+      {
+        id: "occ1",
+        label: "Breakfast",
+        kind: "other",
+        start: "08:00",
+        day: { id: "day4xyz" },
+        exposure: "indoor",
+        dress_code: "casual",
+      },
+      spec
+    )
+    assert.equal(merged.label, "Breakfast")
+    assert.equal(merged.kind, undefined)
+    assert.equal(merged.exposure, "indoor")
+    assert.equal(merged.dress_code, "casual")
+    assert.equal(merged.id, "occ1")
+    assert.equal(lib.getUniqueID(merged), "occ1")
+    assert.equal(lib.subjectKey("occasions", merged, spec), "occasions:occ1")
+  })
+
+  it("enrichOccasionFromDay copies port date and trip (expected)", () => {
+    const merged = lib.enrichOccasionFromDay(
+      { label: "Breakfast" },
+      { port_name: "Halifax", country: "Canada", date: "2026-09-29", trip: "trip1" }
+    )
+    assert.equal(merged.port_name, "Halifax")
+    assert.equal(merged.country, "Canada")
+    assert.equal(merged.date, "2026-09-29")
+    assert.equal(merged.trip, "trip1")
+    assert.deepEqual(lib.enrichOccasionFromDay({ label: "x" }, null), { label: "x" })
+    const fromGet = lib.enrichOccasionFromDay(
+      {},
+      {
+        get(name) {
+          if (name === "port_name") return "Sydney"
+          if (name === "date") return new Date("2026-09-29T00:00:00Z")
+          if (name === "trip") return { id: "trip9" }
+          return ""
+        },
+      }
+    )
+    assert.equal(fromGet.port_name, "Sydney")
+    assert.equal(fromGet.date, "2026-09-29")
+    assert.equal(fromGet.trip, "trip9")
   })
 
   it("readPromptContext takes body.context and survives bad JSON (error)", () => {

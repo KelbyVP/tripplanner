@@ -1054,7 +1054,7 @@ No undecided question remains. **Q9** does not gate PR 7. The writer distinctive
 | Six sea days still sound the same | **High** | Derived sea-run distinctive + climate + opening-bigram ban + Jaccard. If the first batch still collides, thicken `deriveDistinctive`, not the prompt adjectives. |
 | Model ignores the length cap | Medium | Gate rejects. Retry. `num_predict` is 24. |
 | Model opens with the place anyway | Medium | `placeOpener` after article strip. This-day splits (≥ 4 letters) plus trip-wide **full** names. |
-| Ollama not installed on dad2023 | Medium | Stage 3 is fake-provider green. Stage 4 is a one-day smoke. `timeout_ms` 15000. Named connection error, no hang. |
+| Ollama not installed on dad2023 | Medium | Stage 3 is fake-provider green. Stage 4 is a smoke run, and it starts only after Stage 3 passes. `timeout_ms` 15000. Named connection error, no hang. |
 | Chrome pin of 26 breaks | Medium | **K22.** Cap, not a fixed total that includes the caption. |
 | Caption elides on the polaroid | Medium | Reject at 28 characters. Look-lock crop of the longest approved line in PR 7. Do not enable wrap. |
 | Voice pack becomes a pile of finished captions | **High** | Gate fails a token > 4 words or a place-name token. Distinctive is derived, not pasted. PR 1 ships unsigned placeholders. |

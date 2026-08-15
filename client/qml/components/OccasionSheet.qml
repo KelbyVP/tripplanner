@@ -142,6 +142,15 @@ Popup {
                     width: sheetFlick.width
                     spacing: 10
 
+                    JournalPhoto {
+                        objectName: "occasionPhoto"
+                        width: parent.width
+                        heroUrl: Today.detailHeroSource
+                        showStamp: false
+                        showCaption: false
+                        enableSwipe: false
+                    }
+
                     Text {
                         width: parent.width
                         text: Today.detailTime

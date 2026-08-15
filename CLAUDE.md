@@ -8,12 +8,17 @@ TripPlanner is an offline-first trip app for the Norwegian Escape sailing 2026-0
 (New York → Barcelona). Two halves live in one repo:
 
 - **Server** (`pb/`, `tools/`, `tests/`, `data/`) — PocketBase 0.39.5, schema and rules as
-  migrations, business logic as JS hooks. Briefs 01–05 plus 07–08 ship here.
-- **Client** (`client/`) — Qt 6 / QML / C++ phone UI. Brief 06 is a **fixture-only visual core**.
+  migrations, business logic as JS hooks. Briefs 01–05 plus 07–09 ship here.
+- **Client** (`client/`) — Qt 6 / QML / C++ user interface for **Windows and Android**, from one
+  codebase. Kelby reversed the Android-only decision on 2026-08-12 and confirmed the reversal on
+  2026-08-15. There is no iOS target. Brief 06 is a **fixture-only visual core**.
+  Brief 06b adds the artwork and caption channel, the one place the client may use the network.
 
-`docs/product-spec.md` is the master product document. `docs/access-control-contract.md` is
-authoritative for who may read or write each row. `docs/HANDOFF.md` gives project state.
-Each slice has a numbered `build-brief-NN-*.md` (work order) and often a `design-brief-NN-*.md`.
+`docs/product-spec.md` is the master product document. `docs/app-spec.md` covers the client.
+`docs/access-control-contract.md` is authoritative for who may read or write each row.
+`docs/HANDOFF.md` gives project state. Each slice has a numbered `build-brief-NN-*.md`
+(work order) and often a `design-brief-NN-*.md`. `docs/brochure/` and `docs/brochure-share/`
+hold the printable brochure. `docs/jill-review/` holds Jill's mockups.
 
 ## Working agreements
 
@@ -94,6 +99,8 @@ When Kelby asks for something, take it all the way to done.
 - If one part is truly blocked, finish every other part in full. Then state exactly what is
   left, and why it is blocked.
 - Report what happened. If a test fails, show the output. Never report "fixed" without evidence.
+- Never size the work in person-days or weeks. Agents run it, so measure by dependency, by
+  verification cycles, and by the decisions Kelby must make.
 
 ### 4. Run every shell command through PowerShell
 
@@ -109,7 +116,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "<command>"
 This form matches one standing permission rule, so it never prompts. Two syntax rules apply:
 
 - Use the call operator `&` when the path of the executable is quoted:
-  `... -Command "& 'C:/Qt/6.8.3/msvc2022_64/bin/qml.exe' Concept.qml"`
+  `... -Command "& 'C:/Qt/6.11.1/msvc2022_64/bin/qml.exe' Concept.qml"`
 - Set an environment variable inside the command, not as a Bash prefix:
   `... -Command "$env:QT_QPA_PLATFORM='offscreen'; & './tst_qml.exe' Theme"`
 
@@ -125,12 +132,31 @@ the Bash tool with the wrapper above.
 
 Read, Glob, and Grep tool calls need no wrapper. This rule covers shell commands only.
 
+### 5. Design against accidents, not adversaries
+
+Kelby settled this on 2026-08-15. TripPlanner is a private app for four named people.
+
+A control that stops one traveler from seeing another traveler's private data by mistake earns
+its place. `docs/product-spec.md` calls the cost of one such mistake permanent, because a person
+cannot unsee a private row. A control that defends against an attacker who already controls a
+machine Kelby owns does not earn its place. Weigh every proposed control against that line, and
+say which side it falls on.
+
+Two live examples calibrate the line. The update-signing model dropped to four layers on
+2026-08-15, because a manifest signature guards only against a compromised GitHub account, and
+that same account replaces the shipped public key (`docs/tdd-01-architecture.md` §12, decision
+D10). Invariant I6 stayed, because it stops a private scope from reaching an album, an export,
+or another person's backup.
+
+**This principle does not weaken I1, I5, or I6.** Scope isolation stays. Fail-closed stays. No
+derived artifact crosses a scope boundary. All three prevent accidents.
+
 ## Commands
 
 ### Server gate — one command, always run before you claim done
 
-```powershell
-pwsh -NoProfile -File D:\projects\tripplanner\tools\verify.ps1
+```
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify.ps1
 ```
 
 It starts a temp PocketBase on port 18091, runs the pack-twin checks and the node test list,
@@ -158,25 +184,39 @@ not glob `tests/**` on purpose.
 
 ### Client gate
 
-```powershell
-client\tools\verify-ui.ps1
+```
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\verify-ui.ps1
 ```
 
-It asserts no-network, checks the fixture label, runs `word_budget_check.py` and
-`contrast_check.py`, then configures and builds with Ninja. Keep it separate from
-`tools\verify.ps1`; do not fold UI checks into the server gate.
+It runs these steps in order, and fails closed on the first one that fails:
+
+1. No-network greps over QML, C++, and CMake.
+2. The artwork-channel env loader test, `tst_artwork_channel_env.ps1`.
+3. The fixture label.
+4. The artwork manifest: every fixture `artworkKey` resolves, every file exists, every
+   sha256 matches, and `client/assets/artwork/` holds no orphan.
+5. The captions manifest. Empty `entries` is legal; populated entries must resolve.
+6. Asset references: every plate and manifest is named in `client/CMakeLists.txt`.
+7. `word_budget_check.py` and `contrast_check.py`.
+8. Configure and build with Ninja, then `all_qmllint`.
+9. `ctest`, then the client coverage floor. MSVC reports no branch number, so the client
+   gate measures line coverage only.
+
+Keep it separate from `tools\verify.ps1`; do not fold UI checks into the server gate.
 
 ### Client build by hand
 
 ```bat
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
-cmake -S client -B client/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64
+cmake -S client -B client/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/msvc2022_64
 cmake --build client/build --config Release
 client\build\TripPlannerApp.exe
 ```
 
-Qt kit is `C:\Qt\6.8.3\msvc2022_64`. Other kits are installed; note it in `client/README.md`
-if you switch. `TripPlannerApp.exe --page leaveby` opens the look-lock page. **Ctrl+T** cycles skins.
+Qt kit is `C:\Qt\6.11.1\msvc2022_64`. The language standard is C++20. The sibling app in
+`D:\Projects\Diet` uses the same kit and the same standard, so the two apps can share static
+C++ libraries. Other kits are installed; note it in `client/README.md` if you switch.
+`TripPlannerApp.exe --page leaveby` opens the look-lock page. **Ctrl+T** cycles skins.
 
 ### Production instance (SERVER-2019)
 
@@ -196,6 +236,8 @@ Port 8090 is Health Tracker — do not touch it. Ops entry points are
 - `004`–`008` — delivery, entry requirements, unique concern key, cash, timeline fields.
 - `009_packing_plans.js` — `packing_plans` (Brief 07) via `define()`.
 - `010_artworks.js` — `artworks` (Brief 08) via `define()`.
+- `011_captions.js` — `captions` (Brief 09) via `define()`. The unique index covers pending
+  rows only, so a last-good approved caption may sit beside a refresh.
 
 PocketBase 0.39 multi-relation rules need `.id ?=` (`members.id ?= @request.auth.id`). The bare
 form used in contract prose matches zero rows.
@@ -205,33 +247,60 @@ directly. Files named `*.pb.js` register PocketBase callbacks and stay thin. Loa
 the callback with ``require(`${__hooks}/scope_lib.js`)``, not at module top level.
 
 **Scope denormalization is discovered, not listed.** `denorm.pb.js` applies to any collection
-that has a `scope` field. `catalog.js` holds three tables: `PARENT_OF` (child field → parent
-collection, so scope copies down), `AFTER_WRITE` (collection → check function name),
-and `ARTWORK_OF` (subject collection → facts, roles, subject key, style). Size comes from
-the style-pack role, not from `ARTWORK_OF`. Add a feature check by naming it in
-`AFTER_WRITE`, not by branching in denorm. Check bodies for packing and artwork live in
-`after_write_lib.js`. denorm runs those checks on the request, before `e.next()`.
-Add a subject type by naming it in `ARTWORK_OF`. Do not add `artworks` to `PARENT_OF`.
+that has a `scope` field. `catalog.js` holds four tables:
+
+- `PARENT_OF` — child field → parent collection, so scope copies down.
+- `AFTER_WRITE` — collection → check function name.
+- `ARTWORK_OF` — subject collection → facts, roles, subject key, style. Size comes from the
+  style-pack role, not from this table.
+- `CAPTION_OF` — subject collection → facts, occasion facts, roles, subject key, voice.
+  Captions are day-keyed, artwork is stop-keyed. Do not merge the two tables (Brief 09 K5/K9).
+
+Add a feature check by naming it in `AFTER_WRITE`, not by branching in denorm. Check bodies for
+packing, artwork, and captions live in `after_write_lib.js`. denorm runs those checks on the
+request, before `e.next()`. Add a subject type by naming it in `ARTWORK_OF` or `CAPTION_OF`.
+Do not add `artworks` or `captions` to `PARENT_OF`.
 Scope is immutable after create, including for the superuser. Superuser is break-glass for seed,
 not a second access model.
 
-**Curated packs are twinned.** Entry rules, cash defaults, packing climate, and artwork styles
-exist as JSON under `data/*/packs/` (source of truth) and as a JS twin under
-`pb/pb_hooks/*_pack.js` that hooks require. The gate runs `tools/sync-entry-pack.mjs`,
-`tools/sync-cash-defaults.mjs`, `tools/sync-packing-climate.mjs`, and
-`tools/sync-artwork-styles.mjs`, which compare `pack_version` and a content hash and exit
-nonzero on drift. Use `--write` to regenerate the twin after editing the JSON.
+**Curated packs are twinned.** Entry rules, cash defaults, packing climate, artwork styles,
+caption facts, and caption voice exist as JSON under `data/*/packs/` (source of truth) and as a
+JS twin under `pb/pb_hooks/*_pack.js` that hooks require. The gate runs `sync-entry-pack.mjs`,
+`sync-cash-defaults.mjs`, `sync-packing-climate.mjs`, `sync-artwork-styles.mjs`,
+`sync-caption-facts.mjs`, and `sync-caption-voice.mjs` from `tools/`. Each compares
+`pack_version` and a content hash, and exits nonzero on drift. The shared helpers live in
+`tools/sync-pack-twin.mjs`. Use `--write` to regenerate the twin after editing the JSON.
+
+**The artwork and caption pipelines share one shape.** A request tool enqueues, a worker leases
+and renders, a review tool approves, and an export tool writes the client bundle. The pairs are
+`tools/artwork-*.mjs` and `tools/caption-*.mjs`, with providers under `tools/artwork-providers/`
+and `tools/caption-providers/`. Hook-side logic sits in `artwork_prompt_lib.js` and
+`caption_lib.js`; the wired halves are `artwork.pb.js`, `caption.pb.js`, `days_artwork.pb.js`,
+`days_caption.pb.js`, and `occasions_caption.pb.js`.
 
 **Absolute Escape dates live only in the seed scripts** (`tools/seed-escape-*.mjs`). The reminder
 engine uses relative start/end prompts. Notification text is always generic — title and body are
 both "Something needs your attention" — because push content is not private.
 
-## Client architecture (Brief 06)
+## Client architecture (Briefs 06 and 06b)
 
 **Hard rule: design fixture, not sync.** No PocketBase, no HTTP to `:8091`, no partial sync. All
-data comes from `client/fixtures/escape_day6.json`, loaded by `FixtureTrip`. Calling the network
-is a defect. `client/CMakeLists.txt` raises `FATAL_ERROR` on any Qt Network/Http/WebSockets module,
-and `verify-ui.ps1` greps sources for `QNetwork`, `XMLHttpRequest`, `http://` and `:8091`.
+trip data comes from `client/fixtures/escape_day6.json`, loaded by `FixtureTrip`. Syncing the
+trip from the server is a defect.
+
+**One exception: the artwork and caption channel.** Brief 06b lets `client/src/artwork/` use
+`QNetwork`. `client/CMakeLists.txt:9` requires the `Network` component, and `TripPlannerCore`
+links `Qt6::Network`. The `FATAL_ERROR` at `client/CMakeLists.txt:111-116` fires only on
+`Http`, `WebSockets`, and `RemoteObjects`. `verify-ui.ps1` allows `QNetwork` under
+`client/src/artwork/` and in `tests/tst_artwork_channel.cpp`. Everywhere else it still fails
+`QNetwork`, `XMLHttpRequest`, `WebSocket`, `http://`, `https://`, `PocketBase`, and `:8091`.
+Inside the channel it still fails a literal `:8091`, `100.102.12.105`, or `PocketBase`.
+
+The channel classes are `ArtworkChannel`, `CaptionChannel`, `ArtworkSession`, `ArtworkCache`,
+and `ArtworkPipelineLog`. `ArtworkTransport` is the seam; `QNetworkArtworkTransport` is the one
+real implementation, and the tests substitute a fake. Rendered art and captions reach the app as
+two manifests, `client/assets/artwork/artwork_manifest.json` and
+`client/assets/captions/captions_manifest.json`, both gated on sha256.
 
 Layering: `FixtureTrip` (JSON, C++ loader, not a QML type) → ViewModels
 (`TodayViewModel`, `LeaveByViewModel`, plain `QObject` with `Q_PROPERTY`, no Qt UI
@@ -245,6 +314,9 @@ Five skins: Programme (Journal default), Port, Deck, Night ashore, Plain.
 Programme.
 
 Look-lock screenshots live in `client/docs/look-lock/`. Jill's mockups are in `docs/jill-review/`.
+
+Client tests are Qt Test binaries under `client/tests/`, built into `client/build-tests/` and run
+by `ctest`. `TpPropertySweep.h` and `TpNoModalDialogs.h` are shared harness headers.
 
 ## Conventions
 

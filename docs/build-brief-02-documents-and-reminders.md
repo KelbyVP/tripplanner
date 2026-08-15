@@ -31,7 +31,7 @@ travelers and documents. A trip is one source of deadlines, not the container.
 
 ## 2. Why this is next, and what it must reach
 
-**Norwegian Escape sails 2026-09-26. That is 46 days out.**
+**Norwegian Escape sails 2026-09-26. This brief is from 2026-08-11.**
 
 Kelby and Jill's passports are valid through 2030, checked 2026-08-11. So the reference
 trip no longer stresses the passport path. Do not let that soften the build: Clint and

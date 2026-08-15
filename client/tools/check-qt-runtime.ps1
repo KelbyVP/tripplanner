@@ -2,7 +2,7 @@
 #
 # Why: Explorer and pinned shortcuts start TripPlannerApp.exe with the
 # ambient PATH. C:\Program Files\Perforce ships Qt 6.5.3 DLLs. Those load
-# before any C:\Qt kit and do not export the 6.8 AOT QML symbols the exe
+# before any C:\Qt kit and do not export the AOT QML symbols the exe
 # imports. This check fails if the build did not pin the compile kit.
 param(
     [Parameter(Mandatory = $true)]
@@ -59,7 +59,8 @@ foreach ($name in @("Qt6Core.dll", "Qt6Qml.dll", "Qt6Gui.dll")) {
 # every C:\Qt\* removed. Perforce stays on PATH. Local DLLs must still win.
 $wrongBins = @(
     "C:\Qt\6.11.1\msvc2022_64\bin",
-    "C:\Qt\6.10.3\msvc2022_64\bin"
+    "C:\Qt\6.10.3\msvc2022_64\bin",
+    "C:\Qt\6.8.3\msvc2022_64\bin"
 )
 $wrong = $null
 foreach ($c in $wrongBins) {

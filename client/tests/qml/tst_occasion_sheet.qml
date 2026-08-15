@@ -111,4 +111,22 @@ TestCase {
         verify(flick)
         tinySheet.close()
     }
+
+    function test_sheet_shows_occasion_photo() {
+        Today.selectedOccasion = 0
+        sheet.enter = null
+        sheet.openFrom(row)
+        var photo = findNamed(sheet, "occasionPhoto")
+        verify(photo)
+        var img = findNamed(photo, "heroImage")
+        verify(img)
+        verify(img.source.toString().indexOf("http://") < 0)
+        compare(photo.showStamp, false)
+        compare(photo.showCaption, false)
+        compare(photo.enableSwipe, false)
+        var stamp = findNamed(photo, "stamp")
+        verify(stamp)
+        compare(stamp.visible, false)
+        sheet.close()
+    }
 }

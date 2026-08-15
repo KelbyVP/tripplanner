@@ -4,7 +4,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 
@@ -23,6 +23,38 @@ const {
 
 const contractPath = join(root, "docs/access-control-contract.md")
 const contractText = readFileSync(contractPath, "utf8")
+
+/**
+ * Contract §5 rows, as collection name to template.
+ * The §5 region runs from the section heading to the "## 6." heading, which is the
+ * same region isolation.test.js reads for assertion 1.
+ */
+function contractInventory() {
+  const section = contractText.split("## 5. Collection inventory")[1] || ""
+  const until = section.split("## 6.")[0] || section
+  const rows = new Map()
+  const re = /^\|\s*`([a-z_]+)`\s*\|\s*([^|]+?)\s*\|/gm
+  let m
+  while ((m = re.exec(until))) rows.set(m[1], m[2])
+  rows.delete("users")
+  return rows
+}
+
+/** Collection name to template, read from every define() call in pb/pb_migrations. */
+function migrationInventory() {
+  const dir = join(root, "pb/pb_migrations")
+  const rows = new Map()
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.endsWith(".js")) continue
+    const text = readFileSync(join(dir, file), "utf8")
+    const re = /^\s*(?:const \w+ = )?define\(app, users, scopes, "([a-z_]+)", "(T\d)"/gm
+    let m
+    while ((m = re.exec(text))) rows.set(m[1], m[2])
+  }
+  // 001_access_spine.js writes scopes by hand; §5.1 publishes its rules.
+  rows.set("scopes", "special")
+  return rows
+}
 
 describe("collection_rules RULES", () => {
   it("T1 list/view/create match the PB 0.39 contract strings", () => {
@@ -86,6 +118,25 @@ describe("collection_rules RULES", () => {
     const bare = rel("scope", "scopes")
     assert.equal(bare.maxSelect, 1)
     assert.equal(bare.required, false)
+  })
+})
+
+describe("contract §5 inventory tracks the migrations", () => {
+  it("names every shipped collection and no unshipped one", () => {
+    const contract = [...contractInventory().keys()].sort()
+    const shipped = [...migrationInventory().keys()].sort()
+    assert.deepEqual(contract, shipped)
+  })
+
+  it("gives each collection the template its migration applies", () => {
+    const contract = contractInventory()
+    const drift = []
+    for (const [name, template] of migrationInventory()) {
+      if (name === "scopes") continue
+      const cell = contract.get(name)
+      if (cell !== template) drift.push(`${name}: contract ${cell}, migration ${template}`)
+    }
+    assert.deepEqual(drift, [])
   })
 })
 

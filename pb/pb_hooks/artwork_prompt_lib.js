@@ -27,6 +27,11 @@ function renderFact(name, value) {
     var values = spec.values || {}
     return Object.prototype.hasOwnProperty.call(values, value) ? String(values[value]) : ""
   }
+  if (spec.mode === "wrap") {
+    if (value == null || String(value) === "") return ""
+    var text = String(value).replace(/\s*\/\s*/g, " and ")
+    return String(spec.before || "") + text + String(spec.after || "")
+  }
   return ""
 }
 
@@ -155,11 +160,31 @@ function slugPart(value) {
   return s
 }
 
+function getUniqueID(record) {
+  if (!record) return ""
+  if (typeof record.get === "function") {
+    try {
+      var fromGet = record.get("id")
+      if (fromGet && typeof fromGet === "object" && fromGet.id)
+        return String(fromGet.id)
+      if (fromGet) return String(fromGet)
+    } catch (err) {
+      // PocketBase models expose id on the object, not always via get("id").
+    }
+  }
+  var raw = record.id
+  if (raw && typeof raw === "object" && raw.id) return String(raw.id)
+  if (raw) return String(raw)
+  return ""
+}
+
 function subjectKey(collection, row, spec) {
   var fields = (spec && spec.subjectKey) || []
   var parts = []
   for (var i = 0; i < fields.length; i++) {
-    parts.push(slugPart(row && row[fields[i]]))
+    var name = fields[i]
+    var value = name === "id" ? getUniqueID(row) : (row && row[name])
+    parts.push(slugPart(value))
   }
   return String(collection || "") + ":" + parts.join("/")
 }
@@ -179,13 +204,15 @@ function derivePrompt(facts, style, context) {
   var contextBits = []
   if (nonEmpty(ctx.season)) contextBits.push(ctx.season)
   if (nonEmpty(ctx.timeOfDay)) contextBits.push(ctx.timeOfDay)
+  if (nonEmpty(ctx.place)) contextBits.push(ctx.place)
   var palette = (style && Array.isArray(style.palette)) ? style.palette : []
   var palettePhrase = palette.length ? "palette: " + palette.join(", ") : ""
+  var composition = nonEmpty(ctx.composition) ? ctx.composition : (style && style.composition)
   var parts = [
     subjectBits.join(", "),
     contextBits.join(", "),
     style && style.medium,
-    style && style.composition,
+    composition,
     style && style.line,
     palettePhrase,
   ].filter(nonEmpty)
@@ -228,13 +255,30 @@ function fieldValue(subject, name) {
 
 function copySubjectFacts(target, subject, spec) {
   var dest = target || {}
+  var names = []
   var facts = (spec && spec.facts) || []
-  if (!subject) return dest
+  var keys = (spec && spec.subjectKey) || []
+  var seen = {}
   for (var i = 0; i < facts.length; i++) {
-    var name = facts[i]
-    var v = fieldValue(subject, name)
+    if (!seen[facts[i]]) {
+      seen[facts[i]] = true
+      names.push(facts[i])
+    }
+  }
+  for (var k = 0; k < keys.length; k++) {
+    if (!seen[keys[k]]) {
+      seen[keys[k]] = true
+      names.push(keys[k])
+    }
+  }
+  if (!subject) return dest
+  for (var n = 0; n < names.length; n++) {
+    var name = names[n]
+    var v = name === "id" ? getUniqueID(subject) : fieldValue(subject, name)
     if (v && typeof v.toISOString === "function") {
       dest[name] = String(v.toISOString()).slice(0, 10)
+    } else if (v && typeof v === "object" && v.id) {
+      dest[name] = String(v.id)
     } else {
       dest[name] = v
     }
@@ -258,14 +302,61 @@ function seasonFromDate(date) {
   return ""
 }
 
+function timeOfDayFromStart(start) {
+  var s = String(start || "")
+  var m = /^(\d{1,2}):(\d{2})/.exec(s)
+  if (!m) return ""
+  var h = parseInt(m[1], 10)
+  if (h > 23) return ""
+  if (h < 11) return "morning"
+  if (h < 14) return "midday"
+  if (h < 17) return "late afternoon"
+  return "evening"
+}
+
 function contextFromSubject(row) {
   var out = {}
   var season = seasonFromDate(row && row.date)
   if (nonEmpty(season)) out.season = season
   var kind = row && row.kind
   var tod = kind && TIME_OF_DAY[kind]
+  if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
   if (nonEmpty(tod)) out.timeOfDay = tod
   return out
+}
+
+function contextFromOccasion(row) {
+  var out = {}
+  var season = seasonFromDate(row && row.date)
+  if (nonEmpty(season)) out.season = season
+  var tod = timeOfDayFromStart(row && row.start)
+  if (nonEmpty(tod)) out.timeOfDay = tod
+  if (nonEmpty(row && row.port_name)) {
+    out.place = "set in " + String(row.port_name)
+    if (nonEmpty(row.date)) out.place += " on " + String(row.date)
+  }
+  var spec = catalog.ARTWORK_OF && catalog.ARTWORK_OF.occasions
+  if (spec && nonEmpty(spec.composition)) out.composition = String(spec.composition)
+  return out
+}
+
+function enrichOccasionFromDay(merged, dayRow) {
+  var dest = merged || {}
+  if (!dayRow) return dest
+  var port = fieldValue(dayRow, "port_name")
+  var country = fieldValue(dayRow, "country")
+  var date = fieldValue(dayRow, "date")
+  var trip = fieldValue(dayRow, "trip")
+  if (!isEmptyValue(port)) dest.port_name = port
+  if (!isEmptyValue(country)) dest.country = country
+  if (date && typeof date.toISOString === "function") {
+    dest.date = String(date.toISOString()).slice(0, 10)
+  } else if (!isEmptyValue(date)) {
+    dest.date = date
+  }
+  if (trip && typeof trip === "object" && trip.id) dest.trip = String(trip.id)
+  else if (!isEmptyValue(trip)) dest.trip = trip
+  return dest
 }
 
 function dayNumber(tripStart, date) {
@@ -473,6 +564,7 @@ function validateArtworkOf(table, schema, pack) {
     var keyFields = spec.subjectKey || []
     var colFields = col.fields || []
     for (var k = 0; k < keyFields.length; k++) {
+      if (keyFields[k] === "id") continue
       if (colFields.indexOf(keyFields[k]) < 0) {
         issues.push("unknown subjectKey field " + keyFields[k] + " on " + name)
       }
@@ -517,12 +609,15 @@ module.exports = {
   WORKER_ONLY_FIELDS: WORKER_ONLY_FIELDS,
   subjectFacts: subjectFacts,
   subjectKey: subjectKey,
+  getUniqueID: getUniqueID,
   slugPart: slugPart,
   derivePrompt: derivePrompt,
   resolvePrompt: resolvePrompt,
   copySubjectFacts: copySubjectFacts,
   readPromptContext: readPromptContext,
   contextFromSubject: contextFromSubject,
+  contextFromOccasion: contextFromOccasion,
+  enrichOccasionFromDay: enrichOccasionFromDay,
   deriveBundleKey: deriveBundleKey,
   renderFact: renderFact,
   promptHash: promptHash,

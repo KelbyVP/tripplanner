@@ -129,19 +129,29 @@ function dayPlain(record) {
   }
 }
 
+/**
+ * Fail closed (gap C4). An empty list means "no caption row"; a raise means the
+ * list failed. The old body returned [] for both, so a database failure read as
+ * "nothing pending" and enqueued a duplicate. denorm.pb.js uses the same
+ * policy: log the real cause, then raise.
+ */
 function loadCaptionRows(app, trip, subjectKey) {
-  if (!app || typeof app.findAllRecords !== "function") return []
-  try {
-    var all = app.findAllRecords("captions")
-    var out = []
-    for (var i = 0; i < all.length; i++) {
-      var row = rowPlain(all[i])
-      if (sameKey(row, trip, subjectKey, ROLE)) out.push(row)
-    }
-    return out
-  } catch (err) {
-    return []
+  if (!app || typeof app.findAllRecords !== "function") {
+    throw new Error("days caption: findAllRecords unavailable")
   }
+  var all
+  try {
+    all = app.findAllRecords("captions")
+  } catch (err) {
+    console.log("days caption: caption list failed for " + subjectKey + ": " + err)
+    throw err
+  }
+  var out = []
+  for (var i = 0; all && i < all.length; i++) {
+    var row = rowPlain(all[i])
+    if (sameKey(row, trip, subjectKey, ROLE)) out.push(row)
+  }
+  return out
 }
 
 function buildContext(app, day, captionLib) {
@@ -156,16 +166,21 @@ function buildContext(app, day, captionLib) {
       tripStart = ""
     }
   }
+  // Fail loudly. The old fallback set siblingDays = [day], which silently
+  // changed days_in_trip and the derived token, so the caption was written
+  // from the wrong context and facts_hash did not reveal the substitution.
   var siblingDays = []
+  var allDays
   try {
-    var allDays = app.findAllRecords("days")
-    for (var i = 0; i < allDays.length; i++) {
-      if (asId(fieldValue(allDays[i], "trip")) === tripId) {
-        siblingDays.push(dayPlain(allDays[i]))
-      }
-    }
+    allDays = app.findAllRecords("days")
   } catch (err) {
-    siblingDays = [day]
+    console.log("days caption: sibling day list failed for " + day.id + ": " + err)
+    throw err
+  }
+  for (var i = 0; allDays && i < allDays.length; i++) {
+    if (asId(fieldValue(allDays[i], "trip")) === tripId) {
+      siblingDays.push(dayPlain(allDays[i]))
+    }
   }
   var occasions = []
   try {

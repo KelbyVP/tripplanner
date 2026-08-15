@@ -1,6 +1,10 @@
 # Register the dad2023 artwork worker as a Windows scheduled task.
 # One pass per minute. Credentials from current User/Process env.
 # ASCII only.
+#
+# Live generate uses sdxl-comfyui against local ComfyUI. --dry-run on the
+# worker only skips writing client/assets/artwork and the fixture stamp;
+# it still leases, renders, and approves. The fake provider is tests only.
 
 param(
   [switch]$Restart
@@ -38,6 +42,7 @@ if (-not $url -or -not $email -or -not $password) {
 }
 
 $comfy = Get-TpEnv "TP_COMFY_URL"
+if (-not $comfy) { $comfy = "http://127.0.0.1:8188" }
 
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
@@ -64,7 +69,7 @@ if ($comfy) {
 `$env:TP_WORKER_PASSWORD = '$(Esc-Single $password)'
 $comfyLine
 Set-Location '$root'
-& '$node' '$worker' --max-images 20 --provider fake --dry-run
+& '$node' '$worker' --max-images 20 --provider sdxl-comfyui --dry-run
 exit `$LASTEXITCODE
 "@ | Set-Content -Path $runner -Encoding ASCII
 

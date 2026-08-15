@@ -72,6 +72,7 @@ class TodayViewModel : public QObject
     Q_PROPERTY(QString detailTime READ detailTime NOTIFY detailChanged)
     Q_PROPERTY(QString detailName READ detailName NOTIFY detailChanged)
     Q_PROPERTY(QString detailBody READ detailBody NOTIFY detailChanged)
+    Q_PROPERTY(QString detailHeroSource READ detailHeroSource NOTIFY detailChanged)
     Q_PROPERTY(QString closeLabel READ closeLabel CONSTANT)
     Q_PROPERTY(QString toastVoiceStart READ toastVoiceStart CONSTANT)
     Q_PROPERTY(QString toastVoiceSaved READ toastVoiceSaved CONSTANT)
@@ -120,6 +121,7 @@ public:
     QString detailTime() const;
     QString detailName() const;
     QString detailBody() const;
+    QString detailHeroSource() const;
     QString closeLabel() const;
     QString toastVoiceStart() const;
     QString toastVoiceSaved() const;
@@ -149,6 +151,9 @@ private:
     void notifyAll();
     void maybeEnsurePostcard();
     void maybeEnsureCaption();
+    void maybeEnsureSelectedOccasion();
+    /// Walks every other day once. The caller must hold a channel and a
+    /// fixture; maybeEnsurePostcard() is the one caller and it gates on both.
     void prefetchOtherDays();
     void syncPollTimer();
     void rememberVisibleHero();

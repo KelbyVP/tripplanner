@@ -11,8 +11,8 @@ This document is self-contained. You do not need the previous conversation.
 
 ## 1. What this is
 
-An Android app for planning, living, and remembering a trip. Cruises first, on a data model
-that extends to road trips.
+A Windows and Android app for planning, living, and remembering a trip. Cruises first, on a
+data model that extends to road trips.
 
 It is a personal project for Kelby, his wife Jill, and two friends they sail with (Clint and
 Dawnell). It may be shared with other friends later.
@@ -31,8 +31,8 @@ removed sits at `docs\product-spec-shared.html`.
 Ports: New York → Halifax → Sydney NS → *Atlantic crossing* → Ponta Delgada (Azores) →
 Madeira → Gibraltar → Motril → Melilla → Ibiza → Palma de Mallorca → Barcelona.
 
-That is roughly seven weeks out. **Features earn their place by whether they help on this
-sailing.** The ship does not move for a slipped build.
+**Features earn their place by whether they help on this sailing.** The ship does not move
+for a slipped build.
 
 This trip is also the fixture set, because it stresses nearly everything at once:
 
@@ -71,9 +71,9 @@ timestamps can be processed later; data never captured is gone.
   Not his work OneDrive. Backups must target the named account, never a bare `OneDrive`
   path — `C:\Users\kelby\OneDrive` also exists and is the easy wrong answer.
 
-**Stack decision:** Qt / QML / C++ to Android, PocketBase backend, SQLite on device. This
-mirrors the KVP Health Tracker already running on the same server, so the toolchain is
-installed and proven. **Android only. No iOS.**
+**Stack decision:** Qt / QML / C++ to Windows and Android, PocketBase backend, SQLite on device.
+This mirrors the KVP Health Tracker already running on the same server, so the toolchain is
+installed and proven. **Windows and Android, from one codebase. No iOS.**
 
 ---
 
@@ -83,7 +83,7 @@ These were each decided deliberately. Reopen one only with a new argument.
 
 | Decision | Rationale |
 |---|---|
-| Android only | Kelby's call |
+| Windows and Android from one codebase. No iOS. | Kelby's call. He decided Android only at the start, reversed it on 2026-08-12, and confirmed the reversal on 2026-08-15. Section 10's Windows installer follows from this. `docs/app-spec.md:25-30` carries the reversal. |
 | Qt/QML/C++ with PocketBase | Reuses a working toolchain |
 | Generation on dad2023, not the server | The server's GPU cannot do it |
 | Text-only API key for fallback; **no image API** | Images are cheap but pointless — try-on finishes at home on the 4070 |

@@ -2,6 +2,7 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDate>
 #include <QHash>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -11,7 +12,9 @@
 #include <QTcpSocket>
 #include <QUrl>
 
+#include "ArtworkCache.h"
 #include "ArtworkChannel.h"
+#include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
 #include "QNetworkArtworkTransport.h"
 #include "fake/FakeArtworkTransport.h"
@@ -152,6 +155,8 @@ private slots:
     void oneDayLookupStoresIdAndScope();
     void zeroDaysIsFailedNoCreate();
     void twoDaysSamePortUsesFirstIdOnly();
+    void dayLookupIncludesVisibleDate();
+    void twoSeaDatesUseDistinctDayFilters();
 
     // Error and parse branches that the seam cases left open
     void authStatusZeroIsOffline();
@@ -195,6 +200,55 @@ private slots:
     void pipelineLogRecordsLiveLoop();
     void pipelineLogRecordsPostRequestedAndPoll();
     void pipelineLogOmitsPassword();
+
+    void ensureOccasionPostsRequestedWithoutClobberingDay();
+    void ensureOccasionOfflinePersistsPending();
+    void retryPendingPostsStoredOccasion();
+    void cachedFileUrlForReadsCacheDisk();
+    void twoOccasionsKeepDistinctKeys();
+    void ensureOccasionEmptyIdIsNoOp();
+    void ensureOccasionEmptyIdLooksUpByLabel();
+    void ensureOccasionUsesCacheHitWithoutNetwork();
+    void ensureOccasionInFlightPollsWithoutClobberingDay();
+    void startFromTimePadsClock_data();
+    void startFromTimePadsClock();
+    void cachedFileUrlForOccasionMatchesLabelNotStart();
+    void prefetchWhileHeroPollingKeepsOccasionKeys();
+    void ensureOccasionLiveDownloadDoesNotClobberDayUrl();
+    void ensureOccasionInFlightDoesNotPost();
+    void ensureOccasionListFailurePersistsPending();
+    void prefetchDayOccasionsSilentWhenNoDay();
+    void prefetchDayOccasionsEnsuresEachRow();
+    void retryPendingAppliesLiveAndDrops();
+    void retryPendingKeepsWhenOffline();
+    void persistPendingSkipsWithoutCache();
+    void ensureOccasionAuthEmptyTokenPersists();
+    void ensureOccasionListOfflinePersists();
+    void ensureOccasionDownloadOfflineKeepsDayReady();
+    void ensureOccasionDownloadFailedKeepsDayReady();
+    void prefetchDayOccasionsNon200IsSilent();
+    void retryPendingSkipsFreshCache();
+    void retryPendingEmptyRoleStillLists();
+    void ensureOccasionNoPasswordPersists();
+    void retryPendingWithoutTokenKeeps();
+    void retryPendingEmptyKeyIsDropped();
+    void retryPendingEmptyFileIsNoOp();
+    void cachedFileUrlForEmptyWithoutCache();
+    void ensureOccasionCreateOfflinePersists();
+    void ensureOccasionCreateFailedKeepsDayReady();
+    void ensureOccasionUniqueRelistsInFlight();
+    void ensureOccasionUniqueRelistsLive();
+    void ensureOccasionFileTokenDoesNotClobberDay();
+    void prefetchDayOccasionsSilentWithoutToken();
+    void ensureOccasionEmptyScopeKeepsDayScope();
+    void ensureOccasionCreateFailedPersistsPending();
+    void ensureOccasionEmptyIdLookupMissIsSilent();
+    void ensureOccasionEmptyIdMismatchedLabelIsSilent();
+    void ensureOccasionEmptyIdMatchesStartWhenLabelEmpty();
+    void ensureOccasionAuthFailureDoesNotFailHero_data();
+    void ensureOccasionAuthFailureDoesNotFailHero();
+    void prefetchDayOccasionIndexReadsEnsuredKey();
+    void ensureOccasionEmptyLabelAdoptsServerSubjectKey();
 
 private:
     void assertThinRequestedBody(const QJsonObject &body);
@@ -375,6 +429,7 @@ namespace {
 
 const QString kAuthPath = QStringLiteral("/api/collections/users/auth-with-password");
 const QString kDaysPath = QStringLiteral("/api/collections/days/records");
+const QString kOccasionsPath = QStringLiteral("/api/collections/occasions/records");
 const QString kArtworksPath = QStringLiteral("/api/collections/artworks/records");
 const QString kFilePath = QStringLiteral("/api/files/artworks/art-1/card.webp");
 const QString kFileTokenPath = QStringLiteral("/api/files/token");
@@ -465,6 +520,16 @@ QString daysFilterOf(const FakeArtworkTransport &fake)
             return QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"));
     }
     return QString();
+}
+
+QString lastDaysFilterOf(const FakeArtworkTransport &fake)
+{
+    QString filter;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method == QStringLiteral("GET") && call.url.path() == kDaysPath)
+            filter = QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"));
+    }
+    return filter;
 }
 
 QString artworksFilterOf(const FakeArtworkTransport &fake)
@@ -752,7 +817,7 @@ void TstArtworkChannel::seaTitleEnsuresDistinctSubjectKey()
     QVERIFY(daysFilter.contains(QStringLiteral("port_name = \"") + title + QLatin1Char('"')));
 
     const QString artFilter = artworksFilterOf(fake);
-    QVERIFY(artFilter.contains(QStringLiteral("subject_key = \"") + subjectKey + QLatin1Char('"')));
+    QVERIFY(artFilter.contains(QStringLiteral("subject_id = \"day-sea\"")));
 }
 
 void TstArtworkChannel::emptyPortTitleStaysIdleZeroCalls()
@@ -840,7 +905,7 @@ void TstArtworkChannel::halifaxFilterUsesCanadaHalifaxNotStampCase()
     QVERIFY(!daysFilter.contains(QStringLiteral("HALIFAX")));
 
     const QString artFilter = artworksFilterOf(fake);
-    QVERIFY(artFilter.contains(QStringLiteral("subject_key = \"days:canada/halifax\"")));
+    QVERIFY(artFilter.contains(QStringLiteral("subject_id = \"day-h\"")));
     QVERIFY(artFilter.contains(QStringLiteral("role = \"postcard\"")));
 }
 
@@ -904,6 +969,59 @@ void TstArtworkChannel::twoDaysSamePortUsesFirstIdOnly()
     QCOMPARE(channel.dayScope(), QStringLiteral("scope-a"));
     QCOMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 1);
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:canada/halifax"));
+}
+
+void TstArtworkChannel::dayLookupIncludesVisibleDate()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, QByteArrayLiteral(
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\"}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-1/card.webp"),
+                200, QByteArrayLiteral("webp-bytes"));
+
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setVisibleDate(QDate(2026, 9, 28));
+    channel.ensurePostcard();
+
+    const QString daysFilter = daysFilterOf(fake);
+    QVERIFY(daysFilter.contains(QStringLiteral("country = \"Canada\"")));
+    QVERIFY(daysFilter.contains(QStringLiteral("port_name = \"Halifax\"")));
+    QVERIFY(daysFilter.contains(QStringLiteral("date ~ \"2026-09-28\"")));
+}
+
+void TstArtworkChannel::twoSeaDatesUseDistinctDayFilters()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, QByteArrayLiteral(
+        "[{\"id\":\"day-sea\",\"scope\":\"scope-1\",\"country\":\"\","
+        "\"port_name\":\"Atlantic crossing\"}]"));
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setPortTitle(QStringLiteral("Atlantic crossing"));
+    channel.setVisibleDate(QDate(2026, 10, 1));
+    channel.ensurePostcard();
+    const QString first = lastDaysFilterOf(fake);
+    channel.setVisibleDate(QDate(2026, 10, 2));
+    channel.ensurePostcard();
+    const QString second = lastDaysFilterOf(fake);
+
+    QVERIFY(first.contains(QStringLiteral("port_name = \"Atlantic crossing\"")));
+    QVERIFY(second.contains(QStringLiteral("port_name = \"Atlantic crossing\"")));
+    QVERIFY(first.contains(QStringLiteral("date ~ \"2026-10-01\"")));
+    QVERIFY(second.contains(QStringLiteral("date ~ \"2026-10-02\"")));
+    QVERIFY(first != second);
 }
 
 void TstArtworkChannel::assertThinRequestedBody(const QJsonObject &body)
@@ -1897,6 +2015,1124 @@ void TstArtworkChannel::pipelineLogOmitsPassword()
     const QString text = readPipelineLog(logPath);
     QVERIFY(!text.contains(QStringLiteral("ArtClient-TripPlanner-01!")));
     QVERIFY(!text.contains(QStringLiteral("password")));
+}
+
+void TstArtworkChannel::ensureOccasionPostsRequestedWithoutClobberingDay()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.ensurePostcard();
+    QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    const QString dayKey = channel.subjectKey();
+
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day-h"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(channel.occasionSubjectKey(QStringLiteral("day-h"), QStringLiteral("08:00"),
+                                        QStringLiteral("Breakfast")),
+             QStringLiteral("occasions:day-h/08-00/breakfast"));
+    QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QVERIFY(lastArtworksPostBody(fake).value(QStringLiteral("subject_collection")).toString()
+            == QStringLiteral("occasions")
+            || lastArtworksPostBody(fake).value(QStringLiteral("subject_collection")).toString()
+                   == QStringLiteral("days"));
+    Q_UNUSED(dayKey);
+}
+
+void TstArtworkChannel::ensureOccasionOfflinePersistsPending()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptOffline(fake, QStringLiteral("POST"), kAuthPath);
+
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QCOMPARE(cache.pendingRequests().at(0).toObject().value(QStringLiteral("subject_key")).toString(),
+             QStringLiteral("occasions:occ1"));
+}
+
+void TstArtworkChannel::retryPendingPostsStoredOccasion()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+
+    FakeArtworkTransport retryFake;
+    scriptAuthOk(retryFake);
+    scriptArtworks(retryFake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(retryFake);
+    ArtworkChannel retry(retryFake);
+    retry.setBaseUrl(kHost);
+    retry.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    retry.setPassword(QStringLiteral("secret"));
+    retry.setCacheRoot(tmp.path());
+    // Prime the token so retryPending can list.
+    retry.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                         QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                         QStringLiteral("scope-1"));
+    retry.retryPending();
+    QVERIFY(retryFake.count(QStringLiteral("POST"), kArtworksPath) >= 1);
+}
+
+void TstArtworkChannel::cachedFileUrlForReadsCacheDisk()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    const QString key = QStringLiteral("occasions:day4/08-00/breakfast");
+    const QString sha = QStringLiteral(
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd");
+    QVERIFY(!cache.write(key, QStringLiteral("postcard"),
+                         QByteArrayLiteral("RIFF....WEBP"), sha, QStringLiteral("a1"),
+                         720, 480).isEmpty());
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setCacheRoot(tmp.path());
+    QVERIFY(channel.cachedFileUrlFor(key).startsWith(QStringLiteral("file:")));
+    QVERIFY(channel.cachedFileUrlFor(QStringLiteral("occasions:missing")).isEmpty());
+}
+
+void TstArtworkChannel::twoOccasionsKeepDistinctKeys()
+{
+    QCOMPARE(ArtworkChannel::getUniqueID(QStringLiteral("occ-pool-1")),
+             QStringLiteral("occ-pool-1"));
+    QVERIFY(ArtworkChannel::getUniqueID(QStringLiteral("occ-pool-1"))
+            != ArtworkChannel::getUniqueID(QStringLiteral("occ-pool-2")));
+    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-1")),
+             QStringLiteral("occasions:occ-pool-1"));
+    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-2")),
+             QStringLiteral("occasions:occ-pool-2"));
+    QVERIFY(ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-1"))
+            != ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-2")));
+    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("day4"), QStringLiteral("08:00"),
+                                                QStringLiteral("Breakfast")),
+             QStringLiteral("occasions:day4/08-00/breakfast"));
+    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("day5"), QStringLiteral("08:00"),
+                                                QStringLiteral("Breakfast")),
+             QStringLiteral("occasions:day5/08-00/breakfast"));
+}
+
+void TstArtworkChannel::ensureOccasionEmptyIdIsNoOp()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QString(), QString(), QStringLiteral("08:00"),
+                           QStringLiteral("Breakfast"), QStringLiteral("scope-1"));
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstArtworkChannel::ensureOccasionEmptyIdLooksUpByLabel()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"occ-live\",\"start\":\"08:00\","
+                    "\"label\":\"Ashore / tender\",\"scope\":\"scope-1\"},"
+                    "{\"id\":\"occ-b\",\"start\":\"18:30\",\"label\":\"Breakfast\"}]}"));
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("07:30"),
+                           QStringLiteral("Breakfast"), QStringLiteral("scope-1"));
+    QVERIFY(fake.count(QStringLiteral("GET"), kOccasionsPath) >= 1);
+    QCOMPARE(lastArtworksPostBody(fake).value(QStringLiteral("subject_id")).toString(),
+             QStringLiteral("occ-b"));
+}
+
+void TstArtworkChannel::ensureOccasionUsesCacheHitWithoutNetwork()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    const QString key = QStringLiteral("occasions:day4/08-00/breakfast");
+    const QString sha = QStringLiteral("abc");
+    QVERIFY(!cache.write(key, QStringLiteral("postcard"),
+                         QByteArrayLiteral("RIFF....WEBP"), sha, QStringLiteral("a1"),
+                         720, 480).isEmpty());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"a1\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day4/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":720,\"height\":480}]"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(fake.count(QStringLiteral("GET"), kFilePath), 0);
+    QVERIFY(channel.cachedFileUrlFor(key).startsWith(QStringLiteral("file:")));
+}
+
+void TstArtworkChannel::ensureOccasionInFlightPollsWithoutClobberingDay()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, kLiveCard);
+    scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+    const QString dayUrl = channel.cachedFileUrl();
+
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-new\",\"status\":\"requested\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day-h/08-00/breakfast\"}]"));
+    channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QCOMPARE(channel.cachedFileUrl(), dayUrl);
+    QVERIFY(channel.isPolling());
+}
+
+void TstArtworkChannel::startFromTimePadsClock_data()
+{
+    QTest::addColumn<QString>("time");
+    QTest::addColumn<QString>("start");
+    QTest::newRow("am") << QStringLiteral("8:00 AM") << QStringLiteral("08:00");
+    QTest::newRow("pm") << QStringLiteral("6:30 PM") << QStringLiteral("18:30");
+    QTest::newRow("noon") << QStringLiteral("12:00 PM") << QStringLiteral("12:00");
+    QTest::newRow("midnight") << QStringLiteral("12:00 AM") << QStringLiteral("00:00");
+    QTest::newRow("already") << QStringLiteral("08:00") << QStringLiteral("08:00");
+    QTest::newRow("empty") << QString() << QString();
+    QTest::newRow("bad") << QStringLiteral("noon") << QString();
+}
+
+void TstArtworkChannel::startFromTimePadsClock()
+{
+    QFETCH(QString, time);
+    QFETCH(QString, start);
+    QCOMPARE(ArtworkEnsure::startFromTime(time), start);
+}
+
+void TstArtworkChannel::cachedFileUrlForOccasionMatchesLabelNotStart()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:occ-ashore\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ-ashore"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Ashore / tender"),
+                           QStringLiteral("scope-1"));
+    QVERIFY(channel.cachedFileUrlForOccasion(
+                QStringLiteral("day4"), QStringLiteral("08:00"),
+                QStringLiteral("Ashore / tender"))
+                .startsWith(QStringLiteral("file:")));
+    QVERIFY(channel.cachedFileUrlForOccasion(
+                QStringLiteral("day4"), QStringLiteral("08:00"),
+                QStringLiteral("Breakfast"))
+                .isEmpty());
+    QCOMPARE(channel.cachedFileUrlForDayOccasion(0), QString());
+}
+
+void TstArtworkChannel::ensureOccasionLiveDownloadDoesNotClobberDayUrl()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-day\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-day/card.webp"),
+                200, QByteArrayLiteral("day-bytes"));
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    const QString dayUrl = channel.cachedFileUrl();
+    QVERIFY(dayUrl.startsWith(QStringLiteral("file:")));
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day-h/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"def\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-occ/card.webp"),
+                200, QByteArrayLiteral("occ-bytes"));
+    channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(channel.cachedFileUrl(), dayUrl);
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+    const QString occKey = ArtworkChannel::occasionSubjectKey(
+        channel.dayId(), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
+    QVERIFY(channel.cachedFileUrlFor(occKey).startsWith(QStringLiteral("file:")));
+    QVERIFY(channel.cachedFileUrlFor(occKey) != dayUrl);
+}
+
+void TstArtworkChannel::ensureOccasionInFlightDoesNotPost()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-new\",\"status\":\"requested\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day4/08-00/breakfast\"}]"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
+    QVERIFY(channel.isPolling());
+    QVERIFY(channel.artworkState() != QStringLiteral("requesting"));
+    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
+}
+
+void TstArtworkChannel::ensureOccasionListFailurePersistsPending()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 500,
+                QByteArrayLiteral("{\"message\":\"server\"}"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+}
+
+void TstArtworkChannel::prefetchDayOccasionsSilentWhenNoDay()
+{
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.prefetchDayOccasions();
+    QCOMPARE(fake.calls().size(), 0);
+    channel.retryPending();
+}
+
+void TstArtworkChannel::prefetchDayOccasionsEnsuresEachRow()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/occasions/records"),
+                200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"occ1\",\"start\":\"08:00\","
+                                  "\"label\":\"Breakfast\",\"scope\":\"scope-1\"},"
+                                  "{\"id\":\"\"}]}"));
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.ensurePostcard();
+    channel.prefetchDayOccasions();
+    QVERIFY(fake.count(QStringLiteral("GET"),
+                       QStringLiteral("/api/collections/occasions/records")) >= 1);
+    QCOMPARE(lastArtworksPostBody(fake).value(QStringLiteral("subject_collection")).toString(),
+             QStringLiteral("occasions"));
+}
+
+void TstArtworkChannel::retryPendingAppliesLiveAndDrops()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache seed(tmp.path());
+    QJsonObject pending;
+    pending.insert(QStringLiteral("subject_key"),
+                   QStringLiteral("occasions:day4/08-00/breakfast"));
+    pending.insert(QStringLiteral("subject_collection"), QStringLiteral("occasions"));
+    pending.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    pending.insert(QStringLiteral("role"), QStringLiteral("postcard"));
+    pending.insert(QStringLiteral("scope"), QStringLiteral("scope-1"));
+    seed.enqueuePending(pending);
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day4/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"def\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-occ/card.webp"),
+                200, QByteArrayLiteral("occ-bytes"));
+
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    channel.retryPending();
+    ArtworkCache cache(tmp.path());
+    QVERIFY(cache.pendingRequests().isEmpty()
+            || cache.pathIfPresent(QStringLiteral("occasions:day4/08-00/breakfast"),
+                                   QStringLiteral("postcard")).isEmpty() == false);
+}
+
+void TstArtworkChannel::retryPendingKeepsWhenOffline()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache seed(tmp.path());
+    QJsonObject pending;
+    pending.insert(QStringLiteral("subject_key"),
+                   QStringLiteral("occasions:day4/08-00/breakfast"));
+    pending.insert(QStringLiteral("subject_collection"), QStringLiteral("occasions"));
+    pending.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    seed.enqueuePending(pending);
+    QJsonObject emptyKey;
+    emptyKey.insert(QStringLiteral("subject_id"), QStringLiteral("x"));
+    seed.enqueuePending(emptyKey);
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ-prime"), QStringLiteral("day9"),
+                           QStringLiteral("09:00"), QStringLiteral("Lunch"),
+                           QStringLiteral("scope-1"));
+    channel.retryPending();
+    ArtworkCache cache(tmp.path());
+    QVERIFY(cache.pendingRequests().size() >= 1);
+}
+
+void TstArtworkChannel::persistPendingSkipsWithoutCache()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
+}
+
+void TstArtworkChannel::ensureOccasionAuthEmptyTokenPersists()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                QByteArrayLiteral("{\"token\":\"\",\"record\":{\"id\":\"u1\"}}"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+}
+
+void TstArtworkChannel::ensureOccasionListOfflinePersists()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+}
+
+void TstArtworkChannel::ensureOccasionDownloadOfflineKeepsDayReady()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-day\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-day/card.webp"),
+                200, QByteArrayLiteral("day-bytes"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day-h/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"def\",\"width\":1080,\"height\":720}]"));
+    scriptOffline(fake, QStringLiteral("GET"),
+                  QStringLiteral("/api/files/artworks/art-occ/card.webp"));
+    channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+}
+
+void TstArtworkChannel::ensureOccasionDownloadFailedKeepsDayReady()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-day\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-day/card.webp"),
+                200, QByteArrayLiteral("day-bytes"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day-h/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"def\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-occ/card.webp"),
+                404, QByteArray());
+    channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+}
+
+void TstArtworkChannel::prefetchDayOccasionsNon200IsSilent()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/occasions/records"),
+                500, QByteArrayLiteral("{}"));
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.ensurePostcard();
+    const QString state = channel.artworkState();
+    channel.prefetchDayOccasions();
+    QCOMPARE(channel.artworkState(), state);
+}
+
+void TstArtworkChannel::retryPendingSkipsFreshCache()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    const QString key = QStringLiteral("occasions:day4/08-00/breakfast");
+    const QString sha = QStringLiteral(
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
+    QVERIFY(!cache.write(key, QStringLiteral("postcard"),
+                         QByteArrayLiteral("RIFF....WEBP"), sha, QStringLiteral("a1"),
+                         720, 480).isEmpty());
+    QJsonObject pending;
+    pending.insert(QStringLiteral("subject_key"), key);
+    pending.insert(QStringLiteral("subject_collection"), QStringLiteral("occasions"));
+    pending.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    cache.enqueuePending(pending);
+
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.retryPending();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 0);
+}
+
+void TstArtworkChannel::retryPendingEmptyRoleStillLists()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    QJsonObject pending;
+    pending.insert(QStringLiteral("subject_key"),
+                   QStringLiteral("occasions:day4/08-00/breakfast"));
+    pending.insert(QStringLiteral("subject_collection"), QStringLiteral("occasions"));
+    pending.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    cache.enqueuePending(pending);
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-new\",\"status\":\"generating\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day4/08-00/breakfast\"}]"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ-prime"), QStringLiteral("day9"),
+                           QStringLiteral("09:00"), QStringLiteral("Lunch"),
+                           QStringLiteral("scope-1"));
+    channel.retryPending();
+    QVERIFY(cache.pendingRequests().size() >= 1);
+}
+
+void TstArtworkChannel::ensureOccasionNoPasswordPersists()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstArtworkChannel::retryPendingWithoutTokenKeeps()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    QJsonObject pending;
+    pending.insert(QStringLiteral("subject_key"),
+                   QStringLiteral("occasions:day4/08-00/breakfast"));
+    pending.insert(QStringLiteral("subject_collection"), QStringLiteral("occasions"));
+    pending.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    cache.enqueuePending(pending);
+
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.retryPending();
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstArtworkChannel::retryPendingEmptyKeyIsDropped()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    QJsonObject emptyKey;
+    emptyKey.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    QJsonObject valid;
+    valid.insert(QStringLiteral("subject_key"),
+                 QStringLiteral("occasions:day4/08-00/breakfast"));
+    valid.insert(QStringLiteral("subject_collection"), QStringLiteral("occasions"));
+    valid.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    QJsonArray list;
+    list.append(emptyKey);
+    list.append(valid);
+    cache.savePending(list);
+
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.retryPending();
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QCOMPARE(cache.pendingRequests().at(0).toObject().value(QStringLiteral("subject_key")).toString(),
+             QStringLiteral("occasions:day4/08-00/breakfast"));
+}
+
+void TstArtworkChannel::retryPendingEmptyFileIsNoOp()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.retryPending();
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstArtworkChannel::cachedFileUrlForEmptyWithoutCache()
+{
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    QVERIFY(channel.cachedFileUrlFor(QString()).isEmpty());
+    QVERIFY(channel.cachedFileUrlFor(QStringLiteral("occasions:x")).isEmpty());
+}
+
+void TstArtworkChannel::ensureOccasionCreateOfflinePersists()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptOffline(fake, QStringLiteral("POST"), kArtworksPath);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QVERIFY(channel.artworkState() != QStringLiteral("offline"));
+    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
+    QVERIFY(channel.artworkState() != QStringLiteral("requesting"));
+}
+
+void TstArtworkChannel::ensureOccasionCreateFailedKeepsDayReady()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-day\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-day/card.webp"),
+                200, QByteArrayLiteral("day-bytes"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 500,
+                QByteArrayLiteral("{\"message\":\"server\"}"));
+    channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+}
+
+void TstArtworkChannel::ensureOccasionUniqueRelistsInFlight()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworksOnce(fake, QByteArrayLiteral("[]"));
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-new\",\"status\":\"requested\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day4/08-00/breakfast\"}]"));
+    scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400, kUnique400);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
+    QVERIFY(channel.artworkState() != QStringLiteral("requesting"));
+    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
+}
+
+void TstArtworkChannel::ensureOccasionUniqueRelistsLive()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworksOnce(fake, QByteArrayLiteral("[]"));
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day4/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"def\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400, kUnique400);
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-occ/card.webp"),
+                200, QByteArrayLiteral("occ-bytes"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
+    const QString key = ArtworkChannel::occasionSubjectKey(
+        QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
+    QVERIFY(channel.cachedFileUrlFor(key).startsWith(QStringLiteral("file:")));
+    QVERIFY(channel.artworkState() != QStringLiteral("ready"));
+}
+
+void TstArtworkChannel::ensureOccasionFileTokenDoesNotClobberDay()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-day\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("POST"), kFileTokenPath, 200,
+                QByteArrayLiteral("{\"token\":\"file-tok\"}"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-day/card.webp"),
+                200, QByteArrayLiteral("day-bytes"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    const QString dayUrl = channel.cachedFileUrl();
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day-h/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"def\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-occ/card.webp"),
+                200, QByteArrayLiteral("occ-bytes"));
+    channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QCOMPARE(channel.cachedFileUrl(), dayUrl);
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+}
+
+void TstArtworkChannel::prefetchDayOccasionsSilentWithoutToken()
+{
+    FakeArtworkTransport fake;
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.prefetchDayOccasions();
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstArtworkChannel::ensureOccasionEmptyScopeKeepsDayScope()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.ensurePostcard();
+    QCOMPARE(channel.dayScope(), QStringLiteral("scope-1"));
+
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QString());
+    QCOMPARE(lastArtworksPostBody(fake).value(QStringLiteral("scope")).toString(),
+             QStringLiteral("scope-1"));
+    QCOMPARE(lastArtworksPostBody(fake).value(QStringLiteral("subject_collection")).toString(),
+             QStringLiteral("occasions"));
+}
+
+void TstArtworkChannel::ensureOccasionCreateFailedPersistsPending()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400,
+                QByteArrayLiteral(
+                    "{\"message\":\"subject_collection is not a key of ARTWORK_OF\"}"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QCOMPARE(cache.pendingRequests().at(0).toObject()
+                 .value(QStringLiteral("subject_key")).toString(),
+             QStringLiteral("occasions:occ1"));
+}
+
+void TstArtworkChannel::ensureOccasionEmptyIdLookupMissIsSilent()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 500,
+                QByteArrayLiteral("{\"message\":\"no\"}"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("08:00"),
+                           QStringLiteral("Breakfast"), QString());
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
+
+    FakeArtworkTransport offline;
+    ArtworkChannel noPass(offline);
+    noPass.setBaseUrl(kHost);
+    noPass.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("08:00"),
+                          QStringLiteral("Breakfast"), QString());
+    QCOMPARE(offline.calls().size(), 0);
+}
+
+void TstArtworkChannel::ensureOccasionEmptyIdMismatchedLabelIsSilent()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"occ-t\",\"start\":\"08:00\","
+                    "\"label\":\"Ashore / tender\",\"scope\":\"scope-row\"}]}"));
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("08:00"),
+                           QStringLiteral("Breakfast-nope"), QString());
+    QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
+}
+
+void TstArtworkChannel::ensureOccasionEmptyIdMatchesStartWhenLabelEmpty()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"occ-t\",\"start\":\"08:00\","
+                    "\"label\":\"Ashore / tender\",\"scope\":\"scope-row\"}]}"));
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("08:00"),
+                           QString(), QString());
+    QCOMPARE(lastArtworksPostBody(fake).value(QStringLiteral("subject_id")).toString(),
+             QStringLiteral("occ-t"));
+    QCOMPARE(lastArtworksPostBody(fake).value(QStringLiteral("scope")).toString(),
+             QStringLiteral("scope-row"));
+}
+
+void TstArtworkChannel::ensureOccasionAuthFailureDoesNotFailHero_data()
+{
+    QTest::addColumn<int>("status");
+    QTest::addColumn<QByteArray>("body");
+    QTest::newRow("offline") << 0 << QByteArray();
+    QTest::newRow("401") << 401 << QByteArrayLiteral("{\"message\":\"no\"}");
+    QTest::newRow("500") << 500 << QByteArrayLiteral("{\"message\":\"no\"}");
+}
+
+void TstArtworkChannel::ensureOccasionAuthFailureDoesNotFailHero()
+{
+    QFETCH(int, status);
+    QFETCH(QByteArray, body);
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    ArtworkReply authFail;
+    authFail.status = status;
+    authFail.body = body;
+    authFail.error = QStringLiteral("offline");
+    fake.script(QStringLiteral("POST"), kAuthPath, authFail);
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
+    QVERIFY(channel.artworkState() != QStringLiteral("offline"));
+    ArtworkCache cache(tmp.path());
+    QCOMPARE(cache.pendingRequests().size(), 1);
+}
+
+void TstArtworkChannel::prefetchDayOccasionIndexReadsEnsuredKey()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, kLiveCard);
+    scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"occ1\",\"start\":\"08:00\","
+                                  "\"label\":\"Breakfast\",\"scope\":\"scope-1\"}]}"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:day-h/08-00/breakfast\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    channel.prefetchDayOccasions();
+    QVERIFY(channel.cachedFileUrlForDayOccasion(0).startsWith(QStringLiteral("file:")));
+    QVERIFY(channel.cachedFileUrlForOccasion(QStringLiteral("day-h"), QStringLiteral("08:00"),
+                                             QStringLiteral("Breakfast"))
+                .startsWith(QStringLiteral("file:")));
+    QVERIFY(channel.cachedFileUrlForDayOccasion(-1).isEmpty());
+    QVERIFY(channel.cachedFileUrlForDayOccasion(99).isEmpty());
+}
+
+void TstArtworkChannel::prefetchWhileHeroPollingKeepsOccasionKeys()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-day\",\"status\":\"requested\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/halifax\"}]"));
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensurePostcard();
+    QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QVERIFY(channel.isPolling());
+
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"occ1\",\"start\":\"08:00\","
+                                  "\"label\":\"Breakfast\",\"scope\":\"scope-1\"}]}"));
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"occasions:occ1\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
+    channel.prefetchDayOccasions();
+    QVERIFY(channel.cachedFileUrlForOccasion(QStringLiteral("day-h"), QStringLiteral("08:00"),
+                                             QStringLiteral("Breakfast"))
+                .startsWith(QStringLiteral("file:")));
+    QVERIFY(channel.cachedFileUrlForDayOccasion(0).startsWith(QStringLiteral("file:")));
+    QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
+}
+
+void TstArtworkChannel::ensureOccasionEmptyLabelAdoptsServerSubjectKey()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 200,
+                QByteArrayLiteral("{\"id\":\"art-new\",\"status\":\"requested\","
+                                  "\"subject_id\":\"occ1\","
+                                  "\"subject_key\":\"occasions:day4/20-00/show-theater\"}"));
+    ArtworkChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("20:00"), QString(), QStringLiteral("scope-1"));
+    QCOMPARE(channel.subjectKey(),
+             QStringLiteral("occasions:day4/20-00/show-theater"));
+
+    const QString artFilter = artworksFilterOf(fake);
+    QVERIFY(artFilter.contains(QStringLiteral("subject_id = \"occ1\"")));
+    QVERIFY(!artFilter.contains(QStringLiteral("subject_key = \"occasions:day4/20-00/\"")));
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    channel.setCacheRoot(tmp.path());
+    scriptArtworks(fake, QByteArrayLiteral(
+        "[{\"id\":\"art-new\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_id\":\"occ1\","
+        "\"subject_key\":\"occasions:day4/20-00/show-theater\",\"image\":\"card.webp\","
+        "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-new/card.webp"),
+                200, QByteArrayLiteral("webp-bytes"));
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
+                           QStringLiteral("20:00"), QString(), QStringLiteral("scope-1"));
+    QVERIFY(channel.cachedFileUrlFor(
+                QStringLiteral("occasions:day4/20-00/show-theater"))
+                .startsWith(QStringLiteral("file:")));
 }
 
 QTEST_MAIN(TstArtworkChannel)

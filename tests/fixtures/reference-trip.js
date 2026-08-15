@@ -5,10 +5,11 @@
  */
 
 import PocketBase from "pocketbase"
-import { PASSWORD, TINY_PNG, DAY_DEFS, USERS, ESCAPE_PARTY_NATIONALITY, ITEM_DEFS, ISOLATION_ITEM_DEFS } from "./reference-trip-data.js"
+import { PASSWORD, TINY_PNG, USERS, ESCAPE_PARTY_NATIONALITY, ITEM_DEFS, ISOLATION_ITEM_DEFS } from "./reference-trip-data.js"
 import { itemBodies } from "../../tools/escape-packing.mjs"
 import {
   buildEscapeOccasionDrafts,
+  escapeDayBodies,
   ESCAPE_ACTIVITY_SPECS,
 } from "../../tools/escape-timeline-drafts.mjs"
 
@@ -156,13 +157,11 @@ export async function seedReferenceTrip(baseUrl, admin) {
   const days = await bulk(
     pb,
     "days",
-    DAY_DEFS.map((d) => ({
-      scope: sc("A"),
-      created_by: kelby.id,
-      trip: trip.id,
-      ship_time_offset_min: 0,
-      ...d,
-    }))
+    escapeDayBodies({
+      scopeId: sc("A"),
+      createdBy: kelby.id,
+      tripId: trip.id,
+    })
   )
 
   // T5 places: unscoped (no scope / created_by fields). Admin/seed only.

@@ -121,10 +121,20 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
                 continue;
             const QJsonObject objectRow = row.toObject();
             const QString time = field(objectRow, "time");
-            data.occasions.push_back(Occasion{
-                time, clockOf(time), meridiemOf(time), field(objectRow, "name"),
-                field(objectRow, "note"), field(objectRow, "eyebrow"),
-                field(objectRow, "detail"), flag(objectRow, "critical")});
+            Occasion occasion;
+            occasion.time = time;
+            occasion.clock = clockOf(time);
+            occasion.meridiem = meridiemOf(time);
+            occasion.name = field(objectRow, "name");
+            occasion.note = field(objectRow, "note");
+            occasion.eyebrow = field(objectRow, "eyebrow");
+            occasion.detail = field(objectRow, "detail");
+            occasion.critical = flag(objectRow, "critical");
+            occasion.artworkKey = field(objectRow, "artworkKey");
+            occasion.dayId = field(objectRow, "dayId");
+            occasion.start = field(objectRow, "start");
+            occasion.id = field(objectRow, "id");
+            data.occasions.push_back(occasion);
         }
     }
 

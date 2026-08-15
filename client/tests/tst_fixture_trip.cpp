@@ -46,6 +46,7 @@ private slots:
     void rejectsUnparseableDate();
     void rejectsUnparseableNumber();
     void skipsNonObjectListRows();
+    void parsesOccasionArtworkFields();
     void failedLoadKeepsHonestBanner();
 
     void rejectsMissingFile();
@@ -520,8 +521,31 @@ void TstFixtureTrip::skipsNonObjectListRows()
     const TripData parsed = parseTripData(obj, TripData{});
     QCOMPARE(parsed.occasions.size(), 1);
     QCOMPARE(parsed.occasions.at(0).name, QStringLiteral("Walk"));
+    QCOMPARE(parsed.occasions.at(0).artworkKey, QString());
+    QCOMPARE(parsed.occasions.at(0).dayId, QString());
     QCOMPARE(parsed.groupRows.size(), 1);
     QCOMPARE(parsed.groupRows.at(0).line, QStringLiteral("A"));
+}
+
+void TstFixtureTrip::parsesOccasionArtworkFields()
+{
+    const QJsonObject obj{
+        {QStringLiteral("occasions"),
+         QJsonArray{QJsonObject{
+             {QStringLiteral("time"), QStringLiteral("8:00 AM")},
+             {QStringLiteral("name"), QStringLiteral("Breakfast")},
+             {QStringLiteral("artworkKey"), QStringLiteral("occ-breakfast")},
+             {QStringLiteral("dayId"), QStringLiteral("day4")},
+             {QStringLiteral("start"), QStringLiteral("08:00")},
+             {QStringLiteral("id"), QStringLiteral("occ1")},
+         }}},
+    };
+    const TripData parsed = parseTripData(obj, TripData{});
+    QCOMPARE(parsed.occasions.size(), 1);
+    QCOMPARE(parsed.occasions.at(0).artworkKey, QStringLiteral("occ-breakfast"));
+    QCOMPARE(parsed.occasions.at(0).dayId, QStringLiteral("day4"));
+    QCOMPARE(parsed.occasions.at(0).start, QStringLiteral("08:00"));
+    QCOMPARE(parsed.occasions.at(0).id, QStringLiteral("occ1"));
 }
 
 void TstFixtureTrip::failedLoadKeepsHonestBanner()

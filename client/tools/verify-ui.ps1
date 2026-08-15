@@ -9,7 +9,7 @@
 # gate green. MSVC and OpenCppCoverage report line coverage only. There is no
 # branch number for this client, so this gate enforces lines only.
 param(
-    [string]$QtPrefix = "C:\Qt\6.8.3\msvc2022_64",
+    [string]$QtPrefix = "C:\Qt\6.11.1\msvc2022_64",
     [string]$Config = "Release",
     [string]$TestConfig = "Debug",
     [double]$MinLineCoverage = 99,

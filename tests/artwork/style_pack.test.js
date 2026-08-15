@@ -133,6 +133,19 @@ describe("artwork pack twin", () => {
     )
     assert.equal(badMode.ok, false)
     assert.ok(badMode.issues.some((i) => /mode/.test(i)))
+    const wrapped = validatePack(
+      validPack({
+        fact_phrases: {
+          ...validPack().fact_phrases,
+          label: {
+            mode: "wrap",
+            before: "the event itself: ",
+            after: ", every part of that name visible in the scene, as the main subject of the picture",
+          },
+        },
+      })
+    )
+    assert.equal(wrapped.ok, true, wrapped.issues && wrapped.issues.join("; "))
   })
 
   it("pack_version drift fails and names the issue (error)", () => {

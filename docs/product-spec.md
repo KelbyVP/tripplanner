@@ -2,7 +2,7 @@
 
 **Working name:** TripPlanner (final name open)
 **Author:** Kelby
-**Revised:** 2026-08-11 (Draft 2)
+**Revised:** 2026-08-15 (Draft 2)
 **Status:** Design only — no code
 **Primary cruise line:** Norwegian Cruise Line (NCL). Others follow.
 
@@ -10,8 +10,9 @@
 
 ## 1. Vision
 
-TripPlanner is one app for planning, living, and remembering a trip. It targets cruises
-first. It extends to road trips and general travel on the same data model.
+TripPlanner is one app for planning, living, and remembering a trip. One data model covers
+every kind of trip: a cruise, a flight-and-hotel trip, a road trip, and a rail trip. The kind
+is data, not code. Section 3.1 holds the rule.
 
 Four principles drive every design decision:
 
@@ -68,12 +69,49 @@ holds Kelby's private rows, encrypted or otherwise.
 
 | Role | Capability |
 |---|---|
-| `owner` | Creates the scope, adds and removes members, enables modules |
+| `owner` | Creates the scope, adds and removes members, enables modules, invites a person into the scope (see 2.5) |
 | `editor` | Reads and edits scope data |
 | `contributor` | Adds data, edits only their own |
 | `viewer` | Reads only |
 
 Role is per scope. Kelby is `owner` of Scope B and `editor` in Scope A.
+
+### 2.5 How a person joins
+
+Kelby ruled the earlier join-code design out on 2026-08-15. It was too complicated. A person
+now joins through an invite. An owner mints the invite, and the join takes one screen.
+
+**The owner mints the invite.** One route does the whole job, in order:
+
+1. The server creates the user.
+2. The server creates that user's home scope.
+3. The server adds the membership rows for every scope the invite names.
+4. The server mints a four-word code.
+
+The route rejects the whole call unless the caller owns every scope the call names. It grants
+nothing in part.
+
+**The person redeems it.** The person installs the app, types the username and the code once,
+and the device is registered. There is no second step.
+
+**A second device works the same way.** The person mints a code from the first device, or the
+owner mints one for them. Both paths run the same route.
+
+**A user may invite another user.** The invite may name only scopes the first user owns.
+Ownership is the one permission the route checks.
+
+**The code proves the device. It grants no scope by itself.** Scope membership is granted at
+mint, the ordinary way, through the membership rows of section 2.2. A redeemed invite
+therefore never changes membership, and a leaked code cannot widen anybody's view.
+
+**The invite text states the grant in plain words.** For example: "This code sets up Dawnell.
+Dawnell will see: Trip 2026. Nothing else." Granting the wrong scope is a permanent accident,
+because a person cannot unsee a private row. The wording earns its place for that reason.
+
+**The code format:** four words from the EFF short list, single use, and no expiry. The
+single-use rule stops a spent code from registering a second device by mistake. An expiry
+would only stop a person who finds an old code, and that person is an attacker, so design
+principle D11 puts the threat outside the design line.
 
 ---
 
@@ -83,10 +121,11 @@ Role is per scope. Kelby is `owner` of Scope B and `editor` in Scope A.
 User          id, name, auth, devices[]
 Scope         id, trip_id, label, member_ids[], enabled_modules[]
 Traveler      id, user_id, scope_id, sizes, preferences, dietary needs, loyalty
-Trip          id, type (cruise | road | general), start, end
-Segment       id, trip_id, kind (sail | flight | drive | stay), start, end, operator
-Day           id, trip_id, date, kind (port | sea | drive | rest), ship_time, local_time
-Place         id, name, country, coords, type (port | city | stop | attraction)
+Trip          id, kind → trip_kinds pack row, start, end
+Segment       id, trip_id, kind (sail | flight | drive | stay), start, end, operator,
+              vehicle_name, clock_offset
+Day           id, trip_id, date, kind → day_kinds pack row, segment_time, local_time
+Place         id, name, country, coords, type → place_kinds pack row
 Occasion      id, day_id, kind (excursion | dinner | show | pool | transit), start, end,
               dress_code, exposure (indoor | outdoor), activity_level
 Activity      id, occasion_id, place_id, cost, booking_ref, cash_required, status
@@ -99,7 +138,7 @@ Document      id, scope_id, kind, file, expires_on, remediation_days,
               e.g. [365, 180] days before expiry; see §4.3)
 MedPlan       id, traveler_id, drug, form, schedule, storage, docs[], customs_flags[]
 Task          id, scope_id, title, due_rule, lead_days, status, module
-Memory        id, scope_id, day_id, kind, media, coords, captured_at, device_id, ship_time
+Memory        id, scope_id, day_id, kind, media, coords, captured_at, device_id, segment_time
 Album         id, scope_id, audience_label, chapters[], excluded_media[]
 Conflict      id, entity_ref, field, versions[], participants[], thread[], resolution
 DeviceClock   id, device_id, segment_id, detected_offset, confidence
@@ -108,6 +147,37 @@ Fact          id, subject_ref, key, value, source_id, observed_on, confidence
 
 **Occasion** is the key addition. A day holds several occasions. Each one gets its own
 outfit, its own weather exposure, and its own dress code.
+
+### 3.1 Trip kinds are data
+
+A cruise is one kind of trip. A flight-and-hotel trip, a road trip, and a rail trip are
+others. The model therefore holds no closed list of kinds. Three curated packs carry the
+vocabulary, and a pack row is data the app ships, not a code path.
+
+| Pack | A row carries |
+|---|---|
+| `trip_kinds` | The display label for one kind of trip. |
+| `day_kinds` | The display label plus three flags: `is_moving`, `has_departure_deadline`, `spends_local_cash`. |
+| `place_kinds` | The display label for one kind of place. |
+
+The three flags on a `day_kinds` row drive the behavior. A day whose kind sets
+`has_departure_deadline` runs the countdown of section 6.4. A day whose kind sets
+`spends_local_cash` enters the cash plan of section 6.3. A day whose kind sets `is_moving`
+gets travel-time treatment rather than a place plan. No feature tests the name of a kind.
+
+**Corollary to invariant I3** (`docs/tdd-01-architecture.md` §4): a new trip kind is a pack
+row, never a new branch. The same holds for a new day kind and a new place kind. A change
+that adds an `if` on a kind name breaks the invariant.
+
+**`segment_time` is the local clock of the conveyance you ride.** On a ship it is ship time.
+On a plane it is the airline's clock for that flight. On a train it is the operator's clock.
+`Segment.clock_offset` records that clock against UTC. `Segment.vehicle_name` names the
+ship, the flight, or the car, so the vehicle belongs to the segment and not to the trip.
+
+**The Norwegian Escape sailing is one instance of the cruise kind.** The generality above
+does not move the target. That sailing stays the build target and the fixture set, and
+section 9.7 states why. The packs hold the other kinds beside it, and every feature reads
+the flags rather than the cruise.
 
 ---
 
@@ -223,18 +293,25 @@ specialty dining package rules. See section 8.6.
 
 ### 6.1 Time ashore
 
-For each port the app computes **effective time ashore**, not the published call time.
+For each stop the app computes **effective time ashore**, not the published call time. The
+formula holds for any conveyance, so the terms name the general case.
 
 ```
-effective = (all_aboard − arrival)
-          − tender_time_out − tender_time_back
-          − gangway_queue
-          − pier_to_town_transit ×2
+effective = (departure_deadline − arrival)
+          − transfer_out − transfer_back
+          − boarding_queue
+          − terminal_to_town_transit ×2
           − safety_buffer
 ```
 
-A tender port with a long queue can turn a nine-hour call into five usable hours. The app
-states that number plainly before the user plans anything.
+The 2026 trip is the worked example. On a ship, `departure_deadline` is the all-aboard time,
+`transfer_out` and `transfer_back` are the tender legs, `boarding_queue` is the gangway
+queue, and `terminal_to_town_transit` is the pier-to-town leg. A tender port with a long
+queue can turn a nine-hour call into five usable hours. The app states that number plainly
+before the user plans anything.
+
+The same terms carry a layover, a rail stop, and a hotel checkout day. Only the values
+change.
 
 ### 6.2 Things to see and do
 
@@ -248,8 +325,8 @@ what to do. It ranks each candidate on:
 - **Weather fit.** A cave is a good rainy-day answer. A beach is not.
 - **Group fit.** Four travelers with different interests. The app flags where the party
   should split and where it should stay together.
-- **Independence.** Ship excursion, independent operator, or do it yourself. Each carries a
-  different price and a different missed-ship risk.
+- **Independence.** Operator-arranged, independent, or self-guided. Each carries a different
+  price and a different risk of a missed departure.
 
 Output is a short list with a plain reason for each, not a directory. "Three hours ashore
 after tendering. Enough for the old town and lunch. Not enough for the volcano tour."
@@ -283,7 +360,8 @@ records what the user actually spent in cash and improves the next estimate.
 
 ### 6.4 Return-to-transport alerts
 
-**The single most important live feature.** The ship does not wait.
+**The single most important live feature.** No departure waits for a late traveler. The ship
+sails, the gate closes, the train leaves, and the hotel charges another night.
 
 The app runs a continuous countdown against every hard departure: all-aboard time, a flight
 gate close, a train departure, or a hotel checkout.
@@ -313,7 +391,8 @@ Requirements:
 
 - **Works with no network.** Offline maps, offline routing, and GPS. Cellular data abroad
   is unreliable and expensive. This feature cannot depend on it.
-- **Runs on ship time,** always. The clock on the phone may be wrong. See section 9.2.
+- **Runs on the active segment's clock,** always. The clock on the phone may be wrong. See
+  section 10.2.
 - **Mode-aware.** Walking, taxi, and tour bus have different return times and different
   failure rates.
 - **Group-aware.** If the party splits, each member gets their own countdown, and the group
@@ -544,6 +623,11 @@ This produces a defensible answer for every cabin on every ship, from one licens
 parsed document per ship, with no user volume required. It is stronger than review
 aggregation because it is complete and it is current with the plan.
 
+**Cabin and deck geometry is enrichment for the cruise kind only.** It attaches to a trip
+whose `trip_kinds` row is the cruise row. A road trip and a flight-and-hotel trip carry
+their own enrichment, and neither one parses a deck plan. Each `trip_kinds` row names its
+own enrichment sources, so the pipeline reads a table and never branches on a kind name.
+
 Community reports then serve only to confirm or contradict, at low weight, on demand.
 
 ### 9.3 Source classes and cost
@@ -722,8 +806,12 @@ segment.
   a network. Split the segment there.
 - Propagate the solved offset to photos with no GPS fix, from the same device, in the same
   segment.
-- **Normalize everything to ship time.** Ship time is the trip's canonical clock, because it
-  is the clock the itinerary runs on and the clock the all-aboard alarm runs on.
+- **Normalize everything to segment time.** Segment time is the trip's canonical clock,
+  because it is the clock the itinerary runs on and the clock the departure alarm runs on.
+  On this sailing it is ship time. On a flight it is the airline's clock, and on a train it
+  is the operator's clock. The model is consistent throughout: `DeviceClock` already keys
+  per device per segment, `Segment.clock_offset` holds the conveyance offset, and
+  `Day.segment_time` reads that clock. See section 3.1.
 - Show a confidence flag where the offset is solved rather than read, and let the user
   correct a whole segment with one adjustment.
 
@@ -735,7 +823,7 @@ feature that makes a pooled album work at all.
 Voice is the primary journal input. One button, works with the screen locked, no network,
 one hand.
 
-Context is stamped at capture, not at transcription: wall time, ship time, local port time,
+Context is stamped at capture, not at transcription: wall time, segment time, local time,
 coordinates and fix accuracy, the resolved place name, the ship's position and heading at
 sea, the day record, the occasion in progress, and the weather.
 
@@ -777,11 +865,25 @@ the fourth photo of the same church from the same angle on a different day.
 3. **Protect what is used.** A photo used as a hero image, placed in an album, or linked to
    a wardrobe item is never proposed for purge.
 4. **One-tap manual purge.** A swipe in the day view, always available, independent of the
-   recommender.
+   recommender. In a scope with no offsite backup it carries the warning of rule 7.
 5. **Purge is per scope.** A user purges their own media. It never removes another
    traveler's copy.
 6. **Report the result.** "Reviewed 480 photos, proposed 210 for purge, kept 270. 1.9 GB
    recovered."
+7. **Every purge path reads the backup state of the scope,** per section 14.6. A scope with
+   no offsite backup holds two copies of its media, the device and SERVER-2019. A purge of
+   an item that exists in those two places alone leaves one copy on SERVER-2019, and
+   SERVER-2019 is the single point of failure the offsite copy exists to cover. The two
+   paths answer that state differently:
+   - **The recommender proposes nothing.** It withholds the item and states the reason in
+     one line.
+   - **The manual purge of rule 4 warns and then proceeds.** It states the same reason, in
+     the same words, and it adds that deleting the device copy leaves one copy on
+     SERVER-2019. It never blocks. The media belongs to that traveler, so the app informs
+     rather than gates.
+
+   One wording serves both paths, so a traveler meets one explanation and not two. Each line
+   carries the remedy: connect a backup and get the space back.
 
 ### 10.7 Sensitive media and share consent
 
@@ -892,6 +994,28 @@ story front and back.
 variety of place, and coverage of every day. The user accepts, adds, or removes. This is the
 step that turns 3,000 photos into something family will finish.
 
+**Person search.** A traveler asks for every photo and video that holds a named person. The
+rules:
+
+1. The app detects faces at idle and stores the result on the device. It never does this on
+   the write path.
+2. A traveler enrolls a person once, globally. Enrollment attaches a few photos to that
+   person's user record and computes a face signature from those photos alone. The traveler
+   never enrolls that person again.
+3. The face signature is an attribute of the person, and it lives on the user record. Face
+   matches are a derived artifact, and they stay inside one scope.
+4. Invariant I6 holds by flow direction. The signature travels into a scope and carries
+   nothing out. Nothing from any scope ever entered it. A person who holds the signature
+   learns nothing about which photos exist in a scope they cannot open.
+5. The global signature never refines itself from a scope's photos. A traveler's correction
+   improves matching inside that scope only, through a local gallery there. A signature
+   re-fitted on one scope's photos would carry that scope's faces onto a globally readable
+   row.
+6. A search reads one scope. Results never merge across scopes. The search screen carries a
+   scope picker.
+
+`docs/design-brief-15-capture.md` holds the mechanism.
+
 **Exclusions.** Private-scope photos, try-on images, and wardrobe items are invisible to the
 album builder. It queries a scoped view that cannot return them.
 
@@ -956,6 +1080,7 @@ The return-to-transport engine of section 6.4 covers the airport legs on the day
 - Pre-download at the dock: maps, routing graphs, deck plans, the daily program, currency
   rates, tickets, and every enrichment fact for the itinerary.
 - Degraded mode is the normal mode. Design each screen for no network first.
+- Generation never originates on the client. See section 14.3.
 
 ### 13.2 Conflict resolution — corrected
 
@@ -1038,6 +1163,14 @@ Phone            →  cached locally, viewable offline at sea
 The worker polls a job queue. When dad2023 is off, jobs wait. That is acceptable for a
 batch that runs weeks ahead of a trip.
 
+**Generation never originates on the client.** The client posts no generation request, for
+try-on images, for day artwork, or for captions. It reads approved media for a key it
+already holds, asynchronously, and it checks the sha256 before it shows the file. The server
+owns the queue, the lease, and the provenance. The diagram above shows the rule: the phone
+syncs the item, and the server queues the job. The reason is this document's own
+offline-first rule in section 13.1. The interface never waits on a network, so no screen
+waits for a generated image or a generated caption.
+
 **Bonus:** private images never leave dad2023 except as finished results, and never touch a
 vendor at all.
 
@@ -1046,12 +1179,12 @@ vendor at all.
 Reuse what already works. The existing health tracker on this same server is C++ with Qt
 and QML, targets Android from one codebase, syncs to PocketBase on SERVER-2019 over
 Tailscale, and ships through a release script. That toolchain is installed, proven, and
-understood.
+understood. TripPlanner adds a Windows target to the same codebase.
 
 | Concern | Decision | Reason |
 |---|---|---|
-| Platform | **Android only** | Confirmed. No iOS work. |
-| Client | Qt / QML, C++ | Existing toolchain, existing Android build |
+| Platform | **Windows and Android** | One codebase serves both. No iOS work. Kelby reversed the earlier Android-only decision on 2026-08-12 and confirmed the reversal on 2026-08-15. |
+| Client | Qt / QML, C++ | Existing toolchain, existing Android build, and a Windows target from the same sources |
 | Local store | SQLite on device | Offline is the core constraint |
 | Backend | PocketBase on SERVER-2019 | Already installed, already reachable |
 | Transport | Tailscale, plus public HTTPS front | Already running |
@@ -1061,6 +1194,12 @@ understood.
 | Image tagging | On-device segmentation | Privacy and offline |
 | Transcription | On device, else deferred | Voice must work at sea |
 | Enrichment | Pipeline on SERVER-2019, facts shipped to devices | The P2000 is fine for this |
+
+**The per-trip device cache holds copies, never sole copies.** A cache trim may evict only
+data that the server still holds. It never evicts a captured original that exists on the
+device alone. No trim rule exists yet, and this constraint binds the first one written. A
+trim without it would reopen the hazard that section 10.6 rule 7 closes: it would take the
+device copy from an unbacked scope and leave one copy on SERVER-2019.
 
 ### 14.5 Compute fallback while travelling
 
@@ -1139,22 +1278,29 @@ offsite copy is required before the first trip's photos land.
 own destination for their own data. Nobody's private media lands in another person's cloud
 account.
 
+**Google Drive is the standard destination (Kelby, 2026-08-15).** Each traveler connects
+their own Google account. Their backup lands in a dedicated folder in their own Drive. No
+traveler's private media enters another person's account, which is rule 1 below and the
+reason this design exists.
+
+**The app offers the connection at first run.** The person redeems the invite code, and then
+the app offers to connect their Google Drive. The offer is an offer. A person may decline,
+and rule 3 governs what follows. The client flow is `app-spec.md` §3.5.
+
 | Scope | Destination | Chosen by |
 |---|---|---|
-| Shared trip scope (Scope A) | Kelby's personal OneDrive | Kelby, as trip owner |
-| Couple scope (B, C, …) | That couple's own choice | The scope owner |
-| Personal scope (D, E, …) | That person's own choice | That person |
+| Shared trip scope (Scope A) | Kelby's own Google Drive | Kelby, as trip owner |
+| Couple scope (B, C, …) | That couple's own Google Drive | The scope owner |
+| Personal scope (D, E, …) | That person's own Google Drive | That person |
 
-**Kelby's destination:** the **personal** OneDrive at `E:\OneDrive`
-(`kelbyvp@outlook.com`), in a dedicated folder. **Not the work OneDrive.** The work account
-has no synced folder configured on dad2023, which reduces the chance of a wrong-account
-mistake, but the backup job must still target the personal account explicitly rather than
-resolving a bare `OneDrive` path. The drive has roughly 1.3 TB free today.
+**Kelby's destination moves to Google Drive too.** The personal OneDrive at `E:\OneDrive`
+(`kelbyvp@outlook.com`) is **superseded on 2026-08-15**. One destination type gives one
+mechanism, one credential shape, and one code path, rather than two.
 
 **Rules:**
 
 1. **Per-scope destination.** Each scope carries its own backup target and its own
-   credentials. Clint's private media never enters Kelby's OneDrive.
+   credentials. Clint's private media never enters Kelby's Google Drive.
 2. **Encryption is an option, not a default.** A user backing up their own media to their
    own cloud account has already accepted that provider with the rest of their data, and
    client-side encryption adds a key the user can lose. So the app offers it per scope,
@@ -1169,6 +1315,19 @@ resolving a bare `OneDrive` path. The drive has roughly 1.3 TB free today.
 5. **Quota awareness.** Consumer cloud storage is far smaller than the 78 TB pool. The
    backup job reports projected size against the destination's free space, and the purge
    feature (section 10.6) runs before the backup, not after.
+
+**Google Drive storage is a real constraint.** A free Google account includes 15 GB, shared
+across Gmail, Google Photos, and Drive. One trip's photos and video can exceed that number.
+The app reports the space a backup needs against the space available, before the first
+backup runs. A traveler learns the shortfall before the copy fails.
+
+**That report is information, not a gate.** It blocks nothing. The app never requires a paid
+Google plan, and it never pushes a traveler toward one.
+
+**Kelby ruled the shortfall on 2026-08-15: "If they don't have room on Google Drive, then
+they just have to rely on their phone."** A traveler with no room keeps their media on their
+device and on SERVER-2019. They hold no offsite copy. Rule 3 above governs that state, and
+the app says so plainly. Section 10.6 rule 7 protects the two copies that remain.
 
 ### 14.7 The scope model needs care in PocketBase
 
@@ -1231,11 +1390,26 @@ not merely when they contain similar code.
 | **Sync** | PocketBase client, offline queue, replay, conflict records | High. Both apps need identical behavior. |
 | **Store** | SQLite schema management, migrations, scoped queries | High |
 | **Auth** | Account onboarding, session handling, key storage | High |
-| **Media** | Capture, local cache, upload queue, thumbnails | High, once TripPlanner defines it |
+| **`media-capture`** | One `MediaCapture` API for photo, voice, and video: capture, local cache, upload queue, thumbnails | **Scheduled, not a candidate.** Kelby ruled it on 2026-08-15. |
+| **`speech`** | Operating-system speech recognition, owner arbitration, and a null back end where a platform has none | **Scheduled, not a candidate.** Adopted from the health tracker. |
+| **`face-index`** | On-device face detection, embedding, and per-scope match index | **Scheduled, not a candidate.** Section 10.8 states the design. |
 | **Packaging** | Android build, signing, deploy, release script | High. Already proven twice. |
-| **Voice** | Capture, on-device transcription, deferred queue | Medium. Both apps want it. |
 | **Screening** | On-device classifiers from section 10.7 | Medium. Useful anywhere media is shared. |
 | **UI kit** | Shared QML components | **Low. Extract last, or not at all.** |
+
+**`media-capture` is scheduled work, not a candidate.** Kelby ruled on 2026-08-15 that one
+static library covers photo, voice, and video, behind one `MediaCapture` API. A medium is a
+table row, never a class and never a library, per invariant I3
+(`docs/tdd-01-architecture.md` §4). There is no separate voice library and no separate media
+library.
+
+**Two libraries, one clause apart.** `media-capture` produces files, and `speech` produces
+text. Both ship for this trip. TripPlanner adopts the health tracker's working
+implementation at `D:\Projects\Diet\src\platform\speech\speechcontroller.h` rather than a
+new one.
+
+**The recording is the memory. The transcript is a convenience.** A failed transcription
+never loses the audio. Section 10.3 states the same rule for the journal.
 
 ### 16.3 Why the UI kit is last
 
@@ -1270,43 +1444,69 @@ TripPlanner adopts it.
 | Server | SERVER-2019. Specifications in 14.1. |
 | Remote access | Tailscale, already running, plus a public HTTPS front. |
 | Local generative try-on | Not on the server. Worker on dad2023's RTX 4070. See 14.3. |
-| Platform | Android only. |
+| Platform | Windows and Android, from one codebase. No iOS. Kelby reversed the earlier Android-only decision on 2026-08-12 and confirmed the reversal on 2026-08-15. `docs/app-spec.md` §0.1 records the reversal. |
 | Media retention | Not a constraint. 25 TB free. Purge is for attention, not storage. |
 | Stack | Qt / QML / C++ with PocketBase, matching the existing app on this server. |
 
-### 17.2 Still open
+### 17.2 Decisions required
 
-1. **Which API vendor for the text fallback,** and the monthly spend cap.
-2. **The return flight from Barcelona.** One-way, seven weeks out, and rising. Outside the
-   app, but it is the largest open cost on the reference trip.
-3. **Backup destinations for the other travelers.** Kelby's are set. Jill, Clint, and
-   Dawnell each need to name their own, or accept no offsite copy of their private scopes.
-4. **Generation worker scheduling.** Continuous on dad2023 costs idle power.
-   Drain-when-awake means the user waits, and is probably right, given try-on is pre-trip.
-5. **Group members outside the tailnet.** Clint and Dawnell's phones need the public HTTPS
-   path. Account provisioning for them needs a decision.
-6. **Push delivery for standing document watches (§4.3).** A twelve-month passport notice
-   must arrive when no trip exists and the app is closed. That needs a scheduled server-side
-   evaluation and a push channel. Decide the channel before the task engine is built, since
-   a trip-only design cannot be retrofitted cheaply.
+Three decisions remain. Each one has an owner, a recommendation, and a stated cost of silence.
 
-### 17.3 The first target — the Escape crossing drives the schedule
+| The decision | Who owns it | The recommendation | If nobody answers |
+|---|---|---|---|
+| **The API vendor for the text fallback, and the monthly spend cap.** | Kelby | Provision one pay-per-token key, text only, and set the cap before the first paid call. §14.5 settled text-only on 2026-08-11. | Step 3 of the ladder in §14.5 stays empty. A port question falls to the cached fact store, and a gap in that store has no second path. |
+| **The backup destination for each private scope of the other three travelers.** | Jill, Clint, and Dawnell, one each | Each person names a destination before the first trip photos land, or states plainly that they accept no offsite copy. | Rule 3 of §14.6 applies. An unnamed scope holds no offsite copy, and the app says so. Fire, theft, or a bad delete loses that person's private rows for good. |
+| **The network path for group members outside the tailnet.** | Kelby | Keep the tailnet for the family devices, and add one public HTTPS front for Clint and Dawnell's phones. §14.4 and §17.1 already name that front. | Clint and Dawnell reach the server only from the tailnet. Their phones need a Tailscale account each, or they get no sync at all. |
 
-**Norwegian Escape, 26 September 2026.** Roughly seven weeks out.
+**Settled 2026-08-15 — account provisioning outside the tailnet.** The invite design of §2.5
+covers it. An owner mints a username and a four-word invite code. The person installs the
+app and redeems the code once, at first run. The code is single-use, it names one user and
+one home scope, and it grants no scope by itself. Only the network path stayed open, and it
+sits in the table above.
+
+**Settled 2026-08-15 — generation worker scheduling.** The rule: **dad2023 drains the queue
+when it is awake, and it never runs continuously.** The reason: try-on runs before the trip,
+so nobody waits during the sailing. Continuous operation buys no responsiveness on the ship
+and costs idle power at home. §14.3 holds the worker design.
+
+**Settled — push delivery for standing document watches (§4.3).** The channel exists. The
+parts are in the tree today:
+
+- `pb/pb_migrations/003_reminders.js` creates the `watch_rule` field on `documents`, plus the
+  `push_tokens` and `notice_log` collections.
+- `pb/pb_hooks/reminders.pb.js` registers the daily `reminder-eval-daily` cron. It evaluates
+  standing watches on the server, with no trip and no open app.
+- `tools/deliver-notices.mjs` sends through FCM and writes one `notice_log` row per attempt.
+- `tools/register-deliver-task.ps1` registers that worker as a Windows scheduled task on
+  SERVER-2019, and `pb/firebase-service-account.json` holds the credential.
+
+**One part remains: the client registers no device token.** No file under `client/src/` or
+`client/qml/` writes a `push_tokens` row, because the client is a fixture-only visual core
+through Brief 06b. Until an Android build registers a token, the worker finds none and logs
+`no enabled push_tokens for task recipients`. That work belongs to the client sync slice, not
+to a decision.
+
+**Moved out — the return flight from Barcelona.** It is a trip expense, and this
+specification does not track trip expenses. Kelby tracks it outside this document.
+
+### 17.3 The first target — the Escape crossing sets the order
+
+**Norwegian Escape, 26 September 2026.**
 
 The trip is the deadline. Features earn their place by whether they help on this sailing,
 and the ship does not move for a slipped build. The itinerary in section 9.7 is the fixture
 set: real ports, real currencies, real clock changes, real weather.
 
-The schedule splits at departure.
+The work splits at departure.
 
-#### Before the ship sails — seven weeks
+#### Before the ship sails
 
-Everything here has a hard date and real consequences if it misses.
+Everything here has a hard date and real consequences if it misses. The table orders the
+work by dependency and by those hard dates, never by elapsed time.
 
 | Priority | Capability | Why it cannot wait |
 |---|---|---|
-| 1 | Document and entry prompts (§4) | Passport renewal needs the whole window. Check on day one. |
+| 1 | Document and entry prompts (§4) | Passport renewal needs the whole window. Check it before anything else. |
 | 2 | Cash planner (§6.3) | Four currencies, and banks order foreign cash rather than stock it. |
 | 3 | Trip, day, and occasion model (§3) | Everything else needs it. |
 | 4 | Packing recommender (§7.2) | Two climates in one suitcase. Useful from about two weeks out. |

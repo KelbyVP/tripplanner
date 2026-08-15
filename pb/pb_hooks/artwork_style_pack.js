@@ -89,7 +89,9 @@ module.exports = {
       "mode": "value"
     },
     "label": {
-      "mode": "value"
+      "mode": "wrap",
+      "before": "the event itself: ",
+      "after": ", every part of that name visible in the scene, as the main subject of the picture"
     },
     "dress_code": {
       "mode": "value"

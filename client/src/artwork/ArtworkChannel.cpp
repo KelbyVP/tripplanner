@@ -4,7 +4,6 @@
 #include "ArtworkPipelineLog.h"
 #include "ArtworkTransport.h"
 
-#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,45 +15,9 @@ namespace {
 
 const QString kIdle = QStringLiteral("idle");
 const QString kChecking = QStringLiteral("checking");
-const QString kRequesting = QStringLiteral("requesting");
-const QString kReady = QStringLiteral("ready");
-const QString kOffline = QStringLiteral("offline");
 const QString kFailed = QStringLiteral("failed");
+const QString kOffline = QStringLiteral("offline");
 const QString kPostcard = QStringLiteral("postcard");
-
-QString slugPart(const QString &value)
-{
-    const QString lowered = value.toLower().normalized(QString::NormalizationForm_D);
-    QString out;
-    bool dash = false;
-    for (const QChar ch : lowered) {
-        const QChar::Category cat = ch.category();
-        if (cat == QChar::Mark_NonSpacing || cat == QChar::Mark_SpacingCombining
-            || cat == QChar::Mark_Enclosing) {
-            continue;
-        }
-        const ushort u = ch.unicode();
-        const bool alnum = (u >= 'a' && u <= 'z') || (u >= '0' && u <= '9');
-        if (alnum) {
-            out += ch;
-            dash = false;
-        } else if (!out.isEmpty() && !dash) {
-            out += QLatin1Char('-');
-            dash = true;
-        }
-    }
-    if (out.endsWith(QLatin1Char('-')))
-        out.chop(1);
-    return out;
-}
-
-QString quoteFilter(const QString &value)
-{
-    QString escaped = value;
-    escaped.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
-    escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
-    return QLatin1Char('"') + escaped + QLatin1Char('"');
-}
 
 QJsonObject objectOf(const ArtworkReply &reply)
 {
@@ -67,80 +30,32 @@ QJsonArray itemsOf(const ArtworkReply &reply)
     return objectOf(reply).value(QStringLiteral("items")).toArray();
 }
 
-QString imageName(const QJsonObject &row)
-{
-    const QJsonValue img = row.value(QStringLiteral("image"));
-    if (img.isString())
-        return img.toString();
-    if (img.isArray() && !img.toArray().isEmpty())
-        return img.toArray().at(0).toString();
-    if (img.isObject())
-        return img.toObject().value(QStringLiteral("name")).toString();
-    return {};
-}
-
-bool isLive(const QJsonObject &row)
-{
-    const QString status = row.value(QStringLiteral("status")).toString();
-    if (status != QStringLiteral("approved") && status != QStringLiteral("published"))
-        return false;
-    return !imageName(row).isEmpty();
-}
-
-bool isInFlight(const QJsonObject &row)
-{
-    const QString status = row.value(QStringLiteral("status")).toString();
-    if (status == QStringLiteral("requested")
-        || status == QStringLiteral("generating")
-        || status == QStringLiteral("review")) {
-        return true;
-    }
-    if ((status == QStringLiteral("approved") || status == QStringLiteral("published"))
-        && imageName(row).isEmpty()) {
-        return true;
-    }
-    return false;
-}
-
-bool isTerminal(const QJsonObject &row)
-{
-    const QString status = row.value(QStringLiteral("status")).toString();
-    return status == QStringLiteral("failed")
-        || status == QStringLiteral("rejected")
-        || status == QStringLiteral("superseded");
-}
-
-void scanRows(const QJsonArray &items, QJsonObject *live, QJsonObject *inFlight,
-              QJsonObject *terminal)
-{
-    for (const QJsonValue &value : items) {
-        const QJsonObject row = value.toObject();
-        if (live && live->isEmpty() && isLive(row))
-            *live = row;
-        if (inFlight && inFlight->isEmpty() && isInFlight(row))
-            *inFlight = row;
-        if (terminal && terminal->isEmpty() && isTerminal(row))
-            *terminal = row;
-    }
-}
-
 void logStep(const QString &step, const QString &detail = QString())
 {
     ArtworkPipelineLog::instance().write(step, detail);
 }
 
-void logListResult(const ArtworkReply &reply)
+QJsonObject matchOccasion(const QJsonArray &items, const QString &start, const QString &label)
 {
-    const QJsonArray items = itemsOf(reply);
-    QJsonObject live;
-    QJsonObject inFlight;
-    scanRows(items, &live, &inFlight, nullptr);
-    logStep(QStringLiteral("list GET"),
-            QStringLiteral("status=%1 items=%2 live=%3 inflight=%4")
-                .arg(reply.status)
-                .arg(items.size())
-                .arg(live.isEmpty() ? 0 : 1)
-                .arg(inFlight.isEmpty() ? 0 : 1));
+    if (!label.isEmpty()) {
+        for (const QJsonValue &value : items) {
+            const QJsonObject row = value.toObject();
+            const QString rowLabel = row.value(QStringLiteral("label")).toString();
+            if (rowLabel.compare(label, Qt::CaseInsensitive) == 0
+                || ArtworkEnsure::slugPart(rowLabel) == ArtworkEnsure::slugPart(label)) {
+                return row;
+            }
+        }
+        return {};
+    }
+    if (!start.isEmpty()) {
+        for (const QJsonValue &value : items) {
+            const QJsonObject row = value.toObject();
+            if (row.value(QStringLiteral("start")).toString() == start)
+                return row;
+        }
+    }
+    return {};
 }
 
 } // namespace
@@ -149,6 +64,24 @@ ArtworkTransport::~ArtworkTransport() = default;
 
 ArtworkChannel::ArtworkChannel(ArtworkTransport &transport)
     : m_transport(transport)
+    , m_ensure({
+          &m_transport,
+          &m_baseUrl,
+          &m_token,
+          &m_userId,
+          &m_cacheRoot,
+          &m_pollIntervalMs,
+          &m_pollTimeoutMs,
+          &m_cachedByKey,
+          &m_cachedFileUrl,
+          &m_state,
+          &m_lastError,
+          &m_subjectKey,
+          &m_subjectId,
+          &m_subjectCollection,
+          &m_role,
+          &m_dayScope,
+      })
 {
 }
 
@@ -185,6 +118,11 @@ void ArtworkChannel::setPortTitle(const QString &title)
     }
 }
 
+void ArtworkChannel::setVisibleDate(const QDate &date)
+{
+    m_visibleDate = date;
+}
+
 void ArtworkChannel::setCacheRoot(const QString &path)
 {
     m_cacheRoot = path;
@@ -205,79 +143,74 @@ void ArtworkChannel::setPollTimeoutMs(int ms)
     m_pollTimeoutMs = ms;
 }
 
-void ArtworkChannel::ensurePostcard()
+bool ArtworkChannel::authenticate(bool affectHero)
 {
-    m_lastError.clear();
-    m_cachedFileUrl.clear();
-    m_dayId.clear();
-    m_dayScope.clear();
-    m_subjectKey.clear();
-    endPoll();
+    if (!m_token.isEmpty())
+        return true;
 
-    if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
-        m_state = kIdle;
-        return;
-    }
-    // Sea titles have no country. A missing port name is the idle case.
-    if (m_portName.trimmed().isEmpty()) {
-        m_state = kIdle;
-        return;
-    }
-
-    m_state = kChecking;
-    m_subjectKey = QStringLiteral("days:") + slugPart(m_country) + QLatin1Char('/')
-        + slugPart(m_portName);
-    qInfo().noquote() << QStringLiteral("artwork-ensure") << m_subjectKey;
-    logStep(QStringLiteral("ensure start"), m_subjectKey);
-
-    if (m_token.isEmpty()) {
-        const QUrl authUrl = [&]() {
-            QUrl u(m_baseUrl);
-            u.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
-            return u;
-        }();
-        QJsonObject body;
-        body.insert(QStringLiteral("identity"),
-                    m_email.isEmpty()
-                        ? QStringLiteral("artwork-client@tripplanner.local")
-                        : m_email);
-        body.insert(QStringLiteral("password"), m_password);
-        const ArtworkReply auth = m_transport.post(
-            authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact));
-        if (auth.status == 0) {
+    const QUrl authUrl = [&]() {
+        QUrl u(m_baseUrl);
+        u.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
+        return u;
+    }();
+    QJsonObject body;
+    body.insert(QStringLiteral("identity"),
+                m_email.isEmpty()
+                    ? QStringLiteral("artwork-client@tripplanner.local")
+                    : m_email);
+    body.insert(QStringLiteral("password"), m_password);
+    const ArtworkReply auth = m_transport.post(
+        authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact));
+    if (auth.status == 0) {
+        if (affectHero) {
             m_state = kOffline;
             m_lastError = auth.error;
-            return;
         }
-        if (auth.status == 401) {
-            m_token.clear();
-            m_userId.clear();
-            m_state = kFailed;
-            m_lastError = QStringLiteral("login failed");
-            return;
-        }
-        if (auth.status != 200) {
-            m_token.clear();
-            m_state = kFailed;
-            m_lastError = QStringLiteral("login failed");
-            return;
-        }
-        const QJsonObject rec = objectOf(auth);
-        m_token = rec.value(QStringLiteral("token")).toString();
-        m_userId = rec.value(QStringLiteral("record")).toObject()
-                       .value(QStringLiteral("id")).toString();
-        if (m_token.isEmpty()) {
-            m_state = kFailed;
-            m_lastError = QStringLiteral("login failed");
-            return;
-        }
+        return false;
     }
+    if (auth.status == 401) {
+        m_token.clear();
+        m_userId.clear();
+        if (affectHero) {
+            m_state = kFailed;
+            m_lastError = QStringLiteral("login failed");
+        }
+        return false;
+    }
+    if (auth.status != 200) {
+        m_token.clear();
+        if (affectHero) {
+            m_state = kFailed;
+            m_lastError = QStringLiteral("login failed");
+        }
+        return false;
+    }
+    const QJsonObject rec = objectOf(auth);
+    m_token = rec.value(QStringLiteral("token")).toString();
+    m_userId = rec.value(QStringLiteral("record")).toObject()
+                   .value(QStringLiteral("id")).toString();
+    if (m_token.isEmpty()) {
+        if (affectHero) {
+            m_state = kFailed;
+            m_lastError = QStringLiteral("login failed");
+        }
+        return false;
+    }
+    return true;
+}
 
+bool ArtworkChannel::lookupDay()
+{
+    QString filter = QStringLiteral("country = ") + ArtworkEnsure::quoteFilter(m_country)
+        + QStringLiteral(" && port_name = ")
+        + ArtworkEnsure::quoteFilter(m_portName);
+    if (m_visibleDate.isValid()) {
+        filter += QStringLiteral(" && date ~ ")
+            + ArtworkEnsure::quoteFilter(
+                m_visibleDate.toString(QStringLiteral("yyyy-MM-dd")));
+    }
     QUrlQuery daysQuery;
-    daysQuery.addQueryItem(
-        QStringLiteral("filter"),
-        QStringLiteral("country = ") + quoteFilter(m_country)
-            + QStringLiteral(" && port_name = ") + quoteFilter(m_portName));
+    daysQuery.addQueryItem(QStringLiteral("filter"), filter);
     daysQuery.addQueryItem(QStringLiteral("perPage"), QStringLiteral("1"));
     QUrl daysUrl(m_baseUrl);
     daysUrl.setPath(QStringLiteral("/api/collections/days/records"));
@@ -286,264 +219,224 @@ void ArtworkChannel::ensurePostcard()
     if (days.status == 0) {
         m_state = kOffline;
         m_lastError = days.error;
-        return;
+        return false;
     }
     if (days.status != 200) {
         m_state = kFailed;
         m_lastError = QStringLiteral("day lookup failed");
-        return;
+        return false;
     }
     const QJsonArray dayItems = itemsOf(days);
     if (dayItems.isEmpty()) {
         m_state = kFailed;
         m_lastError = QStringLiteral("no day");
-        return;
+        return false;
     }
     const QJsonObject day = dayItems.at(0).toObject();
     m_dayId = day.value(QStringLiteral("id")).toString();
     m_dayScope = day.value(QStringLiteral("scope")).toString();
+    return true;
+}
 
-    const ArtworkReply arts = listArtworks();
-    logListResult(arts);
-    if (arts.status == 0) {
-        m_state = kOffline;
-        m_lastError = arts.error;
-        logStep(QStringLiteral("fail"), QStringLiteral("offline"));
+QJsonObject ArtworkChannel::lookupOccasion(const QString &occasionId, const QString &dayId,
+                                           const QString &start, const QString &label)
+{
+    if (!occasionId.trimmed().isEmpty()) {
+        QJsonObject row;
+        row.insert(QStringLiteral("id"), occasionId);
+        row.insert(QStringLiteral("start"), start);
+        row.insert(QStringLiteral("label"), label);
+        return row;
+    }
+    if (dayId.trimmed().isEmpty() || m_baseUrl.isEmpty())
+        return {};
+
+    QUrlQuery query;
+    query.addQueryItem(
+        QStringLiteral("filter"),
+        QStringLiteral("day = ") + ArtworkEnsure::quoteFilter(dayId));
+    query.addQueryItem(QStringLiteral("perPage"), QStringLiteral("50"));
+    QUrl url(m_baseUrl);
+    url.setPath(QStringLiteral("/api/collections/occasions/records"));
+    url.setQuery(query);
+    const ArtworkReply reply = m_transport.get(url, m_token);
+    if (reply.status != 200)
+        return {};
+    return matchOccasion(itemsOf(reply), start, label);
+}
+
+void ArtworkChannel::ensurePostcard()
+{
+    m_lastError.clear();
+    m_cachedFileUrl.clear();
+    m_dayId.clear();
+    m_dayScope.clear();
+    m_subjectKey.clear();
+    m_subjectId.clear();
+    m_dayOccasionKeys.clear();
+    m_dayOccasionKeyByLabel.clear();
+    m_subjectCollection = QStringLiteral("days");
+    m_role = kPostcard;
+    m_ensure.endPoll();
+
+    if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
+        m_state = kIdle;
         return;
     }
-    if (arts.status != 200) {
-        m_state = kFailed;
-        m_lastError = QStringLiteral("artwork lookup failed");
-        logStep(QStringLiteral("fail"), m_lastError);
+    if (m_portName.trimmed().isEmpty()) {
+        m_state = kIdle;
         return;
     }
 
-    QJsonObject live;
-    QJsonObject inFlight;
-    scanRows(itemsOf(arts), &live, &inFlight, nullptr);
+    m_state = kChecking;
+    m_subjectKey = ArtworkEnsure::daySubjectKey(m_country, m_portName);
+    qInfo().noquote() << QStringLiteral("artwork-ensure") << m_subjectKey;
+    logStep(QStringLiteral("ensure start"), m_subjectKey);
 
-    if (!live.isEmpty()) {
-        logStep(QStringLiteral("skip-live"), m_subjectKey);
-        applyLiveRow(live);
+    if (!authenticate(true))
         return;
-    }
-
-    if (!inFlight.isEmpty()) {
-        beginPoll();
+    if (!lookupDay())
         return;
-    }
 
-    createRequested();
+    ArtworkEnsure::Job job;
+    job.collection = QStringLiteral("days");
+    job.subjectId = m_dayId;
+    job.subjectKey = m_subjectKey;
+    job.role = kPostcard;
+    job.scope = m_dayScope;
+    job.primary = true;
+    m_ensure.ensure(job);
 }
 
 void ArtworkChannel::tick()
 {
-    if (!m_polling)
-        return;
-
-    logStep(QStringLiteral("poll tick"), m_subjectKey);
-    const ArtworkReply arts = listArtworks();
-    logListResult(arts);
-    if (arts.status == 0) {
-        endPoll();
-        m_state = kOffline;
-        m_lastError = arts.error;
-        logStep(QStringLiteral("fail"), QStringLiteral("offline"));
-        return;
-    }
-    if (arts.status != 200) {
-        endPoll();
-        m_state = kFailed;
-        m_lastError = QStringLiteral("artwork lookup failed");
-        logStep(QStringLiteral("fail"), m_lastError);
-        return;
-    }
-
-    QJsonObject live;
-    QJsonObject inFlight;
-    QJsonObject terminal;
-    scanRows(itemsOf(arts), &live, &inFlight, &terminal);
-
-    if (!live.isEmpty()) {
-        logStep(QStringLiteral("skip-live"), m_subjectKey);
-        applyLiveRow(live);
-        return;
-    }
-    if (inFlight.isEmpty() && !terminal.isEmpty()) {
-        endPoll();
-        m_state = kFailed;
-        m_lastError = QStringLiteral("artwork failed");
-        logStep(QStringLiteral("fail"), m_lastError);
-        return;
-    }
-
-    m_pollElapsedMs += m_pollIntervalMs;
-    if (m_pollElapsedMs >= m_pollTimeoutMs) {
-        endPoll();
-        m_state = kFailed;
-        m_lastError = QStringLiteral("poll timeout");
-        logStep(QStringLiteral("fail"), m_lastError);
-        return;
-    }
+    m_ensure.tick();
 }
 
-ArtworkReply ArtworkChannel::listArtworks()
+QString ArtworkChannel::ensureOccasion(const QString &occasionId, const QString &dayId,
+                                       const QString &start, const QString &label,
+                                       const QString &scope)
 {
-    QUrlQuery artQuery;
-    artQuery.addQueryItem(
+    const QString resolvedDay = dayId.trimmed().isEmpty() ? m_dayId : dayId;
+    QString occId = occasionId.trimmed();
+    QString occStart = start;
+    QString occLabel = label;
+
+    if (occId.isEmpty()) {
+        if (resolvedDay.trimmed().isEmpty())
+            return {};
+        if (m_baseUrl.isEmpty() || m_password.isEmpty())
+            return {};
+        if (!authenticate(false)) {
+            return {};
+        }
+        const QJsonObject row = lookupOccasion(QString(), resolvedDay, occStart, occLabel);
+        occId = row.value(QStringLiteral("id")).toString();
+        if (occId.isEmpty())
+            return {};
+        const QString liveStart = row.value(QStringLiteral("start")).toString();
+        const QString liveLabel = row.value(QStringLiteral("label")).toString();
+        if (!liveStart.isEmpty())
+            occStart = liveStart;
+        if (!liveLabel.isEmpty())
+            occLabel = liveLabel;
+        if (!row.value(QStringLiteral("scope")).toString().isEmpty() && scope.trimmed().isEmpty())
+            m_dayScope = row.value(QStringLiteral("scope")).toString();
+    }
+
+    if (!scope.trimmed().isEmpty())
+        m_dayScope = scope;
+
+    ArtworkEnsure::Job job;
+    job.collection = QStringLiteral("occasions");
+    job.subjectId = occId;
+    job.subjectKey = occId.trimmed().isEmpty()
+        ? ArtworkEnsure::occasionSubjectKey(resolvedDay, occStart, occLabel)
+        : ArtworkEnsure::occasionSubjectKey(ArtworkEnsure::getUniqueID(occId));
+    job.role = kPostcard;
+    job.scope = m_dayScope;
+    job.primary = false;
+
+    if (!m_baseUrl.isEmpty() && !m_password.isEmpty())
+        authenticate(false);
+
+    const QString key = m_ensure.ensure(job);
+    if (!key.isEmpty() && !occLabel.trimmed().isEmpty())
+        m_dayOccasionKeyByLabel.insert(ArtworkEnsure::slugPart(occLabel), key);
+    return key;
+}
+
+void ArtworkChannel::prefetchDayOccasions()
+{
+    if (m_baseUrl.isEmpty() || m_token.isEmpty() || m_dayId.isEmpty())
+        return;
+
+    QUrlQuery query;
+    query.addQueryItem(
         QStringLiteral("filter"),
-        QStringLiteral("subject_key = ") + quoteFilter(m_subjectKey)
-            + QStringLiteral(" && role = ") + quoteFilter(kPostcard));
-    QUrl artUrl(m_baseUrl);
-    artUrl.setPath(QStringLiteral("/api/collections/artworks/records"));
-    artUrl.setQuery(artQuery);
-    return m_transport.get(artUrl, m_token);
-}
-
-void ArtworkChannel::applyLiveRow(const QJsonObject &live)
-{
-    endPoll();
-    if (!m_cacheRoot.isEmpty()) {
-        ArtworkCache cache(m_cacheRoot);
-        const QString sha = live.value(QStringLiteral("image_sha256")).toString();
-        const QString fresh = cache.pathIfFresh(m_subjectKey, kPostcard, sha);
-        if (!fresh.isEmpty()) {
-            m_cachedFileUrl = ArtworkCache::fileUrl(fresh);
-            m_state = kReady;
-            logStep(QStringLiteral("cache write"), QDir::toNativeSeparators(fresh));
-            logStep(QStringLiteral("ready"), m_subjectKey + QLatin1Char(' ') + m_cachedFileUrl);
-            qInfo().noquote() << QStringLiteral("artwork-ready") << m_subjectKey
-                              << m_cachedFileUrl;
-            return;
-        }
-    }
-
-    const QString file = imageName(live);
-    const QString id = live.value(QStringLiteral("id")).toString();
-    QUrl fileUrl(m_baseUrl);
-    fileUrl.setPath(QStringLiteral("/api/files/artworks/") + id + QLatin1Char('/')
-                    + file);
-    QUrl tokenUrl(m_baseUrl);
-    tokenUrl.setPath(QStringLiteral("/api/files/token"));
-    const ArtworkReply tokenReply = m_transport.post(tokenUrl, m_token, QByteArrayLiteral("{}"));
-    if (tokenReply.status == 200
-        && !objectOf(tokenReply).value(QStringLiteral("token")).toString().isEmpty()) {
-        const QString fileToken = objectOf(tokenReply).value(QStringLiteral("token")).toString();
-        QUrlQuery query(fileUrl.query());
-        query.addQueryItem(QStringLiteral("token"), fileToken);
-        fileUrl.setQuery(query);
-        logStep(QStringLiteral("token"), QStringLiteral("ok"));
-    } else {
-        logStep(QStringLiteral("token"), QStringLiteral("fail"));
-    }
-    const ArtworkReply dl = m_transport.get(fileUrl, m_token);
-    logStep(QStringLiteral("download"),
-            QStringLiteral("status=%1 bytes=%2").arg(dl.status).arg(dl.body.size()));
-    if (dl.status == 0) {
-        m_state = kOffline;
-        m_lastError = dl.error;
-        logStep(QStringLiteral("fail"), QStringLiteral("offline"));
+        QStringLiteral("day = ") + ArtworkEnsure::quoteFilter(m_dayId));
+    query.addQueryItem(QStringLiteral("perPage"), QStringLiteral("50"));
+    QUrl url(m_baseUrl);
+    url.setPath(QStringLiteral("/api/collections/occasions/records"));
+    url.setQuery(query);
+    const ArtworkReply reply = m_transport.get(url, m_token);
+    if (reply.status != 200)
         return;
-    }
-    if (dl.status != 200 || dl.body.isEmpty()) {
-        m_state = kFailed;
-        m_lastError = QStringLiteral("download failed");
-        logStep(QStringLiteral("fail"), m_lastError);
-        return;
-    }
-    if (!m_cacheRoot.isEmpty()) {
-        ArtworkCache cache(m_cacheRoot);
-        const QString path = cache.write(
-            m_subjectKey, kPostcard, dl.body,
-            live.value(QStringLiteral("image_sha256")).toString(),
+
+    const QJsonArray items = itemsOf(reply);
+    m_dayOccasionKeys.clear();
+    m_dayOccasionKeyByLabel.clear();
+    for (const QJsonValue &value : items) {
+        const QJsonObject row = value.toObject();
+        const QString id = row.value(QStringLiteral("id")).toString();
+        if (id.isEmpty())
+            continue;
+        const QString start = row.value(QStringLiteral("start")).toString();
+        const QString label = row.value(QStringLiteral("label")).toString();
+        const QString key = ensureOccasion(
             id,
-            live.value(QStringLiteral("width")).toInt(),
-            live.value(QStringLiteral("height")).toInt());
-        m_cachedFileUrl = ArtworkCache::fileUrl(path);
-        if (!path.isEmpty())
-            logStep(QStringLiteral("cache write"), QDir::toNativeSeparators(path));
+            m_dayId,
+            start,
+            label,
+            row.value(QStringLiteral("scope")).toString());
+        if (!key.isEmpty())
+            m_dayOccasionKeys.append(key);
     }
-    m_state = kReady;
-    logStep(QStringLiteral("ready"), m_subjectKey + QLatin1Char(' ') + m_cachedFileUrl);
-    qInfo().noquote() << QStringLiteral("artwork-ready") << m_subjectKey
-                      << m_cachedFileUrl;
 }
 
-void ArtworkChannel::beginPoll()
+void ArtworkChannel::retryPending()
 {
-    m_polling = true;
-    m_pollElapsedMs = 0;
-    m_state = kRequesting;
-}
-
-void ArtworkChannel::endPoll()
-{
-    m_polling = false;
-    m_pollElapsedMs = 0;
-}
-
-void ArtworkChannel::createRequested()
-{
-    m_state = kRequesting;
-    QJsonObject body;
-    body.insert(QStringLiteral("scope"), m_dayScope);
-    body.insert(QStringLiteral("created_by"), m_userId);
-    body.insert(QStringLiteral("subject_collection"), QStringLiteral("days"));
-    body.insert(QStringLiteral("subject_id"), m_dayId);
-    body.insert(QStringLiteral("role"), kPostcard);
-    body.insert(QStringLiteral("status"), QStringLiteral("requested"));
-
-    QUrl createUrl(m_baseUrl);
-    createUrl.setPath(QStringLiteral("/api/collections/artworks/records"));
-    const ArtworkReply created = m_transport.post(
-        createUrl, m_token, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    logStep(QStringLiteral("POST requested"), m_subjectKey);
-
-    if (created.status == 0) {
-        m_state = kOffline;
-        m_lastError = created.error;
+    if (m_cacheRoot.isEmpty() || m_baseUrl.isEmpty() || m_password.isEmpty())
         return;
-    }
-    if (uniqueConflict(created)) {
-        const ArtworkReply again = listArtworks();
-        if (again.status == 0) {
-            m_state = kOffline;
-            m_lastError = again.error;
-            return;
-        }
-        if (again.status != 200) {
-            m_state = kFailed;
-            m_lastError = QStringLiteral("artwork lookup failed");
-            return;
-        }
-        QJsonObject live;
-        QJsonObject inFlight;
-        scanRows(itemsOf(again), &live, &inFlight, nullptr);
-        if (!live.isEmpty()) {
-            applyLiveRow(live);
-            return;
-        }
-        if (!inFlight.isEmpty()) {
-            beginPoll();
-            return;
-        }
-        m_state = kFailed;
-        m_lastError = QStringLiteral("create conflict");
+    ArtworkCache cache(m_cacheRoot);
+    const QJsonArray pending = cache.pendingRequests();
+    if (pending.isEmpty())
         return;
+    QJsonArray remaining;
+    for (const QJsonValue &value : pending) {
+        const QJsonObject request = value.toObject();
+        const QString key = request.value(QStringLiteral("subject_key")).toString();
+        if (key.isEmpty())
+            continue;
+        if (!cache.pathIfPresent(key, kPostcard).isEmpty())
+            continue;
+        if (m_token.isEmpty()) {
+            remaining.append(request);
+            continue;
+        }
+        ArtworkEnsure::Job job;
+        job.collection = request.value(QStringLiteral("subject_collection")).toString();
+        job.subjectId = request.value(QStringLiteral("subject_id")).toString();
+        job.role = request.value(QStringLiteral("role")).toString();
+        job.subjectKey = key;
+        job.scope = request.value(QStringLiteral("scope")).toString();
+        job.primary = job.collection.isEmpty() || job.collection == QStringLiteral("days");
+        m_ensure.ensure(job);
+        ArtworkCache after(m_cacheRoot);
+        if (cachedFileUrlFor(key).isEmpty() && after.pathIfPresent(key, kPostcard).isEmpty())
+            remaining.append(request);
     }
-    if (created.status != 200 && created.status != 201) {
-        m_state = kFailed;
-        m_lastError = QStringLiteral("create failed");
-        return;
-    }
-    beginPoll();
-}
-
-bool ArtworkChannel::uniqueConflict(const ArtworkReply &reply)
-{
-    if (reply.status != 400)
-        return false;
-    return reply.body.contains("validation_not_unique");
+    cache.savePending(remaining);
 }
 
 QString ArtworkChannel::artworkState() const
@@ -551,9 +444,61 @@ QString ArtworkChannel::artworkState() const
     return m_state;
 }
 
+bool ArtworkChannel::isPolling() const
+{
+    return m_ensure.isPolling();
+}
+
 QString ArtworkChannel::cachedFileUrl() const
 {
     return m_cachedFileUrl;
+}
+
+QString ArtworkChannel::cachedFileUrlFor(const QString &subjectKey) const
+{
+    const QString remembered = m_cachedByKey.value(subjectKey);
+    if (!remembered.isEmpty())
+        return remembered;
+    if (m_cacheRoot.isEmpty() || subjectKey.isEmpty())
+        return {};
+    ArtworkCache cache(m_cacheRoot);
+    return ArtworkCache::fileUrl(cache.pathIfPresent(subjectKey, kPostcard));
+}
+
+QString ArtworkChannel::cachedFileUrlForOccasion(const QString &dayId, const QString &start,
+                                                 const QString &label) const
+{
+    const QString exact = ArtworkEnsure::occasionSubjectKey(dayId, start, label);
+    const QString hit = cachedFileUrlFor(exact);
+    if (!hit.isEmpty())
+        return hit;
+    const QString byLabel = m_dayOccasionKeyByLabel.value(ArtworkEnsure::slugPart(label));
+    if (!byLabel.isEmpty())
+        return cachedFileUrlFor(byLabel);
+    return {};
+}
+
+QString ArtworkChannel::cachedFileUrlForDayOccasion(int index) const
+{
+    if (index < 0 || index >= m_dayOccasionKeys.size())
+        return {};
+    return cachedFileUrlFor(m_dayOccasionKeys.at(index));
+}
+
+QString ArtworkChannel::getUniqueID(const QString &occasionId)
+{
+    return ArtworkEnsure::getUniqueID(occasionId);
+}
+
+QString ArtworkChannel::occasionSubjectKey(const QString &uniqueId)
+{
+    return ArtworkEnsure::occasionSubjectKey(uniqueId);
+}
+
+QString ArtworkChannel::occasionSubjectKey(const QString &dayId, const QString &start,
+                                          const QString &label)
+{
+    return ArtworkEnsure::occasionSubjectKey(dayId, start, label);
 }
 
 QString ArtworkChannel::lastError() const

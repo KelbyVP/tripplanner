@@ -1,17 +1,19 @@
 cmake_minimum_required(VERSION 3.21)
 project(TripPlannerClient VERSION 0.6.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+# C++20 and Qt 6.11 match the sibling app in D:\Projects\Diet. The two apps
+# must share static C++ libraries, and a shared library needs one toolchain.
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(TP_BUILD_TESTS "Build the client test suite" ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick Network)
+find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick Network)
 if(TP_BUILD_TESTS)
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Test QuickTest)
+    find_package(Qt6 6.11 REQUIRED COMPONENTS Test QuickTest)
 endif()
 
-qt_standard_project_setup(REQUIRES 6.8)
+qt_standard_project_setup(REQUIRES 6.11)
 
 # qmllint finds a module by looking for <import path>/<URI>/qmldir. Generating
 # the module under a qml/ root gives it that layout; without this the qmldir
@@ -31,6 +33,7 @@ set(TP_SOURCES
     src/theme/Fonts.cpp
     src/artwork/ArtworkCache.cpp
     src/artwork/ArtworkChannel.cpp
+    src/artwork/ArtworkEnsure.cpp
     src/artwork/CaptionChannel.cpp
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp

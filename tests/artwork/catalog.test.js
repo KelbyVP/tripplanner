@@ -111,10 +111,34 @@ describe("ARTWORK_OF table", { skip: !hasPb }, () => {
   })
 })
 
+describe("ARTWORK_OF.occasions pin", () => {
+  it("names postcard watercolour unique per event (expected)", () => {
+    const spec = catalog.ARTWORK_OF.occasions
+    assert.ok(spec)
+    assert.deepEqual(spec.roles, ["postcard"])
+    assert.equal(spec.style, "journal-watercolour")
+    assert.deepEqual(spec.subjectKey, ["id"])
+    assert.ok(spec.facts.includes("label"))
+    assert.equal(spec.facts.includes("kind"), false)
+    assert.ok(spec.facts.includes("exposure"))
+    assert.ok(spec.facts.includes("dress_code"))
+    assert.equal(
+      spec.composition,
+      "close or mid view of that event filling the frame, setting and weather behind, wide margin of bare paper"
+    )
+    assert.doesNotMatch(spec.composition, /landmark/)
+    assert.doesNotMatch(spec.composition, /low horizon/)
+  })
+})
+
 describe("validateArtworkOf errors", () => {
   const schema = {
     days: {
       fields: ["port_name", "country", "kind", "date", "scope"],
+      hasScope: true,
+    },
+    occasions: {
+      fields: ["day", "start", "label", "kind", "exposure", "dress_code", "scope"],
       hasScope: true,
     },
     places: {
@@ -122,6 +146,15 @@ describe("validateArtworkOf errors", () => {
       hasScope: false,
     },
   }
+
+  it("occasions entry validates against a scoped schema (expected)", () => {
+    const table = {
+      days: catalog.ARTWORK_OF.days,
+      occasions: catalog.ARTWORK_OF.occasions,
+    }
+    const result = lib.validateArtworkOf(table, schema, pack)
+    assert.equal(result.ok, true, result.issues && result.issues.join("; "))
+  })
 
   it("unknown role fails and names the role (error)", () => {
     const table = {
@@ -264,6 +297,17 @@ describe("assertArtworkSubjectScope role", () => {
           scope: "scopeA",
         }),
       (err) => /role/.test(String(err && err.message))
+    )
+  })
+
+  it("accepts a role in ARTWORK_OF.occasions.roles (expected)", () => {
+    assert.doesNotThrow(() =>
+      callAssert({
+        subject_collection: "occasions",
+        subject_id: "occ1",
+        role: "postcard",
+        scope: "scopeA",
+      })
     )
   })
 

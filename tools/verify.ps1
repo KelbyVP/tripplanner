@@ -157,7 +157,8 @@ try {
     @{ Script = "tools/sync-packing-climate.mjs"; Fail = "packing climate JSON/JS twin drift (sync-packing-climate failed)"; LogName = "sync-packing" },
     @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" },
     @{ Script = "tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
-    @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" }
+    @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
+    @{ Script = "tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
     Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName
@@ -208,7 +209,9 @@ try {
     "tools/artwork-providers/sdxl-comfyui.mjs",
     "tools/caption-providers/index.mjs",
     "tools/caption-providers/fake.mjs",
-    "tools/caption-providers/ollama-local.mjs"
+    "tools/caption-providers/ollama-local.mjs",
+    "tools/sync-comfy-client.mjs",
+    "tools/vendor/comfy-client.cjs"
   )
   $coverageExcludes = @(
     "tests/**",
@@ -223,12 +226,14 @@ try {
     "tests/access/pack_twin.test.js",
     "tests/reminders/evaluate.test.js",
     "tests/reminders/pr3_wire.test.js",
+    "tests/reminders/task_status_model_hook.test.js",
     "tests/reminders/integration.test.js",
     "tests/entry/entry_rules.test.js",
     "tests/entry/seed_bundle.test.js",
     "tests/cash/cash_planner.test.js",
     "tests/cash/integration.test.js",
     "tests/timeline/timeline.test.js",
+    "tests/timeline/ship_time_offset.test.js",
     "tests/packing/climate.test.js",
     "tests/packing/formality.test.js",
     "tests/packing/recommend_toy.test.js",
@@ -258,6 +263,8 @@ try {
     "tests/artwork/worker_export.test.js",
     "tests/artwork/seed_request.test.js",
     "tests/artwork/days_request.test.js",
+    "tests/artwork/occasions_request.test.js",
+    "tests/artwork/enqueue_fail_closed.test.js",
     "tests/artwork/seed_client.test.js",
     "tests/caption/voice_pack.test.js",
     "tests/caption/facts_pack.test.js",
@@ -269,12 +276,15 @@ try {
     "tests/caption/catalog.test.js",
     "tests/caption/integration_hooks.test.js",
     "tests/caption/days_enqueue.test.js",
+    "tests/caption/enqueue_fail_closed.test.js",
     "tests/caption/integration_request.test.js",
     "tests/caption/worker_queue.test.js",
     "tests/caption/worker_lease.test.js",
     "tests/caption/provider.test.js",
     "tests/caption/export.test.js",
-    "tests/caption/generate.test.js"
+    "tests/caption/generate.test.js",
+    "tests/shared/comfy_client.test.js",
+    "tests/tools/generated_code.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")
