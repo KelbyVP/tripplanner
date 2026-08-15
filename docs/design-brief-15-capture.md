@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft. Rev 4: one `media-capture` library and one `MediaSource`; Health Tracker reuse named; enroll once globally, match per scope; Android package proof first; transcription reversed back into scope. |
+| **Status** | Draft. Rev 5: import reversed into scope. Two media source classes, `app_capture` and `imported`. Full-resolution import through the system photo picker on Android and a chosen folder on Windows (**K37**, **PR 8**). Rev 4: one `media-capture` library and one `MediaSource`; Health Tracker reuse named; enroll once globally, match per scope; Android package proof first; transcription reversed back into scope. |
 | **Depends on** | Briefs 01–05, 06, 06b, 07–09 in tree. **Brief 10** for the visible day’s `date`, `id`, and `portName`, **and for `extra.ship_time_offset_min`, which PR 1 requires** (**K9**). **Brief 12** persists the same field. Brief 11 occasion id is optional. **TDD 01 §6.4** owns device identity through `IPlatformServices` (**K21**). |
 | **Immediate use** | Today `CaptureBar`. Voice, photo, and video write files on the device. |
 | **Generation host** | None. Capture is local sensors plus the filesystem. dad2023 does not see media. |
@@ -14,7 +14,7 @@
 
 This document locks what capture **is**. It is detailed enough that a build brief can be written largely by transcription.
 
-**Key Decision numbering:** all **K1–K36** below are **Brief 15** decisions.
+**Key Decision numbering:** all **K1–K37** below are **Brief 15** decisions.
 
 **Where this brief and Brief 06 disagree, this brief wins for capture only.** Brief 06 left A05 as a toast. A toast is not a write.
 
@@ -87,6 +87,8 @@ This brief replaces the toast with real capture. Voice, photo, and video land in
 8. **Honest idle backup.** Photo/voice upload does not run unless a later session is the traveler. Video stays local (50 MiB cannot hold a 3-minute 1080p60 clip).
 9. **Honest screening.** v1 does not screen, and it says so. No promotion path and no share path ships until Screening has an owner (**K10**).
 10. **Gate coverage.** Every seam gets expected, edge, and error cases. Qt Multimedia bodies are not on `TripPlannerCore`.
+11. **Selective import at full resolution.** The traveler picks a photo the phone's own camera app
+    took, and the app copies it whole (**K37**, **PR 8**). The app never imports a camera roll.
 
 ### Non-goals
 
@@ -99,7 +101,14 @@ This brief replaces the toast with real capture. Voice, photo, and video land in
 - `assertMemoryPersonalScope` or any `AFTER_WRITE` on `memories`.
 - `patch` / `postParts` / `del` on `ArtworkTransport`.
 - Weather, heading, ship GPS.
-- Windows file-import as a substitute for the camera.
+- ~~Windows file-import as a substitute for the camera.~~ **Kelby reversed this line on 2026-08-15.
+  Import is in scope. It is not a substitute for the camera; it is the only route to a photo the
+  phone's own camera app took.** Since 2025-03-31 a third-party application cannot enumerate or
+  address such a photo, because the platform withdrew the library scopes. The system photo picker
+  is the one route on Android, and a chosen folder is the one route on Windows. **K37** states the
+  rule and **PR 8** ships it. Two limits stay: the traveler picks each photo, and the app never
+  reads a whole camera roll.
+- An automatic import, a background sweep, or a camera-roll mirror. Every import is a pick (**K37**).
 - QML Network. QML still computes nothing.
 
 ---
@@ -115,7 +124,7 @@ This brief replaces the toast with real capture. Voice, photo, and video land in
 | **K5** | **Video default is 1080p 60, 3-minute cap, audio kept.** HEVC (`hvc1`) when `QMediaFormat` supports it; else H.264 (`avc1`). Smooth vs Standard lives on `CameraView` (two-item strip). **No 4K control. No Settings row.** | App-spec §14 / §16. There is no Settings screen in Briefs 10–18. |
 | **K6** | **Every capture is personal-scope on the client write.** Index `scope_kind = "personal"`. No setting shares by default. | Product §10.7. |
 | **K7** | **`DeviceClock` is local in this brief.** One observation per successful write, in `index.json` `clocks[]`. Do not create `devices` or `device_clocks` on the server. | `device_clocks.device` is required. No registration flow. |
-| **K8** | **Stamp at capture, not at review.** Required: `id`, `kind`, `path`, `sha256`, `bytes`, `mime`, `wall_at`, `ship_at`, `device_local_id`, `scope_kind`, `backup`, `review_state`, `poster` (video), `duration_ms` (voice/video). Optional: `day_date`, `day_id`, `occasion_id`, `port_at`, `coords`, `fix_accuracy_m`, `place_name`, `ship_offset_min`, `clock_confidence`, `offset_source`, `transcript` (voice, **K11**). `coords` is `null` or `{ "lat": n, "lon": n }`. | Product §10.3. Brief 18 needs poster + duration (**Brief 18 K17**). |
+| **K8** | **Stamp at capture, not at review.** Required: `id`, `kind`, `source` (**K37**), `path`, `sha256`, `bytes`, `mime`, `wall_at`, `ship_at`, `device_local_id`, `scope_kind`, `backup`, `review_state`, `poster` (video), `duration_ms` (voice/video). Optional: `day_date`, `day_id`, `occasion_id`, `port_at`, `coords`, `fix_accuracy_m`, `place_name`, `ship_offset_min`, `clock_confidence`, `offset_source`, `transcript` (voice, **K11**), `import_filename`, `import_captured_at`, `import_device` (imported only, **K37**). `coords` is `null` or `{ "lat": n, "lon": n }`. | Product §10.3. Brief 18 needs poster + duration (**Brief 18 K17**). An imported row stamps the import instant and keeps the original instant beside it. |
 | **K9** | **Offset read order (locked), and the source field is a hard dependency of PR 1. Severity: Critical.** `setDayStamp` fills `shipOffsetMin` from, in order: (1) `DayIdentityRow.extra["ship_time_offset_min"]` if that key is a number; (2) else the fixture day’s offset if the fixture later exposes one (`escape_day6.json` has none today); (3) else `0`. Source is `day_field` / 0.4 when (1) or (2) hit, including a present `0`. Source is `unknown` / 0 when (3) supplies the default `0`. **Brief 10 and Brief 12 must persist the server field `days.ship_time_offset_min` as the additive extra key `ship_time_offset_min` on each last-good day row before PR 1 merges.** This is a requirement, not a request. Step (3) is a test path and a slipped-dependency path. It is not the production path. Do not invent a per-sea-day advance. Day `date` / `id` / `portName` still come from the visible `DayIdentityRow`. If there is no day, the file still writes; `day_date` is empty. See the severity note below. | TDD 01 gap C13 rates `ship_time_offset_min` **Critical**: the reference trip advances about six hours eastbound, and product-spec §6.4 calls a wrong ship clock the disaster case. The advance happens once. A photograph stamped with the wrong hour cannot be restamped later, because the true offset is gone with the moment. Brief 10 K26 last-good drops unknown siblings, so `extra` is the extension hook. Brief 12 K9 already names the additive. |
 | **K10** | **Screening does not run on write, and screening has no owner today.** Index `screened = false`, which means "not classified". It never means "clean". Brief 18 refused the hand-off (**Brief 18 K5**), and no other brief holds it. product-spec §10.7 requires on-device screening, so no brief may decline it. **The rule: no media promotion path and no share path ships until Screening has an owner.** That blocks the promotion step and the share step only. It does not block capture. Raw capture with correct timestamps is the thing nobody can recreate. Video sample rule for the owning brief: every 1 s up to 60 s, every 2 s after, plus first, last, and each scene change. | TDD 01 §6.6 moves Screening from out of scope to a blocking precondition and records the loop: Brief 15 hands it to Brief 18, Brief 18 hands it back, and both hand it to a brief nobody has written. Zero implementations exist. A share path over unscreened media is the highest-risk screen in the product. |
 | **K11** | **Transcription ships for this trip. Reversed 2026-08-15 by Kelby.** Rev 0 through rev 3 read "no transcript in v1"; that decision is withdrawn, and product-spec §10.3, §14.4, and §14.5 stand as written. Transcription runs on the device, and it defers when the hardware cannot do it. **The recording is the memory. The transcript is a convenience.** A failed transcription never loses the audio: the file, the index row, and the clock stamp are already written before the recognizer starts. **Two libraries, not one:** `media-capture` produces files, and `speech` produces text. That split does not change **K34**; a medium is still a row in `MediaKindTable()` inside `media-capture`. TripPlanner adopts `D:\Projects\Diet\src\platform\speech\speechcontroller.h` rather than writing a new recognizer, and adds a null back end plus a transcript on the take record. PR 7 ships it. | product-spec §10.3 stamps context at capture, not at transcription. §14.4 lists transcription as on-device, else deferred. §14.5 answers "voice transcription: on trip". §10.3 already carries the reasoning this decision keeps. |
@@ -144,6 +153,7 @@ This brief replaces the toast with real capture. Voice, photo, and video land in
 | **K34** | **One `media-capture` static library, and one `MediaCapture` API for all three media.** Voice, photo, and video share one API and one target. A medium is a row in `MediaKindTable()`. A medium is never a class and never a library. **Reject a separate `voice-capture` library by name.** A per-medium library makes a new media type a new library, and each such library has one consumer, `CaptureController`. The one sensor seam is `MediaSource` (**K20**). | TDD 01 §4 invariant **I3**: a new media type is a table row. A `voice-capture` target turns the fourth medium into a fourth target, a fourth permission path, and a fourth test suite. One consumer does not pay for a library. |
 | **K35** | **Enroll once, globally. The face signature is an attribute of the person, not of a scope.** Migration `012_face_enrollment.js` adds three fields to `users`: `enrollment_photos` (file, `maxSelect: 5`, images only), `face_signature` (JSON under 4 KB, up to five L2-normalized 128-float SFace embeddings), and `face_signature_model` (text). **Keep five vectors. Do not average them.** A match scores the best cosine across the five. The only enrollment source is the person's own `enrollment_photos`; **a photograph taken inside a scope is rejected as an enrollment source.** The rule is compiler-enforced: `EnrollmentPhoto` is a distinct C++ type from `CaptureMedia`, and `FaceSignature::compute()` accepts only `EnrollmentPhoto`. | Kelby, 2026-08-15: name Jill once, and the app finds her in the other photographs. The mean of a bearded face and a clean-shaven face matches neither, so five vectors stay. `face_signature_model` makes a model change invalidate the signature instead of mismatching in silence. Invariant **I6** holds by flow direction: the signature travels into a scope and carries nothing out, because nothing from any scope ever entered it. |
 | **K36** | **Matches stay per scope, and nothing refines the signature.** One `faces/index.json` per scope, on one device. It never syncs, never exports, never enters a backup, and never merges with another scope's file. A search in one scope reads that scope's matches and that scope's media only. **No self-refinement:** the global signature changes only when a person adds or removes an enrollment photo. Match quality improves through a **local confirmed gallery** inside that scope's `faces/index.json`, and each scope scores against the global signature plus its own local gallery. See "Face data" below. | TDD 01 §4 **I6**: no derived artifact crosses a scope boundary. A merged index reports that a person appears in a scope the searcher cannot open, which leaks membership without a photograph on screen. A vector re-fitted on one scope's pixels is a lossy encoding of that scope's faces on a globally readable row, which is the same breach one layer down. |
+| **K37** | **Two media source classes, and the class is a field.** `source` is `app_capture` or `imported`. `app_capture` means the app took the media through `MediaSource` (**K4**, **K20**). `imported` means the traveler picked the file from the device (**PR 8**). **The class is a value on the media row. It is never a branch in code, and never a second type, a second library, a second index, or a second folder.** One `MediaKindTable()` row still names the medium (**K34**); `source` names where the bytes came from. Every later reader treats the two classes alike: the review list, the face index, the trash, the tombstone, and the import to `store`. **Import is selective and full resolution.** The traveler picks each photo. The app copies the whole file and never downscales it. **An imported photo takes the scope of the row it joins, and it never crosses a scope boundary.** | TDD 01 §4 invariant **I3**: a new media type is a table row, not a branch. A branch on origin would fork every reader, and the fourth reader would forget the second class. Three facts force full resolution and the picker. (1) A full-page photo in a Blurb 10 by 8 album needs about 3000 pixels on the long edge for 300 DPI. A 2048-pixel copy gives about 205 DPI and prints soft, and print is the end product of the trip. (2) The application cannot fetch the Google original later: a picked item's URL is documented as active for 60 minutes, the documentation says not to store it, and whether a picked item id stays stable between sessions is undocumented. So the copy the app takes at pick time is the only copy it will ever have. (3) Since 2025-03-31 a third-party application cannot enumerate or address a photo the stock camera app took, because the platform withdrew the library scopes. The picker is the one route. Scope follows invariant **I6**: an imported photo is a derived artifact of nothing outside the row it joins, so it inherits that row's scope and leaves no path across a boundary. |
 
 ---
 
@@ -283,6 +293,10 @@ No per-file sidecar. `index.json` is the only ledger (**K3**).
     {
       "id": "c0ffee00-...",
       "kind": "photo",
+      "source": "app_capture",
+      "import_filename": "",
+      "import_captured_at": "",
+      "import_device": "",
       "path": "2026-09-27/c0ffee00-....jpg",
       "poster": "",
       "duration_ms": 0,
@@ -333,6 +347,18 @@ No per-file sidecar. `index.json` is the only ledger (**K3**).
 
 `kind`: `photo` | `voice` | `video`. Do not write `note`.
 
+`source`: `app_capture` | `imported` (**K37**). The key is required on every row. A reader that
+meets an empty `source` treats the row as `app_capture`, because every row written before **PR 8**
+came from the app. No reader branches on the class; see "Two media source classes" below.
+
+`import_filename`, `import_captured_at`, `import_device`: empty on an `app_capture` row. On an
+`imported` row they carry the original filename, the original capture instant, and the device name
+that the file itself reports. **They exist so a person can find the Google Photos copy by hand.
+The application cannot fetch it.** A picked item's URL is active for about 60 minutes, the
+platform documentation says not to store it, and the stability of a picked item id between
+sessions is undocumented. These three fields are a paper trail for a person, never a handle for
+code. Never store a picked URL, and never store a picked item id as a fetch key.
+
 `review_state`: `kept` on create, or omitted. Brief 18 may set `trash`. No `rejected` state.
 
 `transcript`: empty on photo and video. PR 7 fills it for a voice take (**K11**). A failed
@@ -365,6 +391,41 @@ things, and PR 1 delivers all three:
 The import is a one-way move. After it passes, `index.json` becomes read-only evidence and the
 local database answers. This brief does not write the importer, and it does not defer the
 question either.
+
+### Two media source classes (**K37**)
+
+Kelby asked on 2026-08-15 whether the app needs its own copy of a photo. The answer splits by
+origin, and the split is a field, not a branch.
+
+| Class | Where the bytes start | Who else holds a copy |
+|---|---|---|
+| `app_capture` | The app took it through `MediaSource` (**K4**) | Nobody. The photo never enters the phone's camera roll, so Google never holds it. The server copy is the only copy. |
+| `imported` | The traveler picked it from the device (**PR 8**) | Google Photos already holds the original. The app holds a full-resolution copy of it. |
+
+**The class is a value on the row, per invariant I3.** `source` is one field. No reader branches on
+it: the review list, the face index (**K36**), the trash, the tombstone, and the Phase 5 step 5.4
+import to `store` all read the two classes alike. A branch on origin forks every reader, and the
+next reader forgets the second class.
+
+**Why the app copies at full resolution.** Two reasons, and both are permanent.
+
+1. **Print.** A full-page photo in the Blurb 10 by 8 album needs about 3000 pixels on the long
+   edge for 300 DPI. A 2048-pixel copy gives about 205 DPI, and it prints soft. The album is the
+   end product of the trip, so a soft page is a lost page.
+2. **No second chance.** The application cannot fetch the Google original later. A picked item's
+   URL is documented as active for 60 minutes, and the documentation says not to store it. Whether
+   a picked item id stays stable between sessions is undocumented. The copy taken at pick time is
+   the only copy the app will ever have.
+
+**Why the picker is the only route.** Since 2025-03-31 a third-party application cannot enumerate
+or address a photo that the stock camera app took. The platform withdrew the library scopes. So
+the app cannot mirror a camera roll even if it wanted to, and it does not want to: the traveler
+picks each photo, and picking is the consent.
+
+**Scope.** An imported photo takes the scope of the row it joins. It never crosses a scope
+boundary, per invariant **I6**. A pick made while one scope is open lands in that scope, and no
+copy, no derived thumbnail, no face row, and no gallery row from it reaches a second scope. The
+default write rule of **K6** still applies: with no row named, an import lands personal.
 
 ### Why the offset is Critical (**K9**)
 
@@ -667,6 +728,8 @@ two briefs agree.
 | `verify-ui.ps1` | Allow Multimedia under `src/capture` and `qml/capture`. Still fail Network there. The coverage skip list next to `main.cpp` gains one name, `QtMediaSource.cpp` (**K20**). |
 | `media-capture` | New static library. One `MediaCapture` API for voice, photo, and video (**K34**). No `voice-capture` target. |
 | `speech` | New static library. It produces text from an audio file (**K11**). It never produces a file. |
+| `MediaImport` + `PhotoPicker` | New, under `D:\projects\tripplanner\client\src\capture\` (**PR 8**). Part of `media-capture`, not a fourth library (**K34**). Two implementations: the Android system photo picker, and a chosen folder on Windows. Tests inject a fake picker. |
+| `CaptureRecord` | Gains `source`, `import_filename`, `import_captured_at`, and `import_device` (**K37**). |
 | `ArtworkTransport` | **Unchanged.** |
 | `catalog.js` | **Unchanged.** |
 
@@ -832,6 +895,7 @@ No metric backend. No `MemoryChannel` lastError in this brief.
 | PR 1–2 | Index + controller + toasts, fake writer, overlay | Revert. Fixture toasts return. |
 | PR 3–5 | Real voice / photo / video on the app target | App falls back to fakes if Multimedia is missing at configure time; do not stub a toast. Files stay. |
 | PR 6–7 | Face enrollment plus per-scope matching, then transcription | Revert. Captures, `index.json`, and `faces/index.json` stay on disk. |
+| PR 8 | Selective full-resolution import: the system picker on Android, a chosen folder on Windows | Revert. Imported files and their rows stay on disk. `source` stays a field, so a reverted build still lists them. |
 
 No feature flag. No `TP_PERSONAL_SCOPE`. Look-lock `--page capture` opens the overlay. Do not claim “fixed” without a file on disk and an index row.
 
@@ -874,6 +938,10 @@ Document defaults below. Reopen one only with a new argument.
 | A capture reaches the enrollment path | **High** | **K35.** `EnrollmentPhoto` is a distinct type. `FaceSignature::compute()` takes nothing else. |
 | A per-medium library splits capture into three targets | Medium | **K34** and **A7**. One `media-capture` library. |
 | A failed transcription loses the audio | **High** | **K11.** The file, the index row, and the clock stamp land before the recognizer starts. |
+| An import stores a reduced copy, and the album page prints soft | **High** | **K37.** Copy whole, never downscale, never re-encode. A test pins the imported byte count and the pixel dimensions against the source file. |
+| An implementer stores a picked URL or a picked item id and fetches later | **High** | **K37** and **PR 8.** The URL is live about 60 minutes and must not be stored, and item-id stability is undocumented. A test pins that the index holds no URL and no picked item id. |
+| A reader branches on `source` and forgets the second class | Medium | **K37.** The class is a field, per invariant **I3**. A test lists one row of each class and expects one list. |
+| An import lands in the wrong scope | **High** | **K37** and **K6.** The row takes the scope of the row it joins, personal by default. No control offers a second scope. Invariant **I6**. |
 
 ---
 
@@ -1015,6 +1083,51 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
   recognizer denied, watchdog timeout, and empty result. Every one of them keeps the audio and
   leaves `transcript` empty.
 
+### PR 8 — Import a photo the phone's own camera app took
+
+- **Title:** Import full-resolution photos through the system picker on Android and a chosen folder on Windows
+- **Files:** `D:\projects\tripplanner\client\src\capture\MediaImport.h`;
+  `D:\projects\tripplanner\client\src\capture\MediaImport.cpp`;
+  `D:\projects\tripplanner\client\src\capture\AndroidPhotoPicker.cpp`;
+  `D:\projects\tripplanner\client\src\capture\FolderPhotoPicker.cpp`;
+  `D:\projects\tripplanner\client\src\capture\CaptureIndex.h`;
+  `D:\projects\tripplanner\client\src\capture\CaptureController.h`;
+  `D:\projects\tripplanner\client\qml\capture\ImportSheet.qml`;
+  `D:\projects\tripplanner\client\qml\screens\CaptureScreen.qml`;
+  `D:\projects\tripplanner\client\CMakeLists.txt`;
+  `D:\projects\tripplanner\client\tests\tst_media_import.cpp`;
+  `D:\projects\tripplanner\client\tests\tst_capture_index.cpp`;
+  `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Depends on:** **PR 1** for the index and the `source` field, and **PR 2** for the overlay that
+  hosts the sheet. It does **not** depend on PR 3, PR 4, or PR 5, because it opens no sensor. It
+  does not depend on PR 6; the face index reads an imported row like any other row (**K36**).
+- **Changes:** One seam, `PhotoPicker`, with two implementations and one fake.
+  - **Android:** the **system photo picker**. It needs no library permission, and it returns only
+    what the traveler picked. Do not request a library scope; the platform withdrew those on
+    2025-03-31 (**K37**).
+  - **Windows:** a folder the person chooses, through the native file dialog. Windows has no
+    camera roll, so a folder is the equivalent surface.
+  - **Copy whole.** Read the picked bytes inside the pick and write them under
+    `captures/<day or wall date>/<uuid>.<ext>`. **Never downscale, never re-encode, and never
+    strip the original EXIF.** Full resolution is the print requirement of **K37**.
+  - **Copy inside the pick.** A picked item's URL is live for about 60 minutes and must not be
+    stored, so the copy happens at once. The index stores no picked URL and no picked item id.
+  - **Stamp.** Write `source = "imported"`. Fill `import_filename`, `import_captured_at`, and
+    `import_device` from the file. `wall_at` is the original instant when the file carries one,
+    else the import instant; **K9** still supplies the offset, and `offset_source` is `unknown`
+    when the original instant has no offset.
+  - **Scope.** The row takes the scope of the row it joins, and personal by default (**K6**,
+    **K37**). No control offers a second scope.
+  - **Duplicates.** Refuse a second import of the same `sha256`, and toast the existing row.
+  - **Radio off.** Import calls no network. Gate: an import with a live fake `ArtworkSession`
+    records **zero** transport calls, the same rule as **K29**.
+- **Tests:** expected, edge, and error on every seam. Pick one photo. Pick five. Cancel the pick
+  (nothing is written). A file with no EXIF instant. A file with a broken EXIF instant. A duplicate
+  `sha256`. A picked file the app cannot read. A file larger than the free-space guard (**K24**).
+  A pin that no reader branches on `source`: a `listVisible()` over one `app_capture` row and one
+  `imported` row returns both, in one list, with no class filter. A pin that the index stores no
+  URL and no picked item id.
+
 Traveler-auth drain is a later brief.
 
 ---
@@ -1027,6 +1140,7 @@ Traveler-auth drain is a later brief.
 | 1 | 2026-08-14 | Review. Drop AFTER_WRITE. Drop artwork-client backup and transport verbs. One `CaptureIndex` under `capture/`. Overlay not a tab. Day offset from Brief 10 JSON, not `DayIdentityRow`. No self-written EXIF source. AppDataLocation paths. Smooth/Standard on CameraView. Qt bodies on the app target. Waveform `level`. Coords `{lat,lon}`. Toast cites `TodayViewModel.cpp:576–594`. GPS solver later PR, not Brief 18. |
 | 2 | 2026-08-14 | K9 offset order: `extra.ship_time_offset_min` → fixture → 0. Ask Brief 10/12 extra. `tst_qt_capture_sources.cpp` plus verify-ui skip. `ingestRemote(row, bytes)`. `remote_id` only. Drop `server_id` and `markRejected`. Poster + `duration_ms` stay. |
 | 3 | 2026-08-14 | Architecture pass against TDD 01. **K9** raised to Critical and made a hard dependency of PR 1: Brief 10 and Brief 12 land `extra.ship_time_offset_min` first, and step 3 is no longer the production path (gap C13). **K21** drops `device_local.json`; the one device id comes from `IPlatformServices` and `core-kernel` `deviceid.h`, because `sync` breaks conflict ties on device id. `first_use_done` moves to `app_state.json`. **K3** names `CaptureIndex` a sanctioned interim store and adds the `index.json` to `store` import as an owned exit condition of Phase 5 step 5.4. **K10** states the block: no media promotion path and no share path ships until Screening has an owner. |
+| 5 | 2026-08-15 | Kelby's import ruling. **The non-goal "Windows file-import as a substitute for the camera" is reversed.** Import is in scope, and it is the only route to a photo the phone's own camera app took, because the platform withdrew the library scopes on 2025-03-31. **K37** adds two media source classes, `app_capture` and `imported`, as one `source` field on the media row, never a branch in code (invariant **I3**). The index gains `source`, `import_filename`, `import_captured_at`, and `import_device`; the last three let a person find the Google Photos copy by hand, and the application cannot fetch it. Import is selective and full resolution: a Blurb 10 by 8 page needs about 3000 pixels on the long edge for 300 DPI, and the picked URL lives about 60 minutes and must not be stored. An imported photo takes the scope of the row it joins and never crosses a scope boundary (invariant **I6**). **PR 8** ships the import path: the system photo picker on Android, and a chosen folder on Windows, which has no camera roll. |
 | 4 | 2026-08-15 | Kelby's media pass. **K34**: one `media-capture` static library and one `MediaCapture` API for all three media; a medium is a row in `MediaKindTable()`; a `voice-capture` library is rejected by name (**A7**). The sensor seam is one `MediaSource`, and one wrapper `QtMediaSource.cpp` replaces `QtMicSource.cpp` and `QtCameraSource.cpp` in **K4**, **K20**, the diagrams, the controller surface, and the PR plan. New section names what TripPlanner takes from the Health Tracker at `D:\Projects\Diet`. **K35**: enroll once, globally; the face signature is an attribute of the person, so migration `012_face_enrollment.js` adds `enrollment_photos`, `face_signature`, and `face_signature_model` to `users`; five vectors, never averaged, best cosine; `EnrollmentPhoto` is a distinct C++ type and `FaceSignature::compute()` takes nothing else. **K36**: matches stay per scope in `faces/index.json`, under invariant **I6**, with no self-refinement and a local confirmed gallery. **PR 0** proves the Android package and the native face library in one command. **PR 6** adds enrollment, detection, embedding, and per-scope matching at idle only, with ONNX Runtime, YuNet, and SFace. **K11 is reversed:** transcription ships for this trip, `speech` is a second static library beside `media-capture`, TripPlanner adopts the Health Tracker `SpeechController`, and **PR 7** ships it. |
 
 ---

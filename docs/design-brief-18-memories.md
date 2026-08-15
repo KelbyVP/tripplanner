@@ -6,15 +6,15 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft. Rev 5: enroll once globally, match per scope; enrollment sheet; a scope picker; results never merge across scopes. |
-| **Depends on** | Brief 15 (capture). Briefs 01–09 in tree. Brief 06 fixture client. Brief 06b artwork channel (transport only). Brief 09 hero captions stay a different field. **TDD 01 §6.4** for `AssetChannel` and the asynchronous transport. **TDD 01 Phase 5 step 5.5** owns the conflict policy and the deletion registry this brief writes against. **Brief 15 PR 6** writes `faces/index.json`; this brief's PR 6 consumes it (**K27**). |
+| **Status** | Draft. Rev 6: the tab shows both media source classes, `app_capture` and `imported` (**K28**, Brief 15 **K37**); the Windows client renders server bytes; the face index covers imported photographs. Rev 5: enroll once globally, match per scope; enrollment sheet; a scope picker; results never merge across scopes. |
+| **Depends on** | Brief 15 (capture). Briefs 01–09 in tree. Brief 06 fixture client. Brief 06b artwork channel (transport only). Brief 09 hero captions stay a different field. **TDD 01 §6.4** for `AssetChannel` and the asynchronous transport. **TDD 01 Phase 5 step 5.5** owns the conflict policy and the deletion registry this brief writes against. **Brief 15 PR 6** writes `faces/index.json`; this brief's PR 6 consumes it (**K27**). **Brief 15 K37** defines the `source` field, and **Brief 15 PR 8** writes the imported rows this tab lists (**K28**). |
 | **Immediate use** | The Memories destination. Review of local captures Brief 15 wrote. Honest empty when the store is empty. |
 | **Generation host** | None. Agents do not write `memories.caption`. No model writes this field. |
 | **Numbering** | This brief is **18**. Cross-brief references use the full form, for example **Brief 15 K1** or **Brief 09 K17**. |
 
 This document locks what the v1 Memories tab **is**. It is detailed enough that a build brief can be written largely by transcription.
 
-**Key Decision numbering:** all **K1–K27** below are **Brief 18** decisions.
+**Key Decision numbering:** all **K1–K28** below are **Brief 18** decisions.
 
 **Where this brief and Brief 15 disagree, Brief 15 wins on the capture host and the disk ledger.** Brief 18 wins on review, caption edit, and purge UI.
 
@@ -88,6 +88,8 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 9. **No last-write-wins.** A caption divergence writes a conflict record. It never overwrites what the traveler typed (**K22**).
 10. **Enroll once, then search.** The user enrolls a person once, globally, then finds every
     photograph of that person in the open scope. One scope answers. Results never merge (**K27**).
+11. **One list for both source classes.** A memory may be `app_capture` or `imported`. The tab
+    lists both, sorts both, captions both, and trashes both. It paints no source badge (**K28**).
 
 ### Non-goals
 
@@ -137,7 +139,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | **K17** | **No Qt Multimedia in this brief.** Consume Brief 15 `poster` and `duration_ms`. Photo binds `Image` to derived `fileUrl`. Video binds `Image` to derived `posterUrl` when `poster` is non-empty; else `videoLabel`. Voice / video paint `durationLine` from `duration_ms` when > 0; else the kind word. | Brief 15 K8 writes poster + duration so this tab can paint without Multimedia. |
 | **K18** | **`isProtected` is always false in v1.** The API exists on the index. Hero / album / wardrobe protection arrives with those features. A protected item is not trashed. | Product-spec §10.6 rule 3. |
 | **K19** | **Notification text stays generic.** A memory caption never enters a push title or body. | Existing product law. |
-| **K20** | **Memories does not host capture.** Brief 15 wins the desktop host: `--page capture` → `CaptureScreen.qml` (Brief 15 K17). Windows Today has no bar (Brief 06 K16 / Brief 15 K17). Windows Memories lists `CaptureIndex` only. No import picker. | Orchestrator: Brief 15 wins on capture host. |
+| **K20** | **Memories does not host capture, and it does not host the import picker.** Brief 15 wins the desktop host: `--page capture` → `CaptureScreen.qml` (Brief 15 K17). Windows Today has no bar (Brief 06 K16 / Brief 15 K17). Windows Memories lists `CaptureIndex` only. **The import picker lives on the Brief 15 capture overlay (Brief 15 PR 8), not on this tab.** This tab reads imported rows; it never creates one. | Orchestrator: Brief 15 wins on capture host. One host for every write keeps one write path. |
 | **K21** | **Shared lock stands.** No SQLite, no device registration, no full sync, no installer. | `channel-pr-tracker.md`. |
 | **K22** | **`ingestRemote(row, bytes)` updates by `remote_id` only, and it never resolves a caption divergence by overwriting.** Never append a new `index.json` row. Local trash stays hidden. Bytes land under `AppDataLocation + "/captures/"`. If `remote_id` is missing or unknown, ingested 0. **Caption merge, three cases:** (a) server text empty, local text non-empty → keep local, no conflict; (b) local text empty → take the server text; (c) **both non-empty and different → keep local, ingest every other field, and write a `conflicts` record that holds both versions.** Case (c) never overwrites and never discards. **Ingest gate:** ingest only a row whose `created_by` equals the authed user id **and** whose `remote_id` already matches a local row. There is no scope test, because there is nothing to test against; see the note below. | product-spec §13.2 forbids last-write-wins and requires a record that preserves every version. Case (c) was last-write-wins invented inside a channel: it silently replaced a note the traveler typed on the phone with different text from the server, and it left no trace. TDD 01 §12 names this brief as the evidence that the conflict seam must land before the merge code does, and TDD 01 §5.5 records that `RemoteEnvelopeWins` must not be adopted unchanged. Brief 15 does not upload, so the only live T4 rows a token can see are seed fixtures. Appending them is a fake album. |
 | **K23** | **Destinations row:** `id: "memories"`, `label: "Memories"`, `stubLine: ""`, `page: "memories"`. `AppFrame` loads `MemoriesScreen`. | Stub copy would lie after this brief. |
@@ -145,6 +147,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | **K25** | **No DeviceClock solver in this brief.** Do not solve GPS-anchor offsets. Do not split clock segments. Brief 15 `clocks[]` stays as written. | Brief 15 Q7 offered this brief. Refused. Needs place + track this tab does not have. |
 | **K26** | **`kind = note` is ingest-only.** Brief 15 K12/K32 does not write `note`. If a T4 list row is `note`, show `noteLabel` and caption. Do not add a note composer. | Keep the server enum. Do not invent a capture kind Brief 15 forbids. |
 | **K27** | **Memories paints the enrollment sheet and the person search. Enrollment happens once, globally.** A person enrolls with `enrollPerson(userId, photos)`, which hands the person's own photographs to the Brief 15 enrollment seam. Brief 15 PR 6 writes `users.enrollment_photos` and computes the signature (**Brief 15 K35**). This brief adds no transport verb (**K7**). The app then finds that person in every scope the traveler can open. **There is no `tagFace(faceId, name)` slot.** A correction is `confirmMatch(faceId, userId)`, and it writes to the **local confirmed gallery** in the open scope's `faces/index.json` only. It never re-fits the global signature. **A scope picker names the one scope that answers, and results never merge across scopes.** A search reads that scope's matches and that scope's media only. `MemoriesViewModel` holds a `FaceIndex *` the same way it holds a `CaptureIndex *`: null means no search, no crash, and no fake result. Brief 15 owns the migration, both files, and the models. | Kelby, 2026-08-15: name Jill once, and the app finds her in the other photographs. Per-scope naming failed that test. **Brief 15 K35** keeps the signature an attribute of the person: it travels into a scope and carries nothing out, because only that person's enrollment photos ever entered it. **Brief 15 K36** keeps matches inside the scope under TDD 01 §4 invariant **I6**, and forbids self-refinement, because a vector re-fitted on one scope's pixels is that scope's data on a globally readable row. A merged result would report that a person appears in a scope the searcher cannot open. **Brief 15 K34** keeps capture one library and one `MediaCapture` API, so this tab names no per-medium type. |
+| **K28** | **The tab shows both source classes, and it does not separate them.** A memory may be `app_capture` (the app took it) or `imported` (the traveler picked it from the device). Brief 15 **K37** makes the class a `source` field on the row. **This tab reads that field and branches on nothing.** One list, one sort, one caption path, one trash path, one detail sheet. **It adds no source badge, no source filter, and no second list.** A quiet marker may stay only where one already exists; this brief adds none. **The face index covers both classes** (**K27**): an imported photograph joins the open scope's `faces/index.json` exactly as a captured one does, and a person search returns both. **The Windows client renders the same bytes every other client renders.** Windows has no camera roll and no picker on this tab, so it paints the local `CaptureIndex` rows plus whatever the traveler list channel ingested from the server (**K7**, **K22**). | Brief 15 **K37** and TDD 01 §4 invariant **I3**: origin is a value, not a branch. A badge would turn one list into two and would ask the traveler a question the traveler already answered at pick time. A filter would hide a memory that the traveler expects to find. The face index reads pixels, and the pixels of an imported photograph are the same pixels; a class test there would drop the very photographs the traveler chose to keep. Windows needs no special path: one server copy, one render, so a memory looks the same on every device. Invariant **I6** still holds, because an imported photograph takes the scope of the row it joins (Brief 15 **K37**), and this tab still answers from one scope. |
 
 ---
 
@@ -209,6 +212,8 @@ One record type. Brief 18 does not invent a parallel `CaptureRecord` store.
 |---|---|---|
 | `id` | row id | Local uuid |
 | `kind` | `photo` / `voice` / `video` | `note` ingest-only (**K26**) |
+| `source` | **never painted as a badge** | `app_capture` or `imported`. One list holds both (**K28**, Brief 15 **K37**) |
+| `import_filename` / `import_captured_at` / `import_device` | not painted in v1 | The paper trail to the Google Photos copy. Empty on an `app_capture` row (Brief 15 **K37**) |
 | `path` | `fileUrl` derived by `CaptureIndex` | `file://` + `AppDataLocation/captures/` + `path` |
 | `poster` | `posterUrl` derived by `CaptureIndex` | Video JPEG. Empty on photo/voice |
 | `duration_ms` | `durationLine` on the ViewModel | Voice/video. 0 → kind word only |
@@ -223,6 +228,35 @@ One record type. Brief 18 does not invent a parallel `CaptureRecord` store.
 | `trash_after` | Brief 15 writes `""` | This tab sets the leave instant |
 
 `fileUrl` / `posterUrl` are derived. Do not persist them. Do not persist remote URLs.
+
+### Both source classes, one list (**K28**)
+
+A memory reaches this tab by one of two routes. The app took it (`source = "app_capture"`), or the
+traveler picked it from the device (`source = "imported"`). Brief 15 **K37** owns both routes and
+writes the field.
+
+This tab reads `source` and branches on nothing:
+
+- `listVisible` returns both classes, in one list, in one sort order.
+- The detail sheet, the caption path, the trash path, and the tombstone path treat both alike.
+- The tab paints **no source badge, no source filter, and no second list**. A quiet marker may stay
+  only where one already exists. This brief adds none.
+
+A test pins the rule: one `app_capture` row plus one `imported` row gives one list of two rows, and
+no property names the class.
+
+### What the Windows client renders (**K28**)
+
+Windows has no camera roll, and this tab has no picker on any platform (**K20**). So the Windows
+client needs no special path. It renders exactly what every other client renders:
+
+1. The local `CaptureIndex` rows on that device.
+2. Plus the rows the traveler list channel ingested, which are **the same server bytes any other
+   client reads** (**K7**, **K22**). The file-token GET is identical, and the `file://` rule of
+   **K24** is identical.
+
+An import on Windows is a Brief 15 act, on the capture overlay, from a folder the person chooses
+(Brief 15 **PR 8**). This tab shows the result, and it looks like every other memory.
 
 `listVisible` = `review_state` omitted or `!= "trash"`.  
 `listTrash` = `review_state == "trash"` and `trash_after` is in the future.  
@@ -368,6 +402,13 @@ device.
    the open scope's local gallery. It never re-fits the global signature (**Brief 15 K36**).
 
 **There is no `tagFace(faceId, name)` slot.** A free-text name per scope was the rejected design.
+
+**The index covers both source classes (**K28**).** An imported photograph joins the open scope's
+`faces/index.json` exactly as a captured one does. Brief 15 PR 6 detects and embeds from the pixels,
+and the pixels of a picked photograph are the same pixels. A person search returns both classes in
+one result, and no property in the result names the class. A test pins it: enroll one person, hold
+one `app_capture` photograph and one `imported` photograph of that person in one scope, and expect
+two matches.
 
 **The scope picker.** The screen shows which scope answers, and the user changes it deliberately.
 The picker is a chrome bind, not a QML literal. One scope answers at a time.
@@ -793,6 +834,9 @@ No question blocks PR 1. Q2 blocks only the production path of PR 4.
 | A merged face result across scopes | **High** | **K27**, Brief 15 **K36**, invariant **I6**. One scope answers. A test pins zero rows from a second scope. |
 | A correction re-fits the global signature | **High** | **K27**. `confirmMatch` writes the local gallery only. Brief 15 **K36** forbids self-refinement. |
 | A per-scope name control returns as `tagFace` | **High** | **K27**. The slot does not exist. Enrollment is global and happens once. |
+| A source badge or a source filter splits one list in two | Medium | **K28**. The class is a field, per invariant **I3**. A test fails any property that names the class. |
+| The person search skips imported photographs | **High** | **K28**. The face index reads pixels, not origin. A test expects two matches from one `app_capture` and one `imported` photograph. |
+| A Windows-only render path drifts from the phone render | Medium | **K28**. Windows paints the local index plus the same server bytes, through the same file-token GET and the same `file://` rule (**K24**). |
 
 ---
 
@@ -851,6 +895,10 @@ Extend Brief 15 `tst_capture_index.cpp` after glue, or `tst_memories_review.cpp`
 | `purgeExpired` before 7 days | edge | still in trash |
 | `purgeExpired` after 7 days | expected | gone from both lists; file deleted |
 | `confirmTrash` on protected | error | false; still visible |
+| One `app_capture` row plus one `imported` row | expected | one list of two rows; one sort order; no class filter (**K28**) |
+| An `imported` row through the caption and trash paths | expected | same behaviour as an `app_capture` row |
+| A row with an empty `source` | edge | listed; read as `app_capture` (Brief 15 **K37**) |
+| A property or a role that names the source class | **error** | absent from the ViewModel and from `MemoryListModel` |
 | `ingestRemote` drops `screened` | edge | key not required for display; not sent onward |
 | `ingestRemote` empty caption onto local note | edge | local caption kept; **no** conflict record |
 | `ingestRemote` server caption onto an empty local caption | expected | server text taken; no conflict record |
@@ -927,6 +975,8 @@ Extend Brief 15 `tst_capture_index.cpp` after glue, or `tst_memories_review.cpp`
 | Face box on a photograph with no face row | edge | no control painted |
 | `captures/index.json` after a correction | boundary | unchanged; no face key added |
 | A `tagFace(faceId, name)` slot exists | **error** | the symbol is absent from the ViewModel |
+| One `app_capture` and one `imported` photograph of one person, one scope | expected | two matches; no property names the class (**K28**) |
+| An imported photograph with a face, in a scope with no enrolled person | edge | it joins `faces[]`; `matches` stays empty |
 | Any export, album, or backup path | **error** | the face index is never named |
 
 ---
@@ -1014,6 +1064,8 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K34** | One `media-capture` library, one `MediaCapture` API |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K35** | Enroll once, globally; `users.face_signature`; migration `012_face_enrollment.js` |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K36** | Per-scope matches, `faces/index.json`, no self-refinement |
+| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K37** | Two media source classes; `source` is a field, never a branch; full-resolution import |
+| `D:\projects\tripplanner\docs\design-brief-15-capture.md` **PR 8** | The import path: the system photo picker on Android, a chosen folder on Windows |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` §4 | Invariant **I6**: no derived artifact crosses a scope boundary |
 
 ---
@@ -1035,6 +1087,19 @@ Independently mergeable: PR 1 alone.
 ---
 
 ## Revision summary
+
+Rev 6 (2026-08-15), Kelby's import ruling.
+
+- **K28**: a memory may be `app_capture` or `imported`. The tab lists both in one list and branches
+  on nothing. It adds no source badge, no source filter, and no second list. A quiet marker may
+  stay only where one already exists.
+- **The Windows client renders the same bytes every other client renders.** Windows has no camera
+  roll, and this tab has no picker on any platform (**K20**). It paints the local index plus the
+  rows the traveler list channel ingested.
+- **The face index covers imported photographs.** A picked photograph joins the open scope's
+  `faces/index.json` the same way a captured one does, and a person search returns both (**K27**).
+- Brief 15 **K37** owns the `source` field and **Brief 15 PR 8** owns the import path: the system
+  photo picker on Android, and a chosen folder on Windows.
 
 Rev 5 (2026-08-15), Kelby's media pass.
 

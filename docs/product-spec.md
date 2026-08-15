@@ -781,6 +781,31 @@ and an observation date, refreshed on a schedule, never a constant in code.
 Photos file themselves by day and place. Timestamps plus the itinerary give the day.
 Coordinates give the place. At sea, the ship's track by time gives the position.
 
+**Two media sources, and the app treats them differently (Kelby, 2026-08-15).** Every photo in
+a trip arrives by one of two routes.
+
+1. **Taken in the app.** The traveler opens TripPlanner and shoots. That photo never enters the
+   phone's camera roll, so Google never holds a copy. The app's copy is the only copy. It is
+   not a duplicate of anything.
+2. **Brought in from the phone's camera.** The traveler shot it in the ordinary camera app, so
+   it already sits in Google Photos. The traveler **picks** which of those photos join the
+   trip. The app never imports a whole camera roll, and it never imports in the background.
+
+**The app keeps its own full-resolution copy of every picked photo.** It does not keep a link
+back to Google. Three reasons settle this:
+
+- **The album must print.** A full-page photo in the Blurb 10 by 8 album needs about 3000
+  pixels on the long edge to reach 300 DPI. A 2048 pixel copy gives about 205 DPI and prints
+  soft. Section 10.8 depends on the full file.
+- **The journal must work with no network.** Section 13.1 makes offline the normal state. A
+  photo the app can only fetch from Google is a photo the traveler cannot see at sea.
+- **The app cannot fetch the original later.** A picked item's URL from the Google photo picker
+  lives 60 minutes, and Google's documentation says not to store it. The app copies the file
+  during the import or it loses the chance.
+
+The trade is storage, and section 14.6 prices it: about 200 selected shots of 800 per traveler,
+about 900 MB each, about 3.6 GB for four. `app-spec.md` §3.3 and §6.3 give the client routes.
+
 ### 10.2 The clock problem — corrected
 
 Draft 1 said cameras do not change time zone. That is wrong for phones, which update
@@ -1022,7 +1047,7 @@ album builder. It queries a scoped view that cannot return them.
 There is no face blurring and no automatic exclusion of people. Photos of people are the
 point of a family album.
 
-### 10.8 Sharing and output
+### 10.9 Sharing and output
 
 | Form | Use |
 |---|---|
@@ -1034,7 +1059,7 @@ point of a family album.
 Each share link carries an expiry, a revoke control, and an optional passcode. A link
 exposes only the album — never the plan, budget, or documents.
 
-### 10.9 Resurfacing and retrospective
+### 10.10 Resurfacing and retrospective
 
 A year later: "One year ago today, you were in Santorini." One hero photo, one line of
 journal.
@@ -1283,6 +1308,13 @@ their own Google account. Their backup lands in a dedicated folder in their own 
 traveler's private media enters another person's account, which is rule 1 below and the
 reason this design exists.
 
+**Google Drive and Google Photos are two different products.** Android backs a phone's camera
+roll up to Google **Photos**. A backup under this section goes to Google **Drive**. The two
+products share one storage quota, but they hold separate libraries and they expose separate
+APIs. Drive for desktop stopped pushing photos into Photos on 2026-08-10, so the two libraries
+no longer mirror each other at all. This section names Drive, and that is correct. Section 10.1
+covers the separate question of importing camera photos into the trip.
+
 **The app offers the connection at first run.** The person redeems the invite code, and then
 the app offers to connect their Google Drive. The offer is an offer. A person may decline,
 and rule 3 governs what follows. The client flow is `app-spec.md` §3.5.
@@ -1316,10 +1348,21 @@ mechanism, one credential shape, and one code path, rather than two.
    backup job reports projected size against the destination's free space, and the purge
    feature (section 10.6) runs before the backup, not after.
 
-**Google Drive storage is a real constraint.** A free Google account includes 15 GB, shared
-across Gmail, Google Photos, and Drive. One trip's photos and video can exceed that number.
-The app reports the space a backup needs against the space available, before the first
+**Google Drive storage is a real constraint.** A free Google account includes **5 GB**, shared
+across Gmail, Google Photos, and Drive. Google cut the free tier from 15 GB to 5 GB in March
+2026. An account with a verified phone number linked keeps the old 15 GB. Assume 5 GB until the
+app reads the real number from the account. One trip's photos and video can exceed either
+number. The app reports the space a backup needs against the space available, before the first
 backup runs. A traveler learns the shortfall before the copy fails.
+
+**The size to plan against.** A traveler shoots about 800 frames on this crossing and selects
+about 200 of them, per section 10.1. Those 200 full-resolution files run about **900 MB per
+traveler**, so four travelers total about **3.6 GB**. That figure counts the media alone. Each
+traveler backs up their own scope, so 900 MB is the number that meets a personal quota. The
+3.6 GB total lands on one account only where a scope pools all four travelers' media, which is
+Scope A in the table above. Both numbers fit an old 15 GB account with room to spare. Against a
+5 GB account the margin is thin, and mail plus a phone backup can consume it. The quota check
+now has a number, so it reports a real shortfall rather than a guess.
 
 **That report is information, not a gate.** It blocks nothing. The app never requires a paid
 Google plan, and it never pushes a traveler toward one.

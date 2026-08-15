@@ -68,8 +68,9 @@ timestamps can be processed later; data never captured is gone.
 - **The P2000 cannot run image generation.** Pascal, 5 GB, no tensor cores. Verified
   2026-08-11. All generative work goes to dad2023's RTX 4070 as a queued batch job.
 - Kelby's **personal** OneDrive is `E:\OneDrive` (`kelbyvp@outlook.com`), ~1.3 TB free.
-  Not his work OneDrive. Backups must target the named account, never a bare `OneDrive`
-  path — `C:\Users\kelby\OneDrive` also exists and is the easy wrong answer.
+  Not his work OneDrive. **It is no longer a backup destination.** Kelby superseded it on
+  2026-08-15: every scope backs up to a Google Drive account, Kelby's own included. See
+  `docs/product-spec.md` §14.6. The path is recorded here as machine inventory only.
 
 **Stack decision:** Qt / QML / C++ to Windows and Android, PocketBase backend, SQLite on device.
 This mirrors the KVP Health Tracker already running on the same server, so the toolchain is
@@ -88,7 +89,12 @@ These were each decided deliberately. Reopen one only with a new argument.
 | Generation on dad2023, not the server | The server's GPU cannot do it |
 | Text-only API key for fallback; **no image API** | Images are cheap but pointless — try-on finishes at home on the 4070 |
 | Offline-first as architecture, not a feature | Cannot be retrofitted |
-| Backup destination is per scope | Each user names their own; pooled data goes to Kelby's personal OneDrive |
+| Backup destination is per scope, and every destination is a Google Drive account | Each user names their own. Kelby's ruling of 2026-08-15 made Google Drive the standard destination and superseded the personal OneDrive, including for Kelby's own pooled Scope A. One destination type gives one mechanism, one credential shape, and one code path. `docs/product-spec.md` §14.6. |
+| Two media source classes. The app always keeps its own full-resolution copy; it never points at Google | Kelby's ruling, 2026-08-15. A photo taken in the app never enters the camera roll, so the server copy is the only copy. A photo from the phone's camera imports selectively, at full resolution: the Blurb 10 by 8 album needs ~3000 px on the long edge for 300 DPI, and a picked item's Google URL expires in 60 minutes. `source_class` is a field on the media row, never a branch. About 900 MB per traveler, 3.6 GB for four. `docs/product-spec.md` §10.1 and §14.6; `docs/tdd-01-architecture.md` §6.8.10. |
+| Person search, enrolled once and matched per scope | A traveler enrolls a person once, globally. The face signature lives on the `users` row. Matches stay inside one scope, per invariant I6. Runtime is ONNX Runtime with the YuNet detector and the SFace recognizer, so Windows and Android share one embedding space. `docs/product-spec.md` §10.8 and `docs/design-brief-15-capture.md`. |
+| One `media-capture` library covers photo, voice, and video | A medium is a row in a media-kind table, never a class and never a library. A `voice-capture` library was considered and rejected. Transcription ships for this trip and lives in a separate `speech` library, which reverses design brief 15 K11. `docs/tdd-01-architecture.md` §5.5 and §6. |
+| The trip model covers any trip kind | Cruise is not special. A new kind is a pack row, never a branch in a hook. `docs/tdd-01-architecture.md` §12 decision D14, Phase G. |
+| The plan is measured in waves, cycles, and owner decisions | Dependency waves, verification cycles, and the decisions Kelby must make. **Never person-days.** Agents execute every step, so a person-day measures nothing. `docs/tdd-01-architecture.md` §12 decision D24. |
 | Backup encryption optional, off by default | Own data to own cloud; encryption mainly adds a losable key |
 | Conflicts go to the humans who caused them | See §5 |
 | Media sharing is default-deny | See §5 |
@@ -211,9 +217,17 @@ What you need to know to build correctly:
 1. Which API vendor for the text fallback, and what monthly spend cap.
 2. The one-way flight home from Barcelona. Outside the app, but the largest open cost on
    the reference trip, and it rises weekly.
-3. Backup destinations for Jill, Clint, and Dawnell.
+3. ~~Backup destinations for Jill, Clint, and Dawnell.~~ **Answered 2026-08-15.** Each
+   traveler connects their own Google Drive account. The app offers the connection at first
+   run, straight after the invite redeems, and Settings carries the same offer later. A
+   traveler who declines gets no offsite copy and the app says so plainly. See
+   `docs/product-spec.md` §14.6 and `docs/app-spec.md` §3.5.
 4. Generation worker scheduling — continuous, or drain the queue when dad2023 is awake.
-5. Account provisioning for travelers who are not on the tailnet.
+5. Account provisioning for travelers who are not on the tailnet. **The design is settled;
+   the ops work is not.** An owner mints an invite on the server and the new device redeems
+   it once. The invite never expires, per Kelby's ruling of 2026-08-15. Off-tailnet reach
+   uses the public HTTPS front of §14.2, which is the pattern the Health Tracker already
+   runs. What remains is standing that front up for this app. See `docs/app-spec.md` §3.5.
 6. Passport validity and EU entry checks for the September sailing. EES has been fully
    operational since April 2026; ETIAS timing sits near this trip's dates and should be
    verified close to departure rather than assumed.

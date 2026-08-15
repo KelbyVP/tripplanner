@@ -1158,7 +1158,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 
 | Doc / code | Why |
 |---|---|
-| `D:\projects\tripplanner\docs\product-spec.md` §3, §4, §6.3, §9.7, §10.9, §17.3 | Product; Escape currencies; GBP/EUR Gibraltar note |
+| `D:\projects\tripplanner\docs\product-spec.md` §3, §4, §6.3, §9.7, §10.10, §17.3 | Product; Escape currencies; GBP/EUR Gibraltar note |
 | `D:\projects\tripplanner\docs\HANDOFF.md` | Build order |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §4–5 | T1/T2 |
 | `D:\projects\tripplanner\docs\build-brief-03-entry-requirements.md` | Work-order style |

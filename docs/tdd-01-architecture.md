@@ -1963,6 +1963,10 @@ without ever crossing a scope boundary.
 Screening runs on the device. Consent, promotion, albums, and backup run on the server. One
 state machine covers both halves.
 
+**A photograph enters the plane by one of two routes.** TripPlanner captures it, or the traveler
+imports it from another camera application. §6.8.10 names the two source classes, and it records
+the reference-only model this plane rejects.
+
 #### 6.8.0 I6 binds client storage too
 
 I6 was written against server exports. The device carries the same risk, and three device paths
@@ -1993,6 +1997,17 @@ on every reconciliation. The client deletes the local file, the cache entry, and
 then acknowledges. **A tombstone is never soft-deleted and never expires**, because a device that
 syncs after a long offline stretch must still learn about it. This is the device half of
 product-spec §10.7 rule 5.
+
+**The three rules above cover the write side. Import is the read side, and the same rules bind
+it.** An import brings a photograph in from another camera application, per §6.8.10. Rule 1 puts
+the imported bytes in application-private storage, under the per-scope subdirectory. Rule 2 strips
+the metadata from every derivative of them. Rule 3 sends any share of one through the §6.8.2 gate.
+An import is an inbound path, and no inbound path opens an exemption from a storage rule.
+
+**An imported photograph takes the scope of the row it joins.** The traveler imports into a day,
+an occasion, or a memory, and that row already names exactly one scope. The import never sets a
+second scope, and the imported bytes never cross a scope boundary, per I6. A copy into another
+scope is a promotion, and it goes through §6.8.2 like every other promotion.
 
 #### 6.8.1 Screening
 
@@ -2166,6 +2181,20 @@ records a committed Google OAuth client secret in that separate repository. Trip
 client secret is not committed; it lives in the credential store below, with the refresh
 tokens.
 
+**The OAuth scope is the narrowest scope that does the job:
+`https://www.googleapis.com/auth/drive.file`.** That scope reaches only the files the
+application itself created, plus a file or folder the traveler picked through Google's own
+picker. It reads nothing else in the traveler's Drive. `folder_id` therefore names a folder the
+exporter created, or one the traveler picked. The broad `drive` scope is refused: a backup writer
+has no reason to read a document it did not write, and a wrong read is the accident §4.1 asks the
+architecture to prevent. The scope is pinned here, so no later session widens it for convenience.
+
+**Google Photos is never a backup destination.** Android backs a photograph up to Google Photos,
+and this backup writes to Google Drive. The two are separate products that share one storage
+quota, and Drive for desktop stopped pushing photographs into Photos on 2026-08-10. A traveler who
+sees their camera roll inside Photos therefore holds no TripPlanner backup. `provider` stays
+`google_drive` for that reason, and a Photos album never satisfies §14.6.
+
 **The access kernel enforces scope filtering. The exporter never does.** The exporter
 authenticates as a member of the scope it exports and reads through the ordinary API rules. It
 never runs as superuser. A superuser export with a `WHERE scope = ...` clause is exactly the
@@ -2176,6 +2205,12 @@ runs the export as Clint and asserts zero Scope B rows.
 Encryption is per scope and off by default, per product-spec §14.6 rule 2. A scope with no
 `backup_targets` row is reported as unbacked. It is never defaulted to Kelby's Google Drive,
 per §14.6 rule 3.
+
+**Size the destination against these numbers.** About 200 selected shots per traveler is about
+900 MB, and four travelers give about 3.6 GB, per §6.8.10. A free Google account gives 5 GB since
+March 2026, or 15 GB if the account has a phone number linked. One traveler's media therefore fits
+a free account, and the app reports the space a backup needs against the space available. That
+report informs the traveler and gates nothing, per §12 D26.
 
 **`backup_targets` replicates to ops configuration outside `pb_data`.** The collection stays,
 because it is the row the access kernel filters and it prevents the cross-scope backup accident.
@@ -2256,6 +2291,68 @@ Four gate assertions carry it:
 
 An unscreened, unpromoted photograph in a personal scope is the correct resting state until
 promotion lands.
+
+#### 6.8.10 Media source classes
+
+**Kelby ruled this on 2026-08-15**, and §12 D27 records the ruling. He asked whether the
+application needs its own copy of a photograph, or whether it could point at the copy in his
+Google account. The answer splits by how the photograph was taken.
+
+| Class | What it means | Where the original lives |
+|---|---|---|
+| `app_capture` | The traveler took the photograph through TripPlanner. | The device and the server only. §6.8.0 rule 1 keeps it out of the camera roll, so Google never holds it. The server copy is the only copy, and it is not a duplicate of anything. |
+| `imported` | The traveler took the photograph with another camera application, then picked it for the trip. | Google Photos holds one copy. TripPlanner imports a second, at full resolution. |
+
+**`source_class` is a field on the media row, never a branch in code, per I3.** A third source,
+such as a scanner or a file another person sends, is a third value in the same field. Every rule
+in this plane reads the field; no rule forks on it.
+
+**Import is selective, and it takes the full resolution.** The traveler picks the photographs that
+become trip memories. The application never imports a whole camera roll, and it never downscales
+on import. The print size sets that rule. A full-page photograph in the Blurb 10 by 8 album needs
+about 3000 pixels on the long edge for 300 DPI. A 2048 pixel copy gives 205 DPI and prints soft. A
+phone original carries about 4000 pixels, so the original is the thing worth keeping.
+
+**The storage cost is affordable, and these are the numbers to check it against.** About 200 of
+800 shots per traveler become memories. That is about 900 MB per traveler, and about 3.6 GB for
+four travelers, against a 78 TB pool. A reader who measures a different figure has found either a
+changed import rule or a defect.
+
+**What an imported row stores besides the bytes.** It stores the original filename, the capture
+time, and the device. A person can use those three fields to find the Google copy by hand. The
+application cannot fetch that copy, for the reasons in the rejected design below. The three fields
+are a trail for a person to follow, never a handle for the application to call.
+
+**Display derivatives and thumbnails are renderings, not duplicates.** The pipeline generates each
+one from whichever original the application holds, and it treats both source classes the same way.
+Every derivative obeys §6.8.0 rule 1 and rule 2, so it lives in application-private storage with
+its metadata stripped.
+
+**Rejected: point at the Google original instead of holding a copy.** A later reader will propose
+this design again, so this document records the facts that kill it. A session verified every one
+of them against current Google documentation on 2026-08-15.
+
+| Fact | Effect |
+|---|---|
+| Since 2025-03-31 a third-party application cannot enumerate or address a photograph the stock camera application took, through the Google Photos APIs. The library scopes are withdrawn, and the sharing endpoints return 403. | There is no library to list and no item to name. The application cannot even find the photograph it would point at. |
+| An item picked through the Photos Picker returns a base URL. The documentation calls that URL active for 60 minutes and says not to store it. Whether a picked item id stays stable between sessions is undocumented. | The application cannot reliably fetch the original later. A reference is not a substitute for a copy. |
+
+**The reference-only model fails three ways, and each one breaks an invariant.**
+
+1. **It shows nothing at sea.** There is no network on the crossing, and the phone's own upload to
+   Google has not run either, so neither end holds the photograph the reference names. I2 requires
+   the local database to answer without a network.
+2. **It puts visibility under a Google sharing setting.** The application can neither read that
+   setting nor set it, so the audience of a trip photograph would stop being the application's
+   decision. I1 governs who sees a row, and I6 governs which scope an artifact may reach. A
+   reference breaks both.
+3. **It dangles in silence.** Somebody tidies their photograph library six months later, and the
+   trip loses the picture with no message. I5 forbids that silence.
+
+**Design principle D11 does not rescue this design.** D11 removes a control aimed at an attacker.
+A mis-shared album is an accident, and an accident is the failure D11 keeps controls for. §4.1
+states the same thing directly: the principle removes work aimed at an attacker, and it removes no
+work aimed at a mistake.
 
 ### 6.9 The conflict mechanism
 
@@ -3866,7 +3963,8 @@ questions on 2026-08-15; decisions D22 and D23 record them.
 | D23 | **The Stock Tracker OAuth secret is a handoff, not an item on this register.** | Gap C37 records the evidence: `D:\Projects\Stocks\kvp-stock-tracker\lib\drive_sync.dart:60` commits `desktopClientSecret`, and `:279-321` stores the refresh token as cleartext. That is a different repository with a different threat model. **Owner: Kelby.** The rotation happens before that repository becomes public. This plan does not schedule it and does not perform it. This replaces the former open item D7.2. |
 | D24 | **The plan is measured in dependency waves, verification cycles, owner decisions, and rework risk. Never in person-days.** | Agents execute the plan, so a person-day measures nothing. §8 drops every duration and states the four constraints instead: eleven dependency waves, four verification cycles of which two are measured, ten owner decision points named K1 to K10, and ten steps where a wrong call is expensive. The wave count read twelve until the dependency corrections of 2026-08-15 moved Phase P into wave 1 and Phase 4 into wave 9. Every phase heading and the phase table carry the new units. Hours, minutes, and agent-hours are refused too, because they repeat the same error in a smaller unit. The sailing on 2026-09-26 stays a real deadline for the trip and stays Kelby's to manage, per D5, but it is no longer the thing phases are measured against. The appendix finding that the plan cannot fit six weeks is void in its estimate half, and its scope-cut half was already refused under D5. |
 | D25 | **An invite code never expires.** Single use stays. | The `invites` collection loses its `expires` field. `POST /api/tp/register` checks `redeemed` alone. Design principle D11 removes the expiry, because an expiry defends against a person who finds an old code, and that is an attacker rather than a mistake. `redeemed` stays, because a spent code cannot register a second device by mistake, and that is an accident. §6.4.14 carries the field table and the reason. §8 table 1.A and step 1.7 drop the expiry, and step 1.7 gains a test that asserts no `expires` field exists. |
-| D26 | **Every backup goes to the traveler's own Google Drive.** The app offers the connection at first run, straight after invite redemption. **Kelby's destination moves there too. No traveler needs a paid Google plan.** | The offer stays an offer, and a traveler who declines gets no offsite copy and reads that plainly, per product-spec §14.6 rule 3. Kelby's personal OneDrive at `E:\OneDrive` is superseded on 2026-08-15: one destination type gives one mechanism, one credential shape, and one code path, rather than two. `backup_targets` drops `destination_path` and gains `provider`, `account_id`, `folder_id`, and `token_ref`; it stays T3 and owner-only. §6.8.7 carries the fields, the credential store, and the rule that TripPlanner uses its own Google OAuth client rather than the Stock Tracker's of gap C37. §8 step 1.11 carries the schema work. `app-spec.md` §3.5 carries the first-run offer. Per-scope destinations, optional encryption, and invariant I6 are all unchanged. **Kelby ruled the storage shortfall on 2026-08-15: "If they don't have room on Google Drive, then they just have to rely on their phone."** A free Google account gives 15 GB across Gmail, Photos, and Drive, and a trip's media can exceed it. The app reports the space a backup needs against the space available, and that report gates nothing. A traveler with no room keeps their media on the device and on SERVER-2019, which is the same unbacked state as a decline, so rule 3 covers it. The ruling exposes one hazard, and product-spec §10.6 rule 7 closes it: a scope with no offsite backup gets no purge suggestion for media held only on the device and on SERVER-2019, because the purge would leave one copy on the single point of failure the offsite copy exists to cover. Rule 7 binds both purge paths, because closing the automatic one alone left the manual one open: the recommender withholds the proposal, and the manual purge warns in the same words and then proceeds. It warns and never blocks, per working agreement 5. Every purge path therefore reads `backup_targets` for the scope. Product-spec §14.4 adds the matching constraint on the per-trip device cache: a trim may evict only data the server still holds, never a captured original held on the device alone. |
+| D26 | **Every backup goes to the traveler's own Google Drive.** The app offers the connection at first run, straight after invite redemption. **Kelby's destination moves there too. No traveler needs a paid Google plan.** | The offer stays an offer, and a traveler who declines gets no offsite copy and reads that plainly, per product-spec §14.6 rule 3. Kelby's personal OneDrive at `E:\OneDrive` is superseded on 2026-08-15: one destination type gives one mechanism, one credential shape, and one code path, rather than two. `backup_targets` drops `destination_path` and gains `provider`, `account_id`, `folder_id`, and `token_ref`; it stays T3 and owner-only. §6.8.7 carries the fields, the credential store, and the rule that TripPlanner uses its own Google OAuth client rather than the Stock Tracker's of gap C37. §8 step 1.11 carries the schema work. `app-spec.md` §3.5 carries the first-run offer. Per-scope destinations, optional encryption, and invariant I6 are all unchanged. **Kelby ruled the storage shortfall on 2026-08-15: "If they don't have room on Google Drive, then they just have to rely on their phone."** A free Google account gives 5 GB across Gmail, Photos, and Drive since March 2026, or 15 GB if the account has a phone number linked. A trip's media can exceed either figure: about 200 selected shots per traveler is about 900 MB, and four travelers give about 3.6 GB. The app reports the space a backup needs against the space available, and that report gates nothing. A traveler with no room keeps their media on the device and on SERVER-2019, which is the same unbacked state as a decline, so rule 3 covers it. The ruling exposes one hazard, and product-spec §10.6 rule 7 closes it: a scope with no offsite backup gets no purge suggestion for media held only on the device and on SERVER-2019, because the purge would leave one copy on the single point of failure the offsite copy exists to cover. Rule 7 binds both purge paths, because closing the automatic one alone left the manual one open: the recommender withholds the proposal, and the manual purge warns in the same words and then proceeds. It warns and never blocks, per working agreement 5. Every purge path therefore reads `backup_targets` for the scope. Product-spec §14.4 adds the matching constraint on the per-trip device cache: a trim may evict only data the server still holds, never a captured original held on the device alone. |
+| D27 | **Media carries two source classes.** A photograph taken through TripPlanner lives on the device and the server alone. A photograph taken with another camera application imports selectively, at full resolution. **A reference to a Google original is not available, and nothing relies on one.** | Kelby asked whether the application needs its own copy, or whether it could point at the copy in his Google account. §6.8.10 carries the answer, the source-class field, and the rejected reference-only model. `source_class` is a field on the media row with values `app_capture` and `imported`, never a branch, per I3. A captured photograph never enters the camera roll, per §6.8.0 rule 1, so Google never holds it and the server copy is the only copy. The traveler picks which camera-roll photographs become trip memories, and the import keeps the full resolution, because a 2048 pixel copy prints at 205 DPI in the Blurb 10 by 8 album and the album needs 300. About 200 of 800 shots per traveler, across four travelers, is about 3.6 GB against a 78 TB pool. An imported row stores the original filename, the capture time, and the device, so a person can find the Google copy by hand; the application cannot fetch it. The reference-only model is rejected on the record: the Photos library scopes were withdrawn on 2025-03-31, a picked base URL is documented as active for 60 minutes and as not storable, and the design breaks I2 at sea, I1 and I6 on visibility, and I5 on a silent dangling reference. Design principle D11 does not rescue it, because a mis-shared album is an accident. §6.8.0 gains the read side, and §6.8.7 pins the backup OAuth scope and bars Google Photos as a destination. |
 
 #### D6 - the platform target, ruled
 
@@ -4176,6 +4274,11 @@ five contradictions inside §8. Kelby ruled all five the same day. The rows belo
 **changed**. Rows BF, BJ, and BY describe the state before these rulings and stay as written,
 because a change log records what happened.
 
+**The last three rows were renumbered on 2026-08-15.** They carried CA, CB, and CC, which the
+first three rows of this table already carried, so a citation by letter resolved to two rows. They
+are now CJ, CK, and CL, the next free letters. The first three rows keep their letters, so every
+citation that meant them still resolves. Row CE cites rows CB and CC, and it means the first pair.
+
 | # | Change | What it altered here |
 |---|---|---|
 | CA | The ordered work list disagreed with the wave table on Phase 3's second half. | Item 10 read "steps 3.5 to 3.10". The wave table and the phase table both read "3.5 to 3.12", and steps 3.11 and 3.12 exist in the step list. The ordered list now reads 3.5 to 3.12. |
@@ -4184,9 +4287,21 @@ because a change log records what happened.
 | CD | The Phase 2 heading asserted an order the owner declined to set. | It read "Do this before the occasions artwork slice lands". Decision D4 gives that slice to a Grok session and rules that whichever lands first, the other rebases onto it. D4 wins, and the heading now states D4's sequence and points at decision point K5. |
 | CE | The plan is eleven waves deep, not twelve. | Two waves merged into their siblings under rows CB and CC. Wave 1 now holds Phase P beside Phase A depth 1, and wave 9 holds Phase 4 beside Phase 3 steps 3.5 to 3.12. Three waves hold a sibling, where two did before. Every wave number after 9 shifts down by one: Phase 5 steps 5.6 to 5.10 move to wave 10, and design briefs 11 to 18 move to wave 11. §12 D24 carries the new count. |
 | CF | The red-gate claim is stale, and the coverage distinction behind it is not. | Both gates pass at merge commit `1565045` on branch `master`, with a clean working tree. §8 and §10 no longer call either gate red. Both now carry the distinction that matters instead: the passing `coverage line 99.49` measures the hand-written include list at `D:\projects\tripplanner\tools\verify.ps1:174`, while the measured reality across every production file is 84.34 percent line and 61.34 percent branch. Gap C14 and steps 0.9, 0.10, and 0.11 close that hole. No reader may finish §8 believing coverage is solved. |
-| CA | The invite code loses its expiry. | Kelby's words: "I don't know why there's a seven day invite expiry. I didn't ask for that. Get rid of it. no reason for it to expire." §6.4.14 drops the `expires` field, drops the expiry check in `POST /api/tp/register`, and drops the sentence about an invite that expires unredeemed. §8 table 1.A drops the field, and step 1.7 drops it from its assertion and gains a test that asserts no such field exists. Single use stays: `redeemed` prevents a spent code registering a second device by mistake, and that is an accident control. Design principle D11 removes the expiry, because an expiry defends against a person who finds an old code. §12 records it as D25. |
-| CB | Every relative countdown becomes an absolute date. | Three existed. §1 said "That is six weeks" and now names 2026-09-26 alone, with the standing rule beside it: write absolute dates, never an interval from today, because an interval ages every day the document sits unread. §6.6 said a paired adoption resolves the guess "in the week the library lands"; it now names the §8 step that does the merge, and Phase 5 rule 1. §6.6 said a misfit abstraction shows itself "in the same week it lands"; it now says the abstraction shows itself inside the step that extracts it, and never reaches a later wave undetected. A duration stays as written, because a duration does not age. The repository age at §2 and the rising price of consolidation stay for that reason. Appendix countdowns stay as their reviewers wrote them. |
-| CC | §10 states that both gates are red today. | BLUE ran both gates on 2026-08-15. The server gate fails one assertion, "unfiltered list returns only rows in the user's scopes (with positive control)". The client gate fails `tst_today_view_model`. §10 gains a risk row naming each failure and stating that no phase may report a pass until both are green, because a green gate is the exit condition of every phase. §2's "the gate passes today" is corrected in place. Neither failure becomes a §8 step: each is a defect in uncommitted work, and its author closes it. |
+| CJ | The invite code loses its expiry. | Kelby's words: "I don't know why there's a seven day invite expiry. I didn't ask for that. Get rid of it. no reason for it to expire." §6.4.14 drops the `expires` field, drops the expiry check in `POST /api/tp/register`, and drops the sentence about an invite that expires unredeemed. §8 table 1.A drops the field, and step 1.7 drops it from its assertion and gains a test that asserts no such field exists. Single use stays: `redeemed` prevents a spent code registering a second device by mistake, and that is an accident control. Design principle D11 removes the expiry, because an expiry defends against a person who finds an old code. §12 records it as D25. |
+| CK | Every relative countdown becomes an absolute date. | Three existed. §1 said "That is six weeks" and now names 2026-09-26 alone, with the standing rule beside it: write absolute dates, never an interval from today, because an interval ages every day the document sits unread. §6.6 said a paired adoption resolves the guess "in the week the library lands"; it now names the §8 step that does the merge, and Phase 5 rule 1. §6.6 said a misfit abstraction shows itself "in the same week it lands"; it now says the abstraction shows itself inside the step that extracts it, and never reaches a later wave undetected. A duration stays as written, because a duration does not age. The repository age at §2 and the rising price of consolidation stay for that reason. Appendix countdowns stay as their reviewers wrote them. |
+| CL | §10 states that both gates are red today. | BLUE ran both gates on 2026-08-15. The server gate fails one assertion, "unfiltered list returns only rows in the user's scopes (with positive control)". The client gate fails `tst_today_view_model`. §10 gains a risk row naming each failure and stating that no phase may report a pass until both are green, because a green gate is the exit condition of every phase. §2's "the gate passes today" is corrected in place. Neither failure becomes a §8 step: each is a defect in uncommitted work, and its author closes it. |
+
+### What Kelby's media ruling of 2026-08-15 changed
+
+Kelby asked whether the application needs its own copy of a photograph, or whether it could point
+at the copy in his Google account. He ruled the answer the same day, and §12 D27 records it. The
+rows below record what **changed**.
+
+| # | Change | What it altered here |
+|---|---|---|
+| CG | The media plane gains two source classes. | §6.8.10 is new. `app_capture` and `imported` are values of a `source_class` field on the media row, never a branch in code, per I3. A captured photograph never enters the camera roll, per §6.8.0 rule 1, so the server copy is the only copy rather than a duplicate. An imported photograph arrives at full resolution, because the Blurb 10 by 8 album needs about 3000 pixels on the long edge and a 2048 pixel copy prints at 205 DPI. The import is selective: the traveler picks, and the application never takes a whole camera roll. An imported row stores the original filename, the capture time, and the device, so a person can find the Google copy by hand. Display derivatives and thumbnails are renderings of whichever original the application holds, not duplicates. §6.8's opening points a reader at the new subsection. |
+| CH | §6.8.0 gains the read side, and §6.8.7 pins the backup account. | §6.8.0 stated three client-storage rules against the write path alone. It now states that an import obeys the same three rules, and that an imported photograph takes the scope of the row it joins and never crosses a scope boundary, per I6. §6.8.7 pins the OAuth scope to `https://www.googleapis.com/auth/drive.file`, the narrowest scope that works, and refuses the broad `drive` scope. It also states that Google Photos is never a backup destination, because Android backs up to Photos, a backup writes to Drive, and the two are separate products that share one quota. |
+| CI | The reference-only media model is rejected on the record. | §6.8.10 records the two Google facts that kill it: the Photos library scopes were withdrawn on 2025-03-31 and the sharing endpoints return 403, and a picked item returns a base URL documented as active for 60 minutes and as not storable. It then records the three invariants the design breaks: I2 at sea, where neither the network nor the phone's own upload has run; I1 and I6 on visibility, which would move to a Google sharing setting the application can neither read nor set; and I5 on a reference that dangles in silence when somebody tidies their library later. Design principle D11 does not rescue it, because a mis-shared album is an accident and not an attacker. |
 
 ---
 

@@ -484,12 +484,39 @@ cosmetic.
 | Area | Phone | Windows |
 |---|---|---|
 | Photo, video, and voice capture | Primary input. Section 6.3. | Import only. No capture control. |
+| Photo import from an existing library | The system photo picker. Section 6.3. | A folder the person chooses. See below. |
 | Leave-by alerts | Primary feature | Read-only view of the party. No alert. No GPS. |
 | Item library build | One garment at a time | Bulk import from a folder. Drag and drop. |
 | Packing recommender | Review the result | Build, compare, and lock the set |
 | Album edit | **Full editor.** Same capability as Windows. | Full editor, with a mouse and a large canvas |
 | Keyboard | Not assumed | Full shortcut set. Section 3.4. |
 | Sign-in | Device registration. No password. Section 3.5. | Device registration. No password. |
+
+#### Photo import on Windows — from a folder
+
+Windows has no camera roll. A Windows machine holds photos in folders, so the Windows client
+imports from a folder the person chooses. This is the Windows half of the two media sources in
+product-spec §10.1.
+
+The flow:
+
+1. The person opens Memories and picks **Import photos**.
+2. The app opens the standard Windows folder picker. The person picks one folder.
+3. The app reads the image and video files in that folder and shows them as a grid, newest
+   first. It does not recurse into subfolders unless the person turns that on.
+4. The person selects the ones that belong to the trip. Nothing is selected by default.
+5. The app copies each selected file at **full resolution** into the scope, then files it by
+   day and place per product-spec §10.1.
+
+Fixed rules:
+
+- **The person selects; the app never selects for them.** A folder import is not a folder sync.
+- **The app copies the file. It never links to the original.** The original may move or be
+  deleted, and the album needs the pixels. Product-spec §10.1 carries the reasons.
+- **The app never watches the folder.** One import is one deliberate act.
+- **A re-import of the same file is a no-op.** The app matches on content hash and reports the
+  count it skipped.
+- Drag and drop onto the grid does the same thing as the folder picker.
 
 ### 3.4 Keyboard shortcuts, Windows only
 
@@ -630,14 +657,34 @@ Rules for this step:
 - **Encryption stays a separate choice**, per product-spec §14.6 rule 2. It is off by
   default, and this step does not ask about it.
 - **The app reports the space it needs against the space available before the first backup
-  runs.** A free Google account includes 15 GB across Gmail, Photos, and Drive, and a trip's
-  media can exceed that number.
+  runs.** A free Google account includes **5 GB** across Gmail, Photos, and Drive. Google cut
+  the free tier from 15 GB in March 2026, and an account with a verified phone number linked
+  keeps the old 15 GB. The app reads the real number from the account rather than assuming
+  either one. A trip's media can exceed both: product-spec §14.6 puts the selected photos at
+  about 900 MB per traveler and about 3.6 GB for four.
 - **That report is information, not a gate.** It blocks nothing. The app never requires a
   paid Google plan, and it never offers one. Kelby ruled it on 2026-08-15: "If they don't
   have room on Google Drive, then they just have to rely on their phone." A traveler with no
   room keeps their media on the device and on SERVER-2019. That state matches a decline, so
   product-spec §14.6 rule 3 applies and the app says so plainly. Product-spec §10.6 rule 7
   then withholds the purge suggestion that would leave one copy.
+
+**The backup connection and the photo import are two different things.** This step connects a
+backup. It does not connect a photo library, and connecting one never implies the other.
+
+| | Backup | Photo import |
+|---|---|---|
+| Google product | Google **Drive** | Google **Photos**, through the system picker |
+| Direction | The app **writes** the scope's backup out | The app **reads** the picked photos in |
+| Where | This step, §3.5 | Memories, §6.3 on Android and §3.3 on Windows |
+| Granted by | The traveler's Google sign-in here | The picker, per pick, at import time |
+| Declining it | No offsite copy. Rule 3 applies. | No import. Photos taken in the app are unaffected. |
+
+The two share one Google account and one storage quota, and they share nothing else. A traveler
+who declines the backup still imports photos. A traveler who connects the backup still picks
+every imported photo by hand. The app never reads a traveler's Google Photos library through the
+Drive connection, and the Drive API cannot reach that library anyway: product-spec §14.6 records
+that Drive for desktop stopped mirroring the two libraries on 2026-08-10.
 
 #### Windows distribution — an unsigned installer
 
@@ -1063,6 +1110,42 @@ attempted, because the recording is the memory and the transcript is a convenien
   candidate, not a silent clip.
 - The per-clip cap is 3 minutes by default, because a 20-minute clip is never watched and
   never edited. Settings raise the cap.
+
+**A photo taken here never enters the camera roll.** The app writes it into the scope and
+nowhere else, so Google never holds a copy. That is source class 1 in product-spec §10.1, and
+it is why the app's copy is the only copy rather than a duplicate.
+
+#### Photo import on Android — the system photo picker
+
+A traveler also shoots with the ordinary camera app. Those photos sit in the camera roll and in
+Google Photos. This is source class 2 in product-spec §10.1, and the traveler brings them into
+the trip through the **Android system photo picker**. The picker is the only route Google now
+allows an app to take, so the app takes it.
+
+The flow:
+
+1. The person opens Memories and taps **Add from camera roll**.
+2. The system photo picker opens. The app draws none of it, and the app sees none of the
+   library until the person picks.
+3. The person picks the photos and videos that belong to the trip.
+4. The app copies each picked item at **full resolution** into the scope, then files it by day
+   and place per product-spec §10.1.
+
+Fixed rules:
+
+- **The person picks; the app never reads the whole camera roll.** The app holds no broad media
+  permission, and the picker grants access to the picked items alone.
+- **The app copies during the import, and it never stores the picker's URL.** A picked item's
+  URL lives 60 minutes and Google's documentation says not to store it. The app has one chance
+  at the pixels and it takes it.
+- **Full resolution, not a display copy.** The Blurb 10 by 8 album needs about 3000 pixels on
+  the long edge for 300 DPI. Product-spec §10.1 carries the arithmetic.
+- **The import is a foreground act with a progress line.** It never runs in the background and
+  it never runs on its own.
+- **A re-import of the same item is a no-op**, matched on content hash, with the skipped count
+  reported.
+- Over a metered connection the app copies from the local file where the picker gives one, and
+  it states the cost before it downloads anything.
 
 #### Video quality — smooth by default
 
