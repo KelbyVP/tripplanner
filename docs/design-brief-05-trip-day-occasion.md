@@ -82,7 +82,7 @@ From product-spec §9.7 and published Escape itinerary (16 nights NY→BCN):
 3. **No human labels.** Occasions have `kind` only; product UI needs “Snorkel excursion”, “Main dining”, etc. Activities lack `name` though cash lib reads `act.name`.
 4. **Outfit denorm is wrong for private wardrobe.** `PARENT_OF.outfits → occasion` forces trip Scope A on normal creates; wardrobe is Scope B (HANDOFF scopes).
 5. **Cash still mostly pack-heuristic.** Thin `cash_required` activities on port days give Brief 04’s activity path real Escape data.
-6. **Deadline.** Ship sails **2026-09-26**. Packing (priority 4) needs this graph within ~two weeks of sail.
+6. **Deadline.** Ship sails **2026-09-26**. Packing (priority 4) cannot start until this graph exists.
 
 ---
 

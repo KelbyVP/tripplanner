@@ -104,26 +104,44 @@ function liveStatusFilter() {
   )
 }
 
+/**
+ * Fail closed (gap C4). An empty list means "no live row"; a raise means the
+ * lookup failed. The old body returned [] for both, so a database failure read
+ * as "no duplicate" and enqueued a second artwork for a key that already had
+ * one. denorm.pb.js uses the same policy: log the real cause, then raise.
+ *
+ * findRecordsByFilter returns an empty list when nothing matches, so the two
+ * outcomes stay distinct. findFirstRecordByFilter raises on a miss, which is
+ * what made the two indistinguishable.
+ */
 function loadLiveRows(app, key) {
-  if (!app || typeof app.findFirstRecordByFilter !== "function") return []
+  if (!app || typeof app.findRecordsByFilter !== "function") {
+    throw new Error("days artwork: findRecordsByFilter unavailable")
+  }
+  var found
   try {
-    var rec = app.findFirstRecordByFilter(
+    found = app.findRecordsByFilter(
       "artworks",
       liveStatusFilter(),
+      "",
+      1,
+      0,
       { k: key, r: ROLE }
     )
-    if (!rec) return []
-    return [
-      {
-        id: rec.id,
-        subject_key: rec.get("subject_key"),
-        role: rec.get("role"),
-        status: rec.get("status"),
-      },
-    ]
   } catch (err) {
-    return []
+    console.log("days artwork: live lookup failed for " + key + ": " + err)
+    throw err
   }
+  var rows = []
+  for (var i = 0; found && i < found.length; i++) {
+    rows.push({
+      id: found[i].id,
+      subject_key: found[i].get("subject_key"),
+      role: found[i].get("role"),
+      status: found[i].get("status"),
+    })
+  }
+  return rows
 }
 
 function saveThinArtwork(app, day, spec, promptLib) {

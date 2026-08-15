@@ -8,7 +8,15 @@ param(
 $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner"
 $taskName = "TripPlannerDeliverNotices"
-$script = Join-Path $root "tools\run-deliver-notices.ps1"
+
+# The task body is generated, so it belongs in a runtime directory, not in the
+# source tree (gap C10). ProgramData, not LOCALAPPDATA: the task principal is
+# SYSTEM, and ProgramData is machine-wide.
+$runRoot = Join-Path $env:ProgramData "TripPlanner"
+if (-not (Test-Path $runRoot)) {
+  New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
+}
+$script = Join-Path $runRoot "run-deliver-notices.ps1"
 
 if (-not (Test-Path (Join-Path $root "pb\firebase-service-account.json"))) {
   throw "missing firebase-service-account.json under $root\pb"
@@ -23,7 +31,7 @@ $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner"
 . (Join-Path $root "pb\secrets.ps1")
 $creds = Get-TripPlannerAdminCreds -Root (Join-Path $root "pb")
-$env:TP_URL = "http://100.102.12.105:8091"
+if (-not $env:TP_URL) { $env:TP_URL = "http://100.102.12.105:8091" }
 $env:TP_ADMIN_EMAIL = $creds.Email
 $env:TP_ADMIN_PASSWORD = $creds.Password
 $env:FCM_SERVICE_ACCOUNT_PATH = Join-Path $root "pb\firebase-service-account.json"

@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -62,6 +63,14 @@ private slots:
     void writePngBytesUsesPngExtension();
     void pathIfFreshRejectsWebpNameWithPngMagic();
     void pathIfFreshAcceptsUnknownExtension();
+    void pathIfPresentReadsStoredSha();
+    void pathIfPresentMissesWhenEmpty();
+    void pendingEnqueueDedupesBySubjectKey();
+    void pendingEmptyWhenMissingFile();
+    void pendingCorruptJsonIsEmpty();
+    void savePendingWhenPathIsADirectory();
+    void pendingEnqueueCreatesMissingRoot();
+    void pendingFailsWhenRootCannotBeCreated();
 };
 
 void TstArtworkCache::writeCreatesFileManifestAndFileUrl()
@@ -356,6 +365,119 @@ void TstArtworkCache::pathIfFreshAcceptsUnknownExtension()
     const QString fresh = cache.pathIfFresh(kKey, kRole, kSha);
     QVERIFY(!fresh.isEmpty());
     QCOMPARE(QFileInfo(fresh).fileName(), staleName);
+}
+
+void TstArtworkCache::pathIfPresentReadsStoredSha()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    const QString path = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
+    QVERIFY(!path.isEmpty());
+    QCOMPARE(cache.pathIfPresent(kKey, kRole), path);
+}
+
+void TstArtworkCache::pathIfPresentMissesWhenEmpty()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    QVERIFY(cache.pathIfPresent(kKey, kRole).isEmpty());
+}
+
+void TstArtworkCache::pendingEnqueueDedupesBySubjectKey()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    QJsonObject first;
+    first.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:day4/08-00/breakfast"));
+    first.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
+    cache.enqueuePending(first);
+    cache.enqueuePending(first);
+    QJsonObject second;
+    second.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:day5/08-00/breakfast"));
+    second.insert(QStringLiteral("subject_id"), QStringLiteral("occ2"));
+    cache.enqueuePending(second);
+    QCOMPARE(cache.pendingRequests().size(), 2);
+    QJsonArray kept;
+    kept.append(second);
+    cache.savePending(kept);
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QCOMPARE(cache.pendingRequests().at(0).toObject().value(QStringLiteral("subject_id")).toString(),
+             QStringLiteral("occ2"));
+    QJsonObject emptyKey;
+    emptyKey.insert(QStringLiteral("subject_id"), QStringLiteral("x"));
+    cache.enqueuePending(emptyKey);
+    QCOMPARE(cache.pendingRequests().size(), 1);
+}
+
+void TstArtworkCache::pendingEmptyWhenMissingFile()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    QVERIFY(cache.pendingRequests().isEmpty());
+}
+
+void TstArtworkCache::pendingCorruptJsonIsEmpty()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QFile f(QDir(tmp.path()).filePath(QStringLiteral("pending.json")));
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(f.write(QByteArrayLiteral("[]")) > 0);
+    f.close();
+    ArtworkCache cache(tmp.path());
+    QVERIFY(cache.pendingRequests().isEmpty());
+}
+
+void TstArtworkCache::savePendingWhenPathIsADirectory()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QVERIFY(QDir(tmp.path()).mkdir(QStringLiteral("pending.json")));
+    ArtworkCache cache(tmp.path());
+    QJsonArray list;
+    QJsonObject row;
+    row.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:x"));
+    list.append(row);
+    cache.savePending(list);
+    QVERIFY(cache.pendingRequests().isEmpty());
+}
+
+void TstArtworkCache::pendingEnqueueCreatesMissingRoot()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString nested = QDir(tmp.path()).filePath(QStringLiteral("nested-cache"));
+    ArtworkCache cache(nested);
+    QJsonObject row;
+    row.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:day4/08-00/breakfast"));
+    cache.enqueuePending(row);
+    QCOMPARE(cache.pendingRequests().size(), 1);
+    QVERIFY(QDir(nested).exists());
+}
+
+void TstArtworkCache::pendingFailsWhenRootCannotBeCreated()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString blocker = QDir(tmp.path()).filePath(QStringLiteral("blocker"));
+    QFile f(blocker);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    QVERIFY(f.write(QByteArrayLiteral("x")) == 1);
+    f.close();
+
+    ArtworkCache cache(QDir(blocker).filePath(QStringLiteral("artwork")));
+    QJsonObject row;
+    row.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:x"));
+    cache.enqueuePending(row);
+    QVERIFY(cache.pendingRequests().isEmpty());
+    QJsonArray list;
+    list.append(row);
+    cache.savePending(list);
+    QVERIFY(cache.pendingRequests().isEmpty());
 }
 
 QTEST_MAIN(TstArtworkCache)

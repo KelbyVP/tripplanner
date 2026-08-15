@@ -382,7 +382,7 @@ describe("enqueueHeroCaption", () => {
     assert.equal(lib.loadParentDayFromOccasion({ findRecordById() { throw new Error("x") } }, rec({ day: "day3" })), null)
   })
 
-  it("get throw and findAllRecords catch still enqueue (error)", () => {
+  it("a get that throws still enqueues; a failed list does not (error)", () => {
     globalThis.Record = function () {
       this.set = () => {}
     }
@@ -399,6 +399,13 @@ describe("enqueueHeroCaption", () => {
         throw new Error("no get")
       },
     }
+    const ok = lib.enqueueHeroCaption(
+      fakeApp({ days: [dayFields], captions: [], occasions: [] }),
+      weird
+    )
+    assert.equal(ok.ok, true, ok.error)
+
+    // A failed list must not read as "no rows" (gap C4). It reports a failure.
     const app = fakeApp({ days: [dayFields], captions: [], occasions: [] })
     app.findAllRecords = function (name) {
       if (name === "captions") throw new Error("no captions")
@@ -407,7 +414,9 @@ describe("enqueueHeroCaption", () => {
       return []
     }
     const r = lib.enqueueHeroCaption(app, weird)
-    assert.equal(r.ok, true, r.error)
+    assert.equal(r.ok, false)
+    assert.match(r.error, /no days/)
+    assert.equal(app.saved.length, 0)
     delete globalThis.Record
   })
 
@@ -492,7 +501,7 @@ describe("field helpers", () => {
     assert.equal(lib.sameKey(plain, "", KEY, "hero"), true)
     assert.equal(lib.findPending([null, plain], "t", KEY, "hero").id, "c1")
     assert.equal(lib.findLastGood([plain], "t", KEY, "hero"), null)
-    assert.deepEqual(lib.loadCaptionRows(null, "t", KEY), [])
+    assert.throws(() => lib.loadCaptionRows(null, "t", KEY), /findAllRecords/)
     assert.deepEqual(
       lib.decideEnqueue(null),
       { action: "create" }
@@ -503,7 +512,7 @@ describe("field helpers", () => {
     assert.equal(body.subject_id, "")
     assert.equal(lib.sameKey(plain, "t", KEY), true)
     assert.equal(lib.sameKey({ ...plain, trip: "" }, "t", KEY, "hero"), true)
-    assert.deepEqual(lib.loadCaptionRows({ foo: 1 }, "t", KEY), [])
+    assert.throws(() => lib.loadCaptionRows({ foo: 1 }, "t", KEY), /findAllRecords/)
     assert.equal(lib.asId(5), "")
     assert.equal(lib.dateIso({}), String({}).slice(0, 10))
   })
@@ -696,14 +705,32 @@ describe("field helpers", () => {
   })
 
   it("buildContext uses injected caption lib (expected)", () => {
+    // The days list must answer. A failed list raises rather than substituting
+    // the one day (gap C4 and the buildContext fallback).
     const app = {
       findRecordById() {
         throw new Error("no trip")
       },
       findAllRecords() {
-        throw new Error("no list")
+        return []
       },
     }
+    assert.throws(
+      () =>
+        lib.buildContext(
+          {
+            findRecordById() {
+              throw new Error("no trip")
+            },
+            findAllRecords() {
+              throw new Error("no list")
+            },
+          },
+          { id: "day3", trip: "t", date: "2026-09-28", kind: "port" },
+          caption
+        ),
+      /no list/
+    )
     const ctx = lib.buildContext(
       app,
       { id: "day3", trip: "t", date: "2026-09-28", kind: "port" },

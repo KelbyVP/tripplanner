@@ -4,6 +4,9 @@ import TripPlanner
 Item {
     id: photoBlock
     property url heroUrl: Today.heroSource
+    property bool showStamp: true
+    property bool showCaption: true
+    property bool enableSwipe: true
     height: polaroid.height + 12
 
     Rectangle {
@@ -41,6 +44,7 @@ Item {
 
         Text {
             objectName: "postcardCaption"
+            visible: photoBlock.showCaption
             x: 14
             y: Math.round(parent.width * 0.585)
             width: parent.width - 28
@@ -79,6 +83,7 @@ Item {
     Item {
         id: stamp
         objectName: "stamp"
+        visible: photoBlock.showStamp
         x: photoBlock.width - Theme.stampWidth - 20
         y: 34
         width: Theme.stampWidth
@@ -155,6 +160,8 @@ Item {
     MouseArea {
         id: daySwipe
         anchors.fill: parent
+        enabled: photoBlock.enableSwipe
+        visible: photoBlock.enableSwipe
         // Steal only after the drag is horizontal. The parent Flickable
         // still owns a vertical flick.
         property real originX: 0

@@ -23,7 +23,7 @@ export var LICENSE_ALLOWED = [
   "CC0-1.0",
 ]
 
-export var FACT_PHRASE_MODES = ["value", "empty", "map"]
+export var FACT_PHRASE_MODES = ["value", "empty", "map", "wrap"]
 
 export var REQUIRED_FACT_PHRASES = [
   "port_name",

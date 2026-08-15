@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QUrl>
@@ -155,4 +156,56 @@ QString ArtworkCache::fileUrl(const QString &path)
     if (!info.isFile())
         return {};
     return QUrl::fromLocalFile(info.absoluteFilePath()).toString();
+}
+
+QString pendingPath(const QString &root)
+{
+    return QDir(root).filePath(QStringLiteral("pending.json"));
+}
+
+QString ArtworkCache::pathIfPresent(const QString &key, const QString &role)
+{
+    QJsonObject entries = loadEntries(m_root);
+    const QJsonObject entry = entries.value(entryKey(key, role)).toObject();
+    const QString sha = entry.value(QStringLiteral("sha256")).toString();
+    return pathIfFresh(key, role, sha);
+}
+
+void ArtworkCache::enqueuePending(const QJsonObject &request)
+{
+    const QString key = request.value(QStringLiteral("subject_key")).toString();
+    if (key.isEmpty())
+        return;
+    if (!QDir(m_root).exists() && !QDir().mkpath(m_root))
+        return;
+    QJsonArray list = pendingRequests();
+    for (const QJsonValue &value : list) {
+        if (value.toObject().value(QStringLiteral("subject_key")).toString() == key)
+            return;
+    }
+    list.append(request);
+    savePending(list);
+}
+
+QJsonArray ArtworkCache::pendingRequests() const
+{
+    QFile f(pendingPath(m_root));
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject())
+        return {};
+    return doc.object().value(QStringLiteral("requests")).toArray();
+}
+
+void ArtworkCache::savePending(const QJsonArray &requests)
+{
+    if (!QDir(m_root).exists() && !QDir().mkpath(m_root))
+        return;
+    QJsonObject obj;
+    obj.insert(QStringLiteral("requests"), requests);
+    QFile f(pendingPath(m_root));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    f.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
 }

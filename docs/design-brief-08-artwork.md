@@ -481,11 +481,14 @@ is not asserted (**K15**).
 
 ### Cost
 
-Both providers cost electricity, not a vendor invoice, because both run on dad2023. `sdxl-comfyui`
-renders one postcard in a small number of minutes on the RTX 4070. The Escape trip needs roughly 17
-day postcards plus about 20 occasion cards, so one evening of batch work covers the trip.
-`flux-comfyui` is slower and is reserved for hero images. The worker takes a `--max-images` flag and
-stops at the cap. Approval is manual, so a runaway loop cannot ship anything.
+Both providers cost electricity, not a vendor invoice, because both run on dad2023. Measured
+on 2026-08-14 against the live `sdxl-comfyui` graph (1536x1024, 28 steps, `dpmpp_2m` /
+karras, journal-watercolour LoRA) on the RTX 4070: **22 seconds** for the first postcard of a
+session, **16 seconds** for a warm new-seed render. Same seed after a cache hit is sub-second
+and does not count. The Escape trip needs roughly 17 day postcards plus about 20 occasion
+cards, so a warm drain is about ten minutes, not an evening. `flux-comfyui` is slower and is
+reserved for hero images. The worker takes a `--max-images` flag and stops at the cap.
+Worker success writes `approved` (Brief 06b K6); `--max-images` is the runaway guard.
 
 ### Licensing
 
@@ -854,7 +857,7 @@ contract; Stage 5 builds the downloader against that same contract.
 | **Q2** | **House style.** Is a mid-century travel-poster gouache the right look beside Jill's mockups, or should the postcard read as a photograph? | **Decided, then refined.** Postcard-like art, never a photograph, in several named styles selected per subject by key. Kelby chose **Concept E** on 2026-08-13, so all four styles are journal-native: `journal-watercolour`, `journal-ink-wash`, `journal-gouache`, `journal-linocut`. The render is the picture face only — the card border, the tape and the stamp are QML. |
 | **Q3** | **Local backend.** Which diffusion backend runs on dad2023, and at which endpoint? Which model and which weights? | **Decided.** ComfyUI, headless, on dad2023, over Tailscale. Default `sdxl-comfyui`: an SDXL illustration checkpoint plus one style LoRA per postcard style. Alternate `flux-comfyui`: FLUX.1-dev at fp8 for hero images, with FLUX.1-schnell recorded as the licence-clean substitute. |
 | **Q4** | **Alternate provider staging.** Ship `flux-comfyui` in Stage 3, or leave it as an interface with no implementation until `sdxl-comfyui` proves insufficient for a hero image? | Ship the interface. Leave the implementation until it is needed. |
-| **Q5** | **Coverage.** Which subjects get artwork before the ship sails: 17 days only, or days plus about 20 occasions? | Days first. Occasions in Stage 4 if time allows. |
+| **Q5** | **Coverage.** Which subjects get artwork before the ship sails: 17 days only, or days plus about 20 occasions? | Days first. Occasions follow in Stage 4, and Stage 4 starts when Stage 3 passes. |
 | **Q6** | **Per-skin variants.** One image behind a scrim in all five skins, or a paper variant and a dark variant per subject? | One image plus the scrim. Two variants doubles the render cost and the review time. |
 | **Q7** | **Delivery format.** JPEG for certainty, or WebP for size, at the cost of a Qt image-format plugin on Android? | **Decided.** WebP. Qt supplies the WebP image plugin, and a client test asserts that `QImageReader` reports the format. |
 | **Q8** | **Bundle size budget.** Roughly 40 images at 1080x720 JPEG is near 8 MB in the APK. Is that acceptable, or should Stage 5 land before the trip so the bundle downloads instead? | **Decided.** WebP at about 300 KB per image; about 20 ports is about 8 MB. That figure describes one trip, not the application binary. In this fixture slice the Escape trip compiles into the app, because the client cannot fetch (Brief 06). In the product, artwork is per-trip content that downloads to app data on adding a trip or on wifi at plan time, so the binary stays one size regardless of trip count. Stage 5 (sync delivery) is load-bearing for the product on this ground, not optional. |
@@ -892,7 +895,8 @@ No open question blocks the build brief. Stage 1 runs on the defaults above.
 | Rev | Date | Change |
 |---|---|---|
 | 0 | 2026-08-13 | Initial draft — subject abstraction, style pack, job lifecycle, bundle delivery, five stages |
-| 1 | 2026-08-13 | The work order `D:\projects\tripplanner\docs\build-brief-08-artwork.md` found gaps in rev 0. This document now matches it. No **K** number changed, and no open question changed its state. Corrections: |
+| 1 | 2026-08-13 | The work order `D:\projects\tripplanner\docs\build-brief-08-artwork.md` found gaps in rev 0. No **K** number changed. Corrections listed below. |
+| 2 | 2026-08-14 | Cost: timed live `sdxl-comfyui` on dad2023. 22s first / 16s warm per 1536x1024 postcard. Replaced "a small number of minutes" and "one evening of batch work". Worker success is `approved` (06b K6). |
 
 Rev 1 corrections:
 

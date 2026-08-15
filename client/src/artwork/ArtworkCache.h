@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 
 /// On-device artwork files plus a manifest keyed by subject_key|role.
@@ -19,8 +21,16 @@ public:
     QString pathIfFresh(const QString &key, const QString &role,
                         const QString &expectedSha256);
 
+    /// Local path when a manifest file is still on disk. Empty on miss.
+    QString pathIfPresent(const QString &key, const QString &role);
+
     /// file:// URL for an existing local file. Empty otherwise.
     static QString fileUrl(const QString &path);
+
+    /// Remember a create that could not reach the server. Dedupes by subject_key.
+    void enqueuePending(const QJsonObject &request);
+    QJsonArray pendingRequests() const;
+    void savePending(const QJsonArray &requests);
 
 private:
     QString m_root;

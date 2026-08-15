@@ -34,6 +34,19 @@ onRecordCreateRequest((e) => {
         )
       }
       lib.copySubjectFacts(merged, subject, spec)
+      if (collection === "occasions") {
+        merged.id = lib.getUniqueID(subject)
+        var dayRef = typeof subject.get === "function" ? subject.get("day") : subject.day
+        var dayId = dayRef && dayRef.id ? String(dayRef.id) : String(dayRef || "")
+        if (dayId) {
+          try {
+            var day = e.app.findRecordById("days", dayId)
+            lib.enrichOccasionFromDay(merged, day)
+          } catch (dayErr) {
+            // Occasion can still enqueue; prompt just omits the port.
+          }
+        }
+      }
       var tripRef = typeof subject.get === "function" ? subject.get("trip") : subject.trip
       if (tripRef) {
         try {
@@ -52,7 +65,10 @@ onRecordCreateRequest((e) => {
         "artwork create: unknown style " + (styleName || "(missing)")
       )
     }
-    var context = lib.contextFromSubject(merged)
+    var context =
+      collection === "occasions"
+        ? lib.contextFromOccasion(merged)
+        : lib.contextFromSubject(merged)
     var filled = lib.fillArtworkCreate(merged, spec, style, context)
     if (!filled.ok) {
       throw new BadRequestError(

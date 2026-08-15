@@ -40,7 +40,7 @@ Never “you are required to obtain X” as an app assertion.
 
 ## 2. Why this is next, and what it must reach
 
-**Norwegian Escape sails 2026-09-26. That is 46 days out.**
+**Norwegian Escape sails 2026-09-26. This brief is from 2026-08-11.**
 
 Brief 02 finished documents, standing watches, trip-relative prompts, FCM, and Escape
 absolute deadlines. It explicitly deferred visa and entry-requirement **data sourcing**

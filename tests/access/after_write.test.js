@@ -367,7 +367,7 @@ describe("validateCatalog boot check", () => {
       scopes: col("scopes", ["members"]),
       segments: col("segments", ["trip", "scope"]),
       days,
-      occasions: col("occasions", ["day", "scope"]),
+      occasions: col("occasions", ["day", "scope", "label", "kind", "exposure", "dress_code", "start"]),
       activities: col("activities", ["occasion", "scope"]),
       album_media: col("album_media", ["album", "scope"]),
       quota_targets: col("quota_targets", ["pack", "scope"]),
@@ -448,7 +448,7 @@ describe("validateCatalog boot check", () => {
   })
 
   it("adds ARTWORK_OF facts via getByName when the name list omits them (edge)", () => {
-    const days = {
+    const stub = {
       fieldNames: ["date"],
       fields: {
         getByName(n) {
@@ -458,7 +458,7 @@ describe("validateCatalog boot check", () => {
     }
     const app = {
       findCollectionByNameOrId(name) {
-        if (name === "days") return days
+        if (name === "days" || name === "occasions") return stub
         throw new Error("missing " + name)
       },
     }
@@ -473,7 +473,7 @@ describe("validateCatalog boot check", () => {
       scopes: col("scopes", ["members"]),
       segments: { fields: { getByName(n) { if (n !== "trip") throw new Error("no"); return { name: n } } } },
       days,
-      occasions: col("occasions", ["day", "scope"]),
+      occasions: col("occasions", ["day", "scope", "label", "kind", "exposure", "dress_code", "start"]),
       activities: col("activities", ["occasion", "scope"]),
       album_media: col("album_media", ["album", "scope"]),
       quota_targets: col("quota_targets", ["pack", "scope"]),
@@ -522,7 +522,7 @@ describe("validateCatalog boot check", () => {
       scopes: col("scopes", ["members"]),
       segments: col("segments", ["trip", "scope"]),
       days,
-      occasions: col("occasions", ["day", "scope"]),
+      occasions: col("occasions", ["day", "scope", "label", "kind", "exposure", "dress_code", "start"]),
       activities: col("activities", ["occasion", "scope"]),
       album_media: col("album_media", ["album", "scope"]),
       quota_targets: col("quota_targets", ["pack", "scope"]),

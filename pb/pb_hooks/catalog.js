@@ -21,6 +21,14 @@ module.exports = {
       subjectKey: ["country", "port_name"],
       style: "journal-watercolour",
     },
+    occasions: {
+      roles: ["postcard"],
+      facts: ["label", "exposure", "dress_code"],
+      subjectKey: ["id"],
+      style: "journal-watercolour",
+      composition:
+        "close or mid view of that event filling the frame, setting and weather behind, wide margin of bare paper",
+    },
   },
 
   /**

@@ -22,10 +22,108 @@ export const ESCAPE_END = "2026-10-12"
 export const ESCAPE_EVENING_SEA_DATES = ["2026-10-01", "2026-10-02"]
 
 /**
+ * Ship-time offset from UTC, in minutes, per sailing date.
+ *
+ * Product spec 6.4 derives ship time as UTC plus this number. A literal 0
+ * makes every leave-by alarm compute against UTC, so an alarm at a European
+ * port fires two hours late. Design brief 13 Q3 said "seed 0". Kelby
+ * overrode Q3 on 2026-08-14. Update the brief to match this table.
+ *
+ * How the table is derived:
+ *
+ * 1. A port day carries the port's real local UTC offset on its call date.
+ *    The ship's clock matches the shore clock while guests are ashore.
+ *    Europe keeps summer time until 2026-10-25, the last Sunday of October,
+ *    so every European call on this sailing is still on summer time.
+ *    The Azores are the trap. Azores standard time (AZOT) is UTC-1, but
+ *    Azores summer time (AZOST) is UTC+0. The call on 2026-10-04 falls
+ *    inside the summer window, so Ponta Delgada reads 0, not -60.
+ *      New York 2026-09-26        EDT   UTC-4   -240
+ *      Halifax 2026-09-28         ADT   UTC-3   -180
+ *      Sydney NS 2026-09-29       ADT   UTC-3   -180
+ *      Ponta Delgada 2026-10-04   AZOST UTC+0      0
+ *      Madeira 2026-10-06         WEST  UTC+1    +60
+ *      Gibraltar 2026-10-07       CEST  UTC+2   +120
+ *      Motril, Melilla, Ibiza, Palma, Barcelona  CEST  UTC+2  +120
+ *
+ * 2. The eastbound advance is 360 minutes in total, New York to Barcelona.
+ *    The clock moves forward overnight on sea days, never on a port day.
+ *
+ * 3. Each leg puts its steps on the last sea nights before arrival. The
+ *    clock then reaches port-local time exactly at arrival and never runs
+ *    ahead of the port the ship is sailing toward.
+ *      New York to Halifax: 1 step over 1 sea night (09-27).
+ *      Sydney NS to Ponta Delgada: 3 steps over 4 sea nights. The leg
+ *      spans -180 to 0, so the steps land last, on 10-01, 10-02 and
+ *      10-03. 09-30 holds Sydney time. The clock reaches Azores time on
+ *      10-03 and never runs ahead of it.
+ *      Ponta Delgada to Madeira: 1 hour over the single sea night 10-05,
+ *      because Azores summer time is UTC+0 and Madeira is UTC+1.
+ *      Madeira to Gibraltar: 1 hour with no sea night between. The step is
+ *      the port's own real offset, not an invented sea-day step.
+ */
+export const ESCAPE_SHIP_TIME_OFFSET_MIN = Object.freeze({
+  "2026-09-26": -240,
+  "2026-09-27": -180,
+  "2026-09-28": -180,
+  "2026-09-29": -180,
+  "2026-09-30": -180,
+  "2026-10-01": -120,
+  "2026-10-02": -60,
+  "2026-10-03": 0,
+  "2026-10-04": 0,
+  "2026-10-05": 60,
+  "2026-10-06": 60,
+  "2026-10-07": 120,
+  "2026-10-08": 120,
+  "2026-10-09": 120,
+  "2026-10-10": 120,
+  "2026-10-11": 120,
+  "2026-10-12": 120,
+})
+
+/**
+ * Ship-time offset for one sailing date.
+ * @param {string} date ISO date, YYYY-MM-DD
+ * @returns {number} minutes from UTC
+ */
+export function escapeShipTimeOffsetMin(date) {
+  const key = String(date).slice(0, 10)
+  const minutes = ESCAPE_SHIP_TIME_OFFSET_MIN[key]
+  if (typeof minutes !== "number") {
+    throw new Error("no Escape ship time offset for date " + key)
+  }
+  return minutes
+}
+
+/**
  * Full 17-day Escape calendar (port anchors from DAY_DEFS, sea gaps filled).
  */
 export function buildEscapeDayDrafts() {
-  return timeline.expandCalendar(ESCAPE_START, ESCAPE_END, DAY_DEFS)
+  const days = timeline.expandCalendar(ESCAPE_START, ESCAPE_END, DAY_DEFS)
+  return days.map((day) =>
+    Object.assign({}, day, {
+      ship_time_offset_min: escapeShipTimeOffsetMin(day.date),
+    })
+  )
+}
+
+/**
+ * Day row bodies for both Escape seeds. Pure: no PocketBase I/O.
+ * @param {{ scopeId: string, createdBy: string, tripId: string }} owner
+ */
+export function escapeDayBodies(owner) {
+  return buildEscapeDayDrafts().map((day) => ({
+    scope: owner.scopeId,
+    created_by: owner.createdBy,
+    trip: owner.tripId,
+    date: day.date,
+    kind: day.kind,
+    port_name: day.port_name,
+    country: day.country,
+    currency: day.currency,
+    ship_time_offset_min: day.ship_time_offset_min,
+  }))
 }
 
 /**

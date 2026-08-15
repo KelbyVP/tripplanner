@@ -1088,7 +1088,7 @@ Append `tests/artwork/worker.test.js` and `tests/artwork/provider.test.js` to th
 
 No test. This is the render run.
 
-1. Request the day postcards first (§17, Q5). Occasions follow if time allows.
+1. Request the day postcards first (§17, Q5). Then request the occasions.
 2. Run the worker with `--max-images 20` on dad2023.
 3. Review the set in one sitting with `node tools/artwork-review.mjs --list`.
 4. Export one bundle.
@@ -1342,7 +1342,7 @@ otherwise, and a ruling changes the build.
 | # | Question | The default this brief builds on |
 |---|---|---|
 | **Q4** | Alternate provider staging | Ship the provider interface. Leave `flux-comfyui` unbuilt and **out of the style pack** — its licence is non-commercial and fails `LICENSE_ALLOWED` (§8). `getProvider("flux-comfyui")` returns a named error. Building it starts with a licence purchase |
-| **Q5** | Coverage before the ship sails | Trip days first. Occasions in Stage 4 if time allows |
+| **Q5** | Coverage before the ship sails | Trip days first. Occasions follow in Stage 4, and Stage 4 starts when Stage 3 passes |
 | **Q6** | Per-skin variants | One image plus the scrim. No per-skin variants |
 | **Q9** | Approval surface | A command line. No review page in this brief |
 | **Q10** | Occasion image reuse | One image per occasion `kind`, not per occasion |

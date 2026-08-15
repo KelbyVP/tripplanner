@@ -37,7 +37,11 @@
     "port_name": { "mode": "value" },
     "country": { "mode": "value" },
     "name": { "mode": "value" },
-    "label": { "mode": "value" },
+    "label": {
+      "mode": "wrap",
+      "before": "the event itself: ",
+      "after": ", every part of that name visible in the scene, as the main subject of the picture"
+    },
     "dress_code": { "mode": "value" },
     "date": { "mode": "empty" },
     "kind": {

@@ -24,10 +24,14 @@ Rules of precedence:
 
 ### 0.1 Platform decision — changed
 
-`product-spec.md` §17.1 and `HANDOFF.md` §4 record **Android only**. **Kelby reversed that on
-2026-08-12. The client targets Android and Windows from one Qt/QML codebase.** The layout
-system in section 3 carries the whole cost of that reversal. There is no second codebase and
-no second design.
+`product-spec.md` §17.1 and `HANDOFF.md` §4 recorded **Android only**. **Kelby reversed that on
+2026-08-12, and he confirmed the reversal on 2026-08-15. The client targets Android and Windows
+from one Qt/QML codebase.** There is no iOS target. The layout system in section 3 carries the
+whole cost of that reversal. There is no second codebase and no second design.
+
+Both documents now match. `product-spec.md` §14.4 and §17.1 and `HANDOFF.md` sections 1, 3, and
+4 carry Windows and Android as of 2026-08-15. This section is the origin of the decision, not a
+rival to them.
 
 ### 0.2 Server state this client builds against
 
@@ -259,21 +263,24 @@ The app proposes a skin change; it does not impose one. **Decision (Kelby, 2026-
 proposal reads three signals, not one — light, time, and place.** One signal alone gets it
 wrong. A bright cabin window is not a pier, and a dark theatre at 21:00 is not a night ashore.
 
+**Segment time** is the local clock of the conveyance the user rides. It is true on a ship, on
+a plane, and on a train. The app uses it wherever this document names a trip clock.
+
 **The three signals:**
 
 | Signal | Source | Values |
 |---|---|---|
 | **Light** | Ambient light sensor, 20-second median | Sun (> 8,000 lux) · Bright (1,000–8,000) · Indoor (50–1,000) · Dark (< 50) |
-| **Time** | Ship time, plus local sunrise and sunset for the day's place | Day · Dusk · Night |
-| **Place** | Whether the user is aboard or ashore | Aboard · Ashore · Unknown |
+| **Time** | Segment time, plus local sunrise and sunset for the day's place | Day · Dusk · Night |
+| **Place** | Whether the user rides a conveyance or stands at a place | InTransit · AtPlace · Unknown |
 
-**How the app decides aboard against ashore, with no network:**
+**How the app decides InTransit against AtPlace, with no network:**
 
-1. The distance from the ship's berth or anchorage, from the cached port record and the GPS
-   fix. Within 150 m of the berth counts as aboard.
-2. At sea, or with no fix, the device is aboard. There is nowhere else to be.
-3. The day's kind decides the default: a sea day is aboard, and a port day before the call
-   window is aboard.
+1. The distance from the stopping point of the conveyance — a berth, an anchorage, a gate, or
+   a platform — from the cached place record and the GPS fix. Within 150 m counts as InTransit.
+2. Between two places, or with no fix, the device is InTransit. There is nowhere else to be.
+3. The day's kind decides the default. A travel day is InTransit. A port day before the call
+   window is InTransit.
 4. Where the fix is old or weak, the place is Unknown and the app falls back to light and
    time alone.
 
@@ -281,13 +288,13 @@ wrong. A bright cabin window is not a pier, and a dark theatre at 21:00 is not a
 
 | Light | Time | Place | Proposal |
 |---|---|---|---|
-| Sun | Day | Ashore | **Port** — "Sunlight ashore. Switch to Port?" |
-| Sun | Day | Aboard | **Port** — a top deck is as bright as a pier |
-| Bright | Day | Aboard | None. A cabin or a dining room is fine in Programme. |
+| Sun | Day | AtPlace | **Port** — "Bright sunlight. Switch to Port?" |
+| Sun | Day | InTransit | **Port** — a top deck is as bright as a pier |
+| Bright | Day | InTransit | None. A cabin or a dining room is fine in Programme. |
 | Indoor | Day or Dusk | Any | None |
-| Indoor | Night | Aboard | **Deck** — "Evening aboard. Switch to Deck?" |
-| Dark | Night | Ashore | **Night ashore** — "Dark ashore. Preserve your night vision?" |
-| Dark | Night | Aboard | **Deck**, not Night ashore. A lit corridor is not a dark pier. |
+| Indoor | Night | InTransit | **Deck** — "Evening on board. Switch to Deck?" |
+| Dark | Night | AtPlace | **Night ashore** — "Dark outside. Preserve your night vision?" |
+| Dark | Night | InTransit | **Deck**, not Night ashore. A lit corridor is not a dark pier. |
 | Any | Any | Any, with the leave-by screen open and Light = Sun | **Port applies at once**, and the app says it switched |
 
 Rules:
@@ -385,6 +392,8 @@ across two port days", never "Amount: 180 / People: 2 / Days: 2".
   stop feeling like a database.
 - Images crop to 3:2 and fill their frame. Nothing letterboxes and nothing distorts.
 - One hero image per screen, at most. A wall of images is its own kind of noise.
+- Rendered artwork and captions arrive as approved files, gated on sha256. **The client never
+  posts a generation request.** Section 13.1 states the rule.
 
 #### Delight, in small amounts
 
@@ -496,70 +505,139 @@ cosmetic.
 | `J` / `K` | Move down and up the list pane |
 | `Space` | Toggle the selected row |
 
-### 3.5 Sign-in — device registration, no password
+### 3.5 Sign-in — invite and device registration, no password
 
 **Decision (Kelby, 2026-08-12): the app has no password on any platform.** A device
 registers once and stays registered. There is no login screen, no password field, and no
 password recovery path.
 
-#### Why a join code exists
+**Decision (Kelby, 2026-08-15): the join-code design of 2026-08-12 is withdrawn. Kelby ruled
+it out with one line: "This is too complicated."** The QR code, the six-word code, the
+fifteen-minute expiry, and the per-device key pair all go away. The key pair defended against a
+person who already held the handset. `CLAUDE.md` section 5 puts that threat outside the design
+line. An owner now mints an invite on the server, and the new device redeems it once.
 
-With no password, a new device cannot prove anything about itself. The app therefore asks a
-device that is **already trusted** to vouch for the new one. The join code is that vouching,
-made into something a person can carry across a room or read down a phone line.
+#### Why an invite code exists
 
-It is needed exactly four times in the life of this app, and each time is real:
+With no password, a new device cannot prove anything about itself. The owner of a scope
+therefore vouches for the person in advance. The invite code carries that permission to the
+person, in a form they can read down a telephone line.
+
+The app needs it exactly four times, and each time is real:
 
 | Case | How it happens |
 |---|---|
-| Jill's phone joins | Kelby's phone shows the code. Jill's phone scans it. Nothing is typed. |
-| Kelby adds his Windows desktop | His phone shows the code. The desktop's camera or the typed words take it. |
-| Clint joins from his house | Kelby reads six words over the telephone. Clint types them. |
-| A lost phone is replaced | The new phone joins from any other device the user still holds. |
+| Jill's phone joins | Kelby mints an invite. He sends Jill the installer link, her username, and the code. |
+| Kelby adds his Windows desktop | He mints a second invite from his phone. The desktop redeems it. |
+| Clint joins from his house | Kelby reads four words over the telephone. Clint types them. |
+| A lost phone is replaced | The user mints an invite from another device. The owner may mint it instead. |
 
-#### How a device joins
+#### The mint route
 
-1. A trusted device creates a join code. The app shows a QR code and the same code written as
-   **six words**, for the case where the two devices are not in one room.
-2. The new device scans the QR code, or the user types the six words.
-3. The device generates a key pair, keeps the private key in the platform key store, and
-   registers the public key with the server.
-4. The server issues a long-lived device token bound to that key and to one user.
-5. The device appears in Settings on every other device of that user, with its name, its
-   platform, and the date it joined.
+An owner mints an invite through `POST /api/tp/invite`. The route takes a display name, the
+scopes to grant, and a role. It rejects the whole call unless the caller owns every scope
+named. It validates all of them, and it writes none on failure. On success it does four things
+in order:
 
-**Decision (Kelby, 2026-08-12): six words from the EFF short word list.** That list holds
-1,296 short, common, unambiguous English words that no two of which share their first three
-letters, so a mis-heard word is caught rather than accepted. Six of them carry about 62 bits,
-which is far past any guess.
+1. It creates the user.
+2. It creates the personal home scope.
+3. It adds the membership rows.
+4. It mints the code.
+
+The server generates the user's password at mint and never shows it to anyone.
+
+**The code is four words from the EFF short list.** That list holds 1,296 short, common,
+unambiguous English words, and no two of them share their first three letters. A mis-heard
+word therefore fails rather than resolves. The code works **once** and it **never expires**. It
+names one user and one home scope. The single-use rule stops a spent code from registering a
+second device by mistake.
+
+**The code has no expiry (Kelby, 2026-08-15).** An expiry would only stop a person who finds
+an old code, and that person is an attacker. `CLAUDE.md` section 5 and design principle D11
+put that threat outside the design line.
 
 ```
-Read these six words to Clint:
+Read these four words to Clint:
 
-    river · nacho · gulp · plywood · deny · frost
+    river · nacho · gulp · plywood
 
-This code stops working in 14:38, or as soon as it is used once.
+This code stops working as soon as it is used once.
 ```
 
-- The code expires in **15 minutes** and works **once**.
-- The code grants one device to one user. **It never grants scope membership.** A scope owner
-  adds a member separately, so a leaked code cannot open a private scope.
-- The creating device shows a plain line naming what it is about to authorize: "This adds one
-  device for Clint. It does not share anything."
+The owner sends the person three things: a link to the installer, the username, and the code.
+
+#### The register route
+
+At first run the app posts the username, the code, a device label, and the platform to
+`POST /api/tp/register`. **That route takes no authentication, by design.** A new device holds
+no token, so it has nothing to present.
+
+The server matches the code without case and without whitespace. It fails closed on two
+conditions, and it reports each one distinctly:
+
+| Condition | What the user reads |
+|---|---|
+| Unknown code | "We do not know that code. Check each word." |
+| Redeemed code | "That code was already used." |
+
+The username must match the invite's display name. A mismatch fails with "This code is for a
+different traveler."
+
+On success the server does three things:
+
+1. It stamps the invite redeemed.
+2. It creates the `devices` row with its `user` and its `scope`.
+3. It returns a long-lived auth token.
 
 Rules:
 
-- **The device credential never leaves the key store.** The app holds a token, not a secret
-  the user could recite.
+- **A second device needs a second invite.** The user mints one from a device already signed
+  in, or the owner mints one. Both paths use `POST /api/tp/invite`.
+- **A user may invite another user.** The invite grants only the scopes that the first user
+  owns.
+- **The code proves the device. It grants no scope by itself.** The mint call grants scope
+  membership, on `scopes`, the ordinary way. A leaked code therefore opens nothing that the
+  owner did not already decide to grant.
+- The device appears in Settings on every other device of that user, with its name, its
+  platform, and the date it joined.
 - The device unlocks with the platform lock the user already set: fingerprint, face, or PIN
   on Android, and Windows Hello or the account credential on Windows. The app adds no second
   lock, because a second lock invites a written-down password.
-- Any device of the same user revokes another device in one action. A revoked device loses
-  its token at the next contact and clears its local database.
+- **Revoke deletes the `devices` row.** The client sends an `X-TP-Device` header on every
+  request. One request hook rejects a request whose device id is gone.
 - A device with no contact for 90 days keeps working offline and re-proves itself on the next
-  contact. **A revoked or expired token never deletes data the user has not yet synced.** It
-  blocks the sync and says so.
+  contact. **A revoked device never deletes data the user has not yet synced.** It blocks the
+  sync and says so.
 - Clint and Dawnell join the same way, from the public HTTPS front, with no tailnet account.
+
+#### The backup offer, straight after redemption
+
+**Decision (Kelby, 2026-08-15): a backup goes to the traveler's own Google Drive.** The app
+makes the offer once the code redeems. It is the next step of first run.
+
+The screen states the offer in one line and gives two controls, **Connect Google Drive** and
+**Not now**. Connect opens the Google sign-in in the system browser. The traveler picks their
+own Google account. The app then writes the `backup_targets` row for their home scope, per
+the access-control contract.
+
+Rules for this step:
+
+- **The offer is an offer.** The app never blocks first run on it, and the app never connects
+  an account the traveler did not pick.
+- **A traveler who declines gets no offsite copy, and the app says so plainly.** The app
+  never falls back to another person's Google account. This is product-spec §14.6 rule 3.
+  Settings carries the same offer, so a traveler connects later if they change their mind.
+- **Encryption stays a separate choice**, per product-spec §14.6 rule 2. It is off by
+  default, and this step does not ask about it.
+- **The app reports the space it needs against the space available before the first backup
+  runs.** A free Google account includes 15 GB across Gmail, Photos, and Drive, and a trip's
+  media can exceed that number.
+- **That report is information, not a gate.** It blocks nothing. The app never requires a
+  paid Google plan, and it never offers one. Kelby ruled it on 2026-08-15: "If they don't
+  have room on Google Drive, then they just have to rely on their phone." A traveler with no
+  room keeps their media on the device and on SERVER-2019. That state matches a decline, so
+  product-spec §14.6 rule 3 applies and the app says so plainly. Product-spec §10.6 rule 7
+  then withholds the purge suggestion that would leave one copy.
 
 #### Windows distribution — an unsigned installer
 
@@ -946,8 +1024,8 @@ Rules:
 - **The subtraction lives behind the `?`, not on the screen.** It is the one place in the app
   where the evidence is a plain column of figures, because a user checking a return time wants
   arithmetic, not prose.
-- **The screen runs on ship time and labels it.** Device local time appears in Micro type at
-  the foot, never in place of ship time.
+- **The screen runs on segment time and labels it.** Device local time appears in Micro type
+  at the foot, never in place of segment time.
 - Slack under 30 minutes turns the panel border `warn/500`. Past leave-by turns it
   `alert/500` and the primary button changes to "Take a taxi", with the port agent number
   raised to a primary control.
@@ -1017,10 +1095,10 @@ Rules:
   screen. The user changes a storage decision, so the app shows the storage number.
 - The trip cache budget in section 14 counts video separately, and the storage line names it.
 
-**What every capture stamps, at capture and not later:** wall time, ship time, local port
-time, coordinates and fix accuracy, the resolved place name, the ship's position and heading
-at sea, the day record, the occasion in progress, the weather, and the device identifier for
-the `DeviceClock` solve.
+**What every capture stamps, at capture and not later:** wall time, segment time, local place
+time, coordinates and fix accuracy, the resolved place name, the position and heading of the
+conveyance between places, the day record, the current occasion, the weather, and the device
+identifier for the `DeviceClock` solve.
 
 Rules:
 
@@ -1034,7 +1112,7 @@ Rules:
 
 **Acceptance check.** In airplane mode: record a 30-second voice note with the screen locked,
 take one photo, and hold the shutter for a 20-second video. All three files exist on the
-device, each carries a ship-time stamp and a device identifier, and all three appear in
+device, each carries a segment-time stamp and a device identifier, and all three appear in
 Memories after a process restart. No network request is logged.
 
 ### 6.4 The skin control
@@ -1346,6 +1424,12 @@ Fixed rules on screen:
 - Trash keeps items for the retention period, and the screen states the date they leave.
 - Protected items — a hero photo, an album photo, a photo linked to a wardrobe item — render
   with a lock and are not proposed.
+- A scope with no offsite backup gets no proposal for media held only on the device and on
+  SERVER-2019, per product-spec §10.6 rule 7. The screen carries the reason in one line.
+- The manual purge in the day view stays available in that scope. It shows the same reason
+  line, adds that deleting the device copy leaves one copy on SERVER-2019, and then
+  proceeds. It warns, and it never blocks. Both lines use one wording, so the traveler reads
+  one explanation and not two.
 - The result line is explicit: "Reviewed 480 photos, proposed 210, kept 270. 1.9 GB
   recovered."
 
@@ -1404,7 +1488,7 @@ that sits on the table for two seconds.
 - The reason line names the moment: "Held back: a document is visible at 0:12." Tapping it
   jumps the preview to that second, so the user checks the app's claim in one tap.
 - The user may trim the clip and screen it again. A trim that removes the flagged second
-  clears the hold.
+  clears the hold. **A trim writes a new clip and never overwrites the source clip.**
 - A 3-minute clip screens in a few seconds on the device, with the radio off.
 - **A clip that has not finished screening cannot be shared.** The share control is disabled
   with the line "Still checking this clip." It is never enabled by a timeout.
@@ -1469,7 +1553,8 @@ The app ships these profiles, and the export screen states what each one is good
 **Recommendation:** default the profile to **Blurb, 10 × 8 inch landscape**. Landscape suits
 a coastline and a harbour. Blurb takes the PDF the app already produces, so nothing is
 retyped into a vendor's editor. Keep **Lulu** as the second profile, because its API is the
-only route to "order the book" as a button inside the app.
+only route to "order the book" as a button inside the app. That route exists, and the app
+does not take it, per the 2026-08-15 ruling in §17.
 
 #### Two kinds of vendor, and the app supports both
 
@@ -1547,7 +1632,7 @@ The client obeys that and makes it work:
 | Leave-by | `segments`, `places`, offline tiles, routing | Not built |
 | Capture, journal, purge | `memories` (photo, **video**, audio), `device_clocks` | Not built |
 | Albums and sharing | `albums` | Not built |
-| Device registration, revoke | `devices` | **Live** (Brief 01), registration flow not built |
+| Invite, device registration, revoke | `devices` | `devices` is **Live** (Brief 01). The invite route is not built. |
 | Flight sandbox | — | Not built |
 | Conflict sheet | `conflicts` | Not built |
 
@@ -1576,6 +1661,21 @@ Rules:
 4. The QML component library is app-local. The shared UI kit stays out, per
    `product-spec.md` §16.3.
 
+### 13.1 The artwork and caption channel
+
+**The client never posts a generation request.** It reads approved media for a key it already
+holds. It reads asynchronously, and it accepts a file only when the sha256 matches the
+manifest. The server owns the queue, the lease, and the provenance.
+
+The reason is rule 2 above and design principle 3 in section 1: the interface never waits on a
+network. A live violation sits at
+`D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp:42-44`, which blocks
+the caller on a synchronous nested event loop.
+
+**The occasion defect.** The server derives the occasion subject key from the record id, so the
+client cannot compute that key offline. The occasion path therefore has no offline route, and
+the day hero has one. The fix belongs to the TDD, not to this document.
+
 ---
 
 ## 14. Non-functional targets
@@ -1584,7 +1684,7 @@ Rules:
 |---|---|---|
 | Cold start to complete Today screen | ≤ 2.0 s, offline | Process start to first complete frame, logged |
 | Screen change | ≤ 100 ms | Frame timestamps |
-| Leave-by tick accuracy | ± 1 s against ship time | Compared to a simulated clock |
+| Leave-by tick accuracy | ± 1 s against segment time | Compared to a simulated clock |
 | Battery, port day | ≤ 12% for eight hours with the countdown running | Measured on a real port day |
 | Trip cache size | ≤ 2 GB for a 17-day trip before media | Store size on the device |
 | Media budget warning | The app warns at 80% of free device storage | Storage line in Settings, split by photo, video, and audio |
@@ -1598,6 +1698,11 @@ Rules:
 | Why coverage | Every recommendation has a `?` with a reason | Gate fails on a recommendation with an empty reason |
 | Touch targets | ≥ 48 dp | Layout check in the build |
 
+**The trip cache holds copies, never sole copies.** A cache trim may evict only data that the
+server still holds. It never evicts a captured original that exists on the device alone, per
+product-spec §14.4. A trim without that constraint would reopen the hazard that product-spec
+§10.6 rule 7 closes.
+
 Kelby's verification standard applies: each item above is a check the build gate runs and
 reports, not a claim a person makes by looking.
 
@@ -1610,7 +1715,7 @@ departure.
 
 | Brief | Contents | Why here |
 |---|---|---|
-| **A01** | Frame, navigation, design system, **skin engine and all five skins**, scope chip, **device registration**, store, sync, offline strip, Windows installer | Everything else sits inside it. A skin retrofitted later means repainting every screen. |
+| **A01** | Frame, navigation, design system, **skin engine and all five skins**, scope chip, **invite redemption and device registration**, store, sync, offline strip, Windows installer | Everything else sits inside it. A skin retrofitted later means repainting every screen. |
 | **A02** | Inbox, task card, documents, entry requirements | Hard dates. The passport check cannot wait. |
 | **A03** | Plan timeline, day detail, occasion sheet | The other screens read from it |
 | **A04** | Cash plan and expenses | Four currencies; banks order cash rather than stock it |
@@ -1633,12 +1738,12 @@ Kelby settled these. Reopen one only with a new argument.
 |---|---|---|
 | Platform | Android and Windows, one Qt/QML codebase | §0.1, §3 |
 | Sign-in | **No password. Device registration only.** | §3.5 |
-| Join code | QR code first; six words from the EFF short list as the read-aloud fallback. 15 minutes, one use. Grants a device, never a scope. | §3.5 |
+| Invite code (revised 2026-08-15) | Four words from the EFF short list. One use, and no expiry. It names one user and one home scope. It proves a device, and it grants no scope by itself. | §3.5 |
 | Windows distribution | **An unsigned installer**, per user, no administrator right. The download page teaches the SmartScreen panel. | §3.5 |
 | Trip switcher | **A trip list, but only when two or more trips exist** | §4.2 |
 | Serif | **Keep the serif.** Source Serif 4 recommended; EB Garamond is the brochure-faithful alternative | §2.3 |
 | Skins | Five: Programme, Port, Deck, Night ashore, Plain | §2.7 |
-| Skin switching | **Propose from light, time, and place** (aboard against ashore). One automatic switch only, on the leave-by screen in sun. | §2.7 |
+| Skin switching | **Propose from light, time, and place** (InTransit against AtPlace). One automatic switch only, on the leave-by screen in sun. | §2.7 |
 | Leave-by on Windows | Read-only party view. No desktop alert. | §3.3 |
 | Scope accent colors | **App-assigned legible defaults. The owner may change or reset.** | §4.3 |
 | Album edit | **Full editor on the phone and on Windows.** Canvas differs; capability does not. | §10.4 |
@@ -1647,16 +1752,35 @@ Kelby settled these. Reopen one only with a new argument.
 | The why | **Never standing on the screen.** One tap on a `?`, or on the row, or a hover on Windows. Three safety exceptions only. | §5.1 |
 | Video quality | **1080p 60 default.** The user drops to 30 or raises to 4K. HEVC where supported; H.264 for every export. | §6.3 |
 | Video screening | Sample frames: every second up to 60 s, every two seconds beyond, plus first, last, and each scene change. One flagged frame holds the clip. | §10.2 |
-| Print book | Per-vendor profiles. Blurb 10 × 8 landscape is the default; Lulu second for its ordering API. **Shutterfly is required** and ships as an editor pack. | §10.4 |
+| Print book | Per-vendor profiles. Blurb 10 × 8 landscape is the default; Lulu stays the second PDF profile for the reasons in §16. The app does not place the order, per the 2026-08-15 ruling in §17. **Shutterfly is required** and ships as an editor pack. | §10.4 |
 
-## 17. Still open
+## 17. Decisions required
 
-1. **A code-signing certificate, later.** Not for this release. Buy one when a person outside
-   the party installs the app. Azure Trusted Signing is the cheap route.
-2. **Whether the app orders the print book itself.** Lulu has an API. That turns "export a
-   PDF" into "order the book", and it adds a payment path the app does not otherwise need.
-3. **Transcript engine on device.** Voice capture ships in A05 and keeps the audio. Which
-   on-device model produces the transcript, and on which platform, is unsettled.
-4. **Offline map and routing source.** Self-hosted tiles and a routing engine are the plan in
-   `product-spec.md` §14.4. A06 needs the tile pack size per port before it can budget the
-   pre-download.
+One decision remains. Kelby owns it, with a recommendation and a stated cost of silence.
+
+**A code-signing certificate.** The trigger is an install, not a date. The app needs a
+certificate when a person outside the party installs it. The recommendation: buy Azure
+Trusted Signing on the trigger. It is the cheap route. Do not buy one before the trigger.
+If nobody answers, the installer stays unsigned. Every outside installer meets the
+SmartScreen panel, so the download page must keep teaching it (§3.5).
+
+**Settled 2026-08-15 — no order path for the print book, for now.** Kelby ruled: the app
+does not order the print book through the Lulu API. The app exports a print-ready PDF, and
+the person orders the book on the vendor's website. An order path would add a payment path
+the app does not otherwise need. Nothing else in this app handles money. Kelby took this
+decision on 2026-08-15. The ruling holds for now. Kelby may revisit it after the trip, when
+there is a book to print.
+
+**Settled 2026-08-15 — the transcript engine on device.** A `speech` library ships. It adopts
+the health tracker's implementation at
+`D:\Projects\Diet\src\platform\speech\speechcontroller.h`. That implementation calls the
+operating-system recognizer. It uses a null back end where a platform has none, so no
+platform blocks the build. The recording is the memory, and the transcript is a convenience.
+A failed transcription never loses the audio. `product-spec.md` §16.2 holds the library row.
+
+**Work, not a decision — the offline map and routing source.** Self-hosted tiles and a
+routing engine are the plan in `product-spec.md` §14.4. Nobody must decide anything here;
+somebody must measure one number. **The output is a table of megabytes per port, for the
+tile pack and the routing graph, across the ten ports of `product-spec.md` §9.7.** A06
+(leave-by, offline maps and routing) consumes that table and budgets the pre-download of
+`product-spec.md` §13.1.

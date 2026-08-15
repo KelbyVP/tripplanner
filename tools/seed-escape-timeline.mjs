@@ -16,6 +16,7 @@ import {
   ESCAPE_RESERVATION,
   buildEscapeDayDrafts,
   buildEscapeOccasionDrafts,
+  escapeDayBodies,
   ESCAPE_ACTIVITY_SPECS,
 } from "./escape-timeline-drafts.mjs"
 import { upsertByKey, indexByKey } from "./pb-upsert.mjs"
@@ -56,6 +57,11 @@ if (!createdBy || !scopeA) {
 
 const dayDrafts = buildEscapeDayDrafts()
 const occasionDrafts = buildEscapeOccasionDrafts(dayDrafts)
+const dayBodies = escapeDayBodies({
+  scopeId: scopeA,
+  createdBy,
+  tripId: trip.id,
+})
 
 // --- days: key = date ---
 const existingDays = await pb.collection("days").getFullList({
@@ -68,28 +74,17 @@ const dayIndex = indexByKey(existingDays, (d) =>
 let daysCreated = 0
 let daysUpdated = 0
 const dayByDate = {}
-for (const def of dayDrafts) {
-  const body = {
-    scope: scopeA,
-    created_by: createdBy,
-    trip: trip.id,
-    date: def.date,
-    kind: def.kind,
-    port_name: def.port_name || "",
-    country: def.country || "",
-    currency: def.currency || "",
-    ship_time_offset_min: 0,
-  }
+for (const body of dayBodies) {
   const { saved, created } = await upsertByKey(
     pb,
     "days",
     dayIndex,
-    def.date,
+    body.date,
     body
   )
   if (created) daysCreated++
   else daysUpdated++
-  dayByDate[def.date] = saved
+  dayByDate[body.date] = saved
 }
 
 // --- occasions: key = dayId|kind|start (template uniqueness); load by escape day ids ---

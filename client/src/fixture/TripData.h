@@ -35,6 +35,10 @@ struct Occasion {
     QString eyebrow;
     QString detail;
     bool critical{false};
+    QString artworkKey;
+    QString dayId;
+    QString start;
+    QString id;
 };
 
 /// One member of the travelling group on the Leave-by screen.
