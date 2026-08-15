@@ -2620,19 +2620,19 @@ and fail before anyone writes the code.
 **Run the phases in this order.** The phase numbers below stay as they are. The order of work
 is:
 
-1. Phase A at depth 1. Steps A.1 to A.4 gate Phase 0.
+1. Phase A at depth 1. Steps A.1 to A.4 gate Phase 0. Phase P, the Android package proof, runs
+   beside it and waits for nothing.
 2. Phase 0.
-3. Phase P, the Android package proof. It runs beside Phase 0.
-4. Phase A at depth 2. Steps A.5 and A.6 gate Phase 1 and every later schema phase.
-5. Phase 3, steps 3.1 to 3.4.
-6. Design brief 10.
-7. Phases 1, 2, and 2b. Phases 2 and 2b run beside Phase 1.
-8. Phase G, trip generalization. It runs after Phase 2b, because both rewrite the same packs.
-9. Phase 5 steps 5.0 to 5.5. Steps 5.1 and 5.3 gate Phase 3 steps 3.5 and 3.6.
-10. Phase 3, steps 3.5 to 3.10.
-11. Phase 4, capture. It adopts steps 5.4 and 5.5.
-12. Phase 5 steps 5.6 to 5.10.
-13. Briefs 11 to 18.
+3. Phase A at depth 2. Steps A.5 and A.6 gate Phase 1 and every later schema phase.
+4. Phase 3, steps 3.1 to 3.4.
+5. Design brief 10.
+6. Phases 1, 2, and 2b. Phases 2 and 2b run beside Phase 1.
+7. Phase G, trip generalization. It runs after Phase 2b, because both rewrite the same packs.
+8. Phase 5 steps 5.0 to 5.5. Steps 5.1 and 5.3 gate Phase 3 steps 3.5 and 3.6. Steps 5.4 and 5.5
+   gate Phase 4.
+9. Phase 3, steps 3.5 to 3.12. Phase 4, capture, runs beside them.
+10. Phase 5 steps 5.6 to 5.10.
+11. Briefs 11 to 18.
 
 The reason is the client seam. Client briefs 10 to 18 write against the client transport and
 the ViewModel shape. Each brief that lands before step 3.4 writes against a seam that Phase 3
@@ -2658,22 +2658,31 @@ wave starts until the wave above it exits.
 
 | Wave | Runs at the same time |
 |---|---|
-| 1 | Phase A, depth 1 |
-| 2 | Phase 0; Phase P |
+| 1 | Phase A, depth 1; Phase P |
+| 2 | Phase 0 |
 | 3 | Phase A, depth 2 |
 | 4 | Phase 3, steps 3.1 to 3.4 |
 | 5 | Design brief 10 |
 | 6 | Phase 1; Phase 2; Phase 2b |
 | 7 | Phase G |
 | 8 | Phase 5, steps 5.0 to 5.5 |
-| 9 | Phase 3, steps 3.5 to 3.12 |
-| 10 | Phase 4 |
-| 11 | Phase 5, steps 5.6 to 5.10 |
-| 12 | Design briefs 11 to 18 |
+| 9 | Phase 3, steps 3.5 to 3.12; Phase 4 |
+| 10 | Phase 5, steps 5.6 to 5.10 |
+| 11 | Design briefs 11 to 18 |
 
-**The plan is twelve waves deep, and only two waves hold a sibling.** Wave 2 runs Phase P beside
-Phase 0. Wave 6 runs Phases 2 and 2b beside Phase 1. Steps 5.7 and 5.8 are the one further
-exception: both are JavaScript with no dependency, so they may join any wave.
+**The plan is eleven waves deep, and three waves hold a sibling.** Wave 1 runs Phase P beside
+Phase A depth 1. Wave 6 runs Phases 2 and 2b beside Phase 1. Wave 9 runs Phase 4 beside Phase 3
+steps 3.5 to 3.12. Steps 5.7 and 5.8 are the one further exception: both are JavaScript with no
+dependency, so they may join any wave.
+
+**Phase P sits in wave 1 because nothing gates it.** It builds an Android package and a model
+probe. It touches no server, no production data, and no migration, so nothing Phase A protects is
+at risk from it. It also carries no owner decision, which makes it the one phase that starts
+before Kelby rules anything.
+
+**Phase 4 sits in wave 9 because its real dependency is wave 8.** It adopts `media-capture` from
+step 5.4 and `speech` from step 5.5. It does not depend on step 3.5 or step 3.6, because it writes
+to `CaptureIndex` rather than to `LocalStoreRepository` or `SyncEngine`.
 
 **Depth is the number to attack.** A step that leaves its wave shortens the plan. A step that
 needs a wave of its own lengthens it. Nothing else in this section moves the plan.
@@ -2690,11 +2699,29 @@ A verification cycle is wall-clock time that no agent can compress. It is the se
 | Android package cycle | `D:\projects\tripplanner\client\tools\build-android.ps1` | unmeasured, and the script does not exist. No Android build has ever run, per gap S30. Phase P step P.3 writes the script, and its pass line produces the first number. |
 
 **Measure a cycle before you quote it.** The two numbers above rest on timed runs of 2026-08-15.
-Both runs failed, and a failing run is not always the length of a passing one, so treat each
-number as a floor. §10 carries the failures as a risk row: both gates are red in the tree this
-plan starts from, and no phase may report a pass until both are green. Every other row above is
-marked unmeasured on purpose, per CLAUDE.md §2: report the real number, or report that no number
-exists.
+Both runs failed when they were timed, and a failing run is not always the length of a passing
+one, so treat each number as a floor. Every other row above is marked unmeasured on purpose, per
+CLAUDE.md §2: report the real number, or report that no number exists.
+
+**Both gates pass in the tree this plan starts from.** The session of 2026-08-15 fixed the two
+failures at merge commit `1565045`, on branch `master`, with a clean working tree:
+
+```
+PASS  migrations 12/12  collections 33/33 ruled  assertions 1101/1101  coverage line 99.49 branch 95.69
+PASS  verify-ui  tests 11/11  coverage line 99.07 floor 99
+```
+
+**The branch number moves slightly between runs.** A re-run of the server gate on 2026-08-15
+reported `branch 95.72` against the same tree. Quote the number your own run printed. Do not treat
+a small branch difference as drift, and do not copy an older line in place of a fresh measurement.
+
+**A green gate is not a solved coverage number, and the distinction is load-bearing.** The 99.49
+above measures the hand-written include list at `D:\projects\tripplanner\tools\verify.ps1:174`.
+Twenty-three production files sit outside that list, so the gate never reads them. The measured
+reality across every production file is **84.34 percent line and 61.34 percent branch**, and
+`reminders_eval_lib.js` sits at 33.58 percent. Gap C14 records the hole. Step 0.9 generates the
+list from the tree, step 0.10 splits the file that cannot be covered, and step 0.11 climbs to the
+floor. Until step 0.11 exits, read the gate as green over a subset, never as coverage solved.
 
 **The warm client gate is cheap; the cold one is not.** A step that edits one QML file pays 32
 seconds. A step that changes a CMake target, adds a Qt component, or lands a new library pays a
@@ -2729,7 +2756,8 @@ exist. Nine sit inside a phase; the tenth bounds every server phase.
 | K10 | Before departure | Set the server freeze date, per §10. No hook deploy and no migration lands inside the sailing window. | Every server phase after that date. |
 
 **K7 is the widest.** One ruling gates three phases across four waves. K1 is the earliest, and
-nothing starts without it.
+every phase except Phase P waits for it. Phase P is the one exception, and that is why it sits in
+wave 1: it needs no server, no backup, and no ruling, so it starts while K1 is still pending.
 
 ##### 4. Rework risk
 
@@ -2747,15 +2775,15 @@ call is expensive, and what makes it expensive.
 | G.3 to G.5, the renames | 46 sites carry `ship_time` alone, and all three renames touch a column on live rows. A wrong field name is paid twice, and the second payment needs a second quiet window. |
 | 5.0, `core-kernel` | Three C++ consumers depend on the subset it draws. A wrong subset drags `models.h` and the Health Tracker's whole domain into every library extracted after it. |
 | 5.3, `sync` | `collections()` order is load-bearing, and pull advances the watermark over skipped rows, so a loss is never re-pulled. The cost is a traveler's data, not effort. |
-| P.1 to P.4, the Android package | A toolchain surprise found late means every client phase wrote code that nobody compiled for the target. Phase P sits in wave 2 for this reason alone. |
+| P.1 to P.4, the Android package | A toolchain surprise found late means every client phase wrote code that nobody compiled for the target. Phase P sits in wave 1 for this reason alone. |
 
 ##### The phase table
 
 | Phase | Wave | Beside its wave siblings | Owner decisions | Expensive verification cycle |
 |---|---|---|---|---|
-| A, depth 1 | 1 | no sibling | 1 (K1) | no. A service stop, a copy, and a `sha256`. |
-| 0 | 2 | yes, beside Phase P | 0 | yes. Step 0.11 re-runs the server gate against every file it newly covers. |
-| P | 2 | yes, beside Phase 0 | 0 | yes. An Android configure, build, `androiddeployqt`, install, and device or emulator boot. |
+| A, depth 1 | 1 | yes, beside Phase P | 1 (K1) | no. A service stop, a copy, and a `sha256`. |
+| P | 1 | yes, beside Phase A depth 1 | 0 | yes. An Android configure, build, `androiddeployqt`, install, and device or emulator boot. |
+| 0 | 2 | no sibling | 0 | yes. Step 0.11 re-runs the server gate against every file it newly covers. |
 | A, depth 2 | 3 | no sibling | 1 (K2) | yes. A full restore rehearsal on a copy of production. |
 | 3, steps 3.1 to 3.4 | 4 | the four steps run in order | 0 | yes. Each step re-runs the client gate. |
 | Design brief 10 | 5 | no sibling | 0 | yes. Client gate. |
@@ -2764,10 +2792,10 @@ call is expensive, and what makes it expensive.
 | 2b | 6 | yes, beside Phases 1 and 2 | 0 | no. Server gate only. |
 | G | 7 | no sibling | 1 (K6) | yes. The road-trip fixture makes every server-gate run cover two trips. |
 | 5, steps 5.0 to 5.5 | 8 | one C++ extraction at a time; 5.7 and 5.8 may float | 3 (K7, K8, K9) | yes. Every extraction runs a second application's gate as well as this one. |
-| 3, steps 3.5 to 3.12 | 9 | 3.12 measures steps 3.7 to 3.10 | 0 | yes. Step 3.12 runs the client gate at three width classes. |
-| 4 | 10 | the seven steps run in order | 0 | yes. Client gate, plus an Android run for the offline capture path at step 4.6. |
-| 5, steps 5.6 to 5.10 | 11 | 5.7 and 5.8 may float | 0 | yes. Same shape as wave 8. |
-| Design briefs 11 to 18 | 12 | each brief writes against the wave 9 seams | 0 | yes. Client gate. |
+| 3, steps 3.5 to 3.12 | 9 | yes, beside Phase 4. 3.12 measures steps 3.7 to 3.10 | 0 | yes. Step 3.12 runs the client gate at three width classes. |
+| 4 | 9 | yes, beside Phase 3 steps 3.5 to 3.12. Its own seven steps run in order | 0 | yes. Client gate, plus an Android run for the offline capture path at step 4.6. |
+| 5, steps 5.6 to 5.10 | 10 | 5.7 and 5.8 may float | 0 | yes. Same shape as wave 8. |
+| Design briefs 11 to 18 | 11 | each brief writes against the wave 9 seams | 0 | yes. Client gate. |
 
 **Two phases hold the most unknown work, and neither has a measurement behind it.** Phase 0 holds
 a coverage climb from 84.34 percent line to 99, over ten files that no test has ever touched.
@@ -2920,7 +2948,7 @@ both `reminder-eval-daily` (06:15 UTC) and the delivery run (06:30 UTC) outside 
 `tools/verify-prod.ps1` runs green against production, and the restore procedure has been
 executed once and verified by the three checks of step A.5. Phase 1 may start.
 
-### Phase 0 - stop the bleeding (wave 2, beside Phase P)
+### Phase 0 - stop the bleeding (wave 2, no sibling)
 
 Correctness only. No restructuring. These are bugs in shipped code. Phase A depth 1 runs first.
 
@@ -2970,7 +2998,7 @@ takes its own qrc alternative instead. Step 0.8 does not move.
 **C15 and C19 are the two a traveler would notice.** One suppresses every document alert in a
 scope. The other tells the traveler to carry no cash.
 
-### Phase P - the Android package proof (wave 2, beside Phase 0)
+### Phase P - the Android package proof (wave 1, beside Phase A depth 1)
 
 **The client must ship to Android, and no Android build has ever run.** Decision D6 makes Android
 a first-class target. Gap S30 records the hole. Nothing under
@@ -2982,8 +3010,9 @@ script. Every later client phase writes code that nobody has compiled for the ta
 the host kit at `C:\Qt\6.11.1\msvc2022_64\bin\androiddeployqt.exe`. NDK 28 and NDK 29, the full
 SDK, and JDK 17 are present. This phase writes the four missing files and proves the result.
 
-This phase runs beside Phase 0. It touches no server, so it needs no quiet window and no backup
-depth beyond Phase A depth 1.
+**This phase runs beside Phase A depth 1, and nothing gates it.** It touches no server, no
+production data, and no migration, so no backup protects anything it can damage. It needs no quiet
+window and no owner decision. It is therefore the work that starts first, before Kelby rules K1.
 
 | Step | Test written first | Then |
 |---|---|---|
@@ -3133,8 +3162,12 @@ joins with a username and an invite code. `published_media`, `backup_targets`, a
 
 ### Phase 2 - the derivation pipeline (wave 6, beside Phases 1 and 2b)
 
-**Do this before the occasions artwork slice lands.** That work is uncommitted, has no
-build brief, and is the third copy. Land it as the first descriptor instead.
+**This phase and the occasions artwork slice touch the same three files, and neither one owns the
+order.** Decision D4 gives that slice to a Grok session, and it rules the sequence: whichever lands
+first, the other rebases onto it. If the occasions slice lands first, Phase 2 absorbs it as the
+third subject row and deletes it with the other two. If Phase 2 lands first, the occasions slice
+becomes one `ARTWORK_OF` row and no new file. Kelby tells the Grok session which it is, at decision
+point K5. Do not assert an order here that the owner declined to set.
 
 | Step | Test written first | Then |
 |---|---|---|
@@ -3251,12 +3284,15 @@ into Phase 3 progress. This is the cheapest correction the brief review found.
 **Exit:** the client answers from local state. The fixture becomes one repository among three,
 not the only one.
 
-### Phase 4 - capture (wave 10)
+### Phase 4 - capture (wave 9, beside Phase 3 steps 3.5 to 3.12)
 
 Voice capture, photo capture, video capture, transcription, and return-to-ship alerts. See §9.
-Capture runs ahead of Phase 3 steps 3.5 and 3.6. It writes to `CaptureIndex`, the sanctioned
-interim store of brief 15 K3, and it does not wait for `LocalStoreRepository` or `SyncEngine`.
-It needs `TimeDomain` and `IPlatformServices` from §6.4.
+
+**What this phase depends on.** It adopts `media-capture` from step 5.4 and `speech` from step 5.5,
+so wave 8 gates it. It needs `TimeDomain` and `IPlatformServices` from §6.4. It does **not** depend
+on step 3.5 or step 3.6: it writes to `CaptureIndex`, the sanctioned interim store of brief 15 K3,
+and it waits for neither `LocalStoreRepository` nor `SyncEngine`. That is why it runs beside Phase
+3's second half rather than behind it.
 
 **One library covers all three media; a second library covers transcription.** Decision D16
 rules that photo, voice, and video live in one `media-capture` library, and that a medium is a
@@ -3302,7 +3338,7 @@ an implementation, per §6.6.
 
 **Exit:** see §11, Phase 4 conditions P4.1 to P4.6.
 
-### Phase 5 - shared libraries (waves 8 and 11)
+### Phase 5 - shared libraries (waves 8 and 10)
 
 Kelby approved all six on 2026-08-14. The second codebase survey added `release-channel`. Kelby's
 rulings of 2026-08-15 added `local-ai`, `speech`, and `packaging`. The steps are renumbered by run
@@ -3598,8 +3634,10 @@ and the architecture was wrong.
 The plan therefore carries three statements:
 
 1. `CaptureIndex` is a sanctioned interim store, not a deviation.
-2. Capture runs ahead of Phase 3 steps 3.5 and 3.6. It does not wait for `LocalStoreRepository`
-   or `SyncEngine`.
+2. Capture does not depend on Phase 3 step 3.5 or step 3.6. It waits for neither
+   `LocalStoreRepository` nor `SyncEngine`. Phase 4 therefore runs beside Phase 3's second half,
+   in wave 9. Its own dependency is wave 8, because it adopts `media-capture` from step 5.4 and
+   `speech` from step 5.5.
 3. An `index.json` to `store` import becomes an exit condition of Phase 5 step 5.1.
 
 Capture still needs `TimeDomain` and the `DeviceClock` model of §6.4. Those are pure and land
@@ -3611,7 +3649,7 @@ early. Capture is therefore not a rival priority, and it is not blocked by the s
 
 | Risk | Mitigation |
 |---|---|
-| **Both gates are red in the working tree of 2026-08-15, and this plan starts from that tree.** The server gate `D:\projects\tripplanner\tools\verify.ps1` fails one assertion: "unfiltered list returns only rows in the user's scopes (with positive control)". The client gate `D:\projects\tripplanner\client\tools\verify-ui.ps1` fails one test binary: `tst_today_view_model`. Both were measured on 2026-08-15, on the tree that holds the uncommitted Brief 06b and occasions-artwork work. | **No phase may report a pass until both gates are green.** A green gate is the exit condition of every phase in §8, so a red gate makes every phase exit unprovable and every coverage number unreadable. Fix both before Phase A depth 1 exits. The server failure sits on the scope-filter path, which is invariant I1's own surface, so it is not cosmetic. Neither failure is scheduled as a §8 step, because neither is a gap in this document's register: each is a defect in uncommitted work, and its author closes it. Re-measure both gates and record the result at the Phase A exit. |
+| **A green gate measures the files the gate was told to read, not every production file.** Both gates pass at merge commit `1565045` on branch `master`, with a clean working tree. The two failures measured earlier on 2026-08-15 are fixed: the server assertion "unfiltered list returns only rows in the user's scopes (with positive control)", and the client binary `tst_today_view_model`. The server gate now reports `coverage line 99.49 branch 95.69` over the hand-written include list at `D:\projects\tripplanner\tools\verify.ps1:174`. Twenty-three production files sit outside that list. The measured reality across every production file is **84.34 percent line and 61.34 percent branch**. | **No phase may report a pass until both gates are green, and no reader may read the current number as coverage solved.** Gap C14 records the hole. Step 0.9 generates the include list from the tree, step 0.10 splits `reminders_eval_lib.js` at 33.58 percent, and step 0.11 climbs to the 99/95 floor. The gate turns red at step 0.9 by design. Do not lower the floor to turn it green. Re-measure both gates and record the real numbers at every phase exit. |
 | Model-level hooks fire in contexts request hooks did not, including migrations and seeds. | Phase 1 step 1.1 covers every collection before any hand-stamp is deleted. Seeds run through the gate. |
 | A pipeline merge regresses artwork or captions during a live render. | The existing suites are re-pointed before the old files are deleted. The descriptor carries every difference the surveys identified. |
 | The work consumes the run-up to departure. | Kelby owns this trade and accepted it (D5). **A stop does not always leave the system coherent.** Step A.2 calls step 1.2 irreversible in substance, and the work order puts Phase 3 steps 3.1 to 3.4 before Phase 1, so a stop there leaves the client mid-seam. Two stop points are coherent: after Phase 0, and after Phase 1's window closes with step 1.15 green. Stop at one of those, never between them. |
@@ -3629,7 +3667,7 @@ early. Capture is therefore not a rival priority, and it is not blocked by the s
 | The coverage number in this document was measured on a subset the gate chose. | Step 0.9 generates the include list from the tree. A file joins the measurement by existing, never by an editor remembering it. |
 | **A defect surfaces mid-Atlantic, with no connectivity.** Port 8091 answers over Tailscale only. The ship crosses consecutive sea days with no usable link. No hook fix, no migration, and no rebuilt client can reach the traveler. | The client answers from local state after Phase 3 step 3.5, so a server defect degrades one feature rather than the application. Every capture path is proved offline at Phase 4 step 4.6. Before departure, freeze the server: no hook deploy and no migration inside the sailing window. Carry the last known-good `pb_data` copy and the installers on a laptop that sails, so a rollback needs no network. Every failure the traveler can see states what failed, per I5; a silent degradation at sea is undiagnosable. |
 | **PocketBase on SERVER-2019 is a single point of failure.** One host runs the instance, and Kelby is the only person who can touch `Z:\Dad\Coding\TripPlanner\pb\`. A disk failure, a Tailscale outage, or an unavailable developer takes the server out for the whole trip. | Phase A makes a dated `pb_data` copy plus a content manifest, and it rehearses the restore once. Keep one copy off SERVER-2019. The client's local store is the real mitigation: after step 3.5 the traveler reads and writes with the server unreachable, and step 3.6 replays the queue when it returns. Write the restore procedure so a second person can run it, and store it beside the copy rather than in one head. |
-| **The client must ship to Android and no Android build has ever run.** Nothing under `D:\projects\tripplanner\client\` holds an Android manifest, a gradle file, or a packaging script. Gap S30 is Critical. Every client phase writes code that nobody has compiled for the target. | Phase P is the mitigation, and it is work with a pass condition rather than a watch item. It runs beside Phase 0, early, so a toolchain surprise surfaces while there is time. Its pass line proves the ABI, the package size, the runtime load, and the two face models. Windows packaging closes at step 5.10. |
+| **The client must ship to Android and no Android build has ever run.** Nothing under `D:\projects\tripplanner\client\` holds an Android manifest, a gradle file, or a packaging script. Gap S30 is Critical. Every client phase writes code that nobody has compiled for the target. | Phase P is the mitigation, and it is work with a pass condition rather than a watch item. It runs in wave 1, beside Phase A depth 1, so a toolchain surprise surfaces as early as the plan allows. Nothing gates it: it touches no server, no production data, and no migration, and it carries no owner decision. Its pass line proves the ABI, the package size, the runtime load, and the two face models. Windows packaging closes at step 5.10. |
 | A brief 10 to 18 screen writes against a phone-only assumption after the platform ruling. | §12 D6 settles the target: Windows and Android. §6.4.4, §6.4.5, §6.4.13, and §6.4.14 specify the four form-factor items. Steps 3.7, 3.8, 3.10, and Phase 1 step 1.4 land them before those briefs. |
 
 ---
@@ -3826,7 +3864,7 @@ questions on 2026-08-15; decisions D22 and D23 record them.
 | D21 | **The face runtime is ONNX Runtime, with the YuNet detector and the SFace recognizer.** | The reason is correctness, not convenience. A second recognizer on a second platform gives a second embedding space, so a signature enrolled on Windows would not match on Android. One runtime and one model pair keep one embedding space across both targets. Phase P step P.4 proves the two models load and report the expected embedding dimension inside the Android package. |
 | D22 | **`packaging` joins Phase 5, after the release-channel step.** | §8 gains step 5.10. `D:\Projects\Diet\Tools\auto-publish.ps1` and `D:\Projects\Stocks\kvp-stock-tracker\scripts\auto-publish.ps1` are the same capability written twice, and they save about 400 lines. It lands after step 5.9 because it publishes what that contract defines. Signing identities stay per-application parameters. §11 item 31 proves it. This replaces the former open item D7.1. |
 | D23 | **The Stock Tracker OAuth secret is a handoff, not an item on this register.** | Gap C37 records the evidence: `D:\Projects\Stocks\kvp-stock-tracker\lib\drive_sync.dart:60` commits `desktopClientSecret`, and `:279-321` stores the refresh token as cleartext. That is a different repository with a different threat model. **Owner: Kelby.** The rotation happens before that repository becomes public. This plan does not schedule it and does not perform it. This replaces the former open item D7.2. |
-| D24 | **The plan is measured in dependency waves, verification cycles, owner decisions, and rework risk. Never in person-days.** | Agents execute the plan, so a person-day measures nothing. §8 drops every duration and states the four constraints instead: twelve dependency waves, four verification cycles of which two are measured, ten owner decision points named K1 to K10, and ten steps where a wrong call is expensive. Every phase heading and the phase table carry the new units. Hours, minutes, and agent-hours are refused too, because they repeat the same error in a smaller unit. The sailing on 2026-09-26 stays a real deadline for the trip and stays Kelby's to manage, per D5, but it is no longer the thing phases are measured against. The appendix finding that the plan cannot fit six weeks is void in its estimate half, and its scope-cut half was already refused under D5. |
+| D24 | **The plan is measured in dependency waves, verification cycles, owner decisions, and rework risk. Never in person-days.** | Agents execute the plan, so a person-day measures nothing. §8 drops every duration and states the four constraints instead: eleven dependency waves, four verification cycles of which two are measured, ten owner decision points named K1 to K10, and ten steps where a wrong call is expensive. The wave count read twelve until the dependency corrections of 2026-08-15 moved Phase P into wave 1 and Phase 4 into wave 9. Every phase heading and the phase table carry the new units. Hours, minutes, and agent-hours are refused too, because they repeat the same error in a smaller unit. The sailing on 2026-09-26 stays a real deadline for the trip and stays Kelby's to manage, per D5, but it is no longer the thing phases are measured against. The appendix finding that the plan cannot fit six weeks is void in its estimate half, and its scope-cut half was already refused under D5. |
 | D25 | **An invite code never expires.** Single use stays. | The `invites` collection loses its `expires` field. `POST /api/tp/register` checks `redeemed` alone. Design principle D11 removes the expiry, because an expiry defends against a person who finds an old code, and that is an attacker rather than a mistake. `redeemed` stays, because a spent code cannot register a second device by mistake, and that is an accident. §6.4.14 carries the field table and the reason. §8 table 1.A and step 1.7 drop the expiry, and step 1.7 gains a test that asserts no `expires` field exists. |
 | D26 | **Every backup goes to the traveler's own Google Drive.** The app offers the connection at first run, straight after invite redemption. **Kelby's destination moves there too. No traveler needs a paid Google plan.** | The offer stays an offer, and a traveler who declines gets no offsite copy and reads that plainly, per product-spec §14.6 rule 3. Kelby's personal OneDrive at `E:\OneDrive` is superseded on 2026-08-15: one destination type gives one mechanism, one credential shape, and one code path, rather than two. `backup_targets` drops `destination_path` and gains `provider`, `account_id`, `folder_id`, and `token_ref`; it stays T3 and owner-only. §6.8.7 carries the fields, the credential store, and the rule that TripPlanner uses its own Google OAuth client rather than the Stock Tracker's of gap C37. §8 step 1.11 carries the schema work. `app-spec.md` §3.5 carries the first-run offer. Per-scope destinations, optional encryption, and invariant I6 are all unchanged. **Kelby ruled the storage shortfall on 2026-08-15: "If they don't have room on Google Drive, then they just have to rely on their phone."** A free Google account gives 15 GB across Gmail, Photos, and Drive, and a trip's media can exceed it. The app reports the space a backup needs against the space available, and that report gates nothing. A traveler with no room keeps their media on the device and on SERVER-2019, which is the same unbacked state as a decline, so rule 3 covers it. The ruling exposes one hazard, and product-spec §10.6 rule 7 closes it: a scope with no offsite backup gets no purge suggestion for media held only on the device and on SERVER-2019, because the purge would leave one copy on the single point of failure the offsite copy exists to cover. Rule 7 binds both purge paths, because closing the automatic one alone left the manual one open: the recommender withholds the proposal, and the manual purge warns in the same words and then proceeds. It warns and never blocks, per working agreement 5. Every purge path therefore reads `backup_targets` for the scope. Product-spec §14.4 adds the matching constraint on the per-trip device cache: a trim may evict only data the server still holds, never a captured original held on the device alone. |
 
@@ -4122,13 +4160,30 @@ adversarial reviews in the appendices. The rows below record what **changed**.
 
 Kelby ruled two further matters the same day. The plan is not measured in person-days, and an
 invite code never expires. Two corrections rode along: relative countdowns become absolute dates,
-and §10 states that both gates are red in the tree this plan starts from. The rows below record
+and §10 gained a row on the gate state. That row read "both gates are red" when it was written;
+the later corrections of 2026-08-15 replaced it, because both gates now pass. The rows below record
 what **changed**.
 
 | # | Change | What it altered here |
 |---|---|---|
 | BY | The plan loses its duration model. | Kelby's words: "You're working in computer cycles. Twenty four hour days have nothing to do with it. You are not a person." §8 drops every person-day figure: the phase-and-duration table, the serial total, the parallel total, every phase heading, and every sentence that argued from a day count. A new subsection states the four real constraints and expresses each phase against them: dependency depth as twelve ordered waves; verification cycles with their measured wall-clock; ten owner decision points, K1 to K10; and ten steps where a wrong call is expensive. The phase table's day column becomes four columns: wave, parallel with wave siblings, owner decisions, and expensive verification cycle. §12 records it as D24. Rows BE, BH, and BQ describe the state before the ruling and stay as written. The plan itself is unchanged: no phase is cut, no scope is dropped, and no phase is reordered. |
 | BZ | The appendix schedule findings lose their subject. | Every reviewer argued from a day total, so the estimate half of each schedule finding is void under D24. The adjudication table gains a *Void* verdict, a standing paragraph, and an amended line on Cursor A.3, Cursor A.8, Claude R1, Claude R3, and Claude R15. The scope-cut half was already refused under D5 and D15. The appendix text stays as its reviewers wrote it. |
+
+### What the handoff pass of 2026-08-15 changed
+
+A session wrote the build handoff at `D:\projects\tripplanner\docs\handoff-grok-build.md` and found
+five contradictions inside §8. Kelby ruled all five the same day. The rows below record what
+**changed**. Rows BF, BJ, and BY describe the state before these rulings and stay as written,
+because a change log records what happened.
+
+| # | Change | What it altered here |
+|---|---|---|
+| CA | The ordered work list disagreed with the wave table on Phase 3's second half. | Item 10 read "steps 3.5 to 3.10". The wave table and the phase table both read "3.5 to 3.12", and steps 3.11 and 3.12 exist in the step list. The ordered list now reads 3.5 to 3.12. |
+| CB | Phase 4 claimed an order its dependencies do not support. | The phase text read "Capture runs ahead of Phase 3 steps 3.5 and 3.6" while the wave table put Phase 4 behind them, at wave 10. The sentence was left over from an older order. Phase 4's real dependency is wave 8: it adopts `media-capture` from step 5.4 and `speech` from step 5.5. It does not depend on step 3.5 or step 3.6, because it writes to `CaptureIndex`. Phase 4 moves to wave 9, beside Phase 3 steps 3.5 to 3.12, and the stale sentence is replaced by the real dependency. |
+| CC | Phase P sat behind a decision that does not protect it. | Phase P was wave 2, behind Phase A depth 1, which waits on Kelby at K1. Phase P builds an Android package and a model probe. It touches no server, no production data, and no migration, so no backup protects anything it can damage. It moves to wave 1, beside Phase A depth 1. This matters beyond tidiness: it is the only phase that starts before Kelby rules anything, so it must not sit behind a ruling. |
+| CD | The Phase 2 heading asserted an order the owner declined to set. | It read "Do this before the occasions artwork slice lands". Decision D4 gives that slice to a Grok session and rules that whichever lands first, the other rebases onto it. D4 wins, and the heading now states D4's sequence and points at decision point K5. |
+| CE | The plan is eleven waves deep, not twelve. | Two waves merged into their siblings under rows CB and CC. Wave 1 now holds Phase P beside Phase A depth 1, and wave 9 holds Phase 4 beside Phase 3 steps 3.5 to 3.12. Three waves hold a sibling, where two did before. Every wave number after 9 shifts down by one: Phase 5 steps 5.6 to 5.10 move to wave 10, and design briefs 11 to 18 move to wave 11. §12 D24 carries the new count. |
+| CF | The red-gate claim is stale, and the coverage distinction behind it is not. | Both gates pass at merge commit `1565045` on branch `master`, with a clean working tree. §8 and §10 no longer call either gate red. Both now carry the distinction that matters instead: the passing `coverage line 99.49` measures the hand-written include list at `D:\projects\tripplanner\tools\verify.ps1:174`, while the measured reality across every production file is 84.34 percent line and 61.34 percent branch. Gap C14 and steps 0.9, 0.10, and 0.11 close that hole. No reader may finish §8 believing coverage is solved. |
 | CA | The invite code loses its expiry. | Kelby's words: "I don't know why there's a seven day invite expiry. I didn't ask for that. Get rid of it. no reason for it to expire." §6.4.14 drops the `expires` field, drops the expiry check in `POST /api/tp/register`, and drops the sentence about an invite that expires unredeemed. §8 table 1.A drops the field, and step 1.7 drops it from its assertion and gains a test that asserts no such field exists. Single use stays: `redeemed` prevents a spent code registering a second device by mistake, and that is an accident control. Design principle D11 removes the expiry, because an expiry defends against a person who finds an old code. §12 records it as D25. |
 | CB | Every relative countdown becomes an absolute date. | Three existed. §1 said "That is six weeks" and now names 2026-09-26 alone, with the standing rule beside it: write absolute dates, never an interval from today, because an interval ages every day the document sits unread. §6.6 said a paired adoption resolves the guess "in the week the library lands"; it now names the §8 step that does the merge, and Phase 5 rule 1. §6.6 said a misfit abstraction shows itself "in the same week it lands"; it now says the abstraction shows itself inside the step that extracts it, and never reaches a later wave undetected. A duration stays as written, because a duration does not age. The repository age at §2 and the rising price of consolidation stay for that reason. Appendix countdowns stay as their reviewers wrote them. |
 | CC | §10 states that both gates are red today. | BLUE ran both gates on 2026-08-15. The server gate fails one assertion, "unfiltered list returns only rows in the user's scopes (with positive control)". The client gate fails `tst_today_view_model`. §10 gains a risk row naming each failure and stating that no phase may report a pass until both are green, because a green gate is the exit condition of every phase. §2's "the gate passes today" is corrected in place. Neither failure becomes a §8 step: each is a defect in uncommitted work, and its author closes it. |
