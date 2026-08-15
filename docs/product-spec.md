@@ -1390,8 +1390,9 @@ backup needs against the space available, before the first backup runs. A travel
 shortfall before the copy fails.
 
 **Plan tiers, per traveler (2026-08-15).** Kelby holds a 5 TB Google plan. Confirmed. Jill is
-believed to hold one too, but that is not yet confirmed. Clint and Dawnell's plans are unknown;
-Kelby is asking them. Assume the 5 GB free tier only for a scope whose plan is still unknown.
+believed to hold one too, but that is not yet confirmed. Clint and Dawnell each hold 400 GB.
+Kelby confirmed this on 2026-08-15. Assume the 5 GB free tier only for a future traveler whose
+plan is unknown. Nobody in this party is in that case.
 
 **The size to plan against, photos and video together (revised 2026-08-15).** A traveler shoots
 about 800 frames on this crossing and selects about 200 of them, per section 10.1. Those 200
@@ -1411,19 +1412,30 @@ Each traveler backs up their own scope, so **3.3 GB** is the number that meets a
 The **13 GB** total lands on one account only where a scope pools all four travelers' media,
 which is Scope A in the table above.
 
-**The capacity picture, corrected (2026-08-15).** The free-tier comparison below is not the
-common case. Kelby's own account carries a 5 TB plan, confirmed, and Kelby's Drive is the
-destination for Scope A. Against 5 TB, the pooled **13 GB** is about 0.3%, so capacity is a
-non-issue for Scope A. Jill is believed to hold a 5 TB plan too, though that is not yet
-confirmed; if so, her scope is settled as well. Clint and Dawnell's plans are unknown, and
-Kelby is asking them. For their scopes, read the free-tier comparison below as the working
-case until they answer.
+**The capacity picture, settled for every traveler (2026-08-15).** Kelby's own account carries a
+5 TB plan, confirmed, and Kelby's Drive is the destination for Scope A. Against 5 TB, the pooled
+**13 GB** is about 0.3%, so capacity is a non-issue for Scope A. Jill is believed to hold a 5 TB
+plan too, though that is not yet confirmed; if so, her scope is settled as well. Clint and
+Dawnell each hold 400 GB, confirmed by Kelby on 2026-08-15. Against 400 GB, one traveler's
+**3.3 GB** is under 1%, so capacity is a non-issue for their scopes too. Capacity is now settled,
+or believed settled, for every traveler in this party.
 
-Read both numbers against the free tiers, for a scope whose plan is still unknown. A 5 GB
-account holds one traveler's media and little else, and mail plus a phone backup can take the
-rest. A 15 GB account holds one traveler comfortably and holds the pooled 13 GB with almost no
-margin. Video raised these figures by about 3.7 times, so the quota check earns its place for
-that scope. It carries a real number now, so it reports a real shortfall rather than a guess.
+**The free-tier comparison below is now a rule for a case nobody in this party is in.** Keep it
+in full, because a future traveler may join this app on the free tier, and the quota report must
+still hold for that person. It is not a live concern for Kelby, Jill, Clint, or Dawnell today.
+A 5 GB account holds one traveler's media and little else, and mail plus a phone backup can take
+the rest. A 15 GB account holds one traveler comfortably and holds the pooled 13 GB with almost
+no margin. Video raised these figures by about 3.7 times, so the quota check earns its place for
+a scope on either tier. It carries a real number, so it reports a real shortfall rather than a
+guess, whenever a scope is on that tier.
+
+**None of this weakens the general-case rules above.** They hold for any scope on any plan, not
+only for a scope short on room: the app never requires a paid Google plan and never pushes one;
+the space report in rule 5 informs and never blocks; a traveler with no room relies on their
+device (rule 3), and a scope with no destination is not backed up, stated plainly rather than
+defaulted; and the purge guard in section 10.6 rule 7 withholds a purge suggestion from a scope
+with no offsite backup, for media held only on the device and the server. That every current
+traveler now has room removes no traveler's need for these rules later.
 
 These are planning figures, not limits. The app never caps what a traveler keeps. A traveler who
 films more sees a larger number in the same report.
