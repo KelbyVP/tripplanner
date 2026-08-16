@@ -29,8 +29,12 @@ async function runPass(flags, got, pb) {
     filter: claimableFilter(now),
   })
   const comfy = usesComfyProvider(got.id)
+  let startedByUs = false
   try {
-    if (comfy) await runEnsure({ hasWork: rows.length > 0 })
+    if (comfy) {
+      const decision = await runEnsure({ hasWork: rows.length > 0 })
+      startedByUs = decision.action === "start"
+    }
     const result = await processQueue({
       rows,
       provider: { id: got.id, generate: got.generate },
@@ -63,7 +67,15 @@ async function runPass(flags, got, pb) {
       process.exit(1)
     }
   } finally {
-    if (comfy) await runStopWhenIdle()
+    if (comfy) {
+      const remaining = await pb.collection("artworks").getFullList({
+        filter: claimableFilter(new Date()),
+      })
+      await runStopWhenIdle({
+        startedByUs,
+        hasMoreWork: remaining.length > 0,
+      })
+    }
   }
 }
 

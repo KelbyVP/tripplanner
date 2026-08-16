@@ -1,6 +1,8 @@
 /**
  * ComfyUI lifetime policy. Pure. The worker starts a listener only when
- * there is work, and stops it when the Comfy queue is empty.
+ * TripPlanner has claimable work. It stops that listener only when this
+ * pass started it and no claimable rows remain. A foreign listener on
+ * the same port is left alone.
  */
 
 export function usesComfyProvider(id) {
@@ -43,6 +45,8 @@ export function stopComfyWhenIdle(opts) {
   const o = opts || {}
   if (!o.isUp) return { action: "noop" }
   if (o.busy) return { action: "keep" }
+  if (!o.startedByUs) return { action: "keep" }
+  if (o.hasMoreWork !== false) return { action: "keep" }
   return { action: "stop" }
 }
 

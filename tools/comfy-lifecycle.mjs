@@ -111,7 +111,12 @@ export async function runStopWhenIdle(opts) {
   if (!isUp) return stopComfyWhenIdle({ isUp: false, busy: false })
   const snap = await readQueue(base)
   const busy = queueIsBusy(snap)
-  const decision = stopComfyWhenIdle({ isUp: true, busy })
+  const decision = stopComfyWhenIdle({
+    isUp: true,
+    busy,
+    startedByUs: Boolean(o.startedByUs),
+    hasMoreWork: o.hasMoreWork,
+  })
   if (decision.action === "stop") stopListener(portFromBaseUrl(base))
   return decision
 }

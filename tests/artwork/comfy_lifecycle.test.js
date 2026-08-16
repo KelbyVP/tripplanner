@@ -1,5 +1,7 @@
 /**
- * ComfyUI process lifetime. Stay up while the queue has work. Stop when idle.
+ * ComfyUI process lifetime. Start only when TripPlanner has claimable
+ * work. Stop only when this pass started the listener and no claimable
+ * rows remain. A foreign listener stays up.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
@@ -88,16 +90,60 @@ describe("ensureComfyForWork", () => {
 })
 
 describe("stopComfyWhenIdle", () => {
-  it("stops an idle listener (expected)", () => {
-    assert.deepEqual(stopComfyWhenIdle({ isUp: true, busy: false }), {
-      action: "stop",
-    })
+  it("stops only when this pass started it and no claimable work remains (expected)", () => {
+    assert.deepEqual(
+      stopComfyWhenIdle({
+        isUp: true,
+        busy: false,
+        startedByUs: true,
+        hasMoreWork: false,
+      }),
+      { action: "stop" }
+    )
   })
 
   it("keeps a busy listener (expected)", () => {
-    assert.deepEqual(stopComfyWhenIdle({ isUp: true, busy: true }), {
+    assert.deepEqual(
+      stopComfyWhenIdle({
+        isUp: true,
+        busy: true,
+        startedByUs: true,
+        hasMoreWork: false,
+      }),
+      { action: "keep" }
+    )
+  })
+
+  it("keeps a foreign listener even when Comfy is idle (expected)", () => {
+    assert.deepEqual(
+      stopComfyWhenIdle({ isUp: true, busy: false, startedByUs: false }),
+      { action: "keep" }
+    )
+  })
+
+  it("keeps the listener when this pass started it and work remains (expected)", () => {
+    assert.deepEqual(
+      stopComfyWhenIdle({
+        isUp: true,
+        busy: false,
+        startedByUs: true,
+        hasMoreWork: true,
+      }),
+      { action: "keep" }
+    )
+  })
+
+  it("keeps when startedByUs is omitted (fail closed)", () => {
+    assert.deepEqual(stopComfyWhenIdle({ isUp: true, busy: false }), {
       action: "keep",
     })
+  })
+
+  it("keeps when hasMoreWork is omitted (fail closed)", () => {
+    assert.deepEqual(
+      stopComfyWhenIdle({ isUp: true, busy: false, startedByUs: true }),
+      { action: "keep" }
+    )
   })
 
   it("is a no-op when the listener is already down (edge)", () => {
@@ -171,5 +217,51 @@ describe("artwork-worker wires the lifecycle", () => {
     assert.ok(queueAt > ensureAt, "processQueue must follow runEnsure")
     assert.ok(stopAt > queueAt, "runStopWhenIdle must follow processQueue")
     assert.match(src, /finally/)
+  })
+
+  it("stores startedByUs from the ensure action (source)", () => {
+    const src = readFileSync(join(root, "tools", "artwork-worker.mjs"), "utf8")
+    assert.match(src, /const decision = await runEnsure\(/)
+    assert.match(src, /startedByUs\s*=\s*\(?decision\.action\s*===\s*["']start["']\)?/)
+    assert.doesNotMatch(src, /KEEP_RESIDENT/)
+  })
+
+  it("passes startedByUs and remaining claimable work into stop (source)", () => {
+    const src = readFileSync(join(root, "tools", "artwork-worker.mjs"), "utf8")
+    const firstClaim = src.indexOf("claimableFilter(")
+    const queueAt = src.indexOf("processQueue(")
+    const secondClaim = src.indexOf("claimableFilter(", firstClaim + 1)
+    const stopAt = src.indexOf("runStopWhenIdle(")
+    assert.ok(firstClaim > 0, "initial claimableFilter missing")
+    assert.ok(secondClaim > queueAt, "must re-read claimable rows after processQueue")
+    assert.ok(stopAt > secondClaim, "runStopWhenIdle must follow the remaining-row read")
+    assert.match(
+      src,
+      /runStopWhenIdle\(\s*\{[\s\S]*startedByUs[\s\S]*hasMoreWork[\s\S]*\}\s*\)/
+    )
+    assert.match(src, /hasMoreWork:\s*remaining\.length\s*>\s*0/)
+  })
+})
+
+describe("comfy-lifecycle I/O returns the decision", () => {
+  it("runEnsure returns the decision and runStopWhenIdle forwards ownership (source)", () => {
+    const src = readFileSync(join(root, "tools", "comfy-lifecycle.mjs"), "utf8")
+    assert.match(src, /return decision/)
+    assert.match(
+      src,
+      /stopComfyWhenIdle\(\s*\{[\s\S]*startedByUs[\s\S]*hasMoreWork[\s\S]*\}\s*\)/
+    )
+    assert.doesNotMatch(src, /KEEP_RESIDENT/)
+  })
+})
+
+describe("register-artwork-worker hides the task window", () => {
+  it("uses WindowStyle Hidden and does not set KEEP_RESIDENT (source)", () => {
+    const src = readFileSync(
+      join(root, "tools", "register-artwork-worker.ps1"),
+      "utf8"
+    )
+    assert.match(src, /WindowStyle Hidden/)
+    assert.doesNotMatch(src, /KEEP_RESIDENT/)
   })
 })

@@ -79,7 +79,7 @@ if ($Restart) {
 
 $action = New-ScheduledTaskAction `
   -Execute "powershell.exe" `
-  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$runner`"" `
+  -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`"" `
   -WorkingDirectory $root
 
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) `
