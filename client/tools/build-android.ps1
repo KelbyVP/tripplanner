@@ -373,6 +373,67 @@ if (-not (Test-Path -LiteralPath $adb)) {
     Write-Fail2 ("missing {0}" -f $adb)
 }
 
+# API 37 refuses a package with no certificate.
+$btDir = Split-Path -Parent $aapt2
+$apksigner = Join-Path $btDir "apksigner.bat"
+$zipalign = Join-Path $btDir "zipalign.exe"
+if (-not (Test-Path -LiteralPath $apksigner)) {
+    Write-Fail2 ("missing {0}" -f $apksigner)
+}
+if (-not (Test-Path -LiteralPath $zipalign)) {
+    Write-Fail2 ("missing {0}" -f $zipalign)
+}
+
+$keystoreDir = Join-Path $env:USERPROFILE ".android"
+$keystore = Join-Path $keystoreDir "debug.keystore"
+if (-not (Test-Path -LiteralPath $keystore)) {
+    if (-not (Test-Path -LiteralPath $keystoreDir)) {
+        New-Item -ItemType Directory -Path $keystoreDir | Out-Null
+    }
+    $keytool = Join-Path $JavaHome "bin\keytool.exe"
+    if (-not (Test-Path -LiteralPath $keytool)) {
+        Write-Fail2 ("missing {0}" -f $keytool)
+    }
+    $prevKt = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & $keytool -genkeypair -keystore $keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+    $ktCode = $LASTEXITCODE
+    $ErrorActionPreference = $prevKt
+    if ($ktCode -ne 0) {
+        Write-Fail2 ("keytool exited {0}" -f $ktCode)
+    }
+}
+
+$alignedPkg = Join-Path $BuildDir "app-aligned.apk"
+$signedPkg = Join-Path $BuildDir "app-release-signed.apk"
+
+$prevAlign = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $zipalign -f -p 4 $pkg.FullName $alignedPkg
+$alignCode = $LASTEXITCODE
+$ErrorActionPreference = $prevAlign
+if ($alignCode -ne 0) {
+    Write-Fail2 ("zipalign exited {0}" -f $alignCode)
+}
+
+$prevSign = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $apksigner sign --ks $keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out $signedPkg $alignedPkg
+$signCode = $LASTEXITCODE
+$ErrorActionPreference = $prevSign
+if ($signCode -ne 0) {
+    Write-Fail2 ("apksigner sign exited {0}" -f $signCode)
+}
+
+$prevVer = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $apksigner verify $signedPkg
+$verCode = $LASTEXITCODE
+$ErrorActionPreference = $prevVer
+if ($verCode -ne 0) {
+    Write-Fail2 ("apksigner verify exited {0}" -f $verCode)
+}
+
 $prevAdb = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 
@@ -383,6 +444,34 @@ function Invoke-Adb {
     return ($out -join "`n")
 }
 
+# A daemon banner is not an ABI.
+function Select-AdbPropLine {
+    param(
+        [string]$Text,
+        [string]$Kind
+    )
+    $lines = $Text -split "[\r\n]+"
+    foreach ($raw in $lines) {
+        $t = $raw.Trim()
+        if (-not $t) { continue }
+        if ($t -like "*daemon*") { continue }
+        if ($Kind -eq "abi") {
+            if ($t -eq "arm64-v8a" -or $t -eq "x86_64" -or $t -eq "x86" -or $t -eq "armeabi-v7a") {
+                return $t
+            }
+            continue
+        }
+        if ($Kind -eq "api") {
+            if ($t -match '^\d+$') { return $t }
+            continue
+        }
+        return $t
+    }
+    return ""
+}
+
+Invoke-Adb -ArgList @("start-server") | Out-Null
+
 $abiText = Invoke-Adb -ArgList @("shell", "getprop", "ro.product.cpu.abi")
 if ($script:AdbCode -ne 0) {
     $ErrorActionPreference = $prevAdb
@@ -392,12 +481,11 @@ $modelText = Invoke-Adb -ArgList @("shell", "getprop", "ro.product.model")
 $apiText = Invoke-Adb -ArgList @("shell", "getprop", "ro.build.version.sdk")
 $ErrorActionPreference = $prevAdb
 
-$abi = ($abiText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
-if ($abi) { $abi = $abi.Trim() }
-$model = ($modelText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
-if ($model) { $model = $model.Trim() } else { $model = "unknown" }
-$api = ($apiText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
-if ($api) { $api = $api.Trim() } else { $api = "unknown" }
+$abi = Select-AdbPropLine -Text $abiText -Kind "abi"
+$model = Select-AdbPropLine -Text $modelText -Kind "model"
+if (-not $model) { $model = "unknown" }
+$api = Select-AdbPropLine -Text $apiText -Kind "api"
+if (-not $api) { $api = "unknown" }
 
 if ($abi -ne "arm64-v8a") {
     if (-not $abi) { $abi = "unknown" }
@@ -406,7 +494,7 @@ if ($abi -ne "arm64-v8a") {
 }
 
 $ErrorActionPreference = "Continue"
-$installOut = Invoke-Adb -ArgList @("install", "-r", $pkg.FullName)
+$installOut = Invoke-Adb -ArgList @("install", "-r", $signedPkg)
 if ($script:AdbCode -ne 0) {
     $ErrorActionPreference = $prevAdb
     Write-Fail2 ("install exited {0}: {1}" -f $script:AdbCode, $installOut)

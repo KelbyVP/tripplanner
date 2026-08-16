@@ -28,6 +28,11 @@ private slots:
     void cmakeCommentOmitsStepHistory();
     void buildAndroidEnsuresHeadersBeforeConfigure();
     void stage1PathDoesNotInvokeAdb();
+    void stage2SignsWithApksignerBeforeInstall();
+    void stage2DoesNotInstallUnsigned();
+    void stage2StartsAdbServerBeforeGetprop();
+    void stage2FiltersDaemonBannerFromAbi();
+    void scriptIsAscii();
     void verifyUiExemptsExactProbeFile();
     void exemptionIsNotAWildcard();
     void exemptionCommentNamesTheFile();
@@ -42,6 +47,7 @@ private:
     static QByteArray allAndroidBlocks(const QByteArray &cmake);
     static QByteArray tpSourcesBlock(const QByteArray &cmake);
     static QByteArray stage1Half(const QByteArray &script);
+    static QByteArray stage2Half(const QByteArray &script);
 };
 
 QString TstFaceProbe::clientRoot()
@@ -111,6 +117,14 @@ QByteArray TstFaceProbe::stage1Half(const QByteArray &script)
     if (split < 0)
         split = script.size();
     return script.left(split);
+}
+
+QByteArray TstFaceProbe::stage2Half(const QByteArray &script)
+{
+    const int split = script.indexOf("TP_ANDROID_SERIAL");
+    if (split < 0)
+        return {};
+    return script.mid(split);
 }
 
 void TstFaceProbe::probeSourceExists()
@@ -308,6 +322,83 @@ void TstFaceProbe::stage1PathDoesNotInvokeAdb()
     QVERIFY2(!stage1.contains("adb.exe"), "stage 1 names adb.exe");
     QVERIFY2(!stage1.contains(" adb "), "stage 1 invokes adb");
     QVERIFY2(!stage1.contains("\nadb "), "stage 1 invokes adb");
+}
+
+void TstFaceProbe::stage2SignsWithApksignerBeforeInstall()
+{
+    const QByteArray script = readFile(scriptPath());
+    QVERIFY2(!script.isEmpty(), "build-android.ps1 is missing");
+    const QByteArray stage2 = stage2Half(script);
+    QVERIFY2(!stage2.isEmpty(), "stage-2 half is missing");
+    const int signAt = stage2.toLower().indexOf("apksigner");
+    QVERIFY2(signAt >= 0, "stage 2 does not sign with apksigner");
+    const int installAt = stage2.indexOf("install");
+    QVERIFY2(installAt >= 0, "stage 2 does not install");
+    QVERIFY2(signAt < installAt, "stage 2 must sign before adb install");
+}
+
+void TstFaceProbe::stage2DoesNotInstallUnsigned()
+{
+    const QByteArray script = readFile(scriptPath());
+    QVERIFY2(!script.isEmpty(), "build-android.ps1 is missing");
+    const QByteArray stage2 = stage2Half(script);
+    QVERIFY2(!stage2.isEmpty(), "stage-2 half is missing");
+
+    bool sawInstall = false;
+    const QList<QByteArray> lines = stage2.split('\n');
+    for (QByteArray line : lines) {
+        if (!line.contains("install"))
+            continue;
+        const QByteArray trimmed = line.trimmed();
+        if (trimmed.startsWith('#'))
+            continue;
+        if (trimmed.contains("Write-Host") || trimmed.contains("Write-Fail"))
+            continue;
+        sawInstall = true;
+        QVERIFY2(!line.contains("unsigned"),
+                 "stage 2 installs a path containing unsigned");
+        QVERIFY2(!line.contains("$pkg.FullName"),
+                 "stage 2 installs the unsigned package variable");
+    }
+    QVERIFY2(sawInstall, "stage 2 has no install command");
+}
+
+void TstFaceProbe::stage2StartsAdbServerBeforeGetprop()
+{
+    const QByteArray script = readFile(scriptPath());
+    QVERIFY2(!script.isEmpty(), "build-android.ps1 is missing");
+    const QByteArray stage2 = stage2Half(script);
+    QVERIFY2(!stage2.isEmpty(), "stage-2 half is missing");
+    const int startAt = stage2.indexOf("start-server");
+    QVERIFY2(startAt >= 0, "stage 2 does not start the adb server");
+    const int getpropAt = stage2.indexOf("getprop");
+    QVERIFY2(getpropAt >= 0, "stage 2 does not read getprop");
+    QVERIFY2(startAt < getpropAt, "stage 2 must start-server before getprop");
+}
+
+void TstFaceProbe::stage2FiltersDaemonBannerFromAbi()
+{
+    const QByteArray script = readFile(scriptPath());
+    QVERIFY2(!script.isEmpty(), "build-android.ps1 is missing");
+    const QByteArray stage2 = stage2Half(script);
+    QVERIFY2(!stage2.isEmpty(), "stage-2 half is missing");
+    QVERIFY2(stage2.contains("arm64-v8a"), "ABI filter omits arm64-v8a");
+    QVERIFY2(stage2.contains("x86_64"), "ABI filter omits x86_64");
+    QVERIFY2(stage2.contains("\"x86\"") || stage2.contains("'x86'"),
+             "ABI filter omits x86");
+    QVERIFY2(stage2.contains("armeabi-v7a"), "ABI filter omits armeabi-v7a");
+    QVERIFY2(stage2.contains("^\\d+$"),
+             "API filter does not require digits");
+}
+
+void TstFaceProbe::scriptIsAscii()
+{
+    const QByteArray script = readFile(scriptPath());
+    QVERIFY2(!script.isEmpty(), "build-android.ps1 is missing");
+    for (int i = 0; i < script.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(script.at(i));
+        QVERIFY2(c < 128, "build-android.ps1 is not ASCII");
+    }
 }
 
 void TstFaceProbe::verifyUiExemptsExactProbeFile()
