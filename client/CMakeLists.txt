@@ -122,6 +122,17 @@ if(WIN32)
         PROPERTIES OBJECT_DEPENDS "${TP_APP_ICON}")
 endif()
 
+# Android package source. androiddeployqt reads these target properties.
+if(ANDROID)
+    set(QT_ANDROID_ABIS "arm64-v8a")
+    set_target_properties(TripPlannerApp PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+        QT_ANDROID_ABIS "arm64-v8a"
+        QT_ANDROID_PACKAGE_NAME "com.kelbyvp.tripplanner"
+        QT_ANDROID_MIN_SDK_VERSION 33
+        QT_ANDROID_TARGET_SDK_VERSION 35)
+endif()
+
 # WebSockets stay forbidden. The artwork channel may link the Network module.
 foreach(_tp_target TripPlannerCore TripPlannerApp)
     get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
