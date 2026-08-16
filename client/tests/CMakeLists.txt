@@ -98,6 +98,9 @@ tp_add_cpp_test(tst_artwork_pipeline_log tst_artwork_pipeline_log.cpp)
 # Phase P.0: three models, probe image, and the ONNX Runtime pin.
 tp_add_cpp_test(tst_models tst_models.cpp)
 
+# Phase P.1: Android manifest, eight permissions, and the ORT gradle coordinate.
+tp_add_cpp_test(tst_android_manifest tst_android_manifest.cpp)
+
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE
