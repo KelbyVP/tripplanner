@@ -16,8 +16,7 @@ private slots:
     void androidDirectoryExists();
     void manifestExists();
     void manifestDeclaresPackage();
-    void manifestDeclaresMinSdk33();
-    void manifestDeclaresTargetSdk35();
+    void manifestOmitsUsesSdk();
     void manifestDeclaresAllEightPermissions();
     void manifestRefusesForbiddenPermissions();
     void gradleFilesExist();
@@ -86,18 +85,11 @@ void TstAndroidManifest::manifestDeclaresPackage()
     QVERIFY(text.contains("package=\"com.kelbyvp.tripplanner\""));
 }
 
-void TstAndroidManifest::manifestDeclaresMinSdk33()
+void TstAndroidManifest::manifestOmitsUsesSdk()
 {
+    // AGP 9.0.0 rejects <uses-sdk> in the main manifest. Min/target live in CMake.
     const QByteArray text = readManifest();
-    QVERIFY(text.contains("<uses-sdk"));
-    QVERIFY(text.contains("android:minSdkVersion=\"33\""));
-}
-
-void TstAndroidManifest::manifestDeclaresTargetSdk35()
-{
-    const QByteArray text = readManifest();
-    QVERIFY(text.contains("<uses-sdk"));
-    QVERIFY(text.contains("android:targetSdkVersion=\"35\""));
+    QVERIFY(!text.contains("<uses-sdk"));
 }
 
 void TstAndroidManifest::manifestDeclaresAllEightPermissions()
