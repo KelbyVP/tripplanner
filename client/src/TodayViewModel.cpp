@@ -4,6 +4,8 @@
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
 #include "CaptionChannel.h"
+#include "CaptureClock.h"
+#include "CaptureController.h"
 #include "FixtureBind.h"
 #include "FixtureTrip.h"
 #include "HeroResolve.h"
@@ -153,6 +155,7 @@ TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
     session->configureFromEnvironment();
     viewModel->setArtworkChannel(session->channel());
     viewModel->setCaptionChannel(session->captionChannel());
+    viewModel->setCapture(CaptureController::instance());
     viewModel->setFixture(FixtureTrip::instance());
     return viewModel;
 }
@@ -161,6 +164,12 @@ void TodayViewModel::setFixture(FixtureTrip *fixture)
 {
     attachFixture(m_fixture, fixture, this, &TodayViewModel::notifyAll);
     notifyAll();
+}
+
+void TodayViewModel::setCapture(CaptureController *capture)
+{
+    m_capture = capture;
+    pushDayStamp();
 }
 
 void TodayViewModel::setCaptionChannel(CaptionChannel *channel)
@@ -363,6 +372,7 @@ void TodayViewModel::notifyAll()
     m_selectedOccasion = -1;
     maybeEnsurePostcard();
     maybeEnsureCaption();
+    pushDayStamp();
     emit fixtureChanged();
     emit dateLabelChanged();
     emit journalChanged();
@@ -370,6 +380,22 @@ void TodayViewModel::notifyAll()
     if (selectionChanged)
         emit selectedOccasionChanged();
     emit detailChanged();
+}
+
+void TodayViewModel::pushDayStamp()
+{
+    CaptureController *cap = m_capture ? m_capture : CaptureController::instance();
+    if (!cap)
+        return;
+    DayStamp stamp;
+    if (m_fixture) {
+        const TripData &data = m_fixture->data();
+        stamp = resolveDayOffset(data.extra);
+        if (data.date.isValid())
+            stamp.date = data.date.toString(QStringLiteral("yyyy-MM-dd"));
+        stamp.portName = splitOnce(data.portTitle, QLatin1Char(',')).first.trimmed();
+    }
+    cap->setDayStamp(stamp);
 }
 
 QString TodayViewModel::dateLabel() const

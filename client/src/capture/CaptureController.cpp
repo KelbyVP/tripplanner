@@ -2,7 +2,9 @@
 
 #include "CaptureIndex.h"
 #include "CaptureSources.h"
+#include "FixtureTrip.h"
 #include "IPlatformServices.h"
+#include "TripDataParser.h"
 
 #include <algorithm>
 
@@ -51,6 +53,8 @@ QString mimeForKind(const QString &kind)
         return QStringLiteral("video/mp4");
     return QStringLiteral("image/jpeg");
 }
+
+CaptureController *s_capture = nullptr;
 
 } // namespace
 
@@ -118,11 +122,33 @@ CaptureController::CaptureController(QObject *parent)
     : QObject(parent)
     , m_recent(new RecentCaptureModel(this))
 {
+    s_capture = this;
+}
+
+CaptureController::~CaptureController()
+{
+    if (s_capture == this)
+        s_capture = nullptr;
 }
 
 CaptureController *CaptureController::create(QQmlEngine *, QJSEngine *)
 {
-    return new CaptureController(nullptr);
+    auto *c = new CaptureController(nullptr);
+    // Today may create first and miss this instance. Stamp the live fixture day.
+    if (FixtureTrip *trip = FixtureTrip::instance()) {
+        const TripData &data = trip->data();
+        DayStamp stamp = resolveDayOffset(data.extra);
+        if (data.date.isValid())
+            stamp.date = data.date.toString(QStringLiteral("yyyy-MM-dd"));
+        stamp.portName = splitOnce(data.portTitle, QLatin1Char(',')).first.trimmed();
+        c->setDayStamp(stamp);
+    }
+    return c;
+}
+
+CaptureController *CaptureController::instance()
+{
+    return s_capture;
 }
 
 void CaptureController::setMode(const QString &mode)
@@ -171,6 +197,12 @@ void CaptureController::startVoice()
 {
     if (!m_media || !m_clock || !m_storage || !m_index)
         return;
+    // A second press ends a locked take. Release is ignored while locked.
+    if (m_state == QLatin1String("recording") && m_voiceLocked
+        && m_activeKind == QLatin1String("voice")) {
+        stopVoice();
+        return;
+    }
     if (m_state == QLatin1String("recording") || m_state == QLatin1String("saving"))
         return;
     if (!m_media->micGranted()) {
@@ -386,7 +418,8 @@ bool CaptureController::finishTake(const QString &kind)
         row.deviceLocalId = m_platform->deviceId();
     row.dayDate = m_day.date;
     row.dayId = m_day.dayId;
-    row.portAt = m_day.portName;
+    // port_at is a clock field. The visible port name is a place, not a clock.
+    row.placeName = m_day.portName;
     row.occasionId = m_day.occasionId;
 
     ClockInput in;
@@ -537,7 +570,8 @@ void CaptureController::refreshRecent()
 
 void CaptureController::setToast(const QString &text)
 {
-    if (m_toast == text)
+    // Same text on a later take must still flash. Empty-to-empty is the no-op.
+    if (text.isEmpty() && m_toast.isEmpty())
         return;
     m_toast = text;
     emit toastChanged();

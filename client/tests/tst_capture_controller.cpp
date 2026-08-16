@@ -5,6 +5,7 @@
 #include <QtTest>
 #include <QAbstractItemModel>
 #include <QCryptographicHash>
+#include <QSignalSpy>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -14,12 +15,9 @@
 #include <QTemporaryDir>
 #include <QTimeZone>
 
-#include "ArtworkChannel.h"
-#include "ArtworkSession.h"
 #include "CaptureClock.h"
 #include "CaptureController.h"
 #include "CaptureSources.h"
-#include "FakeArtworkTransport.h"
 #include "FakeCaptureIndex.h"
 #include "FakePlatformServices.h"
 
@@ -193,7 +191,9 @@ private slots:
     void drainIsNoOpWhenUnset();
     void drainIsNoOpForArtworkClient();
     void drainIsNoOpForTravelerSession();
-    void takeWithLiveFakeArtworkSessionMakesZeroTransportCalls();
+    void takePathDoesNotNameArtworkOrCallDrain();
+    void repeatedSameToastStillNotifies();
+    void secondPressEndsLockedVoice();
     void fakeLevelIsZero();
     void noWriteToDeviceLocalJson();
     void offsetSourceNeverExif();
@@ -394,7 +394,8 @@ void TstCaptureController::setDayStampExtraZeroIsDayField()
     QCOMPARE(row.clockConfidence, 0.4);
     QCOMPARE(row.dayDate, QStringLiteral("2026-09-27"));
     QCOMPARE(row.dayId, QStringLiteral("day-halifax"));
-    QCOMPARE(row.portAt, QStringLiteral("Halifax"));
+    QVERIFY(row.portAt.isEmpty());
+    QCOMPARE(row.placeName, QStringLiteral("Halifax"));
 }
 
 void TstCaptureController::setDayStampExtraNonzeroIsDayField()
@@ -480,17 +481,45 @@ void TstCaptureController::drainIsNoOpForTravelerSession()
     restoreEnv("TP_MEMORIES_PASSWORD", hadP, oldP);
 }
 
-void TstCaptureController::takeWithLiveFakeArtworkSessionMakesZeroTransportCalls()
+void TstCaptureController::takePathDoesNotNameArtworkOrCallDrain()
+{
+    const QString path =
+        QStringLiteral(TP_CLIENT_ROOT "/src/capture/CaptureController.cpp");
+    QFile f(path);
+    QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(path));
+    const QByteArray text = f.readAll();
+    QVERIFY(!text.contains("ArtworkSession"));
+    QVERIFY(!text.contains("ArtworkChannel"));
+    QVERIFY(!text.contains("ArtworkTransport"));
+    QVERIFY(!text.contains("drain();"));
+    Harness h;
+    h.controller.takePhoto();
+    QCOMPARE(h.index.listVisible().size(), 1);
+}
+
+void TstCaptureController::repeatedSameToastStillNotifies()
 {
     Harness h;
-    FakeArtworkTransport transport;
-    ArtworkChannel channel(transport);
-    ArtworkSession session;
+    QVERIFY(writeRaw(QDir(h.tmp.path()).filePath(QStringLiteral("app_state.json")),
+                     QByteArrayLiteral("{\"first_use_done\":true}")));
+    h.controller.setAppDataRoot(h.tmp.path());
+    QSignalSpy spy(&h.controller, &CaptureController::toastChanged);
     h.controller.takePhoto();
-    h.controller.drain();
-    QCOMPARE(transport.calls().size(), 0);
-    Q_UNUSED(channel);
-    Q_UNUSED(session);
+    h.controller.takePhoto();
+    QCOMPARE(spy.count(), 2);
+    QCOMPARE(h.controller.toast(), QStringLiteral("Photo saved"));
+}
+
+void TstCaptureController::secondPressEndsLockedVoice()
+{
+    Harness h;
+    h.controller.startVoice();
+    h.controller.lockVoice();
+    QVERIFY(h.controller.voiceLocked());
+    h.controller.startVoice();
+    QCOMPARE(h.controller.state(), QStringLiteral("idle"));
+    QVERIFY(!h.controller.voiceLocked());
+    QCOMPARE(h.index.listVisible().size(), 1);
 }
 
 void TstCaptureController::fakeLevelIsZero()

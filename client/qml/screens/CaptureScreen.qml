@@ -2,7 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import TripPlanner
 
-// Overlay list of recent takes. CameraView is hosted here later.
+// Overlay lists recent takes. The finder rectangle is paint-only until a
+// camera source exists.
 Item {
     id: page
     objectName: "captureScreen"

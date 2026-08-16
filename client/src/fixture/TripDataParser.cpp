@@ -138,6 +138,10 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
         }
     }
 
+    const QJsonValue extra = object.value(QLatin1String("extra"));
+    if (extra.isObject())
+        data.extra = extra.toObject();
+
     QJsonArray group;
     if (readableArray(object, "groupRows", &group)) {
         data.groupRows.clear();

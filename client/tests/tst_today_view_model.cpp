@@ -20,6 +20,8 @@
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
 #include "CaptionChannel.h"
+#include "CaptureClock.h"
+#include "CaptureController.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
@@ -86,6 +88,7 @@ private slots:
     void hasAshoreRangeIsTrueOnHalifax();
     void hasAshoreRangeIsFalseAfterSelectPrevDay();
     void hasAshoreRangeIsFalseWithoutFixture();
+    void dayChangeWithExtraZeroStampsDayField();
 
     void heroSourcePrefersCacheFile();
     void heroSourceUsesBundleWhenCacheEmpty();
@@ -1095,6 +1098,47 @@ void TstTodayViewModel::hasAshoreRangeIsFalseWithoutFixture()
     TodayViewModel vm(nullptr);
     QVERIFY(vm.ashoreRange().isEmpty());
     QVERIFY(!vm.hasAshoreRange());
+}
+
+void TstTodayViewModel::dayChangeWithExtraZeroStampsDayField()
+{
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("days.json"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(f.write(QByteArrayLiteral(
+        "{"
+        "\"label\":\"design fixture - not sync\","
+        "\"liveDate\":\"2026-09-28\","
+        "\"days\":["
+        "{\"date\":\"2026-09-27\",\"portTitle\":\"Atlantic\"},"
+        "{\"date\":\"2026-09-28\",\"portTitle\":\"Halifax, Canada\","
+        "\"extra\":{\"ship_time_offset_min\":0}}"
+        "]"
+        "}")) > 0);
+    f.close();
+
+    FixtureTrip trip(nullptr);
+    QVERIFY(trip.load(path));
+    CaptureController capture(nullptr);
+    TodayViewModel today(nullptr);
+    today.setCapture(&capture);
+    today.setFixture(&trip);
+
+    QCOMPARE(capture.dayStamp().offsetSource, QStringLiteral("day_field"));
+    QCOMPARE(capture.dayStamp().shipOffsetMin, 0);
+    QCOMPARE(capture.dayStamp().date, QStringLiteral("2026-09-28"));
+    QCOMPARE(capture.dayStamp().portName, QStringLiteral("Halifax"));
+
+    today.selectPrevDay();
+    QCOMPARE(capture.dayStamp().offsetSource, QStringLiteral("unknown"));
+    QCOMPARE(capture.dayStamp().shipOffsetMin, 0);
+    QCOMPARE(capture.dayStamp().date, QStringLiteral("2026-09-27"));
+    QCOMPARE(capture.dayStamp().portName, QStringLiteral("Atlantic"));
+
+    today.selectNextDay();
+    QCOMPARE(capture.dayStamp().offsetSource, QStringLiteral("day_field"));
+    QCOMPARE(capture.dayStamp().shipOffsetMin, 0);
 }
 
 void TstTodayViewModel::stampReadsAtlanticCrossingOnOctoberFifth()

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDate>
+#include <QJsonObject>
 #include <QString>
 #include <QVector>
 
@@ -82,4 +83,5 @@ struct TripData {
     double journeyProgress{0};
     QVector<Occasion> occasions;
     QVector<GroupRow> groupRows;
+    QJsonObject extra;
 };

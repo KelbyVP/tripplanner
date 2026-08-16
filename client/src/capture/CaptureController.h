@@ -34,8 +34,10 @@ class CaptureController : public QObject
 public:
     // No default argument: Qt would pick this over create() for the singleton.
     explicit CaptureController(QObject *parent);
+    ~CaptureController() override;
 
     static CaptureController *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+    static CaptureController *instance();
 
     QString toast() const { return m_toast; }
     QString state() const { return m_state; }
@@ -58,6 +60,7 @@ public:
     Q_INVOKABLE void stopVideo();
     void drain();
     void setDayStamp(const DayStamp &stamp);
+    DayStamp dayStamp() const { return m_day; }
     void setSources(MediaSource *media, ClockSource *clock,
                     LocationSource *location, StorageSource *storage);
     void setIndex(CaptureIndex *index);

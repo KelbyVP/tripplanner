@@ -12,6 +12,7 @@
 
 class ArtworkChannel;
 class CaptionChannel;
+class CaptureController;
 class FixtureTrip;
 
 /// Typed occasion list owned by Today. QML and the detail getters share it.
@@ -87,6 +88,8 @@ public:
     static TodayViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     void setFixture(FixtureTrip *fixture);
+    /// Non-owning. Tests inject a controller. create() uses Capture::instance().
+    void setCapture(CaptureController *capture);
 
     /// Non-owning. Tests pass FakeArtworkTransport + ArtworkChannel.
     void setArtworkChannel(ArtworkChannel *channel);
@@ -141,6 +144,7 @@ private slots:
 
 private:
     void notifyAll();
+    void pushDayStamp();
     void maybeEnsurePostcard();
     void maybeEnsureCaption();
     void maybeEnsureSelectedOccasion();
@@ -153,6 +157,7 @@ private:
     QString effectiveBaseUrl() const;
 
     FixtureTrip *m_fixture{nullptr};
+    CaptureController *m_capture{nullptr};
     ArtworkChannel *m_channel{nullptr};
     CaptionChannel *m_captions{nullptr};
     QTimer m_pollTimer;
