@@ -3,6 +3,7 @@
 # resource. design fixture - not sync still holds: no network, no PocketBase.
 
 set(TP_FIXTURE_JSON "${CMAKE_CURRENT_SOURCE_DIR}/../fixtures/escape_day6.json")
+set(TP_CLIENT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 # On Windows the Qt DLLs are not on PATH, so a test binary dies with a loader
 # error before main() runs. Derive the Qt bin directory from the imported qmake
@@ -64,7 +65,8 @@ function(tp_add_cpp_test name source)
     qt_add_executable(${name} ${source})
     target_link_libraries(${name} PRIVATE TripPlannerCore TripPlannerCoreplugin Qt6::Test)
     target_compile_definitions(${name} PRIVATE
-        TP_FIXTURE_JSON="${TP_FIXTURE_JSON}")
+        TP_FIXTURE_JSON="${TP_FIXTURE_JSON}"
+        TP_CLIENT_ROOT="${TP_CLIENT_ROOT}")
     add_test(NAME ${name} COMMAND ${name})
     # Qt Test needs a platform plugin; the gate runs headless.
     tp_set_test_environment(${name})
@@ -92,6 +94,9 @@ tp_add_cpp_test(tst_artwork_cache tst_artwork_cache.cpp)
 
 # Pipeline file log. Temp path. No Network module.
 tp_add_cpp_test(tst_artwork_pipeline_log tst_artwork_pipeline_log.cpp)
+
+# Phase P.0: three models, probe image, and the ONNX Runtime pin.
+tp_add_cpp_test(tst_models tst_models.cpp)
 
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
