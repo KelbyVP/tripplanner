@@ -20,6 +20,7 @@ private slots:
     void scriptPassesGradleProperty();
     void scriptNeverInvokesAdb();
     void scriptRunsStage1Steps();
+    void scriptSearchesUtf16InAppLibrary();
     void failClosedOnMissingPin();
     void failClosedOnEmptyPin();
 
@@ -128,6 +129,17 @@ void TstBuildAndroid::scriptRunsStage1Steps()
     QVERIFY(text.contains("sface.onnx"));
     QVERIFY(text.contains("ocec.onnx"));
     QVERIFY(text.contains("PASS  stage 1"));
+}
+
+void TstBuildAndroid::scriptSearchesUtf16InAppLibrary()
+{
+    // Qt rcc stores qrc aliases as UTF-16 in libTripPlannerApp, not as
+    // ASCII zip names or a standalone .rcc of the models.
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(text.contains("Unicode"));
+    QVERIFY(text.contains("BigEndianUnicode"));
+    QVERIFY(text.contains("libTripPlannerApp"));
 }
 
 void TstBuildAndroid::failClosedOnMissingPin()

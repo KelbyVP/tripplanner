@@ -178,28 +178,43 @@ try {
         Write-Fail "lib/arm64-v8a/libonnxruntime.so missing from package"
     }
 
-    foreach ($model in @("yunet.onnx", "sface.onnx", "ocec.onnx")) {
-        $named = $entryNames | Where-Object { $_ -like ("*{0}" -f $model) }
-        $inRcc = $false
-        if (-not $named) {
-            foreach ($entry in $zip.Entries) {
-                if ($entry.FullName -notmatch '\.rcc$') { continue }
-                $stream = $entry.Open()
-                try {
-                    $ms = New-Object System.IO.MemoryStream
-                    $stream.CopyTo($ms)
-                    $ascii = [System.Text.Encoding]::ASCII.GetString($ms.ToArray())
-                    if ($ascii.Contains($model)) {
-                        $inRcc = $true
-                        break
+    # Qt rcc embeds the models in libTripPlannerApp. Aliases are UTF-16.
+    $needles = @("yunet.onnx", "sface.onnx", "ocec.onnx")
+    $found = @{}
+    foreach ($n in $needles) { $found[$n] = $false }
+    foreach ($n in $needles) {
+        $named = $entryNames | Where-Object { $_ -like ("*{0}" -f $n) }
+        if ($named) { $found[$n] = $true }
+    }
+    if ($found.Values -contains $false) {
+        foreach ($entry in $zip.Entries) {
+            $path = $entry.FullName.Replace("\", "/")
+            $isRcc = $path -match '\.rcc$'
+            $isAppSo = $path -match 'libTripPlannerApp.*\.so$'
+            if (-not $isRcc -and -not $isAppSo) { continue }
+            $stream = $entry.Open()
+            try {
+                $ms = New-Object System.IO.MemoryStream
+                $stream.CopyTo($ms)
+                $bytes = $ms.ToArray()
+                $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+                $utf16le = [System.Text.Encoding]::Unicode.GetString($bytes)
+                $utf16be = [System.Text.Encoding]::BigEndianUnicode.GetString($bytes)
+                foreach ($n in $needles) {
+                    if ($found[$n]) { continue }
+                    if ($ascii.Contains($n) -or $utf16le.Contains($n) -or $utf16be.Contains($n)) {
+                        $found[$n] = $true
                     }
-                } finally {
-                    $stream.Dispose()
                 }
+            } finally {
+                $stream.Dispose()
             }
+            if ($found.Values -notcontains $false) { break }
         }
-        if (-not $named -and -not $inRcc) {
-            Write-Fail ("{0} missing from package" -f $model)
+    }
+    foreach ($n in $needles) {
+        if (-not $found[$n]) {
+            Write-Fail ("{0} missing from package" -f $n)
         }
     }
 } finally {
