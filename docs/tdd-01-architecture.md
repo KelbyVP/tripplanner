@@ -1,7 +1,7 @@
 # TDD 01 - Architecture consolidation
 
 **Status:** draft for Kelby's decision. D6, D11, and D12 are ruled as of 2026-08-15.
-**Author:** BLUE session, 2026-08-14. Last amended 2026-08-16, Docs DE (close the four Phase P document defects).
+**Author:** BLUE session, 2026-08-14. Last amended 2026-08-16, Docs DI (close the four Phase P document defects).
 **Adversarial review:** three appendices, all dated 2026-08-15. Cursor / Grok 4.6 High, Grok 4.6
 High, and Claude Opus 5. This session adjudicated all three.
 **Supersedes:** three rulings. Build brief 06 A01, the no-network clause
@@ -1689,9 +1689,9 @@ per I3, and never a new plane.
 
 **The on-device face runtime is ruled, and nothing in the tree ships it yet.**
 `D:\projects\tripplanner\client\assets\models\` does not exist today. Any claim that this project
-already ships an ONNX Runtime is false. Decision D21 names the runtime, the YuNet detector, the
-SFace recognizer, and the OCEC eye-state model; the table below closes the rest, and §8 Phase P
-carries the same ruling with the steps that land it.
+already ships an ONNX Runtime is false. Decision D21 names the runtime and the detector-recognizer
+pair. The table below adds the eye-state model and closes the rest, and §8 Phase P carries the same
+ruling with the steps that land it. **Three models ship, not two.**
 
 | Item | Source | Licence | Where it lives |
 |---|---|---|---|
@@ -1723,8 +1723,11 @@ of these does. This is why the runtime choice is recorded with its licence rathe
 version alone.
 
 **A licence travels with the artifact, not with the repository it was found in.** The OpenCV Zoo
-repository is Apache 2.0. That is not the YuNet licence. YuNet's model directory carries its own
-MIT file. Store that upstream text as `LICENSE-yunet`. Do the same for each other artifact.
+repository is Apache 2.0, and the YuNet model directory inside it carries its own MIT licence file,
+so YuNet is MIT and the repository licence says nothing about it. SFace, in the same repository,
+carries an Apache 2.0 file of its own and is Apache 2.0 for that reason rather than by inheritance.
+Read the artifact's own file every time. **Step P.0 stores each artifact's own upstream licence
+text** beside the artifact, so a later reader checks a file rather than a memory.
 
 #### Extract now - five more, from the Health Tracker and from TripPlanner
 
@@ -3473,9 +3476,9 @@ device where it is.
 ##### The face runtime and the models, ruled here
 
 **Nothing in the tree ships a runtime or a model today.**
-`D:\projects\tripplanner\client\assets\models\` does not exist. Decision D21 named the runtime, the
-YuNet detector, the SFace recognizer, and the OCEC eye-state model, and stopped there. The rows
-below close the rest, and §6.6 carries the same ruling beside the `local-ai` library.
+`D:\projects\tripplanner\client\assets\models\` does not exist. Decision D21 named the runtime and
+the detector-recognizer pair and stopped there. The rows below add the eye-state model and close the
+rest, and §6.6 carries the same ruling beside the `local-ai` library. **Three models ship, not two.**
 
 | Item | Source | Licence | How it arrives |
 |---|---|---|---|
@@ -3485,15 +3488,13 @@ below close the rest, and §6.6 carries the same ruling beside the `local-ai` li
 | SFace, the recognizer | `face_recognition_sface_2021dec.onnx`. Raw: `https://github.com/opencv/opencv_zoo/raw/refs/heads/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx`. LFS: `https://media.githubusercontent.com/media/opencv/opencv_zoo/refs/heads/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx`. | Apache 2.0 | `D:\projects\tripplanner\client\assets\models\sface.onnx` |
 | OCEC, the eye state | `https://github.com/PINTO0309/OCEC/releases/download/onnx/ocec_p.onnx` (112 KB, F1 0.9924). Do not take N, S, C, M, or L. | MIT | `D:\projects\tripplanner\client\assets\models\ocec.onnx`. Brief 15 K41 uses it. Phase P proves the file is in the archive. Brief 15 PR 9 loads it. |
 
-**Phase P ships three model files as package assets. A later phase consumes them.** Neither
-`D:\projects\tripplanner\client\assets\models\` nor any of the three files exists today, so step
-P.0 creates the directory and the three files. Design brief 15 PR 6 lists
-`D:\projects\tripplanner\client\assets\models\yunet.onnx` and
-`D:\projects\tripplanner\client\assets\models\sface.onnx` and annotates them "Phase P ships these
-two; this PR consumes them". Design brief 15 PR 9 lists
-`D:\projects\tripplanner\client\assets\models\ocec.onnx` and consumes it. The two documents name
-one artifact each and neither claims to create it twice. Read the split the same way from either
-side: **Phase P ships; brief 15 consumes.**
+**Phase P ships all three models as package assets, plus one bundled test image. A later phase
+consumes them.** Neither `D:\projects\tripplanner\client\assets\models\` nor any of the four files
+exists today, so step P.0 creates the directory, the three models, and the test image. Design brief
+15 lists the same paths and annotates each one "Phase P ships it; this PR consumes it": PR 6 lists
+`yunet.onnx` and `sface.onnx`, and PR 9 lists `ocec.onnx`. So the two documents name one artifact
+each and neither claims to create it twice. Read the split the same way from either side: **Phase P
+ships; brief 15 consumes.**
 
 **Version 1.20.1 is pinned, and a later version is a decision rather than an accident.** One
 variable in `D:\projects\tripplanner\client\CMakeLists.txt` holds it.
@@ -3510,8 +3511,11 @@ file beside it in `D:\projects\tripplanner\client\assets\models\`. `verify-ui.ps
 file whose name holds `LICENSE`, so a licence file needs no row in the CMake file.
 
 **A licence travels with the artifact, not with the repository it was found in.** The OpenCV Zoo
-repository is Apache 2.0. That is not the YuNet licence. YuNet's model directory carries its own
-MIT file. Store that upstream text as `LICENSE-yunet`. Do the same for each other artifact.
+repository is Apache 2.0, and the YuNet model directory inside it carries its own MIT licence file,
+so YuNet is MIT. SFace sits in the same repository and carries an Apache 2.0 file of its own, so it
+is Apache 2.0 by its own file rather than by inheritance. Read the artifact's own file every time.
+**Step P.0 stores each artifact's own upstream licence text** beside the artifact, which is what
+the four `LICENSE` files are.
 
 **The ONNX Runtime archive is a build input, never a repository file.** Do not commit it.
 `D:\projects\tripplanner\client\CMakeLists.txt` pins version 1.20.1 and records the `sha256` of the
@@ -3528,7 +3532,7 @@ why the P.0 asset test counts four files under `client\assets\models\` and no ru
 | P.1 | A build test asserts that `D:\projects\tripplanner\client\android\AndroidManifest.xml` exists and declares the package name `com.kelbyvp.tripplanner`, minimum SDK 33, target SDK 35, and all eight permissions of the table above. It fails; the directory does not exist. | Seed `D:\projects\tripplanner\client\android\` from the Qt template. Add the manifest and the gradle files. The gradle file declares `com.microsoft.onnxruntime:onnxruntime-android`. The version comes from the required project property `tpOnnxRuntimeVersion`. The gradle file must not contain a version literal. `1.20.1` lives only in `TP_ONNXRUNTIME_VERSION`. P.3 reads that pin and passes `-PtpOnnxRuntimeVersion`. |
 | P.2 | A CMake test configures the client for Android and asserts the configure step succeeds. It fails. | Add an `if(ANDROID)` block to `D:\projects\tripplanner\client\CMakeLists.txt`, beside the existing `if(WIN32)` block at `:104`. Set `QT_ANDROID_PACKAGE_SOURCE_DIR`, the ABI, and the deployment settings. |
 | P.3 | A script test runs `D:\projects\tripplanner\client\tools\build-android.ps1` with no device and asserts a nonzero exit on any failed sub-step. It fails; the script does not exist. | Write `build-android.ps1`. Stage 1 configures, builds, runs `androiddeployqt`, then opens the package as an archive and asserts the four facts of the stage-1 table. It fails closed on the first failed sub-step. Stage 1 never touches `adb`. |
-| P.4 | A probe test loads the two face models on the device and asserts the reported embedding dimension. It fails; no probe is linked. | Link a probe into the package. It loads the YuNet detector and the SFace recognizer through ONNX Runtime, per decision D21, and prints the embedding dimension. The stage-2 half of `build-android.ps1` installs, launches, and reads that line. Stage 2 needs physical prerequisite PP1, so it may land after the wave-1 exit. |
+| P.4 | A probe test loads all three models on the device and asserts the reported embedding dimension. It fails; no probe is linked. | Link a probe into the package. It loads the YuNet detector, the SFace recognizer, and the OCEC eye-state model through ONNX Runtime, per decision D21, and prints the embedding dimension. YuNet and SFace produce the detection count and the dimension; OCEC only proves it loads, because design brief 15 K41 consumes it later. The stage-2 half of `build-android.ps1` installs, launches, and reads that line. Stage 2 needs physical prerequisite PP1, so it may land after the wave-1 exit. |
 | P.5 | A gate test runs `verify-ui.ps1` with the probe source in the tree and asserts a pass. It fails. `verify-ui.ps1:425-437` fails closed on any file under `D:\projects\tripplanner\client\src\` that no ctest binary loads, and `:426` exempts `main.cpp` alone. The probe is device-only arm64 code, so no ctest binary can load it. | Extend the exemption in `verify-ui.ps1` to the device-only probe source, named file by file, never by a wildcard. The comment above `:422` states the reason for each name. Land this in the same change as the probe. Without it the client gate breaks on the first pull request of the phase. |
 
 ##### The pass condition runs in two stages
@@ -4260,7 +4264,7 @@ early. Capture is therefore not a rival priority, and it is not blocked by the s
 | The coverage number in this document was measured on a subset the gate chose. | Step 0.9 generates the include list from the tree. A file joins the measurement by existing, never by an editor remembering it. |
 | **A defect surfaces mid-Atlantic, with no connectivity.** Port 8091 answers over Tailscale only. The ship crosses consecutive sea days with no usable link. No hook fix, no migration, and no rebuilt client can reach the traveler. | The client answers from local state after Phase 3 step 3.5, so a server defect degrades one feature rather than the application. Every capture path is proved offline at Phase 4 step 4.6. Before departure, freeze the server: no hook deploy and no migration inside the sailing window. Carry the last known-good `pb_data` copy and the installers on a laptop that sails, so a rollback needs no network. Every failure the traveler can see states what failed, per I5; a silent degradation at sea is undiagnosable. |
 | **PocketBase on SERVER-2019 is a single point of failure.** One host runs the instance, and Kelby is the only person who can touch `Z:\Dad\Coding\TripPlanner\pb\`. A disk failure, a Tailscale outage, or an unavailable developer takes the server out for the whole trip. | Phase A makes a dated `pb_data` copy plus a content manifest, and it rehearses the restore once. Keep one copy off SERVER-2019. The client's local store is the real mitigation: after step 3.5 the traveler reads and writes with the server unreachable, and step 3.6 replays the queue when it returns. Write the restore procedure so a second person can run it, and store it beside the copy rather than in one head. |
-| **The client must ship to Android and no Android build has ever run.** Nothing under `D:\projects\tripplanner\client\` holds an Android manifest, a gradle file, or a packaging script. Gap S30 is Critical. Every client phase writes code that nobody has compiled for the target. | Phase P is the mitigation, and it is work with a pass condition rather than a watch item. It runs in wave 1, beside Phase A depth 1, so a toolchain surprise surfaces as early as the plan allows. Nothing gates it: it touches no server, no production data, and no migration, and it carries no owner decision. Its pass line proves the ABI, the package size, the runtime load, and the three model assets. Windows packaging closes at step 5.10. |
+| **The client must ship to Android and no Android build has ever run.** Nothing under `D:\projects\tripplanner\client\` holds an Android manifest, a gradle file, or a packaging script. Gap S30 is Critical. Every client phase writes code that nobody has compiled for the target. | Phase P is the mitigation, and it is work with a pass condition rather than a watch item. It runs in wave 1, beside Phase A depth 1, so a toolchain surprise surfaces as early as the plan allows. Nothing gates it: it touches no server, no production data, and no migration, and it carries no owner decision. Its pass line proves the ABI, the package size, the runtime load, and all three models. Windows packaging closes at step 5.10. |
 | A brief 10 to 18 screen writes against a phone-only assumption after the platform ruling. | §12 D6 settles the target: Windows and Android. §6.4.4, §6.4.5, §6.4.13, and §6.4.14 specify the four form-factor items. Steps 3.7, 3.8, 3.10, and Phase 1 step 1.4 land them before those briefs. |
 
 ---
@@ -4296,9 +4300,9 @@ P4. **Stage 1, with no device attached.** One command prints one `PASS` line nam
     package size **in bytes**, and asserting that the package holds the ONNX Runtime native library
     for `arm64-v8a`, all three model assets at their declared paths, and a manifest declaring the
     eight permissions, the package name, the minimum SDK, and the target SDK.
-P5. `D:\projects\tripplanner\client\assets\models\` holds the three pinned models, `probe_face.jpg`,
-    and their `LICENSE` files, and `D:\projects\tripplanner\client\CMakeLists.txt` names every
-    model file and the bundled test image. It also pins the ONNX Runtime version `1.20.1`
+P5. `D:\projects\tripplanner\client\assets\models\` holds the three pinned models, the one bundled
+    test image, and the four `LICENSE` files. `D:\projects\tripplanner\client\CMakeLists.txt`
+    names **every model file and the test image**. It also pins the ONNX Runtime version `1.20.1`
     in one variable and records the `sha256` of the Windows archive; that archive is a build input
     and never a repository file. **The test image is named for a stated reason.**
     `D:\projects\tripplanner\client\tools\verify-ui.ps1:225-231` walks `client\assets\` and fails
@@ -4483,7 +4487,7 @@ questions on 2026-08-15; decisions D22 and D23 record them.
 | D18 | **Person search ships.** A face signature is an attribute of the person. The matches stay inside one scope, per invariant I6. | `users` carries `enrollment_photos`, `face_signature`, and `face_signature_model`, per contract §5. Phase P step P.4 proves the runtime on Android before any client code depends on it. No match, no cluster, and no derived index crosses a scope boundary. |
 | D19 | **The client never posts a generation request.** Generation stays a server-side pipeline: request, lease, render, review, export. | §8 step 5.6 keeps `local-ai` server-side. The considered alternative was a client that posts a media kind, a prompt, and an id, then receives the artifact by id. It is rejected: it puts a provider host, a model name, and a prompt on a device that must work with the radio off, and it opens a second write path past the access kernel. The client asks for an artifact by key and receives it through the existing manifest path. |
 | D20 | **A person is enrolled once, globally.** The face signature lives on the `users` row. The face matches stay inside one scope. | **Invariant I6 reads by flow direction.** The signature travels into a scope and carries nothing out, because nothing from any scope ever entered it. A person attribute may cross a scope boundary; a scope-derived artifact may not. Effect: no per-scope tagging, and the client never re-asks who a person is. §4 carries the clause on I6 itself. |
-| D21 | **The face runtime is ONNX Runtime, with the YuNet detector and the SFace recognizer.** | The reason is correctness, not convenience. A second recognizer on a second platform gives a second embedding space, so a signature enrolled on Windows would not match on Android. One runtime and one detector-recognizer pair keep one embedding space across both targets. Phase P ships three model files: YuNet, SFace, and OCEC. Step P.4 proves YuNet and SFace load and report the expected embedding dimension inside the Android package. Stage 1 asserts `ocec.onnx` is in the archive. Brief 15 PR 9 consumes OCEC. **§8 Phase P and §6.6 carry the rest of the ruling**: the pinned version 1.20.1, the package source for each target, the OCEC eye-state model, the licence of each artifact read from that artifact's own licence file, and the directory `D:\projects\tripplanner\client\assets\models\` that holds them. **Three models ship; D21 rules the pair that fixes the embedding space.** |
+| D21 | **The face runtime is ONNX Runtime, with the YuNet detector and the SFace recognizer.** | The reason is correctness, not convenience. A second recognizer on a second platform gives a second embedding space, so a signature enrolled on Windows would not match on Android. One runtime and one detector-recognizer pair keep one embedding space across both targets. Phase P step P.4 proves all three models load, and that YuNet and SFace report the expected embedding dimension inside the Android package. **§8 Phase P and §6.6 carry the rest of the ruling**: the pinned version 1.20.1, the package source for each target, the OCEC eye-state model, the licence of each artifact read from that artifact's own licence file, and the directory `D:\projects\tripplanner\client\assets\models\` that holds them. **Three models ship; D21 rules the pair that fixes the embedding space.** |
 | D22 | **`packaging` joins Phase 5, after the release-channel step.** | §8 gains step 5.10. `D:\Projects\Diet\Tools\auto-publish.ps1` and `D:\Projects\Stocks\kvp-stock-tracker\scripts\auto-publish.ps1` are the same capability written twice, and they save about 400 lines. It lands after step 5.9 because it publishes what that contract defines. Signing identities stay per-application parameters. §11 item 31 proves it. This replaces the former open item D7.1. |
 | D23 | **The Stock Tracker OAuth secret is a handoff, not an item on this register.** | Gap C37 records the evidence: `D:\Projects\Stocks\kvp-stock-tracker\lib\drive_sync.dart:60` commits `desktopClientSecret`, and `:279-321` stores the refresh token as cleartext. That is a different repository with a different threat model. **Owner: Kelby.** The rotation happens before that repository becomes public. This plan does not schedule it and does not perform it. This replaces the former open item D7.2. |
 | D24 | **The plan is measured in dependency waves, verification cycles, owner decisions, and rework risk. Never in person-days.** | Agents execute the plan, so a person-day measures nothing. §8 drops every duration and states the four constraints instead: eleven dependency waves, four verification cycles of which two are measured, ten owner decision points named K1 to K10, and ten steps where a wrong call is expensive. The wave count read twelve until the dependency corrections of 2026-08-15 moved Phase P into wave 1 and Phase 4 into wave 9. Every phase heading and the phase table carry the new units. Hours, minutes, and agent-hours are refused too, because they repeat the same error in a smaller unit. The sailing on 2026-09-26 stays a real deadline for the trip and stays Kelby's to manage, per D5, but it is no longer the thing phases are measured against. The appendix finding that the plan cannot fit six weeks is void in its estimate half, and its scope-cut half was already refused under D5. |
@@ -4897,7 +4901,7 @@ records what happened.
 | DF | Step P.0's Then-cell omitted the ONNX Runtime, and the runtime's storage rule was never written down. | This document and the handoff both assigned three things to P.0 — fetch the Windows archive, record its `sha256`, and pin version 1.20.1 — while P.0's own Then-cell listed only the directory, the models, the test image, the licence files, and the CMake names. A builder had to infer the rest. P.0 now names the runtime in both cells, and §6.6 and §8 Phase P both state the rule plainly: **the runtime archive never enters the repository.** `D:\projects\tripplanner\client\CMakeLists.txt` pins the version and records the `sha256`, and the build fetches the archive and verifies that hash before it uses one byte. **The fetch caches, so a rebuild needs no network.** Android takes the same package through gradle by the same pattern: gradle resolves the pinned coordinate, verifies it, and caches it. §11 condition P5 carries the same two facts. |
 | DG | YuNet's licence was wrong, and the rule that prevents the error is now written where the licences are. | Both runtime tables recorded YuNet as Apache 2.0. That is the OpenCV Zoo **repository's** licence. The model directory `models/face_detection_yunet/` carries its own MIT licence file, copyright Shiqi Yu, so **YuNet is MIT**. Both tables are corrected. The other two models were checked the same way and both hold: `models/face_recognition_sface/LICENSE` is Apache 2.0, so SFace stays Apache 2.0 by its own file rather than by inheritance, and the OCEC repository's own licence file is MIT. The general rule now sits in §6.6 and in §8 Phase P, beside the tables: **a licence travels with the artifact, not with the repository it was found in.** Read the artifact's own file every time. **Step P.0 stores each artifact's own upstream licence text** beside the artifact, which is what the four `LICENSE` files are. Every sentence arguing that no licence here is copyleft still holds, because MIT and Apache 2.0 both ask for attribution alone. |
 | DH | §11 condition P5 omitted the bundled test image, and it now carries the reason as well. | §8 step P.0 and the handoff both require the CMake file to name the test image. P5 named only the model files, so a builder reading §11 alone would ship an unnamed image. P5 now requires the three models, the test image, and the four `LICENSE` files, and it requires the CMake file to name every model and the image. **The reason sits in the same place, because it is not obvious**: `D:\projects\tripplanner\client\tools\verify-ui.ps1:225-231` walks `client\assets\` and fails on any file the CMake file does not name, so an unnamed image breaks the client gate on the first pull request of the phase. `verify-ui.ps1:226` skips any name holding `LICENSE`, so the four licence files need no row. §8 Phase P states the same requirement where the probe's test image is introduced. |
-| DI | Four Phase P leftovers close, and the fetch cache is recorded. | Claude ruled on 2026-08-15 that Grok's four readings were correct and that the defects sat in these documents. **One:** the P.0 Then-cell now names the ORT fetch, the CMake pin `1.20.1`, the recorded Windows zip `sha256`, the rule that the zip does not enter the tree, and the fetch cache at `%LOCALAPPDATA%\TripPlanner\ort-cache`. **Two:** every live ship sentence names three models. "Both files" is gone. D21's embedding reason stays YuNet plus SFace. **Three:** §11 P5 now requires a CMake name for `probe_face.jpg`. **Four:** YuNet's licence column is MIT. A licence travels with the artifact, not with the repository it was found in. The P.1 Then-cell and both Android runtime rows now name `com.microsoft.onnxruntime:onnxruntime-android` and `tpOnnxRuntimeVersion`. They do not name `1.20.1`. Both OCEC rows now name `ocec_p.onnx`, 112 KB, F1 0.9924, and the rejected variants. Row CY's "Apache 2.0" for YuNet and row DC's "two models" are superseded by this row. Row DE's "P.4 loads all three" claim is superseded by this row. The docs PR that lands DI is not step P.0 and adds no model. |
+| DI | Four Phase P leftovers close, and the fetch cache is recorded. | Claude ruled on 2026-08-15 that Grok's four readings were correct and that the defects sat in these documents. **One:** the P.0 Then-cell now names the ORT fetch, the CMake pin `1.20.1`, the recorded Windows zip `sha256`, the rule that the zip does not enter the tree, and the fetch cache at `%LOCALAPPDATA%\TripPlanner\ort-cache`. **Two:** every live ship sentence names three models. "Both files" is gone. D21's embedding reason stays YuNet plus SFace. **Three:** §11 P5 now requires a CMake name for `probe_face.jpg`. **Four:** YuNet's licence column is MIT. A licence travels with the artifact, not with the repository it was found in. The P.1 Then-cell and both Android runtime rows now name `com.microsoft.onnxruntime:onnxruntime-android` and `tpOnnxRuntimeVersion`. They do not name `1.20.1`. Both OCEC rows now name `ocec_p.onnx`, 112 KB, F1 0.9924, and the rejected variants. Row CY's "Apache 2.0" for YuNet and row DC's "two models" are superseded by this row. The docs PR that lands DI is not step P.0 and adds no model. |
 
 Grok is right on all four, and it used the stop condition correctly rather than guessing. Here is the ruling — paste it back.
 
