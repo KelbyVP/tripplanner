@@ -1,6 +1,8 @@
 /**
  * ComfyUI lifetime policy. Pure. The worker starts a listener only when
- * there is work, and stops it when the Comfy queue is empty.
+ * there is work. It stops a listener only when this pass started it and
+ * the queue is empty. Diet food-image generate uses the same :8188
+ * listener; a dry-run with no artwork must not kill it.
  */
 
 export function usesComfyProvider(id) {
@@ -42,6 +44,8 @@ export function ensureComfyForWork(opts) {
 export function stopComfyWhenIdle(opts) {
   const o = opts || {}
   if (!o.isUp) return { action: "noop" }
+  if (o.keepResident) return { action: "keep" }
+  if (o.startedByUs === false) return { action: "keep" }
   if (o.busy) return { action: "keep" }
   return { action: "stop" }
 }

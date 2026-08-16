@@ -29,8 +29,12 @@ async function runPass(flags, got, pb) {
     filter: claimableFilter(now),
   })
   const comfy = usesComfyProvider(got.id)
+  let startedByUs = false
   try {
-    if (comfy) await runEnsure({ hasWork: rows.length > 0 })
+    if (comfy) {
+      const ensured = await runEnsure({ hasWork: rows.length > 0 })
+      startedByUs = Boolean(ensured && ensured.action === "start")
+    }
     const result = await processQueue({
       rows,
       provider: { id: got.id, generate: got.generate },
@@ -63,7 +67,7 @@ async function runPass(flags, got, pb) {
       process.exit(1)
     }
   } finally {
-    if (comfy) await runStopWhenIdle()
+    if (comfy) await runStopWhenIdle({ startedByUs })
   }
 }
 

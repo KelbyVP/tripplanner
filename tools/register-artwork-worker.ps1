@@ -68,6 +68,7 @@ if ($comfy) {
 `$env:TP_WORKER_EMAIL = '$(Esc-Single $email)'
 `$env:TP_WORKER_PASSWORD = '$(Esc-Single $password)'
 $comfyLine
+`$env:TP_COMFY_KEEP_RESIDENT = '1'
 Set-Location '$root'
 & '$node' '$worker' --max-images 20 --provider sdxl-comfyui --dry-run
 exit `$LASTEXITCODE

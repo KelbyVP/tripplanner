@@ -107,11 +107,26 @@ export async function runEnsure(opts) {
 export async function runStopWhenIdle(opts) {
   const o = opts || {}
   const base = o.baseUrl || process.env.TP_COMFY_URL || "http://127.0.0.1:8188"
+  const keepResident =
+    o.keepResident === true ||
+    String(process.env.TP_COMFY_KEEP_RESIDENT || "").trim() === "1"
   const isUp = await probe(base)
-  if (!isUp) return stopComfyWhenIdle({ isUp: false, busy: false })
+  if (!isUp) {
+    return stopComfyWhenIdle({
+      isUp: false,
+      busy: false,
+      keepResident,
+      startedByUs: o.startedByUs,
+    })
+  }
   const snap = await readQueue(base)
   const busy = queueIsBusy(snap)
-  const decision = stopComfyWhenIdle({ isUp: true, busy })
+  const decision = stopComfyWhenIdle({
+    isUp: true,
+    busy,
+    keepResident,
+    startedByUs: o.startedByUs,
+  })
   if (decision.action === "stop") stopListener(portFromBaseUrl(base))
   return decision
 }
