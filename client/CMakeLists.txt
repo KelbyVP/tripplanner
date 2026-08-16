@@ -45,6 +45,7 @@ set(TP_SOURCES
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp
     src/artwork/QNetworkArtworkTransport.cpp
+    src/faces/FaceIndex.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
@@ -104,7 +105,7 @@ qt_add_qml_module(TripPlannerCore
         assets/models/probe_face.jpg
 )
 
-target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork)
+target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork src/faces)
 target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
 
@@ -133,10 +134,12 @@ if(ANDROID)
         QT_ANDROID_TARGET_SDK_VERSION 35)
 endif()
 
-# Device-only arm64 probe. Not in TP_SOURCES. Headers come from
+# Device-only arm64 probe and OnnxFaceBackend. Not in TP_SOURCES. Headers come from
 # the Windows zip cache or the gradle AAR prefab. The .so is already in the APK.
+# OnnxFaceBackend needs that same cache on WIN32; the default desktop configure
+# does not compile it, so a missing cache does not fail the desktop gate.
 if(ANDROID)
-    target_sources(TripPlannerApp PRIVATE src/FaceProbe.cpp)
+    target_sources(TripPlannerApp PRIVATE src/FaceProbe.cpp src/faces/OnnxFaceBackend.cpp)
     set(_tp_ort_inc "")
     if(DEFINED TP_ORT_INCLUDE AND EXISTS "${TP_ORT_INCLUDE}/onnxruntime_cxx_api.h")
         set(_tp_ort_inc "${TP_ORT_INCLUDE}")

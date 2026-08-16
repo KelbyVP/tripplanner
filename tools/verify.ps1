@@ -226,6 +226,7 @@ try {
     "tests/access/collection_rules.test.js",
     "tests/access/after_write.test.js",
     "tests/access/pack_twin.test.js",
+    "tests/access/face_enrollment.test.js",
     "tests/reminders/evaluate.test.js",
     "tests/reminders/pr3_wire.test.js",
     "tests/reminders/task_status_model_hook.test.js",

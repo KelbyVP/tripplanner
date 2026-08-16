@@ -421,11 +421,13 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # zero, not as an absent row, or a wholly untested file would raise the average.
 # main.cpp defines main(), so no test binary can link it.
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
+# OnnxFaceBackend.cpp is the app-only YuNet/SFace backend; ctest never loads a model.
 $missing = @()
 $rootPrefix = $ClientRoot.ToLower()
 Get-ChildItem -Path $SrcDir -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_.Name -ieq "main.cpp") { return }
     if ($_.Name -ieq "FaceProbe.cpp") { return }
+    if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
     # Report paths are relative to the drive, so match on the path below the client root.
     $rel = $_.FullName.ToLower()
     if ($rel.StartsWith($rootPrefix)) { $rel = $rel.Substring($rootPrefix.Length).TrimStart("\") }
