@@ -101,6 +101,10 @@ tp_add_cpp_test(tst_models tst_models.cpp)
 # Phase P.1: Android manifest, eight permissions, and the ORT gradle coordinate.
 tp_add_cpp_test(tst_android_manifest tst_android_manifest.cpp)
 
+# Phase P.2: if(ANDROID) beside if(WIN32), ABI, and androiddeployqt settings.
+tp_add_cpp_test(tst_android_cmake tst_android_cmake.cpp)
+set_tests_properties(tst_android_cmake PROPERTIES TIMEOUT 240)
+
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE
