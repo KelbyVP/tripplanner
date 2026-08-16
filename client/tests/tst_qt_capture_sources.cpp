@@ -23,6 +23,8 @@ private slots:
     void takePhotoAndPosterAreEmpty();
     void durationAndLevelAreZeroWhenIdle();
     void wrapperDoesNotFinalizeOnAppState();
+    void encodeTargetIsAacM4a48kMono64k();
+    void wrapperMetersWithoutSecondCaptureClient();
     void wrapperHasNoNetworkTokens();
     void wrapperIsNotInCoreSources();
     void appTargetCompilesTheWrapper();
@@ -122,6 +124,27 @@ void TstQtCaptureSources::wrapperDoesNotFinalizeOnAppState()
     QVERIFY(!text.contains("ApplicationSuspended"));
     QVERIFY(!text.contains("ApplicationInactive"));
     QVERIFY(!text.contains("ApplicationHidden"));
+}
+
+void TstQtCaptureSources::encodeTargetIsAacM4a48kMono64k()
+{
+    const QByteArray text = readFile(QStringLiteral("src/capture/QtMediaSource.cpp"));
+    QVERIFY2(!text.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY(text.contains("Mpeg4Audio"));
+    QVERIFY(text.contains("AAC"));
+    QVERIFY(text.contains("48000"));
+    QVERIFY(text.contains("setAudioChannelCount(1)"));
+    QVERIFY(text.contains("64000"));
+    QVERIFY(text.contains("ConstantBitRateEncoding"));
+    QVERIFY(!text.contains("setQuality"));
+}
+
+void TstQtCaptureSources::wrapperMetersWithoutSecondCaptureClient()
+{
+    const QByteArray text = readFile(QStringLiteral("src/capture/QtMediaSource.cpp"));
+    QVERIFY2(!text.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY(!text.contains("QAudioSource"));
+    QVERIFY(text.contains("errorOccurred"));
 }
 
 void TstQtCaptureSources::wrapperHasNoNetworkTokens()

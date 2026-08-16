@@ -12,6 +12,7 @@ class ClockSource;
 class IPlatformServices;
 class LocationSource;
 class MediaSource;
+class QTimer;
 class RecentCaptureModel;
 class StorageSource;
 
@@ -86,6 +87,9 @@ private:
     void refreshRecent();
     void setToast(const QString &text);
     void setState(const QString &state);
+    void startLevelPoll();
+    void stopLevelPoll();
+    void pollLevel();
     QString appStatePath() const;
     QString capturesRoot() const;
 
@@ -107,4 +111,6 @@ private:
     bool m_voiceLocked{false};
     bool m_cameraOpen{false};
     bool m_firstUseDone{false};
+    QTimer *m_levelPoll{nullptr};
+    double m_lastLevel{0};
 };

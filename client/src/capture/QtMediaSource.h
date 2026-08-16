@@ -7,8 +7,6 @@
 #include <QString>
 
 class QAudioInput;
-class QAudioSource;
-class QIODevice;
 class QMediaCaptureSession;
 class QMediaRecorder;
 
@@ -35,15 +33,10 @@ public:
 private:
     void resetSession();
     bool beginVoice();
-    void startLevelProbe();
-    void stopLevelProbe();
-    void onProbeReady();
 
     QMediaCaptureSession *m_session{nullptr};
     QAudioInput *m_audio{nullptr};
     QMediaRecorder *m_recorder{nullptr};
-    QAudioSource *m_probe{nullptr};
-    QIODevice *m_probeDev{nullptr};
     QString m_outputPath;
     qint64 m_durationMs{0};
     double m_level{0};

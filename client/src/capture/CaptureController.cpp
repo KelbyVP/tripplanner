@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QRegularExpression>
+#include <QTimer>
 #include <QUuid>
 #include <QVector>
 
@@ -121,8 +122,12 @@ private:
 CaptureController::CaptureController(QObject *parent)
     : QObject(parent)
     , m_recent(new RecentCaptureModel(this))
+    , m_levelPoll(new QTimer(this))
 {
     s_capture = this;
+    // QML binds Capture.level. MediaSource is not a QObject.
+    m_levelPoll->setInterval(50);
+    connect(m_levelPoll, &QTimer::timeout, this, &CaptureController::pollLevel);
 }
 
 CaptureController::~CaptureController()
@@ -213,7 +218,11 @@ void CaptureController::startVoice()
     if (refuseIfFull(false))
         return;
     warnIfTight();
-    m_media->start(QStringLiteral("voice"));
+    if (!m_media->start(QStringLiteral("voice"))) {
+        setState(QStringLiteral("denied"));
+        setToast(QStringLiteral("Need the mic"));
+        return;
+    }
     m_activeKind = QStringLiteral("voice");
     m_startedUtc = m_clock->utcNow();
     m_voiceLocked = false;
@@ -585,6 +594,31 @@ void CaptureController::setState(const QString &state)
     emit stateChanged();
     emit levelChanged();
     emit clipRemainSChanged();
+    if (m_state == QLatin1String("recording"))
+        startLevelPoll();
+    else
+        stopLevelPoll();
+}
+
+void CaptureController::startLevelPoll()
+{
+    m_lastLevel = level();
+    m_levelPoll->start();
+}
+
+void CaptureController::stopLevelPoll()
+{
+    m_levelPoll->stop();
+    m_lastLevel = 0;
+}
+
+void CaptureController::pollLevel()
+{
+    const double now = level();
+    if (now == m_lastLevel)
+        return;
+    m_lastLevel = now;
+    emit levelChanged();
 }
 
 QString CaptureController::appStatePath() const

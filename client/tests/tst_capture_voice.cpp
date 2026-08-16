@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimeZone>
 
@@ -23,6 +24,7 @@ class FakeMediaSource : public MediaSource
 {
 public:
     bool micOk = true;
+    bool startOk = true;
     QByteArray voiceBytes = QByteArrayLiteral("RIFFWAVEfixture-voice");
     qint64 takeDurationMs = 1500;
     double meter = 0;
@@ -33,7 +35,7 @@ public:
     bool start(const QString &kind) override
     {
         m_kind = kind;
-        return kind == QLatin1String("voice");
+        return startOk && kind == QLatin1String("voice");
     }
     QByteArray stop() override { return voiceBytes; }
     QByteArray takePhoto() override { return {}; }
@@ -107,6 +109,8 @@ private slots:
     void lockSlideReleaseDoesNotStop();
     void micDeniedSetsToastAndWritesNothing();
     void levelComesFromSourceWhileRecording();
+    void levelChangedEmitsWhileMeterMoves();
+    void startFalseDoesNotToastRecording();
     void screenOffDoesNotFinalize();
     void emptyStopBytesDoNotWriteARow();
     void storageRefuseBelowFiftyMib();
@@ -168,6 +172,38 @@ void TstCaptureVoice::levelComesFromSourceWhileRecording()
     QCOMPARE(h.controller.level(), 0.42);
     h.controller.stopVoice();
     QCOMPARE(h.controller.level(), 0.0);
+}
+
+void TstCaptureVoice::levelChangedEmitsWhileMeterMoves()
+{
+    Harness h;
+    h.media.meter = 0.1;
+    QSignalSpy spy(&h.controller, &CaptureController::levelChanged);
+    h.controller.startVoice();
+    const int afterStart = spy.count();
+    QVERIFY(afterStart >= 1);
+    QTest::qWait(80);
+    QCOMPARE(spy.count(), afterStart);
+    h.media.meter = 0.7;
+    QTRY_VERIFY_WITH_TIMEOUT(spy.count() > afterStart, 500);
+    QCOMPARE(h.controller.level(), 0.7);
+    h.controller.stopVoice();
+}
+
+void TstCaptureVoice::startFalseDoesNotToastRecording()
+{
+    Harness h;
+    QFile state(QDir(h.tmp.path()).filePath(QStringLiteral("app_state.json")));
+    QVERIFY(state.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    state.write(R"({"first_use_done":true})");
+    state.close();
+    h.controller.setAppDataRoot(h.tmp.path());
+    h.media.startOk = false;
+    h.controller.startVoice();
+    QCOMPARE(h.controller.state(), QStringLiteral("denied"));
+    QCOMPARE(h.controller.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(!h.controller.toast().contains(QLatin1String("Recording")));
+    QCOMPARE(h.index.listVisible().size(), 0);
 }
 
 void TstCaptureVoice::screenOffDoesNotFinalize()
