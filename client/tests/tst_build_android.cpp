@@ -1,0 +1,178 @@
+// Phase P.3: build-android.ps1 exists, reads the CMake pin, fails closed.
+// Source-tree files, not qrc.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QTemporaryDir>
+
+class TstBuildAndroid : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void scriptExists();
+    void scriptReadsPinWithOneRegex();
+    void scriptContainsNoVersionLiteral();
+    void scriptPassesGradleProperty();
+    void scriptNeverInvokesAdb();
+    void scriptRunsStage1Steps();
+    void scriptSearchesUtf16InAppLibrary();
+    void failClosedOnMissingPin();
+    void failClosedOnEmptyPin();
+
+private:
+    static QString clientRoot();
+    static QString scriptPath();
+    static QByteArray readScript();
+    static int runScript(const QString &clientRootPath, QByteArray *combinedOut);
+};
+
+QString TstBuildAndroid::clientRoot()
+{
+    return QStringLiteral(TP_CLIENT_ROOT);
+}
+
+QString TstBuildAndroid::scriptPath()
+{
+    return QDir(clientRoot()).filePath(QStringLiteral("tools/build-android.ps1"));
+}
+
+QByteArray TstBuildAndroid::readScript()
+{
+    QFile f(scriptPath());
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    return f.readAll();
+}
+
+int TstBuildAndroid::runScript(const QString &clientRootPath, QByteArray *combinedOut)
+{
+    QProcess proc;
+    proc.setProgram(QStringLiteral("powershell.exe"));
+    proc.setArguments({
+        QStringLiteral("-NoProfile"),
+        QStringLiteral("-ExecutionPolicy"),
+        QStringLiteral("Bypass"),
+        QStringLiteral("-File"),
+        scriptPath(),
+        QStringLiteral("-ClientRoot"),
+        clientRootPath,
+    });
+    proc.start();
+    if (!proc.waitForFinished(60000)) {
+        proc.kill();
+        proc.waitForFinished(5000);
+        if (combinedOut)
+            *combinedOut = proc.readAllStandardOutput() + proc.readAllStandardError()
+                + QByteArray("timed out");
+        return -1;
+    }
+    if (combinedOut)
+        *combinedOut = proc.readAllStandardOutput() + proc.readAllStandardError();
+    if (proc.exitStatus() != QProcess::NormalExit)
+        return -1;
+    return proc.exitCode();
+}
+
+void TstBuildAndroid::scriptExists()
+{
+    QVERIFY(QFileInfo(scriptPath()).isFile());
+}
+
+void TstBuildAndroid::scriptReadsPinWithOneRegex()
+{
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(text.contains("TP_ONNXRUNTIME_VERSION"));
+    QVERIFY(text.contains("set\\(TP_ONNXRUNTIME_VERSION"));
+}
+
+void TstBuildAndroid::scriptContainsNoVersionLiteral()
+{
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(!text.contains("1.20.1"));
+}
+
+void TstBuildAndroid::scriptPassesGradleProperty()
+{
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(text.contains("-PtpOnnxRuntimeVersion"));
+}
+
+void TstBuildAndroid::scriptNeverInvokesAdb()
+{
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(!text.contains("adb.exe"));
+    QVERIFY(!text.contains(" adb "));
+    QVERIFY(!text.contains("\nadb "));
+    QVERIFY(!text.contains("--install"));
+    QVERIFY(!text.contains("--reinstall"));
+    QVERIFY(!text.contains("--device"));
+}
+
+void TstBuildAndroid::scriptRunsStage1Steps()
+{
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(text.contains("androiddeployqt"));
+    QVERIFY(text.contains("cmake"));
+    QVERIFY(text.contains("ZipFile") || text.contains("System.IO.Compression"));
+    QVERIFY(text.contains("libonnxruntime.so"));
+    QVERIFY(text.contains("yunet.onnx"));
+    QVERIFY(text.contains("sface.onnx"));
+    QVERIFY(text.contains("ocec.onnx"));
+    QVERIFY(text.contains("PASS  stage 1"));
+}
+
+void TstBuildAndroid::scriptSearchesUtf16InAppLibrary()
+{
+    // Qt rcc stores qrc aliases as UTF-16 in libTripPlannerApp, not as
+    // ASCII zip names or a standalone .rcc of the models.
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY(text.contains("Unicode"));
+    QVERIFY(text.contains("BigEndianUnicode"));
+    QVERIFY(text.contains("libTripPlannerApp"));
+}
+
+void TstBuildAndroid::failClosedOnMissingPin()
+{
+    QVERIFY2(QFileInfo(scriptPath()).isFile(), "build-android.ps1 is missing");
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QFile cmake(QDir(tmp.path()).filePath(QStringLiteral("CMakeLists.txt")));
+    QVERIFY(cmake.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    cmake.write("project(NoPin)\n");
+    cmake.close();
+
+    QByteArray out;
+    const int code = runScript(tmp.path(), &out);
+    QVERIFY2(code != 0, out.constData());
+}
+
+void TstBuildAndroid::failClosedOnEmptyPin()
+{
+    QVERIFY2(QFileInfo(scriptPath()).isFile(), "build-android.ps1 is missing");
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QFile cmake(QDir(tmp.path()).filePath(QStringLiteral("CMakeLists.txt")));
+    QVERIFY(cmake.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    cmake.write("set(TP_ONNXRUNTIME_VERSION \"\")\n");
+    cmake.close();
+
+    QByteArray out;
+    const int code = runScript(tmp.path(), &out);
+    QVERIFY2(code != 0, out.constData());
+}
+
+QTEST_MAIN(TstBuildAndroid)
+#include "tst_build_android.moc"
