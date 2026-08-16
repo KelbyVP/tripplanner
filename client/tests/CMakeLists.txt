@@ -111,6 +111,14 @@ tp_add_cpp_test(tst_build_android tst_build_android.cpp)
 # Phase P.4 / P.5: probe source, Android-only link, stage 2, verify-ui exemption.
 tp_add_cpp_test(tst_face_probe tst_face_probe.cpp)
 
+# Brief 15 PR 1: DeviceClock stamp math. Pure. No Network.
+tp_add_cpp_test(tst_capture_clock tst_capture_clock.cpp)
+
+# Brief 15 PR 1: FileCaptureIndex disk store. Temp root. Fake inject.
+tp_add_cpp_test(tst_capture_index tst_capture_index.cpp)
+target_include_directories(tst_capture_index PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE
