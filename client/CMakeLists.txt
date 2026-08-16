@@ -47,6 +47,7 @@ set(TP_SOURCES
     src/artwork/QNetworkArtworkTransport.cpp
     src/capture/CaptureIndex.cpp
     src/capture/CaptureClock.cpp
+    src/capture/CaptureController.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
@@ -72,6 +73,7 @@ qt_add_qml_module(TripPlannerCore
         qml/theme/Theme.qml
         qml/screens/TodayScreen.qml
         qml/screens/LeaveByScreen.qml
+        qml/screens/CaptureScreen.qml
         qml/screens/StubScreen.qml
         qml/components/JillBottomNav.qml
         qml/components/CaptureBar.qml

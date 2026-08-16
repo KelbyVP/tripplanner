@@ -2,14 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import TripPlanner
 
-// Phone capture row: voice, photo, video. Fixture only - nothing is stored.
+// Phone capture row: hold-to-talk mic and a camera that opens the overlay.
 Item {
     id: capture
     implicitHeight: 48
     height: implicitHeight
 
-    // One button shape, three icons. `enabled` propagates from this Item, so
-    // no button declares it again.
     component CaptureButton: Button {
         id: button
         property alias iconSource: icon.source
@@ -42,22 +40,56 @@ Item {
         hideTimer.restart()
     }
 
+    Connections {
+        target: Capture
+        function onToastChanged() {
+            if (Capture.toast.length > 0)
+                capture.flash(Capture.toast)
+        }
+    }
+
     Row {
         anchors.centerIn: parent
         spacing: 12
 
-        CaptureButton {
-            iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_mic.png"
-            onPressed: capture.flash(Today.toastVoiceStart)
-            onReleased: capture.flash(Today.toastVoiceSaved)
+        Item {
+            width: 48
+            height: 48
+
+            CaptureButton {
+                anchors.fill: parent
+                iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_mic.png"
+            }
+            MouseArea {
+                anchors.fill: parent
+                preventStealing: true
+                onPressed: Capture.startVoice()
+                onPositionChanged: function(mouse) {
+                    if (pressed && mouse.y < -8)
+                        Capture.lockVoice()
+                }
+                onReleased: {
+                    if (!Capture.voiceLocked)
+                        Capture.stopVoice()
+                }
+            }
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 3
+                visible: Capture.state === "recording"
+                color: Skin.navy
+                Rectangle {
+                    width: parent.width * Capture.level
+                    height: parent.height
+                    color: Skin.penRed
+                }
+            }
         }
         CaptureButton {
             iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_camera.png"
-            onClicked: capture.flash(Today.toastPhoto)
-        }
-        CaptureButton {
-            iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_video.png"
-            onClicked: capture.flash(Today.toastVideo)
+            onClicked: Capture.openCamera()
         }
     }
 

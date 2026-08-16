@@ -74,10 +74,6 @@ class TodayViewModel : public QObject
     Q_PROPERTY(QString detailBody READ detailBody NOTIFY detailChanged)
     Q_PROPERTY(QString detailHeroSource READ detailHeroSource NOTIFY detailChanged)
     Q_PROPERTY(QString closeLabel READ closeLabel CONSTANT)
-    Q_PROPERTY(QString toastVoiceStart READ toastVoiceStart CONSTANT)
-    Q_PROPERTY(QString toastVoiceSaved READ toastVoiceSaved CONSTANT)
-    Q_PROPERTY(QString toastPhoto READ toastPhoto CONSTANT)
-    Q_PROPERTY(QString toastVideo READ toastVideo CONSTANT)
     Q_PROPERTY(bool canGoPrev READ canGoPrev NOTIFY journalChanged)
     Q_PROPERTY(bool canGoNext READ canGoNext NOTIFY journalChanged)
     Q_PROPERTY(bool isLiveDay READ isLiveDay NOTIFY journalChanged)
@@ -123,10 +119,6 @@ public:
     QString detailBody() const;
     QString detailHeroSource() const;
     QString closeLabel() const;
-    QString toastVoiceStart() const;
-    QString toastVoiceSaved() const;
-    QString toastPhoto() const;
-    QString toastVideo() const;
 
     Q_INVOKABLE void selectPrevDay();
     Q_INVOKABLE void selectNextDay();

@@ -119,6 +119,11 @@ tp_add_cpp_test(tst_capture_index tst_capture_index.cpp)
 target_include_directories(tst_capture_index PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Fake sources, locked toasts, idle drain. No Multimedia.
+tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp)
+target_include_directories(tst_capture_controller PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE

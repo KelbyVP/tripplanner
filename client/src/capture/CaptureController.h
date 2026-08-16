@@ -1,0 +1,107 @@
+#pragma once
+
+#include <QAbstractItemModel>
+#include <QObject>
+#include <QQmlEngine>
+#include <QString>
+
+#include "CaptureClock.h"
+
+class CaptureIndex;
+class ClockSource;
+class IPlatformServices;
+class LocationSource;
+class MediaSource;
+class RecentCaptureModel;
+class StorageSource;
+
+/// QML singleton Capture. Writes local files; drain stays idle.
+class CaptureController : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Capture)
+    QML_SINGLETON
+
+    Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
+    Q_PROPERTY(bool voiceLocked READ voiceLocked NOTIFY stateChanged)
+    Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
+    Q_PROPERTY(double level READ level NOTIFY levelChanged)
+    Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
+
+public:
+    // No default argument: Qt would pick this over create() for the singleton.
+    explicit CaptureController(QObject *parent);
+
+    static CaptureController *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    QString toast() const { return m_toast; }
+    QString state() const { return m_state; }
+    QString mode() const { return m_mode; }
+    void setMode(const QString &mode);
+    QString quality() const { return m_quality; }
+    void setQuality(const QString &quality);
+    bool voiceLocked() const { return m_voiceLocked; }
+    int clipRemainS() const;
+    double level() const;
+    QAbstractItemModel *recentModel() const;
+
+    Q_INVOKABLE void startVoice();
+    Q_INVOKABLE void stopVoice();
+    Q_INVOKABLE void lockVoice();
+    Q_INVOKABLE void openCamera();
+    Q_INVOKABLE void closeCamera();
+    Q_INVOKABLE void takePhoto();
+    Q_INVOKABLE void startVideo();
+    Q_INVOKABLE void stopVideo();
+    void drain();
+    void setDayStamp(const DayStamp &stamp);
+    void setSources(MediaSource *media, ClockSource *clock,
+                    LocationSource *location, StorageSource *storage);
+    void setIndex(CaptureIndex *index);
+    void setPlatform(const IPlatformServices *platform);
+    void setAppDataRoot(const QString &root);
+
+signals:
+    void toastChanged();
+    void stateChanged();
+    void modeChanged();
+    void qualityChanged();
+    void clipRemainSChanged();
+    void levelChanged();
+
+private:
+    bool refuseIfFull(bool forVideo);
+    void warnIfTight();
+    bool finishTake(const QString &kind);
+    bool writeMedia(const QString &abs, const QByteArray &bytes) const;
+    void markFirstUseDone();
+    void loadAppState();
+    void saveAppState() const;
+    void refreshRecent();
+    void setToast(const QString &text);
+    void setState(const QString &state);
+    QString appStatePath() const;
+    QString capturesRoot() const;
+
+    MediaSource *m_media{nullptr};
+    ClockSource *m_clock{nullptr};
+    LocationSource *m_location{nullptr};
+    StorageSource *m_storage{nullptr};
+    CaptureIndex *m_index{nullptr};
+    const IPlatformServices *m_platform{nullptr};
+    RecentCaptureModel *m_recent{nullptr};
+    DayStamp m_day;
+    QDateTime m_startedUtc;
+    QString m_appDataRoot;
+    QString m_toast;
+    QString m_state{QStringLiteral("idle")};
+    QString m_mode{QStringLiteral("photo")};
+    QString m_quality{QStringLiteral("smooth")};
+    QString m_activeKind;
+    bool m_voiceLocked{false};
+    bool m_cameraOpen{false};
+    bool m_firstUseDone{false};
+};

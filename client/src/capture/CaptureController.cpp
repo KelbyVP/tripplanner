@@ -1,0 +1,564 @@
+#include "CaptureController.h"
+
+#include "CaptureIndex.h"
+#include "CaptureSources.h"
+#include "IPlatformServices.h"
+
+#include <algorithm>
+
+#include <QAbstractListModel>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QRegularExpression>
+#include <QUuid>
+#include <QVector>
+
+namespace {
+
+const qint64 kMib = 1024 * 1024;
+const qint64 kMinFree = 50 * kMib;
+const qint64 kVideoPad = 200 * kMib;
+const qint64 kSmoothBudget = 400 * kMib;
+const qint64 kStandardBudget = 600 * kMib;
+const int kClipCapS = 180;
+const QRegularExpression kDayFolder(QStringLiteral("^\\d{4}-\\d{2}-\\d{2}$"));
+
+QString shaHex(const QByteArray &bytes)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+QString extForKind(const QString &kind)
+{
+    if (kind == QLatin1String("voice"))
+        return QStringLiteral(".m4a");
+    if (kind == QLatin1String("video"))
+        return QStringLiteral(".mp4");
+    return QStringLiteral(".jpg");
+}
+
+QString mimeForKind(const QString &kind)
+{
+    if (kind == QLatin1String("voice"))
+        return QStringLiteral("audio/mp4");
+    if (kind == QLatin1String("video"))
+        return QStringLiteral("video/mp4");
+    return QStringLiteral("image/jpeg");
+}
+
+} // namespace
+
+class RecentCaptureModel : public QAbstractListModel
+{
+public:
+    enum Role {
+        KindRole = Qt::UserRole + 1,
+        PathRole,
+        DayDateRole,
+        WallAtRole
+    };
+
+    explicit RecentCaptureModel(QObject *parent = nullptr)
+        : QAbstractListModel(parent)
+    {
+    }
+
+    void setRows(const QVector<CaptureRecord> &rows)
+    {
+        beginResetModel();
+        m_rows = rows;
+        endResetModel();
+    }
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : m_rows.size();
+    }
+
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid() || index.row() < 0 || index.row() >= m_rows.size())
+            return {};
+        const CaptureRecord &row = m_rows.at(index.row());
+        switch (role) {
+        case KindRole:
+            return row.kind;
+        case PathRole:
+            return row.path;
+        case DayDateRole:
+            return row.dayDate;
+        case WallAtRole:
+            return row.wallAt;
+        default:
+            return {};
+        }
+    }
+
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return {
+            {KindRole, "kind"},
+            {PathRole, "path"},
+            {DayDateRole, "dayDate"},
+            {WallAtRole, "wallAt"},
+        };
+    }
+
+private:
+    QVector<CaptureRecord> m_rows;
+};
+
+CaptureController::CaptureController(QObject *parent)
+    : QObject(parent)
+    , m_recent(new RecentCaptureModel(this))
+{
+}
+
+CaptureController *CaptureController::create(QQmlEngine *, QJSEngine *)
+{
+    return new CaptureController(nullptr);
+}
+
+void CaptureController::setMode(const QString &mode)
+{
+    if (mode != QLatin1String("photo") && mode != QLatin1String("video"))
+        return;
+    if (m_mode == mode)
+        return;
+    m_mode = mode;
+    emit modeChanged();
+}
+
+void CaptureController::setQuality(const QString &quality)
+{
+    if (quality != QLatin1String("smooth") && quality != QLatin1String("standard"))
+        return;
+    if (m_quality == quality)
+        return;
+    m_quality = quality;
+    emit qualityChanged();
+}
+
+int CaptureController::clipRemainS() const
+{
+    if (m_state != QLatin1String("recording") || !m_clock || !m_startedUtc.isValid())
+        return 0;
+    const qint64 elapsed = m_clock->utcNow().toSecsSinceEpoch()
+        - m_startedUtc.toSecsSinceEpoch();
+    const int remain = kClipCapS - static_cast<int>(elapsed);
+    return remain > 0 ? remain : 0;
+}
+
+double CaptureController::level() const
+{
+    if (m_state != QLatin1String("recording") || !m_media)
+        return 0;
+    return m_media->level();
+}
+
+QAbstractItemModel *CaptureController::recentModel() const
+{
+    return m_recent;
+}
+
+void CaptureController::startVoice()
+{
+    if (!m_media || !m_clock || !m_storage || !m_index)
+        return;
+    if (m_state == QLatin1String("recording") || m_state == QLatin1String("saving"))
+        return;
+    if (!m_media->micGranted()) {
+        setState(QStringLiteral("denied"));
+        setToast(QStringLiteral("Need the mic"));
+        return;
+    }
+    if (refuseIfFull(false))
+        return;
+    warnIfTight();
+    m_media->start(QStringLiteral("voice"));
+    m_activeKind = QStringLiteral("voice");
+    m_startedUtc = m_clock->utcNow();
+    m_voiceLocked = false;
+    setState(QStringLiteral("recording"));
+    if (m_firstUseDone)
+        setToast(QStringLiteral("Recording"));
+}
+
+void CaptureController::stopVoice()
+{
+    if (m_state != QLatin1String("recording")
+        || m_activeKind != QLatin1String("voice")) {
+        return;
+    }
+    finishTake(QStringLiteral("voice"));
+}
+
+void CaptureController::lockVoice()
+{
+    if (m_state != QLatin1String("recording") || m_voiceLocked)
+        return;
+    m_voiceLocked = true;
+    emit stateChanged();
+}
+
+void CaptureController::openCamera()
+{
+    if (!m_media)
+        return;
+    if (m_state == QLatin1String("recording") || m_state == QLatin1String("saving"))
+        return;
+    if (!m_media->cameraGranted()) {
+        setState(QStringLiteral("denied"));
+        setToast(QStringLiteral("Need the camera"));
+        return;
+    }
+    m_cameraOpen = true;
+    setState(QStringLiteral("preview"));
+}
+
+void CaptureController::closeCamera()
+{
+    m_cameraOpen = false;
+    if (m_state == QLatin1String("preview"))
+        setState(QStringLiteral("idle"));
+}
+
+void CaptureController::takePhoto()
+{
+    if (!m_media || !m_clock || !m_storage || !m_index)
+        return;
+    if (m_state == QLatin1String("recording") || m_state == QLatin1String("saving"))
+        return;
+    if (!m_media->cameraGranted()) {
+        setState(QStringLiteral("denied"));
+        setToast(QStringLiteral("Need the camera"));
+        return;
+    }
+    if (refuseIfFull(false))
+        return;
+    warnIfTight();
+    finishTake(QStringLiteral("photo"));
+}
+
+void CaptureController::startVideo()
+{
+    if (!m_media || !m_clock || !m_storage || !m_index)
+        return;
+    if (m_state == QLatin1String("recording") || m_state == QLatin1String("saving"))
+        return;
+    if (!m_media->cameraGranted()) {
+        setState(QStringLiteral("denied"));
+        setToast(QStringLiteral("Need the camera"));
+        return;
+    }
+    if (refuseIfFull(true))
+        return;
+    warnIfTight();
+    m_media->start(QStringLiteral("video"));
+    m_activeKind = QStringLiteral("video");
+    m_startedUtc = m_clock->utcNow();
+    setState(QStringLiteral("recording"));
+}
+
+void CaptureController::stopVideo()
+{
+    if (m_state != QLatin1String("recording")
+        || m_activeKind != QLatin1String("video")) {
+        return;
+    }
+    finishTake(QStringLiteral("video"));
+}
+
+void CaptureController::drain()
+{
+    const QString email = qEnvironmentVariable("TP_MEMORIES_EMAIL").trimmed();
+    const QString password = qEnvironmentVariable("TP_MEMORIES_PASSWORD");
+    if (email.isEmpty() || password.isEmpty())
+        return;
+    if (email == QLatin1String("artwork-client@tripplanner.local"))
+        return;
+    Q_UNUSED(password);
+}
+
+void CaptureController::setDayStamp(const DayStamp &stamp)
+{
+    m_day = stamp;
+    // In-app takes never treat a self-written EXIF tag as a source.
+    if (m_day.offsetSource == QLatin1String("exif") || m_day.offsetSource.isEmpty()) {
+        const DayStamp resolved = resolveDayOffset(QJsonObject());
+        m_day.shipOffsetMin = resolved.shipOffsetMin;
+        m_day.offsetSource = resolved.offsetSource;
+    }
+}
+
+void CaptureController::setSources(MediaSource *media, ClockSource *clock,
+                                   LocationSource *location, StorageSource *storage)
+{
+    m_media = media;
+    m_clock = clock;
+    m_location = location;
+    m_storage = storage;
+}
+
+void CaptureController::setIndex(CaptureIndex *index)
+{
+    m_index = index;
+    refreshRecent();
+}
+
+void CaptureController::setPlatform(const IPlatformServices *platform)
+{
+    m_platform = platform;
+}
+
+void CaptureController::setAppDataRoot(const QString &root)
+{
+    m_appDataRoot = root;
+    loadAppState();
+}
+
+bool CaptureController::refuseIfFull(bool forVideo)
+{
+    if (m_storage->freeBytes() < kMinFree) {
+        setState(QStringLiteral("full"));
+        setToast(QStringLiteral("Storage is low"));
+        return true;
+    }
+    if (forVideo) {
+        const qint64 budget = (m_quality == QLatin1String("standard"))
+            ? kStandardBudget
+            : kSmoothBudget;
+        if (m_storage->freeBytes() < budget + kVideoPad) {
+            setState(QStringLiteral("full"));
+            setToast(QStringLiteral("Storage is low"));
+            return true;
+        }
+    }
+    return false;
+}
+
+void CaptureController::warnIfTight()
+{
+    const qint64 free = m_storage->freeBytes();
+    const qint64 used = m_storage->usedBytes();
+    const qint64 total = used + free;
+    if (total > 0 && used * 100 >= total * 80)
+        setToast(QStringLiteral("Storage is low"));
+}
+
+bool CaptureController::finishTake(const QString &kind)
+{
+    const bool stayPreview = m_cameraOpen && kind != QLatin1String("voice");
+    setState(QStringLiteral("saving"));
+
+    QByteArray bytes;
+    if (kind == QLatin1String("photo"))
+        bytes = m_media->takePhoto();
+    else
+        bytes = m_media->stop();
+    if (bytes.isEmpty()) {
+        m_voiceLocked = false;
+        m_activeKind.clear();
+        setState(stayPreview ? QStringLiteral("preview") : QStringLiteral("idle"));
+        return false;
+    }
+
+    CaptureRecord row;
+    row.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    row.kind = kind;
+    row.source = QStringLiteral("app_capture");
+    row.backup = QStringLiteral("local_only");
+    row.caption.clear();
+    row.screened = false;
+    row.screenState = QStringLiteral("unscreened");
+    row.reviewState = QStringLiteral("kept");
+    row.scopeKind = QStringLiteral("personal");
+    row.mime = mimeForKind(kind);
+    row.bytes = bytes.size();
+    row.sha256 = shaHex(bytes);
+    if (m_platform)
+        row.deviceLocalId = m_platform->deviceId();
+    row.dayDate = m_day.date;
+    row.dayId = m_day.dayId;
+    row.portAt = m_day.portName;
+    row.occasionId = m_day.occasionId;
+
+    ClockInput in;
+    in.utc = m_clock->utcNow();
+    in.wall = m_clock->wallNow();
+    in.dayOffsetMin = m_day.shipOffsetMin;
+    in.offsetSource = m_day.offsetSource;
+    const ClockStamp stamp = stampClock(in);
+    row.wallAt = stamp.wallAt;
+    row.shipAt = stamp.shipAt;
+    row.shipOffsetMin = m_day.shipOffsetMin;
+    row.clockConfidence = stamp.confidence;
+    row.offsetSource = stamp.source;
+
+    if (m_location) {
+        const LocationFix fix = m_location->current();
+        if (fix.valid && fix.ageS <= 120) {
+            row.hasCoords = true;
+            row.lat = fix.lat;
+            row.lon = fix.lon;
+            row.fixAccuracyM = fix.accuracyM;
+        }
+    }
+
+    QString folder = row.dayDate;
+    if (!kDayFolder.match(folder).hasMatch())
+        folder = m_clock->wallNow().date().toString(QStringLiteral("yyyy-MM-dd"));
+    row.path = folder + QLatin1Char('/') + row.id + extForKind(kind);
+    if (kind == QLatin1String("voice") || kind == QLatin1String("video"))
+        row.durationMs = m_media->durationMs();
+
+    const QString abs = QDir(capturesRoot()).filePath(row.path);
+    if (!writeMedia(abs, bytes)) {
+        m_voiceLocked = false;
+        m_activeKind.clear();
+        setState(stayPreview ? QStringLiteral("preview") : QStringLiteral("idle"));
+        return false;
+    }
+
+    if (kind == QLatin1String("video")) {
+        const QByteArray poster = m_media->posterJpeg();
+        if (!poster.isEmpty()) {
+            row.poster = folder + QLatin1Char('/') + row.id
+                + QStringLiteral(".poster.jpg");
+            if (!writeMedia(QDir(capturesRoot()).filePath(row.poster), poster))
+                row.poster.clear();
+        }
+    }
+
+    if (!m_index->append(row)) {
+        QFile::remove(abs);
+        if (!row.poster.isEmpty())
+            QFile::remove(QDir(capturesRoot()).filePath(row.poster));
+        m_voiceLocked = false;
+        m_activeKind.clear();
+        setState(stayPreview ? QStringLiteral("preview") : QStringLiteral("idle"));
+        return false;
+    }
+
+    ClockObservation obs;
+    obs.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    obs.entryId = row.id;
+    obs.deviceLocalId = row.deviceLocalId;
+    obs.dayDate = row.dayDate;
+    obs.detectedOffsetMin = stamp.detectedOffsetMin;
+    obs.confidence = stamp.confidence;
+    obs.source = stamp.source;
+    obs.observedAt = in.utc;
+    m_index->appendClock(obs);
+
+    const bool hitCap = (kind != QLatin1String("photo"))
+        && m_media->durationMs() >= kClipCapS * 1000;
+    if (!m_firstUseDone) {
+        markFirstUseDone();
+        setToast(QStringLiteral("Saved to you only."));
+    } else if (hitCap) {
+        setToast(QStringLiteral("Clip limit 3 min"));
+    } else if (kind == QLatin1String("voice")) {
+        setToast(QStringLiteral("Voice saved"));
+    } else if (kind == QLatin1String("video")) {
+        setToast(QStringLiteral("Video saved"));
+    } else {
+        setToast(QStringLiteral("Photo saved"));
+    }
+
+    m_voiceLocked = false;
+    m_activeKind.clear();
+    refreshRecent();
+    setState(stayPreview ? QStringLiteral("preview") : QStringLiteral("idle"));
+    return true;
+}
+
+bool CaptureController::writeMedia(const QString &abs, const QByteArray &bytes) const
+{
+    // An empty root would create captures/ in the process working directory.
+    if (m_appDataRoot.isEmpty())
+        return false;
+    if (!QDir().mkpath(QFileInfo(abs).absolutePath()))
+        return false;
+    QFile f(abs);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const bool ok = f.write(bytes) == bytes.size() && f.flush();
+    f.close();
+    if (!ok)
+        QFile::remove(abs);
+    return ok;
+}
+
+void CaptureController::markFirstUseDone()
+{
+    m_firstUseDone = true;
+    saveAppState();
+}
+
+void CaptureController::loadAppState()
+{
+    m_firstUseDone = false;
+    QFile f(appStatePath());
+    if (!f.open(QIODevice::ReadOnly))
+        return;
+    const QJsonObject obj = QJsonDocument::fromJson(f.readAll()).object();
+    m_firstUseDone = obj.value(QStringLiteral("first_use_done")).toBool();
+}
+
+void CaptureController::saveAppState() const
+{
+    if (!QDir().mkpath(m_appDataRoot))
+        return;
+    QJsonObject obj;
+    obj.insert(QStringLiteral("first_use_done"), m_firstUseDone);
+    QFile f(appStatePath());
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+}
+
+void CaptureController::refreshRecent()
+{
+    if (!m_index) {
+        m_recent->setRows({});
+        return;
+    }
+    QVector<CaptureRecord> rows = m_index->listVisible();
+    std::reverse(rows.begin(), rows.end());
+    m_recent->setRows(rows);
+}
+
+void CaptureController::setToast(const QString &text)
+{
+    if (m_toast == text)
+        return;
+    m_toast = text;
+    emit toastChanged();
+}
+
+void CaptureController::setState(const QString &state)
+{
+    if (m_state == state)
+        return;
+    m_state = state;
+    emit stateChanged();
+    emit levelChanged();
+    emit clipRemainSChanged();
+}
+
+QString CaptureController::appStatePath() const
+{
+    return QDir(m_appDataRoot).filePath(QStringLiteral("app_state.json"));
+}
+
+QString CaptureController::capturesRoot() const
+{
+    return QDir(m_appDataRoot).filePath(QStringLiteral("captures"));
+}

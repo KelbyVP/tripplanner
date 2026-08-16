@@ -605,26 +605,6 @@ QString TodayViewModel::closeLabel() const
     return QStringLiteral("Close");
 }
 
-QString TodayViewModel::toastVoiceStart() const
-{
-    return QStringLiteral("Recording voice (fixture)");
-}
-
-QString TodayViewModel::toastVoiceSaved() const
-{
-    return QStringLiteral("Voice note saved (fixture)");
-}
-
-QString TodayViewModel::toastPhoto() const
-{
-    return QStringLiteral("Photo (fixture)");
-}
-
-QString TodayViewModel::toastVideo() const
-{
-    return QStringLiteral("Video (fixture)");
-}
-
 void TodayViewModel::selectPrevDay()
 {
     if (m_fixture)

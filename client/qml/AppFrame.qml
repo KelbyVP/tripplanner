@@ -12,6 +12,7 @@ Item {
     property string destination: Destinations.has(frame.initialPage)
                                  ? frame.initialPage : "today"
     property bool leaveByOpen: frame.initialPage === "leaveby"
+    property bool captureOpen: frame.initialPage === "capture"
 
     readonly property bool onPhone: Theme.phoneChrome
     readonly property bool onDarkPage: frame.leaveByOpen
@@ -83,6 +84,12 @@ Item {
                         active: frame.leaveByOpen
                         sourceComponent: leaveByPage
                     }
+
+                    Loader {
+                        anchors.fill: parent
+                        active: frame.captureOpen
+                        sourceComponent: capturePage
+                    }
                 }
 
                 JillBottomNav {
@@ -94,6 +101,7 @@ Item {
                     onTabClicked: function(tab) {
                         frame.destination = tab
                         frame.leaveByOpen = false
+                        frame.captureOpen = false
                     }
                 }
             }
@@ -112,5 +120,10 @@ Item {
         LeaveByScreen {
             onBackRequested: frame.leaveByOpen = false
         }
+    }
+
+    Component {
+        id: capturePage
+        CaptureScreen { }
     }
 }
