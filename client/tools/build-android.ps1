@@ -106,6 +106,82 @@ if (-not (Test-Path -LiteralPath $BuildDir)) {
     New-Item -ItemType Directory -Path $BuildDir | Out-Null
 }
 
+# Headers must exist before the configure step. CMake does not download.
+function Resolve-OrtHeaders {
+    $cacheRoot = Join-Path $env:LOCALAPPDATA "TripPlanner\ort-cache"
+    $headerDir = Join-Path $cacheRoot ("headers-" + $ortVersion)
+    $marker = Join-Path $headerDir "onnxruntime_cxx_api.h"
+    if (Test-Path -LiteralPath $marker) {
+        return $headerDir
+    }
+
+    $aar = $null
+    $gradleOrt = Join-Path $env:USERPROFILE ".gradle\caches\modules-2\files-2.1\com.microsoft.onnxruntime\onnxruntime-android"
+    if (Test-Path -LiteralPath $gradleOrt) {
+        $found = @(Get-ChildItem -LiteralPath $gradleOrt -Recurse -Filter "*.aar" -ErrorAction SilentlyContinue)
+        foreach ($f in $found) {
+            if ($f.FullName.IndexOf($ortVersion) -ge 0) {
+                $aar = $f.FullName
+                break
+            }
+        }
+    }
+
+    if (-not $aar) {
+        if (-not (Test-Path -LiteralPath $cacheRoot)) {
+            New-Item -ItemType Directory -Path $cacheRoot | Out-Null
+        }
+        $dlDir = Join-Path $cacheRoot ("aar-" + $ortVersion)
+        if (-not (Test-Path -LiteralPath $dlDir)) {
+            New-Item -ItemType Directory -Path $dlDir | Out-Null
+        }
+        $aar = Join-Path $dlDir ("onnxruntime-android-" + $ortVersion + ".aar")
+        if (-not (Test-Path -LiteralPath $aar)) {
+            $rel = "repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/{0}/onnxruntime-android-{0}.aar" -f $ortVersion
+            $uri = "https://" + $rel
+            $prevTls = [Net.ServicePointManager]::SecurityProtocol
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                Invoke-WebRequest -Uri $uri -OutFile $aar -UseBasicParsing
+            } catch {
+                Write-Fail ("ORT headers: cannot resolve pin {0}: {1}" -f $ortVersion, $_.Exception.Message)
+            } finally {
+                [Net.ServicePointManager]::SecurityProtocol = $prevTls
+            }
+        }
+    }
+
+    if (-not (Test-Path -LiteralPath $headerDir)) {
+        New-Item -ItemType Directory -Path $headerDir | Out-Null
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($aar)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace("\", "/")
+            if ($name -like "headers/*.h") {
+                $out = Join-Path $headerDir $entry.Name
+                $src = $entry.Open()
+                $dst = [System.IO.File]::Create($out)
+                try {
+                    $src.CopyTo($dst)
+                } finally {
+                    $dst.Dispose()
+                    $src.Dispose()
+                }
+            }
+        }
+    } finally {
+        $zip.Dispose()
+    }
+    if (-not (Test-Path -LiteralPath $marker)) {
+        Write-Fail ("ORT headers missing after extract for pin {0}" -f $ortVersion)
+    }
+    return $headerDir
+}
+
+$ortInclude = Resolve-OrtHeaders
+
 Invoke-Step -Name "cmake configure" -File $CMake -ArgList @(
     "-S", $ClientRoot,
     "-B", $BuildDir,
@@ -117,7 +193,8 @@ Invoke-Step -Name "cmake configure" -File $CMake -ArgList @(
     ("-DANDROID_SDK_ROOT={0}" -f $SdkRoot),
     ("-DANDROID_NDK_ROOT={0}" -f $NdkRoot),
     ("-DCMAKE_MAKE_PROGRAM={0}" -f $Ninja),
-    "-DQT_NO_GLOBAL_APK_TARGET_PART_OF_ALL=ON"
+    "-DQT_NO_GLOBAL_APK_TARGET_PART_OF_ALL=ON",
+    ("-DTP_ORT_INCLUDE={0}" -f $ortInclude)
 )
 
 # ALL copies the .so into android-build/libs. apk_all is off, so gradle waits.
@@ -356,7 +433,7 @@ while ((Get-Date) -lt $deadline) {
         $probeFail = $true
         break
     }
-    if ($log -match "qt loaded" -and $log -match "yunet faces" -and $log -match "sface dim") {
+    if ($log -match "qt loaded" -and $log -match "yunet faces 1(?!\d)" -and $log -match "sface dim 128(?!\d)") {
         $probeOk = $true
         break
     }
@@ -380,10 +457,10 @@ $resolved = $resolved.Trim()
 if ($resolved -ne $ortVersion) {
     Write-Fail2 ("onnxruntime {0} != pin {1}" -f $resolved, $ortVersion)
 }
-if ($log -notmatch "yunet faces 1") {
+if ($log -notmatch "yunet faces 1(?!\d)") {
     Write-Fail2 "yunet faces is not 1"
 }
-if ($log -notmatch "sface dim 128") {
+if ($log -notmatch "sface dim 128(?!\d)") {
     Write-Fail2 "sface dim is not 128"
 }
 

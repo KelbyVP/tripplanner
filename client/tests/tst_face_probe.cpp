@@ -21,6 +21,12 @@ private slots:
     void probeHasNoNetworkLiterals();
     void probeHasNoVersionLiteral();
     void buildAndroidHasStage2Half();
+    void stage2AnchorsFaceAndDimCounts();
+    void cmakeRejectsUnmatchedAar();
+    void cmakeFatalNamesPin();
+    void cmakeAcceptsOrtInclude();
+    void cmakeCommentOmitsStepHistory();
+    void buildAndroidEnsuresHeadersBeforeConfigure();
     void stage1PathDoesNotInvokeAdb();
     void verifyUiExemptsExactProbeFile();
     void exemptionIsNotAWildcard();
@@ -229,6 +235,67 @@ void TstFaceProbe::buildAndroidHasStage2Half()
              "build-android.ps1 must not write a version literal");
     QVERIFY2(!script.contains("1.20.1"),
              "build-android.ps1 must not write a version literal");
+}
+
+void TstFaceProbe::stage2AnchorsFaceAndDimCounts()
+{
+    const QByteArray script = readFile(scriptPath());
+    QVERIFY2(!script.isEmpty(), "build-android.ps1 is missing");
+    QVERIFY2(script.contains("yunet faces 1(?!\\d)"),
+             "stage 2 must reject yunet faces 10 as a match for 1");
+    QVERIFY2(script.contains("sface dim 128(?!\\d)"),
+             "stage 2 must reject sface dim 1280 as a match for 128");
+}
+
+void TstFaceProbe::cmakeRejectsUnmatchedAar()
+{
+    const QByteArray cmake = readFile(cmakeListsPath());
+    QVERIFY2(!cmake.isEmpty(), "client/CMakeLists.txt is missing");
+    QVERIFY2(!cmake.contains("NOT _tp_aar AND _tp_aars"),
+             "CMake must not pick an AAR that does not match the pin");
+    QVERIFY2(!cmake.contains("list(GET _tp_aars 0"),
+             "CMake must not fall back to the first AAR");
+}
+
+void TstFaceProbe::cmakeFatalNamesPin()
+{
+    const QByteArray cmake = readFile(cmakeListsPath());
+    QVERIFY2(!cmake.isEmpty(), "client/CMakeLists.txt is missing");
+    bool named = false;
+    for (QByteArray line : cmake.split('\n')) {
+        if (line.contains("FATAL_ERROR") && line.contains("TP_ONNXRUNTIME_VERSION"))
+            named = true;
+    }
+    QVERIFY2(named, "header FATAL_ERROR must name the pin");
+}
+
+void TstFaceProbe::cmakeAcceptsOrtInclude()
+{
+    const QByteArray cmake = readFile(cmakeListsPath());
+    QVERIFY2(!cmake.isEmpty(), "client/CMakeLists.txt is missing");
+    QVERIFY2(cmake.contains("TP_ORT_INCLUDE"),
+             "CMake must accept an include path from the build script");
+}
+
+void TstFaceProbe::cmakeCommentOmitsStepHistory()
+{
+    const QByteArray cmake = readFile(cmakeListsPath());
+    QVERIFY2(!cmake.isEmpty(), "client/CMakeLists.txt is missing");
+    QVERIFY2(!cmake.contains("P.0"),
+             "probe comment must not cite step P.0");
+}
+
+void TstFaceProbe::buildAndroidEnsuresHeadersBeforeConfigure()
+{
+    const QByteArray script = readFile(scriptPath());
+    QVERIFY2(!script.isEmpty(), "build-android.ps1 is missing");
+    const int ensureAt = script.indexOf("onnxruntime_cxx_api.h");
+    QVERIFY2(ensureAt >= 0, "script does not resolve ORT headers");
+    const int cmakeAt = script.indexOf("cmake configure");
+    QVERIFY2(cmakeAt >= 0, "cmake configure step is missing");
+    QVERIFY2(ensureAt < cmakeAt, "headers must exist before cmake configure");
+    QVERIFY2(script.contains("TP_ORT_INCLUDE"),
+             "script must pass the resolved include path");
 }
 
 void TstFaceProbe::stage1PathDoesNotInvokeAdb()
