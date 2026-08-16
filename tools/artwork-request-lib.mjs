@@ -118,6 +118,37 @@ export function isLiveDuplicateError(result) {
   return String(result.error || "").startsWith("live artwork already exists")
 }
 
+export function artworkWorkerRunnerPath(env) {
+  const local = String((env || {}).LOCALAPPDATA || "").replace(/[\\/]+$/, "")
+  if (!local) return ""
+  return local + "\\TripPlanner\\run-artwork-worker.ps1"
+}
+
+export function shouldWakeWorker(result) {
+  if (!result || result.ok !== true) return false
+  if (Number(result.created) > 0) return true
+  if (result.row && result.row.id) return true
+  const rows = result.rows
+  return Array.isArray(rows) && rows.length > 0
+}
+
+export function wakeArtworkWorker(opts) {
+  const o = opts || {}
+  const taskName = o.taskName || "TripPlannerArtworkWorker"
+  if (typeof o.startTask !== "function") {
+    return { ok: false, error: "startTask required" }
+  }
+  try {
+    o.startTask(taskName)
+    return { ok: true, taskName }
+  } catch (err) {
+    return {
+      ok: false,
+      error: String(err && err.message ? err.message : err),
+    }
+  }
+}
+
 export async function requestArtwork(pb, flags, createdBy) {
   if (flags && flags.trip) {
     return requestTrip(pb, flags, createdBy)

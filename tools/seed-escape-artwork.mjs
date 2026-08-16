@@ -4,10 +4,13 @@
  *
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
  *
- * Partial re-run is safe (requestTrip skip). Does not run the worker.
- * Does not approve rows. Does not write client assets.
+ * Partial re-run is safe (requestTrip skip). After created rows this
+ * CLI starts one hidden worker pass. Does not approve rows. Does
+ * not write client assets.
  */
 import PocketBase from "pocketbase"
+import { spawn } from "node:child_process"
+import { existsSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { findEscapeTrip } from "./seed-escape-helpers.mjs"
@@ -16,10 +19,36 @@ import {
   seedTripArtwork,
   formatSeedArtworkLog,
 } from "./seed-escape-artwork-lib.mjs"
+import {
+  shouldWakeWorker,
+  wakeArtworkWorker,
+  artworkWorkerRunnerPath,
+} from "./artwork-request-lib.mjs"
 
 const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
+
+function startRegisteredArtworkTask() {
+  const runner = artworkWorkerRunnerPath(process.env)
+  if (!runner || !existsSync(runner)) {
+    throw new Error("artwork worker runner missing: " + runner)
+  }
+  const child = spawn(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-WindowStyle",
+      "Hidden",
+      "-File",
+      runner,
+    ],
+    { detached: true, stdio: "ignore", windowsHide: true }
+  )
+  child.unref()
+}
 
 function asId(value) {
   if (!value) return ""
@@ -53,6 +82,12 @@ async function main() {
     process.exit(1)
   }
   console.log(formatSeedArtworkLog(result))
+  if (shouldWakeWorker(result)) {
+    const woke = wakeArtworkWorker({ startTask: startRegisteredArtworkTask })
+    if (!woke.ok) {
+      console.error("WARN seed-escape-artwork wake: " + woke.error)
+    }
+  }
 }
 
 const isMain =

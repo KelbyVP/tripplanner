@@ -179,7 +179,7 @@ describe("formatSeedArtworkLog", () => {
 })
 
 describe("seed-escape-artwork CLI", () => {
-  it("finds Escape trip, requests artwork, and does not run the worker (source)", () => {
+  it("finds Escape trip, requests artwork, and wakes the registered task (source)", () => {
     const cliSrc = readFileSync(
       join(root, "tools/seed-escape-artwork.mjs"),
       "utf8"
@@ -190,7 +190,12 @@ describe("seed-escape-artwork CLI", () => {
     )
     assert.match(cliSrc, /findEscapeTrip/)
     assert.match(cliSrc, /requestArtwork|seedTripArtwork/)
-    assert.doesNotMatch(cliSrc, /artwork-worker/)
+    assert.match(cliSrc, /shouldWakeWorker/)
+    assert.match(cliSrc, /wakeArtworkWorker/)
+    assert.match(cliSrc, /artworkWorkerRunnerPath/)
+    assert.match(cliSrc, /-WindowStyle/)
+    assert.match(cliSrc, /Hidden/)
+    assert.doesNotMatch(cliSrc, /artwork-worker\.mjs/)
     assert.doesNotMatch(libSrc, /artwork-worker/)
     assert.doesNotMatch(cliSrc, /approveArtwork|status:\s*["']approved["']/)
     assert.doesNotMatch(libSrc, /approveArtwork|status:\s*["']approved["']/)

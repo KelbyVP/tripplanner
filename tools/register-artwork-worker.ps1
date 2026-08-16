@@ -1,6 +1,8 @@
 # Register the dad2023 artwork worker as a Windows scheduled task.
-# One pass per minute. Credentials from current User/Process env.
-# ASCII only.
+# One catch-up pass at machine start (AtStartup) and at user logon
+# (HKCU Run). Later passes run when the request tool starts the
+# hidden runner. No minute poll.
+# Credentials from current User/Process env. ASCII only.
 #
 # Live generate uses sdxl-comfyui against local ComfyUI. --dry-run on the
 # worker only skips writing client/assets/artwork and the fixture stamp;
@@ -73,6 +75,9 @@ Set-Location '$root'
 exit `$LASTEXITCODE
 "@ | Set-Content -Path $runner -Encoding ASCII
 
+$runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+Set-ItemProperty -Path $runKey -Name $taskName -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`""
+
 if ($Restart) {
   Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 }
@@ -82,9 +87,7 @@ $action = New-ScheduledTaskAction `
   -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`"" `
   -WorkingDirectory $root
 
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) `
-  -RepetitionInterval (New-TimeSpan -Minutes 1) `
-  -RepetitionDuration ([TimeSpan]::FromDays(9999))
+$trigger = New-ScheduledTaskTrigger -AtStartup
 
 $settings = New-ScheduledTaskSettingsSet `
   -AllowStartIfOnBatteries `
@@ -100,6 +103,8 @@ $principal = New-ScheduledTaskPrincipal `
 
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
   -Settings $settings -Principal $principal -Force | Out-Null
+
+Start-ScheduledTask -TaskName $taskName
 
 Write-Host "Registered $taskName"
 Get-ScheduledTask -TaskName $taskName | Format-List TaskName, State

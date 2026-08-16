@@ -18,6 +18,11 @@ import {
   nextReadyWait,
   startScriptPath,
 } from "../../tools/comfy-lifecycle-lib.mjs"
+import {
+  shouldWakeWorker,
+  wakeArtworkWorker,
+  artworkWorkerRunnerPath,
+} from "../../tools/artwork-request-lib.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
@@ -263,5 +268,88 @@ describe("register-artwork-worker hides the task window", () => {
     )
     assert.match(src, /WindowStyle Hidden/)
     assert.doesNotMatch(src, /KEEP_RESIDENT/)
+  })
+
+  it("registers AtStartup catch-up and no minute poll (source)", () => {
+    const src = readFileSync(
+      join(root, "tools", "register-artwork-worker.ps1"),
+      "utf8"
+    )
+    assert.match(src, /AtStartup/)
+    assert.match(src, /Start-ScheduledTask/)
+    assert.match(src, /CurrentVersion\\Run/)
+    assert.doesNotMatch(src, /RepetitionInterval/)
+    assert.doesNotMatch(src, /-Minutes 1/)
+    assert.doesNotMatch(src, /--interval-seconds/)
+    assert.doesNotMatch(src, /KEEP_RESIDENT/)
+  })
+})
+
+describe("artwork-request wakes one worker pass", () => {
+  it("starts the registered task after a successful enqueue (source)", () => {
+    const src = readFileSync(join(root, "tools", "artwork-request.mjs"), "utf8")
+    assert.match(src, /shouldWakeWorker/)
+    assert.match(src, /wakeArtworkWorker/)
+    assert.match(src, /artworkWorkerRunnerPath/)
+    assert.match(src, /-WindowStyle/)
+    assert.match(src, /Hidden/)
+    assert.match(src, /run-artwork-worker\.ps1|artworkWorkerRunnerPath/)
+    assert.doesNotMatch(src, /--interval-seconds/)
+  })
+
+  it("artworkWorkerRunnerPath uses LocalAppData (expected)", () => {
+    assert.equal(
+      artworkWorkerRunnerPath({ LOCALAPPDATA: "C:\\Users\\kelby\\AppData\\Local" }),
+      "C:\\Users\\kelby\\AppData\\Local\\TripPlanner\\run-artwork-worker.ps1"
+    )
+    assert.equal(artworkWorkerRunnerPath({}), "")
+    assert.equal(artworkWorkerRunnerPath(null), "")
+  })
+
+  it("wakes only when enqueue created claimable rows (expected)", () => {
+    assert.equal(shouldWakeWorker({ ok: true, row: { id: "a1" } }), true)
+    assert.equal(shouldWakeWorker({ ok: true, rows: [{ id: "a1" }] }), true)
+    assert.equal(shouldWakeWorker({ ok: true, created: 2, rows: [] }), true)
+  })
+
+  it("does not wake on skip, failure, or empty success (edge)", () => {
+    assert.equal(shouldWakeWorker(null), false)
+    assert.equal(shouldWakeWorker({ ok: false, row: { id: "a1" } }), false)
+    assert.equal(shouldWakeWorker({ ok: true, rows: [] }), false)
+    assert.equal(shouldWakeWorker({ ok: true, created: 0, skipped: 3 }), false)
+    assert.equal(shouldWakeWorker({ ok: true }), false)
+  })
+
+  it("wakeArtworkWorker starts the registered task (expected)", () => {
+    const names = []
+    const woke = wakeArtworkWorker({
+      startTask: (name) => {
+        names.push(name)
+      },
+    })
+    assert.deepEqual(woke, { ok: true, taskName: "TripPlannerArtworkWorker" })
+    assert.deepEqual(names, ["TripPlannerArtworkWorker"])
+  })
+
+  it("wakeArtworkWorker fails closed without startTask (error)", () => {
+    assert.deepEqual(wakeArtworkWorker(), {
+      ok: false,
+      error: "startTask required",
+    })
+    assert.deepEqual(wakeArtworkWorker({}), {
+      ok: false,
+      error: "startTask required",
+    })
+  })
+
+  it("wakeArtworkWorker names the startTask failure (error)", () => {
+    const woke = wakeArtworkWorker({
+      taskName: "OtherTask",
+      startTask: () => {
+        throw new Error("schtasks failed")
+      },
+    })
+    assert.equal(woke.ok, false)
+    assert.match(woke.error, /schtasks failed/)
   })
 })
