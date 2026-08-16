@@ -1,10 +1,17 @@
 // App-only YuNet + SFace. Tests never link this file.
-#include "FaceDetector.h"
-#include "FaceEmbedder.h"
+#include "OnnxFaceBackend.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <dlfcn.h>
 #ifdef __ANDROID__
 #include <android/log.h>
+#endif
 #endif
 
 #include <algorithm>
@@ -20,7 +27,9 @@
 #include <QString>
 #include <QtGlobal>
 
+#ifndef ORT_API_MANUAL_INIT
 #define ORT_API_MANUAL_INIT
+#endif
 #include <onnxruntime_cxx_api.h>
 
 namespace {
@@ -124,11 +133,19 @@ bool ensureOrt()
     static bool ready = false;
     if (ready)
         return true;
+#ifdef _WIN32
+    HMODULE lib = LoadLibraryW(L"onnxruntime.dll");
+    if (!lib)
+        return false;
+    using GetApiBaseFn = const OrtApiBase *(*)();
+    auto getApiBase = reinterpret_cast<GetApiBaseFn>(GetProcAddress(lib, "OrtGetApiBase"));
+#else
     void *lib = dlopen("libonnxruntime.so", RTLD_NOW);
     if (!lib)
         return false;
     using GetApiBaseFn = const OrtApiBase *(*)();
     auto getApiBase = reinterpret_cast<GetApiBaseFn>(dlsym(lib, "OrtGetApiBase"));
+#endif
     if (!getApiBase)
         return false;
     const OrtApiBase *base = getApiBase();

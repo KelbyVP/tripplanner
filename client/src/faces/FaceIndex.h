@@ -18,6 +18,7 @@ struct FaceRow {
     float h = 0;
     float score = 0;
     QVector<float> embedding;
+    QString model;
     QJsonObject extra;
 };
 
@@ -34,9 +35,11 @@ struct GalleryRow {
     QString id;
     QString userId;
     QVector<float> embedding;
+    QString model;
     QJsonObject extra;
 };
 
+/// Idle work cursor. Not a store row. Phase 5 import ignores it.
 struct PendingMedia {
     QString id;
     QString mediaId;

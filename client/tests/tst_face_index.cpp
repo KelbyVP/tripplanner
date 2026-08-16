@@ -35,14 +35,16 @@ private slots:
     void atomicWriteLeavesNoTmp();
     void missingFileLoadsEmpty();
     void corruptFileRefusesAndKeepsLastGood();
-    void missingPendingFileIsDropped();
+    void missingPendingFileIsKept();
+    void pendingSurvivesSaveLoad();
     void leftoverKeysSurviveSaveLoad();
     void defaultRootIsAppDataFaces();
     void notifyPendingIgnoresEmpty();
     void confirmMatchRefusesUnknownFace();
     void confirmMatchIsIdempotent();
     void scoreRefusesWrongDim();
-    void modelMismatchSkipsGlobalKeepsGallery();
+    void modelMismatchSkipsGlobalAndGallery();
+    void gallerySkippedWhenRowModelDiffers();
     void indexAtIdleWithoutBackendIsNoop();
     void alreadyIndexedMediaIsNotDetectedAgain();
     void refusesVersionZero();
@@ -340,7 +342,7 @@ void TstFaceIndex::corruptFileRefusesAndKeepsLastGood()
     QCOMPARE(idx.faces().size(), 1);
 }
 
-void TstFaceIndex::missingPendingFileIsDropped()
+void TstFaceIndex::missingPendingFileIsKept()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -352,7 +354,24 @@ void TstFaceIndex::missingPendingFileIsDropped()
     idx.indexAtIdle();
     QCOMPARE(det.calls, 0);
     QCOMPARE(idx.faces().size(), 0);
-    QCOMPARE(idx.pending().size(), 0);
+    QCOMPARE(idx.pending().size(), 1);
+}
+
+void TstFaceIndex::pendingSurvivesSaveLoad()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString png = writePng(tmp.path(), QStringLiteral("a.png"));
+    {
+        FaceIndex idx(tmp.path(), QStringLiteral("scope-a"));
+        idx.notifyPending(QStringLiteral("media-1"), png);
+        QCOMPARE(idx.pending().size(), 1);
+    }
+    FaceIndex again(tmp.path(), QStringLiteral("scope-a"));
+    QVERIFY(again.load());
+    QCOMPARE(again.pending().size(), 1);
+    QCOMPARE(again.pending().at(0).mediaId, QStringLiteral("media-1"));
+    QCOMPARE(again.pending().at(0).path, png);
 }
 
 void TstFaceIndex::leftoverKeysSurviveSaveLoad()
@@ -442,7 +461,7 @@ void TstFaceIndex::scoreRefusesWrongDim()
     QCOMPARE(hits.size(), 0);
 }
 
-void TstFaceIndex::modelMismatchSkipsGlobalKeepsGallery()
+void TstFaceIndex::modelMismatchSkipsGlobalAndGallery()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -456,8 +475,30 @@ void TstFaceIndex::modelMismatchSkipsGlobalKeepsGallery()
     QVERIFY(idx.confirmMatch(idx.faces().at(0).id, QStringLiteral("user-jill")));
     const auto hits = idx.score(FakeFaceEmbedder::unit(6), QStringLiteral("other"),
                                 {{QStringLiteral("user-jill"), jillSig()}});
-    QVERIFY(!hits.isEmpty());
-    QCOMPARE(hits.at(0).cosine, 1.f);
+    QVERIFY(hits.isEmpty());
+}
+
+void TstFaceIndex::gallerySkippedWhenRowModelDiffers()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FaceIndex idx(tmp.path(), QStringLiteral("scope-a"));
+    QJsonObject gal;
+    gal.insert(QStringLiteral("id"), QStringLiteral("g1"));
+    gal.insert(QStringLiteral("user_id"), QStringLiteral("user-jill"));
+    gal.insert(QStringLiteral("embedding"),
+               FaceSignature::encodeVector(FakeFaceEmbedder::unit(4)));
+    gal.insert(QStringLiteral("model"), QStringLiteral("old-sface"));
+    QJsonObject obj;
+    obj.insert(QStringLiteral("version"), 1);
+    obj.insert(QStringLiteral("faces"), QJsonArray{});
+    obj.insert(QStringLiteral("matches"), QJsonArray{});
+    obj.insert(QStringLiteral("gallery"), QJsonArray{gal});
+    writeJson(idx.filePath(), obj);
+    QVERIFY(idx.load());
+    const auto hits = idx.score(FakeFaceEmbedder::unit(4), QStringLiteral("sface"),
+                                {{QStringLiteral("user-jill"), jillSig()}});
+    QVERIFY(hits.isEmpty() || hits.at(0).cosine < 0.5f);
 }
 
 void TstFaceIndex::indexAtIdleWithoutBackendIsNoop()
@@ -537,6 +578,7 @@ void TstFaceIndex::nullImagePendingDoesNotDetect()
     idx.indexAtIdle();
     QCOMPARE(det.calls, 0);
     QCOMPARE(idx.faces().size(), 0);
+    QCOMPARE(idx.pending().size(), 1);
 }
 
 void TstFaceIndex::emptyEmbedDropsFace()

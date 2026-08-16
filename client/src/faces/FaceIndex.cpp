@@ -20,11 +20,12 @@ constexpr int kVersion = 1;
 const QStringList kFaceKeys = {
     QStringLiteral("id"), QStringLiteral("media_id"),
     QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("w"), QStringLiteral("h"),
-    QStringLiteral("score"), QStringLiteral("embedding")};
+    QStringLiteral("score"), QStringLiteral("embedding"), QStringLiteral("model")};
 const QStringList kMatchKeys = {
     QStringLiteral("id"), QStringLiteral("face_id"), QStringLiteral("user_id")};
 const QStringList kGalleryKeys = {
-    QStringLiteral("id"), QStringLiteral("user_id"), QStringLiteral("embedding")};
+    QStringLiteral("id"), QStringLiteral("user_id"), QStringLiteral("embedding"),
+    QStringLiteral("model")};
 const QStringList kTopKeys = {
     QStringLiteral("version"), QStringLiteral("faces"), QStringLiteral("matches"),
     QStringLiteral("gallery"), QStringLiteral("pending"), QStringLiteral("face_signature")};
@@ -74,6 +75,7 @@ QJsonObject faceToJson(const FaceRow &row)
     obj.insert(QStringLiteral("h"), static_cast<double>(row.h));
     obj.insert(QStringLiteral("score"), static_cast<double>(row.score));
     obj.insert(QStringLiteral("embedding"), FaceSignature::encodeVector(row.embedding));
+    obj.insert(QStringLiteral("model"), row.model);
     applyExtra(&obj, row.extra);
     return obj;
 }
@@ -89,6 +91,7 @@ FaceRow faceFromJson(const QJsonObject &obj)
     row.h = static_cast<float>(obj.value(QStringLiteral("h")).toDouble());
     row.score = static_cast<float>(obj.value(QStringLiteral("score")).toDouble());
     row.embedding = FaceSignature::decodeVector(obj.value(QStringLiteral("embedding")).toString());
+    row.model = obj.value(QStringLiteral("model")).toString();
     row.extra = leftovers(obj, kFaceKeys);
     if (row.id.isEmpty())
         row.id = newId();
@@ -123,6 +126,7 @@ QJsonObject galleryToJson(const GalleryRow &row)
     obj.insert(QStringLiteral("id"), row.id);
     obj.insert(QStringLiteral("user_id"), row.userId);
     obj.insert(QStringLiteral("embedding"), FaceSignature::encodeVector(row.embedding));
+    obj.insert(QStringLiteral("model"), row.model);
     applyExtra(&obj, row.extra);
     return obj;
 }
@@ -133,6 +137,7 @@ GalleryRow galleryFromJson(const QJsonObject &obj)
     row.id = obj.value(QStringLiteral("id")).toString();
     row.userId = obj.value(QStringLiteral("user_id")).toString();
     row.embedding = FaceSignature::decodeVector(obj.value(QStringLiteral("embedding")).toString());
+    row.model = obj.value(QStringLiteral("model")).toString();
     row.extra = leftovers(obj, kGalleryKeys);
     if (row.id.isEmpty())
         row.id = newId();
@@ -284,12 +289,14 @@ void FaceIndex::notifyPending(const QString &mediaId, const QString &imagePath)
     row.mediaId = mediaId;
     row.path = imagePath;
     m_pending.append(row);
+    save();
 }
 
 void FaceIndex::indexAtIdle()
 {
     if (!m_detector || !m_embedder)
         return;
+    QVector<PendingMedia> keep;
     for (const PendingMedia &row : m_pending) {
         bool have = false;
         for (const FaceRow &face : m_faces) {
@@ -300,11 +307,15 @@ void FaceIndex::indexAtIdle()
         }
         if (have)
             continue;
-        if (!QFileInfo::exists(row.path))
+        if (!QFileInfo::exists(row.path)) {
+            keep.append(row);
             continue;
+        }
         const QImage img(row.path);
-        if (img.isNull())
+        if (img.isNull()) {
+            keep.append(row);
             continue;
+        }
         const QVector<DetectedFace> boxes = m_detector->detect(img);
         for (const DetectedFace &box : boxes) {
             const QVector<float> emb = FaceSignature::l2Normalize(m_embedder->embed(cropFace(img, box)));
@@ -319,10 +330,11 @@ void FaceIndex::indexAtIdle()
             face.h = box.h;
             face.score = box.score;
             face.embedding = emb;
+            face.model = m_embedder->modelId();
             m_faces.append(face);
         }
     }
-    m_pending.clear();
+    m_pending = keep;
     save();
 }
 
@@ -352,6 +364,7 @@ bool FaceIndex::confirmMatch(const QString &faceId, const QString &userId)
     gal.id = newId();
     gal.userId = userId;
     gal.embedding = face->embedding;
+    gal.model = face->model;
     m_gallery.append(gal);
     save();
     return true;
@@ -370,6 +383,8 @@ QVector<ScoreHit> FaceIndex::score(const QVector<float> &probe, const QString &p
             best = person.signature.bestCosine(n);
         for (const GalleryRow &row : m_gallery) {
             if (row.userId != person.userId)
+                continue;
+            if (row.model != probeModel)
                 continue;
             const float c = FaceSignature::cosine(n, row.embedding);
             if (c > best)

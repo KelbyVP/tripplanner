@@ -12,6 +12,7 @@ migrate((app) => {
     maxSelect: 5,
     maxSize: 5242880,
     mimeTypes: ["image/jpeg", "image/png", "image/webp"],
+    protected: true,
   }))
   users.fields.add(new JSONField({
     name: "face_signature",

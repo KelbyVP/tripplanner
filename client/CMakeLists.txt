@@ -134,10 +134,7 @@ if(ANDROID)
         QT_ANDROID_TARGET_SDK_VERSION 35)
 endif()
 
-# Device-only arm64 probe and OnnxFaceBackend. Not in TP_SOURCES. Headers come from
-# the Windows zip cache or the gradle AAR prefab. The .so is already in the APK.
-# OnnxFaceBackend needs that same cache on WIN32; the default desktop configure
-# does not compile it, so a missing cache does not fail the desktop gate.
+# FaceProbe and OnnxFaceBackend stay off TripPlannerCore so ctest never loads a model.
 if(ANDROID)
     target_sources(TripPlannerApp PRIVATE src/FaceProbe.cpp src/faces/OnnxFaceBackend.cpp)
     set(_tp_ort_inc "")
@@ -193,6 +190,26 @@ if(ANDROID)
     target_include_directories(TripPlannerApp PRIVATE "${_tp_ort_inc}")
     target_compile_definitions(TripPlannerApp PRIVATE ORT_API_MANUAL_INIT)
     target_link_libraries(TripPlannerApp PRIVATE dl log)
+endif()
+
+if(WIN32)
+    set(_tp_win_ort_inc "")
+    set(_tp_ort_cache "$ENV{LOCALAPPDATA}/TripPlanner/ort-cache")
+    if(EXISTS "${_tp_ort_cache}")
+        file(GLOB_RECURSE _tp_win_ort_hxx "${_tp_ort_cache}/*.h")
+        foreach(_h IN LISTS _tp_win_ort_hxx)
+            get_filename_component(_tp_win_ort_name "${_h}" NAME)
+            if(_tp_win_ort_name STREQUAL "onnxruntime_cxx_api.h")
+                get_filename_component(_tp_win_ort_inc "${_h}" DIRECTORY)
+                break()
+            endif()
+        endforeach()
+    endif()
+    if(_tp_win_ort_inc)
+        target_sources(TripPlannerApp PRIVATE src/faces/OnnxFaceBackend.cpp)
+        target_include_directories(TripPlannerApp PRIVATE "${_tp_win_ort_inc}")
+        target_compile_definitions(TripPlannerApp PRIVATE ORT_API_MANUAL_INIT)
+    endif()
 endif()
 
 # WebSockets stay forbidden. The artwork channel may link the Network module.

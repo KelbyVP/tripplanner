@@ -117,6 +117,9 @@ void TstFaceBackend::testBinaryDoesNotLinkOnnxBackend()
     QFile backend(QDir(root).filePath(QStringLiteral("src/faces/")
                                       + QStringLiteral("Onnx") + QStringLiteral("FaceBackend.cpp")));
     QVERIFY2(backend.exists(), "app-only backend source is missing");
+    QFile header(QDir(root).filePath(QStringLiteral("src/faces/")
+                                     + QStringLiteral("Onnx") + QStringLiteral("FaceBackend.h")));
+    QVERIFY2(header.exists(), "app-only backend header is missing");
 }
 
 QTEST_MAIN(TstFaceBackend)

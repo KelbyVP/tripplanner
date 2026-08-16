@@ -62,6 +62,7 @@ describe("face enrollment fields on users", () => {
     assert.ok(photos, "enrollment_photos missing")
     assert.equal(photos.type, "file")
     assert.equal(photos.maxSelect, 5)
+    assert.equal(photos.protected, true)
     assert.deepEqual(photos.mimeTypes, ["image/jpeg", "image/png", "image/webp"])
     assert.ok(sig, "face_signature missing")
     assert.equal(sig.type, "json")
