@@ -108,7 +108,11 @@ private:
     int indexOfId(const QString &id) const;
     int indexOfRemote(const QString &remoteId) const;
     void applyWriteDefaults(CaptureRecord *row) const;
-    QString writeMedia(const CaptureRecord &row, const QByteArray &bytes) const;
+    QString plannedMediaRel(const CaptureRecord &row) const;
+    QString writeMediaTemp(const CaptureRecord &row, const QByteArray &bytes) const;
+    bool commitMedia(const QString &rel) const;
+    void abortMedia(const QString &rel) const;
+    void removeRel(const QString &rel) const;
 
     QString m_root;
     QString m_deviceId;

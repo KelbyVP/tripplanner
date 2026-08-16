@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -120,6 +121,7 @@ private slots:
     void appendFailsWhenRootIsAFile();
     void saveFailRollsBackAndLoadOpenFail();
     void recoverSkipsSidecarsAndMixedJson();
+    void ingestRemoteNewDayKeepsOneId();
 };
 
 void TstCaptureIndex::appendListGetReload()
@@ -569,6 +571,8 @@ void TstCaptureIndex::saveFailRollsBackAndLoadOpenFail()
     FileCaptureIndex idx(tmp.path(), plat);
     CaptureRecord seeded = photoRow();
     seeded.remoteId = QStringLiteral("r-exist");
+    const QByteArray oldBytes = QByteArrayLiteral("jpeg");
+    QVERIFY(writeMedia(tmp.path(), seeded, oldBytes));
     QVERIFY(idx.append(seeded));
     ClockObservation obs;
     obs.entryId = kId;
@@ -594,6 +598,12 @@ void TstCaptureIndex::saveFailRollsBackAndLoadOpenFail()
     mergeFail.caption = QStringLiteral("merged");
     QVERIFY(!idx.ingestRemote(mergeFail, QByteArrayLiteral("merge")));
     QCOMPARE(idx.get(kId).caption, QString());
+    QCOMPARE(idx.get(kId).sha256, QString::fromLatin1(shaHex(oldBytes)));
+    QFile leftover(QDir(tmp.path()).filePath(seeded.path));
+    QVERIFY(leftover.open(QIODevice::ReadOnly));
+    QCOMPARE(leftover.readAll(), oldBytes);
+    leftover.close();
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(seeded.path + QStringLiteral(".tmp"))));
 
     QVERIFY(QDir(tmpDir).rmdir(tmpDir));
     QVERIFY(idx.confirmTrash(kId));
@@ -627,6 +637,16 @@ void TstCaptureIndex::saveFailRollsBackAndLoadOpenFail()
         QStringLiteral("2026-09-27/") + dirFile.id + QStringLiteral(".jpg"));
     QVERIFY(QDir().mkpath(mediaDir));
     QVERIFY(!writer.ingestRemote(dirFile, QByteArrayLiteral("bytes")));
+
+    QTemporaryDir tmpAsDir;
+    QVERIFY(tmpAsDir.isValid());
+    FileCaptureIndex blockedTmp(tmpAsDir.path(), plat);
+    CaptureRecord tmpBlock = photoRow();
+    tmpBlock.id = QStringLiteral("tmpb0000-0000-4000-8000-00000000000b");
+    const QString mediaTmpPath = QDir(tmpAsDir.path()).filePath(
+        QStringLiteral("2026-09-27/") + tmpBlock.id + QStringLiteral(".jpg.tmp"));
+    QVERIFY(QDir().mkpath(mediaTmpPath));
+    QVERIFY(!blockedTmp.ingestRemote(tmpBlock, QByteArrayLiteral("bytes")));
 }
 
 void TstCaptureIndex::recoverSkipsSidecarsAndMixedJson()
@@ -670,6 +690,62 @@ void TstCaptureIndex::recoverSkipsSidecarsAndMixedJson()
     QCOMPARE(idx.get(kId).screenState, QStringLiteral("unscreened"));
     QCOMPARE(idx.get(kId).reviewState, QStringLiteral("kept"));
     QCOMPARE(idx.clocks().size(), 1);
+}
+
+void TstCaptureIndex::ingestRemoteNewDayKeepsOneId()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices plat;
+    FileCaptureIndex idx(tmp.path(), plat);
+
+    CaptureRecord local = photoRow();
+    local.remoteId = QStringLiteral("r-day");
+    local.poster = QStringLiteral("2026-09-27/") + kId + QStringLiteral(".poster.jpg");
+    QVERIFY(writeMedia(tmp.path(), local, QByteArrayLiteral("old")));
+    QVERIFY(writeRaw(QDir(tmp.path()).filePath(local.poster), QByteArrayLiteral("poster")));
+    QVERIFY(idx.append(local));
+    const QString oldAbs = QDir(tmp.path()).filePath(local.path);
+    const QString oldPoster = QDir(tmp.path()).filePath(local.poster);
+
+    CaptureRecord incoming = photoRow();
+    incoming.remoteId = QStringLiteral("r-day");
+    incoming.dayDate = QStringLiteral("2026-10-02");
+    incoming.poster.clear();
+    const QByteArray next = QByteArrayLiteral("new-day");
+    QVERIFY(idx.ingestRemote(incoming, next));
+    const CaptureRecord got = idx.get(kId);
+    QCOMPARE(got.path, QStringLiteral("2026-10-02/") + kId + QStringLiteral(".jpg"));
+    QCOMPARE(idx.listVisible().size(), 1);
+    QVERIFY(!QFile::exists(oldAbs));
+    QVERIFY(!QFile::exists(oldPoster));
+    QVERIFY(QFile::exists(QDir(tmp.path()).filePath(got.path)));
+
+    FileCaptureIndex reloaded(tmp.path(), plat);
+    QCOMPARE(reloaded.listVisible().size(), 1);
+    QCOMPARE(reloaded.get(kId).id, kId);
+    QCOMPARE(reloaded.get(kId).path, got.path);
+    QCOMPARE(reloaded.get(kId).sha256, QString::fromLatin1(shaHex(next)));
+
+    int media = 0;
+    QDirIterator it(tmp.path(), QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QFileInfo info(it.next());
+        const QString suffix = info.suffix().toLower();
+        if (suffix == QLatin1String("jpg") || suffix == QLatin1String("m4a")
+            || suffix == QLatin1String("mp4")) {
+            ++media;
+        }
+    }
+    QCOMPARE(media, 1);
+
+    const QString cloneDir = QDir(tmp.path()).filePath(QStringLiteral("2026-10-03"));
+    QVERIFY(QDir().mkpath(cloneDir));
+    QVERIFY(writeRaw(QDir(cloneDir).filePath(kId + QStringLiteral(".jpg")),
+                     QByteArrayLiteral("clone")));
+    FileCaptureIndex again(tmp.path(), plat);
+    QCOMPARE(again.listVisible().size(), 1);
+    QCOMPARE(again.get(kId).path, got.path);
 }
 
 QTEST_MAIN(TstCaptureIndex)

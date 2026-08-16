@@ -211,6 +211,18 @@ bool isIndexedPath(const QVector<CaptureRecord> &entries, const QString &rel)
     return false;
 }
 
+bool writeFileFully(const QString &path, const QByteArray &data)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const bool ok = f.write(data) == data.size() && f.flush();
+    f.close();
+    if (!ok)
+        QFile::remove(path);
+    return ok;
+}
+
 } // namespace
 
 CaptureIndex::~CaptureIndex() = default;
@@ -413,7 +425,7 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
     applyWriteDefaults(&copy);
     copy.screened = false;
     copy.screenState = QStringLiteral("unscreened");
-    const QString path = writeMedia(copy, bytes);
+    const QString path = writeMediaTemp(copy, bytes);
     if (path.isEmpty())
         return false;
     copy.path = path;
@@ -429,7 +441,16 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
             m_entries[i] = previous;
         else
             m_entries.removeLast();
+        abortMedia(path);
         return false;
+    }
+    if (!commitMedia(path))
+        return false;
+    if (i >= 0) {
+        if (!previous.path.isEmpty() && previous.path != path)
+            removeRel(previous.path);
+        if (!previous.poster.isEmpty() && previous.poster != copy.poster)
+            removeRel(previous.poster);
     }
     return true;
 }
@@ -495,17 +516,13 @@ bool FileCaptureIndex::save()
 
     const QString dest = QDir(m_root).filePath(kIndexName);
     const QString tmp = QDir(m_root).filePath(kTmpName);
-    QFile f(tmp);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
     // QJsonObject key order is not insertion order; the file must start with version.
     const QByteArray bodyJson = QJsonDocument(body).toJson(QJsonDocument::Indented);
     const int brace = bodyJson.indexOf('{');
     QByteArray json = QByteArrayLiteral("{\n    \"version\": 1,");
     json += bodyJson.mid(brace + 1);
-    f.write(json);
-    f.flush();
-    f.close();
+    if (!writeFileFully(tmp, json))
+        return false;
     const bool replaced = (!QFile::exists(dest) || QFile::remove(dest))
         && QFile::rename(tmp, dest);
     if (!replaced) {
@@ -540,15 +557,19 @@ void FileCaptureIndex::recoverUnmatched()
         const QString rel = QDir::fromNativeSeparators(QDir(m_root).relativeFilePath(abs));
         if (isIndexedPath(m_entries, rel))
             continue;
+        const QUuid parsedId = QUuid::fromString(info.completeBaseName());
+        if (!parsedId.isNull()
+            && indexOfId(parsedId.toString(QUuid::WithoutBraces)) >= 0) {
+            continue;
+        }
         QFile f(abs);
         if (!f.open(QIODevice::ReadOnly))
             continue;
         const QByteArray bytes = f.readAll();
         f.close();
         CaptureRecord row;
-        const QUuid parsed = QUuid::fromString(info.completeBaseName());
-        row.id = parsed.isNull() ? QUuid::createUuid().toString(QUuid::WithoutBraces)
-                                 : parsed.toString(QUuid::WithoutBraces);
+        row.id = parsedId.isNull() ? QUuid::createUuid().toString(QUuid::WithoutBraces)
+                                   : parsedId.toString(QUuid::WithoutBraces);
         row.kind = kind;
         row.path = rel;
         row.sha256 = hexSha(bytes);
@@ -611,7 +632,7 @@ void FileCaptureIndex::applyWriteDefaults(CaptureRecord *row) const
         row->mime = mimeForKind(row->kind);
 }
 
-QString FileCaptureIndex::writeMedia(const CaptureRecord &row, const QByteArray &bytes) const
+QString FileCaptureIndex::plannedMediaRel(const CaptureRecord &row) const
 {
     QString folder = row.dayDate;
     if (!kDayFolder.match(folder).hasMatch()) {
@@ -620,14 +641,38 @@ QString FileCaptureIndex::writeMedia(const CaptureRecord &row, const QByteArray 
         else
             folder = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"));
     }
-    const QString rel = folder + QLatin1Char('/') + row.id + extForKind(row.kind);
+    return folder + QLatin1Char('/') + row.id + extForKind(row.kind);
+}
+
+QString FileCaptureIndex::writeMediaTemp(const CaptureRecord &row, const QByteArray &bytes) const
+{
+    const QString rel = plannedMediaRel(row);
     const QString abs = QDir(m_root).filePath(rel);
+    if (QFileInfo(abs).isDir())
+        return {};
     if (!QDir().mkpath(QFileInfo(abs).absolutePath()))
         return {};
-    QFile f(abs);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    const QString tmp = abs + QStringLiteral(".tmp");
+    if (!writeFileFully(tmp, bytes))
         return {};
-    f.write(bytes);
     return rel;
+}
+
+bool FileCaptureIndex::commitMedia(const QString &rel) const
+{
+    const QString abs = QDir(m_root).filePath(rel);
+    const QString tmp = abs + QStringLiteral(".tmp");
+    QFile::remove(abs);
+    return QFile::rename(tmp, abs);
+}
+
+void FileCaptureIndex::abortMedia(const QString &rel) const
+{
+    QFile::remove(QDir(m_root).filePath(rel) + QStringLiteral(".tmp"));
+}
+
+void FileCaptureIndex::removeRel(const QString &rel) const
+{
+    QFile::remove(QDir(m_root).filePath(rel));
 }
 
