@@ -4,9 +4,11 @@
 
 #include <QtTest>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 
 class TstAndroidCmake : public QObject
@@ -147,6 +149,38 @@ void TstAndroidCmake::androidConfigureSucceeds()
     QVERIFY2(QFileInfo(cmakeListsPath()).isFile(), "client CMakeLists.txt is missing");
     QVERIFY2(readCmake().contains("if(ANDROID)"), "if(ANDROID) is missing");
 
+    const QRegularExpression pinRe(
+        QStringLiteral("set\\(TP_ONNXRUNTIME_VERSION\\s+\"([^\"]+)\""));
+    const QRegularExpressionMatch pinMatch =
+        pinRe.match(QString::fromUtf8(readCmake()));
+    const QString pin = pinMatch.hasMatch() ? pinMatch.captured(1) : QString();
+
+    QString ortInclude;
+    const QString ortCache = QDir::fromNativeSeparators(
+        QDir(qEnvironmentVariable("LOCALAPPDATA")).filePath(QStringLiteral("TripPlanner/ort-cache")));
+    QDirIterator cacheIt(ortCache, {QStringLiteral("onnxruntime_cxx_api.h")},
+                         QDir::Files, QDirIterator::Subdirectories);
+    if (cacheIt.hasNext())
+        ortInclude = QFileInfo(cacheIt.next()).absolutePath();
+
+    bool pinnedAar = false;
+    if (!pin.isEmpty()) {
+        const QString gradleOrt = QDir::fromNativeSeparators(
+            QDir(qEnvironmentVariable("USERPROFILE"))
+                .filePath(QStringLiteral(
+                    ".gradle/caches/modules-2/files-2.1/com.microsoft.onnxruntime/onnxruntime-android")));
+        QDirIterator aarIt(gradleOrt, {QStringLiteral("*.aar")}, QDir::Files,
+                           QDirIterator::Subdirectories);
+        while (aarIt.hasNext()) {
+            if (aarIt.next().contains(pin)) {
+                pinnedAar = true;
+                break;
+            }
+        }
+    }
+    if (ortInclude.isEmpty() && !pinnedAar)
+        QSKIP("ORT headers are not in ort-cache or the pinned gradle AAR");
+
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString buildDir = tmp.path();
@@ -159,7 +193,7 @@ void TstAndroidCmake::androidConfigureSucceeds()
         env.insert(QStringLiteral("JAVA_HOME"), javaHome);
     proc.setProcessEnvironment(env);
     proc.setProgram(cmake);
-    proc.setArguments({
+    QStringList cmakeArgs = {
         QStringLiteral("-S"),
         clientRoot(),
         QStringLiteral("-B"),
@@ -173,7 +207,10 @@ void TstAndroidCmake::androidConfigureSucceeds()
         QStringLiteral("-DANDROID_SDK_ROOT=") + sdk,
         QStringLiteral("-DANDROID_NDK_ROOT=") + ndk,
         QStringLiteral("-DCMAKE_MAKE_PROGRAM=") + ninja,
-    });
+    };
+    if (!ortInclude.isEmpty())
+        cmakeArgs.append(QStringLiteral("-DTP_ORT_INCLUDE=") + ortInclude);
+    proc.setArguments(cmakeArgs);
     proc.start();
     QVERIFY2(proc.waitForFinished(180000), "Android cmake configure timed out");
     const QByteArray out = proc.readAllStandardOutput() + proc.readAllStandardError();

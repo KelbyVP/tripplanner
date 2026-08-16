@@ -106,6 +106,82 @@ if (-not (Test-Path -LiteralPath $BuildDir)) {
     New-Item -ItemType Directory -Path $BuildDir | Out-Null
 }
 
+# Headers must exist before the configure step. CMake does not download.
+function Resolve-OrtHeaders {
+    $cacheRoot = Join-Path $env:LOCALAPPDATA "TripPlanner\ort-cache"
+    $headerDir = Join-Path $cacheRoot ("headers-" + $ortVersion)
+    $marker = Join-Path $headerDir "onnxruntime_cxx_api.h"
+    if (Test-Path -LiteralPath $marker) {
+        return $headerDir
+    }
+
+    $aar = $null
+    $gradleOrt = Join-Path $env:USERPROFILE ".gradle\caches\modules-2\files-2.1\com.microsoft.onnxruntime\onnxruntime-android"
+    if (Test-Path -LiteralPath $gradleOrt) {
+        $found = @(Get-ChildItem -LiteralPath $gradleOrt -Recurse -Filter "*.aar" -ErrorAction SilentlyContinue)
+        foreach ($f in $found) {
+            if ($f.FullName.IndexOf($ortVersion) -ge 0) {
+                $aar = $f.FullName
+                break
+            }
+        }
+    }
+
+    if (-not $aar) {
+        if (-not (Test-Path -LiteralPath $cacheRoot)) {
+            New-Item -ItemType Directory -Path $cacheRoot | Out-Null
+        }
+        $dlDir = Join-Path $cacheRoot ("aar-" + $ortVersion)
+        if (-not (Test-Path -LiteralPath $dlDir)) {
+            New-Item -ItemType Directory -Path $dlDir | Out-Null
+        }
+        $aar = Join-Path $dlDir ("onnxruntime-android-" + $ortVersion + ".aar")
+        if (-not (Test-Path -LiteralPath $aar)) {
+            $rel = "repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/{0}/onnxruntime-android-{0}.aar" -f $ortVersion
+            $uri = "https://" + $rel
+            $prevTls = [Net.ServicePointManager]::SecurityProtocol
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                Invoke-WebRequest -Uri $uri -OutFile $aar -UseBasicParsing
+            } catch {
+                Write-Fail ("ORT headers: cannot resolve pin {0}: {1}" -f $ortVersion, $_.Exception.Message)
+            } finally {
+                [Net.ServicePointManager]::SecurityProtocol = $prevTls
+            }
+        }
+    }
+
+    if (-not (Test-Path -LiteralPath $headerDir)) {
+        New-Item -ItemType Directory -Path $headerDir | Out-Null
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($aar)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace("\", "/")
+            if ($name -like "headers/*.h") {
+                $out = Join-Path $headerDir $entry.Name
+                $src = $entry.Open()
+                $dst = [System.IO.File]::Create($out)
+                try {
+                    $src.CopyTo($dst)
+                } finally {
+                    $dst.Dispose()
+                    $src.Dispose()
+                }
+            }
+        }
+    } finally {
+        $zip.Dispose()
+    }
+    if (-not (Test-Path -LiteralPath $marker)) {
+        Write-Fail ("ORT headers missing after extract for pin {0}" -f $ortVersion)
+    }
+    return $headerDir
+}
+
+$ortInclude = Resolve-OrtHeaders
+
 Invoke-Step -Name "cmake configure" -File $CMake -ArgList @(
     "-S", $ClientRoot,
     "-B", $BuildDir,
@@ -117,7 +193,8 @@ Invoke-Step -Name "cmake configure" -File $CMake -ArgList @(
     ("-DANDROID_SDK_ROOT={0}" -f $SdkRoot),
     ("-DANDROID_NDK_ROOT={0}" -f $NdkRoot),
     ("-DCMAKE_MAKE_PROGRAM={0}" -f $Ninja),
-    "-DQT_NO_GLOBAL_APK_TARGET_PART_OF_ALL=ON"
+    "-DQT_NO_GLOBAL_APK_TARGET_PART_OF_ALL=ON",
+    ("-DTP_ORT_INCLUDE={0}" -f $ortInclude)
 )
 
 # ALL copies the .so into android-build/libs. apk_all is off, so gradle waits.
@@ -275,4 +352,118 @@ foreach ($perm in $perms) {
 }
 
 Write-Host ("PASS  stage 1  abi arm64-v8a  package {0} bytes  onnxruntime lib present  models 3/3  manifest ok" -f $pkgSize)
+
+# Stage 2 needs a phone. Wave 1 does not wait for one.
+if (-not $env:TP_ANDROID_SERIAL) {
+    exit 0
+}
+$serial = [string]$env:TP_ANDROID_SERIAL
+$serial = $serial.Trim()
+if (-not $serial) {
+    exit 0
+}
+
+function Write-Fail2([string]$msg) {
+    Write-Host ("FAIL  stage 2  {0}" -f $msg)
+    exit 1
+}
+
+$adb = Join-Path $SdkRoot "platform-tools\adb.exe"
+if (-not (Test-Path -LiteralPath $adb)) {
+    Write-Fail2 ("missing {0}" -f $adb)
+}
+
+$prevAdb = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+
+function Invoke-Adb {
+    param([string[]]$ArgList)
+    $out = & $adb -s $serial @ArgList 2>&1 | ForEach-Object { $_.ToString() }
+    $script:AdbCode = $LASTEXITCODE
+    return ($out -join "`n")
+}
+
+$abiText = Invoke-Adb -ArgList @("shell", "getprop", "ro.product.cpu.abi")
+if ($script:AdbCode -ne 0) {
+    $ErrorActionPreference = $prevAdb
+    Write-Fail2 ("getprop abi exited {0}" -f $script:AdbCode)
+}
+$modelText = Invoke-Adb -ArgList @("shell", "getprop", "ro.product.model")
+$apiText = Invoke-Adb -ArgList @("shell", "getprop", "ro.build.version.sdk")
+$ErrorActionPreference = $prevAdb
+
+$abi = ($abiText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
+if ($abi) { $abi = $abi.Trim() }
+$model = ($modelText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
+if ($model) { $model = $model.Trim() } else { $model = "unknown" }
+$api = ($apiText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
+if ($api) { $api = $api.Trim() } else { $api = "unknown" }
+
+if ($abi -ne "arm64-v8a") {
+    if (-not $abi) { $abi = "unknown" }
+    Write-Host ("PARTIAL  stage 2  abi {0}  device {1} api {2}" -f $abi, $model, $api)
+    exit 1
+}
+
+$ErrorActionPreference = "Continue"
+$installOut = Invoke-Adb -ArgList @("install", "-r", $pkg.FullName)
+if ($script:AdbCode -ne 0) {
+    $ErrorActionPreference = $prevAdb
+    Write-Fail2 ("install exited {0}: {1}" -f $script:AdbCode, $installOut)
+}
+Invoke-Adb -ArgList @("shell", "am", "force-stop", "com.kelbyvp.tripplanner") | Out-Null
+Invoke-Adb -ArgList @("logcat", "-c") | Out-Null
+$startOut = Invoke-Adb -ArgList @(
+    "shell", "am", "start", "-W",
+    "-n", "com.kelbyvp.tripplanner/org.qtproject.qt.android.bindings.QtActivity"
+)
+if ($script:AdbCode -ne 0) {
+    $ErrorActionPreference = $prevAdb
+    Write-Fail2 ("am start exited {0}: {1}" -f $script:AdbCode, $startOut)
+}
+
+$deadline = (Get-Date).AddSeconds(45)
+$log = ""
+$probeOk = $false
+$probeFail = $false
+while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 2
+    $log = Invoke-Adb -ArgList @("logcat", "-d")
+    if ($log -match "TP_FACE_PROBE FAIL") {
+        $probeFail = $true
+        break
+    }
+    if ($log -match "qt loaded" -and $log -match "yunet faces 1(?!\d)" -and $log -match "sface dim 128(?!\d)") {
+        $probeOk = $true
+        break
+    }
+}
+$ErrorActionPreference = $prevAdb
+
+if ($probeFail) {
+    Write-Fail2 "probe failed closed"
+}
+if (-not $probeOk) {
+    Write-Fail2 "probe line missing"
+}
+if ($log -notmatch "qt loaded") {
+    Write-Fail2 "qt loaded missing"
+}
+if ($log -notmatch "onnxruntime\s+(\S+)") {
+    Write-Fail2 "onnxruntime version missing"
+}
+$resolved = [string]$Matches[1]
+$resolved = $resolved.Trim()
+if ($resolved -ne $ortVersion) {
+    Write-Fail2 ("onnxruntime {0} != pin {1}" -f $resolved, $ortVersion)
+}
+if ($log -notmatch "yunet faces 1(?!\d)") {
+    Write-Fail2 "yunet faces is not 1"
+}
+if ($log -notmatch "sface dim 128(?!\d)") {
+    Write-Fail2 "sface dim is not 128"
+}
+
+Write-Host ("PASS  stage 2  device {0} api {1}  qt loaded  onnxruntime {2}  yunet faces 1  sface dim 128" -f `
+    $model, $api, $resolved)
 exit 0

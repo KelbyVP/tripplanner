@@ -420,10 +420,12 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # A source file the tests never load reports nothing at all. Treat that silence as
 # zero, not as an absent row, or a wholly untested file would raise the average.
 # main.cpp defines main(), so no test binary can link it.
+# FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
 $missing = @()
 $rootPrefix = $ClientRoot.ToLower()
 Get-ChildItem -Path $SrcDir -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_.Name -ieq "main.cpp") { return }
+    if ($_.Name -ieq "FaceProbe.cpp") { return }
     # Report paths are relative to the drive, so match on the path below the client root.
     $rel = $_.FullName.ToLower()
     if ($rel.StartsWith($rootPrefix)) { $rel = $rel.Substring($rootPrefix.Length).TrimStart("\") }
