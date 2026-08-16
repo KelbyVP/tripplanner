@@ -193,6 +193,7 @@ try {
     "tools/artwork-request-lib.mjs",
     "tools/artwork-review-lib.mjs",
     "tools/artwork-worker-lib.mjs",
+    "tools/comfy-lifecycle-lib.mjs",
     "tools/export-artwork-bundle-lib.mjs",
     "tools/seed-escape-artwork-lib.mjs",
     "tools/sync-artwork-styles.mjs",
@@ -217,6 +218,7 @@ try {
     "tests/**",
     "node_modules/**",
     "tools/artwork-providers/comfy-http.mjs",
+    "tools/comfy-lifecycle.mjs",
     "tools/caption-providers/ollama-http.mjs"
   )
   $testFiles = @(
@@ -256,6 +258,7 @@ try {
     "tests/artwork/integration_hooks.test.js",
     "tests/artwork/integration_request.test.js",
     "tests/artwork/worker_helpers.test.js",
+    "tests/artwork/comfy_lifecycle.test.js",
     "tests/artwork/worker_lease.test.js",
     "tests/artwork/worker_queue.test.js",
     "tests/artwork/provider.test.js",

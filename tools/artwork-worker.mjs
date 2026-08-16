@@ -16,6 +16,8 @@ import {
 import { connectWorker, runCli } from "./artwork-cli-bootstrap.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { exportAfterQueue } from "./artwork-auto-export.mjs"
+import { usesComfyProvider } from "./comfy-lifecycle-lib.mjs"
+import { runEnsure, runStopWhenIdle } from "./comfy-lifecycle.mjs"
 
 function sleepSeconds(n) {
   return new Promise((resolve) => setTimeout(resolve, n * 1000))
@@ -26,36 +28,42 @@ async function runPass(flags, got, pb) {
   const rows = await pb.collection("artworks").getFullList({
     filter: claimableFilter(now),
   })
-  const result = await processQueue({
-    rows,
-    provider: { id: got.id, generate: got.generate },
-    now,
-    maxImages: flags.maxImages,
-    leaseMinutes: flags.leaseMinutes,
-    updateRow: async (id, patch) => {
-      await pb.collection("artworks").update(id, patch)
-    },
-    getRow: async (id) => pb.collection("artworks").getOne(id),
-    attachFile: async (id, bytes, fields) => {
-      await attachArtworkFile(pb, id, bytes, fields)
-    },
-  })
-  for (const line of result.log) {
-    console.log(
-      [line.id, line.subject_key || "", got.id, line.seconds || 0, line.result].join(" ")
-    )
-  }
-  const exported = await exportAfterQueue({
-    processed: result.processed,
-    dryRun: process.argv.includes("--dry-run"),
-    pb,
-    convertImage: convertToDeliverWebp,
-  })
-  if (!exported.ok) {
-    console.error(
-      "FAIL artwork-worker export: " + (exported.issues || []).join("; ")
-    )
-    process.exit(1)
+  const comfy = usesComfyProvider(got.id)
+  try {
+    if (comfy) await runEnsure({ hasWork: rows.length > 0 })
+    const result = await processQueue({
+      rows,
+      provider: { id: got.id, generate: got.generate },
+      now,
+      maxImages: flags.maxImages,
+      leaseMinutes: flags.leaseMinutes,
+      updateRow: async (id, patch) => {
+        await pb.collection("artworks").update(id, patch)
+      },
+      getRow: async (id) => pb.collection("artworks").getOne(id),
+      attachFile: async (id, bytes, fields) => {
+        await attachArtworkFile(pb, id, bytes, fields)
+      },
+    })
+    for (const line of result.log) {
+      console.log(
+        [line.id, line.subject_key || "", got.id, line.seconds || 0, line.result].join(" ")
+      )
+    }
+    const exported = await exportAfterQueue({
+      processed: result.processed,
+      dryRun: process.argv.includes("--dry-run"),
+      pb,
+      convertImage: convertToDeliverWebp,
+    })
+    if (!exported.ok) {
+      console.error(
+        "FAIL artwork-worker export: " + (exported.issues || []).join("; ")
+      )
+      process.exit(1)
+    }
+  } finally {
+    if (comfy) await runStopWhenIdle()
   }
 }
 
