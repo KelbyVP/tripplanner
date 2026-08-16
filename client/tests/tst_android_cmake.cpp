@@ -119,7 +119,7 @@ void TstAndroidCmake::androidBlockOmitsOnnxAndVersionLiteral()
 {
     const QByteArray block = androidBlock(readCmake());
     QVERIFY2(!block.isEmpty(), "if(ANDROID) is missing");
-    QVERIFY(!block.contains("1.20.1"));
+    QVERIFY(!block.contains("1.21.0"));
     QVERIFY(!block.contains("ONNX"));
     QVERIFY(!block.contains("onnx"));
 }

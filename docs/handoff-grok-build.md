@@ -238,8 +238,8 @@ Phase P step P.0 - add the model assets and name them in CMake
   OpenCV Zoo model directory, MIT), `sface.onnx` (SFace, OpenCV Zoo model directory, Apache 2.0),
   and `ocec.onnx` (OCEC, MIT). Add the bundled test image. Add the four `LICENSE` files. Name each
   model **and the image** in `D:\projects\tripplanner\client\CMakeLists.txt`. Fetch the
-  `onnxruntime-win-x64-1.20.1` release asset once and record its `sha256`. The zip does not enter
-  the tree. Pin `TP_ONNXRUNTIME_VERSION` to `1.20.1` in one CMake variable. A later rebuild reads
+  `onnxruntime-win-x64-1.21.0` release asset once and record its `sha256`. The zip does not enter
+  the tree. Pin `TP_ONNXRUNTIME_VERSION` to `1.21.0` in one CMake variable. A later rebuild reads
   `%LOCALAPPDATA%\TripPlanner\ort-cache` keyed by version and `sha256`. `build-android.ps1` later
   reads that variable. Gradle takes the AAR through its own cache and does not carry a second copy
   of the version.

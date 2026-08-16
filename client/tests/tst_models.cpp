@@ -93,7 +93,7 @@ void TstModels::cmakePinsOnnxRuntimeVersion()
     QFile f(cmakeListsPath());
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QByteArray text = f.readAll();
-    QVERIFY(text.contains("set(TP_ONNXRUNTIME_VERSION \"1.20.1\")"));
+    QVERIFY(text.contains("set(TP_ONNXRUNTIME_VERSION \"1.21.0\")"));
 }
 
 void TstModels::cmakeRecordsWinX64ZipSha256()
@@ -103,7 +103,7 @@ void TstModels::cmakeRecordsWinX64ZipSha256()
     const QByteArray text = f.readAll();
     QVERIFY(text.contains(
         "set(TP_ONNXRUNTIME_WIN_X64_SHA256 \""
-        "78d447051e48bd2e1e778bba378bec4ece11191c9e538cf7b2c4a4565e8f5581"));
+        "5c07bb2805cd666dda75fa9bfa60e75f2f90d478b952298dd9d55c00740d81bf"));
 }
 
 QTEST_MAIN(TstModels)

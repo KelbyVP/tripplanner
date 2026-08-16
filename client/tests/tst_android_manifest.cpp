@@ -156,7 +156,7 @@ void TstAndroidManifest::gradleContainsNoVersionLiteral()
 {
     const QByteArray text = readAllGradle();
     QVERIFY(!text.isEmpty());
-    QVERIFY(!text.contains("1.20.1"));
+    QVERIFY(!text.contains("1.21.0"));
 }
 
 QTEST_MAIN(TstAndroidManifest)

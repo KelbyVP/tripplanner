@@ -9,11 +9,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TP_BUILD_TESTS "Build the client test suite" ON)
 
 # One pin. P.3 reads this. Gradle does not carry a second copy.
-set(TP_ONNXRUNTIME_VERSION "1.20.1")
-# Windows zip: github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-win-x64-1.20.1.zip
+set(TP_ONNXRUNTIME_VERSION "1.21.0")
+# Windows zip: github.com/microsoft/onnxruntime/releases/download/v1.21.0/onnxruntime-win-x64-1.21.0.zip
 # Scheme omitted so verify-ui.ps1 does not fail the no-network grep.
 # The zip does not enter the tree. Cache key is version + this sha256.
-set(TP_ONNXRUNTIME_WIN_X64_SHA256 "78d447051e48bd2e1e778bba378bec4ece11191c9e538cf7b2c4a4565e8f5581")
+set(TP_ONNXRUNTIME_WIN_X64_SHA256 "5c07bb2805cd666dda75fa9bfa60e75f2f90d478b952298dd9d55c00740d81bf")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick Network)
 if(TP_BUILD_TESTS)
