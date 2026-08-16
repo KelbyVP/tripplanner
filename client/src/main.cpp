@@ -1,13 +1,105 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QCoreApplication>
+#include <QObject>
+#include <QDateTime>
+#include <QStandardPaths>
+#include <QStorageInfo>
+#include <QSysInfo>
 
+#include "CaptureController.h"
+#include "CaptureIndex.h"
+#include "CaptureSources.h"
 #include "Fonts.h"
+#include "IPlatformServices.h"
+#include "QtMediaSource.h"
 #include "SkinController.h"
 
 #ifdef Q_OS_ANDROID
 void tpRunFaceProbe();
 #endif
+
+namespace {
+
+class SystemClock final : public ClockSource
+{
+public:
+    QDateTime utcNow() const override { return QDateTime::currentDateTimeUtc(); }
+    QDateTime wallNow() const override { return QDateTime::currentDateTime(); }
+};
+
+class VolumeStorage final : public StorageSource
+{
+public:
+    qint64 freeBytes() const override
+    {
+        return QStorageInfo(QStandardPaths::writableLocation(
+            QStandardPaths::AppDataLocation)).bytesAvailable();
+    }
+    qint64 usedBytes() const override
+    {
+        const QStorageInfo vol(QStandardPaths::writableLocation(
+            QStandardPaths::AppDataLocation));
+        const qint64 total = vol.bytesTotal();
+        const qint64 free = vol.bytesAvailable();
+        if (total < 0 || free < 0)
+            return 0;
+        return total - free;
+    }
+};
+
+class NoFix final : public LocationSource
+{
+public:
+    LocationFix current() const override { return {}; }
+};
+
+class AppPlatform final : public IPlatformServices
+{
+public:
+    QString deviceId() const override
+    {
+        const QByteArray raw = QSysInfo::machineUniqueId();
+        if (raw.isEmpty())
+            return QStringLiteral("local-device");
+        return QString::fromLatin1(raw.toHex());
+    }
+    bool registerDevice(const QString &) override { return false; }
+    NotificationPermission permission() const override
+    {
+        return NotificationPermission::NotAsked;
+    }
+    void requestPermission() override {}
+    bool scheduleAlarm(AlarmId, QDateTime, QString) override { return false; }
+    bool cancelAlarm(AlarmId) override { return false; }
+    bool alarmsConfirmed(AlarmId) const override { return false; }
+    MicrophonePermission micPermission() const override
+    {
+        return MicrophonePermission::NotAsked;
+    }
+    void requestMicPermission() override {}
+    Metered metered() const override { return Metered::Unknown; }
+};
+
+class AppCapture : public QObject
+{
+public:
+    explicit AppCapture(QObject *parent)
+        : QObject(parent)
+        , media(this)
+        , index(FileCaptureIndex::defaultRoot(), platform)
+    {
+    }
+
+    QtMediaSource media;
+    SystemClock clock;
+    NoFix location;
+    VolumeStorage storage;
+    AppPlatform platform;
+    FileCaptureIndex index;
+};
+
+} // namespace
 
 int main(int argc, char *argv[])
 {
@@ -56,6 +148,16 @@ int main(int argc, char *argv[])
         &app, []() { QCoreApplication::exit(-1); },
         Qt::QueuedConnection);
     engine.load(url);
+
+    if (CaptureController *cap = CaptureController::instance()) {
+        auto *bundle = new AppCapture(&app);
+        cap->setAppDataRoot(
+            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+        cap->setPlatform(&bundle->platform);
+        cap->setIndex(&bundle->index);
+        cap->setSources(&bundle->media, &bundle->clock, &bundle->location,
+                        &bundle->storage);
+    }
 
     return app.exec();
 }

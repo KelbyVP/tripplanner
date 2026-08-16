@@ -124,6 +124,23 @@ tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp)
 target_include_directories(tst_capture_controller PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Voice contract through fakes. No Multimedia.
+tp_add_cpp_test(tst_capture_voice tst_capture_voice.cpp)
+target_include_directories(tst_capture_voice PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+# Offscreen probe of the app media wrapper. Core does not compile this file.
+qt_add_executable(tst_qt_capture_sources
+    tst_qt_capture_sources.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../src/capture/QtMediaSource.cpp")
+target_link_libraries(tst_qt_capture_sources PRIVATE
+    TripPlannerCore TripPlannerCoreplugin Qt6::Test Qt6::Multimedia)
+target_compile_definitions(tst_qt_capture_sources PRIVATE
+    TP_CLIENT_ROOT="${TP_CLIENT_ROOT}")
+add_test(NAME tst_qt_capture_sources COMMAND tst_qt_capture_sources)
+tp_set_test_environment(tst_qt_capture_sources)
+tp_install_qt_conf(tst_qt_capture_sources)
+
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE

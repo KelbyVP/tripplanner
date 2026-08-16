@@ -112,8 +112,13 @@ target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/
 target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
 
-qt_add_executable(TripPlannerApp src/main.cpp)
-target_link_libraries(TripPlannerApp PRIVATE TripPlannerCore TripPlannerCoreplugin)
+# Voice encode is app-only. Core keeps the MediaSource abstract.
+find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
+qt_add_executable(TripPlannerApp
+    src/main.cpp
+    src/capture/QtMediaSource.cpp)
+target_link_libraries(TripPlannerApp PRIVATE
+    TripPlannerCore TripPlannerCoreplugin Qt6::Multimedia)
 
 # Windows exe icon. Paths must stay in this file so verify-ui.ps1 sees them.
 if(WIN32)
@@ -205,6 +210,11 @@ foreach(_tp_target TripPlannerCore TripPlannerApp)
         endif()
     endforeach()
 endforeach()
+
+get_target_property(_tp_core_libs TripPlannerCore LINK_LIBRARIES)
+if(_tp_core_libs MATCHES "Multimedia")
+    message(FATAL_ERROR "TripPlannerCore must not link Qt Multimedia")
+endif()
 
 if(TP_BUILD_TESTS)
     enable_testing()

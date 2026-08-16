@@ -95,6 +95,34 @@ if ($netHits.Count -gt 0) {
 }
 Write-Host "PASS no-network"
 
+# Multimedia is legal only under src/capture and qml/capture.
+# Network stays forbidden in those trees.
+$mmHits = @()
+$mmScanRoots = @(
+    (Join-Path $ClientRoot "src"),
+    (Join-Path $ClientRoot "qml")
+)
+foreach ($mmRoot in $mmScanRoots) {
+    if (-not (Test-Path $mmRoot)) { continue }
+    Get-ChildItem -Path $mmRoot -Recurse -Include *.cpp,*.h,*.qml -ErrorAction SilentlyContinue | ForEach-Object {
+        $inCapture = $_.FullName -match '[\\/](src|qml)[\\/]capture[\\/]'
+        if (-not $inCapture) {
+            # Bare QMedia matches the QtMediaSource type name in main.cpp.
+            $hits = Select-String -Path $_.FullName -Pattern "QtMultimedia|\bQMedia[A-Za-z]|\bQAudio[A-Za-z]|\bQCamera\b|\bQImageCapture\b|\bQVideoSink\b"
+            foreach ($h in $hits) { $mmHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+        } else {
+            $hits = Select-String -Path $_.FullName -Pattern "QNetwork|XMLHttpRequest|WebSocket|http://|https://|PocketBase|:8091"
+            foreach ($h in $hits) { $mmHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+        }
+    }
+}
+if ($mmHits.Count -gt 0) {
+    Write-Host "FAIL capture-multimedia assert"
+    $mmHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS capture-multimedia"
+
 # 1b) Artwork channel env loader. Isolated; does not read User env.
 $envTest = Join-Path $PSScriptRoot "tst_artwork_channel_env.ps1"
 if (-not (Test-Path $envTest)) { Write-Fail "missing tst_artwork_channel_env.ps1" }
@@ -421,11 +449,13 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # zero, not as an absent row, or a wholly untested file would raise the average.
 # main.cpp defines main(), so no test binary can link it.
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
+# QtMediaSource.cpp talks to the mic; offscreen ctest has no hardware.
 $missing = @()
 $rootPrefix = $ClientRoot.ToLower()
 Get-ChildItem -Path $SrcDir -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_.Name -ieq "main.cpp") { return }
     if ($_.Name -ieq "FaceProbe.cpp") { return }
+    if ($_.Name -ieq "QtMediaSource.cpp") { return }
     # Report paths are relative to the drive, so match on the path below the client root.
     $rel = $_.FullName.ToLower()
     if ($rel.StartsWith($rootPrefix)) { $rel = $rel.Substring($rootPrefix.Length).TrimStart("\") }
@@ -442,6 +472,7 @@ if ($missing.Count -gt 0) {
 $totalLines = 0
 $totalHit = 0
 foreach ($k in $known.Keys) {
+    if ($k.EndsWith("qtmediasource.cpp")) { continue }
     $totalLines += $known[$k].Count
     $totalHit += $covered[$k].Count
 }
