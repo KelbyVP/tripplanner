@@ -1,6 +1,10 @@
 # Handoff: how a build pull request is proposed, reviewed, and executed
 
-**Rewritten 2026-08-15.** This document is a contract, not a plan. The plan lives in section 8 of
+**Rewritten 2026-08-15. Corrected 2026-08-16**, when a Grok session found four document defects
+while opening the first pull request. Section 7 carries the corrections. Change-log rows DE to DH
+of `D:\projects\tripplanner\docs\tdd-01-architecture.md` record all four.
+
+This document is a contract, not a plan. The plan lives in section 8 of
 `D:\projects\tripplanner\docs\tdd-01-architecture.md`. Read the plan there. Read the rules here.
 
 This document points at the authoritative documents instead of repeating them. When the plan
@@ -225,16 +229,25 @@ Phase P step P.0 - add the model assets and name them in CMake
   that `D:\projects\tripplanner\client\CMakeLists.txt` names every one of them. The test fails,
   because the directory does not exist.
 - **Then.** Create `D:\projects\tripplanner\client\assets\models\`. Add `yunet.onnx` (YuNet,
-  OpenCV Zoo, Apache 2.0), `sface.onnx` (SFace, OpenCV Zoo, Apache 2.0), and `ocec.onnx` (OCEC,
-  MIT). Add the bundled test image. Add the four `LICENSE` files. Name each model and the image in
-  `D:\projects\tripplanner\client\CMakeLists.txt`. Fetch the `onnxruntime-win-x64-1.20.1` release
-  asset once and record its `sha256`. Pin the version `1.20.1` in one CMake variable, which
-  `build-android.ps1` later reads.
+  OpenCV Zoo, **MIT**), `sface.onnx` (SFace, OpenCV Zoo, Apache 2.0), and `ocec.onnx` (OCEC,
+  MIT). Add the bundled test image. Add the four `LICENSE` files. Name each model **and the image**
+  in `D:\projects\tripplanner\client\CMakeLists.txt`. Pin the version `1.20.1` in one CMake
+  variable, which `build-android.ps1` later reads. Record the `sha256` of the
+  `onnxruntime-win-x64-1.20.1` release asset in the same file.
 - **Why the CMake edit is part of the step.**
   `D:\projects\tripplanner\client\tools\verify-ui.ps1:225-231` walks
   `D:\projects\tripplanner\client\assets` and fails on any file the CMake file does not name. An
-  unnamed model breaks the client gate rather than the Android build.
+  unnamed model **or an unnamed test image** breaks the client gate rather than the Android build.
   `verify-ui.ps1:226` skips any file whose name holds `LICENSE`, so a licence file needs no row.
+- **The runtime archive never enters the repository.** Do not commit it. The CMake file pins the
+  version and records the `sha256`, and the build fetches the archive and verifies that hash before
+  it uses one byte. **The fetch caches**, so a rebuild needs no network. Android takes the same
+  package through gradle by the same pattern: gradle resolves the pinned coordinate, verifies it,
+  and caches it. Step P.1 declares that coordinate.
+- **A licence travels with the artifact, not with the repository it was found in.** The OpenCV Zoo
+  repository is Apache 2.0, and the YuNet model directory inside it carries its own MIT licence
+  file. That is why YuNet is MIT here. Read the artifact's own licence file every time, and store
+  that text beside the artifact.
 
 Steps P.1 to P.5 follow, one pull request each, in order. Step P.5 lands in the same change as the
 step P.4 probe; section 8 states the reason. Wave 2 starts when the stage-1 `PASS` line prints.

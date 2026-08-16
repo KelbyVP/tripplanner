@@ -443,7 +443,8 @@ enforces that with a distinct C++ type rather than a comment.
 **The seam.** `MemoriesViewModel` holds a `FaceIndex *`, not owned, exactly as it holds
 `CaptureIndex *`. Null gives an empty result and the empty line. Tests inject
 `D:\projects\tripplanner\client\tests\fake\FakeFaceIndex.h`. Brief 15 owns the concrete type, the
-migration, both files, and the model files. This brief adds no model, no ONNX Runtime call, and no
+migration, and both files. Phase P of the architecture plan ships the three model files and the
+ONNX Runtime; brief 15 consumes them. This brief adds no model, no ONNX Runtime call, and no
 detector. Per Brief 15 **K34**, capture is one library and one `MediaCapture` API, so this tab
 names no per-medium type.
 
