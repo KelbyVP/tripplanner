@@ -107,14 +107,19 @@ void TstBuildAndroid::scriptPassesGradleProperty()
 
 void TstBuildAndroid::scriptNeverInvokesAdb()
 {
+    // Stage 1 never invokes adb. Stage 2 may, after TP_ANDROID_SERIAL.
     const QByteArray text = readScript();
     QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
-    QVERIFY(!text.contains("adb.exe"));
-    QVERIFY(!text.contains(" adb "));
-    QVERIFY(!text.contains("\nadb "));
-    QVERIFY(!text.contains("--install"));
-    QVERIFY(!text.contains("--reinstall"));
-    QVERIFY(!text.contains("--device"));
+    int split = text.indexOf("TP_ANDROID_SERIAL");
+    if (split < 0)
+        split = text.size();
+    const QByteArray stage1 = text.left(split);
+    QVERIFY(!stage1.contains("adb.exe"));
+    QVERIFY(!stage1.contains(" adb "));
+    QVERIFY(!stage1.contains("\nadb "));
+    QVERIFY(!stage1.contains("--install"));
+    QVERIFY(!stage1.contains("--reinstall"));
+    QVERIFY(!stage1.contains("--device"));
 }
 
 void TstBuildAndroid::scriptRunsStage1Steps()

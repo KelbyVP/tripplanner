@@ -275,4 +275,118 @@ foreach ($perm in $perms) {
 }
 
 Write-Host ("PASS  stage 1  abi arm64-v8a  package {0} bytes  onnxruntime lib present  models 3/3  manifest ok" -f $pkgSize)
+
+# Stage 2 needs a phone. Wave 1 does not wait for one.
+if (-not $env:TP_ANDROID_SERIAL) {
+    exit 0
+}
+$serial = [string]$env:TP_ANDROID_SERIAL
+$serial = $serial.Trim()
+if (-not $serial) {
+    exit 0
+}
+
+function Write-Fail2([string]$msg) {
+    Write-Host ("FAIL  stage 2  {0}" -f $msg)
+    exit 1
+}
+
+$adb = Join-Path $SdkRoot "platform-tools\adb.exe"
+if (-not (Test-Path -LiteralPath $adb)) {
+    Write-Fail2 ("missing {0}" -f $adb)
+}
+
+$prevAdb = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+
+function Invoke-Adb {
+    param([string[]]$ArgList)
+    $out = & $adb -s $serial @ArgList 2>&1 | ForEach-Object { $_.ToString() }
+    $script:AdbCode = $LASTEXITCODE
+    return ($out -join "`n")
+}
+
+$abiText = Invoke-Adb -ArgList @("shell", "getprop", "ro.product.cpu.abi")
+if ($script:AdbCode -ne 0) {
+    $ErrorActionPreference = $prevAdb
+    Write-Fail2 ("getprop abi exited {0}" -f $script:AdbCode)
+}
+$modelText = Invoke-Adb -ArgList @("shell", "getprop", "ro.product.model")
+$apiText = Invoke-Adb -ArgList @("shell", "getprop", "ro.build.version.sdk")
+$ErrorActionPreference = $prevAdb
+
+$abi = ($abiText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
+if ($abi) { $abi = $abi.Trim() }
+$model = ($modelText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
+if ($model) { $model = $model.Trim() } else { $model = "unknown" }
+$api = ($apiText -split "[\r\n]+" | Where-Object { $_.Trim() } | Select-Object -First 1)
+if ($api) { $api = $api.Trim() } else { $api = "unknown" }
+
+if ($abi -ne "arm64-v8a") {
+    if (-not $abi) { $abi = "unknown" }
+    Write-Host ("PARTIAL  stage 2  abi {0}  device {1} api {2}" -f $abi, $model, $api)
+    exit 1
+}
+
+$ErrorActionPreference = "Continue"
+$installOut = Invoke-Adb -ArgList @("install", "-r", $pkg.FullName)
+if ($script:AdbCode -ne 0) {
+    $ErrorActionPreference = $prevAdb
+    Write-Fail2 ("install exited {0}: {1}" -f $script:AdbCode, $installOut)
+}
+Invoke-Adb -ArgList @("shell", "am", "force-stop", "com.kelbyvp.tripplanner") | Out-Null
+Invoke-Adb -ArgList @("logcat", "-c") | Out-Null
+$startOut = Invoke-Adb -ArgList @(
+    "shell", "am", "start", "-W",
+    "-n", "com.kelbyvp.tripplanner/org.qtproject.qt.android.bindings.QtActivity"
+)
+if ($script:AdbCode -ne 0) {
+    $ErrorActionPreference = $prevAdb
+    Write-Fail2 ("am start exited {0}: {1}" -f $script:AdbCode, $startOut)
+}
+
+$deadline = (Get-Date).AddSeconds(45)
+$log = ""
+$probeOk = $false
+$probeFail = $false
+while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 2
+    $log = Invoke-Adb -ArgList @("logcat", "-d")
+    if ($log -match "TP_FACE_PROBE FAIL") {
+        $probeFail = $true
+        break
+    }
+    if ($log -match "qt loaded" -and $log -match "yunet faces" -and $log -match "sface dim") {
+        $probeOk = $true
+        break
+    }
+}
+$ErrorActionPreference = $prevAdb
+
+if ($probeFail) {
+    Write-Fail2 "probe failed closed"
+}
+if (-not $probeOk) {
+    Write-Fail2 "probe line missing"
+}
+if ($log -notmatch "qt loaded") {
+    Write-Fail2 "qt loaded missing"
+}
+if ($log -notmatch "onnxruntime\s+(\S+)") {
+    Write-Fail2 "onnxruntime version missing"
+}
+$resolved = [string]$Matches[1]
+$resolved = $resolved.Trim()
+if ($resolved -ne $ortVersion) {
+    Write-Fail2 ("onnxruntime {0} != pin {1}" -f $resolved, $ortVersion)
+}
+if ($log -notmatch "yunet faces 1") {
+    Write-Fail2 "yunet faces is not 1"
+}
+if ($log -notmatch "sface dim 128") {
+    Write-Fail2 "sface dim is not 128"
+}
+
+Write-Host ("PASS  stage 2  device {0} api {1}  qt loaded  onnxruntime {2}  yunet faces 1  sface dim 128" -f `
+    $model, $api, $resolved)
 exit 0

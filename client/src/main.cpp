@@ -5,12 +5,20 @@
 #include "Fonts.h"
 #include "SkinController.h"
 
+#ifdef Q_OS_ANDROID
+void tpRunFaceProbe();
+#endif
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TripPlanner"));
     app.setApplicationName(QStringLiteral("TripPlanner"));
     app.setApplicationVersion(QStringLiteral("0.6.0-brief06"));
+
+#ifdef Q_OS_ANDROID
+    tpRunFaceProbe();
+#endif
 
     QStringList failedFonts;
     if (!loadBundledFonts(&failedFonts)) {
