@@ -1,7 +1,7 @@
 # TDD 01 - Architecture consolidation
 
 **Status:** draft for Kelby's decision. D6, D11, and D12 are ruled as of 2026-08-15.
-**Author:** BLUE session, 2026-08-14. Last amended 2026-08-15.
+**Author:** BLUE session, 2026-08-14. Last amended 2026-08-16, Docs DI (close the four Phase P document defects).
 **Adversarial review:** three appendices, all dated 2026-08-15. Cursor / Grok 4.6 High, Grok 4.6
 High, and Claude Opus 5. This session adjudicated all three.
 **Supersedes:** three rulings. Build brief 06 A01, the no-network clause
@@ -1695,11 +1695,11 @@ ruling with the steps that land it. **Three models ship, not two.**
 
 | Item | Source | Licence | Where it lives |
 |---|---|---|---|
-| ONNX Runtime, Android | `com.microsoft.onnxruntime:onnxruntime-android:1.20.1`, Maven Central | MIT | A gradle dependency. Gradle puts `libonnxruntime.so` in the package. |
+| ONNX Runtime, Android | `com.microsoft.onnxruntime:onnxruntime-android`, Maven Central. Version is `TP_ONNXRUNTIME_VERSION`. Gradle reads it as `tpOnnxRuntimeVersion`. The gradle file must not contain a version literal. | MIT | A gradle dependency. Gradle puts `libonnxruntime.so` in the package. |
 | ONNX Runtime, Windows | The `onnxruntime-win-x64-1.20.1` release asset of `https://github.com/microsoft/onnxruntime` | MIT | Fetched at build time, with a pinned version and a recorded `sha256`. The archive never enters the repository. |
-| YuNet, the detector | `face_detection_yunet_2023mar.onnx`, OpenCV Zoo | MIT | `D:\projects\tripplanner\client\assets\models\` |
-| SFace, the recognizer | `face_recognition_sface_2021dec.onnx`, OpenCV Zoo | Apache 2.0 | The same directory. |
-| OCEC, the eye state | `https://github.com/PINTO0309/OCEC` | MIT | The same directory. |
+| YuNet, the detector | `face_detection_yunet_2023mar.onnx`. Do not take `face_detection_yunet_2026may.onnx`. Raw: `https://github.com/opencv/opencv_zoo/raw/refs/heads/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx`. LFS: `https://media.githubusercontent.com/media/opencv/opencv_zoo/refs/heads/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx`. Model directory MIT, not the zoo repository. | MIT | `D:\projects\tripplanner\client\assets\models\` |
+| SFace, the recognizer | `face_recognition_sface_2021dec.onnx`. Raw: `https://github.com/opencv/opencv_zoo/raw/refs/heads/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx`. LFS: `https://media.githubusercontent.com/media/opencv/opencv_zoo/refs/heads/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx`. | Apache 2.0 | The same directory. |
+| OCEC, the eye state | `https://github.com/PINTO0309/OCEC/releases/download/onnx/ocec_p.onnx` (112 KB, F1 0.9924). Do not take N, S, C, M, or L. | MIT | The same directory. Store as `ocec.onnx`. |
 
 **One version is pinned, and a later version is a decision.** Version 1.20.1 sits in one variable
 in `D:\projects\tripplanner\client\CMakeLists.txt`, and every consumer reads that variable. The
@@ -3482,11 +3482,11 @@ rest, and §6.6 carries the same ruling beside the `local-ai` library. **Three m
 
 | Item | Source | Licence | How it arrives |
 |---|---|---|---|
-| ONNX Runtime, Android | `com.microsoft.onnxruntime:onnxruntime-android:1.20.1`, Maven Central | MIT | The gradle file of step P.1 declares the dependency. Gradle resolves, verifies, and caches it. |
+| ONNX Runtime, Android | `com.microsoft.onnxruntime:onnxruntime-android`, Maven Central. Version is `TP_ONNXRUNTIME_VERSION`. Gradle reads it as `tpOnnxRuntimeVersion`. The gradle file must not contain a version literal. | MIT | The gradle file of step P.1 declares the coordinate. P.3 passes the property. Gradle puts `libonnxruntime.so` in the package. |
 | ONNX Runtime, Windows | The `onnxruntime-win-x64-1.20.1` release asset of `https://github.com/microsoft/onnxruntime` | MIT | Step P.0 pins the version and records the `sha256`. The build fetches, verifies, and caches. The archive never enters the repository. |
-| YuNet, the detector | `face_detection_yunet_2023mar.onnx`, OpenCV Zoo | MIT | `D:\projects\tripplanner\client\assets\models\yunet.onnx` |
-| SFace, the recognizer | `face_recognition_sface_2021dec.onnx`, OpenCV Zoo | Apache 2.0 | `D:\projects\tripplanner\client\assets\models\sface.onnx` |
-| OCEC, the eye state | `https://github.com/PINTO0309/OCEC`, about 112 KB | MIT | `D:\projects\tripplanner\client\assets\models\ocec.onnx`. Brief 15 K41 uses it; Phase P only proves it loads. |
+| YuNet, the detector | `face_detection_yunet_2023mar.onnx`. Do not take `face_detection_yunet_2026may.onnx`. Raw: `https://github.com/opencv/opencv_zoo/raw/refs/heads/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx`. LFS: `https://media.githubusercontent.com/media/opencv/opencv_zoo/refs/heads/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx`. Model directory MIT, not the zoo repository. | MIT | `D:\projects\tripplanner\client\assets\models\yunet.onnx` |
+| SFace, the recognizer | `face_recognition_sface_2021dec.onnx`. Raw: `https://github.com/opencv/opencv_zoo/raw/refs/heads/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx`. LFS: `https://media.githubusercontent.com/media/opencv/opencv_zoo/refs/heads/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx`. | Apache 2.0 | `D:\projects\tripplanner\client\assets\models\sface.onnx` |
+| OCEC, the eye state | `https://github.com/PINTO0309/OCEC/releases/download/onnx/ocec_p.onnx` (112 KB, F1 0.9924). Do not take N, S, C, M, or L. | MIT | `D:\projects\tripplanner\client\assets\models\ocec.onnx`. Brief 15 K41 uses it. Phase P proves the file is in the archive. Brief 15 PR 9 loads it. |
 
 **Phase P ships all three models as package assets, plus one bundled test image. A later phase
 consumes them.** Neither `D:\projects\tripplanner\client\assets\models\` nor any of the four files
@@ -3497,10 +3497,12 @@ each and neither claims to create it twice. Read the split the same way from eit
 ships; brief 15 consumes.**
 
 **Version 1.20.1 is pinned, and a later version is a decision rather than an accident.** One
-variable in `D:\projects\tripplanner\client\CMakeLists.txt` holds it, and
-`build-android.ps1` reads that variable rather than a second copy. The pass line prints the
-version the run resolved, so a drift shows itself in the line rather than in a crash on a phone.
-A version change re-runs Phase P in full.
+variable in `D:\projects\tripplanner\client\CMakeLists.txt` holds it.
+`build-android.ps1` reads that variable rather than a second copy. The gradle file names the
+coordinate `com.microsoft.onnxruntime:onnxruntime-android` and the property
+`tpOnnxRuntimeVersion`. It does not name `1.20.1`. The pass line prints the version the run
+resolved, so a drift shows itself in the line rather than in a crash on a phone. A version change
+re-runs Phase P in full.
 
 **Every licence here is permissive, and none of them forces source disclosure.** MIT and Apache 2.0
 both ask for attribution alone. The application reaches four named people, so a copyleft runtime
@@ -3518,15 +3520,16 @@ the four `LICENSE` files are.
 **The ONNX Runtime archive is a build input, never a repository file.** Do not commit it.
 `D:\projects\tripplanner\client\CMakeLists.txt` pins version 1.20.1 and records the `sha256` of the
 Windows archive. The build fetches that archive and verifies the hash before it uses one byte.
-**The fetch caches**, so a rebuild needs no network. Android takes the same package through gradle
-by the same pattern: gradle resolves the pinned coordinate, verifies it, and caches it. The
-`sha256` lives in the CMake file; the bytes live in a build cache. This is why the P.0 asset test
-counts four files under `client\assets\models\` and no runtime archive.
+**The fetch caches**, so a rebuild needs no network. A later rebuild reads
+`%LOCALAPPDATA%\TripPlanner\ort-cache`. The cache key is version plus `sha256`. Android takes the
+same package through gradle by the same pattern: gradle resolves the pinned coordinate, verifies
+it, and caches it. The `sha256` lives in the CMake file; the bytes live in a build cache. This is
+why the P.0 asset test counts four files under `client\assets\models\` and no runtime archive.
 
 | Step | Test written first | Then |
 |---|---|---|
-| P.0 | An asset test asserts that `D:\projects\tripplanner\client\assets\models\` holds the three models and the one bundled test image, that each `sha256` matches a recorded value, and that `D:\projects\tripplanner\client\CMakeLists.txt` names every one of them. A second test asserts that the CMake file pins the ONNX Runtime version `1.20.1` in one variable and records the `sha256` of the Windows archive. Both fail; the directory does not exist. | Add the directory, the three models, the test image, and the four `LICENSE` files. Name each model and the image in the CMake file. `verify-ui.ps1:225-231` walks `client\assets` and fails on any file the CMake file does not name, so an unnamed model or an unnamed test image breaks the client gate rather than the Android build. **Then land the runtime.** Pin `1.20.1` in one CMake variable and record the `sha256` of the `onnxruntime-win-x64-1.20.1` archive. The build fetches that archive, verifies the hash, and caches the result, so a rebuild needs no network. **The archive never enters the repository.** Android takes the same package through gradle by the same pattern; step P.1 declares the pinned coordinate. |
-| P.1 | A build test asserts that `D:\projects\tripplanner\client\android\AndroidManifest.xml` exists and declares the package name `com.kelbyvp.tripplanner`, minimum SDK 33, target SDK 35, and all eight permissions of the table above. It fails; the directory does not exist. | Seed `D:\projects\tripplanner\client\android\` from the Qt template. Add the manifest and the gradle files. The gradle file declares the pinned ONNX Runtime dependency. |
+| P.0 | An asset test asserts that `D:\projects\tripplanner\client\assets\models\` holds the three models and the one bundled test image, that each `sha256` matches a recorded value, and that `D:\projects\tripplanner\client\CMakeLists.txt` names every one of them. The same test asserts `TP_ONNXRUNTIME_VERSION` equals `1.20.1` and that the recorded Windows zip `sha256` appears in `D:\projects\tripplanner\client\CMakeLists.txt`. It fails; the directory does not exist. | Fetch `https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-win-x64-1.20.1.zip` once. Record its `sha256` in `D:\projects\tripplanner\client\CMakeLists.txt` beside `set(TP_ONNXRUNTIME_VERSION "1.20.1")`. The zip does not enter the tree. A later rebuild reads `%LOCALAPPDATA%\TripPlanner\ort-cache`. The cache key is version plus `sha256`. The rebuild does not need the network when the cache holds a matching file. P.0 plants the pin and the hash. It does not write the fetch helper, gradle, or `build-android.ps1`. Add the directory, the three models, `probe_face.jpg`, and the four `LICENSE` files. Name each of those four asset files in the CMake `RESOURCES` list. `verify-ui.ps1:225-231` walks `client\assets` and fails on any file the CMake file does not name. An unnamed model or an unnamed test image breaks the client gate rather than the Android build. `verify-ui.ps1:226` skips any file whose name holds `LICENSE`. |
+| P.1 | A build test asserts that `D:\projects\tripplanner\client\android\AndroidManifest.xml` exists and declares the package name `com.kelbyvp.tripplanner`, minimum SDK 33, target SDK 35, and all eight permissions of the table above. It fails; the directory does not exist. | Seed `D:\projects\tripplanner\client\android\` from the Qt template. Add the manifest and the gradle files. The gradle file declares `com.microsoft.onnxruntime:onnxruntime-android`. The version comes from the required project property `tpOnnxRuntimeVersion`. The gradle file must not contain a version literal. `1.20.1` lives only in `TP_ONNXRUNTIME_VERSION`. P.3 reads that pin and passes `-PtpOnnxRuntimeVersion`. |
 | P.2 | A CMake test configures the client for Android and asserts the configure step succeeds. It fails. | Add an `if(ANDROID)` block to `D:\projects\tripplanner\client\CMakeLists.txt`, beside the existing `if(WIN32)` block at `:104`. Set `QT_ANDROID_PACKAGE_SOURCE_DIR`, the ABI, and the deployment settings. |
 | P.3 | A script test runs `D:\projects\tripplanner\client\tools\build-android.ps1` with no device and asserts a nonzero exit on any failed sub-step. It fails; the script does not exist. | Write `build-android.ps1`. Stage 1 configures, builds, runs `androiddeployqt`, then opens the package as an archive and asserts the four facts of the stage-1 table. It fails closed on the first failed sub-step. Stage 1 never touches `adb`. |
 | P.4 | A probe test loads all three models on the device and asserts the reported embedding dimension. It fails; no probe is linked. | Link a probe into the package. It loads the YuNet detector, the SFace recognizer, and the OCEC eye-state model through ONNX Runtime, per decision D21, and prints the embedding dimension. YuNet and SFace produce the detection count and the dimension; OCEC only proves it loads, because design brief 15 K41 consumes it later. The stage-2 half of `build-android.ps1` installs, launches, and reads that line. Stage 2 needs physical prerequisite PP1, so it may land after the wave-1 exit. |
@@ -4898,6 +4901,19 @@ records what happened.
 | DF | Step P.0's Then-cell omitted the ONNX Runtime, and the runtime's storage rule was never written down. | This document and the handoff both assigned three things to P.0 — fetch the Windows archive, record its `sha256`, and pin version 1.20.1 — while P.0's own Then-cell listed only the directory, the models, the test image, the licence files, and the CMake names. A builder had to infer the rest. P.0 now names the runtime in both cells, and §6.6 and §8 Phase P both state the rule plainly: **the runtime archive never enters the repository.** `D:\projects\tripplanner\client\CMakeLists.txt` pins the version and records the `sha256`, and the build fetches the archive and verifies that hash before it uses one byte. **The fetch caches, so a rebuild needs no network.** Android takes the same package through gradle by the same pattern: gradle resolves the pinned coordinate, verifies it, and caches it. §11 condition P5 carries the same two facts. |
 | DG | YuNet's licence was wrong, and the rule that prevents the error is now written where the licences are. | Both runtime tables recorded YuNet as Apache 2.0. That is the OpenCV Zoo **repository's** licence. The model directory `models/face_detection_yunet/` carries its own MIT licence file, copyright Shiqi Yu, so **YuNet is MIT**. Both tables are corrected. The other two models were checked the same way and both hold: `models/face_recognition_sface/LICENSE` is Apache 2.0, so SFace stays Apache 2.0 by its own file rather than by inheritance, and the OCEC repository's own licence file is MIT. The general rule now sits in §6.6 and in §8 Phase P, beside the tables: **a licence travels with the artifact, not with the repository it was found in.** Read the artifact's own file every time. **Step P.0 stores each artifact's own upstream licence text** beside the artifact, which is what the four `LICENSE` files are. Every sentence arguing that no licence here is copyleft still holds, because MIT and Apache 2.0 both ask for attribution alone. |
 | DH | §11 condition P5 omitted the bundled test image, and it now carries the reason as well. | §8 step P.0 and the handoff both require the CMake file to name the test image. P5 named only the model files, so a builder reading §11 alone would ship an unnamed image. P5 now requires the three models, the test image, and the four `LICENSE` files, and it requires the CMake file to name every model and the image. **The reason sits in the same place, because it is not obvious**: `D:\projects\tripplanner\client\tools\verify-ui.ps1:225-231` walks `client\assets\` and fails on any file the CMake file does not name, so an unnamed image breaks the client gate on the first pull request of the phase. `verify-ui.ps1:226` skips any name holding `LICENSE`, so the four licence files need no row. §8 Phase P states the same requirement where the probe's test image is introduced. |
+| DI | Four Phase P leftovers close, and the fetch cache is recorded. | Claude ruled on 2026-08-15 that Grok's four readings were correct and that the defects sat in these documents. **One:** the P.0 Then-cell now names the ORT fetch, the CMake pin `1.20.1`, the recorded Windows zip `sha256`, the rule that the zip does not enter the tree, and the fetch cache at `%LOCALAPPDATA%\TripPlanner\ort-cache`. **Two:** every live ship sentence names three models. "Both files" is gone. D21's embedding reason stays YuNet plus SFace. **Three:** §11 P5 now requires a CMake name for `probe_face.jpg`. **Four:** YuNet's licence column is MIT. A licence travels with the artifact, not with the repository it was found in. The P.1 Then-cell and both Android runtime rows now name `com.microsoft.onnxruntime:onnxruntime-android` and `tpOnnxRuntimeVersion`. They do not name `1.20.1`. Both OCEC rows now name `ocec_p.onnx`, 112 KB, F1 0.9924, and the rejected variants. Row CY's "Apache 2.0" for YuNet and row DC's "two models" are superseded by this row. The docs PR that lands DI is not step P.0 and adds no model. |
+
+Grok is right on all four, and it used the stop condition correctly rather than guessing. Here is the ruling — paste it back.
+
+1. ORT fetch in P.0 — approved as Grok reads it. The runtime table wins. Pin 1.20.1 and record the sha256 in CMakeLists.txt; the zip does not enter the tree. Vendoring a runtime binary into git is the wrong shape, and the TDD's P.0 Then-cell is simply incomplete. One addition: make the fetch cache, so a rebuild does not need the network. The Android side takes the AAR through gradle by the same pattern.
+
+2. Three models — approved. "Both files" is a leftover from when there were two. OCEC arrived later and D21 names all three. Ship three.
+
+3. CMake names the test image — approved, and it is not optional. client/tools/verify-ui.ps1:225-231 fails on any file under client/assets/ that CMakeLists.txt does not name. An unnamed image breaks the client gate on the first pull request. §11 P5 is the stale one.
+
+4. YuNet licence is MIT — approved, and Grok is more right than my document. The repository-level licence for the zoo is Apache 2.0, but the model directory carries its own MIT file. Store the upstream text per model rather than the repository's. That is the correct rule generally: a licence travels with the artifact, not with the repository it was found in.
+
+All four are defects in my documents, not in Grok's reading. Fixing them so the next reader does not re-derive the same four.
 
 ---
 

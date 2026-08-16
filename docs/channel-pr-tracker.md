@@ -272,7 +272,7 @@ Brief 18 PR 6 also cites. **012 through 014 are all claimed, so 015 is the first
 Do not renumber it back.
 
 **Brief 15 depends on Phase P.** Phase P of `D:\projects\tripplanner\docs\tdd-01-architecture.md`
-§8 builds the Android package and proves the ONNX Runtime, YuNet, and SFace inside it. It runs in
+§8 builds the Android package and proves the ONNX Runtime, YuNet, SFace, and OCEC inside it. It runs in
 **wave 1**, ahead of every brief, beside Phase A depth 1. **Stage 1 needs no device, and it is the
 gating exit. Stage 2 needs a phone, and it gates Brief 15 PR 6 alone.** Brief 15 **PR 6** consumes
 that proof; it does not repeat it.

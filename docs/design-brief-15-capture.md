@@ -2256,14 +2256,14 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
 ### PR 6 — Global enrollment, face detection, embedding, and a per-scope index
 
 - **Title:** Enroll a face once, then index matches at idle, one index per scope
-- **Files:** `D:\projects\tripplanner\pb\pb_migrations\015_face_enrollment.js`; `D:\projects\tripplanner\client\src\faces\FaceSignature.h`; `D:\projects\tripplanner\client\src\faces\EnrollmentPhoto.h`; `D:\projects\tripplanner\client\src\faces\FaceIndex.h`; `D:\projects\tripplanner\client\src\faces\FaceIndex.cpp`; `D:\projects\tripplanner\client\src\faces\FaceDetector.h`; `D:\projects\tripplanner\client\src\faces\FaceEmbedder.h`; `D:\projects\tripplanner\client\src\faces\OnnxFaceBackend.cpp`; `D:\projects\tripplanner\client\assets\models\yunet.onnx` and `D:\projects\tripplanner\client\assets\models\sface.onnx` (**Phase P ships both; this PR consumes them**); `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_face_index.cpp`; `D:\projects\tripplanner\client\tests\tst_face_signature.cpp`; `D:\projects\tripplanner\client\tests\tst_face_backend.cpp`; `D:\projects\tripplanner\tests\access\face_enrollment.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\pb\pb_migrations\015_face_enrollment.js`; `D:\projects\tripplanner\client\src\faces\FaceSignature.h`; `D:\projects\tripplanner\client\src\faces\EnrollmentPhoto.h`; `D:\projects\tripplanner\client\src\faces\FaceIndex.h`; `D:\projects\tripplanner\client\src\faces\FaceIndex.cpp`; `D:\projects\tripplanner\client\src\faces\FaceDetector.h`; `D:\projects\tripplanner\client\src\faces\FaceEmbedder.h`; `D:\projects\tripplanner\client\src\faces\OnnxFaceBackend.cpp`; `D:\projects\tripplanner\client\assets\models\yunet.onnx` and `D:\projects\tripplanner\client\assets\models\sface.onnx` (**Phase P ships these two; this PR consumes them**. Phase P also ships `D:\projects\tripplanner\client\assets\models\ocec.onnx`; PR 9 consumes it); `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_face_index.cpp`; `D:\projects\tripplanner\client\tests\tst_face_signature.cpp`; `D:\projects\tripplanner\client\tests\tst_face_backend.cpp`; `D:\projects\tripplanner\tests\access\face_enrollment.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** **Phase P** of `D:\projects\tripplanner\docs\tdd-01-architecture.md` section 8,
   which proves the Android package and the native face library in wave 1. PR 4 for a photo on disk.
   PR 5 for a video poster.
 - **Runtime and models:** **ONNX Runtime**. **YuNet** detects. **SFace** produces a
   **128-dimension** embedding. **The project does not ship the ONNX Runtime today. Person search
   needs it for face detection and recognition, so the project will ship it, and Phase P adds it.**
-  Both models ship inside the package. No model downloads at run time, and no hosted vision
+  YuNet and SFace ship inside the package. OCEC ships in the same package. This PR does not consume OCEC. No model downloads at run time, and no hosted vision
   (**K10**).
 - **Enrollment (K35):** migration `015_face_enrollment.js` adds `enrollment_photos`,
   `face_signature`, and `face_signature_model` to `users`. `FaceSignature::compute()` accepts only
