@@ -2,7 +2,8 @@
 
 **Rewritten 2026-08-15. Corrected 2026-08-16**, when a Grok session found four document defects
 while opening the first pull request. Section 7 carries the corrections. Change-log rows DE to DH
-of `D:\projects\tripplanner\docs\tdd-01-architecture.md` record all four.
+of `D:\projects\tripplanner\docs\tdd-01-architecture.md` record all four. Change-log row DI
+records the remaining leftovers this page still held after that pass.
 
 This document is a contract, not a plan. The plan lives in section 8 of
 `D:\projects\tripplanner\docs\tdd-01-architecture.md`. Read the plan there. Read the rules here.
@@ -45,15 +46,9 @@ data-model call does not return to Grok. It goes to Kelby. Section 5 lists those
 
 **Branch:** `master`.
 
-**Newest commit:** `4f333d6`, "Close the handset tests. The research answers them."
+**Newest commit:** `c032c87`, "Fix four defects the first build pass found."
 
-**Working tree:** six files are modified and uncommitted. They are
-`D:\projects\tripplanner\docs\channel-pr-tracker.md`,
-`D:\projects\tripplanner\docs\design-brief-15-capture.md`,
-`D:\projects\tripplanner\docs\design-brief-18-memories.md`,
-`D:\projects\tripplanner\docs\tdd-01-architecture.md`,
-`D:\projects\tripplanner\tests\timeline\ship_time_offset.test.js`, and
-`D:\projects\tripplanner\tools\escape-timeline-drafts.mjs`. Commit them before you branch.
+**Working tree:** clean.
 
 **The last recorded gate runs.** Both lines come from merge commit `1565045`, per section 8 of
 `D:\projects\tripplanner\docs\tdd-01-architecture.md`:
@@ -63,8 +58,9 @@ PASS  migrations 12/12  collections 33/33 ruled  assertions 1101/1101  coverage 
 PASS  verify-ui  tests 11/11  coverage line 99.07 floor 99
 ```
 
-Gap C45 landed after that run. Its row in section 7 records the server gate at **1103** assertions.
-The two uncommitted source files above carry that change.
+Gap C45 is in commit `fee9965`. Its row in section 7 of
+`D:\projects\tripplanner\docs\tdd-01-architecture.md` records the server gate at **1103**
+assertions. The last recorded gate lines below still come from merge commit `1565045`.
 
 **The branch number moves between runs.** A re-run on the same tree reported `branch 95.72`. Quote
 the number your own run printed. Never paste an older line in place of a fresh measurement.
@@ -126,6 +122,13 @@ parts. A missing part is a rejection under section 6.
    and name the step that owns it.
 5. **The root cause in one sentence, when the pull request is a fix.** Name the cause, never the
    symptom.
+
+**Documents-only exception.** A pull request that changes only files under
+`D:\projects\tripplanner\docs\` has no new production behavior. It has no red test to paste. Part 2
+of the report says so. Part 3 still pastes both existing gate `PASS` lines. The implementer runs
+both gates on the unchanged halves. The numbers come from that run. Do not write those numbers into
+section 2. Section 2 keeps the last recorded lines, which still come from merge `1565045` until a
+later run records new ones under the section 10 rule.
 
 ---
 
@@ -195,6 +198,9 @@ These four need no analysis. The reviewer rejects on sight.
 
 1. **A gate line the reviewer cannot see.** No verbatim `PASS` line in the report, or a paraphrase
    in place of one.
+   A documents-only report that pastes both gate `PASS` lines satisfies item 1. A documents-only
+   report that omits the gate lines is still a reject. The red-test rule in part 2 does not apply
+   to a documents-only change.
 2. **A test changed in the same pull request as the code it guards.** A test edit and a production
    edit that cover each other prove nothing.
 3. **A scope that grew past its step.** Files the step does not name, or a second step folded in.
@@ -229,11 +235,14 @@ Phase P step P.0 - add the model assets and name them in CMake
   that `D:\projects\tripplanner\client\CMakeLists.txt` names every one of them. The test fails,
   because the directory does not exist.
 - **Then.** Create `D:\projects\tripplanner\client\assets\models\`. Add `yunet.onnx` (YuNet,
-  OpenCV Zoo, **MIT**), `sface.onnx` (SFace, OpenCV Zoo, Apache 2.0), and `ocec.onnx` (OCEC,
-  MIT). Add the bundled test image. Add the four `LICENSE` files. Name each model **and the image**
-  in `D:\projects\tripplanner\client\CMakeLists.txt`. Pin the version `1.20.1` in one CMake
-  variable, which `build-android.ps1` later reads. Record the `sha256` of the
-  `onnxruntime-win-x64-1.20.1` release asset in the same file.
+  OpenCV Zoo model directory, MIT), `sface.onnx` (SFace, OpenCV Zoo model directory, Apache 2.0),
+  and `ocec.onnx` (OCEC, MIT). Add the bundled test image. Add the four `LICENSE` files. Name each
+  model **and the image** in `D:\projects\tripplanner\client\CMakeLists.txt`. Fetch the
+  `onnxruntime-win-x64-1.20.1` release asset once and record its `sha256`. The zip does not enter
+  the tree. Pin `TP_ONNXRUNTIME_VERSION` to `1.20.1` in one CMake variable. A later rebuild reads
+  `%LOCALAPPDATA%\TripPlanner\ort-cache` keyed by version and `sha256`. `build-android.ps1` later
+  reads that variable. Gradle takes the AAR through its own cache and does not carry a second copy
+  of the version.
 - **Why the CMake edit is part of the step.**
   `D:\projects\tripplanner\client\tools\verify-ui.ps1:225-231` walks
   `D:\projects\tripplanner\client\assets` and fails on any file the CMake file does not name. An
