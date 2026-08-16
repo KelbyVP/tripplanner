@@ -105,6 +105,9 @@ tp_add_cpp_test(tst_android_manifest tst_android_manifest.cpp)
 tp_add_cpp_test(tst_android_cmake tst_android_cmake.cpp)
 set_tests_properties(tst_android_cmake PROPERTIES TIMEOUT 240)
 
+# Phase P.3: build-android.ps1 exists, reads the pin, fails closed. No APK in ctest.
+tp_add_cpp_test(tst_build_android tst_build_android.cpp)
+
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE
