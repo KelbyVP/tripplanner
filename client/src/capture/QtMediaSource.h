@@ -33,6 +33,7 @@ public:
 private:
     void resetSession();
     bool beginVoice();
+    void onRecordError();
 
     QMediaCaptureSession *m_session{nullptr};
     QAudioInput *m_audio{nullptr};
@@ -40,4 +41,5 @@ private:
     QString m_outputPath;
     qint64 m_durationMs{0};
     double m_level{0};
+    bool m_recordFailed{false};
 };

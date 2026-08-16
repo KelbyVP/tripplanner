@@ -73,6 +73,8 @@ QByteArray QtMediaSource::stop()
 {
     if (!m_recorder)
         return {};
+    const bool failed = m_recordFailed
+        || m_recorder->error() != QMediaRecorder::NoError;
     m_durationMs = m_recorder->duration();
     m_recorder->stop();
     QElapsedTimer timer;
@@ -94,6 +96,8 @@ QByteArray QtMediaSource::stop()
     if (!m_outputPath.isEmpty() && m_outputPath != path)
         QFile::remove(m_outputPath);
     resetSession();
+    if (failed)
+        return {};
     return bytes;
 }
 
@@ -117,6 +121,7 @@ QByteArray QtMediaSource::posterJpeg() const
 void QtMediaSource::resetSession()
 {
     m_level = 0;
+    m_recordFailed = false;
     delete m_recorder;
     m_recorder = nullptr;
     delete m_audio;
@@ -124,6 +129,11 @@ void QtMediaSource::resetSession()
     delete m_session;
     m_session = nullptr;
     m_outputPath.clear();
+}
+
+void QtMediaSource::onRecordError()
+{
+    m_recordFailed = true;
 }
 
 bool QtMediaSource::beginVoice()
@@ -148,21 +158,20 @@ bool QtMediaSource::beginVoice()
             .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
     recorder->setOutputLocation(QUrl::fromLocalFile(path));
 
-    bool failed = false;
-    const QMetaObject::Connection conn = QObject::connect(
-        recorder, &QMediaRecorder::errorOccurred, recorder,
-        [&failed](QMediaRecorder::Error, const QString &) { failed = true; });
+    QObject::connect(recorder, &QMediaRecorder::errorOccurred, this,
+                     &QtMediaSource::onRecordError);
 
     recorder->record();
     QElapsedTimer timer;
     timer.start();
-    while (!failed && recorder->error() == QMediaRecorder::NoError
+    while (!m_recordFailed && recorder->error() == QMediaRecorder::NoError
            && recorder->recorderState() != QMediaRecorder::RecordingState
            && timer.elapsed() < 1000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        // A press-release during the wait must not run stopVoice while idle.
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 50);
     }
-    QObject::disconnect(conn);
-    if (failed || recorder->error() != QMediaRecorder::NoError) {
+    if (m_recordFailed || recorder->error() != QMediaRecorder::NoError
+        || recorder->recorderState() != QMediaRecorder::RecordingState) {
         delete recorder;
         delete audio;
         delete session;

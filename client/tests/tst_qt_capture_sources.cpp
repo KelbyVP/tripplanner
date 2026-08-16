@@ -25,6 +25,7 @@ private slots:
     void wrapperDoesNotFinalizeOnAppState();
     void encodeTargetIsAacM4a48kMono64k();
     void wrapperMetersWithoutSecondCaptureClient();
+    void beginVoiceWaitDoesNotSwallowRelease();
     void wrapperHasNoNetworkTokens();
     void wrapperIsNotInCoreSources();
     void appTargetCompilesTheWrapper();
@@ -145,6 +146,21 @@ void TstQtCaptureSources::wrapperMetersWithoutSecondCaptureClient()
     QVERIFY2(!text.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY(!text.contains("QAudioSource"));
     QVERIFY(text.contains("errorOccurred"));
+}
+
+void TstQtCaptureSources::beginVoiceWaitDoesNotSwallowRelease()
+{
+    const QByteArray text = readFile(QStringLiteral("src/capture/QtMediaSource.cpp"));
+    QVERIFY2(!text.isEmpty(), "QtMediaSource.cpp is missing");
+    // A press-release during the wait must not run stopVoice while idle.
+    QVERIFY(text.contains("ExcludeUserInputEvents"));
+    QVERIFY(text.contains("recorderState() != QMediaRecorder::RecordingState"));
+    QVERIFY(text.contains("errorOccurred"));
+    QVERIFY(!text.contains("QObject::disconnect"));
+    QVERIFY(!text.contains("disconnect(conn)"));
+    // Timeout without RecordingState is not a take.
+    QVERIFY(!text.contains(
+        "if (failed || recorder->error() != QMediaRecorder::NoError)"));
 }
 
 void TstQtCaptureSources::wrapperHasNoNetworkTokens()
