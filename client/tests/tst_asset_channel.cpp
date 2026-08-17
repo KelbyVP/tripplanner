@@ -15,13 +15,17 @@
 #include "AssetCache.h"
 #include "AssetChannel.h"
 #include "AssetDescriptor.h"
+#include "AssetSession.h"
 #include "ArtworkPipelineLog.h"
+#include "ITripRepository.h"
 #include "QNetworkArtworkTransport.h"
 #include "fake/FakeArtworkTransport.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 #include <QCoreApplication>
@@ -134,6 +138,7 @@ private slots:
     void fakeAsyncPostReturnsBeforeSignal();
     void productionTransportOmitsNestedEventLoop();
     void renamedTypesShareTheSeam();
+    void dayIdentityLoopbackReadyOnSignal();
 
     // Seam 2 — login and idle
     void validPasswordStoresTokenAndSendsBearer();
@@ -611,6 +616,57 @@ void TstAssetChannel::renamedTypesShareTheSeam()
              static_cast<ArtworkTransport *>(&fake));
 }
 
+void TstAssetChannel::dayIdentityLoopbackReadyOnSignal()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QVERIFY(http.server.serverPort() != 8091);
+    http.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/users/auth-with-password"),
+                200,
+                QByteArrayLiteral("{\"token\":\"tok-loop\",\"record\":{\"id\":\"u1\"}}"));
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/trips/records"),
+                200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"trip1\",\"name\":\"Norwegian Escape\","
+                    "\"ship\":\"Norwegian Escape\",\"reservation\":\"65851725\","
+                    "\"start\":\"2026-09-26\",\"end\":\"2026-10-12\"}],"
+                    "\"page\":1,\"perPage\":50,\"totalPages\":1,\"totalItems\":1}"));
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/days/records"),
+                200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"d-2026-09-28\",\"date\":\"2026-09-28\","
+                    "\"kind\":\"port\",\"port_name\":\"Halifax\",\"country\":\"Canada\","
+                    "\"scope\":\"esc-scope\",\"ship_time_offset_min\":360}],"
+                    "\"page\":1,\"perPage\":50,\"totalPages\":1,\"totalItems\":1}"));
+
+    QStandardPaths::setTestModeEnabled(true);
+    qputenv("TP_URL", http.url(QStringLiteral("/")).toString().toUtf8());
+    qputenv("TP_ARTWORK_PASSWORD", "loop-secret");
+    qputenv("TP_LIVE_DATE", "2026-09-28");
+
+    QNetworkAssetTransport transport;
+    AssetSession session(transport);
+    QVERIFY(session.tripRepository());
+    QSignalSpy spy(&session.tripRepository()->notifier(),
+                   &TripRepositorySignals::changed);
+    session.configureFromEnvironment();
+    QVERIFY(session.channel()->hasInFlightRequest()
+            || session.tripRepository()->state() != SyncState::Ready);
+    QTRY_VERIFY(spy.count() >= 1);
+    QTRY_COMPARE(session.tripRepository()->state(), SyncState::Ready);
+    QCOMPARE(session.channel()->identityState(), QStringLiteral("ready"));
+    QVERIFY(session.tripRepository()->visibleDay());
+    QCOMPARE(session.tripRepository()->visibleDay()->portName, QStringLiteral("Halifax"));
+    QCOMPARE(session.tripRepository()->source(), Source::Live);
+
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_LIVE_DATE");
+}
+
 namespace {
 
 const QString kAuthPath = QStringLiteral("/api/collections/users/auth-with-password");
@@ -761,6 +817,12 @@ QString readPipelineLog(const QString &path)
 void TstAssetChannel::init()
 {
     ArtworkPipelineLog::instance().setPath(QString());
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_ARTWORK_EMAIL");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
 }
 
 void TstAssetChannel::cleanup()

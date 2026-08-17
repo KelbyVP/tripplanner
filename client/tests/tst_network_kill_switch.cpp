@@ -2,11 +2,19 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QRegularExpression>
@@ -16,6 +24,7 @@
 #include "AssetChannel.h"
 #include "AssetSession.h"
 #include "FakeArtworkTransport.h"
+#include "ITripRepository.h"
 #include "LiveAssets.h"
 #include "QmlNetworkKillSwitch.h"
 #include "TodayViewModel.h"
@@ -35,10 +44,13 @@ private slots:
 
     void envEmailOverrideStaysIdleWhenUrlAndPasswordUnset();
     void configureFromEnvironmentCopiesUrlAndPassword();
+    void sessionOwnsIdleRepositoryWhenEnvEmpty();
+    void configureFromEnvironmentCopiesTripPick();
     void captionChannelAliasesChannel();
     void liveAssetsWiresSharedChannels();
     void killSwitchNullEngineIsQuiet();
     void remoteImageAbortBeforeFinish();
+    void blockedReplyAbortAndReadData();
 
     void remoteImageReachesError();
 
@@ -47,11 +59,69 @@ private:
     static QByteArray readCmake();
 };
 
+namespace {
+
+const QString kAuthPath = QStringLiteral("/api/collections/users/auth-with-password");
+const QString kTripByIdPath = QStringLiteral("/api/collections/trips/records/trip1");
+const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
+const QString kDaysPath = QStringLiteral("/api/collections/days/records");
+
+void scriptReply(FakeAssetTransport &fake, const QString &method, const QString &path,
+                 int status, const QByteArray &body)
+{
+    ArtworkReply reply;
+    reply.status = status;
+    reply.body = body;
+    fake.script(method, path, reply);
+}
+
+void scriptTripByIdHappyPath(FakeAssetTransport &fake)
+{
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
+    QJsonObject trip;
+    trip.insert(QStringLiteral("id"), QStringLiteral("trip1"));
+    trip.insert(QStringLiteral("name"), QStringLiteral("Norwegian Escape"));
+    trip.insert(QStringLiteral("ship"), QStringLiteral("Norwegian Escape"));
+    trip.insert(QStringLiteral("reservation"), QStringLiteral("65851725"));
+    trip.insert(QStringLiteral("start"), QStringLiteral("2026-09-26"));
+    trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
+    scriptReply(fake, QStringLiteral("GET"), kTripByIdPath, 200,
+                QJsonDocument(trip).toJson(QJsonDocument::Compact));
+    QJsonObject day;
+    day.insert(QStringLiteral("id"), QStringLiteral("d-2026-09-28"));
+    day.insert(QStringLiteral("date"), QStringLiteral("2026-09-28"));
+    day.insert(QStringLiteral("kind"), QStringLiteral("port"));
+    day.insert(QStringLiteral("port_name"), QStringLiteral("Halifax"));
+    day.insert(QStringLiteral("country"), QStringLiteral("Canada"));
+    day.insert(QStringLiteral("scope"), QStringLiteral("esc-scope"));
+    day.insert(QStringLiteral("ship_time_offset_min"), 360);
+    QJsonObject list;
+    list.insert(QStringLiteral("items"), QJsonArray{day});
+    list.insert(QStringLiteral("page"), 1);
+    list.insert(QStringLiteral("perPage"), 50);
+    list.insert(QStringLiteral("totalPages"), 1);
+    list.insert(QStringLiteral("totalItems"), 1);
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
+                QJsonDocument(list).toJson(QJsonDocument::Compact));
+}
+
+void settle(AssetChannel *channel)
+{
+    for (int i = 0; i < 400 && channel && channel->hasInFlightRequest(); ++i)
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
+} // namespace
+
 void TstNetworkKillSwitch::init()
 {
     qunsetenv("TP_URL");
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
     TodayViewModel::setSharedChannels(nullptr, nullptr);
 }
 
@@ -159,6 +229,55 @@ void TstNetworkKillSwitch::configureFromEnvironmentCopiesUrlAndPassword()
     qunsetenv("TP_ARTWORK_PASSWORD");
 }
 
+void TstNetworkKillSwitch::sessionOwnsIdleRepositoryWhenEnvEmpty()
+{
+    FakeAssetTransport fake;
+    scriptTripByIdHappyPath(fake);
+    AssetSession session(fake);
+    QVERIFY(session.tripRepository());
+    session.configureFromEnvironment();
+    ITripRepository *repo = session.tripRepository();
+    QVERIFY(repo);
+    QCOMPARE(repo->state(), SyncState::Idle);
+    QCOMPARE(repo->source(), Source::Fixture);
+    QCOMPARE(session.channel()->identityState(), QStringLiteral("idle"));
+    QCOMPARE(fake.calls().size(), 0);
+    QVERIFY(session.channel()->token().isEmpty());
+}
+
+void TstNetworkKillSwitch::configureFromEnvironmentCopiesTripPick()
+{
+    qputenv("TP_URL", "http://artwork-channel.test");
+    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
+    qputenv("TP_TRIP_ID", "trip1");
+    qputenv("TP_TRIP_RESERVATION", "65851725");
+    qputenv("TP_LIVE_DATE", "2026-09-28");
+
+    FakeAssetTransport fake;
+    scriptTripByIdHappyPath(fake);
+    AssetSession session(fake);
+    QVERIFY(session.tripRepository());
+    session.configureFromEnvironment();
+    settle(session.channel());
+
+    ITripRepository *repo = session.tripRepository();
+    QVERIFY(repo);
+    QCOMPARE(repo->state(), SyncState::Ready);
+    QCOMPARE(repo->source(), Source::Live);
+    QVERIFY(repo->visibleDay());
+    QCOMPARE(repo->visibleDay()->portName, QStringLiteral("Halifax"));
+    QCOMPARE(repo->snapshot().visible.liveDate, QDate(2026, 9, 28));
+    QCOMPARE(fake.count(QStringLiteral("GET"), kTripByIdPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kTripsPath), 0);
+    QCOMPARE(session.channel()->password(), QStringLiteral("env-secret"));
+
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
+}
+
 void TstNetworkKillSwitch::captionChannelAliasesChannel()
 {
     FakeAssetTransport fake;
@@ -188,6 +307,24 @@ void TstNetworkKillSwitch::liveAssetsWiresSharedChannels()
 void TstNetworkKillSwitch::killSwitchNullEngineIsQuiet()
 {
     QVERIFY(tpInstallQmlNetworkKillSwitch(nullptr) == nullptr);
+}
+
+void TstNetworkKillSwitch::blockedReplyAbortAndReadData()
+{
+    TpQmlKillSwitch killSwitch;
+    QQmlEngine engine;
+    killSwitch.reset(tpInstallQmlNetworkKillSwitch(&engine));
+    QVERIFY(killSwitch);
+    QNetworkAccessManager *nam = killSwitch->create(&engine);
+    QVERIFY(nam);
+    QNetworkReply *reply = nam->get(QNetworkRequest(
+        QUrl(QStringLiteral("http://127.0.0.1:1/blocked"))));
+    QVERIFY(reply);
+    QVERIFY(!reply->isFinished());
+    QCOMPARE(reply->read(8), QByteArray());
+    reply->abort();
+    QVERIFY(reply->isFinished());
+    reply->abort();
 }
 
 void TstNetworkKillSwitch::remoteImageAbortBeforeFinish()

@@ -20,6 +20,7 @@ public:
         setOperation(op);
         setError(QNetworkReply::OperationCanceledError,
                  QStringLiteral("QML network access is blocked"));
+        open(QIODevice::ReadOnly);
         QMetaObject::invokeMethod(this, [this]() {
             setFinished(true);
             emit errorOccurred(QNetworkReply::OperationCanceledError);

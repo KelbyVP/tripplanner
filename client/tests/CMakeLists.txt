@@ -42,7 +42,9 @@ set(TP_TEST_ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen"
     "QT_ASSUME_STDERR_HAS_CONSOLE=1"
     "QT_FORCE_STDERR_LOGGING=1"
-    "QT_LOGGING_TO_CONSOLE=1")
+    "QT_LOGGING_TO_CONSOLE=1"
+    "TP_URL="
+    "TP_ARTWORK_PASSWORD=")
 
 # Applies the headless platform and the Qt DLL path to one ctest test.
 function(tp_set_test_environment name)
