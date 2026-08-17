@@ -7,7 +7,7 @@
 #include <QJsonObject>
 #include <QUrl>
 
-#include "ArtworkChannel.h"
+#include "AssetChannel.h"
 #include "FakeArtworkTransport.h"
 
 #include <QFile>
@@ -138,7 +138,7 @@ void TstArtworkTransport::translationUnitOmitsNetworkManager()
 void TstArtworkTransport::channelHoldsTheTransport()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake);
     QCOMPARE(&channel.transport(), static_cast<ArtworkTransport *>(&fake));
 }
 

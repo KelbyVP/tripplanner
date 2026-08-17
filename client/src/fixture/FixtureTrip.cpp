@@ -102,32 +102,52 @@ int FixtureTrip::indexOfLiveDate() const
     return 0;
 }
 
-void FixtureTrip::selectPrevDay()
+bool FixtureTrip::selectDate(QDate date)
+{
+    if (!date.isValid())
+        return false;
+    for (int i = 0; i < m_days.size(); ++i) {
+        if (m_days.at(i).date != date)
+            continue;
+        if (i == m_selected)
+            return true;
+        m_selected = i;
+        project();
+        emit tripChanged();
+        return true;
+    }
+    return false;
+}
+
+bool FixtureTrip::selectPrevDay()
 {
     if (!canGoPrev())
-        return;
+        return false;
     --m_selected;
     project();
     emit tripChanged();
+    return true;
 }
 
-void FixtureTrip::selectNextDay()
+bool FixtureTrip::selectNextDay()
 {
     if (!canGoNext())
-        return;
+        return false;
     ++m_selected;
     project();
     emit tripChanged();
+    return true;
 }
 
-void FixtureTrip::selectLiveDay()
+bool FixtureTrip::selectLiveDay()
 {
     const int live = indexOfLiveDate();
     if (live == m_selected)
-        return;
+        return false;
     m_selected = live;
     project();
     emit tripChanged();
+    return true;
 }
 
 bool FixtureTrip::canGoPrev() const

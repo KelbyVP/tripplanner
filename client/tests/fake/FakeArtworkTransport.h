@@ -3,6 +3,7 @@
 #include "ArtworkTransport.h"
 
 #include <QHash>
+#include <QMetaObject>
 #include <QUrl>
 #include <QVector>
 
@@ -15,9 +16,11 @@ struct ArtworkCall {
 };
 
 /// Scripted GET/POST by method plus path. Never opens a socket.
-class FakeArtworkTransport : public ArtworkTransport
+class FakeAssetTransport : public IAssetTransport
 {
 public:
+    AssetTransportSignals &notifier() override { return m_signals; }
+
     void script(const QString &method, const QString &path, const ArtworkReply &reply)
     {
         m_scripts.insert(key(method, path), reply);
@@ -63,6 +66,17 @@ public:
         return lookup(call.method, url);
     }
 
+    void getAsync(const QUrl &url, const QString &bearer) override
+    {
+        queueFinished(get(url, bearer));
+    }
+
+    void postAsync(const QUrl &url, const QString &bearer,
+                   const QByteArray &json) override
+    {
+        queueFinished(post(url, bearer, json));
+    }
+
 private:
     static QString key(const QString &method, const QString &path)
     {
@@ -88,7 +102,18 @@ private:
         return m_scripts.value(k);
     }
 
+    void queueFinished(const ArtworkReply &reply)
+    {
+        // Queue so getAsync/postAsync return before the reply arrives.
+        QMetaObject::invokeMethod(&m_signals, [this, reply]() {
+            emit m_signals.finished(reply);
+        }, Qt::QueuedConnection);
+    }
+
+    AssetTransportSignals m_signals;
     QHash<QString, ArtworkReply> m_scripts;
     QHash<QString, QVector<ArtworkReply>> m_once;
     QVector<ArtworkCall> m_calls;
 };
+
+using FakeArtworkTransport = FakeAssetTransport;

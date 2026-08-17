@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QObject>
 #include <QString>
 #include <QUrl>
 
@@ -12,12 +13,35 @@ struct ArtworkReply
     QString error;
 };
 
-/// Abstract GET/POST for the artwork channel. Tests inject a fake.
-class ArtworkTransport
+/// QObject sibling of IAssetTransport. A fake stays a plain type.
+class AssetTransportSignals : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit AssetTransportSignals(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+    }
+
+signals:
+    void finished(const ArtworkReply &reply);
+};
+
+/// Abstract GET/POST for derived assets. Sync methods stay so existing
+/// callers keep compiling. Async methods return at once and deliver
+/// on notifier().
+class IAssetTransport
 {
 public:
-    virtual ~ArtworkTransport();
+    virtual ~IAssetTransport();
     virtual ArtworkReply get(const QUrl &url, const QString &bearer) = 0;
     virtual ArtworkReply post(const QUrl &url, const QString &bearer,
                               const QByteArray &json) = 0;
+    virtual void getAsync(const QUrl &url, const QString &bearer) = 0;
+    virtual void postAsync(const QUrl &url, const QString &bearer,
+                           const QByteArray &json) = 0;
+    virtual AssetTransportSignals &notifier() = 0;
 };
+
+using ArtworkTransport = IAssetTransport;

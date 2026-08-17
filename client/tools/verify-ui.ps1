@@ -38,7 +38,7 @@ function Write-Fail([string]$msg) {
 Write-Host "TripPlanner client verify-ui (Briefs 06, 08, and 09)"
 Write-Host "Qt kit: $QtPrefix"
 
-# 1) No-network greps. Artwork C++ and tst_artwork_channel may use QNetwork.
+# 1) No-network greps. Artwork C++ and tst_asset_channel may use QNetwork.
 # QML and all other C++ stay off the network (Brief 06b K7, K20).
 $netHits = @()
 Get-ChildItem -Path (Join-Path $ClientRoot "qml") -Recurse -Include *.qml -ErrorAction SilentlyContinue | ForEach-Object {
@@ -59,13 +59,13 @@ if (Test-Path $artRoot) {
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
     }
 }
-$channelTest = Join-Path $ClientRoot "tests\tst_artwork_channel.cpp"
+$channelTest = Join-Path $ClientRoot "tests\tst_asset_channel.cpp"
 if (Test-Path $channelTest) {
     $hits = Select-String -Path $channelTest -Pattern ":8091"
     foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
 }
 # CMake: skip FATAL_ERROR. Allow Qt6::Network on the artwork-linked target
-# and on tst_artwork_channel. Still fail https:// and Qt6::Http.
+# and on tst_asset_channel. Still fail https:// and Qt6::Http.
 Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction SilentlyContinue | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://"
     foreach ($h in $hits) {
@@ -81,7 +81,7 @@ Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction Sil
             $allow = $false
             if ($rel -eq "CMakeLists.txt" -and $line -match "find_package\(Qt6") { $allow = $true }
             if ($line -match "TripPlannerCore" -and $line -match "Qt6::Network") { $allow = $true }
-            if ($line -match "tst_artwork_channel" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($line -match "tst_asset_channel" -and $line -match "Qt6::Network") { $allow = $true }
             if ($allow) { continue }
         }
         $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())"

@@ -1,12 +1,11 @@
 #include "TodayViewModel.h"
-#include "ArtworkChannel.h"
-#include "ArtworkEnsure.h"
+#include "AssetChannel.h"
+#include "AssetDescriptor.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
-#include "CaptionChannel.h"
-#include "FixtureBind.h"
-#include "FixtureTrip.h"
+#include "FixtureRepository.h"
 #include "HeroResolve.h"
+#include "ITripRepository.h"
 #include "SkinController.h"
 #include "TripDataParser.h"
 
@@ -153,30 +152,53 @@ TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
     session->configureFromEnvironment();
     viewModel->setArtworkChannel(session->channel());
     viewModel->setCaptionChannel(session->captionChannel());
-    viewModel->setFixture(FixtureTrip::instance());
+    viewModel->setTripRepository(FixtureRepository::instance());
     return viewModel;
 }
 
-void TodayViewModel::setFixture(FixtureTrip *fixture)
+void TodayViewModel::setTripRepository(ITripRepository *repo)
 {
-    attachFixture(m_fixture, fixture, this, &TodayViewModel::notifyAll);
+    if (m_repo != repo) {
+        if (m_repo)
+            QObject::disconnect(&m_repo->notifier(), nullptr, this, nullptr);
+        m_repo = repo;
+        if (m_repo)
+            QObject::connect(&m_repo->notifier(), &TripRepositorySignals::changed,
+                             this, &TodayViewModel::notifyAll);
+    }
     notifyAll();
 }
 
-void TodayViewModel::setCaptionChannel(CaptionChannel *channel)
+void TodayViewModel::setCaptionChannel(AssetChannel *channel)
 {
     if (m_captions == channel)
         return;
+    if (m_captions && m_captions != m_channel)
+        disconnect(m_captions, &AssetChannel::jobChanged, this, nullptr);
     m_captions = channel;
+    if (m_captions && m_captions != m_channel)
+        connect(m_captions, &AssetChannel::jobChanged, this, [this]() {
+            emit journalChanged();
+        });
     maybeEnsureCaption();
     emit journalChanged();
 }
 
-void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
+void TodayViewModel::setArtworkChannel(AssetChannel *channel)
 {
     if (m_channel == channel)
         return;
+    if (m_channel && m_channel != m_captions)
+        disconnect(m_channel, &AssetChannel::jobChanged, this, nullptr);
     m_channel = channel;
+    if (m_channel && m_channel != m_captions)
+        connect(m_channel, &AssetChannel::jobChanged, this, [this]() {
+            rememberVisibleHero();
+            emit journalChanged();
+            emit artworkStateChanged();
+            emit detailChanged();
+            logTodayHero();
+        });
     maybeEnsurePostcard();
     emit journalChanged();
 }
@@ -217,7 +239,7 @@ QString TodayViewModel::effectiveBaseUrl() const
 
 void TodayViewModel::maybeEnsurePostcard()
 {
-    if (!m_channel || !m_fixture)
+    if (!m_channel || !m_repo)
         return;
 
     const QString url = effectiveBaseUrl();
@@ -231,8 +253,12 @@ void TodayViewModel::maybeEnsurePostcard()
         m_channel->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
     }
 
-    const QString visible = m_fixture->data().portTitle;
-    m_channel->setVisibleDate(m_fixture->data().date);
+    const TripData &visibleTrip = m_repo->snapshot().visible;
+    const QString visible = visibleTrip.portTitle;
+    const QString visiblePort = splitOnce(visible, QLatin1Char(',')).first;
+    if (m_visibleHeroPort != visiblePort)
+        m_visibleHeroUrl.clear();
+    m_channel->setVisibleDate(visibleTrip.date);
     m_channel->setPortTitle(visible);
     const QString previous = artworkState();
     m_channel->ensurePostcard();
@@ -257,24 +283,25 @@ void TodayViewModel::maybeEnsurePostcard()
 
 void TodayViewModel::prefetchOtherDays()
 {
-    const QString visible = m_fixture->data().portTitle;
+    const TripData &visibleTrip = m_repo->snapshot().visible;
+    const QString visible = visibleTrip.portTitle;
     const QString previous = artworkState();
     QSet<QString> seenDates;
-    for (const TripData &day : m_fixture->days()) {
+    for (const TripData &day : m_repo->snapshot().days) {
         if (!day.date.isValid() || day.portTitle.trimmed().isEmpty())
             continue;
         const QString iso = day.date.toString(Qt::ISODate);
         if (seenDates.contains(iso))
             continue;
         seenDates.insert(iso);
-        if (iso == m_fixture->data().date.toString(Qt::ISODate))
+        if (iso == visibleTrip.date.toString(Qt::ISODate))
             continue;
         m_channel->setVisibleDate(day.date);
         m_channel->setPortTitle(day.portTitle);
         m_channel->ensurePostcard();
         m_channel->prefetchDayOccasions();
     }
-    m_channel->setVisibleDate(m_fixture->data().date);
+    m_channel->setVisibleDate(visibleTrip.date);
     m_channel->setPortTitle(visible);
     m_channel->ensurePostcard();
     m_channel->prefetchDayOccasions();
@@ -290,7 +317,7 @@ void TodayViewModel::prefetchOtherDays()
 
 void TodayViewModel::maybeEnsureCaption()
 {
-    if (!m_captions || !m_fixture)
+    if (!m_captions || !m_repo)
         return;
 
     const QString url = effectiveBaseUrl();
@@ -305,7 +332,7 @@ void TodayViewModel::maybeEnsureCaption()
     else
         m_captions->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
 
-    m_captions->setVisibleDate(m_fixture->data().date);
+    m_captions->setVisibleDate(m_repo->snapshot().visible.date);
     m_captions->ensureHeroCaption();
     syncPollTimer();
 }
@@ -328,23 +355,17 @@ void TodayViewModel::syncPollTimer()
 
 void TodayViewModel::onPollTimeout()
 {
-    if (m_captions)
-        m_captions->tick();
-    if (!m_channel) {
-        emit journalChanged();
-        syncPollTimer();
-        return;
+    if (m_channel) {
+        m_channel->retryPending();
+        if (m_channel->isPolling())
+            m_channel->prefetchDayOccasions();
+        rememberVisibleHero();
+        logTodayHero();
     }
-    m_channel->tick();
-    m_channel->retryPending();
-    if (m_channel->isPolling())
-        m_channel->prefetchDayOccasions();
-    rememberVisibleHero();
     emit journalChanged();
     emit artworkStateChanged();
     emit detailChanged();
     syncPollTimer();
-    logTodayHero();
 }
 
 void TodayViewModel::setArtworkState(const QString &state)
@@ -358,7 +379,7 @@ void TodayViewModel::setArtworkState(const QString &state)
 
 void TodayViewModel::notifyAll()
 {
-    m_occasions.setRows(m_fixture ? m_fixture->data().occasions : QVector<Occasion>{});
+    m_occasions.setRows(m_repo ? m_repo->occasions() : QVector<Occasion>{});
     const bool selectionChanged = m_selectedOccasion != -1;
     m_selectedOccasion = -1;
     maybeEnsurePostcard();
@@ -374,46 +395,47 @@ void TodayViewModel::notifyAll()
 
 QString TodayViewModel::dateLabel() const
 {
-    if (!m_fixture || !m_fixture->data().date.isValid())
+    if (!m_repo || !m_repo->snapshot().visible.date.isValid())
         return QString();
     // Voyage date, not the system clock. QLocale::c so banners do not follow the machine.
-    return QLocale::c().toString(m_fixture->data().date, QStringLiteral("dddd, MMMM d"));
+    return QLocale::c().toString(m_repo->snapshot().visible.date, QStringLiteral("dddd, MMMM d"));
 }
 
 QString TodayViewModel::fixtureBanner() const
 {
-    return m_fixture ? m_fixture->data().label : QString();
+    return m_repo ? m_repo->snapshot().visible.label : QString();
 }
 
 QString TodayViewModel::journalLine() const
 {
-    if (!m_fixture)
+    if (!m_repo)
         return QString();
+    const TripData &trip = m_repo->snapshot().visible;
     return QStringLiteral("%1 · day %2 of %3")
-        .arg(m_fixture->data().shipShortName)
-        .arg(m_fixture->data().dayNumber)
-        .arg(m_fixture->data().dayCount);
+        .arg(trip.shipShortName)
+        .arg(trip.dayNumber)
+        .arg(trip.dayCount);
 }
 
 QString TodayViewModel::stampPlace() const
 {
-    if (!m_fixture)
+    if (!m_repo)
         return QString();
-    return splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first.toUpper();
+    return splitOnce(m_repo->snapshot().visible.portTitle, QLatin1Char(',')).first.toUpper();
 }
 
 QString TodayViewModel::stampRegion() const
 {
-    if (!m_fixture)
+    if (!m_repo)
         return QString();
-    return splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).second.trimmed().toUpper();
+    return splitOnce(m_repo->snapshot().visible.portTitle, QLatin1Char(',')).second.trimmed().toUpper();
 }
 
 QString TodayViewModel::stampDate() const
 {
-    if (!m_fixture || !m_fixture->data().date.isValid())
+    if (!m_repo || !m_repo->snapshot().visible.date.isValid())
         return QString();
-    return QLocale::c().toString(m_fixture->data().date, QStringLiteral("dd MMM yyyy")).toUpper();
+    return QLocale::c().toString(m_repo->snapshot().visible.date, QStringLiteral("dd MMM yyyy")).toUpper();
 }
 
 QString TodayViewModel::postcardCaption() const
@@ -423,24 +445,27 @@ QString TodayViewModel::postcardCaption() const
         if (!live.isEmpty())
             return live;
     }
-    if (!m_fixture)
+    if (!m_repo)
         return QString();
-    const CaptionEntry entry = m_fixture->captionEntry(m_fixture->data().date);
+    const TripData &trip = m_repo->snapshot().visible;
+    const CaptionEntry entry = m_repo->snapshot().captions.value(
+        trip.date.toString(QStringLiteral("yyyy-MM-dd")));
     if (!entry.text.isEmpty())
         return entry.text;
-    return m_fixture->data().postcardNote;
+    return trip.postcardNote;
 }
 
 void TodayViewModel::rememberVisibleHero()
 {
-    if (!m_channel || !m_fixture)
+    if (!m_channel || !m_repo)
         return;
     const QString visiblePort =
-        splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first;
+        splitOnce(m_repo->snapshot().visible.portTitle, QLatin1Char(',')).first;
     if (m_channel->portName() != visiblePort)
         return;
     const QString url = usableCacheFileUrl(m_channel->cachedFileUrl());
-    if (!url.isEmpty()) {
+    const QString slug = AssetKeys::slugPart(visiblePort);
+    if (!url.isEmpty() && (slug.isEmpty() || url.contains(slug))) {
         m_visibleHeroUrl = url;
         m_visibleHeroPort = visiblePort;
         return;
@@ -465,20 +490,29 @@ void TodayViewModel::logTodayHero()
 
 QString TodayViewModel::heroSource() const
 {
-    if (!m_fixture)
+    if (!m_repo)
         return QString();
+    const TripData &trip = m_repo->snapshot().visible;
     QString cached;
     if (m_channel) {
         const QString visiblePort =
-            splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first;
-        if (m_channel->portName() == visiblePort)
-            cached = usableCacheFileUrl(m_channel->cachedFileUrl());
+            splitOnce(trip.portTitle, QLatin1Char(',')).first;
+        if (m_channel->portName() == visiblePort) {
+            const QString url = usableCacheFileUrl(m_channel->cachedFileUrl());
+            const QString slug = AssetKeys::slugPart(visiblePort);
+            if (slug.isEmpty() || url.contains(slug))
+                cached = url;
+        }
     }
     if (cached.isEmpty()) {
         const QString visiblePort =
-            splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first;
-        if (m_visibleHeroPort == visiblePort)
-            cached = usableCacheFileUrl(m_visibleHeroUrl);
+            splitOnce(trip.portTitle, QLatin1Char(',')).first;
+        if (m_visibleHeroPort == visiblePort) {
+            const QString url = usableCacheFileUrl(m_visibleHeroUrl);
+            const QString slug = AssetKeys::slugPart(visiblePort);
+            if (slug.isEmpty() || url.contains(slug))
+                cached = url;
+        }
     }
     if (cached.isEmpty())
         cached = usableCacheFileUrl(m_cacheFileUrl);
@@ -487,7 +521,7 @@ QString TodayViewModel::heroSource() const
     // Live channel: missing approved file is empty, never a bundled postcard.
     if (!effectiveBaseUrl().isEmpty())
         return QString();
-    const QString rel = resolveHero(m_fixture->data(), m_fixture->manifest()).relativePath;
+    const QString rel = resolveHero(trip, m_repo->snapshot().artwork).relativePath;
     if (rel.isEmpty())
         return QString();
     return QStringLiteral("qrc:/qt/qml/TripPlanner/assets/") + rel;
@@ -495,7 +529,7 @@ QString TodayViewModel::heroSource() const
 
 QString TodayViewModel::ashoreRange() const
 {
-    return m_fixture ? m_fixture->data().ashoreRange : QString();
+    return m_repo ? m_repo->snapshot().visible.ashoreRange : QString();
 }
 
 bool TodayViewModel::hasAshoreRange() const
@@ -550,13 +584,13 @@ QString TodayViewModel::detailHeroSource() const
         if (dayId.isEmpty())
             dayId = m_channel->dayId();
         const QString start = occasion->start.isEmpty()
-            ? ArtworkEnsure::startFromTime(occasion->time)
+            ? AssetKeys::startFromTime(occasion->time)
             : occasion->start;
         if (!occasion->id.isEmpty())
             cached = usableCacheFileUrl(
                 m_channel->cachedFileUrlFor(
-                    ArtworkEnsure::occasionSubjectKey(
-                        ArtworkEnsure::getUniqueID(occasion->id))));
+                    AssetKeys::occasionSubjectKey(
+                        AssetKeys::getUniqueID(occasion->id))));
         if (cached.isEmpty() && !dayId.isEmpty() && !occasion->name.isEmpty())
             cached = usableCacheFileUrl(
                 m_channel->cachedFileUrlForOccasion(dayId, start, occasion->name));
@@ -568,8 +602,8 @@ QString TodayViewModel::detailHeroSource() const
     // empty url, so an empty answer leaves no hole under the tape.
     if (!effectiveBaseUrl().isEmpty())
         return QString();
-    if (m_fixture && !occasion->artworkKey.isEmpty()) {
-        const ArtworkEntry entry = m_fixture->manifest().value(occasion->artworkKey);
+    if (m_repo && !occasion->artworkKey.isEmpty()) {
+        const ArtworkEntry entry = m_repo->snapshot().artwork.value(occasion->artworkKey);
         if (!entry.file.isEmpty())
             return QStringLiteral("qrc:/qt/qml/TripPlanner/assets/artwork/") + entry.file;
     }
@@ -578,7 +612,7 @@ QString TodayViewModel::detailHeroSource() const
 
 void TodayViewModel::maybeEnsureSelectedOccasion()
 {
-    if (!m_channel || !m_fixture)
+    if (!m_channel || !m_repo)
         return;
     const Occasion *occasion = m_occasions.at(m_selectedOccasion);
     if (!occasion)
@@ -589,7 +623,7 @@ void TodayViewModel::maybeEnsureSelectedOccasion()
     const QString dayId =
         occasion->dayId.isEmpty() ? m_channel->dayId() : occasion->dayId;
     const QString start = occasion->start.isEmpty()
-        ? ArtworkEnsure::startFromTime(occasion->time)
+        ? AssetKeys::startFromTime(occasion->time)
         : occasion->start;
     m_channel->ensureOccasion(
         occasion->id,
@@ -627,33 +661,33 @@ QString TodayViewModel::toastVideo() const
 
 void TodayViewModel::selectPrevDay()
 {
-    if (m_fixture)
-        m_fixture->selectPrevDay();
+    if (m_repo)
+        m_repo->selectPrevDay();
 }
 
 void TodayViewModel::selectNextDay()
 {
-    if (m_fixture)
-        m_fixture->selectNextDay();
+    if (m_repo)
+        m_repo->selectNextDay();
 }
 
 void TodayViewModel::selectLiveDay()
 {
-    if (m_fixture)
-        m_fixture->selectLiveDay();
+    if (m_repo)
+        m_repo->selectLiveDay();
 }
 
 bool TodayViewModel::canGoPrev() const
 {
-    return m_fixture && m_fixture->canGoPrev();
+    return m_repo && m_repo->snapshot().canGoPrev;
 }
 
 bool TodayViewModel::canGoNext() const
 {
-    return m_fixture && m_fixture->canGoNext();
+    return m_repo && m_repo->snapshot().canGoNext;
 }
 
 bool TodayViewModel::isLiveDay() const
 {
-    return m_fixture && m_fixture->isLiveDay();
+    return m_repo && m_repo->snapshot().isLiveDay;
 }

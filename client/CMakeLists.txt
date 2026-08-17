@@ -32,18 +32,20 @@ set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 set(TP_SOURCES
     src/TodayViewModel.cpp
     src/LeaveByViewModel.cpp
+    src/data/FixtureRepository.cpp
+    src/data/TripRepositorySignals.h
     src/fixture/FixtureTrip.cpp
     src/fixture/HeroResolve.cpp
     src/fixture/TripDataParser.cpp
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp
-    src/artwork/ArtworkCache.cpp
-    src/artwork/ArtworkChannel.cpp
-    src/artwork/ArtworkEnsure.cpp
-    src/artwork/CaptionChannel.cpp
+    src/artwork/AssetCache.cpp
+    src/artwork/AssetChannel.cpp
+    src/artwork/AssetKeys.cpp
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp
+    src/artwork/ArtworkTransport.h
     src/artwork/QNetworkArtworkTransport.cpp
     src/data/DayIdentityProject.cpp
     src/data/DayIdentityCache.cpp
@@ -106,7 +108,7 @@ qt_add_qml_module(TripPlannerCore
         assets/models/probe_face.jpg
 )
 
-target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork src/data)
+target_include_directories(TripPlannerCore PUBLIC src src/data src/fixture src/theme src/artwork)
 target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
 
