@@ -7,10 +7,13 @@
 #include <QStorageInfo>
 #include <QSysInfo>
 
+#include "AndroidLibraryScanner.h"
 #include "AndroidPhotoPicker.h"
 #include "CaptureController.h"
 #include "CaptureIndex.h"
 #include "CaptureSources.h"
+#include "EyeState.h"
+#include "FolderLibraryScanner.h"
 #include "FolderPhotoPicker.h"
 #include "Fonts.h"
 #include "IPlatformServices.h"
@@ -107,10 +110,13 @@ public:
     FileCaptureIndex index;
 #ifdef Q_OS_ANDROID
     AndroidPhotoPicker picker;
+    AndroidLibraryScanner scanner;
 #else
     FolderPhotoPicker picker;
+    FolderLibraryScanner scanner;
 #endif
     SpeechController speech;
+    EyeState eyes;
 };
 
 #ifndef Q_OS_ANDROID
@@ -206,9 +212,12 @@ int main(int argc, char *argv[])
                         &bundle->storage);
         cap->setPhotoPicker(&bundle->picker);
         cap->setSpeech(&bundle->speech);
+        cap->setLibraryScanner(&bundle->scanner);
+        cap->setEyeState(&bundle->eyes);
 #ifndef Q_OS_ANDROID
         bundle->picker.setFolderChooser([]() { return nativeChooseFolder(); });
 #endif
+        cap->scanOnOpen();
     }
 
     return app.exec();

@@ -142,6 +142,25 @@ tp_add_cpp_test(tst_capture_transcript tst_capture_transcript.cpp)
 target_include_directories(tst_capture_transcript PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Library scan gate, watermark, relevance, approve, Windows identity.
+tp_add_cpp_test(tst_library_scan tst_library_scan.cpp)
+target_include_directories(tst_library_scan PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+# Thumbnail blockhash grouping and sharpness score.
+tp_add_cpp_test(tst_duplicate_group tst_duplicate_group.cpp)
+
+# Photo A1-A4 and video V1-V5. No system zone.
+tp_add_cpp_test(tst_media_instant tst_media_instant.cpp)
+
+# Day window, missing offset, occasion chips.
+tp_add_cpp_test(tst_day_binder tst_day_binder.cpp)
+
+# Fake eye stage. Nothing is hidden.
+tp_add_cpp_test(tst_eye_state tst_eye_state.cpp)
+target_include_directories(tst_eye_state PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Offscreen probe of the app media wrapper. Core does not compile this file.
 qt_add_executable(tst_qt_capture_sources
     tst_qt_capture_sources.cpp

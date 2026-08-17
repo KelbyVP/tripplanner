@@ -9,8 +9,14 @@
 class FakeCaptureIndex : public CaptureIndex
 {
 public:
+    bool failNextAppend{false};
+
     bool append(const CaptureRecord &row) override
     {
+        if (failNextAppend) {
+            failNextAppend = false;
+            return false;
+        }
         CaptureRecord copy = row;
         if (copy.id.isEmpty())
             copy.id = QUuid::createUuid().toString(QUuid::WithoutBraces);

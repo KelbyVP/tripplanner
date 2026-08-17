@@ -2,6 +2,8 @@
 
 #include "CaptureIndex.h"
 #include "CaptureSources.h"
+#include "EyeState.h"
+#include "FolderLibraryScanner.h"
 #include "FixtureTrip.h"
 #include "IPlatformServices.h"
 #include "ISpeechController.h"
@@ -343,6 +345,197 @@ void CaptureController::setPhotoPicker(PhotoPicker *picker)
 void CaptureController::setSpeech(ISpeechController *speech)
 {
     m_speech = speech;
+}
+
+void CaptureController::setLibraryScanner(LibraryScanner *scanner)
+{
+    if (m_scanner)
+        disconnect(m_scanner, nullptr, this, nullptr);
+    m_scanner = scanner;
+    if (!m_scanner)
+        return;
+    connect(m_scanner, &LibraryScanner::enumerated, this, &CaptureController::onEnumerated);
+}
+
+void CaptureController::setEyeState(EyeState *eyes)
+{
+    m_eyes = eyes;
+}
+
+void CaptureController::setTripWindow(const TripWindow &window)
+{
+    m_trip = window;
+}
+
+void CaptureController::setDayOffsets(const QVector<DayOffset> &days)
+{
+    m_days = days;
+}
+
+void CaptureController::setOccasionWindows(const QVector<OccasionWindow> &occasions)
+{
+    m_occasions = occasions;
+}
+
+QVector<ScanProposal> CaptureController::scanProposals() const
+{
+    return m_proposals;
+}
+
+bool CaptureController::promotionAllowed(const QString &id) const
+{
+    if (!m_index)
+        return false;
+    return m_index->get(id).screenState == QLatin1String("screened");
+}
+
+QString CaptureController::scanStatePath() const
+{
+    return QDir(capturesRoot()).filePath(QStringLiteral("scan_state.json"));
+}
+
+const LibraryItem *CaptureController::offeredItem(const QString &itemId) const
+{
+    for (const LibraryItem &item : m_offered) {
+        if (item.itemId == itemId)
+            return &item;
+    }
+    return nullptr;
+}
+
+void CaptureController::scanOnOpen()
+{
+    if (!m_scanner)
+        return;
+    m_scanState = ScanState::load(scanStatePath());
+    const ScanAccess access = m_scanner->access();
+    if (access == ScanAccess::Partial)
+        m_scanState.accessLevel = QStringLiteral("partial");
+    else if (access == ScanAccess::Denied)
+        m_scanState.accessLevel = QStringLiteral("denied");
+    else
+        m_scanState.accessLevel = QStringLiteral("full");
+    if (!scanAllowed(access)) {
+        if (m_scanState.promptRefusedAt.isEmpty()) {
+            m_scanner->requestPermission();
+            m_scanState.promptRefusedAt = QStringLiteral("1");
+            setToast(QStringLiteral("Pick photos yourself."));
+            m_scanState.save(scanStatePath());
+        }
+        m_proposals.clear();
+        m_offered.clear();
+        return;
+    }
+    if (auto *folder = dynamic_cast<FolderLibraryScanner *>(m_scanner)) {
+        if (folder->folders().isEmpty() && !m_scanState.windowsFolders.isEmpty())
+            folder->setFolders(m_scanState.windowsFolders);
+    }
+    m_scanner->requestEnumerate();
+}
+
+void CaptureController::onEnumerated(const QVector<LibraryItem> &items)
+{
+    ScanContext ctx;
+    ctx.state = &m_scanState;
+    ctx.eyes = m_eyes;
+    ctx.trip = m_trip;
+    ctx.days = m_days;
+    ctx.occasions = m_occasions;
+    if (m_scanner) {
+        const QString live = m_scanner->mediaStoreVersion();
+        ctx.versionChanged = !m_scanState.mediaStoreVersion.isEmpty() && !live.isEmpty()
+            && live != m_scanState.mediaStoreVersion;
+        if (!live.isEmpty())
+            m_scanState.mediaStoreVersion = live;
+        if (m_scanner->apiLevel() > 0 && m_scanner->apiLevel() < 30)
+            m_scanState.watermarkKind = QStringLiteral("date_added");
+    }
+    m_proposals = buildProposals(items, ctx, &m_offered);
+    m_scanState.save(scanStatePath());
+}
+
+void CaptureController::approveScan(const QString &itemId)
+{
+    if (!m_index || !m_storage || !m_clock)
+        return;
+    const LibraryItem *item = offeredItem(itemId);
+    if (!item)
+        return;
+    PickedMedia picked;
+    picked.bytes = item->bytes;
+    picked.filename = item->filename;
+    picked.mime = item->mime;
+    MediaImport importer(capturesRoot(), m_index, m_storage, m_clock, m_platform);
+    importer.setImportRoute(QStringLiteral("scan"));
+    importer.setWriteOccasion(false);
+    InstantInput in = item->instant;
+    in.isVideo = item->isVideo;
+    if (in.dateTakenMs == 0)
+        in.dateTakenMs = item->dateTakenMs;
+    if (in.mtimeMs == 0)
+        in.mtimeMs = item->mtimeMs;
+    if (in.videoDateTakenMs == 0)
+        in.videoDateTakenMs = item->dateTakenMs;
+    const InstantFacts facts = resolveInstant(in, m_days);
+    BindInput bind;
+    bind.utc = facts.bindable ? facts.utc : QDateTime();
+    bind.days = m_days;
+    bind.occasions = m_occasions;
+    bind.hasFix = item->hasLocation;
+    bind.lat = item->lat;
+    bind.lon = item->lon;
+    const BindResult day = bindDay(bind);
+    if (!day.needsDay && !day.dayDate.isEmpty()) {
+        importer.setBoundDay(day.dayDate, day.dayId, day.offsetMin, facts.offsetSource,
+                             facts.utc);
+    } else if (facts.utc.isValid()) {
+        importer.setBoundInstant(facts.utc, facts.offsetSource);
+    }
+    const QVector<CaptureRecord> vis = m_index->listVisible();
+    if (!vis.isEmpty())
+        importer.setJoinScope(vis.last().scopeKind, vis.last().scopeId);
+    const MediaImport::Outcome out = importer.importPicked({picked});
+    if (out.duplicates > 0) {
+        setToast(QStringLiteral("Already imported"));
+    } else if (out.imported < 1) {
+        return;
+    }
+    if (item->generationAdded > m_scanState.generationAdded)
+        m_scanState.generationAdded = item->generationAdded;
+    if (item->dateAddedMs > m_scanState.dateAddedMark)
+        m_scanState.dateAddedMark = item->dateAddedMs;
+    if (!item->relativePath.isEmpty()) {
+        const QString digest = shaHex(item->bytes);
+        m_scanState.rememberIdentity(item->folderRoot, item->relativePath, item->byteSize,
+                                     item->mtimeMs, digest);
+    }
+    m_scanState.save(scanStatePath());
+    for (int i = m_proposals.size() - 1; i >= 0; --i) {
+        if (m_proposals.at(i).itemId == itemId
+            || m_proposals.at(i).groupMemberIds.contains(itemId)) {
+            m_proposals[i].groupMemberIds.removeAll(itemId);
+            if (m_proposals.at(i).itemId == itemId || m_proposals.at(i).suggestedId == itemId)
+                m_proposals.removeAt(i);
+        }
+    }
+    for (int i = m_offered.size() - 1; i >= 0; --i) {
+        if (m_offered.at(i).itemId == itemId)
+            m_offered.removeAt(i);
+    }
+    refreshRecent();
+}
+
+void CaptureController::skipScan(const QString &itemId)
+{
+    for (int i = m_proposals.size() - 1; i >= 0; --i) {
+        if (m_proposals.at(i).itemId == itemId
+            || m_proposals.at(i).suggestedId == itemId)
+            m_proposals.removeAt(i);
+    }
+    for (int i = m_offered.size() - 1; i >= 0; --i) {
+        if (m_offered.at(i).itemId == itemId)
+            m_offered.removeAt(i);
+    }
 }
 
 void CaptureController::onPicked(const QVector<PickedMedia> &items)

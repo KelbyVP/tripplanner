@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TripPlannerClient VERSION 0.6.0 LANGUAGES CXX)
+project(TripPlannerClient VERSION 0.6.0 LANGUAGES C CXX)
 
 # C++20 and Qt 6.11 match the sibling app in D:\Projects\Diet. The two apps
 # must share static C++ libraries, and a shared library needs one toolchain.
@@ -52,7 +52,22 @@ set(TP_SOURCES
     src/capture/MediaImport.cpp
     src/capture/AndroidPhotoPicker.cpp
     src/capture/FolderPhotoPicker.cpp
+    src/capture/LibraryScanner.cpp
+    src/capture/AndroidLibraryScanner.cpp
+    src/capture/FolderLibraryScanner.cpp
+    src/capture/ScanState.cpp
+    src/capture/DuplicateGrouper.cpp
+    src/capture/blockhash.c
+    src/capture/FrameScore.cpp
+    src/capture/EyeState.cpp
+    src/capture/MediaInstant.cpp
+    src/capture/DayBinder.cpp
 )
+
+set_source_files_properties(src/capture/blockhash.c PROPERTIES
+    LANGUAGE C
+    SKIP_AUTOMOC ON
+    SKIP_PRECOMPILE_HEADERS ON)
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
 

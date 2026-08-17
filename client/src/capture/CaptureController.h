@@ -4,12 +4,18 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QVector>
 
 #include "CaptureClock.h"
+#include "DayBinder.h"
+#include "LibraryScanner.h"
 #include "PhotoPicker.h"
+#include "ScanProposal.h"
+#include "ScanState.h"
 
 class CaptureIndex;
 class ClockSource;
+class EyeState;
 class IPlatformServices;
 class ISpeechController;
 class LocationSource;
@@ -62,6 +68,11 @@ public:
     Q_INVOKABLE void startVideo();
     Q_INVOKABLE void stopVideo();
     Q_INVOKABLE void requestImport();
+    Q_INVOKABLE void scanOnOpen();
+    Q_INVOKABLE void approveScan(const QString &itemId);
+    Q_INVOKABLE void skipScan(const QString &itemId);
+    QVector<ScanProposal> scanProposals() const;
+    bool promotionAllowed(const QString &id) const;
     void drain();
     void setDayStamp(const DayStamp &stamp);
     DayStamp dayStamp() const { return m_day; }
@@ -72,6 +83,11 @@ public:
     void setAppDataRoot(const QString &root);
     void setPhotoPicker(PhotoPicker *picker);
     void setSpeech(ISpeechController *speech);
+    void setLibraryScanner(LibraryScanner *scanner);
+    void setEyeState(EyeState *eyes);
+    void setTripWindow(const TripWindow &window);
+    void setDayOffsets(const QVector<DayOffset> &days);
+    void setOccasionWindows(const QVector<OccasionWindow> &occasions);
 
 signals:
     void toastChanged();
@@ -93,6 +109,9 @@ private:
     void setToast(const QString &text);
     void setState(const QString &state);
     void onPicked(const QVector<PickedMedia> &items);
+    void onEnumerated(const QVector<LibraryItem> &items);
+    QString scanStatePath() const;
+    const LibraryItem *offeredItem(const QString &itemId) const;
     void startLevelPoll();
     void stopLevelPoll();
     void pollLevel();
@@ -105,6 +124,8 @@ private:
     StorageSource *m_storage{nullptr};
     CaptureIndex *m_index{nullptr};
     PhotoPicker *m_picker{nullptr};
+    LibraryScanner *m_scanner{nullptr};
+    EyeState *m_eyes{nullptr};
     ISpeechController *m_speech{nullptr};
     const IPlatformServices *m_platform{nullptr};
     RecentCaptureModel *m_recent{nullptr};
@@ -121,4 +142,10 @@ private:
     bool m_firstUseDone{false};
     QTimer *m_levelPoll{nullptr};
     double m_lastLevel{0};
+    ScanState m_scanState;
+    TripWindow m_trip;
+    QVector<DayOffset> m_days;
+    QVector<OccasionWindow> m_occasions;
+    QVector<ScanProposal> m_proposals;
+    QVector<LibraryItem> m_offered;
 };

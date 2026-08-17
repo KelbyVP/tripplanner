@@ -29,6 +29,8 @@ Item {
         z: 1
     }
 
+    Component.onCompleted: Capture.scanOnOpen()
+
     ListView {
         anchors.top: finder.bottom
         anchors.left: parent.left

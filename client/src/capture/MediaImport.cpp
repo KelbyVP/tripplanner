@@ -152,12 +152,17 @@ QString extFor(const PickedMedia &item)
         return QStringLiteral(".heic");
     if (name.endsWith(QLatin1String(".jpeg")) || name.endsWith(QLatin1String(".jpg")))
         return QStringLiteral(".jpg");
+    if (name.endsWith(QLatin1String(".mp4")) || name.endsWith(QLatin1String(".mov"))
+        || name.endsWith(QLatin1String(".m4v")))
+        return QStringLiteral(".mp4");
     if (item.mime.contains(QLatin1String("png")))
         return QStringLiteral(".png");
     if (item.mime.contains(QLatin1String("webp")))
         return QStringLiteral(".webp");
     if (item.mime.contains(QLatin1String("heic")))
         return QStringLiteral(".heic");
+    if (item.mime.contains(QLatin1String("video")))
+        return QStringLiteral(".mp4");
     return QStringLiteral(".jpg");
 }
 
@@ -172,6 +177,8 @@ QString mimeFor(const PickedMedia &item)
         return QStringLiteral("image/webp");
     if (ext == QLatin1String(".heic"))
         return QStringLiteral("image/heic");
+    if (ext == QLatin1String(".mp4"))
+        return QStringLiteral("video/mp4");
     return QStringLiteral("image/jpeg");
 }
 
@@ -220,6 +227,34 @@ void MediaImport::setJoinScope(const QString &scopeKind, const QString &scopeId)
     m_scopeId = scopeId;
 }
 
+void MediaImport::setImportRoute(const QString &route)
+{
+    if (!route.isEmpty())
+        m_importRoute = route;
+}
+
+void MediaImport::setWriteOccasion(bool on)
+{
+    m_writeOccasion = on;
+}
+
+void MediaImport::setBoundDay(const QString &dayDate, const QString &dayId, int offsetMin,
+                             const QString &offsetSource, const QDateTime &wall)
+{
+    m_hasBoundDay = true;
+    m_boundDate = dayDate;
+    m_boundDayId = dayId;
+    m_boundOffset = offsetMin;
+    m_boundOffsetSource = offsetSource;
+    m_boundWall = wall;
+}
+
+void MediaImport::setBoundInstant(const QDateTime &wall, const QString &offsetSource)
+{
+    m_boundWall = wall;
+    m_boundOffsetSource = offsetSource;
+}
+
 MediaImport::Outcome MediaImport::importPicked(const QVector<PickedMedia> &items)
 {
     Outcome out;
@@ -244,9 +279,10 @@ MediaImport::Outcome MediaImport::importPicked(const QVector<PickedMedia> &items
 
         CaptureRecord row;
         row.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        row.kind = QStringLiteral("photo");
+        row.kind = mimeFor(item).startsWith(QLatin1String("video/")) ? QStringLiteral("video")
+                                                                    : QStringLiteral("photo");
         row.source = QStringLiteral("imported");
-        row.importRoute = QStringLiteral("picker");
+        row.importRoute = m_importRoute;
         row.importFilename = baseName(item.filename);
         row.mime = mimeFor(item);
         row.bytes = item.bytes.size();
@@ -259,15 +295,32 @@ MediaImport::Outcome MediaImport::importPicked(const QVector<PickedMedia> &items
         row.scopeId = m_scopeId;
         if (m_platform)
             row.deviceLocalId = m_platform->deviceId();
-        row.dayDate = m_day.date;
-        row.dayId = m_day.dayId;
+        row.dayDate = m_hasBoundDay ? m_boundDate : m_day.date;
+        row.dayId = m_hasBoundDay ? m_boundDayId : m_day.dayId;
         row.placeName = m_day.portName;
-        row.occasionId = m_day.occasionId;
+        if (m_writeOccasion)
+            row.occasionId = m_day.occasionId;
 
         const ExifFacts exif = parseExif(item.bytes);
         row.importDevice = exif.device;
         row.importCapturedAt = exif.capturedAt;
-        if (exif.hasOffset && exif.wall.isValid()) {
+        if (m_hasBoundDay && m_boundWall.isValid()) {
+            row.wallAt = m_boundWall;
+            row.offsetSource = m_boundOffsetSource;
+            row.shipOffsetMin = m_boundOffset;
+            row.shipAt = m_boundWall.toUTC().addSecs(qint64(m_boundOffset) * 60);
+            row.clockConfidence = (m_boundOffsetSource == QLatin1String("exif")
+                                   || m_boundOffsetSource == QLatin1String("qt")
+                                   || m_boundOffsetSource == QLatin1String("udta"))
+                ? 1.0
+                : 0.2;
+        } else if (!m_boundWall.isNull() && m_boundWall.isValid() && !m_hasBoundDay) {
+            row.wallAt = m_boundWall;
+            row.offsetSource = m_boundOffsetSource;
+            row.clockConfidence = 0.2;
+            row.shipOffsetMin = 0;
+            row.shipAt = m_boundWall.toUTC();
+        } else if (exif.hasOffset && exif.wall.isValid()) {
             ClockInput in;
             in.utc = m_clock->utcNow();
             in.wall = exif.wall;
