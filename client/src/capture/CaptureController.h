@@ -11,6 +11,7 @@
 class CaptureIndex;
 class ClockSource;
 class IPlatformServices;
+class ISpeechController;
 class LocationSource;
 class MediaSource;
 class QTimer;
@@ -70,6 +71,7 @@ public:
     void setPlatform(const IPlatformServices *platform);
     void setAppDataRoot(const QString &root);
     void setPhotoPicker(PhotoPicker *picker);
+    void setSpeech(ISpeechController *speech);
 
 signals:
     void toastChanged();
@@ -103,6 +105,7 @@ private:
     StorageSource *m_storage{nullptr};
     CaptureIndex *m_index{nullptr};
     PhotoPicker *m_picker{nullptr};
+    ISpeechController *m_speech{nullptr};
     const IPlatformServices *m_platform{nullptr};
     RecentCaptureModel *m_recent{nullptr};
     DayStamp m_day;

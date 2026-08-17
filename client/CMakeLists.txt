@@ -113,8 +113,17 @@ qt_add_qml_module(TripPlannerCore
         assets/models/probe_face.jpg
 )
 
-target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork src/capture src/platform)
-target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+# speech produces text. It never produces a file. Null back end is the default.
+qt_add_library(speech STATIC
+    src/speech/ISpeechController.h
+    src/speech/SpeechController.h
+    src/speech/SpeechController.cpp
+    src/speech/NullSpeechBackend.cpp)
+target_include_directories(speech PUBLIC src/speech)
+target_link_libraries(speech PUBLIC Qt6::Core)
+
+target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork src/capture src/platform src/speech)
+target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick speech)
 target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
 
 # Voice encode is app-only. Core keeps the MediaSource abstract.
@@ -210,7 +219,7 @@ if(ANDROID)
 endif()
 
 # WebSockets stay forbidden. The artwork channel may link the Network module.
-foreach(_tp_target TripPlannerCore TripPlannerApp)
+foreach(_tp_target TripPlannerCore TripPlannerApp speech)
     get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
     foreach(_lib IN LISTS _tp_libs)
         if(_lib MATCHES "Http|WebSockets|RemoteObjects")

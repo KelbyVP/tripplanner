@@ -159,6 +159,15 @@ public:
         return {};
     }
 
+    bool setTranscript(const QString &id, const QString &text) override
+    {
+        const int i = indexOf(id);
+        if (i < 0)
+            return false;
+        m_entries[i].transcript = text.trimmed();
+        return true;
+    }
+
     QVector<ClockObservation> clocks() const { return m_clocks; }
 
 private:

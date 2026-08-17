@@ -16,6 +16,7 @@
 #include "IPlatformServices.h"
 #include "QtMediaSource.h"
 #include "SkinController.h"
+#include "SpeechController.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -109,6 +110,7 @@ public:
 #else
     FolderPhotoPicker picker;
 #endif
+    SpeechController speech;
 };
 
 #ifndef Q_OS_ANDROID
@@ -203,6 +205,7 @@ int main(int argc, char *argv[])
         cap->setSources(&bundle->media, &bundle->clock, &bundle->location,
                         &bundle->storage);
         cap->setPhotoPicker(&bundle->picker);
+        cap->setSpeech(&bundle->speech);
 #ifndef Q_OS_ANDROID
         bundle->picker.setFolderChooser([]() { return nativeChooseFolder(); });
 #endif

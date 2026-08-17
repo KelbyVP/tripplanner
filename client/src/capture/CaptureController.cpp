@@ -4,6 +4,7 @@
 #include "CaptureSources.h"
 #include "FixtureTrip.h"
 #include "IPlatformServices.h"
+#include "ISpeechController.h"
 #include "MediaImport.h"
 #include "PhotoPicker.h"
 #include "TripDataParser.h"
@@ -339,6 +340,11 @@ void CaptureController::setPhotoPicker(PhotoPicker *picker)
     connect(m_picker, &PhotoPicker::picked, this, &CaptureController::onPicked);
 }
 
+void CaptureController::setSpeech(ISpeechController *speech)
+{
+    m_speech = speech;
+}
+
 void CaptureController::onPicked(const QVector<PickedMedia> &items)
 {
     if (!m_index || !m_storage || !m_clock)
@@ -466,6 +472,7 @@ bool CaptureController::finishTake(const QString &kind)
     row.source = QStringLiteral("app_capture");
     row.backup = QStringLiteral("local_only");
     row.caption.clear();
+    row.transcript.clear();
     row.screened = false;
     row.screenState = QStringLiteral("unscreened");
     row.reviewState = QStringLiteral("kept");
@@ -548,6 +555,10 @@ bool CaptureController::finishTake(const QString &kind)
     obs.source = stamp.source;
     obs.observedAt = in.utc;
     m_index->appendClock(obs);
+
+    // A live listen cannot consume the saved file. Android has no file-in API.
+    if (kind == QLatin1String("voice") && m_speech)
+        Q_UNUSED(m_speech);
 
     const bool hitCap = (kind != QLatin1String("photo"))
         && m_media->durationMs() >= kClipCapS * 1000;

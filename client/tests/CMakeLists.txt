@@ -134,6 +134,14 @@ tp_add_cpp_test(tst_media_import tst_media_import.cpp)
 target_include_directories(tst_media_import PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Diet owner seam. Null back end. No file adapter.
+tp_add_cpp_test(tst_speech_controller tst_speech_controller.cpp)
+
+# Voice take keeps the file. v1 transcript stays empty.
+tp_add_cpp_test(tst_capture_transcript tst_capture_transcript.cpp)
+target_include_directories(tst_capture_transcript PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Offscreen probe of the app media wrapper. Core does not compile this file.
 qt_add_executable(tst_qt_capture_sources
     tst_qt_capture_sources.cpp

@@ -75,6 +75,7 @@ public:
     virtual int purgeExpired() = 0;
     virtual bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) = 0;
     virtual CaptureRecord findBySha256(const QString &sha256) const = 0;
+    virtual bool setTranscript(const QString &id, const QString &text) = 0;
 };
 
 /// Disk ledger under an injected root. Tests pass a temp directory.
@@ -101,6 +102,7 @@ public:
     int purgeExpired() override;
     bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override;
     CaptureRecord findBySha256(const QString &sha256) const override;
+    bool setTranscript(const QString &id, const QString &text) override;
 
 private:
     bool load();

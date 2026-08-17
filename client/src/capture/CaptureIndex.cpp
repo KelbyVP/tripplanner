@@ -468,6 +468,21 @@ CaptureRecord FileCaptureIndex::findBySha256(const QString &sha256) const
     return {};
 }
 
+bool FileCaptureIndex::setTranscript(const QString &id, const QString &text)
+{
+    const int i = indexOfId(id);
+    if (i < 0)
+        return false;
+    const QString trimmed = text.trimmed();
+    const QString old = m_entries[i].transcript;
+    m_entries[i].transcript = trimmed;
+    if (!save()) {
+        m_entries[i].transcript = old;
+        return false;
+    }
+    return true;
+}
+
 bool FileCaptureIndex::load()
 {
     m_lastEvent.clear();
