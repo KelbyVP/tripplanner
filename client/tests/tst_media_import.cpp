@@ -78,18 +78,30 @@ QString shaHex(const QByteArray &bytes)
         QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-void appendU16(QByteArray &out, quint16 value)
+void appendU16(QByteArray &out, quint16 value, bool little = true)
 {
-    out.append(char(value & 0xff));
-    out.append(char((value >> 8) & 0xff));
+    if (little) {
+        out.append(char(value & 0xff));
+        out.append(char((value >> 8) & 0xff));
+    } else {
+        out.append(char((value >> 8) & 0xff));
+        out.append(char(value & 0xff));
+    }
 }
 
-void appendU32(QByteArray &out, quint32 value)
+void appendU32(QByteArray &out, quint32 value, bool little = true)
 {
-    out.append(char(value & 0xff));
-    out.append(char((value >> 8) & 0xff));
-    out.append(char((value >> 16) & 0xff));
-    out.append(char((value >> 24) & 0xff));
+    if (little) {
+        out.append(char(value & 0xff));
+        out.append(char((value >> 8) & 0xff));
+        out.append(char((value >> 16) & 0xff));
+        out.append(char((value >> 24) & 0xff));
+    } else {
+        out.append(char((value >> 24) & 0xff));
+        out.append(char((value >> 16) & 0xff));
+        out.append(char((value >> 8) & 0xff));
+        out.append(char(value & 0xff));
+    }
 }
 
 QByteArray asciiZ(const QString &text)
@@ -101,7 +113,7 @@ QByteArray asciiZ(const QString &text)
 }
 
 QByteArray buildApp1(const QString &dateTime, const QString &offset,
-                     const QString &make, const QString &model)
+                     const QString &make, const QString &model, bool little = true)
 {
     const QByteArray makeZ = asciiZ(make);
     const QByteArray modelZ = asciiZ(model);
@@ -129,45 +141,45 @@ QByteArray buildApp1(const QString &dateTime, const QString &offset,
     }
 
     QByteArray tiff;
-    tiff += QByteArrayLiteral("II");
-    appendU16(tiff, 42);
-    appendU32(tiff, quint32(ifd0At));
-    appendU16(tiff, quint16(ifd0Count));
-    appendU16(tiff, 0x010F);
-    appendU16(tiff, 2);
-    appendU32(tiff, quint32(makeZ.size()));
-    appendU32(tiff, makeOff);
-    appendU16(tiff, 0x0110);
-    appendU16(tiff, 2);
-    appendU32(tiff, quint32(modelZ.size()));
-    appendU32(tiff, modelOff);
-    appendU16(tiff, 0x0132);
-    appendU16(tiff, 2);
-    appendU32(tiff, quint32(dateZ.size()));
-    appendU32(tiff, dateOff);
-    appendU16(tiff, 0x8769);
-    appendU16(tiff, 4);
-    appendU32(tiff, 1);
-    appendU32(tiff, exifIfdAt);
-    appendU32(tiff, 0);
+    tiff += little ? QByteArrayLiteral("II") : QByteArrayLiteral("MM");
+    appendU16(tiff, 42, little);
+    appendU32(tiff, quint32(ifd0At), little);
+    appendU16(tiff, quint16(ifd0Count), little);
+    appendU16(tiff, 0x010F, little);
+    appendU16(tiff, 2, little);
+    appendU32(tiff, quint32(makeZ.size()), little);
+    appendU32(tiff, makeOff, little);
+    appendU16(tiff, 0x0110, little);
+    appendU16(tiff, 2, little);
+    appendU32(tiff, quint32(modelZ.size()), little);
+    appendU32(tiff, modelOff, little);
+    appendU16(tiff, 0x0132, little);
+    appendU16(tiff, 2, little);
+    appendU32(tiff, quint32(dateZ.size()), little);
+    appendU32(tiff, dateOff, little);
+    appendU16(tiff, 0x8769, little);
+    appendU16(tiff, 4, little);
+    appendU32(tiff, 1, little);
+    appendU32(tiff, exifIfdAt, little);
+    appendU32(tiff, 0, little);
 
     QByteArray exifIfd;
-    appendU16(exifIfd, quint16(exifCount));
-    appendU16(exifIfd, 0x9003);
-    appendU16(exifIfd, 2);
-    appendU32(exifIfd, quint32(dateZ.size()));
-    appendU32(exifIfd, dateOff);
+    appendU16(exifIfd, quint16(exifCount), little);
+    appendU16(exifIfd, 0x9003, little);
+    appendU16(exifIfd, 2, little);
+    appendU32(exifIfd, quint32(dateZ.size()), little);
+    appendU32(exifIfd, dateOff, little);
     if (!offZ.isEmpty()) {
-        appendU16(exifIfd, 0x9011);
-        appendU16(exifIfd, 2);
-        appendU32(exifIfd, quint32(offZ.size()));
-        appendU32(exifIfd, offOff);
-        appendU16(exifIfd, 0x9010);
-        appendU16(exifIfd, 2);
-        appendU32(exifIfd, quint32(offZ.size()));
-        appendU32(exifIfd, offOff);
+        appendU16(exifIfd, 0x9011, little);
+        appendU16(exifIfd, 2, little);
+        appendU32(exifIfd, quint32(offZ.size()), little);
+        appendU32(exifIfd, offOff, little);
+        appendU16(exifIfd, 0x9010, little);
+        appendU16(exifIfd, 2, little);
+        appendU32(exifIfd, quint32(offZ.size()), little);
+        appendU32(exifIfd, offOff, little);
     }
-    appendU32(exifIfd, 0);
+    appendU32(exifIfd, 0, little);
 
     tiff += blobs;
     tiff += exifIfd;
@@ -197,10 +209,10 @@ QByteArray makeJpeg(int width, int height, QRgb pixel)
 
 QByteArray jpegWithExif(int width, int height, QRgb pixel,
                         const QString &dateTime, const QString &offset,
-                        const QString &make, const QString &model)
+                        const QString &make, const QString &model, bool little = true)
 {
     const QByteArray jpeg = makeJpeg(width, height, pixel);
-    return jpeg.left(2) + buildApp1(dateTime, offset, make, model) + jpeg.mid(2);
+    return jpeg.left(2) + buildApp1(dateTime, offset, make, model, little) + jpeg.mid(2);
 }
 
 QByteArray jpegWithBrokenExif(int width, int height, QRgb pixel)
@@ -283,6 +295,7 @@ private slots:
     void fileWithBrokenExifUsesImportInstant();
     void fileWithExifStampsPaperTrail();
     void fileWithExifAndNoOffsetIsUnknown();
+    void fileWithMmTiffExif();
     void joinScopeFollowsOpenRow();
     void pngExtensionAndEmptyMime();
     void duplicateSha256ToastsAlreadyImported();
@@ -423,7 +436,26 @@ void TstMediaImport::fileWithExifAndNoOffsetIsUnknown()
     const CaptureRecord row = h.index.listVisible().at(0);
     QCOMPARE(row.offsetSource, QStringLiteral("unknown"));
     QCOMPARE(row.importDevice, QStringLiteral("Apple iPhone"));
-    QVERIFY(!row.importCapturedAt.isEmpty());
+    QCOMPARE(row.importCapturedAt, QStringLiteral("2026-09-28T09:00:00"));
+    QVERIFY(!row.importCapturedAt.contains(QLatin1Char('Z')));
+    QCOMPARE(row.wallAt, h.clock.wall);
+}
+
+void TstMediaImport::fileWithMmTiffExif()
+{
+    ImportHarness h;
+    const QByteArray jpeg = jpegWithExif(16, 16, qRgb(4, 5, 6),
+                                         QStringLiteral("2026:09:27 11:03:11"),
+                                         QStringLiteral("-03:00"),
+                                         QStringLiteral("Canon"),
+                                         QStringLiteral("EOS R5"),
+                                         false);
+    QVERIFY(h.importer.importPicked({itemOf(jpeg, QStringLiteral("mm.jpg"))}).imported == 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.importDevice, QStringLiteral("Canon EOS R5"));
+    QVERIFY(row.importCapturedAt.contains(QStringLiteral("2026-09-27T11:03:11")));
+    QCOMPARE(row.wallAt.date(), QDate(2026, 9, 27));
+    QCOMPARE(row.offsetSource, QStringLiteral("day_field"));
 }
 
 void TstMediaImport::joinScopeFollowsOpenRow()

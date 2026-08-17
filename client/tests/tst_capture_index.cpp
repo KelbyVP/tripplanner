@@ -124,6 +124,7 @@ private slots:
     void ingestRemoteNewDayKeepsOneId();
     void findBySha256HitsAndMisses();
     void listVisibleReturnsAppCaptureAndImported();
+    void recoverPngWebpHeicAsPhoto();
 };
 
 void TstCaptureIndex::appendListGetReload()
@@ -791,6 +792,26 @@ void TstCaptureIndex::listVisibleReturnsAppCaptureAndImported()
     QCOMPARE(vis.at(1).source, QStringLiteral("imported"));
     QCOMPARE(idx.findBySha256(imported.sha256).importFilename,
              QStringLiteral("roll.jpg"));
+}
+
+void TstCaptureIndex::recoverPngWebpHeicAsPhoto()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString dayDir = QDir(tmp.path()).filePath(QStringLiteral("2026-09-27"));
+    QVERIFY(QDir().mkpath(dayDir));
+    QVERIFY(writeRaw(QDir(dayDir).filePath(QStringLiteral("a.png")),
+                     QByteArrayLiteral("png")));
+    QVERIFY(writeRaw(QDir(dayDir).filePath(QStringLiteral("b.webp")),
+                     QByteArrayLiteral("webp")));
+    QVERIFY(writeRaw(QDir(dayDir).filePath(QStringLiteral("c.heic")),
+                     QByteArrayLiteral("heic")));
+
+    FakePlatformServices plat;
+    FileCaptureIndex idx(tmp.path(), plat);
+    QCOMPARE(idx.listVisible().size(), 3);
+    for (const CaptureRecord &row : idx.listVisible())
+        QCOMPARE(row.kind, QStringLiteral("photo"));
 }
 
 QTEST_MAIN(TstCaptureIndex)

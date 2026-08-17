@@ -351,15 +351,15 @@ void CaptureController::onPicked(const QVector<PickedMedia> &items)
     if (!vis.isEmpty())
         importer.setJoinScope(vis.last().scopeKind, vis.last().scopeId);
     const MediaImport::Outcome out = importer.importPicked(items);
-    if (out.duplicates > 0)
-        setToast(QStringLiteral("Already imported"));
-    else if (out.imported > 0) {
+    if (out.imported > 0) {
         if (!m_firstUseDone) {
             markFirstUseDone();
             setToast(QStringLiteral("Saved to you only."));
         } else {
             setToast(QStringLiteral("Photo saved"));
         }
+    } else if (out.duplicates > 0) {
+        setToast(QStringLiteral("Already imported"));
     } else if (!out.toast.isEmpty()) {
         setToast(out.toast);
     }

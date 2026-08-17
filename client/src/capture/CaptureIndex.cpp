@@ -65,7 +65,9 @@ QString kindForSuffix(const QString &suffix)
         return QStringLiteral("voice");
     if (suffix == QLatin1String("mp4"))
         return QStringLiteral("video");
-    if (suffix == QLatin1String("jpg") || suffix == QLatin1String("jpeg"))
+    if (suffix == QLatin1String("jpg") || suffix == QLatin1String("jpeg")
+        || suffix == QLatin1String("png") || suffix == QLatin1String("webp")
+        || suffix == QLatin1String("heic"))
         return QStringLiteral("photo");
     return {};
 }

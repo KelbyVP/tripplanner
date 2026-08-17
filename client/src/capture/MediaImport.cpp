@@ -25,20 +25,21 @@ QString shaHex(const QByteArray &bytes)
         QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-quint16 readU16(const QByteArray &data, int at)
+quint16 readU16(const QByteArray &data, int at, bool little)
 {
     if (at < 0 || at + 1 >= data.size())
         return 0;
     const auto *p = reinterpret_cast<const uchar *>(data.constData() + at);
-    return quint16(p[0] | (p[1] << 8));
+    return little ? quint16(p[0] | (p[1] << 8)) : quint16((p[0] << 8) | p[1]);
 }
 
-quint32 readU32(const QByteArray &data, int at)
+quint32 readU32(const QByteArray &data, int at, bool little)
 {
     if (at < 0 || at + 3 >= data.size())
         return 0;
     const auto *p = reinterpret_cast<const uchar *>(data.constData() + at);
-    return quint32(p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24));
+    return little ? quint32(p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24))
+                  : quint32((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]);
 }
 
 QString readAscii(const QByteArray &tiff, quint32 count, quint32 value)
@@ -64,31 +65,32 @@ int offsetSeconds(const QString &text)
     return sign * (text.mid(1, 2).toInt() * 3600 + text.mid(4, 2).toInt() * 60);
 }
 
-QDateTime parseExifDate(const QString &dateText, const QString &offsetText, bool *hasOffset)
+void applyExifWhen(ExifFacts *out, const QString &when, const QString &off)
 {
-    *hasOffset = false;
-    const QDate date = QDate::fromString(dateText.left(10), QStringLiteral("yyyy:MM:dd"));
-    const QTime time = QTime::fromString(dateText.mid(11, 8), QStringLiteral("HH:mm:ss"));
+    const QDate date = QDate::fromString(when.left(10), QStringLiteral("yyyy:MM:dd"));
+    const QTime time = QTime::fromString(when.mid(11, 8), QStringLiteral("HH:mm:ss"));
     if (!date.isValid() || !time.isValid())
-        return {};
-    if (offsetText.size() >= 6) {
-        *hasOffset = true;
-        return QDateTime(date, time, QTimeZone::fromSecondsAheadOfUtc(offsetSeconds(offsetText)));
-    }
-    return QDateTime(date, time, QTimeZone::UTC);
+        return;
+    out->capturedAt = date.toString(QStringLiteral("yyyy-MM-dd")) + QLatin1Char('T')
+        + time.toString(QStringLiteral("HH:mm:ss"));
+    if (off.size() < 6)
+        return;
+    out->hasOffset = true;
+    out->wall = QDateTime(date, time, QTimeZone::fromSecondsAheadOfUtc(offsetSeconds(off)));
+    out->capturedAt = out->wall.toString(Qt::ISODate);
 }
 
-void readIfd(const QByteArray &tiff, quint32 ifdOff, QString *dateOrig, QString *offOrig,
-             QString *make, QString *model, quint32 *exifIfd)
+void readIfd(const QByteArray &tiff, quint32 ifdOff, bool little, QString *dateOrig,
+             QString *offOrig, QString *make, QString *model, quint32 *exifIfd)
 {
-    const quint16 count = readU16(tiff, int(ifdOff));
+    const quint16 count = readU16(tiff, int(ifdOff), little);
     for (int i = 0; i < count; ++i) {
         const int at = int(ifdOff) + 2 + i * 12;
         if (at + 12 > tiff.size())
             break;
-        const quint16 tag = readU16(tiff, at);
-        const quint32 n = readU32(tiff, at + 4);
-        const quint32 value = readU32(tiff, at + 8);
+        const quint16 tag = readU16(tiff, at, little);
+        const quint32 n = readU32(tiff, at + 4, little);
+        const quint32 value = readU32(tiff, at + 8, little);
         if (tag == 0x010F)
             *make = readAscii(tiff, n, value);
         else if (tag == 0x0110)
@@ -117,25 +119,18 @@ ExifFacts parseExif(const QByteArray &jpeg)
             const QByteArray payload = jpeg.mid(i + 4, len - 2);
             if (payload.startsWith(QByteArrayLiteral("Exif\0\0"))) {
                 const QByteArray tiff = payload.mid(6);
-                if (tiff.startsWith(QByteArrayLiteral("II"))) {
+                const bool little = tiff.startsWith(QByteArrayLiteral("II"));
+                if (little || tiff.startsWith(QByteArrayLiteral("MM"))) {
                     QString when;
                     QString off;
                     QString make;
                     QString model;
                     quint32 exifIfd = 0;
-                    readIfd(tiff, readU32(tiff, 4), &when, &off, &make, &model, &exifIfd);
+                    readIfd(tiff, readU32(tiff, 4, little), little, &when, &off, &make,
+                            &model, &exifIfd);
                     if (exifIfd)
-                        readIfd(tiff, exifIfd, &when, &off, &make, &model, nullptr);
-                    bool hasOff = false;
-                    const QDateTime wall = parseExifDate(when, off, &hasOff);
-                    if (wall.isValid()) {
-                        out.wall = wall;
-                        out.hasOffset = hasOff;
-                        out.capturedAt = hasOff ? wall.toString(Qt::ISODate)
-                                                : when.left(10).replace(QLatin1Char(':'),
-                                                                        QLatin1Char('-'))
-                                                      + QLatin1Char('T') + when.mid(11, 8);
-                    }
+                        readIfd(tiff, exifIfd, little, &when, &off, &make, &model, nullptr);
+                    applyExifWhen(&out, when, off);
                     out.device = model.startsWith(make) ? model
                                                         : (make + QLatin1Char(' ') + model).trimmed();
                 }
@@ -271,26 +266,19 @@ MediaImport::Outcome MediaImport::importPicked(const QVector<PickedMedia> &items
 
         const ExifFacts exif = parseExif(item.bytes);
         row.importDevice = exif.device;
-        if (exif.wall.isValid()) {
-            row.importCapturedAt = exif.capturedAt;
+        row.importCapturedAt = exif.capturedAt;
+        if (exif.hasOffset && exif.wall.isValid()) {
+            ClockInput in;
+            in.utc = m_clock->utcNow();
+            in.wall = exif.wall;
+            in.dayOffsetMin = m_day.shipOffsetMin;
+            in.offsetSource = m_day.offsetSource;
+            const ClockStamp stamp = stampClock(in);
             row.wallAt = exif.wall;
-            if (!exif.hasOffset) {
-                row.offsetSource = QStringLiteral("unknown");
-                row.clockConfidence = 0;
-                row.shipOffsetMin = 0;
-                row.shipAt = m_clock->utcNow();
-            } else {
-                ClockInput in;
-                in.utc = m_clock->utcNow();
-                in.wall = exif.wall;
-                in.dayOffsetMin = m_day.shipOffsetMin;
-                in.offsetSource = m_day.offsetSource;
-                const ClockStamp stamp = stampClock(in);
-                row.shipAt = stamp.shipAt;
-                row.shipOffsetMin = m_day.shipOffsetMin;
-                row.clockConfidence = stamp.confidence;
-                row.offsetSource = stamp.source;
-            }
+            row.shipAt = stamp.shipAt;
+            row.shipOffsetMin = m_day.shipOffsetMin;
+            row.clockConfidence = stamp.confidence;
+            row.offsetSource = stamp.source;
         } else {
             ClockInput in;
             in.utc = m_clock->utcNow();
@@ -299,10 +287,17 @@ MediaImport::Outcome MediaImport::importPicked(const QVector<PickedMedia> &items
             in.offsetSource = m_day.offsetSource;
             const ClockStamp stamp = stampClock(in);
             row.wallAt = stamp.wallAt;
-            row.shipAt = stamp.shipAt;
-            row.shipOffsetMin = m_day.shipOffsetMin;
-            row.clockConfidence = stamp.confidence;
-            row.offsetSource = stamp.source;
+            if (!exif.capturedAt.isEmpty()) {
+                row.offsetSource = QStringLiteral("unknown");
+                row.clockConfidence = 0;
+                row.shipOffsetMin = 0;
+                row.shipAt = m_clock->utcNow();
+            } else {
+                row.shipAt = stamp.shipAt;
+                row.shipOffsetMin = m_day.shipOffsetMin;
+                row.clockConfidence = stamp.confidence;
+                row.offsetSource = stamp.source;
+            }
         }
 
         QString folder = row.dayDate;

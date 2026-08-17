@@ -22,6 +22,7 @@ private slots:
     void cmakeSetsAbiArm64V8aOnly();
     void cmakeSetsDeploymentSettings();
     void androidBlockOmitsOnnxAndVersionLiteral();
+    void cmakeLinksCorePrivateOnAndroid();
     void androidConfigureSucceeds();
 
 private:
@@ -124,6 +125,14 @@ void TstAndroidCmake::androidBlockOmitsOnnxAndVersionLiteral()
     QVERIFY(!block.contains("1.21.0"));
     QVERIFY(!block.contains("ONNX"));
     QVERIFY(!block.contains("onnx"));
+}
+
+void TstAndroidCmake::cmakeLinksCorePrivateOnAndroid()
+{
+    const QByteArray text = readCmake();
+    QVERIFY(text.contains("CorePrivate"));
+    QVERIFY(text.contains("Qt6::CorePrivate"));
+    QVERIFY(text.contains("TripPlannerCore"));
 }
 
 void TstAndroidCmake::androidConfigureSucceeds()

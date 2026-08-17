@@ -139,6 +139,8 @@ endif()
 
 # Android package source. androiddeployqt reads these target properties.
 if(ANDROID)
+    find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
+    target_link_libraries(TripPlannerCore PRIVATE Qt6::CorePrivate)
     set(QT_ANDROID_ABIS "arm64-v8a")
     set_target_properties(TripPlannerApp PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
