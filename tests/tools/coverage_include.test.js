@@ -1,12 +1,5 @@
 /**
- * Phase 0 step 0.9 / C14 / D-8.
- *
- * Every production file is matched by the gate include globs or sits in
- * tools/coverage-exempt.json with a non-empty reason. No exemption is
- * stale. Every test file under tests/ appears in $testFiles.
- *
- * This test walks the tree. It does not compare a generator to its own
- * input.
+ * The gate must measure every hook and tool file, or name a reason.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"

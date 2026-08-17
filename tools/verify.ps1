@@ -171,7 +171,7 @@ try {
   # Include globs, not a hand list. A file joins the measurement by existing.
   # Do not hand-roll a tree walk; node already accepts these globs.
   # tools/coverage-exempt.json holds per-file floors for files under 99/95.
-  # Do not add a file to that list after Phase 0 step 0.9. Do not lower a floor.
+  # Do not add a file to that list. Do not lower a floor.
   # The -MinLineCoverage / -MinBranchCoverage defaults in this file never move.
   $coverageIncludes = @(
     "pb/pb_hooks/**/*.js",
