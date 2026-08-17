@@ -40,10 +40,9 @@ set(TP_SOURCES
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp
-    src/artwork/ArtworkCache.cpp
-    src/artwork/ArtworkChannel.cpp
-    src/artwork/ArtworkEnsure.cpp
-    src/artwork/CaptionChannel.cpp
+    src/artwork/AssetCache.cpp
+    src/artwork/AssetChannel.cpp
+    src/artwork/AssetKeys.cpp
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp
     src/artwork/ArtworkTransport.h

@@ -44,6 +44,4 @@ public:
     virtual AssetTransportSignals &notifier() = 0;
 };
 
-// MSVC rejects a using-alias as the destructor tag in ArtworkChannel.cpp
-// (ArtworkTransport::~ArtworkTransport).
-#define ArtworkTransport IAssetTransport
+using ArtworkTransport = IAssetTransport;

@@ -10,8 +10,7 @@
 
 #include "TripData.h"
 
-class ArtworkChannel;
-class CaptionChannel;
+class AssetChannel;
 class ITripRepository;
 
 /// Typed occasion list owned by Today. QML and the detail getters share it.
@@ -92,10 +91,10 @@ public:
 
     void setTripRepository(ITripRepository *repo);
 
-    /// Non-owning. Tests pass FakeArtworkTransport + ArtworkChannel.
-    void setArtworkChannel(ArtworkChannel *channel);
-    /// Non-owning. Tests pass FakeArtworkTransport + CaptionChannel.
-    void setCaptionChannel(CaptionChannel *channel);
+    /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.
+    void setArtworkChannel(AssetChannel *channel);
+    /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.
+    void setCaptionChannel(AssetChannel *channel);
     /// Test seam or TP_URL override. Empty leaves the channel idle.
     void setBaseUrl(const QString &url);
 
@@ -161,8 +160,8 @@ private:
     QString effectiveBaseUrl() const;
 
     ITripRepository *m_repo{nullptr};
-    ArtworkChannel *m_channel{nullptr};
-    CaptionChannel *m_captions{nullptr};
+    AssetChannel *m_channel{nullptr};
+    AssetChannel *m_captions{nullptr};
     QTimer m_pollTimer;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};

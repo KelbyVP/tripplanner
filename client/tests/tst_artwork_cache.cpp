@@ -1,4 +1,4 @@
-// Seam 5: ArtworkCache. Temp root. No QStandardPaths. No socket.
+// Seam 5: AssetCache. Temp root. No QStandardPaths. No socket.
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
@@ -11,7 +11,7 @@
 #include <QTemporaryDir>
 #include <QUrl>
 
-#include "ArtworkCache.h"
+#include "AssetCache.h"
 
 namespace {
 
@@ -41,7 +41,7 @@ QJsonObject readEntry(const QString &root, const QString &entryKey = kManifestKe
 
 } // namespace
 
-class TstArtworkCache : public QObject
+class TstAssetCache : public QObject
 {
     Q_OBJECT
 
@@ -71,13 +71,16 @@ private slots:
     void savePendingWhenPathIsADirectory();
     void pendingEnqueueCreatesMissingRoot();
     void pendingFailsWhenRootCannotBeCreated();
+    void writeTextRoundTrip();
+    void writeTextRejectsEmpty();
+    void writeTextFailsWhenRootIsAFile();
 };
 
-void TstArtworkCache::writeCreatesFileManifestAndFileUrl()
+void TstAssetCache::writeCreatesFileManifestAndFileUrl()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
 
     const QString path = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(!path.isEmpty());
@@ -96,7 +99,7 @@ void TstArtworkCache::writeCreatesFileManifestAndFileUrl()
     QCOMPARE(entry.value(QStringLiteral("sha256")).toString(), kSha);
     QCOMPARE(entry.value(QStringLiteral("artwork_id")).toString(), kArtworkId);
 
-    const QString url = ArtworkCache::fileUrl(path);
+    const QString url = AssetCache::fileUrl(path);
     QVERIFY(url.startsWith(QStringLiteral("file://")));
     const QString local = QUrl(url).toLocalFile();
     QVERIFY(QFileInfo::exists(local));
@@ -105,11 +108,11 @@ void TstArtworkCache::writeCreatesFileManifestAndFileUrl()
              QFileInfo(path).absoluteFilePath());
 }
 
-void TstArtworkCache::freshHashNeedsNoRewrite()
+void TstAssetCache::freshHashNeedsNoRewrite()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
 
     const QString written = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(!written.isEmpty());
@@ -122,11 +125,11 @@ void TstArtworkCache::freshHashNeedsNoRewrite()
     QCOMPARE(QFileInfo(written).size(), kBytes.size());
 }
 
-void TstArtworkCache::hashMismatchIsAMiss()
+void TstAssetCache::hashMismatchIsAMiss()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
 
     const QString written = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(QFile::exists(written));
@@ -137,11 +140,11 @@ void TstArtworkCache::hashMismatchIsAMiss()
     QVERIFY(readEntry(tmp.path()).isEmpty());
 }
 
-void TstArtworkCache::zeroBytesRejectedWithNoEntry()
+void TstAssetCache::zeroBytesRejectedWithNoEntry()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
 
     const QString path = cache.write(kKey, kRole, QByteArray(), kSha, kArtworkId, 1080, 720);
     QVERIFY(path.isEmpty());
@@ -151,14 +154,14 @@ void TstArtworkCache::zeroBytesRejectedWithNoEntry()
     QVERIFY(cache.pathIfFresh(kKey, kRole, kSha).isEmpty());
 }
 
-void TstArtworkCache::missingParentDirIsCreated()
+void TstAssetCache::missingParentDirIsCreated()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString root = QDir(tmp.path()).filePath(QStringLiteral("nested/artwork"));
     QVERIFY(!QFileInfo::exists(root));
 
-    ArtworkCache cache(root);
+    AssetCache cache(root);
     const QString path = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(!path.isEmpty());
     QVERIFY(QFileInfo(root).isDir());
@@ -166,29 +169,29 @@ void TstArtworkCache::missingParentDirIsCreated()
     QVERIFY(path.startsWith(QDir::cleanPath(root)));
 }
 
-void TstArtworkCache::pathIfFreshMissesWhenEmpty()
+void TstAssetCache::pathIfFreshMissesWhenEmpty()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.pathIfFresh(kKey, kRole, kSha).isEmpty());
 }
 
-void TstArtworkCache::fileUrlRequiresARealLocalFile()
+void TstAssetCache::fileUrlRequiresARealLocalFile()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    QVERIFY(ArtworkCache::fileUrl(QString()).isEmpty());
-    QVERIFY(ArtworkCache::fileUrl(
+    QVERIFY(AssetCache::fileUrl(QString()).isEmpty());
+    QVERIFY(AssetCache::fileUrl(
                 QDir(tmp.path()).filePath(QStringLiteral("missing.webp"))).isEmpty());
-    QVERIFY(ArtworkCache::fileUrl(tmp.path()).isEmpty());
+    QVERIFY(AssetCache::fileUrl(tmp.path()).isEmpty());
 }
 
-void TstArtworkCache::rewriteSameKeyNewHashReplacesFile()
+void TstAssetCache::rewriteSameKeyNewHashReplacesFile()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
 
     const QString first = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(QFile::exists(first));
@@ -211,29 +214,29 @@ void TstArtworkCache::rewriteSameKeyNewHashReplacesFile()
     QCOMPARE(cache.pathIfFresh(kKey, kRole, kShaOther), second);
 }
 
-void TstArtworkCache::missingFileOnDiskIsAMiss()
+void TstAssetCache::missingFileOnDiskIsAMiss()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     const QString written = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(QFile::remove(written));
     QVERIFY(cache.pathIfFresh(kKey, kRole, kSha).isEmpty());
     QVERIFY(readEntry(tmp.path()).isEmpty());
 }
 
-void TstArtworkCache::emptyExpectedShaIsAMiss()
+void TstAssetCache::emptyExpectedShaIsAMiss()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     const QString written = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(cache.pathIfFresh(kKey, kRole, QString()).isEmpty());
     QVERIFY(QFile::exists(written));
     QCOMPARE(readEntry(tmp.path()).value(QStringLiteral("sha256")).toString(), kSha);
 }
 
-void TstArtworkCache::corruptManifestDoesNotKeepAStaleEntry()
+void TstAssetCache::corruptManifestDoesNotKeepAStaleEntry()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -242,7 +245,7 @@ void TstArtworkCache::corruptManifestDoesNotKeepAStaleEntry()
     QVERIFY(bad.write(QByteArrayLiteral("not-json")) > 0);
     bad.close();
 
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.pathIfFresh(kKey, kRole, kSha).isEmpty());
 
     const QString path = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
@@ -250,7 +253,7 @@ void TstArtworkCache::corruptManifestDoesNotKeepAStaleEntry()
     QCOMPARE(readEntry(tmp.path()).value(QStringLiteral("sha256")).toString(), kSha);
 }
 
-void TstArtworkCache::writeFailsWhenRootIsAFile()
+void TstAssetCache::writeFailsWhenRootIsAFile()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -260,38 +263,38 @@ void TstArtworkCache::writeFailsWhenRootIsAFile()
     QVERIFY(f.write(QByteArrayLiteral("x")) == 1);
     f.close();
 
-    ArtworkCache cache(QDir(blocker).filePath(QStringLiteral("artwork")));
+    AssetCache cache(QDir(blocker).filePath(QStringLiteral("artwork")));
     QVERIFY(cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720).isEmpty());
 }
 
-void TstArtworkCache::writeFailsWhenManifestPathIsADirectory()
+void TstAssetCache::writeFailsWhenManifestPathIsADirectory()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     QVERIFY(QDir(tmp.path()).mkdir(QStringLiteral("manifest.json")));
 
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720).isEmpty());
     QVERIFY(!QFileInfo(
                 QDir(tmp.path()).filePath(QStringLiteral("canada-halifax.7f3a91c2.webp")))
                  .isFile());
 }
 
-void TstArtworkCache::writeFailsWhenDestPathIsADirectory()
+void TstAssetCache::writeFailsWhenDestPathIsADirectory()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     QVERIFY(QDir(tmp.path()).mkdir(QStringLiteral("canada-halifax.7f3a91c2.webp")));
 
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720).isEmpty());
 }
 
-void TstArtworkCache::writePngBytesUsesPngExtension()
+void TstAssetCache::writePngBytesUsesPngExtension()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     const QByteArray png = QByteArray::fromHex(
         "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de");
     const QString path = cache.write(kKey, kRole, png, kSha, kArtworkId, 1080, 720);
@@ -304,7 +307,7 @@ void TstArtworkCache::writePngBytesUsesPngExtension()
     QCOMPARE(cache.pathIfFresh(kKey, kRole, kSha), path);
 }
 
-void TstArtworkCache::pathIfFreshRejectsWebpNameWithPngMagic()
+void TstAssetCache::pathIfFreshRejectsWebpNameWithPngMagic()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -331,12 +334,12 @@ void TstArtworkCache::pathIfFreshRejectsWebpNameWithPngMagic()
     QVERIFY(manifest.write(QJsonDocument(root).toJson()) > 0);
     manifest.close();
 
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.pathIfFresh(kKey, kRole, kSha).isEmpty());
     QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(staleName)));
 }
 
-void TstArtworkCache::pathIfFreshAcceptsUnknownExtension()
+void TstAssetCache::pathIfFreshAcceptsUnknownExtension()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -361,35 +364,35 @@ void TstArtworkCache::pathIfFreshAcceptsUnknownExtension()
     QVERIFY(manifest.write(QJsonDocument(root).toJson()) > 0);
     manifest.close();
 
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     const QString fresh = cache.pathIfFresh(kKey, kRole, kSha);
     QVERIFY(!fresh.isEmpty());
     QCOMPARE(QFileInfo(fresh).fileName(), staleName);
 }
 
-void TstArtworkCache::pathIfPresentReadsStoredSha()
+void TstAssetCache::pathIfPresentReadsStoredSha()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     const QString path = cache.write(kKey, kRole, kBytes, kSha, kArtworkId, 1080, 720);
     QVERIFY(!path.isEmpty());
     QCOMPARE(cache.pathIfPresent(kKey, kRole), path);
 }
 
-void TstArtworkCache::pathIfPresentMissesWhenEmpty()
+void TstAssetCache::pathIfPresentMissesWhenEmpty()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.pathIfPresent(kKey, kRole).isEmpty());
 }
 
-void TstArtworkCache::pendingEnqueueDedupesBySubjectKey()
+void TstAssetCache::pendingEnqueueDedupesBySubjectKey()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QJsonObject first;
     first.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:day4/08-00/breakfast"));
     first.insert(QStringLiteral("subject_id"), QStringLiteral("occ1"));
@@ -412,15 +415,15 @@ void TstArtworkCache::pendingEnqueueDedupesBySubjectKey()
     QCOMPARE(cache.pendingRequests().size(), 1);
 }
 
-void TstArtworkCache::pendingEmptyWhenMissingFile()
+void TstAssetCache::pendingEmptyWhenMissingFile()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.pendingRequests().isEmpty());
 }
 
-void TstArtworkCache::pendingCorruptJsonIsEmpty()
+void TstAssetCache::pendingCorruptJsonIsEmpty()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -428,16 +431,16 @@ void TstArtworkCache::pendingCorruptJsonIsEmpty()
     QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QVERIFY(f.write(QByteArrayLiteral("[]")) > 0);
     f.close();
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QVERIFY(cache.pendingRequests().isEmpty());
 }
 
-void TstArtworkCache::savePendingWhenPathIsADirectory()
+void TstAssetCache::savePendingWhenPathIsADirectory()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     QVERIFY(QDir(tmp.path()).mkdir(QStringLiteral("pending.json")));
-    ArtworkCache cache(tmp.path());
+    AssetCache cache(tmp.path());
     QJsonArray list;
     QJsonObject row;
     row.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:x"));
@@ -446,12 +449,12 @@ void TstArtworkCache::savePendingWhenPathIsADirectory()
     QVERIFY(cache.pendingRequests().isEmpty());
 }
 
-void TstArtworkCache::pendingEnqueueCreatesMissingRoot()
+void TstAssetCache::pendingEnqueueCreatesMissingRoot()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString nested = QDir(tmp.path()).filePath(QStringLiteral("nested-cache"));
-    ArtworkCache cache(nested);
+    AssetCache cache(nested);
     QJsonObject row;
     row.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:day4/08-00/breakfast"));
     cache.enqueuePending(row);
@@ -459,7 +462,7 @@ void TstArtworkCache::pendingEnqueueCreatesMissingRoot()
     QVERIFY(QDir(nested).exists());
 }
 
-void TstArtworkCache::pendingFailsWhenRootCannotBeCreated()
+void TstAssetCache::pendingFailsWhenRootCannotBeCreated()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -469,7 +472,7 @@ void TstArtworkCache::pendingFailsWhenRootCannotBeCreated()
     QVERIFY(f.write(QByteArrayLiteral("x")) == 1);
     f.close();
 
-    ArtworkCache cache(QDir(blocker).filePath(QStringLiteral("artwork")));
+    AssetCache cache(QDir(blocker).filePath(QStringLiteral("artwork")));
     QJsonObject row;
     row.insert(QStringLiteral("subject_key"), QStringLiteral("occasions:x"));
     cache.enqueuePending(row);
@@ -480,5 +483,41 @@ void TstArtworkCache::pendingFailsWhenRootCannotBeCreated()
     QVERIFY(cache.pendingRequests().isEmpty());
 }
 
-QTEST_MAIN(TstArtworkCache)
+void TstAssetCache::writeTextRoundTrip()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    AssetCache cache(tmp.path());
+    QVERIFY(cache.writeText(kKey, QStringLiteral("hero"),
+                            QStringLiteral("We sat on the rail.")));
+    QCOMPARE(cache.textIfPresent(kKey, QStringLiteral("hero")),
+             QStringLiteral("We sat on the rail."));
+    QVERIFY(cache.textIfPresent(kKey, kRole).isEmpty());
+}
+
+void TstAssetCache::writeTextRejectsEmpty()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    AssetCache cache(tmp.path());
+    QVERIFY(!cache.writeText(kKey, QStringLiteral("hero"), QString()));
+    QVERIFY(cache.textIfPresent(kKey, QStringLiteral("hero")).isEmpty());
+}
+
+void TstAssetCache::writeTextFailsWhenRootIsAFile()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString blocker = QDir(tmp.path()).filePath(QStringLiteral("blocker"));
+    QFile f(blocker);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    QVERIFY(f.write(QByteArrayLiteral("x")) == 1);
+    f.close();
+
+    AssetCache cache(QDir(blocker).filePath(QStringLiteral("artwork")));
+    QVERIFY(!cache.writeText(kKey, QStringLiteral("hero"),
+                             QStringLiteral("We sat on the rail.")));
+}
+
+QTEST_MAIN(TstAssetCache)
 #include "tst_artwork_cache.moc"

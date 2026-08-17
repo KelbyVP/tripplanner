@@ -1,4 +1,4 @@
-#include "ArtworkCache.h"
+#include "AssetCache.h"
 
 #include <QDir>
 #include <QFile>
@@ -71,16 +71,21 @@ bool saveEntries(const QString &root, const QJsonObject &entries)
     return ok;
 }
 
+QString pendingPath(const QString &root)
+{
+    return QDir(root).filePath(QStringLiteral("pending.json"));
+}
+
 } // namespace
 
-ArtworkCache::ArtworkCache(const QString &root)
+AssetCache::AssetCache(const QString &root)
     : m_root(QDir::cleanPath(QFileInfo(root).absoluteFilePath()))
 {
 }
 
-QString ArtworkCache::write(const QString &key, const QString &role,
-                            const QByteArray &bytes, const QString &sha256,
-                            const QString &artworkId, int w, int h)
+QString AssetCache::write(const QString &key, const QString &role,
+                          const QByteArray &bytes, const QString &sha256,
+                          const QString &artworkId, int w, int h)
 {
     if (bytes.isEmpty())
         return {};
@@ -118,8 +123,22 @@ QString ArtworkCache::write(const QString &key, const QString &role,
     return QFileInfo(path).absoluteFilePath();
 }
 
-QString ArtworkCache::pathIfFresh(const QString &key, const QString &role,
-                                  const QString &expectedSha256)
+bool AssetCache::writeText(const QString &key, const QString &role, const QString &text)
+{
+    if (key.isEmpty() || text.trimmed().isEmpty())
+        return false;
+    if (!QDir(m_root).exists() && !QDir().mkpath(m_root))
+        return false;
+
+    QJsonObject entries = loadEntries(m_root);
+    QJsonObject entry = entries.value(entryKey(key, role)).toObject();
+    entry.insert(QStringLiteral("text"), text);
+    entries.insert(entryKey(key, role), entry);
+    return saveEntries(m_root, entries);
+}
+
+QString AssetCache::pathIfFresh(const QString &key, const QString &role,
+                                const QString &expectedSha256)
 {
     if (expectedSha256.isEmpty())
         return {};
@@ -150,7 +169,7 @@ QString ArtworkCache::pathIfFresh(const QString &key, const QString &role,
     return QFileInfo(path).absoluteFilePath();
 }
 
-QString ArtworkCache::fileUrl(const QString &path)
+QString AssetCache::fileUrl(const QString &path)
 {
     const QFileInfo info(path);
     if (!info.isFile())
@@ -158,12 +177,7 @@ QString ArtworkCache::fileUrl(const QString &path)
     return QUrl::fromLocalFile(info.absoluteFilePath()).toString();
 }
 
-QString pendingPath(const QString &root)
-{
-    return QDir(root).filePath(QStringLiteral("pending.json"));
-}
-
-QString ArtworkCache::pathIfPresent(const QString &key, const QString &role)
+QString AssetCache::pathIfPresent(const QString &key, const QString &role)
 {
     QJsonObject entries = loadEntries(m_root);
     const QJsonObject entry = entries.value(entryKey(key, role)).toObject();
@@ -171,7 +185,13 @@ QString ArtworkCache::pathIfPresent(const QString &key, const QString &role)
     return pathIfFresh(key, role, sha);
 }
 
-void ArtworkCache::enqueuePending(const QJsonObject &request)
+QString AssetCache::textIfPresent(const QString &key, const QString &role) const
+{
+    const QJsonObject entry = loadEntries(m_root).value(entryKey(key, role)).toObject();
+    return entry.value(QStringLiteral("text")).toString().trimmed();
+}
+
+void AssetCache::enqueuePending(const QJsonObject &request)
 {
     const QString key = request.value(QStringLiteral("subject_key")).toString();
     if (key.isEmpty())
@@ -187,7 +207,7 @@ void ArtworkCache::enqueuePending(const QJsonObject &request)
     savePending(list);
 }
 
-QJsonArray ArtworkCache::pendingRequests() const
+QJsonArray AssetCache::pendingRequests() const
 {
     QFile f(pendingPath(m_root));
     if (!f.open(QIODevice::ReadOnly))
@@ -198,7 +218,7 @@ QJsonArray ArtworkCache::pendingRequests() const
     return doc.object().value(QStringLiteral("requests")).toArray();
 }
 
-void ArtworkCache::savePending(const QJsonArray &requests)
+void AssetCache::savePending(const QJsonArray &requests)
 {
     if (!QDir(m_root).exists() && !QDir().mkpath(m_root))
         return;
