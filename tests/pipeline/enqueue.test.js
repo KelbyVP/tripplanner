@@ -4,7 +4,7 @@
 import { describe, it, after } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -94,6 +94,28 @@ describe("a third subject type is an ARTWORK_OF row (C44 / S1)", () => {
     assert.equal(existsSync(join(hooksDir, "days_artwork_lib.js")), false)
     assert.equal(existsSync(join(hooksDir, "occasions_artwork_lib.js")), false)
     assert.equal(existsSync(join(hooksDir, "days_caption_lib.js")), false)
+    assert.equal(existsSync(join(hooksDir, "days_artwork.pb.js")), false)
+    assert.equal(existsSync(join(hooksDir, "occasions_artwork.pb.js")), false)
+    assert.equal(existsSync(join(hooksDir, "days_caption.pb.js")), false)
+    assert.equal(existsSync(join(hooksDir, "occasions_caption.pb.js")), false)
+  })
+
+  it("ops copy removes retired per-subject hooks (expected)", () => {
+    const src = readFileSync(join(root, "tools/ops-occasions-artwork.ps1"), "utf8")
+    const retired = [
+      "days_artwork.pb.js",
+      "days_artwork_lib.js",
+      "occasions_artwork.pb.js",
+      "occasions_artwork_lib.js",
+      "days_caption.pb.js",
+      "days_caption_lib.js",
+      "occasions_caption.pb.js",
+    ]
+    assert.match(src, /Remove-Item/)
+    assert.match(src, /FAIL retired hook still present/)
+    for (const name of retired) {
+      assert.match(src, new RegExp(name.replace(/\./g, "\\.")))
+    }
   })
 })
 
@@ -123,6 +145,36 @@ describe("table-driven enqueue helpers", () => {
       day
     )
     assert.equal(ctx.slot, "port")
+  })
+
+  it("afterWrite loads the parent named by PARENT_OF (expected)", () => {
+    const seen = []
+    const orig = enqueue.loadParentSubject
+    enqueue.loadParentSubject = function (app, record, parentOf) {
+      seen.push(parentOf)
+      return orig(app, record, parentOf)
+    }
+    try {
+      enqueue.afterWrite(
+        {
+          findRecordsByFilter() {
+            return []
+          },
+          findRecordById() {
+            throw new Error("no parent")
+          },
+        },
+        "occasions",
+        rec({ id: "occ1", day: "day4", label: "Breakfast" }),
+        null,
+        "create"
+      )
+      assert.equal(seen.length, 1)
+      assert.deepEqual(seen[0], catalog.PARENT_OF.occasions)
+      assert.equal(seen[0].field, "day")
+    } finally {
+      enqueue.loadParentSubject = orig
+    }
   })
 
   it("getUniqueID and afterWrite cover the unused table (expected, boundary)", () => {

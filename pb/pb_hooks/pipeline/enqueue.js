@@ -560,7 +560,7 @@ function afterWrite(app, collection, record, previous, event) {
   }
   var parentOf = (cat.PARENT_OF || {})[collection]
   if (parentOf && (cat.CAPTION_OF || {})[parentOf.collection]) {
-    var parentRec = api.loadParentDayFromOccasion(app, record)
+    var parentRec = api.loadParentSubject(app, record, parentOf)
     if (parentRec) {
       parts.push(
         tagPart(api.enqueueCaption(app, parentRec, null, cat, parentOf.collection), collection + " caption")
@@ -639,6 +639,7 @@ module.exports = {
   liveDuplicateExists: liveDuplicateExists,
   loadCaptionRows: loadCaptionRows,
   loadParentDayFromOccasion: loadParentDayFromOccasion,
+  loadParentSubject: loadParentSubject,
   occasionFromRecord: occasionFromRecord,
   recordPlain: recordPlain,
   rowPlain: rowPlain,

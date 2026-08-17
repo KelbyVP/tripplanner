@@ -311,11 +311,9 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
 
   it("logs a thrown enqueue as well as a returned failure (error)", () => {
     const origCap = lib.enqueueCaption
-    const origParent = lib.loadParentDayFromOccasion
     lib.enqueueCaption = () => {
       throw new Error("helper boom")
     }
-    lib.loadParentDayFromOccasion = () => rec(halifax)
     try {
       for (const c of [
         { list: wired.create, collection: "days", match: /days enqueue/ },
@@ -325,11 +323,13 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
         { list: wired.remove, collection: "occasions", match: /occasions enqueue/ },
       ]) {
         const handler = handlerFor(c.list)
+        const row =
+          c.collection === "days" ? rec(halifax) : rec({ id: "occ1", day: "day3" })
         let nexted = 0
         const lines = captureLog(() => {
           handler({
             app: fakeApp(),
-            record: rec(halifax),
+            record: row,
             collection: { name: c.collection },
             next: () => nexted++,
           })
@@ -339,7 +339,6 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
       }
     } finally {
       lib.enqueueCaption = origCap
-      lib.loadParentDayFromOccasion = origParent
     }
   })
 })
