@@ -7,20 +7,10 @@
 
 var cash = require("./cash_planner_lib.js")
 
-var OCCASION_KINDS = [
-  "excursion",
-  "dinner",
-  "show",
-  "pool",
-  "transit",
-  "lunch",
-  "other",
-]
-
-var DAY_KINDS = ["port", "sea", "drive", "rest", "embark", "disembark"]
-
-var EXPOSURE = ["indoor", "outdoor", "mixed"]
-var ACTIVITY_LEVEL = ["low", "moderate", "high"]
+var OCCASION_KINDS = require("./occasion_kinds_pack.js").values
+var DAY_KINDS = require("./day_kinds_pack.js").values
+var EXPOSURE = require("./exposure_pack.js").values
+var ACTIVITY_LEVEL = require("./activity_level_pack.js").values
 
 var TIME_RE = /^(\d{2}):(\d{2})$/
 
@@ -486,6 +476,8 @@ function occasionDraftKey(dayId, draft) {
 module.exports = {
   OCCASION_KINDS: OCCASION_KINDS,
   DAY_KINDS: DAY_KINDS,
+  EXPOSURE: EXPOSURE,
+  ACTIVITY_LEVEL: ACTIVITY_LEVEL,
   parseShipTime: parseShipTime,
   defaultOccasionsForDayKind: defaultOccasionsForDayKind,
   materializeOccasionsForDay: materializeOccasionsForDay,

@@ -1,0 +1,6 @@
+{
+  "pack_version": "2026.08.1",
+  "observed_on": "2026-08-17",
+  "disclaimer": "Curated activity levels. A new value is a pack row, never a branch.",
+  "values": ["low", "moderate", "high"]
+}

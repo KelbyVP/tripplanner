@@ -9,13 +9,7 @@
  */
 
 /** Default watch offsets (days before expires_on) when document.watch_rule is empty. */
-var DEFAULT_WATCH = {
-  passport: [365, 180],
-  visa: [90, 30],
-  insurance: [60, 14],
-  boarding_pass: [14, 3],
-  other: [30],
-}
+var DEFAULT_WATCH = require("./document_kinds_pack.js").watch
 
 function parseUTC(iso) {
   if (!iso || typeof iso !== "string") return null

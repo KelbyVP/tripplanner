@@ -1,0 +1,6 @@
+{
+  "pack_version": "2026.08.1",
+  "observed_on": "2026-08-17",
+  "disclaimer": "Curated occasion kinds. A new kind is a pack row, never a branch.",
+  "values": ["excursion", "dinner", "show", "pool", "transit", "lunch", "other"]
+}

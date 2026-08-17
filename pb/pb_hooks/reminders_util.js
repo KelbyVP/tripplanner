@@ -5,6 +5,8 @@
  * This module owns clock (todayUTC) and delivery policy (shouldResend).
  */
 
+var taskStatusPack = require("./task_status_pack.js")
+
 function loadLib() {
   // PB JSVM: __hooks absolute. Node: relative path next to this file.
   try {
@@ -65,9 +67,11 @@ function daysBetween(a, b) {
  * status is derived for legacy UI fields only (open | done | skipped).
  */
 function statusFromState(state) {
-  if (state === "confirmed") return "done"
-  if (state === "dismissed") return "skipped"
-  return "open"
+  var map = taskStatusPack.from_state
+  if (map && Object.prototype.hasOwnProperty.call(map, state)) {
+    return map[state]
+  }
+  return taskStatusPack.default
 }
 
 var RESEND_AFTER_DAYS = 3

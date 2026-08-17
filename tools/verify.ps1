@@ -158,6 +158,12 @@ try {
     @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" },
     @{ Script = "tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
     @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
+    @{ Script = "tools/sync-document-kinds.mjs"; Fail = "document kinds JSON/JS twin drift (sync-document-kinds failed)"; LogName = "sync-document-kinds" },
+    @{ Script = "tools/sync-day-kinds.mjs"; Fail = "day kinds JSON/JS twin drift (sync-day-kinds failed)"; LogName = "sync-day-kinds" },
+    @{ Script = "tools/sync-occasion-kinds.mjs"; Fail = "occasion kinds JSON/JS twin drift (sync-occasion-kinds failed)"; LogName = "sync-occasion-kinds" },
+    @{ Script = "tools/sync-exposure.mjs"; Fail = "exposure JSON/JS twin drift (sync-exposure failed)"; LogName = "sync-exposure" },
+    @{ Script = "tools/sync-activity-level.mjs"; Fail = "activity level JSON/JS twin drift (sync-activity-level failed)"; LogName = "sync-activity-level" },
+    @{ Script = "tools/sync-task-status.mjs"; Fail = "task status JSON/JS twin drift (sync-task-status failed)"; LogName = "sync-task-status" },
     @{ Script = "tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
@@ -190,6 +196,12 @@ try {
     "pb/pb_hooks/caption_lib.js",
     "pb/pb_hooks/caption_voice_pack.js",
     "pb/pb_hooks/caption_facts_pack.js",
+    "pb/pb_hooks/document_kinds_pack.js",
+    "pb/pb_hooks/day_kinds_pack.js",
+    "pb/pb_hooks/occasion_kinds_pack.js",
+    "pb/pb_hooks/exposure_pack.js",
+    "pb/pb_hooks/activity_level_pack.js",
+    "pb/pb_hooks/task_status_pack.js",
     "pb/pb_hooks/days_caption_lib.js",
     "tools/artwork-request-lib.mjs",
     "tools/artwork-review-lib.mjs",
@@ -227,6 +239,7 @@ try {
     "tests/access/collection_rules.test.js",
     "tests/access/after_write.test.js",
     "tests/access/pack_twin.test.js",
+    "tests/access/enum_twin.test.js",
     "tests/reminders/evaluate.test.js",
     "tests/reminders/pr3_wire.test.js",
     "tests/reminders/task_status_model_hook.test.js",
