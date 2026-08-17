@@ -181,6 +181,10 @@ private slots:
     void nullFixtureLastGoodUsesOverlayLiveDate();
     void secondConfigAfterReadySkipsFetch();
     void channelIdleWhileConfiguredResets();
+    void reconfigureAfterIdleFetchesAgain();
+    void lastGoodLoadEmitsChanged();
+    void liveDateOverrideEmitsWhenLiveDayChanges();
+    void liveDateOverrideSameDateDoesNotEmit();
 
 private:
     FixtureTrip m_fixture{nullptr};
@@ -820,6 +824,109 @@ void TstDayTripRepository::emptyPasswordAfterLiveGoesIdle()
     repo.setPassword(QString());
     QCOMPARE(repo.state(), SyncState::Idle);
     QCOMPARE(repo.source(), Source::Fixture);
+}
+
+void TstDayTripRepository::reconfigureAfterIdleFetchesAgain()
+{
+    FakeAssetTransport fake;
+    scriptHappyPath(fake);
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    AssetChannel channel(fake);
+    FixtureRepository fixture(&m_fixture);
+    DayTripRepository repo(&fixture, &channel, tmp.path());
+    repo.setBaseUrl(kHost);
+    repo.setPassword(QStringLiteral("secret"));
+    repo.setLiveDateOverride(QDate(2026, 9, 28));
+    settle(channel);
+    QCOMPARE(repo.source(), Source::Live);
+    const int afterLive = fake.calls().size();
+    QVERIFY(afterLive > 0);
+
+    repo.setBaseUrl(QString());
+    QCOMPARE(repo.state(), SyncState::Idle);
+    QCOMPARE(repo.source(), Source::Fixture);
+
+    repo.setBaseUrl(kHost);
+    settle(channel);
+    QCOMPARE(repo.source(), Source::Live);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QVERIFY(fake.calls().size() > afterLive);
+
+    const int afterReconfig = fake.calls().size();
+    repo.refresh();
+    settle(channel);
+    QVERIFY(fake.calls().size() > afterReconfig);
+    QCOMPARE(repo.source(), Source::Live);
+}
+
+void TstDayTripRepository::lastGoodLoadEmitsChanged()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QVERIFY(DayIdentityCache(tmp.path()).write(escapeSnapshot()));
+
+    FakeAssetTransport fake;
+    scriptHappyPath(fake);
+    AssetChannel channel(fake);
+    FixtureRepository fixture(&m_fixture);
+    DayTripRepository repo(&fixture, &channel, tmp.path());
+    repo.setLiveDateOverride(QDate(2026, 9, 28));
+    repo.setBaseUrl(kHost);
+
+    int n = 0;
+    QObject::connect(&repo.notifier(), &TripRepositorySignals::changed, [&n] { ++n; });
+    repo.setPassword(QStringLiteral("secret"));
+    QVERIFY(n > 0);
+    QCOMPARE(repo.source(), Source::LastGood);
+    QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
+    QVERIFY(channel.hasInFlightRequest());
+}
+
+void TstDayTripRepository::liveDateOverrideEmitsWhenLiveDayChanges()
+{
+    FakeAssetTransport fake;
+    scriptHappyPath(fake);
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    AssetChannel channel(fake);
+    FixtureRepository fixture(&m_fixture);
+    DayTripRepository repo(&fixture, &channel, tmp.path());
+    repo.setBaseUrl(kHost);
+    repo.setPassword(QStringLiteral("secret"));
+    repo.setLiveDateOverride(QDate(2026, 9, 28));
+    settle(channel);
+    QVERIFY(repo.snapshot().isLiveDay);
+
+    int n = 0;
+    QObject::connect(&repo.notifier(), &TripRepositorySignals::changed, [&n] { ++n; });
+    repo.setLiveDateOverride(QDate(2026, 9, 26));
+    QVERIFY(n > 0);
+    QCOMPARE(repo.visibleDay()->date, QDate(2026, 9, 28));
+    QVERIFY(!repo.snapshot().isLiveDay);
+    QCOMPARE(repo.snapshot().visible.liveDate, QDate(2026, 9, 26));
+}
+
+void TstDayTripRepository::liveDateOverrideSameDateDoesNotEmit()
+{
+    FakeAssetTransport fake;
+    scriptHappyPath(fake);
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    AssetChannel channel(fake);
+    FixtureRepository fixture(&m_fixture);
+    DayTripRepository repo(&fixture, &channel, tmp.path());
+    repo.setBaseUrl(kHost);
+    repo.setPassword(QStringLiteral("secret"));
+    repo.setLiveDateOverride(QDate(2026, 9, 28));
+    settle(channel);
+
+    int n = 0;
+    QObject::connect(&repo.notifier(), &TripRepositorySignals::changed, [&n] { ++n; });
+    repo.setLiveDateOverride(QDate(2026, 9, 28));
+    QCOMPARE(n, 0);
+    QCOMPARE(repo.visibleDay()->date, QDate(2026, 9, 28));
+    QVERIFY(repo.snapshot().isLiveDay);
 }
 
 QTEST_MAIN(TstDayTripRepository)

@@ -5,9 +5,9 @@
 #include <QJsonObject>
 #include <QString>
 
-/// Interim last-good calendar on disk. LocalStoreRepository retires this
-/// store at Phase 3 step 3.5. An older format version is a miss so a field
-/// rename cannot paint stale names.
+/// Interim last-good calendar on disk. LocalStoreRepository will replace
+/// this store. An older format version is a miss so a field rename cannot
+/// paint stale names.
 class DayIdentityCache
 {
 public:

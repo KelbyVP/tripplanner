@@ -86,8 +86,13 @@ void DayTripRepository::setLiveDateOverride(const QDate &date)
     m_liveDateOverride = date;
     if (m_channel)
         m_channel->setLiveDateOverride(date);
-    if (m_hasOverlay)
+    if (m_hasOverlay) {
+        const QDate beforeLive = m_snapshot.visible.liveDate;
+        const bool beforeIsLive = m_snapshot.isLiveDay;
         applyOverlay(m_source, m_state);
+        if (m_snapshot.visible.liveDate != beforeLive || m_snapshot.isLiveDay != beforeIsLive)
+            emit m_notifier.changed();
+    }
     if (configured())
         startFetch(true);
 }
@@ -280,8 +285,9 @@ void DayTripRepository::onConfigChanged()
         emit m_notifier.changed();
         return;
     }
+    const bool fromUnconfigured = m_state == SyncState::Idle;
     loadLastGoodIfNeeded();
-    startFetch(false);
+    startFetch(fromUnconfigured);
 }
 
 void DayTripRepository::onChannelChanged()
@@ -346,6 +352,8 @@ void DayTripRepository::goIdle()
     rebuildFromFixture();
     m_source = Source::Fixture;
     m_state = SyncState::Idle;
+    if (m_channel && m_channel->identityState() != kIdle)
+        m_channel->ensure(m_descriptor);
 }
 
 void DayTripRepository::loadLastGoodIfNeeded()
@@ -356,10 +364,14 @@ void DayTripRepository::loadLastGoodIfNeeded()
     DayIdentitySnapshot snap;
     if (!m_daysCache.read(&snap))
         return;
+    const Source beforeSource = m_source;
+    const QDate beforeDate = selectedDate();
     m_overlay = snap;
     m_hasOverlay = true;
     m_selected = indexOfLiveDate();
     applyOverlay(Source::LastGood, SyncState::Checking);
+    if (m_source != beforeSource || selectedDate() != beforeDate)
+        emit m_notifier.changed();
 }
 
 void DayTripRepository::startFetch(bool force)
@@ -381,6 +393,8 @@ void DayTripRepository::startFetch(bool force)
         m_channel->refresh(m_descriptor);
     else
         m_channel->ensure(m_descriptor);
+    if (!m_channel->hasInFlightRequest())
+        m_fetching = false;
 }
 
 void DayTripRepository::applyOverlay(Source source, SyncState state)
