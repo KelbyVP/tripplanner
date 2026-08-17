@@ -173,6 +173,12 @@ export function deliverSizeFor(role) {
   return { width: recipe.deliver[0], height: recipe.deliver[1] }
 }
 
+function pushOccasionKeys(keys, occasions) {
+  for (const occ of occasions || []) {
+    if (occ && occ.artworkKey) keys.push(occ.artworkKey)
+  }
+}
+
 export function loadFixtureKeys(fixturePath) {
   const p =
     fixturePath ||
@@ -184,10 +190,9 @@ export function loadFixtureKeys(fixturePath) {
     if (json.artworkKey) keys.push(json.artworkKey)
     for (const day of json.days || []) {
       if (day && day.artworkKey) keys.push(day.artworkKey)
+      pushOccasionKeys(keys, day && day.occasions)
     }
-    for (const occ of json.occasions || []) {
-      if (occ.artworkKey) keys.push(occ.artworkKey)
-    }
+    pushOccasionKeys(keys, json.occasions)
     return keys
   } catch (err) {
     return []
@@ -228,22 +233,80 @@ export function dateToArtworkKeyMap(days, artworks) {
 }
 
 /**
- * Copy a fixture and set day.artworkKey from date → key.
- * Does not mutate the input. Days with no map entry keep their existing key.
+ * Map published (or approved) occasion artwork to its bundle key.
+ * Day rows stay out of this map so a stop key cannot stamp an occasion.
  */
-export function stampFixtureArtworkKeys(fixture, dateMap) {
+export function occasionToArtworkKeyMap(artworks) {
+  const bySubject = {}
+  for (const row of artworks || []) {
+    if (!row) continue
+    const status = row.status
+    if (status && status !== "published" && status !== "approved") continue
+    const subject = row.subject_key
+    if (!subject || !String(subject).startsWith("occasions:")) continue
+    const key = row.bundle_key || promptLib.deriveBundleKey(row)
+    if (!bySubject[subject] || status === "published") {
+      bySubject[subject] = String(key)
+    }
+  }
+  return bySubject
+}
+
+function inheritedDay(day) {
+  if (!day || typeof day !== "object") return undefined
+  if (day.day != null && day.day !== "") return day.day
+  if (day.id != null && day.id !== "") return day.id
+  return undefined
+}
+
+function occasionContentRow(occ, parentDay) {
+  if (!occ || typeof occ !== "object") return null
+  const day = occ.day != null && occ.day !== "" ? occ.day : parentDay
+  if (day == null || day === "") return null
+  if (occ.start == null || occ.label == null) return null
+  return { day, start: occ.start, label: occ.label }
+}
+
+function stampOccasion(occ, occMap, parentDay) {
+  if (!occ || typeof occ !== "object") return occ
+  const spec = catalog.ARTWORK_OF.occasions
+  const row = occasionContentRow(occ, parentDay)
+  const subject = row ? promptLib.subjectKey("occasions", row, spec) : ""
+  const stamped = subject ? occMap[subject] : undefined
+  if (stamped) return { ...occ, artworkKey: String(stamped) }
+  return { ...occ }
+}
+
+function stampDay(day, dateMap, occMap) {
+  if (!day || typeof day !== "object") return day
+  const stamped = day.date ? dateMap[dayDateKey(day.date)] : undefined
+  const next = stamped ? { ...day, artworkKey: String(stamped) } : { ...day }
+  if (Array.isArray(day.occasions)) {
+    next.occasions = day.occasions.map((occ) =>
+      stampOccasion(occ, occMap, inheritedDay(day))
+    )
+  }
+  return next
+}
+
+/**
+ * Copy a fixture and set day.artworkKey from date → key.
+ * Also set occ.artworkKey from the day/start/label content key so the
+ * validator can see occasion keys after export.
+ * Does not mutate the input. Rows with no map entry keep their existing key.
+ */
+export function stampFixtureArtworkKeys(fixture, dateMap, occasionMap) {
   const src = fixture && typeof fixture === "object" ? fixture : {}
   const map = dateMap || {}
-  if (!Array.isArray(src.days)) return { ...src }
-  return {
-    ...src,
-    days: src.days.map((day) => {
-      if (!day || typeof day !== "object") return day
-      const stamped = day.date ? map[dayDateKey(day.date)] : undefined
-      if (stamped) return { ...day, artworkKey: String(stamped) }
-      return { ...day }
-    }),
+  const occMap = occasionMap || {}
+  const out = { ...src }
+  if (Array.isArray(src.days)) {
+    out.days = src.days.map((day) => stampDay(day, map, occMap))
   }
+  if (Array.isArray(src.occasions)) {
+    out.occasions = src.occasions.map((occ) => stampOccasion(occ, occMap))
+  }
+  return out
 }
 
 /**
@@ -264,7 +327,8 @@ export function writeStampedFixture(fixturePath, days, artworks) {
     const json = JSON.parse(raw)
     const stamped = stampFixtureArtworkKeys(
       json,
-      dateToArtworkKeyMap(days, artworks)
+      dateToArtworkKeyMap(days, artworks),
+      occasionToArtworkKeyMap(artworks)
     )
     const tmp = String(fixturePath) + ".tmp"
     fs.writeFileSync(tmp, JSON.stringify(stamped, null, 2) + "\n", "utf8")
