@@ -38,6 +38,53 @@ globalThis.onRecordUpdateRequest = collect(registered.updateRequest)
 
 require(join(hooksDir, "reminders_deliver.pb.js"))
 
+describe("reminders_deliver leftover", () => {
+  it("skips a non-tasks update request and logs a stamp failure (edge, error)", () => {
+    const [req] = forTasks(registered.updateRequest)
+    let nexted = 0
+    req({ collection: { name: "days" }, next: () => nexted++ })
+    assert.equal(nexted, 1)
+    const lines = []
+    const orig = console.log
+    console.log = function () {
+      lines.push(Array.prototype.join.call(arguments, " "))
+    }
+    try {
+      req({
+        collection: { name: "tasks" },
+        record: {
+          get(name) {
+            if (name === "state") return "confirmed"
+            if (name === "concern_key") return "watch:d:1"
+            if (name === "document") return "d1"
+            return null
+          },
+        },
+        app: {
+          findRecordById() {
+            throw new Error("doc down")
+          },
+        },
+        today: "2026-01-02",
+        next: () => nexted++,
+      })
+      req({
+        collection: { name: "tasks" },
+        record: {
+          get() {
+            throw new Error("record down")
+          },
+        },
+        next: () => nexted++,
+      })
+    } finally {
+      console.log = orig
+    }
+    assert.ok(lines.some((l) => /stamp failed|confirm stamp/.test(l)))
+    assert.equal(nexted, 3)
+  })
+})
+
 function forTasks(list) {
   return list
     .filter((r) => r.tags.length === 0 || r.tags.indexOf("tasks") >= 0)

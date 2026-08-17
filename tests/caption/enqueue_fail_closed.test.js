@@ -281,4 +281,33 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
     assert.equal(app.saved.length, 0)
     assert.deepEqual(lines, [])
   })
+
+  it("logs a thrown enqueue as well as a returned failure (error)", () => {
+    const origHero = lib.enqueueHeroCaption
+    const origParent = lib.loadParentDayFromOccasion
+    lib.enqueueHeroCaption = () => {
+      throw new Error("helper boom")
+    }
+    lib.loadParentDayFromOccasion = () => rec(halifax)
+    try {
+      for (const c of [
+        { list: wired.create, tag: "days", match: /days caption/ },
+        { list: wired.update, tag: "days", match: /days caption/ },
+        { list: wired.create, tag: "occasions", match: /occasions caption/ },
+        { list: wired.update, tag: "occasions", match: /occasions caption/ },
+        { list: wired.remove, tag: "occasions", match: /occasions caption/ },
+      ]) {
+        const handler = handlerFor(c.list, c.tag)
+        let nexted = 0
+        const lines = captureLog(() => {
+          handler({ app: fakeApp(), record: rec(halifax), next: () => nexted++ })
+        })
+        assert.equal(nexted, 1)
+        assert.ok(lines.some((l) => c.match.test(l) && /helper boom/.test(l)))
+      }
+    } finally {
+      lib.enqueueHeroCaption = origHero
+      lib.loadParentDayFromOccasion = origParent
+    }
+  })
 })

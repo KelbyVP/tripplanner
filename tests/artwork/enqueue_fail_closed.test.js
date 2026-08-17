@@ -335,4 +335,34 @@ describe("the wired halves log a failed enqueue (gap C5)", () => {
       "the returned error must reach a log line: " + JSON.stringify(lines)
     )
   })
+
+  it("logs a thrown enqueue as well as a returned failure (error)", () => {
+    const origDay = daysLib.enqueueDayPostcard
+    const origOcc = occLib.enqueueOccasionPostcard
+    daysLib.enqueueDayPostcard = () => {
+      throw new Error("helper boom")
+    }
+    occLib.enqueueOccasionPostcard = () => {
+      throw new Error("helper boom")
+    }
+    try {
+      for (const c of [
+        { list: wired.create, tag: "days", match: /days artwork/ },
+        { list: wired.update, tag: "days", match: /days artwork/ },
+        { list: wired.create, tag: "occasions", match: /occasions artwork/ },
+        { list: wired.update, tag: "occasions", match: /occasions artwork/ },
+      ]) {
+        const handler = handlerFor(c.list, c.tag)
+        let nexted = 0
+        const lines = captureLog(() => {
+          handler({ app: fakeApp(), record: rec(halifax), next: () => nexted++ })
+        })
+        assert.equal(nexted, 1)
+        assert.ok(lines.some((l) => c.match.test(l) && /helper boom/.test(l)))
+      }
+    } finally {
+      daysLib.enqueueDayPostcard = origDay
+      occLib.enqueueOccasionPostcard = origOcc
+    }
+  })
 })
