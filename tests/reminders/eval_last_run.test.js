@@ -214,3 +214,253 @@ describe("deliver-notices last-run observer (C33)", () => {
     await assert.rejects(() => run({ pb, today: TODAY }), /stale/)
   })
 })
+
+function FakeRecord(col) {
+  this.collection = col
+  this.id = ""
+  this._fields = {}
+}
+FakeRecord.prototype.set = function (name, value) {
+  this._fields[name] = value
+}
+FakeRecord.prototype.get = function (name) {
+  return this._fields[name]
+}
+
+function jsvmApp(seedTasks) {
+  const saved = []
+  const tasks = seedTasks ? seedTasks.slice() : []
+  const notices = []
+  const app = {
+    saved,
+    tasks,
+    notices,
+    findFirstRecordByFilter(name, _filter, params) {
+      if (name === "tasks" && params && params.k) {
+        for (let i = 0; i < tasks.length; i++) {
+          if (tasks[i].get("concern_key") === params.k) return tasks[i]
+        }
+      }
+      throw new Error("not found")
+    },
+    findAllRecords(name) {
+      if (name === "scopes") return [{ id: "scope1" }]
+      if (name === "users") return [{ id: "user1" }]
+      return []
+    },
+    findCollectionByNameOrId(name) {
+      return { name: name }
+    },
+    save(rec) {
+      if (!rec.id) rec.id = "id" + (saved.length + 1)
+      saved.push(rec)
+      const colName = rec.collection && rec.collection.name
+      if (colName === "tasks" && tasks.indexOf(rec) < 0) tasks.push(rec)
+      if (colName === "notice_log" && notices.indexOf(rec) < 0) notices.push(rec)
+    },
+  }
+  return app
+}
+
+function withRecord(fn) {
+  const prev = globalThis.Record
+  globalThis.Record = FakeRecord
+  try {
+    return fn()
+  } finally {
+    if (prev === undefined) delete globalThis.Record
+    else globalThis.Record = prev
+  }
+}
+
+function plainTask(rec) {
+  return {
+    id: rec.id,
+    state: rec.get("state"),
+    concern_key: rec.get("concern_key"),
+    scope: rec.get("scope"),
+    created_by: rec.get("created_by"),
+    title: rec.get("title"),
+    fire_date: rec.get("fire_date") || "",
+    last_sent_at: rec.get("last_sent_at") || "",
+  }
+}
+
+function deliverPb(opts) {
+  const calls = { scopes: 0, tokens: 0 }
+  const notices = []
+  const lastRunNotices = opts.lastRunNotices || []
+  const fcm = []
+  const pb = {
+    calls,
+    notices,
+    fcm,
+    collection(name) {
+      if (name === "tasks") {
+        return { getFullList: async () => opts.tasks || [], update: async () => {} }
+      }
+      if (name === "notice_log") {
+        return {
+          getFullList: async () => lastRunNotices.concat(notices),
+          create: async (row) => {
+            notices.push(row)
+            return { id: "n" + notices.length, ...row }
+          },
+        }
+      }
+      if (name === "scopes") {
+        return {
+          getOne: async (id) => {
+            calls.scopes += 1
+            return { id, members: ["user1"] }
+          },
+        }
+      }
+      if (name === "push_tokens") {
+        return {
+          getFullList: async () => {
+            calls.tokens += 1
+            return opts.tokens || [
+              { id: "tok1", user: "user1", token: "dev1", enabled: true },
+            ]
+          },
+        }
+      }
+      throw new Error("unexpected collection " + name)
+    },
+  }
+  return pb
+}
+
+describe("JSVM last-run writer (C33 review)", () => {
+  it("writes a confirmed sentinel and a notice_log row that names it", () => {
+    const app = jsvmApp()
+    withRecord(() => {
+      evalLib.writeEvalLastRun(
+        app,
+        lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+      )
+    })
+    assert.equal(app.tasks.length, 1)
+    assert.equal(app.tasks[0].get("concern_key"), "system:eval:last_run")
+    assert.equal(app.tasks[0].get("state"), "confirmed")
+    assert.equal(app.notices.length, 1)
+    assert.equal(app.notices[0].get("task"), app.tasks[0].id)
+    assert.equal(app.notices[0].get("scope"), "scope1")
+    assert.equal(app.notices[0].get("created_by"), "user1")
+    assert.match(String(app.notices[0].get("detail")), /eval_last_run/)
+  })
+
+  it("repairs a leftover sent sentinel so it is not due or sent", () => {
+    const leftover = new FakeRecord({ name: "tasks" })
+    leftover.id = "old1"
+    leftover.set("concern_key", "system:eval:last_run")
+    leftover.set("state", "sent")
+    leftover.set("scope", "scope1")
+    leftover.set("created_by", "user1")
+    leftover.set("title", "Evaluation last run")
+    const app = jsvmApp([leftover])
+    withRecord(() => {
+      evalLib.writeEvalLastRun(
+        app,
+        lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+      )
+    })
+    assert.equal(leftover.get("state"), "confirmed")
+  })
+
+  it("does not take an app.collection shortcut that omits task", () => {
+    const app = jsvmApp()
+    let collectionCalled = false
+    app.collection = function () {
+      collectionCalled = true
+      throw new Error("SDK shortcut")
+    }
+    withRecord(() => {
+      evalLib.writeEvalLastRun(
+        app,
+        lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+      )
+    })
+    assert.equal(collectionCalled, false)
+    assert.ok(app.notices[0].get("task"))
+  })
+
+  it("deliver-notices sends no FCM for the written sentinel (expected)", async () => {
+    const app = jsvmApp()
+    withRecord(() => {
+      evalLib.writeEvalLastRun(
+        app,
+        lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+      )
+    })
+    const sent = []
+    const pb = deliverPb({
+      lastRunNotices: [
+        {
+          outcome: app.notices[0].get("outcome"),
+          detail: app.notices[0].get("detail"),
+          attempted_on: app.notices[0].get("attempted_on"),
+        },
+      ],
+      tasks: [
+        plainTask(app.tasks[0]),
+        {
+          id: "due1",
+          state: "due",
+          scope: "scope1",
+          created_by: "user1",
+          fire_date: "2026-08-01",
+          concern_key: "watch:d1:365",
+        },
+      ],
+    })
+    const summary = await run({
+      pb,
+      today: TODAY,
+      sendFcm: async (req) => {
+        sent.push(req)
+        return { outcome: "sent" }
+      },
+    })
+    assert.equal(sent.length, 1)
+    assert.equal(summary.sent, 1)
+    assert.equal(
+      pb.notices.filter((n) => n.task === app.tasks[0].id).length,
+      0
+    )
+  })
+
+  it("skips a sent sentinel even if it sits in the due||sent list (error)", async () => {
+    const sent = []
+    const pb = deliverPb({
+      lastRunNotices: [lastRun.noticeLogFields({
+        outcome: "ok",
+        attempted_on: TODAY,
+      })],
+      tasks: [
+        {
+          id: "sentinel",
+          state: "sent",
+          concern_key: "system:eval:last_run",
+          scope: "scope1",
+          created_by: "user1",
+          title: "Evaluation last run",
+          fire_date: "",
+          last_sent_at: "",
+        },
+      ],
+    })
+    const summary = await run({
+      pb,
+      today: TODAY,
+      sendFcm: async (req) => {
+        sent.push(req)
+        return { outcome: "sent" }
+      },
+    })
+    assert.equal(sent.length, 0)
+    assert.equal(summary.sent, 0)
+    assert.ok(summary.skipped >= 1)
+  })
+})

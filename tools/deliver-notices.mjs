@@ -111,6 +111,10 @@ export async function run(opts) {
   let failed = 0
 
   for (const task of tasks) {
+    if (String(task.concern_key || "") === lastRun.EVAL_LAST_RUN_CONCERN) {
+      skipped++
+      continue
+    }
     const fire = task.fire_date ? String(task.fire_date).slice(0, 10) : ""
     if (fire && fire > today) {
       skipped++

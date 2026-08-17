@@ -8,6 +8,7 @@ var reminders = require("./reminders_lib.js")
 
 var EVAL_LAST_RUN_PREFIX = "eval_last_run:"
 var EVAL_LAST_RUN_MAX_AGE_DAYS = 1
+var EVAL_LAST_RUN_CONCERN = "system:eval:last_run"
 
 function buildLastRunRecord(input) {
   var src = input || {}
@@ -78,6 +79,7 @@ function judgeLastRun(record, today) {
 module.exports = {
   EVAL_LAST_RUN_PREFIX: EVAL_LAST_RUN_PREFIX,
   EVAL_LAST_RUN_MAX_AGE_DAYS: EVAL_LAST_RUN_MAX_AGE_DAYS,
+  EVAL_LAST_RUN_CONCERN: EVAL_LAST_RUN_CONCERN,
   buildLastRunRecord: buildLastRunRecord,
   noticeLogFields: noticeLogFields,
   lastRunFromNotice: lastRunFromNotice,

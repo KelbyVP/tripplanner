@@ -397,17 +397,25 @@ function runEvaluation(app) {
   return { notices: notices.length, written: written }
 }
 
-var EVAL_LAST_RUN_CONCERN = "system:eval:last_run"
-
 function findOrCreateEvalLastRunTask(app) {
+  var lastRun = loadLastRun()
+  var concern = lastRun.EVAL_LAST_RUN_CONCERN
+  var existing = null
   try {
-    var existing = app.findFirstRecordByFilter(
+    existing = app.findFirstRecordByFilter(
       "tasks",
       "concern_key = {:k}",
-      { k: EVAL_LAST_RUN_CONCERN }
+      { k: concern }
     )
-    if (existing) return existing
   } catch (err) {}
+  if (existing) {
+    // confirmed is terminal for shouldResend; sent would FCM this observer.
+    if (existing.get("state") !== "confirmed") {
+      existing.set("state", "confirmed")
+      app.save(existing)
+    }
+    return existing
+  }
   var scopes = loadAll(app, "scopes")
   var users = loadAll(app, "users")
   if (!scopes.length || !users.length) {
@@ -422,10 +430,10 @@ function findOrCreateEvalLastRunTask(app) {
   rec.set("scope", scopes[0].id)
   rec.set("created_by", users[0].id)
   rec.set("title", "Evaluation last run")
-  rec.set("concern_key", EVAL_LAST_RUN_CONCERN)
+  rec.set("concern_key", concern)
   rec.set("module", "reminders")
   rec.set("source", "trip")
-  rec.set("state", "sent")
+  rec.set("state", "confirmed")
   app.save(rec)
   return rec
 }
@@ -433,9 +441,6 @@ function findOrCreateEvalLastRunTask(app) {
 function writeEvalLastRun(app, record) {
   var lastRun = loadLastRun()
   var fields = lastRun.noticeLogFields(record)
-  if (app && typeof app.collection === "function") {
-    return app.collection("notice_log").create(fields)
-  }
   var task = findOrCreateEvalLastRunTask(app)
   var col = app.findCollectionByNameOrId("notice_log")
   var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
