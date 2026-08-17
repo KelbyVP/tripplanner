@@ -24,6 +24,16 @@ function fakePb(opts) {
   const calls = { scopes: 0, travelers: 0, tokens: 0, notices: 0 }
   const notices = []
   const updates = []
+  const lastRunNotices =
+    opts.lastRunNotices !== undefined
+      ? opts.lastRunNotices
+      : [
+          {
+            outcome: "sent",
+            detail: "eval_last_run:ok",
+            attempted_on: TODAY,
+          },
+        ]
   const pb = {
     calls,
     notices,
@@ -70,6 +80,7 @@ function fakePb(opts) {
       }
       if (name === "notice_log") {
         return {
+          getFullList: async () => lastRunNotices.concat(notices),
           create: async (row) => {
             calls.notices += 1
             if (opts.throwOn === "notice_log") throw new Error("notice_log down")

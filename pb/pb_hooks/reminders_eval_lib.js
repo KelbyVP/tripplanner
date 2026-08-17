@@ -44,6 +44,10 @@ function loadCutover() {
   return hookRequire("task_cutover_lib.js")
 }
 
+function loadLastRun() {
+  return hookRequire("reminders_last_run_lib.js")
+}
+
 function recordToPlainDoc(rec, u) {
   var plain = {
     id: rec.id,
@@ -346,14 +350,13 @@ function runEvaluation(app) {
       if (plainCashPlans[tpi].scope_id) planScopeIds.push(plainCashPlans[tpi].scope_id)
     }
     var bankScope = cash.resolveBankOrderScope({}, planScopeIds, plain)
-    var cashOpts = null
-    if (bankScope) {
-      cashOpts = {
-        bank_order_scope_id: bankScope,
-        cash_plans: tripPlans,
-        pack_version: cashPack.pack_version,
-        home_currency: cashPack.home_currency || "USD",
-      }
+    // Always pass cashOpts so two bank scopes still emit a named prompt (C33).
+    var cashOpts = {
+      bank_order_scope_id: bankScope || "",
+      plan_scope_ids: planScopeIds,
+      cash_plans: tripPlans,
+      pack_version: cashPack.pack_version,
+      home_currency: cashPack.home_currency || "USD",
     }
 
     plain.prompts = bundle.buildTripPromptBundle(
@@ -394,8 +397,101 @@ function runEvaluation(app) {
   return { notices: notices.length, written: written }
 }
 
+var EVAL_LAST_RUN_CONCERN = "system:eval:last_run"
+
+function findOrCreateEvalLastRunTask(app) {
+  try {
+    var existing = app.findFirstRecordByFilter(
+      "tasks",
+      "concern_key = {:k}",
+      { k: EVAL_LAST_RUN_CONCERN }
+    )
+    if (existing) return existing
+  } catch (err) {}
+  var scopes = loadAll(app, "scopes")
+  var users = loadAll(app, "users")
+  if (!scopes.length || !users.length) {
+    throw new Error("eval last-run: no scope or user to record the run")
+  }
+  var col = app.findCollectionByNameOrId("tasks")
+  var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
+  if (typeof RecType !== "function") {
+    throw new Error("eval last-run: Record constructor unavailable")
+  }
+  var rec = new RecType(col)
+  rec.set("scope", scopes[0].id)
+  rec.set("created_by", users[0].id)
+  rec.set("title", "Evaluation last run")
+  rec.set("concern_key", EVAL_LAST_RUN_CONCERN)
+  rec.set("module", "reminders")
+  rec.set("source", "trip")
+  rec.set("state", "sent")
+  app.save(rec)
+  return rec
+}
+
+function writeEvalLastRun(app, record) {
+  var lastRun = loadLastRun()
+  var fields = lastRun.noticeLogFields(record)
+  if (app && typeof app.collection === "function") {
+    return app.collection("notice_log").create(fields)
+  }
+  var task = findOrCreateEvalLastRunTask(app)
+  var col = app.findCollectionByNameOrId("notice_log")
+  var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
+  if (typeof RecType !== "function") {
+    throw new Error("eval last-run: Record constructor unavailable")
+  }
+  var rec = new RecType(col)
+  rec.set("task", task.id)
+  rec.set("scope", task.get("scope"))
+  rec.set("created_by", task.get("created_by"))
+  rec.set("outcome", fields.outcome)
+  rec.set("detail", fields.detail)
+  rec.set("attempted_on", fields.attempted_on)
+  app.save(rec)
+  return rec
+}
+
+/**
+ * Cron body. Write the last-run record, then rethrow so a failed
+ * evaluation is not silent (C33).
+ */
+function runDailyEvaluation(app, opts) {
+  opts = opts || {}
+  var evaluate = opts.evaluate || runEvaluation
+  var writeLastRun = opts.writeLastRun || writeEvalLastRun
+  var today = opts.today || loadUtil().todayUTC()
+  var lastRun = loadLastRun()
+  try {
+    var result = evaluate(app)
+    writeLastRun(
+      app,
+      lastRun.buildLastRunRecord({
+        outcome: "ok",
+        attempted_on: today,
+      })
+    )
+    return result
+  } catch (err) {
+    try {
+      writeLastRun(
+        app,
+        lastRun.buildLastRunRecord({
+          outcome: "failed",
+          attempted_on: today,
+          detail: String(err && err.message ? err.message : err),
+        })
+      )
+    } catch (writeErr) {}
+    throw err
+  }
+}
+
 module.exports = {
   runEvaluation: runEvaluation,
+  runDailyEvaluation: runDailyEvaluation,
+  writeEvalLastRun: writeEvalLastRun,
   upsertTask: upsertTask,
   resolveCreatedBy: resolveCreatedBy,
   applyNoticeToRecord: applyNoticeToRecord,

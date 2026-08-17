@@ -17,9 +17,20 @@ import { fileURLToPath } from "node:url"
 import { sendFcm, FCM_GENERIC_COPY } from "./fcm-send.mjs"
 
 const require = createRequire(import.meta.url)
-const util = require(
-  join(dirname(fileURLToPath(import.meta.url)), "../pb/pb_hooks/reminders_util.js")
-)
+const hooksDir = join(dirname(fileURLToPath(import.meta.url)), "../pb/pb_hooks")
+const util = require(join(hooksDir, "reminders_util.js"))
+const lastRun = require(join(hooksDir, "reminders_last_run_lib.js"))
+
+async function loadEvalLastRun(pb) {
+  const rows = await pb.collection("notice_log").getFullList()
+  let best = null
+  for (const row of rows) {
+    const parsed = lastRun.lastRunFromNotice(row)
+    if (!parsed) continue
+    if (!best || parsed.attempted_on > best.attempted_on) best = parsed
+  }
+  return best
+}
 
 async function connectFromEnv(env) {
   const url = env.TP_URL
@@ -46,6 +57,12 @@ export async function run(opts) {
   const today = options.today || util.todayUTC()
   const send = options.sendFcm || sendFcm
   const sa = env.FCM_SERVICE_ACCOUNT_PATH || ""
+
+  const evalRecord = await loadEvalLastRun(pb)
+  const verdict = lastRun.judgeLastRun(evalRecord, today)
+  if (!verdict.ok) {
+    throw new Error(verdict.reason)
+  }
 
   const tasks = await pb.collection("tasks").getFullList({
     filter: `state = "due" || state = "sent"`,

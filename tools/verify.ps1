@@ -230,6 +230,7 @@ try {
     "tests/reminders/pr3_wire.test.js",
     "tests/reminders/task_status_model_hook.test.js",
     "tests/reminders/integration.test.js",
+    "tests/reminders/eval_last_run.test.js",
     "tests/entry/entry_rules.test.js",
     "tests/entry/seed_bundle.test.js",
     "tests/cash/cash_planner.test.js",

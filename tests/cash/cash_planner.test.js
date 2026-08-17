@@ -405,6 +405,62 @@ describe("resolveBankOrderScope", () => {
   })
 })
 
+describe("ambiguous bank scope (C33)", () => {
+  it("cash-order prompt still appears and names both banks", () => {
+    const prompts = cash.buildCashOrderPrompt(
+      trip,
+      { totals: [] },
+      { plan_scope_ids: ["bankA", "bankB"] }
+    )
+    assert.equal(prompts.length, 1)
+    assert.equal(prompts[0].concern_key, "trip:escape1:cash_order")
+    assert.match(prompts[0].detail, /bankA/)
+    assert.match(prompts[0].detail, /bankB/)
+    assert.match(prompts[0].detail, /ambiguous/i)
+    assert.equal(prompts[0].amount_bearing, false)
+    assert.equal(prompts[0].scope_id, trip.scope_id)
+    assert.equal(cash.isAmountBearingDetail(prompts[0].detail), false)
+  })
+
+  it("one unique plan scope without bank_order_scope_id still returns empty", () => {
+    assert.deepEqual(
+      cash.buildCashOrderPrompt(trip, { totals: [] }, {
+        plan_scope_ids: ["bankA", "bankA"],
+      }),
+      []
+    )
+  })
+
+  it("no plan scopes still returns empty", () => {
+    assert.deepEqual(
+      cash.buildCashOrderPrompt(trip, { totals: [] }, { plan_scope_ids: [] }),
+      []
+    )
+  })
+
+  it("bundle emits cash_order when bank scope is ambiguous", () => {
+    const bundle = buildTripPromptBundle(
+      trip,
+      DAY_DEFS,
+      [],
+      [],
+      entry.loadPack(),
+      {
+        plan_scope_ids: ["bankA", "bankB"],
+        cash_plans: [
+          { country: "Canada", currency: "CAD", amount: 10, scope_id: "bankA" },
+          { country: "Spain", currency: "EUR", amount: 20, scope_id: "bankB" },
+        ],
+      }
+    )
+    const cashP = bundle.find((p) => String(p.concern_key).includes("cash_order"))
+    assert.ok(cashP, "cash_order prompt missing")
+    assert.match(cashP.detail, /bankA/)
+    assert.match(cashP.detail, /bankB/)
+    assert.equal(cashP.amount_bearing, false)
+  })
+})
+
 describe("reconcileCashPlans", () => {
   it("matches cash expenses by country/currency/scope", () => {
     const plans = [

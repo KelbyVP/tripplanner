@@ -405,21 +405,64 @@ function genericCashOrderDetail() {
   return "Order foreign cash before sailing. Open cash plans for amounts. Estimates only."
 }
 
+/** Unique non-empty plan scope ids, first-seen order. */
+function uniquePlanScopes(planScopeIds) {
+  var scopes = []
+  var seen = {}
+  var list = Array.isArray(planScopeIds) ? planScopeIds : []
+  for (var i = 0; i < list.length; i++) {
+    var s = asId(list[i])
+    if (!s || seen[s]) continue
+    seen[s] = true
+    scopes.push(s)
+  }
+  return scopes
+}
+
+function ambiguousBankDetail(scopes) {
+  return (
+    "Ambiguous bank scope: " +
+    scopes.join(", ") +
+    ". Name one bank scope. Open cash plans after that pick."
+  )
+}
+
 /**
  * Build 0–1 cash_order prompt for evaluate.
  * Requires opts.bank_order_scope_id — if missing, return [].
+ * Two or more plan scopes is the exception: name the ambiguity, never drop
+ * the prompt (C33).
  * Sets amount_bearing: true only when detail carries currency amounts and
  * bank scope is not trip primary.
  */
 function buildCashOrderPrompt(tripPlain, summary, opts) {
   opts = opts || {}
-  var bankScope = asId(opts.bank_order_scope_id)
-  if (!bankScope) return []
   var trip = tripPlain || {}
   var start = trip.start ? String(trip.start).slice(0, 10) : ""
   if (!start) return []
   var tripId = asId(trip.id || "t")
   var tripPrimary = asId(trip.scope_id || trip.scope)
+  var bankScope = asId(opts.bank_order_scope_id)
+  var planScopes = uniquePlanScopes(opts.plan_scope_ids)
+  if (!bankScope && planScopes.length > 1) {
+    return [
+      {
+        concern_key: "trip:" + tripId + ":cash_order",
+        deadline: start,
+        remediation_days: 14,
+        buffer_days: 3,
+        title: "Order foreign cash",
+        module: "budget",
+        source: "trip",
+        scope_id: tripPrimary,
+        detail: ambiguousBankDetail(planScopes),
+        amount_bearing: false,
+        pack_version: (summary && summary.pack_version) || "",
+        trip_id: tripId,
+      },
+    ]
+  }
+  if (!bankScope) return []
   var sum = summary || { totals: [], by_country: [] }
   var totals = Array.isArray(sum.totals) ? sum.totals : []
 
@@ -489,15 +532,7 @@ function resolveBankOrderScope(opts, planScopeIds, tripPlain) {
   if (opts.escape_bank_order_scope_id) {
     return asId(opts.escape_bank_order_scope_id) || null
   }
-  var scopes = []
-  var seen = {}
-  var list = Array.isArray(planScopeIds) ? planScopeIds : []
-  for (var i = 0; i < list.length; i++) {
-    var s = asId(list[i])
-    if (!s || seen[s]) continue
-    seen[s] = true
-    scopes.push(s)
-  }
+  var scopes = uniquePlanScopes(planScopeIds)
   if (scopes.length === 1) return scopes[0]
   return null
 }
@@ -595,6 +630,7 @@ module.exports = {
   filterPlansForBankOrder: filterPlansForBankOrder,
   summarizeForCashOrder: summarizeForCashOrder,
   buildCashOrderPrompt: buildCashOrderPrompt,
+  uniquePlanScopes: uniquePlanScopes,
   resolveBankOrderScope: resolveBankOrderScope,
   reconcileCashPlans: reconcileCashPlans,
   isAmountBearingDetail: isAmountBearingDetail,
