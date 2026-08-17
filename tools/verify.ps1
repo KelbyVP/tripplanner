@@ -168,58 +168,18 @@ try {
   $testErr = Join-Path $TmpRoot "test-err.txt"
   # Explicit file list only - do not glob tests/**.
   # Coverage is measured here, not by node's own --test-coverage-* thresholds.
-  # after_write_lib.js holds packing/artwork ON_WRITE bodies (floor below).
-  # scope_lib.js stays out: Brief 01-05 denorm paths run in PocketBase.
-  # comfy-http.mjs is excluded (Brief 08: fetch wrappers, no logic).
+  # Include globs, not a hand list. A file joins the measurement by existing.
+  # Do not hand-roll a tree walk; node already accepts these globs.
+  # tools/coverage-exempt.json holds per-file floors for files under 99/95.
+  # Do not add a file to that list after Phase 0 step 0.9. Do not lower a floor.
+  # The -MinLineCoverage / -MinBranchCoverage defaults in this file never move.
   $coverageIncludes = @(
-    "pb/pb_hooks/packing_lib.js",
-    "pb/pb_hooks/packing_helpers.js",
-    "pb/pb_hooks/packing_stages.js",
-    "pb/pb_hooks/packing_attributes.js",
-    "pb/pb_hooks/packing_climate.js",
-    "pb/pb_hooks/packing_covers.js",
-    "pb/pb_hooks/packing_ncl_stub.js",
-    "pb/pb_hooks/packing_validate.js",
-    "pb/pb_hooks/packing_climate_pack.js",
-    "pb/pb_hooks/collection_rules.js",
-    "pb/pb_hooks/catalog.js",
-    "pb/pb_hooks/after_write_lib.js",
-    "pb/pb_hooks/artwork_prompt_lib.js",
-    "pb/pb_hooks/artwork_style_pack.js",
-    "pb/pb_hooks/caption_lib.js",
-    "pb/pb_hooks/caption_voice_pack.js",
-    "pb/pb_hooks/caption_facts_pack.js",
-    "pb/pb_hooks/days_caption_lib.js",
-    "tools/artwork-request-lib.mjs",
-    "tools/artwork-review-lib.mjs",
-    "tools/artwork-worker-lib.mjs",
-    "tools/comfy-lifecycle-lib.mjs",
-    "tools/export-artwork-bundle-lib.mjs",
-    "tools/seed-escape-artwork-lib.mjs",
-    "tools/sync-artwork-styles.mjs",
-    "tools/sync-caption-voice.mjs",
-    "tools/sync-caption-facts.mjs",
-    "tools/caption-request-lib.mjs",
-    "tools/caption-worker-lib.mjs",
-    "tools/caption-review-lib.mjs",
-    "tools/export-caption-bundle-lib.mjs",
-    "tools/sync-pack-twin.mjs",
-    "tools/escape-packing.mjs",
-    "tools/artwork-providers/index.mjs",
-    "tools/artwork-providers/fake.mjs",
-    "tools/artwork-providers/sdxl-comfyui.mjs",
-    "tools/caption-providers/index.mjs",
-    "tools/caption-providers/fake.mjs",
-    "tools/caption-providers/ollama-local.mjs",
-    "tools/sync-comfy-client.mjs",
-    "tools/vendor/comfy-client.cjs"
+    "pb/pb_hooks/**/*.js",
+    "tools/**/*.{mjs,cjs}"
   )
   $coverageExcludes = @(
     "tests/**",
-    "node_modules/**",
-    "tools/artwork-providers/comfy-http.mjs",
-    "tools/comfy-lifecycle.mjs",
-    "tools/caption-providers/ollama-http.mjs"
+    "node_modules/**"
   )
   $testFiles = @(
     "tests/support/harness.test.js",
@@ -292,7 +252,8 @@ try {
     "tests/caption/generate.test.js",
     "tests/shared/comfy_client.test.js",
     "tests/tools/generated_code.test.js",
-    "tests/tools/deliver_notices.test.js"
+    "tests/tools/deliver_notices.test.js",
+    "tests/tools/coverage_include.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")
@@ -343,6 +304,8 @@ try {
 
   # Coverage gate. Floor: 99 percent lines, 95 percent branches (CLAUDE.md).
   # Fail closed: an unparseable "all files" row is a failure, not a pass.
+  # Defaults never move. Exempted files use the floors in coverage-exempt.json.
+  # A new file cannot join that list; an exempted number cannot go down.
   $lineCov = $null
   $branchCov = $null
   if ($outText -match '(?m)^#\s*all files\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|') {
@@ -356,19 +319,85 @@ try {
     Write-Fail "could not parse coverage 'all files' row (fail closed)"
   }
 
-  if ($lineCov -lt $MinLineCoverage -or $branchCov -lt $MinBranchCoverage) {
-    # Name the files under the floor so the reason is actionable.
-    $offenders = @()
-    foreach ($row in ($outText -split "`r?`n")) {
-      if ($row -match '^#\s*(\S+\.(?:js|mjs|cjs))\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|') {
-        $f = $Matches[1]
-        $l = [double]$Matches[2]
-        $b = [double]$Matches[3]
-        if ($l -lt $MinLineCoverage -or $b -lt $MinBranchCoverage) {
-          $offenders += ("{0} line {1} branch {2}" -f $f, $l, $b)
+  $exemptFile = Join-Path $Root "tools\coverage-exempt.json"
+  if (-not (Test-Path $exemptFile)) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Fail "coverage-exempt.json missing at $exemptFile"
+  }
+  $exemptJson = Get-Content $exemptFile -Raw -Encoding UTF8 | ConvertFrom-Json
+  $exemptMap = @{}
+  if ($null -ne $exemptJson) {
+    foreach ($prop in $exemptJson.PSObject.Properties) {
+      $exemptMap[([string]$prop.Name).Replace("\", "/")] = $prop.Value
+    }
+  }
+
+  # Node prints basenames. Match an exemption by the last path segment.
+  $exemptByBase = @{}
+  foreach ($k in @($exemptMap.Keys)) {
+    $norm = $k.Replace("\", "/")
+    $slash = $norm.LastIndexOf("/")
+    $base = if ($slash -ge 0) { $norm.Substring($slash + 1) } else { $norm }
+    if ($exemptByBase.ContainsKey($base)) {
+      try { Stop-Process -Id $pbProc.Id -Force } catch {}
+      Write-Fail ("coverage-exempt.json has two entries for basename {0}" -f $base)
+    }
+    $exemptByBase[$base] = @{ Key = $k; Body = $exemptMap[$k] }
+  }
+
+  $offenders = @()
+  $regressions = @()
+  $seenBase = @{}
+  foreach ($row in ($outText -split "`r?`n")) {
+    if ($row -match '^#\s*(\S+\.(?:js|mjs|cjs))\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|') {
+      $f = $Matches[1].Trim().Replace("\", "/")
+      $slash = $f.LastIndexOf("/")
+      $base = if ($slash -ge 0) { $f.Substring($slash + 1) } else { $f }
+      $l = [double]$Matches[2]
+      $b = [double]$Matches[3]
+      $seenBase[$base] = $true
+      if ($exemptByBase.ContainsKey($base)) {
+        $ex = $exemptByBase[$base].Body
+        $minL = [double]$ex.line
+        $minB = [double]$ex.branch
+        # 0.5pt slack absorbs V8 table rounding. A real drop still fails.
+        if (($l + 0.5) -lt $minL -or ($b + 0.5) -lt $minB) {
+          $regressions += ("{0} line {1}/{2} branch {3}/{4}" -f $exemptByBase[$base].Key, $l, $minL, $b, $minB)
         }
+      } elseif ($l -lt $MinLineCoverage -or $b -lt $MinBranchCoverage) {
+        $offenders += ("{0} line {1} branch {2}" -f $base, $l, $b)
       }
     }
+  }
+
+  foreach ($base in @($exemptByBase.Keys)) {
+    if (-not $seenBase.ContainsKey($base)) {
+      $minL = [double]$exemptByBase[$base].Body.line
+      $minB = [double]$exemptByBase[$base].Body.branch
+      if ($minL -gt 0 -or $minB -gt 0) {
+        $regressions += ("{0} missing from coverage report (ratchet line {1} branch {2})" -f $exemptByBase[$base].Key, $minL, $minB)
+      }
+    }
+  }
+
+  if ($regressions.Count -gt 0) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host "Coverage ratchet regressions:"
+    foreach ($r in $regressions) { Write-Host ("  " + $r) }
+    Write-Fail ("coverage ratchet regression ({0} file(s))" -f $regressions.Count)
+  }
+
+  # All-files 99/95 holds only when the exemption list is empty. Per-file
+  # floors always run. Report the real all-files number either way.
+  if ($exemptMap.Count -eq 0 -and ($lineCov -lt $MinLineCoverage -or $branchCov -lt $MinBranchCoverage)) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host "Files under the coverage floor:"
+    foreach ($o in $offenders) { Write-Host ("  " + $o) }
+    Write-Fail ("coverage below floor: line {0}/{1} branch {2}/{3}" -f `
+      $lineCov, $MinLineCoverage, $branchCov, $MinBranchCoverage)
+  }
+
+  if ($offenders.Count -gt 0) {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
     Write-Host "Files under the coverage floor:"
     foreach ($o in $offenders) { Write-Host ("  " + $o) }

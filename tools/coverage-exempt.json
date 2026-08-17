@@ -1,0 +1,337 @@
+{
+  "pb/pb_hooks/artwork.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node never loads this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "pb/pb_hooks/artwork_prompt_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 97.96,
+    "branch": 95.05
+  },
+  "pb/pb_hooks/caption.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node never loads this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "pb/pb_hooks/caption_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 94.14
+  },
+  "pb/pb_hooks/cash_planner_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 89.03,
+    "branch": 51.01
+  },
+  "pb/pb_hooks/days_artwork.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
+    "line": 91.49,
+    "branch": 75
+  },
+  "pb/pb_hooks/days_artwork_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 95.02,
+    "branch": 73.17
+  },
+  "pb/pb_hooks/days_caption.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
+    "line": 88.24,
+    "branch": 66.67
+  },
+  "pb/pb_hooks/denorm.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node never loads this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "pb/pb_hooks/entry_rules_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 96.6,
+    "branch": 69.82
+  },
+  "pb/pb_hooks/occasions_artwork.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
+    "line": 88.68,
+    "branch": 50
+  },
+  "pb/pb_hooks/occasions_artwork_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 95.02,
+    "branch": 73.68
+  },
+  "pb/pb_hooks/occasions_caption.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
+    "line": 89.66,
+    "branch": 62.5
+  },
+  "pb/pb_hooks/packing_covers.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 90.48
+  },
+  "pb/pb_hooks/reminders.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node never loads this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "pb/pb_hooks/reminders_deliver.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
+    "line": 90.67,
+    "branch": 78.57
+  },
+  "pb/pb_hooks/reminders_eval.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
+    "line": 81.47,
+    "branch": 56.36
+  },
+  "pb/pb_hooks/reminders_eval_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 64.03,
+    "branch": 61.76
+  },
+  "pb/pb_hooks/reminders_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 99.72,
+    "branch": 76.52
+  },
+  "pb/pb_hooks/reminders_util.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 88.89,
+    "branch": 78.72
+  },
+  "pb/pb_hooks/scope_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 33.1,
+    "branch": 100
+  },
+  "pb/pb_hooks/scopes.pb.js": {
+    "reason": "Wired PocketBase JSVM hook. Node never loads this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "pb/pb_hooks/task_cutover_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 95.83,
+    "branch": 80.77
+  },
+  "pb/pb_hooks/timeline_lib.js": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 88.54,
+    "branch": 60.19
+  },
+  "tools/artwork-auto-export.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 97.18,
+    "branch": 70
+  },
+  "tools/artwork-cli-bootstrap.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 32.1,
+    "branch": 60
+  },
+  "tools/artwork-convert-image.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 98.18,
+    "branch": 68.42
+  },
+  "tools/artwork-providers/comfy-http.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 65.12,
+    "branch": 100
+  },
+  "tools/artwork-providers/sdxl-comfyui.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 90.74
+  },
+  "tools/artwork-reproduce.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/artwork-request-lib.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 93.88
+  },
+  "tools/artwork-request.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/artwork-review-lib.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 94.33,
+    "branch": 90.38
+  },
+  "tools/artwork-review.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/artwork-worker-lib.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 95.42,
+    "branch": 96.32
+  },
+  "tools/artwork-worker.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/caption-providers/ollama-http.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 23.53,
+    "branch": 100
+  },
+  "tools/caption-reproduce.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/caption-request.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/caption-review.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/caption-worker.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/comfy-lifecycle-lib.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 86.84
+  },
+  "tools/comfy-lifecycle.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/deliver-notices.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 87.98,
+    "branch": 68
+  },
+  "tools/escape-timeline-drafts.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 97.38,
+    "branch": 91.67
+  },
+  "tools/export-artwork-bundle-lib.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 99.54,
+    "branch": 94.83
+  },
+  "tools/export-artwork-bundle.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/export-caption-bundle.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/fcm-send.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 18.6,
+    "branch": 50
+  },
+  "tools/finish-fcm.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/firebase-login-local.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/generate-escape-captions.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 47.76,
+    "branch": 57.69
+  },
+  "tools/pb-upsert.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/register-push-token.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/seed-artwork-client-lib.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 91.18
+  },
+  "tools/seed-artwork-client.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/seed-escape-artwork.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/seed-escape-cash.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/seed-escape-deadlines.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/seed-escape-helpers.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 95.74,
+    "branch": 69.86
+  },
+  "tools/seed-escape-packing.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/seed-escape-timeline.mjs": {
+    "reason": "CLI entry. The suite does not load this file.",
+    "line": 0,
+    "branch": 0
+  },
+  "tools/sync-artwork-styles.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 93.62
+  },
+  "tools/sync-comfy-client.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 98.63,
+    "branch": 88.64
+  },
+  "tools/sync-pack-twin.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 94.81
+  },
+  "tools/sync-packing-climate.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 100,
+    "branch": 66.67
+  },
+  "tools/task-upsert-sdk.mjs": {
+    "reason": "Below the 99/95 floor. Step 0.11 climbs this file.",
+    "line": 93.24,
+    "branch": 61.11
+  }
+}
