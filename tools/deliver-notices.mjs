@@ -12,7 +12,7 @@
  */
 import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
-import { join, dirname } from "node:path"
+import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { sendFcm, FCM_GENERIC_COPY } from "./fcm-send.mjs"
 
@@ -21,95 +21,94 @@ const util = require(
   join(dirname(fileURLToPath(import.meta.url)), "../pb/pb_hooks/reminders_util.js")
 )
 
-const URL = process.env.TP_URL || "http://127.0.0.1:18091"
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const SA = process.env.FCM_SERVICE_ACCOUNT_PATH || ""
-
-if (!EMAIL || !PASS) {
-  console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
-  process.exit(2)
+async function connectFromEnv(env) {
+  const url = env.TP_URL
+  const email = env.TP_ADMIN_EMAIL
+  const pass = env.TP_ADMIN_PASSWORD
+  if (!url) {
+    console.error("Set TP_URL")
+    throw new Error("Set TP_URL")
+  }
+  if (!email || !pass) {
+    console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
+    process.exit(2)
+  }
+  const pb = new PocketBase(url)
+  pb.autoCancellation(false)
+  await pb.collection("_superusers").authWithPassword(email, pass)
+  return pb
 }
 
-const pb = new PocketBase(URL)
-pb.autoCancellation(false)
-await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+export async function run(opts) {
+  const options = opts || {}
+  const env = options.env || process.env
+  const pb = options.pb || (await connectFromEnv(env))
+  const today = options.today || util.todayUTC()
+  const send = options.sendFcm || sendFcm
+  const sa = env.FCM_SERVICE_ACCOUNT_PATH || ""
 
-const today = util.todayUTC()
-const tasks = await pb.collection("tasks").getFullList({
-  filter: `state = "due" || state = "sent"`,
-})
+  const tasks = await pb.collection("tasks").getFullList({
+    filter: `state = "due" || state = "sent"`,
+  })
 
-/** @type {Map<string, string[]>} */
-const scopeMembersCache = new Map()
+  /** @type {Map<string, string[]>} */
+  const scopeMembersCache = new Map()
 
-async function memberIdsForScope(scopeId) {
-  if (!scopeId) return []
-  if (scopeMembersCache.has(scopeId)) return scopeMembersCache.get(scopeId)
-  try {
+  async function memberIdsForScope(scopeId) {
+    if (!scopeId) return []
+    if (scopeMembersCache.has(scopeId)) return scopeMembersCache.get(scopeId)
+    // A throw must leave the cache alone. An empty list here hid every later task in this scope.
     const scope = await pb.collection("scopes").getOne(scopeId)
     const ids = util.asIdList(scope.members)
     scopeMembersCache.set(scopeId, ids)
     return ids
-  } catch {
-    scopeMembersCache.set(scopeId, [])
-    return []
   }
-}
 
-async function recipientUserIds(task) {
-  const scopeId = util.asId(task.scope)
-  const users = new Set(await memberIdsForScope(scopeId))
-  // Traveler's linked user when present
-  const travId = util.asId(task.traveler)
-  if (travId) {
-    try {
+  async function recipientUserIds(task) {
+    const scopeId = util.asId(task.scope)
+    const users = new Set(await memberIdsForScope(scopeId))
+    // Traveler's linked user when present
+    const travId = util.asId(task.traveler)
+    if (travId) {
       const tr = await pb.collection("travelers").getOne(travId)
       const uid = util.asId(tr.user)
       if (uid) users.add(uid)
-    } catch {}
-  }
-  const author = util.asId(task.created_by)
-  if (author) users.add(author)
-  return [...users]
-}
-
-async function tokensForUsers(userIds) {
-  if (!userIds.length) return []
-  // Batch: load enabled tokens and filter in process (PB filter OR lists get long).
-  const all = await pb.collection("push_tokens").getFullList({
-    filter: `enabled = true`,
-  })
-  const want = new Set(userIds)
-  return all.filter((t) => want.has(util.asId(t.user)))
-}
-
-let sent = 0
-let skipped = 0
-let failed = 0
-
-for (const task of tasks) {
-  const fire = task.fire_date ? String(task.fire_date).slice(0, 10) : ""
-  if (fire && fire > today) {
-    skipped++
-    continue
-  }
-  if (!util.shouldResend(task, today)) {
-    skipped++
-    continue
+    }
+    const author = util.asId(task.created_by)
+    if (author) users.add(author)
+    return [...users]
   }
 
-  const scopeId = util.asId(task.scope)
-  const recipients = await recipientUserIds(task)
-  let tokens = []
-  try {
-    tokens = await tokensForUsers(recipients)
-  } catch {
-    tokens = []
+  async function tokensForUsers(userIds) {
+    if (!userIds.length) return []
+    // Batch: load enabled tokens and filter in process (PB filter OR lists get long).
+    const all = await pb.collection("push_tokens").getFullList({
+      filter: `enabled = true`,
+    })
+    const want = new Set(userIds)
+    return all.filter((t) => want.has(util.asId(t.user)))
   }
 
-  if (!tokens.length) {
-    try {
+  let sent = 0
+  let skipped = 0
+  let failed = 0
+
+  for (const task of tasks) {
+    const fire = task.fire_date ? String(task.fire_date).slice(0, 10) : ""
+    if (fire && fire > today) {
+      skipped++
+      continue
+    }
+    if (!util.shouldResend(task, today)) {
+      skipped++
+      continue
+    }
+
+    const scopeId = util.asId(task.scope)
+    const recipients = await recipientUserIds(task)
+    const tokens = await tokensForUsers(recipients)
+
+    if (!tokens.length) {
       await pb.collection("notice_log").create({
         scope: scopeId,
         created_by: util.asId(task.created_by),
@@ -118,49 +117,67 @@ for (const task of tasks) {
         detail: "no enabled push_tokens for task recipients",
         attempted_on: today,
       })
-    } catch {}
-    skipped++
-    continue
-  }
+      skipped++
+      continue
+    }
 
-  let anySent = false
-  for (const tok of tokens) {
-    const result = await sendFcm({
-      serviceAccountPath: SA,
-      deviceToken: tok.token,
-      // title===body locked (generic non-PII).
-      title: FCM_GENERIC_COPY,
-      body: FCM_GENERIC_COPY,
-    })
-    try {
-      await pb.collection("notice_log").create({
-        scope: scopeId,
-        created_by: util.asId(task.created_by) || util.asId(tok.created_by),
-        task: task.id,
-        push_token: tok.id,
-        outcome: result.outcome || "failed",
-        detail: result.detail || "",
-        attempted_on: today,
+    let anySent = false
+    for (const tok of tokens) {
+      const result = await send({
+        serviceAccountPath: sa,
+        deviceToken: tok.token,
+        // title===body locked (generic non-PII).
+        title: FCM_GENERIC_COPY,
+        body: FCM_GENERIC_COPY,
       })
-    } catch (err) {
-      console.error("notice_log", err.message)
+      try {
+        await pb.collection("notice_log").create({
+          scope: scopeId,
+          created_by: util.asId(task.created_by) || util.asId(tok.created_by),
+          task: task.id,
+          push_token: tok.id,
+          outcome: result.outcome || "failed",
+          detail: result.detail || "",
+          attempted_on: today,
+        })
+      } catch (err) {
+        console.error("notice_log", err.message)
+      }
+      if (result.outcome === "sent") {
+        anySent = true
+        sent++
+      } else if (result.outcome === "failed") {
+        failed++
+      }
+      // dry_run / skipped: log only; do not advance task state
     }
-    if (result.outcome === "sent") {
-      anySent = true
-      sent++
-    } else if (result.outcome === "failed") {
-      failed++
+
+    if (anySent) {
+      // status derived by tasks hook from state
+      await pb.collection("tasks").update(task.id, {
+        state: "sent",
+        last_sent_at: today,
+      })
     }
-    // dry_run / skipped: log only; do not advance task state
   }
 
-  if (anySent) {
-    // status derived by tasks hook from state
-    await pb.collection("tasks").update(task.id, {
-      state: "sent",
-      last_sent_at: today,
-    })
+  const summary = { today, sent, skipped, failed, tasks: tasks.length }
+  console.log(JSON.stringify(summary))
+  if (failed > 0) {
+    throw new Error("delivery failed: " + failed)
   }
+  return summary
 }
 
-console.log(JSON.stringify({ today, sent, skipped, failed, tasks: tasks.length }))
+function isMainModule(argv) {
+  const entry = argv && argv[1]
+  if (!entry) return false
+  return resolve(entry) === fileURLToPath(import.meta.url)
+}
+
+if (isMainModule(process.argv)) {
+  run().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
+}

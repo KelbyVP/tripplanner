@@ -287,7 +287,8 @@ try {
     "tests/caption/export.test.js",
     "tests/caption/generate.test.js",
     "tests/shared/comfy_client.test.js",
-    "tests/tools/generated_code.test.js"
+    "tests/tools/generated_code.test.js",
+    "tests/tools/deliver_notices.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")
