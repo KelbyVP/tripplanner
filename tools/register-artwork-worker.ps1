@@ -5,20 +5,18 @@
 # Live generate uses sdxl-comfyui against local ComfyUI. --dry-run on the
 # worker only skips writing client/assets/artwork and the fixture stamp;
 # it still leases, renders, and approves. The fake provider is tests only.
+# --scope is mandatory. Pass -Scope or set TP_SCOPE at register time.
 
 param(
-  [switch]$Restart
+  [switch]$Restart,
+  [switch]$PrintRunner,
+  [string]$Scope
 )
 
 $ErrorActionPreference = "Stop"
 $root = "D:\projects\tripplanner"
 $taskName = "TripPlannerArtworkWorker"
 $worker = Join-Path $root "tools\artwork-worker.mjs"
-
-if (-not (Test-Path $worker)) {
-  Write-Host "FAIL missing $worker"
-  exit 1
-}
 
 function Get-TpEnv([string]$name) {
   $val = [Environment]::GetEnvironmentVariable($name, "Process")
@@ -33,6 +31,32 @@ function Esc-Single([string]$s) {
   return ($s -replace "'", "''")
 }
 
+function New-ArtworkWorkerRunner(
+  [string]$url,
+  [string]$email,
+  [string]$password,
+  [string]$comfy,
+  [string]$scope,
+  [string]$node,
+  [string]$workerPath,
+  [string]$workRoot
+) {
+  $comfyLine = ""
+  if ($comfy) {
+    $comfyLine = "`$env:TP_COMFY_URL = '$(Esc-Single $comfy)'"
+  }
+  return @"
+`$ErrorActionPreference = "Stop"
+`$env:TP_URL = '$(Esc-Single $url)'
+`$env:TP_WORKER_EMAIL = '$(Esc-Single $email)'
+`$env:TP_WORKER_PASSWORD = '$(Esc-Single $password)'
+$comfyLine
+Set-Location '$workRoot'
+& '$node' '$workerPath' --max-images 20 --provider sdxl-comfyui --dry-run --scope '$(Esc-Single $scope)'
+exit `$LASTEXITCODE
+"@
+}
+
 $url = Get-TpEnv "TP_URL"
 $email = Get-TpEnv "TP_WORKER_EMAIL"
 $password = Get-TpEnv "TP_WORKER_PASSWORD"
@@ -41,11 +65,29 @@ if (-not $url -or -not $email -or -not $password) {
   exit 1
 }
 
+$scopeId = $Scope
+if (-not $scopeId) { $scopeId = Get-TpEnv "TP_SCOPE" }
+if (-not $scopeId) {
+  Write-Host "FAIL TP_SCOPE or -Scope required"
+  exit 1
+}
+
 $comfy = Get-TpEnv "TP_COMFY_URL"
 if (-not $comfy) { $comfy = "http://127.0.0.1:8188" }
 
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
+
+# PrintRunner emits the body so the suite does not register a task.
+if ($PrintRunner) {
+  [Console]::Out.Write((New-ArtworkWorkerRunner $url $email $password $comfy $scopeId $node $worker $root))
+  exit 0
+}
+
+if (-not (Test-Path $worker)) {
+  Write-Host "FAIL missing $worker"
+  exit 1
+}
 if (-not (Test-Path $node)) {
   Write-Host "FAIL node not found"
   exit 1
@@ -57,21 +99,8 @@ if (-not (Test-Path $localDir)) {
 }
 $runner = Join-Path $localDir "run-artwork-worker.ps1"
 
-$comfyLine = ""
-if ($comfy) {
-  $comfyLine = "`$env:TP_COMFY_URL = '$(Esc-Single $comfy)'"
-}
-
-@"
-`$ErrorActionPreference = "Stop"
-`$env:TP_URL = '$(Esc-Single $url)'
-`$env:TP_WORKER_EMAIL = '$(Esc-Single $email)'
-`$env:TP_WORKER_PASSWORD = '$(Esc-Single $password)'
-$comfyLine
-Set-Location '$root'
-& '$node' '$worker' --max-images 20 --provider sdxl-comfyui --dry-run
-exit `$LASTEXITCODE
-"@ | Set-Content -Path $runner -Encoding ASCII
+New-ArtworkWorkerRunner $url $email $password $comfy $scopeId $node $worker $root |
+  Set-Content -Path $runner -Encoding ASCII
 
 if ($Restart) {
   Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue

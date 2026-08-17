@@ -25,6 +25,7 @@ import {
   dateToArtworkKeyMap,
   stampFixtureArtworkKeys,
   writeStampedFixture,
+  scopedStampInputs,
   dayDateKey,
 } from "../../tools/export-artwork-bundle-lib.mjs"
 
@@ -38,9 +39,11 @@ describe("export CLI stamps the fixture", () => {
     )
     assert.match(src, /escape_day6\.json/)
     const dryAt = src.indexOf("if (!dryRun)")
-    const stampAt = src.indexOf("writeStampedFixture(fixturePath")
     assert.ok(dryAt > 0)
-    assert.ok(stampAt > dryAt)
+    assert.match(
+      src.slice(dryAt),
+      /scopedStampInputs\([\s\S]*writeStampedFixture\(/
+    )
   })
 })
 
@@ -1037,6 +1040,21 @@ describe("stamp fixture by stop", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it("scopedStampInputs keeps only the named scope (expected)", () => {
+    const days = [
+      { id: "d-a", scope: "s-a", date: "2026-09-28" },
+      { id: "d-b", scope: "s-b", date: "2026-10-04" },
+    ]
+    const arts = [
+      { id: "a", scope: "s-a", bundle_key: "day-a" },
+      { id: "b", scope: "s-b", bundle_key: "day-b" },
+    ]
+    const got = scopedStampInputs(days, arts, "s-a")
+    assert.deepEqual(got.days.map((r) => r.id), ["d-a"])
+    assert.deepEqual(got.artworks.map((r) => r.id), ["a"])
+    assert.throws(() => scopedStampInputs(days, arts, ""), /--scope/)
   })
 
   it("writeStampedFixture returns ok:false on missing file (error)", () => {

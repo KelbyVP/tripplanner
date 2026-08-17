@@ -187,3 +187,56 @@ describe("no PowerShell script generates code into tools/ (gap C10)", () => {
     assert.equal(found[0].resolved, null)
   })
 })
+
+function spawnArtworkRegister(extraEnv, extraArgs) {
+  const env = { ...process.env }
+  delete env.TP_SCOPE
+  Object.assign(env, {
+    TP_URL: "http://operator-test.example:18091",
+    TP_WORKER_EMAIL: "worker@tripplanner.test",
+    TP_WORKER_PASSWORD: "WorkerPass-01!",
+  })
+  Object.assign(env, extraEnv || {})
+  return spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      join(toolsDir, "register-artwork-worker.ps1"),
+      "-PrintRunner",
+      ...(extraArgs || []),
+    ],
+    { encoding: "utf8", timeout: 15000, env }
+  )
+}
+
+describe("artwork worker runner names a scope", () => {
+  it("the generated runner contains --scope (expected)", () => {
+    const r = spawnArtworkRegister({ TP_SCOPE: "s-escape" })
+    const text = String(r.stdout || "") + String(r.stderr || "")
+    assert.equal(r.status, 0, "PrintRunner stdout=" + r.stdout + " stderr=" + r.stderr)
+    assert.match(text, /--scope\s+'s-escape'/)
+    assert.doesNotMatch(text, /100\.102\.12\.105/)
+  })
+
+  it("register fails closed without a scope (error)", () => {
+    const r = spawnArtworkRegister({})
+    const text = String(r.stdout || "") + String(r.stderr || "")
+    assert.notEqual(r.status, 0, "missing scope must fail: " + text)
+    assert.match(text, /TP_SCOPE|--scope|Scope/)
+    const src = readFileSync(join(toolsDir, "register-artwork-worker.ps1"), "utf8")
+    const throwAt = src.search(/TP_SCOPE|--scope is required|Scope required/i)
+    const writeAt = src.search(/Set-Content/)
+    assert.ok(throwAt >= 0, "missing scope must fail at register time")
+    assert.ok(writeAt >= 0, "runner write is missing")
+    assert.ok(throwAt < writeAt, "scope fail-closed must run before Set-Content")
+    assert.doesNotMatch(src, /100\.102\.12\.105/)
+  })
+
+  it("artwork-worker usage names --scope (expected)", () => {
+    const src = readFileSync(join(root, "tools", "artwork-worker.mjs"), "utf8")
+    assert.match(src, /--scope/)
+  })
+})

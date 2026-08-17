@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url"
 import {
   runExport as defaultRunExport,
   writeStampedFixture as defaultWriteStampedFixture,
+  scopedStampInputs,
 } from "./export-artwork-bundle-lib.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { requireScope, scopedDestDir } from "./pipeline/publish.mjs"
@@ -64,11 +65,12 @@ export async function exportAfterQueue({
         issues: (result && result.issues) || ["export failed"],
       }
     }
-    const days = await pb.collection("days").getFullList()
+    const rawDays = await pb.collection("days").getFullList()
     const live = await pb.collection("artworks").getFullList({
       filter: 'status = "published" || status = "approved"',
     })
-    const stamped = stampImpl(fixture, days, live)
+    const stampedRows = scopedStampInputs(rawDays, live, scope)
+    const stamped = stampImpl(fixture, stampedRows.days, stampedRows.artworks)
     if (stamped && stamped.ok === false) {
       return { ok: false, issues: [stamped.error || "fixture stamp failed"] }
     }

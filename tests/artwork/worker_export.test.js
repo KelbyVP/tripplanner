@@ -36,6 +36,7 @@ const DAY = {
   country: "Canada",
   port_name: "Halifax",
   kind: "port",
+  scope: "s-test",
 }
 
 function fakePb({ artworks, days }) {
@@ -228,6 +229,56 @@ describe("exportAfterQueue", () => {
       assert.ok(throws.issues.some((i) => /missing collection/.test(i)))
       assert.equal(existsSync(join(ws.destDir, "artwork_manifest.json")), false)
       assert.equal("artworkKey" in readFixture(ws.fixturePath).days[0], false)
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("scoped fixture stamp", () => {
+  it("stamped fixture has no other-scope key (expected)", async () => {
+    const ws = tempWorkspace()
+    writeFileSync(
+      ws.fixturePath,
+      JSON.stringify({
+        label: "design fixture - not sync",
+        days: [
+          { date: "2026-09-28", portTitle: "Halifax, Canada" },
+          { date: "2026-10-04", portTitle: "Barcelona, Spain" },
+        ],
+      }) + "\n"
+    )
+    const dayA = { ...DAY, scope: "s-a" }
+    const dayB = {
+      date: "2026-10-04",
+      country: "Spain",
+      port_name: "Barcelona",
+      kind: "port",
+      scope: "s-b",
+    }
+    const artA = { ...APPROVED, scope: "s-a", bundle_key: "day-a" }
+    const artB = {
+      ...APPROVED,
+      id: "b1",
+      scope: "s-b",
+      subject_key: "days:spain/barcelona",
+      bundle_key: "day-b",
+    }
+    try {
+      const result = await exportAfterQueue({
+        scope: "s-a",
+        processed: 1,
+        pb: fakePb({ artworks: [artA, artB], days: [dayA, dayB] }),
+        destDir: ws.destDir,
+        fixturePath: ws.fixturePath,
+        convertImage: async (bytes) => bytes,
+        downloadImage: async () => Buffer.from("halifax-postcard"),
+      })
+      assert.equal(result.ok, true, (result.issues || []).join("; "))
+      const fx = readFixture(ws.fixturePath)
+      assert.equal(fx.days[0].artworkKey, "day-a")
+      assert.notEqual(fx.days[1].artworkKey, "day-b")
+      assert.equal("artworkKey" in fx.days[1], false)
     } finally {
       rmSync(ws.dir, { recursive: true, force: true })
     }

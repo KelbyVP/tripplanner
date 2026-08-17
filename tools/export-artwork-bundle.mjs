@@ -9,6 +9,7 @@ import {
   runExport,
   downloadArtworkImage,
   writeStampedFixture,
+  scopedStampInputs,
 } from "./export-artwork-bundle-lib.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { connectAdmin, runCli } from "./artwork-cli-bootstrap.mjs"
@@ -44,11 +45,16 @@ async function main() {
     process.exit(1)
   }
   if (!dryRun) {
-    const days = await pb.collection("days").getFullList()
+    const rawDays = await pb.collection("days").getFullList()
     const live = await pb.collection("artworks").getFullList({
       filter: 'status = "published" || status = "approved"',
     })
-    const stamped = writeStampedFixture(fixturePath, days, live)
+    const stampedRows = scopedStampInputs(rawDays, live, scope)
+    const stamped = writeStampedFixture(
+      fixturePath,
+      stampedRows.days,
+      stampedRows.artworks
+    )
     if (stamped && stamped.ok === false) {
       console.error("FAIL export-artwork-bundle fixture: " + stamped.error)
       process.exit(1)

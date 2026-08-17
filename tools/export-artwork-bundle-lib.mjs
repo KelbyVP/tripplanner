@@ -1,8 +1,8 @@
 /**
- * Export approved artwork into client/assets/artwork (Brief 08).
+ * Export approved artwork into client/assets/artwork/<scope> (Brief 08).
  *
- *   node tools/export-artwork-bundle.mjs
- *   node tools/export-artwork-bundle.mjs --dry-run
+ *   node tools/export-artwork-bundle.mjs --scope <id>
+ *   node tools/export-artwork-bundle.mjs --scope <id> --dry-run
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -250,6 +250,14 @@ export function stampFixtureArtworkKeys(fixture, dateMap) {
  * Read a fixture, stamp stop keys, write atomically.
  * Returns the stamped object, or { ok:false, error } if the file is missing.
  */
+export function scopedStampInputs(days, artworks, scope) {
+  requireScope(scope)
+  return {
+    days: filterExportRows(days, { scope, collection: "days" }),
+    artworks: filterExportRows(artworks, { scope, collection: "artworks" }),
+  }
+}
+
 export function writeStampedFixture(fixturePath, days, artworks) {
   try {
     const raw = fs.readFileSync(fixturePath, "utf8")

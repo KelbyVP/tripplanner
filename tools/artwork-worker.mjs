@@ -1,8 +1,8 @@
 /**
  * Artwork worker. Runs on dad2023 (Brief 08 K12).
- *   node tools/artwork-worker.mjs --max-images 1
- *   node tools/artwork-worker.mjs --lease-minutes 20 --provider sdxl-comfyui
- *   node tools/artwork-worker.mjs --interval-seconds 30
+ *   node tools/artwork-worker.mjs --scope <id> --max-images 1
+ *   node tools/artwork-worker.mjs --scope <id> --lease-minutes 20 --provider sdxl-comfyui
+ *   node tools/artwork-worker.mjs --scope <id> --interval-seconds 30
  * Default is one pass, then exit. --interval-seconds N>0 loops.
  */
 import { getProvider } from "./artwork-providers/index.mjs"

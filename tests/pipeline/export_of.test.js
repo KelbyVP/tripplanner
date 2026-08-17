@@ -1,5 +1,5 @@
 /**
- * EXPORT_OF classification and mandatory --scope (TDD-01 step 2.6).
+ * EXPORT_OF classes, mandatory --scope, and one manifest per scope.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"

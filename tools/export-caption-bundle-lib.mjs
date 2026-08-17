@@ -1,8 +1,8 @@
 /**
- * Export approved captions into client/assets/captions (Brief 09).
+ * Export approved captions into client/assets/captions/<scope> (Brief 09).
  *
- *   node tools/export-caption-bundle.mjs
- *   node tools/export-caption-bundle.mjs --dry-run
+ *   node tools/export-caption-bundle.mjs --scope <id>
+ *   node tools/export-caption-bundle.mjs --scope <id> --dry-run
  *
  * Concatenates published + approved. Empty entries is legal.
  */
