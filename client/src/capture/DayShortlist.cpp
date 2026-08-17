@@ -79,13 +79,19 @@ int daySpan(const QVector<WeightedDay> &days)
 {
     if (days.isEmpty())
         return 0;
-    QDate lo = QDate::fromString(days.first().dayDate, QStringLiteral("yyyy-MM-dd"));
-    QDate hi = lo;
+    QDate lo;
+    QDate hi;
     for (const WeightedDay &d : days) {
         const QDate cur = QDate::fromString(d.dayDate, QStringLiteral("yyyy-MM-dd"));
-        if (cur.isValid() && cur > hi)
+        if (!cur.isValid())
+            continue;
+        if (!lo.isValid() || cur < lo)
+            lo = cur;
+        if (!hi.isValid() || cur > hi)
             hi = cur;
     }
+    if (!lo.isValid())
+        return days.size();
     return lo.daysTo(hi) + 1;
 }
 
@@ -122,14 +128,12 @@ void addMapped(QMap<QString, WeightedDay> *byDay, const BindResult &b, double sh
     slot.share += share;
 }
 
-QVector<WeightedDay> finalizeDays(QMap<QString, WeightedDay> byDay)
+QVector<WeightedDay> sortedDays(const QMap<QString, WeightedDay> &byDay)
 {
     QVector<WeightedDay> out;
     for (auto it = byDay.begin(); it != byDay.end(); ++it)
         out.append(it.value());
     sortWeighted(&out);
-    if (out.size() > 3)
-        out.resize(3);
     return out;
 }
 
@@ -260,25 +264,12 @@ std::optional<ShortlistResult> gpsSettle(const ShortlistInput &in)
     return std::nullopt;
 }
 
-std::optional<ShortlistResult> confirmationSettle(const ShortlistInput &in)
-{
-    if (in.confirmations.isEmpty())
-        return std::nullopt;
-    const Confirmation &pin = in.confirmations.first();
-    if (pin.dayDate.isEmpty())
-        return std::nullopt;
-    WeightedDay d;
-    d.dayDate = pin.dayDate;
-    d.dayId = pin.dayDate;
-    d.share = 1.0;
-    d.trustedSource = QStringLiteral("user_confirmed");
-    return fromDays(QStringLiteral("5c"), {d}, true, 0, true, {}, in.days);
-}
-
 QVector<int> candidateTzs(const Bracket &br)
 {
     QVector<int> tzs;
     auto add = [&](const BracketEnd &end) {
+        if (!end.present)
+            return;
         if (!tzs.contains(end.anchor.tzOffsetMin))
             tzs.append(end.anchor.tzOffsetMin);
         if (end.anchor.hasShipOffset && !tzs.contains(end.anchor.shipOffsetMin))
@@ -300,6 +291,62 @@ QVector<qint64> candidateSkews(const Bracket &br)
             skews.append(s);
     }
     return skews;
+}
+
+// Clock-face numbers stay. The candidate zone names the offset.
+QDateTime instantFromPair(qint64 itemWallMs, qint64 skew, qint64 leftSkew, int tzMin)
+{
+    const qint64 wallInSkew = itemWallMs - (skew - leftSkew);
+    const QDateTime face = QDateTime::fromMSecsSinceEpoch(wallInSkew, QTimeZone::UTC);
+    return QDateTime(face.date(), face.time(),
+                     QTimeZone::fromSecondsAheadOfUtc(tzMin * 60))
+        .toUTC();
+}
+
+QMap<QString, WeightedDay> mapPairs(const Bracket &br, qint64 itemWallMs,
+                                    const QVector<DayOffset> &days,
+                                    const QVector<Confirmation> &pins)
+{
+    QMap<QString, WeightedDay> byDay;
+    if (!br.ok)
+        return byDay;
+    const QVector<int> tzs = candidateTzs(br);
+    const QVector<qint64> skews = candidateSkews(br);
+    const qint64 leftSkew = bootWall(br.left.anchor);
+    qint64 preferredSkew = 0;
+    bool havePinSkew = false;
+    for (const Confirmation &pin : pins) {
+        if (pin.pinnedBootWall == 0)
+            continue;
+        if (!pin.bootId.isEmpty() && pin.bootId != br.left.anchor.bootId)
+            continue;
+        preferredSkew = pin.pinnedBootWall;
+        havePinSkew = true;
+    }
+    const int n = qMax(1, skews.size() * tzs.size());
+    const double base = 1.0 / n;
+    for (qint64 skew : skews) {
+        const QString src = (br.right.present && bootWall(br.right.anchor) == skew)
+            ? br.right.anchor.trustedSource
+            : br.left.anchor.trustedSource;
+        for (int tz : tzs) {
+            double share = base;
+            if (havePinSkew && skew == preferredSkew)
+                share *= 2.0;
+            const QDateTime utc = instantFromPair(itemWallMs, skew, leftSkew, tz);
+            addMapped(&byDay, bindUtc(utc.toMSecsSinceEpoch(), days), share,
+                      endUncertainty(br), src);
+        }
+    }
+    for (const Confirmation &pin : pins) {
+        if (pin.dayDate.isEmpty())
+            continue;
+        if (br.sameBoot && !pin.bootId.isEmpty() && pin.bootId != br.left.anchor.bootId)
+            continue;
+        if (byDay.contains(pin.dayDate))
+            byDay[pin.dayDate].share += 1.0;
+    }
+    return byDay;
 }
 
 } // namespace
@@ -364,38 +411,10 @@ QVector<WeightedDay> weightBracket(const Bracket &br, qint64 itemWallMs,
                                    const QVector<DayOffset> &days,
                                    const QVector<Confirmation> &pins)
 {
-    QMap<QString, WeightedDay> byDay;
-    if (!br.ok)
+    const QVector<WeightedDay> all = sortedDays(mapPairs(br, itemWallMs, days, pins));
+    if (daySpan(all) > 3)
         return {};
-    const QString src = endSource(br);
-    const qint64 unc = endUncertainty(br);
-    if (br.jumped && br.sameBoot) {
-        const BindResult a = bindUtc(br.left.anchor.wallMs, days);
-        const BindResult b = bindUtc(br.right.anchor.wallMs, days);
-        addMapped(&byDay, a, 0.5, br.left.anchor.uncertaintyMs, br.left.anchor.trustedSource);
-        addMapped(&byDay, b, 0.5, br.right.anchor.uncertaintyMs, br.right.anchor.trustedSource);
-        const qint64 leftSkew = bootWall(br.left.anchor);
-        for (qint64 skew : candidateSkews(br)) {
-            const BindResult mid = bindUtc(itemWallMs - (skew - leftSkew), days);
-            addMapped(&byDay, mid, 0.0, unc, src);
-        }
-    } else {
-        const BindResult mid = bindUtc(itemWallMs, days);
-        addMapped(&byDay, mid, 1.0, unc, src);
-        for (int tz : candidateTzs(br)) {
-            Q_UNUSED(tz);
-            addMapped(&byDay, mid, 0.0, unc, src);
-        }
-    }
-    for (const Confirmation &pin : pins) {
-        if (pin.dayDate.isEmpty())
-            continue;
-        if (br.sameBoot && !pin.bootId.isEmpty() && pin.bootId != br.left.anchor.bootId)
-            continue;
-        if (byDay.contains(pin.dayDate))
-            byDay[pin.dayDate].share += 1.0;
-    }
-    return finalizeDays(byDay);
+    return all;
 }
 
 bool scheduledSixtyMinuteJump(const Bracket &br, const QVector<DayOffset> &days)
@@ -435,8 +454,6 @@ ShortlistResult rankDays(const ShortlistInput &in)
         return *hit;
     if (const auto hit = gpsSettle(in))
         return *hit;
-    if (const auto hit = confirmationSettle(in))
-        return *hit;
 
     if (isSelfDating(in.item.tags)) {
         InstantFacts facts = in.item.facts;
@@ -465,8 +482,10 @@ ShortlistResult rankDays(const ShortlistInput &in)
         reason = QStringLiteral("The phone restarted in between.");
     else if (br.jumped && scheduledSixtyMinuteJump(br, in.days))
         reason = QStringLiteral("The clock moved one hour that night.");
-    else if (br.jumped)
+    else if (br.jumped && qAbs(br.jumpMs) == 3600000)
         reason = QStringLiteral("The clock moved one hour.");
+    else if (br.jumped)
+        reason = QStringLiteral("The clock moved.");
     else
         reason = QStringLiteral("The photo has no time zone.");
 
@@ -500,40 +519,25 @@ ShortlistResult rankDays(const ShortlistInput &in)
 #endif
     }
 
-    QMap<QString, WeightedDay> mapped;
-    const QVector<int> tzs = candidateTzs(br);
-    const QVector<qint64> skews = candidateSkews(br);
-    const qint64 leftSkew = bootWall(br.left.anchor);
-    const int pairs = qMax(1, skews.size() * qMax(1, tzs.size()));
-    const double share = 1.0 / pairs;
-    for (qint64 skew : skews) {
-        for (int tz : tzs) {
-            Q_UNUSED(tz);
-            const qint64 utc = itemUtc - (skew - leftSkew);
-            addMapped(&mapped, bindUtc(utc, in.days), share, endUncertainty(br),
-                      endSource(br));
-        }
+    const QVector<WeightedDay> mapped =
+        sortedDays(mapPairs(br, in.item.itemWallMs, in.days, in.confirmations));
+    if (daySpan(mapped) > 3) {
+        ShortlistResult r = failClosed(in.days, reason);
+        r.anchorReads = reads;
+        return r;
     }
-    QVector<WeightedDay> uniq = finalizeDays(mapped);
-    if (uniq.size() == 1 && !nearMidnight(itemUtc) && !uniq.first().dayDate.isEmpty()) {
-        return fromDays(QStringLiteral("R3"), uniq, true, reads, br.sameBoot, reason, in.days);
+    if (mapped.size() == 1 && !nearMidnight(itemUtc) && !mapped.first().dayDate.isEmpty()) {
+        return fromDays(QStringLiteral("R3"), mapped, true, reads, br.sameBoot, reason, in.days);
     }
 
-    if (!uniq.isEmpty() && daySpan(uniq) <= 3) {
-        return fromDays(QStringLiteral("R4"), uniq, true, reads, br.sameBoot, reason, in.days);
-    }
-
-    if (br.sameBoot && br.jumped) {
-        const QVector<WeightedDay> weighted =
-            weightBracket(br, in.item.itemWallMs, in.days, in.confirmations);
-        const ShortlistResult jump =
-            fromDays(QStringLiteral("R5"), weighted, true, reads, true, reason, in.days);
 #ifndef Q_OS_WIN
-        if (jumpOk)
-            return jump;
-#else
-        Q_UNUSED(jump);
+    if (br.jumped && jumpOk) {
+        return fromDays(QStringLiteral("R5"), mapped, true, reads, true, reason, in.days);
+    }
 #endif
+
+    if (!mapped.isEmpty()) {
+        return fromDays(QStringLiteral("R4"), mapped, true, reads, br.sameBoot, reason, in.days);
     }
 
     ShortlistResult r = failClosed(in.days, reason);

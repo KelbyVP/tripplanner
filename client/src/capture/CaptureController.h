@@ -105,6 +105,7 @@ public:
     QVector<DayOffset> dayOffsets() const;
     void setOccasionWindows(const QVector<OccasionWindow> &occasions);
     void rememberScanFolder(const QString &folder);
+    void setConfirmations(const QVector<Confirmation> &pins);
 
 signals:
     void toastChanged();
@@ -167,5 +168,8 @@ private:
     QVector<ScanProposal> m_proposals;
     QVector<LibraryItem> m_offered;
     ShortlistResult m_shortlist;
+    QVector<Confirmation> m_confirmations;
     void writeAnchorFromNow();
+    QVector<NeighbourBound> neighboursFromState() const;
+    QVector<GpsPhoto> gpsFromState() const;
 };

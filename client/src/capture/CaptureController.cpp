@@ -938,7 +938,75 @@ QStringList CaptureController::shortlistDayIds() const
 {
     QStringList out;
     for (const ShortlistCandidate &c : m_shortlist.chips)
-        out.append(c.dayDate);
+        out.append(c.dayId.isEmpty() ? c.dayDate : c.dayId);
+    return out;
+}
+
+void CaptureController::setConfirmations(const QVector<Confirmation> &pins)
+{
+    m_confirmations = pins;
+}
+
+QVector<NeighbourBound> CaptureController::neighboursFromState() const
+{
+    QVector<NeighbourBound> out;
+    if (m_index) {
+        for (const CaptureRecord &row : m_index->listVisible()) {
+            if (row.dayDate.isEmpty())
+                continue;
+            NeighbourBound n;
+            n.itemId = row.id;
+            n.dayDate = row.dayDate;
+            n.dayId = row.dayId;
+            n.deviceId = row.deviceLocalId;
+            n.generationAdded = row.wallAt.isValid() ? row.wallAt.toMSecsSinceEpoch() : 0;
+            n.cameraWritten = row.importRoute.isEmpty();
+            n.placed = true;
+            out.append(n);
+        }
+    }
+    for (const LibraryItem &item : m_offered) {
+        QString dayDate;
+        QString dayId;
+        for (const ScanProposal &p : m_proposals) {
+            if (p.itemId == item.itemId && !p.dayDate.isEmpty()) {
+                dayDate = p.dayDate;
+                dayId = p.dayDate;
+                break;
+            }
+        }
+        if (dayDate.isEmpty())
+            continue;
+        NeighbourBound n;
+        n.itemId = item.itemId;
+        n.generationAdded = item.generationAdded;
+        n.dayDate = dayDate;
+        n.dayId = dayId;
+        n.deviceId = m_platform ? m_platform->deviceId() : QString();
+        n.folderRoot = item.folderRoot;
+        n.cameraWritten = true;
+        n.placed = true;
+        out.append(n);
+    }
+    return out;
+}
+
+QVector<GpsPhoto> CaptureController::gpsFromState() const
+{
+    QVector<GpsPhoto> out;
+    const QString boot = m_platform ? m_platform->bootId() : QString();
+    for (const LibraryItem &item : m_offered) {
+        if (item.instant.gpsDateStamp.isEmpty() || item.instant.gpsTimeStamp.isEmpty())
+            continue;
+        const InstantFacts f = resolveInstant(item.instant);
+        if (!f.utc.isValid())
+            continue;
+        GpsPhoto g;
+        g.bootId = boot;
+        g.wallMs = item.dateTakenMs > 0 ? item.dateTakenMs : item.mtimeMs;
+        g.gpsUtcMs = f.utc.toMSecsSinceEpoch();
+        out.append(g);
+    }
     return out;
 }
 
@@ -948,9 +1016,16 @@ void CaptureController::rankNeedsDay(const InstantInput &tags, qint64 itemWallMs
     in.item.tags = tags;
     in.item.facts = resolveInstant(tags, m_days);
     in.item.itemWallMs = itemWallMs;
+    in.item.generationAdded = itemWallMs;
+    in.item.cameraWritten = true;
+    if (m_platform)
+        in.item.deviceId = m_platform->deviceId();
     in.days = m_days;
     if (m_index)
         in.anchors = m_index->anchors();
+    in.neighbours = neighboursFromState();
+    in.gpsPhotos = gpsFromState();
+    in.confirmations = m_confirmations;
     m_shortlist = rankDays(in);
     emit shortlistChanged();
 }
@@ -962,6 +1037,8 @@ void CaptureController::writeAnchorFromNow()
     AnchorWriteInput in;
     in.bootId = m_platform->bootId();
     in.monoMs = m_platform->monotonicElapsedMs();
+    if (in.monoMs < 0)
+        return;
     in.wallMs = m_clock->wallNow().toMSecsSinceEpoch();
     in.tzOffsetMin = m_clock->wallNow().offsetFromUtc() / 60;
     in.shipOffsetMin = m_day.shipOffsetMin;

@@ -105,9 +105,10 @@ public:
         using QueryInterruptTimeFn = void(WINAPI *)(PULONGLONG);
         const auto qit = reinterpret_cast<QueryInterruptTimeFn>(
             GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "QueryInterruptTime"));
+        if (!qit)
+            return -1;
         ULONGLONG interruptTime = 0;
-        if (qit)
-            qit(&interruptTime);
+        qit(&interruptTime);
         return static_cast<qint64>(interruptTime / 10000ULL);
 #else
         return 0;
@@ -118,12 +119,12 @@ public:
 #ifdef Q_OS_ANDROID
         QFile f(QStringLiteral("/proc/sys/kernel/random/boot_id"));
         if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-            return QStringLiteral("android-boot");
+            return {};
         return QString::fromUtf8(f.readAll().trimmed());
 #elif defined(Q_OS_WIN)
         const QByteArray raw = QSysInfo::machineUniqueId();
         const QString machine = raw.isEmpty()
-            ? QStringLiteral("local-device")
+            ? QString()
             : QString::fromLatin1(raw.toHex());
         using NtQueryFn = LONG(WINAPI *)(ULONG, PVOID, ULONG, PULONG);
         const auto ntq = reinterpret_cast<NtQueryFn>(
@@ -139,14 +140,14 @@ public:
         } info{};
         if (ntq) {
             ULONG retLen = 0;
-            if (ntq(3, &info, sizeof(info), &retLen) >= 0) {
+            if (ntq(3, &info, sizeof(info), &retLen) >= 0 && !machine.isEmpty()) {
                 return machine + QLatin1Char('-')
                     + QString::number(static_cast<qulonglong>(info.bootTime.QuadPart), 16);
             }
         }
-        return machine;
+        return {};
 #else
-        return QStringLiteral("unknown-boot");
+        return {};
 #endif
     }
 };

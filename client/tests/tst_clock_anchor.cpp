@@ -115,6 +115,8 @@ private slots:
     void liveArtworkSessionMakesZeroTransportCalls();
     void fakeAppendAnchorAndAnchorsFilter();
     void writeAnchorKeepsShipOffsetFromDay();
+    void missingMonoSampleWritesNoAnchor();
+    void bootIdFallbacksAreEmpty();
 };
 
 void TstClockAnchor::makeAnchorCopiesFields()
@@ -409,6 +411,38 @@ void TstClockAnchor::writeAnchorKeepsShipOffsetFromDay()
     c.setSources(&media, &clock, nullptr, &storage);
     c.takePhoto();
     QVERIFY(index.anchors().size() >= 2);
+}
+
+void TstClockAnchor::missingMonoSampleWritesNoAnchor()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices plat;
+    plat.monoMs = -1;
+    plat.boot = QStringLiteral("boot");
+    FakeCaptureIndex index;
+    FakeMedia media;
+    FakeClock clock;
+    FakeLocation location;
+    FakeStorage storage;
+    CaptureController c(nullptr);
+    c.setAppDataRoot(tmp.path());
+    c.setPlatform(&plat);
+    c.setIndex(&index);
+    c.setSources(&media, &clock, &location, &storage);
+    c.scanOnOpen();
+    QCOMPARE(index.anchors().size(), 0);
+}
+
+void TstClockAnchor::bootIdFallbacksAreEmpty()
+{
+    const QString path = QStringLiteral(TP_CLIENT_ROOT "/src/main.cpp");
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray text = f.readAll();
+    QVERIFY(!text.contains("android-boot"));
+    QVERIFY(!text.contains("unknown-boot"));
+    QVERIFY(!text.contains("return machine;"));
 }
 
 void TstClockAnchor::fakeAppendAnchorAndAnchorsFilter()

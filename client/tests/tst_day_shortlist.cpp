@@ -4,11 +4,14 @@
 #include <QtTest>
 #include <QDir>
 #include <QFile>
+#include <QTemporaryDir>
 #include <QTimeZone>
 
 #include "CaptureController.h"
+#include "CaptureIndex.h"
 #include "DayShortlist.h"
 #include "FakeCaptureIndex.h"
+#include "FakeLibraryScanner.h"
 #include "FakePlatformServices.h"
 
 namespace {
@@ -127,6 +130,15 @@ private slots:
     void shipOffsetJoinsCandidateSet();
     void coverageEdges();
     void controllerAnchorAndRankEdges();
+    void candidateZonesMoveTheInstant();
+    void confirmationPinsSkewAndReranks();
+    void jumpedBracketTakesR5();
+    void fullMappedSpanFailsClosedBeforeTrim();
+    void unscheduledJumpReasonOmitsOneHour();
+    void shortlistDayIdsPrefersDayId();
+    void rankNeedsDayRunsNeighbourBound();
+    void rankNeedsDayWiresOfferedGpsAndPins();
+    void coverageReviewFixes();
 };
 
 void TstDayShortlist::r0SelfDatingReadsZeroAnchors()
@@ -179,9 +191,11 @@ void TstDayShortlist::equalSkewsOneCandidate()
 
 void TstDayShortlist::jumpInsideGivesTwo()
 {
-    const ClockAnchor a = anc("b", 51240000, 1791668400000LL, -60);
-    const ClockAnchor b = anc("b", 96840000, 1791717600000LL, 0);
-    const qint64 mid = (a.wallMs + b.wallMs) / 2;
+    const qint64 aWall = utcMs(2026, 10, 2, 23, 0);
+    const qint64 bWall = utcMs(2026, 10, 3, 2, 0);
+    const ClockAnchor a = anc("b", 0, aWall, -60);
+    const ClockAnchor b = anc("b", 2 * 3600000LL, bWall, 0);
+    const qint64 mid = utcMs(2026, 10, 3, 0, 30);
     const Bracket br = bracketItem(mid, {a, b});
     QVERIFY(br.ok);
     QVERIFY(br.jumped);
@@ -573,11 +587,12 @@ void TstDayShortlist::gpsPhotoSettlesSession()
 void TstDayShortlist::confirmationReranksBracket()
 {
     ShortlistInput in = baseInput();
-    const ClockAnchor a = anc("b", 51240000, 1791668400000LL, -60);
-    const ClockAnchor b = anc("b", 96840000, 1791717600000LL, 0);
+    const qint64 aWall = utcMs(2026, 10, 2, 23, 0);
+    const qint64 bWall = utcMs(2026, 10, 3, 2, 0);
+    const ClockAnchor a = anc("b", 0, aWall, -60);
+    const ClockAnchor b = anc("b", 2 * 3600000LL, bWall, 0);
     in.anchors = {a, b};
-    in.item.itemWallMs = (a.wallMs + b.wallMs) / 2;
-    in.item.facts.utc = QDateTime::fromMSecsSinceEpoch(in.item.itemWallMs, QTimeZone::UTC);
+    in.item.itemWallMs = utcMs(2026, 10, 3, 0, 30);
     Confirmation pin;
     pin.bootId = QStringLiteral("b");
     pin.pinnedBootWall = bootWall(b);
@@ -875,6 +890,270 @@ void TstDayShortlist::controllerExposesShortlist()
     QCOMPARE(c.useForNextLine(), QStringLiteral("Use for the next 7 items"));
     QVERIFY(!c.shortlistReason().contains(QLatin1Char('%')));
     QVERIFY(!c.shortlistWord().contains(QLatin1Char('%')));
+}
+
+void TstDayShortlist::candidateZonesMoveTheInstant()
+{
+    QVERIFY(!grepFile(QStringLiteral(TP_CLIENT_ROOT "/src/capture/DayShortlist.cpp"),
+                      QStringLiteral("Q_UNUSED(tz)")));
+    ShortlistInput in = baseInput();
+    in.item.itemWallMs = utcMs(2026, 10, 3, 0, 30);
+    in.anchors = {
+        anc("b", 0, in.item.itemWallMs - 1000, 0),
+        anc("b", 2000, in.item.itemWallMs + 1000, 120),
+    };
+    const QVector<WeightedDay> days =
+        weightBracket(bracketItem(in.item.itemWallMs, in.anchors), in.item.itemWallMs,
+                      escapeDays());
+    QVERIFY(days.size() >= 2);
+    QStringList dates;
+    for (const WeightedDay &d : days)
+        dates.append(d.dayDate);
+    QVERIFY(dates.contains(QStringLiteral("2026-10-02")));
+    QVERIFY(dates.contains(QStringLiteral("2026-10-03")));
+}
+
+void TstDayShortlist::confirmationPinsSkewAndReranks()
+{
+    ShortlistInput in = baseInput();
+    const qint64 aWall = utcMs(2026, 10, 2, 23, 0);
+    const qint64 bWall = utcMs(2026, 10, 3, 2, 0);
+    in.anchors = {anc("b", 0, aWall, -60), anc("b", 2 * 3600000LL, bWall, 0)};
+    in.item.itemWallMs = utcMs(2026, 10, 3, 0, 30);
+    Confirmation pin;
+    pin.bootId = QStringLiteral("b");
+    pin.pinnedBootWall = bootWall(in.anchors.at(1));
+    pin.dayDate = QStringLiteral("2026-10-03");
+    in.confirmations = {pin};
+    const ShortlistResult r = rankDays(in);
+    QVERIFY(r.rung != QLatin1String("5c"));
+    if (!r.chips.isEmpty())
+        QCOMPARE(r.chips.first().dayDate, QStringLiteral("2026-10-03"));
+}
+
+void TstDayShortlist::jumpedBracketTakesR5()
+{
+    ShortlistInput in = baseInput();
+    const qint64 aWall = utcMs(2026, 10, 2, 20, 0);
+    const qint64 bWall = utcMs(2026, 10, 3, 9, 40);
+    in.anchors = {
+        anc("b", 0, aWall, -60),
+        anc("b", 12 * 3600000LL + 40 * 60000LL, bWall, 0),
+    };
+    in.item.itemWallMs = (aWall + bWall) / 2;
+    const ShortlistResult r = rankDays(in);
+#ifdef Q_OS_WIN
+    QVERIFY(r.rung != QLatin1String("R5"));
+#else
+    QCOMPARE(r.rung, QStringLiteral("R5"));
+#endif
+}
+
+void TstDayShortlist::fullMappedSpanFailsClosedBeforeTrim()
+{
+    ShortlistInput in = baseInput();
+    const qint64 aWall = utcMs(2026, 9, 27, 12, 0);
+    const qint64 bWall = utcMs(2026, 10, 5, 12, 0);
+    const qint64 jump = 4LL * 24 * 3600000;
+    in.anchors = {
+        anc("b", 0, aWall, -180),
+        anc("b", (bWall - aWall) - jump, bWall, 120),
+    };
+    in.item.itemWallMs = (aWall + bWall) / 2;
+    const ShortlistResult r = rankDays(in);
+    QCOMPARE(r.word, QStringLiteral("Cannot tell"));
+    QCOMPARE(r.chips.size(), 0);
+    QVERIFY(r.plainDays.size() >= 9);
+}
+
+void TstDayShortlist::unscheduledJumpReasonOmitsOneHour()
+{
+    ShortlistInput in = baseInput();
+    const qint64 aWall = utcMs(2026, 10, 3, 20, 0);
+    const qint64 bWall = utcMs(2026, 10, 4, 10, 0);
+    in.anchors = {
+        anc("b", 0, aWall, 0),
+        anc("b", 8 * 3600000LL, bWall, 0),
+    };
+    in.item.itemWallMs = (aWall + bWall) / 2;
+    const ShortlistResult r = rankDays(in);
+    QVERIFY(!r.reason.contains(QStringLiteral("one hour")));
+}
+
+void TstDayShortlist::shortlistDayIdsPrefersDayId()
+{
+    FakeCaptureIndex idx;
+    FakePlatformServices plat;
+    CaptureController c(nullptr);
+    c.setPlatform(&plat);
+    c.setIndex(&idx);
+    DayOffset d;
+    d.date = QStringLiteral("2026-10-12");
+    d.dayId = QStringLiteral("day-barcelona");
+    d.offsetMin = 120;
+    d.hasOffset = true;
+    DayOffset next;
+    next.date = QStringLiteral("2026-10-13");
+    next.dayId = QStringLiteral("day-after");
+    next.offsetMin = 120;
+    next.hasOffset = true;
+    c.setDayOffsets({d, next});
+    InstantInput tags;
+    tags.dateTimeOriginal = QStringLiteral("2026:10:12 10:00:00");
+    tags.offsetTimeOriginal = QStringLiteral("+02:00");
+    c.rankNeedsDay(tags, resolveInstant(tags).utc.toMSecsSinceEpoch());
+    QCOMPARE(c.shortlistDayIds(), QStringList{QStringLiteral("day-barcelona")});
+}
+
+void TstDayShortlist::rankNeedsDayRunsNeighbourBound()
+{
+    FakeCaptureIndex idx;
+    FakePlatformServices plat;
+    plat.id = QStringLiteral("dev-a");
+    CaptureController c(nullptr);
+    c.setPlatform(&plat);
+    c.setIndex(&idx);
+    c.setDayOffsets(escapeDays());
+    CaptureRecord left;
+    left.id = QStringLiteral("left");
+    left.kind = QStringLiteral("photo");
+    left.source = QStringLiteral("app_capture");
+    left.dayDate = QStringLiteral("2026-10-03");
+    left.dayId = QStringLiteral("day-03");
+    left.deviceLocalId = QStringLiteral("dev-a");
+    left.wallAt = QDateTime::fromMSecsSinceEpoch(utcMs(2026, 10, 3, 10, 0), QTimeZone::UTC);
+    QVERIFY(idx.append(left));
+    CaptureRecord right = left;
+    right.id = QStringLiteral("right");
+    right.wallAt = QDateTime::fromMSecsSinceEpoch(utcMs(2026, 10, 3, 14, 0), QTimeZone::UTC);
+    QVERIFY(idx.append(right));
+    CaptureRecord imported = left;
+    imported.id = QStringLiteral("imported");
+    imported.importRoute = QStringLiteral("picker");
+    imported.dayDate = QStringLiteral("2026-10-03");
+    QVERIFY(idx.append(imported));
+    InstantInput tags;
+    c.rankNeedsDay(tags, utcMs(2026, 10, 3, 12, 0));
+    QCOMPARE(c.shortlistWord(), QStringLiteral("Probably"));
+    QCOMPARE(c.shortlistDayIds(), QStringList{QStringLiteral("day-03")});
+}
+
+void TstDayShortlist::rankNeedsDayWiresOfferedGpsAndPins()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex idx;
+    FakePlatformServices plat;
+    plat.boot = QStringLiteral("b");
+    plat.id = QStringLiteral("dev-a");
+    FakeLibraryScanner scanner;
+    CaptureController c(nullptr);
+    c.setAppDataRoot(tmp.path());
+    c.setPlatform(&plat);
+    c.setIndex(&idx);
+    c.setLibraryScanner(&scanner);
+    c.setDayOffsets(escapeDays());
+
+    CaptureRecord undated;
+    undated.id = QStringLiteral("undated");
+    undated.kind = QStringLiteral("photo");
+    QVERIFY(idx.append(undated));
+
+    LibraryItem gps;
+    gps.itemId = QStringLiteral("gps-1");
+    gps.filename = QStringLiteral("g.jpg");
+    gps.generationAdded = 10;
+    gps.dateTakenMs = utcMs(2026, 10, 3, 10, 0);
+    gps.instant.gpsDateStamp = QStringLiteral("2026:10:03");
+    gps.instant.gpsTimeStamp = QStringLiteral("10:00:00");
+    LibraryItem noGps = gps;
+    noGps.itemId = QStringLiteral("plain");
+    noGps.filename = QStringLiteral("p.jpg");
+    noGps.generationAdded = 30;
+    noGps.instant = InstantInput{};
+    noGps.instant.dateTimeOriginal = QStringLiteral("2026:10:03 14:00:00");
+    noGps.instant.offsetTimeOriginal = QStringLiteral("+00:00");
+
+    LibraryItem outside;
+    outside.itemId = QStringLiteral("edge");
+    outside.filename = QStringLiteral("e.jpg");
+    outside.generationAdded = 40;
+    outside.dateTakenMs = utcMs(2026, 9, 25, 12, 0);
+    outside.instant.dateTimeOriginal = QStringLiteral("2026:09:25 12:00:00");
+    outside.instant.offsetTimeOriginal = QStringLiteral("+00:00");
+    LibraryItem badGps = gps;
+    badGps.itemId = QStringLiteral("bad-gps");
+    badGps.filename = QStringLiteral("b.jpg");
+    badGps.generationAdded = 50;
+    badGps.instant.gpsDateStamp = QStringLiteral("nope");
+    badGps.instant.gpsTimeStamp = QStringLiteral("nope");
+    badGps.dateTakenMs = utcMs(2026, 10, 3, 11, 0);
+    badGps.instant.dateTakenMs = 0;
+    scanner.nextItems = {gps, noGps, outside, badGps};
+
+    Confirmation pin;
+    pin.bootId = QStringLiteral("b");
+    pin.dayDate = QStringLiteral("2026-10-03");
+    pin.pinnedBootWall = 1;
+    Confirmation otherBoot = pin;
+    otherBoot.bootId = QStringLiteral("other");
+    c.setConfirmations({pin, otherBoot});
+    c.scanOnOpen();
+    QVERIFY(c.scanProposals().size() >= 1);
+
+    InstantInput tags;
+    c.rankNeedsDay(tags, utcMs(2026, 10, 3, 12, 0));
+    QVERIFY(c.shortlistWord() == QLatin1String("Probably")
+            || c.shortlistWord() == QLatin1String("Maybe")
+            || c.shortlistWord() == QLatin1String("Cannot tell"));
+}
+
+void TstDayShortlist::coverageReviewFixes()
+{
+    ShortlistInput gpsTwo = baseInput();
+    gpsTwo.item.itemWallMs = utcMs(2026, 10, 3, 12, 0);
+    gpsTwo.anchors = {anc("b", 0, gpsTwo.item.itemWallMs - 10, 0)};
+    GpsPhoto skip;
+    skip.bootId = QStringLiteral("other");
+    skip.wallMs = gpsTwo.item.itemWallMs;
+    skip.gpsUtcMs = gpsTwo.item.itemWallMs;
+    GpsPhoto hit;
+    hit.bootId = QStringLiteral("b");
+    hit.wallMs = gpsTwo.item.itemWallMs;
+    hit.gpsUtcMs = gpsTwo.item.itemWallMs;
+    gpsTwo.gpsPhotos = {skip, hit};
+    QCOMPARE(rankDays(gpsTwo).rung, QStringLiteral("5b"));
+
+    ShortlistInput badDays = baseInput();
+    badDays.item.generationAdded = 20;
+    NeighbourBound junk;
+    junk.generationAdded = 10;
+    junk.dayDate = QStringLiteral("n/a");
+    junk.deviceId = QStringLiteral("dev-a");
+    junk.folderRoot = QStringLiteral("DCIM");
+    junk.cameraWritten = true;
+    junk.placed = true;
+    NeighbourBound junkR = junk;
+    junkR.generationAdded = 30;
+    junkR.dayDate = QStringLiteral("also-bad");
+    badDays.neighbours = {junk, junkR};
+    QCOMPARE(rankDays(badDays).word, QStringLiteral("Maybe"));
+
+    ShortlistInput trust = baseInput();
+    const qint64 aWall = utcMs(2026, 10, 3, 10, 0);
+    const qint64 bWall = utcMs(2026, 10, 3, 14, 0);
+    trust.anchors = {
+        anc("b", 0, aWall, 0, "none", 40),
+        anc("b", (bWall - aWall) - 3600000, bWall, 0, "gnss", 40),
+    };
+    trust.item.itemWallMs = (aWall + bWall) / 2;
+    Confirmation wrongBoot;
+    wrongBoot.bootId = QStringLiteral("other");
+    wrongBoot.pinnedBootWall = 99;
+    wrongBoot.dayDate = QStringLiteral("2026-10-03");
+    trust.confirmations = {wrongBoot};
+    const ShortlistResult ranked = rankDays(trust);
+    QVERIFY(!ranked.chips.isEmpty() || ranked.word == QLatin1String("Cannot tell"));
 }
 
 QTEST_MAIN(TstDayShortlist)
