@@ -139,6 +139,7 @@ private slots:
     void rankNeedsDayRunsNeighbourBound();
     void rankNeedsDayWiresOfferedGpsAndPins();
     void coverageReviewFixes();
+    void rankNeedsDayUsesLibraryGenerationNotWall();
 };
 
 void TstDayShortlist::r0SelfDatingReadsZeroAnchors()
@@ -1034,8 +1035,75 @@ void TstDayShortlist::rankNeedsDayRunsNeighbourBound()
     QVERIFY(idx.append(imported));
     InstantInput tags;
     c.rankNeedsDay(tags, utcMs(2026, 10, 3, 12, 0));
+    QCOMPARE(c.shortlistWord(), QStringLiteral("Cannot tell"));
+    QVERIFY(c.shortlistDayIds().isEmpty());
+}
+
+void TstDayShortlist::rankNeedsDayUsesLibraryGenerationNotWall()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex idx;
+    FakePlatformServices plat;
+    plat.id = QStringLiteral("dev-a");
+    FakeLibraryScanner scanner;
+    CaptureController c(nullptr);
+    c.setAppDataRoot(tmp.path());
+    c.setPlatform(&plat);
+    c.setIndex(&idx);
+    c.setLibraryScanner(&scanner);
+    c.setDayOffsets(escapeDays());
+
+    auto lib = [](const char *id, qint64 gen, int hour) {
+        LibraryItem it;
+        it.itemId = QString::fromLatin1(id);
+        it.filename = it.itemId + QStringLiteral(".jpg");
+        it.generationAdded = gen;
+        it.folderRoot = QStringLiteral("DCIM");
+        it.instant.dateTimeOriginal =
+            QStringLiteral("2026:10:03 %1:00:00").arg(hour, 2, 10, QLatin1Char('0'));
+        it.instant.offsetTimeOriginal = QStringLiteral("+00:00");
+        return it;
+    };
+    scanner.nextItems = {lib("left", 10, 10), lib("mid", 20, 12), lib("right", 30, 14)};
+    c.scanOnOpen();
+    QCOMPARE(c.scanProposals().size(), 3);
+
+    InstantInput tags;
+    c.rankNeedsDay(tags, utcMs(2026, 10, 3, 12, 0), QStringLiteral("mid"));
     QCOMPARE(c.shortlistWord(), QStringLiteral("Probably"));
-    QCOMPARE(c.shortlistDayIds(), QStringList{QStringLiteral("day-03")});
+    QCOMPARE(c.shortlistDayIds(), QStringList{QStringLiteral("2026-10-03")});
+    QVERIFY(!grepFile(QStringLiteral(TP_CLIENT_ROOT "/src/capture/CaptureController.cpp"),
+                      QStringLiteral("wallAt.toMSecsSinceEpoch")));
+    QVERIFY(!grepFile(QStringLiteral(TP_CLIENT_ROOT "/src/capture/CaptureController.cpp"),
+                      QStringLiteral("generationAdded = itemWallMs")));
+
+    FakeCaptureIndex idx2;
+    CaptureController c2(nullptr);
+    c2.setPlatform(&plat);
+    c2.setIndex(&idx2);
+    c2.setDayOffsets(escapeDays());
+    CaptureRecord placed;
+    placed.id = QStringLiteral("placed-left");
+    placed.kind = QStringLiteral("photo");
+    placed.dayDate = QStringLiteral("2026-10-03");
+    placed.dayId = QStringLiteral("day-03");
+    placed.deviceLocalId = QStringLiteral("dev-a");
+    placed.generationAdded = 10;
+    placed.folderRoot = QStringLiteral("DCIM");
+    QVERIFY(idx2.append(placed));
+    CaptureRecord placedR = placed;
+    placedR.id = QStringLiteral("placed-right");
+    placedR.generationAdded = 30;
+    QVERIFY(idx2.append(placedR));
+    CaptureRecord midRow = placed;
+    midRow.id = QStringLiteral("mid-placed");
+    midRow.generationAdded = 20;
+    midRow.dayDate.clear();
+    QVERIFY(idx2.append(midRow));
+    c2.rankNeedsDay(InstantInput{}, utcMs(2026, 10, 3, 12, 0), QStringLiteral("mid-placed"));
+    QCOMPARE(c2.shortlistWord(), QStringLiteral("Probably"));
+    QCOMPARE(c2.shortlistDayIds(), QStringList{QStringLiteral("day-03")});
 }
 
 void TstDayShortlist::rankNeedsDayWiresOfferedGpsAndPins()

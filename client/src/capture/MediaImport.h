@@ -27,6 +27,7 @@ public:
     void setBoundDay(const QString &dayDate, const QString &dayId, int offsetMin,
                      const QString &offsetSource, const QDateTime &wall);
     void setBoundInstant(const QDateTime &wall, const QString &offsetSource);
+    void setLibraryOrder(qint64 generationAdded, const QString &folderRoot);
 
     struct Outcome {
         int imported{0};
@@ -55,4 +56,6 @@ private:
     int m_boundOffset{0};
     QString m_boundOffsetSource;
     QDateTime m_boundWall;
+    qint64 m_generationAdded{0};
+    QString m_folderRoot;
 };

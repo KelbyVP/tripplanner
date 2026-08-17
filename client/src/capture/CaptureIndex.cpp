@@ -114,6 +114,8 @@ QJsonObject recordToJson(const CaptureRecord &row)
     o.insert(QStringLiteral("screened"), row.screened);
     o.insert(QStringLiteral("screen_state"), row.screenState);
     o.insert(QStringLiteral("import_route"), row.importRoute);
+    o.insert(QStringLiteral("generation_added"), static_cast<double>(row.generationAdded));
+    o.insert(QStringLiteral("folder_root"), row.folderRoot);
     o.insert(QStringLiteral("review_state"), row.reviewState);
     o.insert(QStringLiteral("trash_after"), dtOut(row.trashAfter));
     o.insert(QStringLiteral("backup"), row.backup);
@@ -165,6 +167,8 @@ CaptureRecord recordFromJson(const QJsonObject &o)
     if (row.screenState.isEmpty())
         row.screenState = QStringLiteral("unscreened");
     row.importRoute = o.value(QStringLiteral("import_route")).toString();
+    row.generationAdded = static_cast<qint64>(o.value(QStringLiteral("generation_added")).toDouble());
+    row.folderRoot = o.value(QStringLiteral("folder_root")).toString();
     row.reviewState = o.value(QStringLiteral("review_state")).toString();
     if (row.reviewState.isEmpty())
         row.reviewState = QStringLiteral("kept");

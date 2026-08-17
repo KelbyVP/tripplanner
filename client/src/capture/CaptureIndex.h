@@ -44,6 +44,8 @@ struct CaptureRecord {
     bool screened{false};
     QString screenState;
     QString importRoute;
+    qint64 generationAdded{0};
+    QString folderRoot;
     QString reviewState;
     QDateTime trashAfter;
     QString backup;

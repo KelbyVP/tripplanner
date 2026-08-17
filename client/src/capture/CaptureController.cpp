@@ -520,6 +520,7 @@ void CaptureController::approveScan(const QString &itemId)
     picked.mime = item->mime;
     MediaImport importer(capturesRoot(), m_index, m_storage, m_clock, m_platform);
     importer.setImportRoute(QStringLiteral("scan"));
+    importer.setLibraryOrder(item->generationAdded, item->folderRoot);
     importer.setWriteOccasion(false);
     InstantInput in = item->instant;
     in.isVideo = item->isVideo;
@@ -959,7 +960,10 @@ QVector<NeighbourBound> CaptureController::neighboursFromState() const
             n.dayDate = row.dayDate;
             n.dayId = row.dayId;
             n.deviceId = row.deviceLocalId;
-            n.generationAdded = row.wallAt.isValid() ? row.wallAt.toMSecsSinceEpoch() : 0;
+            if (row.generationAdded <= 0)
+                continue;
+            n.generationAdded = row.generationAdded;
+            n.folderRoot = row.folderRoot;
             n.cameraWritten = row.importRoute.isEmpty();
             n.placed = true;
             out.append(n);
@@ -975,7 +979,7 @@ QVector<NeighbourBound> CaptureController::neighboursFromState() const
                 break;
             }
         }
-        if (dayDate.isEmpty())
+        if (dayDate.isEmpty() || item.generationAdded <= 0)
             continue;
         NeighbourBound n;
         n.itemId = item.itemId;
@@ -1010,16 +1014,27 @@ QVector<GpsPhoto> CaptureController::gpsFromState() const
     return out;
 }
 
-void CaptureController::rankNeedsDay(const InstantInput &tags, qint64 itemWallMs)
+void CaptureController::rankNeedsDay(const InstantInput &tags, qint64 itemWallMs,
+                                     const QString &itemId)
 {
     ShortlistInput in;
     in.item.tags = tags;
     in.item.facts = resolveInstant(tags, m_days);
     in.item.itemWallMs = itemWallMs;
-    in.item.generationAdded = itemWallMs;
+    in.item.itemId = itemId;
     in.item.cameraWritten = true;
     if (m_platform)
         in.item.deviceId = m_platform->deviceId();
+    if (const LibraryItem *lib = offeredItem(itemId)) {
+        in.item.generationAdded = lib->generationAdded;
+        in.item.folderRoot = lib->folderRoot;
+    } else if (m_index && !itemId.isEmpty()) {
+        const CaptureRecord row = m_index->get(itemId);
+        if (row.generationAdded > 0) {
+            in.item.generationAdded = row.generationAdded;
+            in.item.folderRoot = row.folderRoot;
+        }
+    }
     in.days = m_days;
     if (m_index)
         in.anchors = m_index->anchors();

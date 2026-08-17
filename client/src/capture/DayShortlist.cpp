@@ -189,6 +189,8 @@ bool eligibleNeighbour(const NeighbourBound &n, const ShortlistItem &item)
 {
     if (!n.placed || !n.cameraWritten || !item.cameraWritten)
         return false;
+    if (n.generationAdded <= 0 || item.generationAdded <= 0)
+        return false;
     if (n.deviceId != item.deviceId)
         return false;
 #ifdef Q_OS_WIN

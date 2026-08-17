@@ -79,7 +79,8 @@ public:
     Q_INVOKABLE void scanOnOpen();
     Q_INVOKABLE void approveScan(const QString &itemId);
     Q_INVOKABLE void skipScan(const QString &itemId);
-    Q_INVOKABLE void rankNeedsDay(const InstantInput &tags, qint64 itemWallMs);
+    Q_INVOKABLE void rankNeedsDay(const InstantInput &tags, qint64 itemWallMs,
+                                  const QString &itemId = QString());
     QVector<ScanProposal> scanProposals() const;
     QString shortlistWord() const { return m_shortlist.word; }
     QString shortlistReason() const { return m_shortlist.reason; }

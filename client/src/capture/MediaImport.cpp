@@ -255,6 +255,12 @@ void MediaImport::setBoundInstant(const QDateTime &wall, const QString &offsetSo
     m_boundOffsetSource = offsetSource;
 }
 
+void MediaImport::setLibraryOrder(qint64 generationAdded, const QString &folderRoot)
+{
+    m_generationAdded = generationAdded;
+    m_folderRoot = folderRoot;
+}
+
 MediaImport::Outcome MediaImport::importPicked(const QVector<PickedMedia> &items)
 {
     Outcome out;
@@ -283,6 +289,8 @@ MediaImport::Outcome MediaImport::importPicked(const QVector<PickedMedia> &items
                                                                     : QStringLiteral("photo");
         row.source = QStringLiteral("imported");
         row.importRoute = m_importRoute;
+        row.generationAdded = m_generationAdded;
+        row.folderRoot = m_folderRoot;
         row.importFilename = baseName(item.filename);
         row.mime = mimeFor(item);
         row.bytes = item.bytes.size();
