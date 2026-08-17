@@ -253,3 +253,19 @@ describe("deliver-notices run (gap C21)", () => {
     )
   })
 })
+
+describe("deliver-notices run threads today (gap C34)", () => {
+  it("uses the injected today and skips a later fire_date (expected)", async () => {
+    const pb = fakePb({
+      tasks: [dueTask({ fire_date: "2099-06-01" })],
+    })
+    const summary = await run({ pb, today: "2099-01-01" })
+    assert.equal(summary.today, "2099-01-01")
+    assert.equal(summary.skipped, 1)
+  })
+
+  it("rejects an unparsable today (error)", async () => {
+    const pb = fakePb({ tasks: [] })
+    await assert.rejects(() => run({ pb, today: "nope" }), /today/)
+  })
+})

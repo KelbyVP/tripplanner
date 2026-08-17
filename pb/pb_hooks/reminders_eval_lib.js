@@ -239,7 +239,7 @@ function upsertTask(app, notice, u) {
   }
 }
 
-function runEvaluation(app) {
+function runEvaluation(app, today) {
   var u = loadUtil()
   var lib = loadLib()
   var entry = loadEntryRules()
@@ -369,7 +369,7 @@ function runEvaluation(app) {
   }
 
   var notices = lib.evaluate({
-    today: u.todayUTC(),
+    today: u.todayUTC(today),
     travelers: plainTrav,
     documents: plainDocs,
     trips: plainTrips,

@@ -43,7 +43,7 @@ export async function run(opts) {
   const options = opts || {}
   const env = options.env || process.env
   const pb = options.pb || (await connectFromEnv(env))
-  const today = options.today || util.todayUTC()
+  const today = util.todayUTC(options.today)
   const send = options.sendFcm || sendFcm
   const sa = env.FCM_SERVICE_ACCOUNT_PATH || ""
 

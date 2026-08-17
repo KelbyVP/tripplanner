@@ -44,6 +44,13 @@ function watchConcernKey(docId, offset) {
 }
 
 function todayUTC(d) {
+  if (typeof d === "string") {
+    if (!parseUTC(d)) throw new Error("todayUTC: today must be YYYY-MM-DD")
+    return String(d).slice(0, 10)
+  }
+  if (d && typeof d.getUTCFullYear !== "function") {
+    throw new Error("todayUTC: today must be a Date or YYYY-MM-DD")
+  }
   var dt = d || new Date()
   var y = dt.getUTCFullYear()
   var m = String(dt.getUTCMonth() + 1)
@@ -51,6 +58,15 @@ function todayUTC(d) {
   var day = String(dt.getUTCDate())
   if (day.length < 2) day = "0" + day
   return y + "-" + m + "-" + day
+}
+
+/** Stamp a document confirm day. Pass today so tests do not patch the clock. */
+function stampLastConfirmedOn(doc, today) {
+  var day = todayUTC(today)
+  if (doc && typeof doc.set === "function") {
+    doc.set("last_confirmed_on", day)
+  }
+  return day
 }
 
 function daysBetween(a, b) {
@@ -113,6 +129,7 @@ module.exports = {
   asId: asId,
   asIdList: asIdList,
   todayUTC: todayUTC,
+  stampLastConfirmedOn: stampLastConfirmedOn,
   parseUTC: parseUTC,
   addDays: addDays,
   daysBetween: daysBetween,
