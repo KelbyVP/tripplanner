@@ -377,12 +377,18 @@ ArtworkReply ArtworkEnsure::listArtworks()
 {
     QUrlQuery artQuery;
     const QString role = m_job.role.isEmpty() ? kPostcard : m_job.role;
+    const QString key = m_job.subjectKey.trimmed();
+    const QString id = m_job.subjectId.trimmed();
     QString filter;
-    if (!m_job.subjectId.trimmed().isEmpty()) {
-        filter = QStringLiteral("subject_id = ") + quoteFilter(m_job.subjectId)
+    if (!key.isEmpty() && !id.isEmpty()) {
+        filter = QStringLiteral("(subject_key = ") + quoteFilter(key)
+            + QStringLiteral(" || subject_id = ") + quoteFilter(id)
+            + QStringLiteral(") && role = ") + quoteFilter(role);
+    } else if (!key.isEmpty()) {
+        filter = QStringLiteral("subject_key = ") + quoteFilter(key)
             + QStringLiteral(" && role = ") + quoteFilter(role);
     } else {
-        filter = QStringLiteral("subject_key = ") + quoteFilter(m_job.subjectKey)
+        filter = QStringLiteral("subject_id = ") + quoteFilter(id)
             + QStringLiteral(" && role = ") + quoteFilter(role);
     }
     artQuery.addQueryItem(QStringLiteral("filter"), filter);

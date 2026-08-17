@@ -1,5 +1,5 @@
 /**
- * Phase 2 step 2.7 / C40 — occasion artwork key from content fields.
+ * Occasion artwork keys come from day, start, and label.
  *
  * Client formula (ArtworkEnsure::occasionSubjectKey(dayId, start, label)):
  *   occasions: + slug(day) + / + slug(start) + / + slug(label)
