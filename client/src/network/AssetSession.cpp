@@ -4,23 +4,35 @@
 #include "ArtworkPipelineLog.h"
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
+#include "FixtureTrip.h"
 #include "ITripRepository.h"
 
 #include <QDate>
 #include <QStandardPaths>
 #include <QString>
 
+#include <memory>
+
 class AssetSession::Impl
 {
 public:
     explicit Impl(IAssetTransport &transport)
         : channel(transport)
-        , repository(FixtureRepository::instance(), &channel, QString())
+        , fixtureTrip(nullptr)
+        , fixture(&fixtureTrip)
     {
+        // Private fixture copy. A live overlay date must not move the
+        // process pager until Today binds this repository.
+        fixtureTrip.load(
+            QStringLiteral(":/qt/qml/TripPlanner/fixtures/escape_day6.json"));
+        repository = std::make_unique<DayTripRepository>(&fixture, &channel,
+                                                         QString());
     }
 
     AssetChannel channel;
-    DayTripRepository repository;
+    FixtureTrip fixtureTrip;
+    FixtureRepository fixture;
+    std::unique_ptr<DayTripRepository> repository;
 };
 
 AssetSession::AssetSession(IAssetTransport &transport, QObject *parent)
@@ -37,7 +49,7 @@ AssetSession::~AssetSession()
 void AssetSession::configureFromEnvironment()
 {
     AssetChannel *ch = channel();
-    DayTripRepository *repo = &m_impl->repository;
+    DayTripRepository *repo = m_impl->repository.get();
     const QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
     const QString resolvedEmail = email.isEmpty()
         ? QStringLiteral("artwork-client@tripplanner.local")
@@ -73,5 +85,5 @@ AssetChannel *AssetSession::captionChannel()
 
 ITripRepository *AssetSession::tripRepository()
 {
-    return &m_impl->repository;
+    return m_impl->repository.get();
 }

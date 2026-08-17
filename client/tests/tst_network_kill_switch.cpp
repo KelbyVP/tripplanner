@@ -18,12 +18,15 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
 
 #include "AssetChannel.h"
 #include "AssetSession.h"
+#include "DayIdentityCache.h"
 #include "FakeArtworkTransport.h"
+#include "FixtureTrip.h"
 #include "ITripRepository.h"
 #include "LiveAssets.h"
 #include "QmlNetworkKillSwitch.h"
@@ -46,6 +49,7 @@ private slots:
     void configureFromEnvironmentCopiesUrlAndPassword();
     void sessionOwnsIdleRepositoryWhenEnvEmpty();
     void configureFromEnvironmentCopiesTripPick();
+    void configureFromEnvironmentDoesNotMoveProcessFixture();
     void captionChannelAliasesChannel();
     void liveAssetsWiresSharedChannels();
     void killSwitchNullEngineIsQuiet();
@@ -75,10 +79,8 @@ void scriptReply(FakeAssetTransport &fake, const QString &method, const QString 
     fake.script(method, path, reply);
 }
 
-void scriptTripByIdHappyPath(FakeAssetTransport &fake)
+QJsonObject tripObject()
 {
-    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
-                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
     QJsonObject trip;
     trip.insert(QStringLiteral("id"), QStringLiteral("trip1"));
     trip.insert(QStringLiteral("name"), QStringLiteral("Norwegian Escape"));
@@ -86,24 +88,83 @@ void scriptTripByIdHappyPath(FakeAssetTransport &fake)
     trip.insert(QStringLiteral("reservation"), QStringLiteral("65851725"));
     trip.insert(QStringLiteral("start"), QStringLiteral("2026-09-26"));
     trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
-    scriptReply(fake, QStringLiteral("GET"), kTripByIdPath, 200,
-                QJsonDocument(trip).toJson(QJsonDocument::Compact));
+    return trip;
+}
+
+QJsonObject dayObject(const QString &date, const QString &kind,
+                      const QString &port, const QString &country, int offset)
+{
     QJsonObject day;
-    day.insert(QStringLiteral("id"), QStringLiteral("d-2026-09-28"));
-    day.insert(QStringLiteral("date"), QStringLiteral("2026-09-28"));
-    day.insert(QStringLiteral("kind"), QStringLiteral("port"));
-    day.insert(QStringLiteral("port_name"), QStringLiteral("Halifax"));
-    day.insert(QStringLiteral("country"), QStringLiteral("Canada"));
+    day.insert(QStringLiteral("id"), QStringLiteral("d-") + date);
+    day.insert(QStringLiteral("date"), date);
+    day.insert(QStringLiteral("kind"), kind);
+    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("country"), country);
     day.insert(QStringLiteral("scope"), QStringLiteral("esc-scope"));
-    day.insert(QStringLiteral("ship_time_offset_min"), 360);
+    day.insert(QStringLiteral("ship_time_offset_min"), offset);
+    return day;
+}
+
+QByteArray daysListBody(const QJsonArray &items)
+{
     QJsonObject list;
-    list.insert(QStringLiteral("items"), QJsonArray{day});
+    list.insert(QStringLiteral("items"), items);
     list.insert(QStringLiteral("page"), 1);
     list.insert(QStringLiteral("perPage"), 50);
     list.insert(QStringLiteral("totalPages"), 1);
-    list.insert(QStringLiteral("totalItems"), 1);
-    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
-                QJsonDocument(list).toJson(QJsonDocument::Compact));
+    list.insert(QStringLiteral("totalItems"), items.size());
+    return QJsonDocument(list).toJson(QJsonDocument::Compact);
+}
+
+void scriptTripByIdHappyPath(FakeAssetTransport &fake)
+{
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
+    scriptReply(fake, QStringLiteral("GET"), kTripByIdPath, 200,
+                QJsonDocument(tripObject()).toJson(QJsonDocument::Compact));
+    QJsonArray items;
+    items.append(dayObject(QStringLiteral("2026-09-28"), QStringLiteral("port"),
+                           QStringLiteral("Halifax"), QStringLiteral("Canada"), 360));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, daysListBody(items));
+}
+
+void scriptTripByIdEmbarkAndHalifax(FakeAssetTransport &fake)
+{
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
+    scriptReply(fake, QStringLiteral("GET"), kTripByIdPath, 200,
+                QJsonDocument(tripObject()).toJson(QJsonDocument::Compact));
+    QJsonArray items;
+    items.append(dayObject(QStringLiteral("2026-09-26"), QStringLiteral("embark"),
+                           QStringLiteral("New York"), QStringLiteral("USA"), 0));
+    items.append(dayObject(QStringLiteral("2026-09-28"), QStringLiteral("port"),
+                           QStringLiteral("Halifax"), QStringLiteral("Canada"), 360));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, daysListBody(items));
+}
+
+QString sessionDaysRoot()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/days/");
+}
+
+DayIdentitySnapshot plantedLastGood()
+{
+    DayIdentitySnapshot snap;
+    snap.trip.id = QStringLiteral("trip1");
+    snap.trip.ship = QStringLiteral("Norwegian Escape");
+    snap.trip.start = QDate(2026, 9, 26);
+    snap.trip.end = QDate(2026, 10, 12);
+    snap.trip.dayCount = 17;
+    snap.liveDate = QDate(2026, 10, 12);
+    DayIdentityRow row;
+    row.id = QStringLiteral("d-2026-10-12");
+    row.date = QDate(2026, 10, 12);
+    row.kind = QStringLiteral("disembark");
+    row.portName = QStringLiteral("Barcelona");
+    row.country = QStringLiteral("Spain");
+    snap.days.push_back(row);
+    return snap;
 }
 
 void settle(AssetChannel *channel)
@@ -116,6 +177,7 @@ void settle(AssetChannel *channel)
 
 void TstNetworkKillSwitch::init()
 {
+    QStandardPaths::setTestModeEnabled(true);
     qunsetenv("TP_URL");
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
@@ -231,6 +293,8 @@ void TstNetworkKillSwitch::configureFromEnvironmentCopiesUrlAndPassword()
 
 void TstNetworkKillSwitch::sessionOwnsIdleRepositoryWhenEnvEmpty()
 {
+    QVERIFY(DayIdentityCache(sessionDaysRoot()).write(plantedLastGood()));
+
     FakeAssetTransport fake;
     scriptTripByIdHappyPath(fake);
     AssetSession session(fake);
@@ -240,6 +304,8 @@ void TstNetworkKillSwitch::sessionOwnsIdleRepositoryWhenEnvEmpty()
     QVERIFY(repo);
     QCOMPARE(repo->state(), SyncState::Idle);
     QCOMPARE(repo->source(), Source::Fixture);
+    QCOMPARE(repo->snapshot().visible.shipShortName, QStringLiteral("Escape"));
+    QCOMPARE(repo->snapshot().visible.portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(session.channel()->identityState(), QStringLiteral("idle"));
     QCOMPARE(fake.calls().size(), 0);
     QVERIFY(session.channel()->token().isEmpty());
@@ -275,6 +341,38 @@ void TstNetworkKillSwitch::configureFromEnvironmentCopiesTripPick()
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_TRIP_ID");
     qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
+}
+
+void TstNetworkKillSwitch::configureFromEnvironmentDoesNotMoveProcessFixture()
+{
+    FixtureTrip *process = FixtureTrip::instance();
+    QVERIFY(process);
+    QVERIFY(process->selectDate(QDate(2026, 9, 28)));
+    QCOMPARE(process->data().date, QDate(2026, 9, 28));
+
+    qputenv("TP_URL", "http://artwork-channel.test");
+    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
+    qputenv("TP_TRIP_ID", "trip1");
+    qputenv("TP_LIVE_DATE", "2026-09-26");
+
+    FakeAssetTransport fake;
+    scriptTripByIdEmbarkAndHalifax(fake);
+    AssetSession session(fake);
+    session.configureFromEnvironment();
+    settle(session.channel());
+
+    ITripRepository *repo = session.tripRepository();
+    QVERIFY(repo);
+    QCOMPARE(repo->state(), SyncState::Ready);
+    QVERIFY(repo->selectDate(QDate(2026, 9, 26)));
+    QVERIFY(repo->visibleDay());
+    QCOMPARE(repo->visibleDay()->date, QDate(2026, 9, 26));
+    QCOMPARE(process->data().date, QDate(2026, 9, 28));
+
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_TRIP_ID");
     qunsetenv("TP_LIVE_DATE");
 }
 

@@ -653,10 +653,11 @@ void TstAssetChannel::dayIdentityLoopbackReadyOnSignal()
     QSignalSpy spy(&session.tripRepository()->notifier(),
                    &TripRepositorySignals::changed);
     session.configureFromEnvironment();
+    const int afterConfigure = spy.count();
     QVERIFY(session.channel()->hasInFlightRequest()
             || session.tripRepository()->state() != SyncState::Ready);
-    QTRY_VERIFY(spy.count() >= 1);
     QTRY_COMPARE(session.tripRepository()->state(), SyncState::Ready);
+    QVERIFY(spy.count() > afterConfigure);
     QCOMPARE(session.channel()->identityState(), QStringLiteral("ready"));
     QVERIFY(session.tripRepository()->visibleDay());
     QCOMPARE(session.tripRepository()->visibleDay()->portName, QStringLiteral("Halifax"));
