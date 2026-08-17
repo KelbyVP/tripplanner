@@ -81,7 +81,7 @@ export async function processQueue(opts) {
       log.push({ id: row.id, result: "skipped" })
       continue
     }
-    const lease = leaseExpiry(t, o.leaseMinutes)
+    const lease = leaseExpiry(t, o.leaseMinutes, o.fallbackMinutes)
     const token = newLeaseToken()
     const extra =
       typeof o.leaseFields === "function" ? o.leaseFields(row, current) || {} : {}

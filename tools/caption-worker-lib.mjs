@@ -398,6 +398,7 @@ export async function processQueue({
     now,
     maxItems: maxCaptions,
     leaseMinutes,
+    fallbackMinutes: 10,
     updateRow,
     getRow,
     pickRequested,

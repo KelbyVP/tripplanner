@@ -100,6 +100,27 @@ describe("processQueue", () => {
     assert.equal(still.length, 2)
   })
 
+  it("omitted or zero leaseMinutes writes a 10 minute lease (expected)", async () => {
+    const now = new Date("2026-08-14T12:00:00Z")
+    async function leaseWritten(leaseMinutes) {
+      const s = store([requestedCaption("r1")])
+      let written
+      const orig = s.updateRow
+      await processQueue({
+        ...queueOpts(s),
+        now,
+        leaseMinutes,
+        updateRow: async (id, patch) => {
+          if (patch.lease_expires) written = patch.lease_expires
+          return orig(id, patch)
+        },
+      })
+      return written
+    }
+    assert.equal(await leaseWritten(0), "2026-08-14T12:10:00.000Z")
+    assert.equal(await leaseWritten(undefined), "2026-08-14T12:10:00.000Z")
+  })
+
   it("no rows is a clean exit (edge)", async () => {
     const s = store([])
     const result = await processQueue(queueOpts(s))

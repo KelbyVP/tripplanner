@@ -50,6 +50,7 @@ function queueOpts(s, extras) {
     pickRequested: extra.pickRequested,
     prepare: extra.prepare,
     leaseFields: extra.leaseFields,
+    fallbackMinutes: extra.fallbackMinutes,
     runJob:
       extra.runJob ||
       (async ({ row, updateRow, log, started }) => {
@@ -314,6 +315,31 @@ describe("processQueue", () => {
     })
     assert.equal(result.processed, 1)
     assert.equal(s.get("r1").status, "approved")
+  })
+
+  it("omitted or zero leaseMinutes uses fallbackMinutes (expected)", async () => {
+    const now = new Date("2026-08-14T12:00:00Z")
+    async function leaseWritten(leaseMinutes, fallbackMinutes) {
+      const s = store([requested("r1")])
+      let written
+      const orig = s.updateRow
+      await processQueue({
+        rows: s.rows(),
+        now,
+        maxItems: 1,
+        leaseMinutes,
+        fallbackMinutes,
+        updateRow: async (id, patch) => {
+          if (patch.lease_expires) written = patch.lease_expires
+          return orig(id, patch)
+        },
+        runJob: async () => ({ processed: true }),
+      })
+      return written
+    }
+    assert.equal(await leaseWritten(0, 10), "2026-08-14T12:10:00.000Z")
+    assert.equal(await leaseWritten(undefined, 10), "2026-08-14T12:10:00.000Z")
+    assert.equal(await leaseWritten(0, 20), "2026-08-14T12:20:00.000Z")
   })
 
   it("empty rows and no reclaim is processed 0 (edge)", async () => {
