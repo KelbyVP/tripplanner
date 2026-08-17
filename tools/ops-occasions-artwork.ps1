@@ -21,7 +21,8 @@ $files = @(
   "pipeline/enqueue.js",
   "pipeline/engine.js",
   "pipeline/artwork.js",
-  "pipeline/caption.js"
+  "pipeline/caption.js",
+  "pipeline/lifecycle.js"
 )
 foreach ($n in $files) {
   $from = Join-Path $src $n

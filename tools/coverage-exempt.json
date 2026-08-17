@@ -1,14 +1,4 @@
 {
-  "pb/pb_hooks/artwork.pb.js": {
-    "reason": "Below the 99/95 floor.",
-    "line": 96.61,
-    "branch": 82.5
-  },
-  "pb/pb_hooks/caption.pb.js": {
-    "reason": "Below the 99/95 floor.",
-    "line": 81.12,
-    "branch": 61.22
-  },
   "pb/pb_hooks/caption_lib.js": {
     "reason": "Below the 99/95 floor.",
     "line": 100,

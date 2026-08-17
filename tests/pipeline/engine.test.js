@@ -516,17 +516,16 @@ describe("engine edges", () => {
 
 describe("wired hooks read the descriptor", () => {
   it("artwork create has no collection ternary (expected)", () => {
-    const src = readFileSync(join(root, "pb/pb_hooks/artwork.pb.js"), "utf8")
-    assert.match(src, /pipeline\/engine\.js/)
-    assert.match(src, /pipeline\/artwork\.js/)
-    assert.match(src, /engine\.resolveContext\(artworkDesc/)
+    const src = readFileSync(join(root, "pb/pb_hooks/pipeline/lifecycle.js"), "utf8")
+    assert.match(src, /artwork\.js/)
+    assert.match(src, /resolveContext/)
     assert.doesNotMatch(src, /contextFromOccasion/)
     assert.doesNotMatch(src, /contextFromSubject/)
   })
 
   it("caption create requires the caption descriptor (expected)", () => {
-    const src = readFileSync(join(root, "pb/pb_hooks/caption.pb.js"), "utf8")
-    assert.match(src, /pipeline\/engine\.js/)
-    assert.match(src, /pipeline\/caption\.js/)
+    const src = readFileSync(join(root, "pb/pb_hooks/pipeline/lifecycle.js"), "utf8")
+    assert.match(src, /caption\.js/)
+    assert.match(src, /resolveContext/)
   })
 })
