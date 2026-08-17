@@ -148,6 +148,17 @@ public:
         return true;
     }
 
+    CaptureRecord findBySha256(const QString &sha256) const override
+    {
+        if (sha256.isEmpty())
+            return {};
+        for (const CaptureRecord &row : m_entries) {
+            if (row.sha256.compare(sha256, Qt::CaseInsensitive) == 0)
+                return row;
+        }
+        return {};
+    }
+
     QVector<ClockObservation> clocks() const { return m_clocks; }
 
 private:

@@ -19,7 +19,9 @@
 #include "CaptureController.h"
 #include "CaptureSources.h"
 #include "FakeCaptureIndex.h"
+#include "FakePhotoPicker.h"
 #include "FakePlatformServices.h"
+#include "PhotoPicker.h"
 
 namespace {
 
@@ -215,6 +217,13 @@ private slots:
     void propertySweepDoesNotThrow();
     void recentModelIsReverseChronological();
     void sourcesMustNotNameDeviceLocalJson();
+    void requestImportThenOnePickedWritesImportedRow();
+    void requestImportFiveItems();
+    void pickCancelledWritesNothing();
+    void duplicateImportToastsAlreadyImported();
+    void importRefusesWhenStorageLow();
+    void onPickedAfterStorageDropToastsLow();
+    void setPhotoPickerDisconnectsPrevious();
 };
 
 void TstCaptureController::fakeVoiceTakeWritesBytesAndIndexRow()
@@ -615,6 +624,7 @@ void TstCaptureController::missingSourcesAndIndexDoNotCrash()
     c.takePhoto();
     c.startVideo();
     c.stopVideo();
+    c.requestImport();
     c.drain();
     QCOMPARE(c.state(), QStringLiteral("idle"));
     c.setSources(nullptr, nullptr, nullptr, nullptr);
@@ -815,6 +825,157 @@ void TstCaptureController::sourcesMustNotNameDeviceLocalJson()
         const QByteArray text = f.readAll();
         QVERIFY2(!text.contains("device_local.json"), qPrintable(path));
     }
+}
+
+void TstCaptureController::requestImportThenOnePickedWritesImportedRow()
+{
+    Harness h;
+    FakePhotoPicker picker;
+    picker.nextItems.append(PickedMedia{
+        QByteArrayLiteral("\xff\xd8\xffimported-one"),
+        QStringLiteral("one.jpg"),
+        QStringLiteral("image/jpeg")});
+    h.controller.setPhotoPicker(&picker);
+    h.controller.requestImport();
+    QCOMPARE(picker.requestCount, 1);
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.source, QStringLiteral("imported"));
+    QCOMPARE(row.importRoute, QStringLiteral("picker"));
+    QCOMPARE(row.importFilename, QStringLiteral("one.jpg"));
+    QCOMPARE(row.scopeKind, QStringLiteral("personal"));
+    QCOMPARE(h.controller.toast(), QStringLiteral("Saved to you only."));
+
+    picker.nextItems[0].bytes = QByteArrayLiteral("\xff\xd8second");
+    picker.nextItems[0].filename = QStringLiteral("two.jpg");
+    h.controller.requestImport();
+    QCOMPARE(h.index.listVisible().size(), 2);
+    QCOMPARE(h.index.listVisible().last().scopeKind, QStringLiteral("personal"));
+}
+
+void TstCaptureController::requestImportFiveItems()
+{
+    Harness h;
+    FakePhotoPicker picker;
+    for (int i = 0; i < 5; ++i) {
+        picker.nextItems.append(PickedMedia{
+            QByteArrayLiteral("jpeg-") + QByteArray::number(i),
+            QStringLiteral("n%1.jpg").arg(i),
+            QStringLiteral("image/jpeg")});
+    }
+    h.controller.setPhotoPicker(&picker);
+    h.controller.requestImport();
+    QCOMPARE(h.index.listVisible().size(), 5);
+}
+
+void TstCaptureController::pickCancelledWritesNothing()
+{
+    Harness h;
+    FakePhotoPicker picker;
+    picker.cancelNext = true;
+    h.controller.setPhotoPicker(&picker);
+    h.controller.requestImport();
+    QCOMPARE(h.index.listVisible().size(), 0);
+}
+
+void TstCaptureController::duplicateImportToastsAlreadyImported()
+{
+    Harness h;
+    const QByteArray bytes = QByteArrayLiteral("\xff\xd8") + QByteArrayLiteral("dup");
+    FakePhotoPicker picker;
+    picker.nextItems.append(PickedMedia{
+        bytes, QStringLiteral("a.jpg"), QStringLiteral("image/jpeg")});
+    h.controller.setPhotoPicker(&picker);
+    h.controller.requestImport();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    picker.nextItems[0].filename = QStringLiteral("b.jpg");
+    h.controller.requestImport();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.controller.toast(), QStringLiteral("Already imported"));
+}
+
+void TstCaptureController::importRefusesWhenStorageLow()
+{
+    Harness h;
+    h.storage.free = kMinFree - 1;
+    FakePhotoPicker picker;
+    picker.nextItems.append(PickedMedia{
+        QByteArrayLiteral("x"), QStringLiteral("x.jpg"),
+        QStringLiteral("image/jpeg")});
+    h.controller.setPhotoPicker(&picker);
+    h.controller.requestImport();
+    QCOMPARE(h.controller.state(), QStringLiteral("full"));
+    QCOMPARE(h.controller.toast(), QStringLiteral("Storage is low"));
+    QCOMPARE(h.index.listVisible().size(), 0);
+    QCOMPARE(picker.requestCount, 0);
+
+    h.storage.free = 8LL * 1024 * kMib;
+    h.controller.startVoice();
+    h.controller.requestImport();
+    QCOMPARE(picker.requestCount, 0);
+    h.controller.stopVoice();
+    h.controller.setPhotoPicker(nullptr);
+    h.controller.requestImport();
+    QCOMPARE(picker.requestCount, 0);
+}
+
+class HoldPicker : public PhotoPicker
+{
+public:
+    int requestCount{0};
+    void requestPick() override { ++requestCount; }
+    void fire(const QVector<PickedMedia> &items) { emit picked(items); }
+};
+
+void TstCaptureController::onPickedAfterStorageDropToastsLow()
+{
+    Harness h;
+    QVERIFY(writeRaw(QDir(h.tmp.path()).filePath(QStringLiteral("app_state.json")),
+                     QByteArrayLiteral("{\"first_use_done\":true}")));
+    h.controller.setAppDataRoot(h.tmp.path());
+    HoldPicker picker;
+    h.controller.setPhotoPicker(&picker);
+    h.controller.requestImport();
+    QCOMPARE(picker.requestCount, 1);
+    h.storage.free = kMinFree;
+    PickedMedia huge;
+    huge.bytes = QByteArray(int(kMinFree) + 1, 'y');
+    huge.filename = QStringLiteral("huge.jpg");
+    huge.mime = QStringLiteral("image/jpeg");
+    picker.fire({huge});
+    QCOMPARE(h.controller.toast(), QStringLiteral("Storage is low"));
+    QCOMPARE(h.index.listVisible().size(), 0);
+
+    h.storage.free = kMinFree - 1;
+    picker.fire({PickedMedia{QByteArrayLiteral("tiny"), QStringLiteral("t.jpg"),
+                             QStringLiteral("image/jpeg")}});
+    QCOMPARE(h.controller.state(), QStringLiteral("full"));
+
+    h.controller.setSources(&h.media, nullptr, &h.location, &h.storage);
+    picker.fire({PickedMedia{QByteArrayLiteral("noclock"), QStringLiteral("n.jpg"),
+                             QStringLiteral("image/jpeg")}});
+    h.controller.setSources(&h.media, &h.clock, &h.location, &h.storage);
+    h.controller.setIndex(nullptr);
+    picker.fire({PickedMedia{QByteArrayLiteral("z"), QStringLiteral("z.jpg"),
+                             QStringLiteral("image/jpeg")}});
+    QCOMPARE(h.index.listVisible().size(), 0);
+}
+
+void TstCaptureController::setPhotoPickerDisconnectsPrevious()
+{
+    Harness h;
+    FakePhotoPicker first;
+    first.nextItems.append(PickedMedia{
+        QByteArrayLiteral("aa"), QStringLiteral("a.jpg"),
+        QStringLiteral("image/jpeg")});
+    FakePhotoPicker second;
+    second.cancelNext = true;
+    h.controller.setPhotoPicker(&first);
+    h.controller.setPhotoPicker(&second);
+    h.controller.requestImport();
+    QCOMPARE(first.requestCount, 0);
+    QCOMPARE(second.requestCount, 1);
+    QCOMPARE(h.index.listVisible().size(), 0);
 }
 
 QTEST_MAIN(TstCaptureController)

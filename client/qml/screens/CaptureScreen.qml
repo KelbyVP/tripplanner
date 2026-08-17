@@ -22,6 +22,13 @@ Item {
         color: Skin.ink
     }
 
+    ImportSheet {
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.pageInset
+        z: 1
+    }
+
     ListView {
         anchors.top: finder.bottom
         anchors.left: parent.left

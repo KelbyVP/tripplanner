@@ -4,6 +4,8 @@
 #include "CaptureSources.h"
 #include "FixtureTrip.h"
 #include "IPlatformServices.h"
+#include "MediaImport.h"
+#include "PhotoPicker.h"
 #include "TripDataParser.h"
 
 #include <algorithm>
@@ -314,6 +316,54 @@ void CaptureController::stopVideo()
         return;
     }
     finishTake(QStringLiteral("video"));
+}
+
+void CaptureController::requestImport()
+{
+    if (!m_picker || !m_index || !m_storage || !m_clock)
+        return;
+    if (m_state == QLatin1String("recording"))
+        return;
+    if (refuseIfFull(false))
+        return;
+    m_picker->requestPick();
+}
+
+void CaptureController::setPhotoPicker(PhotoPicker *picker)
+{
+    if (m_picker)
+        disconnect(m_picker, nullptr, this, nullptr);
+    m_picker = picker;
+    if (!m_picker)
+        return;
+    connect(m_picker, &PhotoPicker::picked, this, &CaptureController::onPicked);
+}
+
+void CaptureController::onPicked(const QVector<PickedMedia> &items)
+{
+    if (!m_index || !m_storage || !m_clock)
+        return;
+    if (refuseIfFull(false))
+        return;
+    MediaImport importer(capturesRoot(), m_index, m_storage, m_clock, m_platform);
+    importer.setDayStamp(m_day);
+    const QVector<CaptureRecord> vis = m_index->listVisible();
+    if (!vis.isEmpty())
+        importer.setJoinScope(vis.last().scopeKind, vis.last().scopeId);
+    const MediaImport::Outcome out = importer.importPicked(items);
+    if (out.duplicates > 0)
+        setToast(QStringLiteral("Already imported"));
+    else if (out.imported > 0) {
+        if (!m_firstUseDone) {
+            markFirstUseDone();
+            setToast(QStringLiteral("Saved to you only."));
+        } else {
+            setToast(QStringLiteral("Photo saved"));
+        }
+    } else if (!out.toast.isEmpty()) {
+        setToast(out.toast);
+    }
+    refreshRecent();
 }
 
 void CaptureController::drain()

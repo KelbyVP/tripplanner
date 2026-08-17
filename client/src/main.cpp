@@ -7,13 +7,20 @@
 #include <QStorageInfo>
 #include <QSysInfo>
 
+#include "AndroidPhotoPicker.h"
 #include "CaptureController.h"
 #include "CaptureIndex.h"
 #include "CaptureSources.h"
+#include "FolderPhotoPicker.h"
 #include "Fonts.h"
 #include "IPlatformServices.h"
 #include "QtMediaSource.h"
 #include "SkinController.h"
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shobjidl.h>
+#endif
 
 #ifdef Q_OS_ANDROID
 void tpRunFaceProbe();
@@ -97,7 +104,45 @@ public:
     VolumeStorage storage;
     AppPlatform platform;
     FileCaptureIndex index;
+#ifdef Q_OS_ANDROID
+    AndroidPhotoPicker picker;
+#else
+    FolderPhotoPicker picker;
+#endif
 };
+
+#ifndef Q_OS_ANDROID
+QString nativeChooseFolder()
+{
+#ifdef Q_OS_WIN
+    IFileDialog *dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_IFileDialog, reinterpret_cast<void **>(&dlg)))
+        || !dlg) {
+        return {};
+    }
+    DWORD opts = 0;
+    dlg->GetOptions(&opts);
+    dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+    QString path;
+    if (SUCCEEDED(dlg->Show(nullptr))) {
+        IShellItem *item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item)) && item) {
+            PWSTR wpath = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &wpath)) && wpath) {
+                path = QString::fromWCharArray(wpath);
+                CoTaskMemFree(wpath);
+            }
+            item->Release();
+        }
+    }
+    dlg->Release();
+    return path;
+#else
+    return {};
+#endif
+}
+#endif
 
 } // namespace
 
@@ -157,6 +202,10 @@ int main(int argc, char *argv[])
         cap->setIndex(&bundle->index);
         cap->setSources(&bundle->media, &bundle->clock, &bundle->location,
                         &bundle->storage);
+        cap->setPhotoPicker(&bundle->picker);
+#ifndef Q_OS_ANDROID
+        bundle->picker.setFolderChooser([]() { return nativeChooseFolder(); });
+#endif
     }
 
     return app.exec();

@@ -455,6 +455,17 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
     return true;
 }
 
+CaptureRecord FileCaptureIndex::findBySha256(const QString &sha256) const
+{
+    if (sha256.isEmpty())
+        return {};
+    for (const CaptureRecord &row : m_entries) {
+        if (row.sha256.compare(sha256, Qt::CaseInsensitive) == 0)
+            return row;
+    }
+    return {};
+}
+
 bool FileCaptureIndex::load()
 {
     m_lastEvent.clear();

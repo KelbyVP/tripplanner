@@ -48,6 +48,10 @@ set(TP_SOURCES
     src/capture/CaptureIndex.cpp
     src/capture/CaptureClock.cpp
     src/capture/CaptureController.cpp
+    src/capture/PhotoPicker.cpp
+    src/capture/MediaImport.cpp
+    src/capture/AndroidPhotoPicker.cpp
+    src/capture/FolderPhotoPicker.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
@@ -74,6 +78,7 @@ qt_add_qml_module(TripPlannerCore
         qml/screens/TodayScreen.qml
         qml/screens/LeaveByScreen.qml
         qml/screens/CaptureScreen.qml
+        qml/capture/ImportSheet.qml
         qml/screens/StubScreen.qml
         qml/components/JillBottomNav.qml
         qml/components/CaptureBar.qml
@@ -122,6 +127,7 @@ target_link_libraries(TripPlannerApp PRIVATE
 
 # Windows exe icon. Paths must stay in this file so verify-ui.ps1 sees them.
 if(WIN32)
+    target_link_libraries(TripPlannerApp PRIVATE ole32 uuid)
     target_sources(TripPlannerApp PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.rc")
     set(TP_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app/TripPlanner.ico")

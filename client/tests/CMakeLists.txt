@@ -129,6 +129,11 @@ tp_add_cpp_test(tst_capture_voice tst_capture_voice.cpp)
 target_include_directories(tst_capture_voice PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Copy-whole import through the async picker seam. No Multimedia.
+tp_add_cpp_test(tst_media_import tst_media_import.cpp)
+target_include_directories(tst_media_import PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Offscreen probe of the app media wrapper. Core does not compile this file.
 qt_add_executable(tst_qt_capture_sources
     tst_qt_capture_sources.cpp

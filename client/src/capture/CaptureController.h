@@ -6,6 +6,7 @@
 #include <QString>
 
 #include "CaptureClock.h"
+#include "PhotoPicker.h"
 
 class CaptureIndex;
 class ClockSource;
@@ -59,6 +60,7 @@ public:
     Q_INVOKABLE void takePhoto();
     Q_INVOKABLE void startVideo();
     Q_INVOKABLE void stopVideo();
+    Q_INVOKABLE void requestImport();
     void drain();
     void setDayStamp(const DayStamp &stamp);
     DayStamp dayStamp() const { return m_day; }
@@ -67,6 +69,7 @@ public:
     void setIndex(CaptureIndex *index);
     void setPlatform(const IPlatformServices *platform);
     void setAppDataRoot(const QString &root);
+    void setPhotoPicker(PhotoPicker *picker);
 
 signals:
     void toastChanged();
@@ -87,6 +90,7 @@ private:
     void refreshRecent();
     void setToast(const QString &text);
     void setState(const QString &state);
+    void onPicked(const QVector<PickedMedia> &items);
     void startLevelPoll();
     void stopLevelPoll();
     void pollLevel();
@@ -98,6 +102,7 @@ private:
     LocationSource *m_location{nullptr};
     StorageSource *m_storage{nullptr};
     CaptureIndex *m_index{nullptr};
+    PhotoPicker *m_picker{nullptr};
     const IPlatformServices *m_platform{nullptr};
     RecentCaptureModel *m_recent{nullptr};
     DayStamp m_day;

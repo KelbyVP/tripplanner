@@ -122,6 +122,8 @@ private slots:
     void saveFailRollsBackAndLoadOpenFail();
     void recoverSkipsSidecarsAndMixedJson();
     void ingestRemoteNewDayKeepsOneId();
+    void findBySha256HitsAndMisses();
+    void listVisibleReturnsAppCaptureAndImported();
 };
 
 void TstCaptureIndex::appendListGetReload()
@@ -746,6 +748,49 @@ void TstCaptureIndex::ingestRemoteNewDayKeepsOneId()
     FileCaptureIndex again(tmp.path(), plat);
     QCOMPARE(again.listVisible().size(), 1);
     QCOMPARE(again.get(kId).path, got.path);
+}
+
+void TstCaptureIndex::findBySha256HitsAndMisses()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices plat;
+    FileCaptureIndex idx(tmp.path(), plat);
+    CaptureRecord row = photoRow();
+    QVERIFY(idx.append(row));
+    QCOMPARE(idx.findBySha256(row.sha256).id, kId);
+    QCOMPARE(idx.findBySha256(row.sha256.toUpper()).id, kId);
+    QCOMPARE(idx.findBySha256(QStringLiteral("deadbeef")).id, QString());
+    QCOMPARE(idx.findBySha256(QString()).id, QString());
+
+    FakeCaptureIndex fake;
+    QVERIFY(fake.append(row));
+    QCOMPARE(fake.findBySha256(row.sha256).id, kId);
+    QCOMPARE(fake.findBySha256(QStringLiteral("nope")).id, QString());
+}
+
+void TstCaptureIndex::listVisibleReturnsAppCaptureAndImported()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices plat;
+    FileCaptureIndex idx(tmp.path(), plat);
+    CaptureRecord app = photoRow();
+    app.source = QStringLiteral("app_capture");
+    QVERIFY(idx.append(app));
+    CaptureRecord imported = photoRow();
+    imported.id = QStringLiteral("c0ffee00-0000-4000-8000-000000000099");
+    imported.source = QStringLiteral("imported");
+    imported.importRoute = QStringLiteral("picker");
+    imported.importFilename = QStringLiteral("roll.jpg");
+    imported.sha256 = QString::fromLatin1(shaHex(QByteArrayLiteral("other")));
+    QVERIFY(idx.append(imported));
+    const QVector<CaptureRecord> vis = idx.listVisible();
+    QCOMPARE(vis.size(), 2);
+    QCOMPARE(vis.at(0).source, QStringLiteral("app_capture"));
+    QCOMPARE(vis.at(1).source, QStringLiteral("imported"));
+    QCOMPARE(idx.findBySha256(imported.sha256).importFilename,
+             QStringLiteral("roll.jpg"));
 }
 
 QTEST_MAIN(TstCaptureIndex)
