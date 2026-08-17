@@ -37,6 +37,9 @@ private slots:
 
     void selectPrevNextClampAtEnds();
     void selectLiveDayReturnsToHalifax();
+    void selectDateOnCurrentDateDoesNotEmit();
+    void selectDateMissKeepsSelection();
+    void selectDateMovesAndEmits();
     void tripChangedEmitsOnRealChangeOnly();
     void dataAfterNextDayIsSydney();
 
@@ -389,6 +392,52 @@ void TstFixtureTrip::selectLiveDayReturnsToHalifax()
     QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
     QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
     QVERIFY(fixture.isLiveDay());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::selectDateOnCurrentDateDoesNotEmit()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-same.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(fixture.selectDate(QDate(2026, 9, 28)));
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::selectDateMissKeepsSelection()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-miss.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(!fixture.selectDate(QDate(2099, 1, 1)));
+    QVERIFY(!fixture.selectDate(QDate()));
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::selectDateMovesAndEmits()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-move.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(fixture.selectDate(QDate(2026, 9, 29)));
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 29));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
     QFile::remove(path);
 }
 

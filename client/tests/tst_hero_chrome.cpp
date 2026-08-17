@@ -2,11 +2,14 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDate>
 
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
+#include "ITripRepository.h"
 #include "TodayViewModel.h"
 #include "LeaveByViewModel.h"
+#include "fake/FakeTripRepository.h"
 
 #include <memory>
 #include <vector>
@@ -19,6 +22,8 @@ private slots:
     void init();
 
     void chromeWordCountPinsTheBoundStrings();
+    void liveSourceJournalIsSevenTokensAndChipSilent();
+    void lastGoodSourcePaintsAVisibleChip();
     void manifestLoadNotifiesTheViewModel();
     void heroSourceUsesManifestEntry();
     void heroSourceFallsBackToDayKindPlate();
@@ -90,6 +95,50 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     QCOMPARE(leaveByWords, 64);
 
     QCOMPARE(wordCount(today.fixtureBanner()), 5);
+    QVERIFY(today.syncChip().isEmpty());
+}
+
+void TstHeroChrome::liveSourceJournalIsSevenTokensAndChipSilent()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("Norwegian Escape");
+    day.dayNumber = 3;
+    day.dayCount = 17;
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    day.label.clear();
+    fake.setVisible(day);
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+
+    TodayViewModel today(nullptr);
+    today.setTripRepository(&fake);
+    QCOMPARE(wordCount(today.journalLine()), 7);
+    QCOMPARE(wordCount(today.fixtureBanner()), 0);
+    QVERIFY(today.syncChip().isEmpty());
+}
+
+void TstHeroChrome::lastGoodSourcePaintsAVisibleChip()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("Norwegian Escape");
+    day.dayNumber = 3;
+    day.dayCount = 17;
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    day.label.clear();
+    fake.setVisible(day);
+    fake.setSource(Source::LastGood);
+    fake.setState(SyncState::Offline);
+
+    TodayViewModel today(nullptr);
+    today.setTripRepository(&fake);
+    QCOMPARE(wordCount(today.journalLine()), 7);
+    QCOMPARE(wordCount(today.fixtureBanner()), 0);
+    QCOMPARE(today.syncChip(), QStringLiteral("Offline"));
+    QCOMPARE(wordCount(today.syncChip()), 1);
 }
 
 void TstHeroChrome::manifestLoadNotifiesTheViewModel()

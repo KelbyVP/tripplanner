@@ -4,6 +4,7 @@
 
 #include <QtTest>
 #include <QColor>
+#include <QDate>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -18,11 +19,14 @@
 #include "AssetCache.h"
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
+#include "DayTripRepository.h"
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
+#include "ITripRepository.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
 #include "fake/FakeArtworkTransport.h"
+#include "fake/FakeTripRepository.h"
 
 #include <memory>
 #include <vector>
@@ -74,15 +78,26 @@ private slots:
     void occasionModelRejectsBadIndexAndRole();
     void occasionModelRejectsStaleIndexAfterReset();
     void occasionModelCountsNoChildRows();
-    void pollTimeoutNoChannelIsQuiet();
     void pollTimeoutWhileRequestingTicks();
     void pollTimeoutWhenReadyPrefetches();
+    void viewModelIsNotAPollScheduler();
     void todayNotifiesWhenAttachedFixtureChanges();
     void setFixtureDisconnectsTheOldFixture();
     void fixtureBannerReadsTheLabel();
     void todayCloseLabelIsComposed();
     void toastStringsAreComposed();
     void singletonFactoryWiresTheFixture();
+    void createUsesInjectedDayTripRepository();
+    void dayTripRepositoryAttachDoesNotRetrigger();
+    void selectDateOnCurrentDateDoesNotEmit();
+    void selectDateMissClearsOccasions();
+    void swipeNextStartsNoRefresh();
+    void notifyAllStartsNoRefresh();
+    void liveSourcePaintsShipAndSilentChip();
+    void lastGoodSourcePaintsOfflineChip();
+    void failedStatePaintsSyncFailedChip();
+    void noRepositoryPaintsSyncFailedChip();
+    void fixtureSourceChipIsSilent();
     void pagingThroughFixtureUpdatesThePage();
     void pagerPropertiesFollowFixtureTrip();
     void stampReadsAtlanticCrossingOnOctoberFifth();
@@ -151,6 +166,7 @@ void TstTodayViewModel::init()
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
     TodayViewModel::setSharedChannels(nullptr, nullptr);
+    TodayViewModel::setSharedTripRepository(nullptr);
     ArtworkPipelineLog::instance().setPath(QString());
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
@@ -1041,6 +1057,201 @@ void TstTodayViewModel::singletonFactoryWiresTheFixture()
     delete today;
 }
 
+void TstTodayViewModel::createUsesInjectedDayTripRepository()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("InjectedShip");
+    day.dayNumber = 1;
+    day.dayCount = 1;
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    fake.setVisible(day);
+    TodayViewModel::setSharedTripRepository(&fake);
+
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    QCOMPARE(today->journalLine(), QStringLiteral("InjectedShip · day 1 of 1"));
+    QCOMPARE(today->dateLabel(), QStringLiteral("Monday, September 28"));
+    TodayViewModel::setSharedTripRepository(nullptr);
+    delete today;
+}
+
+void TstTodayViewModel::dayTripRepositoryAttachDoesNotRetrigger()
+{
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake);
+    FixtureRepository fixture(&m_fixture);
+    DayTripRepository repo(&fixture, &channel, QString());
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&channel);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+    QVERIFY(vm.syncChip().isEmpty());
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+}
+
+void TstTodayViewModel::selectDateOnCurrentDateDoesNotEmit()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QSignalSpy trip(&m_fixture, &FixtureTrip::tripChanged);
+    QSignalSpy journal(&vm, &TodayViewModel::journalChanged);
+    QVERIFY(vm.selectDate(QDate(2026, 9, 28)));
+    QCOMPARE(trip.count(), 0);
+    QCOMPARE(journal.count(), 0);
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+}
+
+void TstTodayViewModel::selectDateMissClearsOccasions()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("Escape");
+    day.dayNumber = 3;
+    day.dayCount = 17;
+    Occasion breakfast;
+    breakfast.time = QStringLiteral("7:30 AM");
+    breakfast.name = QStringLiteral("Breakfast");
+    day.occasions = {breakfast};
+    fake.setVisible(day);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+
+    QVERIFY(!vm.selectDate(QDate(2099, 1, 1)));
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+    QCOMPARE(fake.refreshCalls, 0);
+}
+
+void TstTodayViewModel::swipeNextStartsNoRefresh()
+{
+    FakeTripRepository fake;
+    TripData halifax;
+    halifax.date = QDate(2026, 9, 28);
+    halifax.liveDate = QDate(2026, 9, 28);
+    halifax.shipShortName = QStringLiteral("Escape");
+    halifax.dayNumber = 3;
+    halifax.dayCount = 17;
+    halifax.portTitle = QStringLiteral("Halifax, Canada");
+    TripData sydney = halifax;
+    sydney.date = QDate(2026, 9, 29);
+    sydney.dayNumber = 4;
+    sydney.portTitle = QStringLiteral("Sydney NS, Canada");
+    fake.setDays({halifax, sydney});
+    fake.setVisible(halifax);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(fake.refreshCalls, 0);
+
+    vm.selectNextDay();
+    QCOMPARE(fake.refreshCalls, 0);
+    QCOMPARE(vm.stampPlace(), QStringLiteral("SYDNEY NS"));
+}
+
+void TstTodayViewModel::notifyAllStartsNoRefresh()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("Escape");
+    day.dayNumber = 3;
+    day.dayCount = 17;
+    fake.setVisible(day);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(fake.refreshCalls, 0);
+    QCOMPARE(fake.enqueueCalls, 0);
+    fake.emitChanged();
+    QCOMPARE(fake.refreshCalls, 0);
+    QCOMPARE(fake.enqueueCalls, 0);
+}
+
+void TstTodayViewModel::liveSourcePaintsShipAndSilentChip()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("Norwegian Escape");
+    day.dayNumber = 3;
+    day.dayCount = 17;
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    day.label.clear();
+    fake.setVisible(day);
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(vm.journalLine(), QStringLiteral("Norwegian Escape · day 3 of 17"));
+    QVERIFY(vm.fixtureBanner().isEmpty());
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+    QCOMPARE(vm.stampRegion(), QStringLiteral("CANADA"));
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::lastGoodSourcePaintsOfflineChip()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("Norwegian Escape");
+    day.dayNumber = 3;
+    day.dayCount = 17;
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    day.label.clear();
+    fake.setVisible(day);
+    fake.setSource(Source::LastGood);
+    fake.setState(SyncState::Offline);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(vm.journalLine(), QStringLiteral("Norwegian Escape · day 3 of 17"));
+    QVERIFY(vm.fixtureBanner().isEmpty());
+    QCOMPARE(vm.syncChip(), QStringLiteral("Offline"));
+
+    fake.setState(SyncState::Failed);
+    fake.emitChanged();
+    QCOMPARE(vm.syncChip(), QStringLiteral("Sync failed"));
+}
+
+void TstTodayViewModel::failedStatePaintsSyncFailedChip()
+{
+    FakeTripRepository fake;
+    TripData day;
+    day.date = QDate(2026, 9, 28);
+    day.shipShortName = QStringLiteral("Escape");
+    day.dayNumber = 3;
+    day.dayCount = 17;
+    fake.setVisible(day);
+    fake.setState(SyncState::Failed);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(vm.syncChip(), QStringLiteral("Sync failed"));
+}
+
+void TstTodayViewModel::noRepositoryPaintsSyncFailedChip()
+{
+    TodayViewModel vm(nullptr);
+    QCOMPARE(vm.syncChip(), QStringLiteral("Sync failed"));
+}
+
+void TstTodayViewModel::fixtureSourceChipIsSilent()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QVERIFY(vm.syncChip().isEmpty());
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
+}
+
 void TstTodayViewModel::pagingThroughFixtureUpdatesThePage()
 {
     TodayViewModel vm(nullptr);
@@ -1853,9 +2064,6 @@ void TstTodayViewModel::todayHeroLogKeepsTheLastPathWhenTheCacheFileVanishes()
     QVERIFY(QFile::remove(localFile));
     QVERIFY(vm.heroSource().isEmpty());
 
-    QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
-    QVERIFY(vm.heroSource().isEmpty());
-
     QFile logFile(logPath);
     QVERIFY(logFile.open(QIODevice::ReadOnly));
     const QStringList lines = QString::fromLatin1(logFile.readAll())
@@ -2155,13 +2363,12 @@ void TstTodayViewModel::duplicateSettersDoNotRetrigger()
     QFile::remove(path);
 }
 
-void TstTodayViewModel::pollTimeoutNoChannelIsQuiet()
+void TstTodayViewModel::viewModelIsNotAPollScheduler()
 {
     TodayViewModel vm(nullptr);
-    vm.setTripRepository(wrap(&m_fixture));
-    QTRY_COMPARE(vm.artworkState(), QStringLiteral("idle"));
-    QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
-    QTRY_COMPARE(vm.artworkState(), QStringLiteral("idle"));
+    const QMetaObject *meta = vm.metaObject();
+    QCOMPARE(meta->indexOfSlot("onPollTimeout()"), -1);
+    QCOMPARE(meta->indexOfMethod("syncPollTimer()"), -1);
 }
 
 void TstTodayViewModel::pollTimeoutWhileRequestingTicks()
@@ -2224,11 +2431,8 @@ void TstTodayViewModel::pollTimeoutWhenReadyPrefetches()
     QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
     const int daysBefore = fake.count(QStringLiteral("GET"), kDaysPath);
     QVERIFY(daysBefore >= 1);
-
-    QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
-    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), daysBefore);
     QTRY_COMPARE(vm.artworkState(), QStringLiteral("ready"));
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), daysBefore);
 }
 
 void TstTodayViewModel::skinChangeRefreshesOccasionColors()

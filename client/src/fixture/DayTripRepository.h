@@ -82,4 +82,7 @@ private:
     QString m_baseUrl;
     QString m_password;
     QDate m_liveDateOverride;
+    QString m_seenIdentityState;
+    QString m_seenIdentityText;
+    QString m_seenIdentityError;
 };

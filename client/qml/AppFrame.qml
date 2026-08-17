@@ -40,6 +40,26 @@ Item {
                 spacing: 0
 
                 Item {
+                    id: statusStrip
+                    objectName: "statusStrip"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Today.syncChip.length > 0 ? 20 : 0
+                    visible: Today.syncChip.length > 0
+
+                    Text {
+                        id: syncChip
+                        objectName: "syncChip"
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.pageInset
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Today.syncChip
+                        color: frame.onDarkPage ? Skin.frame : Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: 11
+                    }
+                }
+
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 

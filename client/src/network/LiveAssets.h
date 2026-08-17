@@ -15,5 +15,6 @@ struct LiveAssets
     {
         session.configureFromEnvironment();
         TodayViewModel::setSharedChannels(session.channel(), session.captionChannel());
+        TodayViewModel::setSharedTripRepository(session.tripRepository());
     }
 };

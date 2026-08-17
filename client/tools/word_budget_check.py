@@ -43,6 +43,7 @@ CHROME = {
     "Today.stampRegion",
     "Today.stampDate",
     "Today.fixtureBanner",
+    "Today.syncChip",
     "Today.closeLabel",
     "LeaveBy.clockLine",
     "LeaveBy.positionLabel",

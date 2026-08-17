@@ -2,10 +2,10 @@
 
 #include <QAbstractListModel>
 #include <QColor>
+#include <QDate>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
-#include <QTimer>
 #include <QVector>
 
 #include "TripData.h"
@@ -56,6 +56,7 @@ class TodayViewModel : public QObject
 
     Q_PROPERTY(QString dateLabel READ dateLabel NOTIFY dateLabelChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
+    Q_PROPERTY(QString syncChip READ syncChip NOTIFY syncChipChanged)
     Q_PROPERTY(QString journalLine READ journalLine NOTIFY journalChanged)
     Q_PROPERTY(QString stampPlace READ stampPlace NOTIFY journalChanged)
     Q_PROPERTY(QString stampRegion READ stampRegion NOTIFY journalChanged)
@@ -86,11 +87,13 @@ public:
     // create() when one exists, and this singleton must be built by create().
     explicit TodayViewModel(QObject *parent);
 
-    /// Builds the QML singleton and wires it to the process fixture repository.
+    /// Builds the QML singleton and wires the injected trip repository.
     static TodayViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
     /// Composition root injects non-owning pointers before the first QML load.
     static void setSharedChannels(AssetChannel *artwork, AssetChannel *caption);
+    /// Composition root injects the trip repository before the first QML load.
+    static void setSharedTripRepository(ITripRepository *repo);
 
     void setTripRepository(ITripRepository *repo);
 
@@ -108,6 +111,7 @@ public:
 
     QString dateLabel() const;
     QString fixtureBanner() const;
+    QString syncChip() const;
     QString journalLine() const;
     QString stampPlace() const;
     QString stampRegion() const;
@@ -133,6 +137,7 @@ public:
     Q_INVOKABLE void selectPrevDay();
     Q_INVOKABLE void selectNextDay();
     Q_INVOKABLE void selectLiveDay();
+    bool selectDate(const QDate &date);
     bool canGoPrev() const;
     bool canGoNext() const;
     bool isLiveDay() const;
@@ -140,14 +145,12 @@ public:
 signals:
     void dateLabelChanged();
     void fixtureChanged();
+    void syncChipChanged();
     void journalChanged();
     void occasionsChanged();
     void selectedOccasionChanged();
     void detailChanged();
     void artworkStateChanged();
-
-private slots:
-    void onPollTimeout();
 
 private:
     void notifyAll();
@@ -157,7 +160,6 @@ private:
     /// Walks every other day once. The caller must hold a channel and a
     /// repository; maybeEnsurePostcard() is the one caller and it gates on both.
     void prefetchOtherDays();
-    void syncPollTimer();
     void rememberVisibleHero();
     void logTodayHero();
     QString effectiveBaseUrl() const;
@@ -165,7 +167,6 @@ private:
     ITripRepository *m_repo{nullptr};
     AssetChannel *m_channel{nullptr};
     AssetChannel *m_captions{nullptr};
-    QTimer m_pollTimer;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};
     QString m_cacheFileUrl;

@@ -181,6 +181,23 @@ TestCase {
         compare(ashore.visible, true)
     }
 
+    function test_sync_chip_slot_is_on_the_frame() {
+        var page = openToday()
+        compare(findNamed(page, "syncChip"), null)
+        compare(findNamed(page, "statusStrip"), null)
+
+        var frame = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(frame)
+        waitForRendering(frame.contentItem)
+        var strip = findNamed(frame, "statusStrip")
+        var chip = findNamed(frame, "syncChip")
+        verify(strip)
+        verify(chip)
+        compare(Today.syncChip, "")
+        compare(chip.text, "")
+        compare(strip.visible, false)
+    }
+
     function test_sea_day_diary_head_is_short() {
         var frame = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
         verify(frame)

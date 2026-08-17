@@ -106,11 +106,11 @@ bool FixtureTrip::selectDate(QDate date)
 {
     if (!date.isValid())
         return false;
+    if (!m_days.isEmpty() && m_days.at(m_selected).date == date)
+        return true;
     for (int i = 0; i < m_days.size(); ++i) {
         if (m_days.at(i).date != date)
             continue;
-        if (i == m_selected)
-            return true;
         m_selected = i;
         project();
         emit tripChanged();

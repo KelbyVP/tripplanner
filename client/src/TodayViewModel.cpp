@@ -12,7 +12,6 @@
 #include <QFile>
 #include <QLocale>
 #include <QSet>
-#include <QTimer>
 #include <QUrl>
 
 namespace {
@@ -49,6 +48,7 @@ QString usableCacheFileUrl(const QString &url)
 
 AssetChannel *g_sharedArtwork = nullptr;
 AssetChannel *g_sharedCaption = nullptr;
+ITripRepository *g_sharedRepo = nullptr;
 
 } // namespace
 
@@ -141,8 +141,6 @@ TodayViewModel::TodayViewModel(QObject *parent)
     : QObject(parent)
     , m_occasions(this)
 {
-    m_pollTimer.setSingleShot(true);
-    connect(&m_pollTimer, &QTimer::timeout, this, &TodayViewModel::onPollTimeout);
     connect(SkinController::instance(), &SkinController::skinChanged,
             &m_occasions, &OccasionModel::refreshColors);
 }
@@ -153,12 +151,18 @@ void TodayViewModel::setSharedChannels(AssetChannel *artwork, AssetChannel *capt
     g_sharedCaption = caption;
 }
 
+void TodayViewModel::setSharedTripRepository(ITripRepository *repo)
+{
+    g_sharedRepo = repo;
+}
+
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new TodayViewModel(nullptr);
     viewModel->setArtworkChannel(g_sharedArtwork);
     viewModel->setCaptionChannel(g_sharedCaption);
-    viewModel->setTripRepository(FixtureRepository::instance());
+    viewModel->setTripRepository(g_sharedRepo ? g_sharedRepo
+                                             : FixtureRepository::instance());
     return viewModel;
 }
 
@@ -275,7 +279,6 @@ void TodayViewModel::maybeEnsurePostcard()
         emit artworkStateChanged();
     emit journalChanged();
     emit detailChanged();
-    syncPollTimer();
     logTodayHero();
     // The first attach walks every other day inline. A deferred walk would
     // leave the rest of the voyage unrequested for a whole event-loop turn,
@@ -317,7 +320,6 @@ void TodayViewModel::prefetchOtherDays()
         emit artworkStateChanged();
     emit journalChanged();
     emit detailChanged();
-    syncPollTimer();
     logTodayHero();
 }
 
@@ -340,38 +342,6 @@ void TodayViewModel::maybeEnsureCaption()
 
     m_captions->setVisibleDate(m_repo->snapshot().visible.date);
     m_captions->ensureHeroCaption();
-    syncPollTimer();
-}
-
-void TodayViewModel::syncPollTimer()
-{
-    const bool artRequesting =
-        m_channel
-        && (m_channel->artworkState() == QLatin1String("requesting")
-            || m_channel->isPolling());
-    const bool capRequesting =
-        m_captions && m_captions->captionState() == QLatin1String("requesting");
-    if (artRequesting)
-        m_pollTimer.start(m_channel->pollIntervalMs());
-    else if (capRequesting)
-        m_pollTimer.start(m_captions->pollIntervalMs());
-    else
-        m_pollTimer.stop();
-}
-
-void TodayViewModel::onPollTimeout()
-{
-    if (m_channel) {
-        m_channel->retryPending();
-        if (m_channel->isPolling())
-            m_channel->prefetchDayOccasions();
-        rememberVisibleHero();
-        logTodayHero();
-    }
-    emit journalChanged();
-    emit artworkStateChanged();
-    emit detailChanged();
-    syncPollTimer();
 }
 
 void TodayViewModel::setArtworkState(const QString &state)
@@ -392,6 +362,7 @@ void TodayViewModel::notifyAll()
     maybeEnsureCaption();
     emit fixtureChanged();
     emit dateLabelChanged();
+    emit syncChipChanged();
     emit journalChanged();
     emit occasionsChanged();
     if (selectionChanged)
@@ -410,6 +381,20 @@ QString TodayViewModel::dateLabel() const
 QString TodayViewModel::fixtureBanner() const
 {
     return m_repo ? m_repo->snapshot().visible.label : QString();
+}
+
+QString TodayViewModel::syncChip() const
+{
+    if (!m_repo)
+        return QStringLiteral("Sync failed");
+    switch (m_repo->state()) {
+    case SyncState::Offline:
+        return QStringLiteral("Offline");
+    case SyncState::Failed:
+        return QStringLiteral("Sync failed");
+    default:
+        return {};
+    }
 }
 
 QString TodayViewModel::journalLine() const
@@ -681,6 +666,16 @@ void TodayViewModel::selectLiveDay()
 {
     if (m_repo)
         m_repo->selectLiveDay();
+}
+
+bool TodayViewModel::selectDate(const QDate &date)
+{
+    if (m_repo && m_repo->selectDate(date))
+        return true;
+    m_occasions.setRows({});
+    emit occasionsChanged();
+    emit detailChanged();
+    return false;
 }
 
 bool TodayViewModel::canGoPrev() const

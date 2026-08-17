@@ -293,6 +293,14 @@ void DayTripRepository::onConfigChanged()
 void DayTripRepository::onChannelChanged()
 {
     const QString st = m_channel->identityState();
+    const QString text = m_channel->identityText();
+    const QString err = m_channel->identityError();
+    if (st == m_seenIdentityState && text == m_seenIdentityText
+        && err == m_seenIdentityError)
+        return;
+    m_seenIdentityState = st;
+    m_seenIdentityText = text;
+    m_seenIdentityError = err;
     if (st.isEmpty() || st == kChecking)
         return;
     m_fetching = false;
