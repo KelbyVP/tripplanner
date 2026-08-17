@@ -1,7 +1,7 @@
 /**
- * Export approved artwork into client/assets/artwork (Brief 08).
- *   node tools/export-artwork-bundle.mjs
- *   node tools/export-artwork-bundle.mjs --dry-run
+ * Export approved artwork into client/assets/artwork/<scope> (Brief 08).
+ *   node tools/export-artwork-bundle.mjs --scope <id>
+ *   node tools/export-artwork-bundle.mjs --scope <id> --dry-run
  */
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -12,18 +12,28 @@ import {
 } from "./export-artwork-bundle-lib.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { connectAdmin, runCli } from "./artwork-cli-bootstrap.mjs"
+import { parseScopeFlag, requireScope, scopedDestDir } from "./pipeline/publish.mjs"
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
+export function resolveArtworkExportCli(argv, rootDir) {
+  const scope = requireScope(parseScopeFlag(argv))
+  return {
+    scope,
+    dryRun: Array.isArray(argv) && argv.includes("--dry-run"),
+    dest: scopedDestDir(path.join(rootDir || root, "client", "assets", "artwork"), scope),
+  }
+}
+
 async function main() {
-  const dryRun = process.argv.includes("--dry-run")
-  const dest = path.join(root, "client", "assets", "artwork")
+  const { scope, dest, dryRun } = resolveArtworkExportCli(process.argv.slice(2), root)
   const fixturePath = path.join(root, "client", "fixtures", "escape_day6.json")
   const pb = await connectAdmin()
   const result = await runExport({
     pb,
     destDir: dest,
     dryRun,
+    scope,
     downloadImage: (row) => downloadArtworkImage(pb, row),
     convertImage: convertToDeliverWebp,
   })

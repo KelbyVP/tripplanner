@@ -253,6 +253,7 @@ describe("days and occasions artwork", () => {
 describe("artwork-auto-export", () => {
   it("returns the stamp error when the fixture write fails (error)", async () => {
     const out = await exportAfterQueue({
+      scope: "s-test",
       processed: 1,
       pb: {
         collection() {

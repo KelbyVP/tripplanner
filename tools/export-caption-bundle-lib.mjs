@@ -14,6 +14,8 @@ import { createRequire } from "node:module"
 import {
   nextBundleVersion,
   pickPublishSet as sharedPickPublishSet,
+  requireScope,
+  filterExportRows,
 } from "./pipeline/publish.mjs"
 
 const require = createRequire(import.meta.url)
@@ -51,9 +53,21 @@ export function planCaptionExport({
   published,
   existingManifest,
   todayUtc,
+  scope,
 }) {
   const issues = []
-  const live = [].concat(published || [], approved || [])
+  try {
+    requireScope(scope)
+  } catch (err) {
+    return {
+      ok: false,
+      issues: [String(err && err.message ? err.message : err)],
+    }
+  }
+  const live = filterExportRows([].concat(published || [], approved || []), {
+    scope,
+    collection: "captions",
+  })
   const { publish, supersede } = pickPublishSet(live)
   const entries = {}
   for (const row of publish) {
@@ -106,6 +120,7 @@ export function planCaptionExport({
     publish,
     supersede,
     entries,
+    scope: String(scope),
     bundle_version: nextBundleVersion(existingManifest, todayUtc),
     voice_version: voice.pack_version,
   }
@@ -126,6 +141,7 @@ export function writeManifest(destPath, plan) {
   const body = {
     bundle_version: plan.bundle_version,
     voice_version: plan.voice_version,
+    scope: plan.scope,
     entries: plan.entries || {},
   }
   fs.mkdirSync(path.dirname(destPath), { recursive: true })
@@ -150,7 +166,7 @@ export function rowsFromEscapeItinerary(opts) {
   }
 }
 
-export async function runExport({ pb, destPath, dryRun, todayUtc }) {
+export async function runExport({ pb, destPath, dryRun, todayUtc, scope }) {
   const dest =
     destPath ||
     path.join(root, "client", "assets", "captions", "captions_manifest.json")
@@ -166,6 +182,7 @@ export async function runExport({ pb, destPath, dryRun, todayUtc }) {
     approved,
     existingManifest: existing,
     todayUtc,
+    scope,
   })
   if (!plan.ok) return plan
   if (!dryRun) {

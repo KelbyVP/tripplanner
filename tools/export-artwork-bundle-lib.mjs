@@ -11,6 +11,8 @@ import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
 import {
   nextBundleVersion,
   pickPublishSet,
+  requireScope,
+  filterExportRows,
 } from "./pipeline/publish.mjs"
 
 export { nextBundleVersion, pickPublishSet }
@@ -39,9 +41,21 @@ export function planExport({
   existingManifest,
   fixtureKeys,
   todayUtc,
+  scope,
 }) {
   const issues = []
-  const live = [].concat(published || [], approved || [])
+  try {
+    requireScope(scope)
+  } catch (err) {
+    return {
+      ok: false,
+      issues: [String(err && err.message ? err.message : err)],
+    }
+  }
+  const live = filterExportRows([].concat(published || [], approved || []), {
+    scope,
+    collection: "artworks",
+  })
   const { publish, supersede } = pickPublishSet(live)
   const entries = {}
   const writes = []
@@ -109,6 +123,7 @@ export function planExport({
     manifest: {
       bundle_version: nextBundleVersion(existingManifest, todayUtc),
       style_version: pack.pack_version,
+      scope: String(scope),
       entries,
     },
   }
@@ -314,6 +329,7 @@ export async function runExport({
   existingFiles,
   existingManifest,
   fixtureKeys,
+  scope,
 }) {
   const approved = await pb.collection("artworks").getFullList({
     filter: 'status = "approved"',
@@ -338,6 +354,7 @@ export async function runExport({
     existingManifest: manifest,
     fixtureKeys: fixtureKeys || loadFixtureKeys(),
     todayUtc,
+    scope,
   })
   if (!plan.ok) {
     return {

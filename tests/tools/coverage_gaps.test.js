@@ -333,10 +333,12 @@ describe("task-upsert-sdk", () => {
 describe("generate-escape-captions", () => {
   it("collects a failed day and a successful fake generate (error, expected)", async () => {
     const failed = await generateEscapeCaptions({
+      scope: "s-test",
       generateDay: async (day) => ({ ok: false, date: day.date, reasons: ["nope"], raw: "" }),
     })
     assert.equal(failed.ok, false)
     const reviewed = await generateEscapeCaptions({
+      scope: "s-test",
       generateDay: async (day) => ({
         ok: true,
         date: day.date,

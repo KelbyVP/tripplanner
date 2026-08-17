@@ -18,12 +18,13 @@ import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { exportAfterQueue } from "./artwork-auto-export.mjs"
 import { usesComfyProvider } from "./comfy-lifecycle-lib.mjs"
 import { runEnsure, runStopWhenIdle } from "./comfy-lifecycle.mjs"
+import { parseScopeFlag, requireScope } from "./pipeline/publish.mjs"
 
 function sleepSeconds(n) {
   return new Promise((resolve) => setTimeout(resolve, n * 1000))
 }
 
-async function runPass(flags, got, pb) {
+async function runPass(flags, got, pb, scope) {
   const now = new Date()
   const rows = await pb.collection("artworks").getFullList({
     filter: claimableFilter(now),
@@ -54,6 +55,7 @@ async function runPass(flags, got, pb) {
       processed: result.processed,
       dryRun: process.argv.includes("--dry-run"),
       pb,
+      scope,
       convertImage: convertToDeliverWebp,
     })
     if (!exported.ok) {
@@ -68,6 +70,7 @@ async function runPass(flags, got, pb) {
 }
 
 async function main() {
+  const scope = requireScope(parseScopeFlag(process.argv.slice(2)))
   const flags = parseWorkerFlags(process.argv.slice(2))
   const got = getProvider(flags.providerId)
   if (!got.ok) {
@@ -78,7 +81,7 @@ async function main() {
   let passIndex = 0
   const stop = false
   for (;;) {
-    await runPass(flags, got, pb)
+    await runPass(flags, got, pb, scope)
     if (
       !shouldContinueLoop({
         intervalSeconds: flags.intervalSeconds,

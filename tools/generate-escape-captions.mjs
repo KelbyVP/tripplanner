@@ -2,8 +2,8 @@
  * Offline Escape caption batch. Calls llama3.2:3b via Ollama, then the
  * uniqueness gate (length, place opener, banned stems, collision).
  *
- *   node tools/generate-escape-captions.mjs
- *   node tools/generate-escape-captions.mjs --write
+ *   node tools/generate-escape-captions.mjs --scope <id>
+ *   node tools/generate-escape-captions.mjs --scope <id> --write
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -18,6 +18,26 @@ import {
   writeManifest,
   sha256Text,
 } from "./export-caption-bundle-lib.mjs"
+import { parseScopeFlag, requireScope, scopedManifestPath } from "./pipeline/publish.mjs"
+
+export function captionsDestFor(rootDir, scope) {
+  return scopedManifestPath(
+    path.join(rootDir, "client", "assets", "captions"),
+    scope,
+    "captions_manifest.json"
+  )
+}
+
+export function parseCaptionBatchFlags(argv) {
+  const args = Array.isArray(argv) ? argv : []
+  const streakFlag = args.indexOf("--streak")
+  const streakRaw = streakFlag >= 0 ? Number(args[streakFlag + 1]) : 0
+  return {
+    scope: requireScope(parseScopeFlag(args)),
+    write: args.includes("--write"),
+    streak: Number.isFinite(streakRaw) ? streakRaw : 0,
+  }
+}
 
 const require = createRequire(import.meta.url)
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -150,6 +170,11 @@ function reviewRows(rows) {
 
 export async function generateEscapeCaptions(opts) {
   const options = opts || {}
+  try {
+    requireScope(options.scope)
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err), rows: [] }
+  }
   const generateDayFn =
     options.generateDay ||
     ((day, fixture, ledger) => generateDay(day, fixture, ledger, options.batchSalt || 0))
@@ -172,6 +197,7 @@ export async function generateEscapeCaptions(opts) {
       subject_key,
       role: "hero",
       status: "approved",
+      scope: options.scope,
       text: got.text,
       text_hash: sha256Text(got.text),
       attempt: got.attempt,
@@ -195,15 +221,14 @@ export async function generateEscapeCaptions(opts) {
   if (!reviewed.ok) {
     return { ok: false, error: reviewed.issues.join("; "), rows, failed: [] }
   }
-  const dest =
-    options.destPath ||
-    path.join(root, "client", "assets", "captions", "captions_manifest.json")
+  const dest = options.destPath || captionsDestFor(root, options.scope)
   const existing = readExistingManifest(dest)
   const plan = planCaptionExport({
     approved: rows,
     published: [],
     existingManifest: existing,
     todayUtc: options.todayUtc,
+    scope: options.scope,
   })
   if (!plan.ok) {
     return { ok: false, error: (plan.issues || []).join("; "), rows, failed: [], plan }
@@ -213,14 +238,13 @@ export async function generateEscapeCaptions(opts) {
 }
 
 async function main() {
-  const write = process.argv.includes("--write")
-  const streakFlag = process.argv.indexOf("--streak")
-  const streak = streakFlag >= 0 ? Number(process.argv[streakFlag + 1]) : 0
-  if (Number.isFinite(streak) && streak > 1) {
+  const { scope, write, streak } = parseCaptionBatchFlags(process.argv.slice(2))
+  if (streak > 1) {
     let last = null
     for (let i = 1; i <= streak; i++) {
       const result = await generateEscapeCaptions({
         write: false,
+        scope,
         batchSalt: (i * 0x9e3779b9) >>> 0,
       })
       if (!result.ok) {
@@ -234,15 +258,14 @@ async function main() {
       last = result
     }
     if (write) {
-      const dest = path.join(root, "client", "assets", "captions", "captions_manifest.json")
-      writeManifest(dest, last.plan)
+      writeManifest(captionsDestFor(root, scope), last.plan)
     }
     console.log(
       "ok " + last.rows.length + (write ? "  wrote " + last.plan.bundle_version : "  dry-run")
     )
     return
   }
-  const result = await generateEscapeCaptions({ write })
+  const result = await generateEscapeCaptions({ write, scope })
   if (!result.ok) {
     console.error("FAIL generate-escape-captions: " + result.error)
     process.exit(1)

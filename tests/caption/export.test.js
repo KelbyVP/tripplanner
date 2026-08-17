@@ -54,6 +54,7 @@ function provenance(extras = {}) {
 function liveRow(id, extras = {}) {
   return {
     id,
+    scope: "s-test",
     subject_key: "days:2026-09-28",
     role: "hero",
     status: "approved",
@@ -142,7 +143,7 @@ describe("pickPublishSet", () => {
 
 describe("planCaptionExport", () => {
   it("builds a date-keyed entry (expected)", () => {
-    const plan = planCaptionExport({
+    const plan = planCaptionExport({ scope: "s-test",
       approved: [liveRow("a1", { text_hash: "" })],
       published: [],
       todayUtc: "2026-08-14",
@@ -156,34 +157,37 @@ describe("planCaptionExport", () => {
   })
 
   it("empty approved and published is a legal empty entries object (edge)", () => {
-    const plan = planCaptionExport({
+    const plan = planCaptionExport({ scope: "s-test",
       approved: [],
       published: [],
       todayUtc: "2026-08-14",
     })
     assert.equal(plan.ok, true)
     assert.deepEqual(plan.entries, {})
-    const none = planCaptionExport({})
+    const none = planCaptionExport({ scope: "s-test",})
     assert.equal(none.ok, true)
+    const missing = planCaptionExport({})
+    assert.equal(missing.ok, false)
+    assert.match(String(missing.issues), /--scope/)
   })
 
   it("refuses missing text, over-long, and bad word count (error)", () => {
-    const missing = planCaptionExport({
+    const missing = planCaptionExport({ scope: "s-test",
       approved: [liveRow("a1", { text: "" })],
       published: [],
     })
     assert.equal(missing.ok, false)
-    const long = planCaptionExport({
+    const long = planCaptionExport({ scope: "s-test",
       approved: [liveRow("a2", { text: "This sentence is far too long to fit." })],
       published: [],
     })
     assert.equal(long.ok, false)
-    const short = planCaptionExport({
+    const short = planCaptionExport({ scope: "s-test",
       approved: [liveRow("a3", { text: "Too few." })],
       published: [],
     })
     assert.equal(short.ok, false)
-    const chars = planCaptionExport({
+    const chars = planCaptionExport({ scope: "s-test",
       approved: [liveRow("a4", { text: "We sat on the longest railing." })],
       published: [],
     })
@@ -202,7 +206,7 @@ describe("planCaptionExport", () => {
   })
 
   it("missing subject_key is an issue (error)", () => {
-    const plan = planCaptionExport({
+    const plan = planCaptionExport({ scope: "s-test",
       approved: [liveRow("a1", { subject_key: "" })],
       published: [],
     })
@@ -210,7 +214,7 @@ describe("planCaptionExport", () => {
   })
 
   it("refuses a duplicate of an earlier export row (error)", () => {
-    const plan = planCaptionExport({
+    const plan = planCaptionExport({ scope: "s-test",
       approved: [
         liveRow("a1", { subject_key: "days:2026-09-27" }),
         liveRow("a2", { subject_key: "days:2026-09-28" }),
@@ -221,7 +225,7 @@ describe("planCaptionExport", () => {
   })
 
   it("refuses a banned prefix stem (error)", () => {
-    const plan = planCaptionExport({
+    const plan = planCaptionExport({ scope: "s-test",
       approved: [liveRow("dump", { text: "A day at sea." })],
       published: [],
     })
@@ -256,7 +260,7 @@ describe("runExport", () => {
     const dest = join(dir, "captions_manifest.json")
     try {
       const pb = fakePb([liveRow("a1")])
-    const result = await runExport({ pb, destPath: dest, dryRun: false })
+    const result = await runExport({ scope: "s-test", pb, destPath: dest, dryRun: false })
       assert.equal(result.ok, true, (result.issues || []).join("; "))
       const written = JSON.parse(readFileSync(dest, "utf8"))
       assert.equal(written.entries["2026-09-28"].caption_id, "a1")
@@ -271,7 +275,7 @@ describe("runExport", () => {
     const dest = join(dir, "captions_manifest.json")
     try {
       const pb = fakePb([liveRow("a1")])
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb,
         destPath: dest,
         dryRun: true,
@@ -294,7 +298,7 @@ describe("runExport", () => {
 
   it("omitted destPath is the client captions file on dry-run (edge)", async () => {
     const pb = fakePb([])
-    const result = await runExport({ pb, dryRun: true, todayUtc: "2026-08-14" })
+    const result = await runExport({ scope: "s-test", pb, dryRun: true, todayUtc: "2026-08-14" })
     assert.equal(result.ok, true)
     assert.equal(result.dryRun, true)
   })
@@ -311,7 +315,7 @@ describe("runExport", () => {
         }),
         liveRow("new", { updated: "2026-08-14 12:00:00" }),
       ])
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb,
         destPath: dest,
         todayUtc: "2026-08-14",
@@ -358,7 +362,7 @@ describe("runExport", () => {
 
   it("refuses a live row that fails the length gate (error)", async () => {
     const pb = fakePb([liveRow("a1", { text: "Too few." })])
-    const result = await runExport({
+    const result = await runExport({ scope: "s-test",
       pb,
       destPath: join(tmpdir(), "nope-captions.json"),
       todayUtc: "2026-08-14",
@@ -373,7 +377,7 @@ describe("runExport", () => {
       const pb = fakePb([
         liveRow("p1", { status: "published", updated: "" }),
       ])
-      const result = await runExport({ pb, destPath: dest, todayUtc: "2026-08-14" })
+      const result = await runExport({ scope: "s-test", pb, destPath: dest, todayUtc: "2026-08-14" })
       assert.equal(result.ok, true, (result.issues || []).join("; "))
       assert.equal((await pb.collection().getOne("p1")).status, "published")
     } finally {

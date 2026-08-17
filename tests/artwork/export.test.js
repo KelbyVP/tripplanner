@@ -74,6 +74,7 @@ describe("planExport", () => {
   const approved = [
     {
       id: "a1",
+      scope: "s-test",
       subject_key: "days:canada/halifax",
       role: "postcard",
       status: "approved",
@@ -86,7 +87,7 @@ describe("planExport", () => {
   ]
 
   it("one approved row yields one file and one manifest entry (expected)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved,
       existingFiles: [],
       todayUtc: "2026-08-13",
@@ -103,7 +104,7 @@ describe("planExport", () => {
   it("dry-run writes nothing (expected)", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-dry-"))
     try {
-      const plan = planExport({
+      const plan = planExport({ scope: "s-test",
         approved,
         existingFiles: [],
         todayUtc: "2026-08-13",
@@ -125,7 +126,7 @@ describe("planExport", () => {
       { ...approved[0], id: "old", status: "published", updated: "2026-08-12 10:00:00" },
       { ...approved[0], id: "new", status: "approved", updated: "2026-08-13 10:00:00" },
     ]
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [rows[1]],
       published: [rows[0]],
       existingFiles: [],
@@ -136,11 +137,12 @@ describe("planExport", () => {
   })
 
   it("existing published file plus empty approved list keeps the file (expected)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [],
       published: [
         {
           id: "p1",
+          scope: "s-test",
           status: "published",
           subject_key: "days:canada/halifax",
           role: "postcard",
@@ -172,11 +174,12 @@ describe("planExport", () => {
   })
 
   it("refuses to drop a live key the existing manifest still names (error)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [],
       published: [
         {
           id: "p1",
+          scope: "s-test",
           status: "published",
           subject_key: "days:canada/halifax",
           role: "postcard",
@@ -200,6 +203,7 @@ describe("planExport", () => {
     const rows = [
       {
         id: "d1",
+        scope: "s-test",
         subject_key: "occasions:dinner",
         role: "card",
         image_sha256: "1122334455667788",
@@ -210,6 +214,7 @@ describe("planExport", () => {
       },
       {
         id: "d2",
+        scope: "s-test",
         subject_key: "occasions:dinner",
         role: "card",
         image_sha256: "1122334455667788",
@@ -219,7 +224,7 @@ describe("planExport", () => {
         bundle_key: "occ-dinner",
       },
     ]
-    const plan = planExport({ approved: rows, existingFiles: [], todayUtc: "2026-08-13" })
+    const plan = planExport({ scope: "s-test", approved: rows, existingFiles: [], todayUtc: "2026-08-13" })
     assert.equal(Object.keys(plan.manifest.entries).length, 1)
     assert.ok(plan.manifest.entries["occ-dinner"])
     assert.equal(plan.supersede.length, 1)
@@ -227,7 +232,7 @@ describe("planExport", () => {
   })
 
   it("a row in review is not exported (edge)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [],
       review: [{ id: "r1", status: "review" }],
       existingFiles: [],
@@ -238,7 +243,7 @@ describe("planExport", () => {
   })
 
   it("a stale file with no manifest entry is removed and reported (edge)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved,
       existingFiles: ["stale.deadbeef.webp"],
       todayUtc: "2026-08-13",
@@ -261,7 +266,7 @@ describe("planExport", () => {
   })
 
   it("a ghost manifest key with no live row is dropped (edge)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [],
       published: [],
       existingFiles: [],
@@ -275,7 +280,7 @@ describe("planExport", () => {
   })
 
   it("no approved rows is a clean empty entries table (boundary)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       todayUtc: "2026-08-13",
     })
     assert.equal(plan.ok, true)
@@ -284,10 +289,11 @@ describe("planExport", () => {
   })
 
   it("a missing on-disk file is ok when the approved row replaces that key (edge)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [
         {
           id: "a1",
+          scope: "s-test",
           subject_key: "days:canada/halifax",
           role: "postcard",
           image_sha256: "aabbccddeeff0011",
@@ -318,10 +324,11 @@ describe("applyExport writes the manifest", () => {
     try {
       const bytes = Buffer.from("halifax-postcard")
       const sha = sha256Bytes(bytes)
-      const plan = planExport({
+      const plan = planExport({ scope: "s-test",
         approved: [
           {
             id: "a1",
+            scope: "s-test",
             subject_key: "days:canada/halifax",
             role: "postcard",
             image_sha256: sha,
@@ -378,10 +385,11 @@ describe("pickPublishSet", () => {
 
 describe("export remaining branches", () => {
   it("approved row without sha256 is named (error)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [
         {
           id: "nosh",
+          scope: "s-test",
           subject_key: "days:canada/halifax",
           role: "postcard",
           updated: "2026-08-13 12:00:00",
@@ -395,10 +403,11 @@ describe("export remaining branches", () => {
   })
 
   it("deriveBundleKey fills the key when bundle_key is absent (edge)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [
         {
           id: "a1",
+          scope: "s-test",
           subject_key: "days:canada/halifax",
           role: "postcard",
           image_sha256: "aabbccddeeff0011",
@@ -415,10 +424,11 @@ describe("export remaining branches", () => {
     })
     assert.equal(plan.ok, true)
     assert.ok(plan.manifest.entries["day4-halifax"])
-    const bare = planExport({
+    const bare = planExport({ scope: "s-test",
       approved: [
         {
           id: "a2",
+          scope: "s-test",
           subject_key: "",
           role: "postcard",
           image_sha256: "aabbccddeeff0011",
@@ -444,6 +454,7 @@ describe("runExport orchestrator", () => {
   const approved = [
     {
       id: "a1",
+      scope: "s-test",
       subject_key: "days:canada/halifax",
       role: "postcard",
       status: "approved",
@@ -494,7 +505,7 @@ describe("runExport orchestrator", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-dry-"))
     const updates = []
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         dryRun: true,
@@ -519,7 +530,7 @@ describe("runExport orchestrator", () => {
     const rows = approved.map((r) => ({ ...r }))
     try {
       const bytes = Buffer.from("halifax-postcard")
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(rows, updates),
         destDir: dir,
         dryRun: false,
@@ -540,11 +551,12 @@ describe("runExport orchestrator", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-bad-"))
     const updates = []
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(
           [
             {
               id: "nosh",
+              scope: "s-test",
               status: "approved",
               subject_key: "days:canada/halifax",
               role: "postcard",
@@ -571,7 +583,7 @@ describe("runExport orchestrator", () => {
     const updates = []
     let wrote = 0
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -592,7 +604,7 @@ describe("runExport orchestrator", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-noconv-"))
     const updates = []
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -615,7 +627,7 @@ describe("runExport orchestrator", () => {
     const updates = []
     let converted = 0
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -671,10 +683,11 @@ describe("runExport orchestrator", () => {
   })
 
   it("unknown role fails the plan by name (error)", () => {
-    const plan = planExport({
+    const plan = planExport({ scope: "s-test",
       approved: [
         {
           id: "a1",
+          scope: "s-test",
           subject_key: "days:canada/halifax",
           role: "banner",
           status: "approved",
@@ -770,7 +783,7 @@ describe("runExport orchestrator", () => {
         ...fakePb(approved.map((r) => ({ ...r })), updates),
         files: { getURL: () => "http://pb.test/img" },
       }
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb,
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -795,7 +808,7 @@ describe("runExport orchestrator", () => {
       { ...approved[0], id: "new", status: "approved", updated: "2026-08-13 10:00:00" },
     ]
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(rows, updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -838,7 +851,7 @@ describe("runExport orchestrator", () => {
           },
         })
       )
-      const result = await runExport({
+      const result = await runExport({ scope: "s-test",
         pb: fakePb(rows, updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -1106,10 +1119,11 @@ describe("applyExport remaining", () => {
     assert.equal(bad.ok, false)
     const dir = mkdtempSync(join(tmpdir(), "tp-export-nofile-"))
     try {
-      const plan = planExport({
+      const plan = planExport({ scope: "s-test",
         approved: [
           {
             id: "a1",
+            scope: "s-test",
             subject_key: "days:x/y",
             role: "postcard",
             image_sha256: "1122334455667788",

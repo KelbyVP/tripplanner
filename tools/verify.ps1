@@ -266,6 +266,7 @@ try {
     "tests/pipeline/worker.test.js",
     "tests/pipeline/review.test.js",
     "tests/pipeline/publish.test.js",
+    "tests/pipeline/export_of.test.js",
     "tests/caption/coverage_gaps.test.js",
     "tests/shared/comfy_client.test.js",
     "tests/tools/generated_code.test.js",

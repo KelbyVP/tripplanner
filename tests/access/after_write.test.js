@@ -420,6 +420,32 @@ describe("validateCatalog boot check", () => {
     assert.doesNotThrow(() => lib.validateCatalog(undefined))
   })
 
+  it("accepts the live EXPORT_OF table (expected)", () => {
+    assert.doesNotThrow(() => lib.validateExportOf())
+  })
+
+  it("rejects an unknown EXPORT_OF class (error)", () => {
+    const catalog = require(join(hooksDir, "catalog.js"))
+    const saved = catalog.EXPORT_OF.trips
+    catalog.EXPORT_OF.trips = "maybe"
+    try {
+      assert.throws(() => lib.validateExportOf(), /EXPORT_OF\.trips/)
+    } finally {
+      catalog.EXPORT_OF.trips = saved
+    }
+  })
+
+  it("rejects a missing EXPORT_OF table (error)", () => {
+    const catalog = require(join(hooksDir, "catalog.js"))
+    const saved = catalog.EXPORT_OF
+    delete catalog.EXPORT_OF
+    try {
+      assert.throws(() => lib.validateExportOf(), /EXPORT_OF is missing/)
+    } finally {
+      catalog.EXPORT_OF = saved
+    }
+  })
+
   it("validateCatalog skips when scopes is not in the schema yet (edge)", () => {
     const app = {
       findCollectionByNameOrId() {

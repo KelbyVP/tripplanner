@@ -9,6 +9,7 @@ import {
   writeStampedFixture as defaultWriteStampedFixture,
 } from "./export-artwork-bundle-lib.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
+import { requireScope, scopedDestDir } from "./pipeline/publish.mjs"
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -34,11 +35,17 @@ export async function exportAfterQueue({
   downloadImage,
   runExport,
   writeStampedFixture,
+  scope,
 } = {}) {
+  try {
+    requireScope(scope)
+  } catch (err) {
+    return { ok: false, issues: issueList(err) }
+  }
   if (dryRun || !processed || processed < 1) {
     return { ok: true, skipped: true }
   }
-  const dest = destDir || DEFAULT_DEST_DIR
+  const dest = destDir || scopedDestDir(DEFAULT_DEST_DIR, scope)
   const fixture = fixturePath || DEFAULT_FIXTURE_PATH
   const exportImpl = runExport || defaultRunExport
   const stampImpl = writeStampedFixture || defaultWriteStampedFixture
@@ -47,6 +54,7 @@ export async function exportAfterQueue({
       pb,
       destDir: dest,
       dryRun: false,
+      scope,
       downloadImage,
       convertImage: convertImage || convertToDeliverWebp,
     })

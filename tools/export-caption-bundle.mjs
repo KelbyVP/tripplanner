@@ -1,7 +1,7 @@
 /**
- * Export approved captions into client/assets/captions (Brief 09).
- *   node tools/export-caption-bundle.mjs
- *   node tools/export-caption-bundle.mjs --dry-run
+ * Export approved captions into client/assets/captions/<scope> (Brief 09).
+ *   node tools/export-caption-bundle.mjs --scope <id>
+ *   node tools/export-caption-bundle.mjs --scope <id> --dry-run
  */
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -13,13 +13,34 @@ import {
   writeManifest,
 } from "./export-caption-bundle-lib.mjs"
 import { connectAdmin, runCli } from "./artwork-cli-bootstrap.mjs"
+import { parseScopeFlag, requireScope, scopedManifestPath } from "./pipeline/publish.mjs"
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
+export function resolveCaptionExportCli(argv, rootDir) {
+  const args = Array.isArray(argv) ? argv : []
+  const scope = requireScope(parseScopeFlag(args))
+  return {
+    scope,
+    dryRun: args.includes("--dry-run"),
+    fromItinerary: args.includes("--from-itinerary"),
+    dest: scopedManifestPath(
+      path.join(rootDir || root, "client", "assets", "captions"),
+      scope,
+      "captions_manifest.json"
+    ),
+  }
+}
+
+export function stampExportScope(rows, scope) {
+  return (rows || []).map((row) => ({ ...row, scope: row.scope || scope }))
+}
+
 async function main() {
-  const dryRun = process.argv.includes("--dry-run")
-  const fromItinerary = process.argv.includes("--from-itinerary")
-  const dest = path.join(root, "client", "assets", "captions", "captions_manifest.json")
+  const { scope, dest, dryRun, fromItinerary } = resolveCaptionExportCli(
+    process.argv.slice(2),
+    root
+  )
   if (fromItinerary) {
     const built = rowsFromEscapeItinerary()
     if (!built.ok) {
@@ -28,9 +49,10 @@ async function main() {
     }
     const existing = readExistingManifest(dest)
     const plan = planCaptionExport({
-      approved: built.rows,
+      approved: stampExportScope(built.rows, scope),
       published: [],
       existingManifest: existing,
+      scope,
     })
     if (!plan.ok) {
       console.error(
@@ -47,7 +69,7 @@ async function main() {
     return
   }
   const pb = await connectAdmin()
-  const result = await runExport({ pb, destPath: dest, dryRun })
+  const result = await runExport({ pb, destPath: dest, dryRun, scope })
   if (!result.ok) {
     console.error(
       "FAIL export-caption-bundle: " + (result.issues || [result.error]).join("; ")

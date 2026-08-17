@@ -250,6 +250,21 @@ function validateArtworkOfCatalog(app) {
   }
 }
 
+function validateExportOf() {
+  var catalog = require(`${__hooks}/catalog.js`)
+  var table = catalog.EXPORT_OF
+  if (!table || typeof table !== "object") {
+    throw new Error("EXPORT_OF is missing")
+  }
+  var names = Object.keys(table)
+  for (var i = 0; i < names.length; i++) {
+    var cls = table[names[i]]
+    if (cls !== "shareable" && cls !== "scoped-only" && cls !== "never") {
+      throw new Error("EXPORT_OF." + names[i] + " has unknown class " + cls)
+    }
+  }
+}
+
 var catalogChecked = false
 
 function collectionsReady(app) {
@@ -266,6 +281,7 @@ function validateCatalog(app) {
   if (!collectionsReady(app)) return
   validateParentOf(app)
   validateArtworkOfCatalog(app)
+  validateExportOf()
   catalogChecked = true
 }
 
@@ -280,6 +296,7 @@ module.exports = {
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
+  validateExportOf: validateExportOf,
   validateCatalog: validateCatalog,
   ensureCatalog: ensureCatalog,
 }
