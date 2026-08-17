@@ -173,6 +173,7 @@ try {
   # comfy-http.mjs is excluded (Brief 08: fetch wrappers, no logic).
   $coverageIncludes = @(
     "pb/pb_hooks/packing_lib.js",
+    "pb/pb_hooks/pack_shape_lib.js",
     "pb/pb_hooks/packing_helpers.js",
     "pb/pb_hooks/packing_stages.js",
     "pb/pb_hooks/packing_attributes.js",
@@ -233,6 +234,7 @@ try {
     "tests/entry/entry_rules.test.js",
     "tests/entry/seed_bundle.test.js",
     "tests/cash/cash_planner.test.js",
+    "tests/cash/pack_shape.test.js",
     "tests/cash/integration.test.js",
     "tests/timeline/timeline.test.js",
     "tests/timeline/ship_time_offset.test.js",

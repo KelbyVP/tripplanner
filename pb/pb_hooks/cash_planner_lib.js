@@ -7,6 +7,7 @@
 
 var packModule = require("./cash_defaults_pack.js")
 var reminders = require("./reminders_lib.js")
+var packShape = require("./pack_shape_lib.js")
 
 var ACTIVE_CASH_PACK_VERSION = "2026.08.1"
 var asId = reminders.asId
@@ -31,45 +32,24 @@ var COUNTRY_ALIASES = {
 }
 
 function loadCashPack(override) {
-  var pack = override || packModule
-  if (!pack || typeof pack !== "object") {
-    throw new Error("loadCashPack: pack object required")
-  }
-  if (!pack.pack_version) {
-    throw new Error("loadCashPack: pack_version required")
-  }
-  if (!pack.countries || typeof pack.countries !== "object") {
-    throw new Error("loadCashPack: countries object required")
-  }
-  if (
-    pack.default_cash_operator == null ||
-    typeof pack.default_cash_operator !== "number" ||
-    !isFinite(pack.default_cash_operator)
-  ) {
-    throw new Error("loadCashPack: default_cash_operator number required")
-  }
-  return pack
+  return packShape.loadPack(override, packModule, {
+    name: "loadCashPack",
+    fields: {
+      countries: "object",
+      default_cash_operator: "number",
+    },
+  })
 }
 
 /**
  * Canonical pack / DAY_DEFS country key. NOT entry regime ids.
  */
 function normalizeCashCountry(countryStr, knownKeys) {
-  if (countryStr == null) return ""
-  var s = String(countryStr).trim()
-  if (!s) return ""
   var keys = Array.isArray(knownKeys) && knownKeys.length ? knownKeys : KNOWN_COUNTRY_KEYS
-  for (var i = 0; i < keys.length; i++) {
-    if (keys[i] === s) return keys[i]
-  }
-  var lower = s.toLowerCase()
-  if (Object.prototype.hasOwnProperty.call(COUNTRY_ALIASES, lower)) {
-    return COUNTRY_ALIASES[lower]
-  }
-  for (var j = 0; j < keys.length; j++) {
-    if (String(keys[j]).toLowerCase() === lower) return keys[j]
-  }
-  return ""
+  return packShape.normalizeCountry(countryStr, {
+    knownKeys: keys,
+    aliases: COUNTRY_ALIASES,
+  })
 }
 
 /**
@@ -456,10 +436,8 @@ function buildCashOrderPrompt(tripPlain, summary, opts) {
       "Order foreign cash before sailing. Lead time applies even when plan lines are empty."
     amountBearing = false
   }
-  if (detail.length > 1000) detail = detail.slice(0, 997) + "..."
-
   return [
-    {
+    packShape.buildPrompt({
       concern_key: "trip:" + tripId + ":cash_order",
       deadline: start,
       remediation_days: 14,
@@ -472,7 +450,7 @@ function buildCashOrderPrompt(tripPlain, summary, opts) {
       amount_bearing: amountBearing,
       pack_version: sum.pack_version || "",
       trip_id: tripId,
-    },
+    }),
   ]
 }
 
@@ -602,4 +580,5 @@ module.exports = {
   includeInBankOrder: includeInBankOrder,
   mergePlan: mergePlan,
   asId: asId,
+  packShape: packShape,
 }

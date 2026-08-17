@@ -7,6 +7,7 @@
 
 var reminders = require("./reminders_lib.js")
 var packModule = require("./entry_rules_pack.js")
+var packShape = require("./pack_shape_lib.js")
 
 var addDays = reminders.addDays
 var asId = reminders.asId
@@ -24,15 +25,6 @@ var COUNTRY_TO_REGIME = {
   Gibraltar: "gibraltar",
 }
 
-/** Case-insensitive index of COUNTRY_TO_REGIME keys. */
-var COUNTRY_TO_REGIME_CI = {}
-;(function buildCountryCi() {
-  var keys = Object.keys(COUNTRY_TO_REGIME)
-  for (var i = 0; i < keys.length; i++) {
-    COUNTRY_TO_REGIME_CI[keys[i].toLowerCase()] = COUNTRY_TO_REGIME[keys[i]]
-  }
-})()
-
 /** Common non-alpha-2 inputs -> ISO 3166-1 alpha-2 (uppercase). */
 var NATIONALITY_ALIASES = {
   USA: "US",
@@ -41,31 +33,14 @@ var NATIONALITY_ALIASES = {
 }
 
 function loadPack(override) {
-  var pack = override || packModule
-  if (!pack || typeof pack !== "object") {
-    throw new Error("loadPack: pack object required")
-  }
-  if (!pack.pack_version) {
-    throw new Error("loadPack: pack_version required")
-  }
-  if (!Array.isArray(pack.regimes)) {
-    throw new Error("loadPack: regimes array required")
-  }
-  return pack
+  return packShape.loadPack(override, packModule, {
+    name: "loadPack",
+    fields: { regimes: "array" },
+  })
 }
 
 function normalizeCountry(str) {
-  if (str == null) return ""
-  var s = String(str).trim()
-  if (!s) return ""
-  if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME, s)) {
-    return COUNTRY_TO_REGIME[s]
-  }
-  var lower = s.toLowerCase()
-  if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME_CI, lower)) {
-    return COUNTRY_TO_REGIME_CI[lower]
-  }
-  return ""
+  return packShape.normalizeCountry(str, { map: COUNTRY_TO_REGIME })
 }
 
 /**
@@ -436,9 +411,7 @@ function fillDetail(template, pack, check) {
     check.detail_template ||
     (check.title || "Verify entry requirements") +
       ". Checklist only; not legal advice. Official: {source_url}"
-  var detail = String(tpl).split("{source_url}").join(url)
-  if (detail.length > 1000) detail = detail.slice(0, 1000)
-  return detail
+  return String(tpl).split("{source_url}").join(url)
 }
 
 function findPassport(documents, travelerId) {
@@ -543,27 +516,29 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
 
     if (!nationality) {
       // Fail-closed: nationality_needed only; skip regime checks until set.
-      prompts.push({
-        concern_key: entryMetaConcernKey(tripId, "nationality_needed", travelerId),
-        deadline: tripPlain.start
-          ? String(tripPlain.start).slice(0, 10)
-          : visits[0]
-            ? visits[0].firstEntryDate
-            : null,
-        remediation_days: 3,
-        buffer_days: 7,
-        title: "Record traveler nationality for entry checks",
-        module: "entry",
-        source: "entry",
-        traveler_id: travelerId,
-        document_id: null,
-        scope_id: resolveScopeId(tripPlain, traveler, passport),
-        authority: "check",
-        pack_version: pack.pack_version,
-        detail:
-          "Nationality is required to select entry checklist items. Checklist only; not legal advice.",
-        offset_days: 0,
-      })
+      prompts.push(
+        packShape.buildPrompt({
+          concern_key: entryMetaConcernKey(tripId, "nationality_needed", travelerId),
+          deadline: tripPlain.start
+            ? String(tripPlain.start).slice(0, 10)
+            : visits[0]
+              ? visits[0].firstEntryDate
+              : null,
+          remediation_days: 3,
+          buffer_days: 7,
+          title: "Record traveler nationality for entry checks",
+          module: "entry",
+          source: "entry",
+          traveler_id: travelerId,
+          document_id: null,
+          scope_id: resolveScopeId(tripPlain, traveler, passport),
+          authority: "check",
+          pack_version: pack.pack_version,
+          detail:
+            "Nationality is required to select entry checklist items. Checklist only; not legal advice.",
+          offset_days: 0,
+        })
+      )
       continue
     }
 
@@ -601,7 +576,7 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
           )
         }
 
-        var prompt = {
+        var prompt = packShape.buildPrompt({
           concern_key: entryConcernKey(
             tripId,
             regime.id,
@@ -628,7 +603,7 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
           pack_version: pack.pack_version,
           detail: fillDetail(check.detail_template, pack, check),
           offset_days: 0,
-        }
+        })
         prompts.push(prompt)
       }
     }
@@ -657,31 +632,33 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
     }
     var subject =
       meta.traveler_slot === "system" ? "system" : meta.traveler_slot || "system"
-    prompts.push({
-      concern_key: entryMetaConcernKey(tripId, meta.id, subject),
-      deadline: metaDeadline,
-      remediation_days:
-        typeof meta.remediation_days === "number"
-          ? Math.trunc(meta.remediation_days)
-          : 0,
-      buffer_days:
-        typeof meta.buffer_days === "number" ? Math.trunc(meta.buffer_days) : 0,
-      title: meta.title || "Re-check entry requirements",
-      module: "entry",
-      source: "entry",
-      traveler_id: subject === "system" ? null : subject,
-      document_id: null,
-      scope_id: asId(tripPlain.scope_id || tripPlain.scope) || null,
-      authority: meta.authority || "check",
-      pack_version: pack.pack_version,
-      detail: fillDetail(
-        meta.detail_template ||
-          "Re-check official entry pages before departure; bump pack if needed. Checklist only; not legal advice. Official: {source_url}",
-        pack,
-        meta
-      ),
-      offset_days: 0,
-    })
+    prompts.push(
+      packShape.buildPrompt({
+        concern_key: entryMetaConcernKey(tripId, meta.id, subject),
+        deadline: metaDeadline,
+        remediation_days:
+          typeof meta.remediation_days === "number"
+            ? Math.trunc(meta.remediation_days)
+            : 0,
+        buffer_days:
+          typeof meta.buffer_days === "number" ? Math.trunc(meta.buffer_days) : 0,
+        title: meta.title || "Re-check entry requirements",
+        module: "entry",
+        source: "entry",
+        traveler_id: subject === "system" ? null : subject,
+        document_id: null,
+        scope_id: asId(tripPlain.scope_id || tripPlain.scope) || null,
+        authority: meta.authority || "check",
+        pack_version: pack.pack_version,
+        detail: fillDetail(
+          meta.detail_template ||
+            "Re-check official entry pages before departure; bump pack if needed. Checklist only; not legal advice. Official: {source_url}",
+          pack,
+          meta
+        ),
+        offset_days: 0,
+      })
+    )
   }
 
   return prompts
@@ -701,4 +678,5 @@ module.exports = {
   addYears: addYears,
   assertCountryMapsConsistent: assertCountryMapsConsistent,
   COUNTRY_TO_REGIME: COUNTRY_TO_REGIME,
+  packShape: packShape,
 }
