@@ -412,9 +412,7 @@ function validateDay(day) {
   }
   if (
     (kind === "port" || kind === "embark" || kind === "disembark") &&
-    day.country != null &&
-    String(day.country).trim() === "" &&
-    kind === "port"
+    (day.country == null || String(day.country).trim() === "")
   ) {
     errors.push("port day should have country")
   }

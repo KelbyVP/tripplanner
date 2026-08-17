@@ -161,6 +161,85 @@ describe("validateOccasion", () => {
   })
 })
 
+describe("validateDay", () => {
+  it("accepts a port day with a country", () => {
+    const r = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+      country: "Portugal",
+    })
+    assert.equal(r.ok, true)
+    assert.deepEqual(r.errors, [])
+  })
+
+  it("accepts a sea day with no country", () => {
+    const r = timeline.validateDay({
+      date: "2026-09-27",
+      kind: "sea",
+    })
+    assert.equal(r.ok, true)
+  })
+
+  it("rejects a port day whose country field is absent", () => {
+    const r = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+    })
+    assert.equal(r.ok, false)
+    assert.ok(
+      r.errors.some((e) => /country/.test(e)),
+      r.errors.join("; ")
+    )
+  })
+
+  it("rejects a port day whose country is null", () => {
+    const r = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+      country: null,
+    })
+    assert.equal(r.ok, false)
+    assert.ok(r.errors.some((e) => /country/.test(e)))
+  })
+
+  it("rejects a port day whose country is empty or whitespace", () => {
+    const empty = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+      country: "",
+    })
+    assert.equal(empty.ok, false)
+    const blank = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+      country: "  ",
+    })
+    assert.equal(blank.ok, false)
+  })
+
+  it("rejects embark and disembark days with no country", () => {
+    const embark = timeline.validateDay({
+      date: "2026-09-26",
+      kind: "embark",
+    })
+    assert.equal(embark.ok, false)
+    assert.ok(embark.errors.some((e) => /country/.test(e)))
+    const disembark = timeline.validateDay({
+      date: "2026-10-12",
+      kind: "disembark",
+    })
+    assert.equal(disembark.ok, false)
+    assert.ok(disembark.errors.some((e) => /country/.test(e)))
+  })
+
+  it("rejects a missing day and an invalid kind", () => {
+    assert.equal(timeline.validateDay(null).ok, false)
+    const r = timeline.validateDay({ date: "2026-10-04", kind: "orbit" })
+    assert.equal(r.ok, false)
+    assert.ok(r.errors.some((e) => /kind/.test(e)))
+  })
+})
+
 describe("activitiesForCash", () => {
   it("resolves country via cash normalize (Gibraltar → UK territory)", () => {
     const days = [
