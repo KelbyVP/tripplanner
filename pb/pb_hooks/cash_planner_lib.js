@@ -74,19 +74,58 @@ function normalizeCashCountry(countryStr, knownKeys) {
 
 /**
  * Port-day count map (K18): kind in {port, disembark}, country non-empty.
+ * Pass pack country keys so a new pack country is counted (C19).
  */
-function portDaysByCountry(days) {
+function portDaysByCountry(days, knownKeys) {
   var out = {}
   var list = Array.isArray(days) ? days : []
   for (var i = 0; i < list.length; i++) {
     var d = list[i] || {}
     var kind = String(d.kind || "")
     if (kind !== "port" && kind !== "disembark") continue
-    var c = normalizeCashCountry(d.country)
+    var c = normalizeCashCountry(d.country, knownKeys)
     if (!c) continue
     out[c] = (out[c] || 0) + 1
   }
   return out
+}
+
+/** Assert KNOWN_COUNTRY_KEYS, COUNTRY_ALIASES, and pack.countries agree. */
+function assertCountryMapsConsistent(pack) {
+  pack = loadCashPack(pack)
+  var issues = []
+  var packKeys = Object.keys(pack.countries || {})
+  var packSet = {}
+  for (var p = 0; p < packKeys.length; p++) {
+    packSet[packKeys[p]] = true
+    var got = normalizeCashCountry(packKeys[p])
+    if (got !== packKeys[p]) {
+      issues.push(
+        "pack country " + JSON.stringify(packKeys[p]) +
+        " normalizes to " + JSON.stringify(got)
+      )
+    }
+  }
+  for (var i = 0; i < KNOWN_COUNTRY_KEYS.length; i++) {
+    var k = KNOWN_COUNTRY_KEYS[i]
+    if (!packSet[k]) {
+      issues.push(
+        "KNOWN_COUNTRY_KEYS " + JSON.stringify(k) + " missing from pack.countries"
+      )
+    }
+  }
+  var aliasKeys = Object.keys(COUNTRY_ALIASES)
+  for (var a = 0; a < aliasKeys.length; a++) {
+    var alias = aliasKeys[a]
+    var target = COUNTRY_ALIASES[alias]
+    if (!packSet[target]) {
+      issues.push(
+        "COUNTRY_ALIASES " + JSON.stringify(alias) + " -> " +
+        JSON.stringify(target) + " missing from pack.countries"
+      )
+    }
+  }
+  return { ok: issues.length === 0, issues: issues }
 }
 
 /**
@@ -188,8 +227,8 @@ function buildCashPlans(input) {
     typeof opts.party_size === "number" && opts.party_size > 0
       ? Math.trunc(opts.party_size)
       : pack.default_party_size || 2
-  var portMap = portDaysByCountry(days)
   var known = Object.keys(pack.countries || {})
+  var portMap = portDaysByCountry(days, known)
   var existingList = Array.isArray(opts.existingPlans) ? opts.existingPlans : []
   var existingByCountry = {}
   for (var e = 0; e < existingList.length; e++) {
@@ -366,21 +405,64 @@ function genericCashOrderDetail() {
   return "Order foreign cash before sailing. Open cash plans for amounts. Estimates only."
 }
 
+/** Unique non-empty plan scope ids, first-seen order. */
+function uniquePlanScopes(planScopeIds) {
+  var scopes = []
+  var seen = {}
+  var list = Array.isArray(planScopeIds) ? planScopeIds : []
+  for (var i = 0; i < list.length; i++) {
+    var s = asId(list[i])
+    if (!s || seen[s]) continue
+    seen[s] = true
+    scopes.push(s)
+  }
+  return scopes
+}
+
+function ambiguousBankDetail(scopes) {
+  return (
+    "Ambiguous bank scope: " +
+    scopes.join(", ") +
+    ". Name one bank scope. Open cash plans after that pick."
+  )
+}
+
 /**
  * Build 0–1 cash_order prompt for evaluate.
  * Requires opts.bank_order_scope_id — if missing, return [].
+ * Two or more plan scopes is the exception: name the ambiguity, never drop
+ * the prompt (C33).
  * Sets amount_bearing: true only when detail carries currency amounts and
  * bank scope is not trip primary.
  */
 function buildCashOrderPrompt(tripPlain, summary, opts) {
   opts = opts || {}
-  var bankScope = asId(opts.bank_order_scope_id)
-  if (!bankScope) return []
   var trip = tripPlain || {}
   var start = trip.start ? String(trip.start).slice(0, 10) : ""
   if (!start) return []
   var tripId = asId(trip.id || "t")
   var tripPrimary = asId(trip.scope_id || trip.scope)
+  var bankScope = asId(opts.bank_order_scope_id)
+  var planScopes = uniquePlanScopes(opts.plan_scope_ids)
+  if (!bankScope && planScopes.length > 1) {
+    return [
+      {
+        concern_key: "trip:" + tripId + ":cash_order",
+        deadline: start,
+        remediation_days: 14,
+        buffer_days: 3,
+        title: "Order foreign cash",
+        module: "budget",
+        source: "trip",
+        scope_id: tripPrimary,
+        detail: ambiguousBankDetail(planScopes),
+        amount_bearing: false,
+        pack_version: (summary && summary.pack_version) || "",
+        trip_id: tripId,
+      },
+    ]
+  }
+  if (!bankScope) return []
   var sum = summary || { totals: [], by_country: [] }
   var totals = Array.isArray(sum.totals) ? sum.totals : []
 
@@ -450,15 +532,7 @@ function resolveBankOrderScope(opts, planScopeIds, tripPlain) {
   if (opts.escape_bank_order_scope_id) {
     return asId(opts.escape_bank_order_scope_id) || null
   }
-  var scopes = []
-  var seen = {}
-  var list = Array.isArray(planScopeIds) ? planScopeIds : []
-  for (var i = 0; i < list.length; i++) {
-    var s = asId(list[i])
-    if (!s || seen[s]) continue
-    seen[s] = true
-    scopes.push(s)
-  }
+  var scopes = uniquePlanScopes(planScopeIds)
   if (scopes.length === 1) return scopes[0]
   return null
 }
@@ -550,11 +624,13 @@ module.exports = {
   loadCashPack: loadCashPack,
   normalizeCashCountry: normalizeCashCountry,
   portDaysByCountry: portDaysByCountry,
+  assertCountryMapsConsistent: assertCountryMapsConsistent,
   allocateDenominations: allocateDenominations,
   buildCashPlans: buildCashPlans,
   filterPlansForBankOrder: filterPlansForBankOrder,
   summarizeForCashOrder: summarizeForCashOrder,
   buildCashOrderPrompt: buildCashOrderPrompt,
+  uniquePlanScopes: uniquePlanScopes,
   resolveBankOrderScope: resolveBankOrderScope,
   reconcileCashPlans: reconcileCashPlans,
   isAmountBearingDetail: isAmountBearingDetail,

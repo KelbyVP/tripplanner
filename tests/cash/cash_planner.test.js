@@ -92,6 +92,79 @@ describe("port day counts (K18)", () => {
   })
 })
 
+describe("pack knownKeys (C19)", () => {
+  function francePack() {
+    return {
+      ...pack,
+      countries: {
+        ...pack.countries,
+        France: {
+          currency: "EUR",
+          include_in_bank_order: true,
+          denominations_pref: ["20", "10", "5"],
+          lines: [
+            {
+              id: "taxi",
+              category: "taxi",
+              label: "Taxis",
+              unit: "per_port_day",
+              unit_amount: 20,
+            },
+          ],
+          guidance: {},
+        },
+      },
+    }
+  }
+
+  it("a country added to the cash pack reports nonzero port days", () => {
+    const days = [
+      { kind: "port", country: "France" },
+      { kind: "port", country: "France" },
+    ]
+    const plans = cash.buildCashPlans({
+      trip,
+      days,
+      pack: francePack(),
+      opts: { scope_id: "scopeB", party_size: 1 },
+    })
+    const france = plans.find((p) => p.country === "France")
+    assert.ok(france, "plan for new pack country")
+    assert.equal(france.amount, 40)
+  })
+
+  it("portDaysByCountry counts a pack-only country when knownKeys is passed", () => {
+    const days = [{ kind: "port", country: "France" }]
+    assert.equal(cash.portDaysByCountry(days).France, undefined)
+    assert.equal(cash.portDaysByCountry(days, ["France"]).France, 1)
+  })
+
+  it("KNOWN_COUNTRY_KEYS and pack.countries stay consistent", () => {
+    const res = cash.assertCountryMapsConsistent(pack)
+    assert.equal(res.ok, true, (res.issues || []).join("; "))
+  })
+
+  it("assertCountryMapsConsistent reports a pack country missing from the hardcoded map", () => {
+    const res = cash.assertCountryMapsConsistent(francePack())
+    assert.equal(res.ok, false)
+    assert.ok(
+      (res.issues || []).some((issue) => /France/.test(issue)),
+      (res.issues || []).join("; ")
+    )
+  })
+
+  it("assertCountryMapsConsistent reports a hardcoded key missing from the pack", () => {
+    const countries = { ...pack.countries }
+    delete countries.USA
+    const res = cash.assertCountryMapsConsistent({ ...pack, countries })
+    assert.equal(res.ok, false)
+    assert.ok(
+      (res.issues || []).some((issue) => /USA/.test(issue)),
+      (res.issues || []).join("; ")
+    )
+  })
+})
+
 describe("allocateDenominations (K20)", () => {
   it("greedy 240 with 20/10/5 sums to 240", () => {
     const d = cash.allocateDenominations(240, ["20", "10", "5"])
@@ -329,6 +402,62 @@ describe("resolveBankOrderScope", () => {
 
   it("returns null when multi plan scopes", () => {
     assert.equal(cash.resolveBankOrderScope({}, ["scopeA", "scopeB"], trip), null)
+  })
+})
+
+describe("ambiguous bank scope (C33)", () => {
+  it("cash-order prompt still appears and names both banks", () => {
+    const prompts = cash.buildCashOrderPrompt(
+      trip,
+      { totals: [] },
+      { plan_scope_ids: ["bankA", "bankB"] }
+    )
+    assert.equal(prompts.length, 1)
+    assert.equal(prompts[0].concern_key, "trip:escape1:cash_order")
+    assert.match(prompts[0].detail, /bankA/)
+    assert.match(prompts[0].detail, /bankB/)
+    assert.match(prompts[0].detail, /ambiguous/i)
+    assert.equal(prompts[0].amount_bearing, false)
+    assert.equal(prompts[0].scope_id, trip.scope_id)
+    assert.equal(cash.isAmountBearingDetail(prompts[0].detail), false)
+  })
+
+  it("one unique plan scope without bank_order_scope_id still returns empty", () => {
+    assert.deepEqual(
+      cash.buildCashOrderPrompt(trip, { totals: [] }, {
+        plan_scope_ids: ["bankA", "bankA"],
+      }),
+      []
+    )
+  })
+
+  it("no plan scopes still returns empty", () => {
+    assert.deepEqual(
+      cash.buildCashOrderPrompt(trip, { totals: [] }, { plan_scope_ids: [] }),
+      []
+    )
+  })
+
+  it("bundle emits cash_order when bank scope is ambiguous", () => {
+    const bundle = buildTripPromptBundle(
+      trip,
+      DAY_DEFS,
+      [],
+      [],
+      entry.loadPack(),
+      {
+        plan_scope_ids: ["bankA", "bankB"],
+        cash_plans: [
+          { country: "Canada", currency: "CAD", amount: 10, scope_id: "bankA" },
+          { country: "Spain", currency: "EUR", amount: 20, scope_id: "bankB" },
+        ],
+      }
+    )
+    const cashP = bundle.find((p) => String(p.concern_key).includes("cash_order"))
+    assert.ok(cashP, "cash_order prompt missing")
+    assert.match(cashP.detail, /bankA/)
+    assert.match(cashP.detail, /bankB/)
+    assert.equal(cashP.amount_bearing, false)
   })
 })
 

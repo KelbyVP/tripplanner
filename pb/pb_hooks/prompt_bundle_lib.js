@@ -17,7 +17,8 @@ var cash = require("./cash_planner_lib.js")
  * @param {object[]} partyDocuments
  * @param {object} entryPack
  * @param {object|null} [cashOpts]
- *   bank_order_scope_id — required for cash_order emission
+ *   bank_order_scope_id — unique bank scope when known
+ *   plan_scope_ids — all plan scopes; two or more names the ambiguity (C33)
  *   cash_plans — plain plan rows for this trip
  *   pack_version, home_currency, includeHomeCurrency
  */
@@ -32,17 +33,19 @@ function buildTripPromptBundle(
   var relative = reminders.buildRelativeTripPrompts(tripPlain)
 
   var cashPrompts = []
-  if (cashOpts && cashOpts.bank_order_scope_id) {
+  if (cashOpts) {
     var plans = Array.isArray(cashOpts.cash_plans) ? cashOpts.cash_plans : []
-    // summarizeForCashOrder filters by bank_order_scope_ids once
-    var summary = cash.summarizeForCashOrder(plans, {
-      bank_order_scope_ids: [cashOpts.bank_order_scope_id],
+    var bankId = cashOpts.bank_order_scope_id
+    var summaryOpts = {
       pack_version: cashOpts.pack_version || "",
       home_currency: cashOpts.home_currency || "USD",
       includeHomeCurrency: cashOpts.includeHomeCurrency === true,
-    })
+    }
+    if (bankId) summaryOpts.bank_order_scope_ids = [bankId]
+    var summary = cash.summarizeForCashOrder(plans, summaryOpts)
     cashPrompts = cash.buildCashOrderPrompt(tripPlain, summary, {
-      bank_order_scope_id: cashOpts.bank_order_scope_id,
+      bank_order_scope_id: bankId,
+      plan_scope_ids: cashOpts.plan_scope_ids,
     })
   }
 

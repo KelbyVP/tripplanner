@@ -24,6 +24,10 @@ function loadEvalLib() {
   return hookRequire("reminders_eval_lib.js")
 }
 
+function loadLastRun() {
+  return hookRequire("reminders_last_run_lib.js")
+}
+
 function loadAll(app, name) {
   if (!app || typeof app.findAllRecords !== "function") {
     throw new Error("reminders: findAllRecords unavailable for " + name)
@@ -223,9 +227,107 @@ function runEvaluation(app, today) {
   return { notices: notices.length, written: written }
 }
 
+function findOrCreateEvalLastRunTask(app) {
+  var lastRun = loadLastRun()
+  var concern = lastRun.EVAL_LAST_RUN_CONCERN
+  var existing = null
+  try {
+    existing = app.findFirstRecordByFilter(
+      "tasks",
+      "concern_key = {:k}",
+      { k: concern }
+    )
+  } catch (err) {}
+  if (existing) {
+    // confirmed is terminal for shouldResend; sent would FCM this observer.
+    if (existing.get("state") !== "confirmed") {
+      existing.set("state", "confirmed")
+      app.save(existing)
+    }
+    return existing
+  }
+  var scopes = loadAll(app, "scopes")
+  var users = loadAll(app, "users")
+  if (!scopes.length || !users.length) {
+    throw new Error("eval last-run: no scope or user to record the run")
+  }
+  var col = app.findCollectionByNameOrId("tasks")
+  var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
+  if (typeof RecType !== "function") {
+    throw new Error("eval last-run: Record constructor unavailable")
+  }
+  var rec = new RecType(col)
+  rec.set("scope", scopes[0].id)
+  rec.set("created_by", users[0].id)
+  rec.set("title", "Evaluation last run")
+  rec.set("concern_key", concern)
+  rec.set("module", "reminders")
+  rec.set("source", "trip")
+  rec.set("state", "confirmed")
+  app.save(rec)
+  return rec
+}
+
+function writeEvalLastRun(app, record) {
+  var lastRun = loadLastRun()
+  var fields = lastRun.noticeLogFields(record)
+  var task = findOrCreateEvalLastRunTask(app)
+  var col = app.findCollectionByNameOrId("notice_log")
+  var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
+  if (typeof RecType !== "function") {
+    throw new Error("eval last-run: Record constructor unavailable")
+  }
+  var rec = new RecType(col)
+  rec.set("task", task.id)
+  rec.set("scope", task.get("scope"))
+  rec.set("created_by", task.get("created_by"))
+  rec.set("outcome", fields.outcome)
+  rec.set("detail", fields.detail)
+  rec.set("attempted_on", fields.attempted_on)
+  app.save(rec)
+  return rec
+}
+
+/**
+ * Cron body. Write the last-run record, then rethrow so a failed
+ * evaluation is not silent.
+ */
+function runDailyEvaluation(app, opts) {
+  opts = opts || {}
+  var evaluate = opts.evaluate || runEvaluation
+  var writeLastRun = opts.writeLastRun || writeEvalLastRun
+  var today = opts.today || loadUtil().todayUTC()
+  var lastRun = loadLastRun()
+  try {
+    var result = evaluate(app, today)
+    writeLastRun(
+      app,
+      lastRun.buildLastRunRecord({
+        outcome: "ok",
+        attempted_on: today,
+      })
+    )
+    return result
+  } catch (err) {
+    try {
+      writeLastRun(
+        app,
+        lastRun.buildLastRunRecord({
+          outcome: "failed",
+          attempted_on: today,
+          detail: String(err && err.message ? err.message : err),
+        })
+      )
+    } catch (writeErr) {}
+    throw err
+  }
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     runEvaluation: runEvaluation,
+    runDailyEvaluation: runDailyEvaluation,
+    writeEvalLastRun: writeEvalLastRun,
     upsertTask: upsertTask,
     resolveCreatedBy: resolveCreatedBy,
   }

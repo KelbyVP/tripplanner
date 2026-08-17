@@ -232,14 +232,13 @@ function runEvaluation(snapshot, today) {
       if (plainCashPlans[tpi].scope_id) planScopeIds.push(plainCashPlans[tpi].scope_id)
     }
     var bankScope = cash.resolveBankOrderScope({}, planScopeIds, plain)
-    var cashOpts = null
-    if (bankScope) {
-      cashOpts = {
-        bank_order_scope_id: bankScope,
-        cash_plans: tripPlans,
-        pack_version: cashPack.pack_version,
-        home_currency: cashPack.home_currency || "USD",
-      }
+    // Always pass cashOpts so two bank scopes still emit a named prompt (C33).
+    var cashOpts = {
+      bank_order_scope_id: bankScope || "",
+      plan_scope_ids: planScopeIds,
+      cash_plans: tripPlans,
+      pack_version: cashPack.pack_version,
+      home_currency: cashPack.home_currency || "USD",
     }
 
     plain.prompts = bundle.buildTripPromptBundle(

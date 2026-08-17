@@ -197,6 +197,7 @@ try {
     "tests/reminders/eval_lib_pure.test.js",
     "tests/reminders/eval_gaps.test.js",
     "tests/reminders/integration.test.js",
+    "tests/reminders/eval_last_run.test.js",
     "tests/entry/entry_rules.test.js",
     "tests/entry/rules_gaps.test.js",
     "tests/entry/seed_bundle.test.js",
