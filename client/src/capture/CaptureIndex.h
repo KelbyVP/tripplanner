@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ClockAnchor.h"
+
 #include <QByteArray>
 #include <QDateTime>
 #include <QString>
@@ -76,6 +78,8 @@ public:
     virtual bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) = 0;
     virtual CaptureRecord findBySha256(const QString &sha256) const = 0;
     virtual bool setTranscript(const QString &id, const QString &text) = 0;
+    virtual bool appendAnchor(const ClockAnchor &anchor) = 0;
+    virtual QVector<ClockAnchor> anchors() const = 0;
 };
 
 /// Disk ledger under an injected root. Tests pass a temp directory.
@@ -103,6 +107,8 @@ public:
     bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override;
     CaptureRecord findBySha256(const QString &sha256) const override;
     bool setTranscript(const QString &id, const QString &text) override;
+    bool appendAnchor(const ClockAnchor &anchor) override;
+    QVector<ClockAnchor> anchors() const override;
 
 private:
     bool load();
@@ -124,4 +130,5 @@ private:
     QDateTime m_now;
     QVector<CaptureRecord> m_entries;
     QVector<ClockObservation> m_clocks;
+    QVector<ClockAnchor> m_anchors;
 };

@@ -27,6 +27,11 @@
 #endif
 
 #ifdef Q_OS_ANDROID
+#include <QFile>
+#include <QJniObject>
+#endif
+
+#ifdef Q_OS_ANDROID
 void tpRunFaceProbe();
 #endif
 
@@ -90,6 +95,60 @@ public:
     }
     void requestMicPermission() override {}
     Metered metered() const override { return Metered::Unknown; }
+    qint64 monotonicElapsedMs() const override
+    {
+#ifdef Q_OS_ANDROID
+        const jlong nanos = QJniObject::callStaticMethod<jlong>(
+            "android/os/SystemClock", "elapsedRealtimeNanos", "()J");
+        return static_cast<qint64>(nanos / 1000000);
+#elif defined(Q_OS_WIN)
+        using QueryInterruptTimeFn = void(WINAPI *)(PULONGLONG);
+        const auto qit = reinterpret_cast<QueryInterruptTimeFn>(
+            GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "QueryInterruptTime"));
+        ULONGLONG interruptTime = 0;
+        if (qit)
+            qit(&interruptTime);
+        return static_cast<qint64>(interruptTime / 10000ULL);
+#else
+        return 0;
+#endif
+    }
+    QString bootId() const override
+    {
+#ifdef Q_OS_ANDROID
+        QFile f(QStringLiteral("/proc/sys/kernel/random/boot_id"));
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+            return QStringLiteral("android-boot");
+        return QString::fromUtf8(f.readAll().trimmed());
+#elif defined(Q_OS_WIN)
+        const QByteArray raw = QSysInfo::machineUniqueId();
+        const QString machine = raw.isEmpty()
+            ? QStringLiteral("local-device")
+            : QString::fromLatin1(raw.toHex());
+        using NtQueryFn = LONG(WINAPI *)(ULONG, PVOID, ULONG, PULONG);
+        const auto ntq = reinterpret_cast<NtQueryFn>(
+            GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation"));
+        struct TimeOfDayInfo {
+            LARGE_INTEGER bootTime;
+            LARGE_INTEGER currentTime;
+            LARGE_INTEGER timeZoneBias;
+            ULONG timeZoneId;
+            ULONG reserved;
+            ULONGLONG bootTimeBias;
+            ULONGLONG sleepTimeBias;
+        } info{};
+        if (ntq) {
+            ULONG retLen = 0;
+            if (ntq(3, &info, sizeof(info), &retLen) >= 0) {
+                return machine + QLatin1Char('-')
+                    + QString::number(static_cast<qulonglong>(info.bootTime.QuadPart), 16);
+            }
+        }
+        return machine;
+#else
+        return QStringLiteral("unknown-boot");
+#endif
+    }
 };
 
 class AppCapture : public QObject

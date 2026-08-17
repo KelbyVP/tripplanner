@@ -34,6 +34,7 @@ struct LocationFix {
     double lon{0.0};
     double accuracyM{0.0};
     int ageS{0};
+    qint64 timestampMs{0};
 };
 
 /// Optional. A denied or stale fix omits coords.

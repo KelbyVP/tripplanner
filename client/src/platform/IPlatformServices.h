@@ -25,4 +25,8 @@ public:
     virtual MicrophonePermission micPermission() const = 0;
     virtual void requestMicPermission() = 0;
     virtual Metered metered() const = 0;
+    /// Must count sleep. Sleep-stopping clocks invent an overnight jump.
+    virtual qint64 monotonicElapsedMs() const = 0;
+    /// Changes on reboot. Stable across app restarts inside one boot.
+    virtual QString bootId() const = 0;
 };

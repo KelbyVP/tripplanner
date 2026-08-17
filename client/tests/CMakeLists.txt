@@ -161,6 +161,16 @@ tp_add_cpp_test(tst_eye_state tst_eye_state.cpp)
 target_include_directories(tst_eye_state PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Clock anchors on clocks[]. Not photo.
+tp_add_cpp_test(tst_clock_anchor tst_clock_anchor.cpp)
+target_include_directories(tst_clock_anchor PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+# Day shortlist ladder R0-R6.
+tp_add_cpp_test(tst_day_shortlist tst_day_shortlist.cpp)
+target_include_directories(tst_day_shortlist PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Offscreen probe of the app media wrapper. Core does not compile this file.
 qt_add_executable(tst_qt_capture_sources
     tst_qt_capture_sources.cpp

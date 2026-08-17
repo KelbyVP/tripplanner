@@ -2,6 +2,7 @@
 
 #include "CaptureIndex.h"
 #include "CaptureSources.h"
+#include "ClockAnchor.h"
 #include "EyeState.h"
 #include "FolderLibraryScanner.h"
 #include "FixtureTrip.h"
@@ -456,6 +457,7 @@ const LibraryItem *CaptureController::offeredItem(const QString &itemId) const
 
 void CaptureController::scanOnOpen()
 {
+    writeAnchorFromNow();
     if (!m_scanner)
         return;
     m_scanState = ScanState::load(scanStatePath());
@@ -799,6 +801,7 @@ bool CaptureController::finishTake(const QString &kind)
     obs.source = stamp.source;
     obs.observedAt = in.utc;
     m_index->appendClock(obs);
+    writeAnchorFromNow();
 
     // A live listen cannot consume the saved file. Android has no file-in API.
     if (kind == QLatin1String("voice") && m_speech)
@@ -929,6 +932,47 @@ void CaptureController::pollLevel()
 QString CaptureController::appStatePath() const
 {
     return QDir(m_appDataRoot).filePath(QStringLiteral("app_state.json"));
+}
+
+QStringList CaptureController::shortlistDayIds() const
+{
+    QStringList out;
+    for (const ShortlistCandidate &c : m_shortlist.chips)
+        out.append(c.dayDate);
+    return out;
+}
+
+void CaptureController::rankNeedsDay(const InstantInput &tags, qint64 itemWallMs)
+{
+    ShortlistInput in;
+    in.item.tags = tags;
+    in.item.facts = resolveInstant(tags, m_days);
+    in.item.itemWallMs = itemWallMs;
+    in.days = m_days;
+    if (m_index)
+        in.anchors = m_index->anchors();
+    m_shortlist = rankDays(in);
+    emit shortlistChanged();
+}
+
+void CaptureController::writeAnchorFromNow()
+{
+    if (!m_index || !m_platform || !m_clock)
+        return;
+    AnchorWriteInput in;
+    in.bootId = m_platform->bootId();
+    in.monoMs = m_platform->monotonicElapsedMs();
+    in.wallMs = m_clock->wallNow().toMSecsSinceEpoch();
+    in.tzOffsetMin = m_clock->wallNow().offsetFromUtc() / 60;
+    in.shipOffsetMin = m_day.shipOffsetMin;
+    in.hasShipOffset = m_day.offsetSource == QLatin1String("day_field");
+    in.trustedSource = QStringLiteral("none");
+    const LocationFix fix = m_location ? m_location->current() : LocationFix{};
+    if (fix.valid && fix.timestampMs != 0) {
+        in.trustedMs = fix.timestampMs;
+        in.trustedSource = QStringLiteral("gnss");
+    }
+    m_index->appendAnchor(makeAnchor(in));
 }
 
 QString CaptureController::capturesRoot() const

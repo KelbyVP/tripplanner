@@ -7,6 +7,8 @@ class FakePlatformServices : public IPlatformServices
 {
 public:
     QString id = QStringLiteral("fake-device-id");
+    qint64 monoMs{0};
+    QString boot;
 
     QString deviceId() const override { return id; }
     bool registerDevice(const QString &) override { return false; }
@@ -24,4 +26,6 @@ public:
     }
     void requestMicPermission() override {}
     Metered metered() const override { return Metered::Unknown; }
+    qint64 monotonicElapsedMs() const override { return monoMs; }
+    QString bootId() const override { return boot; }
 };

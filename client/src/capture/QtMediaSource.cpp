@@ -4,7 +4,7 @@
 #include <QAudioInput>
 #include <QCoreApplication>
 #include <QDir>
-#include <QElapsedTimer>
+#include <QDeadlineTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QIODevice>
@@ -77,10 +77,9 @@ QByteArray QtMediaSource::stop()
         || m_recorder->error() != QMediaRecorder::NoError;
     m_durationMs = m_recorder->duration();
     m_recorder->stop();
-    QElapsedTimer timer;
-    timer.start();
+    QDeadlineTimer waitStop(4000);
     while (m_recorder->recorderState() != QMediaRecorder::StoppedState
-           && timer.elapsed() < 4000) {
+           && !waitStop.hasExpired()) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     }
     if (m_durationMs <= 0)
@@ -162,11 +161,10 @@ bool QtMediaSource::beginVoice()
                      &QtMediaSource::onRecordError);
 
     recorder->record();
-    QElapsedTimer timer;
-    timer.start();
+    QDeadlineTimer waitStart(1000);
     while (!m_recordFailed && recorder->error() == QMediaRecorder::NoError
            && recorder->recorderState() != QMediaRecorder::RecordingState
-           && timer.elapsed() < 1000) {
+           && !waitStart.hasExpired()) {
         // A press-release during the wait must not run stopVoice while idle.
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 50);
     }

@@ -4,11 +4,14 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "CaptureClock.h"
 #include "DayBinder.h"
+#include "DayShortlist.h"
 #include "LibraryScanner.h"
+#include "MediaInstant.h"
 #include "PhotoPicker.h"
 #include "ScanProposal.h"
 #include "ScanState.h"
@@ -39,6 +42,11 @@ class CaptureController : public QObject
     Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
+    Q_PROPERTY(QString shortlistWord READ shortlistWord NOTIFY shortlistChanged)
+    Q_PROPERTY(QString shortlistReason READ shortlistReason NOTIFY shortlistChanged)
+    Q_PROPERTY(QStringList shortlistDayIds READ shortlistDayIds NOTIFY shortlistChanged)
+    Q_PROPERTY(bool shortlistPreselect READ shortlistPreselect NOTIFY shortlistChanged)
+    Q_PROPERTY(QString useForNextLine READ useForNextLine NOTIFY shortlistChanged)
 
 public:
     // No default argument: Qt would pick this over create() for the singleton.
@@ -71,7 +79,13 @@ public:
     Q_INVOKABLE void scanOnOpen();
     Q_INVOKABLE void approveScan(const QString &itemId);
     Q_INVOKABLE void skipScan(const QString &itemId);
+    Q_INVOKABLE void rankNeedsDay(const InstantInput &tags, qint64 itemWallMs);
     QVector<ScanProposal> scanProposals() const;
+    QString shortlistWord() const { return m_shortlist.word; }
+    QString shortlistReason() const { return m_shortlist.reason; }
+    QStringList shortlistDayIds() const;
+    bool shortlistPreselect() const { return m_shortlist.preselect; }
+    QString useForNextLine() const { return m_shortlist.useForNext; }
     bool promotionAllowed(const QString &id) const;
     void drain();
     void setDayStamp(const DayStamp &stamp);
@@ -99,6 +113,7 @@ signals:
     void qualityChanged();
     void clipRemainSChanged();
     void levelChanged();
+    void shortlistChanged();
 
 private:
     bool refuseIfFull(bool forVideo);
@@ -151,4 +166,6 @@ private:
     QVector<OccasionWindow> m_occasions;
     QVector<ScanProposal> m_proposals;
     QVector<LibraryItem> m_offered;
+    ShortlistResult m_shortlist;
+    void writeAnchorFromNow();
 };

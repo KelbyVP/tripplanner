@@ -62,6 +62,8 @@ set(TP_SOURCES
     src/capture/EyeState.cpp
     src/capture/MediaInstant.cpp
     src/capture/DayBinder.cpp
+    src/capture/ClockAnchor.cpp
+    src/capture/DayShortlist.cpp
 )
 
 set_source_files_properties(src/capture/blockhash.c PROPERTIES

@@ -174,6 +174,41 @@ CaptureRecord recordFromJson(const QJsonObject &o)
     return row;
 }
 
+QJsonObject anchorToJson(const ClockAnchor &anchor)
+{
+    QJsonObject o;
+    o.insert(QStringLiteral("row_kind"), QStringLiteral("anchor"));
+    o.insert(QStringLiteral("id"), anchor.id);
+    o.insert(QStringLiteral("boot_id"), anchor.bootId);
+    o.insert(QStringLiteral("mono_ms"), static_cast<double>(anchor.monoMs));
+    o.insert(QStringLiteral("wall_ms"), static_cast<double>(anchor.wallMs));
+    o.insert(QStringLiteral("trusted_ms"), static_cast<double>(anchor.trustedMs));
+    o.insert(QStringLiteral("trusted_source"), anchor.trustedSource);
+    o.insert(QStringLiteral("uncertainty_ms"), static_cast<double>(anchor.uncertaintyMs));
+    o.insert(QStringLiteral("tz_offset_min"), anchor.tzOffsetMin);
+    if (anchor.hasShipOffset)
+        o.insert(QStringLiteral("ship_offset_min"), anchor.shipOffsetMin);
+    return o;
+}
+
+ClockAnchor anchorFromJson(const QJsonObject &o)
+{
+    ClockAnchor a;
+    a.id = o.value(QStringLiteral("id")).toString();
+    a.bootId = o.value(QStringLiteral("boot_id")).toString();
+    a.monoMs = static_cast<qint64>(o.value(QStringLiteral("mono_ms")).toDouble());
+    a.wallMs = static_cast<qint64>(o.value(QStringLiteral("wall_ms")).toDouble());
+    a.trustedMs = static_cast<qint64>(o.value(QStringLiteral("trusted_ms")).toDouble());
+    a.trustedSource = o.value(QStringLiteral("trusted_source")).toString();
+    a.uncertaintyMs = static_cast<qint64>(o.value(QStringLiteral("uncertainty_ms")).toDouble());
+    a.tzOffsetMin = o.value(QStringLiteral("tz_offset_min")).toInt();
+    if (o.contains(QStringLiteral("ship_offset_min"))) {
+        a.hasShipOffset = true;
+        a.shipOffsetMin = o.value(QStringLiteral("ship_offset_min")).toInt();
+    }
+    return a;
+}
+
 QJsonObject clockToJson(const ClockObservation &obs)
 {
     QJsonObject o;
@@ -483,11 +518,30 @@ bool FileCaptureIndex::setTranscript(const QString &id, const QString &text)
     return true;
 }
 
+bool FileCaptureIndex::appendAnchor(const ClockAnchor &anchor)
+{
+    ClockAnchor copy = anchor;
+    if (copy.id.isEmpty())
+        copy.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_anchors.append(copy);
+    if (!save()) {
+        m_anchors.removeLast();
+        return false;
+    }
+    return true;
+}
+
+QVector<ClockAnchor> FileCaptureIndex::anchors() const
+{
+    return m_anchors;
+}
+
 bool FileCaptureIndex::load()
 {
     m_lastEvent.clear();
     m_entries.clear();
     m_clocks.clear();
+    m_anchors.clear();
     const QString path = QDir(m_root).filePath(kIndexName);
     if (QFile::exists(path)) {
         QFile f(path);
@@ -519,8 +573,13 @@ bool FileCaptureIndex::load()
         }
         const QJsonArray clocks = obj.value(QStringLiteral("clocks")).toArray();
         for (const QJsonValue &value : clocks) {
-            if (value.isObject())
-                m_clocks.append(clockFromJson(value.toObject()));
+            if (!value.isObject())
+                continue;
+            const QJsonObject row = value.toObject();
+            if (row.value(QStringLiteral("row_kind")).toString() == QLatin1String("anchor"))
+                m_anchors.append(anchorFromJson(row));
+            else
+                m_clocks.append(clockFromJson(row));
         }
     }
     recoverUnmatched();
@@ -540,6 +599,8 @@ bool FileCaptureIndex::save()
     QJsonArray clocks;
     for (const ClockObservation &obs : m_clocks)
         clocks.append(clockToJson(obs));
+    for (const ClockAnchor &anchor : m_anchors)
+        clocks.append(anchorToJson(anchor));
     body.insert(QStringLiteral("clocks"), clocks);
 
     const QString dest = QDir(m_root).filePath(kIndexName);

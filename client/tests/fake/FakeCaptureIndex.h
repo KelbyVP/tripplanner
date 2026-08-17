@@ -174,6 +174,17 @@ public:
         return true;
     }
 
+    bool appendAnchor(const ClockAnchor &anchor) override
+    {
+        ClockAnchor copy = anchor;
+        if (copy.id.isEmpty())
+            copy.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_anchors.append(copy);
+        return true;
+    }
+
+    QVector<ClockAnchor> anchors() const override { return m_anchors; }
+
     QVector<ClockObservation> clocks() const { return m_clocks; }
 
 private:
@@ -188,4 +199,5 @@ private:
 
     QVector<CaptureRecord> m_entries;
     QVector<ClockObservation> m_clocks;
+    QVector<ClockAnchor> m_anchors;
 };
