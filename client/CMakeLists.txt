@@ -45,6 +45,8 @@ set(TP_SOURCES
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp
     src/artwork/QNetworkArtworkTransport.cpp
+    src/data/DayIdentityProject.cpp
+    src/data/DayIdentityCache.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
@@ -104,7 +106,7 @@ qt_add_qml_module(TripPlannerCore
         assets/models/probe_face.jpg
 )
 
-target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork)
+target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork src/data)
 target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
 

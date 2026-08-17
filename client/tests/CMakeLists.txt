@@ -92,6 +92,10 @@ target_include_directories(tst_artwork_transport PRIVATE
 # Seam 5: on-device cache. Temp root. No Network module.
 tp_add_cpp_test(tst_artwork_cache tst_artwork_cache.cpp)
 
+# Pure day-identity projection and last-good cache. No Network module.
+tp_add_cpp_test(tst_day_identity_project tst_day_identity_project.cpp)
+tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp)
+
 # Pipeline file log. Temp path. No Network module.
 tp_add_cpp_test(tst_artwork_pipeline_log tst_artwork_pipeline_log.cpp)
 
