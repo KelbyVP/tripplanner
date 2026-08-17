@@ -21,10 +21,15 @@ public:
         , fixtureTrip(nullptr)
         , fixture(&fixtureTrip)
     {
-        // Private fixture copy. A live overlay date must not move the
-        // process pager until Today binds this repository.
+        // Private copy so a session date cannot move LeaveBy. Load the
+        // same qrc manifests as FixtureTrip::instance() so idle Today
+        // still resolves Halifax artwork and captions.
         fixtureTrip.load(
             QStringLiteral(":/qt/qml/TripPlanner/fixtures/escape_day6.json"));
+        fixtureTrip.loadManifest(
+            QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json"));
+        fixtureTrip.loadCaptionsManifest(
+            QStringLiteral(":/qt/qml/TripPlanner/assets/captions/captions_manifest.json"));
         repository = std::make_unique<DayTripRepository>(&fixture, &channel,
                                                          QString());
     }

@@ -295,6 +295,9 @@ void DayTripRepository::onChannelChanged()
     const QString st = m_channel->identityState();
     const QString text = m_channel->identityText();
     const QString err = m_channel->identityError();
+    // Ignore a jobChanged that does not change identity. The session
+    // channel is shared with artwork, so a postcard tick must not
+    // re-enter notifyAll.
     if (st == m_seenIdentityState && text == m_seenIdentityText
         && err == m_seenIdentityError)
         return;

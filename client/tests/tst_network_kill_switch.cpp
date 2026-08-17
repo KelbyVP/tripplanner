@@ -52,6 +52,7 @@ private slots:
     void configureFromEnvironmentDoesNotMoveProcessFixture();
     void captionChannelAliasesChannel();
     void liveAssetsWiresSharedChannels();
+    void liveAssetsIdleLookLockKeepsHalifaxManifests();
     void killSwitchNullEngineIsQuiet();
     void remoteImageAbortBeforeFinish();
     void blockedReplyAbortAndReadData();
@@ -185,6 +186,7 @@ void TstNetworkKillSwitch::init()
     qunsetenv("TP_TRIP_RESERVATION");
     qunsetenv("TP_LIVE_DATE");
     TodayViewModel::setSharedChannels(nullptr, nullptr);
+    TodayViewModel::setSharedTripRepository(nullptr);
 }
 
 QString TstNetworkKillSwitch::clientRoot()
@@ -399,6 +401,24 @@ void TstNetworkKillSwitch::liveAssetsWiresSharedChannels()
     today->setArtworkState(QStringLiteral("failed"));
     QCOMPARE(today->artworkState(), QStringLiteral("idle"));
     TodayViewModel::setSharedChannels(nullptr, nullptr);
+    TodayViewModel::setSharedTripRepository(nullptr);
+    delete today;
+}
+
+void TstNetworkKillSwitch::liveAssetsIdleLookLockKeepsHalifaxManifests()
+{
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_ARTWORK_EMAIL");
+    LiveAssets assets;
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    QCOMPARE(today->heroSource(),
+             QStringLiteral("qrc:/qt/qml/TripPlanner/assets/artwork/day4-halifax.830fb332.webp"));
+    QCOMPARE(today->postcardCaption(), QStringLiteral("Lobster boats on the harbor."));
+    TodayViewModel::setSharedChannels(nullptr, nullptr);
+    TodayViewModel::setSharedTripRepository(nullptr);
     delete today;
 }
 
