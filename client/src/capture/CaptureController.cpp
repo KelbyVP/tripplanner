@@ -152,6 +152,31 @@ CaptureController *CaptureController::create(QQmlEngine *, QJSEngine *)
             stamp.date = data.date.toString(QStringLiteral("yyyy-MM-dd"));
         stamp.portName = splitOnce(data.portTitle, QLatin1Char(',')).first.trimmed();
         c->setDayStamp(stamp);
+        QVector<DayOffset> days;
+        QDate first;
+        QDate last;
+        for (const TripData &day : trip->days()) {
+            DayOffset off;
+            if (day.date.isValid())
+                off.date = day.date.toString(QStringLiteral("yyyy-MM-dd"));
+            off.dayId = off.date;
+            const DayStamp dayStamp = resolveDayOffset(day.extra);
+            off.offsetMin = dayStamp.shipOffsetMin;
+            off.hasOffset = dayStamp.offsetSource == QLatin1String("day_field");
+            days.append(off);
+            if (!day.date.isValid()) continue;
+            if (!first.isValid() || day.date < first)
+                first = day.date;
+            if (!last.isValid() || day.date > last)
+                last = day.date;
+        }
+        c->setDayOffsets(days);
+        if (first.isValid() && last.isValid()) {
+            TripWindow window;
+            window.first = first;
+            window.last = last;
+            c->setTripWindow(window);
+        }
     }
     return c;
 }
@@ -367,9 +392,35 @@ void CaptureController::setTripWindow(const TripWindow &window)
     m_trip = window;
 }
 
+TripWindow CaptureController::tripWindow() const
+{
+    return m_trip;
+}
+
 void CaptureController::setDayOffsets(const QVector<DayOffset> &days)
 {
     m_days = days;
+}
+
+QVector<DayOffset> CaptureController::dayOffsets() const
+{
+    return m_days;
+}
+
+void CaptureController::rememberScanFolder(const QString &folder)
+{
+    if (folder.isEmpty()) return;
+    if (m_scanState.windowsFolders.isEmpty())
+        m_scanState = ScanState::load(scanStatePath());
+    if (!m_scanState.windowsFolders.contains(folder))
+        m_scanState.windowsFolders.append(folder);
+    m_scanState.save(scanStatePath());
+    if (auto *fs = dynamic_cast<FolderLibraryScanner *>(m_scanner)) {
+        QStringList folders = fs->folders();
+        if (!folders.contains(folder))
+            folders.append(folder);
+        fs->setFolders(folders);
+    }
 }
 
 void CaptureController::setOccasionWindows(const QVector<OccasionWindow> &occasions)

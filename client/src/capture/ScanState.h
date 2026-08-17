@@ -10,7 +10,7 @@ struct FolderSeenEntry {
     QString sha256;
 };
 
-/// Cursor only. Phase 5 step 5.4 ignores this file.
+/// Cursor only. The media ledger ignores this file.
 class ScanState
 {
 public:

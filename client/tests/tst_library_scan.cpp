@@ -15,20 +15,22 @@
 #include <QTimeZone>
 
 #include "AndroidLibraryScanner.h"
-#include "ArtworkSession.h"
 #include "CaptureController.h"
 #include "CaptureIndex.h"
 #include "CaptureSources.h"
-#include "FakeArtworkTransport.h"
 #include "FakeCaptureIndex.h"
 #include "FakeEyeState.h"
 #include "FakeLibraryScanner.h"
 #include "FakePlatformServices.h"
+#include "FixtureTrip.h"
 #include "FolderLibraryScanner.h"
+#include "FolderPhotoPicker.h"
 #include "LibraryScanner.h"
 #include "MediaImport.h"
 #include "ScanProposal.h"
 #include "ScanState.h"
+
+#include <QQmlEngine>
 
 class TstLibraryScan : public QObject
 {
@@ -63,6 +65,8 @@ private slots:
     void controllerSettersAndEmptyApprove();
     void folderScannerReadsJpeg();
     void importScanRouteVideoAndBoundDay();
+    void createProjectsFixtureDays();
+    void rememberScanFolderSeedsWindows();
 };
 
 namespace {
@@ -558,14 +562,23 @@ void TstLibraryScan::deletedScanStateFullPassImportsOnce()
 void TstLibraryScan::scanAndApproveRecordZeroTransport()
 {
     ScanHarness h;
-    ArtworkSession session;
-    FakeArtworkTransport spy;
     const QByteArray jpeg = makeJpeg(8, 8, qRgb(24, 24, 24));
     h.scanner.nextItems = {jpegItem(QStringLiteral("off"), jpeg, 97, h.clock.utc)};
     h.controller.scanOnOpen();
     h.controller.approveScan(QStringLiteral("off"));
-    QCOMPARE(spy.calls().size(), 0);
-    QVERIFY(session.channel());
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const QStringList files = {
+        QStringLiteral(TP_CLIENT_ROOT "/src/capture/CaptureController.cpp"),
+        QStringLiteral(TP_CLIENT_ROOT "/src/capture/LibraryScanner.cpp"),
+        QStringLiteral(TP_CLIENT_ROOT "/src/capture/MediaImport.cpp"),
+    };
+    for (const QString &path : files) {
+        QFile f(path);
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(path));
+        const QByteArray text = f.readAll();
+        QVERIFY2(!text.contains("ArtworkSession"), qPrintable(path));
+        QVERIFY2(!text.contains("ArtworkTransport"), qPrintable(path));
+    }
 }
 
 void TstLibraryScan::scanStateRoundTripAndIdentity()
@@ -892,6 +905,55 @@ void TstLibraryScan::noMemoryChannelOrNetworkInCapture()
         QVERIFY2(!text.contains("http://"), qPrintable(info.fileName()));
         QVERIFY2(!text.contains("https://"), qPrintable(info.fileName()));
     }
+}
+
+void TstLibraryScan::createProjectsFixtureDays()
+{
+    QQmlEngine engine;
+    CaptureController *c = CaptureController::create(&engine, nullptr);
+    QVERIFY(c);
+    const QVector<DayOffset> days = c->dayOffsets();
+    QVERIFY(days.size() >= 2);
+    QVERIFY(days.at(0).date.startsWith(QStringLiteral("2026-09-")));
+    QVERIFY(c->tripWindow().first.isValid());
+    QVERIFY(c->tripWindow().last >= c->tripWindow().first);
+    delete c;
+}
+
+void TstLibraryScan::rememberScanFolderSeedsWindows()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QTemporaryDir roll;
+    QVERIFY(roll.isValid());
+    QTemporaryDir extra;
+    QVERIFY(extra.isValid());
+    FolderLibraryScanner scanner;
+    scanner.setFolders({roll.path()});
+    CaptureController cap(nullptr);
+    cap.setAppDataRoot(tmp.path());
+    cap.setLibraryScanner(&scanner);
+    cap.rememberScanFolder(roll.path());
+    QCOMPARE(scanner.folders(), QStringList{roll.path()});
+    cap.rememberScanFolder(roll.path());
+    cap.rememberScanFolder(extra.path());
+    QCOMPARE(scanner.folders().size(), 2);
+    QVERIFY(scanner.folders().contains(extra.path()));
+    const ScanState st =
+        ScanState::load(QDir(tmp.path()).filePath(QStringLiteral("captures/scan_state.json")));
+    QVERIFY(st.windowsFolders.contains(roll.path()));
+    QVERIFY(st.windowsFolders.contains(extra.path()));
+    cap.rememberScanFolder(QString());
+    QCOMPARE(scanner.folders().size(), 2);
+
+    FakeLibraryScanner fake;
+    CaptureController other(nullptr);
+    other.setAppDataRoot(tmp.path());
+    other.setLibraryScanner(&fake);
+    other.rememberScanFolder(roll.path());
+    const ScanState again =
+        ScanState::load(QDir(tmp.path()).filePath(QStringLiteral("captures/scan_state.json")));
+    QVERIFY(again.windowsFolders.contains(roll.path()));
 }
 
 QTEST_MAIN(TstLibraryScan)

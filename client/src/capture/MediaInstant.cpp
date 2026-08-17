@@ -182,12 +182,14 @@ InstantFacts videoLadder(const InstantInput &in, const QVector<DayOffset> &days)
 
 quint16 readU16(const QByteArray &data, int at, bool little)
 {
+    if (at < 0 || at + 1 >= data.size()) return 0;
     const auto *p = reinterpret_cast<const uchar *>(data.constData() + at);
     return little ? quint16(p[0] | (p[1] << 8)) : quint16((p[0] << 8) | p[1]);
 }
 
 quint32 readU32(const QByteArray &data, int at, bool little)
 {
+    if (at < 0 || at + 3 >= data.size()) return 0;
     const auto *p = reinterpret_cast<const uchar *>(data.constData() + at);
     return little ? quint32(p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24))
                   : quint32((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]);
@@ -195,6 +197,7 @@ quint32 readU32(const QByteArray &data, int at, bool little)
 
 QString readAscii(const QByteArray &tiff, quint32 count, quint32 value)
 {
+    if (value >= quint32(tiff.size())) return {};
     QByteArray raw = tiff.mid(int(value), int(qMin(count, quint32(tiff.size()) - value)));
     while (raw.endsWith('\0'))
         raw.chop(1);
@@ -204,9 +207,12 @@ QString readAscii(const QByteArray &tiff, quint32 count, quint32 value)
 void readIfd(const QByteArray &tiff, quint32 ifdOff, bool little, InstantInput *in,
              quint32 *exifIfd)
 {
+    if (ifdOff + 2 > quint32(tiff.size())) return;
     const quint16 count = readU16(tiff, int(ifdOff), little);
     for (int i = 0; i < count; ++i) {
         const int at = int(ifdOff) + 2 + i * 12;
+        if (at + 12 > tiff.size())
+            break;
         const quint16 tag = readU16(tiff, at, little);
         const quint32 n = readU32(tiff, at + 4, little);
         const quint32 value = readU32(tiff, at + 8, little);
@@ -227,6 +233,8 @@ void parseJpegExif(const QByteArray &jpeg, InstantInput *in)
     while (i + 4 <= jpeg.size() && uchar(jpeg.at(i)) == 0xFF) {
         const uchar marker = uchar(jpeg.at(i + 1));
         const int len = (uchar(jpeg.at(i + 2)) << 8) | uchar(jpeg.at(i + 3));
+        if (i + 2 + len > jpeg.size())
+            break;
         if (marker == 0xE1) {
             const QByteArray payload = jpeg.mid(i + 4, len - 2);
             if (payload.startsWith(QByteArrayLiteral("Exif\0\0"))) {
@@ -246,6 +254,7 @@ void parseJpegExif(const QByteArray &jpeg, InstantInput *in)
 
 quint32 be32(const QByteArray &b, int at)
 {
+    if (at < 0 || at + 3 >= b.size()) return 0;
     const auto *p = reinterpret_cast<const uchar *>(b.constData() + at);
     return (quint32(p[0]) << 24) | (quint32(p[1]) << 16) | (quint32(p[2]) << 8) | p[3];
 }

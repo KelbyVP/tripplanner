@@ -215,7 +215,11 @@ int main(int argc, char *argv[])
         cap->setLibraryScanner(&bundle->scanner);
         cap->setEyeState(&bundle->eyes);
 #ifndef Q_OS_ANDROID
-        bundle->picker.setFolderChooser([]() { return nativeChooseFolder(); });
+        bundle->picker.setFolderChooser([cap]() {
+            const QString path = nativeChooseFolder();
+            cap->rememberScanFolder(path);
+            return path;
+        });
 #endif
         cap->scanOnOpen();
     }

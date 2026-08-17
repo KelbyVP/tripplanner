@@ -3,7 +3,7 @@
 #include <QString>
 #include <QVector>
 
-/// Brief 18 consume ABI. This slice does not paint a tray.
+/// Consume ABI. This slice does not paint a tray.
 struct ScanProposal {
     QString itemId;
     QVector<QString> groupMemberIds;

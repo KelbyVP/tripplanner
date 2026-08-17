@@ -4,7 +4,7 @@ EyeState::~EyeState() = default;
 
 EyeResult EyeState::classify(const QString &, const QImage &) const
 {
-    // YuNet crops live on the faces draft. Until that lands, stage 1 is a no-op.
+    // Stage 1 returns NoFace until a face crop exists.
     return EyeResult::NoFace;
 }
 

@@ -86,8 +86,11 @@ public:
     void setLibraryScanner(LibraryScanner *scanner);
     void setEyeState(EyeState *eyes);
     void setTripWindow(const TripWindow &window);
+    TripWindow tripWindow() const;
     void setDayOffsets(const QVector<DayOffset> &days);
+    QVector<DayOffset> dayOffsets() const;
     void setOccasionWindows(const QVector<OccasionWindow> &occasions);
+    void rememberScanFolder(const QString &folder);
 
 signals:
     void toastChanged();

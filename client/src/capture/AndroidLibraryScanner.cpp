@@ -7,11 +7,7 @@ AndroidLibraryScanner::AndroidLibraryScanner(QObject *parent)
 
 void AndroidLibraryScanner::requestEnumerate()
 {
-#ifdef Q_OS_ANDROID
     emit enumerated(m_items);
-#else
-    emit enumerated(m_items);
-#endif
 }
 
 ScanAccess AndroidLibraryScanner::access() const

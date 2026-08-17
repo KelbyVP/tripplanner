@@ -32,6 +32,7 @@ private slots:
     void videoIsoWithMsAndBadMvhd();
     void v3WithoutV4IsMedium();
     void invalidGpsAndEmptyMtimeFallThrough();
+    void truncatedJpegDoesNotReadPastBuffer();
 };
 
 namespace {
@@ -344,6 +345,143 @@ void TstMediaInstant::invalidGpsAndEmptyMtimeFallThrough()
     f = resolveInstant(in);
     QVERIFY(!f.utc.isValid());
     QCOMPARE(instantFromBytes(QByteArrayLiteral("nope"), false, 0).dateTimeOriginal, QString());
+}
+
+namespace {
+
+QByteArray jpegWrapExif(const QByteArray &tiff)
+{
+    QByteArray jpeg;
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xD8));
+    const QByteArray payload = QByteArrayLiteral("Exif\0\0") + tiff;
+    const int app1Len = payload.size() + 2;
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xE1));
+    jpeg.append(char((app1Len >> 8) & 0xff));
+    jpeg.append(char(app1Len & 0xff));
+    jpeg += payload;
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xD9));
+    return jpeg;
+}
+
+} // namespace
+
+void TstMediaInstant::truncatedJpegDoesNotReadPastBuffer()
+{
+    QByteArray jpeg;
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xD8));
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xE1));
+    jpeg.append(char(0x00));
+    jpeg.append(char(0x40));
+    jpeg += QByteArrayLiteral("Exif\0\0");
+    jpeg += QByteArrayLiteral("II");
+    jpeg.append(char(42));
+    jpeg.append(char(0));
+    jpeg.append(char(8));
+    jpeg.append(char(0));
+    jpeg.append(char(0));
+    jpeg.append(char(0));
+    jpeg.append(char(40));
+    jpeg.append(char(0));
+    const InstantInput in = instantFromBytes(jpeg, false, 0);
+    QVERIFY(in.dateTimeOriginal.isEmpty());
+    QVERIFY(in.offsetTimeOriginal.isEmpty());
+
+    QByteArray tiff;
+    tiff += QByteArrayLiteral("II");
+    tiff.append(char(42));
+    tiff.append(char(0));
+    tiff.append(char(8));
+    tiff.append(char(0));
+    tiff.append(char(0));
+    tiff.append(char(0));
+    tiff.append(char(40));
+    tiff.append(char(0));
+    const InstantInput in2 = instantFromBytes(jpegWrapExif(tiff), false, 0);
+    QVERIFY(in2.dateTimeOriginal.isEmpty());
+
+    // IFD offset sits past the TIFF. readU32 and readIfd must stop.
+    const InstantInput shortTiff = instantFromBytes(jpegWrapExif(QByteArrayLiteral("II*")), false, 0);
+    QVERIFY(shortTiff.dateTimeOriginal.isEmpty());
+
+    QByteArray pastIfd = QByteArrayLiteral("II");
+    pastIfd.append(char(42));
+    pastIfd.append(char(0));
+    pastIfd.append(char(200));
+    pastIfd.append(char(0));
+    pastIfd.append(char(0));
+    pastIfd.append(char(0));
+    const InstantInput in3 = instantFromBytes(jpegWrapExif(pastIfd), false, 0);
+    QVERIFY(in3.dateTimeOriginal.isEmpty());
+
+    // Complete IFD entry whose ASCII pointer sits past the TIFF.
+    QByteArray asciiPast = QByteArrayLiteral("II");
+    asciiPast.append(char(42));
+    asciiPast.append(char(0));
+    asciiPast.append(char(8));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(1));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0x03));
+    asciiPast.append(char(0x90));
+    asciiPast.append(char(2));
+    asciiPast.append(char(0));
+    asciiPast.append(char(20));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(80));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    asciiPast.append(char(0));
+    const InstantInput in4 = instantFromBytes(jpegWrapExif(asciiPast), false, 0);
+    QVERIFY(in4.dateTimeOriginal.isEmpty());
+
+    // Big-endian TIFF plus a nested Exif IFD pointer (0x8769).
+    QByteArray mm;
+    mm += QByteArrayLiteral("MM");
+    mm.append(char(0));
+    mm.append(char(42));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(8));
+    mm.append(char(0));
+    mm.append(char(1));
+    mm.append(char(0x87));
+    mm.append(char(0x69));
+    mm.append(char(0));
+    mm.append(char(4));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(1));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(26));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(0));
+    mm.append(char(0));
+    const InstantInput in5 = instantFromBytes(jpegWrapExif(mm), false, 0);
+    QVERIFY(in5.dateTimeOriginal.isEmpty());
+
+    InstantInput video;
+    video.isVideo = true;
+    QCOMPARE(instantFromBytes(QByteArrayLiteral("xxxx"), true, 0).mvhdCreationTime, qint64(0));
 }
 
 void TstMediaInstant::noSystemZoneInSources()
