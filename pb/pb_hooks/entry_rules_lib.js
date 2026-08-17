@@ -150,7 +150,19 @@ function resolveRegimeVisits(days, pack) {
         if (regimeId) break
       }
     }
-    if (!regimeId || !regimeById[regimeId]) continue
+    if (!regimeId) {
+      // USA is the embark home port. It has no entry regime. Sea days already skip.
+      if (country.toLowerCase() === "usa") continue
+      throw new Error(
+        "resolveRegimeVisits: unmapped country: " + JSON.stringify(country)
+      )
+    }
+    if (!regimeById[regimeId]) {
+      throw new Error(
+        "resolveRegimeVisits: country maps to unknown regime: " +
+          JSON.stringify(regimeId)
+      )
+    }
     if (!daysByRegime[regimeId]) daysByRegime[regimeId] = []
     daysByRegime[regimeId].push({ date: date, country: country })
   }
@@ -477,7 +489,9 @@ function resolveDeadline(mode, tripPlain, visit, check) {
         : 0
     return addDays(start, -off)
   }
-  return visit.firstEntryDate
+  throw new Error(
+    "resolveDeadline: unknown deadline_mode: " + JSON.stringify(mode)
+  )
 }
 
 function resolveScopeId(tripPlain, traveler, passport) {
@@ -578,7 +592,14 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
           visit,
           check
         )
-        if (!deadline || !parseUTC(deadline)) continue
+        if (!deadline || !parseUTC(deadline)) {
+          throw new Error(
+            "buildEntryPrompts: unparsable deadline for " +
+              String(check.id) +
+              ": " +
+              JSON.stringify(deadline)
+          )
+        }
 
         var prompt = {
           concern_key: entryConcernKey(
@@ -626,7 +647,14 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
       { firstEntryDate: null, lastExitDate: null },
       meta
     )
-    if (!metaDeadline || !parseUTC(metaDeadline)) continue
+    if (!metaDeadline || !parseUTC(metaDeadline)) {
+      throw new Error(
+        "buildEntryPrompts: unparsable deadline for " +
+          String(meta.id) +
+          ": " +
+          JSON.stringify(metaDeadline)
+      )
+    }
     var subject =
       meta.traveler_slot === "system" ? "system" : meta.traveler_slot || "system"
     prompts.push({

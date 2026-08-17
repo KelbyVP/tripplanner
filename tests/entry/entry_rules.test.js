@@ -649,3 +649,156 @@ describe("brief03 QA pass extras", () => {
     assert.equal(paths.packVersion, ACTIVE_PACK_VERSION)
   })
 })
+
+describe("C23 fail-closed deadline, country, and mode", () => {
+  const partyOne = [travelersUS[0]]
+
+  it("throws on an unmapped country (error)", () => {
+    assert.throws(
+      () =>
+        resolveRegimeVisits(
+          [{ date: "2026-10-04", country: "Atlantis" }],
+          pack
+        ),
+      /unmapped country|matches no regime/i
+    )
+  })
+
+  it("throws when a country maps to a regime missing from the pack (error)", () => {
+    const slim = {
+      pack_version: "test.0",
+      regimes: [],
+    }
+    assert.throws(
+      () =>
+        resolveRegimeVisits(
+          [{ date: "2026-09-28", country: "Canada" }],
+          slim
+        ),
+      /unknown regime|matches no regime|unmapped/i
+    )
+  })
+
+  it("skips USA embark and empty sea-day country (edge)", () => {
+    const visits = resolveRegimeVisits(
+      [
+        { date: "2026-09-26", country: "USA" },
+        { date: "2026-09-27", country: "" },
+        { date: "2026-09-28", country: "Canada" },
+      ],
+      pack
+    )
+    assert.equal(visits.length, 1)
+    assert.equal(visits[0].regimeId, "canada")
+    assert.equal(normalizeCountry("USA"), "")
+  })
+
+  it("throws on an unknown deadline_mode (error)", () => {
+    const modePack = {
+      pack_version: "test.0",
+      regimes: [
+        {
+          id: "canada",
+          match_countries: ["Canada"],
+          first_entry_only: true,
+          checks: [
+            {
+              id: "docs",
+              kind: "regime_checklist",
+              deadline_mode: "not_a_mode",
+              title: "Verify docs",
+            },
+          ],
+        },
+      ],
+      trip_meta_checks: [],
+    }
+    assert.throws(
+      () =>
+        buildEntryPrompts(
+          trip,
+          [{ date: "2026-09-28", country: "Canada" }],
+          partyOne,
+          docsUS,
+          modePack
+        ),
+      /unknown deadline_mode|unknown mode/i
+    )
+  })
+
+  it("throws on an unknown meta deadline_mode (error)", () => {
+    const metaPack = {
+      pack_version: "test.0",
+      regimes: [],
+      trip_meta_checks: [
+        {
+          id: "pre_departure_verify",
+          deadline_mode: "not_a_mode",
+          title: "Re-check",
+          traveler_slot: "system",
+        },
+      ],
+    }
+    assert.throws(
+      () => buildEntryPrompts(trip, [], partyOne, docsUS, metaPack),
+      /unknown deadline_mode|unknown mode/i
+    )
+  })
+
+  it("throws on an unparsable regime-check deadline (error)", () => {
+    const startPack = {
+      pack_version: "test.0",
+      regimes: [
+        {
+          id: "canada",
+          match_countries: ["Canada"],
+          first_entry_only: true,
+          checks: [
+            {
+              id: "docs",
+              kind: "regime_checklist",
+              deadline_mode: "trip_start",
+              title: "Verify docs",
+            },
+          ],
+        },
+      ],
+      trip_meta_checks: [],
+    }
+    assert.throws(
+      () =>
+        buildEntryPrompts(
+          { id: "escape1", start: "not-a-date", end: "2026-10-12" },
+          [{ date: "2026-09-28", country: "Canada" }],
+          partyOne,
+          docsUS,
+          startPack
+        ),
+      /unparsable deadline/i
+    )
+  })
+
+  it("throws on an unparsable meta deadline (error)", () => {
+    assert.throws(
+      () =>
+        buildEntryPrompts(
+          { id: "escape1", start: "not-a-date" },
+          [{ date: "2026-09-28", country: "Canada" }],
+          partyOne,
+          docsUS,
+          pack
+        ),
+      /unparsable deadline/i
+    )
+  })
+
+  it("known deadline modes still emit (expected)", () => {
+    const prompts = buildEntryPrompts(trip, DAY_DEFS, partyOne, docsUS, pack)
+    assert.ok(prompts.some((p) => p.concern_key.includes(":canada:entry_docs:")))
+    const meta = prompts.find((p) =>
+      p.concern_key.includes(":meta:pre_departure_verify:system")
+    )
+    assert.ok(meta)
+    assert.equal(meta.deadline, "2026-09-12")
+  })
+})
