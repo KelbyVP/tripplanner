@@ -16,6 +16,20 @@ int digitValue(QChar c)
     return c.unicode() - QLatin1Char('0').unicode();
 }
 
+// Vector order is not time. The earliest wall stamp starts the segment.
+QVector<PhotoStamp> anchoredByWall(const QVector<PhotoStamp> &stamps)
+{
+    QVector<PhotoStamp> anchored;
+    for (const PhotoStamp &stamp : stamps) {
+        if (stamp.offsetMin)
+            anchored.push_back(stamp);
+    }
+    std::sort(anchored.begin(), anchored.end(), [](const PhotoStamp &a, const PhotoStamp &b) {
+        return a.wallAt < b.wallAt;
+    });
+    return anchored;
+}
+
 } // namespace
 
 int parseShipHhmm(QStringView text)
@@ -69,28 +83,20 @@ DeviceClock solve(const QVector<PhotoStamp> &stamps, const Itinerary &itinerary)
     clock.segmentId = itinerary.segmentId;
     if (!stamps.isEmpty())
         clock.deviceId = stamps.front().deviceId;
-    for (const PhotoStamp &stamp : stamps) {
-        if (!stamp.offsetMin)
-            continue;
-        clock.deviceId = stamp.deviceId;
-        clock.offsetMin = *stamp.offsetMin;
-        clock.solved = true;
-        clock.confidence = 1.0;
+    const QVector<PhotoStamp> anchored = anchoredByWall(stamps);
+    if (anchored.isEmpty())
         return clock;
-    }
+    const PhotoStamp &stamp = anchored.front();
+    clock.deviceId = stamp.deviceId;
+    clock.offsetMin = *stamp.offsetMin;
+    clock.solved = true;
+    clock.confidence = 1.0;
     return clock;
 }
 
 QVector<DeviceClock> splitOnJump(const DeviceClock &clock, const QVector<PhotoStamp> &stamps)
 {
-    QVector<PhotoStamp> anchored;
-    for (const PhotoStamp &stamp : stamps) {
-        if (stamp.offsetMin)
-            anchored.push_back(stamp);
-    }
-    std::sort(anchored.begin(), anchored.end(), [](const PhotoStamp &a, const PhotoStamp &b) {
-        return a.wallAt < b.wallAt;
-    });
+    const QVector<PhotoStamp> anchored = anchoredByWall(stamps);
 
     QVector<DeviceClock> out;
     DeviceClock current = clock;
@@ -113,6 +119,7 @@ int propagate(const DeviceClock &clock, const PhotoStamp &stamp)
 {
     if (stamp.offsetMin)
         return *stamp.offsetMin;
+    // 0 is also UTC. The caller must read clock.solved before it treats this as a measurement.
     return clock.offsetMin;
 }
 

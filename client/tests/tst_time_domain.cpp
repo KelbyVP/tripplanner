@@ -36,6 +36,7 @@ private slots:
     void solveAnchorsOnAKnownOffset();
     void solveWithoutAnAnchorStaysUnsolved();
     void solveEmptyStampsStayUnsolved();
+    void solveUsesTheEarliestAnchor();
 
     void splitOnJumpKeepsOneClock();
     void splitOnJumpSplitsWhenTheOffsetSteps();
@@ -45,6 +46,7 @@ private slots:
 
     void propagateUsesTheClockOffset();
     void propagatePrefersTheStampOffset();
+    void propagateUnsolvedBareStampReturnsZero();
 };
 
 void TstTimeDomain::parseShipHhmm_data()
@@ -204,6 +206,25 @@ void TstTimeDomain::solveEmptyStampsStayUnsolved()
     QVERIFY(!clock.solved);
 }
 
+void TstTimeDomain::solveUsesTheEarliestAnchor()
+{
+    TimeDomain::PhotoStamp later;
+    later.deviceId = QStringLiteral("cam-1");
+    later.wallAt = QDateTime(QDate(2026, 10, 5), QTime(10, 0), QTimeZone::utc());
+    later.offsetMin = 240;
+    TimeDomain::PhotoStamp early;
+    early.deviceId = QStringLiteral("cam-1");
+    early.wallAt = QDateTime(QDate(2026, 10, 4), QTime(10, 0), QTimeZone::utc());
+    early.offsetMin = 180;
+
+    TimeDomain::Itinerary itinerary;
+    itinerary.segmentId = QStringLiteral("escape");
+
+    const TimeDomain::DeviceClock clock = TimeDomain::solve({later, early}, itinerary);
+    QCOMPARE(clock.offsetMin, 180);
+    QVERIFY(clock.solved);
+}
+
 void TstTimeDomain::splitOnJumpKeepsOneClock()
 {
     TimeDomain::DeviceClock clock;
@@ -301,6 +322,13 @@ void TstTimeDomain::propagatePrefersTheStampOffset()
     TimeDomain::PhotoStamp stamp;
     stamp.offsetMin = 240;
     QCOMPARE(TimeDomain::propagate(clock, stamp), 240);
+}
+
+void TstTimeDomain::propagateUnsolvedBareStampReturnsZero()
+{
+    TimeDomain::DeviceClock clock;
+    TimeDomain::PhotoStamp stamp;
+    QCOMPARE(TimeDomain::propagate(clock, stamp), 0);
 }
 
 QTEST_MAIN(TstTimeDomain)
