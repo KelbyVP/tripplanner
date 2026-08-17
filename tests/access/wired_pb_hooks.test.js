@@ -1074,10 +1074,43 @@ describe("reminders.pb.js", () => {
     console.log = function () {
       lines.push(Array.prototype.join.call(arguments, " "))
     }
+    const prevApp = globalThis.$app
+    const prevRecord = globalThis.Record
+    // JSVM supplies $app. Node has none, so the cron body must get a stub.
+    globalThis.$app = {
+      findAllRecords(name) {
+        if (name === "scopes") return [{ id: "s1", get() { return "" } }]
+        if (name === "users") return [{ id: "u1", get() { return "" } }]
+        return []
+      },
+      findRecordsByFilter() {
+        return []
+      },
+      findFirstRecordByFilter() {
+        throw new Error("not found")
+      },
+      findCollectionByNameOrId(name) {
+        return { name }
+      },
+      save(rec) {
+        if (!rec.id) rec.id = "id1"
+      },
+    }
+    globalThis.Record = function Record() {
+      this._f = {}
+      this.set = (k, v) => {
+        this._f[k] = v
+      }
+      this.get = (k) => this._f[k]
+    }
     try {
       registered.cron[0].fn()
     } finally {
       console.log = orig
+      if (prevApp === undefined) delete globalThis.$app
+      else globalThis.$app = prevApp
+      if (prevRecord === undefined) delete globalThis.Record
+      else globalThis.Record = prevRecord
     }
     assert.ok(lines.some((l) => /cron failed|evaluated/.test(l)))
   })

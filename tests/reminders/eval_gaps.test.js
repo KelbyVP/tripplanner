@@ -349,5 +349,106 @@ describe("wired eval paths", () => {
         ),
       /findRecordsByFilter/
     )
+    assert.throws(
+      () =>
+        wired.resolveCreatedBy(
+          {},
+          { created_by: "", document_id: "d1" },
+          asIdUtil()
+        ),
+      /findRecordsByFilter/
+    )
+  })
+
+  it("deletes then creates when a cash_order scope mismatches (expected)", () => {
+    const prev = globalThis.Record
+    globalThis.Record = function Record() {
+      this._f = {}
+      this.set = (k, v) => {
+        this._f[k] = v
+      }
+      this.get = (k) => this._f[k]
+    }
+    const existing = rec("old", { scope: "old-scope", state: "due" })
+    const deleted = []
+    const saved = []
+    const app = {
+      findRecordsByFilter() {
+        return [existing]
+      },
+      findCollectionByNameOrId() {
+        return { name: "tasks" }
+      },
+      delete(r) {
+        deleted.push(r)
+      },
+      save(r) {
+        saved.push(r)
+        return r
+      },
+    }
+    try {
+      const out = wired.upsertTask(
+        app,
+        {
+          concern_key: "trip:t1:cash_order",
+          scope_id: "new-scope",
+          created_by: "u1",
+          fire_date: "2026-01-01",
+          source: "cash",
+          module: "cash",
+        },
+        asIdUtil()
+      )
+      assert.equal(deleted[0], existing)
+      assert.ok(out)
+      assert.equal(saved.length, 1)
+    } finally {
+      if (prev === undefined) delete globalThis.Record
+      else globalThis.Record = prev
+    }
+  })
+
+  it("returns a raced terminal task instead of overwriting it (edge)", () => {
+    const prev = globalThis.Record
+    globalThis.Record = function Record() {
+      this._f = {}
+      this.set = (k, v) => {
+        this._f[k] = v
+      }
+      this.get = (k) => this._f[k]
+    }
+    let filterCalls = 0
+    const raced = rec("raced", { scope: "s1", state: "confirmed" })
+    const app = {
+      findRecordsByFilter() {
+        filterCalls += 1
+        if (filterCalls === 1) return []
+        return [raced]
+      },
+      findCollectionByNameOrId() {
+        return { name: "tasks" }
+      },
+      save() {
+        throw new Error("UNIQUE constraint failed")
+      },
+    }
+    try {
+      const out = wired.upsertTask(
+        app,
+        {
+          concern_key: "watch:d:1",
+          scope_id: "s1",
+          created_by: "u1",
+          fire_date: "2026-01-01",
+          source: "watch",
+        },
+        asIdUtil()
+      )
+      assert.equal(out, raced)
+    } finally {
+      if (prev === undefined) delete globalThis.Record
+      else globalThis.Record = prev
+    }
   })
 })

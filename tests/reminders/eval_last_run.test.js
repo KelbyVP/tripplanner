@@ -105,6 +105,83 @@ describe("eval last-run judge (C33)", () => {
     assert.equal(parsed.attempted_on, TODAY)
     assert.match(parsed.detail, /boom/)
   })
+
+  it("rejects a record with an unparsable attempted_on (error)", () => {
+    const verdict = lastRun.judgeLastRun(
+      { outcome: "ok", attempted_on: "nope" },
+      TODAY
+    )
+    assert.equal(verdict.ok, false)
+    assert.match(verdict.reason, /missing/)
+  })
+
+  it("treats an unparsable today as stale (edge)", () => {
+    const rec = lastRun.buildLastRunRecord({
+      outcome: "ok",
+      attempted_on: TODAY,
+    })
+    const verdict = lastRun.judgeLastRun(rec, "nope")
+    assert.equal(verdict.ok, false)
+    assert.match(verdict.reason, /stale/)
+  })
+
+  it("builds a failed record when input is missing (edge)", () => {
+    const rec = lastRun.buildLastRunRecord()
+    assert.equal(rec.outcome, "failed")
+    assert.equal(rec.attempted_on, "")
+    assert.equal(rec.detail, "")
+  })
+
+  it("parses notice rows that omit the prefix or the attempted day (error)", () => {
+    assert.equal(lastRun.lastRunFromNotice(null), null)
+    assert.equal(lastRun.lastRunFromNotice({ detail: "other" }), null)
+    const ok = lastRun.lastRunFromNotice({
+      outcome: "sent",
+      detail: "eval_last_run:ok",
+      attempted_on: TODAY,
+    })
+    assert.equal(ok.outcome, "ok")
+    assert.equal(ok.detail, "")
+    const okMsg = lastRun.lastRunFromNotice({
+      outcome: "sent",
+      detail: "eval_last_run:ok:note",
+    })
+    assert.equal(okMsg.outcome, "ok")
+    assert.equal(okMsg.detail, "note")
+    const failedBare = lastRun.lastRunFromNotice({
+      outcome: "failed",
+      detail: "eval_last_run:failed",
+    })
+    assert.equal(failedBare.outcome, "failed")
+    assert.equal(failedBare.detail, "")
+    const forced = lastRun.lastRunFromNotice({
+      outcome: "failed",
+      detail: "eval_last_run:ok",
+    })
+    assert.equal(forced.outcome, "failed")
+    const fields = lastRun.noticeLogFields({
+      outcome: "ok",
+      attempted_on: TODAY,
+    })
+    assert.equal(fields.outcome, "sent")
+    assert.equal(fields.detail, "eval_last_run:ok")
+    const failedNoDetail = lastRun.noticeLogFields({
+      outcome: "failed",
+      attempted_on: TODAY,
+    })
+    assert.equal(failedNoDetail.detail, "eval_last_run:failed")
+    const unknown = lastRun.lastRunFromNotice({
+      detail: "eval_last_run:weird",
+    })
+    assert.equal(unknown.outcome, "failed")
+    assert.equal(unknown.detail, "weird")
+    assert.equal(unknown.attempted_on, "")
+    const noDetail = lastRun.lastRunFromNotice({})
+    assert.equal(noDetail, null)
+    const noDay = lastRun.judgeLastRun({ outcome: "ok" }, TODAY)
+    assert.equal(noDay.ok, false)
+    assert.match(noDay.reason, /missing/)
+  })
 })
 
 describe("evaluation cron rethrow (C33)", () => {
@@ -462,5 +539,100 @@ describe("JSVM last-run writer (C33 review)", () => {
     assert.equal(sent.length, 0)
     assert.equal(summary.sent, 0)
     assert.ok(summary.skipped >= 1)
+  })
+
+  it("raises when no scope exists to record the last run (error)", () => {
+    const app = jsvmApp()
+    app.findAllRecords = (name) => (name === "users" ? [{ id: "user1" }] : [])
+    withRecord(() => {
+      assert.throws(
+        () =>
+          evalLib.writeEvalLastRun(
+            app,
+            lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+          ),
+        /no scope or user/
+      )
+    })
+  })
+
+  it("raises when no user exists to record the last run (edge)", () => {
+    const app = jsvmApp()
+    app.findAllRecords = (name) => (name === "scopes" ? [{ id: "scope1" }] : [])
+    withRecord(() => {
+      assert.throws(
+        () =>
+          evalLib.writeEvalLastRun(
+            app,
+            lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+          ),
+        /no scope or user/
+      )
+    })
+  })
+
+  it("raises when Record is missing while creating the last-run task (error)", () => {
+    const app = jsvmApp()
+    assert.throws(
+      () =>
+        evalLib.writeEvalLastRun(
+          app,
+          lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+        ),
+      /Record constructor unavailable/
+    )
+  })
+
+  it("raises when Record is missing while writing the last-run notice (error)", () => {
+    const leftover = new FakeRecord({ name: "tasks" })
+    leftover.id = "old1"
+    leftover.set("concern_key", "system:eval:last_run")
+    leftover.set("state", "confirmed")
+    leftover.set("scope", "scope1")
+    leftover.set("created_by", "user1")
+    leftover.set("title", "Evaluation last run")
+    const app = jsvmApp([leftover])
+    assert.throws(
+      () =>
+        evalLib.writeEvalLastRun(
+          app,
+          lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+        ),
+      /Record constructor unavailable/
+    )
+  })
+
+  it("reuses a confirmed last-run task (expected)", () => {
+    const leftover = new FakeRecord({ name: "tasks" })
+    leftover.id = "old1"
+    leftover.set("concern_key", "system:eval:last_run")
+    leftover.set("state", "confirmed")
+    leftover.set("scope", "scope1")
+    leftover.set("created_by", "user1")
+    leftover.set("title", "Evaluation last run")
+    const app = jsvmApp([leftover])
+    withRecord(() => {
+      evalLib.writeEvalLastRun(
+        app,
+        lastRun.buildLastRunRecord({ outcome: "ok", attempted_on: TODAY })
+      )
+    })
+    assert.equal(app.tasks.length, 1)
+    assert.equal(app.tasks[0].id, "old1")
+    assert.equal(app.notices.length, 1)
+  })
+
+  it("writes last-run through runDailyEvaluation defaults (expected)", () => {
+    const app = jsvmApp()
+    app.findAllRecords = (name) => {
+      if (name === "scopes") return [{ id: "scope1", get() { return "" } }]
+      if (name === "users") return [{ id: "user1", get() { return "" } }]
+      return []
+    }
+    withRecord(() => {
+      const out = evalLib.runDailyEvaluation(app, { today: TODAY })
+      assert.equal(out.written, 0)
+    })
+    assert.ok(app.notices.length >= 1)
   })
 })

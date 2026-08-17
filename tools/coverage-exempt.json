@@ -51,8 +51,8 @@
   },
   "pb/pb_hooks/reminders_eval.pb.js": {
     "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
-    "line": 90.95,
-    "branch": 78.43
+    "line": 100,
+    "branch": 91.03
   },
   "pb/pb_hooks/reminders_eval_lib.js": {
     "reason": "Below the 99/95 floor.",

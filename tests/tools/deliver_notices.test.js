@@ -269,6 +269,13 @@ describe("deliver-notices run threads today (gap C34)", () => {
   it("uses the injected today and skips a later fire_date (expected)", async () => {
     const pb = fakePb({
       tasks: [dueTask({ fire_date: "2099-06-01" })],
+      lastRunNotices: [
+        {
+          outcome: "sent",
+          detail: "eval_last_run:ok",
+          attempted_on: "2099-01-01",
+        },
+      ],
     })
     const summary = await run({ pb, today: "2099-01-01" })
     assert.equal(summary.today, "2099-01-01")

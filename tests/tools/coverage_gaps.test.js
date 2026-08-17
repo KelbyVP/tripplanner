@@ -382,21 +382,54 @@ describe("artwork-worker-lib", () => {
       attachFile: async () => {},
     })
     assert.ok(out.log.some((l) => l.result === "skipped"))
+    let leaseToken = ""
+    let getCalls = 0
+    let generated = 0
+    let attached = 0
     const attach = await processQueue({
       rows: [
-        { id: "a2", status: "requested", subject_key: "days:y", attempt: 1, seed: 1 },
+        {
+          id: "a2",
+          status: "requested",
+          subject_key: "days:y",
+          role: "postcard",
+          attempt: 1,
+          seed: 1,
+        },
       ],
       provider: {
         id: "fake",
-        generate: async () => ({ bytes: Buffer.from("x"), model_id: "m", params: {} }),
+        generate: async (req) => {
+          generated += 1
+          return {
+            bytes: Buffer.from("x"),
+            model_id: "m",
+            params: {},
+            width: req.width,
+            height: req.height,
+          }
+        },
       },
       now: new Date(),
       maxImages: 1,
       leaseMinutes: 1,
-      updateRow: async () => {},
-      getRow: async () => ({ status: "published" }),
-      attachFile: async () => {},
+      updateRow: async (_id, patch) => {
+        if (patch && patch.lease_token) leaseToken = patch.lease_token
+      },
+      getRow: async () => {
+        getCalls += 1
+        if (getCalls === 1) return { id: "a2", status: "requested" }
+        if (getCalls === 2) {
+          return { id: "a2", status: "generating", lease_token: leaseToken }
+        }
+        return { id: "a2", status: "published" }
+      },
+      attachFile: async () => {
+        attached += 1
+      },
     })
-    assert.ok(attach.log.some((l) => /already/.test(l.error || "") || l.result === "skipped"))
+    assert.equal(generated, 1)
+    assert.equal(attached, 0)
+    assert.ok(attach.log.some((l) => l.error === "already published"))
   })
 })
