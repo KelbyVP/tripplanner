@@ -1,7 +1,7 @@
 # Load TP_URL / TP_ARTWORK_* into the process for launch.ps1.
-# ASCII only. Empty URL or password stays empty. The channel then stays idle.
+# ASCII only. Empty URL or password stays empty. The session then stays idle.
 # Do not write a default host or port.
-function Import-ArtworkChannelEnv {
+function Import-AssetSessionEnv {
     param(
         [switch]$SkipUser
     )

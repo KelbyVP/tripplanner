@@ -89,6 +89,9 @@ public:
     /// Builds the QML singleton and wires it to the process fixture repository.
     static TodayViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
+    /// Composition root injects non-owning pointers before the first QML load.
+    static void setSharedChannels(AssetChannel *artwork, AssetChannel *caption);
+
     void setTripRepository(ITripRepository *repo);
 
     /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.

@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 
 #include "Fonts.h"
+#include "LiveAssets.h"
+#include "QmlNetworkKillSwitch.h"
 #include "SkinController.h"
 
 #ifdef Q_OS_ANDROID
@@ -27,10 +29,12 @@ int main(int argc, char *argv[])
     }
 
     const QStringList args = app.arguments();
+    LiveAssets assets;
 
     // Gate-only: load the QML module (the ABI-sensitive import) and exit.
     if (args.contains(QStringLiteral("--smoke"))) {
         QQmlApplicationEngine engine;
+        tpInstallQmlNetworkKillSwitch(&engine);
         engine.setInitialProperties({{QStringLiteral("initialPage"), QStringLiteral("today")}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml")));
         return engine.rootObjects().isEmpty() ? 1 : 0;
@@ -48,6 +52,7 @@ int main(int argc, char *argv[])
     }
 
     QQmlApplicationEngine engine;
+    tpInstallQmlNetworkKillSwitch(&engine);
     engine.setInitialProperties({{QStringLiteral("initialPage"), initialPage}});
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));

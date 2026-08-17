@@ -1,4 +1,4 @@
-#include "QNetworkArtworkTransport.h"
+#include "QNetworkAssetTransport.h"
 
 #include <QCoreApplication>
 #include <QEventLoop>

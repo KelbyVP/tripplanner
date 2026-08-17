@@ -107,11 +107,22 @@ tp_add_cpp_test(tst_build_android tst_build_android.cpp)
 # Phase P.4 / P.5: probe source, Android-only link, stage 2, verify-ui exemption.
 tp_add_cpp_test(tst_face_probe tst_face_probe.cpp)
 
+# Phase 3.4: direct-link CMake assert and the QML Image kill switch.
+qt_add_executable(tst_network_kill_switch tst_network_kill_switch.cpp)
+target_link_libraries(tst_network_kill_switch PRIVATE TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::Test Qt6::Quick Qt6::Network)
+target_include_directories(tst_network_kill_switch PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+target_compile_definitions(tst_network_kill_switch PRIVATE
+    TP_FIXTURE_JSON="${TP_FIXTURE_JSON}"
+    TP_CLIENT_ROOT="${TP_CLIENT_ROOT}")
+add_test(NAME tst_network_kill_switch COMMAND tst_network_kill_switch)
+tp_set_test_environment(tst_network_kill_switch)
+tp_install_qt_conf(tst_network_kill_switch)
+
 # Parameterised AssetChannel suite. Production transport against a local
 # QTcpServer. Never port 8091. Artwork and caption are rows, not classes.
 qt_add_executable(tst_asset_channel tst_asset_channel.cpp)
-target_link_libraries(tst_asset_channel PRIVATE
-    TripPlannerCore TripPlannerCoreplugin Qt6::Test Qt6::Network)
+target_link_libraries(tst_asset_channel PRIVATE TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::Test Qt6::Network)
 target_compile_definitions(tst_asset_channel PRIVATE
     TP_FIXTURE_JSON="${TP_FIXTURE_JSON}")
 add_test(NAME tst_asset_channel COMMAND tst_asset_channel)

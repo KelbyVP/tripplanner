@@ -27,8 +27,24 @@ qt_standard_project_setup(REQUIRES 6.11)
 # lands in the build root and qmllint cannot import TripPlanner.
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
-# Everything except main.cpp lives in a library so the test targets can link the
-# same objects the app runs, and so the QML module is importable from tests.
+# Pure domain. Qt6::Core only. TimeDomain from W4.0 lands here when present.
+set(TP_DOMAIN_SOURCES)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/time/TimeDomain.cpp")
+    list(APPEND TP_DOMAIN_SOURCES src/time/TimeDomain.cpp)
+endif()
+if(TP_DOMAIN_SOURCES)
+    add_library(TripPlannerDomain STATIC ${TP_DOMAIN_SOURCES})
+    target_include_directories(TripPlannerDomain PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/time")
+    target_link_libraries(TripPlannerDomain PUBLIC Qt6::Core)
+else()
+    add_library(TripPlannerDomain INTERFACE)
+    target_link_libraries(TripPlannerDomain INTERFACE Qt6::Core)
+endif()
+
+# Everything except main.cpp and the network target lives in a library so the
+# test targets can link the same objects the app runs, and so the QML module
+# is importable from tests.
 set(TP_SOURCES
     src/TodayViewModel.cpp
     src/LeaveByViewModel.cpp
@@ -44,9 +60,7 @@ set(TP_SOURCES
     src/artwork/AssetChannel.cpp
     src/artwork/AssetKeys.cpp
     src/artwork/ArtworkPipelineLog.cpp
-    src/artwork/ArtworkSession.cpp
     src/artwork/ArtworkTransport.h
-    src/artwork/QNetworkArtworkTransport.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
@@ -107,11 +121,21 @@ qt_add_qml_module(TripPlannerCore
 )
 
 target_include_directories(TripPlannerCore PUBLIC src src/data src/fixture src/theme src/artwork)
-target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
-target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
+target_link_libraries(TripPlannerCore PUBLIC
+    TripPlannerDomain Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+
+# The only target that declares the Network module. AssetSession and the transport.
+qt_add_library(TripPlannerNetwork STATIC
+    src/network/QNetworkAssetTransport.cpp
+    src/network/AssetSession.cpp
+    src/network/QmlNetworkKillSwitch.cpp
+)
+target_include_directories(TripPlannerNetwork PUBLIC src/network)
+target_link_libraries(TripPlannerNetwork PUBLIC TripPlannerCore Qt6::Network Qt6::Qml)
 
 qt_add_executable(TripPlannerApp src/main.cpp)
-target_link_libraries(TripPlannerApp PRIVATE TripPlannerCore TripPlannerCoreplugin)
+target_link_libraries(TripPlannerApp PRIVATE
+    TripPlannerDomain TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork)
 
 # Windows exe icon. Paths must stay in this file so verify-ui.ps1 sees them.
 if(WIN32)
@@ -194,15 +218,56 @@ if(ANDROID)
     target_link_libraries(TripPlannerApp PRIVATE dl log)
 endif()
 
-# WebSockets stay forbidden. The artwork channel may link the Network module.
-foreach(_tp_target TripPlannerCore TripPlannerApp)
-    get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
+# Direct links only. Qt6::Qml pulls the Network module transitively, so a
+# transitive check can never pass. Inspect what each target itself declares.
+set(_tp_no_network_targets TripPlannerDomain TripPlannerCore)
+set(_tp_all_targets TripPlannerDomain TripPlannerCore TripPlannerNetwork TripPlannerApp)
+foreach(_tp_target IN LISTS _tp_all_targets)
+    foreach(_tp_prop LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(_tp_libs ${_tp_target} ${_tp_prop})
+        if(NOT _tp_libs)
+            continue()
+        endif()
+        foreach(_lib IN LISTS _tp_libs)
+            if(_lib MATCHES "Http|WebSockets|RemoteObjects")
+                message(FATAL_ERROR "Brief 06b forbids ${_lib} on ${_tp_target}")
+            endif()
+        endforeach()
+    endforeach()
+endforeach()
+foreach(_tp_target IN LISTS _tp_no_network_targets)
+    foreach(_tp_prop LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(_tp_libs ${_tp_target} ${_tp_prop})
+        if(NOT _tp_libs)
+            continue()
+        endif()
+        foreach(_lib IN LISTS _tp_libs)
+            set(_tp_net_mod "Qt6")
+            set(_tp_net_mod "${_tp_net_mod}::Network")
+            if(_lib STREQUAL _tp_net_mod OR _lib MATCHES "Qt6Network")
+                message(FATAL_ERROR
+                    "${_tp_target} declares a direct ${_tp_prop} on ${_lib}")
+            endif()
+        endforeach()
+    endforeach()
+endforeach()
+set(_tp_network_declares FALSE)
+set(_tp_net_mod "Qt6")
+set(_tp_net_mod "${_tp_net_mod}::Network")
+foreach(_tp_prop LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+    get_target_property(_tp_libs TripPlannerNetwork ${_tp_prop})
+    if(NOT _tp_libs)
+        continue()
+    endif()
     foreach(_lib IN LISTS _tp_libs)
-        if(_lib MATCHES "Http|WebSockets|RemoteObjects")
-            message(FATAL_ERROR "Brief 06b forbids ${_lib}")
+        if(_lib STREQUAL _tp_net_mod)
+            set(_tp_network_declares TRUE)
         endif()
     endforeach()
 endforeach()
+if(NOT _tp_network_declares)
+    message(FATAL_ERROR "TripPlannerNetwork must declare the Network module")
+endif()
 
 if(TP_BUILD_TESTS)
     enable_testing()

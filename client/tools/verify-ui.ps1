@@ -38,7 +38,7 @@ function Write-Fail([string]$msg) {
 Write-Host "TripPlanner client verify-ui (Briefs 06, 08, and 09)"
 Write-Host "Qt kit: $QtPrefix"
 
-# 1) No-network greps. Artwork C++ and tst_asset_channel may use QNetwork.
+# 1) No-network greps. TripPlannerNetwork C++ and tst_asset_channel may use QNetwork.
 # QML and all other C++ stay off the network (Brief 06b K7, K20).
 $netHits = @()
 Get-ChildItem -Path (Join-Path $ClientRoot "qml") -Recurse -Include *.qml -ErrorAction SilentlyContinue | ForEach-Object {
@@ -47,14 +47,14 @@ Get-ChildItem -Path (Join-Path $ClientRoot "qml") -Recurse -Include *.qml -Error
 }
 $srcRoot = Join-Path $ClientRoot "src"
 Get-ChildItem -Path $srcRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
-    $_.FullName -notmatch '[\\/]artwork[\\/]'
+    $_.FullName -notmatch '[\\/]network[\\/]'
 } | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|PocketBase|:8091|http://|https://"
     foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
 }
-$artRoot = Join-Path $srcRoot "artwork"
-if (Test-Path $artRoot) {
-    Get-ChildItem -Path $artRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+$netRoot = Join-Path $srcRoot "network"
+if (Test-Path $netRoot) {
+    Get-ChildItem -Path $netRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
         $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket"
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
     }
@@ -64,7 +64,7 @@ if (Test-Path $channelTest) {
     $hits = Select-String -Path $channelTest -Pattern ":8091"
     foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
 }
-# CMake: skip FATAL_ERROR. Allow Qt6::Network on the artwork-linked target
+# CMake: skip FATAL_ERROR. Allow Qt6::Network on TripPlannerNetwork
 # and on tst_asset_channel. Still fail https:// and Qt6::Http.
 Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction SilentlyContinue | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://"
@@ -80,8 +80,9 @@ Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction Sil
             }
             $allow = $false
             if ($rel -eq "CMakeLists.txt" -and $line -match "find_package\(Qt6") { $allow = $true }
-            if ($line -match "TripPlannerCore" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($line -match "TripPlannerNetwork" -and $line -match "Qt6::Network") { $allow = $true }
             if ($line -match "tst_asset_channel" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($line -match "tst_network_kill_switch" -and $line -match "Qt6::Network") { $allow = $true }
             if ($allow) { continue }
         }
         $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())"
@@ -95,15 +96,15 @@ if ($netHits.Count -gt 0) {
 }
 Write-Host "PASS no-network"
 
-# 1b) Artwork channel env loader. Isolated; does not read User env.
-$envTest = Join-Path $PSScriptRoot "tst_artwork_channel_env.ps1"
-if (-not (Test-Path $envTest)) { Write-Fail "missing tst_artwork_channel_env.ps1" }
+# 1b) Asset session env loader. Isolated; does not read User env.
+$envTest = Join-Path $PSScriptRoot "tst_asset_session_env.ps1"
+if (-not (Test-Path $envTest)) { Write-Fail "missing tst_asset_session_env.ps1" }
 $prevEapEnv = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $envTest
 $envTestExit = $LASTEXITCODE
 $ErrorActionPreference = $prevEapEnv
-if ($envTestExit -ne 0) { Write-Fail "artwork-channel-env" }
+if ($envTestExit -ne 0) { Write-Fail "asset-session-env" }
 
 # 2) Fixture labeling
 $fx = Get-Content (Join-Path $ClientRoot "fixtures\escape_day6.json") -Raw

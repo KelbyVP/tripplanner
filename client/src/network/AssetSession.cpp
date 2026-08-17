@@ -1,31 +1,34 @@
-#include "ArtworkSession.h"
+#include "AssetSession.h"
 
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
-#include "QNetworkArtworkTransport.h"
 
 #include <QStandardPaths>
 #include <QString>
 
-class ArtworkSession::Impl
+class AssetSession::Impl
 {
 public:
-    QNetworkArtworkTransport transport;
-    AssetChannel channel{transport};
+    explicit Impl(IAssetTransport &transport)
+        : channel(transport)
+    {
+    }
+
+    AssetChannel channel;
 };
 
-ArtworkSession::ArtworkSession(QObject *parent)
+AssetSession::AssetSession(IAssetTransport &transport, QObject *parent)
     : QObject(parent)
-    , m_impl(new Impl)
+    , m_impl(new Impl(transport))
 {
 }
 
-ArtworkSession::~ArtworkSession()
+AssetSession::~AssetSession()
 {
     delete m_impl;
 }
 
-void ArtworkSession::configureFromEnvironment()
+void AssetSession::configureFromEnvironment()
 {
     AssetChannel *ch = channel();
     ch->setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
@@ -45,12 +48,12 @@ void ArtworkSession::configureFromEnvironment()
     ArtworkPipelineLog::instance().setPath(ArtworkPipelineLog::defaultPath());
 }
 
-AssetChannel *ArtworkSession::channel()
+AssetChannel *AssetSession::channel()
 {
     return &m_impl->channel;
 }
 
-AssetChannel *ArtworkSession::captionChannel()
+AssetChannel *AssetSession::captionChannel()
 {
     return &m_impl->channel;
 }

@@ -18,7 +18,6 @@
 #include "AssetCache.h"
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
-#include "ArtworkSession.h"
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
@@ -106,9 +105,8 @@ private slots:
     void todayHeroLogIncludesFilePathWhenReady();
     void artworkStateForwardsChannelState();
 
-    void createAttachesIdleChannelWhenEnvUnset();
-    void envEmailOverrideStaysIdleWhenUrlAndPasswordUnset();
-    void configureFromEnvironmentCopiesUrlAndPassword();
+    void createDoesNotConstructSession();
+    void createUsesInjectedChannels();
     void maybeEnsurePostcardReadsPasswordFromEnv();
     void pollTimerDrivesSecondListGet();
     void emptyPasswordStaysIdleWithBaseUrl();
@@ -152,6 +150,7 @@ void TstTodayViewModel::init()
     qunsetenv("TP_URL");
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
+    TodayViewModel::setSharedChannels(nullptr, nullptr);
     ArtworkPipelineLog::instance().setPath(QString());
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
@@ -1437,19 +1436,14 @@ void TstTodayViewModel::artworkStateForwardsChannelState()
     QVERIFY(spy.count() >= 1);
 }
 
-void TstTodayViewModel::createAttachesIdleChannelWhenEnvUnset()
+void TstTodayViewModel::createDoesNotConstructSession()
 {
     QQmlEngine engine;
     TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
     QVERIFY(today);
-    auto *session = today->findChild<ArtworkSession *>();
-    QVERIFY(session);
-    QVERIFY(session->channel());
-    QCOMPARE(session->channel()->pollIntervalMs(), 5000);
     QCOMPARE(today->artworkState(), QStringLiteral("idle"));
-    // Channel attached: setArtworkState must not win over the live channel.
     today->setArtworkState(QStringLiteral("failed"));
-    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
+    QCOMPARE(today->artworkState(), QStringLiteral("failed"));
     QVERIFY(today->heroSource().startsWith(QStringLiteral("qrc:")));
     QVERIFY(!today->heroSource().contains(QStringLiteral("http://")));
     QVERIFY(!today->heroSource().contains(QStringLiteral("https://")));
@@ -1457,40 +1451,19 @@ void TstTodayViewModel::createAttachesIdleChannelWhenEnvUnset()
     delete today;
 }
 
-void TstTodayViewModel::envEmailOverrideStaysIdleWhenUrlAndPasswordUnset()
+void TstTodayViewModel::createUsesInjectedChannels()
 {
-    qunsetenv("TP_URL");
-    qunsetenv("TP_ARTWORK_PASSWORD");
-    qputenv("TP_ARTWORK_EMAIL", "override@tripplanner.local");
-
-    ArtworkSession session;
-    session.configureFromEnvironment();
-    QVERIFY(session.channel());
-    QCOMPARE(session.channel()->password(), QString());
-    session.channel()->ensurePostcard();
-    QCOMPARE(session.channel()->artworkState(), QStringLiteral("idle"));
-    QCOMPARE(session.channel()->token(), QString());
-
-    qunsetenv("TP_ARTWORK_EMAIL");
-}
-
-void TstTodayViewModel::configureFromEnvironmentCopiesUrlAndPassword()
-{
-    qputenv("TP_URL", "http://artwork-channel.test");
-    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
-
-    ArtworkSession session;
-    session.configureFromEnvironment();
-    QVERIFY(session.channel());
-    QCOMPARE(session.channel()->password(), QStringLiteral("env-secret"));
-
-    session.channel()->ensurePostcard();
-    // Password is present. Idle here is missing country, not missing password.
-    QCOMPARE(session.channel()->password(), QStringLiteral("env-secret"));
-    QVERIFY(!session.channel()->password().isEmpty());
-
-    qunsetenv("TP_URL");
-    qunsetenv("TP_ARTWORK_PASSWORD");
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake);
+    TodayViewModel::setSharedChannels(&channel, &channel);
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
+    today->setArtworkState(QStringLiteral("failed"));
+    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
+    TodayViewModel::setSharedChannels(nullptr, nullptr);
+    delete today;
 }
 
 void TstTodayViewModel::maybeEnsurePostcardReadsPasswordFromEnv()

@@ -2,7 +2,6 @@
 #include "AssetChannel.h"
 #include "AssetDescriptor.h"
 #include "ArtworkPipelineLog.h"
-#include "ArtworkSession.h"
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
@@ -47,6 +46,9 @@ QString usableCacheFileUrl(const QString &url)
         return QUrl::fromLocalFile(path).toString();
     return QUrl::fromLocalFile(path).toString();
 }
+
+AssetChannel *g_sharedArtwork = nullptr;
+AssetChannel *g_sharedCaption = nullptr;
 
 } // namespace
 
@@ -145,13 +147,17 @@ TodayViewModel::TodayViewModel(QObject *parent)
             &m_occasions, &OccasionModel::refreshColors);
 }
 
+void TodayViewModel::setSharedChannels(AssetChannel *artwork, AssetChannel *caption)
+{
+    g_sharedArtwork = artwork;
+    g_sharedCaption = caption;
+}
+
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new TodayViewModel(nullptr);
-    auto *session = new ArtworkSession(viewModel);
-    session->configureFromEnvironment();
-    viewModel->setArtworkChannel(session->channel());
-    viewModel->setCaptionChannel(session->captionChannel());
+    viewModel->setArtworkChannel(g_sharedArtwork);
+    viewModel->setCaptionChannel(g_sharedCaption);
     viewModel->setTripRepository(FixtureRepository::instance());
     return viewModel;
 }

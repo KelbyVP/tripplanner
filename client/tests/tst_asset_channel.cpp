@@ -593,7 +593,7 @@ void TstAssetChannel::fakeAsyncPostReturnsBeforeSignal()
 void TstAssetChannel::productionTransportOmitsNestedEventLoop()
 {
     const QString path = QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath())
-                             .filePath(QStringLiteral("../src/artwork/QNetworkArtworkTransport.cpp"));
+                             .filePath(QStringLiteral("../src/network/QNetworkAssetTransport.cpp"));
     QFile f(path);
     QVERIFY2(f.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(path));
     const QString src = QString::fromUtf8(f.readAll());

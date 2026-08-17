@@ -1,4 +1,4 @@
-# Isolated tests for Import-ArtworkChannelEnv. ASCII only.
+# Isolated tests for Import-AssetSessionEnv. ASCII only.
 # Does not read or write User-scope env. Save/restore process TP_*.
 $ErrorActionPreference = "Stop"
 $script:FailCount = 0
@@ -12,7 +12,7 @@ function Write-Case([string]$Name, [bool]$Ok, [string]$Detail) {
     }
 }
 
-$Loader = Join-Path $PSScriptRoot "artwork-channel-env.ps1"
+$Loader = Join-Path $PSScriptRoot "asset-session-env.ps1"
 if (-not (Test-Path -LiteralPath $Loader)) {
     Write-Host "FAIL loader missing: $Loader"
     exit 1
@@ -31,8 +31,8 @@ Write-Case "loader-no-hardcoded-url" (-not $banned) "loader contains :8091 or 10
 $launchBanned = ($launchSrc -match ':8091') -or ($launchSrc -match '100\.102\.12\.105')
 Write-Case "launch-no-hardcoded-url" (-not $launchBanned) "launch.ps1 contains :8091 or 100.102.12.105"
 
-$launchHooks = ($launchSrc -match 'artwork-channel-env\.ps1') -and ($launchSrc -match 'Import-ArtworkChannelEnv')
-Write-Case "launch-hooks-loader" $launchHooks "launch.ps1 does not call Import-ArtworkChannelEnv"
+$launchHooks = ($launchSrc -match 'asset-session-env\.ps1') -and ($launchSrc -match 'Import-AssetSessionEnv')
+Write-Case "launch-hooks-loader" $launchHooks "launch.ps1 does not call Import-AssetSessionEnv"
 
 $saved = @{
     TP_URL              = [Environment]::GetEnvironmentVariable("TP_URL", "Process")
@@ -54,19 +54,19 @@ function Restore-TpProcess {
 
 $tmp = Join-Path $env:TEMP ("tp-art-env-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null
-$tmpLoader = Join-Path $tmp "artwork-channel-env.ps1"
+$tmpLoader = Join-Path $tmp "asset-session-env.ps1"
 Copy-Item -LiteralPath $Loader -Destination $tmpLoader
 
 try {
     . $tmpLoader
-    if (-not (Get-Command Import-ArtworkChannelEnv -ErrorAction SilentlyContinue)) {
-        Write-Host "FAIL Import-ArtworkChannelEnv is not defined"
+    if (-not (Get-Command Import-AssetSessionEnv -ErrorAction SilentlyContinue)) {
+        Write-Host "FAIL Import-AssetSessionEnv is not defined"
         $script:FailCount++
         throw "missing function"
     }
 
     Clear-TpProcess
-    Import-ArtworkChannelEnv -SkipUser
+    Import-AssetSessionEnv -SkipUser
     $u = [Environment]::GetEnvironmentVariable("TP_URL", "Process")
     $p = [Environment]::GetEnvironmentVariable("TP_ARTWORK_PASSWORD", "Process")
     $empty = [string]::IsNullOrEmpty($u) -and [string]::IsNullOrEmpty($p)
@@ -82,7 +82,7 @@ try {
 `$env:TP_ARTWORK_PASSWORD = "file-secret"
 `$env:TP_ARTWORK_EMAIL = "file@test.local"
 "@ -Encoding ASCII
-    Import-ArtworkChannelEnv -SkipUser
+    Import-AssetSessionEnv -SkipUser
     $u = [Environment]::GetEnvironmentVariable("TP_URL", "Process")
     $p = [Environment]::GetEnvironmentVariable("TP_ARTWORK_PASSWORD", "Process")
     $e = [Environment]::GetEnvironmentVariable("TP_ARTWORK_EMAIL", "Process")
@@ -90,7 +90,7 @@ try {
     Write-Case "process-already-set" $same ("url='" + $u + "' email='" + $e + "'")
 
     Clear-TpProcess
-    Import-ArtworkChannelEnv -SkipUser
+    Import-AssetSessionEnv -SkipUser
     $u = [Environment]::GetEnvironmentVariable("TP_URL", "Process")
     $p = [Environment]::GetEnvironmentVariable("TP_ARTWORK_PASSWORD", "Process")
     $e = [Environment]::GetEnvironmentVariable("TP_ARTWORK_EMAIL", "Process")
@@ -107,8 +107,8 @@ try {
 }
 
 if ($script:FailCount -gt 0) {
-    Write-Host ("FAIL artwork-channel-env " + $script:FailCount)
+    Write-Host ("FAIL asset-session-env " + $script:FailCount)
     exit 1
 }
-Write-Host "PASS artwork-channel-env"
+Write-Host "PASS asset-session-env"
 exit 0
