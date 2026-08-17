@@ -73,6 +73,13 @@ function(tp_add_cpp_test name source)
     tp_install_qt_conf(${name})
 endfunction()
 
+# Pure table: Domain and Test only. No window, no clock.
+qt_add_executable(tst_time_domain tst_time_domain.cpp)
+target_link_libraries(tst_time_domain PRIVATE TripPlannerDomain Qt6::Test)
+add_test(NAME tst_time_domain COMMAND tst_time_domain)
+tp_set_test_environment(tst_time_domain)
+tp_install_qt_conf(tst_time_domain)
+
 tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp)
 tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp)
 tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)

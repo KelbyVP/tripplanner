@@ -27,6 +27,13 @@ qt_standard_project_setup(REQUIRES 6.11)
 # lands in the build root and qmllint cannot import TripPlanner.
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
+# Pure ship-time table. Qt6::Core only: no I/O, no clock, no Qt UI type.
+add_library(TripPlannerDomain STATIC
+    src/time/TimeDomain.cpp)
+target_include_directories(TripPlannerDomain PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/time")
+target_link_libraries(TripPlannerDomain PUBLIC Qt6::Core)
+
 # Everything except main.cpp lives in a library so the test targets can link the
 # same objects the app runs, and so the QML module is importable from tests.
 set(TP_SOURCES
@@ -105,7 +112,8 @@ qt_add_qml_module(TripPlannerCore
 )
 
 target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork)
-target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(TripPlannerCore PUBLIC
+    TripPlannerDomain Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
 
 qt_add_executable(TripPlannerApp src/main.cpp)
