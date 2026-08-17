@@ -29,12 +29,14 @@ int main(int argc, char *argv[])
     }
 
     const QStringList args = app.arguments();
+    // Must stay in scope until after every engine dies. Today holds raw pointers into session.
     LiveAssets assets;
 
     // Gate-only: load the QML module (the ABI-sensitive import) and exit.
     if (args.contains(QStringLiteral("--smoke"))) {
+        TpQmlKillSwitch killSwitch;
         QQmlApplicationEngine engine;
-        tpInstallQmlNetworkKillSwitch(&engine);
+        killSwitch.reset(tpInstallQmlNetworkKillSwitch(&engine));
         engine.setInitialProperties({{QStringLiteral("initialPage"), QStringLiteral("today")}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml")));
         return engine.rootObjects().isEmpty() ? 1 : 0;
@@ -51,8 +53,9 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    TpQmlKillSwitch killSwitch;
     QQmlApplicationEngine engine;
-    tpInstallQmlNetworkKillSwitch(&engine);
+    killSwitch.reset(tpInstallQmlNetworkKillSwitch(&engine));
     engine.setInitialProperties({{QStringLiteral("initialPage"), initialPage}});
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));

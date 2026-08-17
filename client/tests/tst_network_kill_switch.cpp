@@ -1,4 +1,4 @@
-// Phase 3.4: direct-link CMake assert plus the QML Image kill switch.
+// Direct-link CMake assert and the QML Image kill switch.
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
@@ -175,18 +175,26 @@ void TstNetworkKillSwitch::liveAssetsWiresSharedChannels()
     QVERIFY(assets.session.channel());
     QCOMPARE(assets.session.captionChannel(), assets.session.channel());
     QCOMPARE(assets.session.channel()->password(), QString());
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
+    today->setArtworkState(QStringLiteral("failed"));
+    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
     TodayViewModel::setSharedChannels(nullptr, nullptr);
+    delete today;
 }
 
 void TstNetworkKillSwitch::killSwitchNullEngineIsQuiet()
 {
-    tpInstallQmlNetworkKillSwitch(nullptr);
+    QVERIFY(tpInstallQmlNetworkKillSwitch(nullptr) == nullptr);
 }
 
 void TstNetworkKillSwitch::remoteImageAbortBeforeFinish()
 {
+    TpQmlKillSwitch killSwitch;
     QQmlEngine engine;
-    tpInstallQmlNetworkKillSwitch(&engine);
+    killSwitch.reset(tpInstallQmlNetworkKillSwitch(&engine));
     QQmlComponent component(&engine);
     component.setData(
         QByteArrayLiteral("import QtQuick\nImage { source: \"http://127.0.0.1:1/x.webp\" }\n"),
@@ -225,8 +233,9 @@ void TstNetworkKillSwitch::remoteImageReachesError()
         + QByteArray::number(server.serverPort())
         + QByteArrayLiteral("/plate.webp");
 
+    TpQmlKillSwitch killSwitch;
     QQmlEngine engine;
-    tpInstallQmlNetworkKillSwitch(&engine);
+    killSwitch.reset(tpInstallQmlNetworkKillSwitch(&engine));
     QQmlComponent component(&engine);
     component.setData(
         QByteArrayLiteral("import QtQuick\nImage { source: \"") + url + QByteArrayLiteral("\" }\n"),

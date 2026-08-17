@@ -27,7 +27,8 @@ qt_standard_project_setup(REQUIRES 6.11)
 # lands in the build root and qmllint cannot import TripPlanner.
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
-# Pure domain. Qt6::Core only. TimeDomain from W4.0 lands here when present.
+# Pure domain. Qt6::Core only. INTERFACE while src/time/TimeDomain.cpp is
+# absent: a STATIC library with no sources is invalid. STATIC when that file exists.
 set(TP_DOMAIN_SOURCES)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/time/TimeDomain.cpp")
     list(APPEND TP_DOMAIN_SOURCES src/time/TimeDomain.cpp)

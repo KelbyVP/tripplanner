@@ -107,7 +107,7 @@ tp_add_cpp_test(tst_build_android tst_build_android.cpp)
 # Phase P.4 / P.5: probe source, Android-only link, stage 2, verify-ui exemption.
 tp_add_cpp_test(tst_face_probe tst_face_probe.cpp)
 
-# Phase 3.4: direct-link CMake assert and the QML Image kill switch.
+# Links TripPlannerNetwork: LiveAssets and the QML kill switch live there, not in Core.
 qt_add_executable(tst_network_kill_switch tst_network_kill_switch.cpp)
 target_link_libraries(tst_network_kill_switch PRIVATE TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::Test Qt6::Quick Qt6::Network)
 target_include_directories(tst_network_kill_switch PRIVATE

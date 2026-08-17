@@ -6,7 +6,7 @@
 
 class QNetworkReply;
 
-/// Production HTTP transport. The only production type that includes Qt Network.
+/// Production HTTP transport.
 class QNetworkAssetTransport : public IAssetTransport
 {
 public:

@@ -66,9 +66,11 @@ public:
 
 } // namespace
 
-void tpInstallQmlNetworkKillSwitch(QQmlEngine *engine)
+QQmlNetworkAccessManagerFactory *tpInstallQmlNetworkKillSwitch(QQmlEngine *engine)
 {
     if (!engine)
-        return;
-    engine->setNetworkAccessManagerFactory(new BlockedFactory);
+        return nullptr;
+    auto *factory = new BlockedFactory;
+    engine->setNetworkAccessManagerFactory(factory);
+    return factory;
 }
