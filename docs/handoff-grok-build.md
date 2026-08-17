@@ -46,7 +46,7 @@ data-model call does not return to Grok. It goes to Kelby. Section 5 lists those
 
 **Branch:** `master`.
 
-**Newest commit:** `c032c87`, "Fix four defects the first build pass found."
+**Newest commit:** `97c6261`, "Merge pull request #24 from KelbyVP/feat/stage2-sign-apk".
 
 **Working tree:** clean.
 
@@ -215,51 +215,31 @@ These four need no analysis. The reviewer rejects on sight.
 holds the whole plan, as eleven dependency waves. This document does not restate it, and it never
 will. Read section 8.
 
-**The current wave is wave 1.** It runs Phase A at depth 1 beside Phase P.
+**The live remaining-work cut** is
+`C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-899a9b58.md`.
+It names every remaining local pull request. The TDD owns the plan. Git history owns status for
+work that already sits on `master`. Phase P is on `master`. Do not open a second Phase P pull
+request.
+
+**The current wave is the start of wave 2.** Wave 1 held Phase A at depth 1 beside Phase P.
+Phase P is done as implementation.
 
 Phase A depth 1 is Kelby's work, not a pull request. It stops the TripPlanner service, copies
 `Z:\Dad\Coding\TripPlanner\pb\pb_data\` to a dated folder, and records the `sha256` of `data.db`.
-That is decision point K1.
+That is decision point K1. K1 gates Phase 0 and every later server phase. Waves 4 and 5 start
+beside waves 2 and 3. Those waves are client-only. They do not wait on K1 as a file dependency.
 
-**Phase P is the front of the queue, and nothing gates it.** It touches no server, no production
-data, and no migration. It carries no owner decision. It therefore starts before Kelby rules K1.
-
-**The first pull request:**
+**The first pull requests are W0.1, then W2.1.**
 
 ```
-Phase P step P.0 - add the model assets and name them in CMake
+Docs act D-14 - Rewrite handoff sections 2 and 7 and correct the tracker build order
 ```
 
-- **Test first.** An asset test asserts that `D:\projects\tripplanner\client\assets\models\` holds
-  the three models and the one bundled test image, that each `sha256` matches a recorded value, and
-  that `D:\projects\tripplanner\client\CMakeLists.txt` names every one of them. The test fails,
-  because the directory does not exist.
-- **Then.** Create `D:\projects\tripplanner\client\assets\models\`. Add `yunet.onnx` (YuNet,
-  OpenCV Zoo model directory, MIT), `sface.onnx` (SFace, OpenCV Zoo model directory, Apache 2.0),
-  and `ocec.onnx` (OCEC, MIT). Add the bundled test image. Add the four `LICENSE` files. Name each
-  model **and the image** in `D:\projects\tripplanner\client\CMakeLists.txt`. Fetch the
-  `onnxruntime-win-x64-1.21.0` release asset once and record its `sha256`. The zip does not enter
-  the tree. Pin `TP_ONNXRUNTIME_VERSION` to `1.21.0` in one CMake variable. A later rebuild reads
-  `%LOCALAPPDATA%\TripPlanner\ort-cache` keyed by version and `sha256`. `build-android.ps1` later
-  reads that variable. Gradle takes the AAR through its own cache and does not carry a second copy
-  of the version.
-- **Why the CMake edit is part of the step.**
-  `D:\projects\tripplanner\client\tools\verify-ui.ps1:225-231` walks
-  `D:\projects\tripplanner\client\assets` and fails on any file the CMake file does not name. An
-  unnamed model **or an unnamed test image** breaks the client gate rather than the Android build.
-  `verify-ui.ps1:226` skips any file whose name holds `LICENSE`, so a licence file needs no row.
-- **The runtime archive never enters the repository.** Do not commit it. The CMake file pins the
-  version and records the `sha256`, and the build fetches the archive and verifies that hash before
-  it uses one byte. **The fetch caches**, so a rebuild needs no network. Android takes the same
-  package through gradle by the same pattern: gradle resolves the pinned coordinate, verifies it,
-  and caches it. Step P.1 declares that coordinate.
-- **A licence travels with the artifact, not with the repository it was found in.** The OpenCV Zoo
-  repository is Apache 2.0, and the YuNet model directory inside it carries its own MIT licence
-  file. That is why YuNet is MIT here. Read the artifact's own licence file every time, and store
-  that text beside the artifact.
+W0.1 lands before W2.1. After W0.1, wave 2 opens with:
 
-Steps P.1 to P.5 follow, one pull request each, in order. Step P.5 lands in the same change as the
-step P.4 probe; section 8 states the reason. Wave 2 starts when the stage-1 `PASS` line prints.
+```
+Phase 0 step 0.1 - Give deliver-notices an exported run and fail closed on a scopes throw
+```
 
 ---
 

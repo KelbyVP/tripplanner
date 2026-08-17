@@ -19,6 +19,10 @@ Phase A depth 1. The face-enrollment migration is **015**, not 012.
 15 PR 1 and Brief 18 PR 4 gained the dependencies their briefs already carried. Brief 18 PR 4 lost
 the word "channel" from its title. Every PR title now matches its brief.
 
+**Revised 2026-08-17.** The build order lists every TDD wave. Phase P is on `master`. Phase A,
+Phase 2b, Phase G, Phase 5, Phase 3 steps 3.5 to 3.12, and Phase 4 return to the list. Briefs 11
+to 18 stay in wave 11.
+
 **The precedence rule. Apply it to the next disagreement, and do not relitigate it.**
 
 - `D:\projects\tripplanner\docs\tdd-01-architecture.md` **owns the plan, the waves, and the
@@ -230,26 +234,32 @@ it.
 ## Build order (revised for TDD 01)
 
 `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 sets the order of work. The briefs sit
-inside it:
+inside it. Every wave is listed. Do not drop a wave.
 
 ```
-0. Phase P                      Android package + ONNX Runtime proof
-                                (wave 1, beside Phase A depth 1; nothing gates it)
-1. Phase 0                      stop the bleeding
-2. Phase 3, steps 3.1 to 3.4    ITripRepository, async transport, AssetChannel, link split
-3. Brief 10                     day identity, the first repository consumer
-4. Phases 1 and 2, in parallel  access kernel + derivation pipeline (server only)
-5. Briefs 11 to 18
+1. Phase A, depth 1             owner work K1. Phase P ran beside it and is on master.
+2. Phase 0                      stop the bleeding
+3. Phase A, depth 2             restore rehearsal and the production probe
+4. Phase 3, steps 3.1 to 3.4    ITripRepository, async transport, AssetChannel, link split
+5. Brief 10                     day identity, the first repository consumer
+6. Phase 1, Phase 2, Phase 2b   access kernel + derivation pipeline (server)
+7. Phase G                      trip generalization
+8. Phase 5 C++                  steps 5.0 to 5.5
+9. Phase 3, steps 3.5 to 3.12   Phase 4, capture, runs beside them
+10. Phase 5 remainder           steps 5.6 to 5.10
+11. Briefs 11 to 18
 ```
+
+Waves 4 and 5 start beside waves 2 and 3. Those waves are client-only.
 
 The reason is the client seam. Briefs 10 to 18 write against the client transport and the ViewModel
 shape. A brief that lands before step 3.4 writes against a seam Phase 3 then moves. Phases 1 and 2
-are server-only, so they run beside the brief work rather than ahead of it.
+are server-only. They do not block Brief 10. Briefs 11 to 18 wait for wave 9 steps 3.7 to 3.10.
 
-Brief dependencies inside step 5:
+Brief dependencies inside wave 11:
 
 ```
-10 day identity (already landed at step 3)
+10 day identity (already landed in wave 5)
  ├─ 11 occasion diary
  ├─ 12 ashore window ── 13 leave-by ── 14 group positions
  ├─ 16 ports tab
@@ -271,13 +281,9 @@ Brief 15 takes **015** for `015_face_enrollment.js`, the face-enrollment fields 
 Brief 18 PR 6 also cites. **012 through 014 are all claimed, so 015 is the first free number.**
 Do not renumber it back.
 
-**Brief 15 depends on Phase P.** Phase P of `D:\projects\tripplanner\docs\tdd-01-architecture.md`
-§8 builds the Android package and proves the ONNX Runtime, YuNet, SFace, and OCEC inside it. It runs in
-**wave 1**, ahead of every brief, beside Phase A depth 1. **Stage 1 needs no device, and it is the
-gating exit. Stage 2 needs a phone, and it gates Brief 15 PR 6 alone.** Brief 15 **PR 6** consumes
-that proof; it does not repeat it.
-**The project does not ship the ONNX Runtime today. Phase P adds it, because person search needs
-it.**
+**Brief 15 PR 6 depends on Phase P stage 2.** Phase P is on `master`. Stage 1 needed no device,
+and it is the gating exit. Stage 2 needs a phone, and it gates Brief 15 PR 6 alone. Brief 15
+**PR 6** consumes that proof; it does not repeat it. Prerequisite PP1 is the remaining act.
 
 Artwork and captions keep working. After Brief 10 they take `date` / `portTitle` from
 `ITripRepository`, not from `escape_day6.json`.
