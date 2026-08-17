@@ -74,6 +74,7 @@ function(tp_add_cpp_test name source)
 endfunction()
 
 tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp)
+tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp)
 tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp)
 tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)
