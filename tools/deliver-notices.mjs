@@ -22,9 +22,13 @@ const util = require(
 )
 
 async function connectFromEnv(env) {
-  const url = env.TP_URL || "http://127.0.0.1:18091"
+  const url = env.TP_URL
   const email = env.TP_ADMIN_EMAIL
   const pass = env.TP_ADMIN_PASSWORD
+  if (!url) {
+    console.error("Set TP_URL")
+    throw new Error("Set TP_URL")
+  }
   if (!email || !pass) {
     console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
     process.exit(2)
@@ -159,6 +163,9 @@ export async function run(opts) {
 
   const summary = { today, sent, skipped, failed, tasks: tasks.length }
   console.log(JSON.stringify(summary))
+  if (failed > 0) {
+    throw new Error("delivery failed: " + failed)
+  }
   return summary
 }
 

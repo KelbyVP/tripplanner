@@ -177,3 +177,79 @@ describe("deliver-notices run (gap C15)", () => {
     assert.equal(pb.calls.notices, 1)
   })
 })
+
+describe("deliver-notices run (gap C21)", () => {
+  it("rejects the run when failed is set so the process exits nonzero (error)", async () => {
+    const pb = fakePb({
+      tasks: [dueTask()],
+      scopes: { scope1: { id: "scope1", members: ["user1"] } },
+      tokens: [{ id: "tok1", user: "user1", token: "dev1", enabled: true }],
+    })
+    await assert.rejects(
+      () =>
+        run({
+          pb,
+          today: TODAY,
+          sendFcm: async () => ({ outcome: "failed", detail: "fcm down" }),
+        }),
+      /failed/
+    )
+    assert.equal(pb.notices.length, 1)
+    assert.equal(pb.notices[0].outcome, "failed")
+    assert.equal(pb.updates.length, 0)
+  })
+
+  it("rejects when any send failed even if another sent (edge)", async () => {
+    const pb = fakePb({
+      tasks: [dueTask()],
+      scopes: { scope1: { id: "scope1", members: ["user1"] } },
+      tokens: [
+        { id: "tok1", user: "user1", token: "dev1", enabled: true },
+        { id: "tok2", user: "user1", token: "dev2", enabled: true },
+      ],
+    })
+    let n = 0
+    await assert.rejects(
+      () =>
+        run({
+          pb,
+          today: TODAY,
+          sendFcm: async () => {
+            n += 1
+            if (n === 1) return { outcome: "sent" }
+            return { outcome: "failed", detail: "boom" }
+          },
+        }),
+      /failed/
+    )
+    assert.equal(n, 2)
+    assert.equal(pb.updates.length, 1)
+  })
+
+  it("aborts when TP_URL is missing rather than defaulting (error)", async () => {
+    await assert.rejects(
+      () =>
+        run({
+          env: {
+            TP_ADMIN_EMAIL: "admin@x",
+            TP_ADMIN_PASSWORD: "secret",
+          },
+        }),
+      /TP_URL/
+    )
+  })
+
+  it("aborts when TP_URL is empty rather than defaulting (edge)", async () => {
+    await assert.rejects(
+      () =>
+        run({
+          env: {
+            TP_URL: "",
+            TP_ADMIN_EMAIL: "admin@x",
+            TP_ADMIN_PASSWORD: "secret",
+          },
+        }),
+      /TP_URL/
+    )
+  })
+})
