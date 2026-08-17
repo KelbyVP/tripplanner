@@ -53,8 +53,7 @@ public:
     static QString slugPart(const QString &value);
     static QString quoteFilter(const QString &value);
     static QString daySubjectKey(const QString &country, const QString &portName);
-    /// Unique id assigned when the occasion row is added. Never derived from
-    /// kind, label, or port name.
+    /// Record-id slug. Production occasion keys use the content overload.
     static QString getUniqueID(const QString &occasionId);
     static QString occasionSubjectKey(const QString &uniqueId);
     static QString occasionSubjectKey(const QString &dayId, const QString &start,

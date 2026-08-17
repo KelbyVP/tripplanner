@@ -350,9 +350,7 @@ QString ArtworkChannel::ensureOccasion(const QString &occasionId, const QString 
     ArtworkEnsure::Job job;
     job.collection = QStringLiteral("occasions");
     job.subjectId = occId;
-    job.subjectKey = occId.trimmed().isEmpty()
-        ? ArtworkEnsure::occasionSubjectKey(resolvedDay, occStart, occLabel)
-        : ArtworkEnsure::occasionSubjectKey(ArtworkEnsure::getUniqueID(occId));
+    job.subjectKey = ArtworkEnsure::occasionSubjectKey(resolvedDay, occStart, occLabel);
     job.role = kPostcard;
     job.scope = m_dayScope;
     job.primary = false;

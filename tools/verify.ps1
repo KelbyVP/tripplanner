@@ -239,6 +239,7 @@ try {
     "tests/artwork/seed_request.test.js",
     "tests/artwork/days_request.test.js",
     "tests/artwork/occasions_request.test.js",
+    "tests/artwork/occasion_subject_key.test.js",
     "tests/artwork/enqueue_fail_closed.test.js",
     "tests/artwork/coverage_gaps.test.js",
     "tests/artwork/seed_client.test.js",

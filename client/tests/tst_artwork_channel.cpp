@@ -2064,7 +2064,7 @@ void TstArtworkChannel::ensureOccasionOfflinePersistsPending()
     ArtworkCache cache(tmp.path());
     QCOMPARE(cache.pendingRequests().size(), 1);
     QCOMPARE(cache.pendingRequests().at(0).toObject().value(QStringLiteral("subject_key")).toString(),
-             QStringLiteral("occasions:occ1"));
+             QStringLiteral("occasions:day4/08-00/breakfast"));
 }
 
 void TstArtworkChannel::retryPendingPostsStoredOccasion()
@@ -2935,7 +2935,7 @@ void TstArtworkChannel::ensureOccasionCreateFailedPersistsPending()
     QCOMPARE(cache.pendingRequests().size(), 1);
     QCOMPARE(cache.pendingRequests().at(0).toObject()
                  .value(QStringLiteral("subject_key")).toString(),
-             QStringLiteral("occasions:occ1"));
+             QStringLiteral("occasions:day4/08-00/breakfast"));
 }
 
 void TstArtworkChannel::ensureOccasionEmptyIdLookupMissIsSilent()

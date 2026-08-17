@@ -49,7 +49,7 @@ describe("ARTWORK_OF.occasions", () => {
   it("uses the hero style and a unique-per-event key (expected)", () => {
     assert.equal(spec.style, "journal-watercolour")
     assert.deepEqual(spec.roles, ["postcard"])
-    assert.deepEqual(spec.subjectKey, ["id"])
+    assert.deepEqual(spec.subjectKey, ["day", "start", "label"])
     assert.ok(spec.facts.includes("label"))
     assert.equal(spec.facts.includes("kind"), false)
   })
@@ -77,8 +77,8 @@ describe("shouldRequestOccasionArtwork", () => {
     const b = breakfast({ id: "occ2", day: "day5" })
     assert.equal(promptLib.getUniqueID(a), "occ1")
     assert.equal(promptLib.getUniqueID(b), "occ2")
-    assert.equal(keyOf(a), "occasions:occ1")
-    assert.equal(keyOf(b), "occasions:occ2")
+    assert.equal(keyOf(a), "occasions:day4/08-00/breakfast")
+    assert.equal(keyOf(b), "occasions:day5/08-00/breakfast")
     assert.notEqual(keyOf(a), keyOf(b))
     assert.equal(lib.shouldRequestOccasionArtwork(a, spec, []), true)
     assert.equal(lib.shouldRequestOccasionArtwork(b, spec, []), true)
@@ -119,13 +119,14 @@ describe("shouldRequestOccasionArtwork", () => {
     assert.equal(lib.liveDuplicateExists([liveRow({ status: "failed" })], keyOf(occ), "postcard"), false)
   })
 
-  it("the unique id assigned at add stays the key when the label changes (expected)", () => {
+  it("a label change is a new content key (expected)", () => {
     const prev = breakfast()
     const renamed = breakfast({ label: "Late breakfast" })
     assert.equal(promptLib.getUniqueID(prev), promptLib.getUniqueID(renamed))
-    assert.equal(keyOf(prev), keyOf(renamed))
+    assert.notEqual(keyOf(prev), keyOf(renamed))
+    assert.equal(keyOf(renamed), "occasions:day4/08-00/late-breakfast")
     const live = [liveRow({ subject_key: keyOf(prev), status: "published" })]
-    assert.equal(lib.shouldRequestOccasionArtwork(renamed, spec, live, prev), false)
+    assert.equal(lib.shouldRequestOccasionArtwork(renamed, spec, live, prev), true)
     assert.equal(
       lib.shouldRequestOccasionArtwork(breakfast({ dress_code: "smart" }), spec, [], prev),
       false
@@ -148,11 +149,11 @@ describe("shouldRequestOccasionArtwork", () => {
       kind: "pool",
     })
     assert.notEqual(promptLib.getUniqueID(a), promptLib.getUniqueID(b))
-    assert.equal(keyOf(a), "occasions:occ-pool-1")
-    assert.equal(keyOf(b), "occasions:occ-pool-2")
-    assert.notEqual(keyOf(a), keyOf(b))
+    assert.equal(keyOf(a), "occasions:day-sea/10-00/pool-open-deck")
+    assert.equal(keyOf(b), keyOf(a))
     assert.equal(lib.shouldRequestOccasionArtwork(a, spec, []), true)
-    assert.equal(lib.shouldRequestOccasionArtwork(b, spec, []), true)
+    const afterA = [liveRow({ subject_key: keyOf(a), status: "requested" })]
+    assert.equal(lib.shouldRequestOccasionArtwork(b, spec, afterA), false)
   })
 
   it("missing spec or missing id does not request and does not throw (error)", () => {
@@ -171,7 +172,7 @@ describe("shouldRequestOccasionArtwork", () => {
     const occ = breakfast({ day: { id: "day4xyz" } })
     const row = lib.occasionFromRecord(occ)
     assert.equal(row.day, "day4xyz")
-    assert.equal(keyOf(row), "occasions:occ1")
+    assert.equal(keyOf(row), "occasions:day4xyz/08-00/breakfast")
   })
 })
 

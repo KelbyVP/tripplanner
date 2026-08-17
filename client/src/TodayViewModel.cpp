@@ -552,14 +552,14 @@ QString TodayViewModel::detailHeroSource() const
         const QString start = occasion->start.isEmpty()
             ? ArtworkEnsure::startFromTime(occasion->time)
             : occasion->start;
-        if (!occasion->id.isEmpty())
+        if (!dayId.isEmpty() && !occasion->name.isEmpty())
+            cached = usableCacheFileUrl(
+                m_channel->cachedFileUrlForOccasion(dayId, start, occasion->name));
+        if (cached.isEmpty() && !occasion->id.isEmpty())
             cached = usableCacheFileUrl(
                 m_channel->cachedFileUrlFor(
                     ArtworkEnsure::occasionSubjectKey(
                         ArtworkEnsure::getUniqueID(occasion->id))));
-        if (cached.isEmpty() && !dayId.isEmpty() && !occasion->name.isEmpty())
-            cached = usableCacheFileUrl(
-                m_channel->cachedFileUrlForOccasion(dayId, start, occasion->name));
     }
     if (!cached.isEmpty())
         return cached;

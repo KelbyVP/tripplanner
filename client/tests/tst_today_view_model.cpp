@@ -293,7 +293,7 @@ void TstTodayViewModel::detailHeroSourcePrefersOccasionCache()
     const QString sha = QStringLiteral(
         "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
     const QString key = ArtworkChannel::occasionSubjectKey(
-        ArtworkChannel::getUniqueID(QStringLiteral("occ1")));
+        QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"), bytes, sha,
                          QStringLiteral("art-b"), 1080, 720).isEmpty());
 

@@ -178,15 +178,143 @@ function getUniqueID(record) {
   return ""
 }
 
+function subjectKeyFieldValue(row, name) {
+  if (name === "id") return getUniqueID(row)
+  var value = row && row[name]
+  if (value && typeof value === "object" && value.id) return String(value.id)
+  return value
+}
+
 function subjectKey(collection, row, spec) {
   var fields = (spec && spec.subjectKey) || []
   var parts = []
   for (var i = 0; i < fields.length; i++) {
-    var name = fields[i]
-    var value = name === "id" ? getUniqueID(row) : (row && row[name])
-    parts.push(slugPart(value))
+    parts.push(slugPart(subjectKeyFieldValue(row, fields[i])))
   }
   return String(collection || "") + ":" + parts.join("/")
+}
+
+function isRecordIdOccasionKey(subjectKeyValue, subjectId) {
+  if (!subjectKeyValue) return false
+  var text = String(subjectKeyValue)
+  if (text.indexOf("occasions:") !== 0) return false
+  var rest = text.slice("occasions:".length)
+  if (!rest || rest.indexOf("/") >= 0) return false
+  if (subjectId == null || subjectId === "") return true
+  return rest === slugPart(subjectId) || rest === String(subjectId)
+}
+
+function artworkField(row, name) {
+  if (!row) return undefined
+  if (typeof row.get === "function") {
+    try {
+      return row.get(name)
+    } catch (err) {
+      return row[name]
+    }
+  }
+  return row[name]
+}
+
+function occasionPlainFromRecord(occasion) {
+  if (!occasion) return null
+  if (typeof occasion.get !== "function") return occasion
+  var day = occasion.get("day")
+  if (day && typeof day === "object" && day.id) day = String(day.id)
+  return {
+    id: occasion.id || occasion.get("id"),
+    day: day,
+    start: occasion.get("start"),
+    label: occasion.get("label"),
+  }
+}
+
+function rekeyOccasionArtworkRow(row, occasion, spec, takenKeys) {
+  if (!row) return row
+  var collection = artworkField(row, "subject_collection")
+  var oldKey = artworkField(row, "subject_key")
+  var subjectId = artworkField(row, "subject_id")
+  if (collection !== "occasions") return row
+  if (!isRecordIdOccasionKey(oldKey, subjectId)) return row
+  if (!occasion) return row
+  var next = subjectKey("occasions", occasion, spec)
+  if (!next || next === oldKey) return row
+  if (takenKeys && takenKeys[next]) return row
+  if (typeof row.set === "function") {
+    row.set("subject_key", next)
+    return row
+  }
+  var copy = {}
+  var keys = Object.keys(row)
+  for (var i = 0; i < keys.length; i++) copy[keys[i]] = row[keys[i]]
+  copy.subject_key = next
+  return copy
+}
+
+function listArtworkRecords(app) {
+  if (typeof app.findRecordsByFilter === "function") {
+    try {
+      return { ok: true, rows: app.findRecordsByFilter(
+        "artworks",
+        "subject_collection = 'occasions'",
+        "",
+        500,
+        0
+      ) || [] }
+    } catch (err) {
+      if (typeof app.findAllRecords !== "function") {
+        return { ok: false, error: String(err), rows: [] }
+      }
+    }
+  }
+  if (typeof app.findAllRecords === "function") {
+    try {
+      return { ok: true, rows: app.findAllRecords("artworks") || [] }
+    } catch (err) {
+      return { ok: false, error: String(err), rows: [] }
+    }
+  }
+  return { ok: false, error: "artwork list unavailable", rows: [] }
+}
+
+function rekeyOccasionArtworksOnApp(app, spec) {
+  if (!app) return { ok: false, error: "artwork list unavailable", updated: 0 }
+  var listed = listArtworkRecords(app)
+  if (!listed.ok) return { ok: false, error: listed.error, updated: 0 }
+  var catalogSpec = spec
+  if (!catalogSpec) {
+    catalogSpec = require("./catalog.js").ARTWORK_OF.occasions
+  }
+  var arts = listed.rows
+  var taken = {}
+  var i
+  for (i = 0; i < arts.length; i++) {
+    var existing = artworkField(arts[i], "subject_key")
+    if (existing) taken[String(existing)] = true
+  }
+  var updated = 0
+  for (i = 0; i < arts.length; i++) {
+    var row = arts[i]
+    if (!row) continue
+    var subjectId = artworkField(row, "subject_id")
+    var occasion = null
+    if (subjectId && app && typeof app.findRecordById === "function") {
+      try {
+        occasion = occasionPlainFromRecord(app.findRecordById("occasions", subjectId))
+      } catch (err) {
+        occasion = null
+      }
+    }
+    var before = artworkField(row, "subject_key")
+    var nextRow = rekeyOccasionArtworkRow(row, occasion, catalogSpec, taken)
+    var after = artworkField(nextRow, "subject_key")
+    if (after && after !== before) {
+      if (app && typeof app.save === "function") app.save(nextRow)
+      taken[after] = true
+      updated += 1
+    }
+  }
+  return { ok: true, updated: updated }
 }
 
 function nonEmpty(s) {
@@ -609,6 +737,9 @@ module.exports = {
   WORKER_ONLY_FIELDS: WORKER_ONLY_FIELDS,
   subjectFacts: subjectFacts,
   subjectKey: subjectKey,
+  isRecordIdOccasionKey: isRecordIdOccasionKey,
+  rekeyOccasionArtworkRow: rekeyOccasionArtworkRow,
+  rekeyOccasionArtworksOnApp: rekeyOccasionArtworksOnApp,
   getUniqueID: getUniqueID,
   slugPart: slugPart,
   derivePrompt: derivePrompt,

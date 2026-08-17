@@ -104,7 +104,7 @@ describe("ARTWORK_OF.occasions pin", () => {
     assert.ok(spec)
     assert.deepEqual(spec.roles, ["postcard"])
     assert.equal(spec.style, "journal-watercolour")
-    assert.deepEqual(spec.subjectKey, ["id"])
+    assert.deepEqual(spec.subjectKey, ["day", "start", "label"])
     assert.ok(spec.facts.includes("label"))
     assert.equal(spec.facts.includes("kind"), false)
     assert.ok(spec.facts.includes("exposure"))

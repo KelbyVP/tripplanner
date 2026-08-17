@@ -151,8 +151,8 @@ describe("derivePrompt", () => {
       label: "Breakfast",
       kind: "other",
     }
-    assert.equal(lib.subjectKey("occasions", a, spec), "occasions:occ1")
-    assert.equal(lib.subjectKey("occasions", b, spec), "occasions:occ2")
+    assert.equal(lib.subjectKey("occasions", a, spec), "occasions:day4/08-00/breakfast")
+    assert.equal(lib.subjectKey("occasions", b, spec), "occasions:day5/08-00/breakfast")
     assert.notEqual(
       lib.subjectKey("occasions", a, spec),
       lib.subjectKey("occasions", b, spec)
@@ -164,7 +164,7 @@ describe("derivePrompt", () => {
       label: "Breakfast",
       kind: "other",
     }
-    assert.notEqual(
+    assert.equal(
       lib.subjectKey("occasions", a, spec),
       lib.subjectKey("occasions", sameFacts, spec)
     )
@@ -577,9 +577,9 @@ describe("copySubjectFacts and readPromptContext", () => {
     assert.equal(merged.kind, undefined)
     assert.equal(merged.exposure, "indoor")
     assert.equal(merged.dress_code, "casual")
-    assert.equal(merged.id, "occ1")
-    assert.equal(lib.getUniqueID(merged), "occ1")
-    assert.equal(lib.subjectKey("occasions", merged, spec), "occasions:occ1")
+    assert.equal(merged.day, "day4xyz")
+    assert.equal(merged.start, "08:00")
+    assert.equal(lib.subjectKey("occasions", merged, spec), "occasions:day4xyz/08-00/breakfast")
   })
 
   it("enrichOccasionFromDay copies port date and trip (expected)", () => {
