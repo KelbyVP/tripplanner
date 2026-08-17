@@ -20,31 +20,28 @@
  * collection field. Reading e.collection.name raised inside the handler, and
  * PocketBase reported that raise as "Failed to create record" on whatever
  * collection was being written - users included.
+ *
+ * A derivation raise rejects the write (gap C22). A missing state also
+ * rejects: the hook must not skip and leave a stale status in place.
  */
 
 onRecordCreate((e) => {
-  try {
-    var u = require(`${__hooks}/reminders_util.js`)
-    var state = e.record.get("state")
-    if (state) {
-      e.record.set("status", u.statusFromState(state))
-    }
-  } catch (err) {
-    console.log("reminders: status derive on create failed: " + err)
+  var u = require(`${__hooks}/reminders_util.js`)
+  var state = e.record.get("state")
+  if (!state) {
+    throw new Error("tasks.state is required")
   }
+  e.record.set("status", u.statusFromState(state))
   e.next()
 }, "tasks")
 
 onRecordUpdate((e) => {
-  try {
-    var u = require(`${__hooks}/reminders_util.js`)
-    var state = e.record.get("state")
-    if (state) {
-      e.record.set("status", u.statusFromState(state))
-    }
-  } catch (err) {
-    console.log("reminders: status derive on update failed: " + err)
+  var u = require(`${__hooks}/reminders_util.js`)
+  var state = e.record.get("state")
+  if (!state) {
+    throw new Error("tasks.state is required")
   }
+  e.record.set("status", u.statusFromState(state))
   e.next()
 }, "tasks")
 
