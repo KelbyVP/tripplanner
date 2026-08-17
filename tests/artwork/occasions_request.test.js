@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs"
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const promptLib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
+const promptLib = require(join(root, "pb/pb_hooks/pipeline/artwork.js"))
 const lib = require(join(root, "pb/pb_hooks/occasions_artwork_lib.js"))
 
 const spec = catalog.ARTWORK_OF.occasions

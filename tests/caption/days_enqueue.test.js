@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/days_caption_lib.js"))
-const caption = require(join(root, "pb/pb_hooks/caption_lib.js"))
+const lib = require(join(root, "pb/pb_hooks/pipeline/caption.js"))
+const caption = lib
 
 const KEY = "days:2026-09-28"
 const TRIP = "trip1"

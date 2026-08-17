@@ -10,7 +10,7 @@ import { DAYS_SPEC, HALIFAX_ROW, HALIFAX_OCCASIONS, HALIFAX_CLIMATE } from "./ca
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))
+const lib = require(join(root, "pb/pb_hooks/pipeline/caption.js"))
 const voice = require(join(root, "pb/pb_hooks/caption_voice_pack.js"))
 
 const CONTEXT = {

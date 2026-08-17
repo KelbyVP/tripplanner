@@ -12,6 +12,7 @@ import { hasPb, authAdmin } from "../support/harness.js"
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
+const captionDesc = require(join(root, "pb/pb_hooks/pipeline/caption.js"))
 const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
 
 function fieldNames(col) {
@@ -19,6 +20,11 @@ function fieldNames(col) {
 }
 
 describe("CAPTION_OF vs ARTWORK_OF", () => {
+  it("caption descriptor reads CAPTION_OF (expected)", () => {
+    assert.equal(captionDesc.catalogTable, "CAPTION_OF")
+    assert.equal(captionDesc.collection, "captions")
+  })
+
   it("caption subjectKey is date; artwork stays country+port_name (expected)", () => {
     assert.deepEqual(catalog.CAPTION_OF.days.subjectKey, ["date"])
     assert.deepEqual(catalog.ARTWORK_OF.days.subjectKey, ["country", "port_name"])

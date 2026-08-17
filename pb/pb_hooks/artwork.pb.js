@@ -13,6 +13,8 @@ onRecordCreateRequest((e) => {
   var lib = require(`${__hooks}/artwork_prompt_lib.js`)
   var catalog = require(`${__hooks}/catalog.js`)
   var pack = require(`${__hooks}/artwork_style_pack.js`)
+  var engine = require(`${__hooks}/pipeline/engine.js`)
+  var artworkDesc = require(`${__hooks}/pipeline/artwork.js`)
   try {
     var collection = String(e.record.get("subject_collection") || "")
     var spec = (catalog.ARTWORK_OF || {})[collection]
@@ -65,10 +67,7 @@ onRecordCreateRequest((e) => {
         "artwork create: unknown style " + (styleName || "(missing)")
       )
     }
-    var context =
-      collection === "occasions"
-        ? lib.contextFromOccasion(merged)
-        : lib.contextFromSubject(merged)
+    var context = engine.resolveContext(artworkDesc, collection, merged)
     var filled = lib.fillArtworkCreate(merged, spec, style, context)
     if (!filled.ok) {
       throw new BadRequestError(

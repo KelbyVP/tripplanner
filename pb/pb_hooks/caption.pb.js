@@ -14,7 +14,12 @@ onRecordCreateRequest((e) => {
   var catalog = require(`${__hooks}/catalog.js`)
   var helper = require(`${__hooks}/days_caption_lib.js`)
   var voice = require(`${__hooks}/caption_voice_pack.js`)
+  var engine = require(`${__hooks}/pipeline/engine.js`)
+  var captionDesc = require(`${__hooks}/pipeline/caption.js`)
   try {
+    if (captionDesc.collection !== "captions" || typeof engine.resolveContext !== "function") {
+      throw new BadRequestError("caption pipeline descriptor missing")
+    }
     var collection = String(e.record.get("subject_collection") || "")
     var spec = (catalog.CAPTION_OF || {})[collection]
     if (!spec) {

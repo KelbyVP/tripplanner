@@ -12,7 +12,7 @@ import { hasPb, authAdmin } from "../support/harness.js"
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
+const lib = require(join(root, "pb/pb_hooks/pipeline/artwork.js"))
 const pack = require(join(root, "pb/pb_hooks/artwork_style_pack.js"))
 const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
 

@@ -19,7 +19,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 
 const lib = require(join(hooksDir, "days_caption_lib.js"))
-const caption = require(join(hooksDir, "caption_lib.js"))
+const caption = require(join(hooksDir, "pipeline/caption.js"))
 
 const wired = { create: [], update: [], remove: [] }
 
