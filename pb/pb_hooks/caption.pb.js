@@ -12,7 +12,7 @@ onRecordCreateRequest((e) => {
   }
   var lib = require(`${__hooks}/caption_lib.js`)
   var catalog = require(`${__hooks}/catalog.js`)
-  var helper = require(`${__hooks}/days_caption_lib.js`)
+  var helper = require(`${__hooks}/pipeline/enqueue.js`)
   var voice = require(`${__hooks}/caption_voice_pack.js`)
   var engine = require(`${__hooks}/pipeline/engine.js`)
   var captionDesc = require(`${__hooks}/pipeline/caption.js`)

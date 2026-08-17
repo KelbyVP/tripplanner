@@ -3,6 +3,7 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
+import { createRequire } from "node:module"
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -431,5 +432,29 @@ describe("artwork-worker-lib", () => {
     assert.equal(generated, 1)
     assert.equal(attached, 0)
     assert.ok(attach.log.some((l) => l.error === "already published"))
+  })
+})
+
+describe("prompt_bundle_lib", () => {
+  const require = createRequire(import.meta.url)
+  const { buildTripPromptBundle } = require("../../pb/pb_hooks/prompt_bundle_lib.js")
+  const entry = require("../../pb/pb_hooks/entry_rules_lib.js")
+  const trip = { id: "t1", start: "2026-09-26", end: "2026-10-12", scope_id: "s1" }
+  const pack = entry.loadPack()
+
+  it("covers cashOpts on, off, and default fields (expected, edge)", () => {
+    const none = buildTripPromptBundle(trip, [], [], [], pack)
+    assert.ok(Array.isArray(none))
+    const withCash = buildTripPromptBundle(trip, [], [], [], pack, {
+      cash_plans: "nope",
+      includeHomeCurrency: true,
+      home_currency: "CAD",
+    })
+    assert.ok(Array.isArray(withCash))
+    const banked = buildTripPromptBundle(trip, [], [], [], pack, {
+      bank_order_scope_id: "s1",
+      cash_plans: [],
+    })
+    assert.ok(Array.isArray(banked))
   })
 })

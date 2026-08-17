@@ -17,13 +17,18 @@ $files = @(
   "artwork.pb.js",
   "artwork_prompt_lib.js",
   "artwork_style_pack.js",
-  "occasions_artwork.pb.js",
-  "occasions_artwork_lib.js"
+  "enqueue.pb.js",
+  "pipeline/enqueue.js",
+  "pipeline/engine.js",
+  "pipeline/artwork.js",
+  "pipeline/caption.js"
 )
 foreach ($n in $files) {
   $from = Join-Path $src $n
   $to = Join-Path $dst $n
   if (-not (Test-Path $from)) { throw "missing $from" }
+  $parent = Split-Path -Parent $to
+  if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent | Out-Null }
   Copy-Item -Path $from -Destination $to -Force
   Write-Host ("copied " + $n)
 }

@@ -5,7 +5,7 @@
 
 var engine = require("./engine.js")
 var captionLib = require("../caption_lib.js")
-var daysLib = require("../days_caption_lib.js")
+var enqueueLib = require("./enqueue.js")
 
 function render(row, provider) {
   if (!provider || typeof provider.generate !== "function") {
@@ -39,4 +39,4 @@ var descriptor = {
   },
 }
 
-module.exports = engine.bind(descriptor, [captionLib, daysLib])
+module.exports = engine.bind(descriptor, [captionLib, enqueueLib])

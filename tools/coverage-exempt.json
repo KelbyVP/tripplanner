@@ -19,11 +19,6 @@
     "line": 98.76,
     "branch": 66.23
   },
-  "pb/pb_hooks/days_artwork_lib.js": {
-    "reason": "Below the 99/95 floor.",
-    "line": 99.55,
-    "branch": 88.89
-  },
   "pb/pb_hooks/denorm.pb.js": {
     "reason": "Below the 99/95 floor.",
     "line": 95.31,
@@ -33,16 +28,6 @@
     "reason": "Below the 99/95 floor.",
     "line": 98.96,
     "branch": 74.56
-  },
-  "pb/pb_hooks/occasions_artwork.pb.js": {
-    "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
-    "line": 96.23,
-    "branch": 90
-  },
-  "pb/pb_hooks/occasions_artwork_lib.js": {
-    "reason": "Below the 99/95 floor.",
-    "line": 97.51,
-    "branch": 82.8
   },
   "pb/pb_hooks/packing_covers.js": {
     "reason": "Below the 99/95 floor.",

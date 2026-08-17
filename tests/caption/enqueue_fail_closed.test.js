@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 
-const lib = require(join(hooksDir, "days_caption_lib.js"))
+const lib = require(join(hooksDir, "pipeline/enqueue.js"))
 const caption = require(join(hooksDir, "pipeline/caption.js"))
 
 const wired = { create: [], update: [], remove: [] }
@@ -42,13 +42,11 @@ globalThis.Record = function Record() {
   this.get = (k) => this._f[k]
 }
 
-require(join(hooksDir, "days_caption.pb.js"))
-require(join(hooksDir, "occasions_caption.pb.js"))
+require(join(hooksDir, "enqueue.pb.js"))
 
-function handlerFor(list, tag) {
-  const hit = list.filter((r) => r.tags.indexOf(tag) >= 0)
-  assert.equal(hit.length, 1, "one " + tag + " handler expected")
-  return hit[0].handler
+function handlerFor(list) {
+  assert.equal(list.length, 1, "one untagged handler expected")
+  return list[0].handler
 }
 
 const TRIP = "trip1"
@@ -212,31 +210,31 @@ describe("buildContext fails loudly rather than substituting data", () => {
 
 describe("the wired caption halves log a failed enqueue (gap C5)", () => {
   const cases = [
-    { name: "days after-create", list: wired.create, tag: "days", match: /days caption/ },
-    { name: "days after-update", list: wired.update, tag: "days", match: /days caption/ },
+    { name: "days after-create", list: wired.create, collection: "days", match: /days caption/ },
+    { name: "days after-update", list: wired.update, collection: "days", match: /days caption/ },
     {
       name: "occasions after-create",
       list: wired.create,
-      tag: "occasions",
+      collection: "occasions",
       match: /occasions caption/,
     },
     {
       name: "occasions after-update",
       list: wired.update,
-      tag: "occasions",
+      collection: "occasions",
       match: /occasions caption/,
     },
     {
       name: "occasions after-delete",
       list: wired.remove,
-      tag: "occasions",
+      collection: "occasions",
       match: /occasions caption/,
     },
   ]
 
   for (const c of cases) {
     it(c.name + " logs the returned error (error)", () => {
-      const handler = handlerFor(c.list, c.tag)
+      const handler = handlerFor(c.list)
       const app = fakeApp({
         findAllRecords(name) {
           if (name === "days") throw new Error("database unavailable")
@@ -244,10 +242,15 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
         },
       })
       const record =
-        c.tag === "days" ? rec(halifax) : rec({ id: "occ1", day: "day3", label: "walk" })
+        c.collection === "days" ? rec(halifax) : rec({ id: "occ1", day: "day3", label: "walk" })
       let nexted = 0
       const lines = captureLog(() => {
-        handler({ app: app, record: record, next: () => nexted++ })
+        handler({
+          app: app,
+          record: record,
+          collection: { name: c.collection },
+          next: () => nexted++,
+        })
       })
       assert.equal(nexted, 1)
       assert.equal(app.saved.length, 0)
@@ -259,11 +262,30 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
   }
 
   it("a successful enqueue writes no log line (expected)", () => {
-    const handler = handlerFor(wired.create, "days")
-    const app = fakeApp()
+    const handler = handlerFor(wired.create)
+    const app = fakeApp({
+      findRecordsByFilter() {
+        return [
+          {
+            id: "art1",
+            get(name) {
+              if (name === "subject_key") return "days:canada/halifax"
+              if (name === "role") return "postcard"
+              if (name === "status") return "published"
+              return undefined
+            },
+          },
+        ]
+      },
+    })
     let nexted = 0
     const lines = captureLog(() => {
-      handler({ app: app, record: rec(halifax), next: () => nexted++ })
+      handler({
+        app: app,
+        record: rec(halifax),
+        collection: { name: "days" },
+        next: () => nexted++,
+      })
     })
     assert.equal(nexted, 1)
     assert.equal(app.saved.length, 1)
@@ -271,11 +293,16 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
   })
 
   it("an occasion with no parent day writes no log line (boundary)", () => {
-    const handler = handlerFor(wired.remove, "occasions")
+    const handler = handlerFor(wired.remove)
     const app = fakeApp()
     let nexted = 0
     const lines = captureLog(() => {
-      handler({ app: app, record: rec({ id: "occ9" }), next: () => nexted++ })
+      handler({
+        app: app,
+        record: rec({ id: "occ9" }),
+        collection: { name: "occasions" },
+        next: () => nexted++,
+      })
     })
     assert.equal(nexted, 1)
     assert.equal(app.saved.length, 0)
@@ -283,30 +310,35 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
   })
 
   it("logs a thrown enqueue as well as a returned failure (error)", () => {
-    const origHero = lib.enqueueHeroCaption
+    const origCap = lib.enqueueCaption
     const origParent = lib.loadParentDayFromOccasion
-    lib.enqueueHeroCaption = () => {
+    lib.enqueueCaption = () => {
       throw new Error("helper boom")
     }
     lib.loadParentDayFromOccasion = () => rec(halifax)
     try {
       for (const c of [
-        { list: wired.create, tag: "days", match: /days caption/ },
-        { list: wired.update, tag: "days", match: /days caption/ },
-        { list: wired.create, tag: "occasions", match: /occasions caption/ },
-        { list: wired.update, tag: "occasions", match: /occasions caption/ },
-        { list: wired.remove, tag: "occasions", match: /occasions caption/ },
+        { list: wired.create, collection: "days", match: /days enqueue/ },
+        { list: wired.update, collection: "days", match: /days enqueue/ },
+        { list: wired.create, collection: "occasions", match: /occasions enqueue/ },
+        { list: wired.update, collection: "occasions", match: /occasions enqueue/ },
+        { list: wired.remove, collection: "occasions", match: /occasions enqueue/ },
       ]) {
-        const handler = handlerFor(c.list, c.tag)
+        const handler = handlerFor(c.list)
         let nexted = 0
         const lines = captureLog(() => {
-          handler({ app: fakeApp(), record: rec(halifax), next: () => nexted++ })
+          handler({
+            app: fakeApp(),
+            record: rec(halifax),
+            collection: { name: c.collection },
+            next: () => nexted++,
+          })
         })
         assert.equal(nexted, 1)
         assert.ok(lines.some((l) => c.match.test(l) && /helper boom/.test(l)))
       }
     } finally {
-      lib.enqueueHeroCaption = origHero
+      lib.enqueueCaption = origCap
       lib.loadParentDayFromOccasion = origParent
     }
   })

@@ -260,6 +260,7 @@ try {
     "tests/caption/export.test.js",
     "tests/caption/generate.test.js",
     "tests/pipeline/engine.test.js",
+    "tests/pipeline/enqueue.test.js",
     "tests/caption/coverage_gaps.test.js",
     "tests/shared/comfy_client.test.js",
     "tests/tools/generated_code.test.js",

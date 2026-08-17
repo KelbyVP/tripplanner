@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const promptLib = require(join(root, "pb/pb_hooks/pipeline/artwork.js"))
-const lib = require(join(root, "pb/pb_hooks/days_artwork_lib.js"))
+const lib = require(join(root, "pb/pb_hooks/pipeline/enqueue.js"))
 
 const spec = catalog.ARTWORK_OF.days
 
@@ -194,13 +194,12 @@ describe("shouldRequestDayArtwork", () => {
   })
 })
 
-describe("days_artwork hook source", () => {
+describe("enqueue hook source", () => {
   it("enqueues on after-success and does not run the worker", () => {
-    const hook = readFileSync(join(root, "pb/pb_hooks/days_artwork.pb.js"), "utf8")
+    const hook = readFileSync(join(root, "pb/pb_hooks/enqueue.pb.js"), "utf8")
     assert.match(hook, /onRecordAfterCreateSuccess/)
     assert.match(hook, /onRecordAfterUpdateSuccess/)
-    assert.match(hook, /artwork_prompt_lib\.js/)
-    assert.match(hook, /catalog\.js/)
+    assert.match(hook, /pipeline\/enqueue\.js/)
     assert.doesNotMatch(hook, /AFTER_WRITE/)
     assert.doesNotMatch(hook, /onRecordCreateRequest/)
     assert.doesNotMatch(hook, /onRecordUpdateRequest/)

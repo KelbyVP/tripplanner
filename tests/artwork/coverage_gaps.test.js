@@ -25,8 +25,8 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 const promptLib = require(join(hooksDir, "artwork_prompt_lib.js"))
-const daysLib = require(join(hooksDir, "days_artwork_lib.js"))
-const occLib = require(join(hooksDir, "occasions_artwork_lib.js"))
+const daysLib = require(join(hooksDir, "pipeline/enqueue.js"))
+const occLib = require(join(hooksDir, "pipeline/enqueue.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
 
 function rec(fields) {

@@ -17,7 +17,7 @@ import { parseSubjectFlag, resolveCreatedBy, escapeFilterValue, applyPbFilter } 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const captionLib = require(join(root, "pb/pb_hooks/caption_lib.js"))
-const enqueueLib = require(join(root, "pb/pb_hooks/days_caption_lib.js"))
+const enqueueLib = require(join(root, "pb/pb_hooks/pipeline/enqueue.js"))
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const voice = require(join(root, "pb/pb_hooks/caption_voice_pack.js"))
 
