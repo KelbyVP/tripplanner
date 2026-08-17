@@ -12,6 +12,14 @@ import { generate as sdxlGenerate, nextPoll, loadTemplate } from "../../tools/ar
 import * as comfyHttp from "../../tools/artwork-providers/comfy-http.mjs"
 import { pathToFileURL } from "node:url"
 import { adminEnv, connectAdmin, connectWorker, isCliMain, runCli } from "../../tools/artwork-cli-bootstrap.mjs"
+import {
+  parseSubjectFlag,
+  parseRequestFlags,
+  resolveCreatedBy,
+  refuseDuplicate,
+  applyPbFilter,
+  isLiveDuplicateError,
+} from "../../tools/artwork-request-lib.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -31,7 +39,7 @@ function rec(fields) {
   }
 }
 
-describe("artwork_prompt_lib leftover", () => {
+describe("artwork_prompt_lib", () => {
   it("getUniqueID reads object ids and survives get() throw (edge, error)", () => {
     assert.equal(promptLib.getUniqueID(null), "")
     assert.equal(promptLib.getUniqueID({ get: () => ({ id: "x" }) }), "x")
@@ -94,7 +102,7 @@ describe("artwork_prompt_lib leftover", () => {
   })
 })
 
-describe("days and occasions artwork leftover", () => {
+describe("days and occasions artwork", () => {
   const day = {
     id: "day4",
     port_name: "Halifax",
@@ -242,7 +250,7 @@ describe("days and occasions artwork leftover", () => {
   })
 })
 
-describe("artwork-auto-export leftover", () => {
+describe("artwork-auto-export", () => {
   it("returns the stamp error when the fixture write fails (error)", async () => {
     const out = await exportAfterQueue({
       processed: 1,
@@ -259,7 +267,7 @@ describe("artwork-auto-export leftover", () => {
   })
 })
 
-describe("artwork-convert-image leftover", () => {
+describe("artwork-convert-image", () => {
   it("names magick stderr when the convert status is nonzero (error)", async () => {
     await assert.rejects(
       () =>
@@ -272,7 +280,7 @@ describe("artwork-convert-image leftover", () => {
   })
 })
 
-describe("sdxl-comfyui leftover", () => {
+describe("sdxl-comfyui", () => {
   it("nextPoll times out and generate requires a base URL (expected, error)", async () => {
     assert.equal(nextPoll({ now: 10, started: 0, timeoutMs: 5 }).action, "timeout")
     assert.equal(nextPoll({ now: 1, started: 0 }).action, "wait")
@@ -306,12 +314,52 @@ describe("comfy-http transport", () => {
         body: "{}",
       })
       assert.equal(calls.length, 1)
-      assert.equal(typeof comfyHttp.postPrompt, "function")
-      assert.equal(typeof comfyHttp.pollHistory, "function")
-      assert.equal(typeof comfyHttp.fetchView, "function")
+      assert.equal(calls[0].url, "http://127.0.0.1/x")
+      assert.equal(calls[0].init.method, "POST")
     } finally {
       globalThis.fetch = prev
     }
+  })
+})
+
+describe("artwork-request-lib flags and filters", () => {
+  it("parses a subject, refuses a live duplicate, and applies a filter (expected, error)", () => {
+    assert.equal(parseSubjectFlag("days:x").ok, true)
+    assert.equal(parseSubjectFlag("nope").ok, false)
+    const flags = parseRequestFlags([
+      "--subject",
+      "days:x",
+      "--role",
+      "postcard",
+      "--retry",
+      "--as",
+      "u1",
+      "--prompt-override",
+      "p",
+      "--trip",
+      "t1",
+    ])
+    assert.equal(flags.retry, true)
+    assert.equal(flags.trip, "t1")
+    assert.equal(resolveCreatedBy({ as: "u1" }, {}).ok, true)
+    assert.equal(resolveCreatedBy({}, { TP_CREATED_BY: "u2" }).ok, true)
+    assert.equal(resolveCreatedBy({}, {}).ok, false)
+    const live = refuseDuplicate(
+      [{ subject_key: "days:x", role: "postcard", status: "published", id: "a1" }],
+      "days:x",
+      "postcard"
+    )
+    assert.equal(live.ok, false)
+    assert.equal(isLiveDuplicateError(live), true)
+    assert.equal(isLiveDuplicateError({ ok: true }), false)
+    assert.equal(
+      applyPbFilter(null, "k = {:k}", { k: 'a"b' }),
+      'k = "a\\"b"'
+    )
+    assert.equal(
+      applyPbFilter({ filter: (e) => "F:" + e }, "x", {}),
+      "F:x"
+    )
   })
 })
 
@@ -335,6 +383,15 @@ describe("artwork-cli-bootstrap", () => {
 
   it("connectAdmin and connectWorker use the injected constructor (expected, error)", async () => {
     await assert.rejects(() => connectAdmin({}), /TP_URL/)
+    await assert.rejects(
+      () =>
+        connectAdmin({
+          TP_URL: "http://127.0.0.1:9",
+          TP_ADMIN_EMAIL: "a",
+          TP_ADMIN_PASSWORD: "b",
+        }),
+      /./
+    )
     await assert.rejects(
       () => connectWorker({ TP_URL: "http://x" }),
       /TP_WORKER/

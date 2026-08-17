@@ -314,9 +314,45 @@ describe("after-write checks", () => {
   })
 
   it("delegates packing, artwork, and caption checks (expected)", () => {
-    assert.equal(typeof lib.assertPackingPlanRefsExist, "function")
-    assert.equal(typeof lib.assertArtworkSubjectScope, "function")
-    assert.equal(typeof lib.assertCaptionSubjectScope, "function")
+    const packApp = appOf({
+      trips: { t1: { scope: "s1" } },
+      travelers: { tr1: { user: "u1", scope: "sD" } },
+      scopes: { sB: { members: ["u1"] } },
+    })
+    assert.doesNotThrow(() =>
+      lib.assertPackingPlanRefsExist(
+        packApp,
+        rec({ trip: "t1", traveler: "tr1", scope: "sB" })
+      )
+    )
+    const artApp = appOf({
+      days: { day4: { scope: "s1" } },
+    })
+    assert.doesNotThrow(() =>
+      lib.assertArtworkSubjectScope(
+        artApp,
+        rec({
+          subject_collection: "days",
+          subject_id: "day4",
+          role: "postcard",
+          scope: "s1",
+        })
+      )
+    )
+    const capApp = appOf({
+      days: { day4: { scope: "s1" } },
+    })
+    assert.doesNotThrow(() =>
+      lib.assertCaptionSubjectScope(
+        capApp,
+        rec({
+          subject_collection: "days",
+          subject_id: "day4",
+          role: "hero",
+          scope: "s1",
+        })
+      )
+    )
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertAlbumMediaScope, "function")
   })
 

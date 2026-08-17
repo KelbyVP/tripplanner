@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))
 
-describe("caption_lib leftover branches", () => {
+describe("caption_lib branches", () => {
   it("uses the JSVM sha backend when node is off (edge)", () => {
     const hex = lib.sha256WithBackend("abc", {
       security: { sha256: (t) => "sec-" + t },
@@ -20,7 +20,7 @@ describe("caption_lib leftover branches", () => {
     assert.throws(() => lib.sha256WithBackend("abc", {}), /sha256 unavailable/)
   })
 
-  it("ledgerRows and nextStatusAllowed leftover (edge)", () => {
+  it("ledgerRows and nextStatusAllowed (edge)", () => {
     assert.equal(lib.ledgerRows([], "x").length, 0)
     assert.equal(lib.nextStatusAllowed("published", "superseded"), true)
     assert.equal(lib.nextStatusAllowed("failed", "requested"), false)

@@ -50,14 +50,14 @@ function asIdUtil() {
   }
 }
 
-describe("reminders_lib asId leftover", () => {
+describe("reminders_lib asId", () => {
   it("returns empty for an object with no id (boundary)", () => {
     assert.equal(remLib.asId({}), "")
     assert.equal(remLib.asId(0), "")
   })
 })
 
-describe("task_cutover_lib leftover", () => {
+describe("task_cutover_lib", () => {
   it("skips a notice with no concern or no scope (error)", () => {
     assert.equal(cutover.planTaskUpsert(null, null).action, "skip")
     assert.equal(cutover.planTaskUpsert(null, {}).reason, "no_concern")
@@ -68,7 +68,7 @@ describe("task_cutover_lib leftover", () => {
   })
 })
 
-describe("reminders_util leftover", () => {
+describe("reminders_util", () => {
   it("todayUTC accepts a Date and rejects a bad value (expected, error)", () => {
     const day = util.todayUTC(new Date(Date.UTC(2026, 0, 2)))
     assert.equal(day, "2026-01-02")
@@ -266,7 +266,7 @@ describe("eval_lib snapshot with trips, days, cash, and scopes", () => {
   })
 })
 
-describe("wired eval leftover paths", () => {
+describe("wired eval paths", () => {
   it("skips a notice with no created_by and a notice with no scope (edge)", () => {
     const prev = globalThis.Record
     globalThis.Record = function Record() {

@@ -1,83 +1,83 @@
 {
   "pb/pb_hooks/artwork.pb.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 0,
-    "branch": 0
+    "line": 96.61,
+    "branch": 82.5
   },
   "pb/pb_hooks/caption.pb.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 0,
-    "branch": 0
+    "line": 81.12,
+    "branch": 61.22
   },
   "pb/pb_hooks/caption_lib.js": {
     "reason": "Below the 99/95 floor.",
     "line": 100,
-    "branch": 94.14
+    "branch": 94.56
   },
   "pb/pb_hooks/cash_planner_lib.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 89.03,
-    "branch": 51.01
+    "line": 98.76,
+    "branch": 66.23
   },
   "pb/pb_hooks/days_artwork_lib.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 95.02,
-    "branch": 73.17
+    "line": 99.55,
+    "branch": 88.89
   },
   "pb/pb_hooks/denorm.pb.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 0,
-    "branch": 0
+    "line": 95.31,
+    "branch": 93.94
   },
   "pb/pb_hooks/entry_rules_lib.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 96.6,
-    "branch": 69.82
+    "line": 98.96,
+    "branch": 74.56
   },
   "pb/pb_hooks/occasions_artwork.pb.js": {
     "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
-    "line": 88.68,
-    "branch": 50
+    "line": 96.23,
+    "branch": 90
   },
   "pb/pb_hooks/occasions_artwork_lib.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 95.02,
-    "branch": 73.68
+    "line": 97.51,
+    "branch": 82.8
   },
   "pb/pb_hooks/packing_covers.js": {
     "reason": "Below the 99/95 floor.",
     "line": 100,
-    "branch": 90.48
+    "branch": 90.63
   },
   "pb/pb_hooks/reminders_eval.pb.js": {
     "reason": "Wired PocketBase JSVM hook. Node cannot cover the live body.",
-    "line": 81.47,
-    "branch": 56.36
+    "line": 90.95,
+    "branch": 78.43
   },
   "pb/pb_hooks/reminders_eval_lib.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 64.03,
-    "branch": 61.76
+    "line": 100,
+    "branch": 81.43
   },
   "pb/pb_hooks/reminders_lib.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 99.72,
-    "branch": 76.52
+    "line": 100,
+    "branch": 82.71
   },
   "pb/pb_hooks/timeline_lib.js": {
     "reason": "Below the 99/95 floor.",
-    "line": 88.54,
-    "branch": 60.19
+    "line": 98.81,
+    "branch": 75
   },
   "tools/artwork-auto-export.mjs": {
     "reason": "Below the 99/95 floor.",
-    "line": 97.18,
-    "branch": 70
+    "line": 100,
+    "branch": 87.5
   },
   "tools/artwork-cli-bootstrap.mjs": {
     "reason": "Below the 99/95 floor.",
-    "line": 32.1,
-    "branch": 60
+    "line": 97.53,
+    "branch": 94.12
   },
   "tools/artwork-convert-image.mjs": {
     "reason": "Below the 99/95 floor.",
@@ -86,18 +86,18 @@
   },
   "tools/artwork-providers/comfy-http.mjs": {
     "reason": "Below the 99/95 floor.",
-    "line": 65.12,
+    "line": 76.74,
     "branch": 100
   },
   "tools/artwork-providers/sdxl-comfyui.mjs": {
     "reason": "Below the 99/95 floor.",
     "line": 100,
-    "branch": 90.74
+    "branch": 90.91
   },
   "tools/artwork-reproduce.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 50,
+    "branch": 50
   },
   "tools/artwork-request-lib.mjs": {
     "reason": "Below the 99/95 floor.",
@@ -105,29 +105,29 @@
     "branch": 93.88
   },
   "tools/artwork-request.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 63.64,
+    "branch": 40
   },
   "tools/artwork-review-lib.mjs": {
     "reason": "Below the 99/95 floor.",
     "line": 94.33,
-    "branch": 90.38
+    "branch": 92.16
   },
   "tools/artwork-review.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 38.24,
+    "branch": 66.67
   },
   "tools/artwork-worker-lib.mjs": {
     "reason": "Below the 99/95 floor.",
-    "line": 95.42,
-    "branch": 96.32
+    "line": 97.99,
+    "branch": 97.04
   },
   "tools/artwork-worker.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 32.29,
+    "branch": 50
   },
   "tools/caption-providers/ollama-http.mjs": {
     "reason": "Below the 99/95 floor.",
@@ -135,34 +135,34 @@
     "branch": 100
   },
   "tools/caption-reproduce.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 68.09,
+    "branch": 40
   },
   "tools/caption-request.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 63.64,
+    "branch": 40
   },
   "tools/caption-review.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 48,
+    "branch": 66.67
   },
   "tools/caption-worker.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 24.85,
+    "branch": 50
   },
   "tools/comfy-lifecycle-lib.mjs": {
     "reason": "Below the 99/95 floor.",
     "line": 100,
-    "branch": 86.84
+    "branch": 87.5
   },
   "tools/comfy-lifecycle.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 52.99,
+    "branch": 29.41
   },
   "tools/deliver-notices.mjs": {
     "reason": "Below the 99/95 floor.",
@@ -171,23 +171,23 @@
   },
   "tools/escape-timeline-drafts.mjs": {
     "reason": "Below the 99/95 floor.",
-    "line": 97.38,
-    "branch": 91.67
+    "line": 100,
+    "branch": 92.31
   },
   "tools/export-artwork-bundle.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 43.86,
+    "branch": 66.67
   },
   "tools/export-caption-bundle.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 43.94,
+    "branch": 40
   },
   "tools/fcm-send.mjs": {
     "reason": "Below the 99/95 floor.",
-    "line": 18.6,
-    "branch": 50
+    "line": 43.41,
+    "branch": 55.56
   },
   "tools/finish-fcm.mjs": {
     "reason": "CLI entry. The suite does not load this file.",
@@ -202,12 +202,12 @@
   "tools/generate-escape-captions.mjs": {
     "reason": "Below the 99/95 floor.",
     "line": 47.76,
-    "branch": 57.69
+    "branch": 60.71
   },
   "tools/pb-upsert.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 100,
+    "branch": 83.33
   },
   "tools/register-push-token.mjs": {
     "reason": "CLI entry. The suite does not load this file.",
@@ -217,12 +217,12 @@
   "tools/seed-artwork-client-lib.mjs": {
     "reason": "Below the 99/95 floor.",
     "line": 100,
-    "branch": 91.18
+    "branch": 94.87
   },
   "tools/seed-artwork-client.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 47.33,
+    "branch": 25
   },
   "tools/seed-escape-artwork.mjs": {
     "reason": "CLI entry. The suite does not load this file.",
@@ -230,9 +230,9 @@
     "branch": 0
   },
   "tools/seed-escape-cash.mjs": {
-    "reason": "CLI entry. The suite does not load this file.",
-    "line": 0,
-    "branch": 0
+    "reason": "Below the 99/95 floor.",
+    "line": 29.76,
+    "branch": 86.67
   },
   "tools/seed-escape-deadlines.mjs": {
     "reason": "CLI entry. The suite does not load this file.",
@@ -241,8 +241,8 @@
   },
   "tools/seed-escape-helpers.mjs": {
     "reason": "Below the 99/95 floor.",
-    "line": 95.74,
-    "branch": 69.86
+    "line": 96.51,
+    "branch": 71.23
   },
   "tools/seed-escape-packing.mjs": {
     "reason": "CLI entry. The suite does not load this file.",
@@ -262,6 +262,6 @@
   "tools/sync-packing-climate.mjs": {
     "reason": "Below the 99/95 floor.",
     "line": 100,
-    "branch": 66.67
+    "branch": 80
   }
 }

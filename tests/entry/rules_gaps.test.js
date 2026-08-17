@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const entry = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
 
-describe("loadPack leftover", () => {
+describe("loadPack validation", () => {
   it("rejects a missing pack, version, and regimes list (error)", () => {
     assert.throws(() => entry.loadPack(1), /pack object/)
     assert.throws(() => entry.loadPack({}), /pack_version/)
@@ -19,7 +19,7 @@ describe("loadPack leftover", () => {
   })
 })
 
-describe("normalizeCountry and nationality leftover", () => {
+describe("normalizeCountry and nationality", () => {
   it("folds case and aliases (edge)", () => {
     assert.equal(entry.normalizeCountry(null), "")
     assert.equal(entry.normalizeCountry("  "), "")
@@ -30,7 +30,7 @@ describe("normalizeCountry and nationality leftover", () => {
   })
 })
 
-describe("addYears leftover", () => {
+describe("addYears", () => {
   it("returns null on a bad date and clamps a month overflow (error, edge)", () => {
     assert.equal(entry.addYears("nope", 1), null)
     assert.equal(entry.addYears("2020-01-01", "x"), null)
@@ -39,7 +39,7 @@ describe("addYears leftover", () => {
   })
 })
 
-describe("assertCountryMapsConsistent leftover", () => {
+describe("assertCountryMapsConsistent", () => {
   it("reports a match_countries miss and a static-map miss (error)", () => {
     const pack = entry.loadPack()
     const bad = {
@@ -54,7 +54,7 @@ describe("assertCountryMapsConsistent leftover", () => {
   })
 })
 
-describe("buildEntryPrompts leftover", () => {
+describe("buildEntryPrompts", () => {
   it("requires a trip id and returns empty for an empty party (error, edge)", () => {
     assert.throws(() => entry.buildEntryPrompts({}, [], [], [], entry.loadPack()), /trip id/)
     const empty = entry.buildEntryPrompts(

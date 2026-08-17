@@ -386,6 +386,66 @@ describe("artwork.pb.js", () => {
     )
   })
 
+  it("continues when the occasion day lookup fails (edge)", () => {
+    const occ = rec({
+      id: "occ1",
+      label: "Breakfast",
+      exposure: "indoor",
+      dress_code: "casual",
+      day: { id: "day4" },
+    })
+    const record = rec({
+      subject_collection: "occasions",
+      subject_id: "occ1",
+      role: "postcard",
+    })
+    const app = {
+      findRecordById(col, id) {
+        if (col === "occasions") return occ
+        if (col === "days") throw new Error("day gone")
+        throw new Error("missing " + col)
+      },
+    }
+    let nexted = 0
+    create({ collection: { name: "artworks" }, record, app, next: () => nexted++ })
+    assert.equal(nexted, 1)
+    assert.equal(record.data.status, "requested")
+  })
+
+  it("wraps an unexpected create or update throw (error)", () => {
+    assert.throws(
+      () =>
+        create({
+          collection: { name: "artworks" },
+          record: {
+            get() {
+              throw new Error("record down")
+            },
+            set() {},
+          },
+          next() {},
+        }),
+      /artwork create/
+    )
+    assert.throws(
+      () =>
+        update({
+          collection: { name: "artworks" },
+          record: {
+            get() {
+              throw new Error("record down")
+            },
+            original() {
+              throw new Error("record down")
+            },
+            set() {},
+          },
+          next() {},
+        }),
+      /artwork update/
+    )
+  })
+
   it("treats a failed original() as a create-like update (edge)", () => {
     const record = rec({
       status: "requested",
@@ -531,6 +591,110 @@ describe("caption.pb.js", () => {
     )
   })
 
+  it("rejects a failed fill and incomplete approved provenance (error)", () => {
+    const day = rec({ id: "day4", date: "2026-09-29", trip: "trip1", kind: "port" })
+    assert.throws(
+      () =>
+        create({
+          collection: { name: "captions" },
+          record: rec({
+            subject_collection: "days",
+            subject_id: "day4",
+            role: "not-a-role",
+          }),
+          app: {
+            findRecordById: () => day,
+            findAllRecords: () => [day],
+          },
+          next() {},
+        }),
+      /caption create/
+    )
+    const fromReview = rec({
+      status: "review",
+      prompt: "",
+      prompt_hash: "",
+      prompt_version: "",
+      voice_version: "",
+      provider_id: "",
+      model_id: "",
+      seed: "",
+      params_json: "",
+      text: "We sat on the rail.",
+    })
+    const toApproved = rec({ ...fromReview.data, status: "approved" })
+    toApproved.original = () => fromReview
+    assert.throws(
+      () =>
+        update({
+          collection: { name: "captions" },
+          record: toApproved,
+          next() {},
+        }),
+      /provenance|caption update/
+    )
+  })
+
+  it("freezes provenance after approved (error)", () => {
+    const existing = rec({
+      status: "approved",
+      prompt: "old",
+      prompt_hash: "h",
+      prompt_version: 1,
+      voice_version: "v",
+      provider_id: "fake",
+      model_id: "fake",
+      seed: 1,
+      params_json: "{}",
+      text: "We sat on the rail.",
+    })
+    const record = rec({ ...existing.data, prompt: "new" })
+    record.original = () => existing
+    assert.throws(
+      () =>
+        update({
+          collection: { name: "captions" },
+          record,
+          next() {},
+        }),
+      /cannot edit provenance|caption update/
+    )
+  })
+
+  it("wraps an unexpected caption throw (error)", () => {
+    assert.throws(
+      () =>
+        create({
+          collection: { name: "captions" },
+          record: {
+            get() {
+              throw new Error("record down")
+            },
+            set() {},
+          },
+          next() {},
+        }),
+      /caption create/
+    )
+    assert.throws(
+      () =>
+        update({
+          collection: { name: "captions" },
+          record: {
+            get() {
+              throw new Error("record down")
+            },
+            original() {
+              throw new Error("record down")
+            },
+            set() {},
+          },
+          next() {},
+        }),
+      /caption update/
+    )
+  })
+
   it("blocks a prompt edit while generating when facts_hash is unchanged (error)", () => {
     const existing = rec({
       status: "generating",
@@ -649,12 +813,31 @@ describe("scopes.pb.js", () => {
 })
 
 describe("denorm.pb.js", () => {
-  const create = registered.createRequest.find(
-    (r) => r.tags.length === 0 && r.handler !== registered.createRequest[0].handler
-  )
-    ? registered.createRequest.filter((r) => r.tags.length === 0)[2].handler
-    : registered.createRequest[2].handler
-  const update = registered.updateRequest.filter((r) => r.tags.length === 0)[2].handler
+  function denormHandler(list) {
+    for (const { handler, tags } of list) {
+      if (tags.length) continue
+      try {
+        handler({
+          collection: {
+            name: "travelers",
+            fields: { getByName: () => ({}) },
+          },
+          record: rec({ created_by: "", scope: "" }),
+          hasSuperuserAuth: () => false,
+          app: { findRecordById: () => rec({ members: [] }) },
+          next() {},
+        })
+      } catch (err) {
+        if (/authentication required|scope is required|created_by|record not found|cannot be changed|stored scope/.test(String(err))) {
+          return handler
+        }
+      }
+    }
+    throw new Error("denorm handler not found")
+  }
+
+  const create = denormHandler(registered.createRequest)
+  const update = denormHandler(registered.updateRequest)
   const boot = registered.bootstrap[0].handler
 
   it("skips scopes, users, and collections with no scope field (edge)", () => {
@@ -755,6 +938,16 @@ describe("denorm.pb.js", () => {
         }),
       /not a member/
     )
+    const superRec = rec({ created_by: "u1", scope: "s1" })
+    let nexted = 0
+    create({
+      ...fields,
+      record: superRec,
+      hasSuperuserAuth: () => true,
+      next: () => nexted++,
+    })
+    assert.equal(nexted, 1)
+    assert.equal(superRec.data.created_by, "u1")
   })
 
   it("update refuses a scope change and a missing row (error)", () => {
@@ -841,6 +1034,22 @@ describe("denorm.pb.js", () => {
     })
     assert.equal(record.data.created_by, "u1")
     assert.equal(nexted, 3)
+    assert.throws(
+      () =>
+        update({
+          collection: {
+            name: "days",
+            fields: { getByName: () => ({}) },
+          },
+          record: rec({ id: "d1", scope: "s1", created_by: "u1" }),
+          app: {
+            findRecordById: () => rec({ scope: "s1", created_by: "u1" }),
+          },
+          hasSuperuserAuth: () => false,
+          next() {},
+        }),
+      /authentication required/
+    )
     try {
       boot({
         app: {

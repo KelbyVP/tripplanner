@@ -38,7 +38,7 @@ globalThis.onRecordUpdateRequest = collect(registered.updateRequest)
 
 require(join(hooksDir, "reminders_deliver.pb.js"))
 
-describe("reminders_deliver leftover", () => {
+describe("reminders_deliver confirm stamp", () => {
   it("skips a non-tasks update request and logs a stamp failure (edge, error)", () => {
     const [req] = forTasks(registered.updateRequest)
     let nexted = 0

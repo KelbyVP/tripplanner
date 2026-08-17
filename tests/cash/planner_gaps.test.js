@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const cash = require(join(root, "pb/pb_hooks/cash_planner_lib.js"))
 
-describe("loadCashPack and normalizeCashCountry leftover", () => {
+describe("loadCashPack and normalizeCashCountry", () => {
   it("rejects a missing pack, version, countries, and operator (error)", () => {
     assert.throws(() => cash.loadCashPack(1), /pack object/)
     assert.throws(() => cash.loadCashPack({}), /pack_version/)
@@ -40,7 +40,7 @@ describe("loadCashPack and normalizeCashCountry leftover", () => {
   })
 })
 
-describe("buildCashPlans activity lines and bank-order leftover", () => {
+describe("buildCashPlans activity lines and bank-order", () => {
   const pack = cash.loadCashPack()
   const days = [
     { kind: "port", country: "Canada" },
@@ -75,11 +75,16 @@ describe("buildCashPlans activity lines and bank-order leftover", () => {
     assert.equal(cash.resolveBankOrderScope({}, ["s3"]), "s3")
     assert.equal(cash.resolveBankOrderScope({}, ["s3", "s4"]), null)
     assert.equal(cash.resolveBankOrderScope({ bank_order_scope_id: {} }), null)
-    assert.equal(
-      cash.includeInBankOrder(pack, "Canada"),
-      pack.countries.Canada.include_in_bank_order !== false
-    )
-    assert.equal(cash.includeInBankOrder(pack, "Narnia"), true)
+    const fixture = {
+      pack_version: "x",
+      countries: {
+        Canada: { include_in_bank_order: false },
+        Portugal: { include_in_bank_order: true },
+      },
+    }
+    assert.equal(cash.includeInBankOrder(fixture, "Canada"), false)
+    assert.equal(cash.includeInBankOrder(fixture, "Portugal"), true)
+    assert.equal(cash.includeInBankOrder(fixture, "Narnia"), true)
   })
 
   it("buildCashOrderPrompt uses a generic line when there is no amount (edge)", () => {
@@ -105,7 +110,7 @@ describe("buildCashPlans activity lines and bank-order leftover", () => {
   })
 })
 
-describe("reconcileCashPlans leftover", () => {
+describe("reconcileCashPlans unallocated expenses", () => {
   it("unallocates unknown method, missing country, and a missing plan (error)", () => {
     const plans = [
       { scope_id: "s1", country: "Canada", currency: "CAD", amount: 100 },

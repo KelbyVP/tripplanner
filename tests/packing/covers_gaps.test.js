@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const covers = require(join(root, "pb/pb_hooks/packing_covers.js"))
 
-describe("packing_covers leftover branches", () => {
+describe("packing_covers layer and category alternatives", () => {
   const need = {
     need_formality: 2,
     need_warmth: 2,

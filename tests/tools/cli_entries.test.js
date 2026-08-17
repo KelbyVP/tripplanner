@@ -9,17 +9,29 @@ import { fileURLToPath } from "node:url"
 import { upsertByKey, indexByKey } from "../../tools/pb-upsert.mjs"
 import { resolveEscapeBankScope } from "../../tools/seed-escape-cash.mjs"
 import { probe, readQueue, runEnsure, runStopWhenIdle } from "../../tools/comfy-lifecycle.mjs"
-import { main as seedArtworkClientMain } from "../../tools/seed-artwork-client.mjs"
+import "../../tools/seed-artwork-client.mjs"
+import "../../tools/artwork-request.mjs"
+import "../../tools/artwork-review.mjs"
+import "../../tools/artwork-reproduce.mjs"
+import "../../tools/artwork-worker.mjs"
+import "../../tools/caption-request.mjs"
+import "../../tools/caption-review.mjs"
+import "../../tools/caption-reproduce.mjs"
+import "../../tools/caption-worker.mjs"
+import "../../tools/export-artwork-bundle.mjs"
+import "../../tools/export-caption-bundle.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 
 function spawnCli(rel, extraArgs, extraEnv) {
-  const env = { ...process.env, ...(extraEnv || {}) }
+  const env = { ...process.env }
   delete env.TP_URL
   delete env.TP_ADMIN_EMAIL
   delete env.TP_ADMIN_PASSWORD
   delete env.TP_WORKER_EMAIL
   delete env.TP_WORKER_PASSWORD
+  delete env.TP_ARTWORK_PASSWORD
+  Object.assign(env, extraEnv || {})
   return spawnSync(process.execPath, [join(root, rel), ...(extraArgs || [])], {
     encoding: "utf8",
     timeout: 8000,
@@ -43,6 +55,8 @@ describe("pb-upsert", () => {
     assert.equal(updated.created, false)
     const created = await upsertByKey(pb, "days", {}, "b", { name: "b" })
     assert.equal(created.created, true)
+    assert.deepEqual(indexByKey(null, (r) => r.id), {})
+    assert.deepEqual(indexByKey([{ id: "" }], (r) => r.id), {})
   })
 })
 
@@ -95,24 +109,26 @@ describe("comfy-lifecycle I/O", () => {
   })
 })
 
-describe("seed-artwork-client main fail-closed", () => {
-  it("exits 2 when TP_URL is missing (error)", async () => {
-    const prev = process.exit
-    const codes = []
-    process.exit = (c) => {
-      codes.push(c)
-      throw new Error("exit " + c)
-    }
-    try {
-      await seedArtworkClientMain({
-        env: { TP_ADMIN_EMAIL: "a", TP_ADMIN_PASSWORD: "b" },
-      })
-    } catch (err) {
-      assert.match(String(err), /exit 2/)
-    } finally {
-      process.exit = prev
-    }
-    assert.ok(codes.includes(2))
+describe("seed-artwork-client fail-closed", () => {
+  it("prints the admin-env line and exits 2 when email and password are missing (error)", () => {
+    const r = spawnCli("tools/seed-artwork-client.mjs")
+    assert.equal(r.status, 2)
+    assert.match(
+      String(r.stderr || "") + String(r.stdout || ""),
+      /Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD/
+    )
+  })
+
+  it("prints the artwork-password line when admin env is set and the password is not (error)", () => {
+    const r = spawnCli("tools/seed-artwork-client.mjs", [], {
+      TP_ADMIN_EMAIL: "admin@tripplanner.test",
+      TP_ADMIN_PASSWORD: "AdminPass-TripPlanner-01!",
+    })
+    assert.equal(r.status, 2)
+    assert.match(
+      String(r.stderr || "") + String(r.stdout || ""),
+      /Set TP_ARTWORK_PASSWORD/
+    )
   })
 })
 

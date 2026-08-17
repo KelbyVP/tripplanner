@@ -37,7 +37,7 @@ describe("default occasions and evening sea nights", () => {
   })
 })
 
-describe("validateOccasion and validateDay leftover", () => {
+describe("validateOccasion and validateDay", () => {
   it("rejects a missing occasion, bad exposure, and bad activity (error)", () => {
     assert.equal(tl.validateOccasion(null).ok, false)
     const bad = tl.validateOccasion({
@@ -61,7 +61,7 @@ describe("validateOccasion and validateDay leftover", () => {
   })
 })
 
-describe("expandCalendar, materialize, and draft key leftover", () => {
+describe("expandCalendar, materialize, and draft key", () => {
   it("fills sea gaps and keeps existing ports (expected)", () => {
     const days = tl.expandCalendar("2026-09-26", "2026-09-28", [
       { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA" },
