@@ -2,10 +2,53 @@
 # Runs 06:35 UTC after reminder eval cron (06:15).
 # ASCII only.
 param(
-  [switch]$Restart
+  [switch]$Restart,
+  [switch]$PrintRunner
 )
 
 $ErrorActionPreference = "Stop"
+
+function Get-TpEnv([string]$name) {
+  $val = [Environment]::GetEnvironmentVariable($name, "Process")
+  if (-not $val) {
+    $val = [Environment]::GetEnvironmentVariable($name, "User")
+  }
+  return $val
+}
+
+function Esc-Single([string]$s) {
+  if ($null -eq $s) { return "" }
+  return ($s -replace "'", "''")
+}
+
+function New-DeliverRunner([string]$url) {
+  return @"
+`$ErrorActionPreference = "Stop"
+`$root = "Z:\Dad\Coding\TripPlanner"
+. (Join-Path `$root "pb\secrets.ps1")
+`$creds = Get-TripPlannerAdminCreds -Root (Join-Path `$root "pb")
+`$env:TP_URL = '$(Esc-Single $url)'
+`$env:TP_ADMIN_EMAIL = `$creds.Email
+`$env:TP_ADMIN_PASSWORD = `$creds.Password
+`$env:FCM_SERVICE_ACCOUNT_PATH = Join-Path `$root "pb\firebase-service-account.json"
+Set-Location `$root
+# Prefer system node
+`$node = (Get-Command node -ErrorAction SilentlyContinue).Source
+if (-not `$node) { `$node = "C:\Program Files\nodejs\node.exe" }
+& `$node (Join-Path `$root "tools\deliver-notices.mjs")
+exit `$LASTEXITCODE
+"@
+}
+
+$url = Get-TpEnv "TP_URL"
+if (-not $url) { throw "TP_URL required" }
+
+# PrintRunner emits the body so the suite does not register a task.
+if ($PrintRunner) {
+  [Console]::Out.Write((New-DeliverRunner $url))
+  exit 0
+}
+
 $root = "Z:\Dad\Coding\TripPlanner"
 $taskName = "TripPlannerDeliverNotices"
 
@@ -25,23 +68,8 @@ if (-not (Test-Path (Join-Path $root "tools\deliver-notices.mjs"))) {
   throw "missing deliver-notices.mjs"
 }
 
-# Task body: load admin creds, set env, run node deliver
-@'
-$ErrorActionPreference = "Stop"
-$root = "Z:\Dad\Coding\TripPlanner"
-. (Join-Path $root "pb\secrets.ps1")
-$creds = Get-TripPlannerAdminCreds -Root (Join-Path $root "pb")
-if (-not $env:TP_URL) { throw "TP_URL required" }
-$env:TP_ADMIN_EMAIL = $creds.Email
-$env:TP_ADMIN_PASSWORD = $creds.Password
-$env:FCM_SERVICE_ACCOUNT_PATH = Join-Path $root "pb\firebase-service-account.json"
-Set-Location $root
-# Prefer system node
-$node = (Get-Command node -ErrorAction SilentlyContinue).Source
-if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
-& $node (Join-Path $root "tools\deliver-notices.mjs")
-exit $LASTEXITCODE
-'@ | Set-Content -Path $script -Encoding ASCII
+# Task body: load admin creds, stamp the operator URL, run node deliver
+New-DeliverRunner $url | Set-Content -Path $script -Encoding ASCII
 
 if ($Restart) {
   Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue

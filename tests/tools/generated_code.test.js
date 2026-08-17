@@ -8,6 +8,7 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -105,9 +106,59 @@ describe("no PowerShell script generates code into tools/ (gap C10)", () => {
 
   it("the deliver host comes from the environment (expected)", () => {
     const src = readFileSync(join(toolsDir, "register-deliver-task.ps1"), "utf8")
-    assert.match(src, /\$env:TP_URL/)
+    assert.match(src, /Get-TpEnv\s+"TP_URL"/)
+    assert.match(src, /Esc-Single \$url/)
+    assert.match(src, /\$env:TP_URL = '\$\(Esc-Single \$url\)'/)
     assert.doesNotMatch(src, /100\.102\.12\.105/)
     assert.match(src, /TP_URL required/)
+  })
+
+  it("the generated deliver runner stamps the operator TP_URL (expected)", () => {
+    const src = readFileSync(join(toolsDir, "register-deliver-task.ps1"), "utf8")
+    assert.doesNotMatch(src, /100\.102\.12\.105/)
+    const operatorUrl = "http://operator-test.example:18091"
+    const env = { ...process.env, TP_URL: operatorUrl }
+    const r = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        join(toolsDir, "register-deliver-task.ps1"),
+        "-PrintRunner",
+      ],
+      { encoding: "utf8", timeout: 15000, env }
+    )
+    assert.equal(
+      r.status,
+      0,
+      "PrintRunner stdout=" + r.stdout + " stderr=" + r.stderr
+    )
+    assert.match(
+      String(r.stdout || ""),
+      /\$env:TP_URL = 'http:\/\/operator-test\.example:18091'/
+    )
+    assert.doesNotMatch(String(r.stdout || ""), /100\.102\.12\.105/)
+  })
+
+  it("register-deliver-task fails closed without TP_URL before it writes the runner (error)", () => {
+    const src = readFileSync(join(toolsDir, "register-deliver-task.ps1"), "utf8")
+    const heres = [...src.matchAll(/@"[\s\S]*?"@|@'[\s\S]*?'@/g)]
+    assert.ok(heres.length > 0, "runner here-string is missing")
+    for (const here of heres) {
+      assert.doesNotMatch(
+        here[0],
+        /TP_URL required/,
+        "the generated runner must not throw; register time throws"
+      )
+    }
+    const throwAt = src.search(/throw\s+"TP_URL required"/)
+    const writeAt = src.search(/Set-Content/)
+    assert.ok(throwAt >= 0, "missing TP_URL must throw")
+    assert.ok(writeAt >= 0, "runner write is missing")
+    assert.ok(throwAt < writeAt, "fail-closed must run before Set-Content")
+    assert.match(src, /Get-TpEnv\s+"TP_URL"/)
   })
 
   it("the scan resolves a nested variable and flags a tools/ target (boundary)", () => {
