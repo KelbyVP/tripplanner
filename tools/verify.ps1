@@ -229,6 +229,7 @@ try {
     "tests/reminders/evaluate.test.js",
     "tests/reminders/pr3_wire.test.js",
     "tests/reminders/task_status_model_hook.test.js",
+    "tests/reminders/status_derive_reject.test.js",
     "tests/reminders/integration.test.js",
     "tests/entry/entry_rules.test.js",
     "tests/entry/seed_bundle.test.js",

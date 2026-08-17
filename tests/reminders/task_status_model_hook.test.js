@@ -78,20 +78,6 @@ function taskEvent(fields, appOver) {
   return { e, sets, calls }
 }
 
-function captureLog(fn) {
-  const lines = []
-  const orig = console.log
-  console.log = function () {
-    lines.push(Array.prototype.join.call(arguments, " "))
-  }
-  try {
-    fn()
-  } finally {
-    console.log = orig
-  }
-  return lines
-}
-
 describe("tasks status is derived for engine writes (gap C2)", () => {
   it("a model create hook is registered for tasks (expected)", () => {
     assert.ok(
@@ -133,15 +119,17 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
     }
   })
 
-  it("a task with no state keeps its stored status (edge)", () => {
+  it("a task with no state is rejected and does not keep a stale status (error)", () => {
     const handlers = forTasks(registered.create).concat(forTasks(registered.update))
-    const ctx = taskEvent({ state: "" })
-    for (const h of handlers) h(ctx.e)
+    const ctx = taskEvent({ state: "", status: "done" })
+    for (const h of handlers) {
+      assert.throws(() => h(ctx.e), /state/i)
+    }
     assert.equal("status" in ctx.sets, false)
-    assert.equal(ctx.calls.next, handlers.length)
+    assert.equal(ctx.calls.next, 0)
   })
 
-  it("a record that throws is logged, not raised (error)", () => {
+  it("a record that throws is raised, not continued (error)", () => {
     const handlers = forTasks(registered.create).concat(forTasks(registered.update))
     let nexted = 0
     const e = {
@@ -163,14 +151,10 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
         nexted++
       },
     }
-    const lines = captureLog(() => {
-      for (const h of handlers) assert.doesNotThrow(() => h(e))
-    })
-    assert.equal(nexted, handlers.length)
-    assert.ok(
-      lines.some((l) => /record unreadable/.test(l)),
-      "the real cause must reach a log line: " + JSON.stringify(lines)
-    )
+    for (const h of handlers) {
+      assert.throws(() => h(e), /record unreadable/)
+    }
+    assert.equal(nexted, 0)
   })
 
   it("the request hooks no longer hand-stamp status (boundary)", () => {

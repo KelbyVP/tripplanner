@@ -171,6 +171,7 @@ describe("TripPlanner access isolation", () => {
           scope: fixture.scopes.B,
           created_by: fixture.users.clint.id,
           title: "Clint sneaks into Scope B",
+          state: "due",
           status: "open",
         }),
       (err) => {
@@ -528,6 +529,7 @@ describe("TripPlanner access isolation", () => {
         adminPb.collection("tasks").create({
           scope: fixture.scopes.A,
           title: "superuser no created_by probe",
+          state: "due",
           status: "open",
         }),
       (err) => {
