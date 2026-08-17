@@ -105,13 +105,9 @@ describe("no PowerShell script generates code into tools/ (gap C10)", () => {
 
   it("the deliver host comes from the environment (expected)", () => {
     const src = readFileSync(join(toolsDir, "register-deliver-task.ps1"), "utf8")
-    // The fallback keeps the shipped behavior unchanged.
     assert.match(src, /\$env:TP_URL/)
-    assert.match(src, /http:\/\/100\.102\.12\.105:8091/)
-    const line = src
-      .split(/\r?\n/)
-      .find((l) => /100\.102\.12\.105:8091/.test(l))
-    assert.match(line, /TP_URL/, "the production host must be a fallback, not a literal set")
+    assert.doesNotMatch(src, /100\.102\.12\.105/)
+    assert.match(src, /TP_URL required/)
   })
 
   it("the scan resolves a nested variable and flags a tools/ target (boundary)", () => {

@@ -21,8 +21,8 @@
  * Optional: --force-pack rebuilds cash plan lines even if user_edited.
  * Dry-run: --dry-run or ESCAPE_SEED_DRY_RUN=1 (no PB; prints resolved emails/keys).
  */
-import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
+import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
@@ -70,7 +70,6 @@ const forcePack =
   process.argv.includes("--force-pack") ||
   process.env.ESCAPE_FORCE_PACK === "1"
 
-const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 if (!EMAIL || !PASS) {
@@ -85,9 +84,7 @@ if (!EMAIL || !PASS) {
   process.exit(report.ok ? 0 : 1)
 }
 
-const pb = new PocketBase(URL)
-pb.autoCancellation(false)
-await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+const pb = await connectAdmin()
 
 const trips = await pb.collection("trips").getFullList()
 let trip

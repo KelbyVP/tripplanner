@@ -7,9 +7,9 @@
  * Partial re-run is safe (requestTrip skip). Does not run the worker.
  * Does not approve rows. Does not write client assets.
  */
-import PocketBase from "pocketbase"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
 import { findEscapeTrip } from "./seed-escape-helpers.mjs"
 import { ESCAPE_RESERVATION } from "./escape-timeline-drafts.mjs"
 import {
@@ -17,7 +17,6 @@ import {
   formatSeedArtworkLog,
 } from "./seed-escape-artwork-lib.mjs"
 
-const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 
@@ -32,9 +31,7 @@ async function main() {
     console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
     process.exit(2)
   }
-  const pb = new PocketBase(URL)
-  pb.autoCancellation(false)
-  await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+  const pb = await connectAdmin()
 
   const trips = await pb.collection("trips").getFullList()
   const trip = findEscapeTrip(trips, ESCAPE_RESERVATION)

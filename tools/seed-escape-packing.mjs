@@ -9,9 +9,9 @@
  * Read before write. 0 create / 1 update / 2+ stop.
  * Does not write outfits. Does not call production unless you run it.
  */
-import PocketBase from "pocketbase"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
 import { findEscapeTrip, resolveAllowlistByPartyKey, resolveEscapePartyEmails } from "./seed-escape-helpers.mjs"
 import { resolveEscapeBankScope } from "./seed-escape-cash.mjs"
 import { ESCAPE_RESERVATION, ITEM_DEFS } from "../tests/fixtures/reference-trip-data.js"
@@ -27,7 +27,6 @@ import {
   rejectGappyDrafts,
 } from "./escape-packing.mjs"
 
-const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 const forcePack = process.argv.includes("--force-pack")
@@ -75,9 +74,7 @@ async function main() {
     console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
     process.exit(2)
   }
-  const pb = new PocketBase(URL)
-  pb.autoCancellation(false)
-  await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+  const pb = await connectAdmin()
 
   const trips = await pb.collection("trips").getFullList()
   const trip = findEscapeTrip(trips, ESCAPE_RESERVATION)

@@ -197,6 +197,7 @@ describe("seed-escape-artwork CLI", () => {
     assert.match(cliSrc, /formatSeedArtworkLog|created.*skipped/)
     assert.match(libSrc, /formatSeedArtworkLog|OK seed-escape-artwork created/)
     assert.match(libSrc, /requestArtwork/)
-    assert.match(cliSrc, /100\.102\.12\.105:8091/)
+    assert.match(cliSrc, /connectAdmin/)
+    assert.doesNotMatch(cliSrc, /100\.102\.12\.105/)
   })
 })

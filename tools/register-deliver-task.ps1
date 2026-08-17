@@ -31,7 +31,7 @@ $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner"
 . (Join-Path $root "pb\secrets.ps1")
 $creds = Get-TripPlannerAdminCreds -Root (Join-Path $root "pb")
-if (-not $env:TP_URL) { $env:TP_URL = "http://100.102.12.105:8091" }
+if (-not $env:TP_URL) { throw "TP_URL required" }
 $env:TP_ADMIN_EMAIL = $creds.Email
 $env:TP_ADMIN_PASSWORD = $creds.Password
 $env:FCM_SERVICE_ACCOUNT_PATH = Join-Path $root "pb\firebase-service-account.json"

@@ -10,11 +10,11 @@
  *
  * Never puts document names or expiry dates in notification text.
  */
-import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
 import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { sendFcm, FCM_GENERIC_COPY } from "./fcm-send.mjs"
+import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
 
 const require = createRequire(import.meta.url)
 const hooksDir = join(dirname(fileURLToPath(import.meta.url)), "../pb/pb_hooks")
@@ -32,28 +32,10 @@ async function loadEvalLastRun(pb) {
   return best
 }
 
-async function connectFromEnv(env) {
-  const url = env.TP_URL
-  const email = env.TP_ADMIN_EMAIL
-  const pass = env.TP_ADMIN_PASSWORD
-  if (!url) {
-    console.error("Set TP_URL")
-    throw new Error("Set TP_URL")
-  }
-  if (!email || !pass) {
-    console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
-    process.exit(2)
-  }
-  const pb = new PocketBase(url)
-  pb.autoCancellation(false)
-  await pb.collection("_superusers").authWithPassword(email, pass)
-  return pb
-}
-
 export async function run(opts) {
   const options = opts || {}
   const env = options.env || process.env
-  const pb = options.pb || (await connectFromEnv(env))
+  const pb = options.pb || (await connectAdmin(env))
   const today = util.todayUTC(options.today)
   const send = options.sendFcm || sendFcm
   const sa = env.FCM_SERVICE_ACCOUNT_PATH || ""
