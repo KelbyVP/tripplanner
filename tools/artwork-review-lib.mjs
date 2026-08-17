@@ -11,34 +11,14 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { promptLib as lib } from "./artwork-hooks.mjs"
+import {
+  parseReviewFlags,
+  summarize,
+  formatSummary,
+  rejectPayload,
+} from "./pipeline/review.mjs"
 
-export function parseReviewFlags(argv) {
-  const flags = {}
-  const args = Array.isArray(argv) ? argv : []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--summary") flags.summary = true
-    else if (args[i] === "--list") flags.list = true
-    else if (args[i] === "--approve") flags.approve = args[++i]
-    else if (args[i] === "--reject") flags.reject = args[++i]
-    else if (args[i] === "--note") flags.note = args[++i]
-  }
-  return flags
-}
-
-export function summarize(rows) {
-  const counts = {}
-  for (const row of rows || []) {
-    const s = row.status || "unknown"
-    counts[s] = (counts[s] || 0) + 1
-  }
-  return counts
-}
-
-export function formatSummary(counts) {
-  const keys = Object.keys(counts).sort()
-  if (!keys.length) return "none 0"
-  return keys.map((k) => k + " " + counts[k]).join("\n")
-}
+export { parseReviewFlags, summarize, formatSummary, rejectPayload }
 
 export function canApprove(row) {
   const check = lib.provenanceComplete(row || {})
@@ -58,24 +38,19 @@ export function canApprove(row) {
   return { ok: true }
 }
 
-export function rejectPayload(note) {
-  const text = note == null ? "" : String(note).trim()
-  if (!text) return { ok: false, error: "reject note is required" }
-  return { ok: true, status: "rejected", review_note: text }
-}
-
-export function openPath(filePath, opener) {
+export function openPath(filePath, opener, spawnFn) {
   if (typeof opener === "function") {
     opener(filePath)
     return
   }
+  const run = typeof spawnFn === "function" ? spawnFn : spawn
   const plat = process.platform
   if (plat === "win32") {
-    spawn("cmd", ["/c", "start", "", filePath], { detached: true, stdio: "ignore" })
+    run("cmd", ["/c", "start", "", filePath], { detached: true, stdio: "ignore" })
   } else if (plat === "darwin") {
-    spawn("open", [filePath], { detached: true, stdio: "ignore" })
+    run("open", [filePath], { detached: true, stdio: "ignore" })
   } else {
-    spawn("xdg-open", [filePath], { detached: true, stdio: "ignore" })
+    run("xdg-open", [filePath], { detached: true, stdio: "ignore" })
   }
 }
 

@@ -9,39 +9,18 @@
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import {
+  parseReviewFlags,
+  summarize,
+  formatSummary,
+  rejectPayload,
+} from "./pipeline/review.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const lib = require(join(root, "pb", "pb_hooks", "caption_lib.js"))
 
-export function parseReviewFlags(argv) {
-  const flags = {}
-  const args = Array.isArray(argv) ? argv : []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--summary") flags.summary = true
-    else if (args[i] === "--list") flags.list = true
-    else if (args[i] === "--approve") flags.approve = args[++i]
-    else if (args[i] === "--reject") flags.reject = args[++i]
-    else if (args[i] === "--note") flags.note = args[++i]
-    else if (args[i] === "--id") flags.id = args[++i]
-  }
-  return flags
-}
-
-export function summarize(rows) {
-  const counts = {}
-  for (const row of rows || []) {
-    const s = row.status || "unknown"
-    counts[s] = (counts[s] || 0) + 1
-  }
-  return counts
-}
-
-export function formatSummary(counts) {
-  const keys = Object.keys(counts || {}).sort()
-  if (!keys.length) return "none 0"
-  return keys.map((k) => k + " " + counts[k]).join("\n")
-}
+export { parseReviewFlags, summarize, formatSummary, rejectPayload }
 
 export function canApprove(row) {
   const check = lib.provenanceComplete(row || {})
@@ -59,12 +38,6 @@ export function canApprove(row) {
     return { ok: false, error: "text is empty" }
   }
   return { ok: true }
-}
-
-export function rejectPayload(note) {
-  const text = note == null ? "" : String(note).trim()
-  if (!text) return { ok: false, error: "reject note is required" }
-  return { ok: true, status: "rejected", review_note: text }
 }
 
 export function reproduceCheck(row, rebuiltPrompt) {

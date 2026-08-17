@@ -8,9 +8,11 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { tmpdir } from "node:os"
 import {
-  deliverName,
   nextBundleVersion,
   pickPublishSet,
+} from "../../tools/pipeline/publish.mjs"
+import {
+  deliverName,
   planExport,
   applyExport,
   sha256Bytes,

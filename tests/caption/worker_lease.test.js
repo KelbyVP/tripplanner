@@ -5,13 +5,15 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import {
-  parseCaptionWorkerFlags,
   shouldContinueLoop,
   reclaimExpired,
   canLease,
-  leaseExpiry,
   claimableFilter,
+} from "../../tools/pipeline/lease.mjs"
+import {
+  parseCaptionWorkerFlags,
   pickRequested,
+  leaseExpiry,
 } from "../../tools/caption-worker-lib.mjs"
 import { requestedCaption } from "./worker_support.js"
 

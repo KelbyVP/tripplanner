@@ -9,10 +9,21 @@
  *
  * --hold is caption-only. Do not copy artwork parseWorkerFlags.
  */
-import crypto from "node:crypto"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import {
+  reclaimExpired,
+  canLease,
+  claimableFilter,
+  shouldContinueLoop,
+  parseParamsJson,
+  leaseExpiry as sharedLeaseExpiry,
+} from "./pipeline/lease.mjs"
+import {
+  processQueue as sharedProcessQueue,
+  pickRequested as sharedPickRequested,
+} from "./pipeline/worker.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -20,16 +31,20 @@ const defaultLib = require(join(root, "pb", "pb_hooks", "caption_lib.js"))
 const defaultVoice = require(join(root, "pb", "pb_hooks", "caption_voice_pack.js"))
 const defaultCatalog = require(join(root, "pb", "pb_hooks", "catalog.js"))
 
+export {
+  reclaimExpired,
+  canLease,
+  claimableFilter,
+  shouldContinueLoop,
+  parseParamsJson,
+}
+
 const TERMINAL = {
   rejected: true,
   failed: true,
   superseded: true,
   published: true,
   approved: true,
-}
-
-function newLeaseToken() {
-  return crypto.randomBytes(16).toString("hex")
 }
 
 export function parseCaptionWorkerFlags(argv) {
@@ -61,73 +76,16 @@ export function parseCaptionWorkerFlags(argv) {
   return flags
 }
 
-export function shouldContinueLoop(opts) {
-  const o = opts || {}
-  if (o.stop) return false
-  const n = Number(o.intervalSeconds)
-  if (!Number.isFinite(n) || n <= 0) return false
-  return true
-}
-
-export function reclaimExpired(rows, now) {
-  const t = now instanceof Date ? now : new Date(now)
-  const out = []
-  for (const row of rows || []) {
-    if (row.status !== "generating") continue
-    if (!row.lease_expires) continue
-    if (new Date(row.lease_expires) < t) out.push(row)
-  }
-  return out
-}
-
 export function pickRequested(rows, maxCaptions) {
-  const cap = maxCaptions == null ? 1 : maxCaptions
-  return (rows || [])
-    .filter((r) => r && r.status === "requested")
-    .filter((r) => r.prompt_source !== "override")
-    .filter((r) => !r.text)
-    .slice()
-    .sort((a, b) => String(a.created || "").localeCompare(String(b.created || "")))
-    .slice(0, cap)
+  return sharedPickRequested(
+    rows,
+    maxCaptions,
+    (r) => r.prompt_source !== "override" && !r.text
+  )
 }
 
 export function leaseExpiry(now, leaseMinutes) {
-  const t = now instanceof Date ? new Date(now.getTime()) : new Date(now)
-  t.setUTCMinutes(t.getUTCMinutes() + (leaseMinutes || 10))
-  return t.toISOString()
-}
-
-export function canLease(row, now) {
-  if (!row) return false
-  if (row.status === "requested") return true
-  const t = now instanceof Date ? now : new Date(now)
-  return (
-    row.status === "generating" &&
-    Boolean(row.lease_expires) &&
-    new Date(row.lease_expires) < t
-  )
-}
-
-export function claimableFilter(now) {
-  const t = now instanceof Date ? now : new Date(now)
-  return (
-    'status = "requested" || (status = "generating" && lease_expires < "' +
-    t.toISOString() +
-    '")'
-  )
-}
-
-export function parseParamsJson(row) {
-  const raw = row && row.params_json
-  if (raw == null || raw === "") return {}
-  if (typeof raw === "object" && !Array.isArray(raw)) return raw
-  try {
-    const parsed = JSON.parse(String(raw))
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
-    return {}
-  } catch (err) {
-    return {}
-  }
+  return sharedLeaseExpiry(now, leaseMinutes, 10)
 }
 
 export function classifyProviderResult(result) {
@@ -435,83 +393,35 @@ export async function processQueue({
   catalog,
   supersedeOlder,
 }) {
-  const t = now || new Date()
-  const log = []
-  for (const expired of reclaimExpired(rows, t)) {
-    await updateRow(expired.id, {
-      status: "requested",
-      attempt: (expired.attempt || 1) + 1,
-      lease_expires: "",
-      lease_token: "",
-      error: "lease expired",
-    })
-    expired.status = "requested"
-    expired.attempt = (expired.attempt || 1) + 1
-    log.push({ id: expired.id, result: "reclaimed" })
-  }
-  const held = (rows || []).filter((r) => {
-    return (
-      r.status === "generating" &&
-      r.lease_expires &&
-      new Date(r.lease_expires) >= t
-    )
-  })
-  for (const h of held) {
-    log.push({ id: h.id, result: "skipped" })
-  }
-  const batch = pickRequested(rows, maxCaptions)
-  if (batch.length < 1 && held.length < 1 && log.every((l) => l.result !== "reclaimed")) {
-    return { ok: true, processed: 0, log }
-  }
-  let processed = 0
-  for (const row of batch) {
-    const started = Date.now()
-    const current = typeof getRow === "function" ? await getRow(row.id) : row
-    if (!canLease(current, t)) {
-      log.push({ id: row.id, result: "skipped" })
-      continue
-    }
-    const lease = leaseExpiry(t, leaseMinutes)
-    const token = newLeaseToken()
-    await updateRow(row.id, {
-      status: "generating",
-      lease_expires: lease,
-      lease_token: token,
+  return sharedProcessQueue({
+    rows,
+    now,
+    maxItems: maxCaptions,
+    leaseMinutes,
+    updateRow,
+    getRow,
+    pickRequested,
+    leaseFields: (row, current) => ({
       seed: current.seed != null ? current.seed : row.seed,
-    })
-    if (typeof getRow === "function") {
-      const heldRow = await getRow(row.id)
-      if (
-        !heldRow ||
-        heldRow.status !== "generating" ||
-        String(heldRow.lease_token || "") !== token
-      ) {
-        log.push({ id: row.id, result: "skipped" })
-        continue
-      }
-      Object.assign(row, heldRow)
-    } else {
-      row.status = "generating"
-      row.lease_expires = lease
-      row.lease_token = token
-    }
-    await generateLoop({
-      row,
-      provider,
-      now: t,
-      updateRow,
-      getRow,
-      loadSnapshot,
-      loadLedger,
-      hold,
-      captionLib,
-      voice,
-      catalog,
-      supersedeOlder,
-      log,
-      started,
-    })
-    processed += 1
-  }
-  return { ok: true, processed, log }
+    }),
+    runJob: async ({ row, log, started }) => {
+      await generateLoop({
+        row,
+        provider,
+        now,
+        updateRow,
+        getRow,
+        loadSnapshot,
+        loadLedger,
+        hold,
+        captionLib,
+        voice,
+        catalog,
+        supersedeOlder,
+        log,
+        started,
+      })
+      return { processed: true }
+    },
+  })
 }

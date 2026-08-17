@@ -11,25 +11,21 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
 
+import {
+  nextBundleVersion,
+  pickPublishSet as sharedPickPublishSet,
+} from "./pipeline/publish.mjs"
+
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(__dirname, "..")
 const captionLib = require(path.join(root, "pb", "pb_hooks", "caption_lib.js"))
 const voice = require(path.join(root, "pb", "pb_hooks", "caption_voice_pack.js"))
 
+export { nextBundleVersion }
+
 export function sha256Text(text) {
   return captionLib.sha256Hex(String(text || ""))
-}
-
-export function nextBundleVersion(existing, todayUtc) {
-  const date = todayUtc || new Date().toISOString().slice(0, 10)
-  const prefix = date.replace(/-/g, ".")
-  const current = existing && existing.bundle_version
-  if (current && String(current).startsWith(prefix + ".")) {
-    const n = parseInt(String(current).slice(prefix.length + 1), 10)
-    return prefix + "." + (Number.isFinite(n) ? n + 1 : 1)
-  }
-  return prefix + ".1"
 }
 
 export function dateKey(row) {
@@ -47,26 +43,7 @@ export function wordCount(text) {
 }
 
 export function pickPublishSet(rows) {
-  const list = (rows || [])
-    .slice()
-    .sort((a, b) =>
-      String(b.updated || b.created || "").localeCompare(
-        String(a.updated || a.created || "")
-      )
-    )
-  const seen = {}
-  const publish = []
-  const supersede = []
-  for (const row of list) {
-    const k = String(row.subject_key) + "|" + String(row.role || "hero")
-    if (!seen[k]) {
-      seen[k] = row
-      publish.push(row)
-    } else {
-      supersede.push(row)
-    }
-  }
-  return { publish, supersede }
+  return sharedPickPublishSet(rows, { defaultRole: "hero" })
 }
 
 export function planCaptionExport({

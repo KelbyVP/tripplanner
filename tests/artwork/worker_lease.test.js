@@ -5,18 +5,20 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { generate as fakeGenerate } from "../../tools/artwork-providers/fake.mjs"
 import {
+  reclaimExpired,
+  leaseExpiry,
+  canLease,
+  claimableFilter,
+} from "../../tools/pipeline/lease.mjs"
+import {
   processQueue,
   pickRequested,
-  reclaimExpired,
   classifyGenerateResult,
   renderSizeFor,
-  leaseExpiry,
   parseWorkerFlags,
   artworkImageFile,
   attachArtworkFile,
   hashBytes,
-  canLease,
-  claimableFilter,
   parseParamsJson,
 } from "../../tools/artwork-worker-lib.mjs"
 import { connectWorker } from "../../tools/artwork-cli-bootstrap.mjs"

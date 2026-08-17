@@ -8,6 +8,12 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
+import {
+  nextBundleVersion,
+  pickPublishSet,
+} from "./pipeline/publish.mjs"
+
+export { nextBundleVersion, pickPublishSet }
 
 export function sha256Bytes(buf) {
   return promptLib.sha256Bytes(buf)
@@ -18,38 +24,6 @@ const root = path.join(__dirname, "..")
 
 export function deliverName(key, sha256) {
   return String(key) + "." + String(sha256).slice(0, 8) + ".webp"
-}
-
-export function nextBundleVersion(existing, todayUtc) {
-  const date = todayUtc || new Date().toISOString().slice(0, 10)
-  const prefix = date.replace(/-/g, ".")
-  const current = existing && existing.bundle_version
-  if (current && String(current).startsWith(prefix + ".")) {
-    const n = parseInt(String(current).slice(prefix.length + 1), 10)
-    return prefix + "." + (isFinite(n) ? n + 1 : 1)
-  }
-  return prefix + ".1"
-}
-
-export function pickPublishSet(rows) {
-  const list = (rows || [])
-    .slice()
-    .sort((a, b) => String(b.updated || b.created || "").localeCompare(
-      String(a.updated || a.created || "")
-    ))
-  const seen = {}
-  const publish = []
-  const supersede = []
-  for (const row of list) {
-    const k = String(row.subject_key) + "|" + String(row.role)
-    if (!seen[k]) {
-      seen[k] = row
-      publish.push(row)
-    } else {
-      supersede.push(row)
-    }
-  }
-  return { publish, supersede }
 }
 
 function rowKey(row) {
