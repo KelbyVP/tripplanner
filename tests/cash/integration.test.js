@@ -5,12 +5,21 @@
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
-import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 import { DAY_DEFS, PASSWORD } from "../fixtures/reference-trip-data.js"
 import { upsertTaskByPlan } from "../../tools/task-upsert-sdk.mjs"
+import {
+  hasPb,
+  authAdmin,
+  authUser,
+  createUser,
+  createScope,
+  createTrip,
+  makeStamp,
+  errText,
+} from "../support/harness.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -20,17 +29,7 @@ const { buildTripPromptBundle } = require(
   join(root, "pb/pb_hooks/prompt_bundle_lib.js")
 )
 
-const URL = process.env.TP_URL
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const hasPb = Boolean(URL && EMAIL && PASS)
-
-function errText(e) {
-  return (e?.message || "") + " " + JSON.stringify(e?.response ?? {})
-}
-
 describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
-  /** @type {PocketBase} */
   let pb
   let stamp
   let kelby
@@ -41,20 +40,15 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
   let trip
 
   before(async () => {
-    pb = new PocketBase(URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
-    stamp = Math.random().toString(36).slice(2, 10)
+    pb = await authAdmin()
+    stamp = makeStamp()
 
     const mkUser = async (key) => {
       try {
-        return await pb.collection("users").create({
+        return await createUser(pb, {
           email: `cash-${key}-${stamp}@tripplanner.test`,
           password: PASSWORD,
-          passwordConfirm: PASSWORD,
-          emailVisibility: true,
-          verified: true,
-          display_name: `Cash ${key}`,
+          displayName: `Cash ${key}`,
         })
       } catch (e) {
         assert.fail("user create " + key + ": " + errText(e))
@@ -63,14 +57,14 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
     kelby = await mkUser("kelby")
     clint = await mkUser("clint")
 
-    scopeA = await pb.collection("scopes").create({
+    scopeA = await createScope(pb, {
       label: `cash-trip-${stamp}`,
       members: [kelby.id, clint.id],
       editors: [kelby.id, clint.id],
       owners: [kelby.id],
       enabled_modules: ["timeline", "budget"],
     })
-    trip = await pb.collection("trips").create({
+    trip = await createTrip(pb, {
       scope: scopeA.id,
       created_by: kelby.id,
       type: "cruise",
@@ -82,7 +76,7 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
     })
     await pb.collection("scopes").update(scopeA.id, { trip: trip.id })
 
-    scopeB = await pb.collection("scopes").create({
+    scopeB = await createScope(pb, {
       label: `Kelby & Jill cash ${stamp}`,
       trip: trip.id,
       members: [kelby.id],
@@ -90,7 +84,7 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
       owners: [kelby.id],
       enabled_modules: ["budget", "wardrobe"],
     })
-    scopeC = await pb.collection("scopes").create({
+    scopeC = await createScope(pb, {
       label: `Clint couple cash ${stamp}`,
       trip: trip.id,
       members: [clint.id],
@@ -235,11 +229,7 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
   })
 
   it("Scope C member cannot list Scope B cash_order or cash_plans", async () => {
-    const clintPb = new PocketBase(URL)
-    clintPb.autoCancellation(false)
-    await clintPb
-      .collection("users")
-      .authWithPassword(clint.email, PASSWORD)
+    const clintPb = await authUser(clint.email, PASSWORD)
 
     const concern = `trip:${trip.id}:cash_order`
     const tasks = await clintPb.collection("tasks").getFullList({

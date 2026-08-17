@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { hasPb, authAdmin } from "../support/harness.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -14,11 +15,6 @@ const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
 const pack = require(join(root, "pb/pb_hooks/artwork_style_pack.js"))
 const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
-
-const URL = process.env.TP_URL
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const hasPb = Boolean(URL && EMAIL && PASS)
 
 const T1 = RULES.T1
 
@@ -30,10 +26,7 @@ describe("T1 strings on live days (characterization)", { skip: !hasPb }, () => {
   let days
 
   before(async () => {
-    const { default: PocketBase } = await import("pocketbase")
-    const pb = new PocketBase(URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+    const pb = await authAdmin()
     days = await pb.collections.getOne("days")
   })
 
@@ -58,10 +51,7 @@ describe("ARTWORK_OF table", { skip: !hasPb }, () => {
   let schema
 
   before(async () => {
-    const { default: PocketBase } = await import("pocketbase")
-    const pb = new PocketBase(URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+    const pb = await authAdmin()
     const cols = await pb.collections.getFullList()
     schema = {}
     for (const c of cols) {
@@ -97,10 +87,7 @@ describe("ARTWORK_OF table", { skip: !hasPb }, () => {
   })
 
   it("artworks T1 strings equal days T1 strings", async () => {
-    const { default: PocketBase } = await import("pocketbase")
-    const pb = new PocketBase(URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+    const pb = await authAdmin()
     const days = await pb.collections.getOne("days")
     const artworks = await pb.collections.getOne("artworks")
     assert.equal(artworks.listRule, days.listRule)

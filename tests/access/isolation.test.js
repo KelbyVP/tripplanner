@@ -8,8 +8,17 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import PocketBase from "pocketbase"
 import { seedReferenceTrip } from "../fixtures/reference-trip.js"
+import {
+  URL as HARNESS_URL,
+  ADMIN_EMAIL as HARNESS_EMAIL,
+  ADMIN_PASSWORD as HARNESS_PASSWORD,
+  client as makeClient,
+  authAdmin,
+  authUser,
+  createUser,
+  makeStamp,
+} from "../support/harness.js"
 
 const CONTRACT = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../../docs/access-control-contract.md"),
@@ -28,9 +37,9 @@ function contractCollectionNames() {
   return names
 }
 
-const URL = process.env.TP_URL || "http://127.0.0.1:18091"
-const ADMIN_EMAIL = process.env.TP_ADMIN_EMAIL || "admin@tripplanner.test"
-const ADMIN_PASSWORD = process.env.TP_ADMIN_PASSWORD || "AdminPass-TripPlanner-01!"
+const URL = HARNESS_URL || "http://127.0.0.1:18091"
+const ADMIN_EMAIL = HARNESS_EMAIL || "admin@tripplanner.test"
+const ADMIN_PASSWORD = HARNESS_PASSWORD || "AdminPass-TripPlanner-01!"
 
 const SKIP = new Set([
   "_superusers",
@@ -47,16 +56,13 @@ let adminPb
 const sessions = {}
 
 function client() {
-  const pb = new PocketBase(URL)
-  pb.autoCancellation(false)
-  return pb
+  return makeClient(URL)
 }
 
 async function authAs(key) {
   if (sessions[key]?.authStore?.isValid) return sessions[key]
-  const pb = client()
   const u = fixture.users[key]
-  await pb.collection("users").authWithPassword(u.email, fixture.password)
+  const pb = await authUser(u.email, fixture.password, URL)
   sessions[key] = pb
   return pb
 }
@@ -100,8 +106,11 @@ async function scopesForUser(userId) {
 
 describe("TripPlanner access isolation", () => {
   before(async () => {
-    adminPb = client()
-    await adminPb.collection("_superusers").authWithPassword(ADMIN_EMAIL, ADMIN_PASSWORD)
+    adminPb = await authAdmin({
+      url: URL,
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+    })
     fixture = await seedReferenceTrip(URL, {
       email: ADMIN_EMAIL,
       password: ADMIN_PASSWORD,
@@ -404,15 +413,12 @@ describe("TripPlanner access isolation", () => {
     // Fresh users and a fresh scope are required. Every reference-trip user
     // shares Scope A, so removing one from another scope leaves their peer set
     // unchanged and the test would pass without testing anything.
-    const stamp = Math.random().toString(36).slice(2, 10)
+    const stamp = makeStamp()
     const mkUser = (tag) =>
-      adminPb.collection("users").create({
+      createUser(adminPb, {
         email: `peer-${tag}-${stamp}@tripplanner.test`,
         password: fixture.password,
-        passwordConfirm: fixture.password,
-        emailVisibility: true,
-        display_name: `Peer ${tag}`,
-        verified: true,
+        displayName: `Peer ${tag}`,
       })
 
     // Declared before the try so cleanup covers a failure part-way through
@@ -577,15 +583,12 @@ describe("TripPlanner access isolation", () => {
     //
     // Assertion 16 steps around this: it deletes the scope before the users.
     // This one deletes the user while the membership still exists.
-    const stamp = Math.random().toString(36).slice(2, 10)
+    const stamp = makeStamp()
     const mkUser = (tag) =>
-      adminPb.collection("users").create({
+      createUser(adminPb, {
         email: `del-${tag}-${stamp}@tripplanner.test`,
         password: fixture.password,
-        passwordConfirm: fixture.password,
-        emailVisibility: true,
-        display_name: `Del ${tag}`,
-        verified: true,
+        displayName: `Del ${tag}`,
       })
 
     let keeper = null
