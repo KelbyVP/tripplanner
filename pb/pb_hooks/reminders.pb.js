@@ -5,12 +5,12 @@
  */
 
 /**
- * All helpers live in reminders_eval_lib.js and are required inside the cron
+ * Wired I/O lives in reminders_eval.pb.js and is required inside the cron
  * callback (JSVM does not close over outer file helpers).
  */
 cronAdd("reminder-eval-daily", "15 6 * * *", () => {
   try {
-    var eng = require(`${__hooks}/reminders_eval_lib.js`)
+    var eng = require(`${__hooks}/reminders_eval.pb.js`)
     eng.runEvaluation($app)
   } catch (err) {
     console.log("reminders: cron failed: " + err)

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
-const evalLib = require(join(hooksDir, "reminders_eval_lib.js"))
+const wired = require(join(hooksDir, "reminders_eval.pb.js"))
 const util = require(join(hooksDir, "reminders_util.js"))
 
 /** Far-future fire day so the wall clock cannot emit this notice. */
@@ -49,8 +49,9 @@ function fakeApp() {
       if (name === "documents") return docs
       return []
     },
-    findFirstRecordByFilter() {
-      throw new Error("not found")
+    findRecordsByFilter(col, _filter) {
+      if (col === "documents") return docs
+      return []
     },
     findRecordById(col, id) {
       if (col === "documents" && id === "d1") return docs[0]
@@ -67,18 +68,18 @@ function fakeApp() {
 describe("runEvaluation threads today (gap C34)", () => {
   it("emits a notice when the injected today reaches the fire date (expected)", () => {
     const clock = util.todayUTC
-    const out = evalLib.runEvaluation(fakeApp(), FIXED_TODAY)
+    const out = wired.runEvaluation(fakeApp(), FIXED_TODAY)
     assert.equal(util.todayUTC, clock, "the test must not patch todayUTC")
     assert.ok(out.notices >= 1, "fixed today must fire the 30-day watch")
   })
 
   it("emits no notice the day before the fire date (edge)", () => {
-    const out = evalLib.runEvaluation(fakeApp(), BEFORE_FIRE)
+    const out = wired.runEvaluation(fakeApp(), BEFORE_FIRE)
     assert.equal(out.notices, 0)
   })
 
   it("rejects an unparsable today (error)", () => {
-    assert.throws(() => evalLib.runEvaluation(fakeApp(), "nope"), /today/)
+    assert.throws(() => wired.runEvaluation(fakeApp(), "nope"), /today/)
   })
 })
 
