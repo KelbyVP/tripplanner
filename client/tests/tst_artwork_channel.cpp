@@ -21,6 +21,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 
@@ -121,6 +122,14 @@ private slots:
     void post400UniqueIndexBodyAvailable();
     void noListenerIsOffline();
     void boundPortIsNotProduction();
+
+    void asyncGetReturnsBeforeSignal();
+    void asyncPostReturnsBeforeSignal();
+    void asyncGetOfflineDeliversStatusZero();
+    void fakeAsyncGetReturnsBeforeSignal();
+    void fakeAsyncPostReturnsBeforeSignal();
+    void productionTransportOmitsNestedEventLoop();
+    void renamedTypesShareTheSeam();
 
     // Seam 2 — login and idle
     void validPasswordStoresTokenAndSendsBearer();
@@ -423,6 +432,161 @@ void TstArtworkChannel::boundPortIsNotProduction()
     QCOMPARE(http.server.serverAddress(), QHostAddress::LocalHost);
     QVERIFY(http.server.serverPort() != 0);
     QVERIFY(http.server.serverPort() != 8091);
+}
+
+void TstArtworkChannel::asyncGetReturnsBeforeSignal()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/artworks/records"),
+                200,
+                QByteArrayLiteral("{\"items\":[]}"));
+
+    QNetworkAssetTransport transport;
+    bool delivered = false;
+    ArtworkReply got;
+    QObject::connect(&transport.notifier(), &AssetTransportSignals::finished,
+                     [&](const ArtworkReply &reply) {
+                         delivered = true;
+                         got = reply;
+                     });
+    transport.getAsync(http.url(QStringLiteral("/api/collections/artworks/records")),
+                       QStringLiteral("tok"));
+    QVERIFY(!delivered);
+    QTRY_VERIFY(delivered);
+    QCOMPARE(got.status, 200);
+    QVERIFY(got.error.isEmpty());
+}
+
+void TstArtworkChannel::asyncPostReturnsBeforeSignal()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/artworks/records"),
+                200,
+                QByteArrayLiteral("{\"id\":\"new1\",\"status\":\"requested\"}"));
+
+    QNetworkAssetTransport transport;
+    bool delivered = false;
+    ArtworkReply got;
+    QObject::connect(&transport.notifier(), &AssetTransportSignals::finished,
+                     [&](const ArtworkReply &reply) {
+                         delivered = true;
+                         got = reply;
+                     });
+    transport.postAsync(http.url(QStringLiteral("/api/collections/artworks/records")),
+                        QStringLiteral("tok"),
+                        QByteArrayLiteral("{\"role\":\"postcard\"}"));
+    QVERIFY(!delivered);
+    QTRY_VERIFY(delivered);
+    QCOMPARE(got.status, 200);
+    QCOMPARE(QJsonDocument::fromJson(got.body).object().value(QStringLiteral("id")).toString(),
+             QStringLiteral("new1"));
+}
+
+void TstArtworkChannel::asyncGetOfflineDeliversStatusZero()
+{
+    QTcpServer probe;
+    QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = probe.serverPort();
+    QVERIFY(port != 8091);
+    probe.close();
+
+    QNetworkAssetTransport transport(500);
+    bool delivered = false;
+    ArtworkReply got;
+    QObject::connect(&transport.notifier(), &AssetTransportSignals::finished,
+                     [&](const ArtworkReply &reply) {
+                         delivered = true;
+                         got = reply;
+                     });
+    transport.getAsync(QUrl(QStringLiteral("http://127.0.0.1:%1/api/offline").arg(port)),
+                       QString());
+    QVERIFY(!delivered);
+    QTRY_VERIFY(delivered);
+    QCOMPARE(got.status, 0);
+    QVERIFY(!got.error.isEmpty());
+}
+
+void TstArtworkChannel::fakeAsyncGetReturnsBeforeSignal()
+{
+    FakeAssetTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    scripted.body = QByteArrayLiteral("{\"items\":[]}");
+    fake.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/artworks/records"),
+                scripted);
+
+    bool delivered = false;
+    ArtworkReply got;
+    QObject::connect(&fake.notifier(), &AssetTransportSignals::finished,
+                     [&](const ArtworkReply &reply) {
+                         delivered = true;
+                         got = reply;
+                     });
+    fake.getAsync(QUrl(QStringLiteral(
+                      "http://artwork-channel.test/api/collections/artworks/records")),
+                  QStringLiteral("tok"));
+    QVERIFY(!delivered);
+    QCOMPARE(fake.count(QStringLiteral("GET"),
+                        QStringLiteral("/api/collections/artworks/records")),
+             1);
+    QTRY_VERIFY(delivered);
+    QCOMPARE(got.status, 200);
+    QVERIFY(got.error.isEmpty());
+}
+
+void TstArtworkChannel::fakeAsyncPostReturnsBeforeSignal()
+{
+    FakeAssetTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    scripted.body = QByteArrayLiteral("{\"id\":\"new1\"}");
+    fake.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/artworks/records"),
+                scripted);
+
+    bool delivered = false;
+    ArtworkReply got;
+    QObject::connect(&fake.notifier(), &AssetTransportSignals::finished,
+                     [&](const ArtworkReply &reply) {
+                         delivered = true;
+                         got = reply;
+                     });
+    fake.postAsync(QUrl(QStringLiteral(
+                       "http://artwork-channel.test/api/collections/artworks/records")),
+                   QStringLiteral("tok"),
+                   QByteArrayLiteral("{}"));
+    QVERIFY(!delivered);
+    QCOMPARE(fake.count(QStringLiteral("POST"),
+                        QStringLiteral("/api/collections/artworks/records")),
+             1);
+    QTRY_VERIFY(delivered);
+    QCOMPARE(got.status, 200);
+}
+
+void TstArtworkChannel::productionTransportOmitsNestedEventLoop()
+{
+    const QString path = QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath())
+                             .filePath(QStringLiteral("../src/artwork/QNetworkArtworkTransport.cpp"));
+    QFile f(path);
+    QVERIFY2(f.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(path));
+    const QString src = QString::fromUtf8(f.readAll());
+    QVERIFY(!src.contains(QStringLiteral("QEventLoop loop")));
+    QVERIFY(!src.contains(QStringLiteral("loop.exec")));
+}
+
+void TstArtworkChannel::renamedTypesShareTheSeam()
+{
+    QNetworkAssetTransport net;
+    QCOMPARE(static_cast<IAssetTransport *>(&net),
+             static_cast<ArtworkTransport *>(&net));
+    FakeAssetTransport fake;
+    QCOMPARE(static_cast<IAssetTransport *>(&fake),
+             static_cast<ArtworkTransport *>(&fake));
 }
 
 namespace {

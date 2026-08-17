@@ -46,6 +46,7 @@ set(TP_SOURCES
     src/artwork/CaptionChannel.cpp
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp
+    src/artwork/ArtworkTransport.h
     src/artwork/QNetworkArtworkTransport.cpp
 )
 
