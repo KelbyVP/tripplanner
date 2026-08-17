@@ -2,6 +2,7 @@
 
 #include "DayIdentity.h"
 
+#include <QJsonObject>
 #include <QString>
 
 /// Interim last-good calendar on disk. LocalStoreRepository retires this
@@ -21,6 +22,12 @@ public:
 
     /// Writes server fields plus liveDate. False on reject or I/O fail.
     bool write(const DayIdentitySnapshot &snapshot);
+
+    /// Server fields plus liveDate. No portTitle or dayNumber.
+    static QJsonObject toServerJson(const DayIdentitySnapshot &snapshot);
+
+    /// False is a miss. Projects so Halifax is day 3 after a read.
+    static bool fromServerJson(const QJsonObject &obj, DayIdentitySnapshot *out);
 
 private:
     QString m_root;

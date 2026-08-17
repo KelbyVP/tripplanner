@@ -36,6 +36,9 @@ public:
     void setVisibleDate(const QDate &date);
     void setCacheRoot(const QString &path);
     void setCaptionCacheRoot(const QString &path);
+    void setTripId(const QString &id);
+    void setReservation(const QString &reservation);
+    void setLiveDateOverride(const QDate &date);
     void bindCache(QLatin1StringView name, AssetCache *cache);
     void setPollIntervalMs(int ms);
     int pollIntervalMs() const;
@@ -44,6 +47,8 @@ public:
     /// Starts a job and returns at once. The timer, not tick(), drives poll.
     void ensure(const AssetDescriptor &descriptor);
     void ensure(const AssetDescriptor &descriptor, const SubjectRef &subject);
+    /// Forces a day-identity list. Drops a duplicate while that job is in flight.
+    void refresh(const AssetDescriptor &descriptor);
 
     void ensurePostcard();
     void ensureHeroCaption();
@@ -55,6 +60,9 @@ public:
 
     QString artworkState() const;
     QString captionState() const;
+    QString identityState() const;
+    QString identityText() const;
+    QString identityError() const;
     bool isPolling() const;
     bool hasInFlightRequest() const;
     QString cachedFileUrl() const;
@@ -84,6 +92,8 @@ private:
     enum class Phase {
         Idle,
         Auth,
+        ResolveTrip,
+        ListDays,
         ResolveDay,
         ResolveOccasion,
         List,
@@ -108,6 +118,10 @@ private:
         bool keepPrimaryPoll = false;
         int pollElapsedMs = 0;
         QJsonObject liveRow;
+        QJsonObject identityTrip;
+        QJsonArray identityDays;
+        int identityPage = 1;
+        int identityTotalPages = 1;
         QTimer *timer = nullptr;
     };
 
@@ -127,6 +141,10 @@ private:
     QDate m_visibleDate;
     QString m_cacheRoot;
     QString m_captionCacheRoot;
+    QString m_tripId;
+    QString m_reservation;
+    QDate m_liveDateOverride;
+    bool m_forceIdentity{false};
     int m_pollIntervalMs{5000};
     int m_pollTimeoutMs{900000};
 
@@ -138,6 +156,7 @@ private:
     QString m_dayScope;
     QString m_primaryKey;
     QString m_captionKey;
+    QString m_identityKey;
     QHash<QString, QString> m_cachedByKey;
     QHash<QString, QString> m_dayOccasionKeyByLabel;
     QStringList m_dayOccasionKeys;
@@ -156,6 +175,12 @@ private:
     void pump();
     void onTransportFinished(const ArtworkReply &reply);
     void startJob(Job &job);
+    SubjectRef identitySubject(const AssetDescriptor &descriptor) const;
+    void beginResolveTrip(Job &job);
+    void handleResolveTrip(Job &job, const ArtworkReply &reply);
+    void beginListDays(Job &job);
+    void handleListDays(Job &job, const ArtworkReply &reply);
+    void applyIdentity(Job &job);
     void handleAuth(Job &job, const ArtworkReply &reply);
     void handleResolveDay(Job &job, const ArtworkReply &reply);
     void handleResolveOccasion(Job &job, const ArtworkReply &reply);

@@ -92,6 +92,10 @@ tp_add_cpp_test(tst_artwork_cache tst_artwork_cache.cpp)
 tp_add_cpp_test(tst_day_identity_project tst_day_identity_project.cpp)
 tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp)
 
+# Descriptor on AssetChannel plus DayTripRepository. Fake transport. No Network.
+tp_add_cpp_test(tst_day_identity_descriptor tst_day_identity_descriptor.cpp)
+tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp)
+
 # Pipeline file log. Temp path. No Network module.
 tp_add_cpp_test(tst_artwork_pipeline_log tst_artwork_pipeline_log.cpp)
 

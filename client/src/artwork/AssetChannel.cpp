@@ -2,6 +2,9 @@
 
 #include "AssetCache.h"
 #include "ArtworkPipelineLog.h"
+#include "DayIdentityCache.h"
+#include "DayIdentityDescriptor.h"
+#include "DayIdentityProject.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -248,6 +251,8 @@ void AssetChannel::setEmail(const QString &email)
 
 void AssetChannel::setPassword(const QString &password)
 {
+    if (m_password != password)
+        m_token.clear();
     m_password = password;
 }
 
@@ -272,6 +277,21 @@ void AssetChannel::setCacheRoot(const QString &path)
 void AssetChannel::setCaptionCacheRoot(const QString &path)
 {
     m_captionCacheRoot = path;
+}
+
+void AssetChannel::setTripId(const QString &id)
+{
+    m_tripId = id.trimmed();
+}
+
+void AssetChannel::setReservation(const QString &reservation)
+{
+    m_reservation = reservation.trimmed();
+}
+
+void AssetChannel::setLiveDateOverride(const QDate &date)
+{
+    m_liveDateOverride = date;
 }
 
 void AssetChannel::bindCache(QLatin1StringView name, AssetCache *cache)
@@ -322,10 +342,35 @@ AssetCache *AssetChannel::cacheFor(const AssetDescriptor &descriptor)
     return owned;
 }
 
+SubjectRef AssetChannel::identitySubject(const AssetDescriptor &descriptor) const
+{
+    SubjectRef subject;
+    subject.collection = kDays;
+    subject.role = QStringLiteral("identity");
+    subject.primary = true;
+    subject.key = QStringLiteral("calendar");
+    if (descriptor.subjectKey)
+        subject.key = descriptor.subjectKey(subject);
+    return subject;
+}
+
 void AssetChannel::ensure(const AssetDescriptor &descriptor)
 {
     SubjectRef subject;
-    if (descriptor.name == QLatin1String("caption")) {
+    if (descriptor.name == QLatin1String("day-identity")) {
+        subject = identitySubject(descriptor);
+        if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
+            m_forceIdentity = false;
+        } else if (!m_forceIdentity) {
+            const QString key = jobKeyFor(descriptor, subject);
+            const Job existing = m_jobs.value(key);
+            if (existing.state == kReady && !existing.cachedText.isEmpty()) {
+                m_identityKey = key;
+                return;
+            }
+        }
+        m_forceIdentity = false;
+    } else if (descriptor.name == QLatin1String("caption")) {
         subject.collection = kDays;
         subject.date = m_visibleDate;
         subject.role = kHero;
@@ -343,6 +388,24 @@ void AssetChannel::ensure(const AssetDescriptor &descriptor)
             subject.key = descriptor.subjectKey(subject);
     }
     ensure(descriptor, subject);
+}
+
+void AssetChannel::refresh(const AssetDescriptor &descriptor)
+{
+    if (descriptor.name != QLatin1String("day-identity")) {
+        ensure(descriptor);
+        return;
+    }
+    const SubjectRef subject = identitySubject(descriptor);
+    const QString key = jobKeyFor(descriptor, subject);
+    const auto it = m_jobs.constFind(key);
+    if (it != m_jobs.constEnd()) {
+        const Phase p = it.value().phase;
+        if (p != Phase::Idle && p != Phase::PollWait)
+            return;
+    }
+    m_forceIdentity = true;
+    ensure(descriptor);
 }
 
 void AssetChannel::ensurePostcard()
@@ -395,6 +458,7 @@ void AssetChannel::ensure(const AssetDescriptor &descriptor, const SubjectRef &s
         filled.key = descriptor.subjectKey(filled);
 
     const bool isCaption = descriptor.name == QLatin1String("caption");
+    const bool isIdentity = descriptor.name == QLatin1String("day-identity");
     if (isCaption) {
         if (!filled.date.isValid()) {
             const QString key = jobKeyFor(descriptor, filled);
@@ -415,13 +479,22 @@ void AssetChannel::ensure(const AssetDescriptor &descriptor, const SubjectRef &s
                 m_captionKey = jobKeyFor(descriptor, filled);
             }
         }
-    } else if (filled.primary) {
+    } else if (filled.primary && !isIdentity) {
         m_dayOccasionKeys.clear();
         m_dayOccasionKeyByLabel.clear();
     }
 
     if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
-        if (filled.primary && !isCaption) {
+        if (isIdentity) {
+            const QString key = jobKeyFor(descriptor, filled);
+            Job &idle = m_jobs[key];
+            idle.descriptor = descriptor;
+            idle.subject = filled;
+            idle.state = kIdle;
+            idle.subjectKey = filled.key;
+            idle.mapKey = key;
+            m_identityKey = key;
+        } else if (filled.primary && !isCaption) {
             Job idle;
             idle.state = kIdle;
             idle.descriptor = descriptor;
@@ -444,7 +517,7 @@ void AssetChannel::ensure(const AssetDescriptor &descriptor, const SubjectRef &s
         return;
     }
 
-    if (!isCaption && filled.primary && filled.portName.trimmed().isEmpty()) {
+    if (!isCaption && !isIdentity && filled.primary && filled.portName.trimmed().isEmpty()) {
         Job idle;
         idle.state = kIdle;
         idle.descriptor = descriptor;
@@ -468,7 +541,11 @@ void AssetChannel::ensure(const AssetDescriptor &descriptor, const SubjectRef &s
     job.lastError.clear();
     job.phase = Phase::Idle;
     job.pollElapsedMs = 0;
-    if (filled.primary && !isCaption) {
+    if (isIdentity) {
+        job.state = kChecking;
+        m_identityKey = key;
+        logStep(QStringLiteral("day-identity"), QStringLiteral("checking"));
+    } else if (filled.primary && !isCaption) {
         job.state = kChecking;
         m_primaryKey = key;
         qInfo().noquote() << QStringLiteral("artwork-ensure") << filled.key;
@@ -495,6 +572,10 @@ void AssetChannel::startJob(Job &job)
         job.phase = Phase::Auth;
         enqueueHttp(job.mapKey, Phase::Auth, true, authUrl,
                     QJsonDocument(body).toJson(QJsonDocument::Compact));
+        return;
+    }
+    if (job.descriptor.name == QLatin1String("day-identity")) {
+        beginResolveTrip(job);
         return;
     }
     if (job.subject.id.trimmed().isEmpty()
@@ -649,6 +730,12 @@ void AssetChannel::onTransportFinished(const ArtworkReply &reply)
     case Phase::Auth:
         handleAuth(job, reply);
         break;
+    case Phase::ResolveTrip:
+        handleResolveTrip(job, reply);
+        break;
+    case Phase::ListDays:
+        handleListDays(job, reply);
+        break;
     case Phase::ResolveDay:
         handleResolveDay(job, reply);
         break;
@@ -677,6 +764,128 @@ void AssetChannel::onTransportFinished(const ArtworkReply &reply)
         break;
     }
     pump();
+}
+
+void AssetChannel::beginResolveTrip(Job &job)
+{
+    job.identityTrip = {};
+    job.identityDays = QJsonArray();
+    job.identityPage = 1;
+    job.identityTotalPages = 1;
+    QUrl url(m_baseUrl);
+    if (!m_tripId.isEmpty()) {
+        url.setPath(QStringLiteral("/api/collections/trips/records/") + m_tripId);
+    } else {
+        url.setPath(QStringLiteral("/api/collections/trips/records"));
+        url.setQuery(dayIdentityTripListQuery());
+    }
+    job.phase = Phase::ResolveTrip;
+    enqueueHttp(job.mapKey, Phase::ResolveTrip, false, url);
+}
+
+void AssetChannel::handleResolveTrip(Job &job, const ArtworkReply &reply)
+{
+    if (reply.status == 0) {
+        failJob(job, kOffline, reply.error);
+        return;
+    }
+    const bool byId = !m_tripId.isEmpty();
+    if (byId) {
+        if (reply.status != 200) {
+            failJob(job, kFailed, QStringLiteral("trip lookup failed"));
+            return;
+        }
+        const QJsonObject trip = dayIdentityTripFromReply(objectOf(reply));
+        if (!dayIdentityTripOk(trip)) {
+            failJob(job, kFailed, QStringLiteral("trip lookup failed"));
+            return;
+        }
+        job.identityTrip = trip;
+        beginListDays(job);
+        return;
+    }
+    if (reply.status != 200) {
+        failJob(job, kFailed, QStringLiteral("no trip"));
+        return;
+    }
+    const QJsonObject trip = pickDayIdentityTrip(itemsOf(reply), m_reservation);
+    if (!dayIdentityTripOk(trip)) {
+        failJob(job, kFailed, QStringLiteral("no trip"));
+        return;
+    }
+    job.identityTrip = trip;
+    beginListDays(job);
+}
+
+void AssetChannel::beginListDays(Job &job)
+{
+    const QString tripId = job.identityTrip.value(QStringLiteral("id")).toString();
+    QUrl url(m_baseUrl);
+    url.setPath(QStringLiteral("/api/collections/days/records"));
+    url.setQuery(dayIdentityDaysQuery(tripId, job.identityPage));
+    job.phase = Phase::ListDays;
+    enqueueHttp(job.mapKey, Phase::ListDays, false, url);
+}
+
+void AssetChannel::handleListDays(Job &job, const ArtworkReply &reply)
+{
+    if (reply.status == 0) {
+        failJob(job, kOffline, reply.error);
+        return;
+    }
+    if (reply.status != 200) {
+        failJob(job, kFailed, QStringLiteral("day list failed"));
+        return;
+    }
+    const QJsonObject body = objectOf(reply);
+    const QJsonArray items = itemsOf(reply);
+    if (job.identityPage <= 1 && items.isEmpty()) {
+        failJob(job, kFailed, QStringLiteral("empty days"));
+        return;
+    }
+    for (const QJsonValue &value : items)
+        job.identityDays.append(value);
+    job.identityTotalPages = dayIdentityTotalPages(body);
+    if (job.identityPage < job.identityTotalPages) {
+        ++job.identityPage;
+        beginListDays(job);
+        return;
+    }
+    applyIdentity(job);
+}
+
+void AssetChannel::applyIdentity(Job &job)
+{
+    QDate live = m_liveDateOverride;
+    DayIdentitySnapshot snap = projectSnapshot(job.identityTrip, job.identityDays, live);
+    if (!snap.liveDate.isValid() && !snap.days.isEmpty())
+        snap.liveDate = snap.days.first().date;
+    if (snap.days.isEmpty()) {
+        failJob(job, kFailed, QStringLiteral("empty days"));
+        return;
+    }
+    const QJsonObject json = DayIdentityCache::toServerJson(snap);
+    job.cachedText = QString::fromUtf8(QJsonDocument(json).toJson(QJsonDocument::Compact));
+    if (AssetCache *cache = cacheFor(job.descriptor))
+        cache->writeText(job.subjectKey, job.subject.role, job.cachedText);
+    stopPoll(job);
+    job.state = kReady;
+    job.lastError.clear();
+    job.phase = Phase::Idle;
+    const DayIdentityRow *halifax = nullptr;
+    for (const DayIdentityRow &row : snap.days) {
+        if (row.date == snap.liveDate) {
+            halifax = &row;
+            break;
+        }
+    }
+    const DayIdentityRow &shown = halifax ? *halifax : snap.days.first();
+    logStep(QStringLiteral("day-identity"),
+            job.state + QLatin1Char(' ') + shown.date.toString(Qt::ISODate)
+                + QLatin1Char(' ') + shown.portTitle + QLatin1Char(' ')
+                + QString::number(shown.dayNumber) + QLatin1Char('/')
+                + QString::number(snap.trip.dayCount));
+    emitChanged();
 }
 
 void AssetChannel::handleAuth(Job &job, const ArtworkReply &reply)
@@ -1092,7 +1301,8 @@ void AssetChannel::onPollTimeout(const QString &key)
 void AssetChannel::failJob(Job &job, const QString &state, const QString &error)
 {
     stopPoll(job);
-    if (job.subject.primary || job.descriptor.name == QLatin1String("caption")) {
+    if (job.subject.primary || job.descriptor.name == QLatin1String("caption")
+        || job.descriptor.name == QLatin1String("day-identity")) {
         job.state = state;
         job.lastError = error;
     }
@@ -1211,6 +1421,27 @@ QString AssetChannel::captionState() const
     return m_jobs.value(m_captionKey).state;
 }
 
+QString AssetChannel::identityState() const
+{
+    if (m_identityKey.isEmpty())
+        return {};
+    return m_jobs.value(m_identityKey).state;
+}
+
+QString AssetChannel::identityText() const
+{
+    if (m_identityKey.isEmpty())
+        return {};
+    return m_jobs.value(m_identityKey).cachedText;
+}
+
+QString AssetChannel::identityError() const
+{
+    if (m_identityKey.isEmpty())
+        return {};
+    return m_jobs.value(m_identityKey).lastError;
+}
+
 bool AssetChannel::isPolling() const
 {
     for (auto it = m_jobs.constBegin(); it != m_jobs.constEnd(); ++it) {
@@ -1279,6 +1510,8 @@ QString AssetChannel::cachedText() const
 
 QString AssetChannel::lastError() const
 {
+    if (!m_identityKey.isEmpty() && !m_jobs.value(m_identityKey).lastError.isEmpty())
+        return m_jobs.value(m_identityKey).lastError;
     if (!m_primaryKey.isEmpty() && !m_jobs.value(m_primaryKey).lastError.isEmpty())
         return m_jobs.value(m_primaryKey).lastError;
     if (!m_captionKey.isEmpty())
