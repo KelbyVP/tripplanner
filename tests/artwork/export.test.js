@@ -23,11 +23,13 @@ import {
   downloadArtworkImage,
   loadFixtureKeys,
   dateToArtworkKeyMap,
+  dateToDayIdMap,
   occasionToArtworkKeyMap,
   stampFixtureArtworkKeys,
   writeStampedFixture,
   scopedStampInputs,
   dayDateKey,
+  clockToStart,
 } from "../../tools/export-artwork-bundle-lib.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -1147,6 +1149,53 @@ describe("stamp fixture occasions", () => {
     },
   ]
 
+  it("writeStampedFixture stamps live nested time/name rows and loadFixtureKeys finds the key (expected)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-stamp-live-occ-"))
+    try {
+      const p = join(dir, "escape_day6.json")
+      writeFileSync(
+        p,
+        JSON.stringify({
+          label: "design fixture - not sync",
+          days: [
+            {
+              dayNumber: 3,
+              date: "2026-09-28",
+              dayKind: "port",
+              portTitle: "Halifax, Canada",
+              occasions: [
+                {
+                  time: "8:00 AM",
+                  name: "Breakfast",
+                  note: "Garden Cafe, deck 15",
+                },
+              ],
+            },
+          ],
+        }) + "\n"
+      )
+      const out = writeStampedFixture(
+        p,
+        [
+          {
+            id: "day4",
+            date: "2026-09-28",
+            country: "Canada",
+            port_name: "Halifax",
+            kind: "port",
+          },
+        ],
+        occPublished
+      )
+      assert.equal(out.days[0].occasions[0].artworkKey, "occ-breakfast")
+      const disk = JSON.parse(readFileSync(p, "utf8"))
+      assert.equal(disk.days[0].occasions[0].artworkKey, "occ-breakfast")
+      assert.ok(loadFixtureKeys(p).includes("occ-breakfast"))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it("writeStampedFixture stamps occ.artworkKey and loadFixtureKeys finds it (expected)", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-stamp-occ-"))
     try {
@@ -1305,25 +1354,97 @@ describe("stamp fixture occasions", () => {
     assert.equal(noMap.occasions[0].artworkKey, undefined)
   })
 
-  it("does not stamp time/name-only fixture rows (boundary)", () => {
-    const map = occasionToArtworkKeyMap(occPublished)
-    const stamped = stampFixtureArtworkKeys(
+  it("maps time/name through a 12-hour clock and joins date to the day id (expected)", () => {
+    const map = occasionToArtworkKeyMap([
+      ...occPublished,
+      {
+        status: "published",
+        subject_key: "occasions:day4/18-30/dinner-onboard",
+        bundle_key: "occ-dinner",
+        role: "postcard",
+      },
+    ])
+    const byId = stampFixtureArtworkKeys(
       {
         days: [
           {
             id: "day4",
-            occasions: [{ time: "8:00 AM", name: "Breakfast" }],
-          },
-          {
-            date: "2026-09-28",
-            occasions: [{ start: "08:00", label: "Breakfast" }],
+            occasions: [
+              { time: "8:00 AM", name: "Breakfast" },
+              { time: "6:30 PM", name: "Dinner onboard" },
+            ],
           },
         ],
       },
       {},
       map
     )
-    assert.equal("artworkKey" in stamped.days[0].occasions[0], false)
+    assert.equal(byId.days[0].occasions[0].artworkKey, "occ-breakfast")
+    assert.equal(byId.days[0].occasions[1].artworkKey, "occ-dinner")
+    const byDate = stampFixtureArtworkKeys(
+      {
+        days: [
+          {
+            date: "2026-09-28",
+            dayNumber: 3,
+            occasions: [{ time: "8:00 AM", name: "Breakfast" }],
+          },
+        ],
+      },
+      {},
+      map,
+      { "2026-09-28": "day4" }
+    )
+    assert.equal(byDate.days[0].occasions[0].artworkKey, "occ-breakfast")
+  })
+
+  it("clockToStart maps 12-hour clocks and refuses garbage (edge, error)", () => {
+    assert.equal(clockToStart("8:00 AM"), "08:00")
+    assert.equal(clockToStart("7:30 AM"), "07:30")
+    assert.equal(clockToStart("12:00 AM"), "00:00")
+    assert.equal(clockToStart("12:00 PM"), "12:00")
+    assert.equal(clockToStart("6:45 PM"), "18:45")
+    assert.equal(clockToStart("08:00"), "08:00")
+    assert.equal(clockToStart("9:00am"), "09:00")
+    assert.equal(clockToStart(""), undefined)
+    assert.equal(clockToStart(null), undefined)
+    assert.equal(clockToStart("nope"), undefined)
+    assert.equal(clockToStart("13:00 PM"), undefined)
+    assert.equal(clockToStart("0:00 AM"), undefined)
+    assert.equal(clockToStart("25:00"), undefined)
+    assert.equal(clockToStart("10:99"), undefined)
+    assert.equal(clockToStart("8:99 AM"), undefined)
+    assert.deepEqual(dateToDayIdMap(null), {})
+    assert.deepEqual(
+      dateToDayIdMap([
+        null,
+        { date: "2026-09-28" },
+        { id: "day4", date: "2026-09-28 00:00:00.000Z" },
+        { id: "later", date: "2026-09-28" },
+      ]),
+      { "2026-09-28": "day4" }
+    )
+  })
+
+  it("does not stamp an unreadable clock or a date with no day id (boundary)", () => {
+    const map = occasionToArtworkKeyMap(occPublished)
+    const stamped = stampFixtureArtworkKeys(
+      {
+        days: [
+          {
+            id: "day4",
+            occasions: [{ time: "morning", name: "Breakfast" }],
+          },
+          {
+            date: "2026-09-28",
+            occasions: [{ time: "8:00 AM", name: "Breakfast" }],
+          },
+        ],
+      },
+      {},
+      map
+    )
+    assert.equal(stamped.days[0].occasions[0].artworkKey, undefined)
     assert.equal(stamped.days[1].occasions[0].artworkKey, undefined)
   })
 })
