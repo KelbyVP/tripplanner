@@ -8,8 +8,16 @@
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
-import PocketBase from "pocketbase"
 import { PASSWORD, ITEM_DEFS } from "../fixtures/reference-trip-data.js"
+import {
+  hasPb,
+  authAdmin,
+  createUser,
+  createScope,
+  createTrip,
+  createDay,
+  makeStamp,
+} from "../support/harness.js"
 import {
   buildEscapeDayDrafts,
   buildEscapeOccasionDrafts,
@@ -21,13 +29,7 @@ import {
   packing,
 } from "../../tools/escape-packing.mjs"
 
-const URL = process.env.TP_URL
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const hasPb = Boolean(URL && EMAIL && PASS)
-
 describe("packing integration (Brief 07)", { skip: !hasPb }, () => {
-  /** @type {PocketBase} */
   let pb
   let stamp
   let kelby
@@ -42,31 +44,26 @@ describe("packing integration (Brief 07)", { skip: !hasPb }, () => {
   let drafts
 
   before(async () => {
-    pb = new PocketBase(URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
-    stamp = Math.random().toString(36).slice(2, 10)
+    pb = await authAdmin()
+    stamp = makeStamp()
 
     const mkUser = async (key) =>
-      pb.collection("users").create({
+      createUser(pb, {
         email: `pack-${key}-${stamp}@tripplanner.test`,
         password: PASSWORD,
-        passwordConfirm: PASSWORD,
-        emailVisibility: true,
-        verified: true,
-        display_name: `Pack ${key}`,
+        displayName: `Pack ${key}`,
       })
     kelby = await mkUser("kelby")
     const jill = await mkUser("jill")
 
-    scopeA = await pb.collection("scopes").create({
+    scopeA = await createScope(pb, {
       label: `pack-trip-${stamp}`,
       members: [kelby.id, jill.id],
       editors: [kelby.id, jill.id],
       owners: [kelby.id],
       enabled_modules: ["timeline", "wardrobe"],
     })
-    trip = await pb.collection("trips").create({
+    trip = await createTrip(pb, {
       scope: scopeA.id,
       created_by: kelby.id,
       type: "cruise",
@@ -76,7 +73,7 @@ describe("packing integration (Brief 07)", { skip: !hasPb }, () => {
       reservation: "65851725",
     })
     await pb.collection("scopes").update(scopeA.id, { trip: trip.id })
-    scopeB = await pb.collection("scopes").create({
+    scopeB = await createScope(pb, {
       label: `pack-couple-${stamp}`,
       trip: trip.id,
       members: [kelby.id, jill.id],
@@ -99,7 +96,7 @@ describe("packing integration (Brief 07)", { skip: !hasPb }, () => {
     days = []
     for (const d of dayDrafts) {
       days.push(
-        await pb.collection("days").create({
+        await createDay(pb, {
           scope: scopeA.id,
           created_by: kelby.id,
           trip: trip.id,

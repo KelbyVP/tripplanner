@@ -6,24 +6,22 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import {
+  hasPb,
+  authAdmin,
+  authUser,
+  createUser,
+  createScope,
+  createTrip,
+  makeStamp,
+  errStatus,
+  errText,
+  DEFAULT_PASSWORD as PASSWORD,
+} from "../support/harness.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))
-
-const URL = process.env.TP_URL
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const hasPb = Boolean(URL && EMAIL && PASS)
-const PASSWORD = "TestPass-TripPlanner-01!"
-
-function errStatus(e) {
-  return e?.status || e?.response?.status || 0
-}
-
-function errText(e) {
-  return (e?.message || "") + " " + JSON.stringify(e?.response ?? {})
-}
 
 describe("captions hook to PocketBase", { skip: !hasPb }, () => {
   let admin
@@ -38,33 +36,26 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
   let stamp
 
   before(async () => {
-    const { default: PocketBase } = await import("pocketbase")
-    admin = new PocketBase(URL)
-    admin.autoCancellation(false)
-    await admin.collection("_superusers").authWithPassword(EMAIL, PASS)
-    stamp = Math.random().toString(36).slice(2, 10)
+    admin = await authAdmin()
+    stamp = makeStamp()
 
-    const mkUser = async (key) => {
-      return admin.collection("users").create({
+    const mkUser = async (key) =>
+      createUser(admin, {
         email: `cap-${key}-${stamp}@tripplanner.test`,
         password: PASSWORD,
-        passwordConfirm: PASSWORD,
-        emailVisibility: true,
-        verified: true,
-        display_name: `Cap ${key}`,
+        displayName: `Cap ${key}`,
       })
-    }
     kelby = await mkUser("kelby")
     member = await mkUser("member")
 
-    scopeA = await admin.collection("scopes").create({
+    scopeA = await createScope(admin, {
       label: `cap-trip-${stamp}`,
       members: [kelby.id, member.id],
       editors: [kelby.id],
       owners: [kelby.id],
       enabled_modules: ["timeline"],
     })
-    trip = await admin.collection("trips").create({
+    trip = await createTrip(admin, {
       scope: scopeA.id,
       created_by: kelby.id,
       type: "cruise",
@@ -74,7 +65,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
     })
     await admin.collection("scopes").update(scopeA.id, { trip: trip.id })
 
-    scopeB = await admin.collection("scopes").create({
+    scopeB = await createScope(admin, {
       label: `cap-b-${stamp}`,
       trip: trip.id,
       members: [kelby.id],
@@ -93,12 +84,8 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
       country: "Canada",
     })
 
-    kelbyPb = new PocketBase(URL)
-    kelbyPb.autoCancellation(false)
-    await kelbyPb.collection("users").authWithPassword(kelby.email, PASSWORD)
-    memberPb = new PocketBase(URL)
-    memberPb.autoCancellation(false)
-    await memberPb.collection("users").authWithPassword(member.email, PASSWORD)
+    kelbyPb = await authUser(kelby.email, PASSWORD)
+    memberPb = await authUser(member.email, PASSWORD)
   })
 
   async function createDay(fields) {

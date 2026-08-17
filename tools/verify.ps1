@@ -222,6 +222,7 @@ try {
     "tools/caption-providers/ollama-http.mjs"
   )
   $testFiles = @(
+    "tests/support/harness.test.js",
     "tests/access/isolation.test.js",
     "tests/access/collection_rules.test.js",
     "tests/access/after_write.test.js",

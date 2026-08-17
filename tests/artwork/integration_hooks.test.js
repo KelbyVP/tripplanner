@@ -7,6 +7,19 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
+  hasPb,
+  authAdmin,
+  authUser,
+  createUser,
+  createScope,
+  createTrip,
+  createDay,
+  makeStamp,
+  errStatus,
+  errText,
+  DEFAULT_PASSWORD as PASSWORD,
+} from "../support/harness.js"
+import {
   buildRequestRecord,
   refuseDuplicate,
   parseSubjectFlag,
@@ -34,23 +47,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
 
-const URL = process.env.TP_URL
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const hasPb = Boolean(URL && EMAIL && PASS)
-const PASSWORD = "TestPass-TripPlanner-01!"
-
-function errStatus(e) {
-  return e?.status || e?.response?.status || 0
-}
-
-function errText(e) {
-  return (e?.message || "") + " " + JSON.stringify(e?.response ?? {})
-}
-
-
 describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
-  /** @type {PocketBase} */
   let admin
   let kelby
   let clint
@@ -70,36 +67,29 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
   let cOnlyPb
 
   before(async () => {
-    const { default: PocketBase } = await import("pocketbase")
-    admin = new PocketBase(URL)
-    admin.autoCancellation(false)
-    await admin.collection("_superusers").authWithPassword(EMAIL, PASS)
-    stamp = Math.random().toString(36).slice(2, 10)
+    admin = await authAdmin()
+    stamp = makeStamp()
 
-    const mkUser = async (key) => {
-      return admin.collection("users").create({
+    const mkUser = async (key) =>
+      createUser(admin, {
         email: `art-${key}-${stamp}@tripplanner.test`,
         password: PASSWORD,
-        passwordConfirm: PASSWORD,
-        emailVisibility: true,
-        verified: true,
-        display_name: `Art ${key}`,
+        displayName: `Art ${key}`,
       })
-    }
     kelby = await mkUser("kelby")
     clint = await mkUser("clint")
     member = await mkUser("member")
     outsider = await mkUser("out")
     const cOnly = await mkUser("conly")
 
-    scopeA = await admin.collection("scopes").create({
+    scopeA = await createScope(admin, {
       label: `art-trip-${stamp}`,
       members: [kelby.id, clint.id, member.id],
       editors: [kelby.id, clint.id],
       owners: [kelby.id],
       enabled_modules: ["timeline"],
     })
-    trip = await admin.collection("trips").create({
+    trip = await createTrip(admin, {
       scope: scopeA.id,
       created_by: kelby.id,
       type: "cruise",
@@ -109,7 +99,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
     })
     await admin.collection("scopes").update(scopeA.id, { trip: trip.id })
 
-    scopeB = await admin.collection("scopes").create({
+    scopeB = await createScope(admin, {
       label: `art-b-${stamp}`,
       trip: trip.id,
       members: [kelby.id],
@@ -117,7 +107,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       owners: [kelby.id],
       enabled_modules: ["timeline"],
     })
-    scopeC = await admin.collection("scopes").create({
+    scopeC = await createScope(admin, {
       label: `art-c-${stamp}`,
       trip: trip.id,
       members: [clint.id, kelby.id, cOnly.id],
@@ -125,11 +115,9 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       owners: [clint.id],
       enabled_modules: ["timeline"],
     })
-    cOnlyPb = new PocketBase(URL)
-    cOnlyPb.autoCancellation(false)
-    await cOnlyPb.collection("users").authWithPassword(cOnly.email, PASSWORD)
+    cOnlyPb = await authUser(cOnly.email, PASSWORD)
 
-    dayA = await admin.collection("days").create({
+    dayA = await createDay(admin, {
       scope: scopeA.id,
       created_by: kelby.id,
       trip: trip.id,
@@ -138,7 +126,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       port_name: "Halifax",
       country: "Canada",
     })
-    dayB = await admin.collection("days").create({
+    dayB = await createDay(admin, {
       scope: scopeB.id,
       created_by: kelby.id,
       trip: trip.id,
@@ -147,18 +135,10 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       country: "Atlantic",
     })
 
-    kelbyPb = new PocketBase(URL)
-    kelbyPb.autoCancellation(false)
-    await kelbyPb.collection("users").authWithPassword(kelby.email, PASSWORD)
-    clintPb = new PocketBase(URL)
-    clintPb.autoCancellation(false)
-    await clintPb.collection("users").authWithPassword(clint.email, PASSWORD)
-    memberPb = new PocketBase(URL)
-    memberPb.autoCancellation(false)
-    await memberPb.collection("users").authWithPassword(member.email, PASSWORD)
-    outsiderPb = new PocketBase(URL)
-    outsiderPb.autoCancellation(false)
-    await outsiderPb.collection("users").authWithPassword(outsider.email, PASSWORD)
+    kelbyPb = await authUser(kelby.email, PASSWORD)
+    clintPb = await authUser(clint.email, PASSWORD)
+    memberPb = await authUser(member.email, PASSWORD)
+    outsiderPb = await authUser(outsider.email, PASSWORD)
   })
 
   function baseRow(overrides = {}) {
