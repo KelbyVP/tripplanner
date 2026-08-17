@@ -62,6 +62,10 @@ set(TP_SOURCES
     src/artwork/AssetKeys.cpp
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkTransport.h
+    src/data/DayIdentityProject.cpp
+    src/data/DayIdentityCache.cpp
+    src/data/DayIdentityDescriptor.cpp
+    src/fixture/DayTripRepository.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
