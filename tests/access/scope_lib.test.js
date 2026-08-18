@@ -380,6 +380,68 @@ describe("after-write checks", () => {
     assert.equal(typeof lib.AFTER_WRITE_IMPL.maintainConflictParticipants, "function")
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertSourceLicenseFields, "function")
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertFactSourceAttribution, "function")
+    assert.doesNotThrow(() =>
+      lib.assertDayShipTimeOffset(
+        {},
+        rec({}),
+        {
+          requestInfo: () => ({
+            body: { ship_time_offset_min: 0 },
+            method: "POST",
+          }),
+        }
+      )
+    )
+    assert.doesNotThrow(() =>
+      lib.assertSourceLicenseFields(
+        {},
+        rec({ license: "CC-BY-SA-4.0", attribution: "" }),
+        {
+          requestInfo: () => ({
+            body: { may_store_raw: false, may_redistribute: true },
+            method: "POST",
+          }),
+        }
+      )
+    )
+    assert.doesNotThrow(() =>
+      lib.assertFactSourceAttribution(
+        appOf({ sources: { s1: { license: "CC0-1.0", attribution: "" } } }),
+        rec({ source: "s1" })
+      )
+    )
+  })
+
+  it("runAfterWriteChecks runs the sources and facts license checks (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.runAfterWriteChecks(
+        {},
+        "sources",
+        rec({ license: "CC-BY-SA-4.0", attribution: "" }),
+        {
+          requestInfo: () => ({
+            body: { may_store_raw: true, may_redistribute: false },
+            method: "POST",
+          }),
+        }
+      )
+    )
+    assert.doesNotThrow(() =>
+      lib.runAfterWriteChecks(
+        appOf({ sources: { s1: { license: "CC0-1.0", attribution: "" } } }),
+        "facts",
+        rec({ source: "s1" })
+      )
+    )
+    assert.throws(
+      () =>
+        lib.runAfterWriteChecks(
+          appOf({ sources: { s1: { license: "CC-BY-SA-4.0", attribution: "" } } }),
+          "facts",
+          rec({ source: "s1" })
+        ),
+      /source attribution is required/
+    )
   })
 
   it("runAfterWriteChecks fills conflicts.participants from versions (expected)", () => {
