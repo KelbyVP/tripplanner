@@ -50,6 +50,10 @@ async function readJson(res) {
   return { status: res.status, text, body }
 }
 
+function hasToken(text) {
+  return /days\.ship_time_offset_min is required/i.test(String(text || ""))
+}
+
 async function postPush(token, body) {
   const headers = { "Content-Type": "application/json" }
   if (token) headers.Authorization = token
@@ -115,7 +119,7 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
           kind: "sea",
           created_by: user.id,
         }),
-      (err) => errStatus(err) === 400 && errText(err).includes(TOKEN)
+      (err) => errStatus(err) === 400 && hasToken(errText(err))
     )
   })
 
@@ -155,47 +159,75 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
     assert.equal(updated.ship_time_offset_min, 0)
   })
 
-  it("refuses a create with null (error)", async () => {
-    await assert.rejects(
-      () =>
-        pb.collection("days").create({
-          trip: trip.id,
-          date: "2027-01-05",
-          kind: "sea",
-          created_by: user.id,
-          ship_time_offset_min: null,
-        }),
-      (err) => errStatus(err) === 400 && errText(err).includes(TOKEN)
-    )
+  it("refuses a push create with null (error)", async () => {
+    const uuid = makeId("offnull", stamp)
+    const res = await postPush(userPb.authStore.token, {
+      collection: "days",
+      uuid,
+      user_id: user.id,
+      device_id: device.id,
+      updated_at: "2026-08-18T12:00:00.000Z",
+      deleted: false,
+      base_rev: 0,
+      changed: {
+        trip: trip.id,
+        date: "2027-01-05",
+        kind: "sea",
+        ship_time_offset_min: null,
+      },
+    })
+    const { status, text } = await readJson(res)
+    assert.equal(status, 400, text)
+    assert.ok(hasToken(text), text)
+    assert.equal(await leftoverOrNull(pb, uuid), null)
   })
 
-  it("refuses a create with a non-number (error)", async () => {
-    await assert.rejects(
-      () =>
-        pb.collection("days").create({
-          trip: trip.id,
-          date: "2027-01-06",
-          kind: "sea",
-          created_by: user.id,
-          ship_time_offset_min: "east",
-        }),
-      (err) => errStatus(err) === 400 && errText(err).includes(TOKEN)
-    )
+  it("refuses a push create with a non-number (error)", async () => {
+    const uuid = makeId("offeast", stamp)
+    const res = await postPush(userPb.authStore.token, {
+      collection: "days",
+      uuid,
+      user_id: user.id,
+      device_id: device.id,
+      updated_at: "2026-08-18T12:00:00.000Z",
+      deleted: false,
+      base_rev: 0,
+      changed: {
+        trip: trip.id,
+        date: "2027-01-06",
+        kind: "sea",
+        ship_time_offset_min: "east",
+      },
+    })
+    const { status, text } = await readJson(res)
+    assert.equal(status, 400, text)
+    assert.ok(hasToken(text), text)
+    assert.equal(await leftoverOrNull(pb, uuid), null)
   })
 
-  it("refuses a PATCH to null and keeps the stored value (error)", async () => {
+  it("refuses a push merge to null and keeps the stored value (error)", async () => {
     const day = await pb.collection("days").create({
       trip: trip.id,
       date: "2027-01-07",
       kind: "sea",
       created_by: user.id,
       ship_time_offset_min: -180,
+      rev: 1,
     })
-    await assert.rejects(
-      () =>
-        pb.collection("days").update(day.id, { ship_time_offset_min: null }),
-      (err) => errStatus(err) === 400 && errText(err).includes(TOKEN)
-    )
+    const res = await postPush(userPb.authStore.token, {
+      collection: "days",
+      uuid: day.id,
+      user_id: user.id,
+      device_id: device.id,
+      updated_at: "2026-08-18T12:00:00.000Z",
+      deleted: false,
+      base_rev: 1,
+      changed: { ship_time_offset_min: null },
+      base_json: { ship_time_offset_min: -180 },
+    })
+    const { status, text } = await readJson(res)
+    assert.equal(status, 400, text)
+    assert.ok(hasToken(text), text)
     const stored = await pb.collection("days").getOne(day.id)
     assert.equal(stored.ship_time_offset_min, -180)
   })
@@ -237,7 +269,7 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
     })
     const { status, text } = await readJson(res)
     assert.equal(status, 400, text)
-    assert.match(text, /days\.ship_time_offset_min is required/)
+    assert.ok(hasToken(text), text)
     const leftover = await leftoverOrNull(pb, uuid)
     assert.equal(leftover, null)
   })

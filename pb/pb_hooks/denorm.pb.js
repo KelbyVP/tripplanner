@@ -36,7 +36,7 @@ onRecordCreateRequest((e) => {
         "created_by is required and must be a users id (not a superuser id)"
       )
     }
-    lib.runAfterWriteChecks(e.app, name, e.record)
+    lib.runAfterWriteChecks(e.app, name, e.record, e)
     e.next()
     return
   }
@@ -60,7 +60,7 @@ onRecordCreateRequest((e) => {
     }
   }
 
-  lib.runAfterWriteChecks(e.app, name, e.record)
+  lib.runAfterWriteChecks(e.app, name, e.record, e)
   e.next()
 })
 
@@ -123,6 +123,6 @@ onRecordUpdateRequest((e) => {
     }
   }
 
-  lib.runAfterWriteChecks(e.app, name, e.record)
+  lib.runAfterWriteChecks(e.app, name, e.record, e)
   e.next()
 })

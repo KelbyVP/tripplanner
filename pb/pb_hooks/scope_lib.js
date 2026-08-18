@@ -364,6 +364,14 @@ function maintainConflictParticipants(app, record) {
   )
 }
 
+function assertDayShipTimeOffset(app, record, e) {
+  return require(`${__hooks}/after_write_lib.js`).assertDayShipTimeOffset(
+    app,
+    record,
+    e
+  )
+}
+
 /**
  * Implementations of the catalog AFTER_WRITE checks, by name.
  * A name in catalog.js that is missing here is a bug, not a no-op.
@@ -378,6 +386,7 @@ var AFTER_WRITE_IMPL = {
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
+  assertDayShipTimeOffset: assertDayShipTimeOffset,
 }
 
 function resolveAfterWriteCheck(fnName) {
@@ -396,13 +405,13 @@ function resolveAfterWriteCheck(fnName) {
 }
 
 /** Run catalog AFTER_WRITE check for this collection, if any. */
-function runAfterWriteChecks(app, collectionName, record) {
+function runAfterWriteChecks(app, collectionName, record, e) {
   require(`${__hooks}/after_write_lib.js`).ensureCatalog(app)
   var catalog = require(`${__hooks}/catalog.js`)
   var map = catalog.AFTER_WRITE || {}
   var fnName = map[collectionName]
   if (!fnName) return
-  resolveAfterWriteCheck(fnName)(app, record)
+  resolveAfterWriteCheck(fnName)(app, record, e)
 }
 
 /**
@@ -447,6 +456,7 @@ module.exports = {
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
+  assertDayShipTimeOffset: assertDayShipTimeOffset,
   runAfterWriteChecks: runAfterWriteChecks,
   validateAfterWriteCatalog: validateAfterWriteCatalog,
   AFTER_WRITE_IMPL: AFTER_WRITE_IMPL,

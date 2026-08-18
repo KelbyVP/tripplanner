@@ -793,6 +793,30 @@ describe("assertDayShipTimeOffset", () => {
     )
     assert.doesNotThrow(() => lib.assertDayShipTimeOffset({}, recordOf({})))
   })
+
+  it("keeps a stored value on a PATCH that omits the key (edge)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertDayShipTimeOffset(
+        {},
+        recordOf({}),
+        stubE({ port_name: "Halifax" }, "PATCH")
+      )
+    )
+  })
+
+  it("skips when requestInfo throws (edge)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertDayShipTimeOffset(
+        {},
+        recordOf({}),
+        {
+          requestInfo() {
+            throw new Error("no info")
+          },
+        }
+      )
+    )
+  })
 })
 
 describe("assertQuotaTargetExpression", () => {

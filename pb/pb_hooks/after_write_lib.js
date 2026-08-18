@@ -196,6 +196,25 @@ function maintainConflictParticipants(app, record) {
   record.set("participants", ids)
 }
 
+function assertDayShipTimeOffset(app, record, e) {
+  var scope = require(`${__hooks}/scope_lib.js`)
+  var offset = require(`${__hooks}/days_offset_lib.js`)
+  var body = scope.requestBody(e)
+  var create = false
+  if (e && typeof e.requestInfo === "function") {
+    try {
+      var info = e.requestInfo()
+      if (info && String(info.method || "").toUpperCase() === "POST") {
+        create = true
+      }
+    } catch (err) {}
+  }
+  var result = offset.assertOffsetPresent(body, { create: create })
+  if (!result.ok) {
+    throw new BadRequestError(result.error)
+  }
+}
+
 function assertCaptionSubjectScope(app, record) {
   var catalog = require(`${__hooks}/catalog.js`)
   var collection = String(record.get("subject_collection") || "")
@@ -378,6 +397,7 @@ module.exports = {
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
+  assertDayShipTimeOffset: assertDayShipTimeOffset,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
   validateParentOf: validateParentOf,

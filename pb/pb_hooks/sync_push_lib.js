@@ -570,6 +570,13 @@ function applyMerge(txApp, e, parsed, subject, createdConflicts) {
       incoming: true,
     })
   } else {
+    if (parsed.collection === "days") {
+      var offsetLib = require(`${__hooks}/days_offset_lib.js`)
+      var offsetCheck = offsetLib.assertOffsetPresent(parsed.changed, {
+        create: false,
+      })
+      if (!offsetCheck.ok) throw new BadRequestError(offsetCheck.error)
+    }
     var keys = Object.keys(parsed.changed)
     for (var i = 0; i < keys.length; i++) {
       var f = keys[i]
@@ -667,6 +674,11 @@ function createThroughPush(app, e, parsed) {
   rec.set("contested_fields", [])
   stampCreateScope(app, parsed.collection, rec)
   assertMayPush(app, parsed.collection, rec, String(e.auth.id))
+  if (parsed.collection === "days") {
+    var offset = require(`${__hooks}/days_offset_lib.js`)
+    var present = offset.assertOffsetPresent(parsed.changed, { create: true })
+    if (!present.ok) throw new BadRequestError(present.error)
+  }
   app.save(rec)
   var fields = {}
   for (var j = 0; j < keys.length; j++) {

@@ -88,6 +88,8 @@ module.exports = {
     quota_targets: "assertQuotaTargetExpression",
     // participants is the union of versions[].by, not scope membership.
     conflicts: "maintainConflictParticipants",
+    // NumberField.required bans 0. Presence is read from the request body.
+    days: "assertDayShipTimeOffset",
   },
 
   /**

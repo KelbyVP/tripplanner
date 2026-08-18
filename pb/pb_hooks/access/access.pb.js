@@ -41,7 +41,7 @@ function register() {
         } else if (access.createShouldThrow(created, rawScope, rawBy)) {
           throw new BadRequestError(created.error)
         }
-        scope.runAfterWriteChecks(e.app, name, e.record)
+        scope.runAfterWriteChecks(e.app, name, e.record, e)
       }
       e.next()
     },
@@ -79,7 +79,7 @@ function register() {
         if (!updated.ok) throw new BadRequestError(updated.error)
         e.record.set("scope", updated.scope)
         if (updated.createdBy) e.record.set("created_by", updated.createdBy)
-        scope.runAfterWriteChecks(e.app, name, e.record)
+        scope.runAfterWriteChecks(e.app, name, e.record, e)
       }
       e.next()
     },
