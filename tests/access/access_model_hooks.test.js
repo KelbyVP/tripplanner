@@ -290,7 +290,55 @@ describe("create via the model hook stamps scope", () => {
     assert.equal(ctx.calls.next, 0)
   })
 
-  it("continues when a parent lookup throws a non-request error (edge)", () => {
+  it("refuses a create when scope or created_by is null or undefined (error)", () => {
+    for (const missing of [null, undefined]) {
+      const noScope = modelEvent(
+        { scope: missing, created_by: "u1" },
+        scopedCollection("trips")
+      )
+      assert.throws(
+        () => handlerFor(registered.create, "trips")(noScope.e),
+        /scope is required/
+      )
+      assert.equal(noScope.calls.next, 0)
+
+      const noAuthor = modelEvent(
+        { scope: "s1", created_by: missing },
+        scopedCollection("trips")
+      )
+      assert.throws(
+        () => handlerFor(registered.create, "trips")(noAuthor.e),
+        /created_by/
+      )
+      assert.equal(noAuthor.calls.next, 0)
+    }
+  })
+
+  it("does not swallow a PocketBase ApiError that has no name (error)", () => {
+    const Orig = globalThis.BadRequestError
+    function ApiError(msg) {
+      this.code = 400
+      this.message = msg
+      this.data = {}
+      this.value = msg
+    }
+    globalThis.BadRequestError = ApiError
+    try {
+      const ctx = modelEvent(
+        { scope: null, created_by: "u1" },
+        scopedCollection("trips")
+      )
+      assert.throws(
+        () => handlerFor(registered.create, "trips")(ctx.e),
+        (err) => err && err.code === 400 && /scope is required/.test(err.message)
+      )
+      assert.equal(ctx.calls.next, 0)
+    } finally {
+      globalThis.BadRequestError = Orig
+    }
+  })
+
+  it("refuses a parent lookup failure (error)", () => {
     const ctx = modelEvent(
       { trip: "t1", scope: "s1", created_by: "u1" },
       scopedCollection("days"),
@@ -300,8 +348,8 @@ describe("create via the model hook stamps scope", () => {
         },
       }
     )
-    handlerFor(registered.create, "days")(ctx.e)
-    assert.equal(ctx.calls.next, 1)
+    assert.throws(() => handlerFor(registered.create, "days")(ctx.e), /database locked/)
+    assert.equal(ctx.calls.next, 0)
   })
 
   it("continues when created_by is an unread relation object (edge)", () => {
@@ -395,21 +443,23 @@ describe("update via the model hook is immutable", () => {
     assert.equal(ctx.calls.next, 0)
   })
 
-  it("continues when the stored-row lookup fails without missing (edge)", () => {
-    const ctx = modelEvent(
-      { id: "d1", scope: "s1", created_by: "u1" },
-      scopedCollection("days"),
-      {
-        findRecordById() {
-          throw new Error("database locked")
-        },
-      }
-    )
-    handlerFor(registered.update, "days")(ctx.e)
-    assert.equal(ctx.calls.next, 1)
+  it("fail-closes findRecordById on sql no rows and on a lock (error)", () => {
+    for (const msg of ["sql: no rows in result set", "database locked"]) {
+      const ctx = modelEvent(
+        { id: "d1", scope: "s1", created_by: "u1" },
+        scopedCollection("days"),
+        {
+          findRecordById() {
+            throw new Error(msg)
+          },
+        }
+      )
+      assert.throws(() => handlerFor(registered.update, "days")(ctx.e), /record not found/)
+      assert.equal(ctx.calls.next, 0, msg)
+    }
   })
 
-  it("continues when an update helper throws a non-request error (edge)", () => {
+  it("does not swallow an after-write error on update (error)", () => {
     const existing = rec({ scope: "s1", created_by: "u1" })
     const ctx = modelEvent(
       { id: "d1", scope: "s1", created_by: "u1" },
@@ -426,11 +476,11 @@ describe("update via the model hook is immutable", () => {
       throw new Error("check failed")
     }
     try {
-      handlerFor(registered.update, "days")(ctx.e)
+      assert.throws(() => handlerFor(registered.update, "days")(ctx.e), /check failed/)
     } finally {
       scopeLib.runAfterWriteChecks = orig
     }
-    assert.equal(ctx.calls.next, 1)
+    assert.equal(ctx.calls.next, 0)
   })
 })
 

@@ -180,6 +180,17 @@ function skipEvent(col, hasScopeField) {
   return false
 }
 
+function isUnreadRelation(val) {
+  return !!val && typeof val === "object" && !Array.isArray(val) && !val.id
+}
+
+function createShouldThrow(created, rawScope, rawBy) {
+  if (created && created.ok) return false
+  // Get() on a live relation is not a JS string; asId cannot read it.
+  if (isUnreadRelation(rawScope) || isUnreadRelation(rawBy)) return false
+  return true
+}
+
 function decideCreate(input) {
   input = input || {}
   var createdBy = asId(input.createdBy)
@@ -237,6 +248,8 @@ module.exports = {
   collectionName: collectionName,
   eventCollection: eventCollection,
   skipEvent: skipEvent,
+  isUnreadRelation: isUnreadRelation,
+  createShouldThrow: createShouldThrow,
   decideCreate: decideCreate,
   decideUpdate: decideUpdate,
   decideDelete: decideDelete,

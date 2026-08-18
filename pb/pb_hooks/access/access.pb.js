@@ -17,32 +17,30 @@ function register() {
     "albums", "album_media", "share_proposals", "conflicts", "device_clocks",
     "sync_log", "push_tokens", "notice_log", "packing_plans", "artworks", "captions",
   ]
+  // Function.apply scrambled Go hook registration.
   onRecordCreate(
     function (e) {
-      try {
-        var access = require(`${__hooks}/access_lib.js`)
-        var scope = require(`${__hooks}/scope_lib.js`)
-        var name = access.collectionName(e)
-        var col = access.eventCollection(e)
-        var skipField = col && col.fields && !scope.collectionHasScopeField(col)
-        if (name && !access.shouldSkipCollection(name) && !skipField) {
-          var parent = scope.parentScope(e.app, name, e.record)
-          var created = access.decideCreate({
-            parentScope: parent,
-            explicitScope: e.record.get("scope"),
-            createdBy: e.record.get("created_by"),
-          })
-          if (created.ok) {
-            e.record.set("scope", created.scope)
-            e.record.set("created_by", created.createdBy)
-          } else if (e.record.get("scope") === "" || e.record.get("created_by") === "") {
-            throw new BadRequestError(created.error)
-          }
-          scope.runAfterWriteChecks(e.app, name, e.record)
+      var access = require(`${__hooks}/access_lib.js`)
+      var scope = require(`${__hooks}/scope_lib.js`)
+      var name = access.collectionName(e)
+      var col = access.eventCollection(e)
+      var skipField = col && col.fields && !scope.collectionHasScopeField(col)
+      if (name && !access.shouldSkipCollection(name) && !skipField) {
+        var parent = scope.parentScope(e.app, name, e.record)
+        var rawScope = e.record.get("scope")
+        var rawBy = e.record.get("created_by")
+        var created = access.decideCreate({
+          parentScope: parent,
+          explicitScope: rawScope,
+          createdBy: rawBy,
+        })
+        if (created.ok) {
+          e.record.set("scope", created.scope)
+          e.record.set("created_by", created.createdBy)
+        } else if (access.createShouldThrow(created, rawScope, rawBy)) {
+          throw new BadRequestError(created.error)
         }
-      } catch (err) {
-        if (err && err.name === "BadRequestError") throw err
-        console.log("access: create failed: " + err)
+        scope.runAfterWriteChecks(e.app, name, e.record)
       }
       e.next()
     },
@@ -53,41 +51,33 @@ function register() {
   )
   onRecordUpdate(
     function (e) {
-      try {
-        var access = require(`${__hooks}/access_lib.js`)
-        var scope = require(`${__hooks}/scope_lib.js`)
-        var name = access.collectionName(e)
-        var col = access.eventCollection(e)
-        var skipField = col && col.fields && !scope.collectionHasScopeField(col)
-        if (name && !access.shouldSkipCollection(name) && !skipField) {
-          var existing
-          try {
-            existing = e.app.findRecordById(name, e.record.id)
-          } catch (err) {
-            console.log(
-              "access: findRecordById failed for " + name + "/" + e.record.id + ": " + err
-            )
-            if (String(err).indexOf("missing") >= 0) {
-              throw new NotFoundError("record not found")
-            }
-            e.next()
-            return
-          }
-          var updated = access.decideUpdate({
-            oldScope: existing.get("scope"),
-            newScope: e.record.get("scope"),
-            oldCreatedBy: existing.get("created_by"),
-            collectionName: name,
-            recordId: e.record.id,
-          })
-          if (!updated.ok) throw new BadRequestError(updated.error)
-          e.record.set("scope", updated.scope)
-          if (updated.createdBy) e.record.set("created_by", updated.createdBy)
-          scope.runAfterWriteChecks(e.app, name, e.record)
+      var access = require(`${__hooks}/access_lib.js`)
+      var scope = require(`${__hooks}/scope_lib.js`)
+      var name = access.collectionName(e)
+      var col = access.eventCollection(e)
+      var skipField = col && col.fields && !scope.collectionHasScopeField(col)
+      if (name && !access.shouldSkipCollection(name) && !skipField) {
+        var existing
+        try {
+          existing = e.app.findRecordById(name, e.record.id)
+        } catch (err) {
+          // Fail closed. A miss or a lock both skip immutability if swallowed.
+          console.log(
+            "access: findRecordById failed for " + name + "/" + e.record.id + ": " + err
+          )
+          throw new NotFoundError("record not found")
         }
-      } catch (err) {
-        if (err && (err.name === "BadRequestError" || err.name === "NotFoundError")) throw err
-        console.log("access: update failed: " + err)
+        var updated = access.decideUpdate({
+          oldScope: existing.get("scope"),
+          newScope: e.record.get("scope"),
+          oldCreatedBy: existing.get("created_by"),
+          collectionName: name,
+          recordId: e.record.id,
+        })
+        if (!updated.ok) throw new BadRequestError(updated.error)
+        e.record.set("scope", updated.scope)
+        if (updated.createdBy) e.record.set("created_by", updated.createdBy)
+        scope.runAfterWriteChecks(e.app, name, e.record)
       }
       e.next()
     },

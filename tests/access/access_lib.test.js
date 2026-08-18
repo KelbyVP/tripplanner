@@ -262,6 +262,28 @@ describe("scope stamping decision", () => {
     assert.equal(out.ok, false)
     assert.match(out.error, /created_by/)
     assert.equal(lib.decideCreate().ok, false)
+    assert.equal(lib.decideCreate({ createdBy: null, explicitScope: "s1" }).ok, false)
+    assert.equal(lib.decideCreate({ createdBy: undefined, explicitScope: "s1" }).ok, false)
+    assert.equal(lib.decideCreate({ createdBy: "u1", explicitScope: null }).ok, false)
+    assert.equal(lib.decideCreate({ createdBy: "u1", explicitScope: undefined }).ok, false)
+  })
+
+  it("throws a create refusal unless Get() is an unread relation (error)", () => {
+    const refused = { ok: false, error: "scope is required" }
+    assert.equal(lib.createShouldThrow({ ok: true }, "", "u1"), false)
+    assert.equal(lib.createShouldThrow(refused, "", "u1"), true)
+    assert.equal(lib.createShouldThrow(refused, null, "u1"), true)
+    assert.equal(lib.createShouldThrow(refused, undefined, "u1"), true)
+    assert.equal(lib.createShouldThrow(refused, "s1", null), true)
+    assert.equal(lib.createShouldThrow(refused, "s1", undefined), true)
+    assert.equal(lib.createShouldThrow(refused, { relation: true }, "u1"), false)
+    assert.equal(lib.createShouldThrow(refused, "s1", { relation: true }), false)
+    assert.equal(lib.createShouldThrow(null, "", "u1"), true)
+    assert.equal(lib.isUnreadRelation({ relation: true }), true)
+    assert.equal(lib.isUnreadRelation({ id: "s1" }), false)
+    assert.equal(lib.isUnreadRelation("s1"), false)
+    assert.equal(lib.isUnreadRelation(null), false)
+    assert.equal(lib.isUnreadRelation([]), false)
   })
 })
 
