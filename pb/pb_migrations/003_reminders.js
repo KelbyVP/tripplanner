@@ -108,9 +108,11 @@ migrate((app) => {
     ],
   })
 
+  const conflicts = app.findCollectionByNameOrId("conflicts")
   define(app, users, scopes, "notice_log", "T4", [
-    rel("task", tasks.id, { required: true, onDelete: "null-and-tolerate" }),
+    rel("task", tasks.id, { required: false, onDelete: "null-and-tolerate" }),
     rel("push_token", pushTokensId, { required: false, onDelete: "null-and-tolerate" }),
+    rel("conflict", conflicts.id, { required: false, onDelete: "null-and-tolerate" }),
     {
       type: "select",
       name: "outcome",
@@ -120,6 +122,7 @@ migrate((app) => {
     },
     { type: "text", name: "detail", required: false, max: 1000 },
     { type: "date", name: "attempted_on", required: false },
+    { type: "text", name: "subject_ref", required: false, max: 200 },
   ], { migration: "003" })
 }, (app) => {
   try { app.delete(app.findCollectionByNameOrId("notice_log")) } catch (e) {}

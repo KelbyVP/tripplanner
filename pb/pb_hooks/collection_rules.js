@@ -1,6 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Shared collection RULES + define (T1–T5, T7).
+ * Shared collection RULES + define (T1–T7).
  * PocketBase 0.39 multi-relation rules use `.id ?=`.
  * Required from migrations inside the migrate callback:
  *   require(`${__hooks}/collection_rules.js`)
@@ -11,6 +11,8 @@ var SM = "scope.members.id ?= @request.auth.id"
 var SE = "scope.editors.id ?= @request.auth.id"
 var SO = "scope.owners.id ?= @request.auth.id"
 var BY = "created_by = @request.auth.id"
+var SP = "participants.id ?= @request.auth.id"
+var T6_ACCESS = AUTH + " && " + SM + " && ( " + SP + " || " + SO + " )"
 
 var RULES = {
   T1: {
@@ -46,6 +48,13 @@ var RULES = {
     viewRule: null,
     createRule: null,
     updateRule: null,
+    deleteRule: null,
+  },
+  T6: {
+    listRule: T6_ACCESS,
+    viewRule: T6_ACCESS,
+    createRule: null,
+    updateRule: T6_ACCESS,
     deleteRule: null,
   },
   T7: {
@@ -85,7 +94,7 @@ function rel(name, collectionId, opts) {
  * @param {*} users users collection
  * @param {*} scopes scopes collection
  * @param {string} name
- * @param {string} template T1–T5 or T7
+ * @param {string} template T1–T7
  * @param {object[]} extraFields
  * @param {{ scoped?: boolean, indexes?: string[] }} opts
  */
@@ -154,6 +163,7 @@ module.exports = {
   SE: SE,
   SO: SO,
   BY: BY,
+  SP: SP,
   RULES: RULES,
   rel: rel,
   define: define,

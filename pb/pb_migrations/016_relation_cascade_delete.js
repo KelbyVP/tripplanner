@@ -39,6 +39,7 @@ var NAMED = [
   ["push_tokens", "user", false],
   ["notice_log", "task", false],
   ["notice_log", "push_token", false],
+  ["notice_log", "conflict", false],
   ["packing_plans", "trip", true],
   ["packing_plans", "traveler", true],
   ["captions", "trip", true],

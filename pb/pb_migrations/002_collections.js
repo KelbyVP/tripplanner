@@ -3,7 +3,7 @@
  * All non-spine collections from one catalog + rule templates.
  *
  * PB 0.39 multi-relation rules use `.id ?=` (see 001 header note).
- * Templates match access-control-contract.md §4 (T1–T5, T7).
+ * Templates match access-control-contract.md §4 (T1–T7).
  */
 migrate((app) => {
   const { define, rel } = require(`${__hooks}/collection_rules.js`)
@@ -307,7 +307,7 @@ migrate((app) => {
     },
   ])
 
-  define(app, users, scopes, "conflicts", "T1", [
+  define(app, users, scopes, "conflicts", "T6", [
     { type: "text", name: "entity_ref", required: true, max: 200 },
     { type: "text", name: "field", required: true, max: 80 },
     { type: "json", name: "versions", required: false },

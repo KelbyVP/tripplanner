@@ -121,6 +121,23 @@ describe("collection_rules RULES", () => {
     assert.equal(RULES.T5.deleteRule, null)
   })
 
+  it("T6 keys list/view/update on current-member participants or owners and locks create/delete", () => {
+    const access =
+      AUTH +
+      " && " +
+      SM +
+      " && ( participants.id ?= @request.auth.id || " +
+      SO +
+      " )"
+    assert.equal(RULES.T6.listRule, access)
+    assert.equal(RULES.T6.viewRule, access)
+    assert.equal(RULES.T6.updateRule, access)
+    assert.equal(RULES.T6.createRule, null)
+    assert.equal(RULES.T6.deleteRule, null)
+    assert.match(RULES.T6.listRule, /scope\.members\.id \?= @request\.auth\.id/)
+    assert.match(RULES.T6.listRule, /participants\.id \?= @request\.auth\.id/)
+  })
+
   it("T7 keys list/view/update/delete on user and locks create", () => {
     const own = AUTH + " && user = @request.auth.id"
     assert.equal(RULES.T7.listRule, own)
@@ -201,6 +218,10 @@ describe("contract §5 inventory tracks the migrations", () => {
         assert.equal(template, "T5")
         continue
       }
+      if (name === "conflicts") {
+        assert.equal(template, "T6")
+        continue
+      }
       const cell = contract.get(name)
       if (cell !== template) drift.push(`${name}: contract ${cell}, migration ${template}`)
     }
@@ -209,6 +230,10 @@ describe("contract §5 inventory tracks the migrations", () => {
 
   it("devices define() in migrations uses T7", () => {
     assert.equal(migrationInventory().get("devices"), "T7")
+  })
+
+  it("conflicts define() in migrations uses T6", () => {
+    assert.equal(migrationInventory().get("conflicts"), "T6")
   })
 })
 
@@ -333,6 +358,42 @@ describe("collection_rules define", () => {
       assertAutodatePair(saved[0].spec.fields, 2)
       assert.equal(saved[0].spec.fields[4].name, "rev")
       assert.equal(saved[0].spec.fields[5].name, "contested_fields")
+    } finally {
+      global.Collection = prev
+    }
+  })
+
+  it("define accepts T6 and locks create and delete", () => {
+    const saved = []
+    const prev = global.Collection
+    global.Collection = function Collection(spec) {
+      this.spec = spec
+      this.id = "conflicts-id"
+    }
+    try {
+      const app = {
+        findCollectionByNameOrId() {
+          throw new Error("missing")
+        },
+        save(col) {
+          saved.push(col)
+        },
+      }
+      const id = define(app, { id: "u" }, { id: "s" }, "conflicts", "T6", [
+        { type: "text", name: "entity_ref" },
+      ])
+      assert.equal(id, "conflicts-id")
+      assert.equal(saved[0].spec.listRule, RULES.T6.listRule)
+      assert.equal(saved[0].spec.viewRule, RULES.T6.viewRule)
+      assert.equal(saved[0].spec.updateRule, RULES.T6.updateRule)
+      assert.equal(saved[0].spec.createRule, null)
+      assert.equal(saved[0].spec.deleteRule, null)
+      assert.equal(saved[0].spec.fields[0].name, "scope")
+      assert.equal(saved[0].spec.fields[1].name, "created_by")
+      assert.equal(saved[0].spec.fields[2].name, "entity_ref")
+      assertAutodatePair(saved[0].spec.fields, 3)
+      assert.equal(saved[0].spec.fields[5].name, "rev")
+      assert.equal(saved[0].spec.fields[6].name, "contested_fields")
     } finally {
       global.Collection = prev
     }

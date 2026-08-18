@@ -226,6 +226,8 @@ try {
     "tests/access/schema_migrations.test.js",
     "tests/access/schema_published_media.test.js",
     "tests/access/schema_invites.test.js",
+    "tests/access/schema_t6_conflicts.test.js",
+    "tests/access/schema_notice_log.test.js",
     "tests/access/invite_lib.test.js",
     "tests/access/invite_mint.test.js",
     "tests/access/register_lib.test.js",

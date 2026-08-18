@@ -118,17 +118,21 @@ describe("conflicts.participants from versions", { skip: !hasPb }, () => {
 
   it("unions unique by values in first-seen order on a traveler update (expected)", async () => {
     const kelbyPb = await authUser(kelby.email, password)
-    const row = await kelbyPb.collection("conflicts").create({
+    const row = await admin.collection("conflicts").create({
       scope: scope.id,
+      created_by: kelby.id,
       entity_ref: `days/order-${stamp}`,
       field: "kind",
+      versions: [{ rev: 1, value: "port", by: jill.id }],
+    })
+    const updated = await kelbyPb.collection("conflicts").update(row.id, {
       versions: [
         { rev: 1, value: "port", by: jill.id },
         { rev: 2, value: "sea", by: kelby.id },
         { rev: 3, value: "port", by: jill.id },
       ],
     })
-    assert.deepEqual(asIdList(row.participants), [jill.id, kelby.id])
+    assert.deepEqual(asIdList(updated.participants), [jill.id, kelby.id])
   })
 
   it("refuses a versions value that is not an array (error)", async () => {
