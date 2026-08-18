@@ -559,6 +559,8 @@ describe("engine save sites carry no hand-copied stamp", () => {
       "pb/pb_hooks/reminders_deliver.pb.js",
       "pb/pb_hooks/pipeline/enqueue.js",
       "pb/pb_hooks/artwork_prompt_lib.js",
+      "pb/pb_hooks/sync_push_lib.js",
+      "pb/pb_hooks/register_lib.js",
     ]
     const forbidden = /scope cannot be changed after create|stored scope is empty|runAfterWriteChecks/
     const hits = []
