@@ -325,6 +325,70 @@ function enqueueOccasionPostcard(app, record, previousRecord, promptLib, catalog
   return enqueueArtwork(app, record, previousRecord, "occasions", promptLib, catalog)
 }
 
+function enqueueTryOn(app, travelerRecord, photograph, promptLib, catalog) {
+  try {
+    var prompts = promptLib || require("../artwork_prompt_lib.js")
+    var cat = catalog || require("../catalog.js")
+    var spec = (cat.TRYON_OF || {}).travelers
+    if (!spec) return { ok: false, error: "TRYON_OF.travelers missing" }
+    var subject = recordPlain(travelerRecord, spec)
+    if (!subject || !subject.id) return { ok: false, error: "traveler is required" }
+    var consent = fieldValue(travelerRecord, "likeness_consent")
+    if (consent === undefined) consent = subject.likeness_consent
+    var photoId = asId(photograph && (photograph.id || photograph))
+    var sourceMedia = []
+    if (photoId) sourceMedia.push(photoId)
+    var garmentId = asId(photograph && (photograph.garment || photograph.garment_photo))
+    if (garmentId) sourceMedia.push(garmentId)
+    var row = {
+      subject_collection: "travelers",
+      subject_id: subject.id,
+      role: "tryon",
+      likeness_consent: consent,
+      source_media: sourceMedia,
+      input_sha256: photograph && photograph.input_sha256,
+      prompt_override:
+        (photograph && photograph.prompt_override) || "try-on from traveler photograph",
+    }
+    var pack = require("../artwork_style_pack.js")
+    var style = (pack.styles && spec.style && pack.styles[spec.style]) || null
+    var filled = prompts.fillArtworkCreate(row, spec, style, {})
+    if (!filled.ok) {
+      return { ok: false, error: (filled.errors || []).join(", ") }
+    }
+    var col = app && typeof app.findCollectionByNameOrId === "function"
+      ? app.findCollectionByNameOrId("artworks")
+      : null
+    var RecType = globalThis.Record
+    if (typeof RecType !== "function") {
+      return { ok: false, error: "Record constructor unavailable" }
+    }
+    var rec = new RecType(col)
+    rec.set("subject_collection", row.subject_collection)
+    rec.set("subject_id", row.subject_id)
+    rec.set("role", row.role)
+    rec.set("scope", asId(subject.scope))
+    rec.set("created_by", asId(subject.created_by))
+    rec.set("subject_key", filled.subject_key)
+    rec.set("prompt", filled.prompt)
+    rec.set("negative", filled.negative)
+    rec.set("prompt_source", filled.prompt_source)
+    rec.set("prompt_hash", filled.prompt_hash)
+    rec.set("prompt_version", filled.prompt_version)
+    rec.set("style_version", filled.style_version)
+    rec.set("seed", filled.seed)
+    rec.set("attempt", filled.attempt)
+    rec.set("status", filled.status)
+    rec.set("source_media", sourceMedia)
+    if (row.input_sha256) rec.set("input_sha256", row.input_sha256)
+    if (filled.bundle_key) rec.set("bundle_key", filled.bundle_key)
+    if (app && typeof app.save === "function") app.save(rec)
+    return { ok: true, skipped: false }
+  } catch (err) {
+    return { ok: false, error: String(err) }
+  }
+}
+
 function rowPlain(record) {
   if (!record) return null
   return {
@@ -633,6 +697,7 @@ module.exports = {
   enqueueDayPostcard: enqueueDayPostcard,
   enqueueHeroCaption: enqueueHeroCaption,
   enqueueOccasionPostcard: enqueueOccasionPostcard,
+  enqueueTryOn: enqueueTryOn,
   fieldValue: fieldValue,
   findLastGood: findLastGood,
   findPending: findPending,

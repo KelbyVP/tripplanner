@@ -305,6 +305,8 @@ describe("request/review pure cores", () => {
         model_id: "ckpt",
         seed: 1,
         params_json: '{"seed":1}',
+        source_media: [],
+        input_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         image: "halifax.png",
       },
     ]
@@ -378,6 +380,8 @@ describe("request/review pure cores", () => {
       model_id: "ckpt",
       seed: 1,
       params_json: '{"seed":1}',
+      source_media: [],
+      input_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       image: "x.png",
     })
     assert.equal(gate.ok, false)
@@ -392,6 +396,8 @@ describe("request/review pure cores", () => {
       model_id: "ckpt",
       seed: 1,
       params_json: '{"seed":1}',
+      source_media: [],
+      input_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     })
     assert.equal(noImage.ok, false)
     assert.match(noImage.error, /image/)

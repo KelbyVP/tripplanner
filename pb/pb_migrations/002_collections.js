@@ -141,6 +141,7 @@ migrate((app) => {
     { type: "json", name: "preferences", required: false },
     { type: "json", name: "dietary", required: false },
     { type: "json", name: "loyalty", required: false },
+    { type: "json", name: "likeness_consent", required: false },
   ])
 
   define(app, users, scopes, "documents", "T2", [

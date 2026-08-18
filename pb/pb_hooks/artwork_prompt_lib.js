@@ -80,6 +80,8 @@ var PROVENANCE_FIELDS = [
   "model_id",
   "seed",
   "params_json",
+  "source_media",
+  "input_sha256",
 ]
 
 function stableStringify(value) {
@@ -598,15 +600,44 @@ function fillArtworkCreate(row, spec, style, context, packOverride) {
   }
 }
 
+function likenessConsentRecorded(value) {
+  var consent = value
+  if (typeof consent === "string") {
+    var text = String(consent).trim()
+    if (!text) return false
+    try {
+      consent = JSON.parse(text)
+    } catch (err) {
+      return false
+    }
+  }
+  if (!consent || typeof consent !== "object" || Array.isArray(consent)) return false
+  if (Object.prototype.hasOwnProperty.call(consent, "granted") && consent.granted !== true) {
+    return false
+  }
+  return Object.keys(consent).length > 0
+}
+
+function knownArtworkSubject(collection) {
+  if (!collection) return false
+  if (Object.prototype.hasOwnProperty.call(catalog.ARTWORK_OF || {}, collection)) return true
+  return Object.prototype.hasOwnProperty.call(catalog.TRYON_OF || {}, collection)
+}
+
+function needsLikenessConsent(row, spec) {
+  if (spec && spec.consentGate === "likeness") return true
+  // A try-on job without a catalog gate still needs a recorded grant.
+  return !!(row && row.role === "tryon")
+}
+
 function validateRequest(row, spec, style, packOverride) {
   var errors = []
   if (row == null) {
     errors.push("row is null or undefined")
     return { ok: false, errors: errors }
   }
-  var artworkOf = catalog.ARTWORK_OF
   var collection = row.subject_collection
-  if (!collection || !Object.prototype.hasOwnProperty.call(artworkOf, collection)) {
+  if (!knownArtworkSubject(collection)) {
     errors.push("subject_collection is not a key of ARTWORK_OF")
   }
   if (isEmptyValue(row.subject_id)) {
@@ -616,9 +647,13 @@ function validateRequest(row, spec, style, packOverride) {
   if (!row.role || roles.indexOf(row.role) < 0) {
     errors.push("role is not in spec.roles")
   }
-  var recipes = (packOverride || loadPack()).roles
-  if (!row.role || !recipes[row.role]) {
+  var recipes = (packOverride || loadPack()).roles || {}
+  var tryOn = needsLikenessConsent(row, spec)
+  if (!tryOn && (!row.role || !recipes[row.role])) {
     errors.push("role has no recipe in the pack")
+  }
+  if (tryOn && !likenessConsentRecorded(row.likeness_consent)) {
+    errors.push("no recorded likeness consent")
   }
   var resolved = resolvePrompt(row, spec, style, {}, packOverride)
   if (!nonEmpty(resolved.prompt)) {
@@ -754,6 +789,7 @@ module.exports = {
   promptHash: promptHash,
   seedFor: seedFor,
   fillArtworkCreate: fillArtworkCreate,
+  likenessConsentRecorded: likenessConsentRecorded,
   validateRequest: validateRequest,
   nextStatusAllowed: nextStatusAllowed,
   provenanceComplete: provenanceComplete,

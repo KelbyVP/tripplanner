@@ -50,6 +50,8 @@ migrate((app) => {
       mimeTypes: ["image/png", "image/webp", "image/jpeg"],
     },
     { type: "text", name: "image_sha256", required: false, max: 64 },
+    { type: "json", name: "source_media", required: false },
+    { type: "text", name: "input_sha256", required: false, max: 64 },
     { type: "number", name: "width", required: false },
     { type: "number", name: "height", required: false },
     { type: "number", name: "attempt", required: false },

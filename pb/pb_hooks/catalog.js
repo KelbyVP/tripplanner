@@ -32,6 +32,21 @@ module.exports = {
   },
 
   /**
+   * Subject types that may request a try-on render. Separate from
+   * ARTWORK_OF so a traveler write does not enqueue a postcard.
+   */
+  TRYON_OF: {
+    travelers: {
+      roles: ["tryon"],
+      facts: ["likeness_consent"],
+      subjectKey: ["user"],
+      style: "journal-watercolour",
+      inputs: ["base_photo", "garment_photo"],
+      consentGate: "likeness",
+    },
+  },
+
+  /**
    * Subject types that may request a hero caption. Day-keyed, not stop-keyed.
    * Do not merge with ARTWORK_OF (Brief 09 K5/K9).
    */

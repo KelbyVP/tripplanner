@@ -44,6 +44,8 @@ describe("fillArtworkCreate", () => {
       model_id: "ckpt",
       seed: filled.seed,
       params_json: '{"seed":1}',
+      source_media: [],
+      input_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     })
     assert.equal(check.ok, true, check.missing && check.missing.join(", "))
     assert.equal(check.missing.includes("seed"), false)

@@ -78,13 +78,14 @@ function assertPackingPlanRefsExist(app, record) {
 function assertArtworkSubjectScope(app, record) {
   var catalog = require(`${__hooks}/catalog.js`)
   var collection = String(record.get("subject_collection") || "")
-  var table = catalog.ARTWORK_OF
-  if (!collection || !Object.prototype.hasOwnProperty.call(table, collection)) {
+  var spec =
+    ((catalog.ARTWORK_OF || {})[collection]) ||
+    ((catalog.TRYON_OF || {})[collection])
+  if (!collection || !spec) {
     throw new BadRequestError(
       "subject_collection is not a key of ARTWORK_OF"
     )
   }
-  var spec = table[collection]
   var role = String(record.get("role") || "")
   var allowed = spec.roles
   if (!role || allowed.indexOf(role) < 0) {

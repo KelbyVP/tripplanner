@@ -86,6 +86,12 @@ describe("ARTWORK_OF table", { skip: !hasPb }, () => {
     }
   })
 
+  it("travelers carry likeness_consent and artworks carry input pins", () => {
+    assert.ok(schema.travelers.fields.includes("likeness_consent"))
+    assert.ok(schema.artworks.fields.includes("source_media"))
+    assert.ok(schema.artworks.fields.includes("input_sha256"))
+  })
+
   it("artworks T1 strings equal days T1 strings", async () => {
     const pb = await authAdmin()
     const days = await pb.collections.getOne("days")
@@ -304,6 +310,17 @@ describe("assertArtworkSubjectScope role", () => {
         subject_collection: "days",
         subject_id: "day4",
         role: "postcard",
+        scope: "scopeA",
+      })
+    )
+  })
+
+  it("accepts a try-on role from TRYON_OF.travelers (expected)", () => {
+    assert.doesNotThrow(() =>
+      callAssert({
+        subject_collection: "travelers",
+        subject_id: "trav1",
+        role: "tryon",
         scope: "scopeA",
       })
     )

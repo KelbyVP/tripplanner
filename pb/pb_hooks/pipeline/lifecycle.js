@@ -17,7 +17,8 @@ function createArtwork(e) {
   var artworkDesc = require("./artwork.js")
   try {
     var collection = String(e.record.get("subject_collection") || "")
-    var spec = (catalog.ARTWORK_OF || {})[collection]
+    var spec =
+      (catalog.ARTWORK_OF || {})[collection] || (catalog.TRYON_OF || {})[collection]
     var merged = {
       subject_collection: collection,
       subject_id: e.record.get("subject_id"),

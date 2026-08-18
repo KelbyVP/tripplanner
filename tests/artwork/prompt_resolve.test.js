@@ -56,6 +56,8 @@ const FULL_PROV = {
   model_id: "ckpt",
   seed: 1,
   params_json: '{"seed":1,"steps":20}',
+  source_media: [],
+  input_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 }
 
 describe("resolvePrompt (K8)", () => {

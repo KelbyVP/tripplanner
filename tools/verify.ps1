@@ -246,6 +246,7 @@ try {
     "tests/artwork/occasion_subject_key.test.js",
     "tests/artwork/enqueue_fail_closed.test.js",
     "tests/artwork/coverage_gaps.test.js",
+    "tests/artwork/tryon_consent.test.js",
     "tests/artwork/seed_client.test.js",
     "tests/caption/voice_pack.test.js",
     "tests/caption/facts_pack.test.js",

@@ -91,6 +91,8 @@ function artworkExisting(extra) {
     seed: 1,
     params_json: "{}",
     image: "img.webp",
+    source_media: [],
+    input_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     ...extra,
   })
 }
@@ -169,6 +171,74 @@ describe("artwork lifecycle policy", () => {
     )
     assert.equal(record.data.status, "requested")
     assert.match(record.data.subject_key, /halifax/i)
+  })
+
+  it("refuses a try-on create without recorded likeness consent (error)", () => {
+    const lifecycle = loadLifecycle()
+    const traveler = rec({
+      id: "trav1",
+      user: "user1",
+      scope: "s1",
+      created_by: "user1",
+    })
+    const record = rec({
+      subject_collection: "travelers",
+      subject_id: "trav1",
+      role: "tryon",
+      prompt_override: "try-on from traveler photograph",
+    })
+    assert.throws(
+      () =>
+        lifecycle.runHook(
+          {
+            collection: { name: "artworks" },
+            record,
+            app: {
+              findRecordById(col, id) {
+                if (col === "travelers" && id === "trav1") return traveler
+                throw new Error("missing")
+              },
+            },
+          },
+          "create",
+          "artworks"
+        ),
+      /likeness consent/
+    )
+  })
+
+  it("fills a try-on create when the traveler has a grant (expected)", () => {
+    const lifecycle = loadLifecycle()
+    const traveler = rec({
+      id: "trav1",
+      user: "user1",
+      scope: "s1",
+      created_by: "user1",
+      likeness_consent: { by: "user1" },
+    })
+    const record = rec({
+      subject_collection: "travelers",
+      subject_id: "trav1",
+      role: "tryon",
+      prompt_override: "try-on from traveler photograph",
+    })
+    lifecycle.runHook(
+      {
+        collection: { name: "artworks" },
+        record,
+        app: {
+          findRecordById(col, id) {
+            if (col === "travelers" && id === "trav1") return traveler
+            throw new Error("missing")
+          },
+        },
+      },
+      "create",
+      "artworks"
+    )
+    assert.equal(record.data.status, "requested")
+    assert.equal(record.data.role, "tryon")
+    assert.match(String(record.data.subject_key || ""), /travelers/)
   })
 
   it("rejects an illegal status transition (error)", () => {
