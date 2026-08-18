@@ -13,8 +13,8 @@ document, not the reverse. A collection that this document does not cover must n
 **Amendment, 2026-08-15.** This contract admits two templates and four collections. The
 templates are T6 (conflict) and T7 (own row, server create). The collections are `invites`,
 `published_media`, `backup_targets`, and `album_exclusions`. `devices` is T7. `conflicts` is
-T6. Section 7.5 names the one route that writes with server privilege. Sections 4, 5, 7.5,
-and 9 carry the change.
+T6. Sections 7.5 and 7.8 name the routes that write with server privilege. Sections 4, 5, 7.5,
+7.8, and 9 carry the change.
 
 **Section 5 records the shipped schema.** Each row names a collection a migration in
 `D:\projects\tripplanner\pb\pb_migrations\` creates, and the template that `define()` applies.
@@ -514,7 +514,7 @@ fails the gate on the day of the upgrade.
 **A route writes with server privilege, and that bypasses the rule templates by design.** The
 templates in §4 answer one question: how does this row reach a scope the caller belongs to? A
 caller who holds no token has no scope, so no template can answer it. The route answers it
-instead. Every such bypass is named here, and nowhere else.
+instead. Every such bypass is named here or in §7.8, and nowhere else.
 
 **`POST /api/tp/register` is the only path that creates a `devices` row.** The route reads an
 `invites` row by `code`, checks `redeemed`, creates the `devices` row, and
@@ -624,6 +624,19 @@ requires every control to name its side.
 **The enrichment worker uses the admin credential and nothing else.** `places`, `facts`, and
 `sources` are unscoped T5 collections, so no `users` identity can write them and no scope bounds
 them. The client reads them only through the §7.2 route.
+
+### 7.8 Sync push
+
+**`POST /api/tp/sync/push` is the only member path that updates a merge subject.** A raw
+collection PATCH last-write-wins, and product-spec §13.2 forbids that. The route authenticates
+as the device user and saves with server privilege so it can write a field subset. The access
+kernel still runs on every `app.save()` the route makes. `assertMayPush` is admission (may this
+user write this row), not a second I1 check. I1 stays on the kernel.
+
+A raw **PATCH** of a merge subject is refused. Create through the collection API stays. Superuser
+PATCH stays, so seed still writes. `conflicts` (T6), `artworks`, `captions`, and the device and
+log collections stay on their templates. `album_exclusions` (T1) and `share_proposals` (T4) are
+merge subjects: they are traveler writes, and a silent overwrite can undo an I6 exclusion.
 
 ---
 
