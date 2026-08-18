@@ -195,7 +195,12 @@ describe("contract §5 inventory tracks the migrations", () => {
   it("names every shipped collection and no unshipped one", () => {
     const contract = [...contractInventory().keys()].sort()
     const shipped = [...migrationInventory().keys()]
-      .filter((name) => name !== "published_media" && name !== "invites")
+      .filter(
+        (name) =>
+          name !== "published_media" &&
+          name !== "invites" &&
+          name !== "backup_targets"
+      )
       .sort()
     assert.deepEqual(contract, shipped)
   })
@@ -218,6 +223,10 @@ describe("contract §5 inventory tracks the migrations", () => {
         assert.equal(template, "T5")
         continue
       }
+      if (name === "backup_targets") {
+        assert.equal(template, "T3")
+        continue
+      }
       if (name === "conflicts") {
         assert.equal(template, "T6")
         continue
@@ -234,6 +243,10 @@ describe("contract §5 inventory tracks the migrations", () => {
 
   it("conflicts define() in migrations uses T6", () => {
     assert.equal(migrationInventory().get("conflicts"), "T6")
+  })
+
+  it("backup_targets define() in migrations uses T3", () => {
+    assert.equal(migrationInventory().get("backup_targets"), "T3")
   })
 })
 

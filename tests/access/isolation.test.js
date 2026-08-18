@@ -126,7 +126,10 @@ describe("TripPlanner access isolation", () => {
     const collections = await liveCollections(adminPb)
     const expected = [...contractCollectionNames()].sort()
     const compared = collections.filter(
-      (name) => name !== "published_media" && name !== "invites"
+      (name) =>
+        name !== "published_media" &&
+        name !== "invites" &&
+        name !== "backup_targets"
     )
     assert.deepEqual(compared, expected)
 

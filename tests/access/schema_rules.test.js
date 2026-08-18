@@ -92,7 +92,15 @@ describe("schema live rules", { skip: !hasPb }, () => {
         continue
       }
       for (const key of RULE_KEYS) {
-        if (!sameRule(col[key], want[key])) {
+        let expected = want[key]
+        // token_ref is a credential. Stock T3 list/view is member-read.
+        if (
+          col.name === "backup_targets" &&
+          (key === "listRule" || key === "viewRule")
+        ) {
+          expected = RULES.T3.createRule
+        }
+        if (!sameRule(col[key], expected)) {
           mismatches.push(
             col.name +
               "." +
@@ -100,7 +108,7 @@ describe("schema live rules", { skip: !hasPb }, () => {
               " live " +
               JSON.stringify(col[key]) +
               " != " +
-              JSON.stringify(want[key])
+              JSON.stringify(expected)
           )
         }
       }

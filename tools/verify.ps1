@@ -228,6 +228,7 @@ try {
     "tests/access/schema_invites.test.js",
     "tests/access/schema_t6_conflicts.test.js",
     "tests/access/schema_notice_log.test.js",
+    "tests/access/schema_backup_targets.test.js",
     "tests/access/invite_lib.test.js",
     "tests/access/invite_mint.test.js",
     "tests/access/register_lib.test.js",
@@ -575,7 +576,12 @@ try {
         } else {
           $want = $RULES.$tmpl
           foreach ($k in $ruleKeys) {
-            if (-not (Test-SameRule $c.$k $want.$k)) { $hits += $k }
+            $expect = $want.$k
+            # token_ref is a credential. Stock T3 list/view is member-read.
+            if ($c.name -eq "backup_targets" -and ($k -eq "listRule" -or $k -eq "viewRule")) {
+              $expect = $want.createRule
+            }
+            if (-not (Test-SameRule $c.$k $expect)) { $hits += $k }
           }
         }
       }

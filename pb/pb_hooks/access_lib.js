@@ -98,6 +98,7 @@ function scopedCollectionNames() {
     "artworks",
     "captions",
     "published_media",
+    "backup_targets",
   ]
 }
 
