@@ -38,6 +38,16 @@ function Write-Fail([string]$msg) {
   exit 1
 }
 
+# Live unset is null. A closed template is null. Some APIs emit "".
+function Test-ClosedRule($v) {
+  return ($null -eq $v) -or ($v -eq "")
+}
+
+function Test-SameRule($live, $want) {
+  if (Test-ClosedRule $want) { return (Test-ClosedRule $live) }
+  return $live -eq $want
+}
+
 function Ensure-Dir($p) {
   if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
 }
@@ -187,6 +197,7 @@ try {
     "tests/access/collection_rules.test.js",
     "tests/access/schema_autodate.test.js",
     "tests/access/schema_cascade.test.js",
+    "tests/access/schema_rules.test.js",
     "tests/access/after_write.test.js",
     "tests/access/scope_lib.test.js",
     "tests/access/access_lib.test.js",
@@ -469,28 +480,72 @@ try {
     }
   }
 
-  # Collection rule audit (must succeed).
+  # Collection rule audit: live rule must match RULES[template] string for string.
   $colPass = 0
   $colTotal = 0
   $openHits = @()
   try {
+    # Load RULES from collection_rules.js so this file does not copy the strings.
+    $dumpPath = Join-Path $TmpRoot "dump-rules.cjs"
+    $rulesOut = Join-Path $TmpRoot "rules-out.txt"
+    $rulesErr = Join-Path $TmpRoot "rules-err.txt"
+    Set-Content -LiteralPath $dumpPath -Encoding ASCII -Value @(
+      'const path = require("path")'
+      'const file = path.join(__dirname, "..", "pb", "pb_hooks", "collection_rules.js")'
+      'process.stdout.write(JSON.stringify(require(file).RULES))'
+    )
+    $dumpProc = Start-Process -FilePath "node" `
+      -ArgumentList @($dumpPath) `
+      -WorkingDirectory $Root `
+      -RedirectStandardOutput $rulesOut -RedirectStandardError $rulesErr `
+      -PassThru -NoNewWindow -Wait
+    if ($dumpProc.ExitCode -ne 0) {
+      $dumpText = ""
+      if (Test-Path $rulesErr) { $dumpText = Get-Content $rulesErr -Raw }
+      throw ("RULES dump failed: " + $dumpText)
+    }
+    $RULES = (Get-Content $rulesOut -Raw) | ConvertFrom-Json
+    if ($null -eq $RULES) { throw "RULES dump parsed to null" }
+
+    $templateOf = @{}
+    Get-ChildItem $MigDir -Filter "*.js" | ForEach-Object {
+      $text = Get-Content $_.FullName -Raw
+      $rx = [regex]'define\(app, users, scopes, "([a-z_]+)", "(T\d)"'
+      foreach ($m in $rx.Matches($text)) {
+        $templateOf[$m.Groups[1].Value] = $m.Groups[2].Value
+      }
+    }
+
     $loginBody = @{ identity = $AdminEmail; password = $AdminPassword } | ConvertTo-Json
     $login = Invoke-RestMethod -Uri "$baseUrl/api/collections/_superusers/auth-with-password" `
       -Method POST -Body $loginBody -ContentType "application/json"
     $headers = @{ Authorization = $login.token }
     $cols = Invoke-RestMethod -Uri "$baseUrl/api/collections?perPage=200" -Headers $headers
+    $ruleKeys = @("listRule", "viewRule", "createRule", "updateRule", "deleteRule")
     foreach ($c in $cols.items) {
       if ($c.name -like "_*") { continue }
       if ($c.type -eq "view") { continue }
       $colTotal++
-      $emptyRules = @()
-      if ($c.listRule -eq "") { $emptyRules += "listRule" }
-      if ($c.viewRule -eq "") { $emptyRules += "viewRule" }
-      if ($c.createRule -eq "") { $emptyRules += "createRule" }
-      if ($c.updateRule -eq "") { $emptyRules += "updateRule" }
-      if ($c.deleteRule -eq "") { $emptyRules += "deleteRule" }
-      if ($emptyRules.Count -gt 0) {
-        $openHits += ($c.name + " " + ($emptyRules -join ","))
+      $hits = @()
+      if ($c.name -eq "users" -or $c.name -eq "scopes") {
+        foreach ($k in $ruleKeys) {
+          if ($c.$k -eq "") { $hits += $k }
+        }
+      } else {
+        $tmpl = $templateOf[$c.name]
+        if (-not $tmpl) {
+          $hits += "no template"
+        } elseif (-not $RULES.$tmpl) {
+          $hits += ("missing RULES." + $tmpl)
+        } else {
+          $want = $RULES.$tmpl
+          foreach ($k in $ruleKeys) {
+            if (-not (Test-SameRule $c.$k $want.$k)) { $hits += $k }
+          }
+        }
+      }
+      if ($hits.Count -gt 0) {
+        $openHits += ($c.name + " " + ($hits -join ","))
       } else {
         $colPass++
       }
@@ -506,7 +561,7 @@ try {
   }
   if ($colPass -ne $colTotal) {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
-    Write-Fail ("collections with open rules: {0}/{1} ruled ({2})" -f $colPass, $colTotal, ($openHits -join "; "))
+    Write-Fail ("collections with rule drift: {0}/{1} ruled ({2})" -f $colPass, $colTotal, ($openHits -join "; "))
   }
 
   Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}  coverage line {3} branch {4}" -f `

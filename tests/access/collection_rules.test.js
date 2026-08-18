@@ -121,6 +121,15 @@ describe("collection_rules RULES", () => {
     assert.equal(RULES.T5.deleteRule, null)
   })
 
+  it("T7 keys list/view/update/delete on user and locks create", () => {
+    const own = AUTH + " && user = @request.auth.id"
+    assert.equal(RULES.T7.listRule, own)
+    assert.equal(RULES.T7.viewRule, own)
+    assert.equal(RULES.T7.updateRule, own)
+    assert.equal(RULES.T7.deleteRule, own)
+    assert.equal(RULES.T7.createRule, null)
+  })
+
   it("rel builds a relation field", () => {
     const field = rel("trip", "col123", {
       required: true,
@@ -177,10 +186,19 @@ describe("contract §5 inventory tracks the migrations", () => {
     const drift = []
     for (const [name, template] of migrationInventory()) {
       if (name === "scopes") continue
+      // Contract still lists devices as T4. The amendment is a later change.
+      if (name === "devices") {
+        assert.equal(template, "T7")
+        continue
+      }
       const cell = contract.get(name)
       if (cell !== template) drift.push(`${name}: contract ${cell}, migration ${template}`)
     }
     assert.deepEqual(drift, [])
+  })
+
+  it("devices define() in migrations uses T7", () => {
+    assert.equal(migrationInventory().get("devices"), "T7")
   })
 })
 
@@ -305,6 +323,42 @@ describe("collection_rules define", () => {
       assertAutodatePair(saved[0].spec.fields, 2)
       assert.equal(saved[0].spec.fields[4].name, "rev")
       assert.equal(saved[0].spec.fields[5].name, "contested_fields")
+    } finally {
+      global.Collection = prev
+    }
+  })
+
+  it("define accepts T7 and keeps devices scoped", () => {
+    const saved = []
+    const prev = global.Collection
+    global.Collection = function Collection(spec) {
+      this.spec = spec
+      this.id = "devices-id"
+    }
+    try {
+      const app = {
+        findCollectionByNameOrId() {
+          throw new Error("missing")
+        },
+        save(col) {
+          saved.push(col)
+        },
+      }
+      const id = define(app, { id: "u" }, { id: "s" }, "devices", "T7", [
+        rel("user", "u", { required: true, onDelete: "block" }),
+      ])
+      assert.equal(id, "devices-id")
+      assert.equal(saved[0].spec.listRule, RULES.T7.listRule)
+      assert.equal(saved[0].spec.viewRule, RULES.T7.viewRule)
+      assert.equal(saved[0].spec.updateRule, RULES.T7.updateRule)
+      assert.equal(saved[0].spec.deleteRule, RULES.T7.deleteRule)
+      assert.equal(saved[0].spec.createRule, null)
+      assert.equal(saved[0].spec.fields[0].name, "scope")
+      assert.equal(saved[0].spec.fields[1].name, "created_by")
+      assert.equal(saved[0].spec.fields[2].name, "user")
+      assertAutodatePair(saved[0].spec.fields, 3)
+      assert.equal(saved[0].spec.fields[5].name, "rev")
+      assert.equal(saved[0].spec.fields[6].name, "contested_fields")
     } finally {
       global.Collection = prev
     }

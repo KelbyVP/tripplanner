@@ -1,6 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Shared collection RULES + define (T1–T5).
+ * Shared collection RULES + define (T1–T5, T7).
  * PocketBase 0.39 multi-relation rules use `.id ?=`.
  * Required from migrations inside the migrate callback:
  *   require(`${__hooks}/collection_rules.js`)
@@ -48,6 +48,13 @@ var RULES = {
     updateRule: null,
     deleteRule: null,
   },
+  T7: {
+    listRule: AUTH + " && user = @request.auth.id",
+    viewRule: AUTH + " && user = @request.auth.id",
+    updateRule: AUTH + " && user = @request.auth.id",
+    deleteRule: AUTH + " && user = @request.auth.id",
+    createRule: null,
+  },
 }
 
 function rel(name, collectionId, opts) {
@@ -78,7 +85,7 @@ function rel(name, collectionId, opts) {
  * @param {*} users users collection
  * @param {*} scopes scopes collection
  * @param {string} name
- * @param {string} template T1–T5
+ * @param {string} template T1–T5 or T7
  * @param {object[]} extraFields
  * @param {{ scoped?: boolean, indexes?: string[] }} opts
  */

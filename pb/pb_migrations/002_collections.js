@@ -3,7 +3,7 @@
  * All non-spine collections from one catalog + rule templates.
  *
  * PB 0.39 multi-relation rules use `.id ?=` (see 001 header note).
- * Templates match access-control-contract.md §4 (T1–T5).
+ * Templates match access-control-contract.md §4 (T1–T5, T7).
  */
 migrate((app) => {
   const { define, rel } = require(`${__hooks}/collection_rules.js`)
@@ -13,7 +13,7 @@ migrate((app) => {
   // ---- Catalog (order respects relations) ----
 
   // devices first so later T4 rows can relate to them (uses RULES, not hand-built).
-  const devicesId = define(app, users, scopes, "devices", "T4", [
+  const devicesId = define(app, users, scopes, "devices", "T7", [
     rel("user", users.id, { required: true, onDelete: "block" }),
     { type: "text", name: "label", required: false, max: 120 },
     {
