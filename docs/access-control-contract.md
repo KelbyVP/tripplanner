@@ -12,14 +12,13 @@ document, not the reverse. A collection that this document does not cover must n
 
 **Amendment, 2026-08-15.** This contract admits two templates and four collections. The
 templates are T6 (conflict) and T7 (own row, server create). The collections are `invites`,
-`published_media`, `backup_targets`, and `album_exclusions`. `devices` moves from T4 to T7,
-and `conflicts` moves from T1 to T6. Section 7.5 names the one route that writes with server
-privilege. Sections 4, 7.5, 9, and 11 carry the change.
+`published_media`, `backup_targets`, and `album_exclusions`. `devices` is T7. `conflicts` is
+T6. Section 7.5 names the one route that writes with server privilege. Sections 4, 5, 7.5,
+and 9 carry the change.
 
-**The four collections and the two template moves land with migration 012, and §11 holds them
-until it runs.** Section 5 records the shipped schema alone, because assertion 1 of §9 compares
-§5 to the live server. A collection listed in §5 before its migration exists fails that
-assertion and reports a schema defect that nobody introduced.
+**Section 5 records the shipped schema.** Each row names a collection a migration in
+`D:\projects\tripplanner\pb\pb_migrations\` creates, and the template that `define()` applies.
+Assertion 1 of §9 compares this table to the live server on every schema change.
 
 **Second amendment, 2026-08-15.** Five carried-over decisions are now ruled. Section 7.1 records
 the shipped `users` rule. Section 5.2 rules Scope A as the trip gate. Section 7.4 records the
@@ -211,13 +210,8 @@ absent from this table must not ship.**
 
 **Section 5 records the shipped schema, and only the shipped schema.** Each row names the
 collection a migration in `D:\projects\tripplanner\pb\pb_migrations\` creates, and the template
-that migration applies. Assertion 1 of §9 compares this table to the live server on every
+that `define()` applies. Assertion 1 of §9 compares this table to the live server on every
 schema change, so a row that names a collection nobody built fails the gate.
-
-**Schema that migration 012 lands sits in §11 until the migration runs.** Section 11 carries
-the four new collections, the two template moves, and the reason for each. The two sections
-swap content in one change, on the day `012` applies. Neither section holds a collection the
-other one holds.
 
 ### Access spine
 
@@ -225,12 +219,13 @@ other one holds.
 |---|---|---|
 | `users` | auth | PocketBase auth collection. `listRule` and `viewRule` limited to self plus `visible_peers`; see §7.1. Person search adds `enrollment_photos` (file, images only, five maximum), `face_signature` (JSON under 4 KB, up to five 128-float face embeddings), and `face_signature_model` (text, the model name) |
 | `scopes` | special | See §5.1 |
-| `devices` | T4 | Keys on `created_by` today. Migration 012 moves the row to T7 and keys it on `user`. See §5.0, §7.5, and §11 |
+| `devices` | T7 | The rule keys on `user`. Server create only. See §5.0 and §7.5 |
+| `invites` | T5 | Server-only, unscoped. Fields `code`, `user`, `home_scope`, `granted_scopes`, `redeemed`, `created_by`. No `expires`. No client lists it. See §7.5 |
 
-#### 5.0 Why `devices` moves from T4 to T7
+#### 5.0 Why `devices` is T7
 
 T4 keys on `created_by`, so a device the owner registers for another traveler stays invisible
-to that traveler and that traveler cannot revoke it.
+to that traveler and that traveler cannot revoke it. T7 keys on `user`.
 
 #### 5.1 `scopes` rules
 
@@ -327,26 +322,25 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 
 | Collection | Template | Notes |
 |---|---|---|
-| `memories` | T4 | Author-only. Live rules stay T4. Promotion as specified in §7.4 cannot work on a single T4 collection: a copy in a shared scope is still author-only. Album rows are T1, so a member can list `album_media` and then fail to read the memory file. Migration 012 resolves this with `published_media`; see §11 |
+| `memories` | T4 | Author-only. Live rules stay T4. Promotion writes a copy into `published_media`. Album rows are T1. Members list `album_media` and read the published copy, never the T4 file URL. See §7.4 |
+| `published_media` | T1 | Published surface of the media plane. Carries `source_memory` and `scope`. Approval writes the copy here. Members of the target scope read it. `memories` stays T4. TDD-01 §6.8.3 |
 | `albums` | T1 | |
 | `album_media` | T1 | Join. Carries its own `scope`, matching the album |
+| `album_exclusions` | T1 | One row keeps one memory out of one album. Fields `album`, `memory`, `reason`. Render subtracts these rows on the server, never on the client. Exclusion is reversible. TDD-01 §6.8.4 |
 | `share_proposals` | T4 | Author-only until approved. Brief adds `decided_at`, `published_memory`, `revoked_at`. TDD-01 §6.8.3 |
 
 ### Machinery
 
 | Collection | Template | Notes |
 |---|---|---|
-| `conflicts` | T1 | Visible to the scope whose row is contested. Migration 012 moves the row to T6 and narrows it to the participants and the scope owners. See §11 |
+| `conflicts` | T6 | Participants and scope owners read and update. Server create. No delete. See §4 T6 |
 | `artworks` | T1 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal |
 | `captions` | T1 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. |
 | `device_clocks` | T4 | A device's offset is the owner's business |
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | |
 | `sync_log` | T4 | |
-
-**Section 11 carries the Phase 1 additions to this table.** It names `invites`,
-`published_media`, `album_exclusions`, and `backup_targets`, and it carries the `devices` and
-`conflicts` template moves.
+| `backup_targets` | T3 | Owner write. List and view are owner-only, so a couple partner does not read `token_ref`. Fields `provider`, `account_id`, `folder_id`, `token_ref`, `key_ref`. One row per scope. TDD-01 §6.8.7 |
 
 ---
 
@@ -532,6 +526,10 @@ stamps `redeemed`. No client create rule opens on `devices` (§4, T7). No client
 them. An owner grants membership at mint, on the `scopes` record, the ordinary way (§3, §5.1).
 Two paths to membership would give two places to audit, and §8 containment depends on one.
 
+**An invite code never expires.** Design principle D11 removes the expiry, because an expiry
+defends against a stranger who finds an old code, and that is an attacker, not a mistake. The
+code still carries `redeemed`: a spent code cannot register a second device by mistake.
+
 ### 7.6 Deleted-member data
 
 Two questions live here. One asks what happens to a row when its author leaves a scope. The
@@ -689,9 +687,8 @@ only mechanism that survives contact with new features.
 **The numbers in this table are requirement ids, not test names.**
 `D:\projects\tripplanner\tests\access\isolation.test.js` numbers its own cases in the order they
 were written, and the two sequences diverged when the 2026-08-15 amendment added assertions 16
-and 17 for `invites`, a collection that has not shipped. The gate owes the contract the
-assertion, never the number. Every row of this table must map to at least one live case, and the
-test comment names the row it satisfies.
+and 17 for `invites`. The gate owes the contract the assertion, never the number. Every row of
+this table must map to at least one live case, and the test comment names the row it satisfies.
 
 ---
 
@@ -713,72 +710,3 @@ specified yet.
 **A new feature carries no open item into this document.** Answer the five questions, name the
 template, and write the rule in the section that owns the subject. A contract with a list of
 items for later is a contract that nobody can trust on the day it matters.
-
----
-
-## 11. Migration 012 — the schema Phase 1 lands
-
-**This section is not an open item. Every rule below is decided.** It holds the four
-collections and the two template moves that the 2026-08-15 amendment rules, and it holds them
-here because migration `012` has not run. TDD-01 §8 step 1.2 claims the migration number, and
-TDD-01 §8 gates the wave on the production backup of Phase A and on Kelby's quiet-window
-ruling K3.
-
-**Section 5 and this section swap content in one change.** On the day `012` applies, each row
-below moves into the §5 table it names, and this section goes away. A row lives in one section,
-never in both. Section 5 must equal the live schema, because assertion 1 of §9 compares the two
-on every schema change, and a contract that claims an unbuilt collection fails that comparison
-without naming a real defect.
-
-### The four new collections
-
-| Collection | Template | Lands in §5 table | Notes |
-|---|---|---|---|
-| `invites` | T5 | Access spine | Server-only, unscoped. Fields `code`, `user`, `home_scope`, `granted_scopes`, `redeemed`, `created_by`. No client ever lists it. See §7.5 |
-| `published_media` | T1 | Journal | The published surface of the media plane. Carries `source_memory` and `scope`. Approval writes the copy here, so members of the target scope read it. `memories` stays T4. TDD-01 §6.8.3 |
-| `album_exclusions` | T3 | Journal | Fields `album`, `memory`, `reason`. Render subtracts these rows server-side, never on the client. Exclusion is reversible; revocation is not. TDD-01 §6.8.4 |
-| `backup_targets` | T3 | Machinery | Owner-only. One row per scope. A destination is a cloud account, not a file path. Fields `scope`, `provider` (`google_drive`), `account_id` (the connected Google account), `folder_id` (the destination folder in that Drive), `token_ref` (a reference to the stored OAuth token, never the token), `encrypt` (default false), `key_ref`, `last_run_at`, `last_verified_at`. A scope with no row is reported as unbacked, never defaulted to another person's destination. The row set replicates to ops configuration outside `pb_data`. TDD-01 §6.8.7 |
-
-`invites` is unscoped, so `define()` gets `scoped: false`. The row names its target scopes as
-data, not as a `scope` relation.
-
-An invite code never expires. Design principle D11 removes the expiry, because an expiry
-defends against a stranger who finds an old code, and that is an attacker, not a mistake. This
-application serves four named people. The code still carries `redeemed`: a spent code cannot
-register a second device by mistake.
-
-**`album_exclusions` is T3, so the scope owner alone writes it.** An exclusion decides what
-leaves a scope, which is the invariant I6 boundary, and a wrong exclusion is a permanent
-accident, because a person cannot unsee a photo that reached an album. `backup_targets` is T3
-for the same reason, so the two rows stay consistent.
-
-### The two template moves
-
-| Collection | Today | After 012 | Reason |
-|---|---|---|---|
-| `devices` | T4 | T7 | §5.0. T4 keys on `created_by`, so a device the owner registers for another traveler stays invisible to that traveler |
-| `conflicts` | T1 | T6 | §4 template T6. T1 shows a contested row to the whole scope; T6 narrows it to the participants and the scope owners |
-
-**`conflicts.participants` carries no writer yet.** TDD-01 §6.9 defines the participants as the
-union of `versions[].by`, so the field is denormalized from that array, and the Phase 1
-migration must fill it before any T6 rule can evaluate. Rule of thumb from §6: a hook must own
-the field, because the rule references it.
-
-**Ruling, 2026-08-15. T6 and T7 land with their fields, in one migration, or not at all.**
-`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js` holds T1 to T5 today, and the live
-schema puts `devices` on T4 and `conflicts` on T1. A rule that names a field the schema lacks
-evaluates to no match, so it fails closed and hides live rows. Four steps run together in
-migration 012:
-
-1. Add `participants` to `conflicts` and the hook that fills it.
-2. Add T6 and T7 to `RULES` in `collection_rules.js`.
-3. Move `conflicts` to T6 and `devices` to T7, and ship the §7.5 route in the same change.
-4. Move every row of this section into the §5 table it names, and delete this section.
-
-No code names T6 or T7 before that migration. No collection moves template on its own.
-
-### Assertions that wait on this migration
-
-Rows 16, 17, and 25 of the §9 table read `invites` and the register route. Each one becomes a
-live case in the same change, per step 4 above. Until then the §9 table states the requirement
-and the gate carries no case for it, which §9 already records.

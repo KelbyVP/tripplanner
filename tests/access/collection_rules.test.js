@@ -192,52 +192,29 @@ describe("collection_rules RULES", () => {
 })
 
 describe("contract §5 inventory tracks the migrations", () => {
-  it("names every shipped collection and no unshipped one", () => {
-    const contract = [...contractInventory().keys()].sort()
-    const shipped = [...migrationInventory().keys()]
-      .filter(
-        (name) =>
-          name !== "published_media" &&
-          name !== "invites" &&
-          name !== "backup_targets" &&
-          name !== "album_exclusions"
-      )
-      .sort()
-    assert.deepEqual(contract, shipped)
-  })
-
-  it("gives each collection the template its migration applies", () => {
+  it("names every shipped collection and no unshipped one, with the same template letter", () => {
     const contract = contractInventory()
+    const shipped = migrationInventory()
     const drift = []
-    for (const [name, template] of migrationInventory()) {
-      if (name === "scopes") continue
-      // Contract still lists devices as T4. The amendment is a later change.
-      if (name === "devices") {
-        assert.equal(template, "T7")
-        continue
-      }
-      if (name === "published_media") {
-        assert.equal(template, "T1")
-        continue
-      }
-      if (name === "invites") {
-        assert.equal(template, "T5")
-        continue
-      }
-      if (name === "backup_targets") {
-        assert.equal(template, "T3")
-        continue
-      }
-      if (name === "album_exclusions") {
-        assert.equal(template, "T1")
-        continue
-      }
-      if (name === "conflicts") {
-        assert.equal(template, "T6")
-        continue
+    for (const [name, template] of shipped) {
+      if (name !== "scopes") {
+        assert.equal(
+          Object.hasOwn(RULES, template),
+          true,
+          `${name} template ${template} is not a RULES key`
+        )
       }
       const cell = contract.get(name)
-      if (cell !== template) drift.push(`${name}: contract ${cell}, migration ${template}`)
+      if (cell === undefined) {
+        drift.push(`${name}: missing from contract, migration ${template}`)
+      } else if (cell !== template) {
+        drift.push(`${name}: contract ${cell}, migration ${template}`)
+      }
+    }
+    for (const name of contract.keys()) {
+      if (!shipped.has(name)) {
+        drift.push(`${name}: in contract, not in migrations`)
+      }
     }
     assert.deepEqual(drift, [])
   })
