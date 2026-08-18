@@ -42,18 +42,9 @@ onRecordUpdate((e) => {
     throw new Error("tasks.state is required")
   }
   e.record.set("status", u.statusFromState(state))
-  e.next()
-}, "tasks")
-
-onRecordUpdateRequest((e) => {
-  if (e.collection.name !== "tasks") {
-    e.next()
-    return
-  }
+  // Member task writes go through POST /api/tp/sync/push. That path uses
+  // app.save(), so a request-only stamp never runs.
   try {
-    var u = require(`${__hooks}/reminders_util.js`)
-    var state = e.record.get("state")
-
     if (state === "confirmed") {
       // Stamp only standing/trip passport watches (watch: keys). entry: never stamps.
       var concernKey = e.record.get("concern_key")
@@ -72,4 +63,4 @@ onRecordUpdateRequest((e) => {
     console.log("reminders: confirm stamp on update failed: " + err)
   }
   e.next()
-})
+}, "tasks")

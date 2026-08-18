@@ -281,6 +281,8 @@ function parsePushRequest(body, col) {
   var i
   for (i = 0; i < keys.length; i++) {
     if (SERVER_OWNED[keys[i]]) {
+      // Create may name scope. Update must not.
+      if (keys[i] === "scope" && base_rev === 0) continue
       return {
         ok: false,
         error: "changed contains server-owned field " + keys[i],
@@ -417,6 +419,22 @@ function assertBaseJson(parsed, serverRev) {
 function nowIso(fallback) {
   if (fallback) return fallback
   return new Date().toISOString()
+}
+
+function parseJsonIfText(val) {
+  if (typeof val !== "string") return val
+  var s = val.trim()
+  var ch = s.charAt(0)
+  if (ch !== "{" && ch !== "[") return val
+  try {
+    return JSON.parse(s)
+  } catch (err) {
+    return val
+  }
+}
+
+function fieldValue(rec, name) {
+  return parseJsonIfText(coerceJsonRaw(rec.get(name)))
 }
 
 function asVersions(val) {
@@ -560,7 +578,7 @@ function applyMerge(txApp, e, parsed, subject, createdConflicts) {
         baseRev: parsed.base_rev,
         serverRev: serverRev,
         baseValue: parsed.base_json[f],
-        serverValue: live.get(f),
+        serverValue: fieldValue(live, f),
         incomingValue: parsed.changed[f],
         deleted: false,
         serverDeleted: false,
@@ -574,7 +592,7 @@ function applyMerge(txApp, e, parsed, subject, createdConflicts) {
         if (nextContested.indexOf(f) < 0) nextContested.push(f)
         conflicted.push({
           field: f,
-          serverValue: live.get(f),
+          serverValue: fieldValue(live, f),
           incoming: parsed.changed[f],
         })
       }
@@ -707,6 +725,10 @@ function handlePush(e) {
     if (parsed.deleted) throw new BadRequestError(MSG_DELETES)
     if (parsed.base_rev > 0) throw new NotFoundError("record not found")
     return createThroughPush(e.app, e, parsed)
+  }
+
+  if (Object.prototype.hasOwnProperty.call(parsed.changed, "scope")) {
+    throw new BadRequestError("changed contains server-owned field scope")
   }
 
   assertMayPush(e.app, parsed.collection, subject, String(e.auth.id))

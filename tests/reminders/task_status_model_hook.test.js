@@ -39,49 +39,29 @@ globalThis.onRecordUpdateRequest = collect(registered.updateRequest)
 require(join(hooksDir, "reminders_deliver.pb.js"))
 
 describe("reminders_deliver confirm stamp", () => {
-  it("skips a non-tasks update request and logs a stamp failure (edge, error)", () => {
-    const [req] = forTasks(registered.updateRequest)
-    let nexted = 0
-    req({ collection: { name: "days" }, next: () => nexted++ })
-    assert.equal(nexted, 1)
+  it("logs a stamp failure on the model update and still derives status (edge, error)", () => {
+    const handlers = forTasks(registered.update)
     const lines = []
     const orig = console.log
     console.log = function () {
       lines.push(Array.prototype.join.call(arguments, " "))
     }
     try {
-      req({
-        collection: { name: "tasks" },
-        record: {
-          get(name) {
-            if (name === "state") return "confirmed"
-            if (name === "concern_key") return "watch:d:1"
-            if (name === "document") return "d1"
-            return null
-          },
-        },
-        app: {
+      const ctx = taskEvent(
+        { state: "confirmed", concern_key: "watch:d:1", document: "d1" },
+        {
           findRecordById() {
             throw new Error("doc down")
           },
-        },
-        today: "2026-01-02",
-        next: () => nexted++,
-      })
-      req({
-        collection: { name: "tasks" },
-        record: {
-          get() {
-            throw new Error("record down")
-          },
-        },
-        next: () => nexted++,
-      })
+        }
+      )
+      for (const h of handlers) h(ctx.e)
+      assert.equal(ctx.sets.status, "done")
+      assert.equal(ctx.calls.next, handlers.length)
     } finally {
       console.log = orig
     }
     assert.ok(lines.some((l) => /stamp failed|confirm stamp/.test(l)))
-    assert.equal(nexted, 3)
   })
 })
 
@@ -237,7 +217,43 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
     assert.equal(ctx.calls.next, handlers.length)
   })
 
-  it("the confirm stamp still runs on the update request (expected)", () => {
+  it("logs an outer stamp failure and still derives status (error)", () => {
+    const handlers = forTasks(registered.update)
+    const lines = []
+    const orig = console.log
+    console.log = function () {
+      lines.push(Array.prototype.join.call(arguments, " "))
+    }
+    try {
+      let nexted = 0
+      const e = {
+        record: {
+          get(name) {
+            if (name === "state") return "confirmed"
+            if (name === "concern_key") throw new Error("record down")
+            return null
+          },
+          set() {},
+        },
+        app: {
+          findRecordById() {
+            throw new Error("no document")
+          },
+          save() {},
+        },
+        next() {
+          nexted++
+        },
+      }
+      for (const h of handlers) h(e)
+      assert.equal(nexted, handlers.length)
+    } finally {
+      console.log = orig
+    }
+    assert.ok(lines.some((l) => /confirm stamp on update failed/.test(l)))
+  })
+
+  it("the confirm stamp runs on the model update so a sync push still stamps (expected)", () => {
     const stamped = []
     const doc = {
       id: "doc1",
@@ -256,11 +272,41 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
         },
       }
     )
-    for (const entry of registered.updateRequest) entry.handler(ctx.e)
+    ctx.e.today = "2026-01-02"
+    for (const h of forTasks(registered.update)) h(ctx.e)
     assert.ok(
-      stamped.some((s) => s[0] === "last_confirmed_on"),
-      "watch: confirm must stamp the document"
+      stamped.some((s) => s[0] === "last_confirmed_on" && s[1] === "2026-01-02"),
+      "watch: confirm must stamp the document on app.save()"
     )
     assert.ok(stamped.some((s) => s[0] === "saved" && s[1] === "doc1"))
+    assert.equal(ctx.sets.status, "done")
+  })
+
+  it("the request hook no longer stamps last_confirmed_on (boundary)", () => {
+    const stamped = []
+    const doc = {
+      id: "doc1",
+      set(name, value) {
+        stamped.push([name, value])
+      },
+    }
+    const ctx = taskEvent(
+      { state: "confirmed", concern_key: "watch:doc1:365", document: "doc1" },
+      {
+        findRecordById() {
+          return doc
+        },
+        save(rec) {
+          stamped.push(["saved", rec.id])
+        },
+      }
+    )
+    ctx.e.today = "2026-01-02"
+    for (const entry of registered.updateRequest) entry.handler(ctx.e)
+    assert.equal(
+      stamped.some((s) => s[0] === "last_confirmed_on"),
+      false,
+      "confirm stamp belongs to the model hook so app.save() can reach it"
+    )
   })
 })

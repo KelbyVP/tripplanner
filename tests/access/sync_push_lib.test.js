@@ -95,6 +95,7 @@ function fakeApp(seed) {
     attribute_packs: (seed.attribute_packs || []).slice(),
     memories: (seed.memories || []).slice(),
     documents: (seed.documents || []).slice(),
+    packing_plans: (seed.packing_plans || []).slice(),
   }
   let n = 0
   const collections = {
@@ -110,6 +111,10 @@ function fakeApp(seed) {
     trips: fakeCollection("trips", []),
     expenses: fakeCollection("expenses", []),
     attribute_packs: fakeCollection("attribute_packs", []),
+    packing_plans: fakeCollection("packing_plans", [
+      { name: "lines", type: "json" },
+      { name: "prefs", type: "json" },
+    ]),
   }
   const app = {
     findRecordById(col, id) {
@@ -250,6 +255,17 @@ function seedWorld(opts) {
     rev: 1,
     contested_fields: [],
   })
+  const plan = fakeRecord("packing_plans", {
+    id: "plan1",
+    scope: "sHome",
+    created_by: "u-kelby",
+    trip: "tr1",
+    lines: opts.lines || [{ qty: 1, item: "socks" }],
+    prefs: opts.prefs || { rain: true },
+    rev: opts.planRev == null ? 2 : opts.planRev,
+    contested_fields: [],
+    updated: "2026-08-18T10:00:00.000Z",
+  })
   const app = fakeApp({
     users: [user, other],
     scopes: [scope],
@@ -259,8 +275,9 @@ function seedWorld(opts) {
     expenses: [expense],
     attribute_packs: [pack],
     memories: [memory],
+    packing_plans: [plan],
   })
-  return { app, user, other, scope, trip, device, device2, foreign, day, expense, pack, memory }
+  return { app, user, other, scope, trip, device, device2, foreign, day, expense, pack, memory, plan }
 }
 
 function envelope(extra) {
@@ -532,6 +549,37 @@ describe("parsePushRequest", () => {
         })
       ).error,
       /server-owned|created_by/
+    )
+  })
+
+  it("allows scope in changed only when base_rev is 0 (expected)", () => {
+    const create = lib.parsePushRequest(
+      envelope({
+        collection: "trips",
+        uuid: "tr-new",
+        base_rev: 0,
+        changed: {
+          type: "cruise",
+          name: "Escape",
+          start: "2026-09-26",
+          end: "2026-10-12",
+          scope: "sHome",
+        },
+      })
+    )
+    assert.equal(create.ok, true)
+    assert.equal(create.changed.scope, "sHome")
+    assert.match(
+      lib.parsePushRequest(
+        envelope({
+          collection: "trips",
+          uuid: "tr1",
+          base_rev: 1,
+          changed: { scope: "sHome" },
+          base_json: { scope: "sHome" },
+        })
+      ).error,
+      /server-owned|scope/
     )
   })
 
@@ -926,6 +974,104 @@ describe("handlePush", () => {
     assert.equal(day.get("port_name"), "Dartmouth")
     assert.equal(day.get("contested_fields").includes("__deleted"), true)
     assert.equal(app.store.conflicts[0].get("field"), "__deleted")
+  })
+
+  it("creates a trip from an explicit scope in changed (expected)", () => {
+    const { app } = seedWorld()
+    const e = pushEvent(
+      app,
+      envelope({
+        collection: "trips",
+        uuid: "tr-new",
+        base_rev: 0,
+        changed: {
+          type: "cruise",
+          name: "Escape",
+          start: "2026-09-26",
+          end: "2026-10-12",
+          scope: "sHome",
+        },
+      })
+    )
+    lib.handlePush(e)
+    assert.equal(e.status, 200)
+    const created = app.store.trips.find((t) => t.id === "tr-new")
+    assert.ok(created)
+    assert.equal(created.get("scope"), "sHome")
+    assert.equal(created.get("created_by"), "u-kelby")
+    assert.equal(created.get("rev"), 1)
+  })
+
+  it("refuses scope in changed on an update even when base_rev is 0 (error)", () => {
+    const { app, day } = seedWorld({ rev: 0, portName: "Halifax" })
+    assert.throws(
+      () =>
+        lib.handlePush(
+          pushEvent(
+            app,
+            envelope({
+              base_rev: 0,
+              changed: { scope: "sHome", port_name: "Bedford" },
+            })
+          )
+        ),
+      (err) => {
+        assert.equal(err.name, "BadRequestError")
+        assert.match(String(err.value), /server-owned|scope/)
+        return true
+      }
+    )
+    assert.equal(day.get("port_name"), "Halifax")
+  })
+
+  it("applies an independent packing_plans.lines JSON field from JSONRaw (expected)", () => {
+    const ancestor = [{ qty: 1, item: "socks" }]
+    const incoming = [{ qty: 2, item: "socks" }]
+    const { app, plan } = seedWorld({
+      lines: Array.from(Buffer.from(JSON.stringify(ancestor), "utf8")),
+      prefs: { rain: true },
+      planRev: 2,
+    })
+    const e = pushEvent(
+      app,
+      envelope({
+        collection: "packing_plans",
+        uuid: "plan1",
+        base_rev: 1,
+        changed: { lines: incoming },
+        base_json: { lines: ancestor },
+      })
+    )
+    lib.handlePush(e)
+    assert.equal(e.status, 200)
+    assert.equal(e.body.fields.lines.outcome, "applied")
+    assert.deepEqual(plan.get("lines"), incoming)
+    assert.equal((plan.get("contested_fields") || []).length, 0)
+  })
+
+  it("stores the parsed JSON incumbent on a lines conflict (expected)", () => {
+    const serverLines = [{ qty: 1, item: "socks" }]
+    const { app, plan } = seedWorld({
+      lines: Array.from(Buffer.from(JSON.stringify(serverLines), "utf8")),
+      planRev: 2,
+    })
+    const e = pushEvent(
+      app,
+      envelope({
+        collection: "packing_plans",
+        uuid: "plan1",
+        base_rev: 1,
+        changed: { lines: [{ qty: 2, item: "socks" }] },
+        base_json: { lines: [{ qty: 0, item: "socks" }] },
+      })
+    )
+    lib.handlePush(e)
+    assert.equal(e.status, 200)
+    assert.equal(e.body.fields.lines.outcome, "conflict")
+    assert.deepEqual(plan.get("lines"), Array.from(Buffer.from(JSON.stringify(serverLines), "utf8")))
+    const versions = app.store.conflicts[0].get("versions")
+    assert.deepEqual(versions[0].value, serverLines)
+    assert.equal(Array.isArray(versions[0].value), true)
   })
 
   it("creates a missing row when base_rev is 0 (expected)", () => {
