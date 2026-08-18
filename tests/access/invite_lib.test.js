@@ -211,6 +211,13 @@ function fakeApp(seed) {
       let hit = null
       if (/username/.test(filter) && params && params.u) {
         hit = rows.find((r) => r.get("username") === params.u)
+      } else if (/email/.test(filter) && params && params.p) {
+        const prefix = String(params.p).toLowerCase()
+        hit = rows.find((r) =>
+          String(r.get("email") || "")
+            .toLowerCase()
+            .startsWith(prefix)
+        )
       } else if (/email/.test(filter) && params && params.e) {
         hit = rows.find((r) => r.get("email") === params.e)
       } else if (/^user /.test(filter) && params && params.u) {
@@ -226,6 +233,11 @@ function fakeApp(seed) {
     },
     findAllRecords(col) {
       return store[col] || []
+    },
+    findAuthRecordByEmail(col, email) {
+      const row = (store[col] || []).find((r) => r.get("email") === email)
+      if (!row) throw new Error("missing auth email")
+      return row
     },
     save(rec) {
       if (!rec.id) {
@@ -305,6 +317,110 @@ describe("handleMint", () => {
     assert.ok(home)
     assert.deepEqual(home.get("owners"), [app.store.users[0].id])
     assert.equal(scopeB.get("members").includes(app.store.users[0].id), true)
+  })
+
+  it("reuses a seed traveler and their personal home on a first mint (expected)", () => {
+    const seedUser = fakeRecord("users", {
+      id: "u-kelby",
+      email: "kelby@tripplanner.test",
+    })
+    const scopeB = fakeRecord("scopes", {
+      id: "sB",
+      owners: ["u-kelby"],
+      editors: ["u-kelby", "u-jill"],
+      members: ["u-kelby", "u-jill"],
+    })
+    const scopeD = fakeRecord("scopes", {
+      id: "sD",
+      owners: ["u-kelby"],
+      editors: ["u-kelby"],
+      members: ["u-kelby"],
+    })
+    const app = fakeApp({ users: [seedUser], scopes: [scopeB, scopeD] })
+    const ev = mintEvent(
+      app,
+      {
+        username: "kelby",
+        display_name: "Kelby",
+        grants: [{ scope: "sB", role: "member" }],
+      },
+      "u-kelby"
+    )
+    ev.auth.email = "kelby@tripplanner.test"
+    ev.auth.get = function (name) {
+      return this[name]
+    }
+    lib.handleMint(ev)
+    assert.equal(app.store.users.length, 1)
+    assert.equal(app.store.users[0].id, "u-kelby")
+    assert.equal(app.store.scopes.length, 2)
+    assert.equal(app.store.invites.length, 1)
+    assert.equal(app.store.invites[0].get("user"), "u-kelby")
+    assert.equal(app.store.invites[0].get("home_scope"), "sD")
+  })
+
+  it("creates one home when the seed user has no personal scope (edge)", () => {
+    const seedUser = fakeRecord("users", {
+      id: "u-pat",
+      email: "pat@other.test",
+    })
+    const couple = fakeRecord("scopes", {
+      id: "sB",
+      owners: ["u-pat"],
+      editors: ["u-pat", "u-other"],
+      members: ["u-pat", "u-other"],
+    })
+    const app = fakeApp({ users: [seedUser], scopes: [couple] })
+    lib.handleMint(
+      mintEvent(
+        app,
+        {
+          username: "pat",
+          display_name: "Pat",
+          grants: [{ scope: "sB", role: "member" }],
+        },
+        "u-pat"
+      )
+    )
+    assert.equal(app.store.users.length, 1)
+    assert.equal(app.store.scopes.length, 2)
+    const home = app.store.scopes.find((s) => s.id !== "sB")
+    assert.ok(home)
+    assert.deepEqual(home.get("owners"), ["u-pat"])
+    assert.equal(app.store.invites[0].get("home_scope"), home.id)
+    assert.equal(app.store.invites[0].get("user"), "u-pat")
+  })
+
+  it("prefers the personal home whose label matches the display name (edge)", () => {
+    const seedUser = fakeRecord("users", {
+      id: "u-kelby",
+      email: "kelby@tripplanner.test",
+    })
+    const other = fakeRecord("scopes", {
+      id: "sOther",
+      label: "Other",
+      owners: ["u-kelby"],
+      editors: ["u-kelby"],
+      members: ["u-kelby"],
+    })
+    const scopeD = fakeRecord("scopes", {
+      id: "sD",
+      label: "Kelby",
+      owners: ["u-kelby"],
+      editors: ["u-kelby"],
+      members: ["u-kelby"],
+    })
+    const app = fakeApp({ users: [seedUser], scopes: [other, scopeD] })
+    lib.handleMint(
+      mintEvent(
+        app,
+        { username: "kelby", display_name: "Kelby", grants: [] },
+        "u-kelby"
+      )
+    )
+    assert.equal(app.store.users.length, 1)
+    assert.equal(app.store.scopes.length, 2)
+    assert.equal(app.store.invites[0].get("home_scope"), "sD")
   })
 
   it("reuses the user and home scope on a second mint (edge)", () => {
@@ -418,6 +534,35 @@ describe("handleMint", () => {
 })
 
 describe("invite mint coverage edges", () => {
+  it("covers email local-part and auth match leftovers", () => {
+    assert.equal(lib.emailLocalPart(""), "")
+    assert.equal(lib.emailLocalPart("@x.test"), "")
+    assert.equal(lib.emailLocalPart("Pat@X.TEST"), "pat")
+    assert.equal(lib.authMatchesUsername(null, "x"), false)
+    assert.equal(lib.authMatchesUsername({ id: "1" }, ""), false)
+    assert.equal(lib.authMatchesUsername({ id: "1" }, "x"), false)
+    assert.equal(lib.relationId(null), "")
+    assert.equal(lib.relationId("abc"), "abc")
+    assert.equal(lib.relationId({ id: "x" }), "x")
+    assert.equal(lib.relationId({}), "")
+    const noHome = fakeApp({
+      scopes: [
+        fakeRecord("scopes", {
+          id: "sB",
+          owners: ["u1"],
+          editors: ["u1", "u2"],
+          members: ["u1", "u2"],
+        }),
+      ],
+    })
+    assert.equal(lib.findOwnedPersonalScope(noHome, "u1", ""), null)
+    assert.equal(lib.findOwnedPersonalScope(noHome, "u1", "Nope"), null)
+    noHome.findAllRecords = function () {
+      return null
+    }
+    assert.equal(lib.findOwnedPersonalScope(noHome, "u1", "Kelby"), null)
+  })
+
   it("covers parse, asIdList, mintCode, and code shape branches", () => {
     const blank = lib.parseMintRequest({
       username: "pat01",
@@ -660,6 +805,12 @@ describe("invite mint coverage edges", () => {
     app.findAllRecords = function () {
       throw new Error("no list")
     }
+    let filterCalls = 0
+    app.findRecordsByFilter = function () {
+      filterCalls += 1
+      if (filterCalls === 1) return []
+      throw new Error("no filter list")
+    }
     const e = mintEvent(
       app,
       { username: "empty01", displayName: "Empty", grants: [{ scope: "sB" }] },
@@ -669,6 +820,13 @@ describe("invite mint coverage edges", () => {
     lib.handleMint(e)
     assert.equal(e.status, 200)
     assert.ok(app.store.scopes.some((s) => s.id !== "sB"))
+    const eAgain = mintEvent(
+      app,
+      { username: "empty02", display_name: "Empty2", grants: [] },
+      "kelby"
+    )
+    lib.handleMint(eAgain)
+    assert.equal(eAgain.status, 200)
 
     const fromString = lib.applyRoleToSets(
       { members: "kelby", editors: "kelby", owners: "kelby" },
@@ -714,6 +872,80 @@ describe("invite mint coverage edges", () => {
     })
     lib.handleMint(e3)
     assert.equal(e3.status, 200)
+
+    const junk = fakeRecord("users", { id: "u-junk", email: "not-an-email" })
+    const atstart = fakeRecord("users", { id: "u-at", email: "@tripplanner.test" })
+    const seedUser = fakeRecord("users", {
+      id: "u-dawn",
+      email: "dawnell@tripplanner.test",
+    })
+    const home = fakeRecord("scopes", {
+      id: "sE",
+      owners: ["u-dawn"],
+      editors: ["u-dawn"],
+      members: ["u-dawn"],
+    })
+    const app4 = fakeApp({
+      users: [junk, atstart, seedUser],
+      scopes: [home],
+    })
+    const e4 = mintEvent(
+      app4,
+      { username: "dawnell", display_name: "Dawnell", grants: [] },
+      "u-dawn"
+    )
+    lib.handleMint(e4)
+    assert.equal(e4.status, 200)
+    assert.equal(app4.store.users.length, 3)
+    assert.equal(app4.store.invites[0].get("user"), "u-dawn")
+    assert.equal(app4.store.invites[0].get("home_scope"), "sE")
+
+    const seedScan = fakeRecord("users", {
+      id: "u-scan",
+      email: "scanme@other.test",
+    })
+    const homeScan = fakeRecord("scopes", {
+      id: "sScan",
+      owners: ["u-scan"],
+      editors: ["u-scan"],
+      members: ["u-scan"],
+    })
+    const app5 = fakeApp({ users: [seedScan], scopes: [homeScan] })
+    const e5 = mintEvent(
+      app5,
+      { username: "scanme", display_name: "Scan", grants: [] },
+      "u-other-caller"
+    )
+    lib.handleMint(e5)
+    assert.equal(e5.status, 200)
+    assert.equal(app5.store.users.length, 1)
+    assert.equal(app5.store.invites[0].get("user"), "u-scan")
+
+    const named = fakeRecord("users", {
+      id: "u-named",
+      username: "named01",
+      email: "named01@invite.tripplanner.test",
+    })
+    const namedHome = fakeRecord("scopes", {
+      id: "sNamed",
+      owners: ["u-named"],
+      editors: ["u-named"],
+      members: ["u-named"],
+    })
+    const app6 = fakeApp({ users: [named], scopes: [namedHome] })
+    const e6 = mintEvent(
+      app6,
+      { username: "named01", display_name: "Named", grants: [] },
+      "u-named"
+    )
+    e6.auth.username = "named01"
+    e6.auth.get = function () {
+      throw new Error("get failed")
+    }
+    lib.handleMint(e6)
+    assert.equal(e6.status, 200)
+    assert.equal(app6.store.users.length, 1)
+    assert.equal(app6.store.invites[0].get("user"), "u-named")
   })
 })
 

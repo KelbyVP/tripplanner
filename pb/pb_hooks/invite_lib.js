@@ -214,15 +214,120 @@ function relationId(val) {
   return ""
 }
 
-function writeMint(txApp, parsed, callerId, grants, tracker) {
-  var user = findFirstOrNull(txApp, "users", "username = {:u}", {
-    u: parsed.username,
-  })
-  if (!user) {
-    user = findFirstOrNull(txApp, "users", "email = {:e}", {
-      e: parsed.username + "@invite.tripplanner.test",
-    })
+function emailLocalPart(email) {
+  var s = String(email || "")
+  var at = s.indexOf("@")
+  if (at < 1) return ""
+  return s.slice(0, at).toLowerCase()
+}
+
+function loadRecords(app, name) {
+  try {
+    return app.findAllRecords(name) || []
+  } catch (err) {
+    return []
   }
+}
+
+function authRecordField(auth, name) {
+  if (!auth) return ""
+  try {
+    if (typeof auth.get === "function") {
+      var got = auth.get(name)
+      if (got != null && got !== "") return got
+    }
+  } catch (err) {}
+  if (auth[name] != null && auth[name] !== "") return auth[name]
+  return ""
+}
+
+function loadCallerRecord(app, auth) {
+  if (!auth || !auth.id) return auth
+  try {
+    return app.findRecordById("users", auth.id)
+  } catch (err) {
+    return auth
+  }
+}
+
+function authMatchesUsername(auth, username) {
+  if (!auth || !username) return false
+  var uname = String(authRecordField(auth, "username") || "").toLowerCase()
+  var local = emailLocalPart(authRecordField(auth, "email"))
+  return uname === username || local === username
+}
+
+function findAuthByEmail(app, email) {
+  try {
+    if (typeof app.findAuthRecordByEmail === "function") {
+      return app.findAuthRecordByEmail("users", email)
+    }
+  } catch (err) {}
+  return findFirstOrNull(app, "users", "email = {:e}", { e: email })
+}
+
+function findExistingUser(app, username) {
+  var user = findFirstOrNull(app, "users", "username = {:u}", { u: username })
+  if (user) return user
+  var emails = [
+    username + "@invite.tripplanner.test",
+    username + "@tripplanner.test",
+  ]
+  for (var i = 0; i < emails.length; i++) {
+    user = findAuthByEmail(app, emails[i])
+    if (user) return user
+  }
+  var rows = loadRecords(app, "users")
+  for (var j = 0; j < rows.length; j++) {
+    if (emailLocalPart(rows[j].get("email")) === username) return rows[j]
+  }
+  return null
+}
+
+function isSoleSet(ids, userId) {
+  return ids.length === 1 && ids[0] === userId
+}
+
+function findOwnedPersonalScope(app, userId, displayName) {
+  var rows = loadRecords(app, "scopes")
+  var sole = []
+  for (var i = 0; i < rows.length; i++) {
+    var owners = asIdList(rows[i].get("owners"))
+    var editors = asIdList(rows[i].get("editors"))
+    var members = asIdList(rows[i].get("members"))
+    if (
+      isSoleSet(owners, userId) &&
+      isSoleSet(editors, userId) &&
+      isSoleSet(members, userId)
+    ) {
+      sole.push(rows[i])
+    }
+  }
+  if (displayName) {
+    var want = String(displayName)
+    for (var j = 0; j < sole.length; j++) {
+      if (String(sole[j].get("label") || "") === want) return sole[j]
+    }
+  }
+  return sole.length ? sole[0] : null
+}
+
+function resolveExistingHome(app, user, displayName) {
+  if (!user) return null
+  var prior = findFirstOrNull(app, "invites", "user = {:u}", { u: user.id })
+  if (prior) {
+    var hid = relationId(prior.get("home_scope"))
+    if (hid) {
+      try {
+        return app.findRecordById("scopes", hid)
+      } catch (err) {}
+    }
+  }
+  return findOwnedPersonalScope(app, user.id, displayName)
+}
+
+function writeMint(txApp, parsed, callerId, grants, tracker, existingUser, existingHome) {
+  var user = existingUser
   if (!user) {
     user = newRecord(txApp, "users")
     var password = randomPassword()
@@ -237,18 +342,7 @@ function writeMint(txApp, parsed, callerId, grants, tracker) {
     txApp.save(user)
   }
 
-  var home = null
-  var prior = findFirstOrNull(txApp, "invites", "user = {:u}", { u: user.id })
-  if (prior) {
-    var hid = relationId(prior.get("home_scope"))
-    if (hid) {
-      try {
-        home = txApp.findRecordById("scopes", hid)
-      } catch (err) {
-        home = null
-      }
-    }
-  }
+  var home = existingHome
   if (!home) {
     home = newRecord(txApp, "scopes")
     home.set("label", parsed.displayName)
@@ -346,15 +440,36 @@ function handleMint(e) {
   var owned = assertOwnsEveryScope(callerId, named, grants)
   if (!owned.ok) throw new ForbiddenError(owned.error)
 
+  var caller = loadCallerRecord(app, e.auth)
+  var existingUser = authMatchesUsername(caller, parsed.username)
+    ? caller
+    : findExistingUser(app, parsed.username)
+  var existingHome = resolveExistingHome(app, existingUser, parsed.displayName)
   var result
   var tracker = { created: [], restores: [] }
   if (typeof app.runInTransaction === "function") {
     app.runInTransaction(function (txApp) {
-      result = writeMint(txApp, parsed, callerId, grants, tracker)
+      result = writeMint(
+        txApp,
+        parsed,
+        callerId,
+        grants,
+        tracker,
+        existingUser,
+        existingHome
+      )
     })
   } else {
     try {
-      result = writeMint(app, parsed, callerId, grants, tracker)
+      result = writeMint(
+        app,
+        parsed,
+        callerId,
+        grants,
+        tracker,
+        existingUser,
+        existingHome
+      )
     } catch (err) {
       rollbackMint(app, tracker)
       throw err
@@ -371,4 +486,8 @@ module.exports = {
   mintCode: mintCode,
   codeIsWellFormed: codeIsWellFormed,
   handleMint: handleMint,
+  emailLocalPart: emailLocalPart,
+  authMatchesUsername: authMatchesUsername,
+  relationId: relationId,
+  findOwnedPersonalScope: findOwnedPersonalScope,
 }

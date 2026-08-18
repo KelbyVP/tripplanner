@@ -1,6 +1,6 @@
 /**
- * Live schema: invites is T5, unscoped, and has no expires field (D25).
- * Contract §5 still omits it; assert the shipped template is T5.
+ * An invite code has no expiry, so the collection must not carry expires.
+ * Section 5 still lists the shipped schema only, so this file asserts T5 itself.
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
