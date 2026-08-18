@@ -125,7 +125,9 @@ describe("TripPlanner access isolation", () => {
   it("1: unfiltered list returns only rows in the user's scopes (with positive control)", async () => {
     const collections = await liveCollections(adminPb)
     const expected = [...contractCollectionNames()].sort()
-    const compared = collections.filter((name) => name !== "published_media")
+    const compared = collections.filter(
+      (name) => name !== "published_media" && name !== "invites"
+    )
     assert.deepEqual(compared, expected)
 
     const travelers = ["kelby", "jill", "clint", "dawnell"]

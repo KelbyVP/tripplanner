@@ -39,6 +39,147 @@ async function createScope(pb, body) {
   return pb.collection("scopes").create(body)
 }
 
+async function loadExistingReferenceTrip(pb, byKey) {
+  const scopesList = await pb.collection("scopes").getFullList()
+  const findScope = (label) => scopesList.find((s) => s.label === label)
+  const scopeA = findScope("Trip — Escape 2026")
+  const scopeB = findScope("Kelby & Jill")
+  const scopeC = findScope("Clint & Dawnell")
+  const scopeD = findScope("Kelby")
+  const scopeE = findScope("Jill")
+  if (!scopeA || !scopeB || !scopeC || !scopeD || !scopeE) return null
+  const kelby = byKey.kelby
+  const jill = byKey.jill
+  const clint = byKey.clint
+  const dawnell = byKey.dawnell
+  const outsider = byKey.outsider
+  if (!kelby || !jill || !clint || !dawnell || !outsider) return null
+
+  const trips = await pb.collection("trips").getFullList()
+  const trip = trips.find((t) => t.scope === scopeA.id)
+  if (!trip) return null
+  const tasks = await pb.collection("tasks").getFullList()
+  const task0 = tasks.find((t) => t.title === "Confirm passport validity for Schengen")
+  const expenses = await pb.collection("expenses").getFullList()
+  const madeira = expenses.find((e) => e.note === "Madeira café")
+  const travelers = await pb.collection("travelers").getFullList()
+  const travKelby = travelers.find((t) => t.user === kelby.id)
+  const travJill = travelers.find((t) => t.user === jill.id)
+  const packing = await pb.collection("packing_plans").getFullList()
+  const packKelby = packing.find(
+    (p) => p.scope === scopeB.id && p.traveler === travKelby?.id
+  )
+  const packJill = packing.find(
+    (p) => p.scope === scopeB.id && p.traveler === travJill?.id
+  )
+  const artworks = await pb.collection("artworks").getFullList()
+  const artHalifax = artworks.find(
+    (a) => a.role === "postcard" && a.scope === scopeA.id
+  )
+  const artGib = artworks.find((a) => a.id !== artHalifax?.id && a.role === "postcard")
+  const memories = await pb.collection("memories").getFullList()
+  const memJillPrivate = memories.find(
+    (m) => m.caption === "Jill private Azores photo — unpromoted"
+  )
+  const memKelbyPrivate = memories.find((m) => m.caption === "Kelby Gibraltar rock")
+  const memBPhoto = memories.find((m) => m.caption === "Madeira couple photo")
+  const items = await pb.collection("items").getFullList()
+  const itemK1 = items.find((r) => r.name === "Navy blazer")
+  const itemJ1 = items.find((r) => r.name === "Black evening dress")
+  const itemC1 = items.find((r) => r.name === "Clint polo")
+  const devices = await pb.collection("devices").getFullList()
+  const devKelby = devices.find((d) => d.label === "Kelby Pixel")
+  const devJill = devices.find((d) => d.label === "Jill Pixel")
+  const places = await pb.collection("places").getFullList()
+  const placeGib = places.find((p) => p.name === "Gibraltar Rock")
+  const placePd = places.find((p) => p.name === "Ponta Delgada Marina")
+  const days = await pb.collection("days").getFullList()
+  const segments = await pb.collection("segments").getFullList()
+  const occasions = await pb.collection("occasions").getFullList()
+  if (
+    !task0 ||
+    !madeira ||
+    !packKelby ||
+    !packJill ||
+    !artHalifax ||
+    !memJillPrivate ||
+    !memKelbyPrivate ||
+    !itemC1
+  ) {
+    return null
+  }
+  const packingPlans = { kelby: packKelby.id, jill: packJill.id }
+  return {
+    password: PASSWORD,
+    users: {
+      kelby: { id: kelby.id, email: kelby.email, display: "Kelby" },
+      jill: { id: jill.id, email: jill.email, display: "Jill" },
+      clint: { id: clint.id, email: clint.email, display: "Clint" },
+      dawnell: { id: dawnell.id, email: dawnell.email, display: "Dawnell" },
+      outsider: { id: outsider.id, email: outsider.email, display: "Outsider" },
+    },
+    scopes: {
+      A: scopeA.id,
+      B: scopeB.id,
+      C: scopeC.id,
+      D: scopeD.id,
+      E: scopeE.id,
+    },
+    trip: trip.id,
+    days: days.map((d) => d.id),
+    segments: {
+      sail: (segments.find((s) => s.kind === "sail") || {}).id,
+      flight: (segments.find((s) => s.kind === "flight") || {}).id,
+    },
+    memories: {
+      jillPrivate: memJillPrivate.id,
+      kelbyPrivate: memKelbyPrivate.id,
+      couplePhoto: memBPhoto ? memBPhoto.id : memKelbyPrivate.id,
+    },
+    mustSee: {
+      kelby: [
+        { collection: "tasks", id: task0.id },
+        { collection: "trips", id: trip.id },
+        { collection: "packing_plans", id: packingPlans.kelby },
+        { collection: "artworks", id: artHalifax.id },
+      ],
+      jill: [
+        { collection: "tasks", id: task0.id },
+        { collection: "expenses", id: madeira.id },
+        { collection: "packing_plans", id: packingPlans.jill },
+        { collection: "artworks", id: artHalifax.id },
+      ],
+      clint: [
+        { collection: "tasks", id: task0.id },
+        { collection: "items", id: itemC1.id },
+        { collection: "artworks", id: artHalifax.id },
+      ],
+      dawnell: [
+        { collection: "tasks", id: task0.id },
+        { collection: "items", id: itemC1.id },
+        { collection: "artworks", id: artHalifax.id },
+      ],
+    },
+    items: {
+      j1: itemJ1 ? itemJ1.id : itemC1.id,
+      k1: itemK1 ? itemK1.id : itemC1.id,
+      c1: itemC1.id,
+    },
+    packingPlans,
+    artworks: {
+      halifax: artHalifax.id,
+      gibraltar: artGib ? artGib.id : artHalifax.id,
+    },
+    devices: {
+      kelby: devKelby ? devKelby.id : "",
+      jill: devJill ? devJill.id : "",
+    },
+    placeGib: placeGib ? placeGib.id : "",
+    placePd: placePd ? placePd.id : "",
+    occasionCount: occasions.length,
+  }
+}
+
 /** Create many rows: { collection, rows: object[] } */
 async function bulk(pb, collection, rows) {
   const out = []
@@ -59,8 +200,16 @@ export async function seedReferenceTrip(baseUrl, admin) {
 
   const byKey = {}
   for (const u of USERS) {
-    byKey[u.key] = await createUser(pb, u.email, u.display)
+    try {
+      byKey[u.key] = await pb
+        .collection("users")
+        .getFirstListItem('email="' + u.email + '"')
+    } catch {
+      byKey[u.key] = await createUser(pb, u.email, u.display)
+    }
   }
+  const existing = await loadExistingReferenceTrip(pb, byKey)
+  if (existing) return existing
   const kelby = byKey.kelby
   const jill = byKey.jill
   const clint = byKey.clint
