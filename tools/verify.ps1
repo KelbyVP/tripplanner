@@ -230,6 +230,8 @@ try {
     "tests/access/schema_notice_log.test.js",
     "tests/access/schema_backup_targets.test.js",
     "tests/access/schema_album_exclusions.test.js",
+    "tests/access/album_exclusions_lib.test.js",
+    "tests/access/album_exclusions_hook.test.js",
     "tests/access/invite_lib.test.js",
     "tests/access/invite_mint.test.js",
     "tests/access/register_lib.test.js",

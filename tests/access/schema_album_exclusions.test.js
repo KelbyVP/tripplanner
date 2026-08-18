@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
+  URL as HARNESS_URL,
   hasPb,
   authAdmin,
   authUser,
@@ -64,16 +65,24 @@ function relationId(value) {
   return value.id || null
 }
 
-function memoriesInAlbum(albumId, mediaRows, exclusionRows) {
-  const excluded = new Set(
-    exclusionRows
-      .filter((r) => relationId(r.album) === albumId)
-      .map((r) => relationId(r.memory))
-  )
-  return mediaRows
-    .filter((r) => relationId(r.album) === albumId)
-    .map((r) => relationId(r.memory))
-    .filter((id) => id && !excluded.has(id))
+function indexList(col) {
+  const raw = col && col.indexes
+  if (Array.isArray(raw)) return raw
+  return []
+}
+
+async function listAlbumMedia(token, albumId) {
+  const res = await fetch(HARNESS_URL + "/api/tp/albums/" + albumId + "/media", {
+    headers: { Authorization: token },
+  })
+  const text = await res.text()
+  let body = null
+  try {
+    body = JSON.parse(text)
+  } catch {
+    body = text
+  }
+  return { status: res.status, body }
 }
 
 describe("album_exclusions migration inventory", () => {
@@ -139,6 +148,21 @@ describe("album_exclusions live schema", { skip: !hasPb }, () => {
     const reason = fieldByName(exclusions, "reason")
     assert.ok(reason, "reason missing")
     assert.equal(reason.type, "text")
+  })
+
+  it("ships a unique index on (album, memory)", () => {
+    assert.ok(exclusions, "album_exclusions collection missing")
+    const indexes = indexList(exclusions)
+    const hit = indexes.find(
+      (ix) =>
+        /unique/i.test(String(ix)) &&
+        /album/i.test(String(ix)) &&
+        /memory/i.test(String(ix))
+    )
+    assert.ok(
+      hit,
+      "unique (album, memory) missing from " + JSON.stringify(indexes)
+    )
   })
 })
 
@@ -217,18 +241,53 @@ describe("album_exclusions live rows", { skip: !hasPb }, () => {
   })
 
   it("keeps one memory out of that album and leaves the other album unchanged (expected)", async () => {
-    const mediaRows = [mediaKeep, mediaOther]
-    const exclusionRows = await admin.collection("album_exclusions").getFullList({
-      filter: `memory = "${memory.id}"`,
-    })
-    assert.ok(
-      exclusionRows.some((r) => r.id === row.id),
-      "exclusion row must exist"
+    const pb = await authUser(member.email, password)
+    const keep = await listAlbumMedia(pb.authStore.token, albumKeep.id)
+    assert.equal(keep.status, 200, "member album list expected 200, got " + keep.status)
+    const keepItems = Array.isArray(keep.body && keep.body.items)
+      ? keep.body.items
+      : []
+    const keepHits = keepItems.filter(
+      (r) => relationId(r.memory) === memory.id
     )
-    const kept = memoriesInAlbum(albumKeep.id, mediaRows, exclusionRows)
-    const other = memoriesInAlbum(albumOther.id, mediaRows, exclusionRows)
-    assert.deepEqual(kept, [])
-    assert.deepEqual(other, [memory.id])
+    assert.equal(
+      keepHits.length,
+      0,
+      "member list must omit the excluded memory"
+    )
+
+    const other = await listAlbumMedia(pb.authStore.token, albumOther.id)
+    assert.equal(other.status, 200, "other album list expected 200, got " + other.status)
+    const otherItems = Array.isArray(other.body && other.body.items)
+      ? other.body.items
+      : []
+    const otherHits = otherItems.filter(
+      (r) => relationId(r.memory) === memory.id
+    )
+    assert.equal(
+      otherHits.length,
+      1,
+      "member list must still return the other album's memory"
+    )
+    assert.equal(otherHits[0].id, mediaOther.id)
+  })
+
+  it("refuses a second exclusion for the same album and memory (error)", async () => {
+    await assert.rejects(
+      () =>
+        admin.collection("album_exclusions").create({
+          scope: scope.id,
+          created_by: owner.id,
+          album: albumKeep.id,
+          memory: memory.id,
+          reason: "duplicate pair",
+        }),
+      (err) => {
+        const s = errStatus(err)
+        assert.equal(s, 400, "duplicate expected 400, got " + s)
+        return true
+      }
+    )
   })
 
   it("is readable by a member of the same scope (edge)", async () => {
@@ -281,6 +340,11 @@ describe("album_exclusions live rows", { skip: !hasPb }, () => {
         )
         return true
       }
+    )
+    const used = await listAlbumMedia(pb.authStore.token, albumKeep.id)
+    assert.ok(
+      used.status === 403 || used.status === 404,
+      "outsider album list expected 403/404, got " + used.status
     )
   })
 
