@@ -187,6 +187,8 @@ try {
     "tests/access/collection_rules.test.js",
     "tests/access/after_write.test.js",
     "tests/access/scope_lib.test.js",
+    "tests/access/access_lib.test.js",
+    "tests/access/access_model_hooks.test.js",
     "tests/access/wired_pb_hooks.test.js",
     "tests/access/pack_twin.test.js",
     "tests/reminders/evaluate.test.js",
