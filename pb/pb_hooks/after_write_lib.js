@@ -268,7 +268,7 @@ function assertSourceLicenseFields(app, record, e) {
   try {
     cited = app.findRecordsByFilter(
       "facts",
-      "source = {:id}",
+      "source.id ?= {:id}",
       "",
       1,
       0,
@@ -284,23 +284,26 @@ function assertSourceLicenseFields(app, record, e) {
 
 function assertFactSourceAttribution(app, record) {
   var licenseLib = require(`${__hooks}/license_lib.js`)
-  var id = asId(record.get("source"))
-  if (!id) return
-  var sourceRow
-  try {
-    sourceRow = app.findRecordById("sources", id)
-  } catch (err) {
-    throw new BadRequestError("facts.source not found")
-  }
-  if (!sourceRow) {
-    throw new BadRequestError("facts.source not found")
-  }
-  var src = {
-    license: readSourceField(sourceRow, "license"),
-    attribution: readSourceField(sourceRow, "attribution"),
-  }
-  if (licenseLib.requiresAttribution(src) && !licenseLib.attributionFor(src)) {
-    throw new BadRequestError("source attribution is required")
+  var ids = asIdList(record.get("source"))
+  if (!ids.length) return
+  for (var i = 0; i < ids.length; i++) {
+    var id = ids[i]
+    var sourceRow
+    try {
+      sourceRow = app.findRecordById("sources", id)
+    } catch (err) {
+      throw new BadRequestError("facts.source not found")
+    }
+    if (!sourceRow) {
+      throw new BadRequestError("facts.source not found")
+    }
+    var src = {
+      license: readSourceField(sourceRow, "license"),
+      attribution: readSourceField(sourceRow, "attribution"),
+    }
+    if (licenseLib.requiresAttribution(src) && !licenseLib.attributionFor(src)) {
+      throw new BadRequestError("source attribution is required")
+    }
   }
 }
 

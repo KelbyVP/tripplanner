@@ -343,13 +343,54 @@ migrate((app) => {
     { type: "date", name: "fetched_on", required: true },
   ])
 
+  const shipsId = define(app, users, scopes, "ships", "T5", [
+    { type: "text", name: "code", required: true, max: 32 },
+    { type: "text", name: "name", required: true, max: 120 },
+  ], {
+    indexes: ["CREATE UNIQUE INDEX idx_ships_code ON ships (code)"],
+  })
+
+  const decksId = define(app, users, scopes, "decks", "T5", [
+    rel("ship", shipsId, { required: true, onDelete: "block" }),
+    { type: "text", name: "code", required: true, max: 16 },
+    { type: "text", name: "name", required: false, max: 80 },
+  ], {
+    indexes: ["CREATE UNIQUE INDEX idx_decks_ship_code ON decks (ship, code)"],
+  })
+
+  define(app, users, scopes, "cabins", "T5", [
+    rel("deck", decksId, { required: true, onDelete: "block" }),
+    { type: "text", name: "cabin_number", required: true, max: 16 },
+  ], {
+    indexes: ["CREATE UNIQUE INDEX idx_cabins_deck_number ON cabins (deck, cabin_number)"],
+  })
+
+  define(app, users, scopes, "claims", "T5", [
+    { type: "text", name: "subject_ref", required: true, max: 200 },
+    { type: "text", name: "key", required: true, max: 120 },
+    { type: "json", name: "value", required: false },
+    rel("source", sourcesId, { required: true, onDelete: "block" }),
+    { type: "date", name: "observed_on", required: false },
+    { type: "number", name: "confidence", required: false },
+    { type: "text", name: "extractor_version", required: true, max: 40 },
+    {
+      type: "select",
+      name: "status",
+      required: true,
+      maxSelect: 1,
+      values: ["current", "superseded"],
+    },
+  ])
+
   define(app, users, scopes, "facts", "T5", [
     { type: "text", name: "subject_ref", required: true, max: 200 },
     { type: "text", name: "key", required: true, max: 120 },
     { type: "json", name: "value", required: false },
-    rel("source", sourcesId, { required: false, onDelete: "null-and-tolerate" }),
+    rel("source", sourcesId, { required: false, maxSelect: 20, onDelete: "null-and-tolerate" }),
     { type: "date", name: "observed_on", required: false },
     { type: "number", name: "confidence", required: false },
+    { type: "text", name: "rule_version", required: true, max: 40 },
+    { type: "json", name: "derivation", required: false },
   ])
 
   define(app, users, scopes, "sync_log", "T4", [
@@ -365,6 +406,7 @@ migrate((app) => {
   ])
 }, (app) => {
   const names = [
+    "cabins", "claims", "decks", "ships",
     "sync_log", "facts", "sources", "device_clocks", "conflicts",
     "share_proposals", "album_media", "albums", "memories",
     "quota_targets", "attribute_packs", "outfits", "items",

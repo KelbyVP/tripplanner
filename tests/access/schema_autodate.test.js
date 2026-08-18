@@ -20,6 +20,10 @@ const EXCLUDED_FROM_SYNC = new Set([
   "facts",
   "sources",
   "invites",
+  "claims",
+  "ships",
+  "decks",
+  "cabins",
 ])
 
 function fieldByName(col, name) {
@@ -39,8 +43,8 @@ describe("schema autodate and sync stamps", { skip: !hasPb }, () => {
     live = liveBaseCollections(cols)
   })
 
-  it("all 37 collections carry created and updated autodate, and the synced set carries rev and contested_fields", () => {
-    assert.equal(live.length, 37)
+  it("all 41 collections carry created and updated autodate, and the synced set carries rev and contested_fields", () => {
+    assert.equal(live.length, 41)
 
     const missingAutodate = []
     const missingSync = []

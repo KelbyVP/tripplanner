@@ -35,6 +35,14 @@ function hasToken(text, token) {
   return String(text || "").toLowerCase().includes(String(token).toLowerCase())
 }
 
+function asIds(val) {
+  if (val == null || val === "") return []
+  const list = Array.isArray(val) ? val : [val]
+  return list
+    .map((item) => (item && item.id ? String(item.id) : String(item || "")))
+    .filter(Boolean)
+}
+
 describe("sources licensing fields", { skip: !hasPb }, () => {
   let admin
   let stamp
@@ -64,6 +72,7 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
           source: src.id,
           observed_on: "2026-08-01",
           confidence: 0.5,
+          rule_version: "1.0.0",
         }),
       (err) =>
         errStatus(err) === 400 && hasToken(errText(err), ATTRIB_TOKEN)
@@ -99,9 +108,10 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
       source: src.id,
       observed_on: "2026-08-01",
       confidence: 0.5,
+      rule_version: "1.0.0",
     })
     assert.ok(fact.id)
-    assert.equal(fact.source, src.id)
+    assert.deepEqual(asIds(fact.source), [src.id])
   })
 
   it("stores a CC-BY-SA fact when attribution is present (expected)", async () => {
@@ -119,6 +129,7 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
       source: src.id,
       observed_on: "2026-08-01",
       confidence: 0.5,
+      rule_version: "1.0.0",
     })
     assert.ok(fact.id)
   })
@@ -128,9 +139,10 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
       subject_ref: "places/lic-nosrc",
       key: "note",
       value: { text: "none" },
+      rule_version: "1.0.0",
     })
     assert.ok(fact.id)
-    assert.equal(fact.source, "")
+    assert.deepEqual(asIds(fact.source), [])
   })
 
   it("stores explicit false bools (expected)", async () => {
@@ -197,6 +209,7 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
           key: "note",
           value: { text: "dangle" },
           source: "xxxxxxxxxxxxxxxxxxxxx".slice(0, 15),
+          rule_version: "1.0.0",
         }),
       (err) => errStatus(err) === 400
     )
@@ -226,6 +239,7 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
       source: src.id,
       observed_on: "2026-08-01",
       confidence: 0.5,
+      rule_version: "1.0.0",
     })
     await assert.rejects(
       () => admin.collection("sources").update(src.id, { attribution: "" }),
@@ -233,7 +247,7 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
         errStatus(err) === 400 && hasToken(errText(err), ATTRIB_TOKEN)
     )
     const stored = await admin.collection("facts").getOne(fact.id)
-    assert.equal(stored.source, src.id)
+    assert.deepEqual(asIds(stored.source), [src.id])
   })
 
   it("lets an uncited source clear attribution (expected)", async () => {
@@ -265,6 +279,7 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
       source: src.id,
       observed_on: "2026-08-01",
       confidence: 0.5,
+      rule_version: "1.0.0",
     })
     const updated = await admin.collection("sources").update(src.id, {
       name: `lic-name-patched-${stamp}`,
@@ -288,11 +303,66 @@ describe("sources licensing fields", { skip: !hasPb }, () => {
       source: src.id,
       observed_on: "2026-08-01",
       confidence: 0.5,
+      rule_version: "1.0.0",
     })
     const updated = await admin.collection("sources").update(src.id, {
       attribution: "",
     })
     assert.equal(updated.attribution, "")
+  })
+
+  it("refuses a two-cite fact when one source needs a line and has none (error)", async () => {
+    const cc0 = await admin.collection("sources").create({
+      name: `lic-mix-cc0-${stamp}`,
+      ...licenseBody({ license: "CC0-1.0", attribution: "" }),
+    })
+    const needs = await admin.collection("sources").create({
+      name: `lic-mix-need-${stamp}`,
+      ...licenseBody({
+        license: "CC-BY-SA-4.0",
+        attribution: "",
+        may_store_raw: true,
+        may_redistribute: true,
+      }),
+    })
+    await assert.rejects(
+      () =>
+        admin.collection("facts").create({
+          subject_ref: "places/lic-mix",
+          key: "note",
+          value: { text: "mix" },
+          source: [cc0.id, needs.id],
+          rule_version: "1.0.0",
+        }),
+      (err) =>
+        errStatus(err) === 400 && hasToken(errText(err), ATTRIB_TOKEN)
+    )
+  })
+
+  it("refuses a cited multi-select source that clears attribution (error)", async () => {
+    const keep = await admin.collection("sources").create({
+      name: `lic-multi-keep-${stamp}`,
+      ...licenseBody({ license: "CC0-1.0", attribution: "" }),
+    })
+    const cited = await admin.collection("sources").create({
+      name: `lic-multi-need-${stamp}`,
+      ...licenseBody({
+        license: "CC-BY-SA-4.0",
+        attribution: "Wikivoyage contributors",
+      }),
+    })
+    await admin.collection("facts").create({
+      subject_ref: "places/lic-multi",
+      key: "note",
+      value: { text: "cited" },
+      source: [keep.id, cited.id],
+      rule_version: "1.0.0",
+    })
+    await assert.rejects(
+      () => admin.collection("sources").update(cited.id, { attribution: "" }),
+      (err) =>
+        errStatus(err) === 400 && hasToken(errText(err), ATTRIB_TOKEN)
+    )
   })
 
   it("lets an unmapped T5 places write land (expected)", async () => {

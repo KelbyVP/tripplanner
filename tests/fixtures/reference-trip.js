@@ -915,6 +915,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       source: srcNcl.id,
       observed_on: "2026-08-01",
       confidence: 0.95,
+      rule_version: "1.0.0",
     },
     {
       subject_ref: "entry/schengen",
@@ -923,6 +924,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       source: srcEes.id,
       observed_on: "2026-08-01",
       confidence: 0.9,
+      rule_version: "1.0.0",
     },
   ])
 

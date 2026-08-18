@@ -31,7 +31,16 @@ const RULE_KEYS = [
   "updateRule",
   "deleteRule",
 ]
-const T5_NAMES = ["places", "facts", "sources", "invites"]
+const T5_NAMES = [
+  "places",
+  "facts",
+  "sources",
+  "invites",
+  "claims",
+  "ships",
+  "decks",
+  "cabins",
+]
 
 async function readJson(res) {
   const text = await res.text()
@@ -177,6 +186,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       source: source.id,
       observed_on: "2026-08-01",
       confidence: 0.95,
+      rule_version: "1.0.0",
     })
     fact2 = await admin.collection("facts").create({
       subject_ref: "places/" + place.id,
@@ -185,6 +195,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       source: source.id,
       observed_on: "2026-08-01",
       confidence: 0.9,
+      rule_version: "1.0.0",
     })
     factDay = await admin.collection("facts").create({
       subject_ref: "days/" + day.id,
@@ -192,11 +203,13 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       value: { note: "tender" },
       observed_on: "2026-08-01",
       confidence: 0.8,
+      rule_version: "1.0.0",
     })
     factNameOnly = await admin.collection("facts").create({
       subject_ref: "places/" + placeNameOnly.id,
       key: "currency",
       value: { primary: "CAD" },
+      rule_version: "1.0.0",
     })
     memoryB = await admin.collection("memories").create({
       scope: scopeB.id,
@@ -214,11 +227,13 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       subject_ref: "memories/" + memoryB.id,
       key: "caption",
       value: { text: "other" },
+      rule_version: "1.0.0",
     })
     factMemoryA = await admin.collection("facts").create({
       subject_ref: "memories/" + memoryA.id,
       key: "caption",
       value: { text: "same-scope" },
+      rule_version: "1.0.0",
     })
     invite = await admin.collection("invites").create({
       code: "ref " + stamp + " word code",
@@ -264,7 +279,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
           }
         )
         await assert.rejects(
-          () => pb.collection(name).getOne(rows[name]),
+          () => pb.collection(name).getOne(rows[name] || "xxxxxxxxxxxxxxx"),
           (err) => {
             const s = errStatus(err)
             assert.ok(s === 403 || s === 404, name + " view expected 403/404, got " + s)
@@ -413,7 +428,13 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
     assert.equal(f.key, "currency")
     assert.equal(typeof f.value, "object")
     assert.equal(f.value.primary, "GBP")
-    assert.equal(f.source, source.id)
+    assert.deepEqual(f.source, [source.id])
+    assert.equal(Object.prototype.hasOwnProperty.call(f, "rule_version"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(f, "derivation"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "claims"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "ships"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "decks"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "cabins"), false)
     const blob = JSON.stringify(body)
     assert.equal(blob.includes(invite.id), false)
   })
@@ -443,6 +464,10 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
     assert.equal(Object.prototype.hasOwnProperty.call(got, "terms_url"), false)
     assert.equal(Object.prototype.hasOwnProperty.call(got, "fetched_on"), false)
     assert.equal(Object.prototype.hasOwnProperty.call(body, "invites"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "claims"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "ships"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "decks"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "cabins"), false)
   })
 
   it("does not invent a source for a fact with no source (edge)", async () => {

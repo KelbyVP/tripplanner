@@ -208,15 +208,15 @@ function mapPlace(row) {
 }
 
 function mapFact(row) {
-  var src = ""
+  var src = []
   if (row && typeof row.get === "function") {
     try {
-      src = asId(row.get("source"))
+      src = asIdList(row.get("source"))
     } catch (err) {
-      src = ""
+      src = []
     }
   } else if (row) {
-    src = asId(row.source)
+    src = asIdList(row.source)
   }
   return {
     id: recordPublicId(row),
@@ -244,17 +244,20 @@ function sourcesForFacts(facts, loadById) {
   var out = []
   var list = Array.isArray(facts) ? facts : []
   for (var i = 0; i < list.length; i++) {
-    var id = asId(list[i] && list[i].source)
-    if (!id || seen[id]) continue
-    seen[id] = true
-    var row
-    try {
-      row = loadById(id)
-    } catch (err) {
-      continue
+    var ids = asIdList(list[i] && list[i].source)
+    for (var j = 0; j < ids.length; j++) {
+      var id = ids[j]
+      if (!id || seen[id]) continue
+      seen[id] = true
+      var row
+      try {
+        row = loadById(id)
+      } catch (err) {
+        continue
+      }
+      if (!row) continue
+      out.push(mapSource(row))
     }
-    if (!row) continue
-    out.push(mapSource(row))
   }
   return out
 }

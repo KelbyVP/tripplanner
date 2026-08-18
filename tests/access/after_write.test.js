@@ -873,6 +873,65 @@ describe("assertFactSourceAttribution", () => {
     assert.doesNotThrow(() => lib.assertFactSourceAttribution({}, recordOf({})))
   })
 
+  it("throws when one of two sources requires a line and carries none (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertFactSourceAttribution(
+          sourceApp({
+            s1: { license: "CC0-1.0", attribution: "" },
+            s2: { license: "CC-BY-SA-4.0", attribution: "" },
+          }),
+          recordOf({ source: ["s1", "s2"] })
+        ),
+      /source attribution is required/
+    )
+  })
+
+  it("accepts two CC0 sources (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertFactSourceAttribution(
+        sourceApp({
+          s1: { license: "CC0-1.0", attribution: "" },
+          s2: { license: "CC0-1.0", attribution: "" },
+        }),
+        recordOf({ source: ["s1", "s2"] })
+      )
+    )
+  })
+
+  it("accepts an empty source list (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertFactSourceAttribution({}, recordOf({ source: [] }))
+    )
+  })
+
+  it("throws when one of two cited ids is missing (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertFactSourceAttribution(
+          sourceApp({ s1: { license: "CC0-1.0", attribution: "" } }),
+          recordOf({ source: ["s1", "gone"] })
+        ),
+      /facts\.source not found/
+    )
+  })
+
+  it("throws when findRecordById returns null for one cited id (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertFactSourceAttribution(
+          {
+            findRecordById(col, id) {
+              if (id === "s1") return recordOf({ license: "CC0-1.0", attribution: "" })
+              return null
+            },
+          },
+          recordOf({ source: ["s1", "gone"] })
+        ),
+      /facts\.source not found/
+    )
+  })
+
   it("throws when the source row is missing (error)", () => {
     assert.throws(
       () =>
@@ -956,8 +1015,10 @@ describe("assertSourceLicenseFields", () => {
   })
 
   it("throws on update when requiring, empty, and a fact cites the id (error)", () => {
+    let filter = ""
     const app = {
-      findRecordsByFilter() {
+      findRecordsByFilter(col, expr) {
+        filter = expr
         return [{ id: "f1" }]
       },
     }
@@ -970,11 +1031,14 @@ describe("assertSourceLicenseFields", () => {
         ),
       /source attribution is required/
     )
+    assert.equal(filter, "source.id ?= {:id}")
   })
 
   it("does not throw on update when the cite probe returns [] (expected)", () => {
+    let filter = ""
     const app = {
-      findRecordsByFilter() {
+      findRecordsByFilter(col, expr) {
+        filter = expr
         return []
       },
     }
@@ -985,6 +1049,7 @@ describe("assertSourceLicenseFields", () => {
         stubE({ attribution: "" }, "PATCH")
       )
     )
+    assert.equal(filter, "source.id ?= {:id}")
   })
 
   it("throws when findRecordsByFilter is missing (error)", () => {

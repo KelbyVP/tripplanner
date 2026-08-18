@@ -339,7 +339,7 @@ describe("JSON field decode", () => {
     const out = lib.filterReferencePayload(places, facts, tokens)
     assert.deepEqual(out.places[0].coords, { lat: 3 })
     assert.deepEqual(out.facts[0].value, [1, "x", 3])
-    assert.equal(out.facts[0].source, "src1")
+    assert.deepEqual(out.facts[0].source, ["src1"])
   })
 
   it("returns the raw string when JSONRaw parse fails (error)", () => {
@@ -398,7 +398,7 @@ describe("JSON field decode", () => {
     }
     const mapped = lib.filterReferencePayload([], [fact], tokens)
     assert.equal(mapped.facts[0].id, "f1")
-    assert.equal(mapped.facts[0].source, "")
+    assert.deepEqual(mapped.facts[0].source, [])
   })
 
   it("covers remaining decode and token edges (edge)", () => {
@@ -547,6 +547,25 @@ describe("mapSource and sourcesForFacts", () => {
     })
   })
 
+  it("skips a thrown id inside a multi-select list (error)", () => {
+    const facts = [{ id: "f1", source: ["gone", "src1"] }]
+    const store = {
+      src1: rec({
+        id: "src1",
+        name: "NCL",
+        url: "",
+        attribution: "NCL",
+        class: "vendor",
+      }),
+    }
+    const out = lib.sourcesForFacts(facts, (id) => {
+      if (!store[id]) throw new Error("missing")
+      return store[id]
+    })
+    assert.equal(out.length, 1)
+    assert.equal(out[0].id, "src1")
+  })
+
   it("skips a loadById throw and still returns an array (error)", () => {
     const facts = [
       { id: "f1", source: "gone" },
@@ -568,6 +587,32 @@ describe("mapSource and sourcesForFacts", () => {
     assert.ok(Array.isArray(out))
     assert.equal(out.length, 1)
     assert.equal(out[0].id, "src1")
+  })
+
+  it("emits facts.source as an id array (expected)", () => {
+    const tokens = { "places/p1": true }
+    const facts = [
+      { id: "f1", subject_ref: "places/p1", key: "n", value: {}, source: "s1" },
+      { id: "f2", subject_ref: "places/p1", key: "m", value: {}, source: ["s2", "s1"] },
+      { id: "f3", subject_ref: "places/p1", key: "o", value: {} },
+    ]
+    const out = lib.filterReferencePayload([], facts, tokens)
+    assert.deepEqual(out.facts[0].source, ["s1"])
+    assert.deepEqual(out.facts[1].source, ["s2", "s1"])
+    assert.deepEqual(out.facts[2].source, [])
+  })
+
+  it("flattens multi-select cites to unique ids (expected)", () => {
+    const facts = [
+      { id: "f1", source: ["s1"] },
+      { id: "f2", source: ["s2", "s1"] },
+    ]
+    const store = {
+      s1: rec({ id: "s1", name: "A", url: "", attribution: "", class: "" }),
+      s2: rec({ id: "s2", name: "B", url: "", attribution: "", class: "" }),
+    }
+    const out = lib.sourcesForFacts(facts, (id) => store[id])
+    assert.deepEqual(out.map((row) => row.id).sort(), ["s1", "s2"])
   })
 
   it("dedupes cited ids and skips an empty source (edge)", () => {
@@ -605,7 +650,13 @@ describe("handleReference", () => {
     assert.equal(out.body.facts[0].subject_ref, "places/p1")
     assert.deepEqual(out.body.facts[0].value, { primary: "GBP" })
     assert.deepEqual(out.body.places[0].coords, { lat: 1, lon: 2 })
-    assert.equal(out.body.facts[0].source, "src1")
+    assert.deepEqual(out.body.facts[0].source, ["src1"])
+    assert.equal(Object.prototype.hasOwnProperty.call(out.body, "claims"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(out.body, "ships"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(out.body, "decks"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(out.body, "cabins"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(out.body.facts[0], "rule_version"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(out.body.facts[0], "derivation"), false)
     assert.ok(Array.isArray(out.body.sources))
     assert.equal(out.body.sources.length, 1)
     assert.deepEqual(Object.keys(out.body.sources[0]).sort(), [
