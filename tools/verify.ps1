@@ -238,6 +238,8 @@ try {
     "tests/access/register_route.test.js",
     "tests/access/sync_push_lib.test.js",
     "tests/access/sync_push_route.test.js",
+    "tests/access/days_offset_lib.test.js",
+    "tests/access/days_offset_required.test.js",
     "tests/access/after_write.test.js",
     "tests/access/scope_lib.test.js",
     "tests/access/access_lib.test.js",
