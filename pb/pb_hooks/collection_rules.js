@@ -81,7 +81,16 @@ function define(app, users, scopes, name, template, extraFields, opts) {
         rel("created_by", users.id, { required: true }),
       ]
     : []
-  var allFields = baseFields.concat(extraFields || [])
+  var allFields = baseFields.concat(extraFields || []).concat([
+    { type: "autodate", name: "created", onCreate: true, onUpdate: false },
+    { type: "autodate", name: "updated", onCreate: true, onUpdate: true },
+  ])
+  if (scoped) {
+    allFields = allFields.concat([
+      { type: "number", name: "rev" },
+      { type: "json", name: "contested_fields" },
+    ])
+  }
 
   var existing = null
   try {

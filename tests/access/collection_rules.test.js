@@ -40,6 +40,19 @@ function contractInventory() {
   return rows
 }
 
+function assertAutodatePair(fields, start) {
+  const created = fields[start]
+  const updated = fields[start + 1]
+  assert.equal(created.name, "created")
+  assert.equal(created.type, "autodate")
+  assert.equal(created.onCreate, true)
+  assert.equal(created.onUpdate, false)
+  assert.equal(updated.name, "updated")
+  assert.equal(updated.type, "autodate")
+  assert.equal(updated.onCreate, true)
+  assert.equal(updated.onUpdate, true)
+}
+
 /** Collection name to template, read from every define() call in pb/pb_migrations. */
 function migrationInventory() {
   const dir = join(root, "pb/pb_migrations")
@@ -173,6 +186,12 @@ describe("collection_rules define", () => {
       assert.equal(saved[0].spec.fields[0].name, "scope")
       assert.equal(saved[0].spec.fields[1].name, "created_by")
       assert.equal(saved[0].spec.fields[2].name, "title")
+      assertAutodatePair(saved[0].spec.fields, 3)
+      assert.equal(saved[0].spec.fields[5].name, "rev")
+      assert.equal(saved[0].spec.fields[5].type, "number")
+      assert.equal(saved[0].spec.fields[6].name, "contested_fields")
+      assert.equal(saved[0].spec.fields[6].type, "json")
+      assert.equal(saved[0].spec.fields.length, 7)
       assert.equal(saved[0].spec.indexes, undefined)
 
       const exists = {
@@ -233,12 +252,26 @@ describe("collection_rules define", () => {
         { type: "text", name: "key" },
       ], { indexes: ["CREATE INDEX idx_facts ON facts (key)"] })
       assert.equal(saved[0].spec.fields[0].name, "key")
+      assertAutodatePair(saved[0].spec.fields, 1)
+      assert.equal(
+        saved[0].spec.fields.some((f) => f.name === "rev"),
+        false
+      )
+      assert.equal(
+        saved[0].spec.fields.some((f) => f.name === "contested_fields"),
+        false
+      )
+      assert.equal(saved[0].spec.fields.length, 3)
       assert.deepEqual(saved[0].spec.indexes, [
         "CREATE INDEX idx_facts ON facts (key)",
       ])
       saved.length = 0
       define(app, { id: "u" }, { id: "s" }, "forced", "T5", [], { scoped: true })
       assert.equal(saved[0].spec.fields[0].name, "scope")
+      assert.equal(saved[0].spec.fields[1].name, "created_by")
+      assertAutodatePair(saved[0].spec.fields, 2)
+      assert.equal(saved[0].spec.fields[4].name, "rev")
+      assert.equal(saved[0].spec.fields[5].name, "contested_fields")
     } finally {
       global.Collection = prev
     }

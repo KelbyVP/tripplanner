@@ -66,6 +66,8 @@ migrate((app) => {
         maxSelect: 999,
         required: false,
       },
+      { type: "autodate", name: "created", onCreate: true, onUpdate: false },
+      { type: "autodate", name: "updated", onCreate: true, onUpdate: true },
     ],
     indexes: ["CREATE INDEX idx_scopes_label ON scopes (label)"],
   })
