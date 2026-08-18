@@ -357,6 +357,13 @@ function assertQuotaTargetExpression(app, record) {
   )
 }
 
+function maintainConflictParticipants(app, record) {
+  return require(`${__hooks}/after_write_lib.js`).maintainConflictParticipants(
+    app,
+    record
+  )
+}
+
 /**
  * Implementations of the catalog AFTER_WRITE checks, by name.
  * A name in catalog.js that is missing here is a bug, not a no-op.
@@ -370,6 +377,7 @@ var AFTER_WRITE_IMPL = {
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
+  maintainConflictParticipants: maintainConflictParticipants,
 }
 
 function resolveAfterWriteCheck(fnName) {
@@ -438,6 +446,7 @@ module.exports = {
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
+  maintainConflictParticipants: maintainConflictParticipants,
   runAfterWriteChecks: runAfterWriteChecks,
   validateAfterWriteCatalog: validateAfterWriteCatalog,
   AFTER_WRITE_IMPL: AFTER_WRITE_IMPL,

@@ -86,6 +86,8 @@ module.exports = {
     captions: "assertCaptionSubjectScope",
     // A json field still stores a bare number; refuse it on write.
     quota_targets: "assertQuotaTargetExpression",
+    // participants is the union of versions[].by, not scope membership.
+    conflicts: "maintainConflictParticipants",
   },
 
   /**

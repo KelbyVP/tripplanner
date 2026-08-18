@@ -367,8 +367,26 @@ describe("after-write checks", () => {
         })
       )
     )
+    assert.doesNotThrow(() =>
+      lib.maintainConflictParticipants(
+        {},
+        rec({
+          versions: [{ by: "kelby" }, { by: "jill" }, { by: "kelby" }],
+        })
+      )
+    )
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertAlbumMediaScope, "function")
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertQuotaTargetExpression, "function")
+    assert.equal(typeof lib.AFTER_WRITE_IMPL.maintainConflictParticipants, "function")
+  })
+
+  it("runAfterWriteChecks fills conflicts.participants from versions (expected)", () => {
+    const fields = {
+      versions: [{ by: "u1" }, { by: "u2" }, { by: "u1" }],
+      participants: [],
+    }
+    lib.runAfterWriteChecks({}, "conflicts", rec(fields))
+    assert.deepEqual(fields.participants, ["u1", "u2"])
   })
 
   it("runAfterWriteChecks names an unknown check (error)", () => {

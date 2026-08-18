@@ -771,3 +771,173 @@ describe("assertQuotaTargetExpression", () => {
     )
   })
 })
+
+describe("maintainConflictParticipants", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  function mutable(fields) {
+    return {
+      get: (name) => fields[name],
+      set: (name, value) => {
+        fields[name] = value
+      },
+    }
+  }
+
+  function participantsOf(versions, extra) {
+    const fields = { versions, ...(extra || {}) }
+    lib.maintainConflictParticipants({}, mutable(fields))
+    return fields.participants
+  }
+
+  it("unions two travelers from versions (expected)", () => {
+    assert.deepEqual(
+      participantsOf([
+        { rev: 1, value: "Motril", by: "kelby" },
+        { rev: 2, value: "Motril Marina", by: "jill" },
+      ]),
+      ["kelby", "jill"]
+    )
+  })
+
+  it("keeps only the first writer (expected)", () => {
+    assert.deepEqual(
+      participantsOf([{ rev: 1, value: "sea", by: "kelby" }]),
+      ["kelby"]
+    )
+  })
+
+  it("ignores a missing or empty by (edge)", () => {
+    assert.deepEqual(
+      participantsOf([
+        { rev: 1, value: "a", by: "kelby" },
+        { rev: 2, value: "b" },
+        { rev: 3, value: "c", by: "" },
+        { rev: 4, value: "d", by: null },
+      ]),
+      ["kelby"]
+    )
+  })
+
+  it("unions unique by values in first-seen order (edge)", () => {
+    assert.deepEqual(
+      participantsOf([
+        { by: "jill" },
+        { by: "kelby" },
+        { by: "jill" },
+        { by: { id: "kelby" } },
+      ]),
+      ["jill", "kelby"]
+    )
+  })
+
+  it("treats a missing versions field as no participants (edge)", () => {
+    assert.deepEqual(participantsOf(undefined), [])
+    assert.deepEqual(participantsOf(null), [])
+    assert.deepEqual(participantsOf(""), [])
+    assert.deepEqual(participantsOf([]), [])
+  })
+
+  it("parses a JSON string versions array (edge)", () => {
+    assert.deepEqual(
+      participantsOf(JSON.stringify([{ by: "kelby" }, { by: "jill" }])),
+      ["kelby", "jill"]
+    )
+  })
+
+  it("parses PocketBase JSONRaw bytes and string() (edge)", () => {
+    const json = JSON.stringify([{ by: "kelby" }, { by: "jill" }])
+    const bytes = []
+    for (let i = 0; i < json.length; i++) bytes.push(json.charCodeAt(i))
+    assert.deepEqual(participantsOf(bytes), ["kelby", "jill"])
+    assert.deepEqual(
+      participantsOf({
+        string() {
+          return json
+        },
+      }),
+      ["kelby", "jill"]
+    )
+  })
+
+  it("ignores a string() throw and then rejects the leftover object (error)", () => {
+    assert.throws(
+      () =>
+        participantsOf({
+          string() {
+            throw new Error("boom")
+          },
+        }),
+      (err) =>
+        err instanceof BadRequestError && /versions must be an array/.test(String(err.message))
+    )
+  })
+
+  it("overwrites a stale participants list (expected)", () => {
+    assert.deepEqual(
+      participantsOf([{ by: "kelby" }], { participants: ["jill"] }),
+      ["kelby"]
+    )
+  })
+
+  it("rejects a versions value that is not an array (error)", () => {
+    assert.throws(
+      () => participantsOf({ by: "kelby" }),
+      (err) =>
+        err instanceof BadRequestError && /versions must be an array/.test(String(err.message))
+    )
+    const objJson = JSON.stringify({ by: "kelby" })
+    const objBytes = []
+    for (let i = 0; i < objJson.length; i++) objBytes.push(objJson.charCodeAt(i))
+    assert.throws(
+      () => participantsOf(objBytes),
+      (err) =>
+        err instanceof BadRequestError && /versions must be an array/.test(String(err.message))
+    )
+  })
+
+  it("rejects an unparsable versions string (error)", () => {
+    assert.throws(
+      () => participantsOf("{not-json"),
+      (err) =>
+        err instanceof BadRequestError && /versions must be an array/.test(String(err.message))
+    )
+  })
+
+  it("rejects a versions entry that is not an object (error)", () => {
+    assert.throws(
+      () => participantsOf(["kelby"]),
+      (err) =>
+        err instanceof BadRequestError && /entries must be objects/.test(String(err.message))
+    )
+    assert.throws(
+      () => participantsOf([1, 2, 3]),
+      (err) =>
+        err instanceof BadRequestError && /entries must be objects/.test(String(err.message))
+    )
+  })
+
+  it("rejects a by value that is not a user id (error)", () => {
+    assert.throws(
+      () => participantsOf([{ by: 12 }]),
+      (err) =>
+        err instanceof BadRequestError && /by is not a user id/.test(String(err.message))
+    )
+  })
+
+  it("rejects more than 50 unique writers (error)", () => {
+    const versions = []
+    for (let i = 0; i < 51; i++) versions.push({ by: "u" + i })
+    assert.throws(
+      () => participantsOf(versions),
+      (err) =>
+        err instanceof BadRequestError && /exceeds 50/.test(String(err.message))
+    )
+  })
+})
