@@ -65,6 +65,7 @@ describe("access model hooks via live app.save", { skip: !hasPb }, () => {
       created_by: user.id,
       date: "2026-09-27",
       kind: "sea",
+      ship_time_offset_min: -180,
     })
     const sid = typeof day.scope === "string" ? day.scope : day.scope?.id
     assert.equal(sid, scope.id)
@@ -82,6 +83,7 @@ describe("access model hooks via live app.save", { skip: !hasPb }, () => {
       created_by: user.id,
       date: "2026-09-28",
       kind: "sea",
+      ship_time_offset_min: -180,
     })
     await assert.rejects(
       () => pb.collection("days").update(day.id, { scope: other.id }),

@@ -731,6 +731,70 @@ describe("assertPackingPlanRefsExist extras", () => {
   })
 })
 
+describe("assertDayShipTimeOffset", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  function stubE(body, method) {
+    return {
+      requestInfo() {
+        return { body, method }
+      },
+    }
+  }
+
+  it("refuses a POST body that omits the key (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertDayShipTimeOffset(
+          {},
+          recordOf({}),
+          stubE({ trip: "t1" }, "POST")
+        ),
+      (err) => /days\.ship_time_offset_min is required/.test(String(err && err.message))
+    )
+  })
+
+  it("accepts an explicit 0 (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertDayShipTimeOffset(
+        {},
+        recordOf({}),
+        stubE({ ship_time_offset_min: 0 }, "POST")
+      )
+    )
+  })
+
+  it("refuses null (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertDayShipTimeOffset(
+          {},
+          recordOf({}),
+          stubE({ ship_time_offset_min: null }, "POST")
+        ),
+      (err) => /days\.ship_time_offset_min is required/.test(String(err && err.message))
+    )
+  })
+
+  it("skips when requestInfo or body is missing (edge)", () => {
+    assert.doesNotThrow(() => lib.assertDayShipTimeOffset({}, recordOf({}), {}))
+    assert.doesNotThrow(() =>
+      lib.assertDayShipTimeOffset(
+        {},
+        recordOf({}),
+        { requestInfo() { return {} } }
+      )
+    )
+    assert.doesNotThrow(() => lib.assertDayShipTimeOffset({}, recordOf({})))
+  })
+})
+
 describe("assertQuotaTargetExpression", () => {
   let lib
 

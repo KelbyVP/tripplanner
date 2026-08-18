@@ -105,6 +105,7 @@ describe("packing integration (Brief 07)", { skip: !hasPb }, () => {
           port_name: d.port_name || "",
           country: d.country || "",
           currency: d.currency || "",
+          ship_time_offset_min: d.ship_time_offset_min,
         })
       )
     }

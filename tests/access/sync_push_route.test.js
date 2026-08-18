@@ -144,6 +144,8 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
       rev: fields.rev == null ? 1 : fields.rev,
       port_name: fields.port_name,
       country: fields.country,
+      ship_time_offset_min:
+        fields.ship_time_offset_min == null ? -180 : fields.ship_time_offset_min,
     })
   }
 

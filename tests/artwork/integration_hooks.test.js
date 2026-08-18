@@ -125,6 +125,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       kind: "port",
       port_name: "Halifax",
       country: "Canada",
+      ship_time_offset_min: -180,
     })
     dayB = await createDay(admin, {
       scope: scopeB.id,
@@ -133,6 +134,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       date: "2026-09-30",
       kind: "sea",
       country: "Atlantic",
+      ship_time_offset_min: -180,
     })
 
     kelbyPb = await authUser(kelby.email, PASSWORD)
@@ -311,6 +313,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       kind: "port",
       port_name: "Memberport",
       country: "Memberland",
+      ship_time_offset_min: -120,
     })
     try {
       await memberPb.collection("artworks").create(

@@ -82,6 +82,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
       kind: "port",
       port_name: "Halifax",
       country: "Canada",
+      ship_time_offset_min: -180,
     })
 
     kelbyPb = await authUser(kelby.email, PASSWORD)
@@ -93,6 +94,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
       scope: scopeA.id,
       created_by: kelby.id,
       trip: trip.id,
+      ship_time_offset_min: -180,
       ...fields,
     })
     await retirePending("days:" + String(fields.date).slice(0, 10))

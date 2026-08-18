@@ -1081,7 +1081,13 @@ describe("handlePush", () => {
       envelope({
         uuid: "day-new",
         base_rev: 0,
-        changed: { trip: "tr1", port_name: "Halifax", date: "2026-09-27", kind: "port" },
+        changed: {
+          trip: "tr1",
+          port_name: "Halifax",
+          date: "2026-09-27",
+          kind: "port",
+          ship_time_offset_min: -180,
+        },
       })
     )
     lib.handlePush(e)
@@ -1092,6 +1098,72 @@ describe("handlePush", () => {
     assert.equal(created.get("created_by"), "u-kelby")
     assert.equal(created.get("rev"), 1)
     assert.deepEqual(created.get("contested_fields") || [], [])
+  })
+
+  it("refuses a days create whose changed omits ship_time_offset_min (error)", () => {
+    const { app } = seedWorld()
+    assert.throws(
+      () =>
+        lib.handlePush(
+          pushEvent(
+            app,
+            envelope({
+              uuid: "day-omit",
+              base_rev: 0,
+              changed: { trip: "tr1", date: "2026-09-27", kind: "port" },
+            })
+          )
+        ),
+      (err) =>
+        err instanceof BadRequestError &&
+        /days\.ship_time_offset_min is required/.test(String(err.message))
+    )
+    assert.equal(
+      (app.store.days || []).some((d) => d.id === "day-omit"),
+      false
+    )
+  })
+
+  it("stores a days create with ship_time_offset_min 0 (expected)", () => {
+    const { app } = seedWorld()
+    const e = pushEvent(
+      app,
+      envelope({
+        uuid: "day-zero",
+        base_rev: 0,
+        changed: {
+          trip: "tr1",
+          date: "2026-09-27",
+          kind: "port",
+          ship_time_offset_min: 0,
+        },
+      })
+    )
+    lib.handlePush(e)
+    assert.equal(e.status, 200)
+    const created = app.store.days.find((d) => d.id === "day-zero")
+    assert.ok(created)
+    assert.equal(created.get("ship_time_offset_min"), 0)
+  })
+
+  it("refuses a days merge that sets ship_time_offset_min to null (error)", () => {
+    const { app } = seedWorld()
+    assert.throws(
+      () =>
+        lib.handlePush(
+          pushEvent(
+            app,
+            envelope({
+              base_rev: 1,
+              changed: { ship_time_offset_min: null },
+              base_json: { ship_time_offset_min: -180 },
+            })
+          )
+        ),
+      (err) =>
+        err instanceof BadRequestError &&
+        /days\.ship_time_offset_min is required/.test(String(err.message))
+    )
   })
 
   it("returns 404 when the subject is missing and base_rev is greater than 0 (error)", () => {
