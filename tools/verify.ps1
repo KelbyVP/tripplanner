@@ -222,6 +222,7 @@ try {
     "tests/packing/merge.test.js",
     "tests/packing/prompts.test.js",
     "tests/packing/validate.test.js",
+    "tests/packing/quota_target.test.js",
     "tests/packing/integration.test.js",
     "tests/packing/seed_tasks.test.js",
     "tests/packing/sync_twin.test.js",

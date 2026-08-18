@@ -237,7 +237,7 @@ migrate((app) => {
   define(app, users, scopes, "quota_targets", "T3", [
     rel("pack", packsId, { required: true }),
     { type: "text", name: "key", required: true, max: 80 },
-    { type: "number", name: "target", required: true },
+    { type: "json", name: "target", required: true },
   ])
 
   // memories: create then add self-relation source_memory

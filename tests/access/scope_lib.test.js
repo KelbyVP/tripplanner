@@ -353,7 +353,22 @@ describe("after-write checks", () => {
         })
       )
     )
+    assert.doesNotThrow(() =>
+      lib.assertQuotaTargetExpression(
+        {},
+        rec({
+          target: {
+            unit: "count",
+            comparator: "gte",
+            subset: {},
+            group_by: "dress_code",
+            bound: 2,
+          },
+        })
+      )
+    )
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertAlbumMediaScope, "function")
+    assert.equal(typeof lib.AFTER_WRITE_IMPL.assertQuotaTargetExpression, "function")
   })
 
   it("runAfterWriteChecks names an unknown check (error)", () => {

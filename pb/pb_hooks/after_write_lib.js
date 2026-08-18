@@ -112,6 +112,17 @@ function assertArtworkSubjectScope(app, record) {
   }
 }
 
+function assertQuotaTargetExpression(app, record) {
+  var lib = require(`${__hooks}/quota_target_lib.js`)
+  var raw = record.get("target")
+  try {
+    lib.parseTarget(raw)
+  } catch (err) {
+    var msg = err && err.message ? String(err.message) : String(err)
+    throw new BadRequestError(msg)
+  }
+}
+
 function assertCaptionSubjectScope(app, record) {
   var catalog = require(`${__hooks}/catalog.js`)
   var collection = String(record.get("subject_collection") || "")
@@ -294,6 +305,7 @@ module.exports = {
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
+  assertQuotaTargetExpression: assertQuotaTargetExpression,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
   validateExportOf: validateExportOf,

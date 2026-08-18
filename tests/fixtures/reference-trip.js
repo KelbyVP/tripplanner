@@ -539,8 +539,32 @@ export async function seedReferenceTrip(baseUrl, admin) {
   ])
 
   await bulk(pb, "quota_targets", [
-    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "v_neck_min", target: 3 },
-    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "strapless_max", target: 1 },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      pack: pack.id,
+      key: "v_neck_min",
+      target: {
+        unit: "count",
+        comparator: "gte",
+        subset: {},
+        group_by: null,
+        bound: 3,
+      },
+    },
+    {
+      scope: sc("B"),
+      created_by: kelby.id,
+      pack: pack.id,
+      key: "strapless_max",
+      target: {
+        unit: "count",
+        comparator: "lte",
+        subset: {},
+        group_by: null,
+        bound: 1,
+      },
+    },
   ])
 
   const [devKelby, devJill] = await bulk(pb, "devices", [
