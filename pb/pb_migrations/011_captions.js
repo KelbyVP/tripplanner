@@ -14,7 +14,7 @@ migrate((app) => {
     { type: "text", name: "subject_id", required: true, max: 32 },
     { type: "text", name: "subject_key", required: true, max: 160 },
     { type: "text", name: "role", required: true, max: 32 },
-    rel("trip", trips.id, { required: true }),
+    rel("trip", trips.id, { required: true, onDelete: "cascade" }),
     {
       type: "select",
       name: "status",

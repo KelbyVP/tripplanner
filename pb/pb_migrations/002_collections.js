@@ -14,7 +14,7 @@ migrate((app) => {
 
   // devices first so later T4 rows can relate to them (uses RULES, not hand-built).
   const devicesId = define(app, users, scopes, "devices", "T4", [
-    rel("user", users.id, { required: true }),
+    rel("user", users.id, { required: true, onDelete: "block" }),
     { type: "text", name: "label", required: false, max: 120 },
     {
       type: "select",
@@ -46,11 +46,12 @@ migrate((app) => {
     collectionId: tripsId,
     maxSelect: 1,
     required: false,
+    cascadeDelete: false,
   }))
   app.save(scopes)
 
   define(app, users, scopes, "segments", "T1", [
-    rel("trip", tripsId, { required: true }),
+    rel("trip", tripsId, { required: true, onDelete: "cascade" }),
     {
       type: "select",
       name: "kind",
@@ -64,7 +65,7 @@ migrate((app) => {
   ])
 
   const daysId = define(app, users, scopes, "days", "T1", [
-    rel("trip", tripsId, { required: true }),
+    rel("trip", tripsId, { required: true, onDelete: "cascade" }),
     { type: "date", name: "date", required: true },
     {
       type: "select",
@@ -93,7 +94,7 @@ migrate((app) => {
   ])
 
   const occasionsId = define(app, users, scopes, "occasions", "T1", [
-    rel("day", daysId, { required: true }),
+    rel("day", daysId, { required: true, onDelete: "cascade" }),
     {
       type: "select",
       name: "kind",
@@ -121,8 +122,8 @@ migrate((app) => {
   ])
 
   define(app, users, scopes, "activities", "T1", [
-    rel("occasion", occasionsId, { required: true }),
-    rel("place", placesId, { required: false }),
+    rel("occasion", occasionsId, { required: true, onDelete: "cascade" }),
+    rel("place", placesId, { required: false, onDelete: "null-and-tolerate" }),
     { type: "number", name: "cost", required: false },
     { type: "text", name: "booking_ref", required: false, max: 80 },
     { type: "bool", name: "cash_required", required: false },
@@ -136,7 +137,7 @@ migrate((app) => {
   ])
 
   const travelersId = define(app, users, scopes, "travelers", "T1", [
-    rel("user", users.id, { required: true }),
+    rel("user", users.id, { required: true, onDelete: "block" }),
     { type: "json", name: "sizes", required: false },
     { type: "json", name: "preferences", required: false },
     { type: "json", name: "dietary", required: false },
@@ -145,7 +146,7 @@ migrate((app) => {
   ])
 
   define(app, users, scopes, "documents", "T2", [
-    rel("traveler", travelersId, { required: false }),
+    rel("traveler", travelersId, { required: false, onDelete: "null-and-tolerate" }),
     {
       type: "select",
       name: "kind",
@@ -168,7 +169,7 @@ migrate((app) => {
   ])
 
   define(app, users, scopes, "med_plans", "T2", [
-    rel("traveler", travelersId, { required: true }),
+    rel("traveler", travelersId, { required: true, onDelete: "block" }),
     { type: "text", name: "drug", required: true, max: 200 },
     { type: "text", name: "form", required: false, max: 80 },
     { type: "json", name: "schedule", required: false },
@@ -191,17 +192,17 @@ migrate((app) => {
   ])
 
   define(app, users, scopes, "expenses", "T2", [
-    rel("trip", tripsId, { required: false }),
-    rel("day", daysId, { required: false }),
+    rel("trip", tripsId, { required: false, onDelete: "null-and-tolerate" }),
+    rel("day", daysId, { required: false, onDelete: "null-and-tolerate" }),
     { type: "number", name: "amount", required: true },
     { type: "text", name: "currency", required: true, max: 8 },
-    rel("payer", users.id, { required: false }),
+    rel("payer", users.id, { required: false, onDelete: "null-and-tolerate" }),
     { type: "text", name: "split_rule", required: false, max: 120 },
     { type: "text", name: "note", required: false, max: 400 },
   ])
 
   define(app, users, scopes, "cash_plans", "T1", [
-    rel("trip", tripsId, { required: true }),
+    rel("trip", tripsId, { required: true, onDelete: "cascade" }),
     { type: "text", name: "country", required: true, max: 80 },
     { type: "text", name: "currency", required: true, max: 8 },
     { type: "number", name: "amount", required: true },
@@ -210,7 +211,7 @@ migrate((app) => {
   ])
 
   const itemsId = define(app, users, scopes, "items", "T1", [
-    rel("traveler", travelersId, { required: false }),
+    rel("traveler", travelersId, { required: false, onDelete: "null-and-tolerate" }),
     { type: "text", name: "category", required: true, max: 80 },
     { type: "text", name: "name", required: false, max: 120 },
     { type: "json", name: "attributes", required: false },
@@ -224,9 +225,9 @@ migrate((app) => {
   ])
 
   define(app, users, scopes, "outfits", "T1", [
-    rel("occasion", occasionsId, { required: true }),
-    rel("traveler", travelersId, { required: false }),
-    rel("items", itemsId, { maxSelect: 50, required: false }),
+    rel("occasion", occasionsId, { required: true, onDelete: "cascade" }),
+    rel("traveler", travelersId, { required: false, onDelete: "null-and-tolerate" }),
+    rel("items", itemsId, { maxSelect: 50, required: false, onDelete: "null-and-tolerate" }),
     { type: "number", name: "score", required: false },
   ])
 
@@ -236,14 +237,14 @@ migrate((app) => {
   ])
 
   define(app, users, scopes, "quota_targets", "T3", [
-    rel("pack", packsId, { required: true }),
+    rel("pack", packsId, { required: true, onDelete: "cascade" }),
     { type: "text", name: "key", required: true, max: 80 },
     { type: "json", name: "target", required: true },
   ])
 
   // memories: create then add self-relation source_memory
   const memoriesId = define(app, users, scopes, "memories", "T4", [
-    rel("day", daysId, { required: false }),
+    rel("day", daysId, { required: false, onDelete: "null-and-tolerate" }),
     {
       type: "select",
       name: "kind",
@@ -270,7 +271,7 @@ migrate((app) => {
     },
     { type: "json", name: "coords", required: false },
     { type: "text", name: "captured_at", required: false, max: 40 },
-    rel("device", devicesId, { required: false }),
+    rel("device", devicesId, { required: false, onDelete: "null-and-tolerate" }),
     { type: "text", name: "ship_time", required: false, max: 40 },
     { type: "text", name: "caption", required: false, max: 500 },
   ])
@@ -280,6 +281,7 @@ migrate((app) => {
     collectionId: memoriesId,
     maxSelect: 1,
     required: false,
+    cascadeDelete: false,
   }))
   app.save(memoriesCol)
 
@@ -289,13 +291,13 @@ migrate((app) => {
   ])
 
   define(app, users, scopes, "album_media", "T1", [
-    rel("album", albumsId, { required: true }),
-    rel("memory", memoriesId, { required: true }),
+    rel("album", albumsId, { required: true, onDelete: "cascade" }),
+    rel("memory", memoriesId, { required: true, onDelete: "cascade" }),
   ])
 
   define(app, users, scopes, "share_proposals", "T4", [
-    rel("memory", memoriesId, { required: true }),
-    rel("target_scope", scopes.id, { required: true }),
+    rel("memory", memoriesId, { required: true, onDelete: "block" }),
+    rel("target_scope", scopes.id, { required: true, onDelete: "block" }),
     {
       type: "select",
       name: "status",
@@ -309,15 +311,15 @@ migrate((app) => {
     { type: "text", name: "entity_ref", required: true, max: 200 },
     { type: "text", name: "field", required: true, max: 80 },
     { type: "json", name: "versions", required: false },
-    rel("participants", users.id, { maxSelect: 50, required: false }),
+    rel("participants", users.id, { maxSelect: 50, required: false, onDelete: "null-and-tolerate" }),
     { type: "json", name: "thread", required: false },
     { type: "text", name: "resolution", required: false, max: 200 },
   ])
 
   const segmentsCol = app.findCollectionByNameOrId("segments")
   define(app, users, scopes, "device_clocks", "T4", [
-    rel("device", devicesId, { required: true }),
-    rel("segment", segmentsCol.id, { required: false }),
+    rel("device", devicesId, { required: true, onDelete: "block" }),
+    rel("segment", segmentsCol.id, { required: false, onDelete: "null-and-tolerate" }),
     { type: "number", name: "detected_offset", required: false },
     { type: "number", name: "confidence", required: false },
   ])
@@ -339,13 +341,13 @@ migrate((app) => {
     { type: "text", name: "subject_ref", required: true, max: 200 },
     { type: "text", name: "key", required: true, max: 120 },
     { type: "json", name: "value", required: false },
-    rel("source", sourcesId, { required: false }),
+    rel("source", sourcesId, { required: false, onDelete: "null-and-tolerate" }),
     { type: "date", name: "observed_on", required: false },
     { type: "number", name: "confidence", required: false },
   ])
 
   define(app, users, scopes, "sync_log", "T4", [
-    rel("device", devicesId, { required: false }),
+    rel("device", devicesId, { required: false, onDelete: "null-and-tolerate" }),
     {
       type: "select",
       name: "status",

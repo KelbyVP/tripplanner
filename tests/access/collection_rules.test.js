@@ -122,15 +122,46 @@ describe("collection_rules RULES", () => {
   })
 
   it("rel builds a relation field", () => {
-    const field = rel("trip", "col123", { required: true, maxSelect: 1 })
+    const field = rel("trip", "col123", {
+      required: true,
+      maxSelect: 1,
+      onDelete: "cascade",
+    })
     assert.equal(field.type, "relation")
     assert.equal(field.name, "trip")
     assert.equal(field.collectionId, "col123")
     assert.equal(field.required, true)
     assert.equal(field.maxSelect, 1)
-    const bare = rel("scope", "scopes")
+    assert.equal(field.cascadeDelete, true)
+    const bare = rel("scope", "scopes", { onDelete: "block" })
     assert.equal(bare.maxSelect, 1)
     assert.equal(bare.required, false)
+    assert.equal(bare.cascadeDelete, false)
+  })
+
+  it("rel refuses a missing or unknown onDelete (error)", () => {
+    assert.throws(() => rel("trip", "col123"), /onDelete/)
+    assert.throws(() => rel("trip", "col123", { required: true }), /onDelete/)
+    assert.throws(
+      () => rel("trip", "col123", { onDelete: "wipe" }),
+      /onDelete/
+    )
+    assert.throws(
+      () => rel("trip", "col123", { onDelete: "" }),
+      /onDelete/
+    )
+  })
+
+  it("rel emits cascadeDelete from the named outcome (expected)", () => {
+    const cascaded = rel("day", "days", { onDelete: "cascade", required: true })
+    assert.equal(cascaded.cascadeDelete, true)
+    const blocked = rel("user", "users", { onDelete: "block", required: true })
+    assert.equal(blocked.cascadeDelete, false)
+    const tolerated = rel("place", "places", {
+      onDelete: "null-and-tolerate",
+      required: false,
+    })
+    assert.equal(tolerated.cascadeDelete, false)
   })
 })
 
@@ -184,7 +215,9 @@ describe("collection_rules define", () => {
       assert.equal(saved[0].spec.name, "widgets")
       assert.equal(saved[0].spec.listRule, RULES.T1.listRule)
       assert.equal(saved[0].spec.fields[0].name, "scope")
+      assert.equal(saved[0].spec.fields[0].cascadeDelete, false)
       assert.equal(saved[0].spec.fields[1].name, "created_by")
+      assert.equal(saved[0].spec.fields[1].cascadeDelete, false)
       assert.equal(saved[0].spec.fields[2].name, "title")
       assertAutodatePair(saved[0].spec.fields, 3)
       assert.equal(saved[0].spec.fields[5].name, "rev")

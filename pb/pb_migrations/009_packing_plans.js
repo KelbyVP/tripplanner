@@ -10,8 +10,8 @@ migrate((app) => {
   const travelers = app.findCollectionByNameOrId("travelers")
 
   define(app, users, scopes, "packing_plans", "T1", [
-    rel("trip", trips.id, { required: true }),
-    rel("traveler", travelers.id, { required: true }),
+    rel("trip", trips.id, { required: true, onDelete: "cascade" }),
+    rel("traveler", travelers.id, { required: true, onDelete: "cascade" }),
     {
       type: "select",
       name: "status",

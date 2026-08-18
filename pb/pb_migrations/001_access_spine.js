@@ -21,6 +21,7 @@ migrate((app) => {
     collectionId: users.id,
     maxSelect: 999,
     required: false,
+    cascadeDelete: false,
   }))
 
   users.listRule =
@@ -51,6 +52,7 @@ migrate((app) => {
         collectionId: users.id,
         maxSelect: 999,
         required: false,
+        cascadeDelete: false,
       },
       {
         type: "relation",
@@ -58,6 +60,7 @@ migrate((app) => {
         collectionId: users.id,
         maxSelect: 999,
         required: false,
+        cascadeDelete: false,
       },
       {
         type: "relation",
@@ -65,6 +68,7 @@ migrate((app) => {
         collectionId: users.id,
         maxSelect: 999,
         required: false,
+        cascadeDelete: false,
       },
       { type: "autodate", name: "created", onCreate: true, onUpdate: false },
       { type: "autodate", name: "updated", onCreate: true, onUpdate: true },

@@ -186,6 +186,7 @@ try {
     "tests/access/isolation.test.js",
     "tests/access/collection_rules.test.js",
     "tests/access/schema_autodate.test.js",
+    "tests/access/schema_cascade.test.js",
     "tests/access/after_write.test.js",
     "tests/access/scope_lib.test.js",
     "tests/access/access_lib.test.js",

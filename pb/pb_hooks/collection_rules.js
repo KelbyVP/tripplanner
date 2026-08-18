@@ -52,12 +52,24 @@ var RULES = {
 
 function rel(name, collectionId, opts) {
   opts = opts || {}
+  var onDelete = opts.onDelete
+  // A missing outcome used to null the child. A required child then blocks later writes.
+  if (
+    onDelete !== "cascade" &&
+    onDelete !== "block" &&
+    onDelete !== "null-and-tolerate"
+  ) {
+    throw new Error(
+      "rel(" + name + ") requires onDelete: cascade | block | null-and-tolerate"
+    )
+  }
   return {
     type: "relation",
     name: name,
     collectionId: collectionId,
     maxSelect: opts.maxSelect != null ? opts.maxSelect : 1,
     required: !!opts.required,
+    cascadeDelete: onDelete === "cascade",
   }
 }
 
@@ -77,8 +89,8 @@ function define(app, users, scopes, name, template, extraFields, opts) {
   var scoped = opts.scoped != null ? !!opts.scoped : template !== "T5"
   var baseFields = scoped
     ? [
-        rel("scope", scopes.id, { required: true }),
-        rel("created_by", users.id, { required: true }),
+        rel("scope", scopes.id, { required: true, onDelete: "block" }),
+        rel("created_by", users.id, { required: true, onDelete: "block" }),
       ]
     : []
   var allFields = baseFields.concat(extraFields || []).concat([

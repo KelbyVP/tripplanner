@@ -66,18 +66,21 @@ migrate((app) => {
     collectionId: travelers.id,
     maxSelect: 1,
     required: false,
+    cascadeDelete: false,
   }))
   tasks.fields.add(new RelationField({
     name: "document",
     collectionId: documents.id,
     maxSelect: 1,
     required: false,
+    cascadeDelete: false,
   }))
   tasks.fields.add(new RelationField({
     name: "trip",
     collectionId: trips.id,
     maxSelect: 1,
     required: false,
+    cascadeDelete: false,
   }))
   // Index for dedupe / daily eval lookup
   tasks.indexes.push("CREATE INDEX idx_tasks_concern ON tasks (concern_key)")
@@ -87,7 +90,7 @@ migrate((app) => {
   // ---- push_tokens / notice_log (T4 via shared define) ----
   const { define, rel } = require(`${__hooks}/collection_rules.js`)
   const pushTokensId = define(app, users, scopes, "push_tokens", "T4", [
-    rel("user", users.id, { required: true }),
+    rel("user", users.id, { required: true, onDelete: "block" }),
     { type: "text", name: "token", required: true, max: 512 },
     {
       type: "select",
@@ -106,8 +109,8 @@ migrate((app) => {
   })
 
   define(app, users, scopes, "notice_log", "T4", [
-    rel("task", tasks.id, { required: true }),
-    rel("push_token", pushTokensId, { required: false }),
+    rel("task", tasks.id, { required: true, onDelete: "null-and-tolerate" }),
+    rel("push_token", pushTokensId, { required: false, onDelete: "null-and-tolerate" }),
     {
       type: "select",
       name: "outcome",
