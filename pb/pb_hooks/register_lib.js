@@ -9,8 +9,17 @@ var MSG_USERNAME = "This code is for a different traveler."
 
 var PLATFORMS = { android: true, desktop: true, camera: true, other: true }
 
-// Non-refreshable. 0 means the collection default duration.
-var DEVICE_TOKEN_DURATION = 0
+// TokenConfig max is ~3 years. 0 would use the 5-day collection default.
+function deviceTokenDuration() {
+  var hour = 60 * 60 * 1e9
+  try {
+    if (typeof time !== "undefined" && time && time.Hour) hour = time.Hour
+  } catch (err) {}
+  if (typeof hour !== "number" || !isFinite(hour) || hour <= 0) {
+    hour = 60 * 60 * 1e9
+  }
+  return 3 * 365 * 24 * hour
+}
 
 function normalizeCode(code) {
   if (code == null || code === "") return ""
@@ -157,82 +166,12 @@ function loadUser(app, invite) {
   }
 }
 
-function collectionOf(app, user) {
-  try {
-    if (user && typeof user.collection === "function") {
-      var fromUser = user.collection()
-      if (fromUser) return fromUser
-    }
-  } catch (err) {}
-  try {
-    return app.findCollectionByNameOrId("users")
-  } catch (err2) {
-    return null
+function issueDeviceToken(user) {
+  // Static token is not refreshable and is not auth-with-password.
+  if (!user || typeof user.newStaticAuthToken !== "function") {
+    throw new Error("cannot issue device token")
   }
-}
-
-function tokenKeyOf(user) {
-  if (!user) return ""
-  try {
-    if (typeof user.tokenKey === "function") {
-      var key = user.tokenKey()
-      if (key) return String(key)
-    }
-  } catch (err) {}
-  return String(recordField(user, "tokenKey") || "")
-}
-
-function issueDeviceToken(app, user, deviceId) {
-  // Route-issued static token, not auth-with-password. Device id is the bind key.
-  if (user && typeof user.newStaticAuthToken === "function") {
-    try {
-      return user.newStaticAuthToken(DEVICE_TOKEN_DURATION)
-    } catch (err) {}
-  }
-  if (typeof $tokens !== "undefined" && $tokens.recordAuthToken) {
-    try {
-      return $tokens.recordAuthToken(app, user)
-    } catch (err2) {}
-  }
-  if (user && typeof user.newAuthToken === "function") {
-    try {
-      return user.newAuthToken()
-    } catch (err3) {}
-  }
-  var crafted = craftBoundToken(app, user, deviceId)
-  if (crafted) return crafted
-  throw new Error("cannot issue device token")
-}
-
-function craftBoundToken(app, user, deviceId) {
-  var col = collectionOf(app, user)
-  var tokenKey = tokenKeyOf(user)
-  var secret = col && col.authToken && col.authToken.secret
-  if (
-    typeof $security === "undefined" ||
-    !$security.createJWT ||
-    !tokenKey ||
-    !secret ||
-    !user ||
-    !user.id
-  ) {
-    return ""
-  }
-  try {
-    return $security.createJWT(
-      {
-        id: user.id,
-        type: "authRecord",
-        collectionId: col.id,
-        refreshable: false,
-        did: deviceId,
-      },
-      10 * 365 * 24 * 60 * 60,
-      tokenKey + secret
-    )
-  } catch (err) {
-    return ""
-  }
+  return user.newStaticAuthToken(deviceTokenDuration())
 }
 
 function writeRegister(txApp, invite, user, parsed) {
@@ -246,7 +185,7 @@ function writeRegister(txApp, invite, user, parsed) {
   if (home) device.set("scope", home)
   device.set("created_by", user.id)
   txApp.save(device)
-  var token = issueDeviceToken(txApp, user, device.id)
+  var token = issueDeviceToken(user)
   return { token: token, device: device.id }
 }
 

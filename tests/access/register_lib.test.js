@@ -40,6 +40,7 @@ globalThis.BadRequestError = BadRequestError
 globalThis.ForbiddenError = ForbiddenError
 globalThis.UnauthorizedError = UnauthorizedError
 globalThis.__hooks = hooksDir
+globalThis.time = { Hour: 3600 * 1e9, Second: 1e9 }
 
 let lib
 
@@ -356,6 +357,27 @@ describe("handleRegister", () => {
     assert.equal(app.store.devices.length, 0)
   })
 
+  it("asks newStaticAuthToken for a multi-year non-refreshable duration", () => {
+    const { app } = seedInvite()
+    let seen = null
+    const user = app.store.users[0]
+    user.newStaticAuthToken = function (duration) {
+      seen = duration
+      return "static-long"
+    }
+    const token = lib.issueDeviceToken(user)
+    assert.equal(token, "static-long")
+    const yearNs = 365 * 24 * 60 * 60 * 1e9
+    assert.ok(
+      seen >= yearNs,
+      "duration must be at least one year in ns, got " + seen
+    )
+    assert.ok(
+      seen <= 4 * yearNs,
+      "duration must stay under the TokenConfig max, got " + seen
+    )
+  })
+
   it("matches a compacted code with no spaces (edge)", () => {
     const { app } = seedInvite()
     const e = registerEvent(app, {
@@ -455,46 +477,16 @@ describe("register coverage edges", () => {
       BadRequestError
     )
 
-    const jwtUser = fakeRecord("users", { id: "u-jwt" })
-    delete jwtUser.newStaticAuthToken
-    globalThis.$security = {
-      createJWT(payload) {
-        return "jwt-" + payload.id + "-" + payload.did
-      },
-    }
-    try {
-      const token = lib.issueDeviceToken(app, jwtUser, "dev1")
-      assert.equal(token, "jwt-u-jwt-dev1")
-    } finally {
-      delete globalThis.$security
-    }
-
-    const bare = fakeRecord("users", { id: "u-bare" })
-    delete bare.newStaticAuthToken
-    delete bare.tokenKey
-    globalThis.$tokens = {
-      recordAuthToken() {
-        return "tokens-path"
-      },
-    }
-    try {
-      assert.equal(lib.issueDeviceToken(app, bare, "d"), "tokens-path")
-    } finally {
-      delete globalThis.$tokens
-    }
-
-    const onlyNew = fakeRecord("users", { id: "u-new" })
-    delete onlyNew.newStaticAuthToken
-    delete onlyNew.tokenKey
-    onlyNew.newAuthToken = function () {
-      return "new-auth"
-    }
-    assert.equal(lib.issueDeviceToken(app, onlyNew, "d"), "new-auth")
-
     const none = fakeRecord("users", { id: "u-none" })
     delete none.newStaticAuthToken
-    delete none.tokenKey
-    assert.throws(() => lib.issueDeviceToken(app, none, "d"), /cannot issue/)
+    assert.throws(() => lib.issueDeviceToken(none), /cannot issue/)
+    assert.throws(() => lib.issueDeviceToken(null), /cannot issue/)
+
+    const staticFail = fakeRecord("users", { id: "u-staticfail" })
+    staticFail.newStaticAuthToken = function () {
+      throw new Error("static fail")
+    }
+    assert.throws(() => lib.issueDeviceToken(staticFail), /static fail/)
 
     const dated = new Date("2026-08-18T00:00:00.000Z")
     assert.equal(lib.isRedeemed(dated), true)
@@ -517,86 +509,6 @@ describe("register coverage edges", () => {
     assert.equal(lib.isRedeemed(isZeroBoom), false)
     assert.equal(lib.isRedeemed("null"), false)
     assert.equal(lib.isRedeemed("undefined"), false)
-
-    const colUser = fakeRecord("users", { id: "u-col" })
-    delete colUser.newStaticAuthToken
-    colUser.collection = function () {
-      return { id: "users", authToken: { secret: "sec" } }
-    }
-    globalThis.$security = {
-      createJWT(payload) {
-        return "jwt-col-" + payload.id
-      },
-    }
-    try {
-      assert.equal(lib.issueDeviceToken(app, colUser, "d9"), "jwt-col-u-col")
-    } finally {
-      delete globalThis.$security
-    }
-
-    const missCol = fakeRecord("users", { id: "u-misscol" })
-    delete missCol.newStaticAuthToken
-    delete missCol.tokenKey
-    missCol.collection = function () {
-      throw new Error("no collection")
-    }
-    const appMiss = fakeApp({ users: [missCol] })
-    appMiss.findCollectionByNameOrId = function () {
-      throw new Error("no users col")
-    }
-    assert.throws(() => lib.issueDeviceToken(appMiss, missCol, "d"), /cannot issue/)
-
-    const jwtThrow = fakeRecord("users", { id: "u-jwtthrow" })
-    delete jwtThrow.newStaticAuthToken
-    jwtThrow.collection = function () {
-      return { id: "users", authToken: { secret: "sec" } }
-    }
-    globalThis.$security = {
-      createJWT() {
-        throw new Error("jwt fail")
-      },
-    }
-    try {
-      assert.throws(() => lib.issueDeviceToken(app, jwtThrow, "d"), /cannot issue/)
-    } finally {
-      delete globalThis.$security
-    }
-
-    const staticFail = fakeRecord("users", { id: "u-staticfail" })
-    staticFail.newStaticAuthToken = function () {
-      throw new Error("static fail")
-    }
-    delete staticFail.tokenKey
-    globalThis.$tokens = {
-      recordAuthToken() {
-        throw new Error("tokens fail")
-      },
-    }
-    staticFail.newAuthToken = function () {
-      throw new Error("new fail")
-    }
-    try {
-      assert.throws(() => lib.issueDeviceToken(app, staticFail, "d"), /cannot issue/)
-    } finally {
-      delete globalThis.$tokens
-    }
-
-    const keyThrow = fakeRecord("users", { id: "u-keythrow" })
-    delete keyThrow.newStaticAuthToken
-    keyThrow.tokenKey = function () {
-      throw new Error("key fail")
-    }
-    assert.throws(() => lib.issueDeviceToken(app, keyThrow, "d"), /cannot issue/)
-    const emptyKey = fakeRecord("users", { id: "u-emptykey" })
-    delete emptyKey.newStaticAuthToken
-    emptyKey.tokenKey = function () {
-      return ""
-    }
-    emptyKey.collection = function () {
-      return { id: "users", authToken: { secret: "sec" } }
-    }
-    assert.throws(() => lib.issueDeviceToken(app, emptyKey, "d"), /cannot issue/)
-    assert.throws(() => lib.issueDeviceToken(app, null, "d"), /cannot issue/)
   })
 
   it("covers handleRegister body, rollback, and Record miss", () => {

@@ -197,9 +197,17 @@ describe("POST /api/tp/register", { skip: !hasPb }, () => {
     const payload = jwtPayload(body.token)
     assert.ok(payload, "token must be a JWT")
     assert.equal(payload.id, minted.user.id)
-    if (payload.did != null) {
-      assert.equal(payload.did, body.device)
-    }
+    assert.equal(payload.refreshable, false)
+    const now = Math.floor(Date.now() / 1000)
+    const yearSec = 365 * 24 * 60 * 60
+    assert.ok(
+      payload.exp - now > yearSec,
+      "exp must be years ahead, got " + (payload.exp - now) + "s"
+    )
+    assert.ok(
+      payload.exp - now < 4 * yearSec,
+      "exp must stay under the TokenConfig max"
+    )
 
     const afterMembers = asIdList(
       (await admin.collection("scopes").getOne(fixture.scopes.D)).members
