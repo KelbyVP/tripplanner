@@ -335,7 +335,7 @@ describe("assertArtworkSubjectScope role", () => {
           role: "postcard",
           scope: "scopeA",
         }),
-      (err) => /ARTWORK_OF/.test(String(err && err.message))
+      (err) => /known artwork subject/.test(String(err && err.message))
     )
   })
 

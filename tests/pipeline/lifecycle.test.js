@@ -171,6 +171,11 @@ describe("artwork lifecycle policy", () => {
     )
     assert.equal(record.data.status, "requested")
     assert.match(record.data.subject_key, /halifax/i)
+    assert.deepEqual(record.data.source_media, [])
+    assert.equal(
+      record.data.input_sha256,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    )
   })
 
   it("refuses a try-on create without recorded likeness consent (error)", () => {
@@ -221,6 +226,8 @@ describe("artwork lifecycle policy", () => {
       subject_id: "trav1",
       role: "tryon",
       prompt_override: "try-on from traveler photograph",
+      source_media: ["photo1"],
+      input_sha256: "ab".repeat(32),
     })
     lifecycle.runHook(
       {

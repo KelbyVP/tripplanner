@@ -289,6 +289,8 @@ function saveThinArtwork(app, collection, subject, spec, role, promptLib, catalo
   rec.set("seed", filled.seed)
   rec.set("attempt", filled.attempt)
   rec.set("status", filled.status)
+  rec.set("source_media", filled.source_media)
+  rec.set("input_sha256", filled.input_sha256)
   if (filled.bundle_key) rec.set("bundle_key", filled.bundle_key)
   app.save(rec)
   return { ok: true, skipped: false }
@@ -379,8 +381,8 @@ function enqueueTryOn(app, travelerRecord, photograph, promptLib, catalog) {
     rec.set("seed", filled.seed)
     rec.set("attempt", filled.attempt)
     rec.set("status", filled.status)
-    rec.set("source_media", sourceMedia)
-    if (row.input_sha256) rec.set("input_sha256", row.input_sha256)
+    rec.set("source_media", filled.source_media)
+    rec.set("input_sha256", filled.input_sha256)
     if (filled.bundle_key) rec.set("bundle_key", filled.bundle_key)
     if (app && typeof app.save === "function") app.save(rec)
     return { ok: true, skipped: false }

@@ -67,6 +67,11 @@ describe("processQueue", () => {
       params: {},
     })
     assert.equal(row.image_sha256, hashOf(fake.bytes))
+    assert.deepEqual(row.source_media, [])
+    assert.equal(
+      row.input_sha256,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    )
   })
 
   it("a lease already held and unexpired is skipped (edge)", async () => {

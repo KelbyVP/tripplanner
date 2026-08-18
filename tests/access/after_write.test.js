@@ -182,7 +182,7 @@ describe("assertArtworkSubjectScope", () => {
             scope: "scopeA",
           })
         ),
-      /ARTWORK_OF/
+      /known artwork subject/
     )
     assert.throws(
       () =>
@@ -227,7 +227,7 @@ describe("assertArtworkSubjectScope", () => {
             scope: "scopeA",
           })
         ),
-      (err) => /ARTWORK_OF/.test(String(err && err.message))
+      (err) => /known artwork subject/.test(String(err && err.message))
     )
   })
 

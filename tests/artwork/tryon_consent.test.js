@@ -76,6 +76,8 @@ function tryOnRow(extra) {
     subject_id: "trav1",
     role: "tryon",
     prompt_override: "try-on from traveler photograph",
+    source_media: ["photo1"],
+    input_sha256: "ab".repeat(32),
     ...extra,
   }
 }
@@ -165,7 +167,7 @@ describe("try-on enqueue likeness consent", () => {
       const out = enqueue.enqueueTryOn(
         fakeApp(),
         rec({ ...TRAVELER, likeness_consent: { granted: true, by: "user1" } }),
-        PHOTO
+        { ...PHOTO, input_sha256: "ab".repeat(32) }
       )
       assert.equal(out.ok, false)
       assert.match(String(out.error || ""), /Record constructor/)
@@ -213,6 +215,45 @@ describe("validateRequest likeness gate", () => {
     assert.equal(arr.ok, false)
     assert.equal(lib.likenessConsentRecorded(false), false)
     assert.equal(lib.likenessConsentRecorded(0), false)
+  })
+
+  it("refuses a try-on request with empty source_media or input_sha256 (error)", () => {
+    const noMedia = lib.validateRequest(
+      tryOnRow({ likeness_consent: { by: "user1" }, source_media: [] }),
+      TRYON_SPEC,
+      STYLE
+    )
+    assert.equal(noMedia.ok, false)
+    assert.ok(noMedia.errors.some((e) => /source_media/.test(e)), noMedia.errors.join("; "))
+    const noSha = lib.validateRequest(
+      tryOnRow({ likeness_consent: { by: "user1" }, input_sha256: "" }),
+      TRYON_SPEC,
+      STYLE
+    )
+    assert.equal(noSha.ok, false)
+    assert.ok(noSha.errors.some((e) => /input_sha256/.test(e)), noSha.errors.join("; "))
+    const postcard = lib.validateRequest(
+      {
+        subject_collection: "days",
+        subject_id: "day4",
+        role: "postcard",
+        port_name: "Halifax",
+        country: "Canada",
+        kind: "port",
+        date: "2026-09-29",
+        source_media: [],
+      },
+      catalog.ARTWORK_OF.days,
+      STYLE
+    )
+    assert.equal(postcard.ok, true, postcard.errors && postcard.errors.join("; "))
+    const noPhoto = enqueue.enqueueTryOn(
+      fakeApp(),
+      rec({ ...TRAVELER, likeness_consent: { by: "user1" } }),
+      {}
+    )
+    assert.equal(noPhoto.ok, false)
+    assert.match(String(noPhoto.error || ""), /source_media|input_sha256/)
   })
 
   it("gates role tryon even when the spec omits consentGate (error)", () => {

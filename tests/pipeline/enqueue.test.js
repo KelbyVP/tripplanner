@@ -83,6 +83,11 @@ describe("a third subject type is an ARTWORK_OF row (C44 / S1)", () => {
       assert.equal(app.saved[0]._f.role, "postcard")
       assert.equal(app.saved[0]._f.subject_key, "stops:portugal/lisbon")
       assert.equal(app.saved[0]._f.status, "requested")
+      assert.deepEqual(app.saved[0]._f.source_media, [])
+      assert.equal(
+        app.saved[0]._f.input_sha256,
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      )
     } finally {
       if (prev) globalThis.Record = prev
       else delete globalThis.Record
@@ -145,6 +150,20 @@ describe("table-driven enqueue helpers", () => {
       day
     )
     assert.equal(ctx.slot, "port")
+  })
+
+  it("afterWrite skips a traveler write and does not enqueue artwork (expected)", () => {
+    const app = fakeApp()
+    const out = enqueue.afterWrite(
+      app,
+      "travelers",
+      rec({ id: "trav1", user: "user1", scope: "s1", created_by: "u1" }),
+      null,
+      "create"
+    )
+    assert.equal(out.ok, true, out.error)
+    assert.equal(out.skipped, true)
+    assert.equal(app.saved.length, 0)
   })
 
   it("afterWrite loads the parent named by PARENT_OF (expected)", () => {

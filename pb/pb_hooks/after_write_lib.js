@@ -83,7 +83,7 @@ function assertArtworkSubjectScope(app, record) {
     ((catalog.TRYON_OF || {})[collection])
   if (!collection || !spec) {
     throw new BadRequestError(
-      "subject_collection is not a key of ARTWORK_OF"
+      "subject_collection is not a known artwork subject"
     )
   }
   var role = String(record.get("role") || "")

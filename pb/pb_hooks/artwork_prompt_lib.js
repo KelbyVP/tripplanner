@@ -84,6 +84,10 @@ var PROVENANCE_FIELDS = [
   "input_sha256",
 ]
 
+// sha256 of empty input bytes. Text-only rows pin "no photo" so approve can pass.
+var EMPTY_INPUT_SHA256 =
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
 function stableStringify(value) {
   if (value === null || typeof value !== "object") {
     return JSON.stringify(value)
@@ -575,6 +579,7 @@ function fillArtworkCreate(row, spec, style, context, packOverride) {
   var status = "requested"
   var promptVersion = pack.prompt_version
   var styleVersion = pack.pack_version
+  var pins = defaultInputPins(row)
   return {
     ok: true,
     errors: [],
@@ -597,7 +602,16 @@ function fillArtworkCreate(row, spec, style, context, packOverride) {
     style_version: styleVersion,
     seed: seed,
     attempt: attempt,
+    source_media: pins.source_media,
+    input_sha256: pins.input_sha256,
   }
+}
+
+function defaultInputPins(row) {
+  var media = row && Array.isArray(row.source_media) ? row.source_media : []
+  var sha =
+    row && nonEmpty(row.input_sha256) ? String(row.input_sha256) : EMPTY_INPUT_SHA256
+  return { source_media: media, input_sha256: sha }
 }
 
 function likenessConsentRecorded(value) {
@@ -638,7 +652,7 @@ function validateRequest(row, spec, style, packOverride) {
   }
   var collection = row.subject_collection
   if (!knownArtworkSubject(collection)) {
-    errors.push("subject_collection is not a key of ARTWORK_OF")
+    errors.push("subject_collection is not a known artwork subject")
   }
   if (isEmptyValue(row.subject_id)) {
     errors.push("subject_id is empty")
@@ -654,6 +668,14 @@ function validateRequest(row, spec, style, packOverride) {
   }
   if (tryOn && !likenessConsentRecorded(row.likeness_consent)) {
     errors.push("no recorded likeness consent")
+  }
+  if (tryOn) {
+    if (!Array.isArray(row.source_media) || row.source_media.length < 1) {
+      errors.push("try-on source_media is empty")
+    }
+    if (isEmptyValue(row.input_sha256)) {
+      errors.push("try-on input_sha256 is empty")
+    }
   }
   var resolved = resolvePrompt(row, spec, style, {}, packOverride)
   if (!nonEmpty(resolved.prompt)) {
@@ -788,6 +810,8 @@ module.exports = {
   renderFact: renderFact,
   promptHash: promptHash,
   seedFor: seedFor,
+  EMPTY_INPUT_SHA256: EMPTY_INPUT_SHA256,
+  defaultInputPins: defaultInputPins,
   fillArtworkCreate: fillArtworkCreate,
   likenessConsentRecorded: likenessConsentRecorded,
   validateRequest: validateRequest,

@@ -25,6 +25,8 @@ function createArtwork(e) {
       role: e.record.get("role"),
       prompt_override: e.record.get("prompt_override"),
       attempt: e.record.get("attempt"),
+      source_media: e.record.get("source_media"),
+      input_sha256: e.record.get("input_sha256"),
     }
     var subjectId = String(e.record.get("subject_id") || "")
     if (subjectId && spec) {
@@ -86,6 +88,8 @@ function createArtwork(e) {
     e.record.set("seed", filled.seed)
     e.record.set("attempt", filled.attempt)
     e.record.set("status", filled.status)
+    e.record.set("source_media", filled.source_media)
+    e.record.set("input_sha256", filled.input_sha256)
     var workerOnly = lib.WORKER_ONLY_FIELDS
     for (var w = 0; w < workerOnly.length; w++) {
       e.record.set(workerOnly[w], workerOnly[w] === "width" || workerOnly[w] === "height" ? 0 : "")

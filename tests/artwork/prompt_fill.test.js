@@ -51,6 +51,34 @@ describe("fillArtworkCreate", () => {
     assert.equal(check.missing.includes("seed"), false)
   })
 
+  it("stamps empty input pins so postcard approve needs no hand fill (expected)", () => {
+    const filled = lib.fillArtworkCreate(
+      HALIFAX_ROW,
+      DAYS_SPEC,
+      styleOf("journal-watercolour"),
+      HALIFAX_CONTEXT
+    )
+    assert.equal(filled.ok, true, filled.errors && filled.errors.join("; "))
+    assert.deepEqual(filled.source_media, [])
+    assert.equal(
+      filled.input_sha256,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    )
+    const check = lib.provenanceComplete({
+      prompt: filled.prompt,
+      prompt_hash: filled.prompt_hash,
+      prompt_version: filled.prompt_version,
+      style_version: filled.style_version,
+      provider_id: "sdxl-comfyui",
+      model_id: "ckpt",
+      seed: filled.seed,
+      params_json: '{"seed":1}',
+      source_media: filled.source_media,
+      input_sha256: filled.input_sha256,
+    })
+    assert.equal(check.ok, true, check.missing && check.missing.join(", "))
+  })
+
   it("ignores a posted seed, versions, and attempt 0 (edge)", () => {
     const kept = lib.fillArtworkCreate(
       { ...HALIFAX_ROW, seed: 42, prompt_version: 99, style_version: "forged" },

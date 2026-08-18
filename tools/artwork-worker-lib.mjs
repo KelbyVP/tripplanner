@@ -226,6 +226,7 @@ export async function processQueue({
           return { processed: false }
         }
         const sha = sha256Bytes(result.bytes)
+        const pins = promptLib.defaultInputPins(row)
         await attachFile(row.id, result.bytes, {
           status: "approved",
           provider_id: provider.id || "fake",
@@ -235,6 +236,8 @@ export async function processQueue({
           image_sha256: sha,
           width: expected.width,
           height: expected.height,
+          source_media: pins.source_media,
+          input_sha256: pins.input_sha256,
           lease_expires: "",
           lease_token: "",
         })
