@@ -243,7 +243,7 @@ describe("assertArtworkSubjectScope", () => {
             scope: "scopeA",
           })
         ),
-      (err) => /role/.test(String(err && err.message))
+      (err) => /subject spec/.test(String(err && err.message))
     )
   })
 

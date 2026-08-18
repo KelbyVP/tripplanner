@@ -71,8 +71,8 @@ function assertPackingPlanRefsExist(app, record) {
 
 /**
  * Brief 08 K4: artworks is not in PARENT_OF. The client supplies scope.
- * The subject collection must be an ARTWORK_OF key, role must be in
- * that spec's roles, the subject row must exist, and artwork.scope
+ * The subject collection must be a known artwork subject. Role must be
+ * in that spec's roles. The subject row must exist, and artwork.scope
  * must equal subject.scope.
  */
 function assertArtworkSubjectScope(app, record) {
@@ -89,7 +89,7 @@ function assertArtworkSubjectScope(app, record) {
   var role = String(record.get("role") || "")
   var allowed = spec.roles
   if (!role || allowed.indexOf(role) < 0) {
-    throw new BadRequestError("role is not in ARTWORK_OF[" + collection + "].roles")
+    throw new BadRequestError("role is not in the subject spec")
   }
   var subjectId = String(record.get("subject_id") || "")
   if (!subjectId) {

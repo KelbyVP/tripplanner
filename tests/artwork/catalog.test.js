@@ -289,7 +289,23 @@ describe("assertArtworkSubjectScope role", () => {
           role: "banner",
           scope: "scopeA",
         }),
-      (err) => /role/.test(String(err && err.message))
+      (err) => /subject spec/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects a postcard role on a try-on traveler subject (error)", () => {
+    assert.throws(
+      () =>
+        callAssert({
+          subject_collection: "travelers",
+          subject_id: "trav1",
+          role: "postcard",
+          scope: "scopeA",
+        }),
+      (err) => {
+        const text = String(err && err.message)
+        return /subject spec/.test(text) && !/ARTWORK_OF\[travelers\]/.test(text)
+      }
     )
   })
 
