@@ -356,7 +356,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       await getReference(memberPb.authStore.token, {})
     )
     assert.equal(status, 400)
-    assert.match(String(text), /scope is required/)
+    assert.match(String(text), /scope is required/i)
   })
 
   it("returns empty arrays for an unknown subject token", async () => {
