@@ -391,7 +391,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
     assert.equal(status, 200, text)
     assert.ok(Array.isArray(body.places), "places array")
     assert.ok(Array.isArray(body.facts), "facts array")
-    assert.equal(Object.prototype.hasOwnProperty.call(body, "sources"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "sources"), true)
     assert.equal(Object.prototype.hasOwnProperty.call(body, "invites"), false)
     const p = (body.places || []).find((row) => row.id === place.id)
     assert.ok(p, "mapped place missing")
@@ -410,6 +410,47 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
     assert.equal(f.source, source.id)
     const blob = JSON.stringify(body)
     assert.equal(blob.includes(invite.id), false)
+  })
+
+  it("returns cited sources with five payload keys (Then-cell 3)", async () => {
+    const { status, text, body } = await readJson(
+      await getReference(memberPb.authStore.token, { scope: scopeA.id })
+    )
+    assert.equal(status, 200, text)
+    assert.ok(Array.isArray(body.sources), "sources array")
+    const got = (body.sources || []).find((row) => row.id === source.id)
+    assert.ok(got, "cited source must arrive")
+    assert.deepEqual(Object.keys(got).sort(), [
+      "attribution",
+      "class",
+      "id",
+      "name",
+      "url",
+    ])
+    assert.equal(got.id, source.id)
+    assert.equal(got.name, source.name)
+    assert.equal(got.url, source.url)
+    assert.equal(got.attribution, source.attribution)
+    assert.equal(got.class, source.class)
+    assert.equal(Object.prototype.hasOwnProperty.call(got, "may_store_raw"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(got, "may_redistribute"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(got, "terms_url"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(got, "fetched_on"), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(body, "invites"), false)
+  })
+
+  it("does not invent a source for a fact with no source (edge)", async () => {
+    const { status, text, body } = await readJson(
+      await getReference(memberPb.authStore.token, {
+        scope: scopeA.id,
+        subject: "days/" + day.id,
+      })
+    )
+    assert.equal(status, 200, text)
+    const factIds = idsOf(body && body.facts)
+    assert.equal(factIds.includes(factDay.id), true)
+    assert.ok(Array.isArray(body.sources), "sources array")
+    assert.deepEqual(body.sources, [])
   })
 
   it("keeps RULES.T5 all-null in collection_rules.js", () => {
