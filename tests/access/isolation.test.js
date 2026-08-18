@@ -129,7 +129,8 @@ describe("TripPlanner access isolation", () => {
       (name) =>
         name !== "published_media" &&
         name !== "invites" &&
-        name !== "backup_targets"
+        name !== "backup_targets" &&
+        name !== "album_exclusions"
     )
     assert.deepEqual(compared, expected)
 

@@ -229,6 +229,7 @@ try {
     "tests/access/schema_t6_conflicts.test.js",
     "tests/access/schema_notice_log.test.js",
     "tests/access/schema_backup_targets.test.js",
+    "tests/access/schema_album_exclusions.test.js",
     "tests/access/invite_lib.test.js",
     "tests/access/invite_mint.test.js",
     "tests/access/register_lib.test.js",

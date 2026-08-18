@@ -39,8 +39,8 @@ describe("schema autodate and sync stamps", { skip: !hasPb }, () => {
     live = liveBaseCollections(cols)
   })
 
-  it("all 36 collections carry created and updated autodate, and the synced set carries rev and contested_fields", () => {
-    assert.equal(live.length, 36)
+  it("all 37 collections carry created and updated autodate, and the synced set carries rev and contested_fields", () => {
+    assert.equal(live.length, 37)
 
     const missingAutodate = []
     const missingSync = []

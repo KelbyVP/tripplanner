@@ -99,6 +99,7 @@ function scopedCollectionNames() {
     "captions",
     "published_media",
     "backup_targets",
+    "album_exclusions",
   ]
 }
 

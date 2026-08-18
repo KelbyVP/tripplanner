@@ -199,7 +199,8 @@ describe("contract §5 inventory tracks the migrations", () => {
         (name) =>
           name !== "published_media" &&
           name !== "invites" &&
-          name !== "backup_targets"
+          name !== "backup_targets" &&
+          name !== "album_exclusions"
       )
       .sort()
     assert.deepEqual(contract, shipped)
@@ -227,6 +228,10 @@ describe("contract §5 inventory tracks the migrations", () => {
         assert.equal(template, "T3")
         continue
       }
+      if (name === "album_exclusions") {
+        assert.equal(template, "T1")
+        continue
+      }
       if (name === "conflicts") {
         assert.equal(template, "T6")
         continue
@@ -247,6 +252,10 @@ describe("contract §5 inventory tracks the migrations", () => {
 
   it("backup_targets define() in migrations uses T3", () => {
     assert.equal(migrationInventory().get("backup_targets"), "T3")
+  })
+
+  it("album_exclusions define() in migrations uses T1", () => {
+    assert.equal(migrationInventory().get("album_exclusions"), "T1")
   })
 })
 
