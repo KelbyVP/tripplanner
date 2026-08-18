@@ -1,6 +1,6 @@
 /**
  * Live mint route: POST /api/tp/invite as a scope owner.
- * No client lists invites. No register route. No devices row.
+ * No client lists invites. Mint writes no devices row.
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
@@ -300,15 +300,4 @@ describe("POST /api/tp/invite", { skip: !hasPb }, () => {
     )
   })
 
-  it("does not expose POST /api/tp/register", async () => {
-    const res = await fetch(URL + "/api/tp/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "x", code: "a b c d" }),
-    })
-    assert.ok(
-      res.status === 404 || res.status === 405,
-      "register must stay unbuilt, got " + res.status
-    )
-  })
 })

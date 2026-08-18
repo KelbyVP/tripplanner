@@ -228,6 +228,8 @@ try {
     "tests/access/schema_invites.test.js",
     "tests/access/invite_lib.test.js",
     "tests/access/invite_mint.test.js",
+    "tests/access/register_lib.test.js",
+    "tests/access/register_route.test.js",
     "tests/access/after_write.test.js",
     "tests/access/scope_lib.test.js",
     "tests/access/access_lib.test.js",
