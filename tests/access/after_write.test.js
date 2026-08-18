@@ -730,3 +730,44 @@ describe("assertPackingPlanRefsExist extras", () => {
     )
   })
 })
+
+describe("assertQuotaTargetExpression", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  const evening = {
+    unit: "percent",
+    comparator: "gte",
+    subset: { dress_code: "evening", formality: { gte: 3 } },
+    group_by: null,
+    bound: 60,
+  }
+
+  it("accepts a structured evening-formality target (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertQuotaTargetExpression({}, { get: (name) => (name === "target" ? evening : null) })
+    )
+  })
+
+  it("rejects a bare number target (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertQuotaTargetExpression({}, { get: () => 3 }),
+      (err) =>
+        err instanceof BadRequestError && /number|structured/.test(String(err.message))
+    )
+  })
+
+  it("rejects a missing target (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertQuotaTargetExpression({}, { get: () => null }),
+      (err) => err instanceof BadRequestError && /required/.test(String(err.message))
+    )
+  })
+})

@@ -84,6 +84,8 @@ module.exports = {
     packing_plans: "assertPackingPlanRefsExist",
     artworks: "assertArtworkSubjectScope",
     captions: "assertCaptionSubjectScope",
+    // A json field still stores a bare number; refuse it on write.
+    quota_targets: "assertQuotaTargetExpression",
   },
 
   /**
