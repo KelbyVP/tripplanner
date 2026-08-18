@@ -22,7 +22,6 @@ import {
 
 const URL = HARNESS_URL || "http://127.0.0.1:18091"
 const PASSWORD = "TestPass-DaysOffset-2026!"
-const TOKEN = "days.ship_time_offset_min is required"
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 
 function fieldByName(col, name) {
