@@ -768,6 +768,47 @@ describe("TripPlanner access isolation", () => {
     assert.equal(travelers.size >= 2, true, "Kelby lists both travelers")
   })
 
+  it("28: Brief 07 — Clint cannot list Scope B packing_item_states", async () => {
+    assert.ok(fixture.packingPlans?.kelby && fixture.items?.k1, "seed must return plan and item ids")
+    await adminPb.collection("packing_item_states").create({
+      scope: fixture.scopes.B,
+      created_by: fixture.users.kelby.id,
+      packing_plan: fixture.packingPlans.kelby,
+      item: fixture.items.k1,
+      state: "packed",
+    })
+    const clint = await authAs("clint")
+    const rows = await listAll(clint, "packing_item_states")
+    for (const row of rows) {
+      assert.notEqual(
+        rowScopeId(row),
+        fixture.scopes.B,
+        "Clint must not see Scope B packing_item_states"
+      )
+    }
+  })
+
+  it("29: Brief 07 — Clint cannot getOne a Scope B packing_item_states row", async () => {
+    assert.ok(fixture.packingPlans?.jill && fixture.items?.j1, "seed must return Jill plan and item")
+    const row = await adminPb.collection("packing_item_states").create({
+      scope: fixture.scopes.B,
+      created_by: fixture.users.jill.id,
+      packing_plan: fixture.packingPlans.jill,
+      item: fixture.items.j1,
+      state: "owned",
+    })
+    const clint = await authAs("clint")
+    let leaked = false
+    try {
+      await clint.collection("packing_item_states").getOne(row.id)
+      leaked = true
+    } catch (err) {
+      const st = statusOf(err)
+      assert.ok(st === 403 || st === 404, "expected 403/404, got " + st)
+    }
+    assert.equal(leaked, false, "Clint must not getOne Scope B packing_item_states")
+  })
+
   it("27: Brief 07 — packing plan with unknown trip is rejected", async () => {
     const travelers = await adminPb.collection("travelers").getFullList()
     const kelbyTrav = travelers.find((t) => t.user === fixture.users.kelby.id)

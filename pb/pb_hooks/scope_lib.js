@@ -336,6 +336,13 @@ function assertPackingPlanRefsExist(app, record) {
   )
 }
 
+function assertPackingItemStateRefsExist(app, record) {
+  return require(`${__hooks}/after_write_lib.js`).assertPackingItemStateRefsExist(
+    app,
+    record
+  )
+}
+
 function assertArtworkSubjectScope(app, record) {
   return require(`${__hooks}/after_write_lib.js`).assertArtworkSubjectScope(
     app,
@@ -398,6 +405,7 @@ var AFTER_WRITE_IMPL = {
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertPackingItemStateRefsExist: assertPackingItemStateRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
@@ -470,6 +478,7 @@ module.exports = {
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertPackingItemStateRefsExist: assertPackingItemStateRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,

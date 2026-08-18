@@ -315,6 +315,7 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | `items` | T1 | |
 | `outfits` | T1 | Brief 05: **not** in PARENT_OF. Client supplies scope (private B/D/E). May relate to a Scope A occasion. AFTER_WRITE: occasion must exist; scopes may differ |
 | `packing_plans` | T1 | Brief 07: grain `(trip, scope, traveler)`. Escape Scope B. **Not** in PARENT_OF. AFTER_WRITE: `assertPackingPlanRefsExist` — trip exists, traveler exists, and `traveler.user` is a member of the plan scope. Trip may stay on Scope A. |
+| `packing_item_states` | T1 | Step 1.20. Grain `(packing_plan, item)`. Escape Scope B. In `PARENT_OF` via `packing_plan`. `AFTER_WRITE`: `assertPackingItemStateRefsExist`. Check-off writes this collection. Never a `packing_plans` PATCH. |
 | `attribute_packs` | T3 | Owner authors the quotas. See §8 |
 | `quota_targets` | T3 | See §8 |
 
@@ -359,7 +360,7 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 
 **6.1 The client never sets `scope` freely.** A `beforeCreate` hook derives it:
 
-- If the record has a parent in `PARENT_OF` (e.g. `occasion.day`, `activity.occasion`), copy the parent's scope; client scope is ignored.
+- If the record has a parent in `PARENT_OF` (e.g. `occasion.day`, `activity.occasion`, `packing_item_states.packing_plan`), copy the parent's scope; client scope is ignored.
 - Otherwise (non-parent path, e.g. **outfits** after Brief 05, tasks, cash_plans, **packing_plans**, **artworks**) the client supplies `scope`, and the hook verifies the user is a **member** of that scope. API `createRule` still requires **editor** (T1). Both must pass.
 
 A client that sends a scope it does not belong to gets a 403, not a silent write.

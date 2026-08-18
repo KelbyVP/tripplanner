@@ -10,6 +10,7 @@ import { ITEM_DEFS, ISOLATION_ITEM_DEFS } from "../tests/fixtures/reference-trip
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const packing = require(join(root, "pb/pb_hooks/packing_lib.js"))
+const packingState = require(join(root, "pb/pb_hooks/packing_state_lib.js"))
 const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
 
 export { ITEM_DEFS, ISOLATION_ITEM_DEFS, packing }
@@ -97,7 +98,6 @@ export function itemBodies(defs, { scopeId, createdBy, travelerId }) {
     category: d.category,
     name: d.name,
     attributes: d.attributes || {},
-    state: d.state || "owned",
   }))
 }
 
@@ -110,12 +110,19 @@ export function recommendMappedPlans({
   scopeId,
   prefs,
   keyToIdMap,
+  stateRows,
+  plans,
 }) {
+  const overlaid = packingState.overlayItemStates(
+    items,
+    stateRows || [],
+    plans || []
+  )
   const result = packing.recommendPacking({
     trip,
     days,
     occasions,
-    items,
+    items: overlaid,
     travelers,
     scope_id: scopeId,
     prefs: prefs || { laundry: false },

@@ -215,13 +215,6 @@ migrate((app) => {
     { type: "text", name: "category", required: true, max: 80 },
     { type: "text", name: "name", required: false, max: 120 },
     { type: "json", name: "attributes", required: false },
-    {
-      type: "select",
-      name: "state",
-      required: false,
-      maxSelect: 1,
-      values: ["owned", "to_buy", "packed", "worn"],
-    },
   ])
 
   define(app, users, scopes, "outfits", "T1", [

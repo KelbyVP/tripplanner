@@ -621,7 +621,6 @@ export async function seedReferenceTrip(baseUrl, admin) {
         category: d.category,
         name: d.name,
         attributes: {},
-        state: d.state || "owned",
       }))
     )
   const seededItems = await bulk(pb, "items", itemRows)

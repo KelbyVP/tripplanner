@@ -373,6 +373,8 @@ describe("validateCatalog boot check", () => {
       quota_targets: col("quota_targets", ["pack", "scope"]),
       device_clocks: col("device_clocks", ["device", "scope"]),
       med_plans: col("med_plans", ["traveler", "scope"]),
+      packing_item_states: col("packing_item_states", ["packing_plan", "scope"]),
+      packing_plans: col("packing_plans", ["scope"]),
       trips: col("trips", ["scope"]),
       albums: col("albums", ["scope"]),
       attribute_packs: col("attribute_packs", ["scope"]),
@@ -505,6 +507,8 @@ describe("validateCatalog boot check", () => {
       quota_targets: col("quota_targets", ["pack", "scope"]),
       device_clocks: col("device_clocks", ["device", "scope"]),
       med_plans: col("med_plans", ["traveler", "scope"]),
+      packing_item_states: col("packing_item_states", ["packing_plan", "scope"]),
+      packing_plans: col("packing_plans", ["scope"]),
       trips: col("trips", ["scope"]),
       albums: col("albums", ["scope"]),
       attribute_packs: col("attribute_packs", ["scope"]),
@@ -533,7 +537,7 @@ describe("validateCatalog boot check", () => {
       try {
         lib.validateParentOf(app)
       } catch (err) {
-        if (!/PARENT_OF\.(days|occasions|activities|album_media|quota_targets|device_clocks|med_plans)/.test(String(err))) {
+        if (!/PARENT_OF\.(days|occasions|activities|album_media|quota_targets|device_clocks|med_plans|packing_item_states)/.test(String(err))) {
           throw err
         }
       }
@@ -554,6 +558,8 @@ describe("validateCatalog boot check", () => {
       quota_targets: col("quota_targets", ["pack", "scope"]),
       device_clocks: col("device_clocks", ["device", "scope"]),
       med_plans: col("med_plans", ["traveler", "scope"]),
+      packing_item_states: col("packing_item_states", ["packing_plan", "scope"]),
+      packing_plans: col("packing_plans", ["scope"]),
       trips: col("trips", ["scope"]),
       albums: col("albums", ["scope"]),
       attribute_packs: col("attribute_packs", ["scope"]),
@@ -1301,6 +1307,127 @@ describe("maintainConflictParticipants", () => {
       () => participantsOf(versions),
       (err) =>
         err instanceof BadRequestError && /exceeds 50/.test(String(err.message))
+    )
+  })
+})
+
+describe("assertPackingItemStateRefsExist", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  function callAssert(fields, app) {
+    lib.assertPackingItemStateRefsExist(app, recordOf(fields))
+  }
+
+  function appWith(store) {
+    return {
+      findRecordById(collection, id) {
+        const rows = store[collection] || {}
+        if (!Object.prototype.hasOwnProperty.call(rows, id)) {
+          throw new Error("missing")
+        }
+        return recordOf(rows[id])
+      },
+    }
+  }
+
+  const happy = {
+    packing_plan: "p1",
+    item: "i1",
+    state: "packed",
+    scope: "sB",
+  }
+
+  const store = {
+    packing_plans: { p1: { scope: "sB", traveler: "trK" } },
+    items: { i1: { scope: "sB", traveler: "trK" } },
+  }
+
+  it("accepts a plan and item that share scope and traveler (expected)", () => {
+    assert.doesNotThrow(() => callAssert(happy, appWith(store)))
+  })
+
+  it("accepts an unowned item on any same-scope plan (expected)", () => {
+    assert.doesNotThrow(() =>
+      callAssert(happy, appWith({
+        packing_plans: { p1: { scope: "sB", traveler: "trK" } },
+        items: { i1: { scope: "sB", traveler: "" } },
+      }))
+    )
+  })
+
+  it("rejects an empty or missing plan (error)", () => {
+    assert.throws(
+      () => callAssert({ packing_plan: "", item: "i1", state: "packed" }, appWith(store)),
+      (err) => /packing_item_states\.packing_plan not found/.test(String(err && err.message))
+    )
+    assert.throws(
+      () =>
+        callAssert(
+          { packing_plan: "gone", item: "i1", state: "packed" },
+          appWith({ items: store.items })
+        ),
+      (err) => /packing_item_states\.packing_plan not found/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects an empty or missing item (error)", () => {
+    assert.throws(
+      () => callAssert({ packing_plan: "p1", item: "", state: "packed" }, appWith(store)),
+      (err) => /packing_item_states\.item not found/.test(String(err && err.message))
+    )
+    assert.throws(
+      () =>
+        callAssert(
+          { packing_plan: "p1", item: "gone", state: "packed" },
+          appWith({ packing_plans: store.packing_plans })
+        ),
+      (err) => /packing_item_states\.item not found/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects an item whose scope does not match the plan (error)", () => {
+    assert.throws(
+      () =>
+        callAssert(happy, appWith({
+          packing_plans: { p1: { scope: "sB", traveler: "trK" } },
+          items: { i1: { scope: "sC", traveler: "trK" } },
+        })),
+      (err) => /packing_item_states\.item scope mismatch/.test(String(err && err.message))
+    )
+  })
+
+  it("rejects an item whose traveler does not match the plan (error)", () => {
+    assert.throws(
+      () =>
+        callAssert(happy, appWith({
+          packing_plans: { p1: { scope: "sB", traveler: "trK" } },
+          items: { i1: { scope: "sB", traveler: "trJ" } },
+        })),
+      (err) => /packing_item_states\.traveler mismatch/.test(String(err && err.message))
+    )
+  })
+
+  it("scope_lib wrapper calls the after_write check (expected)", () => {
+    const scope = require(join(hooksDir, "scope_lib.js"))
+    assert.doesNotThrow(() =>
+      scope.assertPackingItemStateRefsExist(appWith(store), recordOf(happy))
+    )
+    assert.equal(
+      typeof scope.AFTER_WRITE_IMPL.assertPackingItemStateRefsExist,
+      "function"
+    )
+  })
+
+  it("rejects a state outside owned, to_buy, packed, worn (error)", () => {
+    assert.throws(
+      () => callAssert({ ...happy, state: "lost" }, appWith(store)),
+      (err) => /owned|to_buy|packed|worn/.test(String(err && err.message))
     )
   })
 })

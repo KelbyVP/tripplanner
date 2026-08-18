@@ -92,14 +92,14 @@ describe("escape-packing helpers", () => {
     assert.equal(rows[0].scope, "s1")
     assert.equal(rows[0].created_by, "u1")
     assert.equal(rows[0].traveler, "t1")
-    assert.equal(rows[0].state, "owned")
+    assert.equal(Object.prototype.hasOwnProperty.call(rows[0], "state"), false)
     assert.deepEqual(itemBodies(null, { scopeId: "s", createdBy: "u", travelerId: "t" }), [])
     const bare = itemBodies(
       [{ category: "top", name: "Tee", state: "packed" }],
       { scopeId: "s", createdBy: "u", travelerId: "t" }
     )
     assert.deepEqual(bare[0].attributes, {})
-    assert.equal(bare[0].state, "packed")
+    assert.equal(Object.prototype.hasOwnProperty.call(bare[0], "state"), false)
   })
 
   it("buildKeyToIdMap keys each occasion by the natural key (expected)", () => {
@@ -147,6 +147,28 @@ describe("escape-packing helpers", () => {
       ),
     })
     assert.ok(keyed.length >= 1)
+  })
+
+  it("recommendMappedPlans treats items without state as owned (expected)", () => {
+    const occ = TOY_OCCASIONS.map((o, i) => ({ ...o, id: o.id || "occ-" + (i + 1) }))
+    const stripped = TOY_ITEMS.map((it) => {
+      const copy = { ...it }
+      delete copy.state
+      return copy
+    })
+    const owned = TOY_ITEMS.map((it) => ({ ...it, state: "owned" }))
+    const args = {
+      trip: toyInput().trip,
+      days: TOY_DAYS,
+      occasions: occ,
+      travelers: [{ id: "toy-A" }],
+      scopeId: "scope-B",
+    }
+    const a = recommendMappedPlans({ ...args, items: stripped })
+    const b = recommendMappedPlans({ ...args, items: owned })
+    assert.ok(a.length >= 1)
+    assert.equal(a[0].lines.length, b[0].lines.length)
+    assert.equal((a[0].gaps || []).length, (b[0].gaps || []).length)
   })
 })
 
@@ -430,6 +452,18 @@ describe("seed-escape-packing", () => {
       /occasions[\s\S]*filter:\s*pb\.filter\("scope = \{:s\}"/.test(src),
       false
     )
+  })
+
+  it("loads packing_plans and packing_item_states before recommendMappedPlans", async () => {
+    const src = await readFile(
+      join(root, "tools/seed-escape-packing.mjs"),
+      "utf8"
+    )
+    const recAt = src.indexOf("recommendMappedPlans(")
+    assert.ok(recAt > 0)
+    const before = src.slice(0, recAt)
+    assert.match(before, /packing_plans/)
+    assert.match(before, /packing_item_states/)
   })
 
   it("refuses gappy drafts before upsertPackingPlans unless --force-pack", async () => {

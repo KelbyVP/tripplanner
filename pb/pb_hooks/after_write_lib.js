@@ -69,6 +69,47 @@ function assertPackingPlanRefsExist(app, record) {
   }
 }
 
+var PACKING_ITEM_STATES = { owned: true, to_buy: true, packed: true, worn: true }
+
+function assertPackingItemStateRefsExist(app, record) {
+  var planId = asId(record.get("packing_plan"))
+  if (!planId) {
+    throw new BadRequestError("packing_item_states.packing_plan not found")
+  }
+  var plan
+  try {
+    plan = app.findRecordById("packing_plans", planId)
+  } catch (err) {
+    throw new BadRequestError("packing_item_states.packing_plan not found")
+  }
+  var itemId = asId(record.get("item"))
+  if (!itemId) {
+    throw new BadRequestError("packing_item_states.item not found")
+  }
+  var item
+  try {
+    item = app.findRecordById("items", itemId)
+  } catch (err) {
+    throw new BadRequestError("packing_item_states.item not found")
+  }
+  var itemScope = asId(item.get("scope"))
+  var planScope = asId(plan.get("scope"))
+  if (itemScope !== planScope) {
+    throw new BadRequestError("packing_item_states.item scope mismatch")
+  }
+  var itemTrav = asId(item.get("traveler"))
+  var planTrav = asId(plan.get("traveler"))
+  if (itemTrav && itemTrav !== planTrav) {
+    throw new BadRequestError("packing_item_states.traveler mismatch")
+  }
+  var state = String(record.get("state") || "")
+  if (!PACKING_ITEM_STATES[state]) {
+    throw new BadRequestError(
+      "packing_item_states.state must be owned, to_buy, packed, or worn"
+    )
+  }
+}
+
 /**
  * Brief 08 K4: artworks is not in PARENT_OF. The client supplies scope.
  * The subject collection must be a known artwork subject. Role must be
@@ -487,6 +528,7 @@ function ensureCatalog(app) {
 
 module.exports = {
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertPackingItemStateRefsExist: assertPackingItemStateRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertDayShipTimeOffset: assertDayShipTimeOffset,

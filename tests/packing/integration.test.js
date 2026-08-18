@@ -154,6 +154,10 @@ describe("packing integration (Brief 07)", { skip: !hasPb }, () => {
       scopeId: scopeB.id,
       prefs: { laundry: false },
     })
+    assert.ok(
+      items.every((row) => row.state == null || row.state === ""),
+      "PB items must carry no state field"
+    )
   })
 
   it("expected: fresh seed writes 2 Scope B plans with zero gaps and resolving covers", async () => {

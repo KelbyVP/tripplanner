@@ -69,6 +69,7 @@ module.exports = {
     quota_targets: { field: "pack", collection: "attribute_packs" },
     device_clocks: { field: "device", collection: "devices" },
     med_plans: { field: "traveler", collection: "travelers" },
+    packing_item_states: { field: "packing_plan", collection: "packing_plans" },
   },
 
   /**
@@ -82,6 +83,7 @@ module.exports = {
     // Brief 05 K4: outfits are not in PARENT_OF. Occasion must exist.
     outfits: "assertOutfitOccasionExists",
     packing_plans: "assertPackingPlanRefsExist",
+    packing_item_states: "assertPackingItemStateRefsExist",
     artworks: "assertArtworkSubjectScope",
     captions: "assertCaptionSubjectScope",
     // A json field still stores a bare number; refuse it on write.
@@ -130,6 +132,7 @@ module.exports = {
     push_tokens: "never",
     notice_log: "never",
     packing_plans: "scoped-only",
+    packing_item_states: "scoped-only",
     artworks: "scoped-only",
     captions: "scoped-only",
     published_media: "scoped-only",

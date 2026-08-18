@@ -100,6 +100,7 @@ function scopedCollectionNames() {
     "published_media",
     "backup_targets",
     "album_exclusions",
+    "packing_item_states",
   ]
 }
 

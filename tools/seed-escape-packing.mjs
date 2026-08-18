@@ -137,6 +137,27 @@ async function main() {
     scope: trip.scope,
     name: trip.name,
   }
+  const existingPlans = await pb.collection("packing_plans").getFullList({
+    filter: pb.filter("trip = {:t} && scope = {:s}", {
+      t: trip.id,
+      s: bankScopeId,
+    }),
+  })
+  let stateRows = []
+  try {
+    if (existingPlans.length) {
+      const params = {}
+      const parts = existingPlans.map((p, i) => {
+        params["p" + i] = p.id
+        return "packing_plan = {:p" + i + "}"
+      })
+      stateRows = await pb.collection("packing_item_states").getFullList({
+        filter: pb.filter(parts.join(" || "), params),
+      })
+    }
+  } catch {
+    stateRows = []
+  }
   const drafts = recommendMappedPlans({
     trip: tripPlain,
     days,
@@ -148,12 +169,8 @@ async function main() {
     ],
     scopeId: bankScopeId,
     prefs: { laundry: false },
-  })
-  const existingPlans = await pb.collection("packing_plans").getFullList({
-    filter: pb.filter("trip = {:t} && scope = {:s}", {
-      t: trip.id,
-      s: bankScopeId,
-    }),
+    plans: existingPlans,
+    stateRows,
   })
   rejectGappyDrafts(drafts, { forcePack, existing: existingPlans })
 
