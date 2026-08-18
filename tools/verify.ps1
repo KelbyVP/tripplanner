@@ -224,6 +224,7 @@ try {
     "tests/access/schema_cascade.test.js",
     "tests/access/schema_rules.test.js",
     "tests/access/schema_migrations.test.js",
+    "tests/access/schema_published_media.test.js",
     "tests/access/after_write.test.js",
     "tests/access/scope_lib.test.js",
     "tests/access/access_lib.test.js",

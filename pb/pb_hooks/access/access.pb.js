@@ -16,6 +16,7 @@ function register() {
     "items", "outfits", "attribute_packs", "quota_targets", "memories",
     "albums", "album_media", "share_proposals", "conflicts", "device_clocks",
     "sync_log", "push_tokens", "notice_log", "packing_plans", "artworks", "captions",
+    "published_media",
   ]
   // Function.apply scrambled Go hook registration.
   onRecordCreate(
@@ -47,7 +48,8 @@ function register() {
     names[0], names[1], names[2], names[3], names[4], names[5], names[6],
     names[7], names[8], names[9], names[10], names[11], names[12], names[13],
     names[14], names[15], names[16], names[17], names[18], names[19], names[20],
-    names[21], names[22], names[23], names[24], names[25], names[26], names[27]
+    names[21], names[22], names[23], names[24], names[25], names[26], names[27],
+    names[28]
   )
   onRecordUpdate(
     function (e) {
@@ -84,14 +86,16 @@ function register() {
     names[0], names[1], names[2], names[3], names[4], names[5], names[6],
     names[7], names[8], names[9], names[10], names[11], names[12], names[13],
     names[14], names[15], names[16], names[17], names[18], names[19], names[20],
-    names[21], names[22], names[23], names[24], names[25], names[26], names[27]
+    names[21], names[22], names[23], names[24], names[25], names[26], names[27],
+    names[28]
   )
   onRecordDelete(
     function (e) { e.next() },
     names[0], names[1], names[2], names[3], names[4], names[5], names[6],
     names[7], names[8], names[9], names[10], names[11], names[12], names[13],
     names[14], names[15], names[16], names[17], names[18], names[19], names[20],
-    names[21], names[22], names[23], names[24], names[25], names[26], names[27]
+    names[21], names[22], names[23], names[24], names[25], names[26], names[27],
+    names[28]
   )
 }
 

@@ -97,6 +97,7 @@ function scopedCollectionNames() {
     "packing_plans",
     "artworks",
     "captions",
+    "published_media",
   ]
 }
 
