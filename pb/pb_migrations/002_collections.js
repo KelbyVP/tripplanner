@@ -335,6 +335,12 @@ migrate((app) => {
       maxSelect: 1,
       values: ["official", "vendor", "derived", "manual"],
     },
+    { type: "text", name: "license", required: true, max: 80 },
+    { type: "url", name: "terms_url", required: true },
+    { type: "bool", name: "may_store_raw", required: false },
+    { type: "bool", name: "may_redistribute", required: false },
+    { type: "text", name: "attribution", required: false, max: 500 },
+    { type: "date", name: "fetched_on", required: true },
   ])
 
   define(app, users, scopes, "facts", "T5", [

@@ -888,10 +888,22 @@ export async function seedReferenceTrip(baseUrl, admin) {
       name: "NCL Escape deck plans",
       url: "https://www.ncl.com/",
       class: "vendor",
+      license: "NCL-terms",
+      terms_url: "https://www.ncl.com/",
+      may_store_raw: false,
+      may_redistribute: true,
+      attribution: "Norwegian Cruise Line",
+      fetched_on: "2026-08-01",
     },
     {
       name: "EU EES official",
       class: "official",
+      license: "NCL-terms",
+      terms_url: "https://example.test/terms",
+      may_store_raw: false,
+      may_redistribute: true,
+      attribution: "European Commission",
+      fetched_on: "2026-08-01",
     },
   ])
 

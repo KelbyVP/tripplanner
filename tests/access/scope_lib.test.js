@@ -378,6 +378,8 @@ describe("after-write checks", () => {
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertAlbumMediaScope, "function")
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertQuotaTargetExpression, "function")
     assert.equal(typeof lib.AFTER_WRITE_IMPL.maintainConflictParticipants, "function")
+    assert.equal(typeof lib.AFTER_WRITE_IMPL.assertSourceLicenseFields, "function")
+    assert.equal(typeof lib.AFTER_WRITE_IMPL.assertFactSourceAttribution, "function")
   })
 
   it("runAfterWriteChecks fills conflicts.participants from versions (expected)", () => {

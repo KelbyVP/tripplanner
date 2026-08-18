@@ -215,6 +215,95 @@ function assertDayShipTimeOffset(app, record, e) {
   }
 }
 
+function isCreateRequest(e) {
+  if (e && typeof e.requestInfo === "function") {
+    try {
+      var info = e.requestInfo()
+      if (info && String(info.method || "").toUpperCase() === "POST") {
+        return true
+      }
+    } catch (err) {}
+  }
+  return false
+}
+
+function readSourceField(record, name) {
+  if (!record || typeof record.get !== "function") return ""
+  try {
+    return record.get(name)
+  } catch (err) {
+    return ""
+  }
+}
+
+function assertBoolKey(body, name, required) {
+  if (!body || !Object.prototype.hasOwnProperty.call(body, name)) {
+    if (required) throw new BadRequestError("sources." + name + " is required")
+    return
+  }
+  if (typeof body[name] !== "boolean") {
+    throw new BadRequestError("sources." + name + " is required")
+  }
+}
+
+function assertSourceLicenseFields(app, record, e) {
+  var licenseLib = require(`${__hooks}/license_lib.js`)
+  var scope = require(`${__hooks}/scope_lib.js`)
+  var body = scope.requestBody(e)
+  var create = isCreateRequest(e)
+  assertBoolKey(body, "may_store_raw", create)
+  assertBoolKey(body, "may_redistribute", create)
+  if (create) return
+  var src = {
+    license: readSourceField(record, "license"),
+    attribution: readSourceField(record, "attribution"),
+  }
+  if (!(licenseLib.requiresAttribution(src) && !licenseLib.attributionFor(src))) {
+    return
+  }
+  if (!app || typeof app.findRecordsByFilter !== "function") {
+    throw new Error("sources: findRecordsByFilter unavailable")
+  }
+  var cited
+  try {
+    cited = app.findRecordsByFilter(
+      "facts",
+      "source = {:id}",
+      "",
+      1,
+      0,
+      { id: record.id }
+    )
+  } catch (err) {
+    throw err
+  }
+  if (cited && cited.length > 0) {
+    throw new BadRequestError("source attribution is required")
+  }
+}
+
+function assertFactSourceAttribution(app, record) {
+  var licenseLib = require(`${__hooks}/license_lib.js`)
+  var id = asId(record.get("source"))
+  if (!id) return
+  var sourceRow
+  try {
+    sourceRow = app.findRecordById("sources", id)
+  } catch (err) {
+    throw new BadRequestError("facts.source not found")
+  }
+  if (!sourceRow) {
+    throw new BadRequestError("facts.source not found")
+  }
+  var src = {
+    license: readSourceField(sourceRow, "license"),
+    attribution: readSourceField(sourceRow, "attribution"),
+  }
+  if (licenseLib.requiresAttribution(src) && !licenseLib.attributionFor(src)) {
+    throw new BadRequestError("source attribution is required")
+  }
+}
+
 function assertCaptionSubjectScope(app, record) {
   var catalog = require(`${__hooks}/catalog.js`)
   var collection = String(record.get("subject_collection") || "")
@@ -398,6 +487,8 @@ module.exports = {
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertDayShipTimeOffset: assertDayShipTimeOffset,
+  assertSourceLicenseFields: assertSourceLicenseFields,
+  assertFactSourceAttribution: assertFactSourceAttribution,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
   validateParentOf: validateParentOf,

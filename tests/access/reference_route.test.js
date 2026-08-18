@@ -163,6 +163,12 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       name: `ref-src-${stamp}`,
       url: "https://example.test/ref",
       class: "manual",
+      license: "NCL-terms",
+      terms_url: "https://example.test/terms",
+      may_store_raw: false,
+      may_redistribute: true,
+      attribution: "Norwegian Cruise Line",
+      fetched_on: "2026-08-01",
     })
     fact = await admin.collection("facts").create({
       subject_ref: "places/" + place.id,

@@ -229,6 +229,36 @@ function mapFact(row) {
   }
 }
 
+function mapSource(row) {
+  return {
+    id: recordPublicId(row),
+    name: fieldRaw(row, "name"),
+    url: fieldRaw(row, "url"),
+    attribution: fieldRaw(row, "attribution"),
+    class: fieldRaw(row, "class"),
+  }
+}
+
+function sourcesForFacts(facts, loadById) {
+  var seen = {}
+  var out = []
+  var list = Array.isArray(facts) ? facts : []
+  for (var i = 0; i < list.length; i++) {
+    var id = asId(list[i] && list[i].source)
+    if (!id || seen[id]) continue
+    seen[id] = true
+    var row
+    try {
+      row = loadById(id)
+    } catch (err) {
+      continue
+    }
+    if (!row) continue
+    out.push(mapSource(row))
+  }
+  return out
+}
+
 function filterReferencePayload(places, facts, tokens, subject) {
   var keep = tokens || {}
   if (subject) {
@@ -297,6 +327,9 @@ function handleReference(e) {
     tokens,
     parsed.subject
   )
+  payload.sources = sourcesForFacts(payload.facts, function (id) {
+    return app.findRecordById("sources", id)
+  })
   return e.json(200, payload)
 }
 
@@ -309,5 +342,7 @@ module.exports = {
   requestQuery: requestQuery,
   allowedTokensFromRows: allowedTokensFromRows,
   filterReferencePayload: filterReferencePayload,
+  mapSource: mapSource,
+  sourcesForFacts: sourcesForFacts,
   handleReference: handleReference,
 }

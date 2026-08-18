@@ -372,6 +372,22 @@ function assertDayShipTimeOffset(app, record, e) {
   )
 }
 
+function assertSourceLicenseFields(app, record, e) {
+  return require(`${__hooks}/after_write_lib.js`).assertSourceLicenseFields(
+    app,
+    record,
+    e
+  )
+}
+
+function assertFactSourceAttribution(app, record, e) {
+  return require(`${__hooks}/after_write_lib.js`).assertFactSourceAttribution(
+    app,
+    record,
+    e
+  )
+}
+
 /**
  * Implementations of the catalog AFTER_WRITE checks, by name.
  * A name in catalog.js that is missing here is a bug, not a no-op.
@@ -387,6 +403,8 @@ var AFTER_WRITE_IMPL = {
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
   assertDayShipTimeOffset: assertDayShipTimeOffset,
+  assertSourceLicenseFields: assertSourceLicenseFields,
+  assertFactSourceAttribution: assertFactSourceAttribution,
 }
 
 function resolveAfterWriteCheck(fnName) {
@@ -457,6 +475,8 @@ module.exports = {
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
   assertDayShipTimeOffset: assertDayShipTimeOffset,
+  assertSourceLicenseFields: assertSourceLicenseFields,
+  assertFactSourceAttribution: assertFactSourceAttribution,
   runAfterWriteChecks: runAfterWriteChecks,
   validateAfterWriteCatalog: validateAfterWriteCatalog,
   AFTER_WRITE_IMPL: AFTER_WRITE_IMPL,

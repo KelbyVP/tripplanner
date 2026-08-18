@@ -4,7 +4,8 @@
  *
  * Applies to any collection that has a `scope` field (discovered at request
  * time). Catalog AFTER_WRITE checks run on the request, before e.next(),
- * and must not need the new row id (one call site).
+ * and must not need the new row id (one call site). AFTER_WRITE also runs
+ * on an unscoped collection the catalog names.
  *
  * Scope is immutable after create for everyone, including superuser.
  * Superuser is break-glass for data seed, not a second access model.
@@ -25,6 +26,7 @@ onRecordCreateRequest((e) => {
     return
   }
   if (!lib.collectionHasScopeField(e.collection)) {
+    lib.runAfterWriteChecks(e.app, name, e.record, e)
     e.next()
     return
   }
@@ -73,6 +75,7 @@ onRecordUpdateRequest((e) => {
     return
   }
   if (!lib.collectionHasScopeField(e.collection)) {
+    lib.runAfterWriteChecks(e.app, name, e.record, e)
     e.next()
     return
   }

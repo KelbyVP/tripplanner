@@ -819,6 +819,216 @@ describe("assertDayShipTimeOffset", () => {
   })
 })
 
+describe("AFTER_WRITE license names", () => {
+  it("resolves sources and facts (expected)", () => {
+    global.__hooks = hooksDir
+    const catalog = require(join(hooksDir, "catalog.js"))
+    const scope = require(join(hooksDir, "scope_lib.js"))
+    assert.equal(catalog.AFTER_WRITE.sources, "assertSourceLicenseFields")
+    assert.equal(catalog.AFTER_WRITE.facts, "assertFactSourceAttribution")
+    assert.doesNotThrow(() => scope.validateAfterWriteCatalog())
+  })
+})
+
+describe("assertFactSourceAttribution", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  function sourceApp(store) {
+    return {
+      findRecordById(col, id) {
+        if (col !== "sources") throw new Error("missing")
+        if (!Object.prototype.hasOwnProperty.call(store, id)) throw new Error("missing")
+        return recordOf(store[id])
+      },
+    }
+  }
+
+  it("throws when the source requires a line and carries none (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertFactSourceAttribution(
+          sourceApp({ s1: { license: "CC-BY-SA-4.0", attribution: "" } }),
+          recordOf({ source: "s1" })
+        ),
+      /source attribution is required/
+    )
+  })
+
+  it("accepts a CC0 source with empty attribution (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertFactSourceAttribution(
+        sourceApp({ s1: { license: "CC0-1.0", attribution: "" } }),
+        recordOf({ source: "s1" })
+      )
+    )
+  })
+
+  it("accepts an empty source (expected)", () => {
+    assert.doesNotThrow(() => lib.assertFactSourceAttribution({}, recordOf({})))
+  })
+
+  it("throws when the source row is missing (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertFactSourceAttribution(
+          {
+            findRecordById() {
+              throw new Error("missing")
+            },
+          },
+          recordOf({ source: "gone" })
+        ),
+      /facts\.source not found/
+    )
+  })
+
+  it("throws when findRecordById returns null (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertFactSourceAttribution(
+          { findRecordById() { return null } },
+          recordOf({ source: "gone" })
+        ),
+      /facts\.source not found/
+    )
+  })
+})
+
+describe("assertSourceLicenseFields", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  function stubE(body, method) {
+    return {
+      requestInfo() {
+        return { body, method }
+      },
+    }
+  }
+
+  function sourceRec(fields) {
+    return { id: fields.id || "s1", get: (name) => fields[name] }
+  }
+
+  it("refuses a POST that omits may_store_raw (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertSourceLicenseFields(
+          {},
+          recordOf({}),
+          stubE({ may_redistribute: true }, "POST")
+        ),
+      /sources\.may_store_raw is required/
+    )
+  })
+
+  it("refuses a POST that omits may_redistribute (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertSourceLicenseFields(
+          {},
+          recordOf({}),
+          stubE({ may_store_raw: true }, "POST")
+        ),
+      /sources\.may_redistribute is required/
+    )
+  })
+
+  it("accepts a POST with both bools and empty attribution (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertSourceLicenseFields(
+        {},
+        recordOf({ license: "CC-BY-SA-4.0", attribution: "" }),
+        stubE({ may_store_raw: false, may_redistribute: true }, "POST")
+      )
+    )
+  })
+
+  it("throws on update when requiring, empty, and a fact cites the id (error)", () => {
+    const app = {
+      findRecordsByFilter() {
+        return [{ id: "f1" }]
+      },
+    }
+    assert.throws(
+      () =>
+        lib.assertSourceLicenseFields(
+          app,
+          sourceRec({ license: "CC-BY-SA-4.0", attribution: "" }),
+          stubE({ attribution: "" }, "PATCH")
+        ),
+      /source attribution is required/
+    )
+  })
+
+  it("does not throw on update when the cite probe returns [] (expected)", () => {
+    const app = {
+      findRecordsByFilter() {
+        return []
+      },
+    }
+    assert.doesNotThrow(() =>
+      lib.assertSourceLicenseFields(
+        app,
+        sourceRec({ license: "CC-BY-SA-4.0", attribution: "" }),
+        stubE({ attribution: "" }, "PATCH")
+      )
+    )
+  })
+
+  it("throws when findRecordsByFilter is missing (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertSourceLicenseFields(
+          {},
+          sourceRec({ license: "CC-BY-SA-4.0", attribution: "" }),
+          stubE({ attribution: "" }, "PATCH")
+        ),
+      /findRecordsByFilter unavailable/
+    )
+  })
+
+  it("rethrows a thrown cite lookup (error)", () => {
+    const app = {
+      findRecordsByFilter() {
+        throw new Error("db down")
+      },
+    }
+    assert.throws(
+      () =>
+        lib.assertSourceLicenseFields(
+          app,
+          sourceRec({ license: "CC-BY-SA-4.0", attribution: "" }),
+          stubE({ attribution: "" }, "PATCH")
+        ),
+      /db down/
+    )
+  })
+
+  it("refuses a non-boolean bool on update (error)", () => {
+    assert.throws(
+      () =>
+        lib.assertSourceLicenseFields(
+          {},
+          recordOf({ license: "CC0-1.0", attribution: "" }),
+          stubE({ may_store_raw: "no" }, "PATCH")
+        ),
+      /sources\.may_store_raw is required/
+    )
+  })
+})
+
 describe("assertQuotaTargetExpression", () => {
   let lib
 

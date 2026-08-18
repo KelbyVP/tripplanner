@@ -90,6 +90,8 @@ module.exports = {
     conflicts: "maintainConflictParticipants",
     // NumberField.required bans 0. Presence is read from the request body.
     days: "assertDayShipTimeOffset",
+    sources: "assertSourceLicenseFields",
+    facts: "assertFactSourceAttribution",
   },
 
   /**

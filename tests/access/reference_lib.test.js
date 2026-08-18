@@ -496,6 +496,15 @@ function seedApp(extra) {
         confidence: 0.95,
       }),
     ],
+    sources: {
+      src1: rec({
+        id: "src1",
+        name: "NCL Escape deck plans",
+        url: "https://example.test/ncl",
+        attribution: "Norwegian Cruise Line",
+        class: "vendor",
+      }),
+    },
     ...(extra || {}),
   }
   return {
@@ -505,6 +514,10 @@ function seedApp(extra) {
         if (!store.scopes[id]) throw new Error("missing scope")
         return store.scopes[id]
       }
+      if (col === "sources") {
+        if (!store.sources || !store.sources[id]) throw new Error("missing")
+        return store.sources[id]
+      }
       throw new Error("missing")
     },
     findAllRecords(name) {
@@ -512,6 +525,64 @@ function seedApp(extra) {
     },
   }
 }
+
+describe("mapSource and sourcesForFacts", () => {
+  it("maps five payload keys (expected)", () => {
+    const row = rec({
+      id: "src1",
+      name: "NCL",
+      url: "https://example.test/ncl",
+      attribution: "Norwegian Cruise Line",
+      class: "vendor",
+      may_store_raw: false,
+      terms_url: "https://example.test/terms",
+    })
+    const mapped = lib.mapSource(row)
+    assert.deepEqual(mapped, {
+      id: "src1",
+      name: "NCL",
+      url: "https://example.test/ncl",
+      attribution: "Norwegian Cruise Line",
+      class: "vendor",
+    })
+  })
+
+  it("skips a loadById throw and still returns an array (error)", () => {
+    const facts = [
+      { id: "f1", source: "gone" },
+      { id: "f2", source: "src1" },
+    ]
+    const store = {
+      src1: rec({
+        id: "src1",
+        name: "NCL",
+        url: "",
+        attribution: "NCL",
+        class: "vendor",
+      }),
+    }
+    const out = lib.sourcesForFacts(facts, (id) => {
+      if (!store[id]) throw new Error("missing")
+      return store[id]
+    })
+    assert.ok(Array.isArray(out))
+    assert.equal(out.length, 1)
+    assert.equal(out[0].id, "src1")
+  })
+
+  it("dedupes cited ids and skips an empty source (edge)", () => {
+    const facts = [
+      { id: "f1", source: "src1" },
+      { id: "f2", source: "src1" },
+      { id: "f3", source: "" },
+    ]
+    const out = lib.sourcesForFacts(facts, () =>
+      rec({ id: "src1", name: "NCL", url: "", attribution: "", class: "" })
+    )
+    assert.equal(out.length, 1)
+    assert.deepEqual(lib.sourcesForFacts(null, () => { throw new Error("no") }), [])
+  })
+})
 
 describe("handleReference", () => {
   it("returns the linked place and fact for a member (expected)", () => {
@@ -535,6 +606,41 @@ describe("handleReference", () => {
     assert.deepEqual(out.body.facts[0].value, { primary: "GBP" })
     assert.deepEqual(out.body.places[0].coords, { lat: 1, lon: 2 })
     assert.equal(out.body.facts[0].source, "src1")
+    assert.ok(Array.isArray(out.body.sources))
+    assert.equal(out.body.sources.length, 1)
+    assert.deepEqual(Object.keys(out.body.sources[0]).sort(), [
+      "attribution",
+      "class",
+      "id",
+      "name",
+      "url",
+    ])
+    assert.equal(out.body.sources[0].id, "src1")
+    assert.equal(out.body.sources[0].name, "NCL Escape deck plans")
+    assert.equal(out.body.sources[0].attribution, "Norwegian Cruise Line")
+  })
+
+  it("skips a missing cited source and still returns 200 (error)", () => {
+    const app = seedApp({
+      facts: [
+        rec({
+          id: "f1",
+          subject_ref: "places/p1",
+          key: "currency",
+          value: { primary: "GBP" },
+          source: "gone",
+        }),
+      ],
+    })
+    const e = refEvent({
+      auth: { id: "u1" },
+      requestInfo: () => ({ query: { scope: "s1" } }),
+      app,
+    })
+    const out = lib.handleReference(e)
+    assert.equal(out.status, 200)
+    assert.equal(out.body.facts[0].id, "f1")
+    assert.deepEqual(out.body.sources, [])
   })
 
   it("reads query from request.url.query when requestInfo is empty (edge)", () => {
@@ -574,7 +680,7 @@ describe("handleReference", () => {
     })
     const out = lib.handleReference(e)
     assert.equal(out.status, 200)
-    assert.deepEqual(out.body, { places: [], facts: [] })
+    assert.deepEqual(out.body, { places: [], facts: [], sources: [] })
   })
 
   it("decodes JSONRaw bytes on coords and value (edge)", () => {
