@@ -342,6 +342,15 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | `sync_log` | T4 | |
 | `backup_targets` | T3 | Owner write. List and view are owner-only, so a couple partner does not read `token_ref`. Fields `provider`, `account_id`, `folder_id`, `token_ref`, `key_ref`. One row per scope. TDD-01 §6.8.7 |
 
+### Spatial and enrichment
+
+| Collection | Template | Notes |
+|---|---|---|
+| `claims` | T5 | Fold input. Server-only, unscoped. All five rules are null. The client never lists it. Not on the §7.2 payload. |
+| `ships` | T5 | Server-only, unscoped. All five rules are null. The client never lists it. product-spec §9.2. Off §7.2 until a later serve step names a trip-to-ship join. |
+| `decks` | T5 | Server-only, unscoped. All five rules are null. The client never lists it. product-spec §9.2. Off §7.2 until a later serve step names a trip-to-ship join. |
+| `cabins` | T5 | Server-only, unscoped. All five rules are null. The client never lists it. product-spec §9.2. Off §7.2 until a later serve step names a trip-to-ship join. |
+
 ---
 
 ## 6. The denormalization contract
@@ -457,7 +466,9 @@ whole fact store, and `subject_ref` can point at scoped subjects.
 Instead: reference data is T5, and the client reads it through a server route that takes the
 subject from the caller's scope and returns only matching facts. One route, one place to
 audit. The route is `GET /api/tp/reference`. The payload is `places`, `facts`, and cited
-`sources` (`id`, `name`, `url`, `attribution`, `class`). Do not open a `listRule`.
+`sources` (`id`, `name`, `url`, `attribution`, `class`). `facts.source` is an array of
+source ids. `claims`, `ships`, `decks`, and `cabins` stay off this payload. Do not open
+a `listRule`. Do not put `rule_version` or `derivation` on the route.
 
 ### 7.3 Documents and medication
 
