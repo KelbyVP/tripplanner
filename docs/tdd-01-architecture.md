@@ -2442,8 +2442,9 @@ the crossing, with the radio off, and the review tray behaves the same way it be
 
 **One step can fail without a network, and its cause is local data rather than connectivity.**
 Step B of §6.8.12 fails when a `days` row lacks its offset. It then fails closed: the item takes
-no day, and it waits for the traveler to choose one. Gap C13 covers the schema half of that
-dependency and stays open. Gap C45 covered the data half and resolved on 2026-08-15.
+no day, and it waits for the traveler to choose one. Gap C13 covered the schema half of that
+dependency. Step 1.16 refuses a missing `ship_time_offset_min` key on the request body and on
+push `changed`. Gap C45 covered the data half and resolved on 2026-08-15.
 
 **An imported item takes the traveler's own scope, never the shared trip scope.** The item is
 private until a deliberate act shares it, and that act is a promotion through the §6.8.2 gate.
