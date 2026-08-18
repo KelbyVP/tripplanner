@@ -91,6 +91,31 @@ $migFiles = @(Get-ChildItem $MigDir -Filter "*.js" | Sort-Object Name)
 $migCount = $migFiles.Count
 if ($migCount -lt 1) { Write-Fail "no migration files in $MigDir" }
 
+# PocketBase sorts by filename. A unix-timestamp name runs after NNN_ files
+# and can double-apply fields on a clean replay.
+$numberedMigs = @($migFiles | Where-Object { $_.Name -match '^\d{3}_' })
+if ($numberedMigs.Count -lt 1) {
+  Write-Fail "no numbered NNN_ migration filenames in $MigDir"
+}
+$lastNumbered = ($numberedMigs | Sort-Object Name | Select-Object -Last 1).Name
+$afterNumbered = @($migFiles | Where-Object { $_.Name -gt $lastNumbered })
+if ($afterNumbered.Count -gt 0) {
+  $afterNames = ($afterNumbered | ForEach-Object { $_.Name }) -join ", "
+  Write-Fail ("migration filename sorts after numbered {0}: {1}" -f $lastNumbered, $afterNames)
+}
+
+# findCollectionByNameOrId by a generated hash id fails after a
+# delete-and-recreate under a new name.
+foreach ($mf in $migFiles) {
+  $migText = Get-Content -LiteralPath $mf.FullName -Raw
+  if ($migText -match 'findCollectionByNameOrId\([^)]*pbc_') {
+    Write-Fail ("migration {0} resolves a collection by generated id" -f $mf.Name)
+  }
+  if ($migText -match 'findCollectionByNameOrId\([^)]*[A-Za-z]{2,5}_\d{6,}') {
+    Write-Fail ("migration {0} resolves a collection by generated id" -f $mf.Name)
+  }
+}
+
 # Superuser BEFORE serve - prevents installer browser popup.
 & $PbExe superuser upsert $AdminEmail $AdminPassword --dir $DataDir | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Fail "superuser upsert failed (before serve)" }
@@ -198,6 +223,7 @@ try {
     "tests/access/schema_autodate.test.js",
     "tests/access/schema_cascade.test.js",
     "tests/access/schema_rules.test.js",
+    "tests/access/schema_migrations.test.js",
     "tests/access/after_write.test.js",
     "tests/access/scope_lib.test.js",
     "tests/access/access_lib.test.js",
