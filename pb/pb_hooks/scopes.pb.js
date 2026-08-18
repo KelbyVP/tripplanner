@@ -18,7 +18,7 @@
  */
 
 onRecordCreateRequest((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/access_membership_lib.js`)
   var owners = lib.asIdList(e.record.get("owners"))
   var editors = lib.asIdList(e.record.get("editors"))
   var members = lib.asIdList(e.record.get("members"))
@@ -43,13 +43,13 @@ onRecordCreateRequest((e) => {
 }, "scopes")
 
 onRecordAfterCreateSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/access_membership_lib.js`)
   lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
   e.next()
 }, "scopes")
 
 onRecordUpdateRequest((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/access_membership_lib.js`)
 
   var existing
   try {
@@ -71,7 +71,7 @@ onRecordUpdateRequest((e) => {
 }, "scopes")
 
 onRecordAfterUpdateSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/access_membership_lib.js`)
   // Old members too: a removed member must lose their peers, and they are no
   // longer in the current list.
   var members = lib.asIdList(e.record.get("members"))
@@ -81,7 +81,7 @@ onRecordAfterUpdateSuccess((e) => {
 }, "scopes")
 
 onRecordAfterDeleteSuccess((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var lib = require(`${__hooks}/access_membership_lib.js`)
   lib.recomputeVisiblePeers(e.app, lib.asIdList(e.record.get("members")))
   e.next()
 }, "scopes")

@@ -35,7 +35,7 @@ describe("CAPTION_OF vs ARTWORK_OF", () => {
 
   it("AFTER_WRITE names assertCaptionSubjectScope and every name is an IMPL key (expected)", () => {
     assert.equal(catalog.AFTER_WRITE.captions, "assertCaptionSubjectScope")
-    const src = readFileSync(join(root, "pb/pb_hooks/scope_lib.js"), "utf8")
+    const src = readFileSync(join(root, "pb/pb_hooks/dispatch_lib.js"), "utf8")
     const implBlock = src.slice(
       src.indexOf("var AFTER_WRITE_IMPL"),
       src.indexOf("function resolveAfterWriteCheck")
@@ -123,7 +123,7 @@ describe("assertCaptionSubjectScope", () => {
   function callAssert(fields, subjectScope) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     scopeLib.assertCaptionSubjectScope(
       appWithSubject(subjectScope == null ? fields.scope : subjectScope),
       recordOf(fields)
@@ -219,7 +219,7 @@ describe("assertCaptionSubjectScope", () => {
     )
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     const afterWrite = require(join(hooksDir, "after_write_lib.js"))
     const missing = {
       findRecordById() {

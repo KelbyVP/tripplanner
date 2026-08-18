@@ -238,7 +238,7 @@ function maintainConflictParticipants(app, record) {
 }
 
 function assertDayShipTimeOffset(app, record, e) {
-  var scope = require(`${__hooks}/scope_lib.js`)
+  var scope = require(`${__hooks}/access_membership_lib.js`)
   var offset = require(`${__hooks}/days_offset_lib.js`)
   var body = scope.requestBody(e)
   var create = false
@@ -289,7 +289,7 @@ function assertBoolKey(body, name, required) {
 
 function assertSourceLicenseFields(app, record, e) {
   var licenseLib = require(`${__hooks}/license_lib.js`)
-  var scope = require(`${__hooks}/scope_lib.js`)
+  var scope = require(`${__hooks}/access_membership_lib.js`)
   var body = scope.requestBody(e)
   var create = isCreateRequest(e)
   assertBoolKey(body, "may_store_raw", create)

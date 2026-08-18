@@ -244,7 +244,7 @@ form used in contract prose matches zero rows.
 
 **Hooks split pure from wired.** Files named `*_lib.js` hold pure functions and are unit-tested
 directly. Files named `*.pb.js` register PocketBase callbacks and stay thin. Load a lib inside
-the callback with ``require(`${__hooks}/scope_lib.js`)``, not at module top level.
+the callback with ``require(`${__hooks}/dispatch_lib.js`)``, not at module top level.
 
 **Scope denormalization is discovered, not listed.** `denorm.pb.js` applies to any collection
 that has a `scope` field. `catalog.js` holds four tables:

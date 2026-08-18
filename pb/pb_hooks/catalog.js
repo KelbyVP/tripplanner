@@ -74,7 +74,7 @@ module.exports = {
 
   /**
    * Name of check functions. Bodies live in after_write_lib (packing,
-   * artwork) or scope_lib (01-05). Keeps feature checks out of denorm.
+   * artwork) or dispatch_lib (01-05). Keeps feature checks out of denorm.
    */
   AFTER_WRITE: {
     album_media: "assertAlbumMediaScope",

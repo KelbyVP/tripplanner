@@ -9,10 +9,10 @@ if (-not (Test-Path $dst)) {
   exit 1
 }
 # Same companions as day/hero artwork: catalog AFTER_WRITE names must
-# exist in scope_lib / after_write_lib or PocketBase refuses to boot.
+# exist in dispatch_lib / after_write_lib or PocketBase refuses to boot.
 $files = @(
   "catalog.js",
-  "scope_lib.js",
+  "dispatch_lib.js",
   "after_write_lib.js",
   "artwork.pb.js",
   "artwork_prompt_lib.js",

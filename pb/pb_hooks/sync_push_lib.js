@@ -366,7 +366,7 @@ function assertMayPush(app, collection, record, userId) {
   var letter = COLLECTION_TEMPLATE[collection]
   if (!letter) throw new ForbiddenError("collection is not a merge subject")
   var scopeId = asId(record.get("scope"))
-  var scopeLib = require(`${__hooks}/scope_lib.js`)
+  var scopeLib = require(`${__hooks}/access_membership_lib.js`)
   if (!scopeLib.userInMembers(app, scopeId, userId)) {
     throw new ForbiddenError("not a member of the scope")
   }
@@ -472,7 +472,7 @@ function restoreFields(rec, snap, names) {
 }
 
 function stampCreateScope(app, collection, rec) {
-  var scopeLib = require(`${__hooks}/scope_lib.js`)
+  var scopeLib = require(`${__hooks}/dispatch_lib.js`)
   var parent = null
   try {
     parent = scopeLib.parentScope(app, collection, rec)

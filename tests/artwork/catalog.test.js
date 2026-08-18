@@ -226,7 +226,7 @@ describe("validateArtworkOf errors", () => {
 
 describe("AFTER_WRITE registry", () => {
   const { readFileSync } = require("node:fs")
-  const src = readFileSync(join(root, "pb/pb_hooks/scope_lib.js"), "utf8")
+  const src = readFileSync(join(root, "pb/pb_hooks/dispatch_lib.js"), "utf8")
   const implBlock = src.slice(src.indexOf("var AFTER_WRITE_IMPL"), src.indexOf("function resolveAfterWriteCheck"))
   const implKeys = [...implBlock.matchAll(/^\s+([A-Za-z0-9_]+):/gm)].map((m) => m[1])
 
@@ -273,7 +273,7 @@ describe("assertArtworkSubjectScope role", () => {
   function callAssert(fields, subjectScope) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     scopeLib.assertArtworkSubjectScope(
       appWithSubject(subjectScope == null ? fields.scope : subjectScope),
       recordOf(fields)
@@ -371,7 +371,7 @@ describe("assertArtworkSubjectScope role", () => {
   it("rejects a missing subject row (error)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     const app = {
       findRecordById() {
         throw new Error("missing")

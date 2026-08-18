@@ -425,7 +425,8 @@ New module `pb/pb_hooks/access/`:
 
 | File | Contents |
 |---|---|
-| `access_lib.js` | Pure. Membership math, visibility set, scope stamping decision, immutability decision, delete admission decision. |
+| `access_lib.js` | Pure. Membership math, visibility set, scope stamping decision, immutability decision, delete admission decision. `decideCreate` lives only here. |
+| `access_membership_lib.js` | Membership I/O: `isSuperuser`, `requestBody`, `resolvedIdList`, `assertMembershipInvariant`, `previousMembers`, `recomputeVisiblePeers`, `userInMembers`. Re-exports `asId` / `asIdList` / `unique` / `isSubset` from `access_lib.js`. Real file at the hooks root; one-line re-export under `access/`. |
 | `access.pb.js` | Thin. Registers `onRecordCreate`, `onRecordUpdate`, and `onRecordDelete` for every scoped collection. |
 
 **Plane 1 owns `pb/pb_hooks/collection_rules.js` until Phase 5.** No plane claimed the file, and
@@ -434,10 +435,11 @@ owns the file. §6.6 moves it to the `pb-rules` library at Phase 5. Ownership tr
 
 The kernel must be small enough to test exhaustively and then never change. Target 200 lines.
 
-**This also fixes the churn hotspot.** `pb/pb_hooks/scope_lib.js` is 435 lines and mixes two
-unrelated jobs: membership math at `:7-228` and the after-write dispatch engine at `:230-408`.
-Twelve of 54 commits touched it, repeatedly for fail-open fixes. That churn is the signal
-that the seam is wrong. The dispatch half moves to Plane 2.
+**This also fixes the churn hotspot.** `pb/pb_hooks/scope_lib.js` mixed two
+unrelated jobs: membership I/O and the after-write dispatch engine. Twelve of 54
+commits touched it, repeatedly for fail-open fixes. Step 1.21 splits the file:
+membership I/O is `access_membership_lib.js`; dispatch is `dispatch_lib.js`.
+`scope_lib.js` is deleted. No shim.
 
 Request hooks keep one job: they reject a client-supplied field with a clear error message. A
 client-supplied scope change is one case of that job. Any validator that reads the request body
@@ -501,8 +503,9 @@ Every parent relation in `pb/pb_migrations/002_collections.js`:
 
 **Job:** route a write to the checks and denormalization it needs, from a table.
 
-This is `catalog.js` plus the engine currently buried in `scope_lib.js:230-408`. It moves to
-`pb/pb_hooks/dispatch/`. The tables stay as they are. They are correct.
+This is `catalog.js` plus `dispatch_lib.js` at the hooks root. A one-line re-export
+lives at `pb/pb_hooks/dispatch/dispatch_lib.js`. The tables stay as they are. They are
+correct. There is no `dispatch.pb.js`.
 
 Two repairs:
 
@@ -2916,7 +2919,6 @@ by file. Six changes follow, and each names its evidence in the row itself:
 | C38 | Kelby's Christmas ships an updater that stores no payload hash, so the client trusts whatever the download URL returns | `D:\projects\xmas\qt\src\sync\update_manifest.h:65` `ParseManifest` reads `setupUrl`, `packageUrl`, and `msixUrl`, and the manifest carries no hash field. `qt/src/sync/silent_updater.{h,cpp}` (510 lines) then installs the downloaded file. §6.6 records the same finding. | **High.** A truncated or a corrupted download reaches the installer unchecked, and that failure needs no attacker. Authenticode proves who built a file. It does not prove the file is the one the manifest named. The updater is silent, so it applies the result with no user present. §6.6 layer 2 closes it. |
 | S1 | Two asset pipelines built as copies; a third in flight | ~355 + ~450 lines | **High.** Compounds weekly. |
 | S2 | No client repository seam | `TodayViewModel.h:161` | **High.** Blocks I2. |
-| S3 | `scope_lib.js` mixes access and dispatch | 12 of 54 commits | High. Churn hotspot. |
 | S13 | No plane owned the pure domain libraries | `packing_lib.js`, `cash_planner_lib.js`, `entry_rules_lib.js`, `timeline_lib.js`, `reminders_lib.js`, and the proposed `quota_lib.js` had no home in the six-plane list. | High. The largest body of business logic in the repository had no stated owner, no shared shape, and no pack rule. §6.7 adds Plane 7. |
 | S15 | The media path has no owner, and screening has no implementation | Brief 15 K10 and brief 18 K5 both refuse screening. Zero implementations exist in either application. Contract §7.4 blocks promotion while `memories` is a single T4 collection. | High. product-spec §10.7 requires on-device screening. §6.8 adds Plane 8. |
 | S16 | `reminders_eval_lib.js` carries a `_lib.js` name over a `.pb.js` body | `findAllRecords` (`:25`), `findRecordById` (`:74,:81,:90`), `findFirstRecordByFilter` (`:138,:210`), `findCollectionByNameOrId` (`:191`), `app.save` (`:204,:237`), `app.delete` (`:167,:232`), `console.log` throughout | High. This is why the gate never listed it for coverage (C14), and why it sits at 33.58% line. Breaks I4. |
@@ -2980,6 +2982,7 @@ by file. Six changes follow, and each names its evidence in the row itself:
 | S14 | Enrichment was mis-assigned to Plane 3 | `idx_artworks_live` on `(subject_key, role)` (`010_artworks.js`) is exactly the constraint enrichment must not have. Trigger, output, gate, provenance, and scope all differ. | **Resolved 2026-08-18 as schema landed.** Step 1.19 adds Plane 3b's collections and columns through `002` `define()` plus `024` skip-if-exists. `idx_artworks_live` in `010_artworks.js` is untouched. `ENRICH_OF` and the fold stay out. The Then-cell tests live in `D:\projects\tripplanner\tests\access\enrichment_schema.test.js`. |
 | S28 | Enrichment has no schema | No `claims` collection existed. `facts.source` was `maxSelect: 1` (the `rel()` default at `collection_rules.js:86`). No `rule_version`, no `derivation`, no current-versus-superseded marker. No `ships`, `decks`, or `cabins`. | **Resolved 2026-08-18.** `002` `define()` plus `024` skip-if-exists add `claims`, `ships`, `decks`, and `cabins` at T5. `facts.source` is `maxSelect: 20`. `facts` carries `rule_version` and `derivation`. `claims` carries extract fields plus `status` (`current` \| `superseded`). Identity uniques only. The Then-cell tests live in `D:\projects\tripplanner\tests\access\enrichment_schema.test.js`. |
 | S12 | `items.state` has no trip dimension | `pb/pb_migrations/002_collections.js` held a trip-less select. Design brief 17 line 296 flags it. | **Resolved 2026-08-18.** `025_packing_item_states.js` adds `packing_item_states` at T1, grain `(packing_plan, item)`. Migration copies each `items.state` onto matching traveler plans, then drops the field. Check-off writes `packing_item_states`. It never PATCHes `packing_plans`. The Then-cell tests live in `D:\projects\tripplanner\tests\access\schema_packing_item_states.test.js`. |
+| S3 | `scope_lib.js` mixes access and dispatch | 12 of 54 commits | **Resolved 2026-08-18.** Step 1.21 deletes `scope_lib.js`. Membership I/O is `access_membership_lib.js`. Dispatch is `dispatch_lib.js`. Nested one-line re-exports live under `access/` and `dispatch/`. The Then-cell tests live in `D:\projects\tripplanner\tests\access\dispatch_split.test.js`. |
 | S8 | Toolchain mismatch blocked any shared C++ library | C++17/Qt 6.8 against C++20/Qt 6.11 | **Resolved 2026-08-14.** The client is C++20 and Qt 6.11.1. See §6.6, prerequisite 1. **No §8 step carries this row**, because decision D1 already landed the change. |
 | C2 | `tasks.status` never derived for engine-written tasks | The derivation moved to the model hooks. `pb/pb_hooks/reminders_deliver.pb.js:25-49` registers `onRecordCreate` and `onRecordUpdate` on the `tasks` tag, and both call `u.statusFromState(state)`. A model hook fires for `app.save()`, so the engine write at `reminders_eval_lib.js:204` now derives status. The docblock at `:8-13` records the reason. | **Resolved 2026-08-15.** BLUE verified it against the working tree. **Superseded by C22, which stays live.** The repair catches, logs, and calls `e.next()` (`:32-35`, `:45-48`), and it skips when `state` is falsy (`:29`, `:42`). The symptom returns on any raise. Read C22 with this row. |
 | C4 | `loadLiveRows` fails open | `pb/pb_hooks/days_artwork_lib.js:131-134` now logs the real cause and rethrows. `:118-120` raises when `app.findRecordsByFilter` is absent, so a missing method can no longer read as "no rows". The docblock at `:108-116` states the policy: an empty list and a failure stay distinct outcomes. | **Resolved 2026-08-15.** BLUE verified it against the working tree. |
@@ -3731,10 +3734,8 @@ everywhere. `rev` and `contested_fields` land on the synced set alone.
 | 1.18 | Superuser creates a `sources` row with `license: "CC-BY-SA-4.0"`, empty `attribution`, valid `terms_url`, valid `fetched_on`, and explicit `may_store_raw` / `may_redistribute` booleans. Superuser writes a `facts` row whose `source` is that id. Assert the facts write is refused with token `source attribution is required`. A second test reads collection `sources` and asserts fields `license` (text), `terms_url` (url), `may_store_raw` (bool), `may_redistribute` (bool), `attribution` (text), `fetched_on` (date) exist. A third test, the 1.17 member `GET /api/tp/reference?scope=<scopeA>` fixture with the happy-path source filled so its license may attach to a fact, asserts 200 and that the body has `sources`. The cited source arrives as `{ id, name, url, attribution, class }` only. | Add the six fields on `sources` through `define()` in `002_collections.js` and through `023` `addIfMissing`. Schema-require `license`, `terms_url`, and `fetched_on`. Leave both bools and `attribution` schema-optional. Name `AFTER_WRITE.sources = "assertSourceLicenseFields"` and `AFTER_WRITE.facts = "assertFactSourceAttribution"`. Change `denorm.pb.js` so an unscoped collection still runs `runAfterWriteChecks`. Add `D:\projects\tripplanner\pb\pb_hooks\license_lib.js` as a pure Plane 7 lib. On a source update, refuse a clear of attribution when any fact cites that id and the license still requires a line. Put cited `sources` on `GET /api/tp/reference` with five payload keys. Fix C28. Wikivoyage is CC BY-SA (`product-spec.md:645`: "CC licensed, attribution required"), so the attribution travels with every derived line. |
 | 1.19 | Superuser writes two current `claims` on one `(subject_ref, key)` with two sources. Superuser writes one `facts` row whose `source` is both ids, plus `rule_version` and `derivation`. Read-back holds both ids and both columns. A superseded claim stays readable by id. A second test walks cabin → deck → ship. Both fail on tip `cdc73f3`. | Add `claims`, `ships`, `decks`, and `cabins` at T5 through `002` `define()` and `024` skip-if-exists. Add `facts.rule_version` and `facts.derivation`. Set `facts.source` `maxSelect: 20`. Walk every cited id. Emit `facts.source` as an id array on `GET /api/tp/reference`. Do not add those four collections to the payload. Fix S28. Mark S14 Resolved as schema landed. |
 | 1.20 | A test creates two concurrent trips, one traveler, one wardrobe item, and one `packing_plans` row per trip. It writes `packed` on trip A and `owned` on trip B through `packing_item_states`. Each trip reads its own state. The test fails first: `packing_item_states` does not exist, and `items.state` is one field with no trip dimension. | Add `packing_item_states` via `define()` at T1, grain `(packing_plan, item)` — per plan, hence per trip and per traveler. Migration `025` copies each existing `items.state` onto every matching traveler plan, then drops `items.state`. A `to_buy`, `packed`, or `worn` item with no matching plan fails migrate. `items` keeps `traveler`, `category`, `name`, and `attributes`. Check-off writes `packing_item_states`. It never PATCHes `packing_plans` and never sets `user_edited`. Fix S12. |
-
-Then split `scope_lib.js` into `access/` and `dispatch/`, which fixes S3: one file mixes the two
-planes and took 12 of 54 commits. Delete the four hand-stamps and the three further bypass sites
-of C24. The tests from step 1.1 guard each deletion.
+| 1.21 | `tests/access/dispatch_split.test.js` asserts `scope_lib.js` is absent, `dispatch_lib.js` owns `AFTER_WRITE_IMPL`, and `access_membership_lib.js` does not. `tests/access/dispatch_lib.test.js` and `tests/access/access_membership_lib.test.js` take the split cases. `tests/artwork/catalog.test.js` and `tests/caption/catalog.test.js` parse `dispatch_lib.js`. They fail first: `scope_lib.js` still mixes both planes. | Split `scope_lib.js` by job. Membership I/O moves to `access_membership_lib.js`. Dispatch engine moves to `dispatch_lib.js`. Retarget every `require`. Delete `scope_lib.js`. No shim. Fix S3. |
+| 1.22 | Extend the 1.1 grep in `tests/access/access_model_hooks.test.js` to `sync_push_lib.js` and `register_lib.js`. Same three phrases. On tip `09f9f69` those files are already clean, so the test is **green on write**. Do not invent a failing hit. | Lock the grep. **Do not edit engine files.** Keep every `app.save` / `app.delete` / `set("scope")` (K10). Mark C24 Resolved with the live persist paths plus the phrase grep. Do not implement §11 item 3. |
 
 **Migration number collision at step 1.2.** Design brief 12 claims `012_day_ashore_window.js`.
 Step 1.2 claims migration `012` for the wave. Phase 1 keeps `012`. Brief 12 renumbers.
@@ -4913,6 +4914,7 @@ records what happened.
 | DN | C28 closes. Source license fields and the store-time attribution check. | Six fields land as `002` extraFields plus `023` `addIfMissing`. Schema-require `license`, `terms_url`, and `fetched_on`. Bools and `attribution` stay optional. `license_lib.js` is pure. `AFTER_WRITE.sources` and `AFTER_WRITE.facts` run on T5 because denorm runs AFTER_WRITE on an unscoped collection. A fact may not cite a source that requires a line and carries none. A cited-source update may not clear that line. Cited sources join `GET /api/tp/reference` as `{ id, name, url, attribution, class }`. Wikivoyage is CC BY-SA (`product-spec.md:645`). |
 | DO | S28 and S14 close as schema. | Four T5 collections land as `002` `define()` plus `024` skip-if-exists. `facts.source` is `maxSelect: 20`. Fold columns sit on `facts`. Extract fields plus `status` sit on `claims`. Attribution walks every cited id. `GET /api/tp/reference` emits `facts.source` as an id array. The four new collections stay off that payload. |
 | DP | S12 closes. Per-trip packing item state. | `025_packing_item_states.js` adds `packing_item_states` at T1, grain `(packing_plan, item)`. `items.state` is copied onto matching plans and dropped. Check-off writes the child collection. It never PATCHes `packing_plans`. Step 3.6 syncs `packing_item_states.state`. |
+| DQ | S3 closes. `scope_lib.js` splits into membership I/O and dispatch. | Step 1.21 deletes `scope_lib.js`. `access_membership_lib.js` holds membership I/O. `dispatch_lib.js` holds `AFTER_WRITE_IMPL` and parent-scope copy. Nested one-line re-exports sit under `access/` and `dispatch/`. Then-cell 1.22 is the C24 lock-and-close. |
 
 Grok is right on all four, and it used the stop condition correctly rather than guessing. Here is the ruling — paste it back.
 
@@ -6092,7 +6094,7 @@ closed. "Unclosed" means no step closes the row.
 | C38 | 5.2 | 19 and 20 | Proof stale. See R33. |
 | S1 | Phase 2 | 9 | Proof broken. See R14. |
 | S2 | 3.1 | none | No proof. Phase 3 has no done list. See R5. |
-| S3 | Phase 1 tail | 3 | Good. |
+| S3 | 1.21 | none | **Resolved.** `scope_lib.js` deleted. Membership I/O and dispatch are separate files. |
 | S13 | Phase 2b | 10 | Good. |
 | S14 | 1.19 | none | **Resolved.** Schema landed. `idx_artworks_live` untouched. |
 | S15 | 1.6, plus Phase 4 negatives | 11 | The screening implementation has no step. |

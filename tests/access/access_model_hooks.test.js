@@ -198,7 +198,7 @@ describe("create via the model hook stamps scope", () => {
     assert.ok(names.includes("tasks"))
     assert.equal(names.includes("places"), false)
     const after = []
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     const orig = scopeLib.runAfterWriteChecks
     scopeLib.runAfterWriteChecks = function (app, name, record) {
       after.push(name)
@@ -270,7 +270,7 @@ describe("create via the model hook stamps scope", () => {
       },
       next() {},
     }
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     const orig = scopeLib.runAfterWriteChecks
     scopeLib.runAfterWriteChecks = function () {}
     try {
@@ -397,7 +397,7 @@ describe("update via the model hook is immutable", () => {
         },
       }
     )
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     const orig = scopeLib.runAfterWriteChecks
     scopeLib.runAfterWriteChecks = function () {}
     try {
@@ -470,7 +470,7 @@ describe("update via the model hook is immutable", () => {
         },
       }
     )
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     const orig = scopeLib.runAfterWriteChecks
     scopeLib.runAfterWriteChecks = function () {
       throw new Error("check failed")

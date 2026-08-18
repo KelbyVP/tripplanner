@@ -22,7 +22,7 @@ function register() {
   onRecordCreate(
     function (e) {
       var access = require(`${__hooks}/access_lib.js`)
-      var scope = require(`${__hooks}/scope_lib.js`)
+      var scope = require(`${__hooks}/dispatch_lib.js`)
       var name = access.collectionName(e)
       var col = access.eventCollection(e)
       var skipField = col && col.fields && !scope.collectionHasScopeField(col)
@@ -54,7 +54,7 @@ function register() {
   onRecordUpdate(
     function (e) {
       var access = require(`${__hooks}/access_lib.js`)
-      var scope = require(`${__hooks}/scope_lib.js`)
+      var scope = require(`${__hooks}/dispatch_lib.js`)
       var name = access.collectionName(e)
       var col = access.eventCollection(e)
       var skipField = col && col.fields && !scope.collectionHasScopeField(col)

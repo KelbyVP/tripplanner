@@ -13,32 +13,33 @@
 
 onBootstrap((e) => {
   e.next()
-  var lib = require(`${__hooks}/scope_lib.js`)
-  lib.validateAfterWriteCatalog(e.app)
+  var dispatch = require(`${__hooks}/dispatch_lib.js`)
+  dispatch.validateAfterWriteCatalog(e.app)
 })
 
 onRecordCreateRequest((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var membership = require(`${__hooks}/access_membership_lib.js`)
+  var dispatch = require(`${__hooks}/dispatch_lib.js`)
   var name = e.collection.name
 
   if (name === "scopes" || name === "users" || name.indexOf("_") === 0) {
     e.next()
     return
   }
-  if (!lib.collectionHasScopeField(e.collection)) {
-    lib.runAfterWriteChecks(e.app, name, e.record, e)
+  if (!dispatch.collectionHasScopeField(e.collection)) {
+    dispatch.runAfterWriteChecks(e.app, name, e.record, e)
     e.next()
     return
   }
 
-  if (lib.isSuperuser(e)) {
+  if (membership.isSuperuser(e)) {
     // Do NOT stamp created_by from e.auth (_superusers vs users relation).
-    if (!lib.asId(e.record.get("created_by"))) {
+    if (!membership.asId(e.record.get("created_by"))) {
       throw new BadRequestError(
         "created_by is required and must be a users id (not a superuser id)"
       )
     }
-    lib.runAfterWriteChecks(e.app, name, e.record, e)
+    dispatch.runAfterWriteChecks(e.app, name, e.record, e)
     e.next()
     return
   }
@@ -49,33 +50,34 @@ onRecordCreateRequest((e) => {
 
   e.record.set("created_by", e.auth.id)
 
-  var parent = lib.parentScope(e.app, name, e.record)
+  var parent = dispatch.parentScope(e.app, name, e.record)
   if (parent) {
     e.record.set("scope", parent)
   } else {
-    var scopeId = lib.asId(e.record.get("scope"))
+    var scopeId = membership.asId(e.record.get("scope"))
     if (!scopeId) {
       throw new BadRequestError("scope is required")
     }
-    if (!lib.userInMembers(e.app, scopeId, e.auth.id)) {
+    if (!membership.userInMembers(e.app, scopeId, e.auth.id)) {
       throw new ForbiddenError("not a member of the requested scope")
     }
   }
 
-  lib.runAfterWriteChecks(e.app, name, e.record, e)
+  dispatch.runAfterWriteChecks(e.app, name, e.record, e)
   e.next()
 })
 
 onRecordUpdateRequest((e) => {
-  var lib = require(`${__hooks}/scope_lib.js`)
+  var membership = require(`${__hooks}/access_membership_lib.js`)
+  var dispatch = require(`${__hooks}/dispatch_lib.js`)
   var name = e.collection.name
 
   if (name === "scopes" || name === "users" || name.indexOf("_") === 0) {
     e.next()
     return
   }
-  if (!lib.collectionHasScopeField(e.collection)) {
-    lib.runAfterWriteChecks(e.app, name, e.record, e)
+  if (!dispatch.collectionHasScopeField(e.collection)) {
+    dispatch.runAfterWriteChecks(e.app, name, e.record, e)
     e.next()
     return
   }
@@ -99,8 +101,8 @@ onRecordUpdateRequest((e) => {
   }
 
   // Contract §6.2: scope immutable after create (superuser included).
-  var oldScope = lib.asId(existing.get("scope"))
-  var newScope = lib.asId(e.record.get("scope"))
+  var oldScope = membership.asId(existing.get("scope"))
+  var newScope = membership.asId(e.record.get("scope"))
   if (!oldScope) {
     // scope is a required relation, so an empty stored value means the row is
     // corrupt. Refuse rather than accept whatever the client supplied: this
@@ -115,17 +117,17 @@ onRecordUpdateRequest((e) => {
   e.record.set("scope", oldScope)
 
   // created_by is server-owned; never rewritable (superuser included).
-  var oldAuthor = lib.asId(existing.get("created_by"))
+  var oldAuthor = membership.asId(existing.get("created_by"))
   if (oldAuthor) {
     e.record.set("created_by", oldAuthor)
   }
 
-  if (!lib.isSuperuser(e)) {
+  if (!membership.isSuperuser(e)) {
     if (!e.auth || !e.auth.id) {
       throw new ForbiddenError("authentication required")
     }
   }
 
-  lib.runAfterWriteChecks(e.app, name, e.record, e)
+  dispatch.runAfterWriteChecks(e.app, name, e.record, e)
   e.next()
 })

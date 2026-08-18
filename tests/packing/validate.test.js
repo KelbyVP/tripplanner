@@ -131,7 +131,7 @@ describe("assertPackingPlanRefsExist", () => {
   function callAssert(fields, app) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const scopeLib = require(join(hooksDir, "dispatch_lib.js"))
     scopeLib.assertPackingPlanRefsExist(app, recordOf(fields))
   }
 

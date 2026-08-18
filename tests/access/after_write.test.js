@@ -829,7 +829,7 @@ describe("AFTER_WRITE license names", () => {
   it("resolves sources and facts (expected)", () => {
     global.__hooks = hooksDir
     const catalog = require(join(hooksDir, "catalog.js"))
-    const scope = require(join(hooksDir, "scope_lib.js"))
+    const scope = require(join(hooksDir, "dispatch_lib.js"))
     assert.equal(catalog.AFTER_WRITE.sources, "assertSourceLicenseFields")
     assert.equal(catalog.AFTER_WRITE.facts, "assertFactSourceAttribution")
     assert.doesNotThrow(() => scope.validateAfterWriteCatalog())
@@ -1413,8 +1413,8 @@ describe("assertPackingItemStateRefsExist", () => {
     )
   })
 
-  it("scope_lib wrapper calls the after_write check (expected)", () => {
-    const scope = require(join(hooksDir, "scope_lib.js"))
+  it("dispatch_lib wrapper calls the after_write check (expected)", () => {
+    const scope = require(join(hooksDir, "dispatch_lib.js"))
     assert.doesNotThrow(() =>
       scope.assertPackingItemStateRefsExist(appWith(store), recordOf(happy))
     )
