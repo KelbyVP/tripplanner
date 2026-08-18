@@ -119,6 +119,14 @@ describe("parseReferenceQuery", () => {
     assert.equal(parsed.scope, "12")
     assert.equal(parsed.subject, "true")
   })
+
+  it("reads an array-like object and rejects an empty object value (edge)", () => {
+    const parsed = lib.parseReferenceQuery({ scope: { 0: "s1" } })
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.scope, "s1")
+    const empty = lib.parseReferenceQuery({ scope: { foo: "s1" } })
+    assert.equal(empty.ok, false)
+  })
 })
 
 describe("allowedTokensFromRows", () => {
@@ -303,6 +311,7 @@ describe("asId and fieldOf", () => {
       },
     }
     assert.equal(lib.recordPublicId(noId), "")
+    assert.equal(lib.recordPublicId({ name: "plain" }), "")
   })
 })
 
@@ -364,6 +373,84 @@ describe("JSON field decode", () => {
   it("treats a missing places list as empty (error)", () => {
     const out = lib.filterReferencePayload(null, null, { "places/p1": true })
     assert.deepEqual(out, { places: [], facts: [] })
+  })
+
+  it("maps empty fields when get() throws (error)", () => {
+    const broken = {
+      id: "p1",
+      get() {
+        throw new Error("get failed")
+      },
+    }
+    const out = lib.filterReferencePayload([broken], [broken], { "places/p1": true })
+    assert.equal(out.places[0].id, "p1")
+    assert.equal(out.places[0].name, "")
+    assert.equal(out.facts.length, 0)
+    const tokens = { "places/p1": true }
+    const fact = {
+      id: "f1",
+      subject_ref: "places/p1",
+      get(name) {
+        if (name === "source") throw new Error("source failed")
+        if (name === "subject_ref") return "places/p1"
+        return ""
+      },
+    }
+    const mapped = lib.filterReferencePayload([], [fact], tokens)
+    assert.equal(mapped.facts[0].id, "f1")
+    assert.equal(mapped.facts[0].source, "")
+  })
+
+  it("covers remaining decode and token edges (edge)", () => {
+    assert.deepEqual(lib.asIdList([""]), [])
+    assert.deepEqual(lib.asIdList(9), [])
+    assert.equal(
+      lib.recordPublicId({
+        get() {
+          return "p9"
+        },
+      }),
+      "p9"
+    )
+    const tokens = lib.allowedTokensFromRows("s1", null)
+    assert.deepEqual(tokens, {})
+    const noId = lib.allowedTokensFromRows("s1", {
+      trips: "skip",
+      days: [{ scope: "s1" }],
+      activities: "skip",
+    })
+    assert.deepEqual(noId, {})
+    const emptyTok = lib.filterReferencePayload(
+      [{ name: "no-id" }],
+      [{ id: "f1", subject_ref: "" }],
+      null
+    )
+    assert.deepEqual(emptyTok, { places: [], facts: [] })
+    const plain = lib.filterReferencePayload(
+      [{ id: "p1", name: "Rock", country: null, coords: Array.from(Buffer.from("plain")), type: "port" }],
+      [{ id: "f1", subject_ref: "places/p1", key: "k", value: "" }],
+      { "places/p1": true }
+    )
+    assert.equal(plain.places[0].country, "")
+    assert.deepEqual(plain.places[0].coords, Array.from(Buffer.from("plain")))
+    assert.equal(plain.facts[0].value, "")
+    const q = {
+      get() {
+        throw new Error("no get")
+      },
+      scope: "s1",
+    }
+    const parsed = lib.parseReferenceQuery(q)
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.scope, "s1")
+    const emptyArr = lib.parseReferenceQuery({ scope: [] })
+    assert.equal(emptyArr.ok, false)
+    assert.equal(lib.requestQuery(null).scope, undefined)
+    assert.equal(lib.requestQuery({ requestInfo: () => null }).scope, undefined)
+    assert.equal(
+      lib.requestQuery({ requestInfo: () => ({}) }).scope,
+      undefined
+    )
   })
 })
 
@@ -430,6 +517,7 @@ describe("handleReference", () => {
   it("returns the linked place and fact for a member (expected)", () => {
     const e = refEvent({
       auth: { id: "u1" },
+      hasSuperuserAuth: () => false,
       requestInfo: () => ({ query: { scope: "s1" } }),
       app: seedApp(),
     })
