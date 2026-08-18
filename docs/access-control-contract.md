@@ -456,9 +456,8 @@ whole fact store, and `subject_ref` can point at scoped subjects.
 
 Instead: reference data is T5, and the client reads it through a server route that takes the
 subject from the caller's scope and returns only matching facts. One route, one place to
-audit. The route is `GET /api/tp/reference`. This step's response is `places` and `facts`.
-`sources` stay off the payload until step 1.18 gives them license fields. Do not open a
-`listRule`.
+audit. The route is `GET /api/tp/reference`. The payload is `places`, `facts`, and cited
+`sources` (`id`, `name`, `url`, `attribution`, `class`). Do not open a `listRule`.
 
 ### 7.3 Documents and medication
 
