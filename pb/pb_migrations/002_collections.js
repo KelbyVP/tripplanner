@@ -77,7 +77,7 @@ migrate((app) => {
     { type: "text", name: "port_name", required: false, max: 120 },
     { type: "text", name: "country", required: false, max: 80 },
     { type: "text", name: "currency", required: false, max: 8 },
-    { type: "number", name: "ship_time_offset_min", required: false },
+    { type: "number", name: "segment_time_offset_min", required: false },
   ])
 
   const placesId = define(app, users, scopes, "places", "T5", [
@@ -265,7 +265,7 @@ migrate((app) => {
     { type: "json", name: "coords", required: false },
     { type: "text", name: "captured_at", required: false, max: 40 },
     rel("device", devicesId, { required: false, onDelete: "null-and-tolerate" }),
-    { type: "text", name: "ship_time", required: false, max: 40 },
+    { type: "text", name: "segment_time", required: false, max: 40 },
     { type: "text", name: "caption", required: false, max: 500 },
   ])
   const memoriesCol = app.findCollectionByNameOrId("memories")

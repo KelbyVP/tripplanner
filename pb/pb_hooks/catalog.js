@@ -53,7 +53,7 @@ module.exports = {
   CAPTION_OF: {
     days: {
       roles: ["hero"],
-      facts: ["kind", "date", "port_name", "country", "currency", "ship_time_offset_min"],
+      facts: ["kind", "date", "port_name", "country", "currency", "segment_time_offset_min"],
       occasionFacts: ["id", "label", "kind", "start"],
       subjectKey: ["date"],
       voice: "journal-note",
@@ -91,7 +91,7 @@ module.exports = {
     // participants is the union of versions[].by, not scope membership.
     conflicts: "maintainConflictParticipants",
     // NumberField.required bans 0. Presence is read from the request body.
-    days: "assertDayShipTimeOffset",
+    days: "assertDaySegmentTimeOffset",
     sources: "assertSourceLicenseFields",
     facts: "assertFactSourceAttribution",
   },

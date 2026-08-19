@@ -67,7 +67,7 @@ async function loadSnapshot(pb, row) {
     port_name: dayRow.port_name,
     country: dayRow.country,
     currency: dayRow.currency,
-    ship_time_offset_min: dayRow.ship_time_offset_min,
+    segment_time_offset_min: dayRow.segment_time_offset_min,
     trip: tripId,
   }
   return snapshotFromDay(

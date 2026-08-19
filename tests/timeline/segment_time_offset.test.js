@@ -1,7 +1,7 @@
 /**
  * Escape ship-time offset table (design brief 13 Q3 override).
  *
- * Product spec 6.4 derives ship time as UTC plus days.ship_time_offset_min.
+ * Product spec 6.4 derives ship time as UTC plus days.segment_time_offset_min.
  * A literal 0 makes every leave-by alarm compute against UTC. In Europe that
  * is two hours wrong. These tests pin the real table and both seed writers.
  */
@@ -10,8 +10,8 @@ import assert from "node:assert/strict"
 import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
 import {
   ESCAPE_END,
-  ESCAPE_SHIP_TIME_OFFSET_MIN,
-  escapeShipTimeOffsetMin,
+  ESCAPE_SEGMENT_TIME_OFFSET_MIN,
+  escapeSegmentTimeOffsetMin,
   escapeDayBodies,
   buildEscapeDayDrafts,
 } from "../../tools/escape-timeline-drafts.mjs"
@@ -39,11 +39,11 @@ describe("Escape ship time offset table", () => {
     const days = buildEscapeDayDrafts()
     assert.equal(days.length, 17)
     for (const day of days) {
-      const offset = day.ship_time_offset_min
+      const offset = day.segment_time_offset_min
       assert.equal(
         typeof offset,
         "number",
-        `${day.date} has no numeric ship_time_offset_min`
+        `${day.date} has no numeric segment_time_offset_min`
       )
       assert.ok(Number.isFinite(offset), `${day.date} offset is not finite`)
     }
@@ -52,7 +52,7 @@ describe("Escape ship time offset table", () => {
   it("matches the real local time at every port call", () => {
     for (const call of PORT_LOCAL_OFFSET_MIN) {
       assert.equal(
-        escapeShipTimeOffsetMin(call.date),
+        escapeSegmentTimeOffsetMin(call.date),
         call.offset,
         `${call.port} on ${call.date} must read UTC${call.offset / 60}`
       )
@@ -64,25 +64,25 @@ describe("Escape ship time offset table", () => {
     // UTC+0. The European Union holds summer time until the last Sunday of
     // October, which is 2026-10-25. The call on 2026-10-04 is inside that
     // window, so Ponta Delgada reads UTC+0 and the offset is 0.
-    assert.equal(escapeShipTimeOffsetMin("2026-10-04"), 0)
-    assert.notEqual(escapeShipTimeOffsetMin("2026-10-04"), -60)
+    assert.equal(escapeSegmentTimeOffsetMin("2026-10-04"), 0)
+    assert.notEqual(escapeSegmentTimeOffsetMin("2026-10-04"), -60)
   })
 
   it("steps the last three sea nights before the Azores", () => {
     // Sydney NS leaves at -180 and Ponta Delgada arrives at 0. Three steps
     // fit four sea days. The steps land last, so the clock stays behind
     // local time and never runs ahead of the port the ship sails toward.
-    assert.equal(escapeShipTimeOffsetMin("2026-09-30"), -180)
-    assert.equal(escapeShipTimeOffsetMin("2026-10-01"), -120)
-    assert.equal(escapeShipTimeOffsetMin("2026-10-02"), -60)
-    assert.equal(escapeShipTimeOffsetMin("2026-10-03"), 0)
+    assert.equal(escapeSegmentTimeOffsetMin("2026-09-30"), -180)
+    assert.equal(escapeSegmentTimeOffsetMin("2026-10-01"), -120)
+    assert.equal(escapeSegmentTimeOffsetMin("2026-10-02"), -60)
+    assert.equal(escapeSegmentTimeOffsetMin("2026-10-03"), 0)
   })
 
   it("takes one step, not two, from the Azores to Madeira", () => {
     // One sea night, 10-05, carries the single hour from UTC+0 to UTC+1.
-    const azores = escapeShipTimeOffsetMin("2026-10-04")
-    const sea = escapeShipTimeOffsetMin("2026-10-05")
-    const madeira = escapeShipTimeOffsetMin("2026-10-06")
+    const azores = escapeSegmentTimeOffsetMin("2026-10-04")
+    const sea = escapeSegmentTimeOffsetMin("2026-10-05")
+    const madeira = escapeSegmentTimeOffsetMin("2026-10-06")
     assert.equal(sea - azores, 60)
     assert.equal(madeira, sea)
   })
@@ -99,7 +99,7 @@ describe("Escape ship time offset table", () => {
     const days = buildEscapeDayDrafts()
     for (let i = 1; i < days.length; i++) {
       assert.ok(
-        days[i].ship_time_offset_min >= days[i - 1].ship_time_offset_min,
+        days[i].segment_time_offset_min >= days[i - 1].segment_time_offset_min,
         `${days[i].date} moves the clock back`
       )
     }
@@ -107,8 +107,8 @@ describe("Escape ship time offset table", () => {
 
   it("advances 360 minutes in total, New York to Barcelona", () => {
     const days = buildEscapeDayDrafts()
-    const first = days[0].ship_time_offset_min
-    const last = days[days.length - 1].ship_time_offset_min
+    const first = days[0].segment_time_offset_min
+    const last = days[days.length - 1].segment_time_offset_min
     assert.equal(first, -240)
     assert.equal(last, 120)
     assert.equal(last - first, 360)
@@ -122,11 +122,11 @@ describe("Escape ship time offset table", () => {
       const before = CALL_DATES.filter((d) => d < day.date).pop()
       const after = CALL_DATES.find((d) => d > day.date)
       assert.ok(
-        day.ship_time_offset_min >= escapeShipTimeOffsetMin(before),
+        day.segment_time_offset_min >= escapeSegmentTimeOffsetMin(before),
         `${day.date} sits behind the port it left`
       )
       assert.ok(
-        day.ship_time_offset_min <= escapeShipTimeOffsetMin(after),
+        day.segment_time_offset_min <= escapeSegmentTimeOffsetMin(after),
         `${day.date} runs ahead of the port it reaches`
       )
     }
@@ -135,7 +135,7 @@ describe("Escape ship time offset table", () => {
   it("holds one entry per sailing date, plus the one closing row", () => {
     // 17 sailing dates, then 2026-10-13. That last row is not a trip day.
     // It closes the last trip day, 2026-10-12. Nothing else may join it.
-    const keys = Object.keys(ESCAPE_SHIP_TIME_OFFSET_MIN).sort()
+    const keys = Object.keys(ESCAPE_SEGMENT_TIME_OFFSET_MIN).sort()
     assert.equal(keys.length, 18)
     assert.equal(keys[0], "2026-09-26")
     assert.equal(keys[16], "2026-10-12")
@@ -147,7 +147,7 @@ describe("Escape ship time offset table", () => {
   it("resolves the morning after the last trip day", () => {
     // Gap C45. The table must reach one day past the sailing end. Barcelona
     // is UTC+2 in October and the ship has arrived, so the value is 120.
-    const offset = escapeShipTimeOffsetMin("2026-10-13")
+    const offset = escapeSegmentTimeOffsetMin("2026-10-13")
     assert.equal(typeof offset, "number")
     assert.equal(offset, 120)
   })
@@ -161,21 +161,21 @@ describe("Escape ship time offset table", () => {
     const closeDayWithNextOffset = (day) => {
       const next = new Date(day + "T00:00:00Z")
       next.setUTCDate(next.getUTCDate() + 1)
-      return escapeShipTimeOffsetMin(next.toISOString().slice(0, 10))
+      return escapeSegmentTimeOffsetMin(next.toISOString().slice(0, 10))
     }
     assert.doesNotThrow(() => closeDayWithNextOffset(ESCAPE_END))
     assert.equal(ESCAPE_END, "2026-10-12")
     assert.equal(closeDayWithNextOffset("2026-10-12"), 120)
     assert.equal(
       closeDayWithNextOffset("2026-10-12"),
-      escapeShipTimeOffsetMin("2026-10-12"),
+      escapeSegmentTimeOffsetMin("2026-10-12"),
       "the ship has arrived, so the closing offset holds Barcelona time"
     )
   })
 
   it("rejects a date outside the sailing", () => {
     assert.throws(
-      () => escapeShipTimeOffsetMin("2026-12-25"),
+      () => escapeSegmentTimeOffsetMin("2026-12-25"),
       /ship time offset/
     )
   })
@@ -194,8 +194,8 @@ describe("Escape day seed bodies", () => {
       assert.equal(body.created_by, "kelby00000000000")
       assert.equal(body.trip, "trip000000000000")
       assert.equal(
-        body.ship_time_offset_min,
-        escapeShipTimeOffsetMin(body.date),
+        body.segment_time_offset_min,
+        escapeSegmentTimeOffsetMin(body.date),
         `${body.date} seed row lost the offset`
       )
     }
@@ -214,7 +214,7 @@ describe("Escape day seed bodies", () => {
     assert.equal(european.length, 7)
     for (const body of european) {
       assert.notEqual(
-        body.ship_time_offset_min,
+        body.segment_time_offset_min,
         0,
         `${body.date} still seeds UTC`
       )

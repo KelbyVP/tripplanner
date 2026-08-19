@@ -123,12 +123,12 @@ QString LeaveByViewModel::clockLine() const
     if (!m_fixture)
         return QString();
     const QString clock = m_fixture->data().clockLabel;
-    const QString ship = m_fixture->data().shipTimeLabel;
+    const QString segment = m_fixture->data().segmentTimeLabel;
     if (clock.isEmpty())
-        return ship;
-    if (ship.isEmpty())
+        return segment;
+    if (segment.isEmpty())
         return clock;
-    return clock + QLatin1Char(' ') + ship;
+    return clock + QLatin1Char(' ') + segment;
 }
 
 QString LeaveByViewModel::locationTitle() const

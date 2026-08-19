@@ -1,5 +1,5 @@
 /**
- * Live days.ship_time_offset_min presence. Superuser HTTP and push create.
+ * Live days.segment_time_offset_min presence. Superuser HTTP and push create.
  * Do not use harness createDay here: a helper that fills the field would hide omit.
  */
 import { describe, it, before } from "node:test"
@@ -50,7 +50,7 @@ async function readJson(res) {
 }
 
 function hasToken(text) {
-  return /days\.ship_time_offset_min is required/i.test(String(text || ""))
+  return /days\.segment_time_offset_min is required/i.test(String(text || ""))
 }
 
 async function postPush(token, body) {
@@ -68,7 +68,7 @@ function makeId(prefix, stamp) {
   return raw.slice(0, 15)
 }
 
-describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
+describe("days.segment_time_offset_min presence", { skip: !hasPb }, () => {
   let pb
   let user
   let scope
@@ -128,9 +128,9 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
       date: "2027-01-02",
       kind: "sea",
       created_by: user.id,
-      ship_time_offset_min: 0,
+      segment_time_offset_min: 0,
     })
-    assert.equal(day.ship_time_offset_min, 0)
+    assert.equal(day.segment_time_offset_min, 0)
   })
 
   it("stores a negative integer (expected)", async () => {
@@ -139,9 +139,9 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
       date: "2027-01-03",
       kind: "sea",
       created_by: user.id,
-      ship_time_offset_min: -240,
+      segment_time_offset_min: -240,
     })
-    assert.equal(day.ship_time_offset_min, -240)
+    assert.equal(day.segment_time_offset_min, -240)
   })
 
   it("keeps a stored 0 when a PATCH omits the key (edge)", async () => {
@@ -150,12 +150,12 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
       date: "2027-01-04",
       kind: "sea",
       created_by: user.id,
-      ship_time_offset_min: 0,
+      segment_time_offset_min: 0,
     })
     const updated = await pb.collection("days").update(day.id, {
       port_name: "Azores",
     })
-    assert.equal(updated.ship_time_offset_min, 0)
+    assert.equal(updated.segment_time_offset_min, 0)
   })
 
   it("refuses a push create with null (error)", async () => {
@@ -172,7 +172,7 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
         trip: trip.id,
         date: "2027-01-05",
         kind: "sea",
-        ship_time_offset_min: null,
+        segment_time_offset_min: null,
       },
     })
     const { status, text } = await readJson(res)
@@ -195,7 +195,7 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
         trip: trip.id,
         date: "2027-01-06",
         kind: "sea",
-        ship_time_offset_min: "east",
+        segment_time_offset_min: "east",
       },
     })
     const { status, text } = await readJson(res)
@@ -210,7 +210,7 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
       date: "2027-01-07",
       kind: "sea",
       created_by: user.id,
-      ship_time_offset_min: -180,
+      segment_time_offset_min: -180,
       rev: 1,
     })
     const res = await postPush(userPb.authStore.token, {
@@ -221,20 +221,20 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
       updated_at: "2026-08-18T12:00:00.000Z",
       deleted: false,
       base_rev: 1,
-      changed: { ship_time_offset_min: null },
-      base_json: { ship_time_offset_min: -180 },
+      changed: { segment_time_offset_min: null },
+      base_json: { segment_time_offset_min: -180 },
     })
     const { status, text } = await readJson(res)
     assert.equal(status, 400, text)
     assert.ok(hasToken(text), text)
     const stored = await pb.collection("days").getOne(day.id)
-    assert.equal(stored.ship_time_offset_min, -180)
+    assert.equal(stored.segment_time_offset_min, -180)
   })
 
   it("keeps the live field optional (expected)", async () => {
     const col = await pb.collections.getOne("days")
-    const field = fieldByName(col, "ship_time_offset_min")
-    assert.ok(field, "ship_time_offset_min missing on days")
+    const field = fieldByName(col, "segment_time_offset_min")
+    assert.ok(field, "segment_time_offset_min missing on days")
     assert.equal(field.type, "number")
     assert.equal(field.required, false)
   })
@@ -245,9 +245,9 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
       "utf8"
     )
     const match = src.match(
-      /\{\s*type:\s*"number",\s*name:\s*"ship_time_offset_min",\s*required:\s*false\s*\}/
+      /\{\s*type:\s*"number",\s*name:\s*"segment_time_offset_min",\s*required:\s*false\s*\}/
     )
-    assert.ok(match, "002_collections.js must keep ship_time_offset_min required: false")
+    assert.ok(match, "002_collections.js must keep segment_time_offset_min required: false")
   })
 
   it("refuses a push create that omits the key (error)", async () => {
@@ -287,12 +287,12 @@ describe("days.ship_time_offset_min presence", { skip: !hasPb }, () => {
         trip: trip.id,
         date: "2027-01-09",
         kind: "sea",
-        ship_time_offset_min: 0,
+        segment_time_offset_min: 0,
       },
     })
     const { status, text } = await readJson(res)
     assert.equal(status, 200, text)
     const stored = await pb.collection("days").getOne(uuid)
-    assert.equal(stored.ship_time_offset_min, 0)
+    assert.equal(stored.segment_time_offset_min, 0)
   })
 })

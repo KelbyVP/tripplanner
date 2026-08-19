@@ -139,7 +139,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       kind: "port",
       port_name: "Halifax",
       country: "Canada",
-      ship_time_offset_min: 0,
+      segment_time_offset_min: 0,
     })
     const occasion = await admin.collection("occasions").create({
       scope: scopeA.id,

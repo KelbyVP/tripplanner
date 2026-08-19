@@ -170,7 +170,7 @@ async function restampFromSnapshot({
       port_name: snapshot.day && snapshot.day.port_name,
       country: snapshot.day && snapshot.day.country,
       currency: snapshot.day && snapshot.day.currency,
-      ship_time_offset_min: snapshot.day && snapshot.day.ship_time_offset_min,
+      segment_time_offset_min: snapshot.day && snapshot.day.segment_time_offset_min,
       attempt: row.attempt,
     },
     daysSpec(catalog),

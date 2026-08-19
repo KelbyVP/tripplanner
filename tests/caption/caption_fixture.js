@@ -3,7 +3,7 @@
  */
 export const DAYS_SPEC = {
   roles: ["hero"],
-  facts: ["kind", "date", "port_name", "country", "currency", "ship_time_offset_min"],
+  facts: ["kind", "date", "port_name", "country", "currency", "segment_time_offset_min"],
   occasionFacts: ["id", "label", "kind", "start"],
   subjectKey: ["date"],
   voice: "journal-note",
@@ -55,7 +55,7 @@ export const HALIFAX_DAY = {
   port_name: "Halifax",
   country: "Canada",
   currency: "CAD",
-  ship_time_offset_min: -180,
+  segment_time_offset_min: -180,
 }
 
 export const HALIFAX_OCCASIONS = [

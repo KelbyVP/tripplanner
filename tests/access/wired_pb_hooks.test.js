@@ -105,7 +105,7 @@ function halifax() {
     created_by: "user1",
     trip: "trip1",
     currency: "CAD",
-    ship_time_offset_min: -180,
+    segment_time_offset_min: -180,
   }
 }
 

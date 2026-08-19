@@ -737,7 +737,7 @@ describe("assertPackingPlanRefsExist extras", () => {
   })
 })
 
-describe("assertDayShipTimeOffset", () => {
+describe("assertDaySegmentTimeOffset", () => {
   let lib
 
   beforeEach(() => {
@@ -757,21 +757,21 @@ describe("assertDayShipTimeOffset", () => {
   it("refuses a POST body that omits the key (error)", () => {
     assert.throws(
       () =>
-        lib.assertDayShipTimeOffset(
+        lib.assertDaySegmentTimeOffset(
           {},
           recordOf({}),
           stubE({ trip: "t1" }, "POST")
         ),
-      (err) => /days\.ship_time_offset_min is required/.test(String(err && err.message))
+      (err) => /days\.segment_time_offset_min is required/.test(String(err && err.message))
     )
   })
 
   it("accepts an explicit 0 (expected)", () => {
     assert.doesNotThrow(() =>
-      lib.assertDayShipTimeOffset(
+      lib.assertDaySegmentTimeOffset(
         {},
         recordOf({}),
-        stubE({ ship_time_offset_min: 0 }, "POST")
+        stubE({ segment_time_offset_min: 0 }, "POST")
       )
     )
   })
@@ -779,30 +779,30 @@ describe("assertDayShipTimeOffset", () => {
   it("refuses null (error)", () => {
     assert.throws(
       () =>
-        lib.assertDayShipTimeOffset(
+        lib.assertDaySegmentTimeOffset(
           {},
           recordOf({}),
-          stubE({ ship_time_offset_min: null }, "POST")
+          stubE({ segment_time_offset_min: null }, "POST")
         ),
-      (err) => /days\.ship_time_offset_min is required/.test(String(err && err.message))
+      (err) => /days\.segment_time_offset_min is required/.test(String(err && err.message))
     )
   })
 
   it("skips when requestInfo or body is missing (edge)", () => {
-    assert.doesNotThrow(() => lib.assertDayShipTimeOffset({}, recordOf({}), {}))
+    assert.doesNotThrow(() => lib.assertDaySegmentTimeOffset({}, recordOf({}), {}))
     assert.doesNotThrow(() =>
-      lib.assertDayShipTimeOffset(
+      lib.assertDaySegmentTimeOffset(
         {},
         recordOf({}),
         { requestInfo() { return {} } }
       )
     )
-    assert.doesNotThrow(() => lib.assertDayShipTimeOffset({}, recordOf({})))
+    assert.doesNotThrow(() => lib.assertDaySegmentTimeOffset({}, recordOf({})))
   })
 
   it("keeps a stored value on a PATCH that omits the key (edge)", () => {
     assert.doesNotThrow(() =>
-      lib.assertDayShipTimeOffset(
+      lib.assertDaySegmentTimeOffset(
         {},
         recordOf({}),
         stubE({ port_name: "Halifax" }, "PATCH")
@@ -812,7 +812,7 @@ describe("assertDayShipTimeOffset", () => {
 
   it("skips when requestInfo throws (edge)", () => {
     assert.doesNotThrow(() =>
-      lib.assertDayShipTimeOffset(
+      lib.assertDaySegmentTimeOffset(
         {},
         recordOf({}),
         {

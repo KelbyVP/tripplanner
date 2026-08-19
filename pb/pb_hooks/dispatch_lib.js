@@ -142,8 +142,8 @@ function maintainConflictParticipants(app, record) {
   )
 }
 
-function assertDayShipTimeOffset(app, record, e) {
-  return require(`${__hooks}/after_write_lib.js`).assertDayShipTimeOffset(
+function assertDaySegmentTimeOffset(app, record, e) {
+  return require(`${__hooks}/after_write_lib.js`).assertDaySegmentTimeOffset(
     app,
     record,
     e
@@ -181,7 +181,7 @@ var AFTER_WRITE_IMPL = {
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
-  assertDayShipTimeOffset: assertDayShipTimeOffset,
+  assertDaySegmentTimeOffset: assertDaySegmentTimeOffset,
   assertSourceLicenseFields: assertSourceLicenseFields,
   assertFactSourceAttribution: assertFactSourceAttribution,
 }
@@ -243,7 +243,7 @@ module.exports = {
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
   maintainConflictParticipants: maintainConflictParticipants,
-  assertDayShipTimeOffset: assertDayShipTimeOffset,
+  assertDaySegmentTimeOffset: assertDaySegmentTimeOffset,
   assertSourceLicenseFields: assertSourceLicenseFields,
   assertFactSourceAttribution: assertFactSourceAttribution,
   runAfterWriteChecks: runAfterWriteChecks,

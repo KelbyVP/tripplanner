@@ -75,7 +75,7 @@ struct TripData {
     QString slackLine;
     int slackMinutes{0};
     QString allAboard;
-    QString shipTimeLabel;
+    QString segmentTimeLabel;
     QString clockLabel;
     QString positionLabel;
     QString groupTitle;

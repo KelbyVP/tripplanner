@@ -66,7 +66,7 @@ export const ESCAPE_EVENING_SEA_DATES = ["2026-10-01", "2026-10-02"]
  *    is not a trip day. It exists because the capture ladder closes trip
  *    day D with the offset of day D+1. See the comment beside the row.
  */
-export const ESCAPE_SHIP_TIME_OFFSET_MIN = Object.freeze({
+export const ESCAPE_SEGMENT_TIME_OFFSET_MIN = Object.freeze({
   "2026-09-26": -240,
   "2026-09-27": -180,
   "2026-09-28": -180,
@@ -98,9 +98,9 @@ export const ESCAPE_SHIP_TIME_OFFSET_MIN = Object.freeze({
  * @param {string} date ISO date, YYYY-MM-DD
  * @returns {number} minutes from UTC
  */
-export function escapeShipTimeOffsetMin(date) {
+export function escapeSegmentTimeOffsetMin(date) {
   const key = String(date).slice(0, 10)
-  const minutes = ESCAPE_SHIP_TIME_OFFSET_MIN[key]
+  const minutes = ESCAPE_SEGMENT_TIME_OFFSET_MIN[key]
   if (typeof minutes !== "number") {
     throw new Error("no Escape ship time offset for date " + key)
   }
@@ -114,7 +114,7 @@ export function buildEscapeDayDrafts() {
   const days = timeline.expandCalendar(ESCAPE_START, ESCAPE_END, DAY_DEFS)
   return days.map((day) =>
     Object.assign({}, day, {
-      ship_time_offset_min: escapeShipTimeOffsetMin(day.date),
+      segment_time_offset_min: escapeSegmentTimeOffsetMin(day.date),
     })
   )
 }
@@ -133,7 +133,7 @@ export function escapeDayBodies(owner) {
     port_name: day.port_name,
     country: day.country,
     currency: day.currency,
-    ship_time_offset_min: day.ship_time_offset_min,
+    segment_time_offset_min: day.segment_time_offset_min,
   }))
 }
 

@@ -749,7 +749,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
         media: formFile("jill-azores.png", TINY_PNG),
         captured_at: "2026-10-04T11:22:00",
         device: devJill.id,
-        ship_time: "2026-10-04T11:22:00",
+        segment_time: "2026-10-04T11:22:00",
         caption: "Jill private Azores photo — unpromoted",
       },
       {

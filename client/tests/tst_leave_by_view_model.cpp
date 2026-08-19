@@ -119,7 +119,7 @@ void TstLeaveByViewModel::clockLineDropsASpaceWhenAHalfIsEmpty()
     const QString clockPath = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-empty-clock.json"));
     QFile clockFile(clockPath);
     QVERIFY(clockFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    clockFile.write(R"({"clockLabel":"","shipTimeLabel":"ship time"})");
+    clockFile.write(R"({"clockLabel":"","segmentTimeLabel":"ship time"})");
     clockFile.close();
     QVERIFY(emptyClock.load(clockPath));
 
@@ -132,7 +132,7 @@ void TstLeaveByViewModel::clockLineDropsASpaceWhenAHalfIsEmpty()
     const QString shipPath = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-empty-ship.json"));
     QFile shipFile(shipPath);
     QVERIFY(shipFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    shipFile.write(R"({"clockLabel":"2:47","shipTimeLabel":""})");
+    shipFile.write(R"({"clockLabel":"2:47","segmentTimeLabel":""})");
     shipFile.close();
     QVERIFY(emptyShip.load(shipPath));
 

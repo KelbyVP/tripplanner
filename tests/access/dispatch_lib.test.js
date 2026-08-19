@@ -246,12 +246,12 @@ describe("after-write checks", () => {
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertSourceLicenseFields, "function")
     assert.equal(typeof lib.AFTER_WRITE_IMPL.assertFactSourceAttribution, "function")
     assert.doesNotThrow(() =>
-      lib.assertDayShipTimeOffset(
+      lib.assertDaySegmentTimeOffset(
         {},
         rec({}),
         {
           requestInfo: () => ({
-            body: { ship_time_offset_min: 0 },
+            body: { segment_time_offset_min: 0 },
             method: "POST",
           }),
         }

@@ -1,5 +1,5 @@
 /**
- * Presence table for days.ship_time_offset_min. No PocketBase.
+ * Presence table for days.segment_time_offset_min. No PocketBase.
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 
-const TOKEN = "days.ship_time_offset_min is required"
+const TOKEN = "days.segment_time_offset_min is required"
 
 let lib
 
@@ -28,7 +28,7 @@ describe("assertOffsetPresent create", () => {
 
   it("accepts an explicit 0 (expected)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: 0 },
+      { segment_time_offset_min: 0 },
       { create: true }
     )
     assert.equal(result.ok, true)
@@ -37,7 +37,7 @@ describe("assertOffsetPresent create", () => {
 
   it("accepts a negative integer (expected)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: -240 },
+      { segment_time_offset_min: -240 },
       { create: true }
     )
     assert.equal(result.ok, true)
@@ -46,7 +46,7 @@ describe("assertOffsetPresent create", () => {
 
   it("refuses null (error)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: null },
+      { segment_time_offset_min: null },
       { create: true }
     )
     assert.equal(result.ok, false)
@@ -55,7 +55,7 @@ describe("assertOffsetPresent create", () => {
 
   it("refuses an empty string (error)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: "" },
+      { segment_time_offset_min: "" },
       { create: true }
     )
     assert.equal(result.ok, false)
@@ -64,7 +64,7 @@ describe("assertOffsetPresent create", () => {
 
   it("refuses a non-number string (error)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: "east" },
+      { segment_time_offset_min: "east" },
       { create: true }
     )
     assert.equal(result.ok, false)
@@ -73,11 +73,11 @@ describe("assertOffsetPresent create", () => {
 
   it("refuses NaN and Infinity (error)", () => {
     assert.equal(
-      lib.assertOffsetPresent({ ship_time_offset_min: NaN }, { create: true }).ok,
+      lib.assertOffsetPresent({ segment_time_offset_min: NaN }, { create: true }).ok,
       false
     )
     assert.equal(
-      lib.assertOffsetPresent({ ship_time_offset_min: Infinity }, { create: true })
+      lib.assertOffsetPresent({ segment_time_offset_min: Infinity }, { create: true })
         .ok,
       false
     )
@@ -93,7 +93,7 @@ describe("assertOffsetPresent update", () => {
 
   it("accepts an explicit 0 (expected)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: 0 },
+      { segment_time_offset_min: 0 },
       { create: false }
     )
     assert.equal(result.ok, true)
@@ -102,7 +102,7 @@ describe("assertOffsetPresent update", () => {
 
   it("accepts a negative integer (expected)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: -240 },
+      { segment_time_offset_min: -240 },
       { create: false }
     )
     assert.equal(result.ok, true)
@@ -111,7 +111,7 @@ describe("assertOffsetPresent update", () => {
 
   it("refuses null (error)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: null },
+      { segment_time_offset_min: null },
       { create: false }
     )
     assert.equal(result.ok, false)
@@ -120,7 +120,7 @@ describe("assertOffsetPresent update", () => {
 
   it("refuses an empty string (error)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: "" },
+      { segment_time_offset_min: "" },
       { create: false }
     )
     assert.equal(result.ok, false)
@@ -129,7 +129,7 @@ describe("assertOffsetPresent update", () => {
 
   it("refuses a non-number string (error)", () => {
     const result = lib.assertOffsetPresent(
-      { ship_time_offset_min: "east" },
+      { segment_time_offset_min: "east" },
       { create: false }
     )
     assert.equal(result.ok, false)

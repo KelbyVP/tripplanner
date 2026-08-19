@@ -212,7 +212,7 @@ function createCaption(e) {
       port_name: day.port_name,
       country: day.country,
       currency: day.currency,
-      ship_time_offset_min: day.ship_time_offset_min,
+      segment_time_offset_min: day.segment_time_offset_min,
       prompt_override: e.record.get("prompt_override"),
       hold: String(e.record.get("review_note") || "") === "hold",
       attempt: e.record.get("attempt"),

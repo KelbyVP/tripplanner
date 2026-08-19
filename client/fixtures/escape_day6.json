@@ -101,7 +101,7 @@
       "slackLine": "Plenty of time if you leave soon",
       "slackMinutes": 80,
       "allAboard": "4:30",
-      "shipTimeLabel": "ship time",
+      "segmentTimeLabel": "ship time",
       "clockLabel": "2:47",
       "positionLabel": "GPS",
       "groupTitle": "YOUR GROUP",

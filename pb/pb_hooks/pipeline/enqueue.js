@@ -63,7 +63,7 @@ function recordPlain(record, spec) {
     "port_name",
     "country",
     "currency",
-    "ship_time_offset_min",
+    "segment_time_offset_min",
     "label",
     "exposure",
     "dress_code",
@@ -101,7 +101,7 @@ function occasionFromRecord(record) {
 
 function dayPlain(record) {
   return recordPlain(record, {
-    facts: ["kind", "date", "port_name", "country", "currency", "ship_time_offset_min"],
+    facts: ["kind", "date", "port_name", "country", "currency", "segment_time_offset_min"],
   })
 }
 
@@ -571,7 +571,7 @@ function enqueueCaption(app, dayRecord, captionLib, catalog, collection) {
       port_name: day.port_name,
       country: day.country,
       currency: day.currency,
-      ship_time_offset_min: day.ship_time_offset_min,
+      segment_time_offset_min: day.segment_time_offset_min,
     }
     var filled = lib.fillCaptionCreate(merged, spec, voice, context, [])
     if (!filled.ok) return { ok: false, error: (filled.errors || []).join(", ") }

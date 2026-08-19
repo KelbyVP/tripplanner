@@ -101,7 +101,7 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
     data.slackLine = str(object, "slackLine", fallback.slackLine);
     data.slackMinutes = integer(object, "slackMinutes", fallback.slackMinutes);
     data.allAboard = str(object, "allAboard", fallback.allAboard);
-    data.shipTimeLabel = str(object, "shipTimeLabel", fallback.shipTimeLabel);
+    data.segmentTimeLabel = str(object, "segmentTimeLabel", fallback.segmentTimeLabel);
     data.clockLabel = str(object, "clockLabel", fallback.clockLabel);
     data.positionLabel = str(object, "positionLabel", fallback.positionLabel);
     data.groupTitle = str(object, "groupTitle", fallback.groupTitle);

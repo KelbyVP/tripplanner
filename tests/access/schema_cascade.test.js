@@ -68,7 +68,7 @@ describe("schema cascadeDelete", { skip: !hasPb }, () => {
       created_by: user.id,
       date: "2026-09-27",
       kind: "sea",
-      ship_time_offset_min: -180,
+      segment_time_offset_min: -180,
     })
     const occasion = await pb.collection("occasions").create({
       scope: scope.id,

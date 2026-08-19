@@ -33,7 +33,7 @@ const RULE_KEYS = [
   "deleteRule",
 ]
 
-const FORBIDDEN_INGEST = ["day", "device", "coords", "ship_time", "captured_at"]
+const FORBIDDEN_INGEST = ["day", "device", "coords", "segment_time", "captured_at"]
 
 function fieldByName(col, name) {
   return (col.fields || []).find((f) => f.name === name) || null

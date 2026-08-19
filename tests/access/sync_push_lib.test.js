@@ -1086,7 +1086,7 @@ describe("handlePush", () => {
           port_name: "Halifax",
           date: "2026-09-27",
           kind: "port",
-          ship_time_offset_min: -180,
+          segment_time_offset_min: -180,
         },
       })
     )
@@ -1100,7 +1100,7 @@ describe("handlePush", () => {
     assert.deepEqual(created.get("contested_fields") || [], [])
   })
 
-  it("refuses a days create whose changed omits ship_time_offset_min (error)", () => {
+  it("refuses a days create whose changed omits segment_time_offset_min (error)", () => {
     const { app } = seedWorld()
     assert.throws(
       () =>
@@ -1116,7 +1116,7 @@ describe("handlePush", () => {
         ),
       (err) =>
         err instanceof BadRequestError &&
-        /days\.ship_time_offset_min is required/.test(String(err.message))
+        /days\.segment_time_offset_min is required/.test(String(err.message))
     )
     assert.equal(
       (app.store.days || []).some((d) => d.id === "day-omit"),
@@ -1124,7 +1124,7 @@ describe("handlePush", () => {
     )
   })
 
-  it("stores a days create with ship_time_offset_min 0 (expected)", () => {
+  it("stores a days create with segment_time_offset_min 0 (expected)", () => {
     const { app } = seedWorld()
     const e = pushEvent(
       app,
@@ -1135,7 +1135,7 @@ describe("handlePush", () => {
           trip: "tr1",
           date: "2026-09-27",
           kind: "port",
-          ship_time_offset_min: 0,
+          segment_time_offset_min: 0,
         },
       })
     )
@@ -1143,10 +1143,10 @@ describe("handlePush", () => {
     assert.equal(e.status, 200)
     const created = app.store.days.find((d) => d.id === "day-zero")
     assert.ok(created)
-    assert.equal(created.get("ship_time_offset_min"), 0)
+    assert.equal(created.get("segment_time_offset_min"), 0)
   })
 
-  it("refuses a days merge that sets ship_time_offset_min to null (error)", () => {
+  it("refuses a days merge that sets segment_time_offset_min to null (error)", () => {
     const { app } = seedWorld()
     assert.throws(
       () =>
@@ -1155,14 +1155,14 @@ describe("handlePush", () => {
             app,
             envelope({
               base_rev: 1,
-              changed: { ship_time_offset_min: null },
-              base_json: { ship_time_offset_min: -180 },
+              changed: { segment_time_offset_min: null },
+              base_json: { segment_time_offset_min: -180 },
             })
           )
         ),
       (err) =>
         err instanceof BadRequestError &&
-        /days\.ship_time_offset_min is required/.test(String(err.message))
+        /days\.segment_time_offset_min is required/.test(String(err.message))
     )
   })
 

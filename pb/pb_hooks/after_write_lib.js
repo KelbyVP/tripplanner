@@ -237,7 +237,7 @@ function maintainConflictParticipants(app, record) {
   record.set("participants", ids)
 }
 
-function assertDayShipTimeOffset(app, record, e) {
+function assertDaySegmentTimeOffset(app, record, e) {
   var scope = require(`${__hooks}/access_membership_lib.js`)
   var offset = require(`${__hooks}/days_offset_lib.js`)
   var body = scope.requestBody(e)
@@ -531,7 +531,7 @@ module.exports = {
   assertPackingItemStateRefsExist: assertPackingItemStateRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
-  assertDayShipTimeOffset: assertDayShipTimeOffset,
+  assertDaySegmentTimeOffset: assertDaySegmentTimeOffset,
   assertSourceLicenseFields: assertSourceLicenseFields,
   assertFactSourceAttribution: assertFactSourceAttribution,
   assertQuotaTargetExpression: assertQuotaTargetExpression,
