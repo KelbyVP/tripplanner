@@ -37,7 +37,6 @@ migrate((app) => {
     { type: "date", name: "start", required: true },
     { type: "date", name: "end", required: true },
     { type: "text", name: "reservation", required: false, max: 64 },
-    { type: "text", name: "ship", required: false, max: 120 },
   ])
 
   // Wire scopes.trip now that trips exists (no interim trip_id field).
@@ -62,6 +61,7 @@ migrate((app) => {
     { type: "date", name: "start", required: false },
     { type: "date", name: "end", required: false },
     { type: "text", name: "operator", required: false, max: 120 },
+    { type: "text", name: "vehicle_name", required: false, max: 120 },
   ])
 
   const daysId = define(app, users, scopes, "days", "T1", [

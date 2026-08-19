@@ -72,7 +72,6 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
       start: "2026-09-26",
       end: "2026-10-12",
       reservation: "65851725",
-      ship: "Norwegian Escape",
     })
     await pb.collection("scopes").update(scopeA.id, { trip: trip.id })
 

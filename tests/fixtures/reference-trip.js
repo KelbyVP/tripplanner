@@ -236,7 +236,6 @@ export async function seedReferenceTrip(baseUrl, admin) {
     start: "2026-09-26",
     end: "2026-10-12",
     reservation: "65851725",
-    ship: "Norwegian Escape",
   })
   await pb.collection("scopes").update(scopeA.id, {
     trip: trip.id,
@@ -291,6 +290,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       start: "2026-09-26",
       end: "2026-10-12",
       operator: "Norwegian Cruise Line",
+      vehicle_name: "Norwegian Escape",
     },
     {
       scope: sc("A"),

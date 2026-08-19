@@ -107,7 +107,6 @@ export async function bootstrap(opts = {}) {
       end: tripSpec.end ?? "2026-10-12",
     }
     if (tripSpec.reservation) body.reservation = tripSpec.reservation
-    if (tripSpec.ship) body.ship = tripSpec.ship
     trip = await createTrip(admin, body)
     await admin.collection("scopes").update(scope.id, { trip: trip.id })
     scope = await admin.collection("scopes").getOne(scope.id)
