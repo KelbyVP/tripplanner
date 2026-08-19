@@ -194,6 +194,7 @@ try {
     @{ Script = "tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
     @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
     @{ Script = "tools/sync-day-kinds.mjs"; Fail = "day_kinds pack JSON/JS twin drift (sync-day-kinds failed)"; LogName = "sync-day-kinds" },
+    @{ Script = "tools/sync-place-kinds.mjs"; Fail = "place_kinds pack JSON/JS twin drift (sync-place-kinds failed)"; LogName = "sync-place-kinds" },
     @{ Script = "tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
@@ -276,6 +277,7 @@ try {
     "tests/timeline/lib_gaps.test.js",
     "tests/timeline/ship_time_offset.test.js",
     "tests/timeline/day_kinds.test.js",
+    "tests/timeline/place_kinds.test.js",
     "tests/packing/climate.test.js",
     "tests/packing/formality.test.js",
     "tests/packing/covers_gaps.test.js",
