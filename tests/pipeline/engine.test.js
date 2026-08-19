@@ -24,7 +24,7 @@ const HALIFAX = {
   subject_collection: "days",
   subject_id: "day4",
   role: "postcard",
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
   kind: "port",
   date: "2026-09-29",
@@ -40,7 +40,7 @@ const BREAKFAST = {
   dress_code: "casual",
   start: "08:00",
   date: "2026-09-29",
-  port_name: "Halifax",
+  place_name: "Halifax",
 }
 
 describe("descriptors", () => {
@@ -288,7 +288,7 @@ describe("fill", () => {
       role: "hero",
       date: "2026-09-29",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
     }
     const filled = engine.fill(caption, row, catalog.CAPTION_OF.days, voice, {
@@ -374,7 +374,7 @@ describe("engine edges", () => {
       role: "hero",
       date: "2026-09-29",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
     }
     const viaLedger = engine.fill(caption, row, catalog.CAPTION_OF.days, voice, [])

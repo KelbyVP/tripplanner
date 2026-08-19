@@ -81,7 +81,7 @@ async function generateDay(day, fixture, ledger, batchSalt) {
         role: "hero",
         date: day.date,
         kind: day.kind,
-        port_name: day.port_name,
+        place_name: day.place_name,
         country: day.country,
         attempt,
       },

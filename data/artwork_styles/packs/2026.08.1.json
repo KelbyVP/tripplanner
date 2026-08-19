@@ -34,7 +34,7 @@
   },
   "curated": {},
   "fact_phrases": {
-    "port_name": { "mode": "value" },
+    "place_name": { "mode": "value" },
     "country": { "mode": "value" },
     "name": { "mode": "value" },
     "label": {

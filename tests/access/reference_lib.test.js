@@ -69,7 +69,7 @@ function tokensOf(set) {
 
 const seedRows = {
   trips: [{ id: "t1", scope: "s1" }],
-  days: [{ id: "d1", scope: "s1", port_name: "Halifax" }],
+  days: [{ id: "d1", scope: "s1", place_name: "Halifax" }],
   occasions: [{ id: "o1", scope: "s1" }],
   activities: [{ id: "a1", scope: "s1", place: "p1" }],
 }
@@ -153,9 +153,9 @@ describe("allowedTokensFromRows", () => {
     assert.equal(set["activities/a1"], true)
   })
 
-  it("does not add a places token from day.port_name (edge)", () => {
+  it("does not add a places token from day.place_name (edge)", () => {
     const set = lib.allowedTokensFromRows("s1", {
-      days: [{ id: "d1", scope: "s1", port_name: "Halifax" }],
+      days: [{ id: "d1", scope: "s1", place_name: "Halifax" }],
       activities: [{ id: "a2", scope: "s1" }],
     })
     assert.equal(set["days/d1"], true)
@@ -473,7 +473,7 @@ function seedApp(extra) {
       s1: rec({ id: "s1", members: ["u1"] }),
     },
     trips: [rec({ id: "t1", scope: "s1" })],
-    days: [rec({ id: "d1", scope: "s1", port_name: "Halifax" })],
+    days: [rec({ id: "d1", scope: "s1", place_name: "Halifax" })],
     occasions: [rec({ id: "o1", scope: "s1" })],
     activities: [rec({ id: "a1", scope: "s1", place: "p1" })],
     places: [

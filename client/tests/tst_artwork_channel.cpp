@@ -439,7 +439,7 @@ const QString kFilePath = QStringLiteral("/api/files/artworks/art-1/card.webp");
 const QString kFileTokenPath = QStringLiteral("/api/files/token");
 const QString kHost = QStringLiteral("http://artwork-channel.test");
 const QByteArray kHalifaxDay = QByteArrayLiteral(
-    "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]");
+    "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]");
 const QByteArray kUnique400 = QByteArrayLiteral(
     "{\"status\":400,\"message\":\"Failed to create record.\","
     "\"data\":{\"subject_key\":{\"code\":\"validation_not_unique\","
@@ -580,7 +580,7 @@ void TstArtworkChannel::validPasswordStoresTokenAndSendsBearer()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\"}]"));
@@ -663,7 +663,7 @@ void TstArtworkChannel::secondEnsurePostcardDoesNotAuthAgain()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\"}]"));
@@ -694,7 +694,7 @@ void TstArtworkChannel::liveRowSkipsCreateDownloadsAndReady()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     const QByteArray items =
         QByteArray("[{\"id\":\"art-1\",\"status\":\"") + status.toUtf8()
         + QByteArrayLiteral("\",\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
@@ -768,7 +768,7 @@ void TstArtworkChannel::inFlightRowDoesNotCreate()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     const QByteArray items =
         QByteArray("[{\"id\":\"art-1\",\"status\":\"") + status.toUtf8()
         + QByteArrayLiteral("\",\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]");
@@ -806,7 +806,7 @@ void TstArtworkChannel::seaTitleEnsuresDistinctSubjectKey()
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
         "[{\"id\":\"day-sea\",\"scope\":\"scope-1\",\"country\":\"\","
-        "\"port_name\":\"Atlantic crossing\"}]"));
+        "\"place_name\":\"Atlantic crossing\"}]"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
@@ -818,7 +818,7 @@ void TstArtworkChannel::seaTitleEnsuresDistinctSubjectKey()
     channel.ensurePostcard();
 
     QCOMPARE(channel.country(), QString());
-    QCOMPARE(channel.portName(), title);
+    QCOMPARE(channel.placeName(), title);
     QCOMPARE(channel.subjectKey(), subjectKey);
     QVERIFY(channel.subjectKey() != QStringLiteral("days:canada/halifax"));
     QVERIFY(channel.artworkState() != QStringLiteral("idle"));
@@ -828,7 +828,7 @@ void TstArtworkChannel::seaTitleEnsuresDistinctSubjectKey()
 
     const QString daysFilter = daysFilterOf(fake);
     QVERIFY(daysFilter.contains(QStringLiteral("country = \"\"")));
-    QVERIFY(daysFilter.contains(QStringLiteral("port_name = \"") + title + QLatin1Char('"')));
+    QVERIFY(daysFilter.contains(QStringLiteral("place_name = \"") + title + QLatin1Char('"')));
 
     const QString artFilter = artworksFilterOf(fake);
     QVERIFY(artFilter.contains(QStringLiteral("subject_id = \"day-sea\"")));
@@ -848,7 +848,7 @@ void TstArtworkChannel::emptyPortTitleStaysIdleZeroCalls()
 
     QCOMPARE(channel.artworkState(), QStringLiteral("idle"));
     QCOMPARE(channel.country(), QString());
-    QCOMPARE(channel.portName(), QString());
+    QCOMPARE(channel.placeName(), QString());
     QVERIFY(channel.subjectKey().isEmpty());
     QCOMPARE(fake.calls().size(), 0);
 }
@@ -856,7 +856,7 @@ void TstArtworkChannel::emptyPortTitleStaysIdleZeroCalls()
 void TstArtworkChannel::parsePortTitle_data()
 {
     QTest::addColumn<QString>("title");
-    QTest::addColumn<QString>("portName");
+    QTest::addColumn<QString>("placeName");
     QTest::addColumn<QString>("country");
 
     QTest::newRow("halifax")
@@ -885,15 +885,15 @@ void TstArtworkChannel::parsePortTitle_data()
 void TstArtworkChannel::parsePortTitle()
 {
     QFETCH(QString, title);
-    QFETCH(QString, portName);
+    QFETCH(QString, placeName);
     QFETCH(QString, country);
 
     FakeArtworkTransport fake;
     ArtworkChannel channel(fake);
     channel.setPortTitle(title);
-    QCOMPARE(channel.portName(), portName);
+    QCOMPARE(channel.placeName(), placeName);
     QCOMPARE(channel.country(), country);
-    QVERIFY(!channel.portName().contains(QStringLiteral("HALIFAX")));
+    QVERIFY(!channel.placeName().contains(QStringLiteral("HALIFAX")));
 }
 
 void TstArtworkChannel::halifaxFilterUsesCanadaHalifaxNotStampCase()
@@ -901,7 +901,7 @@ void TstArtworkChannel::halifaxFilterUsesCanadaHalifaxNotStampCase()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\"}]"));
@@ -915,7 +915,7 @@ void TstArtworkChannel::halifaxFilterUsesCanadaHalifaxNotStampCase()
 
     const QString daysFilter = daysFilterOf(fake);
     QVERIFY(daysFilter.contains(QStringLiteral("country = \"Canada\"")));
-    QVERIFY(daysFilter.contains(QStringLiteral("port_name = \"Halifax\"")));
+    QVERIFY(daysFilter.contains(QStringLiteral("place_name = \"Halifax\"")));
     QVERIFY(!daysFilter.contains(QStringLiteral("HALIFAX")));
 
     const QString artFilter = artworksFilterOf(fake);
@@ -928,7 +928,7 @@ void TstArtworkChannel::oneDayLookupStoresIdAndScope()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\"}]"));
@@ -966,8 +966,8 @@ void TstArtworkChannel::twoDaysSamePortUsesFirstIdOnly()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-a\",\"scope\":\"scope-a\",\"country\":\"Canada\",\"port_name\":\"Halifax\"},"
-        "{\"id\":\"day-b\",\"scope\":\"scope-b\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-a\",\"scope\":\"scope-a\",\"country\":\"Canada\",\"place_name\":\"Halifax\"},"
+        "{\"id\":\"day-b\",\"scope\":\"scope-b\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\"}]"));
@@ -990,7 +990,7 @@ void TstArtworkChannel::dayLookupIncludesVisibleDate()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\"}]"));
@@ -1005,7 +1005,7 @@ void TstArtworkChannel::dayLookupIncludesVisibleDate()
 
     const QString daysFilter = daysFilterOf(fake);
     QVERIFY(daysFilter.contains(QStringLiteral("country = \"Canada\"")));
-    QVERIFY(daysFilter.contains(QStringLiteral("port_name = \"Halifax\"")));
+    QVERIFY(daysFilter.contains(QStringLiteral("place_name = \"Halifax\"")));
     QVERIFY(daysFilter.contains(QStringLiteral("date ~ \"2026-09-28\"")));
 }
 
@@ -1015,7 +1015,7 @@ void TstArtworkChannel::twoSeaDatesUseDistinctDayFilters()
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
         "[{\"id\":\"day-sea\",\"scope\":\"scope-1\",\"country\":\"\","
-        "\"port_name\":\"Atlantic crossing\"}]"));
+        "\"place_name\":\"Atlantic crossing\"}]"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
@@ -1031,8 +1031,8 @@ void TstArtworkChannel::twoSeaDatesUseDistinctDayFilters()
     channel.ensurePostcard();
     const QString second = lastDaysFilterOf(fake);
 
-    QVERIFY(first.contains(QStringLiteral("port_name = \"Atlantic crossing\"")));
-    QVERIFY(second.contains(QStringLiteral("port_name = \"Atlantic crossing\"")));
+    QVERIFY(first.contains(QStringLiteral("place_name = \"Atlantic crossing\"")));
+    QVERIFY(second.contains(QStringLiteral("place_name = \"Atlantic crossing\"")));
     QVERIFY(first.contains(QStringLiteral("date ~ \"2026-10-01\"")));
     QVERIFY(second.contains(QStringLiteral("date ~ \"2026-10-02\"")));
     QVERIFY(first != second);
@@ -1060,7 +1060,7 @@ void TstArtworkChannel::zeroArtworkRowsPostsOneRequestedThenPolls()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
@@ -1095,7 +1095,7 @@ void TstArtworkChannel::onlyTerminalRowPostsRequested()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     const QByteArray items =
         QByteArray("[{\"id\":\"art-old\",\"status\":\"") + status.toUtf8()
         + QByteArrayLiteral("\",\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]");
@@ -1126,7 +1126,7 @@ void TstArtworkChannel::inFlightStatusesPollWithoutCreate()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     const QByteArray items =
         QByteArray("[{\"id\":\"art-1\",\"status\":\"") + status.toUtf8()
         + QByteArrayLiteral("\",\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]");
@@ -1152,7 +1152,7 @@ void TstArtworkChannel::create400UniqueRelistsAndClassifies()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworksOnce(fake, QByteArrayLiteral("[]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-race\",\"status\":\"requested\",\"role\":\"postcard\","
@@ -1179,7 +1179,7 @@ void TstArtworkChannel::pollReachesApprovedDownloadsCacheAndReady()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\"}]"));
@@ -1218,7 +1218,7 @@ void TstArtworkChannel::pollReachesFailedNoSecondPost()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
@@ -1247,7 +1247,7 @@ void TstArtworkChannel::pollTimeoutIsFailedNoCrash()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral(
-        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"port_name\":\"Halifax\"}]"));
+        "[{\"id\":\"day-h\",\"scope\":\"scope-1\",\"country\":\"Canada\",\"place_name\":\"Halifax\"}]"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\"}]"));
@@ -1718,7 +1718,7 @@ void TstArtworkChannel::slugDropsCombiningMarksAndStillRequests()
     channel.setPortTitle(QStringLiteral("S\u00e3o Miguel, Portugal"));
     channel.ensurePostcard();
 
-    QCOMPARE(channel.portName(), QStringLiteral("S\u00e3o Miguel"));
+    QCOMPARE(channel.placeName(), QStringLiteral("S\u00e3o Miguel"));
     QCOMPARE(channel.country(), QStringLiteral("Portugal"));
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:portugal/sao-miguel"));
     QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
@@ -1740,7 +1740,7 @@ void TstArtworkChannel::slugChopsTrailingDashAndStillRequests()
     channel.setPortTitle(QStringLiteral("Halifax!, Canada"));
     channel.ensurePostcard();
 
-    QCOMPARE(channel.portName(), QStringLiteral("Halifax!"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Halifax!"));
     QCOMPARE(channel.country(), QStringLiteral("Canada"));
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:canada/halifax"));
     QVERIFY(!channel.subjectKey().endsWith(QLatin1Char('-')));
@@ -1765,7 +1765,7 @@ void TstArtworkChannel::quoteFilterEscapesBackslashAndQuote()
 
     const QString daysFilter = daysFilterOf(fake);
     QVERIFY(daysFilter.contains(QStringLiteral("country = \"Canada\"")));
-    QVERIFY(daysFilter.contains(QStringLiteral("port_name = \"Say \\\"Hi\\\"\\\\x\"")));
+    QVERIFY(daysFilter.contains(QStringLiteral("place_name = \"Say \\\"Hi\\\"\\\\x\"")));
     QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
     QCOMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
 }

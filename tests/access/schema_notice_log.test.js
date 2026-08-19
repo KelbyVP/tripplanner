@@ -90,7 +90,7 @@ describe("notice_log live writes", { skip: !hasPb }, () => {
       scope: scope.id,
       created_by: user.id,
       entity_ref: `days/nlog-${stamp}`,
-      field: "port_name",
+      field: "place_name",
       versions: [{ rev: 1, value: "Motril", by: user.id }],
     })
     conflictId = conflict.id

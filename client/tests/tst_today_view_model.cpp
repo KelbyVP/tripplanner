@@ -545,7 +545,7 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply arts;
@@ -599,7 +599,7 @@ void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply occ;
@@ -661,7 +661,7 @@ void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply occ;
@@ -724,7 +724,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply file;
@@ -1266,9 +1266,9 @@ void scriptHalifaxAndSydneyDays(FakeArtworkTransport &fake)
                 QByteArrayLiteral(
                     "{\"items\":["
                     "{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"},"
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"},"
                     "{\"id\":\"day-s\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Sydney NS\"}"
+                    "\"country\":\"Canada\",\"place_name\":\"Sydney NS\"}"
                     "]}"));
 }
 
@@ -1323,7 +1323,7 @@ void TstTodayViewModel::heroSourcePrefersChannelCachedFileUrl()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
@@ -1363,7 +1363,7 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
@@ -1516,7 +1516,7 @@ void TstTodayViewModel::pollTimerDrivesSecondListGet()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
@@ -1583,7 +1583,7 @@ void TstTodayViewModel::selectNextDayReEnsuresNewPortTitle()
     vm.setBaseUrl(kTestHost);
     vm.setFixture(&m_fixture);
 
-    QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     QCOMPARE(channel.country(), QStringLiteral("Canada"));
     QVERIFY(channel.subjectKey().contains(QStringLiteral("halifax")));
     const int daysAfterHalifax = fake.count(QStringLiteral("GET"), kDaysPath);
@@ -1591,7 +1591,7 @@ void TstTodayViewModel::selectNextDayReEnsuresNewPortTitle()
 
     vm.selectNextDay();
     QCOMPARE(vm.stampPlace(), QStringLiteral("SYDNEY NS"));
-    QCOMPARE(channel.portName(), QStringLiteral("Sydney NS"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Sydney NS"));
     QCOMPARE(channel.country(), QStringLiteral("Canada"));
     QVERIFY(channel.subjectKey().contains(QStringLiteral("sydney")));
     QVERIFY(!channel.subjectKey().contains(QStringLiteral("halifax")));
@@ -1613,12 +1613,12 @@ void TstTodayViewModel::selectPrevDayToSeaEnsuresDistinctKey()
     vm.setBaseUrl(kTestHost);
     vm.setFixture(&m_fixture);
 
-    QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     const int createPosts = fake.count(QStringLiteral("POST"), kArtworksPath);
     QVERIFY(createPosts >= 1);
 
     vm.selectPrevDay();
-    QCOMPARE(channel.portName(), QStringLiteral("Atlantic"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Atlantic"));
     QVERIFY(channel.country().isEmpty());
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:/atlantic"));
     QVERIFY(channel.artworkState() != QStringLiteral("idle"));
@@ -1647,7 +1647,7 @@ void TstTodayViewModel::attachEnsuresEveryPortDayAndLeavesHalifaxVisible()
     }
     QVERIFY(portDays >= 11);
     QVERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= portDays);
-    QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     QCOMPARE(channel.country(), QStringLiteral("Canada"));
     QVERIFY(channel.subjectKey().contains(QStringLiteral("halifax")));
 }
@@ -1721,7 +1721,7 @@ void TstTodayViewModel::attachPrefetchRunsInlineAndQueuesNothing()
     // A queued walk would fire here and raise the count a second time.
     QCoreApplication::processEvents();
     QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), daysAtAttach);
-    QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
 }
 
 // Edge: two rows carry the same date. The walk keys on the date, so the second
@@ -1763,7 +1763,7 @@ void TstTodayViewModel::prefetchWalksADuplicateDateOnce()
         const QRegularExpressionMatch match = re.match(filter);
         if (match.hasMatch())
             dates.insert(match.captured(1));
-        if (filter.contains(QStringLiteral("port_name = \"Sydney NS\""))
+        if (filter.contains(QStringLiteral("place_name = \"Sydney NS\""))
             && filter.contains(QStringLiteral("date ~ \"2026-09-28\""))) {
             sydneyOnTheHalifaxDate = true;
         }
@@ -1895,7 +1895,7 @@ void TstTodayViewModel::attachPutsEachDayDateInLookup()
             dates.insert(match.captured(1));
     }
     QVERIFY(dates.contains(QStringLiteral("2026-09-28")));
-    QVERIFY(lastFilter.contains(QStringLiteral("port_name = \"Atlantic crossing\"")));
+    QVERIFY(lastFilter.contains(QStringLiteral("place_name = \"Atlantic crossing\"")));
     QVERIFY(lastFilter.contains(QStringLiteral("date ~ \"2026-10-01\"")));
     QVERIFY(dates.contains(QStringLiteral("2026-10-01")));
 }
@@ -1927,13 +1927,13 @@ void TstTodayViewModel::seaDayHeroDoesNotKeepPreviousPort()
     vm.setBaseUrl(kTestHost);
     vm.setFixture(&m_fixture);
 
-    QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
     QVERIFY(vm.heroSource().contains(QStringLiteral("halifax")));
 
     scriptEmptyArtworks(fake);
     vm.selectPrevDay();
-    QCOMPARE(channel.portName(), QStringLiteral("Atlantic"));
+    QCOMPARE(channel.placeName(), QStringLiteral("Atlantic"));
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:/atlantic"));
     QVERIFY(!vm.heroSource().contains(QStringLiteral("halifax")));
     QVERIFY(!vm.heroSource().contains(QStringLiteral("canada-halifax")));
@@ -2160,7 +2160,7 @@ void TstTodayViewModel::pollTimeoutWhileRequestingTicks()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","

@@ -17,8 +17,8 @@ module.exports = {
   ARTWORK_OF: {
     days: {
       roles: ["postcard"],
-      facts: ["port_name", "country", "kind", "date"],
-      subjectKey: ["country", "port_name"],
+      facts: ["place_name", "country", "kind", "date"],
+      subjectKey: ["country", "place_name"],
       style: "journal-watercolour",
     },
     occasions: {
@@ -53,7 +53,7 @@ module.exports = {
   CAPTION_OF: {
     days: {
       roles: ["hero"],
-      facts: ["kind", "date", "port_name", "country", "currency", "segment_time_offset_min"],
+      facts: ["kind", "date", "place_name", "country", "currency", "segment_time_offset_min"],
       occasionFacts: ["id", "label", "kind", "start"],
       subjectKey: ["date"],
       voice: "journal-note",

@@ -88,7 +88,7 @@ describe("artwork_prompt_lib", () => {
     const style = pack.styles[spec.style]
     const row = {
       country: "Canada",
-      port_name: "Halifax",
+      place_name: "Halifax",
       kind: "port",
       date: "2026-09-29",
       role: "postcard",
@@ -105,7 +105,7 @@ describe("artwork_prompt_lib", () => {
 describe("days and occasions artwork", () => {
   const day = {
     id: "day4",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     kind: "port",
     date: "2026-09-29",
@@ -129,12 +129,12 @@ describe("days and occasions artwork", () => {
     const viaGet = daysLib.dayFromRecord({
       id: { id: "day4" },
       get(name) {
-        if (name === "port_name") throw new Error("no")
+        if (name === "place_name") throw new Error("no")
         return day[name]
       },
-      port_name: "Halifax",
+      place_name: "Halifax",
     })
-    assert.equal(viaGet.port_name, "Halifax")
+    assert.equal(viaGet.place_name, "Halifax")
     const plain = daysLib.dayFromRecord(day)
     assert.equal(plain.scope, "s1")
     const occPlain = occLib.occasionFromRecord({

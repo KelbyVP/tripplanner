@@ -209,7 +209,7 @@ function createCaption(e) {
       role: e.record.get("role"),
       date: day.date,
       kind: day.kind,
-      port_name: day.port_name,
+      place_name: day.place_name,
       country: day.country,
       currency: day.currency,
       segment_time_offset_min: day.segment_time_offset_min,

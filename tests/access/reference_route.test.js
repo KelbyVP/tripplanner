@@ -137,7 +137,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
       created_by: member.id,
       date: "2026-10-01",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       segment_time_offset_min: 0,
     })
@@ -326,7 +326,7 @@ describe("GET /api/tp/reference", { skip: !hasPb }, () => {
     assert.equal(factIds.includes(factDay.id), false)
   })
 
-  it("does not invent a places token from day.port_name", async () => {
+  it("does not invent a places token from day.place_name", async () => {
     const { status, text, body } = await readJson(
       await getReference(memberPb.authStore.token, { scope: scopeA.id })
     )

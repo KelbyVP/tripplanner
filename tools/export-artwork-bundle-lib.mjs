@@ -247,7 +247,7 @@ export function dateToDayIdMap(days) {
 
 /**
  * Map each PB day date to the published (or approved) bundle key for that stop.
- * A stop is subjectKey(days, day, ARTWORK_OF.days): country + port_name.
+ * A stop is subjectKey(days, day, ARTWORK_OF.days): country + place_name.
  * Days that share a stop share one key.
  */
 export function dateToArtworkKeyMap(days, artworks) {

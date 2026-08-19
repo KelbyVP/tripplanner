@@ -78,7 +78,7 @@ private slots:
     void resolveHeroLadder();
 
     void instanceLoadsTheBundledFixture();
-    void fixtureAndTripDataHaveNoCountryOrPortNameKeys();
+    void fixtureAndTripDataHaveNoCountryOrPlaceNameKeys();
 
 private:
     static QString writeTemp(const QString &name, const QByteArray &body);
@@ -864,7 +864,7 @@ void TstFixtureTrip::instanceLoadsTheBundledFixture()
     QCOMPARE(fixture, FixtureTrip::instance());
 }
 
-void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPortNameKeys()
+void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPlaceNameKeys()
 {
     QFile f(QStringLiteral(TP_FIXTURE_JSON));
     QVERIFY(f.open(QIODevice::ReadOnly));
@@ -872,7 +872,7 @@ void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPortNameKeys()
     QVERIFY(doc.isObject());
     const QJsonObject root = doc.object();
     QVERIFY(!root.contains(QStringLiteral("country")));
-    QVERIFY(!root.contains(QStringLiteral("port_name")));
+    QVERIFY(!root.contains(QStringLiteral("place_name")));
     QVERIFY(root.contains(QStringLiteral("days")));
     const QJsonArray days = root.value(QStringLiteral("days")).toArray();
     QVERIFY(!days.isEmpty());
@@ -881,7 +881,7 @@ void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPortNameKeys()
         const QJsonObject day = value.toObject();
         QVERIFY(day.contains(QStringLiteral("portTitle")));
         QVERIFY(!day.contains(QStringLiteral("country")));
-        QVERIFY(!day.contains(QStringLiteral("port_name")));
+        QVERIFY(!day.contains(QStringLiteral("place_name")));
     }
 
     FixtureTrip fixture(nullptr);

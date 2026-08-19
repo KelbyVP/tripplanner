@@ -97,7 +97,7 @@ function tagged(list, tag) {
 function halifax() {
   return {
     id: "day4",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     kind: "port",
     date: "2026-09-29",

@@ -465,8 +465,8 @@ function contextFromOccasion(row) {
   if (nonEmpty(season)) out.season = season
   var tod = timeOfDayFromStart(row && row.start)
   if (nonEmpty(tod)) out.timeOfDay = tod
-  if (nonEmpty(row && row.port_name)) {
-    out.place = "set in " + String(row.port_name)
+  if (nonEmpty(row && row.place_name)) {
+    out.place = "set in " + String(row.place_name)
     if (nonEmpty(row.date)) out.place += " on " + String(row.date)
   }
   var spec = catalog.ARTWORK_OF && catalog.ARTWORK_OF.occasions
@@ -477,11 +477,11 @@ function contextFromOccasion(row) {
 function enrichOccasionFromDay(merged, dayRow) {
   var dest = merged || {}
   if (!dayRow) return dest
-  var port = fieldValue(dayRow, "port_name")
+  var port = fieldValue(dayRow, "place_name")
   var country = fieldValue(dayRow, "country")
   var date = fieldValue(dayRow, "date")
   var trip = fieldValue(dayRow, "trip")
-  if (!isEmptyValue(port)) dest.port_name = port
+  if (!isEmptyValue(port)) dest.place_name = port
   if (!isEmptyValue(country)) dest.country = country
   if (date && typeof date.toISOString === "function") {
     dest.date = String(date.toISOString()).slice(0, 10)
@@ -504,7 +504,7 @@ function dayNumber(tripStart, date) {
 function deriveBundleKey(row) {
   if (row && nonEmpty(row.bundle_key)) return String(row.bundle_key)
   var n = dayNumber(row && (row.trip_start || row.tripStart), row && row.date)
-  var slug = slugPart(row && row.port_name)
+  var slug = slugPart(row && row.place_name)
   if (!slug) slug = slugPart(row && row.kind)
   if (!slug && row && row.subject_key) {
     var sk = String(row.subject_key)
@@ -587,7 +587,7 @@ function fillArtworkCreate(row, spec, style, context, packOverride) {
     bundle_key: deriveBundleKey({
       bundle_key: row && row.bundle_key,
       date: row && row.date,
-      port_name: row && row.port_name,
+      place_name: row && row.place_name,
       kind: row && row.kind,
       trip_start: row && (row.trip_start || row.tripStart),
       subject_key: key,

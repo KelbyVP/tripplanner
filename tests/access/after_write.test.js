@@ -359,7 +359,7 @@ describe("validateCatalog boot check", () => {
       "trip",
       "date",
       "kind",
-      "port_name",
+      "place_name",
       "country",
       "scope",
     ])
@@ -495,7 +495,7 @@ describe("validateCatalog boot check", () => {
 
   it("reads fields from an iterable list when fieldNames is absent (edge)", () => {
     const days = {
-      fields: [{ name: "trip" }, { name: "date" }, { name: "kind" }, { name: "port_name" }, { name: "country" }, { name: "scope" }],
+      fields: [{ name: "trip" }, { name: "date" }, { name: "kind" }, { name: "place_name" }, { name: "country" }, { name: "scope" }],
     }
     const app = appFrom({
       scopes: col("scopes", ["members"]),
@@ -547,7 +547,7 @@ describe("validateCatalog boot check", () => {
   it("ensureCatalog is idempotent (expected)", () => {
     delete require.cache[require.resolve(join(hooksDir, "after_write_lib.js"))]
     const fresh = require(join(hooksDir, "after_write_lib.js"))
-    const days = col("days", ["trip", "date", "kind", "port_name", "country", "scope"])
+    const days = col("days", ["trip", "date", "kind", "place_name", "country", "scope"])
     const app = appFrom({
       scopes: col("scopes", ["members"]),
       segments: col("segments", ["trip", "scope"]),
@@ -805,7 +805,7 @@ describe("assertDaySegmentTimeOffset", () => {
       lib.assertDaySegmentTimeOffset(
         {},
         recordOf({}),
-        stubE({ port_name: "Halifax" }, "PATCH")
+        stubE({ place_name: "Halifax" }, "PATCH")
       )
     )
   })

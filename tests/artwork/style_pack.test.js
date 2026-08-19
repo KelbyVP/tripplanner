@@ -42,7 +42,7 @@ function validPack(overrides = {}) {
     },
     curated: {},
     fact_phrases: {
-      port_name: { mode: "value" },
+      place_name: { mode: "value" },
       country: { mode: "value" },
       name: { mode: "value" },
       label: { mode: "value" },
@@ -111,7 +111,7 @@ describe("artwork pack twin", () => {
     const noKind = validatePack(
       validPack({
         fact_phrases: {
-          port_name: { mode: "value" },
+          place_name: { mode: "value" },
           country: { mode: "value" },
           name: { mode: "value" },
           label: { mode: "value" },

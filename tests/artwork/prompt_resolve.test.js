@@ -105,7 +105,7 @@ describe("resolvePrompt (K8)", () => {
       {
         subject_collection: "days",
         country: "Canada",
-        port_name: "Halifax",
+        place_name: "Halifax",
         kind: "port",
         role: "postcard",
       },
@@ -158,7 +158,7 @@ describe("resolvePrompt (K8)", () => {
       subject_collection: "days",
       subject_id: "day4",
       role: "postcard",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",
@@ -479,14 +479,14 @@ describe("validateArtworkOf extras", () => {
     assert.equal(unscoped.ok, false)
     assert.ok(unscoped.issues.some((i) => /unscoped/.test(i)))
     const noFields = lib.validateArtworkOf(
-      { days: { roles: ["postcard"], facts: ["port_name"] } },
+      { days: { roles: ["postcard"], facts: ["place_name"] } },
       { days: { hasScope: true } },
       pack
     )
     assert.equal(noFields.ok, false)
     const emptyFacts = lib.validateArtworkOf(
       { days: { roles: ["postcard"] } },
-      { days: { hasScope: true, fields: ["port_name"] } },
+      { days: { hasScope: true, fields: ["place_name"] } },
       pack
     )
     assert.equal(emptyFacts.ok, false)

@@ -113,7 +113,7 @@ export async function requestCaption(pb, flags, createdBy) {
       {
         date: String(day.date || "").slice(0, 10),
         kind: day.kind,
-        port_name: day.port_name,
+        place_name: day.place_name,
         country: day.country,
       },
       []

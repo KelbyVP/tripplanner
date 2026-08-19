@@ -64,11 +64,11 @@ describe("validateOccasion and validateDay", () => {
 describe("expandCalendar, materialize, and draft key", () => {
   it("fills sea gaps and keeps existing ports (expected)", () => {
     const days = tl.expandCalendar("2026-09-26", "2026-09-28", [
-      { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA" },
+      { date: "2026-09-26", kind: "embark", place_name: "New York", country: "USA" },
     ])
     assert.equal(days.length, 3)
     assert.equal(days[1].kind, "sea")
-    assert.equal(days[0].port_name, "New York")
+    assert.equal(days[0].place_name, "New York")
   })
 
   it("materializeOccasionsForDay applies evening on a sea day (edge)", () => {

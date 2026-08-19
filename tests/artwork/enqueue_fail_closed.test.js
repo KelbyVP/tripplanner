@@ -51,7 +51,7 @@ function handlerFor(list) {
 
 const halifax = {
   id: "day4",
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
   kind: "port",
   date: "2026-09-29",

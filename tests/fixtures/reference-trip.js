@@ -844,7 +844,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("A"),
       created_by: kelby.id,
       entity_ref: `days/${dayByDate(days, "2026-10-08").id}`,
-      field: "port_name",
+      field: "place_name",
       versions: [
         { by: kelby.id, value: "Motril" },
         { by: clint.id, value: "Motril Marina" },

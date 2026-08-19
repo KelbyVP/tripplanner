@@ -106,7 +106,7 @@ describe("sync-artwork-styles", () => {
       styles: { x: { medium: "a", palette: "b", line: "c", composition: "d" } },
       roles: { postcard: { render: [1, 2], deliver: [1, 2] } },
       fact_phrases: {
-        port_name: { mode: "nope" },
+        place_name: { mode: "nope" },
         country: { mode: "value" },
         name: { mode: "value" },
         label: { mode: "value" },

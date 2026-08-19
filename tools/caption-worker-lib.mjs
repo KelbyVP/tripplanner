@@ -167,7 +167,7 @@ async function restampFromSnapshot({
       role: row.role,
       date: snapshot.day && snapshot.day.date,
       kind: snapshot.day && snapshot.day.kind,
-      port_name: snapshot.day && snapshot.day.port_name,
+      place_name: snapshot.day && snapshot.day.place_name,
       country: snapshot.day && snapshot.day.country,
       currency: snapshot.day && snapshot.day.currency,
       segment_time_offset_min: snapshot.day && snapshot.day.segment_time_offset_min,

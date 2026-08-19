@@ -448,7 +448,7 @@ function expandCalendar(start, end, existingDays) {
       out.push({
         date: dt,
         kind: "sea",
-        port_name: "",
+        place_name: "",
         country: "",
         currency: "",
       })

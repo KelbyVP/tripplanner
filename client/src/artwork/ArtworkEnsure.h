@@ -52,7 +52,7 @@ public:
 
     static QString slugPart(const QString &value);
     static QString quoteFilter(const QString &value);
-    static QString daySubjectKey(const QString &country, const QString &portName);
+    static QString daySubjectKey(const QString &country, const QString &placeName);
     /// Record-id slug. Production occasion keys use the content overload.
     static QString getUniqueID(const QString &occasionId);
     static QString occasionSubjectKey(const QString &uniqueId);

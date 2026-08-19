@@ -162,7 +162,7 @@ describe("conflicts T6 live writes", { skip: !hasPb }, () => {
   }
 
   it("lets a current-member participant update a conflicts row (expected)", async () => {
-    const row = await openConflict([participant.id], "port_name")
+    const row = await openConflict([participant.id], "place_name")
     const pb = await authUser(participant.email, password)
     const updated = await pb.collection("conflicts").update(row.id, {
       resolution: "keep-participant",
@@ -265,7 +265,7 @@ describe("conflicts T6 live writes", { skip: !hasPb }, () => {
         pb.collection("conflicts").create({
           scope: scope.id,
           entity_ref: `days/create-${stamp}`,
-          field: "port_name",
+          field: "place_name",
           versions: [{ rev: 1, value: "x", by: owner.id }],
         }),
       (err) => {

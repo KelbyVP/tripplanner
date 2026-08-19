@@ -142,7 +142,7 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
       kind: fields.kind || "port",
       created_by: user.id,
       rev: fields.rev == null ? 1 : fields.rev,
-      port_name: fields.port_name,
+      place_name: fields.place_name,
       country: fields.country,
       segment_time_offset_min:
         fields.segment_time_offset_min == null ? -180 : fields.segment_time_offset_min,
@@ -159,17 +159,17 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
         updated_at: "2026-08-18T12:00:00.000Z",
         deleted: false,
         base_rev: 1,
-        changed: { port_name: "Bedford" },
-        base_json: { port_name: "Halifax" },
+        changed: { place_name: "Bedford" },
+        base_json: { place_name: "Halifax" },
       },
       extra || {}
     )
   }
 
   it("posts a field-level envelope and runs a three-way merge (Then-cell 1)", async () => {
-    const day = await createDay({ port_name: "Halifax", rev: 1 })
+    const day = await createDay({ place_name: "Halifax", rev: 1 })
     await admin.collection("days").update(day.id, {
-      port_name: "Dartmouth",
+      place_name: "Dartmouth",
       rev: 2,
     })
 
@@ -179,16 +179,16 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
     assert.equal(body.collection, "days")
     assert.equal(body.uuid, day.id)
     assert.equal(body.rev, 3)
-    assert.equal(body.fields.port_name.outcome, "conflict")
-    assert.equal(asList(body.contested_fields).includes("port_name"), true)
+    assert.equal(body.fields.place_name.outcome, "conflict")
+    assert.equal(asList(body.contested_fields).includes("place_name"), true)
 
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Dartmouth")
+    assert.equal(stored.place_name, "Dartmouth")
     assert.equal(stored.rev, 3)
-    assert.equal(asList(stored.contested_fields).includes("port_name"), true)
+    assert.equal(asList(stored.contested_fields).includes("place_name"), true)
 
     const rows = await admin.collection("conflicts").getFullList({
-      filter: `entity_ref="days/${day.id}" && field="port_name"`,
+      filter: `entity_ref="days/${day.id}" && field="place_name"`,
     })
     assert.equal(rows.length, 1)
     const versions = asList(rows[0].versions)
@@ -201,9 +201,9 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
   })
 
   it("refuses an SDK PATCH of a merge subject and accepts PUT 403/404/405 (Then-cell 2)", async () => {
-    const day = await createDay({ port_name: "Halifax", rev: 1 })
+    const day = await createDay({ place_name: "Halifax", rev: 1 })
     await assert.rejects(
-      () => userPb.collection("days").update(day.id, { port_name: "Overwrite" }),
+      () => userPb.collection("days").update(day.id, { place_name: "Overwrite" }),
       (err) => {
         assert.equal(errStatus(err), 403, errText(err))
         assert.match(
@@ -219,37 +219,37 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
         Authorization: userPb.authStore.token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ port_name: "Overwrite" }),
+      body: JSON.stringify({ place_name: "Overwrite" }),
     })
     assert.ok(
       [403, 404, 405].includes(put.status),
       "PUT must be 403, 404, or 405, got " + put.status
     )
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Halifax")
+    assert.equal(stored.place_name, "Halifax")
   })
 
   it("applies a sequential write when base_rev equals rev", async () => {
-    const day = await createDay({ port_name: "Halifax", rev: 1 })
+    const day = await createDay({ place_name: "Halifax", rev: 1 })
     const res = await postPush(
       userPb.authStore.token,
       pushBody(day, {
         base_rev: 1,
-        changed: { port_name: "Bedford" },
+        changed: { place_name: "Bedford" },
       })
     )
     const { status, text, body } = await readJson(res)
     assert.equal(status, 200, text)
-    assert.equal(body.fields.port_name.outcome, "applied")
+    assert.equal(body.fields.place_name.outcome, "applied")
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Bedford")
+    assert.equal(stored.place_name, "Bedford")
     assert.equal(stored.rev, 2)
-    assert.equal(asList(stored.contested_fields).includes("port_name"), false)
+    assert.equal(asList(stored.contested_fields).includes("place_name"), false)
   })
 
   it("applies an independent field and keeps the other", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       rev: 1,
       date: "2026-09-28",
@@ -259,52 +259,52 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
       userPb.authStore.token,
       pushBody(day, {
         base_rev: 1,
-        changed: { port_name: "Bedford" },
-        base_json: { port_name: "Halifax" },
+        changed: { place_name: "Bedford" },
+        base_json: { place_name: "Halifax" },
       })
     )
     const { status, text, body } = await readJson(res)
     assert.equal(status, 200, text)
-    assert.equal(body.fields.port_name.outcome, "applied")
+    assert.equal(body.fields.place_name.outcome, "applied")
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Bedford")
+    assert.equal(stored.place_name, "Bedford")
     assert.equal(stored.country, "US")
     assert.equal(asList(stored.contested_fields).length, 0)
   })
 
   it("applies a convergent value with no conflict", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-09-29",
     })
     await admin.collection("days").update(day.id, {
-      port_name: "Dartmouth",
+      place_name: "Dartmouth",
       rev: 2,
     })
     const res = await postPush(
       userPb.authStore.token,
       pushBody(day, {
         base_rev: 1,
-        changed: { port_name: "Dartmouth" },
-        base_json: { port_name: "Halifax" },
+        changed: { place_name: "Dartmouth" },
+        base_json: { place_name: "Halifax" },
       })
     )
     const { status, text, body } = await readJson(res)
     assert.equal(status, 200, text)
-    assert.equal(body.fields.port_name.outcome, "convergent")
+    assert.equal(body.fields.place_name.outcome, "convergent")
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Dartmouth")
+    assert.equal(stored.place_name, "Dartmouth")
     assert.equal(asList(stored.contested_fields).length, 0)
     const rows = await admin.collection("conflicts").getFullList({
-      filter: `entity_ref="days/${day.id}" && field="port_name"`,
+      filter: `entity_ref="days/${day.id}" && field="place_name"`,
     })
     assert.equal(rows.length, 0)
   })
 
   it("refuses an unauthenticated POST", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-09-30",
     })
@@ -315,7 +315,7 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
 
   it("refuses a superuser token", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-10-01",
     })
@@ -323,12 +323,12 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
     const { status } = await readJson(res)
     assert.equal(status, 403)
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Halifax")
+    assert.equal(stored.place_name, "Halifax")
   })
 
   it("refuses a foreign device_id or a mismatched user_id", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-10-02",
     })
@@ -347,13 +347,13 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
     )
     assert.equal(mismatch.status, 403)
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Halifax")
+    assert.equal(stored.place_name, "Halifax")
     assert.equal(stored.rev, 1)
   })
 
   it("refuses a member who is not an editor and writes nothing", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-10-03",
     })
@@ -372,13 +372,13 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
     const { status } = await readJson(res)
     assert.equal(status, 403)
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Halifax")
+    assert.equal(stored.place_name, "Halifax")
     assert.equal(stored.rev, 1)
   })
 
   it("conflicts the same user on two devices (C35)", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-10-04",
     })
@@ -387,33 +387,33 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
         userPb.authStore.token,
         pushBody(day, {
           base_rev: 1,
-          changed: { port_name: "Bedford" },
+          changed: { place_name: "Bedford" },
         })
       )
     )
     assert.equal(first.status, 200, first.text)
-    assert.equal(first.body.fields.port_name.outcome, "applied")
+    assert.equal(first.body.fields.place_name.outcome, "applied")
     const second = await readJson(
       await postPush(
         userPb.authStore.token,
         pushBody(day, {
           device_id: device2.id,
           base_rev: 1,
-          changed: { port_name: "Dartmouth" },
-          base_json: { port_name: "Halifax" },
+          changed: { place_name: "Dartmouth" },
+          base_json: { place_name: "Halifax" },
         })
       )
     )
     assert.equal(second.status, 200, second.text)
-    assert.equal(second.body.fields.port_name.outcome, "conflict")
+    assert.equal(second.body.fields.place_name.outcome, "conflict")
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Bedford")
-    assert.equal(asList(stored.contested_fields).includes("port_name"), true)
+    assert.equal(stored.place_name, "Bedford")
+    assert.equal(asList(stored.contested_fields).includes("place_name"), true)
   })
 
   it("lets a superuser PATCH of days still reach denorm", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-10-05",
     })
@@ -453,12 +453,12 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
 
   it("does not sequential-apply an already-contested field", async () => {
     const day = await createDay({
-      port_name: "Halifax",
+      place_name: "Halifax",
       rev: 1,
       date: "2026-10-06",
     })
     await admin.collection("days").update(day.id, {
-      port_name: "Dartmouth",
+      place_name: "Dartmouth",
       rev: 2,
     })
     const first = await readJson(await postPush(userPb.authStore.token, pushBody(day)))
@@ -469,17 +469,17 @@ describe("POST /api/tp/sync/push", { skip: !hasPb }, () => {
         userPb.authStore.token,
         pushBody(day, {
           base_rev: 3,
-          changed: { port_name: "Halifax" },
-          base_json: { port_name: "Dartmouth" },
+          changed: { place_name: "Halifax" },
+          base_json: { place_name: "Dartmouth" },
         })
       )
     )
     assert.equal(second.status, 200, second.text)
     const stored = await admin.collection("days").getOne(day.id)
-    assert.equal(stored.port_name, "Dartmouth")
-    assert.equal(asList(stored.contested_fields).includes("port_name"), true)
+    assert.equal(stored.place_name, "Dartmouth")
+    assert.equal(asList(stored.contested_fields).includes("place_name"), true)
     const rows = await admin.collection("conflicts").getFullList({
-      filter: `entity_ref="days/${day.id}" && field="port_name"`,
+      filter: `entity_ref="days/${day.id}" && field="place_name"`,
     })
     assert.equal(rows.length, 1)
     const values = asList(rows[0].versions).map((v) => v && v.value)

@@ -110,10 +110,10 @@ void ArtworkChannel::setPortTitle(const QString &title)
     m_portTitle = title;
     const int comma = title.lastIndexOf(QLatin1Char(','));
     if (comma < 0) {
-        m_portName = title.trimmed();
+        m_placeName = title.trimmed();
         m_country.clear();
     } else {
-        m_portName = title.left(comma).trimmed();
+        m_placeName = title.left(comma).trimmed();
         m_country = title.mid(comma + 1).trimmed();
     }
 }
@@ -202,8 +202,8 @@ bool ArtworkChannel::authenticate(bool affectHero)
 bool ArtworkChannel::lookupDay()
 {
     QString filter = QStringLiteral("country = ") + ArtworkEnsure::quoteFilter(m_country)
-        + QStringLiteral(" && port_name = ")
-        + ArtworkEnsure::quoteFilter(m_portName);
+        + QStringLiteral(" && place_name = ")
+        + ArtworkEnsure::quoteFilter(m_placeName);
     if (m_visibleDate.isValid()) {
         filter += QStringLiteral(" && date ~ ")
             + ArtworkEnsure::quoteFilter(
@@ -283,13 +283,13 @@ void ArtworkChannel::ensurePostcard()
         m_state = kIdle;
         return;
     }
-    if (m_portName.trimmed().isEmpty()) {
+    if (m_placeName.trimmed().isEmpty()) {
         m_state = kIdle;
         return;
     }
 
     m_state = kChecking;
-    m_subjectKey = ArtworkEnsure::daySubjectKey(m_country, m_portName);
+    m_subjectKey = ArtworkEnsure::daySubjectKey(m_country, m_placeName);
     qInfo().noquote() << QStringLiteral("artwork-ensure") << m_subjectKey;
     logStep(QStringLiteral("ensure start"), m_subjectKey);
 
@@ -519,9 +519,9 @@ QString ArtworkChannel::country() const
     return m_country;
 }
 
-QString ArtworkChannel::portName() const
+QString ArtworkChannel::placeName() const
 {
-    return m_portName;
+    return m_placeName;
 }
 
 QString ArtworkChannel::dayId() const

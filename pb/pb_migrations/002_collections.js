@@ -74,7 +74,7 @@ migrate((app) => {
       maxSelect: 1,
       values: ["port", "sea", "drive", "rest", "embark", "disembark"],
     },
-    { type: "text", name: "port_name", required: false, max: 120 },
+    { type: "text", name: "place_name", required: false, max: 120 },
     { type: "text", name: "country", required: false, max: 80 },
     { type: "text", name: "currency", required: false, max: 8 },
     { type: "number", name: "segment_time_offset_min", required: false },

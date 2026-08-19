@@ -437,7 +437,7 @@ void TodayViewModel::rememberVisibleHero()
         return;
     const QString visiblePort =
         splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first;
-    if (m_channel->portName() != visiblePort)
+    if (m_channel->placeName() != visiblePort)
         return;
     const QString url = usableCacheFileUrl(m_channel->cachedFileUrl());
     if (!url.isEmpty()) {
@@ -471,7 +471,7 @@ QString TodayViewModel::heroSource() const
     if (m_channel) {
         const QString visiblePort =
             splitOnce(m_fixture->data().portTitle, QLatin1Char(',')).first;
-        if (m_channel->portName() == visiblePort)
+        if (m_channel->placeName() == visiblePort)
             cached = usableCacheFileUrl(m_channel->cachedFileUrl());
     }
     if (cached.isEmpty()) {

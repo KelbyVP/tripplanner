@@ -123,7 +123,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-09-29",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       segment_time_offset_min: -180,
     })
@@ -311,7 +311,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-10-01",
       kind: "port",
-      port_name: "Memberport",
+      place_name: "Memberport",
       country: "Memberland",
       segment_time_offset_min: -120,
     })

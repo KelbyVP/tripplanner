@@ -32,7 +32,7 @@ describe("expandCalendar", () => {
     assert.ok(pd)
     assert.equal(pd.kind, "port")
     assert.equal(pd.country, "Portugal")
-    assert.equal(pd.port_name, "Ponta Delgada")
+    assert.equal(pd.place_name, "Ponta Delgada")
     const sea = expanded.find((d) => d.date === "2026-09-27")
     assert.ok(sea)
     assert.equal(sea.kind, "sea")

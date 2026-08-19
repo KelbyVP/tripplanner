@@ -40,7 +40,7 @@ describe("ARTWORK_OF.occasions.subjectKey", () => {
   it("is a content tuple the offline client already holds (expected)", () => {
     assert.deepEqual(spec.subjectKey, ["day", "start", "label"])
     assert.notDeepEqual(spec.subjectKey, ["id"])
-    assert.deepEqual(catalog.ARTWORK_OF.days.subjectKey, ["country", "port_name"])
+    assert.deepEqual(catalog.ARTWORK_OF.days.subjectKey, ["country", "place_name"])
   })
 })
 

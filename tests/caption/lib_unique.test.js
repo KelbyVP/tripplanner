@@ -61,7 +61,7 @@ describe("placeTokens and placeOpener", () => {
 
   it("drops this-day splits shorter than 4 letters (edge)", () => {
     const tokens = lib.placeTokens(
-      { date: "2026-09-26", kind: "embark", port_name: "New York", country: "USA" },
+      { date: "2026-09-26", kind: "embark", place_name: "New York", country: "USA" },
       DAY_DEFS
     )
     assert.equal(tokens.includes("york"), true)
@@ -231,8 +231,8 @@ describe("foreignPlaceTokens", () => {
   })
 
   it("the Rock belongs to Gibraltar and fails on Melilla (error)", () => {
-    const gib = DAY_DEFS.find((d) => d.port_name === "Gibraltar")
-    const mel = DAY_DEFS.find((d) => d.port_name === "Melilla")
+    const gib = DAY_DEFS.find((d) => d.place_name === "Gibraltar")
+    const mel = DAY_DEFS.find((d) => d.place_name === "Melilla")
     const gibOk = lib.uniquenessCheck(
       "Golden hour on the rock.",
       [],

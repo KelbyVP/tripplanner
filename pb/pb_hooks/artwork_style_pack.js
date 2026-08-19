@@ -79,7 +79,7 @@ module.exports = {
   },
   "curated": {},
   "fact_phrases": {
-    "port_name": {
+    "place_name": {
       "mode": "value"
     },
     "country": {

@@ -421,7 +421,7 @@ describe("export remaining branches", () => {
           height: 720,
           updated: "2026-08-13 12:00:00",
           date: "2026-09-29",
-          port_name: "Halifax",
+          place_name: "Halifax",
           trip_start: "2026-09-26",
         },
       ],
@@ -931,25 +931,25 @@ describe("stamp fixture by stop", () => {
     {
       date: "2026-09-28",
       country: "Canada",
-      port_name: "Halifax",
+      place_name: "Halifax",
       kind: "port",
     },
     {
       date: "2026-09-30",
       country: "",
-      port_name: "Atlantic crossing",
+      place_name: "Atlantic crossing",
       kind: "sea",
     },
     {
       date: "2026-10-01",
       country: "",
-      port_name: "Atlantic crossing",
+      place_name: "Atlantic crossing",
       kind: "sea",
     },
     {
       date: "2026-10-04",
       country: "Portugal",
-      port_name: "Ponta Delgada",
+      place_name: "Ponta Delgada",
       kind: "port",
     },
   ]
@@ -1012,7 +1012,7 @@ describe("stamp fixture by stop", () => {
         {
           date: "2026-09-28 00:00:00.000Z",
           country: "Canada",
-          port_name: "Halifax",
+          place_name: "Halifax",
         },
       ],
       published
@@ -1079,11 +1079,11 @@ describe("stamp fixture by stop", () => {
     const mixed = dateToArtworkKeyMap(
       [
         null,
-        { date: "", country: "Canada", port_name: "Halifax" },
+        { date: "", country: "Canada", place_name: "Halifax" },
         {
           date: "2026-09-28",
           country: "Canada",
-          port_name: "Halifax",
+          place_name: "Halifax",
         },
       ],
       [
@@ -1106,13 +1106,13 @@ describe("stamp fixture by stop", () => {
     assert.equal(messy.days[2].artworkKey, undefined)
     assert.equal(messy.days[3].artworkKey, "day4-halifax")
     const approvedOnly = dateToArtworkKeyMap(
-      [{ date: "2026-10-10", country: "Spain", port_name: "Ibiza" }],
+      [{ date: "2026-10-10", country: "Spain", place_name: "Ibiza" }],
       [
         {
           status: "approved",
           subject_key: "days:spain/ibiza",
           date: "2026-10-10",
-          port_name: "Ibiza",
+          place_name: "Ibiza",
           trip_start: "2026-09-26",
         },
       ]
@@ -1181,7 +1181,7 @@ describe("stamp fixture occasions", () => {
             id: "day4",
             date: "2026-09-28",
             country: "Canada",
-            port_name: "Halifax",
+            place_name: "Halifax",
             kind: "port",
           },
         ],
@@ -1330,7 +1330,7 @@ describe("stamp fixture occasions", () => {
         subject_key: "occasions:day5/18-30/dinner",
         date: "2026-09-30",
         trip_start: "2026-09-26",
-        port_name: "Dinner",
+        place_name: "Dinner",
       },
     ])
     assert.equal(approvedOnly["occasions:day5/18-30/dinner"], "day5-dinner")

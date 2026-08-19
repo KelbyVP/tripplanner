@@ -60,7 +60,7 @@ function recordPlain(record, spec) {
     "start",
     "kind",
     "date",
-    "port_name",
+    "place_name",
     "country",
     "currency",
     "segment_time_offset_min",
@@ -90,7 +90,7 @@ function recordPlain(record, spec) {
 }
 
 function dayFromRecord(record) {
-  return recordPlain(record, { facts: ["port_name", "country", "kind", "date"] })
+  return recordPlain(record, { facts: ["place_name", "country", "kind", "date"] })
 }
 
 function occasionFromRecord(record) {
@@ -101,7 +101,7 @@ function occasionFromRecord(record) {
 
 function dayPlain(record) {
   return recordPlain(record, {
-    facts: ["kind", "date", "port_name", "country", "currency", "segment_time_offset_min"],
+    facts: ["kind", "date", "place_name", "country", "currency", "segment_time_offset_min"],
   })
 }
 
@@ -248,7 +248,7 @@ function saveThinArtwork(app, collection, subject, spec, role, promptLib, catalo
     exposure: subject.exposure,
     dress_code: subject.dress_code,
     country: subject.country,
-    port_name: subject.port_name,
+    place_name: subject.place_name,
     date: subject.date,
   }
   promptLib.copySubjectFacts(merged, subject, spec)
@@ -568,7 +568,7 @@ function enqueueCaption(app, dayRecord, captionLib, catalog, collection) {
       role: CAPTION_ROLE,
       date: day.date,
       kind: day.kind,
-      port_name: day.port_name,
+      place_name: day.place_name,
       country: day.country,
       currency: day.currency,
       segment_time_offset_min: day.segment_time_offset_min,

@@ -86,7 +86,7 @@ describe("assertOffsetPresent create", () => {
 
 describe("assertOffsetPresent update", () => {
   it("keeps a stored value when the key is omitted (expected)", () => {
-    const result = lib.assertOffsetPresent({ port_name: "Halifax" }, { create: false })
+    const result = lib.assertOffsetPresent({ place_name: "Halifax" }, { create: false })
     assert.equal(result.ok, true)
     assert.equal(result.error, undefined)
   })
@@ -155,7 +155,7 @@ describe("assertOffsetPresent body edge", () => {
   })
 
   it("treats a missing opts as update (edge)", () => {
-    const result = lib.assertOffsetPresent({ port_name: "Halifax" })
+    const result = lib.assertOffsetPresent({ place_name: "Halifax" })
     assert.equal(result.ok, true)
   })
 })

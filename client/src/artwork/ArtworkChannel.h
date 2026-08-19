@@ -50,7 +50,7 @@ public:
     QString password() const;
     QString token() const;
     QString country() const;
-    QString portName() const;
+    QString placeName() const;
     QString dayId() const;
     QString dayScope() const;
     QString subjectKey() const;
@@ -75,7 +75,7 @@ private:
     QString m_lastError;
     QString m_token;
     QString m_country;
-    QString m_portName;
+    QString m_placeName;
     QString m_dayId;
     QString m_dayScope;
     QString m_subjectKey;

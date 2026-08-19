@@ -155,10 +155,10 @@ QString ArtworkEnsure::quoteFilter(const QString &value)
     return QLatin1Char('"') + escaped + QLatin1Char('"');
 }
 
-QString ArtworkEnsure::daySubjectKey(const QString &country, const QString &portName)
+QString ArtworkEnsure::daySubjectKey(const QString &country, const QString &placeName)
 {
     return QStringLiteral("days:") + slugPart(country) + QLatin1Char('/')
-        + slugPart(portName);
+        + slugPart(placeName);
 }
 
 QString ArtworkEnsure::getUniqueID(const QString &occasionId)

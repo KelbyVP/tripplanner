@@ -153,7 +153,7 @@ describe("days.segment_time_offset_min presence", { skip: !hasPb }, () => {
       segment_time_offset_min: 0,
     })
     const updated = await pb.collection("days").update(day.id, {
-      port_name: "Azores",
+      place_name: "Azores",
     })
     assert.equal(updated.segment_time_offset_min, 0)
   })

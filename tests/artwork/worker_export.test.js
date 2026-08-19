@@ -34,7 +34,7 @@ const APPROVED = {
 const DAY = {
   date: "2026-09-28",
   country: "Canada",
-  port_name: "Halifax",
+  place_name: "Halifax",
   kind: "port",
   scope: "s-test",
 }
@@ -252,7 +252,7 @@ describe("scoped fixture stamp", () => {
     const dayB = {
       date: "2026-10-04",
       country: "Spain",
-      port_name: "Barcelona",
+      place_name: "Barcelona",
       kind: "port",
       scope: "s-b",
     }

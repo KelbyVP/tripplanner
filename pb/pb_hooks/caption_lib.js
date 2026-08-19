@@ -188,11 +188,11 @@ function letterCount(s) {
 function placeTokens(day, siblingDays) {
   var list = []
   var seen = {}
-  var seaName = day && day.kind === "sea" ? day.port_name : ""
-  addToken(list, seen, day && day.port_name)
+  var seaName = day && day.kind === "sea" ? day.place_name : ""
+  addToken(list, seen, day && day.place_name)
   addToken(list, seen, day && day.country)
   addToken(list, seen, seaName)
-  var thisStrings = [day && day.port_name, day && day.country, seaName]
+  var thisStrings = [day && day.place_name, day && day.country, seaName]
   for (var i = 0; i < thisStrings.length; i++) {
     var raw = thisStrings[i]
     if (!raw) continue
@@ -204,7 +204,7 @@ function placeTokens(day, siblingDays) {
   }
   var siblings = siblingDays || []
   for (var s = 0; s < siblings.length; s++) {
-    addToken(list, seen, siblings[s] && siblings[s].port_name)
+    addToken(list, seen, siblings[s] && siblings[s].place_name)
     addToken(list, seen, siblings[s] && siblings[s].country)
   }
   return list
@@ -219,7 +219,7 @@ function ownPlaceTokens(day) {
   var list = placeTokens(day, [])
   var seen = {}
   for (var i = 0; i < list.length; i++) seen[list[i]] = true
-  var aliases = PLACE_ALIASES[stripAccents(day && day.port_name)] || []
+  var aliases = PLACE_ALIASES[stripAccents(day && day.place_name)] || []
   for (var a = 0; a < aliases.length; a++) addToken(list, seen, aliases[a])
   return list
 }
@@ -325,7 +325,7 @@ function canonicalSnapshot(day, occasions, climate, token) {
     date: String((day && day.date) || ""),
     kind: String((day && day.kind) || ""),
     occasions: sortOccasions(occasions),
-    port_name: String((day && day.port_name) || ""),
+    place_name: String((day && day.place_name) || ""),
     signed_token: String(token || ""),
   }
 }
@@ -445,9 +445,9 @@ function deriveContext(input) {
     kind: row.kind,
     occasions: occasions,
     place_tokens: placeTokens(row, siblingDays),
-    port_name: row.port_name || "",
+    place_name: row.place_name || "",
     country: row.country || "",
-    sea_name: row.kind === "sea" ? row.port_name || "" : "",
+    sea_name: row.kind === "sea" ? row.place_name || "" : "",
     sea_run_index: run.index,
     sea_run_length: run.length,
     season: seasonFromDate(row.date),
@@ -697,7 +697,7 @@ function displayDate(iso) {
 function placeLine(context, facts) {
   var ctx = context || {}
   var kind = ctx.kind || factNamed(facts, "kind")
-  var port = ctx.port_name || factNamed(facts, "port_name")
+  var port = ctx.place_name || factNamed(facts, "place_name")
   var country = ctx.country || factNamed(facts, "country")
   if (kind === "sea") {
     return nonEmpty(port) ? port : "at sea"

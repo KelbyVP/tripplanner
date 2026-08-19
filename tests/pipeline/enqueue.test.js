@@ -16,8 +16,8 @@ const enqueue = require(join(hooksDir, "pipeline/enqueue.js"))
 
 const STOPS_SPEC = {
   roles: ["postcard"],
-  facts: ["port_name", "country", "kind", "date"],
-  subjectKey: ["country", "port_name"],
+  facts: ["place_name", "country", "kind", "date"],
+  subjectKey: ["country", "place_name"],
   style: "journal-watercolour",
 }
 
@@ -67,7 +67,7 @@ describe("a third subject type is an ARTWORK_OF row (C44 / S1)", () => {
       const app = fakeApp()
       const stop = rec({
         id: "stop1",
-        port_name: "Lisbon",
+        place_name: "Lisbon",
         country: "Portugal",
         kind: "port",
         date: "2026-10-08",
@@ -230,7 +230,7 @@ describe("table-driven enqueue helpers", () => {
           },
           record: rec({
             id: "day4",
-            port_name: "Halifax",
+            place_name: "Halifax",
             country: "Canada",
             kind: "port",
             date: "2026-09-29",
@@ -277,7 +277,7 @@ describe("table-driven enqueue helpers", () => {
     })
     assert.equal(body.subject_collection, "occasions")
     assert.equal(body.role, "postcard")
-    const viaDay = enqueue.thinCreateBody({ id: "day4", port_name: "Halifax" })
+    const viaDay = enqueue.thinCreateBody({ id: "day4", place_name: "Halifax" })
     assert.equal(viaDay.subject_collection, "days")
     assert.equal(
       enqueue.shouldRequestArtwork(
@@ -362,7 +362,7 @@ describe("table-driven enqueue helpers", () => {
         fakeApp(),
         rec({
           id: "day4",
-          port_name: "Halifax",
+          place_name: "Halifax",
           country: "Canada",
           kind: "port",
           date: "2026-09-29",
@@ -392,7 +392,7 @@ describe("table-driven enqueue helpers", () => {
       id: "day3",
       date: "2026-09-28",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       trip: "trip1",
       scope: "scopeA",
@@ -447,7 +447,7 @@ describe("table-driven enqueue helpers", () => {
 
   it("covers remaining enqueue branches (edge, error, boundary)", () => {
     assert.equal(enqueue.asId({}), "")
-    assert.equal(enqueue.fieldValue({ port_name: "H" }, "port_name"), "H")
+    assert.equal(enqueue.fieldValue({ place_name: "H" }, "place_name"), "H")
     assert.equal(enqueue.dateIso(undefined), "")
     assert.equal(enqueue.dateIso(""), "")
     assert.equal(enqueue.thinCreateBody().subject_collection, "days")
@@ -470,7 +470,7 @@ describe("table-driven enqueue helpers", () => {
     )
     const skipped = enqueue.enqueueArtwork(
       fakeApp(),
-      rec({ id: "d1", port_name: "H", country: "C" }),
+      rec({ id: "d1", place_name: "H", country: "C" }),
       null,
       "days",
       undefined,
@@ -498,7 +498,7 @@ describe("table-driven enqueue helpers", () => {
       nullList.findRecordsByFilter = () => null
       const day = rec({
         id: "day4",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         kind: "port",
         date: "2026-09-29",
@@ -551,7 +551,7 @@ describe("table-driven enqueue helpers", () => {
         fakeApp(),
         rec({
           id: "day4",
-          port_name: "Halifax",
+          place_name: "Halifax",
           country: "Canada",
           kind: "port",
           date: "2026-09-29",
@@ -563,8 +563,8 @@ describe("table-driven enqueue helpers", () => {
           ARTWORK_OF: {
             days: {
               roles: ["postcard"],
-              facts: ["port_name", "country"],
-              subjectKey: ["country", "port_name"],
+              facts: ["place_name", "country"],
+              subjectKey: ["country", "place_name"],
             },
           },
         }
@@ -576,7 +576,7 @@ describe("table-driven enqueue helpers", () => {
         fakeApp(),
         rec({
           id: "day4",
-          port_name: "Halifax",
+          place_name: "Halifax",
           country: "Canada",
           kind: "port",
           date: "2026-09-29",

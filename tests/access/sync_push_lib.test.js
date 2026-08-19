@@ -100,7 +100,7 @@ function fakeApp(seed) {
   let n = 0
   const collections = {
     days: fakeCollection("days", [
-      { name: "port_name", type: "text" },
+      { name: "place_name", type: "text" },
       { name: "country", type: "text" },
       { name: "trip", type: "relation" },
     ]),
@@ -227,7 +227,7 @@ function seedWorld(opts) {
     scope: "sHome",
     created_by: opts.createdBy || "u-kelby",
     trip: "tr1",
-    port_name: opts.portName || "Halifax",
+    place_name: opts.placeName || "Halifax",
     country: opts.country || "Canada",
     rev: opts.rev == null ? 1 : opts.rev,
     contested_fields: opts.contested || [],
@@ -290,8 +290,8 @@ function envelope(extra) {
       updated_at: "2026-08-18T12:00:00.000Z",
       deleted: false,
       base_rev: 1,
-      changed: { port_name: "Bedford" },
-      base_json: { port_name: "Halifax" },
+      changed: { place_name: "Bedford" },
+      base_json: { place_name: "Halifax" },
     },
     extra || {}
   )
@@ -499,7 +499,7 @@ describe("parsePushRequest", () => {
     assert.equal(parsed.collection, "days")
     assert.equal(parsed.uuid, "day1")
     assert.equal(parsed.base_rev, 1)
-    assert.equal(parsed.changed.port_name, "Bedford")
+    assert.equal(parsed.changed.place_name, "Bedford")
   })
 
   it("rejects missing fields, empty changed, and an unknown collection (error)", () => {
@@ -750,21 +750,21 @@ describe("handlePush", () => {
   })
 
   it("conflicts Halifax / Dartmouth / Bedford and keeps Dartmouth (expected)", () => {
-    const { app, day } = seedWorld({ portName: "Dartmouth", rev: 2 })
+    const { app, day } = seedWorld({ placeName: "Dartmouth", rev: 2 })
     const e = pushEvent(
       app,
       envelope({
         base_rev: 1,
-        changed: { port_name: "Bedford" },
-        base_json: { port_name: "Halifax" },
+        changed: { place_name: "Bedford" },
+        base_json: { place_name: "Halifax" },
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Dartmouth")
+    assert.equal(day.get("place_name"), "Dartmouth")
     assert.equal(day.get("rev"), 3)
-    assert.equal(day.get("contested_fields").includes("port_name"), true)
-    assert.equal(e.body.fields.port_name.outcome, "conflict")
+    assert.equal(day.get("contested_fields").includes("place_name"), true)
+    assert.equal(e.body.fields.place_name.outcome, "conflict")
     assert.equal(app.store.conflicts.length, 1)
     const versions = app.store.conflicts[0].get("versions")
     assert.equal(versions.length, 2)
@@ -776,26 +776,26 @@ describe("handlePush", () => {
   })
 
   it("applies a sequential write when base_rev equals rev (expected)", () => {
-    const { app, day } = seedWorld({ portName: "Halifax", rev: 1 })
+    const { app, day } = seedWorld({ placeName: "Halifax", rev: 1 })
     const e = pushEvent(
       app,
       envelope({
         base_rev: 1,
-        changed: { port_name: "Bedford" },
+        changed: { place_name: "Bedford" },
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Bedford")
+    assert.equal(day.get("place_name"), "Bedford")
     assert.equal(day.get("rev"), 2)
     assert.equal((day.get("contested_fields") || []).length, 0)
-    assert.equal(e.body.fields.port_name.outcome, "applied")
+    assert.equal(e.body.fields.place_name.outcome, "applied")
     assert.equal(app.store.conflicts.length, 0)
   })
 
   it("merges an independent field and leaves the other (expected)", () => {
     const { app, day } = seedWorld({
-      portName: "Halifax",
+      placeName: "Halifax",
       country: "US",
       rev: 2,
     })
@@ -803,45 +803,45 @@ describe("handlePush", () => {
       app,
       envelope({
         base_rev: 1,
-        changed: { port_name: "Bedford" },
-        base_json: { port_name: "Halifax" },
+        changed: { place_name: "Bedford" },
+        base_json: { place_name: "Halifax" },
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Bedford")
+    assert.equal(day.get("place_name"), "Bedford")
     assert.equal(day.get("country"), "US")
-    assert.equal(e.body.fields.port_name.outcome, "applied")
+    assert.equal(e.body.fields.place_name.outcome, "applied")
     assert.equal((day.get("contested_fields") || []).length, 0)
   })
 
   it("applies a convergent value without a conflict row (expected)", () => {
-    const { app, day } = seedWorld({ portName: "Dartmouth", rev: 2 })
+    const { app, day } = seedWorld({ placeName: "Dartmouth", rev: 2 })
     const e = pushEvent(
       app,
       envelope({
         base_rev: 1,
-        changed: { port_name: "Dartmouth" },
-        base_json: { port_name: "Halifax" },
+        changed: { place_name: "Dartmouth" },
+        base_json: { place_name: "Halifax" },
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Dartmouth")
-    assert.equal(e.body.fields.port_name.outcome, "convergent")
+    assert.equal(day.get("place_name"), "Dartmouth")
+    assert.equal(e.body.fields.place_name.outcome, "convergent")
     assert.equal(app.store.conflicts.length, 0)
   })
 
   it("keeps the stored value when an already-contested field is pushed again (expected)", () => {
     const { app, day } = seedWorld({
-      portName: "Dartmouth",
+      placeName: "Dartmouth",
       rev: 3,
-      contested: ["port_name"],
+      contested: ["place_name"],
     })
     const existing = fakeRecord("conflicts", {
       id: "cnf1",
       entity_ref: "days/day1",
-      field: "port_name",
+      field: "place_name",
       versions: [
         { rev: 2, value: "Dartmouth", by: "u-kelby", device_id: "" },
         { rev: 3, value: "Bedford", by: "u-kelby", device_id: "dev1" },
@@ -855,48 +855,48 @@ describe("handlePush", () => {
       app,
       envelope({
         base_rev: 3,
-        changed: { port_name: "Halifax" },
-        base_json: { port_name: "Dartmouth" },
+        changed: { place_name: "Halifax" },
+        base_json: { place_name: "Dartmouth" },
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Dartmouth")
-    assert.equal(day.get("contested_fields").includes("port_name"), true)
+    assert.equal(day.get("place_name"), "Dartmouth")
+    assert.equal(day.get("contested_fields").includes("place_name"), true)
     const versions = existing.get("versions")
     assert.equal(versions[versions.length - 1].value, "Halifax")
   })
 
   it("reads contested_fields from JSONRaw bytes (edge)", () => {
     const { app, day } = seedWorld({
-      portName: "Dartmouth",
+      placeName: "Dartmouth",
       rev: 3,
-      contested: Array.from(Buffer.from('["port_name"]', "utf8")),
+      contested: Array.from(Buffer.from('["place_name"]', "utf8")),
     })
     const e = pushEvent(
       app,
       envelope({
         base_rev: 3,
-        changed: { port_name: "Halifax" },
+        changed: { place_name: "Halifax" },
         updated_at: "",
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Dartmouth")
-    assert.equal(e.body.fields.port_name.outcome, "conflict")
+    assert.equal(day.get("place_name"), "Dartmouth")
+    assert.equal(e.body.fields.place_name.outcome, "conflict")
   })
 
   it("skips a duplicate last version from the same device (edge)", () => {
     const { app, day } = seedWorld({
-      portName: "Dartmouth",
+      placeName: "Dartmouth",
       rev: 3,
-      contested: ["port_name"],
+      contested: ["place_name"],
     })
     const existing = fakeRecord("conflicts", {
       id: "cnf1",
       entity_ref: "days/day1",
-      field: "port_name",
+      field: "place_name",
       versions: [
         { rev: 2, value: "Dartmouth", by: "u-kelby", device_id: "" },
         { rev: 3, value: "Bedford", by: "u-kelby", device_id: "dev1" },
@@ -910,34 +910,34 @@ describe("handlePush", () => {
       app,
       envelope({
         base_rev: 3,
-        changed: { port_name: "Bedford" },
+        changed: { place_name: "Bedford" },
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Dartmouth")
+    assert.equal(day.get("place_name"), "Dartmouth")
     assert.equal(existing.get("versions").length, 2)
   })
 
   it("treats same-user two-device as a conflict (expected)", () => {
-    const { app, day } = seedWorld({ portName: "Bedford", rev: 2 })
+    const { app, day } = seedWorld({ placeName: "Bedford", rev: 2 })
     const e = pushEvent(
       app,
       envelope({
         device_id: "dev2",
         base_rev: 1,
-        changed: { port_name: "Dartmouth" },
-        base_json: { port_name: "Halifax" },
+        changed: { place_name: "Dartmouth" },
+        base_json: { place_name: "Halifax" },
       })
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Bedford")
-    assert.equal(e.body.fields.port_name.outcome, "conflict")
+    assert.equal(day.get("place_name"), "Bedford")
+    assert.equal(e.body.fields.place_name.outcome, "conflict")
   })
 
   it("returns 400 with the delete token and writes nothing (expected)", () => {
-    const { app, day } = seedWorld({ portName: "Halifax", rev: 1 })
+    const { app, day } = seedWorld({ placeName: "Halifax", rev: 1 })
     const e = pushEvent(
       app,
       envelope({
@@ -954,13 +954,13 @@ describe("handlePush", () => {
         return true
       }
     )
-    assert.equal(day.get("port_name"), "Halifax")
+    assert.equal(day.get("place_name"), "Halifax")
     assert.equal(day.get("rev"), 1)
     assert.equal(app.store.conflicts.length, 0)
   })
 
   it("opens __deleted on a delete_conflict and keeps the row (expected)", () => {
-    const { app, day } = seedWorld({ portName: "Dartmouth", rev: 2 })
+    const { app, day } = seedWorld({ placeName: "Dartmouth", rev: 2 })
     const e = pushEvent(
       app,
       envelope({
@@ -971,7 +971,7 @@ describe("handlePush", () => {
     )
     lib.handlePush(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Dartmouth")
+    assert.equal(day.get("place_name"), "Dartmouth")
     assert.equal(day.get("contested_fields").includes("__deleted"), true)
     assert.equal(app.store.conflicts[0].get("field"), "__deleted")
   })
@@ -1003,7 +1003,7 @@ describe("handlePush", () => {
   })
 
   it("refuses scope in changed on an update even when base_rev is 0 (error)", () => {
-    const { app, day } = seedWorld({ rev: 0, portName: "Halifax" })
+    const { app, day } = seedWorld({ rev: 0, placeName: "Halifax" })
     assert.throws(
       () =>
         lib.handlePush(
@@ -1011,7 +1011,7 @@ describe("handlePush", () => {
             app,
             envelope({
               base_rev: 0,
-              changed: { scope: "sHome", port_name: "Bedford" },
+              changed: { scope: "sHome", place_name: "Bedford" },
             })
           )
         ),
@@ -1021,7 +1021,7 @@ describe("handlePush", () => {
         return true
       }
     )
-    assert.equal(day.get("port_name"), "Halifax")
+    assert.equal(day.get("place_name"), "Halifax")
   })
 
   it("applies an independent packing_plans.lines JSON field from JSONRaw (expected)", () => {
@@ -1083,7 +1083,7 @@ describe("handlePush", () => {
         base_rev: 0,
         changed: {
           trip: "tr1",
-          port_name: "Halifax",
+          place_name: "Halifax",
           date: "2026-09-27",
           kind: "port",
           segment_time_offset_min: -180,
@@ -1094,7 +1094,7 @@ describe("handlePush", () => {
     assert.equal(e.status, 200)
     const created = app.store.days.find((d) => d.id === "day-new")
     assert.ok(created)
-    assert.equal(created.get("port_name"), "Halifax")
+    assert.equal(created.get("place_name"), "Halifax")
     assert.equal(created.get("created_by"), "u-kelby")
     assert.equal(created.get("rev"), 1)
     assert.deepEqual(created.get("contested_fields") || [], [])
@@ -1207,11 +1207,11 @@ describe("handlePush", () => {
         lib.handlePush(pushEvent(app, envelope({ device_id: "no-such" }))),
       ForbiddenError
     )
-    assert.equal(day.get("port_name"), "Halifax")
+    assert.equal(day.get("place_name"), "Halifax")
   })
 
   it("refuses a base_rev ahead of the server and a missing base_json (error)", () => {
-    const { app, day } = seedWorld({ rev: 2, portName: "Dartmouth" })
+    const { app, day } = seedWorld({ rev: 2, placeName: "Dartmouth" })
     assert.throws(
       () => lib.handlePush(pushEvent(app, envelope({ base_rev: 9 }))),
       BadRequestError
@@ -1223,14 +1223,14 @@ describe("handlePush", () => {
             app,
             envelope({
               base_rev: 1,
-              changed: { port_name: "Bedford" },
+              changed: { place_name: "Bedford" },
               base_json: {},
             })
           )
         ),
       BadRequestError
     )
-    assert.equal(day.get("port_name"), "Dartmouth")
+    assert.equal(day.get("place_name"), "Dartmouth")
   })
 
   it("refuses a member who is not an editor (error)", () => {
@@ -1243,7 +1243,7 @@ describe("handlePush", () => {
       auth: { id: "u-jill" },
     })
     assert.throws(() => lib.handlePush(e), ForbiddenError)
-    assert.equal(day.get("port_name"), "Halifax")
+    assert.equal(day.get("place_name"), "Halifax")
   })
 
   it("covers request body miss, no-transaction rollback, and Record miss (edge)", () => {
@@ -1263,8 +1263,8 @@ describe("handlePush", () => {
       realSave(rec)
       if (rec.collection === "conflicts") throw new Error("conflict write failed")
     }
-    const { day } = seedWorld({ portName: "Dartmouth", rev: 2 })
-    const app2 = seedWorld({ portName: "Dartmouth", rev: 2 }).app
+    const { day } = seedWorld({ placeName: "Dartmouth", rev: 2 })
+    const app2 = seedWorld({ placeName: "Dartmouth", rev: 2 }).app
     delete app2.runInTransaction
     const save2 = app2.save
     app2.save = function (rec) {
@@ -1278,14 +1278,14 @@ describe("handlePush", () => {
             app2,
             envelope({
               base_rev: 1,
-              changed: { port_name: "Bedford" },
-              base_json: { port_name: "Halifax" },
+              changed: { place_name: "Bedford" },
+              base_json: { place_name: "Halifax" },
             })
           )
         ),
       /conflict write failed/
     )
-    assert.equal(app2.store.days[0].get("port_name"), "Dartmouth")
+    assert.equal(app2.store.days[0].get("place_name"), "Dartmouth")
 
     const prev = globalThis.Record
     globalThis.Record = undefined
@@ -1298,7 +1298,7 @@ describe("handlePush", () => {
               envelope({
                 uuid: "day-new2",
                 base_rev: 0,
-                changed: { trip: "tr1", port_name: "Halifax" },
+                changed: { trip: "tr1", place_name: "Halifax" },
               })
             )
           ),
@@ -1314,8 +1314,8 @@ describe("handlePush", () => {
 
 describe("json coerce and leftover branches", () => {
   it("coerces JSONRaw bytes and string() wrappers (expected)", () => {
-    const bytes = Array.from(Buffer.from('["port_name"]', "utf8"))
-    assert.deepEqual(lib.asStringList(bytes), ["port_name"])
+    const bytes = Array.from(Buffer.from('["place_name"]', "utf8"))
+    assert.deepEqual(lib.asStringList(bytes), ["place_name"])
     assert.deepEqual(
       lib.asVersions({
         string() {
@@ -1331,7 +1331,7 @@ describe("json coerce and leftover branches", () => {
     assert.deepEqual(lib.asStringList({ foo: 1 }), [])
     assert.deepEqual(lib.asVersions({ foo: 1 }), [])
     assert.equal(lib.coerceJsonRaw(null), null)
-    assert.deepEqual(lib.coerceJsonRaw(["port_name"]), ["port_name"])
+    assert.deepEqual(lib.coerceJsonRaw(["place_name"]), ["place_name"])
     const boom = {
       string() {
         throw new Error("nope")
@@ -1388,7 +1388,7 @@ describe("json coerce and leftover branches", () => {
   it("covers leftover coerce, refuse, and handlePush branches (edge)", () => {
     const objBytes = Array.from(Buffer.from('{"a":1}', "utf8"))
     assert.equal(lib.coerceJsonRaw(objBytes), '{"a":1}')
-    assert.deepEqual(lib.asStringList(["port_name", "", null]), ["port_name"])
+    assert.deepEqual(lib.asStringList(["place_name", "", null]), ["place_name"])
     assert.equal(typeof lib.normalizeValue("2026-99-99"), "string")
     assert.equal(lib.shouldSkipDuplicateVersion([null], "dev1", "x"), false)
     assert.equal(lib.shouldSkipDuplicateVersion(null, "dev1", "x"), false)
@@ -1421,7 +1421,7 @@ describe("json coerce and leftover branches", () => {
       app,
       envelope({
         base_rev: 1,
-        changed: { port_name: "Bedford" },
+        changed: { place_name: "Bedford" },
       })
     )
     e.hasSuperuserAuth = function () {
@@ -1493,17 +1493,17 @@ describe("sync_push.pb.js route registration", () => {
       const name = col && col.name ? col.name : col
       return fakeRecord(name, {})
     }
-    const { app, day } = seedWorld({ portName: "Halifax", rev: 1 })
+    const { app, day } = seedWorld({ placeName: "Halifax", rev: 1 })
     const e = pushEvent(
       app,
       envelope({
         base_rev: 1,
-        changed: { port_name: "Bedford" },
+        changed: { place_name: "Bedford" },
       })
     )
     routes[0].handler(e)
     assert.equal(e.status, 200)
-    assert.equal(day.get("port_name"), "Bedford")
+    assert.equal(day.get("place_name"), "Bedford")
 
     let next = 0
     assert.throws(

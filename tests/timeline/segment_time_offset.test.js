@@ -91,7 +91,7 @@ describe("Escape ship time offset table", () => {
     for (const call of PORT_LOCAL_OFFSET_MIN) {
       const def = DAY_DEFS.find((d) => d.date === call.date)
       assert.ok(def, `no DAY_DEF for ${call.date}`)
-      assert.equal(def.port_name, call.port)
+      assert.equal(def.place_name, call.port)
     }
   })
 
@@ -229,7 +229,7 @@ describe("Escape day seed bodies", () => {
     })
     const gib = bodies.find((b) => b.date === "2026-10-07")
     assert.equal(gib.kind, "port")
-    assert.equal(gib.port_name, "Gibraltar")
+    assert.equal(gib.place_name, "Gibraltar")
     assert.equal(gib.country, "UK territory")
     assert.equal(gib.currency, "GBP")
   })

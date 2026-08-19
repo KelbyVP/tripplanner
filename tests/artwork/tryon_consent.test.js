@@ -237,7 +237,7 @@ describe("validateRequest likeness gate", () => {
         subject_collection: "days",
         subject_id: "day4",
         role: "postcard",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         kind: "port",
         date: "2026-09-29",

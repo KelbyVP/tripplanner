@@ -279,6 +279,7 @@ try {
     "tests/timeline/day_kinds.test.js",
     "tests/timeline/place_kinds.test.js",
     "tests/timeline/segment_time.test.js",
+    "tests/timeline/place_name.test.js",
     "tests/packing/climate.test.js",
     "tests/packing/formality.test.js",
     "tests/packing/covers_gaps.test.js",

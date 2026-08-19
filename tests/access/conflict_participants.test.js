@@ -56,7 +56,7 @@ describe("conflicts.participants from versions", { skip: !hasPb }, () => {
       scope: scope.id,
       created_by: kelby.id,
       entity_ref: `days/day-${stamp}`,
-      field: "port_name",
+      field: "place_name",
       versions: [
         {
           rev: 1,
@@ -142,7 +142,7 @@ describe("conflicts.participants from versions", { skip: !hasPb }, () => {
           scope: scope.id,
           created_by: kelby.id,
           entity_ref: `days/garbage-${stamp}`,
-          field: "port_name",
+          field: "place_name",
           versions: { by: kelby.id },
         }),
       (err) => /versions must be an array/i.test(errText(err))

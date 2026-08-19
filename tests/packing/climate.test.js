@@ -66,7 +66,7 @@ describe("resolveClimateForDay", () => {
 
   it("prefers by_date over by_kind", () => {
     const halifax = packing.resolveClimateForDay(
-      { date: "2026-09-28", kind: "port", port_name: "Halifax" },
+      { date: "2026-09-28", kind: "port", place_name: "Halifax" },
       pack
     )
     assert.equal(halifax.t_low_c, 8)
@@ -76,7 +76,7 @@ describe("resolveClimateForDay", () => {
 
   it("reads port_tags from the band (A1)", () => {
     const ibiza = packing.resolveClimateForDay(
-      { date: "2026-10-10", kind: "port", port_name: "Ibiza" },
+      { date: "2026-10-10", kind: "port", place_name: "Ibiza" },
       pack
     )
     assert.ok(ibiza.port_tags.includes("water"))
@@ -264,7 +264,7 @@ describe("loadClimatePack errors (A2)", () => {
     )
   })
 
-  it("ignores by_port_name; inverted port bands do not throw", () => {
+  it("ignores by_place_name; inverted port bands do not throw", () => {
     const pack = {
       pack_version: "x",
       default_band: {
@@ -275,7 +275,7 @@ describe("loadClimatePack errors (A2)", () => {
       },
       by_date: {},
       by_kind: {},
-      by_port_name: {
+      by_place_name: {
         Halifax: {
           t_low_c: 20,
           t_high_c: 5,
@@ -287,7 +287,7 @@ describe("loadClimatePack errors (A2)", () => {
     const loaded = helpers.loadClimatePack(pack)
     assert.equal(loaded.pack_version, "x")
     assert.equal(
-      helpers.resolveClimateForDay({ port_name: "Halifax" }, pack).t_low_c,
+      helpers.resolveClimateForDay({ place_name: "Halifax" }, pack).t_low_c,
       10
     )
   })
@@ -315,7 +315,7 @@ describe("comparePacks error edges", () => {
     assert.ok(h.issues.some((s) => /hash/.test(s)))
   })
 
-  it("does not change the hash when only by_port_name differs", () => {
+  it("does not change the hash when only by_place_name differs", () => {
     const base = {
       pack_version: "test",
       observed_on: "2026-08-13",
@@ -330,7 +330,7 @@ describe("comparePacks error edges", () => {
       by_kind: {},
     }
     const withPort = Object.assign({}, base, {
-      by_port_name: {
+      by_place_name: {
         Halifax: {
           t_low_c: 8,
           t_high_c: 15,
@@ -346,7 +346,7 @@ describe("comparePacks error edges", () => {
 })
 
 describe("resolveClimateForDay K6 order", () => {
-  it("uses date, then kind, then default; port_name is not a key", () => {
+  it("uses date, then kind, then default; place_name is not a key", () => {
     const pack = {
       pack_version: "test",
       default_band: {
@@ -366,7 +366,7 @@ describe("resolveClimateForDay K6 order", () => {
       by_kind: {
         sea: { t_low_c: 5, t_high_c: 6, precip_likely: false, port_tags: [] },
       },
-      by_port_name: {
+      by_place_name: {
         Halifax: {
           t_low_c: 8,
           t_high_c: 15,
@@ -376,21 +376,21 @@ describe("resolveClimateForDay K6 order", () => {
       },
     }
     const viaDate = helpers.resolveClimateForDay(
-      { date: "2026-01-01", port_name: "Halifax", kind: "sea" },
+      { date: "2026-01-01", place_name: "Halifax", kind: "sea" },
       pack
     )
     assert.equal(viaDate.t_low_c, 9)
     const viaKind = helpers.resolveClimateForDay(
-      { date: "2099-01-01", port_name: "Halifax", kind: "sea" },
+      { date: "2099-01-01", place_name: "Halifax", kind: "sea" },
       pack
     )
     assert.equal(viaKind.t_low_c, 5)
     const viaDefault = helpers.resolveClimateForDay(
-      { date: "2099-01-01", port_name: "Halifax", kind: "port" },
+      { date: "2099-01-01", place_name: "Halifax", kind: "port" },
       pack
     )
     assert.equal(viaDefault.t_low_c, 1)
-    const portOnly = helpers.resolveClimateForDay({ port_name: "Halifax" }, pack)
+    const portOnly = helpers.resolveClimateForDay({ place_name: "Halifax" }, pack)
     assert.equal(portOnly.t_low_c, 1)
   })
 })

@@ -19,7 +19,7 @@ const spec = catalog.ARTWORK_OF.days
 function halifax(over) {
   return {
     id: "day4",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     kind: "port",
     date: "2026-09-29",
@@ -98,14 +98,14 @@ describe("shouldRequestDayArtwork", () => {
     const crossing = halifax({
       id: "day5",
       country: "",
-      port_name: "Atlantic crossing",
+      place_name: "Atlantic crossing",
       kind: "sea",
       date: "2026-09-30",
     })
     const atlantic = halifax({
       id: "day2",
       country: "",
-      port_name: "Atlantic",
+      place_name: "Atlantic",
       kind: "sea",
       date: "2026-09-27",
     })
@@ -118,7 +118,7 @@ describe("shouldRequestDayArtwork", () => {
     const secondCrossing = halifax({
       id: "day6",
       country: "",
-      port_name: "Atlantic crossing",
+      place_name: "Atlantic crossing",
       kind: "sea",
       date: "2026-10-01",
     })
@@ -131,7 +131,7 @@ describe("shouldRequestDayArtwork", () => {
     assert.equal("subject_key" in body, false)
   })
 
-  it("two days with the same country and port_name share one key (edge)", () => {
+  it("two days with the same country and place_name share one key (edge)", () => {
     const first = halifax({ id: "day4" })
     const second = halifax({ id: "day5", kind: "sea", date: "2026-09-30" })
     assert.equal(keyOf(first), keyOf(second))
@@ -141,9 +141,9 @@ describe("shouldRequestDayArtwork", () => {
     assert.equal(lib.shouldRequestDayArtwork(second, spec, afterFirst), false)
   })
 
-  it("port_name or country change on update requests a new key (edge)", () => {
+  it("place_name or country change on update requests a new key (edge)", () => {
     const prev = halifax()
-    const next = halifax({ country: "Portugal", port_name: "Ponta Delgada" })
+    const next = halifax({ country: "Portugal", place_name: "Ponta Delgada" })
     assert.notEqual(keyOf(prev), keyOf(next))
     const live = [liveRow({ subject_key: keyOf(prev), status: "published" })]
     assert.equal(lib.shouldRequestDayArtwork(next, spec, live, prev), true)
@@ -174,7 +174,7 @@ describe("shouldRequestDayArtwork", () => {
     assert.equal(lib.shouldRequestDayArtwork(null, spec, []), false)
     assert.equal(
       lib.shouldRequestDayArtwork(
-        { country: "Canada", port_name: "Halifax" },
+        { country: "Canada", place_name: "Halifax" },
         spec,
         []
       ),
