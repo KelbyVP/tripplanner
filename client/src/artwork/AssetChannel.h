@@ -70,9 +70,9 @@ struct AssetDescriptor {
     FilterFn filter;
     KeyFn subjectKey;
     ProjectFn project;
-    LookupFn lookup;                // inferred: day-row filter; not in the TDD struct
-    CacheRef cache;                 // copied into the instance; setCacheRoot mutates the copy only
-    int refreshMs = 5000;           // default; setPollIntervalMs mutates the instance only
+    LookupFn lookup;
+    CacheRef cache;
+    int refreshMs = 5000;
     bool binaryPayload = false;
     bool emptyPayloadIsInFlight = false; // artwork true; caption false
     bool listsOccasionChildren = false;  // artwork true
@@ -110,8 +110,7 @@ public:
     int pollIntervalMs() const;
     void setPollTimeoutMs(int ms);
 
-    /// Single enqueue entry. resetPipeline only if job.primary && kind==Ensure
-    /// and the snapshot (date + portTitle + descriptor.name) differs.
+    /// resetPipeline only for a primary Kind::Ensure whose in-flight snapshot differs.
     void ensure(const AssetJob &job);
     /// Forces primary=false, allowPoll=false, kind=Prefetch, then ensure(job).
     void prefetch(const AssetJob &job);
