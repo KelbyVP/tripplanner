@@ -14,14 +14,17 @@
 #include <QSignalSpy>
 
 #include "ArtworkCache.h"
+#include "ArtworkSession.h"
 #include "AssetChannel.h"
 #include "AssetReplyRouter.h"
 #include "ArtworkPipelineLog.h"
+#include "ITripRepository.h"
 #include "QNetworkArtworkTransport.h"
 #include "fake/FakeArtworkTransport.h"
 
 #include <QDir>
 #include <QFile>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 
@@ -126,6 +129,8 @@ private slots:
     void productionPostReturnsImmediatelyAndDeliversBySignal();
     void productionDestroyWhileInFlightDoesNotCrash();
     void boundPortIsNotProduction();
+    void sessionExposesTripRepository();
+    void dayIdentityAuthAndDayListAgainstLoopbackTransport();
 
     // Seam 2 — login and idle
     void validPasswordStoresTokenAndSendsBearer();
@@ -516,6 +521,81 @@ void TstArtworkChannel::boundPortIsNotProduction()
     QCOMPARE(http.server.serverAddress(), QHostAddress::LocalHost);
     QVERIFY(http.server.serverPort() != 0);
     QVERIFY(http.server.serverPort() != 8091);
+}
+
+void TstArtworkChannel::sessionExposesTripRepository()
+{
+    ArtworkSession session;
+    QVERIFY(session.tripRepository());
+    QVERIFY(session.tripRepositorySignals());
+    QCOMPARE(session.tripRepository()->state(), SyncState::Idle);
+    QCOMPARE(session.tripRepository()->source(), Source::Fixture);
+}
+
+void TstArtworkChannel::dayIdentityAuthAndDayListAgainstLoopbackTransport()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    struct ClearTpEnv {
+        ~ClearTpEnv()
+        {
+            qunsetenv("TP_URL");
+            qunsetenv("TP_ARTWORK_PASSWORD");
+            qunsetenv("TP_TRIP_ID");
+            qunsetenv("TP_TRIP_RESERVATION");
+            qunsetenv("TP_LIVE_DATE");
+        }
+    } clearTpEnv;
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QVERIFY(http.server.serverPort() != 8091);
+    http.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/users/auth-with-password"),
+                200,
+                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/trips/records/trip_escape"),
+                200,
+                QByteArrayLiteral(
+                    "{\"id\":\"trip_escape\","
+                    "\"name\":\"Norwegian Escape - New York to Barcelona\","
+                    "\"reservation\":\"65851725\","
+                    "\"start\":\"2026-09-26\",\"end\":\"2026-10-12\"}"));
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/days/records"),
+                200,
+                QByteArrayLiteral(
+                    "{\"page\":1,\"perPage\":50,\"totalItems\":1,\"totalPages\":1,"
+                    "\"items\":[{\"id\":\"day_2026-09-28\",\"date\":\"2026-09-28\","
+                    "\"kind\":\"port\",\"place_name\":\"Halifax\","
+                    "\"country\":\"Canada\",\"scope\":\"scope_escape\","
+                    "\"segment_time_offset_min\":-180}]}"));
+
+    const QByteArray base =
+        QByteArray("http://127.0.0.1:") + QByteArray::number(http.server.serverPort());
+    qputenv("TP_URL", base);
+    qputenv("TP_ARTWORK_PASSWORD", "secret");
+    qputenv("TP_TRIP_ID", "trip_escape");
+    qputenv("TP_LIVE_DATE", "2026-09-28");
+
+    ArtworkSession session;
+    session.configureFromEnvironment();
+    ITripRepository *repo = session.tripRepository();
+    QVERIFY(repo);
+    QVERIFY(session.tripRepositorySignals());
+
+    QSignalSpy spy(session.channel()->transport().transportSignals(),
+                   &AssetTransportSignals::finished);
+    repo->refresh();
+    QCOMPARE(spy.count(), 0);
+    QVERIFY(spy.wait(5000));
+    QTRY_COMPARE(repo->state(), SyncState::Ready);
+    QCOMPARE(repo->source(), Source::Live);
+    QVERIFY(repo->visibleDay());
+    QCOMPARE(repo->visibleDay()->placeName, QStringLiteral("Halifax"));
+    QCOMPARE(repo->visibleDay()->portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(repo->visibleDay()->segmentTimeOffsetMin, -180);
+    QVERIFY(repo->visibleDay()->label.isEmpty());
+    QVERIFY(spy.count() >= 1);
 }
 
 namespace {

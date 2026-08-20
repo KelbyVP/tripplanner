@@ -3,8 +3,11 @@
 #include <QObject>
 
 class AssetChannel;
+class ITripRepository;
+class TripRepositorySignals;
 
-/// Owns the production transport and two AssetChannel instances. Header stays off Qt Network.
+/// Owns the production transport, two AssetChannel instances, and DayTripRepository.
+/// Header stays off Qt Network.
 class ArtworkSession : public QObject
 {
     Q_OBJECT
@@ -16,6 +19,8 @@ public:
     void configureFromEnvironment();
     AssetChannel *channel();
     AssetChannel *captionChannel();
+    ITripRepository *tripRepository();
+    TripRepositorySignals *tripRepositorySignals();
 
 private:
     class Impl;

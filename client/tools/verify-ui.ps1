@@ -35,7 +35,7 @@ function Write-Fail([string]$msg) {
     exit 1
 }
 
-Write-Host "TripPlanner client verify-ui (Briefs 06, 08, and 09)"
+Write-Host "TripPlanner client verify-ui (Briefs 06, 08, 09, and 10)"
 Write-Host "Qt kit: $QtPrefix"
 
 # 1) No-network greps. Artwork C++ and tst_artwork_channel may use QNetwork.

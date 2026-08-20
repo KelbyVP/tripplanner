@@ -1,4 +1,5 @@
-# Load TP_URL / TP_ARTWORK_* into the process for launch.ps1.
+# Load TP_URL / TP_ARTWORK_* / TP_TRIP_ID / TP_TRIP_RESERVATION / TP_LIVE_DATE
+# into the process for launch.ps1.
 # ASCII only. Empty URL or password stays empty. The channel then stays idle.
 # Do not write a default host or port.
 function Import-ArtworkChannelEnv {
@@ -22,7 +23,7 @@ function Import-ArtworkChannelEnv {
         return
     }
 
-    foreach ($name in @("TP_URL", "TP_ARTWORK_EMAIL", "TP_ARTWORK_PASSWORD")) {
+    foreach ($name in @("TP_URL", "TP_ARTWORK_EMAIL", "TP_ARTWORK_PASSWORD", "TP_TRIP_ID", "TP_TRIP_RESERVATION", "TP_LIVE_DATE")) {
         $userVal = [Environment]::GetEnvironmentVariable($name, "User")
         if ($userVal) {
             [Environment]::SetEnvironmentVariable($name, $userVal, "Process")

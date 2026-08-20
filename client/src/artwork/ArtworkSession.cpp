@@ -2,6 +2,9 @@
 
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
+#include "DayIdentityCache.h"
+#include "DayTripRepository.h"
+#include "FixtureRepository.h"
 #include "QNetworkArtworkTransport.h"
 
 #include <QStandardPaths>
@@ -11,6 +14,14 @@ class ArtworkSession::Impl
 {
 public:
     QNetworkArtworkTransport transport;
+    DayIdentityCache cache{
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/days/")};
+    TripRepositorySignals tripSignals;
+    DayTripRepository trips{transport,
+                            FixtureRepository::instance(),
+                            &tripSignals,
+                            &cache};
     AssetChannel channel{transport, artworkDescriptor()};
     AssetChannel captions{transport, captionDescriptor()};
 };
@@ -29,26 +40,33 @@ ArtworkSession::~ArtworkSession()
 void ArtworkSession::configureFromEnvironment()
 {
     AssetChannel *ch = channel();
-    ch->setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
+    const QString url = qEnvironmentVariable("TP_URL").trimmed();
     const QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
-    ch->setEmail(email.isEmpty()
-                     ? QStringLiteral("artwork-client@tripplanner.local")
-                     : email);
-    ch->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
+    const QString identity = email.isEmpty()
+                                 ? QStringLiteral("artwork-client@tripplanner.local")
+                                 : email;
+    const QString password = qEnvironmentVariable("TP_ARTWORK_PASSWORD");
+    ch->setBaseUrl(url);
+    ch->setEmail(identity);
+    ch->setPassword(password);
     const QString root =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
         + QStringLiteral("/artwork/");
     ch->setCacheRoot(root);
     AssetChannel *caps = captionChannel();
-    caps->setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
-    caps->setEmail(email.isEmpty()
-                       ? QStringLiteral("artwork-client@tripplanner.local")
-                       : email);
-    caps->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
+    caps->setBaseUrl(url);
+    caps->setEmail(identity);
+    caps->setPassword(password);
     const QString capRoot =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
         + QStringLiteral("/captions/");
     caps->setCacheRoot(capRoot);
+    m_impl->trips.setBaseUrl(url);
+    m_impl->trips.setEmail(identity);
+    m_impl->trips.setPassword(password);
+    m_impl->trips.setTripId(qEnvironmentVariable("TP_TRIP_ID").trimmed());
+    m_impl->trips.setReservation(qEnvironmentVariable("TP_TRIP_RESERVATION").trimmed());
+    m_impl->trips.setLiveDateOverride(qEnvironmentVariable("TP_LIVE_DATE").trimmed());
     ArtworkPipelineLog::instance().setPath(ArtworkPipelineLog::defaultPath());
 }
 
@@ -60,4 +78,14 @@ AssetChannel *ArtworkSession::channel()
 AssetChannel *ArtworkSession::captionChannel()
 {
     return &m_impl->captions;
+}
+
+ITripRepository *ArtworkSession::tripRepository()
+{
+    return &m_impl->trips;
+}
+
+TripRepositorySignals *ArtworkSession::tripRepositorySignals()
+{
+    return &m_impl->tripSignals;
 }
