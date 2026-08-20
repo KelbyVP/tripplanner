@@ -171,6 +171,7 @@ private:
     QDate m_notifiedDate;
     int m_notifiedSelectedIndex{-1};
     int m_notifiedOccasionCount{-1};
+    QString m_notifiedPostcardTitle;
     AssetChannel *m_channel{nullptr};
     AssetChannelSignals *m_channelSignals{nullptr};
     AssetChannel *m_captions{nullptr};

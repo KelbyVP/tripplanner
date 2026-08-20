@@ -163,6 +163,7 @@ private slots:
     void liveHeroMissWithUrlSetIsEmpty();
     void live20261005EmptyTitleLeavesArtworkIdleCaptionKeyed();
     void fixtureSourceStillPassesFixturePortTitleAndDate();
+    void overlayReplaceEmptyOct5ReEnsuresArtworkIdle();
 
 private:
     FixtureTrip m_fixture{nullptr};
@@ -3192,6 +3193,43 @@ void TstTodayViewModel::fixtureSourceStillPassesFixturePortTitleAndDate()
     QCOMPARE(art.country(), QStringLiteral("Canada"));
     QVERIFY(art.subjectKey().contains(QStringLiteral("halifax")));
     QCOMPARE(cap.subjectKey(), QStringLiteral("days:2026-09-28"));
+}
+
+void TstTodayViewModel::overlayReplaceEmptyOct5ReEnsuresArtworkIdle()
+{
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptEmptyArtworks(artFake);
+
+    AssetChannel art(artFake, artworkDescriptor());
+    art.setPassword(QStringLiteral("secret"));
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setBaseUrl(kTestHost);
+    vm.setRepository(&fake, fake.repoSignals());
+
+    QVERIFY(fake.selectDate(QDate(2026, 10, 5)));
+    QCOMPARE(art.placeName(), QStringLiteral("Atlantic crossing"));
+    QVERIFY(art.subjectKey().contains(QStringLiteral("atlantic")));
+    QVERIFY(art.state() != QStringLiteral("idle"));
+
+    TripSnapshot snap = fake.snapshot();
+    DayRow overlay = overlayEmptyOct5Row();
+    overlay.portTitle = QStringLiteral("Atlantic crossing");
+    overlay.occasions = snap.days.at(snap.selectedIndex).occasions;
+    snap.days[snap.selectedIndex] = overlay;
+    snap.source = Source::Live;
+    snap.state = SyncState::Ready;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(art.state(), QStringLiteral("idle"));
+    QVERIFY(art.placeName().isEmpty());
+    QVERIFY(!art.subjectKey().contains(QStringLiteral("atlantic")));
 }
 
 QTEST_MAIN(TstTodayViewModel)

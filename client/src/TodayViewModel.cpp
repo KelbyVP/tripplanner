@@ -208,6 +208,7 @@ void TodayViewModel::setRepository(ITripRepository *repo, TripRepositorySignals 
     m_notifiedDate = QDate();
     m_notifiedSelectedIndex = -1;
     m_notifiedOccasionCount = -1;
+    m_notifiedPostcardTitle.clear();
     if (m_repoSignals)
         QObject::connect(m_repoSignals, &TripRepositorySignals::changed,
                          this, &TodayViewModel::notifyAll);
@@ -439,10 +440,13 @@ void TodayViewModel::notifyAll()
     const QDate visible = day ? day->date : QDate();
     const int idx = m_repo ? m_repo->snapshot().selectedIndex : -1;
     const int n = m_repo ? m_repo->occasions().size() : -1;
+    const QString title = postcardTitle(day);
+    // Overlay replace can keep date, pager index, and occasion count.
     const bool pendingOnly = m_repo
         && visible == m_notifiedDate
         && idx == m_notifiedSelectedIndex
-        && n == m_notifiedOccasionCount;
+        && n == m_notifiedOccasionCount
+        && title == m_notifiedPostcardTitle;
     if (pendingOnly) {
         emit fixtureChanged();
         emit journalChanged();
@@ -464,6 +468,7 @@ void TodayViewModel::notifyAll()
     m_notifiedDate = visible;
     m_notifiedSelectedIndex = idx;
     m_notifiedOccasionCount = n;
+    m_notifiedPostcardTitle = title;
 }
 
 QString TodayViewModel::dateLabel() const
