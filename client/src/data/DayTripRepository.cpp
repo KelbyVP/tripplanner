@@ -1,12 +1,15 @@
 #include "DayTripRepository.h"
 
+#include "ArtworkPipelineLog.h"
 #include "DayIdentityCache.h"
 #include "DayIdentityProject.h"
 #include "OccasionCache.h"
 #include "OccasionDescriptor.h"
 #include "OccasionMapper.h"
 
+#include <QDebug>
 #include <QJsonDocument>
+#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -34,6 +37,32 @@ int indexOfDate(const QVector<DayRow> &days, QDate keep, QDate live)
             return i;
     }
     return 0;
+}
+
+bool sameOccasionRows(const QVector<Occasion> &a, const QVector<Occasion> &b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (int i = 0; i < a.size(); ++i) {
+        const Occasion &x = a.at(i);
+        const Occasion &y = b.at(i);
+        if (x.id != y.id || x.name != y.name || x.note != y.note || x.time != y.time
+            || x.clock != y.clock || x.meridiem != y.meridiem || x.critical != y.critical
+            || x.eyebrow != y.eyebrow || x.detail != y.detail || x.start != y.start
+            || x.dayId != y.dayId || x.kind != y.kind || x.end != y.end
+            || x.artworkKey != y.artworkKey)
+            return false;
+    }
+    return true;
+}
+
+void logOccasionList(const QString &tag, const QDate &date, int count, const QString &source)
+{
+    const QString iso = date.isValid() ? date.toString(Qt::ISODate) : QString();
+    const QString detail = tag + QLatin1Char(' ') + iso + QLatin1Char(' ')
+        + QString::number(count) + QLatin1Char(' ') + source;
+    ArtworkPipelineLog::instance().write(QStringLiteral("occasion-list"), detail);
+    qInfo().noquote() << QStringLiteral("occasion-list") << detail;
 }
 
 TripSnapshot toSnapshot(const DayIdentitySnapshot &identity, Source source, SyncState state)
@@ -87,7 +116,22 @@ DayTripRepository::DayTripRepository(IAssetTransport &transport,
     , m_occasionCache(occasionCache)
     , m_router(transport)
 {
+    if (m_signals) {
+        m_occasionTimer = new QTimer(m_signals);
+        m_occasionTimer->setInterval(m_occasionRefreshIntervalMs);
+        QObject::connect(m_occasionTimer, &QTimer::timeout, m_signals, [this] {
+            refreshVisibleOccasions();
+        });
+    }
     publishFromMiss(SyncState::Idle, Source::Fixture);
+}
+
+DayTripRepository::~DayTripRepository()
+{
+    if (!m_occasionTimer)
+        return;
+    m_occasionTimer->stop();
+    QObject::disconnect(m_occasionTimer, nullptr, nullptr, nullptr);
 }
 
 void DayTripRepository::setBaseUrl(const QString &url)
@@ -118,6 +162,12 @@ void DayTripRepository::setReservation(const QString &reservation)
 void DayTripRepository::setLiveDateOverride(const QString &iso)
 {
     m_liveOverride = iso;
+}
+
+void DayTripRepository::setOccasionRefreshIntervalMs(int ms)
+{
+    m_occasionRefreshIntervalMs = ms;
+    syncOccasionTimer();
 }
 
 const TripSnapshot &DayTripRepository::snapshot() const
@@ -244,7 +294,13 @@ void DayTripRepository::refresh()
         m_occasionMapped.clear();
         m_occasionResolved.clear();
         m_occasionInFlight.clear();
+        syncOccasionTimer();
         publishFromMiss(SyncState::Idle, Source::Fixture);
+        const DayRow *day = visibleDay();
+        logOccasionList(QStringLiteral("idle"), day ? day->date : QDate(),
+                        occasions().size(),
+                        occasions().isEmpty() ? QStringLiteral("idle")
+                                              : QStringLiteral("fixture"));
         return;
     }
     if (m_inFlight)
@@ -417,6 +473,7 @@ void DayTripRepository::completeLive(const QJsonObject &tripJson, const QJsonArr
     publishIdentity(identity, Source::Live, SyncState::Ready);
     m_inFlight = false;
     maybeFetchVisibleOccasions(true);
+    syncOccasionTimer();
 }
 
 void DayTripRepository::fetchAuth()
@@ -643,6 +700,12 @@ void DayTripRepository::loadOccasionCache()
         m_occasionResolved.insert(date);
     }
     emitChanged();
+    if (const DayRow *day = visibleDay()) {
+        if (m_occasionResolved.contains(day->date))
+            logOccasionList(QStringLiteral("cache"), day->date,
+                            m_occasionMapped.value(day->date).size(),
+                            QStringLiteral("cache"));
+    }
 }
 
 void DayTripRepository::maybeFetchVisibleOccasions(bool force)
@@ -665,21 +728,78 @@ void DayTripRepository::fetchOccasionsFor(const QString &dayId, const QDate &dat
     m_occasionInFlight.insert(date);
     listPages(QString(kOccasionDescriptor.name), dayFilter(dayId),
               QStringLiteral("+start"), false,
-              [this, date, dayId, visible](bool ok, bool, const QJsonArray &items) {
-                  applyOccasionReply(date, dayId, ok, items, visible);
+              [this, date, dayId, visible](bool ok, bool offline, const QJsonArray &items) {
+                  applyOccasionReply(date, dayId, ok, offline, items, visible);
               });
 }
 
-void DayTripRepository::applyOccasionReply(const QDate &date, const QString &dayId,
-                                           bool ok, const QJsonArray &items, bool visible)
+void DayTripRepository::applyOccasionReply(const QDate &date, const QString &dayId, bool ok,
+                                           bool offline, const QJsonArray &items, bool visible)
 {
     m_occasionInFlight.remove(date);
-    if (!ok)
+    const bool nowVisible = visibleDay() && visibleDay()->date == date;
+    if (!ok) {
+        if (visible) {
+            logOccasionList(offline ? QStringLiteral("offline") : QStringLiteral("failed"),
+                            date, m_occasionMapped.value(date).size(),
+                            m_occasionResolved.contains(date) ? QStringLiteral("cache")
+                                                              : QStringLiteral("live"));
+            prefetchOtherOccasions();
+        }
         return;
+    }
+    const bool wasResolved = m_occasionResolved.contains(date);
+    const QVector<Occasion> previous = m_occasionMapped.value(date);
     if (m_occasionCache)
         m_occasionCache->upsertDay(date.toString(Qt::ISODate), dayId, items);
-    m_occasionMapped.insert(date, mapOccasionItems(items, dayId));
+    const QVector<Occasion> mapped = mapOccasionItems(items, dayId);
+    m_occasionMapped.insert(date, mapped);
     m_occasionResolved.insert(date);
-    if (visible)
+    if (nowVisible && (!wasResolved || !sameOccasionRows(previous, mapped)))
         emitChanged();
+    if (visible) {
+        logOccasionList(mapped.isEmpty() ? QStringLiteral("empty") : QStringLiteral("ready"),
+                        date, mapped.size(), QStringLiteral("live"));
+        prefetchOtherOccasions();
+    }
+}
+
+void DayTripRepository::prefetchOtherOccasions()
+{
+    const DayRow *visible = visibleDay();
+    const QDate visibleDate = visible ? visible->date : QDate();
+    int issued = 0;
+    for (const DayRow &day : m_snapshot.days) {
+        if (issued >= 17) break;
+        if (day.id.isEmpty() || !day.date.isValid())
+            continue;
+        if (day.date == visibleDate)
+            continue;
+        if (m_occasionInFlight.contains(day.date) || m_occasionResolved.contains(day.date))
+            continue;
+        fetchOccasionsFor(day.id, day.date, false, false);
+        ++issued;
+    }
+}
+
+void DayTripRepository::refreshVisibleOccasions()
+{
+    if (!configured())
+        return;
+    const DayRow *day = visibleDay();
+    if (!day || day->id.isEmpty())
+        return;
+    fetchOccasionsFor(day->id, day->date, true, true);
+}
+
+void DayTripRepository::syncOccasionTimer()
+{
+    if (!m_occasionTimer)
+        return;
+    if (!configured() || m_occasionRefreshIntervalMs <= 0) {
+        m_occasionTimer->stop();
+        return;
+    }
+    m_occasionTimer->setInterval(m_occasionRefreshIntervalMs);
+    m_occasionTimer->start();
 }

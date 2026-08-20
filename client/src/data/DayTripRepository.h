@@ -12,6 +12,7 @@
 
 class DayIdentityCache;
 class OccasionCache;
+class QTimer;
 struct DayIdentitySnapshot;
 
 class DayTripRepository : public ITripRepository
@@ -22,6 +23,7 @@ public:
                       TripRepositorySignals *repoSignals,
                       DayIdentityCache *cache,
                       OccasionCache *occasionCache = nullptr);
+    ~DayTripRepository();
 
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
@@ -29,6 +31,7 @@ public:
     void setTripId(const QString &id);
     void setReservation(const QString &reservation);
     void setLiveDateOverride(const QString &iso);
+    void setOccasionRefreshIntervalMs(int ms);
 
     const TripSnapshot &snapshot() const override;
     const DayRow *visibleDay() const override;
@@ -73,8 +76,11 @@ private:
     void maybeFetchVisibleOccasions(bool force);
     void fetchOccasionsFor(const QString &dayId, const QDate &date, bool visible,
                            bool force = false);
-    void applyOccasionReply(const QDate &date, const QString &dayId, bool ok,
+    void applyOccasionReply(const QDate &date, const QString &dayId, bool ok, bool offline,
                             const QJsonArray &items, bool visible);
+    void prefetchOtherOccasions();
+    void refreshVisibleOccasions();
+    void syncOccasionTimer();
 
     ITripRepository *m_missPath{nullptr};
     TripRepositorySignals *m_signals{nullptr};
@@ -94,4 +100,6 @@ private:
     QHash<QDate, QVector<Occasion>> m_occasionMapped;
     QSet<QDate> m_occasionResolved;
     QSet<QDate> m_occasionInFlight;
+    QTimer *m_occasionTimer{nullptr};
+    int m_occasionRefreshIntervalMs{60000};
 };

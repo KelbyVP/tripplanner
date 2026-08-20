@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QUrlQuery>
 
+#include "ArtworkPipelineLog.h"
 #include "DayIdentityCache.h"
 #include "DayIdentityProject.h"
 #include "DayTripRepository.h"
@@ -44,6 +45,26 @@ private slots:
     void mapperVersionOtherThanOneStillRemaps();
     void idleAfterConfiguredReturnsFixtureAndStopsGets();
     void pagerUnresolvedDateStartsGetResolvedDoesNot();
+    void prefetchWritesOtherDatesDoesNotChangeVisibleRows();
+    void prefetchDoesNotStartOnCompleteLive();
+    void prefetchSkipsEmptyIds();
+    void prefetchSkipsResolvedDates();
+    void prefetchSkipsInFlightDates();
+    void prefetchFailureSkipsThatDate();
+    void refreshBefore60sIssuesNoSecondVisibleGet();
+    void refreshAfterIntervalIssuesSecondVisibleGet();
+    void timerTickWhileInFlightAddsZeroGets();
+    void idleStopsOccasionTimer();
+    void dayFlipToPrefetchedSeaPaintsSeedWithoutNewGet();
+    void visibleOccasionReplyWritesPipelineLog();
+    void nullSignalsSkipsTimer();
+    void intervalZeroStopsTimer();
+    void timerTickWithEmptyDayIdAddsZeroGets();
+    void timerTickAfterClearedUrlAddsZeroGets();
+    void timerSameItemsDoesNotEmitChanged();
+    void visibleFailureStillPrefetchesOtherDates();
+    void prefetchCapsAtSeventeenOtherDays();
+    void idleWithoutMissPathLogsEmpty();
 };
 
 namespace {
@@ -109,6 +130,12 @@ QJsonObject sydneyDay()
                    QStringLiteral("Sydney NS"), QStringLiteral("Canada"));
 }
 
+QJsonObject seaDay()
+{
+    return dayJson(QStringLiteral("2026-09-27"), QStringLiteral("sea"),
+                   QStringLiteral("At sea"), QString());
+}
+
 QByteArray listBody(const QJsonArray &items, int page = 1, int totalPages = 1)
 {
     QJsonObject root;
@@ -140,6 +167,37 @@ QByteArray twoDaysBody()
     items.append(halifaxDay());
     items.append(sydneyDay());
     return listBody(items);
+}
+
+QByteArray halifaxAndSeaDaysBody()
+{
+    QJsonArray items;
+    items.append(halifaxDay());
+    items.append(seaDay());
+    return listBody(items);
+}
+
+QByteArray halifaxEmptyAndSeaDaysBody()
+{
+    QJsonArray items;
+    items.append(halifaxDay());
+    items.append(dayJson(QStringLiteral("2026-09-26"), QStringLiteral("sea"),
+                         QStringLiteral("Embark"), QString(), QStringLiteral("")));
+    items.append(seaDay());
+    return listBody(items);
+}
+
+int occasionGetsFor(const FakeArtworkTransport &fake, const QString &dayId)
+{
+    int n = 0;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QLatin1String("GET") || call.url.path() != kOccasionsPath)
+            continue;
+        const QUrlQuery q(call.url);
+        if (q.queryItemValue(QStringLiteral("filter")).contains(dayId))
+            ++n;
+    }
+    return n;
 }
 
 QByteArray segmentsBody()
@@ -200,6 +258,21 @@ QByteArray sixPortBody()
     return listBody(sixPortItems());
 }
 
+QJsonArray threeSeaItems(const QString &dayId = QStringLiteral("day_2026-09-27"))
+{
+    QJsonArray items;
+    items.append(occasionItem(QStringLiteral("s1"), dayId, QStringLiteral("08:00"),
+                              QStringLiteral("Breakfast"), QStringLiteral("breakfast"),
+                              QStringLiteral("casual")));
+    items.append(occasionItem(QStringLiteral("s2"), dayId, QStringLiteral("12:00"),
+                              QStringLiteral("Lunch"), QStringLiteral("lunch"),
+                              QStringLiteral("casual")));
+    items.append(occasionItem(QStringLiteral("s3"), dayId, QStringLiteral("18:30"),
+                              QString(), QStringLiteral("dinner"),
+                              QStringLiteral("smart casual")));
+    return items;
+}
+
 void scriptHappyList(FakeArtworkTransport &fake)
 {
     scriptAuthOk(fake);
@@ -214,6 +287,14 @@ void scriptCalendarHappy(FakeArtworkTransport &fake)
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, oneTripList());
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, halifaxDaysBody());
+    scriptReply(fake, QStringLiteral("GET"), kSegsPath, 200, segmentsBody());
+}
+
+void scriptHalifaxAndSeaCalendar(FakeArtworkTransport &fake)
+{
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, oneTripList());
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, halifaxAndSeaDaysBody());
     scriptReply(fake, QStringLiteral("GET"), kSegsPath, 200, segmentsBody());
 }
 
@@ -776,6 +857,561 @@ void TstOccasionRepository::pagerUnresolvedDateStartsGetResolvedDoesNot()
     QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), after);
     repo.selectDate(QDate(2026, 9, 29));
     QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), after);
+}
+
+void TstOccasionRepository::prefetchWritesOtherDatesDoesNotChangeVisibleRows()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, oneTripList());
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, halifaxAndSeaDaysBody());
+    scriptReply(fake, QStringLiteral("GET"), kSegsPath, 200, segmentsBody());
+    ArtworkReply visibleReply;
+    visibleReply.status = 200;
+    visibleReply.body = sixPortBody();
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath, visibleReply);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(threeSeaItems()));
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-28")), 1);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-27")), 0);
+
+    QSignalSpy changed(&sigs, &TripRepositorySignals::changed);
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 6);
+    QVERIFY(byName(repo.occasions(), QStringLiteral("Return to ship")));
+    const int afterVisibleChanged = changed.count();
+
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-27")), 1);
+
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 6);
+    QVERIFY(byName(repo.occasions(), QStringLiteral("Return to ship")));
+    QCOMPARE(changed.count(), afterVisibleChanged);
+    QCOMPARE(occCache.itemsFor(QStringLiteral("2026-09-27")).size(), 3);
+}
+
+void TstOccasionRepository::prefetchDoesNotStartOnCompleteLive()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHalifaxAndSeaCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, emptyListBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-27")), 0);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-27")), 1);
+}
+
+void TstOccasionRepository::prefetchSkipsEmptyIds()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, oneTripList());
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, halifaxEmptyAndSeaDaysBody());
+    scriptReply(fake, QStringLiteral("GET"), kSegsPath, 200, segmentsBody());
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, emptyListBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-27")), 1);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-28")), 1);
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QLatin1String("GET") || call.url.path() != kOccasionsPath)
+            continue;
+        const QString filter =
+            QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"));
+        QVERIFY(!filter.contains(QStringLiteral("day = \"\"")));
+    }
+}
+
+void TstOccasionRepository::prefetchSkipsResolvedDates()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHalifaxAndSeaCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, emptyListBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    occCache.upsertDay(QStringLiteral("2026-09-27"), QStringLiteral("day_2026-09-27"),
+                       threeSeaItems());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-27")), 0);
+}
+
+void TstOccasionRepository::prefetchSkipsInFlightDates()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHalifaxAndSeaCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, emptyListBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    QVERIFY(repo.selectDate(QDate(2026, 9, 27)));
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+}
+
+void TstOccasionRepository::prefetchFailureSkipsThatDate()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHalifaxAndSeaCalendar(fake);
+    ArtworkReply visibleReply;
+    visibleReply.status = 200;
+    visibleReply.body = sixPortBody();
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath, visibleReply);
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    QCOMPARE(repo.occasions().size(), 6);
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 6);
+    QVERIFY(byName(repo.occasions(), QStringLiteral("Return to ship")));
+    QVERIFY(occCache.itemsFor(QStringLiteral("2026-09-27")).isEmpty());
+}
+
+void TstOccasionRepository::refreshBefore60sIssuesNoSecondVisibleGet()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyList(fake);
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    QTest::qWait(30);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+}
+
+void TstOccasionRepository::refreshAfterIntervalIssuesSecondVisibleGet()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCalendarHappy(fake);
+    ArtworkReply first;
+    first.status = 200;
+    first.body = sixPortBody();
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath, first);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, emptyListBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 6);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    QSignalSpy changed(&sigs, &TripRepositorySignals::changed);
+    repo.setOccasionRefreshIntervalMs(1);
+    QTRY_COMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-09-28")), 2);
+    fake.deliverAll();
+    QTRY_COMPARE(repo.occasions().size(), 0);
+    QVERIFY(changed.count() >= 1);
+}
+
+void TstOccasionRepository::timerTickWhileInFlightAddsZeroGets()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyList(fake);
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    repo.setOccasionRefreshIntervalMs(1);
+    QTest::qWait(30);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+}
+
+void TstOccasionRepository::idleStopsOccasionTimer()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyList(fake);
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    fake.deliverAll();
+    const int n = fake.count(QStringLiteral("GET"), kOccasionsPath);
+    repo.setOccasionRefreshIntervalMs(1);
+    repo.setBaseUrl(QString());
+    repo.refresh();
+    QCOMPARE(repo.state(), SyncState::Idle);
+    QTest::qWait(30);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), n);
+}
+
+void TstOccasionRepository::dayFlipToPrefetchedSeaPaintsSeedWithoutNewGet()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHalifaxAndSeaCalendar(fake);
+    ArtworkReply visibleReply;
+    visibleReply.status = 200;
+    visibleReply.body = sixPortBody();
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath, visibleReply);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(threeSeaItems()));
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    fake.deliverAll();
+    QCOMPARE(occCache.itemsFor(QStringLiteral("2026-09-27")).size(), 3);
+    const int n = fake.count(QStringLiteral("GET"), kOccasionsPath);
+    QVERIFY(repo.selectDate(QDate(2026, 9, 27)));
+    QCOMPARE(repo.visibleDay()->date, QDate(2026, 9, 27));
+    QCOMPARE(repo.occasions().size(), 3);
+    QVERIFY(byName(repo.occasions(), QStringLiteral("Breakfast")));
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), n);
+}
+
+void TstOccasionRepository::visibleOccasionReplyWritesPipelineLog()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCalendarHappy(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, sixPortBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    QTemporaryDir logTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    const QString logPath = logTmp.filePath(QStringLiteral("artwork-pipeline.log"));
+    ArtworkPipelineLog::instance().setPath(logPath);
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 6);
+    ArtworkPipelineLog::instance().setPath(QString());
+    QFile logFile(logPath);
+    QVERIFY(logFile.open(QIODevice::ReadOnly));
+    const QByteArray text = logFile.readAll();
+    QVERIFY(QString::fromUtf8(text).contains(
+        QStringLiteral("occasion-list ready 2026-09-28 6 live")));
+}
+
+void TstOccasionRepository::nullSignalsSkipsTimer()
+{
+    FakeArtworkTransport fake;
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, nullptr, &dayCache, &occCache);
+    repo.setOccasionRefreshIntervalMs(1);
+    repo.setOccasionRefreshIntervalMs(0);
+    repo.refresh();
+    QCOMPARE(repo.occasions().size(), 5);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
+}
+
+void TstOccasionRepository::intervalZeroStopsTimer()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyList(fake);
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    repo.setOccasionRefreshIntervalMs(0);
+    QTest::qWait(30);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+}
+
+void TstOccasionRepository::timerTickWithEmptyDayIdAddsZeroGets()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, oneTripList());
+    QJsonArray days;
+    days.append(dayJson(QStringLiteral("2026-09-28"), QStringLiteral("port"),
+                        QStringLiteral("Halifax"), QStringLiteral("Canada"),
+                        QStringLiteral("")));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(days, 1, 0));
+    scriptReply(fake, QStringLiteral("GET"), kSegsPath, 200, segmentsBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    repo.setOccasionRefreshIntervalMs(1);
+    QTest::qWait(30);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
+}
+
+void TstOccasionRepository::timerTickAfterClearedUrlAddsZeroGets()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyList(fake);
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    fake.deliverAll();
+    const int n = fake.count(QStringLiteral("GET"), kOccasionsPath);
+    repo.setOccasionRefreshIntervalMs(1);
+    repo.setBaseUrl(QString());
+    QTest::qWait(30);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), n);
+}
+
+void TstOccasionRepository::timerSameItemsDoesNotEmitChanged()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCalendarHappy(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, sixPortBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 6);
+    QSignalSpy changed(&sigs, &TripRepositorySignals::changed);
+    repo.setOccasionRefreshIntervalMs(1);
+    QTRY_COMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 6);
+    QCOMPARE(changed.count(), 0);
+}
+
+void TstOccasionRepository::visibleFailureStillPrefetchesOtherDates()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHalifaxAndSeaCalendar(fake);
+    ArtworkReply failed;
+    failed.status = 500;
+    failed.body = QByteArrayLiteral("{\"code\":500}");
+    fake.scriptOnce(QStringLiteral("GET"), kOccasionsPath, failed);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(threeSeaItems()));
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 2);
+    QCOMPARE(repo.occasions().size(), 5);
+    fake.deliverAll();
+    QCOMPARE(repo.occasions().size(), 5);
+    QCOMPARE(occCache.itemsFor(QStringLiteral("2026-09-27")).size(), 3);
+}
+
+void TstOccasionRepository::prefetchCapsAtSeventeenOtherDays()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, oneTripList());
+    QJsonArray days;
+    days.append(halifaxDay());
+    for (int i = 0; i < 18; ++i) {
+        const QString date = QDate(2026, 10, 1).addDays(i).toString(Qt::ISODate);
+        days.append(dayJson(date, QStringLiteral("sea"), QStringLiteral("At sea"),
+                            QString()));
+    }
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(days));
+    scriptReply(fake, QStringLiteral("GET"), kSegsPath, 200, segmentsBody());
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, emptyListBody());
+    FakeTripRepository miss;
+    seedHalifaxFive(miss);
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, &miss, &sigs, &dayCache, &occCache);
+    configure(repo);
+    repo.refresh();
+    drainUntilReady(fake, repo);
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    fake.deliverAll();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 18);
+    QCOMPARE(occasionGetsFor(fake, QStringLiteral("day_2026-10-18")), 0);
+}
+
+void TstOccasionRepository::idleWithoutMissPathLogsEmpty()
+{
+    FakeArtworkTransport fake;
+    TripRepositorySignals sigs;
+    QTemporaryDir daysTmp;
+    QTemporaryDir occTmp;
+    DayIdentityCache dayCache(daysTmp.path());
+    OccasionCache occCache(occTmp.path());
+    DayTripRepository repo(fake, nullptr, &sigs, &dayCache, &occCache);
+    repo.refresh();
+    QCOMPARE(repo.state(), SyncState::Idle);
+    QVERIFY(repo.occasions().isEmpty());
+    QCOMPARE(fake.calls().size(), 0);
 }
 
 QTEST_MAIN(TstOccasionRepository)
