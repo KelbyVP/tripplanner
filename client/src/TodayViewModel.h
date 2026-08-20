@@ -155,6 +155,7 @@ private slots:
 
 private:
     void notifyAll();
+    void paintDiary(const QVector<Occasion> &rows, const QDate &visible);
     void maybeEnsurePostcard();
     void maybeEnsureCaption();
     void maybeEnsureSelectedOccasion();
@@ -170,7 +171,7 @@ private:
     TripRepositorySignals *m_repoSignals{nullptr};
     QDate m_notifiedDate;
     int m_notifiedSelectedIndex{-1};
-    int m_notifiedOccasionCount{-1};
+    bool m_notified{false};
     QString m_notifiedPostcardTitle;
     AssetChannel *m_channel{nullptr};
     AssetChannelSignals *m_channelSignals{nullptr};

@@ -100,6 +100,27 @@ QString syncChipLabel(Source source, SyncState state, int pendingCount)
     return glyph + QLatin1Char(' ') + QString::number(pendingCount);
 }
 
+bool sameOccasion(const Occasion &a, const Occasion &b)
+{
+    return a.id == b.id && a.name == b.name && a.note == b.note
+        && a.time == b.time && a.clock == b.clock && a.meridiem == b.meridiem
+        && a.critical == b.critical && a.eyebrow == b.eyebrow && a.detail == b.detail
+        && a.start == b.start && a.dayId == b.dayId && a.kind == b.kind
+        && a.end == b.end && a.artworkKey == b.artworkKey;
+}
+
+bool sameOccasions(const QVector<Occasion> &a, const OccasionModel &model)
+{
+    if (a.size() != model.rowCount())
+        return false;
+    for (int i = 0; i < a.size(); ++i) {
+        const Occasion *b = model.at(i);
+        if (!b || !sameOccasion(a.at(i), *b))
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 OccasionModel::OccasionModel(QObject *parent)
@@ -207,7 +228,7 @@ void TodayViewModel::setRepository(ITripRepository *repo, TripRepositorySignals 
     m_repoSignals = repoSignals;
     m_notifiedDate = QDate();
     m_notifiedSelectedIndex = -1;
-    m_notifiedOccasionCount = -1;
+    m_notified = false;
     m_notifiedPostcardTitle.clear();
     if (m_repoSignals)
         QObject::connect(m_repoSignals, &TripRepositorySignals::changed,
@@ -434,41 +455,75 @@ void TodayViewModel::setArtworkState(const QString &state)
     emit journalChanged();
 }
 
+void TodayViewModel::paintDiary(const QVector<Occasion> &rows, const QDate &visible)
+{
+    QString previousId;
+    if (visible == m_notifiedDate) {
+        if (const Occasion *sel = m_occasions.at(m_selectedOccasion)) {
+            if (!sel->id.isEmpty())
+                previousId = sel->id;
+        }
+    }
+
+    m_occasions.setRows(rows);
+
+    int next = -1;
+    if (!previousId.isEmpty()) {
+        for (int i = 0; i < rows.size(); ++i) {
+            if (rows.at(i).id == previousId) {
+                next = i;
+                break;
+            }
+        }
+    } else if (visible == m_notifiedDate) {
+        bool anyId = false;
+        for (const Occasion &row : rows) {
+            if (!row.id.isEmpty()) {
+                anyId = true;
+                break;
+            }
+        }
+        if (!anyId && m_selectedOccasion >= 0 && m_selectedOccasion < rows.size())
+            next = m_selectedOccasion;
+    }
+    m_selectedOccasion = next;
+}
+
 void TodayViewModel::notifyAll()
 {
     const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
     const QDate visible = day ? day->date : QDate();
     const int idx = m_repo ? m_repo->snapshot().selectedIndex : -1;
-    const int n = m_repo ? m_repo->occasions().size() : -1;
     const QString title = postcardTitle(day);
-    // Overlay replace can keep date, pager index, and occasion count.
-    const bool pendingOnly = m_repo
+    const QVector<Occasion> rows = m_repo ? m_repo->occasions() : QVector<Occasion>{};
+    // Skip setRows and K22 only when the full occasion vector is unchanged.
+    if (m_notified
         && visible == m_notifiedDate
         && idx == m_notifiedSelectedIndex
-        && n == m_notifiedOccasionCount
-        && title == m_notifiedPostcardTitle;
-    if (pendingOnly) {
+        && title == m_notifiedPostcardTitle
+        && sameOccasions(rows, m_occasions)) {
         emit fixtureChanged();
         emit journalChanged();
         return;
     }
 
-    m_occasions.setRows(m_repo ? m_repo->occasions() : QVector<Occasion>{});
-    const bool selectionChanged = m_selectedOccasion != -1;
-    m_selectedOccasion = -1;
+    const int previousSelection = m_selectedOccasion;
+    paintDiary(rows, visible);
     maybeEnsurePostcard();
     maybeEnsureCaption();
+    if (m_selectedOccasion >= 0)
+        maybeEnsureSelectedOccasion();
     emit fixtureChanged();
     emit dateLabelChanged();
     emit journalChanged();
     emit occasionsChanged();
-    if (selectionChanged)
+    if (previousSelection != m_selectedOccasion)
         emit selectedOccasionChanged();
     emit detailChanged();
     m_notifiedDate = visible;
     m_notifiedSelectedIndex = idx;
-    m_notifiedOccasionCount = n;
     m_notifiedPostcardTitle = title;
+    m_notified = true;
 }
 
 QString TodayViewModel::dateLabel() const

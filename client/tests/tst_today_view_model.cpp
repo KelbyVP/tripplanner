@@ -42,6 +42,20 @@ private slots:
 
     void repositoryAttachReadsFakeDay();
     void enqueueSameDateKeepsOccasionSelection();
+    void selectionKeptByIdWhenSameDayCountGrows();
+    void selectionKeptByIdWhenSameDayReorders();
+    void sameCountNoteEditRepaintsNote();
+    void selectionResetsWhenIdLeavesTheDay();
+    void fixtureSourceHalifaxFiveGardenCafe();
+    void lastGoodSixAshoreStartAndRedReturn();
+    void lastGoodSameCountNoteEditRepaintsNote();
+    void emptySourceAfterSuccessfulReadIsZeroRows();
+    void dayChangeToSeaFixturePaintsSeaRowsNotHalifax();
+    void visibleDateMissPaintsEmptyNotHalifax();
+    void selectionResetsOnDateChange();
+    void liveReplaceOfFixtureResetsSelection();
+    void fixtureSameCountNoteEditKeepsIndex();
+    void notifyAllPaintStartsNoRepositoryRequest();
     void enqueueSameDateDoesNotCallEnsure();
     void emptyRepositoryUsesHeaderBanner();
     void todayReadsFixture();
@@ -1448,6 +1462,141 @@ void TstTodayViewModel::enqueueSameDateKeepsOccasionSelection()
     QCOMPARE(vm.occasions()->rowCount(), rows);
 }
 
+void TstTodayViewModel::selectionKeptByIdWhenSameDayCountGrows()
+{
+    FakeTripRepository fake;
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    Occasion a;
+    a.id = QStringLiteral("occ-a");
+    a.name = QStringLiteral("A");
+    Occasion b;
+    b.id = QStringLiteral("occ-b");
+    b.name = QStringLiteral("B");
+    row.occasions = {a, b};
+    fake.setVisibleDay(row);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.selectedOccasion(), 0);
+
+    Occasion c;
+    c.id = QStringLiteral("occ-c");
+    c.name = QStringLiteral("C");
+    DayRow grown = row;
+    grown.occasions = {a, b, c};
+    TripSnapshot snap;
+    snap.days = {grown};
+    snap.selectedIndex = 0;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(vm.selectedOccasion(), 0);
+    QCOMPARE(vm.detailName(), QStringLiteral("A"));
+}
+
+void TstTodayViewModel::selectionKeptByIdWhenSameDayReorders()
+{
+    FakeTripRepository fake;
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    Occasion a;
+    a.id = QStringLiteral("occ-a");
+    a.name = QStringLiteral("A");
+    Occasion b;
+    b.id = QStringLiteral("occ-b");
+    b.name = QStringLiteral("B");
+    row.occasions = {a, b};
+    fake.setVisibleDay(row);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.selectedOccasion(), 0);
+
+    DayRow swapped = row;
+    swapped.occasions = {b, a};
+    TripSnapshot snap;
+    snap.days = {swapped};
+    snap.selectedIndex = 0;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(vm.selectedOccasion(), 1);
+    QAbstractItemModel *model = vm.occasions();
+    const QModelIndex idx = model->index(vm.selectedOccasion(), 0);
+    QCOMPARE(model->data(idx, model->roleNames().key("name")).toString(),
+             QStringLiteral("A"));
+}
+
+void TstTodayViewModel::sameCountNoteEditRepaintsNote()
+{
+    FakeTripRepository fake;
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    Occasion a;
+    a.id = QStringLiteral("occ-a");
+    a.name = QStringLiteral("A");
+    a.note = QStringLiteral("casual");
+    Occasion b;
+    b.id = QStringLiteral("occ-b");
+    b.name = QStringLiteral("B");
+    b.note = QStringLiteral("smart casual");
+    row.occasions = {a, b};
+    fake.setVisibleDay(row);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.detailBody(), QStringLiteral("casual"));
+
+    a.note = QStringLiteral("formal");
+    DayRow edited = row;
+    edited.occasions = {a, b};
+    TripSnapshot snap;
+    snap.days = {edited};
+    snap.selectedIndex = 0;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(vm.occasions()->rowCount(), 2);
+    QCOMPARE(vm.selectedOccasion(), 0);
+    QCOMPARE(vm.detailName(), QStringLiteral("A"));
+    QCOMPARE(vm.detailBody(), QStringLiteral("formal"));
+    QAbstractItemModel *model = vm.occasions();
+    QCOMPARE(model->data(model->index(0, 0), model->roleNames().key("note")).toString(),
+             QStringLiteral("formal"));
+}
+
+void TstTodayViewModel::selectionResetsWhenIdLeavesTheDay()
+{
+    FakeTripRepository fake;
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    Occasion a;
+    a.id = QStringLiteral("occ-a");
+    a.name = QStringLiteral("A");
+    Occasion b;
+    b.id = QStringLiteral("occ-b");
+    b.name = QStringLiteral("B");
+    row.occasions = {a, b};
+    fake.setVisibleDay(row);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    vm.setSelectedOccasion(0);
+
+    Occasion c;
+    c.id = QStringLiteral("occ-c");
+    c.name = QStringLiteral("C");
+    DayRow dropped = row;
+    dropped.occasions = {b, c};
+    TripSnapshot snap;
+    snap.days = {dropped};
+    snap.selectedIndex = 0;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(vm.selectedOccasion(), -1);
+}
+
 void TstTodayViewModel::enqueueSameDateDoesNotCallEnsure()
 {
     FakeArtworkTransport transport;
@@ -2626,6 +2775,45 @@ int chromeWordCount(const QString &text)
     return text.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
 }
 
+Occasion mappedPortOccasion(const QString &id, const QString &name, const QString &note,
+                            const QString &time, const QString &start, bool critical)
+{
+    Occasion o;
+    o.id = id;
+    o.name = name;
+    o.note = note;
+    o.time = time;
+    o.start = start;
+    o.critical = critical;
+    o.kind = critical ? QStringLiteral("transit") : QString();
+    o.dayId = QStringLiteral("day_2026-09-28");
+    return o;
+}
+
+QVector<Occasion> lastGoodHalifaxSix()
+{
+    return {
+        mappedPortOccasion(QStringLiteral("o1"), QStringLiteral("Ashore / tender"),
+                           QStringLiteral("casual"), QStringLiteral("8:00 AM"),
+                           QStringLiteral("08:00"), false),
+        mappedPortOccasion(QStringLiteral("o2"), QStringLiteral("Port time / excursion"),
+                           QStringLiteral("active / sportswear"), QStringLiteral("9:00 AM"),
+                           QStringLiteral("09:00"), false),
+        mappedPortOccasion(QStringLiteral("o3"), QStringLiteral("Lunch ashore"),
+                           QStringLiteral("casual"), QStringLiteral("1:00 PM"),
+                           QStringLiteral("13:00"), false),
+        mappedPortOccasion(QStringLiteral("o4"), QStringLiteral("Return to ship"),
+                           QStringLiteral("casual"), QStringLiteral("3:00 PM"),
+                           QStringLiteral("15:00"), true),
+        mappedPortOccasion(QStringLiteral("o5"), QStringLiteral("Dinner onboard"),
+                           QStringLiteral("smart casual"), QStringLiteral("6:30 PM"),
+                           QStringLiteral("18:30"), false),
+        mappedPortOccasion(QStringLiteral("o6"), QStringLiteral("Evening entertainment"),
+                           QStringLiteral("smart casual"), QStringLiteral("8:30 PM"),
+                           QStringLiteral("20:30"), false),
+    };
+}
+
 DayRow overlayHalifaxRow()
 {
     DayRow row;
@@ -3230,6 +3418,250 @@ void TstTodayViewModel::overlayReplaceEmptyOct5ReEnsuresArtworkIdle()
     QCOMPARE(art.state(), QStringLiteral("idle"));
     QVERIFY(art.placeName().isEmpty());
     QVERIFY(!art.subjectKey().contains(QStringLiteral("atlantic")));
+}
+
+void TstTodayViewModel::fixtureSourceHalifaxFiveGardenCafe()
+{
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(fake.source(), Source::Fixture);
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    vm.setSelectedOccasion(0);
+    QVERIFY(vm.detailBody().contains(QStringLiteral("Garden Cafe")));
+}
+
+void TstTodayViewModel::lastGoodSixAshoreStartAndRedReturn()
+{
+    FakeTripRepository fake;
+    DayRow row = overlayHalifaxRow();
+    row.occasions = lastGoodHalifaxSix();
+    fake.setVisibleDay(row);
+    fake.setSource(Source::LastGood);
+    fake.setState(SyncState::Offline);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+
+    auto *model = qobject_cast<OccasionModel *>(vm.occasions());
+    QVERIFY(model);
+    const Occasion *first = model->at(0);
+    QVERIFY(first);
+    QCOMPARE(first->name, QStringLiteral("Ashore / tender"));
+    QCOMPARE(first->start, QStringLiteral("08:00"));
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.detailBody(), QStringLiteral("casual"));
+
+    bool foundReturn = false;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const Occasion *rowAt = model->at(i);
+        QVERIFY(rowAt);
+        if (rowAt->name != QStringLiteral("Return to ship"))
+            continue;
+        QCOMPARE(rowAt->critical, true);
+        QCOMPARE(model->data(model->index(i, 0), OccasionModel::CriticalRole).toBool(),
+                 true);
+        foundReturn = true;
+    }
+    QVERIFY(foundReturn);
+}
+
+void TstTodayViewModel::lastGoodSameCountNoteEditRepaintsNote()
+{
+    FakeTripRepository fake;
+    DayRow row = overlayHalifaxRow();
+    row.occasions = lastGoodHalifaxSix();
+    fake.setVisibleDay(row);
+    fake.setSource(Source::LastGood);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.detailBody(), QStringLiteral("casual"));
+
+    QVector<Occasion> edited = lastGoodHalifaxSix();
+    edited[0].note = QStringLiteral("smart casual");
+    DayRow next = row;
+    next.occasions = edited;
+    TripSnapshot snap = fake.snapshot();
+    snap.days = {next};
+    snap.selectedIndex = 0;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+    QCOMPARE(vm.selectedOccasion(), 0);
+    QCOMPARE(vm.detailName(), QStringLiteral("Ashore / tender"));
+    QCOMPARE(vm.detailBody(), QStringLiteral("smart casual"));
+}
+
+void TstTodayViewModel::emptySourceAfterSuccessfulReadIsZeroRows()
+{
+    FakeTripRepository fake;
+    DayRow row = overlayHalifaxRow();
+    row.occasions = lastGoodHalifaxSix();
+    fake.setVisibleDay(row);
+    fake.setSource(Source::LastGood);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+
+    DayRow empty = row;
+    empty.occasions.clear();
+    TripSnapshot snap = fake.snapshot();
+    snap.days = {empty};
+    snap.selectedIndex = 0;
+    fake.setSnapshot(snap);
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+    QVERIFY(vm.detailName().isEmpty());
+}
+
+void TstTodayViewModel::dayChangeToSeaFixturePaintsSeaRowsNotHalifax()
+{
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    vm.setSelectedOccasion(0);
+
+    vm.selectPrevDay();
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Sunday, September 27"));
+    QCOMPARE(vm.occasions()->rowCount(), 2);
+    QCOMPARE(vm.selectedOccasion(), -1);
+    QAbstractItemModel *model = vm.occasions();
+    QCOMPARE(model->data(model->index(0, 0), model->roleNames().key("name")).toString(),
+             QStringLiteral("Pool / open deck"));
+}
+
+void TstTodayViewModel::visibleDateMissPaintsEmptyNotHalifax()
+{
+    FakeTripRepository fake;
+    DayRow miss;
+    miss.date = QDate(2026, 10, 1);
+    miss.portTitle = QStringLiteral("Somewhere else");
+    fake.setVisibleDay(miss);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+}
+
+void TstTodayViewModel::selectionResetsOnDateChange()
+{
+    FakeTripRepository fake;
+    DayRow halifax = overlayHalifaxRow();
+    halifax.occasions = lastGoodHalifaxSix();
+    DayRow sea = overlayHalifaxRow();
+    sea.date = QDate(2026, 9, 27);
+    sea.portTitle = QStringLiteral("Atlantic");
+    sea.placeName = QStringLiteral("Atlantic");
+    sea.dayNumber = 2;
+    Occasion pool;
+    pool.id = QStringLiteral("sea-pool");
+    pool.name = QStringLiteral("Pool / open deck");
+    Occasion dinner;
+    dinner.id = QStringLiteral("sea-dinner");
+    dinner.name = QStringLiteral("Dinner onboard");
+    sea.occasions = {pool, dinner};
+    TripSnapshot snap;
+    snap.source = Source::LastGood;
+    snap.state = SyncState::Ready;
+    snap.days = {sea, halifax};
+    snap.selectedIndex = 1;
+    snap.header.liveDate = halifax.date;
+    fake.setSnapshot(snap);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.selectedOccasion(), 0);
+
+    vm.selectPrevDay();
+    QCOMPARE(vm.occasions()->rowCount(), 2);
+    QCOMPARE(vm.selectedOccasion(), -1);
+}
+
+void TstTodayViewModel::liveReplaceOfFixtureResetsSelection()
+{
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.selectedOccasion(), 0);
+
+    TripSnapshot snap = fake.snapshot();
+    DayRow live = snap.days.at(snap.selectedIndex);
+    live.occasions = lastGoodHalifaxSix();
+    snap.days[snap.selectedIndex] = live;
+    snap.source = Source::LastGood;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+    QCOMPARE(vm.selectedOccasion(), -1);
+}
+
+void TstTodayViewModel::fixtureSameCountNoteEditKeepsIndex()
+{
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.selectedOccasion(), -1);
+
+    TripSnapshot snap = fake.snapshot();
+    QVERIFY(!snap.days.isEmpty());
+    QVERIFY(!snap.days.at(snap.selectedIndex).occasions.isEmpty());
+    QVERIFY(snap.days.at(snap.selectedIndex).occasions.at(0).id.isEmpty());
+    snap.days[snap.selectedIndex].occasions[0].note = QStringLiteral("edited cafe");
+    fake.setSnapshot(snap);
+
+    QCOMPARE(vm.selectedOccasion(), -1);
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QAbstractItemModel *model = vm.occasions();
+    QCOMPARE(model->data(model->index(0, 0), model->roleNames().key("note")).toString(),
+             QStringLiteral("edited cafe"));
+
+    vm.setSelectedOccasion(0);
+    snap = fake.snapshot();
+    snap.days[snap.selectedIndex].occasions[0].note = QStringLiteral("second edit");
+    fake.setSnapshot(snap);
+    QCOMPARE(vm.selectedOccasion(), 0);
+    QCOMPARE(model->data(model->index(0, 0), model->roleNames().key("note")).toString(),
+             QStringLiteral("second edit"));
+}
+
+void TstTodayViewModel::notifyAllPaintStartsNoRepositoryRequest()
+{
+    FakeTripRepository fake;
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    Occasion a;
+    a.id = QStringLiteral("occ-a");
+    a.name = QStringLiteral("A");
+    row.occasions = {a};
+    fake.setVisibleDay(row);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    const int afterAttach = fake.refreshCount;
+
+    Occasion b;
+    b.id = QStringLiteral("occ-b");
+    b.name = QStringLiteral("B");
+    DayRow grown = row;
+    grown.occasions = {a, b};
+    TripSnapshot snap;
+    snap.days = {grown};
+    snap.selectedIndex = 0;
+    fake.setSnapshot(snap);
+
+    QCOMPARE(fake.refreshCount, afterAttach);
+    QCOMPARE(vm.occasions()->rowCount(), 2);
 }
 
 QTEST_MAIN(TstTodayViewModel)
