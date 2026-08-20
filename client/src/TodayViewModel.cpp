@@ -100,22 +100,13 @@ QString syncChipLabel(Source source, SyncState state, int pendingCount)
     return glyph + QLatin1Char(' ') + QString::number(pendingCount);
 }
 
-bool sameOccasion(const Occasion &a, const Occasion &b)
-{
-    return a.id == b.id && a.name == b.name && a.note == b.note
-        && a.time == b.time && a.clock == b.clock && a.meridiem == b.meridiem
-        && a.critical == b.critical && a.eyebrow == b.eyebrow && a.detail == b.detail
-        && a.start == b.start && a.dayId == b.dayId && a.kind == b.kind
-        && a.end == b.end && a.artworkKey == b.artworkKey;
-}
-
 bool sameOccasions(const QVector<Occasion> &a, const OccasionModel &model)
 {
     if (a.size() != model.rowCount())
         return false;
     for (int i = 0; i < a.size(); ++i) {
         const Occasion *b = model.at(i);
-        if (!b || !sameOccasion(a.at(i), *b))
+        if (!b || a.at(i) != *b)
             return false;
     }
     return true;

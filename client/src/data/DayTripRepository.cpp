@@ -39,23 +39,6 @@ int indexOfDate(const QVector<DayRow> &days, QDate keep, QDate live)
     return 0;
 }
 
-bool sameOccasionRows(const QVector<Occasion> &a, const QVector<Occasion> &b)
-{
-    if (a.size() != b.size())
-        return false;
-    for (int i = 0; i < a.size(); ++i) {
-        const Occasion &x = a.at(i);
-        const Occasion &y = b.at(i);
-        if (x.id != y.id || x.name != y.name || x.note != y.note || x.time != y.time
-            || x.clock != y.clock || x.meridiem != y.meridiem || x.critical != y.critical
-            || x.eyebrow != y.eyebrow || x.detail != y.detail || x.start != y.start
-            || x.dayId != y.dayId || x.kind != y.kind || x.end != y.end
-            || x.artworkKey != y.artworkKey)
-            return false;
-    }
-    return true;
-}
-
 void logOccasionList(const QString &tag, const QDate &date, int count, const QString &source)
 {
     const QString iso = date.isValid() ? date.toString(Qt::ISODate) : QString();
@@ -755,7 +738,7 @@ void DayTripRepository::applyOccasionReply(const QDate &date, const QString &day
     const QVector<Occasion> mapped = mapOccasionItems(items, dayId);
     m_occasionMapped.insert(date, mapped);
     m_occasionResolved.insert(date);
-    if (nowVisible && (!wasResolved || !sameOccasionRows(previous, mapped)))
+    if (nowVisible && (!wasResolved || previous != mapped))
         emitChanged();
     if (visible) {
         logOccasionList(mapped.isEmpty() ? QStringLiteral("empty") : QStringLiteral("ready"),

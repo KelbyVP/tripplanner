@@ -1250,6 +1250,7 @@ void TstOccasionRepository::intervalZeroStopsTimer()
     drainUntilReady(fake, repo);
     fake.deliverAll();
     QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    repo.setOccasionRefreshIntervalMs(1);
     repo.setOccasionRefreshIntervalMs(0);
     QTest::qWait(30);
     QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);

@@ -41,6 +41,10 @@ struct Occasion {
     QString id;
     QString kind;
     QString end;
+
+    // One comparison for the 60 s poll and the diary paint, so a new field cannot
+    // update one list and miss the other.
+    bool operator==(const Occasion &) const = default;
 };
 
 /// One member of the travelling group on the Leave-by screen.
