@@ -45,10 +45,11 @@ set(TP_TEST_ENVIRONMENT
     "QT_LOGGING_TO_CONSOLE=1")
 
 # Applies the headless platform and the Qt DLL path to one ctest test.
+# Unset live-channel env so a user-level TP_URL cannot flip idle look-lock.
 function(tp_set_test_environment name)
     set_tests_properties(${name} PROPERTIES
         ENVIRONMENT "${TP_TEST_ENVIRONMENT}"
-        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${TP_QT_BIN_DIR_NATIVE}"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${TP_QT_BIN_DIR_NATIVE};TP_URL=unset:;TP_ARTWORK_PASSWORD=unset:;TP_TRIP_ID=unset:;TP_TRIP_RESERVATION=unset:;TP_LIVE_DATE=unset:"
         # Backstop: no test may stall the gate, whatever the cause.
         TIMEOUT 120)
 endfunction()
@@ -75,6 +76,8 @@ function(tp_add_cpp_test name source)
 endfunction()
 
 tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp)
+tp_add_cpp_test(tst_day_identity_project tst_day_identity_project.cpp)
+tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp)
 tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp)
 tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)

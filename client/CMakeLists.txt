@@ -43,6 +43,8 @@ set(TP_SOURCES
     src/artwork/AssetDescriptors.cpp
     src/artwork/AssetReplyRouter.cpp
     src/artwork/ArtworkPipelineLog.cpp
+    src/artwork/DayIdentityProject.cpp
+    src/artwork/DayIdentityCache.cpp
     src/data/FixtureRepository.cpp
 )
 

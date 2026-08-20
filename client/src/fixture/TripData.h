@@ -53,6 +53,12 @@ struct TripHeader {
     QString shipShortName;
     int dayCount{0};
     QDate liveDate;
+    QString id;
+    QString name;
+    QString reservation;
+    QString vehicleName;
+    QDate start;
+    QDate end;
 };
 
 /// Every value the design fixture carries. Empty until a document loads.
@@ -82,4 +88,10 @@ struct TripData {
     double journeyProgress{0};
     QVector<Occasion> occasions;
     QVector<GroupRow> groupRows;
+    QString id;
+    QString placeName;
+    QString country;
+    QString scope;
+    int segmentTimeOffsetMin{0};
+    QString vehicleName;
 };
