@@ -157,6 +157,13 @@ private slots:
     void createWithUrlPasswordAndLastGoodPaintsLiveJournalAndOfflineChip();
     void createWithoutUrlStaysFixtureHalifaxChrome();
 
+    void liveHalifaxKeysArtworkAndCaptionFromRepository();
+    void prefetchWalksRepositoryDaysWithoutWaiting();
+    void rememberVisibleHeroUsesPlaceNameOnOverlay();
+    void liveHeroMissWithUrlSetIsEmpty();
+    void live20261005EmptyTitleLeavesArtworkIdleCaptionKeyed();
+    void fixtureSourceStillPassesFixturePortTitleAndDate();
+
 private:
     FixtureTrip m_fixture{nullptr};
     TripRepositorySignals m_repoSignals;
@@ -2631,7 +2638,58 @@ DayRow overlayHalifaxRow()
     row.dayNumber = 3;
     row.dayCount = 17;
     row.liveDate = QDate(2026, 9, 28);
+    row.id = QStringLiteral("day_2026-09-28");
+    row.scope = QStringLiteral("scope_escape");
     return row;
+}
+
+DayRow overlayEmptyOct5Row()
+{
+    DayRow row;
+    row.date = QDate(2026, 10, 5);
+    row.portTitle = QString();
+    row.placeName = QString();
+    row.country = QString();
+    row.vehicleName = QStringLiteral("Norwegian Escape");
+    row.shipShortName = QStringLiteral("Escape");
+    row.label = QString();
+    row.dayNumber = 10;
+    row.dayCount = 17;
+    row.liveDate = QDate(2026, 10, 5);
+    row.dayKind = QStringLiteral("sea");
+    row.id = QStringLiteral("day_2026-10-05");
+    row.scope = QStringLiteral("scope_escape");
+    return row;
+}
+
+QSet<QString> daysFilterPlaces(const FakeArtworkTransport &fake)
+{
+    QSet<QString> places;
+    const QRegularExpression re(QStringLiteral("place_name = \"([^\"]*)\""));
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QStringLiteral("GET") || call.url.path() != kDaysPath)
+            continue;
+        const QString filter = QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"));
+        const QRegularExpressionMatch match = re.match(filter);
+        if (match.hasMatch())
+            places.insert(match.captured(1));
+    }
+    return places;
+}
+
+QSet<QString> daysFilterDates(const FakeArtworkTransport &fake)
+{
+    QSet<QString> dates;
+    const QRegularExpression re(QStringLiteral("date ~ \"([0-9-]+)\""));
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QStringLiteral("GET") || call.url.path() != kDaysPath)
+            continue;
+        const QString filter = QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"));
+        const QRegularExpressionMatch match = re.match(filter);
+        if (match.hasMatch())
+            dates.insert(match.captured(1));
+    }
+    return dates;
 }
 
 DayIdentitySnapshot halifaxLastGood()
@@ -2870,6 +2928,270 @@ void TstTodayViewModel::createWithoutUrlStaysFixtureHalifaxChrome()
     QCOMPARE(today->fixtureBanner(), QStringLiteral("design fixture - not sync"));
     QVERIFY(today->syncChip().isEmpty());
     QCOMPARE(today->dateLabel(), QStringLiteral("Monday, September 28"));
+}
+
+void TstTodayViewModel::liveHalifaxKeysArtworkAndCaptionFromRepository()
+{
+    FakeTripRepository fake;
+    fake.setVisibleDay(overlayHalifaxRow());
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptEmptyArtworks(artFake);
+    FakeArtworkTransport capFake;
+    scriptAuthOk(capFake);
+    scriptReply(capFake, QStringLiteral("GET"), kDaysPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
+                    "\"date\":\"2026-09-28\"}]}"));
+    scriptReply(capFake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/captions/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    scriptReply(capFake, QStringLiteral("POST"),
+                QStringLiteral("/api/collections/captions/records"), 201,
+                QByteArrayLiteral("{\"id\":\"c-new\",\"status\":\"requested\"}"));
+
+    AssetChannel art(artFake, artworkDescriptor());
+    art.setPassword(QStringLiteral("secret"));
+    AssetChannel cap(capFake, captionDescriptor());
+    cap.setPassword(QStringLiteral("secret"));
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setCaptionChannel(&cap);
+    vm.setBaseUrl(kTestHost);
+    vm.setRepository(&fake, fake.repoSignals());
+
+    QCOMPARE(art.placeName(), QStringLiteral("Halifax"));
+    QCOMPARE(art.country(), QStringLiteral("Canada"));
+    QVERIFY(art.subjectKey().contains(QStringLiteral("halifax")));
+    QCOMPARE(cap.subjectKey(), QStringLiteral("days:2026-09-28"));
+    QTRY_VERIFY(daysFilterPlaces(artFake).contains(QStringLiteral("Halifax")));
+    QTRY_VERIFY(daysFilterDates(artFake).contains(QStringLiteral("2026-09-28")));
+}
+
+void TstTodayViewModel::prefetchWalksRepositoryDaysWithoutWaiting()
+{
+    FakeTripRepository repo;
+    DayRow halifax = overlayHalifaxRow();
+    DayRow empty = overlayEmptyOct5Row();
+    DayRow halifaxAgain = overlayHalifaxRow();
+    halifaxAgain.date = QDate(2026, 10, 7);
+    halifaxAgain.dayNumber = 12;
+    DayRow sydney = overlayHalifaxRow();
+    sydney.date = QDate(2026, 9, 29);
+    sydney.portTitle = QStringLiteral("Sydney NS, Canada");
+    sydney.placeName = QStringLiteral("Sydney NS");
+    sydney.dayNumber = 4;
+    sydney.id = QStringLiteral("day_2026-09-29");
+    TripSnapshot snap;
+    snap.source = Source::Live;
+    snap.state = SyncState::Ready;
+    snap.days = {halifax, empty, halifaxAgain, sydney};
+    snap.selectedIndex = 0;
+    snap.header.liveDate = halifax.date;
+    repo.setSnapshot(snap);
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptHalifaxAndSydneyDays(fake);
+    scriptLivePostcard(fake);
+
+    AssetChannel channel(fake, artworkDescriptor());
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setPollIntervalMs(60000);
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&channel);
+    vm.setBaseUrl(kTestHost);
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    vm.setRepository(&repo, repo.repoSignals());
+    QCOMPARE(spy.count(), 0);
+
+    for (int i = 0; i < 64; ++i) {
+        fake.deliverAll();
+        QCoreApplication::processEvents();
+    }
+
+    const QSet<QString> places = daysFilterPlaces(fake);
+    const QSet<QString> dates = daysFilterDates(fake);
+    QVERIFY(places.contains(QStringLiteral("Halifax")));
+    QVERIFY(places.contains(QStringLiteral("Sydney NS")));
+    QVERIFY(!places.contains(QString()));
+    QCOMPARE(places.size(), 2);
+    QVERIFY(dates.contains(QStringLiteral("2026-09-28")));
+    QVERIFY(dates.contains(QStringLiteral("2026-09-29")));
+    QVERIFY(!dates.contains(QStringLiteral("2026-10-05")));
+    QVERIFY(!dates.contains(QStringLiteral("2026-10-07")));
+    QCOMPARE(dates.size(), 2);
+}
+
+void TstTodayViewModel::rememberVisibleHeroUsesPlaceNameOnOverlay()
+{
+    FakeTripRepository fake;
+    DayRow halifax = overlayHalifaxRow();
+    DayRow empty = overlayEmptyOct5Row();
+    TripSnapshot snap;
+    snap.source = Source::Live;
+    snap.state = SyncState::Ready;
+    snap.days = {halifax, empty};
+    snap.selectedIndex = 0;
+    snap.header.liveDate = halifax.date;
+    fake.setSnapshot(snap);
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptReply(artFake, QStringLiteral("GET"), kArtworksPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
+                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
+                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
+                    "\"width\":1080,\"height\":720}]}"));
+    scriptReply(artFake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-1/card.webp"),
+                200, QByteArrayLiteral("webp-bytes"));
+
+    AssetChannel channel(artFake, artworkDescriptor());
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(tmp.path());
+    channel.setPollIntervalMs(60000);
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&channel);
+    vm.setBaseUrl(kTestHost);
+    vm.setRepository(&fake, fake.repoSignals());
+
+    QTRY_COMPARE(channel.placeName(), QStringLiteral("Halifax"));
+    QTRY_VERIFY(vm.heroSource().startsWith(QStringLiteral("file:")));
+
+    QVERIFY(fake.selectDate(QDate(2026, 10, 5)));
+    QCOMPARE(channel.placeName(), QString());
+    QCOMPARE(channel.state(), QStringLiteral("idle"));
+    QVERIFY(vm.heroSource().isEmpty());
+    QVERIFY(!vm.heroSource().contains(QStringLiteral("halifax")));
+}
+
+void TstTodayViewModel::liveHeroMissWithUrlSetIsEmpty()
+{
+    FakeTripRepository fake;
+    DayRow row = overlayHalifaxRow();
+    row.artworkKey = QStringLiteral("day4-halifax");
+    fake.setVisibleDay(row);
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+
+    QVERIFY(m_fixture.loadManifest(
+        QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json")));
+    TripSnapshot snap = fake.snapshot();
+    snap.artworkByKey = m_fixture.manifest();
+    fake.setSnapshot(snap);
+
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptEmptyArtworks(artFake);
+    AssetChannel channel(artFake, artworkDescriptor());
+    channel.setPassword(QStringLiteral("secret"));
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&channel);
+    vm.setBaseUrl(kTestHost);
+    vm.setRepository(&fake, fake.repoSignals());
+
+    QVERIFY(vm.heroSource().isEmpty());
+    QVERIFY(!vm.heroSource().contains(QStringLiteral("day4-halifax")));
+    QVERIFY(!vm.heroSource().startsWith(QStringLiteral("qrc:")));
+}
+
+void TstTodayViewModel::live20261005EmptyTitleLeavesArtworkIdleCaptionKeyed()
+{
+    FakeTripRepository fake;
+    DayRow row = overlayEmptyOct5Row();
+    row.portTitle = QStringLiteral("Atlantic crossing");
+    fake.setVisibleDay(row);
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptEmptyArtworks(artFake);
+    FakeArtworkTransport capFake;
+    scriptAuthOk(capFake);
+    scriptReply(capFake, QStringLiteral("GET"), kDaysPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"day-empty\",\"scope\":\"scope-1\","
+                    "\"date\":\"2026-10-05\"}]}"));
+    scriptReply(capFake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/captions/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    scriptReply(capFake, QStringLiteral("POST"),
+                QStringLiteral("/api/collections/captions/records"), 201,
+                QByteArrayLiteral("{\"id\":\"c-new\",\"status\":\"requested\"}"));
+
+    AssetChannel art(artFake, artworkDescriptor());
+    art.setPassword(QStringLiteral("secret"));
+    AssetChannel cap(capFake, captionDescriptor());
+    cap.setPassword(QStringLiteral("secret"));
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setCaptionChannel(&cap);
+    vm.setBaseUrl(kTestHost);
+    vm.setRepository(&fake, fake.repoSignals());
+
+    QCOMPARE(art.state(), QStringLiteral("idle"));
+    QVERIFY(art.placeName().isEmpty());
+    QVERIFY(!art.subjectKey().contains(QStringLiteral("atlantic")));
+    QCOMPARE(cap.subjectKey(), QStringLiteral("days:2026-10-05"));
+    QVERIFY(cap.state() != QStringLiteral("idle"));
+    QVERIFY(vm.stampPlace().isEmpty());
+    QVERIFY(!vm.stampPlace().contains(QStringLiteral("ATLANTIC")));
+    QVERIFY(vm.heroSource().isEmpty());
+    QCOMPARE(artFake.count(QStringLiteral("GET"), kDaysPath), 0);
+}
+
+void TstTodayViewModel::fixtureSourceStillPassesFixturePortTitleAndDate()
+{
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptEmptyArtworks(artFake);
+    FakeArtworkTransport capFake;
+    scriptAuthOk(capFake);
+    scriptReply(capFake, QStringLiteral("GET"), kDaysPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
+                    "\"date\":\"2026-09-28\"}]}"));
+    scriptReply(capFake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/captions/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    scriptReply(capFake, QStringLiteral("POST"),
+                QStringLiteral("/api/collections/captions/records"), 201,
+                QByteArrayLiteral("{\"id\":\"c-new\",\"status\":\"requested\"}"));
+
+    AssetChannel art(artFake, artworkDescriptor());
+    art.setPassword(QStringLiteral("secret"));
+    AssetChannel cap(capFake, captionDescriptor());
+    cap.setPassword(QStringLiteral("secret"));
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setCaptionChannel(&cap);
+    vm.setBaseUrl(kTestHost);
+    vm.setRepository(&m_repo, &m_repoSignals);
+
+    QCOMPARE(art.placeName(), QStringLiteral("Halifax"));
+    QCOMPARE(art.country(), QStringLiteral("Canada"));
+    QVERIFY(art.subjectKey().contains(QStringLiteral("halifax")));
+    QCOMPARE(cap.subjectKey(), QStringLiteral("days:2026-09-28"));
 }
 
 QTEST_MAIN(TstTodayViewModel)

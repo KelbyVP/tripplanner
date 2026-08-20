@@ -37,6 +37,7 @@ function Write-Fail([string]$msg) {
 
 Write-Host "TripPlanner client verify-ui (Briefs 06, 08, 09, and 10)"
 Write-Host "Qt kit: $QtPrefix"
+# Keys follow repository source, not JSON, when overlay is live/last-good.
 
 # 1) No-network greps. Artwork C++ and tst_artwork_channel may use QNetwork.
 # QML and all other C++ stay off the network (Brief 06b K7, K20).

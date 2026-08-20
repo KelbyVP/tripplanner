@@ -37,6 +37,36 @@ QString usableCacheFileUrl(const QString &url)
     return QUrl::fromLocalFile(path).toString();
 }
 
+bool overlayIdentity(const DayRow *day)
+{
+    if (!day)
+        return false;
+    return !day->placeName.trimmed().isEmpty()
+        || !day->country.trimmed().isEmpty()
+        || !day->id.isEmpty()
+        || !day->scope.isEmpty()
+        || !day->vehicleName.isEmpty();
+}
+
+/// Empty overlay place does not copy a leftover fixture title onto artwork.
+QString postcardTitle(const DayRow *day)
+{
+    if (!day)
+        return {};
+    if (overlayIdentity(day) && day->placeName.trimmed().isEmpty())
+        return {};
+    return day->portTitle;
+}
+
+QString visibleHeroPort(const DayRow *day)
+{
+    if (!day)
+        return {};
+    if (overlayIdentity(day))
+        return day->placeName.trimmed();
+    return splitOnce(day->portTitle, QLatin1Char(',')).first;
+}
+
 /// TDD-01 :867-870 / :872-874. Fixture never paints the offline glyph.
 QString syncChipLabel(Source source, SyncState state, int pendingCount)
 {
@@ -283,7 +313,7 @@ void TodayViewModel::maybeEnsurePostcard()
     const DayRow *day = m_repo->visibleDay();
     const QString previous = artworkState();
     m_channel->ensure(AssetJobs::postcardHero(day ? day->date : QDate(),
-                                             day ? day->portTitle : QString()));
+                                             postcardTitle(day)));
     m_channel->prefetchDayOccasions();
     m_channel->retryPending();
     rememberVisibleHero();
@@ -309,16 +339,21 @@ void TodayViewModel::prefetchOtherDays()
     const QDate visibleDate = visibleDay ? visibleDay->date : QDate();
     const QString previous = artworkState();
     QSet<QString> seenDates;
+    QSet<QString> seenTitles;
     for (const DayRow &day : m_repo->snapshot().days) {
-        if (!day.date.isValid() || day.portTitle.trimmed().isEmpty())
+        if (!day.date.isValid())
+            continue;
+        const QString title = postcardTitle(&day);
+        if (title.trimmed().isEmpty())
             continue;
         const QString iso = day.date.toString(Qt::ISODate);
-        if (seenDates.contains(iso))
+        if (seenDates.contains(iso) || seenTitles.contains(title))
             continue;
         seenDates.insert(iso);
+        seenTitles.insert(title);
         if (iso == visibleDate.toString(Qt::ISODate))
             continue;
-        m_channel->prefetch(AssetJobs::postcardPrefetch(day.date, day.portTitle));
+        m_channel->prefetch(AssetJobs::postcardPrefetch(day.date, title));
     }
     m_channel->retryPending();
     rememberVisibleHero();
@@ -473,6 +508,8 @@ QString TodayViewModel::stampPlace() const
     const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
     if (!day)
         return QString();
+    if (overlayIdentity(day) && day->placeName.trimmed().isEmpty())
+        return QString();
     if (!day->placeName.trimmed().isEmpty())
         return day->placeName.toUpper();
     return splitOnce(day->portTitle, QLatin1Char(',')).first.toUpper();
@@ -482,6 +519,8 @@ QString TodayViewModel::stampRegion() const
 {
     const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
     if (!day)
+        return QString();
+    if (overlayIdentity(day) && day->placeName.trimmed().isEmpty())
         return QString();
     if (!day->placeName.trimmed().isEmpty())
         return day->country.trimmed().toUpper();
@@ -521,8 +560,7 @@ void TodayViewModel::rememberVisibleHero()
     if (!m_channel || !m_repo)
         return;
     const DayRow *day = m_repo->visibleDay();
-    const QString visiblePort =
-        splitOnce(day ? day->portTitle : QString(), QLatin1Char(',')).first;
+    const QString visiblePort = visibleHeroPort(day);
     if (m_channel->placeName() != visiblePort)
         return;
     const QString url = usableCacheFileUrl(m_channel->cachedFileUrl());
@@ -555,15 +593,12 @@ QString TodayViewModel::heroSource() const
     if (!day)
         return QString();
     QString cached;
+    const QString visiblePort = visibleHeroPort(day);
     if (m_channel) {
-        const QString visiblePort =
-            splitOnce(day->portTitle, QLatin1Char(',')).first;
         if (m_channel->placeName() == visiblePort)
             cached = usableCacheFileUrl(m_channel->cachedFileUrl());
     }
     if (cached.isEmpty()) {
-        const QString visiblePort =
-            splitOnce(day->portTitle, QLatin1Char(',')).first;
         if (m_visibleHeroPort == visiblePort)
             cached = usableCacheFileUrl(m_visibleHeroUrl);
     }
