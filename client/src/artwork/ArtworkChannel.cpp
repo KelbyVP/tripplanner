@@ -91,13 +91,12 @@ ArtworkChannelSignals *ArtworkChannel::channelSignals() const
 
 void ArtworkChannel::notifyChanged()
 {
-    if (!m_runningOccasionLabel.isEmpty() && !m_subjectKey.isEmpty()) {
+    if (m_runningJob.kind == PendingJob::Kind::Occasion
+        && !m_runningOccasionLabel.isEmpty() && !m_subjectKey.isEmpty()) {
         m_dayOccasionKeyByLabel.insert(ArtworkEnsure::slugPart(m_runningOccasionLabel),
                                        m_subjectKey);
-        if (m_runningJob.kind == PendingJob::Kind::Occasion
-            && !m_dayOccasionKeys.contains(m_subjectKey)) {
+        if (!m_dayOccasionKeys.contains(m_subjectKey))
             m_dayOccasionKeys.append(m_subjectKey);
-        }
     }
     emit m_channelSignals.changed();
 }
@@ -204,6 +203,7 @@ void ArtworkChannel::resetPipeline()
     m_router.cancelAll();
     m_queue.clear();
     m_ensure.endPoll();
+    m_runningOccasionLabel.clear();
     m_lastError.clear();
     m_cachedFileUrl.clear();
     m_dayId.clear();
@@ -274,6 +274,8 @@ void ArtworkChannel::prefetchPostcard()
 void ArtworkChannel::startJob(const PendingJob &job)
 {
     m_runningJob = job;
+    if (job.kind != PendingJob::Kind::Occasion)
+        m_runningOccasionLabel.clear();
     switch (job.kind) {
     case PendingJob::Kind::Hero:
         startHero(job);

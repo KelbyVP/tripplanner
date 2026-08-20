@@ -1429,7 +1429,7 @@ void TstTodayViewModel::enqueueSameDateDoesNotCallEnsure()
     FakeArtworkTransport transport;
     scriptAuthOk(transport);
     scriptHalifaxAndSydneyDays(transport);
-    scriptEmptyArtworks(transport);
+    scriptLivePostcard(transport);
 
     ArtworkChannel channel(transport);
     channel.setPassword(QStringLiteral("secret"));
@@ -1442,6 +1442,7 @@ void TstTodayViewModel::enqueueSameDateDoesNotCallEnsure()
     vm.setRepository(&fake, fake.repoSignals());
 
     QTRY_VERIFY(transport.count(QStringLiteral("GET"), kDaysPath) >= 1);
+    QTRY_VERIFY(!channel.isBusy());
     const int gets = transport.count(QStringLiteral("GET"), kDaysPath);
     FieldWrite write;
     write.collection = QStringLiteral("packing_plans");
@@ -1449,7 +1450,8 @@ void TstTodayViewModel::enqueueSameDateDoesNotCallEnsure()
     write.field = QStringLiteral("state");
     write.value = QStringLiteral("packed");
     fake.enqueue(write);
-    QTRY_COMPARE(transport.count(QStringLiteral("GET"), kDaysPath), gets);
+    QCoreApplication::processEvents();
+    QCOMPARE(transport.count(QStringLiteral("GET"), kDaysPath), gets);
 }
 
 void TstTodayViewModel::portDayWithBaseUrlInvokesEnsurePostcard()
@@ -1853,10 +1855,8 @@ void TstTodayViewModel::attachEnsuresUniqueLocationsIncludingSea()
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= unique.size());
 }
 
-// Attach walks every unique day before setRepository returns. A deferred walk
-// (QTimer::singleShot, a queued call) leaves the other days unrequested for a
-// whole event-loop turn, so this case pins both halves: the walk is complete
-// when attach returns, and no second walk waits in the queue.
+// Unique-date enqueue is inline in attach. GET completion is QTRY; a deferred
+// walk (QTimer::singleShot) would start a second pass after processEvents.
 void TstTodayViewModel::attachPrefetchWalksEveryUniquePort()
 {
     FakeArtworkTransport fake;

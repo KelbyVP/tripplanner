@@ -136,6 +136,7 @@ private slots:
     void secondEnsurePostcardDoesNotAuthAgain();
     void heroAuthInFlightDoesNotStartOccasionGet();
     void staleReplyDoesNotOverwriteNewEnsure();
+    void occasionLabelDoesNotStickAfterPagingEnsure();
 
     // Seam 3 — live skip and create
     void liveRowSkipsCreateDownloadsAndReady_data();
@@ -3427,6 +3428,53 @@ void TstArtworkChannel::staleReplyDoesNotOverwriteNewEnsure()
     QTRY_VERIFY(channel.subjectKey().contains(QStringLiteral("sydney")));
     QVERIFY(!channel.subjectKey().contains(QStringLiteral("halifax")));
     QVERIFY(!channel.cachedFileUrl().contains(QStringLiteral("halifax")));
+}
+
+void TstArtworkChannel::occasionLabelDoesNotStickAfterPagingEnsure()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptArtworks(fake, QByteArrayLiteral("[]"));
+    scriptCreateRequested(fake);
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.setVisibleDate(QDate(2026, 9, 26));
+    channel.setPollIntervalMs(60000);
+    channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day-h"),
+                           QStringLiteral("08:00"), QStringLiteral("Breakfast"),
+                           QStringLiteral("scope-1"));
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
+
+    ArtworkReply sydneyDay;
+    sydneyDay.status = 200;
+    sydneyDay.body = QByteArrayLiteral(
+        "{\"items\":[{\"id\":\"day-s\",\"scope\":\"scope-1\","
+        "\"country\":\"Canada\",\"place_name\":\"Sydney\"}]}");
+    fake.script(QStringLiteral("GET"), kDaysPath, sydneyDay);
+    ArtworkReply sydneyArt;
+    sydneyArt.status = 200;
+    sydneyArt.body = QByteArrayLiteral(
+        "{\"items\":[{\"id\":\"art-s\",\"status\":\"approved\",\"role\":\"postcard\","
+        "\"subject_key\":\"days:canada/sydney\",\"image\":\"sydney.webp\"}]}");
+    fake.script(QStringLiteral("GET"), kArtworksPath, sydneyArt);
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-s/sydney.webp"),
+                200, QByteArrayLiteral("sydney-bytes"));
+
+    channel.setPortTitle(QStringLiteral("Sydney, Canada"));
+    channel.setVisibleDate(QDate(2026, 9, 29));
+    channel.ensurePostcard();
+    QTRY_VERIFY(!channel.isBusy());
+    QTRY_VERIFY(channel.subjectKey().contains(QStringLiteral("sydney")));
+    const QString sydneyFile = channel.cachedFileUrl();
+    QVERIFY(sydneyFile.startsWith(QStringLiteral("file:")));
+    const QString occUrl = channel.cachedFileUrlForOccasion(
+        QStringLiteral("day-h"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
+    QVERIFY(occUrl != sydneyFile);
 }
 
 void TstArtworkChannel::prefetchHeroLookupMissSkipsPort()
