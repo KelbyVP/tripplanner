@@ -46,6 +46,7 @@ set(TP_SOURCES
     src/artwork/DayIdentityProject.cpp
     src/artwork/DayIdentityCache.cpp
     src/data/FixtureRepository.cpp
+    src/data/DayTripRepository.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
