@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QColor>
+#include <QDate>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
@@ -12,7 +13,8 @@
 
 class ArtworkChannel;
 class CaptionChannel;
-class FixtureTrip;
+class ITripRepository;
+class TripRepositorySignals;
 
 /// Typed occasion list owned by Today. QML and the detail getters share it.
 class OccasionModel : public QAbstractListModel
@@ -87,10 +89,10 @@ public:
     // create() when one exists, and this singleton must be built by create().
     explicit TodayViewModel(QObject *parent);
 
-    /// Builds the QML singleton and wires it to the fixture singleton.
+    /// Builds the QML singleton and wires it to the shared repository.
     static TodayViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    void setFixture(FixtureTrip *fixture);
+    void setRepository(ITripRepository *repo, TripRepositorySignals *repoSignals);
 
     /// Non-owning. Tests pass FakeArtworkTransport + ArtworkChannel.
     void setArtworkChannel(ArtworkChannel *channel);
@@ -153,14 +155,18 @@ private:
     void maybeEnsureCaption();
     void maybeEnsureSelectedOccasion();
     /// Walks every other day once. The caller must hold a channel and a
-    /// fixture; maybeEnsurePostcard() is the one caller and it gates on both.
+    /// repository; maybeEnsurePostcard() is the one caller and it gates on both.
     void prefetchOtherDays();
     void syncPollTimer();
     void rememberVisibleHero();
     void logTodayHero();
     QString effectiveBaseUrl() const;
 
-    FixtureTrip *m_fixture{nullptr};
+    ITripRepository *m_repo{nullptr};
+    TripRepositorySignals *m_repoSignals{nullptr};
+    QDate m_notifiedDate;
+    int m_notifiedSelectedIndex{-1};
+    int m_notifiedOccasionCount{-1};
     ArtworkChannel *m_channel{nullptr};
     CaptionChannel *m_captions{nullptr};
     QTimer m_pollTimer;

@@ -32,6 +32,7 @@ public:
     void selectPrevDay();
     void selectNextDay();
     void selectLiveDay();
+    bool selectDate(const QDate &date);
     bool canGoPrev() const;
     bool canGoNext() const;
     bool isLiveDay() const;

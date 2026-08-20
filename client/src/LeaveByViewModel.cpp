@@ -1,7 +1,8 @@
 #include "LeaveByViewModel.h"
-#include "FixtureBind.h"
-#include "FixtureTrip.h"
+#include "FixtureRepository.h"
+#include "ITripRepository.h"
 #include "SkinController.h"
+#include "TripData.h"
 
 #include <QtGlobal>
 
@@ -62,22 +63,32 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new LeaveByViewModel(nullptr);
-    viewModel->setFixture(FixtureTrip::instance());
+    auto *repo = FixtureRepository::instance();
+    viewModel->setRepository(repo, repo->repoSignals());
     return viewModel;
 }
 
-void LeaveByViewModel::setFixture(FixtureTrip *fixture)
+void LeaveByViewModel::setRepository(ITripRepository *repo, TripRepositorySignals *repoSignals)
 {
-    attachFixture(m_fixture, fixture, this, &LeaveByViewModel::notifyAll);
+    if (m_repo == repo && m_repoSignals == repoSignals)
+        return;
+    if (m_repoSignals)
+        QObject::disconnect(m_repoSignals, nullptr, this, nullptr);
+    m_repo = repo;
+    m_repoSignals = repoSignals;
+    if (m_repoSignals)
+        QObject::connect(m_repoSignals, &TripRepositorySignals::changed,
+                         this, &LeaveByViewModel::notifyAll);
     notifyAll();
 }
 
 void LeaveByViewModel::refreshGroupRows()
 {
     QVector<GroupRowView> rows;
-    if (m_fixture) {
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    if (day) {
         const SkinTokens &tokens = SkinController::instance()->tokens();
-        for (const GroupRow &row : m_fixture->data().groupRows) {
+        for (const GroupRow &row : day->groupRows) {
             const bool behind = row.dot == QLatin1String("warn")
                 || row.dot == QLatin1String("alert");
             rows.push_back({row.line, behind, behind ? tokens.warn : tokens.navy});
@@ -102,7 +113,8 @@ void LeaveByViewModel::notifyAll()
 
 QString LeaveByViewModel::leaveBy() const
 {
-    return m_fixture ? m_fixture->data().leaveBy : QString();
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    return day ? day->leaveBy : QString();
 }
 
 bool LeaveByViewModel::hasLeaveBy() const
@@ -112,18 +124,20 @@ bool LeaveByViewModel::hasLeaveBy() const
 
 QString LeaveByViewModel::leaveByMeta() const
 {
-    if (!m_fixture)
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    if (!day)
         return QString();
     return QStringLiteral("All aboard %1 · %2")
-        .arg(m_fixture->data().allAboard, m_fixture->data().travelMeta);
+        .arg(day->allAboard, day->travelMeta);
 }
 
 QString LeaveByViewModel::clockLine() const
 {
-    if (!m_fixture)
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    if (!day)
         return QString();
-    const QString clock = m_fixture->data().clockLabel;
-    const QString segment = m_fixture->data().segmentTimeLabel;
+    const QString clock = day->clockLabel;
+    const QString segment = day->segmentTimeLabel;
     if (clock.isEmpty())
         return segment;
     if (segment.isEmpty())
@@ -133,34 +147,40 @@ QString LeaveByViewModel::clockLine() const
 
 QString LeaveByViewModel::locationTitle() const
 {
-    return m_fixture ? m_fixture->data().locationTitle : QString();
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    return day ? day->locationTitle : QString();
 }
 
 QString LeaveByViewModel::locationMeta() const
 {
-    return m_fixture ? m_fixture->data().locationMeta : QString();
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    return day ? day->locationMeta : QString();
 }
 
 QString LeaveByViewModel::slackLine() const
 {
-    return m_fixture ? m_fixture->data().slackLine : QString();
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    return day ? day->slackLine : QString();
 }
 
 QString LeaveByViewModel::positionLabel() const
 {
-    return m_fixture ? m_fixture->data().positionLabel : QString();
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    return day ? day->positionLabel : QString();
 }
 
 QString LeaveByViewModel::groupTitle() const
 {
-    return m_fixture ? m_fixture->data().groupTitle : QString();
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    return day ? day->groupTitle : QString();
 }
 
 double LeaveByViewModel::journeyProgress() const
 {
-    if (!m_fixture)
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    if (!day)
         return 0.0;
-    return qBound(0.0, m_fixture->data().journeyProgress, 1.0);
+    return qBound(0.0, day->journeyProgress, 1.0);
 }
 
 QAbstractItemModel *LeaveByViewModel::groupRows() const
@@ -170,7 +190,11 @@ QAbstractItemModel *LeaveByViewModel::groupRows() const
 
 QString LeaveByViewModel::fixtureBanner() const
 {
-    return m_fixture ? m_fixture->data().label : QString();
+    if (!m_repo)
+        return QString();
+    if (const DayRow *day = m_repo->visibleDay())
+        return day->label;
+    return m_repo->snapshot().header.label;
 }
 
 QString LeaveByViewModel::liveLine() const
@@ -210,7 +234,8 @@ int LeaveByViewModel::slackMinutes() const
 
 int LeaveByViewModel::effectiveSlack() const
 {
-    const int base = m_fixture ? m_fixture->data().slackMinutes : 0;
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    const int base = day ? day->slackMinutes : 0;
     return base - m_demoOffsetMinutes;
 }
 
@@ -255,6 +280,7 @@ void LeaveByViewModel::setDemoState(const QString &state)
         target = -1;
     else
         return;
-    const int base = m_fixture ? m_fixture->data().slackMinutes : 0;
+    const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
+    const int base = day ? day->slackMinutes : 0;
     setDemoOffsetMinutes(base - target);
 }

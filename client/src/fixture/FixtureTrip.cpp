@@ -130,6 +130,23 @@ void FixtureTrip::selectLiveDay()
     emit tripChanged();
 }
 
+bool FixtureTrip::selectDate(const QDate &date)
+{
+    if (!date.isValid() || m_days.isEmpty())
+        return false;
+    for (int i = 0; i < m_days.size(); ++i) {
+        if (m_days.at(i).date != date)
+            continue;
+        if (i == m_selected)
+            return true;
+        m_selected = i;
+        project();
+        emit tripChanged();
+        return true;
+    }
+    return false;
+}
+
 bool FixtureTrip::canGoPrev() const
 {
     return m_selected > 0;

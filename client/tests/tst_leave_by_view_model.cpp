@@ -11,6 +11,8 @@
 #include <QStandardItemModel>
 
 #include "FixtureTrip.h"
+#include "FixtureRepository.h"
+#include "ITripRepository.h"
 #include "LeaveByViewModel.h"
 #include "SkinCatalogue.h"
 #include "SkinController.h"
@@ -29,6 +31,7 @@ private slots:
     void clockLineIsComposed();
     void clockLineDropsASpaceWhenAHalfIsEmpty();
     void leaveByWithoutFixtureIsEmpty();
+    void emptyRepositoryUsesHeaderBanner();
     void borderStateLadder_data();
     void borderStateLadder();
     void demoStateSetsBorderState_data();
@@ -36,9 +39,9 @@ private slots:
     void repeatedOffsetDoesNotEmit();
     void slackChangeNotifiesOnlyTheAlertProperties();
     void skinCycleEmitsBorderColorChanged();
-    void setFixtureNotifiesOnce();
+    void setRepositoryNotifiesOnce();
     void leaveByNotifiesWhenAttachedFixtureChanges();
-    void setFixtureDisconnectsTheOldFixture();
+    void setRepositoryDisconnectsTheOldSignals();
     void fixtureBannerReadsTheLabel();
     void leaveByChromeStringsAreComposed();
     void groupRowsExposeBehindAndDotColor();
@@ -46,7 +49,7 @@ private slots:
     void journeyProgressClamped_data();
     void journeyProgressClamped();
     void demoApiIsNotQml();
-    void singletonFactoryWiresTheFixture();
+    void singletonFactoryWiresTheRepository();
     void halifaxHasLeaveBy();
     void seaDayHasEmptyLeaveBy();
     void hasLeaveByFollowsLeaveByText();
@@ -54,6 +57,8 @@ private slots:
 
 private:
     FixtureTrip m_fixture{nullptr};
+    TripRepositorySignals m_repoSignals;
+    FixtureRepository m_repo{&m_fixture, &m_repoSignals};
 };
 
 static QColor ladderColor(const QString &state)
@@ -74,12 +79,13 @@ void TstLeaveByViewModel::init()
 void TstLeaveByViewModel::cleanup()
 {
     SkinController::instance()->setSkin(QStringLiteral("programme"));
+    FixtureRepository::instance()->selectLiveDay();
 }
 
 void TstLeaveByViewModel::leaveByReadsFixture()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
     QCOMPARE(vm.slackMinutes(), 80);
@@ -94,14 +100,14 @@ void TstLeaveByViewModel::leaveByReadsFixture()
 void TstLeaveByViewModel::leaveByReadsEveryProperty()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     tpSweepProperties(&vm);
 }
 
 void TstLeaveByViewModel::leaveByMetaIsComposed()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.leaveByMeta(),
              QStringLiteral("All aboard 4:30 · 18 min walk + buffer"));
 }
@@ -109,7 +115,7 @@ void TstLeaveByViewModel::leaveByMetaIsComposed()
 void TstLeaveByViewModel::clockLineIsComposed()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
 }
 
@@ -124,7 +130,9 @@ void TstLeaveByViewModel::clockLineDropsASpaceWhenAHalfIsEmpty()
     QVERIFY(emptyClock.load(clockPath));
 
     LeaveByViewModel clockVm(nullptr);
-    clockVm.setFixture(&emptyClock);
+    TripRepositorySignals emptyClockSignals;
+    FixtureRepository emptyClockRepo(&emptyClock, &emptyClockSignals);
+    clockVm.setRepository(&emptyClockRepo, &emptyClockSignals);
     QCOMPARE(clockVm.clockLine(), QStringLiteral("ship time"));
     QFile::remove(clockPath);
 
@@ -137,9 +145,40 @@ void TstLeaveByViewModel::clockLineDropsASpaceWhenAHalfIsEmpty()
     QVERIFY(emptyShip.load(shipPath));
 
     LeaveByViewModel shipVm(nullptr);
-    shipVm.setFixture(&emptyShip);
+    TripRepositorySignals emptyShipSignals;
+    FixtureRepository emptyShipRepo(&emptyShip, &emptyShipSignals);
+    shipVm.setRepository(&emptyShipRepo, &emptyShipSignals);
     QCOMPARE(shipVm.clockLine(), QStringLiteral("2:47"));
     QFile::remove(shipPath);
+}
+
+void TstLeaveByViewModel::emptyRepositoryUsesHeaderBanner()
+{
+    FixtureTrip empty(nullptr);
+    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-empty-leave.json"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(R"({"label":"empty banner","days":[]})");
+    f.close();
+    QVERIFY(empty.load(path));
+
+    TripRepositorySignals emptySignals;
+    FixtureRepository emptyRepo(&empty, &emptySignals);
+    LeaveByViewModel vm(nullptr);
+    vm.setRepository(&emptyRepo, &emptySignals);
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("empty banner"));
+    QVERIFY(vm.leaveBy().isEmpty());
+    QVERIFY(!vm.hasLeaveBy());
+    QVERIFY(vm.leaveByMeta().isEmpty());
+    QVERIFY(vm.clockLine().isEmpty());
+    QVERIFY(vm.locationTitle().isEmpty());
+    QVERIFY(vm.locationMeta().isEmpty());
+    QVERIFY(vm.slackLine().isEmpty());
+    QVERIFY(vm.positionLabel().isEmpty());
+    QVERIFY(vm.groupTitle().isEmpty());
+    QCOMPARE(vm.journeyProgress(), 0.0);
+    QCOMPARE(vm.groupRows()->rowCount(), 0);
+    QFile::remove(path);
 }
 
 void TstLeaveByViewModel::leaveByWithoutFixtureIsEmpty()
@@ -178,7 +217,7 @@ void TstLeaveByViewModel::borderStateLadder()
     QFETCH(QString, expected);
 
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setDemoOffsetMinutes(offset);
 
     QCOMPARE(vm.borderState(), expected);
@@ -209,7 +248,7 @@ void TstLeaveByViewModel::demoStateSetsBorderState()
 
     LeaveByViewModel vm(nullptr);
     if (withFixture)
-        vm.setFixture(&m_fixture);
+        vm.setRepository(&m_repo, &m_repoSignals);
     vm.setDemoState(state);
 
     QCOMPARE(vm.borderState(), expected);
@@ -219,7 +258,7 @@ void TstLeaveByViewModel::demoStateSetsBorderState()
 void TstLeaveByViewModel::repeatedOffsetDoesNotEmit()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setDemoOffsetMinutes(20);
 
     QSignalSpy spy(&vm, &LeaveByViewModel::borderStateChanged);
@@ -233,7 +272,7 @@ void TstLeaveByViewModel::repeatedOffsetDoesNotEmit()
 void TstLeaveByViewModel::slackChangeNotifiesOnlyTheAlertProperties()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QSignalSpy slack(&vm, &LeaveByViewModel::slackMinutesChanged);
     QSignalSpy color(&vm, &LeaveByViewModel::borderColorChanged);
@@ -248,7 +287,7 @@ void TstLeaveByViewModel::slackChangeNotifiesOnlyTheAlertProperties()
 void TstLeaveByViewModel::skinCycleEmitsBorderColorChanged()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     SkinController *skin = SkinController::instance();
     const QString before = skin->skinId();
@@ -258,7 +297,7 @@ void TstLeaveByViewModel::skinCycleEmitsBorderColorChanged()
     skin->setSkin(before);
 }
 
-void TstLeaveByViewModel::setFixtureNotifiesOnce()
+void TstLeaveByViewModel::setRepositoryNotifiesOnce()
 {
     LeaveByViewModel vm(nullptr);
     QSignalSpy fixture(&vm, &LeaveByViewModel::fixtureChanged);
@@ -266,7 +305,7 @@ void TstLeaveByViewModel::setFixtureNotifiesOnce()
     QSignalSpy border(&vm, &LeaveByViewModel::borderStateChanged);
     QSignalSpy color(&vm, &LeaveByViewModel::borderColorChanged);
 
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(fixture.count(), 1);
     QCOMPARE(slack.count(), 1);
@@ -277,7 +316,7 @@ void TstLeaveByViewModel::setFixtureNotifiesOnce()
 void TstLeaveByViewModel::leaveByNotifiesWhenAttachedFixtureChanges()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QSignalSpy fixture(&vm, &LeaveByViewModel::fixtureChanged);
     QSignalSpy slack(&vm, &LeaveByViewModel::slackMinutesChanged);
@@ -298,14 +337,16 @@ void TstLeaveByViewModel::leaveByNotifiesWhenAttachedFixtureChanges()
     QFile::remove(path);
 }
 
-void TstLeaveByViewModel::setFixtureDisconnectsTheOldFixture()
+void TstLeaveByViewModel::setRepositoryDisconnectsTheOldSignals()
 {
     FixtureTrip other(nullptr);
     QVERIFY(other.load(QStringLiteral(TP_FIXTURE_JSON)));
 
     LeaveByViewModel leaveBy(nullptr);
-    leaveBy.setFixture(&m_fixture);
-    leaveBy.setFixture(&other);
+    leaveBy.setRepository(&m_repo, &m_repoSignals);
+    TripRepositorySignals otherSignals;
+    FixtureRepository otherRepo(&other, &otherSignals);
+    leaveBy.setRepository(&otherRepo, &otherSignals);
 
     QSignalSpy leaveByFixture(&leaveBy, &LeaveByViewModel::fixtureChanged);
 
@@ -326,7 +367,7 @@ void TstLeaveByViewModel::setFixtureDisconnectsTheOldFixture()
 void TstLeaveByViewModel::fixtureBannerReadsTheLabel()
 {
     LeaveByViewModel leaveBy(nullptr);
-    leaveBy.setFixture(&m_fixture);
+    leaveBy.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(leaveBy.fixtureBanner(), QStringLiteral("design fixture - not sync"));
 }
 
@@ -344,7 +385,7 @@ void TstLeaveByViewModel::leaveByChromeStringsAreComposed()
 void TstLeaveByViewModel::groupRowsExposeBehindAndDotColor()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QAbstractItemModel *model = vm.groupRows();
     QVERIFY(model);
     const QHash<int, QByteArray> roles = model->roleNames();
@@ -378,7 +419,9 @@ void TstLeaveByViewModel::groupRowAlertIsBehind()
     QVERIFY(fixture.load(path));
 
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     QAbstractItemModel *model = vm.groupRows();
     const QHash<int, QByteArray> roles = model->roleNames();
     const SkinTokens &tokens = SkinController::instance()->tokens();
@@ -415,7 +458,9 @@ void TstLeaveByViewModel::journeyProgressClamped()
     FixtureTrip fixture(nullptr);
     QVERIFY(fixture.load(path));
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     QCOMPARE(vm.journeyProgress(), expected);
     QFile::remove(path);
 }
@@ -429,7 +474,7 @@ void TstLeaveByViewModel::demoApiIsNotQml()
     QCOMPARE(meta->indexOfMethod("setDemoState(QString)"), -1);
 }
 
-void TstLeaveByViewModel::singletonFactoryWiresTheFixture()
+void TstLeaveByViewModel::singletonFactoryWiresTheRepository()
 {
     QQmlEngine engine;
     LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
@@ -441,7 +486,7 @@ void TstLeaveByViewModel::singletonFactoryWiresTheFixture()
 void TstLeaveByViewModel::halifaxHasLeaveBy()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
     QVERIFY(vm.hasLeaveBy());
     QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
@@ -450,7 +495,7 @@ void TstLeaveByViewModel::halifaxHasLeaveBy()
 void TstLeaveByViewModel::seaDayHasEmptyLeaveBy()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
     QVERIFY(vm.hasLeaveBy());
 
@@ -467,7 +512,7 @@ void TstLeaveByViewModel::hasLeaveByFollowsLeaveByText()
     QVERIFY(!bare.hasLeaveBy());
 
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
     QVERIFY(vm.hasLeaveBy());
 
@@ -480,7 +525,7 @@ void TstLeaveByViewModel::hasLeaveByFollowsLeaveByText()
 void TstLeaveByViewModel::sydneyHasEmptyLeaveByAndLiveRestoresHalifax()
 {
     LeaveByViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
     QVERIFY(vm.hasLeaveBy());
     QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));

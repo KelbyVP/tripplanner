@@ -7,7 +7,8 @@
 #include <QString>
 #include <QVector>
 
-class FixtureTrip;
+class ITripRepository;
+class TripRepositorySignals;
 
 /// One Leave-by group row after the ViewModel derives `behind`.
 struct GroupRowView {
@@ -75,10 +76,10 @@ public:
     // create() when one exists, and this singleton must be built by create().
     explicit LeaveByViewModel(QObject *parent);
 
-    /// Builds the QML singleton and wires it to the fixture singleton.
+    /// Builds the QML singleton and wires it to the shared repository.
     static LeaveByViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
-    void setFixture(FixtureTrip *fixture);
+    void setRepository(ITripRepository *repo, TripRepositorySignals *repoSignals);
 
     QString leaveBy() const;
     bool hasLeaveBy() const;
@@ -122,7 +123,8 @@ private:
     void notifyAll();
     void refreshGroupRows();
 
-    FixtureTrip *m_fixture{nullptr};
+    ITripRepository *m_repo{nullptr};
+    TripRepositorySignals *m_repoSignals{nullptr};
     GroupRowModel m_groupRows;
     int m_demoOffsetMinutes{0};
 };

@@ -39,6 +39,12 @@ private slots:
     void selectLiveDayReturnsToHalifax();
     void tripChangedEmitsOnRealChangeOnly();
     void dataAfterNextDayIsSydney();
+    void selectDateHitsHalifax();
+    void selectDateAfterNextReturnsToHalifax();
+    void selectDateSameDayDoesNotEmit();
+    void selectDateMissIsFalse();
+    void selectDateInvalidIsFalse();
+    void selectDateEmptyDaysIsFalse();
 
     void missingKeysKeepDefaults();
     void missingListKeysKeepDefaults();
@@ -433,6 +439,64 @@ void TstFixtureTrip::dataAfterNextDayIsSydney()
     QCOMPARE(fixture.data().dayKind, QStringLiteral("port"));
     QVERIFY(fixture.data().artworkKey.isEmpty());
     QVERIFY(!fixture.isLiveDay());
+}
+
+void TstFixtureTrip::selectDateHitsHalifax()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QVERIFY(fixture.selectDate(QDate(2026, 9, 28)));
+    QVERIFY(fixture.data().portTitle.contains(QStringLiteral("Halifax")));
+}
+
+void TstFixtureTrip::selectDateAfterNextReturnsToHalifax()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    fixture.selectNextDay();
+    QVERIFY(fixture.data().portTitle.contains(QStringLiteral("Sydney")));
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(fixture.selectDate(QDate(2026, 9, 28)));
+    QCOMPARE(spy.count(), 1);
+    QVERIFY(fixture.data().portTitle.contains(QStringLiteral("Halifax")));
+}
+
+void TstFixtureTrip::selectDateSameDayDoesNotEmit()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(fixture.selectDate(QDate(2026, 9, 28)));
+    QCOMPARE(spy.count(), 0);
+}
+
+void TstFixtureTrip::selectDateMissIsFalse()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    const QDate selected = fixture.data().date;
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(!fixture.selectDate(QDate(1999, 1, 1)));
+    QCOMPARE(fixture.data().date, selected);
+    QCOMPARE(spy.count(), 0);
+}
+
+void TstFixtureTrip::selectDateInvalidIsFalse()
+{
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QVERIFY(!fixture.selectDate(QDate()));
+}
+
+void TstFixtureTrip::selectDateEmptyDaysIsFalse()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-empty.json"),
+                                   QByteArrayLiteral("{\"days\":[]}"));
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QVERIFY(!fixture.selectDate(QDate(2026, 9, 28)));
+    QFile::remove(path);
 }
 
 void TstFixtureTrip::missingKeysKeepDefaults()

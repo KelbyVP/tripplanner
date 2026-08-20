@@ -23,7 +23,10 @@
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
+#include "FixtureRepository.h"
+#include "ITripRepository.h"
 #include "fake/FakeArtworkTransport.h"
+#include "fake/FakeTripRepository.h"
 
 class TstTodayViewModel : public QObject
 {
@@ -31,7 +34,12 @@ class TstTodayViewModel : public QObject
 
 private slots:
     void init();
+    void cleanup();
 
+    void repositoryAttachReadsFakeDay();
+    void enqueueSameDateKeepsOccasionSelection();
+    void enqueueSameDateDoesNotCallEnsure();
+    void emptyRepositoryUsesHeaderBanner();
     void todayReadsFixture();
     void todayReadsEveryProperty();
     void dateLabelComesFromTheFixture();
@@ -76,13 +84,13 @@ private slots:
     void pollTimeoutWhileRequestingTicks();
     void pollTimeoutWhenReadyPrefetches();
     void todayNotifiesWhenAttachedFixtureChanges();
-    void setFixtureDisconnectsTheOldFixture();
+    void setRepositoryDisconnectsTheOldSignals();
     void fixtureBannerReadsTheLabel();
     void todayCloseLabelIsComposed();
     void toastStringsAreComposed();
-    void singletonFactoryWiresTheFixture();
+    void singletonFactoryWiresTheRepository();
     void pagingThroughFixtureUpdatesThePage();
-    void pagerPropertiesFollowFixtureTrip();
+    void pagerPropertiesFollowRepository();
     void stampReadsAtlanticCrossingOnOctoberFifth();
     void hasAshoreRangeIsTrueOnHalifax();
     void hasAshoreRangeIsFalseAfterSelectPrevDay();
@@ -132,7 +140,14 @@ private slots:
 
 private:
     FixtureTrip m_fixture{nullptr};
+    TripRepositorySignals m_repoSignals;
+    FixtureRepository m_repo{&m_fixture, &m_repoSignals};
 };
+
+void TstTodayViewModel::cleanup()
+{
+    FixtureRepository::instance()->selectLiveDay();
+}
 
 void TstTodayViewModel::init()
 {
@@ -143,10 +158,65 @@ void TstTodayViewModel::init()
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
 
+void TstTodayViewModel::repositoryAttachReadsFakeDay()
+{
+    FakeTripRepository fake;
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    row.portTitle = QStringLiteral("Halifax, Canada");
+    row.label = QStringLiteral("design fixture - not sync");
+    row.shipShortName = QStringLiteral("Escape");
+    row.dayNumber = 3;
+    row.dayCount = 17;
+    Occasion breakfast;
+    breakfast.time = QStringLiteral("7:30 AM");
+    breakfast.name = QStringLiteral("Breakfast");
+    row.occasions = {breakfast};
+    fake.setVisibleDay(row);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+}
+
+void TstTodayViewModel::emptyRepositoryUsesHeaderBanner()
+{
+    FixtureTrip empty(nullptr);
+    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-empty-banner.json"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(R"({"label":"empty banner","days":[]})");
+    f.close();
+    QVERIFY(empty.load(path));
+
+    TripRepositorySignals emptySignals;
+    FixtureRepository emptyRepo(&empty, &emptySignals);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&emptyRepo, &emptySignals);
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("empty banner"));
+    QVERIFY(vm.dateLabel().isEmpty());
+    QVERIFY(vm.journalLine().isEmpty());
+    QVERIFY(vm.stampPlace().isEmpty());
+    QVERIFY(vm.stampRegion().isEmpty());
+    QVERIFY(vm.stampDate().isEmpty());
+    QVERIFY(vm.postcardCaption().isEmpty());
+    QVERIFY(vm.heroSource().isEmpty());
+    QVERIFY(vm.ashoreRange().isEmpty());
+    QVERIFY(!vm.isLiveDay());
+    QVERIFY(!vm.canGoPrev());
+    QVERIFY(!vm.canGoNext());
+    vm.selectPrevDay();
+    vm.selectNextDay();
+    vm.selectLiveDay();
+    QFile::remove(path);
+}
+
 void TstTodayViewModel::todayReadsFixture()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
     QVERIFY(vm.occasions());
@@ -156,28 +226,28 @@ void TstTodayViewModel::todayReadsFixture()
 void TstTodayViewModel::todayReadsEveryProperty()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     tpSweepProperties(&vm);
 }
 
 void TstTodayViewModel::dateLabelComesFromTheFixture()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
 }
 
 void TstTodayViewModel::journalLineNamesTheShipAndTheDay()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
 }
 
 void TstTodayViewModel::stampReadsThePortAndTheVoyageDate()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
     QCOMPARE(vm.stampRegion(), QStringLiteral("CANADA"));
     QCOMPARE(vm.stampDate(), QStringLiteral("28 SEP 2026"));
@@ -194,7 +264,9 @@ void TstTodayViewModel::stampDropsTheRegionWhenThePortHasNone()
     QVERIFY(oneWord.load(path));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&oneWord);
+    TripRepositorySignals oneWordSignals;
+    FixtureRepository oneWordRepo(&oneWord, &oneWordSignals);
+    vm.setRepository(&oneWordRepo, &oneWordSignals);
     QCOMPARE(vm.stampPlace(), QStringLiteral("POSITANO"));
     QVERIFY(vm.stampRegion().isEmpty());
     QFile::remove(path);
@@ -203,7 +275,7 @@ void TstTodayViewModel::stampDropsTheRegionWhenThePortHasNone()
 void TstTodayViewModel::postcardCaptionIsTheNote()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.postcardCaption(),
              QStringLiteral("the morning we went ashore"));
 }
@@ -219,7 +291,9 @@ void TstTodayViewModel::postcardCaptionPrefersBundleText()
     f.close();
     QVERIFY(fixture.loadCaptionsManifest(path));
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
     QFile::remove(path);
 }
@@ -227,14 +301,14 @@ void TstTodayViewModel::postcardCaptionPrefersBundleText()
 void TstTodayViewModel::ashoreRangeComesFromTheFixture()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.ashoreRange(), QStringLiteral("ashore 8:00 – 4:30"));
 }
 
 void TstTodayViewModel::selectionDrivesTheDetailText()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     vm.setSelectedOccasion(0);
     QCOMPARE(vm.selectedOccasion(), 0);
@@ -254,7 +328,9 @@ void TstTodayViewModel::selectionFallsBackToTheNoteLine()
     QVERIFY(bare.load(path));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&bare);
+    TripRepositorySignals bareSignals;
+    FixtureRepository bareRepo(&bare, &bareSignals);
+    vm.setRepository(&bareRepo, &bareSignals);
     vm.setSelectedOccasion(0);
     QCOMPARE(vm.detailBody(), QStringLiteral("Flat shoes"));
     QFile::remove(path);
@@ -263,7 +339,7 @@ void TstTodayViewModel::selectionFallsBackToTheNoteLine()
 void TstTodayViewModel::selectionOutOfRangeReadsEmpty()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     vm.setSelectedOccasion(99);
     QVERIFY(vm.detailTime().isEmpty());
@@ -278,7 +354,7 @@ void TstTodayViewModel::selectionOutOfRangeReadsEmpty()
 void TstTodayViewModel::detailHeroSourceUsesPlateWhenNoCache()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setSelectedOccasion(0);
     QVERIFY(vm.detailHeroSource().contains(QStringLiteral("plate_port.webp")));
     QVERIFY(!vm.detailHeroSource().contains(QStringLiteral("http://")));
@@ -310,7 +386,9 @@ void TstTodayViewModel::detailHeroSourcePrefersOccasionCache()
     channel.setCacheRoot(tmp.path());
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkChannel(&channel);
     vm.setSelectedOccasion(0);
     QCOMPARE(vm.detailHeroSource(), channel.cachedFileUrlFor(key));
@@ -321,7 +399,7 @@ void TstTodayViewModel::detailHeroSourcePrefersOccasionCache()
 void TstTodayViewModel::detailHeroSourceEmptyWhenNothingSelected()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QVERIFY(vm.detailHeroSource().isEmpty());
 }
 
@@ -336,7 +414,9 @@ void TstTodayViewModel::detailHeroSourceEmptyOnLiveChannelWhenCacheEmpty()
     QVERIFY(fixture.load(path));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setBaseUrl(QStringLiteral("http://127.0.0.1:18091"));
     vm.setSelectedOccasion(0);
     QVERIFY(vm.detailHeroSource().isEmpty());
@@ -357,7 +437,9 @@ void TstTodayViewModel::detailHeroSourceUsesBundledArtworkKey()
         QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json")));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setSelectedOccasion(0);
     QVERIFY(vm.detailHeroSource().contains(QStringLiteral("day4-halifax")));
     QVERIFY(vm.detailHeroSource().startsWith(QStringLiteral("qrc:")));
@@ -380,7 +462,9 @@ void TstTodayViewModel::selectingOccasionWithIdCallsEnsure()
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     vm.setSelectedOccasion(0);
@@ -402,7 +486,9 @@ void TstTodayViewModel::selectingOccasionWithoutIdDoesNotNetwork()
     ArtworkChannel channel(fake);
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkChannel(&channel);
     vm.setSelectedOccasion(0);
     QCOMPARE(fake.calls().size(), 0);
@@ -446,7 +532,9 @@ void TstTodayViewModel::selectingOccasionWithoutIdLooksUpWhenLive()
     ArtworkChannel channel(fake);
     channel.setPassword(QStringLiteral("secret"));
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     vm.setSelectedOccasion(0);
@@ -472,7 +560,9 @@ void TstTodayViewModel::selectingOccasionWithoutUrlStillEnsures()
     channel.setCacheRoot(tmp.path());
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkChannel(&channel);
     vm.setSelectedOccasion(0);
     ArtworkCache cache(tmp.path());
@@ -493,7 +583,9 @@ void TstTodayViewModel::detailHeroSourceWithoutDayIdUsesPlate()
     FakeArtworkTransport fake;
     ArtworkChannel channel(fake);
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkChannel(&channel);
     vm.setSelectedOccasion(0);
     QVERIFY(vm.detailHeroSource().contains(QStringLiteral("plate_port.webp")));
@@ -523,7 +615,9 @@ void TstTodayViewModel::detailHeroSourceParsesTimeWhenStartMissing()
     ArtworkChannel channel(fake);
     channel.setCacheRoot(tmp.path());
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkChannel(&channel);
     vm.setSelectedOccasion(0);
     QVERIFY(vm.detailHeroSource().startsWith(QStringLiteral("file:")));
@@ -573,7 +667,7 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QVERIFY(!channel.dayId().isEmpty());
 
     const QString key = ArtworkChannel::occasionSubjectKey(
@@ -642,7 +736,7 @@ void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
 
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setSelectedOccasion(0);
     QVERIFY(vm.detailHeroSource().startsWith(QStringLiteral("file:")));
 }
@@ -707,7 +801,7 @@ void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
 
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setSelectedOccasion(0);
     QVERIFY(!vm.detailHeroSource().startsWith(QStringLiteral("file:")));
 }
@@ -757,7 +851,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
 
     ArtworkReply inflight;
@@ -775,7 +869,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
 void TstTodayViewModel::repeatedSelectionDoesNotEmit()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setSelectedOccasion(2);
 
     QSignalSpy spy(&vm, &TodayViewModel::selectedOccasionChanged);
@@ -788,7 +882,7 @@ void TstTodayViewModel::repeatedSelectionDoesNotEmit()
 void TstTodayViewModel::selectionClampsWhenListShrinks()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setSelectedOccasion(4);
     QCOMPARE(vm.selectedOccasion(), 4);
 
@@ -806,7 +900,7 @@ void TstTodayViewModel::selectionClampsWhenListShrinks()
 void TstTodayViewModel::selectionResetsWhenListEmpties()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setSelectedOccasion(2);
 
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-empty-occ.json"));
@@ -823,7 +917,7 @@ void TstTodayViewModel::selectionResetsWhenListEmpties()
 void TstTodayViewModel::pagingResetsSelectedOccasionWhenNewDayStillHasTheIndex()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setSelectedOccasion(2);
     QCOMPARE(vm.selectedOccasion(), 2);
     QCOMPARE(vm.occasions()->rowCount(), 5);
@@ -853,7 +947,7 @@ void TstTodayViewModel::todayWithoutFixtureIsEmpty()
 void TstTodayViewModel::occasionModelCarriesNamedRoles()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QAbstractItemModel *model = vm.occasions();
     const QHash<int, QByteArray> roles = model->roleNames();
@@ -876,7 +970,7 @@ void TstTodayViewModel::occasionModelCarriesNamedRoles()
 void TstTodayViewModel::occasionModelCarriesTheDiaryRoles()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QAbstractItemModel *model = vm.occasions();
     const QHash<int, QByteArray> roles = model->roleNames();
@@ -904,7 +998,7 @@ void TstTodayViewModel::occasionModelCarriesTheDiaryRoles()
 void TstTodayViewModel::occasionModelRejectsBadIndexAndRole()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QAbstractItemModel *model = vm.occasions();
 
     QVERIFY(!model->data(QModelIndex(), Qt::DisplayRole).isValid());
@@ -919,13 +1013,13 @@ void TstTodayViewModel::occasionModelRejectsBadIndexAndRole()
 void TstTodayViewModel::occasionModelRejectsStaleIndexAfterReset()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QAbstractItemModel *model = vm.occasions();
     const QModelIndex stale = model->index(0, 0);
     QVERIFY(stale.isValid());
     QVERIFY(model->data(stale, model->roleNames().key("time")).isValid());
 
-    vm.setFixture(nullptr);
+    vm.setRepository(nullptr, nullptr);
     QCOMPARE(model->rowCount(), 0);
     QVERIFY(stale.isValid());
     QVERIFY(!model->data(stale, model->roleNames().key("time")).isValid());
@@ -934,7 +1028,7 @@ void TstTodayViewModel::occasionModelRejectsStaleIndexAfterReset()
 void TstTodayViewModel::occasionModelCountsNoChildRows()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QAbstractItemModel *model = vm.occasions();
     QCOMPARE(model->rowCount(model->index(0, 0)), 0);
 }
@@ -942,7 +1036,7 @@ void TstTodayViewModel::occasionModelCountsNoChildRows()
 void TstTodayViewModel::todayNotifiesWhenAttachedFixtureChanges()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QSignalSpy journal(&vm, &TodayViewModel::journalChanged);
     QSignalSpy fixture(&vm, &TodayViewModel::fixtureChanged);
@@ -966,14 +1060,16 @@ void TstTodayViewModel::todayNotifiesWhenAttachedFixtureChanges()
     QFile::remove(path);
 }
 
-void TstTodayViewModel::setFixtureDisconnectsTheOldFixture()
+void TstTodayViewModel::setRepositoryDisconnectsTheOldSignals()
 {
     FixtureTrip other(nullptr);
     QVERIFY(other.load(QStringLiteral(TP_FIXTURE_JSON)));
 
     TodayViewModel today(nullptr);
-    today.setFixture(&m_fixture);
-    today.setFixture(&other);
+    today.setRepository(&m_repo, &m_repoSignals);
+    TripRepositorySignals otherSignals;
+    FixtureRepository otherRepo(&other, &otherSignals);
+    today.setRepository(&otherRepo, &otherSignals);
 
     QSignalSpy todayJournal(&today, &TodayViewModel::journalChanged);
 
@@ -994,7 +1090,7 @@ void TstTodayViewModel::setFixtureDisconnectsTheOldFixture()
 void TstTodayViewModel::fixtureBannerReadsTheLabel()
 {
     TodayViewModel today(nullptr);
-    today.setFixture(&m_fixture);
+    today.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(today.fixtureBanner(), QStringLiteral("design fixture - not sync"));
 }
 
@@ -1013,7 +1109,7 @@ void TstTodayViewModel::toastStringsAreComposed()
     QCOMPARE(vm.toastVideo(), QStringLiteral("Video (fixture)"));
 }
 
-void TstTodayViewModel::singletonFactoryWiresTheFixture()
+void TstTodayViewModel::singletonFactoryWiresTheRepository()
 {
     QQmlEngine engine;
     TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
@@ -1025,7 +1121,7 @@ void TstTodayViewModel::singletonFactoryWiresTheFixture()
 void TstTodayViewModel::pagingThroughFixtureUpdatesThePage()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
     QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
@@ -1057,14 +1153,14 @@ void TstTodayViewModel::pagingThroughFixtureUpdatesThePage()
     QVERIFY(vm.isLiveDay());
 }
 
-void TstTodayViewModel::pagerPropertiesFollowFixtureTrip()
+void TstTodayViewModel::pagerPropertiesFollowRepository()
 {
     TodayViewModel vm(nullptr);
     QVERIFY(!vm.canGoPrev());
     QVERIFY(!vm.canGoNext());
     QVERIFY(!vm.isLiveDay());
 
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QVERIFY(vm.canGoPrev());
     QVERIFY(vm.canGoNext());
     QVERIFY(vm.isLiveDay());
@@ -1084,7 +1180,7 @@ void TstTodayViewModel::pagerPropertiesFollowFixtureTrip()
 void TstTodayViewModel::hasAshoreRangeIsTrueOnHalifax()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.ashoreRange(), QStringLiteral("ashore 8:00 – 4:30"));
     QVERIFY(vm.hasAshoreRange());
 }
@@ -1092,7 +1188,7 @@ void TstTodayViewModel::hasAshoreRangeIsTrueOnHalifax()
 void TstTodayViewModel::hasAshoreRangeIsFalseAfterSelectPrevDay()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QVERIFY(vm.hasAshoreRange());
 
     vm.selectPrevDay();
@@ -1110,7 +1206,7 @@ void TstTodayViewModel::hasAshoreRangeIsFalseWithoutFixture()
 void TstTodayViewModel::stampReadsAtlanticCrossingOnOctoberFifth()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
     while (vm.canGoNext() && vm.journalLine() != QStringLiteral("Escape · day 10 of 17"))
@@ -1139,7 +1235,7 @@ void TstTodayViewModel::heroSourcePrefersCacheFile()
         QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json")));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QVERIFY(vm.heroSource().startsWith(QStringLiteral("qrc:")));
 
     const QString path = writeTempCacheFile();
@@ -1158,7 +1254,7 @@ void TstTodayViewModel::heroSourceUsesBundleWhenCacheEmpty()
         QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json")));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/artwork/day4-halifax.830fb332.webp"));
 }
@@ -1180,7 +1276,9 @@ void TstTodayViewModel::heroSourceUsesPlateWhenNoCacheAndNoBundle()
     QVERIFY(fixture.loadManifest(emptyMan));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     QCOMPARE(vm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/placeholders/plate_port.webp"));
     QFile::remove(path);
@@ -1198,7 +1296,9 @@ void TstTodayViewModel::heroSourceEmptyWhenNothingKnown()
     QVERIFY(fixture.load(path));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     QVERIFY(vm.heroSource().isEmpty());
     QFile::remove(path);
 }
@@ -1209,7 +1309,7 @@ void TstTodayViewModel::heroSourceStaysOnBundleWhileRequesting()
         QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json")));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setArtworkState(QStringLiteral("requesting"));
     QCOMPARE(vm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/artwork/day4-halifax.830fb332.webp"));
@@ -1229,7 +1329,9 @@ void TstTodayViewModel::heroSourceFallsBackWhenChannelFailed()
     QVERIFY(fixture.load(path));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setArtworkState(QStringLiteral("failed"));
     QCOMPARE(vm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/placeholders/plate_port.webp"));
@@ -1284,6 +1386,53 @@ void scriptEmptyArtworks(FakeArtworkTransport &fake)
 
 } // namespace
 
+void TstTodayViewModel::enqueueSameDateKeepsOccasionSelection()
+{
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.selectedOccasion(), 0);
+    const int rows = vm.occasions()->rowCount();
+    FieldWrite write;
+    write.collection = QStringLiteral("packing_plans");
+    write.uuid = QStringLiteral("u1");
+    write.field = QStringLiteral("state");
+    write.value = QStringLiteral("packed");
+    fake.enqueue(write);
+    QCOMPARE(vm.selectedOccasion(), 0);
+    QCOMPARE(vm.occasions()->rowCount(), rows);
+}
+
+void TstTodayViewModel::enqueueSameDateDoesNotCallEnsure()
+{
+    FakeArtworkTransport transport;
+    scriptAuthOk(transport);
+    scriptHalifaxAndSydneyDays(transport);
+    scriptEmptyArtworks(transport);
+
+    ArtworkChannel channel(transport);
+    channel.setPassword(QStringLiteral("secret"));
+
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&channel);
+    vm.setBaseUrl(kTestHost);
+    vm.setRepository(&fake, fake.repoSignals());
+
+    const int gets = transport.count(QStringLiteral("GET"), kDaysPath);
+    QVERIFY(gets >= 1);
+    FieldWrite write;
+    write.collection = QStringLiteral("packing_plans");
+    write.uuid = QStringLiteral("u1");
+    write.field = QStringLiteral("state");
+    write.value = QStringLiteral("packed");
+    fake.enqueue(write);
+    QCOMPARE(transport.count(QStringLiteral("GET"), kDaysPath), gets);
+}
+
 void TstTodayViewModel::portDayWithBaseUrlInvokesEnsurePostcard()
 {
     FakeArtworkTransport fake;
@@ -1295,7 +1444,7 @@ void TstTodayViewModel::portDayWithBaseUrlInvokesEnsurePostcard()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QVERIFY(fake.count(QStringLiteral("POST"), kAuthPath) >= 1
             || fake.count(QStringLiteral("GET"), kDaysPath) >= 1);
@@ -1311,7 +1460,7 @@ void TstTodayViewModel::emptyUrlMakesZeroTransportCalls()
 
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(fake.calls().size(), 0);
 }
@@ -1344,7 +1493,7 @@ void TstTodayViewModel::heroSourcePrefersChannelCachedFileUrl()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
     QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
@@ -1381,7 +1530,7 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(vm.artworkState(), QStringLiteral("ready"));
     QVERIFY(vm.heroSource().startsWith(QStringLiteral("file:")));
@@ -1410,7 +1559,7 @@ void TstTodayViewModel::artworkStateForwardsChannelState()
     QSignalSpy spy(&vm, &TodayViewModel::artworkStateChanged);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.artworkState(), QStringLiteral("failed"));
     QCOMPARE(vm.artworkState(), QStringLiteral("failed"));
@@ -1489,7 +1638,7 @@ void TstTodayViewModel::maybeEnsurePostcardReadsPasswordFromEnv()
 
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.password(), QStringLiteral("env-secret"));
     QVERIFY(fake.count(QStringLiteral("POST"), kAuthPath) >= 1
@@ -1529,7 +1678,7 @@ void TstTodayViewModel::pollTimerDrivesSecondListGet()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
     const int afterAttach = fake.count(QStringLiteral("GET"), kArtworksPath);
@@ -1549,7 +1698,7 @@ void TstTodayViewModel::emptyPasswordStaysIdleWithBaseUrl()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(vm.artworkState(), QStringLiteral("idle"));
     QCOMPARE(channel.artworkState(), QStringLiteral("idle"));
@@ -1581,7 +1730,7 @@ void TstTodayViewModel::selectNextDayReEnsuresNewPortTitle()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     QCOMPARE(channel.country(), QStringLiteral("Canada"));
@@ -1611,7 +1760,7 @@ void TstTodayViewModel::selectPrevDayToSeaEnsuresDistinctKey()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     const int createPosts = fake.count(QStringLiteral("POST"), kArtworksPath);
@@ -1638,7 +1787,7 @@ void TstTodayViewModel::attachEnsuresEveryPortDayAndLeavesHalifaxVisible()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     int portDays = 0;
     for (const TripData &day : m_fixture.days()) {
@@ -1665,7 +1814,7 @@ void TstTodayViewModel::attachEnsuresUniqueLocationsIncludingSea()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     int portDays = 0;
     int seaDays = 0;
@@ -1687,7 +1836,7 @@ void TstTodayViewModel::attachEnsuresUniqueLocationsIncludingSea()
     QVERIFY(creates >= unique.size());
 }
 
-// Attach walks every unique day before setFixture returns. A deferred walk
+// Attach walks every unique day before setRepository returns. A deferred walk
 // (QTimer::singleShot, a queued call) leaves the other days unrequested for a
 // whole event-loop turn, so this case pins both halves: the walk is complete
 // when attach returns, and no second walk waits in the queue.
@@ -1706,7 +1855,7 @@ void TstTodayViewModel::attachPrefetchRunsInlineAndQueuesNothing()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QSet<QString> unique;
     for (const TripData &day : m_fixture.days()) {
@@ -1751,7 +1900,9 @@ void TstTodayViewModel::prefetchWalksADuplicateDateOnce()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&dup);
+    TripRepositorySignals dupSignals;
+    FixtureRepository dupRepo(&dup, &dupSignals);
+    vm.setRepository(&dupRepo, &dupSignals);
 
     QSet<QString> dates;
     bool sydneyOnTheHalifaxDate = false;
@@ -1788,7 +1939,9 @@ void TstTodayViewModel::detailHeroSourceFallsBackWhenTheArtworkKeyIsUnknown()
     QVERIFY(fixture.load(path));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    TripRepositorySignals fixtureSignals;
+    FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
+    vm.setRepository(&fixtureRepo, &fixtureSignals);
     vm.setSelectedOccasion(0);
     QVERIFY(vm.detailHeroSource().contains(QStringLiteral("plate_port.webp")));
     QVERIFY(!vm.detailHeroSource().contains(QStringLiteral("no-such-key")));
@@ -1803,7 +1956,7 @@ void TstTodayViewModel::staleSelectionIndexMakesNoOccasionRequest()
     ArtworkChannel channel(fake);
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     vm.setArtworkChannel(&channel);
     const int before = fake.calls().size();
 
@@ -1843,7 +1996,7 @@ void TstTodayViewModel::todayHeroLogKeepsTheLastPathWhenTheCacheFileVanishes()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     const QString ready = vm.heroSource();
     QVERIFY(ready.startsWith(QStringLiteral("file:")));
@@ -1877,7 +2030,7 @@ void TstTodayViewModel::attachPutsEachDayDateInLookup()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     vm.selectNextDay();
     vm.selectNextDay();
@@ -1925,7 +2078,7 @@ void TstTodayViewModel::seaDayHeroDoesNotKeepPreviousPort()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
@@ -1965,7 +2118,7 @@ void TstTodayViewModel::pollReadyPrefetchesOtherDays()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
     QCOMPARE(vm.artworkState(), QStringLiteral("ready"));
@@ -1996,7 +2149,7 @@ void TstTodayViewModel::pollTimerReadyPrefetchesOtherDays()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
     const int afterAttach = fake.count(QStringLiteral("GET"), kArtworksPath);
@@ -2033,7 +2186,7 @@ void TstTodayViewModel::pollTimerClearedChannelDoesNotCrash()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
 
     ArtworkReply ready;
@@ -2044,10 +2197,10 @@ void TstTodayViewModel::pollTimerClearedChannelDoesNotCrash()
         "\"image\":\"card.webp\"}]}");
     fake.scriptOnce(QStringLiteral("GET"), kArtworksPath, ready);
 
-    vm.setFixture(nullptr);
+    vm.setRepository(nullptr, nullptr);
     QTest::qWait(40);
 
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
     vm.setArtworkChannel(nullptr);
     QTest::qWait(40);
@@ -2060,7 +2213,7 @@ void TstTodayViewModel::heroSourceRejectsRemoteAndMissingCache()
         QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json")));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     const QString bundle = vm.heroSource();
     QVERIFY(bundle.startsWith(QStringLiteral("qrc:")));
 
@@ -2078,7 +2231,7 @@ void TstTodayViewModel::heroSourceRejectsRemoteAndMissingCache()
 void TstTodayViewModel::heroSourceAcceptsBareLocalPath()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     const QString path = writeTempCacheFile();
     QVERIFY(!path.isEmpty());
     vm.setCacheFileUrl(path);
@@ -2101,7 +2254,7 @@ void TstTodayViewModel::heroSourceEmptyOnLiveChannelWhenCacheEmpty()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
 
     QVERIFY(vm.heroSource().isEmpty());
     QVERIFY(!vm.heroSource().contains(QStringLiteral("day4-halifax")));
@@ -2115,7 +2268,7 @@ void TstTodayViewModel::heroSourceEmptyWhenTpUrlSetAndCacheEmpty()
 
     qputenv("TP_URL", "http://artwork-channel.test");
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QVERIFY(vm.heroSource().isEmpty());
     QVERIFY(!vm.heroSource().contains(QStringLiteral("day4-halifax")));
     qunsetenv("TP_URL");
@@ -2147,7 +2300,7 @@ void TstTodayViewModel::duplicateSettersDoNotRetrigger()
 void TstTodayViewModel::pollTimeoutNoChannelIsQuiet()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.artworkState(), QStringLiteral("idle"));
     QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
     QCOMPARE(vm.artworkState(), QStringLiteral("idle"));
@@ -2173,7 +2326,7 @@ void TstTodayViewModel::pollTimeoutWhileRequestingTicks()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(channel.artworkState(), QStringLiteral("requesting"));
     const int before = fake.count(QStringLiteral("GET"), kArtworksPath);
     QVERIFY(before >= 1);
@@ -2210,7 +2363,7 @@ void TstTodayViewModel::pollTimeoutWhenReadyPrefetches()
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
     const int daysBefore = fake.count(QStringLiteral("GET"), kDaysPath);
     QVERIFY(daysBefore >= 1);
@@ -2230,7 +2383,7 @@ void TstTodayViewModel::skinChangeRefreshesOccasionColors()
     QCOMPARE(empty.occasions()->rowCount(), 0);
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QAbstractItemModel *model = vm.occasions();
     QVERIFY(model->rowCount() > 0);
 
@@ -2259,7 +2412,7 @@ void TstTodayViewModel::postcardCaptionPrefersChannelCache()
     vm.setCaptionChannel(&captions);
     vm.setCaptionChannel(&captions);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
     qunsetenv("TP_ARTWORK_PASSWORD");
 }
@@ -2293,7 +2446,7 @@ void TstTodayViewModel::captionChannelEnsurePollAndEnv()
     TodayViewModel vm(nullptr);
     vm.setCaptionChannel(&captions);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(captions.captionState(), QStringLiteral("requesting"));
     QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
     QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
@@ -2322,7 +2475,7 @@ void TstTodayViewModel::captionPasswordComesFromArtworkChannel()
     vm.setArtworkChannel(&art);
     vm.setCaptionChannel(&captions);
     vm.setBaseUrl(kTestHost);
-    vm.setFixture(&m_fixture);
+    vm.setRepository(&m_repo, &m_repoSignals);
     QCOMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
 }
 
