@@ -4,7 +4,7 @@
 #include <QString>
 #include <QVector>
 
-// Projection and last-good types. Not a ViewModel row; DayRow stays TripData.
+// Projection and last-good types.
 
 struct DayIdentityRow {
     QString id;
