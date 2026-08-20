@@ -34,7 +34,6 @@ struct WriteReceipt {
     RepoError error;
 };
 
-/// Visible-day projection. Fixture era: the same fields the screens already paint.
 using DayRow = TripData;
 
 struct TripSnapshot {
@@ -47,7 +46,7 @@ struct TripSnapshot {
     int selectedIndex{0};
     bool isChecklistMember{false};
     bool canEditChecklist{false};
-    /// Bundled catalogs for K14 fallback. Empty on a store that has none.
+    /// Bundled artwork/caption catalogs; empty when the store has none.
     QHash<QString, ArtworkEntry> artworkByKey;
     QHash<QString, CaptionEntry> captionByDate; // key yyyy-MM-dd
 };

@@ -194,4 +194,5 @@ QVector<WriteReceipt> FixtureRepository::pending() const
     return m_pending;
 }
 
+// AUTOMOC does not moc TripRepositorySignals from the header alone.
 #include "moc_ITripRepository.cpp"
