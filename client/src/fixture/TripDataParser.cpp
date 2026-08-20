@@ -134,6 +134,8 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
             occasion.dayId = field(objectRow, "dayId");
             occasion.start = field(objectRow, "start");
             occasion.id = field(objectRow, "id");
+            occasion.kind = field(objectRow, "kind");
+            occasion.end = field(objectRow, "end");
             data.occasions.push_back(occasion);
         }
     }

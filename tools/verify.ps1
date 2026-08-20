@@ -283,6 +283,7 @@ try {
     "tests/timeline/vehicle_name.test.js",
     "tests/timeline/day_kinds_read.test.js",
     "tests/timeline/road_trip.test.js",
+    "tests/occasions/display_fields.test.js",
     "tests/packing/climate.test.js",
     "tests/packing/formality.test.js",
     "tests/packing/covers_gaps.test.js",

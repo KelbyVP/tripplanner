@@ -45,6 +45,7 @@ set(TP_SOURCES
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/DayIdentityProject.cpp
     src/artwork/DayIdentityCache.cpp
+    src/artwork/OccasionMapper.cpp
     src/data/FixtureRepository.cpp
     src/data/DayTripRepository.cpp
 )

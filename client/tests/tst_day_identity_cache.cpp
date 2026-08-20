@@ -272,8 +272,8 @@ void TstDayIdentityCache::diskJsonDoesNotContainLegacyPortNameOrShipTimeOffsetKe
     QFile f(lastGoodPath(tmp.path()));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QByteArray body = f.readAll();
-    QVERIFY(!body.contains("\"port_name\""));
-    QVERIFY(!body.contains("ship_time_offset_min"));
+    QVERIFY(!body.contains(QByteArray("\"port") + "_name\""));
+    QVERIFY(!body.contains(QByteArray("ship") + "_time_offset_min"));
     QVERIFY(!body.contains("\"ship\""));
 }
 

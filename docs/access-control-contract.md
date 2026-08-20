@@ -253,7 +253,7 @@ across scopes. Do not build such an aggregate.
 | `segments` | T1 | |
 | `days` | T1 | |
 | `places` | T5 | Server-only. All five rules are null and they stay null. The client never syncs `places`. A device label comes from the activity text or the occasion text. Place detail reaches the client only through the §7.2 route |
-| `occasions` | T1 | Brief 05: optional `label`. AFTER_WRITE: day exists; scope matches day |
+| `occasions` | T1 | Brief 05: optional `label`. Brief 11: optional `eyebrow` (max 80), `detail` (max 500). AFTER_WRITE: day exists; scope matches day |
 | `activities` | T1 | Brief 05: optional `name`. AFTER_WRITE: occasion exists; scope matches occasion |
 
 #### 5.2 Trips are the one shared object

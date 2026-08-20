@@ -77,6 +77,7 @@ endfunction()
 
 tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp)
 tp_add_cpp_test(tst_day_identity_project tst_day_identity_project.cpp)
+tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)
 tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp)
 tp_add_cpp_test(tst_day_identity_descriptor tst_day_identity_descriptor.cpp)
 tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp)

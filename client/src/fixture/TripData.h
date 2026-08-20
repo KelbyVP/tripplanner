@@ -39,6 +39,8 @@ struct Occasion {
     QString dayId;
     QString start;
     QString id;
+    QString kind;
+    QString end;
 };
 
 /// One member of the travelling group on the Leave-by screen.
