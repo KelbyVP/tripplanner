@@ -14,8 +14,7 @@
 #include <QSignalSpy>
 
 #include "ArtworkCache.h"
-#include "ArtworkChannel.h"
-#include "ArtworkEnsure.h"
+#include "AssetChannel.h"
 #include "AssetReplyRouter.h"
 #include "ArtworkPipelineLog.h"
 #include "QNetworkArtworkTransport.h"
@@ -283,7 +282,7 @@ void TstArtworkChannel::getList200Json()
                 QByteArrayLiteral("{\"items\":[{\"id\":\"art1\",\"status\":\"approved\"}]}"));
 
     QNetworkArtworkTransport transport;
-    ArtworkChannel channel(transport);
+    AssetChannel channel(transport, artworkDescriptor());
     QCOMPARE(&channel.transport(), static_cast<IAssetTransport *>(&transport));
 
     QSignalSpy spy(transport.transportSignals(), &AssetTransportSignals::finished);
@@ -599,12 +598,11 @@ QJsonObject lastArtworksPostBody(const FakeArtworkTransport &fake)
     return {};
 }
 
-void configureHalifax(ArtworkChannel &channel)
+void configureHalifax(AssetChannel &channel)
 {
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
 }
 
 QString daysFilterOf(const FakeArtworkTransport &fake)
@@ -683,9 +681,9 @@ void TstArtworkChannel::validPasswordStoresTokenAndSendsBearer()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(channel.token(), QStringLiteral("tok-1"));
     QTRY_VERIFY(fake.count(QStringLiteral("POST"), kAuthPath) >= 1);
@@ -713,11 +711,11 @@ void TstArtworkChannel::auth401IsFailedAndTokenEmpty()
                 QByteArrayLiteral("{\"message\":\"invalid login\"}"));
     scriptDays(fake, QByteArrayLiteral("[{\"id\":\"day-h\"}]"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QVERIFY(channel.token().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
@@ -728,13 +726,12 @@ void TstArtworkChannel::emptyUrlStaysIdleZeroCalls()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QCOMPARE(channel.artworkState(), QStringLiteral("idle"));
+    QCOMPARE(channel.state(), QStringLiteral("idle"));
     QCOMPARE(fake.calls().size(), 0);
 }
 
@@ -743,13 +740,12 @@ void TstArtworkChannel::emptyPasswordStaysIdleZeroCalls()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QCOMPARE(channel.artworkState(), QStringLiteral("idle"));
+    QCOMPARE(channel.state(), QStringLiteral("idle"));
     QCOMPARE(fake.calls().size(), 0);
 }
 
@@ -766,10 +762,10 @@ void TstArtworkChannel::secondEnsurePostcardDoesNotAuthAgain()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
     QTRY_COMPARE(channel.token(), QStringLiteral("tok-1"));
@@ -803,12 +799,12 @@ void TstArtworkChannel::liveRowSkipsCreateDownloadsAndReady()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"),
                         QStringLiteral("/api/files/artworks/art-1/card.webp")),
@@ -835,12 +831,12 @@ void TstArtworkChannel::livePngFileCachesAsPngNotWebp()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
     QVERIFY(channel.cachedFileUrl().endsWith(QStringLiteral(".png")));
     QVERIFY(!channel.cachedFileUrl().endsWith(QStringLiteral(".webp")));
@@ -870,15 +866,15 @@ void TstArtworkChannel::inFlightRowDoesNotCreate()
         + QByteArrayLiteral("\",\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]");
     scriptArtworks(fake, items);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"),
                         QStringLiteral("/api/files/artworks/art-1/card.webp")),
              0);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::seaTitleEnsuresDistinctSubjectKey_data()
@@ -906,18 +902,17 @@ void TstArtworkChannel::seaTitleEnsuresDistinctSubjectKey()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(title);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), title));
 
     QCOMPARE(channel.country(), QString());
     QCOMPARE(channel.placeName(), title);
     QCOMPARE(channel.subjectKey(), subjectKey);
     QVERIFY(channel.subjectKey() != QStringLiteral("days:canada/halifax"));
-    QVERIFY(channel.artworkState() != QStringLiteral("idle"));
+    QVERIFY(channel.state() != QStringLiteral("idle"));
     QVERIFY(fake.calls().size() > 0);
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= 1);
     QTRY_VERIFY(fake.count(QStringLiteral("POST"), kArtworksPath) >= 1);
@@ -936,14 +931,13 @@ void TstArtworkChannel::emptyPortTitleStaysIdleZeroCalls()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QString());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QString()));
 
-    QCOMPARE(channel.artworkState(), QStringLiteral("idle"));
+    QCOMPARE(channel.state(), QStringLiteral("idle"));
     QCOMPARE(channel.country(), QString());
     QCOMPARE(channel.placeName(), QString());
     QVERIFY(channel.subjectKey().isEmpty());
@@ -986,8 +980,8 @@ void TstArtworkChannel::parsePortTitle()
     QFETCH(QString, country);
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
-    channel.setPortTitle(title);
+    AssetChannel channel(fake, artworkDescriptor());
+    channel.ensure(AssetJobs::postcardHero(QDate(), title));
     QCOMPARE(channel.placeName(), placeName);
     QCOMPARE(channel.country(), country);
     QVERIFY(!channel.placeName().contains(QStringLiteral("HALIFAX")));
@@ -1006,9 +1000,9 @@ void TstArtworkChannel::halifaxFilterUsesCanadaHalifaxNotStampCase()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_VERIFY(daysFilterOf(fake).contains(QStringLiteral("country = \"Canada\"")));
     const QString daysFilter = daysFilterOf(fake);
@@ -1034,9 +1028,9 @@ void TstArtworkChannel::oneDayLookupStoresIdAndScope()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(channel.dayId(), QStringLiteral("day-h"));
     QCOMPARE(channel.dayScope(), QStringLiteral("scope-1"));
@@ -1050,11 +1044,11 @@ void TstArtworkChannel::zeroDaysIsFailedNoCreate()
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"image\":\"card.webp\"}]"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 0);
 }
@@ -1073,9 +1067,9 @@ void TstArtworkChannel::twoDaysSamePortUsesFirstIdOnly()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(channel.dayId(), QStringLiteral("day-a"));
     QCOMPARE(channel.dayScope(), QStringLiteral("scope-a"));
@@ -1096,10 +1090,9 @@ void TstArtworkChannel::dayLookupIncludesVisibleDate()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.setVisibleDate(QDate(2026, 9, 28));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(2026, 9, 28), QStringLiteral("Halifax, Canada")));
 
     QTRY_VERIFY(daysFilterOf(fake).contains(QStringLiteral("date ~ \"2026-09-28\"")));
     const QString daysFilter = daysFilterOf(fake);
@@ -1117,17 +1110,14 @@ void TstArtworkChannel::twoSeaDatesUseDistinctDayFilters()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QStringLiteral("Atlantic crossing"));
-    channel.setVisibleDate(QDate(2026, 10, 1));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(2026, 10, 1), QStringLiteral("Atlantic crossing")));
     QTRY_VERIFY(lastDaysFilterOf(fake).contains(QStringLiteral("date ~ \"2026-10-01\"")));
     const QString first = lastDaysFilterOf(fake);
-    channel.setVisibleDate(QDate(2026, 10, 2));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(2026, 10, 2), QStringLiteral("Atlantic crossing")));
     QTRY_VERIFY(lastDaysFilterOf(fake).contains(QStringLiteral("date ~ \"2026-10-02\"")));
     const QString second = lastDaysFilterOf(fake);
 
@@ -1162,20 +1152,20 @@ void TstArtworkChannel::zeroArtworkRowsPostsOneRequestedThenPolls()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     assertThinRequestedBody(lastArtworksPostBody(fake));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 
     const int getsAfterCreate = fake.count(QStringLiteral("GET"), kArtworksPath);
     channel.tick();
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), getsAfterCreate + 1);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::onlyTerminalRowPostsRequested_data()
@@ -1200,13 +1190,13 @@ void TstArtworkChannel::onlyTerminalRowPostsRequested()
     scriptArtworks(fake, items);
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     assertThinRequestedBody(lastArtworksPostBody(fake));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::inFlightStatusesPollWithoutCreate_data()
@@ -1230,19 +1220,19 @@ void TstArtworkChannel::inFlightStatusesPollWithoutCreate()
         + QByteArrayLiteral("\",\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]");
     scriptArtworks(fake, items);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 1);
 
     channel.tick();
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::create400UniqueRelistsAndClassifies()
@@ -1261,13 +1251,13 @@ void TstArtworkChannel::create400UniqueRelistsAndClassifies()
                     "\"data\":{\"subject_key\":{\"code\":\"validation_not_unique\","
                     "\"message\":\"Value must be unique.\"}}}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QVERIFY(channel.lastError().isEmpty()
             || !channel.lastError().contains(QStringLiteral("crash")));
 }
@@ -1285,12 +1275,12 @@ void TstArtworkChannel::pollReachesApprovedDownloadsCacheAndReady()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
 
     scriptArtworks(fake, QByteArrayLiteral(
@@ -1307,7 +1297,7 @@ void TstArtworkChannel::pollReachesApprovedDownloadsCacheAndReady()
     QTRY_COMPARE(fake.count(QStringLiteral("GET"),
                         QStringLiteral("/api/files/artworks/art-1/card.webp")),
              1);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
 }
 
@@ -1320,12 +1310,12 @@ void TstArtworkChannel::pollReachesFailedNoSecondPost()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-new\",\"status\":\"failed\",\"role\":\"postcard\","
@@ -1333,7 +1323,7 @@ void TstArtworkChannel::pollReachesFailedNoSecondPost()
 
     channel.tick();
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"),
                         QStringLiteral("/api/files/artworks/art-new/card.webp")),
@@ -1350,17 +1340,17 @@ void TstArtworkChannel::pollTimeoutIsFailedNoCrash()
         "[{\"id\":\"art-1\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\"}]"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setPollIntervalMs(1);
     channel.setPollTimeoutMs(1);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 
     channel.tick();
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QVERIFY(channel.cachedFileUrl().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
 }
@@ -1370,11 +1360,11 @@ void TstArtworkChannel::authStatusZeroIsOffline()
     FakeArtworkTransport fake;
     scriptOffline(fake, QStringLiteral("POST"), kAuthPath);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("offline"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("offline"));
     QVERIFY(channel.token().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
@@ -1386,11 +1376,11 @@ void TstArtworkChannel::authNon200OtherThan401IsFailed()
     scriptReply(fake, QStringLiteral("POST"), kAuthPath, 500,
                 QByteArrayLiteral("{\"message\":\"server\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("login failed"));
     QVERIFY(channel.token().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
@@ -1403,11 +1393,11 @@ void TstArtworkChannel::auth200EmptyTokenIsFailed()
                 QByteArrayLiteral("{\"token\":\"\",\"record\":{\"id\":\"u1\"}}"));
     scriptDays(fake, kHalifaxDay);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("login failed"));
     QVERIFY(channel.token().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
@@ -1419,11 +1409,11 @@ void TstArtworkChannel::daysStatusZeroIsOffline()
     scriptAuthOk(fake);
     scriptOffline(fake, QStringLiteral("GET"), kDaysPath);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("offline"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("offline"));
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 0);
 }
@@ -1435,11 +1425,11 @@ void TstArtworkChannel::daysNon200IsFailed()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 500,
                 QByteArrayLiteral("{\"message\":\"server\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("day lookup failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 0);
 }
@@ -1451,11 +1441,11 @@ void TstArtworkChannel::artworksListStatusZeroIsOffline()
     scriptDays(fake, kHalifaxDay);
     scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("offline"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("offline"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
 }
@@ -1468,11 +1458,11 @@ void TstArtworkChannel::artworksListNon200IsFailed()
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 403,
                 QByteArrayLiteral("{\"message\":\"forbidden\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("artwork lookup failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
 }
@@ -1485,11 +1475,11 @@ void TstArtworkChannel::liveRowDownloadStatusZeroIsOffline()
     scriptArtworks(fake, kLiveCard);
     scriptOffline(fake, QStringLiteral("GET"), kFilePath);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("offline"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("offline"));
     QVERIFY(channel.cachedFileUrl().isEmpty());
 }
@@ -1502,11 +1492,11 @@ void TstArtworkChannel::liveRowDownload200EmptyBodyIsFailed()
     scriptArtworks(fake, kLiveCard);
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArray());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("download failed"));
     QVERIFY(channel.cachedFileUrl().isEmpty());
 }
@@ -1525,13 +1515,13 @@ void TstArtworkChannel::imageAsJsonArrayStillDownloads()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 1);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
 }
 
@@ -1550,13 +1540,13 @@ void TstArtworkChannel::imageAsObjectNameStillDownloads()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 1);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
 }
 
@@ -1579,13 +1569,13 @@ void TstArtworkChannel::approvedPublishedEmptyImageIsInFlight()
         + QByteArrayLiteral("\",\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]");
     scriptArtworks(fake, items);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 0);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::secondEnsureUsesCacheNoSecondDownload()
@@ -1599,19 +1589,19 @@ void TstArtworkChannel::secondEnsureUsesCacheNoSecondDownload()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 1);
     const QString firstUrl = channel.cachedFileUrl();
     QVERIFY(firstUrl.startsWith(QStringLiteral("file:")));
 
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QCOMPARE(channel.cachedFileUrl(), firstUrl);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
@@ -1625,11 +1615,11 @@ void TstArtworkChannel::createStatusZeroIsOffline()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptOffline(fake, QStringLiteral("POST"), kArtworksPath);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("offline"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("offline"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
 }
@@ -1643,11 +1633,11 @@ void TstArtworkChannel::createNonSuccessNonUniqueIsFailed()
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 500,
                 QByteArrayLiteral("{\"message\":\"server\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("create failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 1);
@@ -1662,11 +1652,11 @@ void TstArtworkChannel::unique400RelistStatusZeroIsOffline()
     scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400, kUnique400);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("offline"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("offline"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
@@ -1682,11 +1672,11 @@ void TstArtworkChannel::unique400RelistNon200IsFailed()
                 QByteArrayLiteral("{\"message\":\"server\"}"));
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400, kUnique400);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("artwork lookup failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
@@ -1700,11 +1690,11 @@ void TstArtworkChannel::unique400RelistEmptyIsCreateConflict()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400, kUnique400);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("create conflict"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
@@ -1723,22 +1713,22 @@ void TstArtworkChannel::unique400RelistLiveDownloadsReady()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 1);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
 }
 
 void TstArtworkChannel::tickWhileNotPollingIsNoOp()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.tick();
     QCOMPARE(fake.calls().size(), 0);
 
@@ -1747,13 +1737,13 @@ void TstArtworkChannel::tickWhileNotPollingIsNoOp()
     scriptArtworks(fake, kLiveCard);
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
     configureHalifax(channel);
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 
     const int calls = fake.calls().size();
     channel.tick();
     QCOMPARE(fake.calls().size(), calls);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 }
 
 void TstArtworkChannel::tickListStatusZeroIsOffline()
@@ -1765,15 +1755,15 @@ void TstArtworkChannel::tickListStatusZeroIsOffline()
         "[{\"id\":\"art-1\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\"}]"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 
     scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
     channel.tick();
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("offline"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("offline"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
 }
@@ -1787,16 +1777,16 @@ void TstArtworkChannel::tickListNon200IsFailed()
         "[{\"id\":\"art-1\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\"}]"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 500,
                 QByteArrayLiteral("{\"message\":\"server\"}"));
     channel.tick();
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("artwork lookup failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
 }
@@ -1809,17 +1799,16 @@ void TstArtworkChannel::slugDropsCombiningMarksAndStillRequests()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QStringLiteral("S\u00e3o Miguel, Portugal"));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("S\u00e3o Miguel, Portugal")));
 
     QCOMPARE(channel.placeName(), QStringLiteral("S\u00e3o Miguel"));
     QCOMPARE(channel.country(), QStringLiteral("Portugal"));
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:portugal/sao-miguel"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
 }
 
@@ -1831,18 +1820,17 @@ void TstArtworkChannel::slugChopsTrailingDashAndStillRequests()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QStringLiteral("Halifax!, Canada"));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax!, Canada")));
 
     QCOMPARE(channel.placeName(), QStringLiteral("Halifax!"));
     QCOMPARE(channel.country(), QStringLiteral("Canada"));
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:canada/halifax"));
     QVERIFY(!channel.subjectKey().endsWith(QLatin1Char('-')));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
 }
 
@@ -1854,18 +1842,17 @@ void TstArtworkChannel::quoteFilterEscapesBackslashAndQuote()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QStringLiteral(R"(Say "Hi"\x, Canada)"));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral(R"(Say "Hi"\x, Canada)")));
 
     QTRY_VERIFY(!daysFilterOf(fake).isEmpty());
     const QString daysFilter = daysFilterOf(fake);
     QVERIFY(daysFilter.contains(QStringLiteral("country = \"Canada\"")));
     QVERIFY(daysFilter.contains(QStringLiteral("place_name = \"Say \\\"Hi\\\"\\\\x\"")));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
 }
 
@@ -1877,18 +1864,17 @@ void TstArtworkChannel::emptyEmailUsesDefaultIdentity()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_VERIFY(fake.count(QStringLiteral("POST"), kAuthPath) >= 1);
     const QJsonDocument authBody =
         QJsonDocument::fromJson(fake.calls().constFirst().json);
     QCOMPARE(authBody.object().value(QStringLiteral("identity")).toString(),
              QStringLiteral("artwork-client@tripplanner.local"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::createHttp201BeginsPoll()
@@ -1900,12 +1886,12 @@ void TstArtworkChannel::createHttp201BeginsPoll()
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 201,
                 QByteArrayLiteral("{\"id\":\"art-new\",\"status\":\"requested\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QVERIFY(channel.lastError().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 1);
 }
@@ -1919,11 +1905,11 @@ void TstArtworkChannel::liveDownload404IsFailed()
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 404,
                 QByteArrayLiteral("not found"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("download failed"));
     QVERIFY(channel.cachedFileUrl().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 1);
@@ -1943,10 +1929,10 @@ void TstArtworkChannel::protectedFileAppendsFileTokenQuery()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kFileTokenPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 1);
@@ -1957,7 +1943,7 @@ void TstArtworkChannel::protectedFileAppendsFileTokenQuery()
                        == QLatin1String("file-tok");
     }
     QVERIFY(sawToken);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 }
 
 void TstArtworkChannel::unique400WithoutMarkerIsCreateFailed()
@@ -1969,11 +1955,11 @@ void TstArtworkChannel::unique400WithoutMarkerIsCreateFailed()
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400,
                 QByteArrayLiteral("{\"message\":\"bad request\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("create failed"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 1);
@@ -1988,13 +1974,13 @@ void TstArtworkChannel::imageEmptyArrayIsInFlightNoFileGet()
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":[]}]"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 0);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::imageUnexpectedTypeIsInFlightNoFileGet()
@@ -2006,13 +1992,13 @@ void TstArtworkChannel::imageUnexpectedTypeIsInFlightNoFileGet()
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\",\"image\":true}]"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kFilePath), 0);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::authBodyNotObjectIsFailed_data()
@@ -2030,11 +2016,11 @@ void TstArtworkChannel::authBodyNotObjectIsFailed()
     scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200, body);
     scriptDays(fake, kHalifaxDay);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(channel.lastError(), QStringLiteral("login failed"));
     QVERIFY(channel.token().isEmpty());
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
@@ -2056,12 +2042,12 @@ void TstArtworkChannel::pipelineLogRecordsLiveLoop()
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200,
                 QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     const QString text = readPipelineLog(logPath);
     QVERIFY(text.contains(QStringLiteral("ensure start days:canada/halifax")));
     QVERIFY(text.contains(QStringLiteral("list GET")));
@@ -2089,12 +2075,12 @@ void TstArtworkChannel::pipelineLogRecordsPostRequestedAndPoll()
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 201,
                 QByteArrayLiteral("{\"id\":\"art-new\",\"status\":\"requested\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setPollIntervalMs(1);
     channel.setPollTimeoutMs(10);
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-new\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"days:canada/halifax\"}]"));
@@ -2120,10 +2106,10 @@ void TstArtworkChannel::pipelineLogOmitsPassword()
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 201,
                 QByteArrayLiteral("{\"id\":\"art-new\",\"status\":\"requested\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setPassword(QStringLiteral("ArtClient-TripPlanner-01!"));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
 
     const QString text = readPipelineLog(logPath);
     QVERIFY(!text.contains(QStringLiteral("ArtClient-TripPlanner-01!")));
@@ -2138,10 +2124,10 @@ void TstArtworkChannel::ensureOccasionPostsRequestedWithoutClobberingDay()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     const QString dayKey = channel.subjectKey();
 
     scriptArtworks(fake, QByteArrayLiteral("[]"));
@@ -2149,10 +2135,10 @@ void TstArtworkChannel::ensureOccasionPostsRequestedWithoutClobberingDay()
     channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day-h"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    QCOMPARE(channel.occasionSubjectKey(QStringLiteral("day-h"), QStringLiteral("08:00"),
-                                        QStringLiteral("Breakfast")),
+    QCOMPARE(AssetKeys::occasionSubjectKey(QStringLiteral("day-h"), QStringLiteral("08:00"),
+                                           QStringLiteral("Breakfast")),
              QStringLiteral("occasions:day-h/08-00/breakfast"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QVERIFY(lastArtworksPostBody(fake).value(QStringLiteral("subject_collection")).toString()
             == QStringLiteral("occasions")
             || lastArtworksPostBody(fake).value(QStringLiteral("subject_collection")).toString()
@@ -2167,7 +2153,7 @@ void TstArtworkChannel::ensureOccasionOfflinePersistsPending()
     FakeArtworkTransport fake;
     scriptOffline(fake, QStringLiteral("POST"), kAuthPath);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2189,7 +2175,7 @@ void TstArtworkChannel::retryPendingPostsStoredOccasion()
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2202,7 +2188,7 @@ void TstArtworkChannel::retryPendingPostsStoredOccasion()
     scriptAuthOk(retryFake);
     scriptArtworks(retryFake, QByteArrayLiteral("[]"));
     scriptCreateRequested(retryFake);
-    ArtworkChannel retry(retryFake);
+    AssetChannel retry(retryFake, artworkDescriptor());
     retry.setBaseUrl(kHost);
     retry.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     retry.setPassword(QStringLiteral("secret"));
@@ -2227,7 +2213,7 @@ void TstArtworkChannel::cachedFileUrlForReadsCacheDisk()
                          QByteArrayLiteral("RIFF....WEBP"), sha, QStringLiteral("a1"),
                          720, 480).isEmpty());
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setCacheRoot(tmp.path());
     QTRY_VERIFY(channel.cachedFileUrlFor(key).startsWith(QStringLiteral("file:")));
     QTRY_VERIFY(channel.cachedFileUrlFor(QStringLiteral("occasions:missing")).isEmpty());
@@ -2235,20 +2221,20 @@ void TstArtworkChannel::cachedFileUrlForReadsCacheDisk()
 
 void TstArtworkChannel::twoOccasionsKeepDistinctKeys()
 {
-    QCOMPARE(ArtworkChannel::getUniqueID(QStringLiteral("occ-pool-1")),
+    QCOMPARE(AssetKeys::getUniqueID(QStringLiteral("occ-pool-1")),
              QStringLiteral("occ-pool-1"));
-    QVERIFY(ArtworkChannel::getUniqueID(QStringLiteral("occ-pool-1"))
-            != ArtworkChannel::getUniqueID(QStringLiteral("occ-pool-2")));
-    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-1")),
+    QVERIFY(AssetKeys::getUniqueID(QStringLiteral("occ-pool-1"))
+            != AssetKeys::getUniqueID(QStringLiteral("occ-pool-2")));
+    QCOMPARE(AssetKeys::occasionSubjectKey(QStringLiteral("occ-pool-1")),
              QStringLiteral("occasions:occ-pool-1"));
-    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-2")),
+    QCOMPARE(AssetKeys::occasionSubjectKey(QStringLiteral("occ-pool-2")),
              QStringLiteral("occasions:occ-pool-2"));
-    QVERIFY(ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-1"))
-            != ArtworkChannel::occasionSubjectKey(QStringLiteral("occ-pool-2")));
-    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("day4"), QStringLiteral("08:00"),
+    QVERIFY(AssetKeys::occasionSubjectKey(QStringLiteral("occ-pool-1"))
+            != AssetKeys::occasionSubjectKey(QStringLiteral("occ-pool-2")));
+    QCOMPARE(AssetKeys::occasionSubjectKey(QStringLiteral("day4"), QStringLiteral("08:00"),
                                                 QStringLiteral("Breakfast")),
              QStringLiteral("occasions:day4/08-00/breakfast"));
-    QCOMPARE(ArtworkChannel::occasionSubjectKey(QStringLiteral("day5"), QStringLiteral("08:00"),
+    QCOMPARE(AssetKeys::occasionSubjectKey(QStringLiteral("day5"), QStringLiteral("08:00"),
                                                 QStringLiteral("Breakfast")),
              QStringLiteral("occasions:day5/08-00/breakfast"));
 }
@@ -2257,7 +2243,7 @@ void TstArtworkChannel::ensureOccasionEmptyIdIsNoOp()
 {
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.ensureOccasion(QString(), QString(), QStringLiteral("08:00"),
@@ -2276,7 +2262,7 @@ void TstArtworkChannel::ensureOccasionEmptyIdLooksUpByLabel()
                     "{\"id\":\"occ-b\",\"start\":\"18:30\",\"label\":\"Breakfast\"}]}"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2303,7 +2289,7 @@ void TstArtworkChannel::ensureOccasionUsesCacheHitWithoutNetwork()
         "[{\"id\":\"a1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"occasions:day4/08-00/breakfast\",\"image\":\"card.webp\","
         "\"image_sha256\":\"abc\",\"width\":720,\"height\":480}]"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2323,11 +2309,11 @@ void TstArtworkChannel::ensureOccasionInFlightPollsWithoutClobberingDay()
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     const QString dayUrl = channel.cachedFileUrl();
 
     scriptArtworks(fake, QByteArrayLiteral(
@@ -2337,7 +2323,7 @@ void TstArtworkChannel::ensureOccasionInFlightPollsWithoutClobberingDay()
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QCOMPARE(channel.cachedFileUrl(), dayUrl);
     QTRY_VERIFY(channel.isPolling());
 }
@@ -2360,7 +2346,7 @@ void TstArtworkChannel::startFromTimePadsClock()
 {
     QFETCH(QString, time);
     QFETCH(QString, start);
-    QCOMPARE(ArtworkEnsure::startFromTime(time), start);
+    QCOMPARE(AssetKeys::startFromTime(time), start);
 }
 
 void TstArtworkChannel::cachedFileUrlForOccasionMatchesLabelNotStart()
@@ -2374,7 +2360,7 @@ void TstArtworkChannel::cachedFileUrlForOccasionMatchesLabelNotStart()
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2408,11 +2394,11 @@ void TstArtworkChannel::ensureOccasionLiveDownloadDoesNotClobberDayUrl()
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     const QString dayUrl = channel.cachedFileUrl();
     QVERIFY(dayUrl.startsWith(QStringLiteral("file:")));
 
@@ -2427,8 +2413,8 @@ void TstArtworkChannel::ensureOccasionLiveDownloadDoesNotClobberDayUrl()
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
     QCOMPARE(channel.cachedFileUrl(), dayUrl);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
-    const QString occKey = ArtworkChannel::occasionSubjectKey(
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
+    const QString occKey = AssetKeys::occasionSubjectKey(
         channel.dayId(), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(channel.cachedFileUrlFor(occKey).startsWith(QStringLiteral("file:")));
     QTRY_VERIFY(channel.cachedFileUrlFor(occKey) != dayUrl);
@@ -2441,7 +2427,7 @@ void TstArtworkChannel::ensureOccasionInFlightDoesNotPost()
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-new\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"occasions:day4/08-00/breakfast\"}]"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2450,8 +2436,8 @@ void TstArtworkChannel::ensureOccasionInFlightDoesNotPost()
                            QStringLiteral("scope-1"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
     QTRY_VERIFY(channel.isPolling());
-    QVERIFY(channel.artworkState() != QStringLiteral("requesting"));
-    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
+    QVERIFY(channel.state() != QStringLiteral("requesting"));
+    QVERIFY(channel.state() != QStringLiteral("failed"));
 }
 
 void TstArtworkChannel::ensureOccasionListFailurePersistsPending()
@@ -2462,7 +2448,7 @@ void TstArtworkChannel::ensureOccasionListFailurePersistsPending()
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 500,
                 QByteArrayLiteral("{\"message\":\"server\"}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2477,7 +2463,7 @@ void TstArtworkChannel::ensureOccasionListFailurePersistsPending()
 void TstArtworkChannel::prefetchDayOccasionsSilentWhenNoDay()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.prefetchDayOccasions();
     QCOMPARE(fake.calls().size(), 0);
@@ -2500,11 +2486,11 @@ void TstArtworkChannel::prefetchDayOccasionsEnsuresEachRow()
                 QByteArrayLiteral("{\"items\":[{\"id\":\"occ1\",\"start\":\"08:00\","
                                   "\"label\":\"Breakfast\",\"scope\":\"scope-1\"},"
                                   "{\"id\":\"\"}]}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(QDir::tempPath());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     channel.prefetchDayOccasions();
     QTRY_VERIFY(fake.count(QStringLiteral("GET"),
                        QStringLiteral("/api/collections/occasions/records")) >= 1);
@@ -2534,7 +2520,7 @@ void TstArtworkChannel::retryPendingAppliesLiveAndDrops()
                 QStringLiteral("/api/files/artworks/art-occ/card.webp"),
                 200, QByteArrayLiteral("occ-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2567,7 +2553,7 @@ void TstArtworkChannel::retryPendingKeepsWhenOffline()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2586,7 +2572,7 @@ void TstArtworkChannel::persistPendingSkipsWithoutCache()
     scriptAuthOk(fake);
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2603,7 +2589,7 @@ void TstArtworkChannel::ensureOccasionAuthEmptyTokenPersists()
     FakeArtworkTransport fake;
     scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
                 QByteArrayLiteral("{\"token\":\"\",\"record\":{\"id\":\"u1\"}}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2621,7 +2607,7 @@ void TstArtworkChannel::ensureOccasionListOfflinePersists()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2647,11 +2633,11 @@ void TstArtworkChannel::ensureOccasionDownloadOfflineKeepsDayReady()
                 200, QByteArrayLiteral("day-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
@@ -2662,7 +2648,7 @@ void TstArtworkChannel::ensureOccasionDownloadOfflineKeepsDayReady()
     channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 }
 
 void TstArtworkChannel::ensureOccasionDownloadFailedKeepsDayReady()
@@ -2679,11 +2665,11 @@ void TstArtworkChannel::ensureOccasionDownloadFailedKeepsDayReady()
                 200, QByteArrayLiteral("day-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-occ\",\"status\":\"approved\",\"role\":\"postcard\","
@@ -2695,7 +2681,7 @@ void TstArtworkChannel::ensureOccasionDownloadFailedKeepsDayReady()
     channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 }
 
 void TstArtworkChannel::prefetchDayOccasionsNon200IsSilent()
@@ -2708,12 +2694,12 @@ void TstArtworkChannel::prefetchDayOccasionsNon200IsSilent()
     scriptReply(fake, QStringLiteral("GET"),
                 QStringLiteral("/api/collections/occasions/records"),
                 500, QByteArrayLiteral("{}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
-    const QString state = channel.artworkState();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    const QString state = channel.state();
     channel.prefetchDayOccasions();
-    QCOMPARE(channel.artworkState(), state);
+    QCOMPARE(channel.state(), state);
 }
 
 void TstArtworkChannel::retryPendingSkipsFreshCache()
@@ -2734,7 +2720,7 @@ void TstArtworkChannel::retryPendingSkipsFreshCache()
     cache.enqueuePending(pending);
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2759,7 +2745,7 @@ void TstArtworkChannel::retryPendingEmptyRoleStillLists()
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-new\",\"status\":\"generating\",\"role\":\"postcard\","
         "\"subject_key\":\"occasions:day4/08-00/breakfast\"}]"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2774,22 +2760,28 @@ void TstArtworkChannel::retryPendingEmptyRoleStillLists()
 void TstArtworkChannel::listArtworksKeyOnlyUsesSubjectKey()
 {
     FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, QByteArrayLiteral("[]"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
-    QString base = kHost;
-    QString token = QStringLiteral("tok");
-    AssetReplyRouter router(fake);
-    ArtworkEnsure::Host host;
-    host.transport = &fake;
-    host.router = &router;
-    host.baseUrl = &base;
-    host.token = &token;
-    ArtworkEnsure ensure(host);
-    ArtworkEnsure::Job job;
-    job.subjectKey = QStringLiteral("occasions:day4/08-00/breakfast");
-    job.role = QStringLiteral("postcard");
-    ensure.ensure(job);
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ArtworkCache cache(tmp.path());
+    QJsonObject pending;
+    pending.insert(QStringLiteral("subject_key"),
+                   QStringLiteral("occasions:day4/08-00/breakfast"));
+    pending.insert(QStringLiteral("subject_collection"), QStringLiteral("occasions"));
+    pending.insert(QStringLiteral("subject_id"), QString());
+    pending.insert(QStringLiteral("role"), QStringLiteral("postcard"));
+    cache.enqueuePending(pending);
+
+    AssetChannel channel(fake, artworkDescriptor());
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
+    channel.retryPending();
     QTRY_VERIFY(!artworksFilterOf(fake).isEmpty());
-    const QString filter = artworksFilterOf(fake);
+    const QString filter = lastArtworksFilterOf(fake);
     QVERIFY(filter.contains(QStringLiteral(
         "subject_key = \"occasions:day4/08-00/breakfast\"")));
     QVERIFY(!filter.contains(QStringLiteral("subject_id =")));
@@ -2798,20 +2790,14 @@ void TstArtworkChannel::listArtworksKeyOnlyUsesSubjectKey()
 void TstArtworkChannel::listArtworksIdOnlyUsesSubjectId()
 {
     FakeArtworkTransport fake;
+    scriptAuthOk(fake);
     scriptArtworks(fake, QByteArrayLiteral("[]"));
-    QString base = kHost;
-    QString token = QStringLiteral("tok");
-    AssetReplyRouter router(fake);
-    ArtworkEnsure::Host host;
-    host.transport = &fake;
-    host.router = &router;
-    host.baseUrl = &base;
-    host.token = &token;
-    ArtworkEnsure ensure(host);
-    ArtworkEnsure::Job job;
-    job.subjectId = QStringLiteral("occ1");
-    job.role = QStringLiteral("postcard");
-    ensure.ensure(job);
+    scriptCreateRequested(fake);
+    AssetChannel channel(fake, artworkDescriptor());
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureOccasion(QStringLiteral("occ1"), QString(), QString(), QString(),
+                           QStringLiteral("scope-1"));
     QTRY_VERIFY(!artworksFilterOf(fake).isEmpty());
     const QString filter = artworksFilterOf(fake);
     QVERIFY(filter.contains(QStringLiteral("subject_id = \"occ1\"")));
@@ -2823,7 +2809,7 @@ void TstArtworkChannel::ensureOccasionNoPasswordPersists()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setCacheRoot(tmp.path());
     channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
@@ -2847,7 +2833,7 @@ void TstArtworkChannel::retryPendingWithoutTokenKeeps()
     cache.enqueuePending(pending);
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2874,7 +2860,7 @@ void TstArtworkChannel::retryPendingEmptyKeyIsDropped()
     cache.savePending(list);
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2889,7 +2875,7 @@ void TstArtworkChannel::retryPendingEmptyFileIsNoOp()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
@@ -2900,7 +2886,7 @@ void TstArtworkChannel::retryPendingEmptyFileIsNoOp()
 void TstArtworkChannel::cachedFileUrlForEmptyWithoutCache()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     QTRY_VERIFY(channel.cachedFileUrlFor(QString()).isEmpty());
     QTRY_VERIFY(channel.cachedFileUrlFor(QStringLiteral("occasions:x")).isEmpty());
 }
@@ -2913,7 +2899,7 @@ void TstArtworkChannel::ensureOccasionCreateOfflinePersists()
     scriptAuthOk(fake);
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptOffline(fake, QStringLiteral("POST"), kArtworksPath);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2923,9 +2909,9 @@ void TstArtworkChannel::ensureOccasionCreateOfflinePersists()
                            QStringLiteral("scope-1"));
     ArtworkCache cache(tmp.path());
     QTRY_COMPARE(cache.pendingRequests().size(), 1);
-    QVERIFY(channel.artworkState() != QStringLiteral("offline"));
-    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
-    QVERIFY(channel.artworkState() != QStringLiteral("requesting"));
+    QVERIFY(channel.state() != QStringLiteral("offline"));
+    QVERIFY(channel.state() != QStringLiteral("failed"));
+    QVERIFY(channel.state() != QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::ensureOccasionCreateFailedKeepsDayReady()
@@ -2942,11 +2928,11 @@ void TstArtworkChannel::ensureOccasionCreateFailedKeepsDayReady()
                 200, QByteArrayLiteral("day-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 500,
@@ -2954,7 +2940,7 @@ void TstArtworkChannel::ensureOccasionCreateFailedKeepsDayReady()
     channel.ensureOccasion(QStringLiteral("occ1"), channel.dayId(),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 }
 
 void TstArtworkChannel::ensureOccasionUniqueRelistsInFlight()
@@ -2966,7 +2952,7 @@ void TstArtworkChannel::ensureOccasionUniqueRelistsInFlight()
         "[{\"id\":\"art-new\",\"status\":\"requested\",\"role\":\"postcard\","
         "\"subject_key\":\"occasions:day4/08-00/breakfast\"}]"));
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400, kUnique400);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -2975,8 +2961,8 @@ void TstArtworkChannel::ensureOccasionUniqueRelistsInFlight()
                            QStringLiteral("scope-1"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kArtworksPath), 2);
-    QVERIFY(channel.artworkState() != QStringLiteral("requesting"));
-    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
+    QVERIFY(channel.state() != QStringLiteral("requesting"));
+    QVERIFY(channel.state() != QStringLiteral("failed"));
 }
 
 void TstArtworkChannel::ensureOccasionUniqueRelistsLive()
@@ -2994,7 +2980,7 @@ void TstArtworkChannel::ensureOccasionUniqueRelistsLive()
                 200, QByteArrayLiteral("occ-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -3003,10 +2989,10 @@ void TstArtworkChannel::ensureOccasionUniqueRelistsLive()
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
-    const QString key = ArtworkChannel::occasionSubjectKey(
+    const QString key = AssetKeys::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(channel.cachedFileUrlFor(key).startsWith(QStringLiteral("file:")));
-    QVERIFY(channel.artworkState() != QStringLiteral("ready"));
+    QVERIFY(channel.state() != QStringLiteral("ready"));
 }
 
 void TstArtworkChannel::secondOccasionSameContentAdoptsLiveRow()
@@ -3021,7 +3007,7 @@ void TstArtworkChannel::secondOccasionSameContentAdoptsLiveRow()
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -3029,7 +3015,7 @@ void TstArtworkChannel::secondOccasionSameContentAdoptsLiveRow()
     channel.ensureOccasion(QStringLiteral("occ2"), QStringLiteral("day4"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    const QString key = ArtworkChannel::occasionSubjectKey(
+    const QString key = AssetKeys::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(!artworksFilterOf(fake).isEmpty());
     const QString artFilter = artworksFilterOf(fake);
@@ -3052,7 +3038,7 @@ void TstArtworkChannel::secondOccasionUniqueConflictAdoptsContentKey()
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -3060,7 +3046,7 @@ void TstArtworkChannel::secondOccasionUniqueConflictAdoptsContentKey()
     channel.ensureOccasion(QStringLiteral("occ2"), QStringLiteral("day4"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    const QString key = ArtworkChannel::occasionSubjectKey(
+    const QString key = AssetKeys::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(lastArtworksFilterOf(fake).contains(
         QStringLiteral("subject_key = \"") + key + QLatin1Char('"')));
@@ -3086,11 +3072,11 @@ void TstArtworkChannel::ensureOccasionFileTokenDoesNotClobberDay()
                 200, QByteArrayLiteral("day-bytes"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     const QString dayUrl = channel.cachedFileUrl();
 
     scriptArtworks(fake, QByteArrayLiteral(
@@ -3104,13 +3090,13 @@ void TstArtworkChannel::ensureOccasionFileTokenDoesNotClobberDay()
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
     QCOMPARE(channel.cachedFileUrl(), dayUrl);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 }
 
 void TstArtworkChannel::prefetchDayOccasionsSilentWithoutToken()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.prefetchDayOccasions();
@@ -3127,14 +3113,14 @@ void TstArtworkChannel::ensureOccasionEmptyScopeKeepsDayScope()
         "\"subject_key\":\"days:canada/halifax\",\"image\":\"card.webp\","
         "\"image_sha256\":\"abc\"}]"));
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
     QTRY_COMPARE(channel.dayScope(), QStringLiteral("scope-1"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
@@ -3157,7 +3143,7 @@ void TstArtworkChannel::ensureOccasionCreateFailedPersistsPending()
     scriptReply(fake, QStringLiteral("POST"), kArtworksPath, 400,
                 QByteArrayLiteral(
                     "{\"message\":\"subject_collection is not a key of ARTWORK_OF\"}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -3178,7 +3164,7 @@ void TstArtworkChannel::ensureOccasionEmptyIdLookupMissIsSilent()
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 500,
                 QByteArrayLiteral("{\"message\":\"no\"}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("08:00"),
@@ -3186,7 +3172,7 @@ void TstArtworkChannel::ensureOccasionEmptyIdLookupMissIsSilent()
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 0);
 
     FakeArtworkTransport offline;
-    ArtworkChannel noPass(offline);
+    AssetChannel noPass(offline, artworkDescriptor());
     noPass.setBaseUrl(kHost);
     noPass.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("08:00"),
                           QStringLiteral("Breakfast"), QString());
@@ -3203,7 +3189,7 @@ void TstArtworkChannel::ensureOccasionEmptyIdMismatchedLabelIsSilent()
                     "\"label\":\"Ashore / tender\",\"scope\":\"scope-row\"}]}"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -3222,7 +3208,7 @@ void TstArtworkChannel::ensureOccasionEmptyIdMatchesStartWhenLabelEmpty()
                     "\"label\":\"Ashore / tender\",\"scope\":\"scope-row\"}]}"));
     scriptArtworks(fake, QByteArrayLiteral("[]"));
     scriptCreateRequested(fake);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -3255,15 +3241,15 @@ void TstArtworkChannel::ensureOccasionAuthFailureDoesNotFailHero()
     authFail.body = body;
     authFail.error = QStringLiteral("offline");
     fake.script(QStringLiteral("POST"), kAuthPath, authFail);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
     channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
-    QVERIFY(channel.artworkState() != QStringLiteral("offline"));
+    QVERIFY(channel.state() != QStringLiteral("failed"));
+    QVERIFY(channel.state() != QStringLiteral("offline"));
     ArtworkCache cache(tmp.path());
     QTRY_COMPARE(cache.pendingRequests().size(), 1);
 }
@@ -3280,10 +3266,10 @@ void TstArtworkChannel::prefetchDayOccasionIndexReadsEnsuredKey()
                                   "\"label\":\"Breakfast\",\"scope\":\"scope-1\"}]}"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
     scriptArtworks(fake, QByteArrayLiteral(
         "[{\"id\":\"art-1\",\"status\":\"approved\",\"role\":\"postcard\","
         "\"subject_key\":\"occasions:day-h/08-00/breakfast\",\"image\":\"card.webp\","
@@ -3307,11 +3293,11 @@ void TstArtworkChannel::prefetchWhileHeroPollingKeepsOccasionKeys()
         "\"subject_key\":\"days:canada/halifax\"}]"));
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_VERIFY(channel.isPolling());
 
     scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
@@ -3325,7 +3311,7 @@ void TstArtworkChannel::prefetchWhileHeroPollingKeepsOccasionKeys()
     channel.prefetchDayOccasions();
     QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
     QVERIFY(channel.isBusy());
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 }
 
 void TstArtworkChannel::ensureOccasionEmptyLabelAdoptsServerSubjectKey()
@@ -3337,13 +3323,13 @@ void TstArtworkChannel::ensureOccasionEmptyLabelAdoptsServerSubjectKey()
                 QByteArrayLiteral("{\"id\":\"art-new\",\"status\":\"requested\","
                                   "\"subject_id\":\"occ1\","
                                   "\"subject_key\":\"occasions:day4/20-00/show-theater\"}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day4"),
                            QStringLiteral("20:00"), QString(), QStringLiteral("scope-1"));
-    QTRY_COMPARE(channel.subjectKey(),
-                 QStringLiteral("occasions:day4/20-00/show-theater"));
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
+    QVERIFY(channel.subjectKey().isEmpty());
 
     QTRY_VERIFY(!artworksFilterOf(fake).isEmpty());
     const QString artFilter = artworksFilterOf(fake);
@@ -3376,9 +3362,9 @@ void TstArtworkChannel::heroAuthInFlightDoesNotStartOccasionGet()
     scriptArtworks(fake, kLiveCard);
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
     fake.deliver(QStringLiteral("r1"));
     QVERIFY(channel.isBusy());
@@ -3415,12 +3401,10 @@ void TstArtworkChannel::staleReplyDoesNotOverwriteNewEnsure()
                 QStringLiteral("/api/files/artworks/art-s/sydney.webp"),
                 200, QByteArrayLiteral("sydney-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    channel.ensurePostcard();
-    channel.setPortTitle(QStringLiteral("Sydney, Canada"));
-    channel.setVisibleDate(QDate(2026, 9, 29));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    channel.ensure(AssetJobs::postcardHero(QDate(2026, 9, 29), QStringLiteral("Sydney, Canada")));
     for (int i = 0; i < 32; ++i) {
         fake.deliverAll();
         QCoreApplication::processEvents();
@@ -3439,10 +3423,9 @@ void TstArtworkChannel::occasionLabelDoesNotStickAfterPagingEnsure()
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
     channel.setCacheRoot(tmp.path());
-    channel.setVisibleDate(QDate(2026, 9, 26));
     channel.setPollIntervalMs(60000);
     channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day-h"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
@@ -3465,9 +3448,7 @@ void TstArtworkChannel::occasionLabelDoesNotStickAfterPagingEnsure()
                 QStringLiteral("/api/files/artworks/art-s/sydney.webp"),
                 200, QByteArrayLiteral("sydney-bytes"));
 
-    channel.setPortTitle(QStringLiteral("Sydney, Canada"));
-    channel.setVisibleDate(QDate(2026, 9, 29));
-    channel.ensurePostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(2026, 9, 29), QStringLiteral("Sydney, Canada")));
     QTRY_VERIFY(!channel.isBusy());
     QTRY_VERIFY(channel.subjectKey().contains(QStringLiteral("sydney")));
     const QString sydneyFile = channel.cachedFileUrl();
@@ -3482,12 +3463,15 @@ void TstArtworkChannel::prefetchHeroLookupMissSkipsPort()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptDays(fake, QByteArrayLiteral("[]"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     configureHalifax(channel);
-    const QString heroState = channel.artworkState();
-    channel.prefetchPostcard();
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
+    const QString heroState = channel.state();
+    QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
+    channel.prefetch(AssetJobs::postcardPrefetch(QDate(), QStringLiteral("Halifax, Canada")));
     QTRY_VERIFY(!channel.isBusy());
-    QCOMPARE(channel.artworkState(), heroState);
+    QCOMPARE(channel.state(), heroState);
     QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
 }
 
@@ -3511,7 +3495,7 @@ void TstArtworkChannel::retryPendingWithTokenRunsEnsure()
         "\"subject_key\":\"occasions:day4/08-00/breakfast\",\"image\":\"card.webp\","
         "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]"));
     scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));
@@ -3534,19 +3518,19 @@ void TstArtworkChannel::emptyOccasionIdAuthFailIsQuiet()
 {
     FakeArtworkTransport fake;
     scriptOffline(fake, QStringLiteral("POST"), kAuthPath);
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setPassword(QStringLiteral("secret"));
     channel.ensureOccasion(QString(), QStringLiteral("day4"), QStringLiteral("08:00"),
                            QStringLiteral("Breakfast"), QStringLiteral("scope-1"));
     QTRY_VERIFY(!channel.isBusy());
-    QCOMPARE(channel.artworkState(), QString());
+    QCOMPARE(channel.state(), QString());
 }
 
 void TstArtworkChannel::tickWhenIdleDoesNotList()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.tick();
     QCOMPARE(fake.calls().size(), 0);
 }
@@ -3556,7 +3540,7 @@ void TstArtworkChannel::emptyOccasionIdListNon200IsQuiet()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 500, QByteArrayLiteral("{}"));
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
     channel.setPassword(QStringLiteral("secret"));

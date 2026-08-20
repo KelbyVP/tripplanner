@@ -17,10 +17,9 @@
 #include <QSignalSpy>
 
 #include "ArtworkCache.h"
-#include "ArtworkChannel.h"
+#include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
-#include "CaptionChannel.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
@@ -373,7 +372,7 @@ void TstTodayViewModel::detailHeroSourcePrefersOccasionCache()
     const QByteArray bytes = QByteArrayLiteral("RIFF....WEBP-breakfast");
     const QString sha = QStringLiteral(
         "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
-    const QString key = ArtworkChannel::occasionSubjectKey(
+    const QString key = AssetKeys::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"), bytes, sha,
                          QStringLiteral("art-b"), 1080, 720).isEmpty());
@@ -387,7 +386,7 @@ void TstTodayViewModel::detailHeroSourcePrefersOccasionCache()
     QVERIFY(fixture.load(path));
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setCacheRoot(tmp.path());
 
     TodayViewModel vm(nullptr);
@@ -462,7 +461,7 @@ void TstTodayViewModel::selectingOccasionWithIdCallsEnsure()
     QVERIFY(fixture.load(path));
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     channel.setPassword(QStringLiteral("secret"));
 
@@ -488,7 +487,7 @@ void TstTodayViewModel::selectingOccasionWithoutIdDoesNotNetwork()
     QVERIFY(fixture.load(path));
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
 
     TodayViewModel vm(nullptr);
     TripRepositorySignals fixtureSignals;
@@ -534,7 +533,7 @@ void TstTodayViewModel::selectingOccasionWithoutIdLooksUpWhenLive()
     fake.script(QStringLiteral("POST"),
                 QStringLiteral("/api/collections/artworks/records"), created);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     TodayViewModel vm(nullptr);
     TripRepositorySignals fixtureSignals;
@@ -561,7 +560,7 @@ void TstTodayViewModel::selectingOccasionWithoutUrlStillEnsures()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setCacheRoot(tmp.path());
 
     TodayViewModel vm(nullptr);
@@ -586,7 +585,7 @@ void TstTodayViewModel::detailHeroSourceWithoutDayIdUsesPlate()
     QVERIFY(fixture.load(path));
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     TodayViewModel vm(nullptr);
     TripRepositorySignals fixtureSignals;
     FixtureRepository fixtureRepo(&fixture, &fixtureSignals);
@@ -602,7 +601,7 @@ void TstTodayViewModel::detailHeroSourceParsesTimeWhenStartMissing()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     ArtworkCache cache(tmp.path());
-    const QString key = ArtworkChannel::occasionSubjectKey(
+    const QString key = AssetKeys::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"),
                          QByteArrayLiteral("RIFF....WEBP"), QStringLiteral("abc"),
@@ -617,7 +616,7 @@ void TstTodayViewModel::detailHeroSourceParsesTimeWhenStartMissing()
     QVERIFY(fixture.load(path));
 
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setCacheRoot(tmp.path());
     TodayViewModel vm(nullptr);
     TripRepositorySignals fixtureSignals;
@@ -666,7 +665,7 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/occasions/records"), occ);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
     TodayViewModel vm(nullptr);
@@ -675,7 +674,7 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     vm.setRepository(&m_repo, &m_repoSignals);
     QTRY_VERIFY(!channel.dayId().isEmpty());
 
-    const QString key = ArtworkChannel::occasionSubjectKey(
+    const QString key = AssetKeys::occasionSubjectKey(
         channel.dayId(), QStringLiteral("07:30"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"),
                          QByteArrayLiteral("RIFF....WEBP"), QStringLiteral("abc"),
@@ -714,11 +713,10 @@ void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/files/artworks/art-1/card.webp"), file);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
-    channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
+        channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     ArtworkReply dayArt;
     dayArt.status = 200;
     dayArt.body = QByteArrayLiteral(
@@ -727,8 +725,8 @@ void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
         "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/artworks/records"), dayArt);
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     ArtworkReply occArt;
     occArt.status = 200;
     occArt.body = QByteArrayLiteral(
@@ -777,11 +775,10 @@ void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/files/artworks/art-1/card.webp"), file);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
-    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
-    channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
+        channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     ArtworkReply dayArt;
     dayArt.status = 200;
     dayArt.body = QByteArrayLiteral(
@@ -790,8 +787,8 @@ void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
         "\"image_sha256\":\"abc\",\"width\":1080,\"height\":720}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/artworks/records"), dayArt);
-    channel.ensurePostcard();
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    channel.ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     ArtworkReply occArt;
     occArt.status = 200;
     occArt.body = QByteArrayLiteral(
@@ -841,7 +838,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/occasions/records"), occ);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setPollIntervalMs(60000);
     QTemporaryDir tmp;
@@ -859,7 +856,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     vm.setRepository(&m_repo, &m_repoSignals);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
 
     ArtworkReply inflight;
     inflight.status = 200;
@@ -869,7 +866,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/artworks/records"), inflight);
     vm.setSelectedOccasion(0);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QTRY_VERIFY(channel.isPolling());
 }
 
@@ -1431,7 +1428,7 @@ void TstTodayViewModel::enqueueSameDateDoesNotCallEnsure()
     scriptHalifaxAndSydneyDays(transport);
     scriptLivePostcard(transport);
 
-    ArtworkChannel channel(transport);
+    AssetChannel channel(transport, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     FakeTripRepository fake;
@@ -1459,7 +1456,7 @@ void TstTodayViewModel::portDayWithBaseUrlInvokesEnsurePostcard()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -1476,7 +1473,7 @@ void TstTodayViewModel::emptyUrlMakesZeroTransportCalls()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -1507,7 +1504,7 @@ void TstTodayViewModel::heroSourcePrefersChannelCachedFileUrl()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
 
@@ -1516,7 +1513,7 @@ void TstTodayViewModel::heroSourcePrefersChannelCachedFileUrl()
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QVERIFY(channel.cachedFileUrl().startsWith(QStringLiteral("file:")));
     QCOMPARE(vm.heroSource(), channel.cachedFileUrl());
 }
@@ -1544,7 +1541,7 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
 
@@ -1571,7 +1568,7 @@ void TstTodayViewModel::artworkStateForwardsChannelState()
     scriptReply(fake, QStringLiteral("POST"), kAuthPath, 401,
                 QByteArrayLiteral("{\"message\":\"invalid login\"}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -1582,7 +1579,7 @@ void TstTodayViewModel::artworkStateForwardsChannelState()
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("failed"));
     QTRY_COMPARE(vm.artworkState(), QStringLiteral("failed"));
     QVERIFY(spy.count() >= 1);
 }
@@ -1617,8 +1614,8 @@ void TstTodayViewModel::envEmailOverrideStaysIdleWhenUrlAndPasswordUnset()
     session.configureFromEnvironment();
     QVERIFY(session.channel());
     QCOMPARE(session.channel()->password(), QString());
-    session.channel()->ensurePostcard();
-    QCOMPARE(session.channel()->artworkState(), QStringLiteral("idle"));
+    session.channel()->ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
+    QCOMPARE(session.channel()->state(), QStringLiteral("idle"));
     QCOMPARE(session.channel()->token(), QString());
 
     qunsetenv("TP_ARTWORK_EMAIL");
@@ -1634,7 +1631,7 @@ void TstTodayViewModel::configureFromEnvironmentCopiesUrlAndPassword()
     QVERIFY(session.channel());
     QCOMPARE(session.channel()->password(), QStringLiteral("env-secret"));
 
-    session.channel()->ensurePostcard();
+    session.channel()->ensure(AssetJobs::postcardHero(QDate(), QStringLiteral("Halifax, Canada")));
     // Password is present. Idle here is missing country, not missing password.
     QCOMPARE(session.channel()->password(), QStringLiteral("env-secret"));
     QVERIFY(!session.channel()->password().isEmpty());
@@ -1654,7 +1651,7 @@ void TstTodayViewModel::maybeEnsurePostcardReadsPasswordFromEnv()
     scriptHalifaxAndSydneyDays(fake);
     scriptEmptyArtworks(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     QCOMPARE(channel.password(), QString());
 
     TodayViewModel vm(nullptr);
@@ -1692,7 +1689,7 @@ void TstTodayViewModel::pollTimerDrivesSecondListGet()
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
                     "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setPollIntervalMs(1);
 
@@ -1701,7 +1698,7 @@ void TstTodayViewModel::pollTimerDrivesSecondListGet()
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kArtworksPath) >= 1);
     const int afterAttach = fake.count(QStringLiteral("GET"), kArtworksPath);
 
@@ -1714,7 +1711,7 @@ void TstTodayViewModel::emptyPasswordStaysIdleWithBaseUrl()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
 
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&channel);
@@ -1722,7 +1719,7 @@ void TstTodayViewModel::emptyPasswordStaysIdleWithBaseUrl()
     vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(vm.artworkState(), QStringLiteral("idle"));
-    QCOMPARE(channel.artworkState(), QStringLiteral("idle"));
+    QCOMPARE(channel.state(), QStringLiteral("idle"));
     QCOMPARE(fake.calls().size(), 0);
 }
 
@@ -1745,7 +1742,7 @@ void TstTodayViewModel::selectNextDayReEnsuresNewPortTitle()
     scriptHalifaxAndSydneyDays(fake);
     scriptLivePostcard(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -1775,7 +1772,7 @@ void TstTodayViewModel::selectPrevDayToSeaEnsuresDistinctKey()
     scriptHalifaxAndSydneyDays(fake);
     scriptEmptyArtworks(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -1791,7 +1788,7 @@ void TstTodayViewModel::selectPrevDayToSeaEnsuresDistinctKey()
     QCOMPARE(channel.placeName(), QStringLiteral("Atlantic"));
     QVERIFY(channel.country().isEmpty());
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:/atlantic"));
-    QVERIFY(channel.artworkState() != QStringLiteral("idle"));
+    QVERIFY(channel.state() != QStringLiteral("idle"));
     QTRY_VERIFY(fake.count(QStringLiteral("POST"), kArtworksPath) >= createPosts);
 }
 
@@ -1802,7 +1799,7 @@ void TstTodayViewModel::attachEnsuresEveryPortDayAndLeavesHalifaxVisible()
     scriptHalifaxAndSydneyDays(fake);
     scriptLivePostcard(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -1829,7 +1826,7 @@ void TstTodayViewModel::attachEnsuresUniqueLocationsIncludingSea()
     scriptHalifaxAndSydneyDays(fake);
     scriptLivePostcard(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -1864,7 +1861,7 @@ void TstTodayViewModel::attachPrefetchWalksEveryUniquePort()
     scriptHalifaxAndSydneyDays(fake);
     scriptLivePostcard(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     // Long poll interval: the poll timer must not add calls during the spin.
     channel.setPollIntervalMs(60000);
@@ -1888,7 +1885,7 @@ void TstTodayViewModel::attachPrefetchWalksEveryUniquePort()
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), daysAtAttach);
     QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
     QTRY_COMPARE(channel.dayId(), QStringLiteral("day-h"));
-    QVERIFY(channel.artworkState() != QStringLiteral("failed"));
+    QVERIFY(channel.state() != QStringLiteral("failed"));
     QVERIFY(!channel.cachedFileUrl().contains(QStringLiteral("sydney"), Qt::CaseInsensitive));
 }
 
@@ -1908,7 +1905,7 @@ void TstTodayViewModel::readyHeroEmitsJournalChanged()
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
     channel.setPollIntervalMs(60000);
@@ -1938,7 +1935,7 @@ void TstTodayViewModel::readyCaptionEmitsJournalChanged()
                     "{\"items\":[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
                     "\"text\":\"We sat on the rail.\"}]}"));
 
-    CaptionChannel captions(fake);
+    AssetChannel captions(fake, captionDescriptor());
     captions.setPassword(QStringLiteral("secret"));
     captions.setPollIntervalMs(60000);
 
@@ -1949,7 +1946,7 @@ void TstTodayViewModel::readyCaptionEmitsJournalChanged()
     vm.setRepository(&m_repo, &m_repoSignals);
     const int journalAfterEnsure = journal.count();
     QTRY_VERIFY(journal.count() > journalAfterEnsure);
-    QTRY_COMPARE(captions.captionState(), QStringLiteral("ready"));
+    QTRY_COMPARE(captions.state(), QStringLiteral("ready"));
 }
 
 // Edge: two rows carry the same date. The walk keys on the date, so the second
@@ -1973,7 +1970,7 @@ void TstTodayViewModel::prefetchWalksADuplicateDateOnce()
     scriptHalifaxAndSydneyDays(fake);
     scriptLivePostcard(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -2040,7 +2037,7 @@ void TstTodayViewModel::detailHeroSourceFallsBackWhenTheArtworkKeyIsUnknown()
 void TstTodayViewModel::staleSelectionIndexMakesNoOccasionRequest()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
 
     TodayViewModel vm(nullptr);
     vm.setRepository(&m_repo, &m_repoSignals);
@@ -2075,7 +2072,7 @@ void TstTodayViewModel::todayHeroLogKeepsTheLastPathWhenTheCacheFileVanishes()
                 QStringLiteral("/api/files/artworks/art-1/card.webp"),
                 200, QByteArrayLiteral("webp-bytes"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
     channel.setPollIntervalMs(60000);
@@ -2112,7 +2109,7 @@ void TstTodayViewModel::attachPutsEachDayDateInLookup()
     scriptHalifaxAndSydneyDays(fake);
     scriptEmptyArtworks(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -2170,7 +2167,7 @@ void TstTodayViewModel::seaDayHeroDoesNotKeepPreviousPort()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
 
@@ -2180,7 +2177,7 @@ void TstTodayViewModel::seaDayHeroDoesNotKeepPreviousPort()
     vm.setRepository(&m_repo, &m_repoSignals);
 
     QCOMPARE(channel.placeName(), QStringLiteral("Halifax"));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QVERIFY(vm.heroSource().contains(QStringLiteral("halifax")));
 
     scriptEmptyArtworks(fake);
@@ -2209,7 +2206,7 @@ void TstTodayViewModel::pollReadyPrefetchesOtherDays()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
     channel.setPollIntervalMs(1);
@@ -2219,7 +2216,7 @@ void TstTodayViewModel::pollReadyPrefetchesOtherDays()
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QTRY_COMPARE(vm.artworkState(), QStringLiteral("ready"));
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kArtworksPath) >= 11);
 }
@@ -2240,7 +2237,7 @@ void TstTodayViewModel::pollTimerReadyPrefetchesOtherDays()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
     channel.setPollIntervalMs(20);
@@ -2250,7 +2247,7 @@ void TstTodayViewModel::pollTimerReadyPrefetchesOtherDays()
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
 
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kArtworksPath) >= 1);
     const int afterAttach = fake.count(QStringLiteral("GET"), kArtworksPath);
     const int daysAfter = fake.count(QStringLiteral("GET"), kDaysPath);
@@ -2278,7 +2275,7 @@ void TstTodayViewModel::pollTimerClearedChannelDoesNotCrash()
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
                     "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setPollIntervalMs(10);
 
@@ -2286,7 +2283,7 @@ void TstTodayViewModel::pollTimerClearedChannelDoesNotCrash()
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
 
     ArtworkReply ready;
     ready.status = 200;
@@ -2300,7 +2297,7 @@ void TstTodayViewModel::pollTimerClearedChannelDoesNotCrash()
     QTest::qWait(40);
 
     vm.setRepository(&m_repo, &m_repoSignals);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     vm.setArtworkChannel(nullptr);
     QTest::qWait(40);
     QCOMPARE(vm.artworkState(), QStringLiteral("idle"));
@@ -2347,7 +2344,7 @@ void TstTodayViewModel::heroSourceEmptyOnLiveChannelWhenCacheEmpty()
     scriptAuthOk(fake);
     scriptEmptyArtworks(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -2378,7 +2375,7 @@ void TstTodayViewModel::duplicateSettersDoNotRetrigger()
     FakeArtworkTransport fake;
     scriptAuthOk(fake);
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
 
     TodayViewModel vm(nullptr);
@@ -2418,7 +2415,7 @@ void TstTodayViewModel::pollTimeoutWhileRequestingTicks()
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
                     "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\"}]}"));
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setPollIntervalMs(60000);
 
@@ -2426,12 +2423,12 @@ void TstTodayViewModel::pollTimeoutWhileRequestingTicks()
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     const int before = fake.count(QStringLiteral("GET"), kArtworksPath);
     QVERIFY(before >= 1);
 
     QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("requesting"));
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kArtworksPath) > before);
     QTRY_COMPARE(vm.artworkState(), QStringLiteral("requesting"));
 }
@@ -2454,7 +2451,7 @@ void TstTodayViewModel::pollTimeoutWhenReadyPrefetches()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
 
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, artworkDescriptor());
     channel.setPassword(QStringLiteral("secret"));
     channel.setCacheRoot(tmp.path());
     channel.setPollIntervalMs(60000);
@@ -2463,12 +2460,12 @@ void TstTodayViewModel::pollTimeoutWhenReadyPrefetches()
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(kTestHost);
     vm.setRepository(&m_repo, &m_repoSignals);
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     const int daysBefore = fake.count(QStringLiteral("GET"), kDaysPath);
     QVERIFY(daysBefore >= 1);
 
     QVERIFY(QMetaObject::invokeMethod(&vm, "onPollTimeout", Qt::DirectConnection));
-    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.state(), QStringLiteral("ready"));
     QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), daysBefore);
     QTRY_COMPARE(vm.artworkState(), QStringLiteral("ready"));
 }
@@ -2504,7 +2501,7 @@ void TstTodayViewModel::postcardCaptionPrefersChannelCache()
                     "{\"items\":[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
                     "\"text\":\"We sat on the rail.\"}]}"));
     QTemporaryDir tmp;
-    CaptionChannel captions(fake);
+    AssetChannel captions(fake, captionDescriptor());
     captions.setCacheRoot(tmp.path());
     qputenv("TP_ARTWORK_PASSWORD", "secret");
     TodayViewModel vm(nullptr);
@@ -2539,7 +2536,7 @@ void TstTodayViewModel::captionChannelEnsurePollAndEnv()
     qputenv("TP_ARTWORK_EMAIL", "override@tripplanner.local");
     qputenv("TP_ARTWORK_PASSWORD", "env-secret");
     QTemporaryDir tmp;
-    CaptionChannel captions(fake);
+    AssetChannel captions(fake, captionDescriptor());
     captions.setPollIntervalMs(1);
     captions.setCacheRoot(tmp.path());
     TodayViewModel vm(nullptr);
@@ -2563,10 +2560,10 @@ void TstTodayViewModel::captionPasswordComesFromArtworkChannel()
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
                     "\"text\":\"We sat on the rail.\"}]}"));
-    ArtworkChannel art(artFake);
+    AssetChannel art(artFake, artworkDescriptor());
     art.setPassword(QStringLiteral("secret"));
     QTemporaryDir tmp;
-    CaptionChannel captions(capFake);
+    AssetChannel captions(capFake, captionDescriptor());
     captions.setCacheRoot(tmp.path());
     TodayViewModel vm(nullptr);
     vm.setArtworkChannel(&art);
@@ -2586,8 +2583,8 @@ void TstTodayViewModel::cacheFileUrlStripsBareFileHost()
 void TstTodayViewModel::swappingCaptionChannelDisconnectsOldSignals()
 {
     FakeArtworkTransport fake;
-    CaptionChannel first(fake);
-    CaptionChannel second(fake);
+    AssetChannel first(fake, captionDescriptor());
+    AssetChannel second(fake, captionDescriptor());
     TodayViewModel vm(nullptr);
     vm.setCaptionChannel(&first);
     vm.setCaptionChannel(&second);

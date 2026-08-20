@@ -87,6 +87,11 @@ tp_add_cpp_test(tst_caption_channel tst_caption_channel.cpp)
 target_include_directories(tst_caption_channel PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Shared AssetChannel engine. Fake transport. No Network module.
+tp_add_cpp_test(tst_asset_channel tst_asset_channel.cpp)
+target_include_directories(tst_asset_channel PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Seam 1: fake transport. Do not link the Network module on this binary.
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE

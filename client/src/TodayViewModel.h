@@ -11,10 +11,8 @@
 
 #include "TripData.h"
 
-class ArtworkChannel;
-class ArtworkChannelSignals;
-class CaptionChannel;
-class CaptionChannelSignals;
+class AssetChannel;
+class AssetChannelSignals;
 class ITripRepository;
 class TripRepositorySignals;
 
@@ -96,10 +94,10 @@ public:
 
     void setRepository(ITripRepository *repo, TripRepositorySignals *repoSignals);
 
-    /// Non-owning. Tests pass FakeArtworkTransport + ArtworkChannel.
-    void setArtworkChannel(ArtworkChannel *channel);
-    /// Non-owning. Tests pass FakeArtworkTransport + CaptionChannel.
-    void setCaptionChannel(CaptionChannel *channel);
+    /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.
+    void setArtworkChannel(AssetChannel *channel);
+    /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel (caption descriptor).
+    void setCaptionChannel(AssetChannel *channel);
     /// Test seam or TP_URL override. Empty leaves the channel idle.
     void setBaseUrl(const QString &url);
 
@@ -171,10 +169,10 @@ private:
     QDate m_notifiedDate;
     int m_notifiedSelectedIndex{-1};
     int m_notifiedOccasionCount{-1};
-    ArtworkChannel *m_channel{nullptr};
-    ArtworkChannelSignals *m_channelSignals{nullptr};
-    CaptionChannel *m_captions{nullptr};
-    CaptionChannelSignals *m_captionSignals{nullptr};
+    AssetChannel *m_channel{nullptr};
+    AssetChannelSignals *m_channelSignals{nullptr};
+    AssetChannel *m_captions{nullptr};
+    AssetChannelSignals *m_capChanged{nullptr};
     QTimer m_pollTimer;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};

@@ -1,9 +1,7 @@
 #include "TodayViewModel.h"
-#include "ArtworkChannel.h"
-#include "ArtworkEnsure.h"
+#include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
-#include "CaptionChannel.h"
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
@@ -167,22 +165,22 @@ void TodayViewModel::setRepository(ITripRepository *repo, TripRepositorySignals 
     notifyAll();
 }
 
-void TodayViewModel::setCaptionChannel(CaptionChannel *channel)
+void TodayViewModel::setCaptionChannel(AssetChannel *channel)
 {
     if (m_captions == channel)
         return;
-    if (m_captionSignals)
-        QObject::disconnect(m_captionSignals, nullptr, this, nullptr);
+    if (m_capChanged)
+        QObject::disconnect(m_capChanged, nullptr, this, nullptr);
     m_captions = channel;
-    m_captionSignals = channel ? channel->captionSignals() : nullptr;
-    if (m_captionSignals)
-        QObject::connect(m_captionSignals, &CaptionChannelSignals::changed,
+    m_capChanged = channel ? channel->channelSignals() : nullptr;
+    if (m_capChanged)
+        QObject::connect(m_capChanged, &AssetChannelSignals::changed,
                          this, &TodayViewModel::onCaptionChannelChanged);
     maybeEnsureCaption();
     emit journalChanged();
 }
 
-void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
+void TodayViewModel::setArtworkChannel(AssetChannel *channel)
 {
     if (m_channel == channel)
         return;
@@ -191,7 +189,7 @@ void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
     m_channel = channel;
     m_channelSignals = channel ? channel->channelSignals() : nullptr;
     if (m_channelSignals)
-        QObject::connect(m_channelSignals, &ArtworkChannelSignals::changed,
+        QObject::connect(m_channelSignals, &AssetChannelSignals::changed,
                          this, &TodayViewModel::onArtworkChannelChanged);
     maybeEnsurePostcard();
     emit journalChanged();
@@ -234,7 +232,7 @@ void TodayViewModel::setCacheFileUrl(const QString &url)
 QString TodayViewModel::artworkState() const
 {
     if (m_channel) {
-        const QString state = m_channel->artworkState();
+        const QString state = m_channel->state();
         return state.isEmpty() ? QStringLiteral("idle") : state;
     }
     return m_artworkState;
@@ -264,11 +262,9 @@ void TodayViewModel::maybeEnsurePostcard()
     }
 
     const DayRow *day = m_repo->visibleDay();
-    const QString visible = day ? day->portTitle : QString();
-    m_channel->setVisibleDate(day ? day->date : QDate());
-    m_channel->setPortTitle(visible);
     const QString previous = artworkState();
-    m_channel->ensurePostcard();
+    m_channel->ensure(AssetJobs::postcardHero(day ? day->date : QDate(),
+                                             day ? day->portTitle : QString()));
     m_channel->prefetchDayOccasions();
     m_channel->retryPending();
     rememberVisibleHero();
@@ -291,7 +287,6 @@ void TodayViewModel::maybeEnsurePostcard()
 void TodayViewModel::prefetchOtherDays()
 {
     const DayRow *visibleDay = m_repo->visibleDay();
-    const QString visible = visibleDay ? visibleDay->portTitle : QString();
     const QDate visibleDate = visibleDay ? visibleDay->date : QDate();
     const QString previous = artworkState();
     QSet<QString> seenDates;
@@ -304,12 +299,8 @@ void TodayViewModel::prefetchOtherDays()
         seenDates.insert(iso);
         if (iso == visibleDate.toString(Qt::ISODate))
             continue;
-        m_channel->setVisibleDate(day.date);
-        m_channel->setPortTitle(day.portTitle);
-        m_channel->prefetchPostcard();
+        m_channel->prefetch(AssetJobs::postcardPrefetch(day.date, day.portTitle));
     }
-    m_channel->setVisibleDate(visibleDate);
-    m_channel->setPortTitle(visible);
     m_channel->retryPending();
     rememberVisibleHero();
     if (artworkState() != previous)
@@ -338,8 +329,7 @@ void TodayViewModel::maybeEnsureCaption()
         m_captions->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
 
     const DayRow *day = m_repo->visibleDay();
-    m_captions->setVisibleDate(day ? day->date : QDate());
-    m_captions->ensureHeroCaption();
+    m_captions->ensure(AssetJobs::captionHero(day ? day->date : QDate()));
     syncPollTimer();
 }
 
@@ -347,10 +337,10 @@ void TodayViewModel::syncPollTimer()
 {
     const bool artRequesting =
         m_channel
-        && (m_channel->artworkState() == QLatin1String("requesting")
+        && (m_channel->state() == QLatin1String("requesting")
             || m_channel->isPolling());
     const bool capRequesting =
-        m_captions && m_captions->captionState() == QLatin1String("requesting");
+        m_captions && m_captions->state() == QLatin1String("requesting");
     if (artRequesting)
         m_pollTimer.start(m_channel->pollIntervalMs());
     else if (capRequesting)
@@ -617,7 +607,7 @@ QString TodayViewModel::detailHeroSource() const
         if (dayId.isEmpty())
             dayId = m_channel->dayId();
         const QString start = occasion->start.isEmpty()
-            ? ArtworkEnsure::startFromTime(occasion->time)
+            ? AssetKeys::startFromTime(occasion->time)
             : occasion->start;
         if (!dayId.isEmpty() && !occasion->name.isEmpty())
             cached = usableCacheFileUrl(
@@ -625,8 +615,8 @@ QString TodayViewModel::detailHeroSource() const
         if (cached.isEmpty() && !occasion->id.isEmpty())
             cached = usableCacheFileUrl(
                 m_channel->cachedFileUrlFor(
-                    ArtworkEnsure::occasionSubjectKey(
-                        ArtworkEnsure::getUniqueID(occasion->id))));
+                    AssetKeys::occasionSubjectKey(
+                        AssetKeys::getUniqueID(occasion->id))));
     }
     if (!cached.isEmpty())
         return cached;
@@ -656,7 +646,7 @@ void TodayViewModel::maybeEnsureSelectedOccasion()
     const QString dayId =
         occasion->dayId.isEmpty() ? m_channel->dayId() : occasion->dayId;
     const QString start = occasion->start.isEmpty()
-        ? ArtworkEnsure::startFromTime(occasion->time)
+        ? AssetKeys::startFromTime(occasion->time)
         : occasion->start;
     m_channel->ensureOccasion(
         occasion->id,
