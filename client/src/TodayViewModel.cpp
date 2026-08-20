@@ -28,15 +28,7 @@ QString localPathFromCacheUrl(const QString &url)
         return {};
     if (!url.startsWith(QLatin1String("file:")))
         return url;
-    const QString fromUrl = QUrl(url).toLocalFile();
-    if (!fromUrl.isEmpty())
-        return fromUrl;
-    QString stripped = url;
-    if (stripped.startsWith(QLatin1String("file:///")))
-        stripped = stripped.mid(8);
-    else if (stripped.startsWith(QLatin1String("file://")))
-        stripped = stripped.mid(7);
-    return stripped;
+    return QUrl(url).toLocalFile();
 }
 
 QString usableCacheFileUrl(const QString &url)
@@ -179,7 +171,13 @@ void TodayViewModel::setCaptionChannel(CaptionChannel *channel)
 {
     if (m_captions == channel)
         return;
+    if (m_captionSignals)
+        QObject::disconnect(m_captionSignals, nullptr, this, nullptr);
     m_captions = channel;
+    m_captionSignals = channel ? channel->captionSignals() : nullptr;
+    if (m_captionSignals)
+        QObject::connect(m_captionSignals, &CaptionChannelSignals::changed,
+                         this, &TodayViewModel::onCaptionChannelChanged);
     maybeEnsureCaption();
     emit journalChanged();
 }
@@ -188,9 +186,31 @@ void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
 {
     if (m_channel == channel)
         return;
+    if (m_channelSignals)
+        QObject::disconnect(m_channelSignals, nullptr, this, nullptr);
     m_channel = channel;
+    m_channelSignals = channel ? channel->channelSignals() : nullptr;
+    if (m_channelSignals)
+        QObject::connect(m_channelSignals, &ArtworkChannelSignals::changed,
+                         this, &TodayViewModel::onArtworkChannelChanged);
     maybeEnsurePostcard();
     emit journalChanged();
+}
+
+void TodayViewModel::onArtworkChannelChanged()
+{
+    emit artworkStateChanged();
+    emit journalChanged();
+    emit detailChanged();
+    rememberVisibleHero();
+    syncPollTimer();
+    logTodayHero();
+}
+
+void TodayViewModel::onCaptionChannelChanged()
+{
+    emit journalChanged();
+    syncPollTimer();
 }
 
 void TodayViewModel::setBaseUrl(const QString &url)
@@ -286,13 +306,10 @@ void TodayViewModel::prefetchOtherDays()
             continue;
         m_channel->setVisibleDate(day.date);
         m_channel->setPortTitle(day.portTitle);
-        m_channel->ensurePostcard();
-        m_channel->prefetchDayOccasions();
+        m_channel->prefetchPostcard();
     }
     m_channel->setVisibleDate(visibleDate);
     m_channel->setPortTitle(visible);
-    m_channel->ensurePostcard();
-    m_channel->prefetchDayOccasions();
     m_channel->retryPending();
     rememberVisibleHero();
     if (artworkState() != previous)
@@ -317,7 +334,7 @@ void TodayViewModel::maybeEnsureCaption()
         m_captions->setEmail(email);
     if (m_channel && !m_channel->password().isEmpty())
         m_captions->setPassword(m_channel->password());
-    else
+    else if (m_captions->password().isEmpty())
         m_captions->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
 
     const DayRow *day = m_repo->visibleDay();

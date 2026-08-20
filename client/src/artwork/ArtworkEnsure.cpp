@@ -2,6 +2,7 @@
 
 #include "ArtworkCache.h"
 #include "ArtworkPipelineLog.h"
+#include "AssetReplyRouter.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -107,18 +108,6 @@ void logListResult(const ArtworkReply &reply)
                 .arg(inFlight.isEmpty() ? 0 : 1));
 }
 
-void setPrimaryState(ArtworkEnsure::Host &host, const QString &state)
-{
-    if (host.state)
-        *host.state = state;
-}
-
-void setPrimaryError(ArtworkEnsure::Host &host, const QString &error)
-{
-    if (host.lastError)
-        *host.lastError = error;
-}
-
 } // namespace
 
 QString ArtworkEnsure::slugPart(const QString &value)
@@ -211,8 +200,13 @@ QString ArtworkEnsure::startFromTime(const QString &time)
 }
 
 ArtworkEnsure::ArtworkEnsure(Host host)
-    : m_host(host)
+    : m_host(std::move(host))
 {
+}
+
+void ArtworkEnsure::bindHost(Host host)
+{
+    m_host = std::move(host);
 }
 
 void ArtworkEnsure::bindJob(const Job &job)
@@ -241,65 +235,51 @@ void ArtworkEnsure::adoptSubjectKey(const QString &key)
         *m_host.subjectKey = key;
 }
 
+void ArtworkEnsure::setPrimaryState(const QString &state)
+{
+    if (m_host.state)
+        *m_host.state = state;
+    if (m_job.primary && m_host.notify)
+        m_host.notify();
+}
+
+void ArtworkEnsure::setPrimaryError(const QString &error)
+{
+    if (m_host.lastError)
+        *m_host.lastError = error;
+    if (m_job.primary && m_host.notify)
+        m_host.notify();
+}
+
+void ArtworkEnsure::writeCacheUrl(const QString &key, const QString &fileUrl)
+{
+    if (m_host.cachedByKey)
+        m_host.cachedByKey->insert(key, fileUrl);
+    if (m_host.notify)
+        m_host.notify();
+}
+
+void ArtworkEnsure::finishChain()
+{
+    if (m_host.onFinished)
+        m_host.onFinished();
+}
+
 QString ArtworkEnsure::ensure(const Job &job)
 {
-    const Job previous = m_job;
-    const bool keepPrimaryPoll = m_polling && previous.primary && !job.primary;
     bindJob(job);
     if (m_job.primary)
         endPoll();
 
-    auto finish = [this, previous, keepPrimaryPoll]() -> QString {
-        const QString key = m_job.subjectKey;
-        if (keepPrimaryPoll) {
-            bindJob(previous);
-            m_polling = true;
-        }
-        return key;
-    };
-
-    if (!m_host.baseUrl || m_host.baseUrl->isEmpty() || !m_host.transport
+    if (!m_host.baseUrl || m_host.baseUrl->isEmpty() || !m_host.router
         || !m_host.token || m_host.token->isEmpty()) {
         persistPending();
-        return finish();
+        finishChain();
+        return m_job.subjectKey;
     }
 
-    const ArtworkReply arts = listArtworks();
-    logListResult(arts);
-    if (arts.status == 0) {
-        persistPending();
-        if (m_job.primary) {
-            setPrimaryState(m_host, kOffline);
-            setPrimaryError(m_host, arts.error);
-            logStep(QStringLiteral("fail"), QStringLiteral("offline"));
-        }
-        return finish();
-    }
-    if (arts.status != 200) {
-        persistPending();
-        if (m_job.primary) {
-            setPrimaryState(m_host, kFailed);
-            setPrimaryError(m_host, QStringLiteral("artwork lookup failed"));
-            logStep(QStringLiteral("fail"), QStringLiteral("artwork lookup failed"));
-        }
-        return finish();
-    }
-
-    QJsonObject live;
-    QJsonObject inFlight;
-    scanRows(itemsOf(arts), &live, &inFlight, nullptr);
-    if (!live.isEmpty()) {
-        logStep(QStringLiteral("skip-live"), m_job.subjectKey);
-        applyLiveRow(live);
-        return finish();
-    }
-    if (!inFlight.isEmpty()) {
-        if (!keepPrimaryPoll)
-            beginPoll();
-        return finish();
-    }
-    createRequested();
-    return finish();
+    listArtworks([this](const ArtworkReply &arts) { onListResult(arts, false); });
+    return m_job.subjectKey;
 }
 
 void ArtworkEnsure::tick()
@@ -308,72 +288,82 @@ void ArtworkEnsure::tick()
         return;
 
     logStep(QStringLiteral("poll tick"), m_job.subjectKey);
-    const ArtworkReply arts = listArtworks();
+    listArtworks([this](const ArtworkReply &arts) { onListResult(arts, true); });
+}
+
+void ArtworkEnsure::onListResult(const ArtworkReply &arts, bool fromPoll)
+{
     logListResult(arts);
     if (arts.status == 0) {
-        endPoll();
+        persistPending();
+        if (fromPoll)
+            endPoll();
         if (m_job.primary) {
-            setPrimaryState(m_host, kOffline);
-            setPrimaryError(m_host, arts.error);
+            setPrimaryState(kOffline);
+            setPrimaryError(arts.error);
         }
         logStep(QStringLiteral("fail"), QStringLiteral("offline"));
+        finishChain();
         return;
     }
     if (arts.status != 200) {
-        endPoll();
+        persistPending();
+        if (fromPoll)
+            endPoll();
         if (m_job.primary) {
-            setPrimaryState(m_host, kFailed);
-            setPrimaryError(m_host, QStringLiteral("artwork lookup failed"));
+            setPrimaryState(kFailed);
+            setPrimaryError(QStringLiteral("artwork lookup failed"));
         }
         logStep(QStringLiteral("fail"), QStringLiteral("artwork lookup failed"));
+        finishChain();
         return;
     }
 
     QJsonObject live;
     QJsonObject inFlight;
     QJsonObject terminal;
-    scanRows(itemsOf(arts), &live, &inFlight, &terminal);
-
+    scanRows(itemsOf(arts), &live, &inFlight, fromPoll ? &terminal : nullptr);
     if (!live.isEmpty()) {
         logStep(QStringLiteral("skip-live"), m_job.subjectKey);
         applyLiveRow(live);
         return;
     }
-    if (inFlight.isEmpty() && !terminal.isEmpty()) {
-        endPoll();
-        if (m_job.primary) {
-            setPrimaryState(m_host, kFailed);
-            setPrimaryError(m_host, QStringLiteral("artwork failed"));
+    if (fromPoll) {
+        if (inFlight.isEmpty() && !terminal.isEmpty()) {
+            endPoll();
+            if (m_job.primary) {
+                setPrimaryState(kFailed);
+                setPrimaryError(QStringLiteral("artwork failed"));
+            }
+            logStep(QStringLiteral("fail"), QStringLiteral("artwork failed"));
+            finishChain();
+            return;
         }
-        logStep(QStringLiteral("fail"), QStringLiteral("artwork failed"));
+        const int interval = m_host.pollIntervalMs ? *m_host.pollIntervalMs : 5000;
+        const int timeout = m_host.pollTimeoutMs ? *m_host.pollTimeoutMs : 900000;
+        m_pollElapsedMs += interval;
+        if (m_pollElapsedMs >= timeout) {
+            endPoll();
+            if (m_job.primary) {
+                setPrimaryState(kFailed);
+                setPrimaryError(QStringLiteral("poll timeout"));
+            }
+            logStep(QStringLiteral("fail"), QStringLiteral("poll timeout"));
+            finishChain();
+        }
         return;
     }
-
-    const int interval = m_host.pollIntervalMs ? *m_host.pollIntervalMs : 5000;
-    const int timeout = m_host.pollTimeoutMs ? *m_host.pollTimeoutMs : 900000;
-    m_pollElapsedMs += interval;
-    if (m_pollElapsedMs >= timeout) {
-        endPoll();
-        if (m_job.primary) {
-            setPrimaryState(m_host, kFailed);
-            setPrimaryError(m_host, QStringLiteral("poll timeout"));
-        }
-        logStep(QStringLiteral("fail"), QStringLiteral("poll timeout"));
+    if (!inFlight.isEmpty()) {
+        if (m_job.allowPoll)
+            beginPoll();
+        else
+            finishChain();
+        return;
     }
+    createRequested();
 }
 
-bool ArtworkEnsure::isPolling() const
-{
-    return m_polling;
-}
-
-void ArtworkEnsure::endPoll()
-{
-    m_polling = false;
-    m_pollElapsedMs = 0;
-}
-
-ArtworkReply ArtworkEnsure::listArtworks()
+void ArtworkEnsure::listArtworks(std::function<void(ArtworkReply)> done)
 {
     QUrlQuery artQuery;
     const QString role = m_job.role.isEmpty() ? kPostcard : m_job.role;
@@ -396,7 +386,7 @@ ArtworkReply ArtworkEnsure::listArtworks()
     artUrl.setPath(QStringLiteral("/api/collections/artworks/records"));
     artUrl.setQuery(artQuery);
     const QString token = m_host.token ? *m_host.token : QString();
-    return m_host.transport->get(artUrl, token);
+    m_host.router->get(artUrl, token, std::move(done));
 }
 
 void ArtworkEnsure::applyLiveRow(const QJsonObject &live)
@@ -406,24 +396,23 @@ void ArtworkEnsure::applyLiveRow(const QJsonObject &live)
         endPoll();
 
     const QString role = m_job.role.isEmpty() ? kPostcard : m_job.role;
-    QString fileUrl;
     if (m_host.cacheRoot && !m_host.cacheRoot->isEmpty()) {
         ArtworkCache cache(*m_host.cacheRoot);
         const QString sha = live.value(QStringLiteral("image_sha256")).toString();
         const QString fresh = cache.pathIfFresh(m_job.subjectKey, role, sha);
         if (!fresh.isEmpty()) {
-            fileUrl = ArtworkCache::fileUrl(fresh);
-            if (m_host.cachedByKey)
-                m_host.cachedByKey->insert(m_job.subjectKey, fileUrl);
+            const QString fileUrl = ArtworkCache::fileUrl(fresh);
+            writeCacheUrl(m_job.subjectKey, fileUrl);
             if (m_job.primary) {
                 if (m_host.cachedFileUrl)
                     *m_host.cachedFileUrl = fileUrl;
-                setPrimaryState(m_host, kReady);
+                setPrimaryState(kReady);
                 logStep(QStringLiteral("cache write"), QDir::toNativeSeparators(fresh));
                 logStep(QStringLiteral("ready"), m_job.subjectKey + QLatin1Char(' ') + fileUrl);
                 qInfo().noquote() << QStringLiteral("artwork-ready") << m_job.subjectKey
                                   << fileUrl;
             }
+            finishChain();
             return;
         }
     }
@@ -436,60 +425,72 @@ void ArtworkEnsure::applyLiveRow(const QJsonObject &live)
     QUrl tokenUrl(*m_host.baseUrl);
     tokenUrl.setPath(QStringLiteral("/api/files/token"));
     const QString token = m_host.token ? *m_host.token : QString();
-    const ArtworkReply tokenReply =
-        m_host.transport->post(tokenUrl, token, QByteArrayLiteral("{}"));
-    if (tokenReply.status == 200
-        && !objectOf(tokenReply).value(QStringLiteral("token")).toString().isEmpty()) {
-        const QString fileToken = objectOf(tokenReply).value(QStringLiteral("token")).toString();
-        QUrlQuery query(fileUrlReq.query());
-        query.addQueryItem(QStringLiteral("token"), fileToken);
-        fileUrlReq.setQuery(query);
-        logStep(QStringLiteral("token"), QStringLiteral("ok"));
-    } else {
-        logStep(QStringLiteral("token"), QStringLiteral("fail"));
-    }
-    const ArtworkReply dl = m_host.transport->get(fileUrlReq, token);
-    logStep(QStringLiteral("download"),
-            QStringLiteral("status=%1 bytes=%2").arg(dl.status).arg(dl.body.size()));
-    if (dl.status == 0) {
-        if (m_job.primary) {
-            setPrimaryState(m_host, kOffline);
-            setPrimaryError(m_host, dl.error);
-        }
-        persistPending();
-        logStep(QStringLiteral("fail"), QStringLiteral("offline"));
-        return;
-    }
-    if (dl.status != 200 || dl.body.isEmpty()) {
-        if (m_job.primary) {
-            setPrimaryState(m_host, kFailed);
-            setPrimaryError(m_host, QStringLiteral("download failed"));
-        }
-        logStep(QStringLiteral("fail"), QStringLiteral("download failed"));
-        return;
-    }
-    if (m_host.cacheRoot && !m_host.cacheRoot->isEmpty()) {
-        ArtworkCache cache(*m_host.cacheRoot);
-        const QString path = cache.write(
-            m_job.subjectKey, role, dl.body,
-            live.value(QStringLiteral("image_sha256")).toString(),
-            id,
-            live.value(QStringLiteral("width")).toInt(),
-            live.value(QStringLiteral("height")).toInt());
-        fileUrl = ArtworkCache::fileUrl(path);
-        if (!path.isEmpty())
-            logStep(QStringLiteral("cache write"), QDir::toNativeSeparators(path));
-    }
-    if (m_host.cachedByKey)
-        m_host.cachedByKey->insert(m_job.subjectKey, fileUrl);
-    if (m_job.primary) {
-        if (m_host.cachedFileUrl)
-            *m_host.cachedFileUrl = fileUrl;
-        setPrimaryState(m_host, kReady);
-    }
-    logStep(QStringLiteral("ready"), m_job.subjectKey + QLatin1Char(' ') + fileUrl);
-    qInfo().noquote() << QStringLiteral("artwork-ready") << m_job.subjectKey
-                      << fileUrl;
+    m_host.router->post(
+        tokenUrl, token, QByteArrayLiteral("{}"),
+        [this, live, fileUrlReq, token](const ArtworkReply &tokenReply) mutable {
+            if (tokenReply.status == 200
+                && !objectOf(tokenReply).value(QStringLiteral("token")).toString().isEmpty()) {
+                const QString fileToken =
+                    objectOf(tokenReply).value(QStringLiteral("token")).toString();
+                QUrlQuery query(fileUrlReq.query());
+                query.addQueryItem(QStringLiteral("token"), fileToken);
+                fileUrlReq.setQuery(query);
+                logStep(QStringLiteral("token"), QStringLiteral("ok"));
+            } else {
+                logStep(QStringLiteral("token"), QStringLiteral("fail"));
+            }
+            m_host.router->get(fileUrlReq, token, [this, live](const ArtworkReply &dl) {
+                logStep(QStringLiteral("download"),
+                        QStringLiteral("status=%1 bytes=%2")
+                            .arg(dl.status)
+                            .arg(dl.body.size()));
+                if (dl.status == 0) {
+                    if (m_job.primary) {
+                        setPrimaryState(kOffline);
+                        setPrimaryError(dl.error);
+                    }
+                    persistPending();
+                    logStep(QStringLiteral("fail"), QStringLiteral("offline"));
+                    finishChain();
+                    return;
+                }
+                if (dl.status != 200 || dl.body.isEmpty()) {
+                    if (m_job.primary) {
+                        setPrimaryState(kFailed);
+                        setPrimaryError(QStringLiteral("download failed"));
+                    }
+                    logStep(QStringLiteral("fail"), QStringLiteral("download failed"));
+                    finishChain();
+                    return;
+                }
+                QString fileUrl;
+                const QString role = m_job.role.isEmpty() ? kPostcard : m_job.role;
+                if (m_host.cacheRoot && !m_host.cacheRoot->isEmpty()) {
+                    ArtworkCache cache(*m_host.cacheRoot);
+                    const QString path = cache.write(
+                        m_job.subjectKey, role, dl.body,
+                        live.value(QStringLiteral("image_sha256")).toString(),
+                        live.value(QStringLiteral("id")).toString(),
+                        live.value(QStringLiteral("width")).toInt(),
+                        live.value(QStringLiteral("height")).toInt());
+                    fileUrl = ArtworkCache::fileUrl(path);
+                    if (!path.isEmpty())
+                        logStep(QStringLiteral("cache write"),
+                                QDir::toNativeSeparators(path));
+                }
+                writeCacheUrl(m_job.subjectKey, fileUrl);
+                if (m_job.primary) {
+                    if (m_host.cachedFileUrl)
+                        *m_host.cachedFileUrl = fileUrl;
+                    setPrimaryState(kReady);
+                }
+                logStep(QStringLiteral("ready"),
+                        m_job.subjectKey + QLatin1Char(' ') + fileUrl);
+                qInfo().noquote() << QStringLiteral("artwork-ready") << m_job.subjectKey
+                                  << fileUrl;
+                finishChain();
+            });
+        });
 }
 
 void ArtworkEnsure::beginPoll()
@@ -497,13 +498,13 @@ void ArtworkEnsure::beginPoll()
     m_polling = true;
     m_pollElapsedMs = 0;
     if (m_job.primary)
-        setPrimaryState(m_host, kRequesting);
+        setPrimaryState(kRequesting);
 }
 
 void ArtworkEnsure::createRequested()
 {
     if (m_job.primary)
-        setPrimaryState(m_host, kRequesting);
+        setPrimaryState(kRequesting);
     QJsonObject body;
     body.insert(QStringLiteral("scope"), m_job.scope);
     body.insert(QStringLiteral("created_by"), m_host.userId ? *m_host.userId : QString());
@@ -516,63 +517,77 @@ void ArtworkEnsure::createRequested()
     QUrl createUrl(*m_host.baseUrl);
     createUrl.setPath(QStringLiteral("/api/collections/artworks/records"));
     const QString token = m_host.token ? *m_host.token : QString();
-    const ArtworkReply created = m_host.transport->post(
-        createUrl, token, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    logStep(QStringLiteral("POST requested"),
-            m_job.subjectKey + QLatin1Char(' ') + QString::number(created.status));
+    m_host.router->post(
+        createUrl, token, QJsonDocument(body).toJson(QJsonDocument::Compact),
+        [this](const ArtworkReply &created) {
+            logStep(QStringLiteral("POST requested"),
+                    m_job.subjectKey + QLatin1Char(' ') + QString::number(created.status));
 
-    if (created.status == 0) {
-        persistPending();
-        if (m_job.primary) {
-            setPrimaryState(m_host, kOffline);
-            setPrimaryError(m_host, created.error);
-        }
-        return;
-    }
-    if (uniqueConflict(created)) {
-        const ArtworkReply again = listArtworks();
-        if (again.status == 0) {
-            persistPending();
-            if (m_job.primary) {
-                setPrimaryState(m_host, kOffline);
-                setPrimaryError(m_host, again.error);
+            if (created.status == 0) {
+                persistPending();
+                if (m_job.primary) {
+                    setPrimaryState(kOffline);
+                    setPrimaryError(created.error);
+                }
+                finishChain();
+                return;
             }
-            return;
-        }
-        if (again.status != 200) {
-            if (m_job.primary) {
-                setPrimaryState(m_host, kFailed);
-                setPrimaryError(m_host, QStringLiteral("artwork lookup failed"));
+            if (uniqueConflict(created)) {
+                listArtworks([this](const ArtworkReply &again) {
+                    if (again.status == 0) {
+                        persistPending();
+                        if (m_job.primary) {
+                            setPrimaryState(kOffline);
+                            setPrimaryError(again.error);
+                        }
+                        finishChain();
+                        return;
+                    }
+                    if (again.status != 200) {
+                        if (m_job.primary) {
+                            setPrimaryState(kFailed);
+                            setPrimaryError(QStringLiteral("artwork lookup failed"));
+                        }
+                        finishChain();
+                        return;
+                    }
+                    QJsonObject live;
+                    QJsonObject inFlight;
+                    scanRows(itemsOf(again), &live, &inFlight, nullptr);
+                    if (!live.isEmpty()) {
+                        applyLiveRow(live);
+                        return;
+                    }
+                    if (!inFlight.isEmpty()) {
+                        if (m_job.allowPoll)
+                            beginPoll();
+                        else
+                            finishChain();
+                        return;
+                    }
+                    if (m_job.primary) {
+                        setPrimaryState(kFailed);
+                        setPrimaryError(QStringLiteral("create conflict"));
+                    }
+                    finishChain();
+                });
+                return;
             }
-            return;
-        }
-        QJsonObject live;
-        QJsonObject inFlight;
-        scanRows(itemsOf(again), &live, &inFlight, nullptr);
-        if (!live.isEmpty()) {
-            applyLiveRow(live);
-            return;
-        }
-        if (!inFlight.isEmpty()) {
-            beginPoll();
-            return;
-        }
-        if (m_job.primary) {
-            setPrimaryState(m_host, kFailed);
-            setPrimaryError(m_host, QStringLiteral("create conflict"));
-        }
-        return;
-    }
-    if (created.status != 200 && created.status != 201) {
-        persistPending();
-        if (m_job.primary) {
-            setPrimaryState(m_host, kFailed);
-            setPrimaryError(m_host, QStringLiteral("create failed"));
-        }
-        return;
-    }
-    adoptSubjectKey(objectOf(created).value(QStringLiteral("subject_key")).toString());
-    beginPoll();
+            if (created.status != 200 && created.status != 201) {
+                persistPending();
+                if (m_job.primary) {
+                    setPrimaryState(kFailed);
+                    setPrimaryError(QStringLiteral("create failed"));
+                }
+                finishChain();
+                return;
+            }
+            adoptSubjectKey(objectOf(created).value(QStringLiteral("subject_key")).toString());
+            if (m_job.allowPoll)
+                beginPoll();
+            else
+                finishChain();
+        });
 }
 
 void ArtworkEnsure::persistPending()
@@ -597,4 +612,15 @@ bool ArtworkEnsure::uniqueConflict(const ArtworkReply &reply)
     if (reply.status != 400)
         return false;
     return reply.body.contains("validation_not_unique");
+}
+
+bool ArtworkEnsure::isPolling() const
+{
+    return m_polling;
+}
+
+void ArtworkEnsure::endPoll()
+{
+    m_polling = false;
+    m_pollElapsedMs = 0;
 }

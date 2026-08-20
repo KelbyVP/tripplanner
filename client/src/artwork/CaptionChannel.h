@@ -1,17 +1,35 @@
 #pragma once
 
-#include "ArtworkTransport.h"
+#include "AssetReplyRouter.h"
+#include "IAssetTransport.h"
 
 #include <QDate>
 #include <QJsonObject>
+#include <QObject>
 #include <QString>
+#include <QVector>
+#include <functional>
 
-/// Editor login and last-good hero caption text. Reuses ArtworkTransport.
+class CaptionChannelSignals : public QObject
+{
+    Q_OBJECT
+public:
+    explicit CaptionChannelSignals(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+    }
+
+signals:
+    void changed();
+};
+
+/// Editor login and last-good hero caption text. Reuses IAssetTransport.
 class CaptionChannel
 {
 public:
-    explicit CaptionChannel(ArtworkTransport &transport);
-    ArtworkTransport &transport() const;
+    explicit CaptionChannel(IAssetTransport &transport);
+    IAssetTransport &transport() const;
+    CaptionChannelSignals *captionSignals() const;
 
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
@@ -27,13 +45,17 @@ public:
 
     QString captionState() const;
     QString cachedText() const;
+    QString password() const;
     QString lastError() const;
     QString token() const;
     QString subjectKey() const;
     QString dayId() const;
+    bool isBusy() const;
+    bool isPolling() const;
 
 private:
-    ArtworkTransport &m_transport;
+    IAssetTransport &m_transport;
+    AssetReplyRouter m_router;
     QString m_baseUrl;
     QString m_email;
     QString m_password;
@@ -52,8 +74,17 @@ private:
     QString m_subjectKey;
     bool m_polling{false};
     int m_pollElapsedMs{0};
+    bool m_running{false};
+    QVector<QDate> m_queue;
+    QDate m_runningDate;
+    mutable CaptionChannelSignals m_captionSignals;
 
-    ArtworkReply listCaptions();
+    void notifyChanged();
+    void resetPipeline();
+    void pump();
+    void finishChain();
+    void startCaption(const QDate &date);
+    void listCaptions(std::function<void(ArtworkReply)> done);
     void applyLiveRow(const QJsonObject &live);
     void beginPoll();
     void endPoll();

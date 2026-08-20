@@ -1,0 +1,48 @@
+#pragma once
+
+#include <QByteArray>
+#include <QObject>
+#include <QString>
+#include <QUrl>
+
+/// HTTP result. Transport never throws. status 0 means no HTTP response.
+struct ArtworkReply
+{
+    int status = 0;
+    QByteArray body;
+    QString error;
+};
+
+class AssetTransportSignals : public QObject
+{
+    Q_OBJECT
+public:
+    explicit AssetTransportSignals(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+    }
+
+signals:
+    void finished(QString requestId, ArtworkReply reply);
+};
+
+class IAssetTransport
+{
+public:
+    virtual ~IAssetTransport() = default;
+
+    /// Start a GET. Returns a request id. Never blocks. Never returns the body.
+    virtual QString get(const QUrl &url, const QString &bearer) = 0;
+    /// Start a POST. Same contract as get.
+    virtual QString post(const QUrl &url, const QString &bearer,
+                         const QByteArray &json) = 0;
+
+    virtual AssetTransportSignals *transportSignals() const = 0;
+
+protected:
+    IAssetTransport() = default;
+    IAssetTransport(const IAssetTransport &) = delete;
+    IAssetTransport &operator=(const IAssetTransport &) = delete;
+};
+
+Q_DECLARE_METATYPE(ArtworkReply)

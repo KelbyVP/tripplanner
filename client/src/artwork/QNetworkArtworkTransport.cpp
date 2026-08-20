@@ -1,6 +1,6 @@
 #include "QNetworkArtworkTransport.h"
+#include "IAssetTransport.h"
 
-#include <QEventLoop>
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -11,22 +11,38 @@ QNetworkArtworkTransport::QNetworkArtworkTransport(int timeoutMs)
     m_nam.setProxy(QNetworkProxy::NoProxy);
 }
 
-QNetworkArtworkTransport::~QNetworkArtworkTransport() = default;
+QNetworkArtworkTransport::~QNetworkArtworkTransport()
+{
+    m_dying = true;
+    const auto inflight = m_inflight;
+    m_inflight.clear();
+    for (auto it = inflight.begin(); it != inflight.end(); ++it) {
+        QNetworkReply *reply = it.value();
+        QObject::disconnect(reply, nullptr, &m_nam, nullptr);
+        reply->abort();
+        reply->deleteLater();
+    }
+}
 
-ArtworkReply QNetworkArtworkTransport::get(const QUrl &url, const QString &bearer)
+AssetTransportSignals *QNetworkArtworkTransport::transportSignals() const
+{
+    return &m_transportSignals;
+}
+
+QString QNetworkArtworkTransport::get(const QUrl &url, const QString &bearer)
 {
     return exchange(false, url, bearer, QByteArray());
 }
 
-ArtworkReply QNetworkArtworkTransport::post(const QUrl &url, const QString &bearer,
-                                            const QByteArray &json)
+QString QNetworkArtworkTransport::post(const QUrl &url, const QString &bearer,
+                                       const QByteArray &json)
 {
     return exchange(true, url, bearer, json);
 }
 
-ArtworkReply QNetworkArtworkTransport::exchange(bool isPost, const QUrl &url,
-                                                const QString &bearer,
-                                                const QByteArray &json)
+QString QNetworkArtworkTransport::exchange(bool isPost, const QUrl &url,
+                                           const QString &bearer,
+                                           const QByteArray &json)
 {
     QNetworkRequest req(url);
     req.setTransferTimeout(m_timeoutMs);
@@ -39,9 +55,20 @@ ArtworkReply QNetworkArtworkTransport::exchange(bool isPost, const QUrl &url,
         reply = m_nam.get(req);
     }
 
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
+    const QString id = QStringLiteral("r%1").arg(++m_nextId);
+    m_inflight.insert(id, reply);
+    QObject::connect(reply, &QNetworkReply::finished, &m_nam,
+                     [this, id, reply]() { onReplyFinished(id, reply); });
+    return id;
+}
+
+void QNetworkArtworkTransport::onReplyFinished(const QString &id, QNetworkReply *reply)
+{
+    m_inflight.remove(id);
+    if (m_dying) {
+        reply->deleteLater();
+        return;
+    }
 
     ArtworkReply out;
     out.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -49,6 +76,6 @@ ArtworkReply QNetworkArtworkTransport::exchange(bool isPost, const QUrl &url,
         out.body = reply->readAll();
     if (reply->error() != QNetworkReply::NoError && out.status == 0)
         out.error = reply->errorString();
-    delete reply;
-    return out;
+    emit m_transportSignals.finished(id, out);
+    reply->deleteLater();
 }

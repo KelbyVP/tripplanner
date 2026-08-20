@@ -96,14 +96,25 @@ QString cacheFile(const QString &root)
 
 } // namespace
 
-CaptionChannel::CaptionChannel(ArtworkTransport &transport)
+CaptionChannel::CaptionChannel(IAssetTransport &transport)
     : m_transport(transport)
+    , m_router(transport)
 {
 }
 
-ArtworkTransport &CaptionChannel::transport() const
+IAssetTransport &CaptionChannel::transport() const
 {
     return m_transport;
+}
+
+CaptionChannelSignals *CaptionChannel::captionSignals() const
+{
+    return &m_captionSignals;
+}
+
+void CaptionChannel::notifyChanged()
+{
+    emit m_captionSignals.changed();
 }
 
 void CaptionChannel::setBaseUrl(const QString &url)
@@ -146,6 +157,180 @@ void CaptionChannel::setPollTimeoutMs(int ms)
     m_pollTimeoutMs = ms;
 }
 
+void CaptionChannel::resetPipeline()
+{
+    m_running = false;
+    m_router.cancelAll();
+    m_queue.clear();
+    endPoll();
+    m_lastError.clear();
+    m_dayId.clear();
+    m_dayScope.clear();
+}
+
+void CaptionChannel::pump()
+{
+    if (m_running || m_router.pendingCount() != 0 || isPolling())
+        return;
+    if (m_queue.isEmpty())
+        return;
+    m_running = true;
+    startCaption(m_queue.takeFirst());
+}
+
+void CaptionChannel::finishChain()
+{
+    m_running = false;
+    pump();
+}
+
+void CaptionChannel::ensureHeroCaption()
+{
+    resetPipeline();
+    m_queue.append(m_visibleDate);
+    pump();
+}
+
+void CaptionChannel::startCaption(const QDate &date)
+{
+    m_runningDate = date;
+    m_visibleDate = date;
+    if (!m_visibleDate.isValid()) {
+        m_state = kIdle;
+        notifyChanged();
+        finishChain();
+        return;
+    }
+    m_subjectKey = QStringLiteral("days:") + m_visibleDate.toString(QStringLiteral("yyyy-MM-dd"));
+    if (m_cachedText.isEmpty())
+        loadCachedText();
+
+    if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
+        m_state = kIdle;
+        notifyChanged();
+        finishChain();
+        return;
+    }
+
+    m_state = kChecking;
+    notifyChanged();
+
+    auto afterAuth = [this]() {
+        const QString dateIso = m_visibleDate.toString(QStringLiteral("yyyy-MM-dd"));
+        QUrlQuery daysQuery;
+        daysQuery.addQueryItem(QStringLiteral("filter"),
+                               QStringLiteral("date ~ ") + quoteFilter(dateIso));
+        daysQuery.addQueryItem(QStringLiteral("perPage"), QStringLiteral("1"));
+        QUrl daysUrl(m_baseUrl);
+        daysUrl.setPath(QStringLiteral("/api/collections/days/records"));
+        daysUrl.setQuery(daysQuery);
+        m_router.get(daysUrl, m_token, [this](const ArtworkReply &days) {
+            if (days.status == 0) {
+                m_state = kOffline;
+                m_lastError = days.error;
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            if (days.status != 200) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("day lookup failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            const QJsonArray dayItems = itemsOf(days);
+            if (dayItems.isEmpty()) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("no day");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            const QJsonObject day = dayItems.at(0).toObject();
+            m_dayId = day.value(QStringLiteral("id")).toString();
+            m_dayScope = day.value(QStringLiteral("scope")).toString();
+
+            listCaptions([this](const ArtworkReply &caps) {
+                if (caps.status == 0) {
+                    m_state = kOffline;
+                    m_lastError = caps.error;
+                    notifyChanged();
+                    finishChain();
+                    return;
+                }
+                if (caps.status != 200) {
+                    m_state = kFailed;
+                    m_lastError = QStringLiteral("caption lookup failed");
+                    notifyChanged();
+                    finishChain();
+                    return;
+                }
+                const QJsonArray items = itemsOf(caps);
+                const QJsonObject live = pickLive(items);
+                if (!live.isEmpty()) {
+                    applyLiveRow(live);
+                    finishChain();
+                    return;
+                }
+                QJsonObject inFlight;
+                scanRows(items, nullptr, nullptr, &inFlight, nullptr);
+                if (!inFlight.isEmpty()) {
+                    beginPoll();
+                    return;
+                }
+                createRequested();
+            });
+        });
+    };
+
+    if (!m_token.isEmpty()) {
+        afterAuth();
+        return;
+    }
+
+    QUrl authUrl(m_baseUrl);
+    authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
+    QJsonObject body;
+    body.insert(QStringLiteral("identity"),
+                m_email.isEmpty()
+                    ? QStringLiteral("artwork-client@tripplanner.local")
+                    : m_email);
+    body.insert(QStringLiteral("password"), m_password);
+    m_router.post(
+        authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
+        [this, afterAuth](const ArtworkReply &auth) {
+            if (auth.status == 0) {
+                m_state = kOffline;
+                m_lastError = auth.error;
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            if (auth.status != 200) {
+                m_token.clear();
+                m_userId.clear();
+                m_state = kFailed;
+                m_lastError = QStringLiteral("login failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            const QJsonObject rec = objectOf(auth);
+            m_token = rec.value(QStringLiteral("token")).toString();
+            m_userId = rec.value(QStringLiteral("record")).toObject()
+                           .value(QStringLiteral("id")).toString();
+            if (m_token.isEmpty()) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("login failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            afterAuth();
+        });
+}
+
 void CaptionChannel::loadCachedText()
 {
     if (m_subjectKey.isEmpty() || m_cacheRoot.isEmpty())
@@ -178,165 +363,60 @@ void CaptionChannel::persistCachedText()
     f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
 }
 
-void CaptionChannel::ensureHeroCaption()
-{
-    m_lastError.clear();
-    m_dayId.clear();
-    m_dayScope.clear();
-    endPoll();
-
-    if (!m_visibleDate.isValid()) {
-        m_state = kIdle;
-        return;
-    }
-    m_subjectKey = QStringLiteral("days:") + m_visibleDate.toString(QStringLiteral("yyyy-MM-dd"));
-    if (m_cachedText.isEmpty())
-        loadCachedText();
-
-    if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
-        m_state = kIdle;
-        return;
-    }
-
-    m_state = kChecking;
-
-    if (m_token.isEmpty()) {
-        QUrl authUrl(m_baseUrl);
-        authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
-        QJsonObject body;
-        body.insert(QStringLiteral("identity"),
-                    m_email.isEmpty()
-                        ? QStringLiteral("artwork-client@tripplanner.local")
-                        : m_email);
-        body.insert(QStringLiteral("password"), m_password);
-        const ArtworkReply auth = m_transport.post(
-            authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact));
-        if (auth.status == 0) {
-            m_state = kOffline;
-            m_lastError = auth.error;
-            return;
-        }
-        if (auth.status != 200) {
-            m_token.clear();
-            m_userId.clear();
-            m_state = kFailed;
-            m_lastError = QStringLiteral("login failed");
-            return;
-        }
-        const QJsonObject rec = objectOf(auth);
-        m_token = rec.value(QStringLiteral("token")).toString();
-        m_userId = rec.value(QStringLiteral("record")).toObject()
-                       .value(QStringLiteral("id")).toString();
-        if (m_token.isEmpty()) {
-            m_state = kFailed;
-            m_lastError = QStringLiteral("login failed");
-            return;
-        }
-    }
-
-    const QString dateIso = m_visibleDate.toString(QStringLiteral("yyyy-MM-dd"));
-    QUrlQuery daysQuery;
-    daysQuery.addQueryItem(QStringLiteral("filter"),
-                           QStringLiteral("date ~ ") + quoteFilter(dateIso));
-    daysQuery.addQueryItem(QStringLiteral("perPage"), QStringLiteral("1"));
-    QUrl daysUrl(m_baseUrl);
-    daysUrl.setPath(QStringLiteral("/api/collections/days/records"));
-    daysUrl.setQuery(daysQuery);
-    const ArtworkReply days = m_transport.get(daysUrl, m_token);
-    if (days.status == 0) {
-        m_state = kOffline;
-        m_lastError = days.error;
-        return;
-    }
-    if (days.status != 200) {
-        m_state = kFailed;
-        m_lastError = QStringLiteral("day lookup failed");
-        return;
-    }
-    const QJsonArray dayItems = itemsOf(days);
-    if (dayItems.isEmpty()) {
-        m_state = kFailed;
-        m_lastError = QStringLiteral("no day");
-        return;
-    }
-    const QJsonObject day = dayItems.at(0).toObject();
-    m_dayId = day.value(QStringLiteral("id")).toString();
-    m_dayScope = day.value(QStringLiteral("scope")).toString();
-
-    const ArtworkReply caps = listCaptions();
-    if (caps.status == 0) {
-        m_state = kOffline;
-        m_lastError = caps.error;
-        return;
-    }
-    if (caps.status != 200) {
-        m_state = kFailed;
-        m_lastError = QStringLiteral("caption lookup failed");
-        return;
-    }
-
-    const QJsonArray items = itemsOf(caps);
-    const QJsonObject live = pickLive(items);
-    if (!live.isEmpty()) {
-        applyLiveRow(live);
-        return;
-    }
-
-    QJsonObject inFlight;
-    scanRows(items, nullptr, nullptr, &inFlight, nullptr);
-    if (!inFlight.isEmpty()) {
-        beginPoll();
-        return;
-    }
-
-    createRequested();
-}
-
 void CaptionChannel::tick()
 {
-    if (!m_polling)
+    if (!(isPolling() && m_running && m_router.pendingCount() == 0))
         return;
 
-    const ArtworkReply caps = listCaptions();
-    if (caps.status == 0) {
-        endPoll();
-        m_state = kOffline;
-        m_lastError = caps.error;
-        return;
-    }
-    if (caps.status != 200) {
-        endPoll();
-        m_state = kFailed;
-        m_lastError = QStringLiteral("caption lookup failed");
-        return;
-    }
+    listCaptions([this](const ArtworkReply &caps) {
+        if (caps.status == 0) {
+            endPoll();
+            m_state = kOffline;
+            m_lastError = caps.error;
+            notifyChanged();
+            finishChain();
+            return;
+        }
+        if (caps.status != 200) {
+            endPoll();
+            m_state = kFailed;
+            m_lastError = QStringLiteral("caption lookup failed");
+            notifyChanged();
+            finishChain();
+            return;
+        }
 
-    const QJsonArray items = itemsOf(caps);
-    const QJsonObject live = pickLive(items);
-    if (!live.isEmpty()) {
-        applyLiveRow(live);
-        return;
-    }
-    QJsonObject inFlight;
-    QJsonObject terminal;
-    scanRows(items, nullptr, nullptr, &inFlight, &terminal);
-    if (inFlight.isEmpty() && !terminal.isEmpty()) {
-        endPoll();
-        m_state = kFailed;
-        m_lastError = QStringLiteral("caption failed");
-        return;
-    }
+        const QJsonArray items = itemsOf(caps);
+        const QJsonObject live = pickLive(items);
+        if (!live.isEmpty()) {
+            applyLiveRow(live);
+            finishChain();
+            return;
+        }
+        QJsonObject inFlight;
+        QJsonObject terminal;
+        scanRows(items, nullptr, nullptr, &inFlight, &terminal);
+        if (inFlight.isEmpty() && !terminal.isEmpty()) {
+            endPoll();
+            m_state = kFailed;
+            m_lastError = QStringLiteral("caption failed");
+            notifyChanged();
+            finishChain();
+            return;
+        }
 
-    m_pollElapsedMs += m_pollIntervalMs;
-    if (m_pollElapsedMs >= m_pollTimeoutMs) {
-        endPoll();
-        m_state = kFailed;
-        m_lastError = QStringLiteral("poll timeout");
-        return;
-    }
+        m_pollElapsedMs += m_pollIntervalMs;
+        if (m_pollElapsedMs >= m_pollTimeoutMs) {
+            endPoll();
+            m_state = kFailed;
+            m_lastError = QStringLiteral("poll timeout");
+            notifyChanged();
+            finishChain();
+        }
+    });
 }
 
-ArtworkReply CaptionChannel::listCaptions()
+void CaptionChannel::listCaptions(std::function<void(ArtworkReply)> done)
 {
     QUrlQuery query;
     query.addQueryItem(
@@ -346,7 +426,7 @@ ArtworkReply CaptionChannel::listCaptions()
     QUrl url(m_baseUrl);
     url.setPath(QStringLiteral("/api/collections/captions/records"));
     url.setQuery(query);
-    return m_transport.get(url, m_token);
+    m_router.get(url, m_token, std::move(done));
 }
 
 void CaptionChannel::applyLiveRow(const QJsonObject &live)
@@ -358,6 +438,7 @@ void CaptionChannel::applyLiveRow(const QJsonObject &live)
     m_cachedText = text;
     persistCachedText();
     m_state = kReady;
+    notifyChanged();
 }
 
 void CaptionChannel::beginPoll()
@@ -365,6 +446,7 @@ void CaptionChannel::beginPoll()
     m_polling = true;
     m_pollElapsedMs = 0;
     m_state = kRequesting;
+    notifyChanged();
 }
 
 void CaptionChannel::endPoll()
@@ -376,6 +458,7 @@ void CaptionChannel::endPoll()
 void CaptionChannel::createRequested()
 {
     m_state = kRequesting;
+    notifyChanged();
     QJsonObject body;
     body.insert(QStringLiteral("scope"), m_dayScope);
     body.insert(QStringLiteral("created_by"), m_userId);
@@ -386,47 +469,60 @@ void CaptionChannel::createRequested()
 
     QUrl createUrl(m_baseUrl);
     createUrl.setPath(QStringLiteral("/api/collections/captions/records"));
-    const ArtworkReply created = m_transport.post(
-        createUrl, m_token, QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-    if (created.status == 0) {
-        m_state = kOffline;
-        m_lastError = created.error;
-        return;
-    }
-    if (uniqueConflict(created)) {
-        const ArtworkReply again = listCaptions();
-        if (again.status == 0) {
-            m_state = kOffline;
-            m_lastError = again.error;
-            return;
-        }
-        if (again.status != 200) {
-            m_state = kFailed;
-            m_lastError = QStringLiteral("caption lookup failed");
-            return;
-        }
-        const QJsonObject live = pickLive(itemsOf(again));
-        if (!live.isEmpty()) {
-            applyLiveRow(live);
-            return;
-        }
-        QJsonObject inFlight;
-        scanRows(itemsOf(again), nullptr, nullptr, &inFlight, nullptr);
-        if (!inFlight.isEmpty()) {
+    m_router.post(
+        createUrl, m_token, QJsonDocument(body).toJson(QJsonDocument::Compact),
+        [this](const ArtworkReply &created) {
+            if (created.status == 0) {
+                m_state = kOffline;
+                m_lastError = created.error;
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            if (uniqueConflict(created)) {
+                listCaptions([this](const ArtworkReply &again) {
+                    if (again.status == 0) {
+                        m_state = kOffline;
+                        m_lastError = again.error;
+                        notifyChanged();
+                        finishChain();
+                        return;
+                    }
+                    if (again.status != 200) {
+                        m_state = kFailed;
+                        m_lastError = QStringLiteral("caption lookup failed");
+                        notifyChanged();
+                        finishChain();
+                        return;
+                    }
+                    const QJsonObject live = pickLive(itemsOf(again));
+                    if (!live.isEmpty()) {
+                        applyLiveRow(live);
+                        finishChain();
+                        return;
+                    }
+                    QJsonObject inFlight;
+                    scanRows(itemsOf(again), nullptr, nullptr, &inFlight, nullptr);
+                    if (!inFlight.isEmpty()) {
+                        beginPoll();
+                        return;
+                    }
+                    m_state = kFailed;
+                    m_lastError = QStringLiteral("create conflict");
+                    notifyChanged();
+                    finishChain();
+                });
+                return;
+            }
+            if (created.status != 200 && created.status != 201) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("create failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
             beginPoll();
-            return;
-        }
-        m_state = kFailed;
-        m_lastError = QStringLiteral("create conflict");
-        return;
-    }
-    if (created.status != 200 && created.status != 201) {
-        m_state = kFailed;
-        m_lastError = QStringLiteral("create failed");
-        return;
-    }
-    beginPoll();
+        });
 }
 
 bool CaptionChannel::uniqueConflict(const ArtworkReply &reply)
@@ -444,6 +540,11 @@ QString CaptionChannel::captionState() const
 QString CaptionChannel::cachedText() const
 {
     return m_cachedText;
+}
+
+QString CaptionChannel::password() const
+{
+    return m_password;
 }
 
 QString CaptionChannel::lastError() const
@@ -465,3 +566,15 @@ QString CaptionChannel::dayId() const
 {
     return m_dayId;
 }
+
+bool CaptionChannel::isBusy() const
+{
+    return m_running || !m_queue.isEmpty() || isPolling() || m_router.pendingCount() > 0;
+}
+
+bool CaptionChannel::isPolling() const
+{
+    return m_polling;
+}
+
+#include "moc_CaptionChannel.cpp"

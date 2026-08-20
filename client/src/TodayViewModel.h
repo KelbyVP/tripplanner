@@ -12,7 +12,9 @@
 #include "TripData.h"
 
 class ArtworkChannel;
+class ArtworkChannelSignals;
 class CaptionChannel;
+class CaptionChannelSignals;
 class ITripRepository;
 class TripRepositorySignals;
 
@@ -148,6 +150,8 @@ signals:
 
 private slots:
     void onPollTimeout();
+    void onArtworkChannelChanged();
+    void onCaptionChannelChanged();
 
 private:
     void notifyAll();
@@ -168,7 +172,9 @@ private:
     int m_notifiedSelectedIndex{-1};
     int m_notifiedOccasionCount{-1};
     ArtworkChannel *m_channel{nullptr};
+    ArtworkChannelSignals *m_channelSignals{nullptr};
     CaptionChannel *m_captions{nullptr};
+    CaptionChannelSignals *m_captionSignals{nullptr};
     QTimer m_pollTimer;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};
