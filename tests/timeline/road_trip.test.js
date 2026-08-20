@@ -1,6 +1,5 @@
 /**
  * G.7 Then-cell: whole Plane-7 suite against a road-trip fixture.
- * First red is ERR_MODULE_NOT_FOUND for tests/fixtures/road-trip-data.js.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
