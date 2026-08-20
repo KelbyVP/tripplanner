@@ -46,6 +46,7 @@ set(TP_SOURCES
     src/artwork/DayIdentityProject.cpp
     src/artwork/DayIdentityCache.cpp
     src/artwork/OccasionMapper.cpp
+    src/artwork/OccasionCache.cpp
     src/data/FixtureRepository.cpp
     src/data/DayTripRepository.cpp
 )

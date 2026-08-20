@@ -2,6 +2,9 @@
 
 #include "DayIdentityCache.h"
 #include "DayIdentityProject.h"
+#include "OccasionCache.h"
+#include "OccasionDescriptor.h"
+#include "OccasionMapper.h"
 
 #include <QJsonDocument>
 #include <QUrl>
@@ -76,10 +79,12 @@ TripSnapshot toSnapshot(const DayIdentitySnapshot &identity, Source source, Sync
 DayTripRepository::DayTripRepository(IAssetTransport &transport,
                                      ITripRepository *missPath,
                                      TripRepositorySignals *repoSignals,
-                                     DayIdentityCache *cache)
+                                     DayIdentityCache *cache,
+                                     OccasionCache *occasionCache)
     : m_missPath(missPath)
     , m_signals(repoSignals)
     , m_cache(cache)
+    , m_occasionCache(occasionCache)
     , m_router(transport)
 {
     publishFromMiss(SyncState::Idle, Source::Fixture);
@@ -130,7 +135,18 @@ const DayRow *DayTripRepository::visibleDay() const
 
 QVector<Occasion> DayTripRepository::occasions() const
 {
-    return m_missPath ? m_missPath->occasions() : QVector<Occasion>{};
+    const DayRow *day = visibleDay();
+    if (!day)
+        return {};
+    const QDate date = day->date;
+    if (configured() && m_occasionResolved.contains(date))
+        return m_occasionMapped.value(date);
+    if (!m_missPath)
+        return {};
+    const DayRow *fx = m_missPath->visibleDay();
+    if (fx && fx->date == date)
+        return m_missPath->occasions();
+    return {};
 }
 
 bool DayTripRepository::selectDate(QDate date)
@@ -152,8 +168,10 @@ bool DayTripRepository::selectDate(QDate date)
         m_snapshot.selectedIndex = idx;
         if (m_missPath)
             m_missPath->selectDate(date);
-        if (!same)
-            emitChanged();
+        if (same)
+            return true;
+        emitChanged();
+        maybeFetchVisibleOccasions(false);
         return true;
     }
     if (!m_missPath)
@@ -179,6 +197,7 @@ bool DayTripRepository::selectPrevDay()
     --m_snapshot.selectedIndex;
     syncMissDate();
     emitChanged();
+    maybeFetchVisibleOccasions(false);
     return true;
 }
 
@@ -197,6 +216,7 @@ bool DayTripRepository::selectNextDay()
     ++m_snapshot.selectedIndex;
     syncMissDate();
     emitChanged();
+    maybeFetchVisibleOccasions(false);
     return true;
 }
 
@@ -221,6 +241,9 @@ void DayTripRepository::refresh()
     if (!configured()) {
         m_inFlight = false;
         m_hasOverlay = false;
+        m_occasionMapped.clear();
+        m_occasionResolved.clear();
+        m_occasionInFlight.clear();
         publishFromMiss(SyncState::Idle, Source::Fixture);
         return;
     }
@@ -228,6 +251,7 @@ void DayTripRepository::refresh()
         return;
 
     m_inFlight = true;
+    loadOccasionCache();
     if (!m_hasOverlay && m_cache) {
         DayIdentitySnapshot cached;
         if (m_cache->read(&cached) && !cached.days.isEmpty())
@@ -392,6 +416,7 @@ void DayTripRepository::completeLive(const QJsonObject &tripJson, const QJsonArr
         m_cache->write(identity);
     publishIdentity(identity, Source::Live, SyncState::Ready);
     m_inFlight = false;
+    maybeFetchVisibleOccasions(true);
 }
 
 void DayTripRepository::fetchAuth()
@@ -584,4 +609,77 @@ QString DayTripRepository::tripFilter(const QString &id) const
     escaped.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
     escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
     return QStringLiteral("trip=\"") + escaped + QLatin1Char('"');
+}
+
+QString DayTripRepository::dayFilter(const QString &id) const
+{
+    QString escaped = id;
+    escaped.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    return QStringLiteral("day = \"") + escaped + QLatin1Char('"');
+}
+
+void DayTripRepository::loadOccasionCache()
+{
+    if (!m_occasionCache)
+        return;
+    QJsonObject root;
+    if (!m_occasionCache->read(&root))
+        return;
+    m_occasionMapped.clear();
+    m_occasionResolved.clear();
+    for (auto it = root.begin(); it != root.end(); ++it) {
+        if (it.key() == QLatin1String("mapper_version"))
+            continue;
+        const QDate date = QDate::fromString(it.key(), Qt::ISODate);
+        if (!date.isValid())
+            continue;
+        if (!it.value().isObject())
+            continue;
+        const QJsonObject day = it.value().toObject();
+        const QString dayId = day.value(QStringLiteral("day_id")).toString();
+        const QJsonArray items = day.value(QStringLiteral("items")).toArray();
+        m_occasionMapped.insert(date, mapOccasionItems(items, dayId));
+        m_occasionResolved.insert(date);
+    }
+    emitChanged();
+}
+
+void DayTripRepository::maybeFetchVisibleOccasions(bool force)
+{
+    const DayRow *day = visibleDay();
+    if (!day)
+        return;
+    fetchOccasionsFor(day->id, day->date, true, force);
+}
+
+void DayTripRepository::fetchOccasionsFor(const QString &dayId, const QDate &date,
+                                          bool visible, bool force)
+{
+    if (!configured() || dayId.isEmpty() || !date.isValid())
+        return;
+    if (m_occasionInFlight.contains(date))
+        return;
+    if (!force && m_occasionResolved.contains(date))
+        return;
+    m_occasionInFlight.insert(date);
+    listPages(QString(kOccasionDescriptor.name), dayFilter(dayId),
+              QStringLiteral("+start"), false,
+              [this, date, dayId, visible](bool ok, bool, const QJsonArray &items) {
+                  applyOccasionReply(date, dayId, ok, items, visible);
+              });
+}
+
+void DayTripRepository::applyOccasionReply(const QDate &date, const QString &dayId,
+                                           bool ok, const QJsonArray &items, bool visible)
+{
+    m_occasionInFlight.remove(date);
+    if (!ok)
+        return;
+    if (m_occasionCache)
+        m_occasionCache->upsertDay(date.toString(Qt::ISODate), dayId, items);
+    m_occasionMapped.insert(date, mapOccasionItems(items, dayId));
+    m_occasionResolved.insert(date);
+    if (visible)
+        emitChanged();
 }

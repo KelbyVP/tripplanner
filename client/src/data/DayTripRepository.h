@@ -3,12 +3,15 @@
 #include "AssetReplyRouter.h"
 #include "ITripRepository.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 #include <QString>
 #include <functional>
 
 class DayIdentityCache;
+class OccasionCache;
 struct DayIdentitySnapshot;
 
 class DayTripRepository : public ITripRepository
@@ -17,7 +20,8 @@ public:
     DayTripRepository(IAssetTransport &transport,
                       ITripRepository *missPath,
                       TripRepositorySignals *repoSignals,
-                      DayIdentityCache *cache);
+                      DayIdentityCache *cache,
+                      OccasionCache *occasionCache = nullptr);
 
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
@@ -64,10 +68,18 @@ private:
                  bool bestEffort, int page, QJsonArray acc,
                  std::function<void(bool ok, bool offline, const QJsonArray &items)> done);
     QString tripFilter(const QString &id) const;
+    QString dayFilter(const QString &id) const;
+    void loadOccasionCache();
+    void maybeFetchVisibleOccasions(bool force);
+    void fetchOccasionsFor(const QString &dayId, const QDate &date, bool visible,
+                           bool force = false);
+    void applyOccasionReply(const QDate &date, const QString &dayId, bool ok,
+                            const QJsonArray &items, bool visible);
 
     ITripRepository *m_missPath{nullptr};
     TripRepositorySignals *m_signals{nullptr};
     DayIdentityCache *m_cache{nullptr};
+    OccasionCache *m_occasionCache{nullptr};
     AssetReplyRouter m_router;
     QString m_baseUrl;
     QString m_email;
@@ -79,4 +91,7 @@ private:
     bool m_inFlight{false};
     bool m_hasOverlay{false};
     TripSnapshot m_snapshot;
+    QHash<QDate, QVector<Occasion>> m_occasionMapped;
+    QSet<QDate> m_occasionResolved;
+    QSet<QDate> m_occasionInFlight;
 };

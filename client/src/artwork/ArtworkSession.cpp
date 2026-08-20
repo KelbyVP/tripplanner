@@ -5,6 +5,7 @@
 #include "DayIdentityCache.h"
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
+#include "OccasionCache.h"
 #include "QNetworkArtworkTransport.h"
 
 #include <QStandardPaths>
@@ -17,11 +18,15 @@ public:
     DayIdentityCache cache{
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
         + QStringLiteral("/days/")};
+    OccasionCache occasionCache{
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/occasions/")};
     TripRepositorySignals tripSignals;
     DayTripRepository trips{transport,
                             FixtureRepository::instance(),
                             &tripSignals,
-                            &cache};
+                            &cache,
+                            &occasionCache};
     AssetChannel channel{transport, artworkDescriptor()};
     AssetChannel captions{transport, captionDescriptor()};
 };

@@ -70,6 +70,7 @@ const QString kTripRecordPath =
     QStringLiteral("/api/collections/trips/records/trip_escape");
 const QString kDaysPath = QStringLiteral("/api/collections/days/records");
 const QString kSegsPath = QStringLiteral("/api/collections/segments/records");
+const QString kOccasionsPath = QStringLiteral("/api/collections/occasions/records");
 
 void scriptReply(FakeArtworkTransport &fake, const QString &method, const QString &path,
                  int status, const QByteArray &body)
@@ -192,6 +193,7 @@ void scriptHappyList(FakeArtworkTransport &fake)
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, oneTripList());
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, halifaxDaysBody());
     scriptReply(fake, QStringLiteral("GET"), kSegsPath, 200, segmentsBody());
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, emptyListBody());
 }
 
 void seedMiss(FakeTripRepository &miss)
@@ -480,6 +482,7 @@ void TstDayTripRepository::readyReadIssuesZeroExtraHttp()
     configure(repo);
     repo.refresh();
     QTRY_COMPARE(repo.state(), SyncState::Ready);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
     const int n = fake.calls().size();
     repo.snapshot();
     repo.visibleDay();
@@ -487,6 +490,7 @@ void TstDayTripRepository::readyReadIssuesZeroExtraHttp()
     repo.selectDate(QDate(2026, 9, 28));
     repo.selectLiveDay();
     QCOMPARE(fake.calls().size(), n);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
 }
 
 void TstDayTripRepository::secondRefreshWhileInFlightDrops()
