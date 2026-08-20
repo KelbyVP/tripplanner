@@ -63,7 +63,8 @@ endfunction()
 
 function(tp_add_cpp_test name source)
     qt_add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE TripPlannerCore TripPlannerCoreplugin Qt6::Test)
+    target_link_libraries(${name} PRIVATE
+        TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::Test)
     target_compile_definitions(${name} PRIVATE
         TP_FIXTURE_JSON="${TP_FIXTURE_JSON}"
         TP_CLIENT_ROOT="${TP_CLIENT_ROOT}")
@@ -82,25 +83,25 @@ tp_add_cpp_test(tst_fixture_repository tst_fixture_repository.cpp)
 target_include_directories(tst_fixture_repository PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
-# Seam: last-good caption text. Fake transport. No Network module.
+# Seam: last-good caption text. Fake transport at runtime.
 tp_add_cpp_test(tst_caption_channel tst_caption_channel.cpp)
 target_include_directories(tst_caption_channel PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
-# Shared AssetChannel engine. Fake transport. No Network module.
+# Shared AssetChannel engine. Fake transport at runtime.
 tp_add_cpp_test(tst_asset_channel tst_asset_channel.cpp)
 target_include_directories(tst_asset_channel PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
-# Seam 1: fake transport. Do not link the Network module on this binary.
+# Seam 1: fake transport at runtime. Network at link (K19).
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
-# Seam 5: on-device cache. Temp root. No Network module.
+# Seam 5: on-device cache. Temp root.
 tp_add_cpp_test(tst_artwork_cache tst_artwork_cache.cpp)
 
-# Pipeline file log. Temp path. No Network module.
+# Pipeline file log. Temp path.
 tp_add_cpp_test(tst_artwork_pipeline_log tst_artwork_pipeline_log.cpp)
 
 # Phase P.0: three models, probe image, and the ONNX Runtime pin.
@@ -122,7 +123,7 @@ tp_add_cpp_test(tst_face_probe tst_face_probe.cpp)
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE
-    TripPlannerCore TripPlannerCoreplugin Qt6::Test Qt6::Network)
+    TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::Test Qt6::Network)
 target_compile_definitions(tst_artwork_channel PRIVATE
     TP_FIXTURE_JSON="${TP_FIXTURE_JSON}")
 add_test(NAME tst_artwork_channel COMMAND tst_artwork_channel)
@@ -131,9 +132,22 @@ tp_install_qt_conf(tst_artwork_channel)
 
 # Qt Quick Test: one binary that runs every tst_*.qml in qml/.
 qt_add_executable(tst_qml tst_qml_main.cpp)
-target_link_libraries(tst_qml PRIVATE TripPlannerCore TripPlannerCoreplugin Qt6::QuickTest Qt6::Qml)
+target_link_libraries(tst_qml PRIVATE
+    TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::QuickTest Qt6::Qml)
 target_compile_definitions(tst_qml PRIVATE
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
 tp_set_test_environment(tst_qml)
 tp_install_qt_conf(tst_qml)
+
+# Direct-link dump only. Not tp_add_cpp_test: no Core, Coreplugin, or Network.
+qt_add_executable(tst_core_link tst_core_link.cpp)
+target_link_libraries(tst_core_link PRIVATE Qt6::Test)
+target_compile_definitions(tst_core_link PRIVATE
+    TP_CORE_DIRECT_LINKS="${CMAKE_BINARY_DIR}/tp_core_direct_links.txt"
+    TP_NETWORK_DIRECT_LINKS="${CMAKE_BINARY_DIR}/tp_network_direct_links.txt")
+add_test(NAME tst_core_link COMMAND tst_core_link)
+tp_set_test_environment(tst_core_link)
+tp_install_qt_conf(tst_core_link)
+
+tp_add_cpp_test(tst_network_kill_switch tst_network_kill_switch.cpp)

@@ -43,8 +43,6 @@ set(TP_SOURCES
     src/artwork/AssetDescriptors.cpp
     src/artwork/AssetReplyRouter.cpp
     src/artwork/ArtworkPipelineLog.cpp
-    src/artwork/ArtworkSession.cpp
-    src/artwork/QNetworkArtworkTransport.cpp
     src/data/FixtureRepository.cpp
 )
 
@@ -107,10 +105,43 @@ qt_add_qml_module(TripPlannerCore
 
 target_include_directories(TripPlannerCore PUBLIC src src/fixture src/theme src/artwork src/data)
 target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
-target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
+
+function(tp_write_direct_links target outfile)
+    get_target_property(_libs ${target} LINK_LIBRARIES)
+    get_target_property(_iface ${target} INTERFACE_LINK_LIBRARIES)
+    if(NOT _libs)
+        set(_libs "")
+    endif()
+    if(NOT _iface OR _iface STREQUAL "_iface-NOTFOUND")
+        set(_iface "")
+    endif()
+    file(WRITE "${outfile}"
+        "LINK_LIBRARIES=${_libs}\nINTERFACE_LINK_LIBRARIES=${_iface}\n")
+endfunction()
+tp_write_direct_links(TripPlannerCore
+    "${CMAKE_BINARY_DIR}/tp_core_direct_links.txt")
+
+get_target_property(_tp_core_libs TripPlannerCore LINK_LIBRARIES)
+get_target_property(_tp_core_iface TripPlannerCore INTERFACE_LINK_LIBRARIES)
+foreach(_lib IN LISTS _tp_core_libs _tp_core_iface)
+    cmake_language(EVAL CODE "if(\"${_lib}\" MATCHES \"Qt6::Network\")\nmessage(FATAL_ERROR \"TripPlannerCore must not link Qt6::Network directly\")\nendif()")
+endforeach()
+
+set(TP_NETWORK_SOURCES
+    src/artwork/QNetworkArtworkTransport.cpp
+    src/artwork/ArtworkSession.cpp
+    src/artwork/TodayViewModelCreate.cpp
+    src/artwork/QmlNetworkKillSwitch.cpp
+)
+qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
+target_include_directories(TripPlannerNetwork PUBLIC src src/artwork src/data)
+target_link_libraries(TripPlannerNetwork PUBLIC TripPlannerCore Qt6::Core Qt6::Network)
+tp_write_direct_links(TripPlannerNetwork
+    "${CMAKE_BINARY_DIR}/tp_network_direct_links.txt")
 
 qt_add_executable(TripPlannerApp src/main.cpp)
-target_link_libraries(TripPlannerApp PRIVATE TripPlannerCore TripPlannerCoreplugin)
+target_link_libraries(TripPlannerApp PRIVATE
+    TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork)
 
 # Windows exe icon. Paths must stay in this file so verify-ui.ps1 sees them.
 if(WIN32)
@@ -194,7 +225,7 @@ if(ANDROID)
 endif()
 
 # WebSockets stay forbidden. The artwork channel may link the Network module.
-foreach(_tp_target TripPlannerCore TripPlannerApp)
+foreach(_tp_target TripPlannerCore TripPlannerApp TripPlannerNetwork)
     get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
     foreach(_lib IN LISTS _tp_libs)
         if(_lib MATCHES "Http|WebSockets|RemoteObjects")

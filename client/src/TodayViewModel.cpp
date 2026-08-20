@@ -1,8 +1,6 @@
 #include "TodayViewModel.h"
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
-#include "ArtworkSession.h"
-#include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
 #include "SkinController.h"
@@ -134,18 +132,6 @@ TodayViewModel::TodayViewModel(QObject *parent)
     connect(&m_pollTimer, &QTimer::timeout, this, &TodayViewModel::onPollTimeout);
     connect(SkinController::instance(), &SkinController::skinChanged,
             &m_occasions, &OccasionModel::refreshColors);
-}
-
-TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
-{
-    auto *viewModel = new TodayViewModel(nullptr);
-    auto *session = new ArtworkSession(viewModel);
-    session->configureFromEnvironment();
-    viewModel->setArtworkChannel(session->channel());
-    viewModel->setCaptionChannel(session->captionChannel());
-    auto *repo = FixtureRepository::instance();
-    viewModel->setRepository(repo, repo->repoSignals());
-    return viewModel;
 }
 
 void TodayViewModel::setRepository(ITripRepository *repo, TripRepositorySignals *repoSignals)

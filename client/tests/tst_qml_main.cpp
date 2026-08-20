@@ -6,9 +6,11 @@
 // and SkinController persists that choice.
 #include "TpNoModalDialogs.h"
 #include "Fonts.h"
+#include "QmlNetworkKillSwitch.h"
 
 #include <QtQuickTest>
 #include <QCoreApplication>
+#include <QQmlEngine>
 #include <QSettings>
 
 class TpQmlSetup : public QObject
@@ -22,6 +24,12 @@ public slots:
         QCoreApplication::setApplicationName(QStringLiteral("QmlTest"));
         QSettings().clear();
         loadBundledFonts();
+    }
+
+    void qmlEngineAvailable(QQmlEngine *engine)
+    {
+        if (engine)
+            installQmlNetworkKillSwitch(*engine);
     }
 };
 
