@@ -37,6 +37,39 @@ QString usableCacheFileUrl(const QString &url)
     return QUrl::fromLocalFile(path).toString();
 }
 
+/// TDD-01 :867-870 / :872-874. Fixture never paints the offline glyph.
+QString syncChipLabel(Source source, SyncState state, int pendingCount)
+{
+    if (source == Source::Fixture)
+        return {};
+    QString glyph;
+    bool dotted = false;
+    switch (state) {
+    case SyncState::Checking:
+        glyph = QString::fromUtf8("\xE2\xA4\xBB");
+        break;
+    case SyncState::Offline:
+        glyph = QString::fromUtf8("\xE2\x9B\x85 off");
+        dotted = true;
+        break;
+    case SyncState::Failed:
+        glyph = QString::fromUtf8("\xE2\x9A\xA0");
+        break;
+    case SyncState::Ready:
+    case SyncState::Idle:
+        if (source != Source::LastGood)
+            return {};
+        glyph = QString::fromUtf8("\xE2\x9B\x85 off");
+        dotted = true;
+        break;
+    }
+    if (pendingCount <= 0)
+        return glyph;
+    if (dotted)
+        return glyph + QStringLiteral(" · %1").arg(pendingCount);
+    return glyph + QLatin1Char(' ') + QString::number(pendingCount);
+}
+
 } // namespace
 
 OccasionModel::OccasionModel(QObject *parent)
@@ -421,10 +454,18 @@ QString TodayViewModel::journalLine() const
     const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
     if (!day)
         return QString();
+    const QString ship = day->vehicleName.isEmpty() ? day->shipShortName : day->vehicleName;
     return QStringLiteral("%1 · day %2 of %3")
-        .arg(day->shipShortName)
+        .arg(ship)
         .arg(day->dayNumber)
         .arg(day->dayCount);
+}
+
+QString TodayViewModel::syncChip() const
+{
+    if (!m_repo)
+        return {};
+    return syncChipLabel(m_repo->source(), m_repo->state(), m_repo->pending().size());
 }
 
 QString TodayViewModel::stampPlace() const
@@ -432,6 +473,8 @@ QString TodayViewModel::stampPlace() const
     const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
     if (!day)
         return QString();
+    if (!day->placeName.trimmed().isEmpty())
+        return day->placeName.toUpper();
     return splitOnce(day->portTitle, QLatin1Char(',')).first.toUpper();
 }
 
@@ -440,6 +483,8 @@ QString TodayViewModel::stampRegion() const
     const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr;
     if (!day)
         return QString();
+    if (!day->placeName.trimmed().isEmpty())
+        return day->country.trimmed().toUpper();
     return splitOnce(day->portTitle, QLatin1Char(',')).second.trimmed().toUpper();
 }
 

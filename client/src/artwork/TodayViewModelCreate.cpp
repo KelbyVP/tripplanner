@@ -1,6 +1,6 @@
 #include "TodayViewModel.h"
 #include "ArtworkSession.h"
-#include "FixtureRepository.h"
+#include "ITripRepository.h"
 
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
@@ -9,7 +9,8 @@ TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
     session->configureFromEnvironment();
     viewModel->setArtworkChannel(session->channel());
     viewModel->setCaptionChannel(session->captionChannel());
-    auto *repo = FixtureRepository::instance();
-    viewModel->setRepository(repo, repo->repoSignals());
+    ITripRepository *repo = session->tripRepository();
+    viewModel->setRepository(repo, session->tripRepositorySignals());
+    repo->refresh();
     return viewModel;
 }

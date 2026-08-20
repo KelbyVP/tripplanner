@@ -60,6 +60,7 @@ class TodayViewModel : public QObject
     Q_PROPERTY(QString dateLabel READ dateLabel NOTIFY dateLabelChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
     Q_PROPERTY(QString journalLine READ journalLine NOTIFY journalChanged)
+    Q_PROPERTY(QString syncChip READ syncChip NOTIFY journalChanged)
     Q_PROPERTY(QString stampPlace READ stampPlace NOTIFY journalChanged)
     Q_PROPERTY(QString stampRegion READ stampRegion NOTIFY journalChanged)
     Q_PROPERTY(QString stampDate READ stampDate NOTIFY journalChanged)
@@ -109,6 +110,7 @@ public:
     QString dateLabel() const;
     QString fixtureBanner() const;
     QString journalLine() const;
+    QString syncChip() const;
     QString stampPlace() const;
     QString stampRegion() const;
     QString stampDate() const;

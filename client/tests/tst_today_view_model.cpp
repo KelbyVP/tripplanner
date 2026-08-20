@@ -20,6 +20,7 @@
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
+#include "DayIdentityCache.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
@@ -27,6 +28,9 @@
 #include "ITripRepository.h"
 #include "fake/FakeArtworkTransport.h"
 #include "fake/FakeTripRepository.h"
+
+#include <QScopedPointer>
+#include <QStandardPaths>
 
 class TstTodayViewModel : public QObject
 {
@@ -142,6 +146,17 @@ private slots:
     void cacheFileUrlStripsBareFileHost();
     void swappingCaptionChannelDisconnectsOldSignals();
 
+    void fixtureSourceHalifaxChromeUnchanged();
+    void liveSourceJournalUsesVehicleNameBannerEmptyChipSilent();
+    void lastGoodSourcePaintsOfflineChip();
+    void pagerNextCallsSelectDateOnceZeroRefresh();
+    void selectDateOnAlreadySelectedDoesNotEmit();
+    void selectDateMissClearsOccasions();
+    void notifyAllNestedViaChangedStartsNoFetch();
+    void failedStateWithNullVisibleDayPaintsFailedChip();
+    void createWithUrlPasswordAndLastGoodPaintsLiveJournalAndOfflineChip();
+    void createWithoutUrlStaysFixtureHalifaxChrome();
+
 private:
     FixtureTrip m_fixture{nullptr};
     TripRepositorySignals m_repoSignals;
@@ -158,6 +173,9 @@ void TstTodayViewModel::init()
     qunsetenv("TP_URL");
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
     ArtworkPipelineLog::instance().setPath(QString());
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
@@ -935,6 +953,7 @@ void TstTodayViewModel::todayWithoutFixtureIsEmpty()
 {
     TodayViewModel vm(nullptr);
     QVERIFY(vm.heroSource().isEmpty());
+    QVERIFY(vm.syncChip().isEmpty());
     QVERIFY(vm.dateLabel().isEmpty());
     QVERIFY(vm.detailName().isEmpty());
     QVERIFY(vm.journalLine().isEmpty());
@@ -2590,6 +2609,267 @@ void TstTodayViewModel::swappingCaptionChannelDisconnectsOldSignals()
     vm.setCaptionChannel(&second);
     vm.setCaptionChannel(&second);
     QVERIFY(true);
+}
+
+namespace {
+
+int chromeWordCount(const QString &text)
+{
+    return text.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
+}
+
+DayRow overlayHalifaxRow()
+{
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    row.portTitle = QStringLiteral("Halifax, Canada");
+    row.placeName = QStringLiteral("Halifax");
+    row.country = QStringLiteral("Canada");
+    row.vehicleName = QStringLiteral("Norwegian Escape");
+    row.shipShortName = QStringLiteral("Escape");
+    row.label = QString();
+    row.dayNumber = 3;
+    row.dayCount = 17;
+    row.liveDate = QDate(2026, 9, 28);
+    return row;
+}
+
+DayIdentitySnapshot halifaxLastGood()
+{
+    DayIdentitySnapshot snap;
+    snap.trip.id = QStringLiteral("trip_escape");
+    snap.trip.name = QStringLiteral("Norwegian Escape - New York to Barcelona");
+    snap.trip.vehicleName = QStringLiteral("Norwegian Escape");
+    snap.trip.reservation = QStringLiteral("65851725");
+    snap.trip.start = QDate(2026, 9, 26);
+    snap.trip.end = QDate(2026, 10, 12);
+    snap.trip.dayCount = 17;
+    snap.liveDate = QDate(2026, 9, 28);
+    DayIdentityRow row;
+    row.id = QStringLiteral("day_2026-09-28");
+    row.date = QDate(2026, 9, 28);
+    row.kind = QStringLiteral("port");
+    row.placeName = QStringLiteral("Halifax");
+    row.country = QStringLiteral("Canada");
+    row.scope = QStringLiteral("scope_escape");
+    row.segmentTimeOffsetMin = -180;
+    snap.days.append(row);
+    return snap;
+}
+
+const QString kOfflineChip = QString::fromUtf8("\xE2\x9B\x85 off");
+const QString kSpinnerChip = QString::fromUtf8("\xE2\xA4\xBB");
+const QString kFailedChip = QString::fromUtf8("\xE2\x9A\xA0");
+
+} // namespace
+
+void TstTodayViewModel::fixtureSourceHalifaxChromeUnchanged()
+{
+    FakeTripRepository fake;
+    fake.loadFromTrip(m_fixture);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+    QCOMPARE(vm.journalLine(), QStringLiteral("Escape · day 3 of 17"));
+    QCOMPARE(chromeWordCount(vm.fixtureBanner()), 5);
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QVERIFY(vm.syncChip().isEmpty());
+    fake.setState(SyncState::Offline);
+    QVERIFY(vm.syncChip().isEmpty());
+    fake.setState(SyncState::Checking);
+    QVERIFY(vm.syncChip().isEmpty());
+    fake.setState(SyncState::Failed);
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::liveSourceJournalUsesVehicleNameBannerEmptyChipSilent()
+{
+    FakeTripRepository fake;
+    fake.setVisibleDay(overlayHalifaxRow());
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.journalLine(), QStringLiteral("Norwegian Escape · day 3 of 17"));
+    QCOMPARE(chromeWordCount(vm.journalLine()), 7);
+    QVERIFY(vm.fixtureBanner().isEmpty());
+    QVERIFY(vm.syncChip().isEmpty());
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+    QCOMPARE(vm.stampRegion(), QStringLiteral("CANADA"));
+}
+
+void TstTodayViewModel::lastGoodSourcePaintsOfflineChip()
+{
+    FakeTripRepository fake;
+    fake.setVisibleDay(overlayHalifaxRow());
+    fake.setSource(Source::LastGood);
+    fake.setState(SyncState::Offline);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.journalLine(), QStringLiteral("Norwegian Escape · day 3 of 17"));
+    QVERIFY(vm.fixtureBanner().isEmpty());
+    QCOMPARE(vm.syncChip(), kOfflineChip);
+
+    fake.setState(SyncState::Checking);
+    QCOMPARE(vm.syncChip(), kSpinnerChip);
+
+    FieldWrite write;
+    write.collection = QStringLiteral("packing_plans");
+    fake.enqueue(write);
+    fake.enqueue(write);
+    QCOMPARE(vm.syncChip(), kSpinnerChip + QStringLiteral(" 2"));
+    fake.setState(SyncState::Offline);
+    QCOMPARE(vm.syncChip(), kOfflineChip + QStringLiteral(" · 2"));
+    fake.setState(SyncState::Failed);
+    QCOMPARE(vm.syncChip(), kFailedChip + QStringLiteral(" 2"));
+    fake.setState(SyncState::Ready);
+    QCOMPARE(vm.syncChip(), kOfflineChip + QStringLiteral(" · 2"));
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::pagerNextCallsSelectDateOnceZeroRefresh()
+{
+    FakeTripRepository fake;
+    DayRow halifax = overlayHalifaxRow();
+    DayRow sydney = overlayHalifaxRow();
+    sydney.date = QDate(2026, 9, 29);
+    sydney.portTitle = QStringLiteral("Sydney NS, Canada");
+    sydney.placeName = QStringLiteral("Sydney NS");
+    sydney.dayNumber = 4;
+    Occasion walk;
+    walk.time = QStringLiteral("9:00 AM");
+    walk.name = QStringLiteral("Walk");
+    sydney.occasions = {walk};
+    TripSnapshot snap;
+    snap.source = Source::Live;
+    snap.state = SyncState::Ready;
+    snap.days = {halifax, sydney};
+    snap.selectedIndex = 0;
+    snap.header.liveDate = halifax.date;
+    snap.header.vehicleName = halifax.vehicleName;
+    fake.setSnapshot(snap);
+
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(fake.refreshCount, 0);
+    vm.selectNextDay();
+    QCOMPARE(fake.refreshCount, 0);
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Tuesday, September 29"));
+    QCOMPARE(vm.stampPlace(), QStringLiteral("SYDNEY NS"));
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+}
+
+void TstTodayViewModel::selectDateOnAlreadySelectedDoesNotEmit()
+{
+    FakeTripRepository fake;
+    fake.setVisibleDay(overlayHalifaxRow());
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QSignalSpy spy(&vm, &TodayViewModel::journalChanged);
+    QVERIFY(fake.selectDate(QDate(2026, 9, 28)));
+    vm.selectLiveDay();
+    QCOMPARE(spy.count(), 0);
+}
+
+void TstTodayViewModel::selectDateMissClearsOccasions()
+{
+    FakeTripRepository fake;
+    DayRow row = overlayHalifaxRow();
+    Occasion breakfast;
+    breakfast.time = QStringLiteral("7:30 AM");
+    breakfast.name = QStringLiteral("Breakfast");
+    row.occasions = {breakfast};
+    fake.setVisibleDay(row);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+    QVERIFY(!fake.selectDate(QDate(2026, 10, 1)));
+    TripSnapshot miss;
+    miss.source = Source::Live;
+    miss.state = SyncState::Ready;
+    miss.selectedIndex = -1;
+    fake.setSnapshot(miss);
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+}
+
+void TstTodayViewModel::notifyAllNestedViaChangedStartsNoFetch()
+{
+    FakeTripRepository fake;
+    fake.setVisibleDay(overlayHalifaxRow());
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(fake.refreshCount, 0);
+    fake.setState(SyncState::Checking);
+    QCOMPARE(fake.refreshCount, 0);
+    FieldWrite write;
+    write.collection = QStringLiteral("packing_plans");
+    fake.enqueue(write);
+    QCOMPARE(fake.refreshCount, 0);
+}
+
+void TstTodayViewModel::failedStateWithNullVisibleDayPaintsFailedChip()
+{
+    FakeTripRepository fake;
+    TripSnapshot snap;
+    snap.source = Source::LastGood;
+    snap.state = SyncState::Failed;
+    snap.lastError = {QStringLiteral("failed"), {}, {}};
+    snap.selectedIndex = -1;
+    fake.setSnapshot(snap);
+    TodayViewModel vm(nullptr);
+    vm.setRepository(&fake, fake.repoSignals());
+    QVERIFY(vm.journalLine().isEmpty());
+    QCOMPARE(vm.syncChip(), kFailedChip);
+}
+
+void TstTodayViewModel::createWithUrlPasswordAndLastGoodPaintsLiveJournalAndOfflineChip()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const QString daysRoot =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/days/");
+    DayIdentityCache cache(daysRoot);
+    QVERIFY(cache.write(halifaxLastGood()));
+
+    qputenv("TP_URL", "http://192.0.2.1");
+    qputenv("TP_ARTWORK_PASSWORD", "x");
+
+    QScopedPointer<TodayViewModel> today(TodayViewModel::create(nullptr, nullptr));
+    QVERIFY(today);
+    QCOMPARE(today->journalLine(), QStringLiteral("Norwegian Escape · day 3 of 17"));
+    QCOMPARE(chromeWordCount(today->journalLine()), 7);
+    QVERIFY(today->fixtureBanner().isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(today->syncChip(), kOfflineChip, 15000);
+
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    QStandardPaths::setTestModeEnabled(false);
+}
+
+void TstTodayViewModel::createWithoutUrlStaysFixtureHalifaxChrome()
+{
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
+
+    QScopedPointer<TodayViewModel> today(TodayViewModel::create(nullptr, nullptr));
+    QVERIFY(today);
+    QCOMPARE(today->journalLine(), QStringLiteral("Escape · day 3 of 17"));
+    QCOMPARE(chromeWordCount(today->journalLine()), 6);
+    QCOMPARE(chromeWordCount(today->fixtureBanner()), 5);
+    QCOMPARE(today->fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QVERIFY(today->syncChip().isEmpty());
+    QCOMPARE(today->dateLabel(), QStringLiteral("Monday, September 28"));
 }
 
 QTEST_MAIN(TstTodayViewModel)

@@ -2,12 +2,14 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDate>
 
 #include "FixtureTrip.h"
 #include "FixtureRepository.h"
 #include "ITripRepository.h"
 #include "TodayViewModel.h"
 #include "LeaveByViewModel.h"
+#include "fake/FakeTripRepository.h"
 
 class TstHeroChrome : public QObject
 {
@@ -17,6 +19,7 @@ private slots:
     void init();
 
     void chromeWordCountPinsTheBoundStrings();
+    void overlayJournalIsSevenWordsAndBannerEmpty();
     void manifestLoadNotifiesTheViewModel();
     void heroSourceUsesManifestEntry();
     void heroSourceFallsBackToDayKindPlate();
@@ -80,6 +83,30 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     QCOMPARE(leaveByWords, 64);
 
     QCOMPARE(wordCount(today.fixtureBanner()), 5);
+    QVERIFY(today.syncChip().isEmpty());
+}
+
+void TstHeroChrome::overlayJournalIsSevenWordsAndBannerEmpty()
+{
+    FakeTripRepository fake;
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    row.portTitle = QStringLiteral("Halifax, Canada");
+    row.placeName = QStringLiteral("Halifax");
+    row.country = QStringLiteral("Canada");
+    row.vehicleName = QStringLiteral("Norwegian Escape");
+    row.label = QString();
+    row.dayNumber = 3;
+    row.dayCount = 17;
+    fake.setVisibleDay(row);
+    fake.setSource(Source::Live);
+    fake.setState(SyncState::Ready);
+
+    TodayViewModel today(nullptr);
+    today.setRepository(&fake, fake.repoSignals());
+    QCOMPARE(wordCount(today.journalLine()), 7);
+    QCOMPARE(today.journalLine(), QStringLiteral("Norwegian Escape · day 3 of 17"));
+    QCOMPARE(wordCount(today.fixtureBanner()), 0);
 }
 
 void TstHeroChrome::manifestLoadNotifiesTheViewModel()

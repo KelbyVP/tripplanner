@@ -108,6 +108,7 @@ TestCase {
         verify(live)
         live.clicked(null)
         compare(Today.dateLabel, "Monday, September 28")
+        compare(Today.journalLine, "Escape · day 3 of 17")
     }
 
     function test_leave_by_cue_hides_on_sea() {

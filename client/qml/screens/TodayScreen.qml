@@ -54,6 +54,18 @@ Item {
                 font.pixelSize: 17
             }
 
+            Text {
+                id: syncChip
+                objectName: "syncChip"
+                anchors.left: journalHead.right
+                anchors.leftMargin: 8
+                y: journalHead.y
+                text: Today.syncChip
+                color: Skin.muted
+                font.family: Skin.fontSans
+                font.pixelSize: 12
+            }
+
             MouseArea {
                 id: liveDayCue
                 objectName: "liveDayCue"

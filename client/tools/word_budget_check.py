@@ -31,11 +31,12 @@ SCAN = sorted(
 )
 
 # Names a screen may bind. Unknown bind name fails the gate.
-# Today at rest: journalLine, dateLabel, ashoreRange, postcardCaption,
+# Today at rest: journalLine, syncChip, dateLabel, ashoreRange, postcardCaption,
 # stampPlace, stampRegion, stampDate, plus LeaveBy.leaveByLabel / leaveBy.
 # Leave-by at rest: the LeaveBy names below. closeLabel is not at rest.
 CHROME = {
     "Today.journalLine",
+    "Today.syncChip",
     "Today.dateLabel",
     "Today.ashoreRange",
     "Today.postcardCaption",
