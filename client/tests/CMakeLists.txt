@@ -93,7 +93,7 @@ tp_add_cpp_test(tst_asset_channel tst_asset_channel.cpp)
 target_include_directories(tst_asset_channel PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
-# Seam 1: fake transport at runtime. Network at link (K19).
+# Seam 1: fake transport at runtime. Network at link.
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
