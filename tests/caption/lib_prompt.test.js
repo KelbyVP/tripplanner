@@ -22,15 +22,15 @@ const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))
 const voice = require(join(root, "pb/pb_hooks/caption_voice_pack.js"))
 
 describe("slotOf", () => {
-  it("maps known kinds and folds the rest to port (expected)", () => {
+  it("maps known kinds and throws on unknown (expected)", () => {
     assert.equal(lib.slotOf("embark"), "embark")
     assert.equal(lib.slotOf("sea"), "sea")
     assert.equal(lib.slotOf("port"), "port")
     assert.equal(lib.slotOf("disembark"), "disembark")
-    assert.equal(lib.slotOf("drive"), "port")
-    assert.equal(lib.slotOf("rest"), "port")
-    assert.equal(lib.slotOf("other"), "port")
-    assert.equal(lib.slotOf(""), "port")
+    assert.equal(lib.slotOf("drive"), "drive")
+    assert.equal(lib.slotOf("rest"), "rest")
+    assert.equal(lib.slotOf(""), "")
+    assert.throws(() => lib.slotOf("other"), /unknown day kind/)
   })
 })
 

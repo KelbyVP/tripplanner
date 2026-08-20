@@ -49,7 +49,7 @@ describe("fallback branches", () => {
     const ctx = lib.deriveContext({ row: null })
     assert.equal(typeof ctx.facts_hash, "string")
     assert.equal(lib.occasionTitle(null), "")
-    assert.equal(lib.slotOf(null), "port")
+    assert.equal(lib.slotOf(null), "")
     assert.equal(lib.stableStringify(null), "null")
     assert.equal(lib.stableStringify(1), "1")
     assert.deepEqual(lib.climateWords({ precip_likely: false, t_high_c: 10 }), ["cold"])

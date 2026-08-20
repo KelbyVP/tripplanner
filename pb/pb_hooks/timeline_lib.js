@@ -6,6 +6,7 @@
  */
 
 var cash = require("./cash_planner_lib.js")
+var dayKinds = require("./day_kinds_lib.js")
 
 var OCCASION_KINDS = [
   "excursion",
@@ -17,7 +18,7 @@ var OCCASION_KINDS = [
   "other",
 ]
 
-var DAY_KINDS = ["port", "sea", "drive", "rest", "embark", "disembark"]
+var DAY_KINDS = dayKinds.kindIds(dayKinds.loadDayKinds().pack)
 
 var EXPOSURE = ["indoor", "outdoor", "mixed"]
 var ACTIVITY_LEVEL = ["low", "moderate", "high"]
@@ -76,151 +77,194 @@ function daysBetweenInclusive(start, end) {
 }
 
 /**
- * Templates by day.kind (Brief 05 K8). Times zero-padded.
- */
-/**
  * Templates by day.kind. Each draft has stable template_id (not Escape-specific).
  * Natural uniqueness per day: kind + start (or template_id in seed maps).
  */
-function defaultOccasionsForDayKind(kind) {
-  var k = String(kind || "")
-  if (k === "port") {
+var TEMPLATES = {
+  port: [
+    {
+      template_id: "port.transit.ashore",
+      kind: "transit",
+      label: "Ashore / tender",
+      start: "08:00",
+      end: "09:00",
+      dress_code: "casual",
+      exposure: "mixed",
+      activity_level: "moderate",
+    },
+    {
+      template_id: "port.excursion",
+      kind: "excursion",
+      label: "Port time / excursion",
+      start: "09:00",
+      end: "14:00",
+      dress_code: "active / sportswear",
+      exposure: "outdoor",
+      activity_level: "high",
+    },
+    {
+      template_id: "port.lunch",
+      kind: "lunch",
+      label: "Lunch ashore",
+      start: "13:00",
+      end: "14:30",
+      dress_code: "casual",
+      exposure: "mixed",
+      activity_level: "low",
+    },
+    {
+      template_id: "port.transit.return",
+      kind: "transit",
+      label: "Return to ship",
+      start: "15:00",
+      end: "16:30",
+      dress_code: "casual",
+      exposure: "mixed",
+      activity_level: "moderate",
+    },
+    {
+      template_id: "port.dinner",
+      kind: "dinner",
+      label: "Dinner onboard",
+      start: "18:30",
+      end: "21:00",
+      dress_code: "smart casual",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+    {
+      template_id: "port.show",
+      kind: "show",
+      label: "Evening entertainment",
+      start: "20:30",
+      end: "22:00",
+      dress_code: "smart casual",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+  ],
+  sea: [
+    {
+      template_id: "sea.pool",
+      kind: "pool",
+      label: "Pool / open deck",
+      start: "10:00",
+      end: "16:00",
+      dress_code: "casual",
+      exposure: "outdoor",
+      activity_level: "low",
+    },
+    {
+      template_id: "sea.dinner",
+      kind: "dinner",
+      label: "Dinner onboard",
+      start: "18:30",
+      end: "21:00",
+      dress_code: "smart casual",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+    {
+      template_id: "sea.show",
+      kind: "show",
+      label: "Show / theater",
+      start: "20:00",
+      end: "21:30",
+      dress_code: "smart casual",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+  ],
+  embark: [
+    {
+      template_id: "embark.transit",
+      kind: "transit",
+      label: "Embark / muster",
+      start: "14:00",
+      end: "17:00",
+      dress_code: "casual",
+      exposure: "mixed",
+      activity_level: "moderate",
+    },
+    {
+      template_id: "embark.dinner",
+      kind: "dinner",
+      label: "First night dinner",
+      start: "18:30",
+      end: "21:00",
+      dress_code: "smart casual",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+  ],
+  disembark: [
+    {
+      template_id: "disembark.transit",
+      kind: "transit",
+      label: "Disembark / transfer",
+      start: "06:30",
+      end: "10:00",
+      dress_code: "casual",
+      exposure: "mixed",
+      activity_level: "moderate",
+    },
+  ],
+}
+
+function flagDerivedDraft(kind, pack) {
+  var moving = dayKinds.flag(pack, kind, "is_moving")
+  if (moving.ok && moving.value) {
     return [
       {
-        template_id: "port.transit.ashore",
+        template_id: kind + ".transit",
         kind: "transit",
-        label: "Ashore / tender",
+        label: "Travel",
         start: "08:00",
-        end: "09:00",
+        end: "18:00",
         dress_code: "casual",
         exposure: "mixed",
         activity_level: "moderate",
       },
+    ]
+  }
+  var spend = dayKinds.flag(pack, kind, "spends_local_cash")
+  if (spend.ok && spend.value) {
+    return [
       {
-        template_id: "port.excursion",
-        kind: "excursion",
-        label: "Port time / excursion",
+        template_id: kind + ".other",
+        kind: "other",
+        label: "Local day",
         start: "09:00",
-        end: "14:00",
-        dress_code: "active / sportswear",
-        exposure: "outdoor",
-        activity_level: "high",
-      },
-      {
-        template_id: "port.lunch",
-        kind: "lunch",
-        label: "Lunch ashore",
-        start: "13:00",
-        end: "14:30",
-        dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "low",
-      },
-      {
-        template_id: "port.transit.return",
-        kind: "transit",
-        label: "Return to ship",
-        start: "15:00",
-        end: "16:30",
-        dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "moderate",
-      },
-      {
-        template_id: "port.dinner",
-        kind: "dinner",
-        label: "Dinner onboard",
-        start: "18:30",
-        end: "21:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-      {
-        template_id: "port.show",
-        kind: "show",
-        label: "Evening entertainment",
-        start: "20:30",
-        end: "22:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-    ]
-  }
-  if (k === "sea") {
-    return [
-      {
-        template_id: "sea.pool",
-        kind: "pool",
-        label: "Pool / open deck",
-        start: "10:00",
-        end: "16:00",
-        dress_code: "casual",
-        exposure: "outdoor",
-        activity_level: "low",
-      },
-      {
-        template_id: "sea.dinner",
-        kind: "dinner",
-        label: "Dinner onboard",
-        start: "18:30",
-        end: "21:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-      {
-        template_id: "sea.show",
-        kind: "show",
-        label: "Show / theater",
-        start: "20:00",
-        end: "21:30",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-    ]
-  }
-  if (k === "embark") {
-    return [
-      {
-        template_id: "embark.transit",
-        kind: "transit",
-        label: "Embark / muster",
-        start: "14:00",
         end: "17:00",
         dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "moderate",
-      },
-      {
-        template_id: "embark.dinner",
-        kind: "dinner",
-        label: "First night dinner",
-        start: "18:30",
-        end: "21:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-    ]
-  }
-  if (k === "disembark") {
-    return [
-      {
-        template_id: "disembark.transit",
-        kind: "transit",
-        label: "Disembark / transfer",
-        start: "06:30",
-        end: "10:00",
-        dress_code: "casual",
-        exposure: "mixed",
+        exposure: "outdoor",
         activity_level: "moderate",
       },
     ]
   }
-  return []
+  return [
+    {
+      template_id: kind + ".other",
+      kind: "other",
+      label: "At rest",
+      start: "10:00",
+      end: "18:00",
+      dress_code: "casual",
+      exposure: "indoor",
+      activity_level: "low",
+    },
+  ]
+}
+
+function defaultOccasionsForDayKind(kind, packOverride) {
+  var k = String(kind || "")
+  if (Object.prototype.hasOwnProperty.call(TEMPLATES, k)) {
+    return TEMPLATES[k].slice()
+  }
+  var loaded = dayKinds.loadDayKinds(packOverride)
+  var row = loaded.ok ? dayKinds.kindRow(loaded.pack, k) : { ok: false }
+  if (!row.ok) return []
+  return flagDerivedDraft(k, loaded.pack)
 }
 
 /**
@@ -398,7 +442,7 @@ function validateOccasion(occ) {
   return { ok: errors.length === 0, errors: errors }
 }
 
-function validateDay(day) {
+function validateDay(day, packOverride) {
   var errors = []
   if (!day || typeof day !== "object") {
     return { ok: false, errors: ["day required"] }
@@ -406,15 +450,20 @@ function validateDay(day) {
   if (!day.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(day.date).slice(0, 10))) {
     errors.push("date required YYYY-MM-DD")
   }
+  var loaded = dayKinds.loadDayKinds(packOverride)
   var kind = String(day.kind || "")
-  if (!kind || DAY_KINDS.indexOf(kind) < 0) {
+  var row = loaded.ok ? dayKinds.kindRow(loaded.pack, kind) : { ok: false }
+  if (!row.ok) {
     errors.push("kind invalid")
   }
+  var spend = loaded.ok
+    ? dayKinds.flag(loaded.pack, kind, "spends_local_cash")
+    : { ok: false, value: false }
   if (
-    (kind === "port" || kind === "embark" || kind === "disembark") &&
+    spend.value === true &&
     (day.country == null || String(day.country).trim() === "")
   ) {
-    errors.push("port day should have country")
+    errors.push("country required")
   }
   return { ok: errors.length === 0, errors: errors }
 }

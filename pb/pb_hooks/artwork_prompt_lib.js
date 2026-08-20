@@ -6,6 +6,7 @@
  */
 
 var catalog = require("./catalog.js")
+var dayKinds = require("./day_kinds_lib.js")
 
 var ACTIVE_ARTWORK_PACK_VERSION = "2026.08.1"
 
@@ -60,10 +61,6 @@ var WORKER_ONLY_FIELDS = [
 ]
 
 var TIME_OF_DAY = {
-  port: "morning",
-  sea: "morning",
-  embark: "morning",
-  disembark: "morning",
   dinner: "evening",
   show: "evening",
   pool: "late afternoon",
@@ -448,13 +445,22 @@ function timeOfDayFromStart(start) {
   return "evening"
 }
 
-function contextFromSubject(row) {
+function timeOfDayForKind(kind, start, packOverride) {
+  var loaded = dayKinds.loadDayKinds(packOverride)
+  var row = loaded.ok ? dayKinds.kindRow(loaded.pack, kind) : { ok: false }
+  if (row.ok) {
+    return "morning"
+  }
+  if (kind && TIME_OF_DAY[kind]) return TIME_OF_DAY[kind]
+  return timeOfDayFromStart(start)
+}
+
+function contextFromSubject(row, packOverride) {
   var out = {}
   var season = seasonFromDate(row && row.date)
   if (nonEmpty(season)) out.season = season
   var kind = row && row.kind
-  var tod = kind && TIME_OF_DAY[kind]
-  if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
+  var tod = timeOfDayForKind(kind, row && row.start, packOverride)
   if (nonEmpty(tod)) out.timeOfDay = tod
   return out
 }

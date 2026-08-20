@@ -72,7 +72,7 @@ migrate((app) => {
       name: "kind",
       required: true,
       maxSelect: 1,
-      values: ["port", "sea", "drive", "rest", "embark", "disembark"],
+      values: ["port", "sea", "drive", "rest", "flight", "rail", "hotel", "embark", "disembark"],
     },
     { type: "text", name: "place_name", required: false, max: 120 },
     { type: "text", name: "country", required: false, max: 80 },

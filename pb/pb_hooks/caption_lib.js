@@ -4,6 +4,8 @@
  * No database, no clock, no network, no randomness.
  * Spec-injected. No catalog or artwork prompt imports.
  */
+var dayKinds = require("./day_kinds_lib.js")
+
 var ACTIVE_CAPTION_PACK_VERSION = "2026.08.1"
 
 function loadVoice(packOverride) {
@@ -122,11 +124,13 @@ function subjectKey(collection, row, spec) {
   return String(collection || "") + ":" + parts.join("/")
 }
 
-function slotOf(kind) {
-  if (kind === "embark" || kind === "sea" || kind === "port" || kind === "disembark") {
-    return kind
-  }
-  return "port"
+function slotOf(kind, packOverride) {
+  var loaded = dayKinds.loadDayKinds(packOverride)
+  if (!loaded.ok) throw new Error("slotOf: day_kinds pack required")
+  var row = dayKinds.kindRow(loaded.pack, kind)
+  if (!row.ok && row.error === "empty") return ""
+  if (!row.ok) throw new Error("slotOf: unknown day kind: " + kind)
+  return String(kind).trim()
 }
 
 function captionDayIndex(tripStart, date) {
@@ -395,7 +399,7 @@ function deriveDistinctive(input) {
   var placeSet = {}
   var tokens = opts.placeTokens || []
   for (var t = 0; t < tokens.length; t++) placeSet[tokens[t]] = true
-  var slot = opts.slot || "port"
+  var slot = opts.slot
   if (slot === "sea") return seaRunDistinctive(opts.sea_run_index, opts.sea_run_length)
 
   var occ = opts.occasions || []
@@ -415,6 +419,7 @@ function deriveDistinctive(input) {
 function deriveContext(input) {
   var opts = input || {}
   var row = opts.row || {}
+  var kindsPack = opts.dayKinds
   var siblingDays = opts.siblingDays || []
   var climate = opts.climate
   if (climate == null) {
@@ -431,7 +436,7 @@ function deriveContext(input) {
     placeTokens: place,
     sea_run_index: run.index,
     sea_run_length: run.length,
-    slot: slotOf(row.kind),
+    slot: slotOf(row.kind, kindsPack),
     voice: opts.voice,
   })
   var snapshot = canonicalSnapshot(row, occasions, climate, "")
@@ -451,7 +456,7 @@ function deriveContext(input) {
     sea_run_index: run.index,
     sea_run_length: run.length,
     season: seasonFromDate(row.date),
-    slot: slotOf(row.kind),
+    slot: slotOf(row.kind, kindsPack),
   }
 }
 

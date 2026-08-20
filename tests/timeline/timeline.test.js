@@ -217,19 +217,24 @@ describe("validateDay", () => {
     assert.equal(blank.ok, false)
   })
 
-  it("rejects embark and disembark days with no country", () => {
+  it("accepts embark without country; rejects disembark and port without country", () => {
     const embark = timeline.validateDay({
       date: "2026-09-26",
       kind: "embark",
     })
-    assert.equal(embark.ok, false)
-    assert.ok(embark.errors.some((e) => /country/.test(e)))
+    assert.equal(embark.ok, true)
     const disembark = timeline.validateDay({
       date: "2026-10-12",
       kind: "disembark",
     })
     assert.equal(disembark.ok, false)
-    assert.ok(disembark.errors.some((e) => /country/.test(e)))
+    assert.ok(disembark.errors.some((e) => /country required/.test(e)))
+    const port = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+    })
+    assert.equal(port.ok, false)
+    assert.ok(port.errors.some((e) => /country required/.test(e)))
   })
 
   it("rejects a missing day and an invalid kind", () => {

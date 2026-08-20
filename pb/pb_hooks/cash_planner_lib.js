@@ -7,6 +7,7 @@
 
 var packModule = require("./cash_defaults_pack.js")
 var reminders = require("./reminders_lib.js")
+var dayKinds = require("./day_kinds_lib.js")
 
 var ACTIVE_CASH_PACK_VERSION = "2026.08.1"
 var asId = reminders.asId
@@ -73,16 +74,23 @@ function normalizeCashCountry(countryStr, knownKeys) {
 }
 
 /**
- * Port-day count map (K18): kind in {port, disembark}, country non-empty.
+ * Port-day count map (K18): spends_local_cash days, country non-empty.
  * Pass pack country keys so a new pack country is counted (C19).
+ * day_kinds pack is arg 3; arg 2 stays C19 knownKeys.
  */
-function portDaysByCountry(days, knownKeys) {
+function portDaysByCountry(days, knownKeys, dayKindsOverride) {
+  var packLoaded = dayKinds.loadDayKinds(dayKindsOverride)
+  if (!packLoaded.ok) throw new Error("day_kinds: pack required")
+  var pack = packLoaded.pack
   var out = {}
   var list = Array.isArray(days) ? days : []
   for (var i = 0; i < list.length; i++) {
     var d = list[i] || {}
     var kind = String(d.kind || "")
-    if (kind !== "port" && kind !== "disembark") continue
+    var f = dayKinds.flag(pack, kind, "spends_local_cash")
+    if (!f.ok && f.error === "empty") continue
+    if (!f.ok) throw new Error("portDaysByCountry: unknown day kind: " + kind)
+    if (!f.value) continue
     var c = normalizeCashCountry(d.country, knownKeys)
     if (!c) continue
     out[c] = (out[c] || 0) + 1
@@ -228,7 +236,7 @@ function buildCashPlans(input) {
       ? Math.trunc(opts.party_size)
       : pack.default_party_size || 2
   var known = Object.keys(pack.countries || {})
-  var portMap = portDaysByCountry(days, known)
+  var portMap = portDaysByCountry(days, known, input.dayKinds)
   var existingList = Array.isArray(opts.existingPlans) ? opts.existingPlans : []
   var existingByCountry = {}
   for (var e = 0; e < existingList.length; e++) {
@@ -241,14 +249,11 @@ function buildCashPlans(input) {
     existingByCountry[ec] = ep
   }
 
-  // Countries that appear on port/disembark days with a pack entry
+  // Countries that appear on spends_local_cash days with a pack entry
   var countrySet = {}
-  for (var d = 0; d < days.length; d++) {
-    var day = days[d] || {}
-    var kind = String(day.kind || "")
-    if (kind !== "port" && kind !== "disembark") continue
-    var nc = normalizeCashCountry(day.country, known)
-    if (!nc) continue
+  var portKeys = Object.keys(portMap)
+  for (var pk = 0; pk < portKeys.length; pk++) {
+    var nc = portKeys[pk]
     if (!pack.countries[nc]) continue
     countrySet[nc] = true
   }

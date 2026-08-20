@@ -5,6 +5,7 @@
  */
 
 var climateTwin = require("./packing_climate_pack.js")
+var dayKinds = require("./day_kinds_lib.js")
 
 var ACTIVE_CLIMATE_PACK_VERSION = climateTwin.pack_version
 
@@ -61,12 +62,17 @@ function loadClimatePack(override) {
   return pack
 }
 
-function resolveClimateForDay(day, pack) {
+function resolveClimateForDay(day, pack, dayKindsOverride) {
   var p = loadClimatePack(pack)
   var d = day || {}
   var date = String(d.date || "").slice(0, 10)
   if (date && p.by_date && p.by_date[date]) return p.by_date[date]
   var kind = String(d.kind || "")
+  if (kind && arguments.length >= 3) {
+    var loaded = dayKinds.loadDayKinds(dayKindsOverride)
+    var row = loaded.ok ? dayKinds.kindRow(loaded.pack, kind) : { ok: false }
+    if (!row.ok) throw new Error("unknown day kind: " + kind)
+  }
   if (kind && p.by_kind && p.by_kind[kind]) return p.by_kind[kind]
   return p.default_band
 }

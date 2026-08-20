@@ -57,7 +57,7 @@ describe("validateOccasion and validateDay", () => {
     const bad = tl.validateDay({ date: "nope", kind: "nope" })
     assert.equal(bad.ok, false)
     const port = tl.validateDay({ date: "2026-09-29", kind: "port", country: "  " })
-    assert.ok(port.errors.includes("port day should have country"))
+    assert.ok(port.errors.includes("country required"))
   })
 })
 
