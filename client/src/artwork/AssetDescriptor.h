@@ -19,8 +19,6 @@ struct AssetJob {
     QString label;
     QString scope;
     QString subjectKey;
-    bool primary{true};
-    bool allowPoll{true};
 };
 
 using FilterFn = QString (*)(const AssetJob &);
