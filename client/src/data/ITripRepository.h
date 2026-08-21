@@ -40,7 +40,7 @@ struct WriteReceipt {
     RepoError error;
 };
 
-/// Domain day. Formatted strings stay on TripData until the ViewModel owns them.
+/// Domain day. Display strings stay on TripData.
 struct DayRow {
     QDate date;
     QString kind;
