@@ -224,13 +224,14 @@ export function parseManifest(input) {
   if (typeof input !== "string") {
     throw new Error("manifest collections missing")
   }
+  let data
   try {
-    const data = JSON.parse(input)
-    if (data && typeof data === "object" && data.collections != null) {
-      return normalizeManifestCollections(data)
-    }
+    data = JSON.parse(input)
   } catch {
-    // Wave 3 dated manifests are markdown, not JSON.
+    data = null
+  }
+  if (data && typeof data === "object" && data.collections != null) {
+    return normalizeManifestCollections(data)
   }
   return parseManifestMarkdown(input)
 }
