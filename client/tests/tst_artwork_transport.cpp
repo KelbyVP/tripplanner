@@ -10,7 +10,7 @@
 #include <QUrl>
 #include <QSignalSpy>
 
-#include "ArtworkChannel.h"
+#include "AssetChannel.h"
 #include "AssetReplyRouter.h"
 #include "FakeArtworkTransport.h"
 
@@ -325,7 +325,7 @@ void TstArtworkTransport::translationUnitOmitsNetworkManager()
 void TstArtworkTransport::channelHoldsTheTransport()
 {
     FakeArtworkTransport fake;
-    ArtworkChannel channel(fake);
+    AssetChannel channel(fake, kArtworkDescriptor);
     QCOMPARE(&channel.transport(), static_cast<IAssetTransport *>(&fake));
 }
 

@@ -1,4 +1,4 @@
-#include "ArtworkChannel.h"
+#include "AssetChannel.h"
 
 #include "ArtworkCache.h"
 #include "ArtworkPipelineLog.h"
@@ -17,6 +17,66 @@ const QString kChecking = QStringLiteral("checking");
 const QString kFailed = QStringLiteral("failed");
 const QString kOffline = QStringLiteral("offline");
 const QString kPostcard = QStringLiteral("postcard");
+const QString kRequesting = QStringLiteral("requesting");
+const QString kReady = QStringLiteral("ready");
+
+QString captionRowText(const QJsonObject &row)
+{
+    return row.value(QStringLiteral("text")).toString().trimmed();
+}
+
+bool captionInFlight(const QJsonObject &row)
+{
+    const QString status = row.value(QStringLiteral("status")).toString();
+    return status == QStringLiteral("requested")
+        || status == QStringLiteral("generating")
+        || status == QStringLiteral("review");
+}
+
+bool captionTerminal(const QJsonObject &row)
+{
+    const QString status = row.value(QStringLiteral("status")).toString();
+    return status == QStringLiteral("failed")
+        || status == QStringLiteral("rejected")
+        || status == QStringLiteral("superseded");
+}
+
+void scanCaptionRows(const QJsonArray &items, QJsonObject *approved, QJsonObject *published,
+                     QJsonObject *inFlight, QJsonObject *terminal)
+{
+    for (const QJsonValue &value : items) {
+        const QJsonObject row = value.toObject();
+        const QString status = row.value(QStringLiteral("status")).toString();
+        if (approved && approved->isEmpty() && status == QStringLiteral("approved")
+            && !captionRowText(row).isEmpty()) {
+            *approved = row;
+        }
+        if (published && published->isEmpty() && status == QStringLiteral("published")
+            && !captionRowText(row).isEmpty()) {
+            *published = row;
+        }
+        if (inFlight && inFlight->isEmpty() && captionInFlight(row))
+            *inFlight = row;
+        if (terminal && terminal->isEmpty() && captionTerminal(row))
+            *terminal = row;
+    }
+}
+
+QJsonObject pickLiveCaption(const QJsonArray &items)
+{
+    QJsonObject approved;
+    QJsonObject published;
+    scanCaptionRows(items, &approved, &published, nullptr, nullptr);
+    if (!approved.isEmpty())
+        return approved;
+    return published;
+}
+
+QString collectionRecordsPath(const AssetDescriptor &descriptor)
+{
+    return QStringLiteral("/api/collections/") + QString(descriptor.collection)
+        + QStringLiteral("/records");
+}
 
 QJsonObject objectOf(const ArtworkReply &reply)
 {
@@ -71,27 +131,40 @@ void parsePortTitle(const QString &title, QString *portName, QString *country)
 
 } // namespace
 
-ArtworkChannel::ArtworkChannel(IAssetTransport &transport)
+AssetChannel::AssetChannel(IAssetTransport &transport, const AssetDescriptor &descriptor)
     : m_transport(transport)
     , m_router(transport)
+    , m_descriptor(descriptor)
     , m_ensure({})
 {
+    if (m_descriptor.refreshMs > 0)
+        m_pollIntervalMs = m_descriptor.refreshMs;
     bindHeroHost();
 }
 
-IAssetTransport &ArtworkChannel::transport() const
+IAssetTransport &AssetChannel::transport() const
 {
     return m_transport;
 }
 
-ArtworkChannelSignals *ArtworkChannel::channelSignals() const
+const AssetDescriptor &AssetChannel::descriptor() const
+{
+    return m_descriptor;
+}
+
+AssetChannelSignals *AssetChannel::channelSignals() const
 {
     return &m_channelSignals;
 }
 
-void ArtworkChannel::notifyChanged()
+AssetChannelSignals *AssetChannel::captionSignals() const
 {
-    if (m_runningJob.kind == PendingJob::Kind::Occasion
+    return &m_channelSignals;
+}
+
+void AssetChannel::notifyChanged()
+{
+    if (m_runningJob.kind == AssetJob::Kind::Occasion
         && !m_runningOccasionLabel.isEmpty() && !m_subjectKey.isEmpty()) {
         m_dayOccasionKeyByLabel.insert(ArtworkEnsure::slugPart(m_runningOccasionLabel),
                                        m_subjectKey);
@@ -101,7 +174,7 @@ void ArtworkChannel::notifyChanged()
     emit m_channelSignals.changed();
 }
 
-void ArtworkChannel::bindHeroHost()
+void AssetChannel::bindHeroHost()
 {
     m_ensure.bindHost({
         &m_transport,
@@ -126,7 +199,7 @@ void ArtworkChannel::bindHeroHost()
     });
 }
 
-void ArtworkChannel::bindPrefetchHost()
+void AssetChannel::bindPrefetchHost()
 {
     m_ensure.bindHost({
         &m_transport,
@@ -151,58 +224,59 @@ void ArtworkChannel::bindPrefetchHost()
     });
 }
 
-void ArtworkChannel::setBaseUrl(const QString &url)
+void AssetChannel::setBaseUrl(const QString &url)
 {
     m_baseUrl = url.trimmed();
 }
 
-void ArtworkChannel::setEmail(const QString &email)
+void AssetChannel::setEmail(const QString &email)
 {
     m_email = email.trimmed();
 }
 
-void ArtworkChannel::setPassword(const QString &password)
+void AssetChannel::setPassword(const QString &password)
 {
     m_password = password;
 }
 
-void ArtworkChannel::setPortTitle(const QString &title)
+void AssetChannel::setPortTitle(const QString &title)
 {
     m_portTitle = title;
     parsePortTitle(title, &m_portName, &m_country);
 }
 
-void ArtworkChannel::setVisibleDate(const QDate &date)
+void AssetChannel::setVisibleDate(const QDate &date)
 {
     m_visibleDate = date;
 }
 
-void ArtworkChannel::setCacheRoot(const QString &path)
+void AssetChannel::setCacheRoot(const QString &path)
 {
     m_cacheRoot = path;
 }
 
-void ArtworkChannel::setPollIntervalMs(int ms)
+void AssetChannel::setPollIntervalMs(int ms)
 {
     m_pollIntervalMs = ms;
 }
 
-int ArtworkChannel::pollIntervalMs() const
+int AssetChannel::pollIntervalMs() const
 {
     return m_pollIntervalMs;
 }
 
-void ArtworkChannel::setPollTimeoutMs(int ms)
+void AssetChannel::setPollTimeoutMs(int ms)
 {
     m_pollTimeoutMs = ms;
 }
 
-void ArtworkChannel::resetPipeline()
+void AssetChannel::resetPipeline()
 {
     m_running = false;
     m_router.cancelAll();
     m_queue.clear();
     m_ensure.endPoll();
+    endCaptionPoll();
     m_runningOccasionLabel.clear();
     m_lastError.clear();
     m_cachedFileUrl.clear();
@@ -217,7 +291,7 @@ void ArtworkChannel::resetPipeline()
     notifyChanged();
 }
 
-void ArtworkChannel::pump()
+void AssetChannel::pump()
 {
     if (m_running || m_router.pendingCount() != 0 || isPolling())
         return;
@@ -227,17 +301,18 @@ void ArtworkChannel::pump()
     startJob(m_queue.takeFirst());
 }
 
-void ArtworkChannel::finishChain()
+void AssetChannel::finishChain()
 {
     m_running = false;
     pump();
 }
 
-void ArtworkChannel::onEnsureFinished()
+void AssetChannel::onEnsureFinished()
 {
-    if (m_runningJob.kind == PendingJob::Kind::Hero && !m_dayId.isEmpty()) {
-        PendingJob occ;
-        occ.kind = PendingJob::Kind::PrefetchOccasionList;
+    if (m_descriptor.binaryPayload && m_runningJob.kind == AssetJob::Kind::Primary
+        && !m_dayId.isEmpty()) {
+        AssetJob occ;
+        occ.kind = AssetJob::Kind::PrefetchOccasionList;
         occ.dayId = m_dayId;
         occ.scope = m_dayScope;
         m_queue.append(occ);
@@ -245,57 +320,60 @@ void ArtworkChannel::onEnsureFinished()
     finishChain();
 }
 
-void ArtworkChannel::ensurePostcard()
+void AssetChannel::ensurePostcard()
 {
-    if (m_running && m_runningJob.kind == PendingJob::Kind::Hero
+    if (m_running && m_runningJob.kind == AssetJob::Kind::Primary
         && m_runningJob.date == m_visibleDate
         && m_runningJob.portTitle == m_portTitle) {
         return;
     }
     resetPipeline();
-    PendingJob job;
-    job.kind = PendingJob::Kind::Hero;
+    AssetJob job;
+    job.kind = AssetJob::Kind::Primary;
     job.date = m_visibleDate;
     job.portTitle = m_portTitle;
     m_queue.append(job);
     pump();
 }
 
-void ArtworkChannel::prefetchPostcard()
+void AssetChannel::prefetchPostcard()
 {
-    PendingJob job;
-    job.kind = PendingJob::Kind::PrefetchHero;
+    AssetJob job;
+    job.kind = AssetJob::Kind::Prefetch;
     job.date = m_visibleDate;
     job.portTitle = m_portTitle;
     m_queue.append(job);
     pump();
 }
 
-void ArtworkChannel::startJob(const PendingJob &job)
+void AssetChannel::startJob(const AssetJob &job)
 {
     m_runningJob = job;
-    if (job.kind != PendingJob::Kind::Occasion)
+    if (job.kind != AssetJob::Kind::Occasion)
         m_runningOccasionLabel.clear();
     switch (job.kind) {
-    case PendingJob::Kind::Hero:
-        startHero(job);
+    case AssetJob::Kind::Primary:
+        if (m_descriptor.binaryPayload)
+            startHero(job);
+        else
+            startCaption(job);
         break;
-    case PendingJob::Kind::PrefetchHero:
+    case AssetJob::Kind::Prefetch:
         startPrefetchHero(job);
         break;
-    case PendingJob::Kind::Occasion:
+    case AssetJob::Kind::Occasion:
         startOccasion(job);
         break;
-    case PendingJob::Kind::PrefetchOccasionList:
+    case AssetJob::Kind::PrefetchOccasionList:
         startPrefetchOccasionList(job);
         break;
-    case PendingJob::Kind::RetryPending:
+    case AssetJob::Kind::RetryPending:
         startRetryPending();
         break;
     }
 }
 
-void ArtworkChannel::authenticateThen(bool affectHero, std::function<void(bool)> done)
+void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> done)
 {
     if (!m_token.isEmpty()) {
         done(true);
@@ -360,7 +438,7 @@ void ArtworkChannel::authenticateThen(bool affectHero, std::function<void(bool)>
         });
 }
 
-void ArtworkChannel::lookupDayThen(std::function<void(bool)> done)
+void AssetChannel::lookupDayThen(std::function<void(bool)> done)
 {
     QString filter = QStringLiteral("country = ") + ArtworkEnsure::quoteFilter(m_country)
         + QStringLiteral(" && port_name = ")
@@ -406,8 +484,8 @@ void ArtworkChannel::lookupDayThen(std::function<void(bool)> done)
     });
 }
 
-void ArtworkChannel::lookupDayFromJob(
-    const PendingJob &job,
+void AssetChannel::lookupDayFromJob(
+    const AssetJob &job,
     std::function<void(bool, QString, QString, QString, QString)> done)
 {
     QString portName;
@@ -446,7 +524,7 @@ void ArtworkChannel::lookupDayFromJob(
                  });
 }
 
-void ArtworkChannel::startHero(const PendingJob &job)
+void AssetChannel::startHero(const AssetJob &job)
 {
     bindHeroHost();
     setPortTitle(job.portTitle);
@@ -494,7 +572,7 @@ void ArtworkChannel::startHero(const PendingJob &job)
     });
 }
 
-void ArtworkChannel::startPrefetchHero(const PendingJob &job)
+void AssetChannel::startPrefetchHero(const AssetJob &job)
 {
     QString portName;
     QString country;
@@ -539,7 +617,7 @@ void ArtworkChannel::startPrefetchHero(const PendingJob &job)
     });
 }
 
-void ArtworkChannel::startOccasion(const PendingJob &job)
+void AssetChannel::startOccasion(const AssetJob &job)
 {
     m_runningOccasionLabel = job.label;
     bindHeroHost();
@@ -620,7 +698,7 @@ void ArtworkChannel::startOccasion(const PendingJob &job)
     });
 }
 
-void ArtworkChannel::startPrefetchOccasionList(const PendingJob &job)
+void AssetChannel::startPrefetchOccasionList(const AssetJob &job)
 {
     QUrlQuery query;
     query.addQueryItem(
@@ -643,8 +721,8 @@ void ArtworkChannel::startPrefetchOccasionList(const PendingJob &job)
             const QString id = row.value(QStringLiteral("id")).toString();
             if (id.isEmpty())
                 continue;
-            PendingJob occ;
-            occ.kind = PendingJob::Kind::Occasion;
+            AssetJob occ;
+            occ.kind = AssetJob::Kind::Occasion;
             occ.occasionId = id;
             occ.dayId = job.dayId;
             occ.start = row.value(QStringLiteral("start")).toString();
@@ -656,7 +734,7 @@ void ArtworkChannel::startPrefetchOccasionList(const PendingJob &job)
     });
 }
 
-void ArtworkChannel::startRetryPending()
+void AssetChannel::startRetryPending()
 {
     ArtworkCache cache(m_cacheRoot);
     const QJsonArray pending = cache.pendingRequests();
@@ -700,20 +778,33 @@ void ArtworkChannel::startRetryPending()
         finishChain();
 }
 
-void ArtworkChannel::tick()
+void AssetChannel::tick()
 {
     if (!(isPolling() && m_running && m_router.pendingCount() == 0))
         return;
-    m_ensure.tick();
+    if (m_descriptor.binaryPayload)
+        m_ensure.tick();
+    else
+        tickCaption();
 }
 
-QString ArtworkChannel::ensureOccasion(const QString &occasionId, const QString &dayId,
+void AssetChannel::ensureHeroCaption()
+{
+    resetPipeline();
+    AssetJob job;
+    job.kind = AssetJob::Kind::Primary;
+    job.date = m_visibleDate;
+    m_queue.append(job);
+    pump();
+}
+
+QString AssetChannel::ensureOccasion(const QString &occasionId, const QString &dayId,
                                        const QString &start, const QString &label,
                                        const QString &scope)
 {
     const QString resolvedDay = dayId.trimmed().isEmpty() ? m_dayId : dayId;
-    PendingJob job;
-    job.kind = PendingJob::Kind::Occasion;
+    AssetJob job;
+    job.kind = AssetJob::Kind::Occasion;
     job.occasionId = occasionId;
     job.dayId = resolvedDay;
     job.start = start;
@@ -725,49 +816,59 @@ QString ArtworkChannel::ensureOccasion(const QString &occasionId, const QString 
     return key;
 }
 
-void ArtworkChannel::prefetchDayOccasions()
+void AssetChannel::prefetchDayOccasions()
 {
     if (m_baseUrl.isEmpty() || m_token.isEmpty() || m_dayId.isEmpty())
         return;
-    PendingJob job;
-    job.kind = PendingJob::Kind::PrefetchOccasionList;
+    AssetJob job;
+    job.kind = AssetJob::Kind::PrefetchOccasionList;
     job.dayId = m_dayId;
     job.scope = m_dayScope;
     m_queue.append(job);
     pump();
 }
 
-void ArtworkChannel::retryPending()
+void AssetChannel::retryPending()
 {
     if (m_cacheRoot.isEmpty() || m_baseUrl.isEmpty() || m_password.isEmpty())
         return;
-    PendingJob job;
-    job.kind = PendingJob::Kind::RetryPending;
+    AssetJob job;
+    job.kind = AssetJob::Kind::RetryPending;
     m_queue.append(job);
     pump();
 }
 
-QString ArtworkChannel::artworkState() const
+QString AssetChannel::artworkState() const
 {
     return m_state;
 }
 
-bool ArtworkChannel::isPolling() const
+QString AssetChannel::captionState() const
 {
-    return m_ensure.isPolling();
+    return m_state;
 }
 
-bool ArtworkChannel::isBusy() const
+bool AssetChannel::isPolling() const
+{
+    return m_ensure.isPolling() || m_polling;
+}
+
+bool AssetChannel::isBusy() const
 {
     return m_running || !m_queue.isEmpty() || isPolling() || m_router.pendingCount() > 0;
 }
 
-QString ArtworkChannel::cachedFileUrl() const
+QString AssetChannel::cachedFileUrl() const
 {
     return m_cachedFileUrl;
 }
 
-QString ArtworkChannel::cachedFileUrlFor(const QString &subjectKey) const
+QString AssetChannel::cachedText() const
+{
+    return m_cachedText;
+}
+
+QString AssetChannel::cachedFileUrlFor(const QString &subjectKey) const
 {
     const QString remembered = m_cachedByKey.value(subjectKey);
     if (!remembered.isEmpty())
@@ -778,7 +879,7 @@ QString ArtworkChannel::cachedFileUrlFor(const QString &subjectKey) const
     return ArtworkCache::fileUrl(cache.pathIfPresent(subjectKey, kPostcard));
 }
 
-QString ArtworkChannel::cachedFileUrlForOccasion(const QString &dayId, const QString &start,
+QString AssetChannel::cachedFileUrlForOccasion(const QString &dayId, const QString &start,
                                                  const QString &label) const
 {
     const QString exact = ArtworkEnsure::occasionSubjectKey(dayId, start, label);
@@ -791,77 +892,413 @@ QString ArtworkChannel::cachedFileUrlForOccasion(const QString &dayId, const QSt
     return {};
 }
 
-QString ArtworkChannel::cachedFileUrlForDayOccasion(int index) const
+QString AssetChannel::cachedFileUrlForDayOccasion(int index) const
 {
     if (index < 0 || index >= m_dayOccasionKeys.size())
         return {};
     return cachedFileUrlFor(m_dayOccasionKeys.at(index));
 }
 
-QString ArtworkChannel::getUniqueID(const QString &occasionId)
+QString AssetChannel::getUniqueID(const QString &occasionId)
 {
     return ArtworkEnsure::getUniqueID(occasionId);
 }
 
-QString ArtworkChannel::occasionSubjectKey(const QString &uniqueId)
+QString AssetChannel::occasionSubjectKey(const QString &uniqueId)
 {
     return ArtworkEnsure::occasionSubjectKey(uniqueId);
 }
 
-QString ArtworkChannel::occasionSubjectKey(const QString &dayId, const QString &start,
+QString AssetChannel::occasionSubjectKey(const QString &dayId, const QString &start,
                                           const QString &label)
 {
     return ArtworkEnsure::occasionSubjectKey(dayId, start, label);
 }
 
-QString ArtworkChannel::lastError() const
+QString AssetChannel::lastError() const
 {
     return m_lastError;
 }
 
-QString ArtworkChannel::password() const
+QString AssetChannel::password() const
 {
     return m_password;
 }
 
-QString ArtworkChannel::token() const
+QString AssetChannel::token() const
 {
     return m_token;
 }
 
-QString ArtworkChannel::country() const
+QString AssetChannel::country() const
 {
     return m_country;
 }
 
-QString ArtworkChannel::portName() const
+QString AssetChannel::portName() const
 {
     return m_portName;
 }
 
-QString ArtworkChannel::dayId() const
+QString AssetChannel::dayId() const
 {
     return m_dayId;
 }
 
-QString ArtworkChannel::dayScope() const
+QString AssetChannel::dayScope() const
 {
     return m_dayScope;
 }
 
-QString ArtworkChannel::subjectKey() const
+QString AssetChannel::subjectKey() const
 {
     return m_subjectKey;
 }
 
-QString ArtworkChannel::role() const
+QString AssetChannel::role() const
 {
     return m_role;
 }
 
-QString ArtworkChannel::subjectCollection() const
+QString AssetChannel::subjectCollection() const
 {
     return m_subjectCollection;
 }
 
-#include "moc_ArtworkChannel.cpp"
+void AssetChannel::startCaption(const AssetJob &job)
+{
+    m_visibleDate = job.date;
+    if (!m_visibleDate.isValid()) {
+        m_state = kIdle;
+        notifyChanged();
+        finishChain();
+        return;
+    }
+    AssetJob keyJob = job;
+    keyJob.date = m_visibleDate;
+    m_subjectKey = m_descriptor.subjectKey ? m_descriptor.subjectKey(keyJob)
+                                           : QStringLiteral("days:") + m_visibleDate.toString(
+                                                 QStringLiteral("yyyy-MM-dd"));
+    if (m_cachedText.isEmpty())
+        loadCachedText();
+
+    if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
+        m_state = kIdle;
+        notifyChanged();
+        finishChain();
+        return;
+    }
+
+    m_state = kChecking;
+    notifyChanged();
+
+    auto afterAuth = [this]() {
+        const QString dateIso = m_visibleDate.toString(QStringLiteral("yyyy-MM-dd"));
+        QUrlQuery daysQuery;
+        daysQuery.addQueryItem(QStringLiteral("filter"),
+                               QStringLiteral("date ~ ") + ArtworkEnsure::quoteFilter(dateIso));
+        daysQuery.addQueryItem(QStringLiteral("perPage"), QStringLiteral("1"));
+        QUrl daysUrl(m_baseUrl);
+        daysUrl.setPath(QStringLiteral("/api/collections/days/records"));
+        daysUrl.setQuery(daysQuery);
+        m_router.get(daysUrl, m_token, [this](const ArtworkReply &days) {
+            if (days.status == 0) {
+                m_state = kOffline;
+                m_lastError = days.error;
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            if (days.status != 200) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("day lookup failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            const QJsonArray dayItems = itemsOf(days);
+            if (dayItems.isEmpty()) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("no day");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            const QJsonObject day = dayItems.at(0).toObject();
+            m_dayId = day.value(QStringLiteral("id")).toString();
+            m_dayScope = day.value(QStringLiteral("scope")).toString();
+
+            listCaptions([this](const ArtworkReply &caps) {
+                if (caps.status == 0) {
+                    m_state = kOffline;
+                    m_lastError = caps.error;
+                    notifyChanged();
+                    finishChain();
+                    return;
+                }
+                if (caps.status != 200) {
+                    m_state = kFailed;
+                    m_lastError = QStringLiteral("caption lookup failed");
+                    notifyChanged();
+                    finishChain();
+                    return;
+                }
+                const QJsonArray items = itemsOf(caps);
+                const QJsonObject live = pickLiveCaption(items);
+                if (!live.isEmpty()) {
+                    applyLiveCaption(live);
+                    finishChain();
+                    return;
+                }
+                QJsonObject inFlight;
+                scanCaptionRows(items, nullptr, nullptr, &inFlight, nullptr);
+                if (!inFlight.isEmpty()) {
+                    beginCaptionPoll();
+                    return;
+                }
+                createCaptionRequested();
+            });
+        });
+    };
+
+    if (!m_token.isEmpty()) {
+        afterAuth();
+        return;
+    }
+
+    QUrl authUrl(m_baseUrl);
+    authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
+    QJsonObject body;
+    body.insert(QStringLiteral("identity"),
+                m_email.isEmpty()
+                    ? QStringLiteral("artwork-client@tripplanner.local")
+                    : m_email);
+    body.insert(QStringLiteral("password"), m_password);
+    m_router.post(
+        authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
+        [this, afterAuth](const ArtworkReply &auth) {
+            if (auth.status == 0) {
+                m_state = kOffline;
+                m_lastError = auth.error;
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            if (auth.status != 200) {
+                m_token.clear();
+                m_userId.clear();
+                m_state = kFailed;
+                m_lastError = QStringLiteral("login failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            const QJsonObject rec = objectOf(auth);
+            m_token = rec.value(QStringLiteral("token")).toString();
+            m_userId = rec.value(QStringLiteral("record")).toObject()
+                           .value(QStringLiteral("id")).toString();
+            if (m_token.isEmpty()) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("login failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            afterAuth();
+        });
+}
+
+void AssetChannel::loadCachedText()
+{
+    if (m_subjectKey.isEmpty() || m_cacheRoot.isEmpty() || !m_descriptor.cache.load)
+        return;
+    const QString text = m_descriptor.cache.load(m_cacheRoot, m_subjectKey);
+    if (!text.isEmpty())
+        m_cachedText = text;
+}
+
+void AssetChannel::persistCachedText()
+{
+    if (!m_descriptor.cache.store)
+        return;
+    m_descriptor.cache.store(m_cacheRoot, m_subjectKey, m_cachedText);
+}
+
+void AssetChannel::tickCaption()
+{
+    listCaptions([this](const ArtworkReply &caps) {
+        if (caps.status == 0) {
+            endCaptionPoll();
+            m_state = kOffline;
+            m_lastError = caps.error;
+            notifyChanged();
+            finishChain();
+            return;
+        }
+        if (caps.status != 200) {
+            endCaptionPoll();
+            m_state = kFailed;
+            m_lastError = QStringLiteral("caption lookup failed");
+            notifyChanged();
+            finishChain();
+            return;
+        }
+
+        const QJsonArray items = itemsOf(caps);
+        const QJsonObject live = pickLiveCaption(items);
+        if (!live.isEmpty()) {
+            applyLiveCaption(live);
+            finishChain();
+            return;
+        }
+        QJsonObject inFlight;
+        QJsonObject terminal;
+        scanCaptionRows(items, nullptr, nullptr, &inFlight, &terminal);
+        if (inFlight.isEmpty() && !terminal.isEmpty()) {
+            endCaptionPoll();
+            m_state = kFailed;
+            m_lastError = QStringLiteral("caption failed");
+            notifyChanged();
+            finishChain();
+            return;
+        }
+
+        m_pollElapsedMs += m_pollIntervalMs;
+        if (m_pollElapsedMs >= m_pollTimeoutMs) {
+            endCaptionPoll();
+            m_state = kFailed;
+            m_lastError = QStringLiteral("poll timeout");
+            notifyChanged();
+            finishChain();
+        }
+    });
+}
+
+void AssetChannel::listCaptions(std::function<void(ArtworkReply)> done)
+{
+    AssetJob filterJob;
+    filterJob.subjectKey = m_subjectKey;
+    filterJob.date = m_visibleDate;
+    const QString filter = m_descriptor.filter
+        ? m_descriptor.filter(filterJob)
+        : QStringLiteral("subject_key = ") + ArtworkEnsure::quoteFilter(m_subjectKey);
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("filter"), filter);
+    QUrl url(m_baseUrl);
+    url.setPath(collectionRecordsPath(m_descriptor));
+    url.setQuery(query);
+    m_router.get(url, m_token, std::move(done));
+}
+
+void AssetChannel::applyLiveCaption(const QJsonObject &live)
+{
+    endCaptionPoll();
+    const QString text = m_descriptor.project ? m_descriptor.project(live)
+                                              : captionRowText(live);
+    if (text.isEmpty())
+        return;
+    m_cachedText = text;
+    persistCachedText();
+    m_state = kReady;
+    notifyChanged();
+}
+
+void AssetChannel::beginCaptionPoll()
+{
+    m_polling = true;
+    m_pollElapsedMs = 0;
+    m_state = kRequesting;
+    notifyChanged();
+}
+
+void AssetChannel::endCaptionPoll()
+{
+    m_polling = false;
+    m_pollElapsedMs = 0;
+}
+
+void AssetChannel::createCaptionRequested()
+{
+    if (m_descriptor.readOnly) {
+        m_state = kFailed;
+        m_lastError = QStringLiteral("create failed");
+        notifyChanged();
+        finishChain();
+        return;
+    }
+    m_state = kRequesting;
+    notifyChanged();
+    QJsonObject body;
+    body.insert(QStringLiteral("scope"), m_dayScope);
+    body.insert(QStringLiteral("created_by"), m_userId);
+    body.insert(QStringLiteral("subject_collection"), QStringLiteral("days"));
+    body.insert(QStringLiteral("subject_id"), m_dayId);
+    body.insert(QStringLiteral("role"), QStringLiteral("hero"));
+    body.insert(QStringLiteral("status"), QStringLiteral("requested"));
+
+    QUrl createUrl(m_baseUrl);
+    createUrl.setPath(collectionRecordsPath(m_descriptor));
+    m_router.post(
+        createUrl, m_token, QJsonDocument(body).toJson(QJsonDocument::Compact),
+        [this](const ArtworkReply &created) {
+            if (created.status == 0) {
+                m_state = kOffline;
+                m_lastError = created.error;
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            if (uniqueConflict(created)) {
+                listCaptions([this](const ArtworkReply &again) {
+                    if (again.status == 0) {
+                        m_state = kOffline;
+                        m_lastError = again.error;
+                        notifyChanged();
+                        finishChain();
+                        return;
+                    }
+                    if (again.status != 200) {
+                        m_state = kFailed;
+                        m_lastError = QStringLiteral("caption lookup failed");
+                        notifyChanged();
+                        finishChain();
+                        return;
+                    }
+                    const QJsonObject live = pickLiveCaption(itemsOf(again));
+                    if (!live.isEmpty()) {
+                        applyLiveCaption(live);
+                        finishChain();
+                        return;
+                    }
+                    QJsonObject inFlight;
+                    scanCaptionRows(itemsOf(again), nullptr, nullptr, &inFlight, nullptr);
+                    if (!inFlight.isEmpty()) {
+                        beginCaptionPoll();
+                        return;
+                    }
+                    m_state = kFailed;
+                    m_lastError = QStringLiteral("create conflict");
+                    notifyChanged();
+                    finishChain();
+                });
+                return;
+            }
+            if (created.status != 200 && created.status != 201) {
+                m_state = kFailed;
+                m_lastError = QStringLiteral("create failed");
+                notifyChanged();
+                finishChain();
+                return;
+            }
+            beginCaptionPoll();
+        });
+}
+
+bool AssetChannel::uniqueConflict(const ArtworkReply &reply)
+{
+    if (reply.status != 400)
+        return false;
+    return reply.body.contains("validation_not_unique");
+}
+
+#include "moc_AssetChannel.cpp"

@@ -41,10 +41,10 @@ set(TP_SOURCES
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp
     src/artwork/ArtworkCache.cpp
-    src/artwork/ArtworkChannel.cpp
+    src/artwork/AssetChannel.cpp
+    src/artwork/AssetDescriptor.cpp
     src/artwork/ArtworkEnsure.cpp
     src/artwork/AssetReplyRouter.cpp
-    src/artwork/CaptionChannel.cpp
     src/artwork/ArtworkPipelineLog.cpp
     src/artwork/ArtworkSession.cpp
     src/artwork/QNetworkArtworkTransport.cpp
