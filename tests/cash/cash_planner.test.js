@@ -72,6 +72,44 @@ describe("normalizeCashCountry (K17)", () => {
   })
 })
 
+describe("assertCountryMapsConsistent", () => {
+  it("live pack matches KNOWN_COUNTRY_KEYS and aliases", () => {
+    const res = cash.assertCountryMapsConsistent(pack)
+    assert.equal(res.ok, true, (res.issues || []).join("; "))
+  })
+
+  it("flags a pack country missing from KNOWN_COUNTRY_KEYS", () => {
+    const drifted = {
+      ...pack,
+      countries: {
+        ...pack.countries,
+        France: { currency: "EUR", lines: [] },
+      },
+    }
+    const res = cash.assertCountryMapsConsistent(drifted)
+    assert.equal(res.ok, false)
+    assert.ok((res.issues || []).some((i) => /France/.test(i)))
+  })
+
+  it("flags a known key missing from the pack", () => {
+    const countries = { ...pack.countries }
+    delete countries.Canada
+    const drifted = { ...pack, countries }
+    const res = cash.assertCountryMapsConsistent(drifted)
+    assert.equal(res.ok, false)
+    assert.ok((res.issues || []).some((i) => /Canada/.test(i)))
+  })
+
+  it("flags an alias whose target is missing from the pack", () => {
+    const countries = { ...pack.countries }
+    delete countries["UK territory"]
+    const drifted = { ...pack, countries }
+    const res = cash.assertCountryMapsConsistent(drifted)
+    assert.equal(res.ok, false)
+    assert.ok((res.issues || []).some((i) => /UK territory/.test(i)))
+  })
+})
+
 describe("port day counts (K18)", () => {
   it("Escape DAY_DEFS expected counts", () => {
     const map = cash.portDaysByCountry(DAY_DEFS)
@@ -194,6 +232,42 @@ describe("buildCashPlans", () => {
         }),
       /scope_id/
     )
+  })
+
+  it("a country added to the pack reports nonzero port days", () => {
+    const extended = {
+      ...pack,
+      countries: {
+        ...pack.countries,
+        France: {
+          currency: "EUR",
+          include_in_bank_order: true,
+          denominations_pref: ["20", "10", "5"],
+          lines: [
+            {
+              id: "taxi",
+              category: "taxi",
+              label: "Taxis",
+              unit: "per_port_day",
+              unit_amount: 40,
+            },
+          ],
+          guidance: {},
+        },
+      },
+    }
+    const plans = cash.buildCashPlans({
+      trip,
+      days: [{ kind: "port", country: "France" }],
+      pack: extended,
+      opts: { scope_id: "scopeB", party_size: 2 },
+    })
+    const france = plans.find((p) => p.country === "France")
+    assert.ok(france, "expected a cash plan for pack country France")
+    const taxi = (france.lines || []).find((l) => l.id === "taxi")
+    assert.ok(taxi, "expected per_port_day taxi line")
+    assert.equal(taxi.amount, 40)
+    assert.ok(france.amount > 0)
   })
 })
 

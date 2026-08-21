@@ -72,17 +72,56 @@ function normalizeCashCountry(countryStr, knownKeys) {
   return ""
 }
 
+/** Assert KNOWN_COUNTRY_KEYS, COUNTRY_ALIASES, and pack.countries agree. */
+function assertCountryMapsConsistent(pack) {
+  pack = loadCashPack(pack)
+  var issues = []
+  var packKeys = Object.keys(pack.countries || {})
+  var i
+  for (i = 0; i < packKeys.length; i++) {
+    var key = packKeys[i]
+    var got = normalizeCashCountry(key)
+    if (got !== key) {
+      issues.push(
+        "pack country " + JSON.stringify(key) +
+        " normalizes to " + JSON.stringify(got) +
+        " without knownKeys"
+      )
+    }
+  }
+  for (i = 0; i < KNOWN_COUNTRY_KEYS.length; i++) {
+    var known = KNOWN_COUNTRY_KEYS[i]
+    if (!Object.prototype.hasOwnProperty.call(pack.countries, known)) {
+      issues.push(
+        "KNOWN_COUNTRY_KEYS " + JSON.stringify(known) + " missing from pack.countries"
+      )
+    }
+  }
+  var aliasKeys = Object.keys(COUNTRY_ALIASES)
+  for (i = 0; i < aliasKeys.length; i++) {
+    var alias = aliasKeys[i]
+    var mapped = COUNTRY_ALIASES[alias]
+    if (!Object.prototype.hasOwnProperty.call(pack.countries, mapped)) {
+      issues.push(
+        "COUNTRY_ALIASES " + JSON.stringify(alias) + " -> " + JSON.stringify(mapped) +
+        " missing from pack.countries"
+      )
+    }
+  }
+  return { ok: issues.length === 0, issues: issues }
+}
+
 /**
  * Port-day count map (K18): kind in {port, disembark}, country non-empty.
  */
-function portDaysByCountry(days) {
+function portDaysByCountry(days, knownKeys) {
   var out = {}
   var list = Array.isArray(days) ? days : []
   for (var i = 0; i < list.length; i++) {
     var d = list[i] || {}
     var kind = String(d.kind || "")
     if (kind !== "port" && kind !== "disembark") continue
-    var c = normalizeCashCountry(d.country)
+    var c = normalizeCashCountry(d.country, knownKeys)
     if (!c) continue
     out[c] = (out[c] || 0) + 1
   }
@@ -188,8 +227,8 @@ function buildCashPlans(input) {
     typeof opts.party_size === "number" && opts.party_size > 0
       ? Math.trunc(opts.party_size)
       : pack.default_party_size || 2
-  var portMap = portDaysByCountry(days)
   var known = Object.keys(pack.countries || {})
+  var portMap = portDaysByCountry(days, known)
   var existingList = Array.isArray(opts.existingPlans) ? opts.existingPlans : []
   var existingByCountry = {}
   for (var e = 0; e < existingList.length; e++) {
@@ -549,6 +588,7 @@ module.exports = {
   ACTIVE_CASH_PACK_VERSION: ACTIVE_CASH_PACK_VERSION,
   loadCashPack: loadCashPack,
   normalizeCashCountry: normalizeCashCountry,
+  assertCountryMapsConsistent: assertCountryMapsConsistent,
   portDaysByCountry: portDaysByCountry,
   allocateDenominations: allocateDenominations,
   buildCashPlans: buildCashPlans,
