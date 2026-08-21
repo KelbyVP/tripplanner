@@ -1,0 +1,225 @@
+#pragma once
+
+#include "ITripRepository.h"
+
+#include <utility>
+
+/// In-memory ITripRepository. Tests compile against this instead of FixtureTrip.
+class FakeTripRepository : public ITripRepository
+{
+public:
+    TripRepositorySignals &notifier() override { return m_notifier; }
+
+    const TripSnapshot &snapshot() const override { return m_snapshot; }
+
+    const DayRow *visibleDay() const override
+    {
+        return m_hasDay ? &m_day : nullptr;
+    }
+
+    QVector<Occasion> occasions() const override
+    {
+        return m_snapshot.visible.occasions;
+    }
+
+    bool selectDate(QDate date) override
+    {
+        if (!date.isValid())
+            return false;
+        for (int i = 0; i < m_snapshot.days.size(); ++i) {
+            if (m_snapshot.days.at(i).date != date)
+                continue;
+            if (i == m_selected)
+                return true;
+            m_selected = i;
+            project();
+            emit m_notifier.changed();
+            return true;
+        }
+        return false;
+    }
+
+    bool selectPrevDay() override
+    {
+        if (!m_snapshot.canGoPrev)
+            return false;
+        --m_selected;
+        project();
+        emit m_notifier.changed();
+        return true;
+    }
+
+    bool selectNextDay() override
+    {
+        if (!m_snapshot.canGoNext)
+            return false;
+        ++m_selected;
+        project();
+        emit m_notifier.changed();
+        return true;
+    }
+
+    bool selectLiveDay() override
+    {
+        const int live = indexOfLiveDate();
+        if (live == m_selected)
+            return false;
+        m_selected = live;
+        project();
+        emit m_notifier.changed();
+        return true;
+    }
+
+    void refresh() override { emit m_notifier.changed(); }
+
+    Source source() const override { return m_source; }
+    SyncState state() const override { return m_state; }
+    QDateTime asOf() const override { return m_asOf; }
+
+    RepoError lastError() const override
+    {
+        if (m_state != SyncState::Failed)
+            return {};
+        if (m_error.code.isEmpty())
+            return {QStringLiteral("failed"), {}, {}};
+        return m_error;
+    }
+
+    bool isChecklistMember() const override { return m_checklistMember; }
+    bool canEditChecklist() const override { return m_checklistEditor; }
+
+    QString enqueue(const FieldWrite &write) override
+    {
+        lastWrite = write;
+        ++enqueueCalls;
+        return {};
+    }
+
+    QVector<WriteReceipt> pending() const override { return {}; }
+
+    void setVisible(const TripData &data)
+    {
+        m_snapshot.visible = data;
+        if (m_snapshot.days.isEmpty()) {
+            m_snapshot.days = {data};
+            m_selected = 0;
+        }
+        m_day = dayRowFrom(data);
+        m_hasDay = data.date.isValid() || !data.portTitle.isEmpty()
+            || !data.label.isEmpty();
+        m_snapshot.canGoPrev = m_selected > 0;
+        m_snapshot.canGoNext = m_selected + 1 < m_snapshot.days.size();
+        m_snapshot.isLiveDay = data.liveDate.isValid()
+            && data.date == data.liveDate;
+    }
+
+    void setDays(QVector<TripData> days)
+    {
+        m_snapshot.days = std::move(days);
+        m_selected = indexOfLiveDate();
+        project();
+    }
+
+    void setArtwork(QHash<QString, ArtworkEntry> artwork)
+    {
+        m_snapshot.artwork = std::move(artwork);
+    }
+
+    void setCaptions(QHash<QString, CaptionEntry> captions)
+    {
+        m_snapshot.captions = std::move(captions);
+    }
+
+    void setSource(Source source)
+    {
+        m_source = source;
+        // Never return fixture rows while reporting Live.
+        if (m_source == Source::Live) {
+            m_snapshot = {};
+            m_day = {};
+            m_hasDay = false;
+            m_selected = 0;
+        }
+    }
+
+    void setState(SyncState state) { m_state = state; }
+    void setAsOf(const QDateTime &asOf) { m_asOf = asOf; }
+    void setLastError(const RepoError &error) { m_error = error; }
+    void setChecklistMember(bool member) { m_checklistMember = member; }
+    void setChecklistEditor(bool editor) { m_checklistEditor = editor; }
+
+    void emitChanged() { emit m_notifier.changed(); }
+    void emitWriteSettled(const QString &writeId)
+    {
+        emit m_notifier.writeSettled(writeId);
+    }
+    void emitWriteConflicted(const QString &writeId, const QString &collection,
+                             const QString &uuid, const QString &field)
+    {
+        emit m_notifier.writeConflicted(writeId, collection, uuid, field);
+    }
+
+    FieldWrite lastWrite;
+    int enqueueCalls{0};
+
+private:
+    int indexOfLiveDate() const
+    {
+        const QDate live = m_snapshot.visible.liveDate;
+        if (live.isValid()) {
+            for (int i = 0; i < m_snapshot.days.size(); ++i) {
+                if (m_snapshot.days.at(i).date == live)
+                    return i;
+            }
+        }
+        return 0;
+    }
+
+    void project()
+    {
+        if (m_snapshot.days.isEmpty()) {
+            m_selected = 0;
+            m_hasDay = m_snapshot.visible.date.isValid()
+                || !m_snapshot.visible.portTitle.isEmpty()
+                || !m_snapshot.visible.label.isEmpty();
+            if (m_hasDay)
+                m_day = dayRowFrom(m_snapshot.visible);
+            m_snapshot.canGoPrev = false;
+            m_snapshot.canGoNext = false;
+            m_snapshot.isLiveDay = false;
+            return;
+        }
+        if (m_selected < 0)
+            m_selected = 0;
+        if (m_selected >= m_snapshot.days.size())
+            m_selected = m_snapshot.days.size() - 1;
+        const TripData header = m_snapshot.visible;
+        m_snapshot.visible = m_snapshot.days.at(m_selected);
+        if (!header.label.isEmpty())
+            m_snapshot.visible.label = header.label;
+        if (!header.shipShortName.isEmpty())
+            m_snapshot.visible.shipShortName = header.shipShortName;
+        if (header.dayCount > 0)
+            m_snapshot.visible.dayCount = header.dayCount;
+        if (header.liveDate.isValid())
+            m_snapshot.visible.liveDate = header.liveDate;
+        m_day = dayRowFrom(m_snapshot.visible);
+        m_hasDay = true;
+        m_snapshot.canGoPrev = m_selected > 0;
+        m_snapshot.canGoNext = m_selected + 1 < m_snapshot.days.size();
+        m_snapshot.isLiveDay = m_snapshot.visible.liveDate.isValid()
+            && m_snapshot.visible.date == m_snapshot.visible.liveDate;
+    }
+
+    TripRepositorySignals m_notifier;
+    TripSnapshot m_snapshot;
+    DayRow m_day;
+    bool m_hasDay{false};
+    int m_selected{0};
+    Source m_source{Source::Fixture};
+    SyncState m_state{SyncState::Idle};
+    QDateTime m_asOf;
+    RepoError m_error;
+    bool m_checklistMember{false};
+    bool m_checklistEditor{false};
+};

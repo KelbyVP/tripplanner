@@ -1,6 +1,6 @@
 #include "LeaveByViewModel.h"
-#include "FixtureBind.h"
-#include "FixtureTrip.h"
+#include "FixtureRepository.h"
+#include "ITripRepository.h"
 #include "SkinController.h"
 
 #include <QtGlobal>
@@ -62,22 +62,29 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new LeaveByViewModel(nullptr);
-    viewModel->setFixture(FixtureTrip::instance());
+    viewModel->setTripRepository(FixtureRepository::instance());
     return viewModel;
 }
 
-void LeaveByViewModel::setFixture(FixtureTrip *fixture)
+void LeaveByViewModel::setTripRepository(ITripRepository *repo)
 {
-    attachFixture(m_fixture, fixture, this, &LeaveByViewModel::notifyAll);
+    if (m_repo != repo) {
+        if (m_repo)
+            QObject::disconnect(&m_repo->notifier(), nullptr, this, nullptr);
+        m_repo = repo;
+        if (m_repo)
+            QObject::connect(&m_repo->notifier(), &TripRepositorySignals::changed,
+                             this, &LeaveByViewModel::notifyAll);
+    }
     notifyAll();
 }
 
 void LeaveByViewModel::refreshGroupRows()
 {
     QVector<GroupRowView> rows;
-    if (m_fixture) {
+    if (m_repo) {
         const SkinTokens &tokens = SkinController::instance()->tokens();
-        for (const GroupRow &row : m_fixture->data().groupRows) {
+        for (const GroupRow &row : m_repo->snapshot().visible.groupRows) {
             const bool behind = row.dot == QLatin1String("warn")
                 || row.dot == QLatin1String("alert");
             rows.push_back({row.line, behind, behind ? tokens.warn : tokens.navy});
@@ -102,7 +109,7 @@ void LeaveByViewModel::notifyAll()
 
 QString LeaveByViewModel::leaveBy() const
 {
-    return m_fixture ? m_fixture->data().leaveBy : QString();
+    return m_repo ? m_repo->snapshot().visible.leaveBy : QString();
 }
 
 bool LeaveByViewModel::hasLeaveBy() const
@@ -112,18 +119,20 @@ bool LeaveByViewModel::hasLeaveBy() const
 
 QString LeaveByViewModel::leaveByMeta() const
 {
-    if (!m_fixture)
+    if (!m_repo)
         return QString();
+    const TripData &trip = m_repo->snapshot().visible;
     return QStringLiteral("All aboard %1 · %2")
-        .arg(m_fixture->data().allAboard, m_fixture->data().travelMeta);
+        .arg(trip.allAboard, trip.travelMeta);
 }
 
 QString LeaveByViewModel::clockLine() const
 {
-    if (!m_fixture)
+    if (!m_repo)
         return QString();
-    const QString clock = m_fixture->data().clockLabel;
-    const QString ship = m_fixture->data().shipTimeLabel;
+    const TripData &trip = m_repo->snapshot().visible;
+    const QString clock = trip.clockLabel;
+    const QString ship = trip.shipTimeLabel;
     if (clock.isEmpty())
         return ship;
     if (ship.isEmpty())
@@ -133,34 +142,34 @@ QString LeaveByViewModel::clockLine() const
 
 QString LeaveByViewModel::locationTitle() const
 {
-    return m_fixture ? m_fixture->data().locationTitle : QString();
+    return m_repo ? m_repo->snapshot().visible.locationTitle : QString();
 }
 
 QString LeaveByViewModel::locationMeta() const
 {
-    return m_fixture ? m_fixture->data().locationMeta : QString();
+    return m_repo ? m_repo->snapshot().visible.locationMeta : QString();
 }
 
 QString LeaveByViewModel::slackLine() const
 {
-    return m_fixture ? m_fixture->data().slackLine : QString();
+    return m_repo ? m_repo->snapshot().visible.slackLine : QString();
 }
 
 QString LeaveByViewModel::positionLabel() const
 {
-    return m_fixture ? m_fixture->data().positionLabel : QString();
+    return m_repo ? m_repo->snapshot().visible.positionLabel : QString();
 }
 
 QString LeaveByViewModel::groupTitle() const
 {
-    return m_fixture ? m_fixture->data().groupTitle : QString();
+    return m_repo ? m_repo->snapshot().visible.groupTitle : QString();
 }
 
 double LeaveByViewModel::journeyProgress() const
 {
-    if (!m_fixture)
+    if (!m_repo)
         return 0.0;
-    return qBound(0.0, m_fixture->data().journeyProgress, 1.0);
+    return qBound(0.0, m_repo->snapshot().visible.journeyProgress, 1.0);
 }
 
 QAbstractItemModel *LeaveByViewModel::groupRows() const
@@ -170,7 +179,7 @@ QAbstractItemModel *LeaveByViewModel::groupRows() const
 
 QString LeaveByViewModel::fixtureBanner() const
 {
-    return m_fixture ? m_fixture->data().label : QString();
+    return m_repo ? m_repo->snapshot().visible.label : QString();
 }
 
 QString LeaveByViewModel::liveLine() const
@@ -210,7 +219,7 @@ int LeaveByViewModel::slackMinutes() const
 
 int LeaveByViewModel::effectiveSlack() const
 {
-    const int base = m_fixture ? m_fixture->data().slackMinutes : 0;
+    const int base = m_repo ? m_repo->snapshot().visible.slackMinutes : 0;
     return base - m_demoOffsetMinutes;
 }
 
@@ -255,6 +264,6 @@ void LeaveByViewModel::setDemoState(const QString &state)
         target = -1;
     else
         return;
-    const int base = m_fixture ? m_fixture->data().slackMinutes : 0;
+    const int base = m_repo ? m_repo->snapshot().visible.slackMinutes : 0;
     setDemoOffsetMinutes(base - target);
 }
