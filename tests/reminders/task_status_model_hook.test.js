@@ -120,17 +120,14 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
   })
 
   it("a task with no state does not keep a stale status (gap C22)", () => {
-    const handlers = forTasks(registered.create).concat(forTasks(registered.update))
-    for (const fields of [{ state: "", status: "done" }, { status: "skipped" }]) {
-      const ctx = taskEvent(fields)
-      for (const h of handlers) h(ctx.e)
-      assert.notEqual(
-        ctx.e.record.get("status"),
-        fields.status,
-        "missing state must rewrite status, not leave " + fields.status
-      )
-      assert.ok("status" in ctx.sets, "status must be derived even when state is falsy")
-      assert.equal(ctx.calls.next, handlers.length)
+    for (const list of [registered.create, registered.update]) {
+      const handlers = forTasks(list)
+      for (const fields of [{ state: "", status: "done" }, { status: "skipped" }]) {
+        const ctx = taskEvent(fields)
+        for (const h of handlers) h(ctx.e)
+        assert.equal(ctx.sets.status, "open")
+        assert.equal(ctx.calls.next, handlers.length)
+      }
     }
   })
 

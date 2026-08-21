@@ -21,9 +21,8 @@
  * PocketBase reported that raise as "Failed to create record" on whatever
  * collection was being written - users included.
  *
- * A raise from derivation must reject the write. Swallowing it left a stale
- * status in place (gap C22). A missing state still derives, so status cannot
- * stay stale.
+ * A raise from derivation must reject the write. Always derive status,
+ * including when state is missing.
  */
 
 onRecordCreate((e) => {
