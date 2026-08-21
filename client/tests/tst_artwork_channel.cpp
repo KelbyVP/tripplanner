@@ -263,6 +263,7 @@ private slots:
     void prefetchDayOccasionIndexReadsEnsuredKey();
     void ensureOccasionEmptyLabelAdoptsServerSubjectKey();
     void prefetchHeroLookupMissSkipsPort();
+    void failedPrefetchRetryDoesNotClobberHero();
     void retryPendingWithTokenRunsEnsure();
     void emptyOccasionIdAuthFailIsQuiet();
     void tickWhenIdleDoesNotList();
@@ -3488,6 +3489,46 @@ void TstArtworkChannel::prefetchHeroLookupMissSkipsPort()
     channel.prefetchPostcard();
     QTRY_VERIFY(!channel.isBusy());
     QCOMPARE(channel.artworkState(), heroState);
+    QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
+}
+
+void TstArtworkChannel::failedPrefetchRetryDoesNotClobberHero()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake, kHalifaxDay);
+    scriptArtworks(fake, kLiveCard);
+    scriptReply(fake, QStringLiteral("GET"), kFilePath, 200, QByteArrayLiteral("webp-bytes"));
+
+    ArtworkChannel channel(fake);
+    configureHalifax(channel);
+    channel.setCacheRoot(tmp.path());
+    channel.setVisibleDate(QDate(2026, 9, 28));
+    channel.ensurePostcard();
+    QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
+    const QString halifaxFile = channel.cachedFileUrl();
+    QVERIFY(halifaxFile.startsWith(QStringLiteral("file:")));
+
+    scriptDays(fake, QByteArrayLiteral(
+        "[{\"id\":\"day-s\",\"scope\":\"scope-1\",\"country\":\"Canada\","
+        "\"port_name\":\"Sydney NS\"}]"));
+    scriptOffline(fake, QStringLiteral("GET"), kArtworksPath);
+
+    channel.setVisibleDate(QDate(2026, 9, 29));
+    channel.setPortTitle(QStringLiteral("Sydney NS, Canada"));
+    channel.prefetchPostcard();
+    QTRY_VERIFY(!channel.isBusy());
+    ArtworkCache afterPrefetch(tmp.path());
+    QVERIFY(!afterPrefetch.pendingRequests().isEmpty());
+
+    channel.setVisibleDate(QDate(2026, 9, 28));
+    channel.setPortTitle(QStringLiteral("Halifax, Canada"));
+    channel.retryPending();
+    QTRY_VERIFY(!channel.isBusy());
+    QCOMPARE(channel.artworkState(), QStringLiteral("ready"));
+    QCOMPARE(channel.cachedFileUrl(), halifaxFile);
     QCOMPARE(channel.portName(), QStringLiteral("Halifax"));
 }
 

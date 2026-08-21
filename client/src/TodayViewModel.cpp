@@ -281,10 +281,7 @@ void TodayViewModel::maybeEnsurePostcard()
     emit detailChanged();
     syncPollTimer();
     logTodayHero();
-    // The first attach walks every other day inline. A deferred walk would
-    // leave the rest of the voyage unrequested for a whole event-loop turn,
-    // and a headless attach (tests, look-lock) would never walk at all.
-    // The flag is set first, so prefetchOtherDays cannot re-enter this branch.
+    // Set the flag before the walk so attach cannot re-enter.
     if (!m_prefetchedAll) {
         m_prefetchedAll = true;
         prefetchOtherDays();
