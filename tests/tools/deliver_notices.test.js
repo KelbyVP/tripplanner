@@ -161,3 +161,21 @@ describe("deliver-notices run (C21)", () => {
     assert.equal(summary.exitCode, 1)
   })
 })
+
+describe("deliver-notices run (C34)", () => {
+  it("uses an explicit today with no module patching", async () => {
+    const pb = makePb({
+      tasks: { list: [dueTask("t1", { fire_date: "2026-08-11" })] },
+      scopes: { byId: { s1: { id: "s1", members: ["u1"] } } },
+      push_tokens: { list: [] },
+    })
+    const summary = await run({ pb, today: "2026-08-10" })
+    assert.equal(summary.today, "2026-08-10")
+    assert.equal(summary.skipped, 1)
+    assert.equal(
+      skippedNoTokens(pb).length,
+      0,
+      "fire_date after today must skip before the tokens lookup"
+    )
+  })
+})

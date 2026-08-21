@@ -42,7 +42,7 @@ export async function run(opts = {}) {
     await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
   }
 
-  const today = util.todayUTC()
+  const today = util.todayUTC(opts.today)
   const tasks = await pb.collection("tasks").getFullList({
     filter: `state = "due" || state = "sent"`,
   })

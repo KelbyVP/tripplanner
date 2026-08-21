@@ -21,6 +21,7 @@ const {
   noticeToTaskFields,
 } = require(join(root, "pb/pb_hooks/reminders_lib.js"))
 const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
+const evalLib = require(join(root, "pb/pb_hooks/reminders_eval_lib.js"))
 const entry = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
 
 describe("reminders evaluate", () => {
@@ -568,5 +569,42 @@ describe("reminder cron rejects a failed evaluation", () => {
       globalThis.__hooks = prevHooks
       globalThis.$app = prevApp
     }
+  })
+})
+
+describe("runEvaluation today", () => {
+  function watchDocApp() {
+    return {
+      findAllRecords(name) {
+        if (name !== "documents") return []
+        return [
+          {
+            id: "d1",
+            get(field) {
+              if (field === "kind") return "other"
+              if (field === "expires_on") return "2026-09-10"
+              if (field === "watch_rule") return [30]
+              if (field === "traveler") return "t1"
+              return ""
+            },
+          },
+        ]
+      },
+    }
+  }
+
+  it("drives runEvaluation against a fixed date with no module patching", () => {
+    const app = watchDocApp()
+    const before = evalLib.runEvaluation(app, "2026-08-10")
+    assert.equal(before.notices, 0)
+    const onFire = evalLib.runEvaluation(app, "2026-08-11")
+    assert.equal(onFire.notices, 1)
+  })
+
+  it("todayUTC accepts an explicit YYYY-MM-DD", () => {
+    assert.equal(util.todayUTC("2026-08-11"), "2026-08-11")
+    assert.equal(util.todayUTC(new Date(Date.UTC(2026, 0, 2))), "2026-01-02")
+    assert.throws(() => util.todayUTC("nope"), /today/)
+    assert.throws(() => util.todayUTC("2026-02-30"), /today/)
   })
 })

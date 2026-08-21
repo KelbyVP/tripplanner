@@ -44,6 +44,11 @@ function watchConcernKey(docId, offset) {
 }
 
 function todayUTC(d) {
+  if (typeof d === "string") {
+    var s = d.slice(0, 10)
+    if (!parseUTC(s)) throw new Error("todayUTC: today must be YYYY-MM-DD")
+    return s
+  }
   var dt = d || new Date()
   var y = dt.getUTCFullYear()
   var m = String(dt.getUTCMonth() + 1)

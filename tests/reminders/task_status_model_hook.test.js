@@ -218,4 +218,31 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
     )
     assert.ok(stamped.some((s) => s[0] === "saved" && s[1] === "doc1"))
   })
+
+  it("stamps last_confirmed_on from an explicit today with no module patching", () => {
+    const stamped = []
+    const doc = {
+      id: "doc1",
+      set(name, value) {
+        stamped.push([name, value])
+      },
+    }
+    const ctx = taskEvent(
+      { state: "confirmed", concern_key: "watch:doc1:365", document: "doc1" },
+      {
+        findRecordById() {
+          return doc
+        },
+        save(rec) {
+          stamped.push(["saved", rec.id])
+        },
+      }
+    )
+    ctx.e.today = "2026-08-11"
+    for (const entry of registered.updateRequest) entry.handler(ctx.e)
+    assert.deepEqual(
+      stamped.filter((s) => s[0] === "last_confirmed_on"),
+      [["last_confirmed_on", "2026-08-11"]]
+    )
+  })
 })
