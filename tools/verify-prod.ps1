@@ -1,0 +1,66 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+  Read-only production probe. ASCII only (Windows PowerShell 5.1).
+
+.DESCRIPTION
+  Superuser GET of live rules vs RULES, row counts vs a content manifest,
+  and the 006 unique concern_key index. Fail closed. Does not write rows.
+  Does not talk to port 8090 and does not stop the listener on 8091.
+#>
+param(
+  [string]$Url = "",
+  [string]$ManifestPath = "",
+  [string]$AdminEmail = "",
+  [string]$AdminPassword = ""
+)
+
+$ErrorActionPreference = "Stop"
+
+function Write-Fail([string]$msg) {
+  Write-Host "FAIL  $msg"
+  exit 1
+}
+
+$Root = Resolve-Path (Join-Path $PSScriptRoot "..")
+$Mjs = Join-Path $PSScriptRoot "verify-prod.mjs"
+
+if (-not $Url) { $Url = [string]$env:TP_URL }
+if (-not $ManifestPath) { $ManifestPath = [string]$env:TP_CONTENT_MANIFEST }
+if (-not $AdminEmail) { $AdminEmail = [string]$env:TP_ADMIN_EMAIL }
+if (-not $AdminPassword) { $AdminPassword = [string]$env:TP_ADMIN_PASSWORD }
+
+if (-not $AdminEmail -or -not $AdminPassword) {
+  $secretsHelper = Join-Path $PSScriptRoot "secrets.ps1"
+  if (Test-Path $secretsHelper) {
+    . $secretsHelper
+    try {
+      $creds = Get-TripPlannerAdminCreds -Root (Join-Path $Root "pb")
+      if (-not $AdminEmail) { $AdminEmail = [string]$creds.Email }
+      if (-not $AdminPassword) { $AdminPassword = [string]$creds.Password }
+    } catch {}
+  }
+}
+
+if (-not $Url) { Write-Fail "TP_URL / -Url required" }
+if ($Url -match ':8090(\D|$)') { Write-Fail "refusing Health Tracker port 8090" }
+if (-not $ManifestPath) { Write-Fail "TP_CONTENT_MANIFEST / -ManifestPath required" }
+if (-not (Test-Path -LiteralPath $ManifestPath)) {
+  Write-Fail ("unreadable manifest: " + $ManifestPath)
+}
+if (-not $AdminEmail -or -not $AdminPassword) {
+  Write-Fail "TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD required"
+}
+if (-not (Test-Path -LiteralPath $Mjs)) { Write-Fail ("missing " + $Mjs) }
+
+$node = Get-Command node -ErrorAction SilentlyContinue
+if (-not $node) { Write-Fail "node is missing" }
+
+$env:TP_URL = $Url
+$env:TP_ADMIN_EMAIL = $AdminEmail
+$env:TP_ADMIN_PASSWORD = $AdminPassword
+$env:TP_CONTENT_MANIFEST = $ManifestPath
+
+& node $Mjs --manifest $ManifestPath --url $Url
+if ($null -eq $LASTEXITCODE) { Write-Fail "node did not return an exit code" }
+exit $LASTEXITCODE
