@@ -1,101 +1,53 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Evaluation + task upsert (loaded via require inside cron callback).
+ * Pure reminder evaluation assembly.
+ * No app handle, no clock, no console: every input arrives as an argument.
  * Callers set state only; status is derived by the tasks hook.
  */
 
-/** PB JSVM: __hooks absolute. Node tests: relative next to this file. */
-function hookRequire(name) {
-  if (typeof __hooks !== "undefined" && __hooks) {
-    return require(__hooks + "/" + name)
-  }
-  return require("./" + name)
+var rem = require("./reminders_lib.js")
+var entry = require("./entry_rules_lib.js")
+var cashLib = require("./cash_planner_lib.js")
+var bundle = require("./prompt_bundle_lib.js")
+
+function asId(v) {
+  return rem.asId(v)
 }
 
-function loadUtil() {
-  return hookRequire("reminders_util.js")
-}
-
-function loadLib() {
-  return hookRequire("reminders_lib.js")
-}
-
-function loadAll(app, name) {
-  try {
-    return app.findAllRecords(name)
-  } catch (err) {
-    return []
-  }
-}
-
-function loadEntryRules() {
-  return hookRequire("entry_rules_lib.js")
-}
-
-function loadCashPlanner() {
-  return hookRequire("cash_planner_lib.js")
-}
-
-function loadPromptBundle() {
-  return hookRequire("prompt_bundle_lib.js")
-}
-
-function loadCutover() {
-  return hookRequire("task_cutover_lib.js")
+function sliceDay(val) {
+  return val ? String(val).slice(0, 10) : ""
 }
 
 function recordToPlainDoc(rec, u) {
+  u = u || { asId: asId }
   var plain = {
     id: rec.id,
     kind: rec.get("kind"),
-    expires_on: rec.get("expires_on") ? String(rec.get("expires_on")).slice(0, 10) : "",
+    expires_on: sliceDay(rec.get("expires_on")),
     watch_rule: rec.get("watch_rule"),
-    last_confirmed_on: rec.get("last_confirmed_on")
-      ? String(rec.get("last_confirmed_on")).slice(0, 10)
-      : "",
+    last_confirmed_on: sliceDay(rec.get("last_confirmed_on")),
     traveler: u.asId(rec.get("traveler")),
     traveler_id: u.asId(rec.get("traveler")),
     scope: u.asId(rec.get("scope")),
     scope_id: u.asId(rec.get("scope")),
   }
   var issued = rec.get("issued_on")
-  if (issued) plain.issued_on = String(issued).slice(0, 10)
+  if (issued) plain.issued_on = sliceDay(issued)
   var issuing = rec.get("issuing_country")
   if (issuing) plain.issuing_country = issuing
   return plain
 }
 
-function resolveCreatedBy(app, notice, u) {
-  if (notice.created_by && u.asId(notice.created_by)) {
-    return u.asId(notice.created_by)
+/**
+ * Miss (empty list) stays distinct from a lookup failure (throw).
+ * Callers must not pass a thrown result.
+ */
+function firstRecordOrNull(rows) {
+  if (!Array.isArray(rows)) {
+    throw new Error("reminders: lookup must return a list")
   }
-  if (notice.document_id) {
-    try {
-      var doc = app.findRecordById("documents", notice.document_id)
-      var by = u.asId(doc.get("created_by"))
-      if (by) return by
-    } catch (err) {}
-  }
-  if (notice.traveler_id) {
-    try {
-      var tr = app.findRecordById("travelers", notice.traveler_id)
-      var user = u.asId(tr.get("user"))
-      if (user) return user
-      var tby = u.asId(tr.get("created_by"))
-      if (tby) return tby
-    } catch (err) {}
-  }
-  if (notice.scope_id) {
-    try {
-      var scope = app.findRecordById("scopes", notice.scope_id)
-      var owners = scope.get("owners") || []
-      if (owners.length) {
-        var oid = u.asId(owners[0])
-        if (oid) return oid
-      }
-    } catch (err) {}
-  }
-  return ""
+  if (!rows.length) return null
+  return rows[0]
 }
 
 function applyNoticeToRecord(rec, notice) {
@@ -121,219 +73,61 @@ function applyNoticeToRecord(rec, notice) {
   // status derived by tasks hook on create/update
 }
 
-/**
- * Upsert task by concern_key.
- * Policy (K21, amount_bearing) lives in task_cutover_lib — pure; this is I/O only.
- */
-function upsertTask(app, notice, u) {
-  u = u || loadUtil()
-  var cutover = loadCutover()
-  var sanitized = cutover.sanitizeCashOrderNotice(
-    notice,
-    notice.trip_primary_scope_id
-  )
-
-  var existingRec = null
-  try {
-    existingRec = app.findFirstRecordByFilter(
-      "tasks",
-      "concern_key = {:k}",
-      { k: sanitized.concern_key }
-    )
-  } catch (err) {
-    existingRec = null
+function assembleNotices(input) {
+  if (!input || typeof input !== "object") {
+    throw new Error("assembleNotices: input object required")
+  }
+  if (!input.today) {
+    throw new Error("assembleNotices: today required")
   }
 
-  var existingPlain = null
-  if (existingRec) {
-    existingPlain = {
-      scope_id: u.asId(existingRec.get("scope")),
-      state: existingRec.get("state") || "",
-    }
-  }
+  var pack = input.entryPack || entry.loadPack()
+  var cashPack = input.cashPack || cashLib.loadCashPack()
+  var cash = input.cash || cashLib
 
-  var plan = cutover.planTaskUpsert(existingPlain, sanitized)
-  if (plan.action === "skip") {
-    if (plan.reason === "terminal_state") return existingRec
-    if (plan.reason === "no_scope" || plan.reason === "no_concern") return null
-    return existingRec
-  }
-
-  var workNotice = plan.notice
-  var createdBy = resolveCreatedBy(app, workNotice, u)
-
-  if (plan.action === "delete_then_create" && existingRec) {
-    try {
-      app.delete(existingRec)
-      console.log(
-        "reminders: cutover deleted scope-mismatch row for " +
-          workNotice.concern_key
-      )
-    } catch (delErr) {
-      console.log(
-        "reminders: cutover delete failed " +
-          workNotice.concern_key +
-          ": " +
-          delErr
-      )
-      throw delErr
-    }
-    existingRec = null
-  }
-
-  if (!existingRec && !createdBy) {
-    console.log(
-      "reminders: skip " + workNotice.concern_key + " (no users id for created_by)"
-    )
-    return null
-  }
-
-  var col = app.findCollectionByNameOrId("tasks")
-  var RecType = typeof Record !== "undefined" ? Record : globalThis.Record
-  if (!existingRec && typeof RecType !== "function") {
-    throw new Error("upsertTask: Record constructor unavailable")
-  }
-  var rec = existingRec || new RecType(col)
-  if (!existingRec) {
-    rec.set("scope", workNotice.scope_id)
-    rec.set("created_by", createdBy)
-  }
-
-  applyNoticeToRecord(rec, workNotice)
-  try {
-    app.save(rec)
-    return rec
-  } catch (err) {
-    if (existingRec) throw err
-    var raced = null
-    try {
-      raced = app.findFirstRecordByFilter(
-        "tasks",
-        "concern_key = {:k}",
-        { k: workNotice.concern_key }
-      )
-    } catch (e2) {
-      raced = null
-    }
-    if (!raced) throw err
-    var racedState = raced.get("state") || ""
-    if (racedState === "confirmed" || racedState === "dismissed") {
-      return raced
-    }
-    var racedPlan = cutover.planTaskUpsert(
-      {
-        scope_id: u.asId(raced.get("scope")),
-        state: racedState,
-      },
-      workNotice
-    )
-    if (racedPlan.action === "delete_then_create") {
-      try {
-        app.delete(raced)
-      } catch (e3) {}
-      throw err
-    }
-    applyNoticeToRecord(raced, workNotice)
-    app.save(raced)
-    return raced
-  }
-}
-
-function runEvaluation(app, today) {
-  var u = loadUtil()
-  var lib = loadLib()
-  var entry = loadEntryRules()
-  var cash = loadCashPlanner()
-  var bundle = loadPromptBundle()
-  var pack = entry.loadPack()
-  var cashPack = cash.loadCashPack()
-  var docs = loadAll(app, "documents")
-  var travelers = loadAll(app, "travelers")
-  var trips = loadAll(app, "trips")
-  var days = loadAll(app, "days")
-  var scopes = loadAll(app, "scopes")
-  var cashPlanRecs = loadAll(app, "cash_plans")
-
-  var plainDocs = []
-  for (var i = 0; i < docs.length; i++) plainDocs.push(recordToPlainDoc(docs[i], u))
-
-  var plainTrav = []
-  for (var j = 0; j < travelers.length; j++) {
-    var trv = travelers[j]
-    var travPlain = {
-      id: trv.id,
-      user: u.asId(trv.get("user")),
-      scope: u.asId(trv.get("scope")),
-      scope_id: u.asId(trv.get("scope")),
-    }
-    var nationality = trv.get("nationality")
-    if (nationality) travPlain.nationality = nationality
-    plainTrav.push(travPlain)
-  }
-
-  var plainScopes = []
-  for (var s = 0; s < scopes.length; s++) {
-    var sc = scopes[s]
-    plainScopes.push({
-      id: sc.id,
-      members: u.asIdList(sc.get("members")),
-      trip: u.asId(sc.get("trip")),
-    })
-  }
-
-  var plainCashPlans = []
-  for (var cp = 0; cp < cashPlanRecs.length; cp++) {
-    var cpr = cashPlanRecs[cp]
-    var country = cpr.get("country") || ""
-    plainCashPlans.push({
-      id: cpr.id,
-      trip_id: u.asId(cpr.get("trip")),
-      scope_id: u.asId(cpr.get("scope")),
-      scope: u.asId(cpr.get("scope")),
-      country: country,
-      currency: cpr.get("currency") || "",
-      amount: cpr.get("amount"),
-      include_in_bank_order: cash.includeInBankOrder(cashPack, country),
-      pack_version: cpr.get("pack_version") || "",
-    })
-  }
+  var plainDocs = Array.isArray(input.documents) ? input.documents : []
+  var plainTrav = Array.isArray(input.travelers) ? input.travelers : []
+  var plainScopes = Array.isArray(input.scopes) ? input.scopes : []
+  var plainCashPlans = Array.isArray(input.cashPlans) ? input.cashPlans : []
+  var daysIn = Array.isArray(input.days) ? input.days : []
+  var tripsIn = Array.isArray(input.trips) ? input.trips : []
 
   var daysByTrip = {}
-  for (var d = 0; d < days.length; d++) {
-    var dayRec = days[d]
-    var dayTripId = u.asId(dayRec.get("trip"))
+  for (var d = 0; d < daysIn.length; d++) {
+    var dayRec = daysIn[d]
+    var dayTripId = asId(dayRec.trip_id || dayRec.trip)
     if (!dayTripId) continue
     if (!daysByTrip[dayTripId]) daysByTrip[dayTripId] = []
     daysByTrip[dayTripId].push({
-      date: dayRec.get("date") ? String(dayRec.get("date")).slice(0, 10) : "",
-      country: dayRec.get("country") || "",
-      kind: dayRec.get("kind"),
+      date: sliceDay(dayRec.date),
+      country: dayRec.country || "",
+      kind: dayRec.kind,
     })
   }
 
   var plainTrips = []
   var primaryByTrip = {}
-  for (var k = 0; k < trips.length; k++) {
-    var tr = trips[k]
+  for (var k = 0; k < tripsIn.length; k++) {
+    var tr = tripsIn[k]
     var plain = {
       id: tr.id,
-      scope: u.asId(tr.get("scope")),
-      scope_id: u.asId(tr.get("scope")),
-      start: tr.get("start") ? String(tr.get("start")).slice(0, 10) : "",
-      end: tr.get("end") ? String(tr.get("end")).slice(0, 10) : "",
-      reservation: tr.get("reservation") || "",
+      scope: asId(tr.scope || tr.scope_id),
+      scope_id: asId(tr.scope_id || tr.scope),
+      start: sliceDay(tr.start),
+      end: sliceDay(tr.end),
+      reservation: tr.reservation || "",
     }
     primaryByTrip[plain.id] = plain.scope_id
 
     var party = entry.selectTripParty(plain, plainTrav, plainScopes, {})
     var partyIds = {}
     for (var p = 0; p < party.length; p++) {
-      var pid = u.asId(party[p].id)
+      var pid = asId(party[p].id)
       if (pid) partyIds[pid] = true
     }
     var partyDocs = []
     for (var pd = 0; pd < plainDocs.length; pd++) {
-      var docTrav = u.asId(plainDocs[pd].traveler_id || plainDocs[pd].traveler)
+      var docTrav = asId(plainDocs[pd].traveler_id || plainDocs[pd].traveler)
       if (docTrav && partyIds[docTrav]) partyDocs.push(plainDocs[pd])
     }
     var daysForTrip = daysByTrip[plain.id] || []
@@ -370,35 +164,25 @@ function runEvaluation(app, today) {
     plainTrips.push(plain)
   }
 
-  var notices = lib.evaluate({
-    today: u.todayUTC(today),
+  var notices = rem.evaluate({
+    today: input.today,
     travelers: plainTrav,
     documents: plainDocs,
     trips: plainTrips,
   })
 
-  var written = 0
   for (var n = 0; n < notices.length; n++) {
     var notice = notices[n]
-    if (!notice.scope_id) continue
     if (notice.trip_id && primaryByTrip[notice.trip_id]) {
       notice.trip_primary_scope_id = primaryByTrip[notice.trip_id]
     }
-    try {
-      if (upsertTask(app, notice, u)) written++
-    } catch (err) {
-      console.log("reminders: upsert failed " + notice.concern_key + ": " + err)
-    }
   }
-  console.log(
-    "reminders: evaluated " + notices.length + " notices, wrote/updated " + written
-  )
-  return { notices: notices.length, written: written }
+  return notices
 }
 
 module.exports = {
-  runEvaluation: runEvaluation,
-  upsertTask: upsertTask,
-  resolveCreatedBy: resolveCreatedBy,
+  assembleNotices: assembleNotices,
   applyNoticeToRecord: applyNoticeToRecord,
+  recordToPlainDoc: recordToPlainDoc,
+  firstRecordOrNull: firstRecordOrNull,
 }
