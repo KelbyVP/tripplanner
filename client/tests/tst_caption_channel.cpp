@@ -1,4 +1,4 @@
-// CaptionChannel last-good text. Fake transport. No Network module.
+// AssetChannel + kCaptionDescriptor last-good text. Fake transport. No Network module.
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>

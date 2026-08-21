@@ -28,7 +28,6 @@ signals:
     void changed();
 };
 
-/// Parameterized by AssetDescriptor. Artwork and caption are descriptor values.
 class AssetChannel
 {
 public:
@@ -59,7 +58,7 @@ public:
     /// Retry creates that were saved while the app or Dad2023 was unreachable.
     void retryPending();
     void ensureHeroCaption();
-    /// One poll step. Tests call this. A later stage can drive it from a timer.
+    /// One poll step. ViewModel timers and tests call this.
     void tick();
 
     QString artworkState() const;
