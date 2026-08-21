@@ -6,7 +6,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -281,16 +281,6 @@ describe("manifest markdown format", () => {
     const parsedField = parseManifestMarkdown(fromField.join("\n"))
     assert.equal(parsedField.date, "2026-08-21")
     assert.equal(parsedField.collections.length, 1)
-    const dated = join(root, "docs/phase-a-depth2-2026-08-21.md")
-    if (existsSync(dated)) {
-      const live = parseManifestMarkdown(readFileSync(dated, "utf8"))
-      assert.equal(live.date, "2026-08-21")
-      assert.ok(live.collections.length >= 25, "production snapshot too small")
-      for (const row of live.collections) {
-        assert.match(row.ids_sha256, /^[a-f0-9]{64}$/)
-        assert.equal(Number.isInteger(row.count) && row.count >= 0, true)
-      }
-    }
     assert.throws(() => parseManifestMarkdown(null), /content manifest/)
     assert.throws(
       () =>
@@ -322,6 +312,29 @@ describe("manifest markdown format", () => {
         ),
       /sha256/
     )
+  })
+
+  it("pins the committed :8091 snapshot, not a generator-only overwrite (expected)", () => {
+    const dated = join(root, "docs/phase-a-depth2-2026-08-21.md")
+    const live = parseManifestMarkdown(readFileSync(dated, "utf8"))
+    const byName = Object.fromEntries(live.collections.map((row) => [row.name, row]))
+    const emptyHash = sha("")
+    assert.equal(live.date, "2026-08-21")
+    assert.match(live.source, /100\.102\.12\.105:8091/)
+    assert.equal(live.collections.length, 31)
+    assert.equal(byName.packing_plans, undefined)
+    assert.equal(byName.captions, undefined)
+    assert.equal(byName.days.count, 17)
+    assert.equal(byName.trips.count, 1)
+    assert.equal(byName.travelers.count, 4)
+    for (const row of live.collections) {
+      assert.notEqual(
+        row.ids_sha256,
+        emptyHash,
+        row.name + " looks like a zero-row generator overwrite"
+      )
+      assert.ok(row.count >= 1, row.name + " has no rows")
+    }
   })
 
   it("rejects a snapshot whose count disagrees with ids (boundary)", () => {
