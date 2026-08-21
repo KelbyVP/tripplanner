@@ -421,6 +421,43 @@ describe("verify-prod pure helpers", () => {
     assert.ok(unknown.some((e) => /widgets/.test(e) && /no RULES template/.test(e)))
   })
 
+  it("compareRules treats a RULES collection absent from both server and manifest as expected-missing (expected)", () => {
+    const expected = loadExpectedRules(root)
+    assert.ok(expected.packing_plans)
+    assert.ok(expected.captions)
+    const live = Object.entries(expected)
+      .filter(([name]) => name !== "packing_plans" && name !== "captions")
+      .map(([name, rules]) =>
+        ruled(name, rules, { type: name === "users" ? "auth" : "base" })
+      )
+    const manifest = emptyManifest(
+      Object.keys(expected).filter((n) => n !== "packing_plans" && n !== "captions")
+    )
+    const errors = compareRules(live, expected, manifest)
+    assert.equal(errors.some((e) => /packing_plans/.test(e)), false)
+    assert.equal(errors.some((e) => /captions/.test(e)), false)
+    assert.equal(errors.length, 0)
+  })
+
+  it("compareRules still fails when a manifest collection is missing on the server (error)", () => {
+    const expected = loadExpectedRules(root)
+    const live = [ruled("trips", expected.trips)]
+    const manifest = emptyManifest(["trips", "packing_plans"])
+    const errors = compareRules(live, expected, manifest)
+    assert.ok(errors.some((e) => /packing_plans/.test(e) && /missing on server/.test(e)))
+    assert.equal(errors.some((e) => /trips/.test(e)), false)
+  })
+
+  it("compareRules still fails when live rules drift (error)", () => {
+    const expected = loadExpectedRules(root)
+    const live = [ruled("trips", { ...expected.trips, listRule: "" })]
+    const manifest = emptyManifest(["trips"])
+    const errors = compareRules(live, expected, manifest)
+    assert.ok(errors.some((e) => /trips/.test(e) && /listRule/.test(e)))
+    assert.equal(errors.some((e) => /packing_plans/.test(e)), false)
+    assert.equal(errors.some((e) => /captions/.test(e)), false)
+  })
+
   it("compareCounts reports count, hash, extra, and missing collections (error)", () => {
     const manifest = emptyManifest(["trips"])
     const errors = compareCounts(
@@ -558,6 +595,38 @@ describe("verify-prod runProbe with fakes", () => {
     assert.equal(pb.writes.create.length, 0)
     assert.equal(pb.writes.update.length, 0)
     assert.equal(pb.writes.delete.length, 0)
+  })
+
+  it("passes when packing_plans and captions are absent from both server and manifest (expected)", async () => {
+    const world = matchingWorld()
+    assert.ok(world.expected.packing_plans)
+    assert.ok(world.expected.captions)
+    world.collections = world.collections.filter(
+      (c) => c.name !== "packing_plans" && c.name !== "captions"
+    )
+    delete world.records.packing_plans
+    delete world.records.captions
+    delete world.manifest.collections.packing_plans
+    delete world.manifest.collections.captions
+    const pb = makePb({ collections: world.collections, records: world.records })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, true, result.errors && result.errors.join("; "))
+    assert.equal(result.exitCode, 0)
+    assert.match(result.line, /PASS/)
+  })
+
+  it("fails when a manifest collection is missing on the server (error)", async () => {
+    const world = matchingWorld()
+    world.collections = world.collections.filter((c) => c.name !== "trips")
+    delete world.records.trips
+    const pb = makePb({ collections: world.collections, records: world.records })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, false)
+    assert.ok(
+      result.errors.some(
+        (e) => /trips/.test(e) && (/missing on server/.test(e) || /not live/.test(e))
+      )
+    )
   })
 
   it("defaultConnect forwards to the injected admin login (edge)", async () => {
