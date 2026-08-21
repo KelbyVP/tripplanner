@@ -477,11 +477,45 @@ function buildCashOrderPrompt(tripPlain, summary, opts) {
 }
 
 /**
+ * Cash-order prompt when more than one unique plan scope exists.
+ * No amounts: the bank is not unique, so no couple's figures belong here.
+ */
+function namedAmbiguousBankPrompt(tripPlain, scopes) {
+  var trip = tripPlain || {}
+  var tripId = asId(trip.id) || "t"
+  var start = trip.start ? String(trip.start).slice(0, 10) : ""
+  var named = []
+  var i
+  for (i = 0; i < scopes.length; i++) named.push(String(scopes[i]))
+  named.sort()
+  var tripPrimary = asId(trip.scope_id || trip.scope) || named[0] || ""
+  var detail =
+    "Bank-order scope is ambiguous: " +
+    named.join(", ") +
+    ". Set bank_order_scope_id to order cash. No amounts until the bank is unique."
+  return {
+    concern_key: "trip:" + tripId + ":cash_order",
+    deadline: start,
+    remediation_days: 14,
+    buffer_days: 3,
+    title: "Order foreign cash",
+    module: "budget",
+    source: "trip",
+    scope_id: tripPrimary,
+    detail: detail,
+    amount_bearing: false,
+    pack_version: "",
+    trip_id: tripId,
+  }
+}
+
+/**
  * Resolve bank-order scope (single algorithm).
  * 1) explicit bank_order_scope_id
  * 2) opts.escape_bank_order_scope_id (caller decides Escape; no reservation hardcode here)
  * 3) unique plan scope ids if length === 1
- * 4) null
+ * 4) more than one unique plan scope: a cash_order prompt that names those scopes
+ * 5) none: null
  */
 function resolveBankOrderScope(opts, planScopeIds, tripPlain) {
   opts = opts || {}
@@ -499,6 +533,7 @@ function resolveBankOrderScope(opts, planScopeIds, tripPlain) {
     scopes.push(s)
   }
   if (scopes.length === 1) return scopes[0]
+  if (scopes.length > 1) return namedAmbiguousBankPrompt(tripPlain, scopes)
   return null
 }
 

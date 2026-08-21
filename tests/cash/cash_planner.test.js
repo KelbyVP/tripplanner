@@ -401,8 +401,44 @@ describe("resolveBankOrderScope", () => {
     assert.equal(cash.resolveBankOrderScope({}, ["scopeB", "scopeB"], trip), "scopeB")
   })
 
-  it("returns null when multi plan scopes", () => {
-    assert.equal(cash.resolveBankOrderScope({}, ["scopeA", "scopeB"], trip), null)
+  it("names the ambiguity when multi plan scopes", () => {
+    const resolved = cash.resolveBankOrderScope({}, ["scopeA", "scopeB"], trip)
+    assert.notEqual(resolved, null)
+    assert.equal(resolved.concern_key, "trip:escape1:cash_order")
+    assert.match(String(resolved.detail), /ambiguous/i)
+    assert.match(String(resolved.detail), /scopeA/)
+    assert.match(String(resolved.detail), /scopeB/)
+    assert.equal(resolved.amount_bearing, false)
+  })
+
+  it("one traveler two banks in one scope still emits a cash-order prompt that names the ambiguity", () => {
+    const planScopeIds = ["scopeB", "scopeC"]
+    const resolved = cash.resolveBankOrderScope({}, planScopeIds, trip)
+    assert.notEqual(resolved, null)
+    const prompt = typeof resolved === "string" ? null : resolved
+    assert.ok(prompt, "ambiguous resolve must return a cash-order prompt, not a scope id")
+    assert.equal(prompt.concern_key, "trip:escape1:cash_order")
+    assert.match(String(prompt.detail), /ambiguous/i)
+    assert.match(String(prompt.detail), /scopeB/)
+    assert.match(String(prompt.detail), /scopeC/)
+    assert.equal(prompt.amount_bearing, false)
+    assert.equal(cash.isAmountBearingDetail(prompt.detail), false)
+
+    const cashOpts =
+      typeof resolved === "string"
+        ? { bank_order_scope_id: resolved, cash_plans: [] }
+        : { cash_order_prompt: resolved }
+    const bundle = buildTripPromptBundle(
+      trip,
+      DAY_DEFS,
+      [],
+      [],
+      entry.loadPack(),
+      cashOpts
+    )
+    const cashPrompt = bundle.find((p) => String(p.concern_key).includes("cash_order"))
+    assert.ok(cashPrompt, "cash-order prompt must still appear")
+    assert.match(String(cashPrompt.detail), /ambiguous/i)
   })
 })
 
