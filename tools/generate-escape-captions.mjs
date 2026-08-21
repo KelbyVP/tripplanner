@@ -48,11 +48,12 @@ function contextFor(day, fixture) {
   })
 }
 
-async function generateDay(day, fixture, ledger, batchSalt) {
+export async function generateDay(day, fixture, ledger, batchSalt, writer) {
   const ctx = contextFor(day, fixture)
   const key = "days:" + day.date
   let lastReasons = ["no attempt"]
   let lastRaw = ""
+  const generateFn = writer || ollamaGenerate
   for (let attempt = 1; attempt <= ATTEMPT_CAP; attempt++) {
     const filled = lib.fillCaptionCreate(
       {
@@ -73,7 +74,7 @@ async function generateDay(day, fixture, ledger, batchSalt) {
     if (!filled.ok) {
       return { ok: false, date: day.date, reasons: filled.errors, raw: "" }
     }
-    const result = await ollamaGenerate({
+    const result = await generateFn({
       prompt: filled.prompt,
       seed: (Number(filled.seed) ^ Number(batchSalt || 0)) >>> 0,
       max_tokens: 24,
@@ -152,7 +153,8 @@ export async function generateEscapeCaptions(opts) {
   const options = opts || {}
   const generateDayFn =
     options.generateDay ||
-    ((day, fixture, ledger) => generateDay(day, fixture, ledger, options.batchSalt || 0))
+    ((day, fixture, ledger) =>
+      generateDay(day, fixture, ledger, options.batchSalt || 0, options.writer))
   const fxPath =
     options.fixturePath || path.join(root, "client", "fixtures", "escape_day6.json")
   const fixture = JSON.parse(fs.readFileSync(fxPath, "utf8"))
@@ -212,14 +214,14 @@ export async function generateEscapeCaptions(opts) {
   return { ok: true, rows, plan, failed: [] }
 }
 
-async function main() {
-  const write = process.argv.includes("--write")
-  const streakFlag = process.argv.indexOf("--streak")
-  const streak = streakFlag >= 0 ? Number(process.argv[streakFlag + 1]) : 0
+export async function main(argv = process.argv, generateFn = generateEscapeCaptions, io = {}) {
+  const write = argv.includes("--write")
+  const streakFlag = argv.indexOf("--streak")
+  const streak = streakFlag >= 0 ? Number(argv[streakFlag + 1]) : 0
   if (Number.isFinite(streak) && streak > 1) {
     let last = null
     for (let i = 1; i <= streak; i++) {
-      const result = await generateEscapeCaptions({
+      const result = await generateFn({
         write: false,
         batchSalt: (i * 0x9e3779b9) >>> 0,
       })
@@ -234,7 +236,9 @@ async function main() {
       last = result
     }
     if (write) {
-      const dest = path.join(root, "client", "assets", "captions", "captions_manifest.json")
+      const dest =
+        io.destPath ||
+        path.join(root, "client", "assets", "captions", "captions_manifest.json")
       writeManifest(dest, last.plan)
     }
     console.log(
@@ -242,7 +246,7 @@ async function main() {
     )
     return
   }
-  const result = await generateEscapeCaptions({ write })
+  const result = await generateFn({ write })
   if (!result.ok) {
     console.error("FAIL generate-escape-captions: " + result.error)
     process.exit(1)
@@ -257,10 +261,10 @@ async function main() {
   )
 }
 
-const isMain =
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-if (isMain) {
+export function isMainModule(argv = process.argv, metaUrl = import.meta.url) {
+  return Boolean(argv[1]) && path.resolve(argv[1]) === fileURLToPath(metaUrl)
+}
+if (isMainModule()) {
   main().catch((err) => {
     console.error(err)
     process.exit(1)

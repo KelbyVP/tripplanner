@@ -71,4 +71,137 @@ describe("generateEscapeCaptions", () => {
     assert.equal(result.ok, false)
     assert.match(String(result.error), /wrong place/)
   })
+
+  it("generateDay retries a rejected line then accepts (expected)", async () => {
+    const { generateDay } = await import("../../tools/generate-escape-captions.mjs")
+    const { DAY_DEFS } = await import("../fixtures/reference-trip-data.js")
+    const { readFileSync } = await import("node:fs")
+    const { dirname, join } = await import("node:path")
+    const { fileURLToPath } = await import("node:url")
+    const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+    const fixture = JSON.parse(
+      readFileSync(join(root, "client/fixtures/escape_day6.json"), "utf8")
+    )
+    const day = DAY_DEFS.find((d) => d.date === "2026-09-28")
+    let n = 0
+    const out = await generateDay(day, fixture, [], 0, async () => {
+      n++
+      if (n === 1) return { text: "x" }
+      return { text: "We walked until dusk." }
+    })
+    assert.equal(out.ok, true, (out.reasons || []).join("; "))
+    assert.equal(out.text, "We walked until dusk.")
+    assert.ok(n >= 2)
+  })
+
+  it("generateDay fails after the attempt cap (error)", async () => {
+    const { generateDay } = await import("../../tools/generate-escape-captions.mjs")
+    const { DAY_DEFS } = await import("../fixtures/reference-trip-data.js")
+    const { readFileSync } = await import("node:fs")
+    const { dirname, join } = await import("node:path")
+    const { fileURLToPath } = await import("node:url")
+    const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+    const fixture = JSON.parse(
+      readFileSync(join(root, "client/fixtures/escape_day6.json"), "utf8")
+    )
+    const day = DAY_DEFS.find((d) => d.date === "2026-09-28")
+    const out = await generateDay(day, fixture, [], 0, async () => ({ text: "x" }))
+    assert.equal(out.ok, false)
+    assert.ok((out.reasons || []).length >= 1)
+  })
+
+  it("uses the default generateDay wrapper with a writer (expected)", async () => {
+    let i = 0
+    const result = await generateEscapeCaptions({
+      write: false,
+      todayUtc: "2026-08-14",
+      writer: async () => ({ text: JOURNAL_LINES[i++] || "We packed the last bag." }),
+    })
+    assert.equal(result.ok, true, result.error)
+    assert.equal(result.rows.length, 17)
+  })
+
+  it("generateDay reports a fill failure when the subject id is empty (error)", async () => {
+    const { generateDay } = await import("../../tools/generate-escape-captions.mjs")
+    const out = await generateDay(
+      { date: "", kind: "port", port_name: "Halifax", country: "Canada" },
+      { days: [] },
+      [],
+      0,
+      async () => ({ text: "We walked until dusk." })
+    )
+    assert.equal(out.ok, false)
+    assert.ok((out.reasons || []).length >= 1)
+  })
+
+  it("writes a caption manifest to destPath (expected)", async () => {
+    const { mkdtempSync } = await import("node:fs")
+    const { join } = await import("node:path")
+    const { tmpdir } = await import("node:os")
+    let i = 0
+    const dest = join(mkdtempSync(join(tmpdir(), "tp-cap-")), "captions_manifest.json")
+    const result = await generateEscapeCaptions({
+      write: true,
+      destPath: dest,
+      todayUtc: "2026-08-14",
+      generateDay: async (day) => {
+        const text = JOURNAL_LINES[i++]
+        return { ok: true, date: day.date, text, attempt: 1 }
+      },
+    })
+    assert.equal(result.ok, true, result.error)
+  })
+
+  it("isMainModule matches only this file (boundary)", async () => {
+    const { isMainModule } = await import("../../tools/generate-escape-captions.mjs")
+    const { fileURLToPath } = await import("node:url")
+    assert.equal(isMainModule([], import.meta.url), false)
+    assert.equal(isMainModule(["node", "C:\\\\not-this.mjs"], import.meta.url), false)
+    const self = new URL("../../tools/generate-escape-captions.mjs", import.meta.url)
+    assert.equal(isMainModule(["node", fileURLToPath(self)], self.href), true)
+  })
+
+  it("main prints a dry-run and a failed streak (boundary)", async () => {
+    const { main } = await import("../../tools/generate-escape-captions.mjs")
+    const okPlan = {
+      ok: true,
+      rows: [{ subject_key: "days:2026-09-28", text: "We walked until dusk." }],
+      plan: { bundle_version: "1" },
+    }
+    const exits = []
+    const origExit = process.exit
+    process.exit = (code) => {
+      exits.push(code)
+      throw new Error("exit " + code)
+    }
+    try {
+      await main(["node", "generate-escape-captions.mjs"], async () => okPlan)
+      await main(["node", "generate-escape-captions.mjs", "--streak", "2"], async () => okPlan)
+      await assert.rejects(
+        () =>
+          main(["node", "generate-escape-captions.mjs", "--streak", "2"], async () => ({
+            ok: false,
+            error: "boom",
+          })),
+        /exit 1/
+      )
+      await assert.rejects(
+        () => main(["node", "generate-escape-captions.mjs"], async () => ({ ok: false, error: "boom" })),
+        /exit 1/
+      )
+      const { mkdtempSync, existsSync } = await import("node:fs")
+      const { join } = await import("node:path")
+      const { tmpdir } = await import("node:os")
+      const dest = join(mkdtempSync(join(tmpdir(), "tp-cap-")), "captions_manifest.json")
+      await main(
+        ["node", "generate-escape-captions.mjs", "--streak", "2", "--write"],
+        async () => okPlan,
+        { destPath: dest }
+      )
+      assert.equal(existsSync(dest), true)
+    } finally {
+      process.exit = origExit
+    }
+    assert.ok(exits.includes(1))
+  })
 })

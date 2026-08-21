@@ -5,7 +5,10 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { run } from "../../tools/deliver-notices.mjs"
+import { fileURLToPath } from "node:url"
+import { run, isMainModule, runCli } from "../../tools/deliver-notices.mjs"
+
+const deliverPath = fileURLToPath(new URL("../../tools/deliver-notices.mjs", import.meta.url))
 
 function dueTask(id, extra) {
   return {
@@ -65,6 +68,33 @@ function skippedNoTokens(pb) {
 describe("deliver-notices run (S17, C15)", () => {
   it("exports run so the delivery path is importable (S17)", () => {
     assert.equal(typeof run, "function")
+  })
+
+  it("isMainModule and runCli stay inert when this file is not the entry (boundary)", () => {
+    assert.equal(isMainModule([], import.meta.url), false)
+    assert.equal(isMainModule(["node", "C:\\\\not-deliver.mjs"], import.meta.url), false)
+    const self = new URL("../../tools/deliver-notices.mjs", import.meta.url)
+    assert.equal(isMainModule(["node", fileURLToPath(self)], self.href), true)
+    runCli(["node", "C:\\\\not-deliver.mjs"], async () => ({ exitCode: 0 }))
+  })
+
+  it("runCli exits on a failed run and on a thrown run (error)", async () => {
+    const codes = []
+    const orig = process.exit
+    process.exit = (code) => {
+      codes.push(code)
+    }
+    try {
+      runCli(["node", deliverPath], async () => ({ exitCode: 1 }))
+      await new Promise((r) => setTimeout(r, 20))
+      runCli(["node", deliverPath], async () => {
+        throw new Error("cli boom")
+      })
+      await new Promise((r) => setTimeout(r, 20))
+    } finally {
+      process.exit = orig
+    }
+    assert.ok(codes.includes(1))
   })
 
   it("aborts when the scopes fetch throws rather than caching empty members (C15)", async () => {
@@ -163,6 +193,80 @@ describe("deliver-notices run (C21)", () => {
 })
 
 describe("deliver-notices run (C34)", () => {
+  it("adds the traveler user and advances a sent task (expected)", async () => {
+    const pb = makePb({
+      tasks: { list: [dueTask("t1", { traveler: "tr1", created_by: "author1" })] },
+      scopes: { byId: { s1: { id: "s1", members: ["u1"] } } },
+      travelers: { byId: { tr1: { id: "tr1", user: "u2" } } },
+      push_tokens: {
+        list: [
+          { id: "tok1", user: "u2", token: "device-2", enabled: true, created_by: "u2" },
+        ],
+      },
+    })
+    const sendFcm = async () => ({ outcome: "sent", detail: "ok" })
+    const summary = await run({ pb, sendFcm, today: "2026-08-11" })
+    assert.equal(summary.sent, 1)
+    assert.equal(summary.exitCode, 0)
+    assert.ok(pb.calls.update.some((c) => c.name === "tasks" && c.data.state === "sent"))
+  })
+
+  it("skips a recently sent task and logs a notice_log write failure (edge)", async () => {
+    const pb = makePb({
+      tasks: {
+        list: [
+          dueTask("t1", { state: "sent", last_sent_at: "2026-08-11" }),
+          dueTask("t2"),
+        ],
+      },
+      scopes: { byId: { s1: { id: "s1", members: ["u1"] } } },
+      push_tokens: {
+        list: [{ id: "tok1", user: "u1", token: "device-1", enabled: true }],
+      },
+      notice_log: { throwCreate: new Error("notice_log down") },
+    })
+    const sendFcm = async () => ({ outcome: "dry_run", detail: "no sa" })
+    const summary = await run({ pb, sendFcm, today: "2026-08-11" })
+    assert.ok(summary.skipped >= 1)
+  })
+
+  it("connects through PocketBase when no pb is injected (error)", async () => {
+    await assert.rejects(
+      () =>
+        run({
+          env: {
+            TP_URL: "http://127.0.0.1:1",
+            TP_ADMIN_EMAIL: "a@b.c",
+            TP_ADMIN_PASSWORD: "p",
+          },
+        }),
+      /./
+    )
+  })
+
+  it("exits when admin credentials are missing and no pb is injected (error)", async () => {
+    const origExit = process.exit
+    const codes = []
+    process.exit = (code) => {
+      codes.push(code)
+      throw new Error("exit " + code)
+    }
+    try {
+      await assert.rejects(
+        () =>
+          run({
+            env: {
+              TP_URL: "http://127.0.0.1:9",
+            },
+          }),
+        /exit 2/
+      )
+    } finally {
+      process.exit = origExit
+    }
+    assert.deepEqual(codes, [2])
+  })
+
   it("uses an explicit today with no module patching", async () => {
     const pb = makePb({
       tasks: { list: [dueTask("t1", { fire_date: "2026-08-11" })] },
