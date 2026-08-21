@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
 const evalLib = require(join(root, "pb/pb_hooks/reminders_eval_lib.js"))
+const evalWired = require(join(root, "pb/pb_hooks/reminders_eval.pb.js"))
 
 describe("brief03 pr3 wire", () => {
   it("FCM helpers default to generic privacy string", () => {
@@ -144,13 +145,13 @@ describe("brief03 pr3 wire", () => {
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
-      findFirstRecordByFilter() {
+      findRecordsByFilter() {
         filterCalls++
         // First lookup: miss (create path). Second: race winner exists.
         if (filterCalls === 1) {
-          throw new Error("not found")
+          return []
         }
-        return raced
+        return [raced]
       },
       save(rec) {
         saveCalls++
@@ -161,7 +162,7 @@ describe("brief03 pr3 wire", () => {
       },
     }
     try {
-      const out = evalLib.upsertTask(
+      const out = evalWired.upsertTask(
         app,
         {
           title: "plain",
