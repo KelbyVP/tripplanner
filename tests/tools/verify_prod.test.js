@@ -190,6 +190,15 @@ describe("verify-prod pure helpers", () => {
       /ids_sha256/
     )
     assert.throws(
+      () =>
+        parseManifest(
+          JSON.stringify({
+            collections: { trips: { count: 0, ids_sha256: "nope" } },
+          })
+        ),
+      /ids_sha256/
+    )
+    assert.throws(
       () => parseManifest({ collections: [{ count: 0, ids_sha256: emptyHash }] }),
       /name/
     )
