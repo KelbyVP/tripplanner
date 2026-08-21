@@ -1,9 +1,6 @@
 /**
- * Phase 0 step 0.1: export run() (S17) and fail closed on recipient lookups (C15).
- *
- * A scopes fetch that throws used to return [] and cache it, so every later
- * task in that scope logged "no enabled push_tokens" and skipped. The same
- * empty-catch shape sat on travelers, push_tokens, and the skip notice_log.
+ * A thrown recipient lookup must abort the run so later tasks cannot be
+ * recorded as "no enabled push_tokens".
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
