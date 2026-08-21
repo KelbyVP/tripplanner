@@ -1713,7 +1713,6 @@ void TstTodayViewModel::attachEnsuresUniqueLocationsIncludingSea()
     QTRY_VERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= unique.size());
 }
 
-// Unique-date enqueue is inline in attach. GET completion is QTRY.
 void TstTodayViewModel::attachPrefetchRunsInlineAndQueuesNothing()
 {
     FakeArtworkTransport fake;

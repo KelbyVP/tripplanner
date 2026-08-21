@@ -664,7 +664,6 @@ void ArtworkChannel::startRetryPending()
         finishChain();
         return;
     }
-    bindHeroHost();
     QJsonArray remaining;
     bool started = false;
     for (const QJsonValue &value : pending) {
@@ -684,8 +683,15 @@ void ArtworkChannel::startRetryPending()
         ej.role = request.value(QStringLiteral("role")).toString();
         ej.subjectKey = key;
         ej.scope = request.value(QStringLiteral("scope")).toString();
-        ej.primary = ej.collection.isEmpty() || ej.collection == QStringLiteral("days");
-        ej.allowPoll = true;
+        const bool visibleHero =
+            (ej.collection.isEmpty() || ej.collection == QStringLiteral("days"))
+            && key == m_subjectKey;
+        ej.primary = visibleHero;
+        ej.allowPoll = visibleHero;
+        if (visibleHero)
+            bindHeroHost();
+        else
+            bindPrefetchHost();
         started = true;
         m_ensure.ensure(ej);
     }
