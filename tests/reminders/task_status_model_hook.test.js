@@ -78,20 +78,6 @@ function taskEvent(fields, appOver) {
   return { e, sets, calls }
 }
 
-function captureLog(fn) {
-  const lines = []
-  const orig = console.log
-  console.log = function () {
-    lines.push(Array.prototype.join.call(arguments, " "))
-  }
-  try {
-    fn()
-  } finally {
-    console.log = orig
-  }
-  return lines
-}
-
 describe("tasks status is derived for engine writes (gap C2)", () => {
   it("a model create hook is registered for tasks (expected)", () => {
     assert.ok(
@@ -133,15 +119,19 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
     }
   })
 
-  it("a task with no state keeps its stored status (edge)", () => {
-    const handlers = forTasks(registered.create).concat(forTasks(registered.update))
-    const ctx = taskEvent({ state: "" })
-    for (const h of handlers) h(ctx.e)
-    assert.equal("status" in ctx.sets, false)
-    assert.equal(ctx.calls.next, handlers.length)
+  it("a task with no state does not keep a stale status (gap C22)", () => {
+    for (const list of [registered.create, registered.update]) {
+      const handlers = forTasks(list)
+      for (const fields of [{ state: "", status: "done" }, { status: "skipped" }]) {
+        const ctx = taskEvent(fields)
+        for (const h of handlers) h(ctx.e)
+        assert.equal(ctx.sets.status, "open")
+        assert.equal(ctx.calls.next, handlers.length)
+      }
+    }
   })
 
-  it("a record that throws is logged, not raised (error)", () => {
+  it("a status derivation throw rejects the write (gap C22)", () => {
     const handlers = forTasks(registered.create).concat(forTasks(registered.update))
     let nexted = 0
     const e = {
@@ -163,14 +153,10 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
         nexted++
       },
     }
-    const lines = captureLog(() => {
-      for (const h of handlers) assert.doesNotThrow(() => h(e))
-    })
-    assert.equal(nexted, handlers.length)
-    assert.ok(
-      lines.some((l) => /record unreadable/.test(l)),
-      "the real cause must reach a log line: " + JSON.stringify(lines)
-    )
+    for (const h of handlers) {
+      assert.throws(() => h(e), /record unreadable/)
+    }
+    assert.equal(nexted, 0, "e.next() would commit the write with a stale status")
   })
 
   it("the request hooks no longer hand-stamp status (boundary)", () => {
