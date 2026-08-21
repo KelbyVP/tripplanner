@@ -63,7 +63,7 @@ onRecordUpdateRequest((e) => {
       if (docId && u.shouldStampDocumentOnConfirm(concernKey)) {
         try {
           var doc = e.app.findRecordById("documents", docId)
-          doc.set("last_confirmed_on", u.todayUTC())
+          doc.set("last_confirmed_on", u.todayUTC(e.today))
           e.app.save(doc)
         } catch (err) {
           console.log("reminders: confirm document stamp failed: " + err)
