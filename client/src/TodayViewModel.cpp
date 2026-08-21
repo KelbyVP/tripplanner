@@ -2,7 +2,6 @@
 #include "AssetChannel.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
-#include "ArtworkSession.h"
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
@@ -145,14 +144,23 @@ TodayViewModel::TodayViewModel(QObject *parent)
             &m_occasions, &OccasionModel::refreshColors);
 }
 
+namespace {
+
+TodayViewModel::CreateAttach g_createAttach = nullptr;
+
+} // namespace
+
+void TodayViewModel::setCreateAttach(CreateAttach fn)
+{
+    g_createAttach = fn;
+}
+
 TodayViewModel *TodayViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new TodayViewModel(nullptr);
-    auto *session = new ArtworkSession(viewModel);
-    session->configureFromEnvironment();
-    viewModel->setArtworkChannel(session->channel());
-    viewModel->setCaptionChannel(session->captionChannel());
     viewModel->setTripRepository(FixtureRepository::instance());
+    if (g_createAttach)
+        g_createAttach(viewModel);
     return viewModel;
 }
 

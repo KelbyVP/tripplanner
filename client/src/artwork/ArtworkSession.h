@@ -3,6 +3,7 @@
 #include <QObject>
 
 class AssetChannel;
+class TodayViewModel;
 
 /// Owns the production transport and channel. Header stays off Qt Network.
 class ArtworkSession : public QObject
@@ -16,6 +17,8 @@ public:
     void configureFromEnvironment();
     AssetChannel *channel();
     AssetChannel *captionChannel();
+
+    static void attachTo(TodayViewModel *viewModel);
 
 private:
     class Impl;

@@ -77,6 +77,7 @@ tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp)
 tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp)
 tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp)
 tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)
+target_link_libraries(tst_today_view_model PRIVATE TripPlannerNetwork)
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)
 tp_add_cpp_test(tst_hero_chrome tst_hero_chrome.cpp)
 
@@ -106,6 +107,9 @@ tp_add_cpp_test(tst_android_manifest tst_android_manifest.cpp)
 tp_add_cpp_test(tst_android_cmake tst_android_cmake.cpp)
 set_tests_properties(tst_android_cmake PROPERTIES TIMEOUT 240)
 
+# Phase 3.4: Core has no direct Qt6::Network; transport lives on TripPlannerNetwork.
+tp_add_cpp_test(tst_link_boundary tst_link_boundary.cpp)
+
 # Phase P.3: build-android.ps1 exists, reads the pin, fails closed. No APK in ctest.
 tp_add_cpp_test(tst_build_android tst_build_android.cpp)
 
@@ -115,7 +119,7 @@ tp_add_cpp_test(tst_face_probe tst_face_probe.cpp)
 # Seam 1b: production transport against a local QTcpServer. Never port 8091.
 qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE
-    TripPlannerCore TripPlannerCoreplugin Qt6::Test Qt6::Network)
+    TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::Test Qt6::Network)
 target_compile_definitions(tst_artwork_channel PRIVATE
     TP_FIXTURE_JSON="${TP_FIXTURE_JSON}")
 add_test(NAME tst_artwork_channel COMMAND tst_artwork_channel)

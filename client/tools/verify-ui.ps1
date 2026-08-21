@@ -64,8 +64,8 @@ if (Test-Path $channelTest) {
     $hits = Select-String -Path $channelTest -Pattern ":8091"
     foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
 }
-# CMake: skip FATAL_ERROR. Allow Qt6::Network on the artwork-linked target
-# and on tst_artwork_channel. Still fail https:// and Qt6::Http.
+# CMake: skip FATAL_ERROR. Allow Qt6::Network on TripPlannerNetwork and
+# on tst_artwork_channel. Still fail https:// and Qt6::Http.
 Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction SilentlyContinue | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://"
     foreach ($h in $hits) {
@@ -80,7 +80,8 @@ Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction Sil
             }
             $allow = $false
             if ($rel -eq "CMakeLists.txt" -and $line -match "find_package\(Qt6") { $allow = $true }
-            if ($line -match "TripPlannerCore" -and $line -match "Qt6::Network") { $allow = $true }
+            if ($rel -eq "CMakeLists.txt" -and $line -match "_lib MATCHES") { $allow = $true }
+            if ($line -match "TripPlannerNetwork" -and $line -match "Qt6::Network") { $allow = $true }
             if ($line -match "tst_artwork_channel" -and $line -match "Qt6::Network") { $allow = $true }
             if ($allow) { continue }
         }

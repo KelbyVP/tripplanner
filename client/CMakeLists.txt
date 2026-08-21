@@ -27,16 +27,21 @@ qt_standard_project_setup(REQUIRES 6.11)
 # lands in the build root and qmllint cannot import TripPlanner.
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
-# Everything except main.cpp lives in a library so the test targets can link the
-# same objects the app runs, and so the QML module is importable from tests.
+# Domain is Qt Core only. Core has no direct Qt6::Network; that link is TripPlannerNetwork.
+set(TP_DOMAIN_SOURCES
+    src/fixture/FixtureTrip.cpp
+    src/fixture/HeroResolve.cpp
+    src/fixture/TripDataParser.cpp
+)
+qt_add_library(TripPlannerDomain STATIC ${TP_DOMAIN_SOURCES})
+target_include_directories(TripPlannerDomain PUBLIC src src/fixture)
+target_link_libraries(TripPlannerDomain PUBLIC Qt6::Core)
+
 set(TP_SOURCES
     src/TodayViewModel.cpp
     src/LeaveByViewModel.cpp
     src/data/FixtureRepository.cpp
     src/data/TripRepositorySignals.h
-    src/fixture/FixtureTrip.cpp
-    src/fixture/HeroResolve.cpp
-    src/fixture/TripDataParser.cpp
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp
@@ -46,8 +51,6 @@ set(TP_SOURCES
     src/artwork/ArtworkEnsure.cpp
     src/artwork/AssetReplyRouter.cpp
     src/artwork/ArtworkPipelineLog.cpp
-    src/artwork/ArtworkSession.cpp
-    src/artwork/QNetworkArtworkTransport.cpp
 )
 
 qt_add_library(TripPlannerCore STATIC ${TP_SOURCES})
@@ -108,11 +111,19 @@ qt_add_qml_module(TripPlannerCore
 )
 
 target_include_directories(TripPlannerCore PUBLIC src src/data src/fixture src/theme src/artwork)
-target_link_libraries(TripPlannerCore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
-target_link_libraries(TripPlannerCore PRIVATE Qt6::Network)
+target_link_libraries(TripPlannerCore PUBLIC TripPlannerDomain Qt6::Gui Qt6::Qml Qt6::Quick)
+
+set(TP_NETWORK_SOURCES
+    src/artwork/ArtworkSession.cpp
+    src/artwork/QNetworkArtworkTransport.cpp
+    src/artwork/BlockedQmlNetwork.cpp
+)
+qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
+target_include_directories(TripPlannerNetwork PUBLIC src src/artwork)
+target_link_libraries(TripPlannerNetwork PUBLIC TripPlannerCore Qt6::Network)
 
 qt_add_executable(TripPlannerApp src/main.cpp)
-target_link_libraries(TripPlannerApp PRIVATE TripPlannerCore TripPlannerCoreplugin)
+target_link_libraries(TripPlannerApp PRIVATE TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork)
 
 # Windows exe icon. Paths must stay in this file so verify-ui.ps1 sees them.
 if(WIN32)
@@ -195,12 +206,19 @@ if(ANDROID)
     target_link_libraries(TripPlannerApp PRIVATE dl log)
 endif()
 
-# WebSockets stay forbidden. The artwork channel may link the Network module.
-foreach(_tp_target TripPlannerCore TripPlannerApp)
+# WebSockets stay forbidden. Direct Qt6::Network is allowed only on TripPlannerNetwork.
+foreach(_tp_target TripPlannerDomain TripPlannerCore TripPlannerNetwork TripPlannerApp)
     get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
+    if(NOT _tp_libs)
+        get_target_property(_tp_libs ${_tp_target} INTERFACE_LINK_LIBRARIES)
+    endif()
     foreach(_lib IN LISTS _tp_libs)
         if(_lib MATCHES "Http|WebSockets|RemoteObjects")
             message(FATAL_ERROR "Brief 06b forbids ${_lib}")
+        endif()
+        if((_tp_target STREQUAL "TripPlannerCore" OR _tp_target STREQUAL "TripPlannerDomain")
+                AND _lib MATCHES "(Qt6|Qt)::Network")
+            message(FATAL_ERROR "${_tp_target} must not link ${_lib} directly")
         endif()
     endforeach()
 endforeach()

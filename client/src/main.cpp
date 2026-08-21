@@ -2,8 +2,11 @@
 #include <QQmlApplicationEngine>
 #include <QCoreApplication>
 
+#include "ArtworkSession.h"
+#include "BlockedQmlNetwork.h"
 #include "Fonts.h"
 #include "SkinController.h"
+#include "TodayViewModel.h"
 
 #ifdef Q_OS_ANDROID
 void tpRunFaceProbe();
@@ -26,11 +29,14 @@ int main(int argc, char *argv[])
             qWarning("Font load failed: %s", qUtf8Printable(path));
     }
 
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+
     const QStringList args = app.arguments();
 
     // Gate-only: load the QML module (the ABI-sensitive import) and exit.
     if (args.contains(QStringLiteral("--smoke"))) {
         QQmlApplicationEngine engine;
+        installBlockedQmlNetwork(&engine);
         engine.setInitialProperties({{QStringLiteral("initialPage"), QStringLiteral("today")}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml")));
         return engine.rootObjects().isEmpty() ? 1 : 0;
@@ -48,6 +54,7 @@ int main(int argc, char *argv[])
     }
 
     QQmlApplicationEngine engine;
+    installBlockedQmlNetwork(&engine);
     engine.setInitialProperties({{QStringLiteral("initialPage"), initialPage}});
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"));
