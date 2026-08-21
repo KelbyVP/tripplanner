@@ -1,5 +1,5 @@
 /**
- * Caption lib fallbacks and wired-half throws the C5 suite does not raise.
+ * Caption lib fallbacks, status transitions, and place-display edges.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 const lib = require(join(hooksDir, "caption_lib.js"))
 
-describe("caption_lib remaining branches", () => {
+describe("caption_lib fallbacks and transitions", () => {
   it("sha256WithBackend uses a security backend and throws when none exist (error)", () => {
     assert.equal(
       lib.sha256WithBackend("hi", { security: { sha256: (t) => "x" + t } }),
@@ -33,7 +33,7 @@ describe("caption_lib remaining branches", () => {
       row: { date: "2026-09-27", kind: "sea", port_name: "" },
       climate: {},
     })
-    assert.ok(sea.slot === "sea" || typeof sea.facts_hash === "string")
+    assert.equal(sea.slot, "sea")
     const holiday = lib.deriveContext({
       row: { date: "2026-07-01", kind: "port" },
       climate: {},
@@ -43,7 +43,7 @@ describe("caption_lib remaining branches", () => {
       row: { date: "2026-09-28", kind: "port", port_name: "Halifax" },
       climate: { precip_likely: true, t_high_c: 12 },
     })
-    assert.ok(portOnly.slot === "port" || typeof portOnly.facts_hash === "string")
+    assert.equal(portOnly.slot, "port")
     assert.equal(lib.nextStatusAllowed("approved", "published"), true)
     assert.equal(lib.nextStatusAllowed("published", "requested"), false)
     assert.equal(lib.slotOf("sea"), "sea")

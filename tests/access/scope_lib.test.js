@@ -1,6 +1,5 @@
 /**
- * Pure scope membership and AFTER_WRITE helpers. A live PocketBase
- * write never loads this file into Node's coverage map.
+ * Pure scope membership and AFTER_WRITE helpers (no PocketBase I/O).
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"

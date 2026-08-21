@@ -1,10 +1,10 @@
 /**
- * Tool-side branches the existing suites leave on the floor.
+ * CLI env, magick convert, FCM, seed allowlist, and pack-twin helpers.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { generateKeyPairSync } from "node:crypto"
-import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from "node:fs"
+import { mkdtempSync, writeFileSync, rmSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -243,7 +243,7 @@ describe("artwork-cli-bootstrap", () => {
   })
 })
 
-describe("export, convert, review, worker remaining branches", () => {
+describe("export, convert, review, and worker helpers", () => {
   it("exportAfterQueue reports a stamp failure (error)", async () => {
     const out = await exportAfterQueue({
       processed: 1,
@@ -605,7 +605,7 @@ describe("download, upsert, seed helpers, twins", () => {
       ["a@x.com", "b@y.com"]
     )
     assert.ok(emailsForPartyKey("kelby").length >= 1)
-    assert.ok(emailsForPartyKey("nope").length === 0 || true)
+    assert.deepEqual(emailsForPartyKey("nope"), [])
     const dry = dryRunEscapePartyResolution({})
     assert.equal(typeof dry.ok, "boolean")
     assert.throws(() => findEscapeTrip([]), /not found/)
@@ -772,27 +772,27 @@ describe("download, upsert, seed helpers, twins", () => {
       height: 8,
       params: {},
     })
-    let n = 0
-    const ok = await sdxlGenerate(
-      {
-        prompt: "p",
-        seed: 1,
-        width: 8,
-        height: 8,
-        params: { baseUrl: "http://x", timeoutMs: 60000, intervalMs: 1, clientId: "c1" },
-      },
-      {
-        now: () => 1,
-        sleep: async () => {},
-        postPrompt: async () => ({ prompt_id: "pid" }),
-        pollHistory: async () => {
-          n++
-          if (n === 1) return { pid: { status: { status_str: "error", messages: [["x", "boom"]] } } }
-          return {}
-        },
-      }
-    ).catch((e) => e)
-    assert.ok(ok instanceof Error || ok)
+    await assert.rejects(
+      () =>
+        sdxlGenerate(
+          {
+            prompt: "p",
+            seed: 1,
+            width: 8,
+            height: 8,
+            params: { baseUrl: "http://x", timeoutMs: 60000, intervalMs: 1, clientId: "c1" },
+          },
+          {
+            now: () => 1,
+            sleep: async () => {},
+            postPrompt: async () => ({ prompt_id: "pid" }),
+            pollHistory: async () => ({
+              pid: { status: { status_str: "error", messages: [["x", "boom"]] } },
+            }),
+          }
+        ),
+      /boom/
+    )
     const good = await sdxlGenerate(
       {
         prompt: "p",
@@ -873,18 +873,34 @@ describe("download, upsert, seed helpers, twins", () => {
     assert.equal(validatePack({ styles: {} }).ok, false)
   })
 
-  it("generateEscapeCaptions uses the default writer path when generateDay is omitted (edge)", async () => {
+  it("generateEscapeCaptions uses the injected writer when generateDay is omitted (edge)", async () => {
+    const lines = [
+      "We left the pier late.",
+      "The swell found us.",
+      "We walked until dusk.",
+      "The lights hummed softly.",
+      "We stayed below decks.",
+      "The night went long.",
+      "We read in the lounge.",
+      "The hours drifted by.",
+      "We watched a pale dusk.",
+      "We found a quiet quay.",
+      "The deck went quiet.",
+      "We bought warm bread.",
+      "The terrace felt warm.",
+      "We sat in the shade.",
+      "The market woke early.",
+      "We took the long walk.",
+      "We packed the last bag.",
+    ]
+    let i = 0
     const result = await generateEscapeCaptions({
       write: false,
-      writer: async () => ({ text: "We walked until dusk." }),
-      generateDay: async (day) => ({
-        ok: true,
-        date: day.date,
-        text: "We walked until dusk.",
-        attempt: 1,
-      }),
+      todayUtc: "2026-08-14",
+      writer: async () => ({ text: lines[i++] || "We packed the last bag." }),
     })
-    assert.equal(typeof result.ok, "boolean")
+    assert.equal(result.ok, true, result.error)
+    assert.equal(result.rows.length, 17)
   })
 
   it("packing climate paths honor env overrides (edge)", () => {
@@ -910,7 +926,7 @@ describe("download, upsert, seed helpers, twins", () => {
   })
 })
 
-describe("remaining tool branches for the floor", () => {
+describe("request, review, pack-twin, and Escape draft helpers", () => {
   it("findMagick probes PATH and convert validates size (expected)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-magick-"))
     writeFileSync(join(dir, "magick.cmd"), "@echo off\r\nexit /b 0\r\n")

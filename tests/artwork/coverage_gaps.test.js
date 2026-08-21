@@ -25,7 +25,7 @@ function rec(fields) {
   }
 }
 
-describe("artwork_prompt_lib remaining branches", () => {
+describe("artwork_prompt_lib ids, facts, and attempts", () => {
   it("getUniqueID reads get(), object ids, and a thrown get (edge)", () => {
     assert.equal(promptLib.getUniqueID(null), "")
     assert.equal(

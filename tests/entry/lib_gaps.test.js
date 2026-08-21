@@ -12,7 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const entry = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
 const bundle = require(join(root, "pb/pb_hooks/prompt_bundle_lib.js"))
 
-describe("entry_rules_lib remaining branches", () => {
+describe("entry_rules_lib pack, visits, and deadlines", () => {
   it("loadPack rejects a missing object, version, or regimes (error)", () => {
     assert.throws(() => entry.loadPack("nope"), /pack object required/)
     assert.throws(() => entry.loadPack({}), /pack_version required/)
