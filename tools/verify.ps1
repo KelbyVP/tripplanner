@@ -199,6 +199,7 @@ try {
     Write-Fail "coverage include list is empty"
   }
   $testFiles = @(
+    "tests/support/support.test.js",
     "tests/access/isolation.test.js",
     "tests/access/collection_rules.test.js",
     "tests/access/after_write.test.js",

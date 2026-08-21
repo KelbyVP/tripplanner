@@ -1,0 +1,143 @@
+/**
+ * Shared live-PocketBase helpers so each suite does not copy auth and creates.
+ */
+import PocketBase from "pocketbase"
+
+export const URL = process.env.TP_URL
+export const ADMIN_EMAIL = process.env.TP_ADMIN_EMAIL
+export const ADMIN_PASSWORD = process.env.TP_ADMIN_PASSWORD
+export const hasPb = Boolean(URL && ADMIN_EMAIL && ADMIN_PASSWORD)
+
+export const DEFAULT_PASSWORD = "TestPass-TripPlanner-01!"
+
+export function errStatus(e) {
+  return e?.status || e?.response?.status || 0
+}
+
+export function errText(e) {
+  return (e?.message || "") + " " + JSON.stringify(e?.response ?? {})
+}
+
+export function makeStamp() {
+  let s = ""
+  while (s.length < 8) s += Math.random().toString(36).slice(2)
+  return s.slice(0, 8)
+}
+
+export function client(url = URL) {
+  if (!url) throw new Error("TP_URL is missing")
+  const pb = new PocketBase(url)
+  pb.autoCancellation(false)
+  return pb
+}
+
+export async function authAdmin(opts = {}) {
+  const url = opts.url ?? URL
+  const email = opts.email ?? ADMIN_EMAIL
+  const password = opts.password ?? ADMIN_PASSWORD
+  if (!url) throw new Error("TP_URL is missing")
+  if (!email || !password) {
+    throw new Error("TP_ADMIN_EMAIL / TP_ADMIN_PASSWORD are missing")
+  }
+  const pb = client(url)
+  await pb.collection("_superusers").authWithPassword(email, password)
+  return pb
+}
+
+export async function createUser(pb, spec) {
+  const password = spec.password ?? DEFAULT_PASSWORD
+  return pb.collection("users").create({
+    email: spec.email,
+    password,
+    passwordConfirm: password,
+    emailVisibility: true,
+    verified: true,
+    display_name: spec.displayName ?? spec.display_name ?? spec.key,
+  })
+}
+
+export async function authUser(email, password = DEFAULT_PASSWORD, url = URL) {
+  const pb = client(url)
+  await pb.collection("users").authWithPassword(email, password)
+  return pb
+}
+
+export async function createScope(pb, body) {
+  return pb.collection("scopes").create(body)
+}
+
+export async function createTrip(pb, body) {
+  return pb.collection("trips").create(body)
+}
+
+export async function createDay(pb, body) {
+  return pb.collection("days").create(body)
+}
+
+export async function bootstrap(opts = {}) {
+  const prefix = opts.prefix
+  if (!prefix) throw new Error("bootstrap requires prefix")
+  const password = opts.password ?? DEFAULT_PASSWORD
+  const stamp = opts.stamp ?? makeStamp()
+  const admin = await authAdmin()
+  const userSpecs = normalizeUsers(opts.users ?? ["kelby"], prefix, stamp, password)
+  const users = {}
+  for (const spec of userSpecs) {
+    users[spec.key] = await createUser(admin, spec)
+  }
+  const owner = users[userSpecs[0].key]
+  const memberIds = userSpecs.map((s) => users[s.key].id)
+  let scope = null
+  let trip = null
+  if (opts.scope !== false) {
+    scope = await createScope(admin, {
+      label: opts.scopeLabel ?? `${prefix}-${stamp}`,
+      members: memberIds,
+      editors: opts.editors ? opts.editors.map((k) => users[k].id) : memberIds,
+      owners: opts.owners ? opts.owners.map((k) => users[k].id) : [owner.id],
+      enabled_modules: opts.modules ?? ["timeline"],
+    })
+  }
+  if (opts.trip) {
+    const tripSpec = typeof opts.trip === "object" ? opts.trip : {}
+    const body = {
+      scope: scope.id,
+      created_by: owner.id,
+      type: tripSpec.type ?? "cruise",
+      name: tripSpec.name ?? `${prefix} Escape ${stamp}`,
+      start: tripSpec.start ?? "2026-09-26",
+      end: tripSpec.end ?? "2026-10-12",
+    }
+    if (tripSpec.reservation) body.reservation = tripSpec.reservation
+    if (tripSpec.ship) body.ship = tripSpec.ship
+    trip = await createTrip(admin, body)
+    await admin.collection("scopes").update(scope.id, { trip: trip.id })
+    scope = await admin.collection("scopes").getOne(scope.id)
+  }
+  const sessions = {}
+  if (opts.sessions) {
+    for (const key of Object.keys(users)) {
+      sessions[key] = await authUser(users[key].email, password)
+    }
+  }
+  return { admin, stamp, password, url: URL, users, scope, trip, sessions }
+}
+
+function normalizeUsers(users, prefix, stamp, password) {
+  return users.map((u) => {
+    if (typeof u === "string") {
+      return {
+        key: u,
+        email: `${prefix}-${u}-${stamp}@tripplanner.test`,
+        displayName: `${prefix} ${u}`,
+        password,
+      }
+    }
+    return {
+      key: u.key,
+      email: u.email ?? `${prefix}-${u.key}-${stamp}@tripplanner.test`,
+      displayName: u.displayName ?? u.display_name ?? `${prefix} ${u.key}`,
+      password: u.password ?? password,
+    }
+  })
+}

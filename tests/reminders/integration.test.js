@@ -4,45 +4,38 @@
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
-import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
+import {
+  hasPb,
+  authAdmin,
+  createUser,
+  createScope,
+  makeStamp,
+  errText,
+} from "../support/index.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const { evaluate } = require(join(root, "pb/pb_hooks/reminders_lib.js"))
 const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
 
-const URL = process.env.TP_URL
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const skip = !URL || !EMAIL || !PASS
-
-function errText(e) {
-  return (e?.message || "") + " " + JSON.stringify(e?.response ?? {})
-}
-
-describe("reminders integration", { skip }, () => {
+describe("reminders integration", { skip: !hasPb }, () => {
   let pb
   let user
   let scope
   let stamp
 
   before(async () => {
-    pb = new PocketBase(URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
-    stamp = Math.random().toString(36).slice(2, 10)
-    user = await pb.collection("users").create({
+    pb = await authAdmin()
+    stamp = makeStamp()
+    user = await createUser(pb, {
       email: `rem-${stamp}@tripplanner.test`,
       password: "TestPass-Remind-2026!",
-      passwordConfirm: "TestPass-Remind-2026!",
-      emailVisibility: true,
-      verified: true,
-      display_name: "Reminder Test",
+      displayName: "Reminder Test",
     })
-    scope = await pb.collection("scopes").create({
+    scope = await createScope(pb, {
       label: `rem-scope-${stamp}`,
       members: [user.id],
       editors: [user.id],

@@ -7,16 +7,12 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { hasPb, authAdmin } from "../support/index.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
-
-const URL = process.env.TP_URL
-const EMAIL = process.env.TP_ADMIN_EMAIL
-const PASS = process.env.TP_ADMIN_PASSWORD
-const hasPb = Boolean(URL && EMAIL && PASS)
 
 function fieldNames(col) {
   return (col.fields || []).map((f) => f.name)
@@ -55,10 +51,7 @@ describe("CAPTION_OF live schema", { skip: !hasPb }, () => {
   let days
 
   before(async () => {
-    const { default: PocketBase } = await import("pocketbase")
-    const pb = new PocketBase(URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+    const pb = await authAdmin()
     const cols = await pb.collections.getFullList()
     schema = {}
     for (const c of cols) {
