@@ -166,54 +166,10 @@ try {
 
   $testOut = Join-Path $TmpRoot "test-out.txt"
   $testErr = Join-Path $TmpRoot "test-err.txt"
-  # Explicit file list only - do not glob tests/**.
+  # Explicit test file list only - do not glob tests/**.
   # Coverage is measured here, not by node's own --test-coverage-* thresholds.
-  # after_write_lib.js holds packing/artwork ON_WRITE bodies (floor below).
-  # scope_lib.js stays out: Brief 01-05 denorm paths run in PocketBase.
-  # comfy-http.mjs is excluded (Brief 08: fetch wrappers, no logic).
-  $coverageIncludes = @(
-    "pb/pb_hooks/packing_lib.js",
-    "pb/pb_hooks/packing_helpers.js",
-    "pb/pb_hooks/packing_stages.js",
-    "pb/pb_hooks/packing_attributes.js",
-    "pb/pb_hooks/packing_climate.js",
-    "pb/pb_hooks/packing_covers.js",
-    "pb/pb_hooks/packing_ncl_stub.js",
-    "pb/pb_hooks/packing_validate.js",
-    "pb/pb_hooks/packing_climate_pack.js",
-    "pb/pb_hooks/collection_rules.js",
-    "pb/pb_hooks/catalog.js",
-    "pb/pb_hooks/after_write_lib.js",
-    "pb/pb_hooks/artwork_prompt_lib.js",
-    "pb/pb_hooks/artwork_style_pack.js",
-    "pb/pb_hooks/caption_lib.js",
-    "pb/pb_hooks/caption_voice_pack.js",
-    "pb/pb_hooks/caption_facts_pack.js",
-    "pb/pb_hooks/days_caption_lib.js",
-    "tools/artwork-request-lib.mjs",
-    "tools/artwork-review-lib.mjs",
-    "tools/artwork-worker-lib.mjs",
-    "tools/comfy-lifecycle-lib.mjs",
-    "tools/export-artwork-bundle-lib.mjs",
-    "tools/seed-escape-artwork-lib.mjs",
-    "tools/sync-artwork-styles.mjs",
-    "tools/sync-caption-voice.mjs",
-    "tools/sync-caption-facts.mjs",
-    "tools/caption-request-lib.mjs",
-    "tools/caption-worker-lib.mjs",
-    "tools/caption-review-lib.mjs",
-    "tools/export-caption-bundle-lib.mjs",
-    "tools/sync-pack-twin.mjs",
-    "tools/escape-packing.mjs",
-    "tools/artwork-providers/index.mjs",
-    "tools/artwork-providers/fake.mjs",
-    "tools/artwork-providers/sdxl-comfyui.mjs",
-    "tools/caption-providers/index.mjs",
-    "tools/caption-providers/fake.mjs",
-    "tools/caption-providers/ollama-local.mjs",
-    "tools/sync-comfy-client.mjs",
-    "tools/vendor/comfy-client.cjs"
-  )
+  # Includes come from the tree so a new production file is measured without
+  # an editor adding it. HTTP fetch wrappers stay out (no logic to cover).
   $coverageExcludes = @(
     "tests/**",
     "node_modules/**",
@@ -221,6 +177,27 @@ try {
     "tools/comfy-lifecycle.mjs",
     "tools/caption-providers/ollama-http.mjs"
   )
+  $excludeExact = @{}
+  foreach ($e in $coverageExcludes) {
+    if ($e -notmatch '\*') { $excludeExact[$e] = $true }
+  }
+  $coverageIncludes = @(
+    Get-ChildItem $HookDir -Filter "*.js" -File | ForEach-Object {
+      "pb/pb_hooks/" + $_.Name
+    }
+    Get-ChildItem $PSScriptRoot -Filter "*.mjs" -File -Recurse | ForEach-Object {
+      $rel = $_.FullName.Substring($PSScriptRoot.Length).TrimStart('\')
+      "tools/" + ($rel -replace '\\', '/')
+    }
+    Get-ChildItem $PSScriptRoot -Filter "*.cjs" -File -Recurse | ForEach-Object {
+      $rel = $_.FullName.Substring($PSScriptRoot.Length).TrimStart('\')
+      "tools/" + ($rel -replace '\\', '/')
+    }
+  ) | Where-Object { -not $excludeExact.ContainsKey($_) } | Sort-Object -Unique
+  if ($coverageIncludes.Count -lt 1) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Fail "coverage include list is empty"
+  }
   $testFiles = @(
     "tests/access/isolation.test.js",
     "tests/access/collection_rules.test.js",
@@ -288,7 +265,8 @@ try {
     "tests/caption/generate.test.js",
     "tests/shared/comfy_client.test.js",
     "tests/tools/generated_code.test.js",
-    "tests/tools/deliver_notices.test.js"
+    "tests/tools/deliver_notices.test.js",
+    "tests/tools/coverage_includes.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")
