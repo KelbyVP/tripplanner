@@ -347,7 +347,9 @@ function runEvaluation(app) {
     }
     var bankScope = cash.resolveBankOrderScope({}, planScopeIds, plain)
     var cashOpts = null
-    if (bankScope) {
+    if (bankScope && typeof bankScope === "object") {
+      cashOpts = { cash_order_prompt: bankScope }
+    } else if (bankScope) {
       cashOpts = {
         bank_order_scope_id: bankScope,
         cash_plans: tripPlans,

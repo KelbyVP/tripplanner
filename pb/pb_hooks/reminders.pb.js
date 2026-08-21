@@ -14,5 +14,7 @@ cronAdd("reminder-eval-daily", "15 6 * * *", () => {
     eng.runEvaluation($app)
   } catch (err) {
     console.log("reminders: cron failed: " + err)
+    // Fail closed: a swallowed raise looks like a successful empty run.
+    throw err
   }
 })

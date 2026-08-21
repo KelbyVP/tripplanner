@@ -524,3 +524,49 @@ describe("reminders evaluate", () => {
   })
 
 })
+
+describe("reminder cron rejects a failed evaluation", () => {
+  it("a raised evaluation is rethrown rather than swallowed", () => {
+    const hooksDir = join(root, "pb/pb_hooks")
+    const cronJobs = []
+    const prevCronAdd = globalThis.cronAdd
+    const prevHooks = globalThis.__hooks
+    const prevApp = globalThis.$app
+    globalThis.cronAdd = function (name, spec, fn) {
+      cronJobs.push({ name: name, spec: spec, fn: fn })
+    }
+    globalThis.__hooks = hooksDir
+    globalThis.$app = {}
+
+    const evalPath = require.resolve(join(hooksDir, "reminders_eval_lib.js"))
+    const prevEval = require.cache[evalPath]
+    require.cache[evalPath] = {
+      id: evalPath,
+      filename: evalPath,
+      loaded: true,
+      exports: {
+        runEvaluation() {
+          throw new Error("evaluation boom")
+        },
+      },
+    }
+    const pbPath = require.resolve(join(hooksDir, "reminders.pb.js"))
+    const prevPb = require.cache[pbPath]
+    delete require.cache[pbPath]
+
+    try {
+      require(pbPath)
+      const job = cronJobs.find((j) => j.name === "reminder-eval-daily")
+      assert.ok(job, "cronAdd must register reminder-eval-daily")
+      assert.throws(() => job.fn(), /evaluation boom/)
+    } finally {
+      if (prevEval) require.cache[evalPath] = prevEval
+      else delete require.cache[evalPath]
+      if (prevPb) require.cache[pbPath] = prevPb
+      else delete require.cache[pbPath]
+      globalThis.cronAdd = prevCronAdd
+      globalThis.__hooks = prevHooks
+      globalThis.$app = prevApp
+    }
+  })
+})
