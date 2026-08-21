@@ -15,26 +15,53 @@ const defaultRoot = resolve(here, "..")
 export const UNIQUE_CONCERN_SQL =
   "CREATE UNIQUE INDEX idx_tasks_concern ON tasks (concern_key) WHERE concern_key != ''"
 
-export const SPECIAL_RULES = {
-  users: {
-    listRule:
-      '@request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)',
-    viewRule:
-      '@request.auth.id != "" && (id = @request.auth.id || @request.auth.visible_peers.id ?= id)',
-    createRule: null,
-    updateRule: "id = @request.auth.id",
-    deleteRule: null,
-  },
-  scopes: {
-    listRule: '@request.auth.id != "" && members.id ?= @request.auth.id',
-    viewRule: '@request.auth.id != "" && members.id ?= @request.auth.id',
-    createRule: '@request.auth.id != ""',
-    updateRule: '@request.auth.id != "" && owners.id ?= @request.auth.id',
-    deleteRule: '@request.auth.id != "" && owners.id ?= @request.auth.id',
-  },
+const RULE_KEYS = ["listRule", "viewRule", "createRule", "updateRule", "deleteRule"]
+
+function quotedRule(m) {
+  if (m[2] === "null") return null
+  if (m[3] != null) return m[3]
+  if (m[4] != null) return m[4]
+  throw new Error("unreadable 001 rule value")
 }
 
-const RULE_KEYS = ["listRule", "viewRule", "createRule", "updateRule", "deleteRule"]
+function fillRules(text, re) {
+  const out = {}
+  re.lastIndex = 0
+  let m
+  while ((m = re.exec(text))) {
+    out[m[1]] = quotedRule(m)
+  }
+  for (const key of RULE_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(out, key)) {
+      throw new Error("001 users/scopes rules missing " + key)
+    }
+  }
+  return out
+}
+
+export function parseSpineRules(text) {
+  const src = String(text || "")
+  const upEnd = src.indexOf("}, (app)")
+  const up = upEnd >= 0 ? src.slice(0, upEnd) : src
+  const users = fillRules(
+    up,
+    /users\.(listRule|viewRule|createRule|updateRule|deleteRule)\s*=\s*(null|'([^']*)'|"([^"]*)")/g
+  )
+  const colStart = up.indexOf("new Collection(")
+  const colEnd = up.indexOf("app.save(scopes)")
+  if (colStart < 0 || colEnd < 0 || colEnd <= colStart) {
+    throw new Error("001 users/scopes rules missing scopes collection")
+  }
+  const scopes = fillRules(
+    up.slice(colStart, colEnd),
+    /(listRule|viewRule|createRule|updateRule|deleteRule)\s*:\s*(null|'([^']*)'|"([^"]*)")/g
+  )
+  return { users, scopes }
+}
+
+export const SPECIAL_RULES = parseSpineRules(
+  readFileSync(join(defaultRoot, "pb/pb_migrations/001_access_spine.js"), "utf8")
+)
 
 export function hashIds(ids) {
   const sorted = (ids || []).map(String).sort()
@@ -105,15 +132,26 @@ export function probeEnv(env, args) {
   return { ok: true, url, email, password, manifestPath }
 }
 
-export function parseManifest(input) {
-  let data = input
-  if (typeof input === "string") {
-    try {
-      data = JSON.parse(input)
-    } catch {
-      throw new Error("manifest is not JSON")
-    }
+function collectionRow(name, count, hashRaw) {
+  if (!name) throw new Error("manifest collection missing name")
+  if (!Number.isInteger(count) || count < 0) {
+    throw new Error(
+      "manifest collection " + name + " count must be a non-negative integer"
+    )
   }
+  const hash = String(hashRaw || "")
+    .replace(/`/g, "")
+    .trim()
+    .toLowerCase()
+  if (!/^[0-9a-f]{64}$/.test(hash)) {
+    throw new Error(
+      "manifest collection " + name + " ids_sha256 must be 64 hex chars"
+    )
+  }
+  return { count, ids_sha256: hash }
+}
+
+function normalizeManifestCollections(data) {
   if (!data || typeof data !== "object") {
     throw new Error("manifest collections missing")
   }
@@ -135,25 +173,66 @@ export function parseManifest(input) {
   }
   const collections = {}
   for (const [name, row] of entries) {
-    if (!name) throw new Error("manifest collection missing name")
     if (!row || typeof row !== "object") {
       throw new Error("manifest collection " + name + " invalid")
     }
-    const count = row.count
-    if (!Number.isInteger(count) || count < 0) {
-      throw new Error(
-        "manifest collection " + name + " count must be a non-negative integer"
-      )
-    }
-    const hash = String(row.ids_sha256 || "").toLowerCase()
-    if (!/^[0-9a-f]{64}$/.test(hash)) {
-      throw new Error(
-        "manifest collection " + name + " ids_sha256 must be 64 hex chars"
-      )
-    }
-    collections[name] = { count, ids_sha256: hash }
+    collections[name] = collectionRow(name, row.count, row.ids_sha256)
   }
   return { collections }
+}
+
+export function parseManifestMarkdown(text) {
+  const src = String(text || "")
+  if (!/Phase A depth 2/.test(src)) {
+    throw new Error("not a Phase A depth 2 content manifest")
+  }
+  const collections = {}
+  const lines = src.split(/\r?\n/)
+  let inTable = false
+  let headerSeen = false
+  for (const line of lines) {
+    if (/^\|\s*Collection\s*\|\s*Rows\s*\|\s*ids sha256\s*\|/.test(line)) {
+      inTable = true
+      headerSeen = true
+      continue
+    }
+    if (!inTable) continue
+    if (!/^\|/.test(line)) {
+      inTable = false
+      continue
+    }
+    if (/^\|\s*-+/.test(line)) continue
+    const cells = line.split("|").map((c) => c.trim()).filter((_c, i, arr) => {
+      return i > 0 && i < arr.length - 1
+    })
+    if (cells.length < 3) continue
+    const name = cells[0]
+    if (!name) continue
+    const count = Number(cells[1])
+    collections[name] = collectionRow(name, count, cells[2])
+  }
+  if (!headerSeen || Object.keys(collections).length < 1) {
+    throw new Error("Collections table missing")
+  }
+  return { collections }
+}
+
+export function parseManifest(input) {
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    return normalizeManifestCollections(input)
+  }
+  if (typeof input !== "string") {
+    throw new Error("manifest collections missing")
+  }
+  try {
+    const data = JSON.parse(input)
+    if (data && typeof data === "object" && data.collections != null) {
+      return normalizeManifestCollections(data)
+    }
+  } catch {
+    // Wave 3 dated manifests are markdown, not JSON.
+  }
+  return parseManifestMarkdown(input)
 }
 
 function parseManifestFile(path, readFile) {
@@ -165,10 +244,7 @@ function parseManifestFile(path, readFile) {
 export function loadExpectedRules(root, io) {
   const fs = io || { readdirSync, readFileSync }
   const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
-  const expected = {
-    users: { ...SPECIAL_RULES.users },
-    scopes: { ...SPECIAL_RULES.scopes },
-  }
+  const expected = {}
   const dir = join(root, "pb/pb_migrations")
   let files
   try {
@@ -187,6 +263,11 @@ export function loadExpectedRules(root, io) {
         "unreadable migrations: " + (e && e.message ? e.message : String(e))
       )
     }
+    if (/users\.listRule/.test(text) || /name:\s*"scopes"/.test(text)) {
+      const special = parseSpineRules(text)
+      expected.users = special.users
+      expected.scopes = special.scopes
+    }
     re.lastIndex = 0
     let m
     while ((m = re.exec(text))) {
@@ -202,6 +283,9 @@ export function loadExpectedRules(root, io) {
         deleteRule: rules.deleteRule,
       }
     }
+  }
+  if (!expected.users || !expected.scopes) {
+    throw new Error("001 users/scopes rules missing")
   }
   return expected
 }

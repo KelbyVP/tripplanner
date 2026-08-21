@@ -23,6 +23,7 @@ import {
   hashIds,
   parseArgs,
   parseManifest,
+  parseSpineRules,
   probeEnv,
   loadExpectedRules,
   hasUniqueConcernIndex,
@@ -161,7 +162,7 @@ describe("verify-prod pure helpers", () => {
 
   it("parseManifest refuses missing collections, bad count, and short hash (error)", () => {
     assert.throws(() => parseManifest({}), /collections/)
-    assert.throws(() => parseManifest("{"), /JSON|JSON/)
+    assert.throws(() => parseManifest("{"), /JSON|manifest|Collections/)
     assert.throws(() => parseManifest({ collections: [] }), /no collections/)
     assert.throws(
       () => parseManifest({ collections: { trips: { count: 1 } } }),
@@ -196,6 +197,72 @@ describe("verify-prod pure helpers", () => {
     assert.throws(() => parseManifest({ collections: { trips: null } }), /invalid/)
     assert.throws(() => parseManifest({ collections: {} }), /no collections/)
     assert.throws(() => parseManifest(null), /collections missing/)
+  })
+
+  it("parseManifest accepts a depth-2 markdown table (expected)", () => {
+    const md = [
+      "# Phase A depth 2 — content manifest — 2026-08-21",
+      "",
+      "## Collections",
+      "",
+      "| Collection | Rows | ids sha256 |",
+      "|---|---|---|",
+      "| trips | 1 | `" + emptyHash + "` |",
+      "| days | 0 | " + emptyHash.toUpperCase() + " |",
+      "",
+    ].join("\n")
+    const parsed = parseManifest(md)
+    assert.equal(parsed.collections.trips.count, 1)
+    assert.equal(parsed.collections.trips.ids_sha256, emptyHash)
+    assert.equal(parsed.collections.days.count, 0)
+    assert.equal(parsed.collections.days.ids_sha256, emptyHash)
+  })
+
+  it("parseManifest refuses a truncated or garbage depth-2 table (error)", () => {
+    assert.throws(
+      () =>
+        parseManifest(
+          [
+            "# Phase A depth 2 — content manifest — 2026-08-21",
+            "",
+            "## Collections",
+            "",
+            "| Collection | Rows | ids sha256 |",
+            "|---|---|---|",
+          ].join("\n")
+        ),
+      /Collections|unreadable|manifest/
+    )
+    assert.throws(
+      () =>
+        parseManifest(
+          [
+            "# Phase A depth 2 — content manifest — 2026-08-21",
+            "",
+            "## Collections",
+            "",
+            "| Collection | Rows | ids sha256 |",
+            "|---|---|---|",
+            "| trips | 1 | not-a-hash |",
+          ].join("\n")
+        ),
+      /ids_sha256|sha256/
+    )
+    assert.throws(
+      () =>
+        parseManifest(
+          [
+            "# Phase A depth 2 — content manifest — 2026-08-21",
+            "",
+            "## Collections",
+            "",
+            "| Collection | Rows | ids sha256 |",
+            "|---|---|---|",
+            "| trips | -1 | " + emptyHash + " |",
+          ].join("\n")
+        ),
+      /count|integer|rows/
+    )
   })
 
   it("parseArgs reads known flags and ignores a dangling flag (edge)", () => {
@@ -249,6 +316,13 @@ describe("verify-prod pure helpers", () => {
     assert.equal(expected.devices.createRule, RULES.T4.createRule)
     assert.equal(expected.places.listRule, null)
     assert.equal(expected.tasks.listRule, RULES.T1.listRule)
+    const spine = readFileSync(join(root, "pb/pb_migrations/001_access_spine.js"), "utf8")
+    const from001 = parseSpineRules(spine)
+    assert.deepEqual(expected.users, from001.users)
+    assert.deepEqual(expected.scopes, from001.scopes)
+    assert.equal(spine.includes(from001.users.listRule), true)
+    assert.equal(spine.includes(from001.scopes.deleteRule), true)
+    assert.deepEqual(SPECIAL_RULES.users, from001.users)
   })
 
   it("loadExpectedRules fails closed when the migrations dir is unreadable (error)", () => {
@@ -288,6 +362,19 @@ describe("verify-prod pure helpers", () => {
         }),
       /unknown template T9/
     )
+    assert.throws(
+      () =>
+        loadExpectedRules(root, {
+          readdirSync() {
+            return ["002_collections.js"]
+          },
+          readFileSync() {
+            return 'define(app, users, scopes, "trips", "T1", [])'
+          },
+        }),
+      /001 users\/scopes rules missing/
+    )
+    assert.throws(() => parseSpineRules("migrate((app) => {})"), /001/)
   })
 
   it("hasUniqueConcernIndex requires the 006 partial unique index (expected/error)", () => {
@@ -444,6 +531,21 @@ describe("verify-prod runProbe with fakes", () => {
     assert.equal(result.ok, true, result.errors && result.errors.join("; "))
     assert.equal(result.exitCode, 0)
     assert.match(result.line, /PASS/)
+    const md = [
+      "# Phase A depth 2 — content manifest — 2026-08-21",
+      "",
+      "## Collections",
+      "",
+      "| Collection | Rows | ids sha256 |",
+      "|---|---|---|",
+      ...Object.entries(world.manifest.collections).map(
+        ([name, row]) =>
+          "| " + name + " | " + row.count + " | `" + row.ids_sha256 + "` |"
+      ),
+      "",
+    ].join("\n")
+    const fromMd = await runProbe({ pb, manifest: md, root })
+    assert.equal(fromMd.ok, true, fromMd.errors && fromMd.errors.join("; "))
     assert.equal(pb.writes.create.length, 0)
     assert.equal(pb.writes.update.length, 0)
     assert.equal(pb.writes.delete.length, 0)
