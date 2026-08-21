@@ -90,6 +90,9 @@ public:
     /// Builds the QML singleton and wires it to the process fixture repository.
     static TodayViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
+    using CreateAttach = void (*)(TodayViewModel *);
+    static void setCreateAttach(CreateAttach fn);
+
     void setTripRepository(ITripRepository *repo);
 
     /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.
