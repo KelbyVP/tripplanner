@@ -1,6 +1,7 @@
 /**
  * A thrown recipient lookup must abort the run so later tasks cannot be
- * recorded as "no enabled push_tokens".
+ * recorded as "no enabled push_tokens". A missing TP_URL aborts. A run
+ * that recorded failed sends does not report success.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
@@ -125,5 +126,38 @@ describe("deliver-notices run (S17, C15)", () => {
     assert.equal(pb.calls.getOne.filter((c) => c.name === "scopes").length, 1)
     assert.equal(skippedNoTokens(pb).length, 2)
     assert.equal(summary.skipped, 2)
+  })
+})
+
+describe("deliver-notices run (C21)", () => {
+  it("aborts when TP_URL is missing rather than defaulting to the gate port", async () => {
+    await assert.rejects(
+      () =>
+        run({
+          env: {
+            TP_ADMIN_EMAIL: "admin@tripplanner.test",
+            TP_ADMIN_PASSWORD: "secret",
+          },
+        }),
+      (err) => {
+        assert.match(String(err && err.message), /TP_URL/)
+        assert.doesNotMatch(String(err && err.message), /127\.0\.0\.1:18091/)
+        return true
+      }
+    )
+  })
+
+  it("a failed delivery run exits nonzero", async () => {
+    const pb = makePb({
+      tasks: { list: [dueTask("t1")] },
+      scopes: { byId: { s1: { id: "s1", members: ["u1"] } } },
+      push_tokens: {
+        list: [{ id: "tok1", user: "u1", token: "device-1", enabled: true }],
+      },
+    })
+    const sendFcm = async () => ({ outcome: "failed", detail: "fcm down" })
+    const summary = await run({ pb, sendFcm })
+    assert.equal(summary.failed, 1)
+    assert.equal(summary.exitCode, 1)
   })
 })

@@ -23,18 +23,21 @@ const util = require(
 
 export async function run(opts = {}) {
   const env = opts.env || process.env
-  const URL = env.TP_URL || "http://127.0.0.1:18091"
   const EMAIL = env.TP_ADMIN_EMAIL
   const PASS = env.TP_ADMIN_PASSWORD
   const SA = env.FCM_SERVICE_ACCOUNT_PATH || ""
+  const deliverPush = opts.sendFcm || sendFcm
 
   let pb = opts.pb
   if (!pb) {
+    if (!env.TP_URL) {
+      throw new Error("TP_URL required")
+    }
     if (!EMAIL || !PASS) {
       console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
       process.exit(2)
     }
-    pb = new PocketBase(URL)
+    pb = new PocketBase(env.TP_URL)
     pb.autoCancellation(false)
     await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
   }
@@ -115,7 +118,7 @@ export async function run(opts = {}) {
 
     let anySent = false
     for (const tok of tokens) {
-      const result = await sendFcm({
+      const result = await deliverPush({
         serviceAccountPath: SA,
         deviceToken: tok.token,
         // title===body locked (generic non-PII).
@@ -155,7 +158,7 @@ export async function run(opts = {}) {
 
   const summary = { today, sent, skipped, failed, tasks: tasks.length }
   console.log(JSON.stringify(summary))
-  return summary
+  return { ...summary, exitCode: failed > 0 ? 1 : 0 }
 }
 
 const isMain =
@@ -163,8 +166,12 @@ const isMain =
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 
 if (isMain) {
-  run().catch((err) => {
-    console.error(err)
-    process.exit(1)
-  })
+  run()
+    .then((summary) => {
+      process.exit(summary.exitCode)
+    })
+    .catch((err) => {
+      console.error(err)
+      process.exit(1)
+    })
 }
