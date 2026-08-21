@@ -419,6 +419,87 @@ describe("entry rules pack + library", () => {
     )
   })
 
+  it("unparsable deadline, unmapped country, and unknown deadline_mode each throw", () => {
+    const party = [travelersUS[0]]
+    const canadaDays = [{ date: "2026-09-28", country: "Canada" }]
+    const badStartTrip = { ...trip, start: "not-a-date" }
+
+    const unparsableCheckPack = {
+      pack_version: "t",
+      regimes: [
+        {
+          id: "canada",
+          match_countries: ["Canada"],
+          checks: [
+            {
+              id: "docs",
+              kind: "regime_checklist",
+              deadline_mode: "trip_start",
+              title: "X",
+            },
+          ],
+        },
+      ],
+    }
+    assert.throws(
+      () =>
+        buildEntryPrompts(
+          badStartTrip,
+          canadaDays,
+          party,
+          docsUS,
+          unparsableCheckPack
+        ),
+      /unparsable deadline/
+    )
+
+    const unparsableMetaPack = {
+      pack_version: "t",
+      regimes: [],
+      trip_meta_checks: [
+        {
+          id: "pre",
+          deadline_mode: "trip_start",
+          title: "X",
+        },
+      ],
+    }
+    assert.throws(
+      () =>
+        buildEntryPrompts(badStartTrip, [], party, docsUS, unparsableMetaPack),
+      /unparsable deadline/
+    )
+
+    assert.throws(
+      () =>
+        resolveRegimeVisits([{ date: "2026-10-04", country: "France" }], pack),
+      /unmapped country/
+    )
+
+    const unknownModePack = {
+      pack_version: "t",
+      regimes: [
+        {
+          id: "canada",
+          match_countries: ["Canada"],
+          checks: [
+            {
+              id: "docs",
+              kind: "regime_checklist",
+              deadline_mode: "not_a_mode",
+              title: "X",
+            },
+          ],
+        },
+      ],
+    }
+    assert.throws(
+      () =>
+        buildEntryPrompts(trip, canadaDays, party, docsUS, unknownModePack),
+      /unknown deadline_mode/
+    )
+  })
+
   it("every entry prompt has source entry, metadata, short keys, bounded detail", () => {
     const party = selectTripParty(trip, travelersUS, scopes, {
       allowlistTravelerIds: ["travKelby", "travJill"],
