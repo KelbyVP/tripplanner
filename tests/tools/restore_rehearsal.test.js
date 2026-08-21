@@ -18,7 +18,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { hasPb, authAdmin } from "../support/index.js"
-import { hashIds, snapshotLive } from "../../tools/verify-prod.mjs"
+import { hashIds, parseManifest, snapshotLive } from "../../tools/verify-prod.mjs"
 import {
   FORBIDDEN_PORTS,
   PRODUCTION_PB_DATA,
@@ -142,6 +142,19 @@ describe("restore-rehearsal port and copy guards", () => {
     assert.equal(isProductionPbData(""), false)
   })
 
+  it("isProductionPbData refuses a relative pb_data that resolves to production (error)", () => {
+    const prodParent = "Z:\\Dad\\Coding\\TripPlanner\\pb"
+    assert.equal(isProductionPbData("pb_data", { cwd: prodParent }), true)
+    assert.equal(isProductionPbData(".\\pb_data", { cwd: prodParent }), true)
+    assert.equal(isProductionPbData("pb_data", { cwd: "C:\\other" }), false)
+    assert.equal(
+      isProductionPbData("C:\\scratch\\copy", {
+        realpathSync: () => PRODUCTION_PB_DATA,
+      }),
+      true
+    )
+  })
+
   it("assertCopyPath refuses a missing copy path (error)", () => {
     assert.throws(() => assertCopyPath(""), /copy path/)
     assert.throws(() => assertCopyPath(null), /copy path/)
@@ -153,6 +166,10 @@ describe("restore-rehearsal port and copy guards", () => {
 
   it("assertCopyPath refuses production pb_data, a file, and a dir without data.db (error)", () => {
     assert.throws(() => assertCopyPath(PRODUCTION_PB_DATA), /production pb_data/)
+    assert.throws(
+      () => assertCopyPath("pb_data", { cwd: "Z:\\Dad\\Coding\\TripPlanner\\pb" }),
+      /production pb_data/
+    )
     const file = tempCopy({ asFile: true })
     const empty = tempCopy({ withDb: false })
     try {
@@ -168,6 +185,45 @@ describe("restore-rehearsal port and copy guards", () => {
     const copy = tempCopy()
     try {
       assert.equal(assertCopyPath(copy.path), copy.path)
+    } finally {
+      copy.cleanup()
+    }
+  })
+
+  it("assertCopyPath refuses a copy whose realpath is production pb_data (error)", () => {
+    const copy = tempCopy()
+    try {
+      let n = 0
+      assert.throws(
+        () =>
+          assertCopyPath(copy.path, {
+            existsSync() {
+              return true
+            },
+            statSync() {
+              return { isDirectory: () => true }
+            },
+            realpathSync() {
+              n += 1
+              return n === 1 ? copy.path : PRODUCTION_PB_DATA
+            },
+          }),
+        /production pb_data/
+      )
+      assert.equal(
+        assertCopyPath(copy.path, {
+          existsSync() {
+            return true
+          },
+          statSync() {
+            return { isDirectory: () => true }
+          },
+          realpathSync() {
+            throw new Error("eacces")
+          },
+        }),
+        copy.path
+      )
     } finally {
       copy.cleanup()
     }
@@ -421,6 +477,87 @@ describe("A.5 foundation, health tracker, and count compare", () => {
       "-File",
     ])
     assert.equal(seen[0].args[4], foundationPath)
+  })
+
+  it("fails closed when serve-applied packing_plans and captions are absent from the dated manifest (error)", async () => {
+    const manifest = parseManifest(
+      readFileSync(join(root, "docs/phase-a-depth2-2026-08-21.md"), "utf8")
+    )
+    const names = Object.keys(manifest.collections)
+    assert.equal(names.length, 31)
+    assert.equal(manifest.collections.days.count, 17)
+    assert.equal(manifest.collections.trips.count, 1)
+    assert.equal(manifest.collections.packing_plans, undefined)
+    assert.equal(manifest.collections.captions, undefined)
+    const liveByName = {
+      ...manifest.collections,
+      packing_plans: { count: 0, ids_sha256: emptyHash },
+      captions: { count: 0, ids_sha256: emptyHash },
+    }
+    const foundation = {
+      ok: true,
+      exitCode: 0,
+      collections: 31,
+      errors: [],
+    }
+    const healthTracker = { ok: true, status: 200 }
+    const evaluated = evaluateA5({
+      liveByName,
+      manifest,
+      foundation,
+      healthTracker,
+    })
+    assert.equal(evaluated.ok, false)
+    assert.ok(evaluated.errors.some((e) => /packing_plans/.test(e) && /manifest/.test(e)))
+    assert.ok(evaluated.errors.some((e) => /captions/.test(e) && /manifest/.test(e)))
+    const copy = tempCopy()
+    try {
+      const result = await runRehearsal({
+        env: {
+          TP_ADMIN_EMAIL: "a@b.c",
+          TP_ADMIN_PASSWORD: "p",
+          TP_REHEARSAL_COPY: copy.path,
+          TP_REHEARSAL_PORT: "18093",
+          TP_URL: "http://127.0.0.1:18093",
+        },
+        manifest,
+        liveByName,
+        foundation,
+        healthTracker,
+      })
+      assert.equal(result.ok, false)
+      assert.ok(result.errors.some((e) => /packing_plans/.test(e)))
+      assert.ok(result.errors.some((e) => /captions/.test(e)))
+    } finally {
+      copy.cleanup()
+    }
+  })
+
+  it("passes A.5 when live matches the dated 31-collection manifest (expected)", async () => {
+    const manifest = parseManifest(
+      readFileSync(join(root, "docs/phase-a-depth2-2026-08-21.md"), "utf8")
+    )
+    assert.equal(Object.keys(manifest.collections).length, 31)
+    const copy = tempCopy()
+    try {
+      const result = await runRehearsal({
+        env: {
+          TP_ADMIN_EMAIL: "a@b.c",
+          TP_ADMIN_PASSWORD: "p",
+          TP_REHEARSAL_COPY: copy.path,
+          TP_REHEARSAL_PORT: "18093",
+          TP_URL: "http://127.0.0.1:18093",
+        },
+        manifest,
+        liveByName: manifest.collections,
+        foundation: { ok: true, exitCode: 0, collections: 31, errors: [] },
+        healthTracker: { ok: true, status: 200 },
+      })
+      assert.equal(result.ok, true, result.errors && result.errors.join("; "))
+      assert.match(result.line, /counts 31\/31/)
+    } finally {
+      copy.cleanup()
+    }
   })
 
   it("evaluateA5 fails closed on a count or id-hash mismatch (error)", () => {
@@ -1308,6 +1445,11 @@ describe("restore-rehearsal.ps1 wrapper", () => {
     assert.doesNotMatch(src, /LocalPort\s+8090/)
     assert.doesNotMatch(src, /LocalPort\s+8091/)
     assert.match(src, /Copy-Item/)
+    assert.match(src, /"--dir", \$script:Scratch/)
+    assert.match(src, /_rehearsal_migrations/)
+    assert.match(src, /"--migrationsDir", \$emptyMig/)
+    assert.doesNotMatch(src, /Join-Path \$PbRoot "pb_migrations"/)
+    assert.doesNotMatch(src, /Join-Path \$Root "pb\\pb_migrations"/)
     const mjs = readFileSync(mjsPath, "utf8")
     assert.doesNotMatch(mjs, /collection\([^)]*\)\s*\.\s*(create|update|delete)\(/)
     assert.match(mjs, /never migrate down/)
@@ -1394,6 +1536,27 @@ describe("restore-rehearsal.ps1 wrapper", () => {
     )
     assert.notEqual(r.status, 0)
     assert.match((r.stdout || "") + (r.stderr || ""), /missing copy path/)
+  })
+
+  it("fails closed when -CopyPath is the production pb_data path (error)", () => {
+    const env = { ...process.env }
+    const r = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        ps1Path,
+        "-CopyPath",
+        "Z:\\Dad\\Coding\\TripPlanner\\pb\\pb_data",
+        "-Port",
+        "18093",
+      ],
+      { encoding: "utf8", env }
+    )
+    assert.notEqual(r.status, 0)
+    assert.match((r.stdout || "") + (r.stderr || ""), /production pb_data/)
   })
 })
 
