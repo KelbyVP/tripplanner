@@ -271,4 +271,172 @@ describe("days and occasions artwork enqueue gaps", () => {
       catalog
     )
   })
+
+  it("live lookup skip, throw, and null rows (error)", () => {
+    const dayFields = {
+      id: "d1",
+      port_name: "Halifax",
+      country: "Canada",
+      kind: "port",
+      date: "2026-09-29",
+      scope: "s1",
+      created_by: "u1",
+    }
+    const key = promptLib.subjectKey("days", dayFields, catalog.ARTWORK_OF.days)
+    const liveSkip = daysLib.enqueueDayPostcard(
+      {
+        findRecordsByFilter() {
+          return [
+            {
+              id: "a1",
+              get(name) {
+                if (name === "subject_key") return key
+                if (name === "role") return "postcard"
+                if (name === "status") return "published"
+                return ""
+              },
+            },
+          ]
+        },
+      },
+      rec(dayFields),
+      null,
+      promptLib,
+      catalog
+    )
+    assert.equal(liveSkip.skipped, true)
+    const thrown = daysLib.enqueueDayPostcard(
+      {
+        findRecordsByFilter() {
+          throw new Error("db down")
+        },
+      },
+      rec(dayFields),
+      null,
+      promptLib,
+      catalog
+    )
+    assert.equal(thrown.ok, false)
+    const noFn = daysLib.enqueueDayPostcard({}, rec(dayFields), null, promptLib, catalog)
+    assert.equal(noFn.ok, false)
+    const prev = globalThis.Record
+    globalThis.Record = function Record() {
+      this._f = {}
+      this.set = (k, v) => {
+        this._f[k] = v
+      }
+      this.get = (k) => this._f[k]
+    }
+    try {
+      const saved = daysLib.enqueueDayPostcard(
+        {
+          findRecordsByFilter() {
+            return null
+          },
+          findCollectionByNameOrId() {
+            return { name: "artworks" }
+          },
+          save() {},
+        },
+        rec(dayFields),
+        rec({ ...dayFields, country: "Portugal", port_name: "Lisbon" }),
+        promptLib,
+        catalog
+      )
+      assert.equal(saved.ok, true, saved.error)
+      const breakfast = rec({
+        id: "occ1",
+        day: "day4",
+        start: "08:00",
+        label: "Breakfast",
+        kind: "other",
+        exposure: "indoor",
+        dress_code: "casual",
+        scope: "s1",
+        created_by: "u1",
+      })
+      const occKey = promptLib.subjectKey(
+        "occasions",
+        occLib.occasionFromRecord(breakfast),
+        catalog.ARTWORK_OF.occasions
+      )
+      const occLive = occLib.enqueueOccasionPostcard(
+        {
+          findRecordsByFilter() {
+            return [
+              {
+                id: "a2",
+                get(name) {
+                  if (name === "subject_key") return occKey
+                  if (name === "role") return "postcard"
+                  if (name === "status") return "requested"
+                  return ""
+                },
+              },
+            ]
+          },
+        },
+        breakfast,
+        null,
+        promptLib,
+        catalog
+      )
+      assert.equal(occLive.skipped, true)
+      const occThrow = occLib.enqueueOccasionPostcard(
+        {
+          findRecordsByFilter() {
+            throw new Error("occ db")
+          },
+        },
+        breakfast,
+        null,
+        promptLib,
+        catalog
+      )
+      assert.equal(occThrow.ok, false)
+      const dayRec = rec({
+        id: "day4",
+        port_name: "Halifax",
+        country: "Canada",
+        kind: "port",
+        date: "2026-09-29",
+      })
+      const occSaved = occLib.enqueueOccasionPostcard(
+        {
+          findRecordsByFilter() {
+            return []
+          },
+          findRecordById() {
+            return dayRec
+          },
+          findCollectionByNameOrId() {
+            return { name: "artworks" }
+          },
+          save() {},
+        },
+        breakfast,
+        rec({ id: "occ1", day: "other", start: "09:00", label: "Lunch" }),
+        promptLib,
+        catalog
+      )
+      assert.equal(occSaved.ok, true, occSaved.error)
+    } finally {
+      globalThis.Record = prev
+    }
+    assert.equal(daysLib.liveDuplicateExists([], "", "postcard"), false)
+    assert.equal(daysLib.liveDuplicateExists([{ subject_key: "k", role: "postcard", status: "published" }], "k"), true)
+    assert.equal(daysLib.shouldRequestDayArtwork({ id: "d1", country: null, port_name: null }, catalog.ARTWORK_OF.days, [], { country: undefined, port_name: undefined }), false)
+    assert.equal(daysLib.shouldRequestDayArtwork({ id: "d1", country: "Canada", port_name: "X" }, catalog.ARTWORK_OF.days, [], { country: "Canada", port_name: "Y" }), true)
+    assert.equal(occLib.liveDuplicateExists([{ subject_key: "k", role: "postcard", status: "generating" }], "k"), true)
+    assert.equal(occLib.shouldRequestOccasionArtwork({ id: "o1", day: null, start: null, label: null }, catalog.ARTWORK_OF.occasions, [], { day: undefined, start: undefined, label: undefined }), false)
+    daysLib.dayFromRecord({
+      id: "plain",
+      port_name: "Halifax",
+      country: "Canada",
+      kind: "port",
+      date: "2026-09-29",
+    })
+    daysLib.thinCreateBody({ id: 0, scope: { name: "x" }, created_by: 0 })
+    occLib.thinCreateBody({ id: { id: "oid" }, scope: { id: "s" }, created_by: { id: "u" } })
+  })
 })

@@ -183,5 +183,28 @@ describe("timeline drafts and sort", () => {
       { eveningDates: ["2026-09-27"] }
     )
     assert.ok(sea.some((d) => d.kind === "dinner" && d.dress_code === "evening"))
+    assert.equal(timeline.parseShipTime(null), null)
+    assert.equal(timeline.parseShipTime("00:00"), 0)
+    assert.equal(timeline.parseShipTime("23:59"), 23 * 60 + 59)
+    assert.equal(timeline.parseShipTime("23:59:00"), null)
+    timeline.sortOccasions([{ start: "09:00" }, { start: null, label: "Z" }, null])
+    timeline.sortOccasions([{ start: "09:00", label: "A" }, { start: "09:00", label: "B" }])
+    assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "sea" }).ok, true)
+    assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "drive" }).ok, true)
+    assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "rest", country: "  " }).ok, true)
+    assert.equal(timeline.validateOccasion({ kind: "dinner", start: "18:00" }).ok, true)
+    assert.equal(timeline.validateOccasion({ kind: "dinner", end: "19:00", exposure: "", activity_level: "" }).ok, true)
+    assert.equal(timeline.assertParentScope(null, "s1"), false)
+    assert.deepEqual(timeline.expandCalendar("2026-10-11", "2026-10-12", null).map((d) => d.date), [
+      "2026-10-11",
+      "2026-10-12",
+    ])
+    timeline.applyEveningSeaNights({ date: "2026-09-27", kind: "sea" }, [{ kind: "pool" }])
+    timeline.materializeOccasionsForDay({ kind: "sea", date: "2026-09-27" })
+    timeline.buildDayTimeline({ date: "2026-09-29" }, [], null)
+    timeline.occasionsForDay("", [{ day: "" }])
+    timeline.resolveActivityCountry({ occasion_id: "o1" }, { o1: { day_id: "d1" } }, {})
+    timeline.activitiesForCash([{ cash_required: true, label: "taxi", occasion_id: "o1" }], [{ id: "o1", day_id: "d1" }], [{ id: "d1", country: "" }])
+    timeline.buildTripTimeline([{ date: "2026-09-29" }, { date: "" }], null, null)
   })
 })

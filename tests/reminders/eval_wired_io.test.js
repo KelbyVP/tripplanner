@@ -541,4 +541,82 @@ describe("reminders_eval.pb.js I/O", () => {
     const out = wired.runEvaluation(app, "2026-08-11")
     assert.ok(out.notices >= 1)
   })
+
+  it("runEvaluation skips empty nationality and a load failure raises (error)", () => {
+    const app = {
+      findAllRecords(name) {
+        if (name === "travelers") {
+          return [new Rec({ id: "t1", user: "u1", scope: "s1", nationality: "" })]
+        }
+        if (name === "trips") {
+          return [new Rec({ id: "trip1", scope: "s1", start: "2026-09-26", end: "2026-10-12", reservation: "" })]
+        }
+        if (name === "days") {
+          return [new Rec({ trip: "trip1", date: "", country: "", kind: "sea" })]
+        }
+        if (name === "scopes") {
+          return [new Rec({ id: "s1", members: ["u1"], trip: "trip1", owners: [""] })]
+        }
+        if (name === "cash_plans") {
+          return [new Rec({ id: "cp1", trip: "trip1", scope: "s1", country: "", currency: "", amount: 0, pack_version: "" })]
+        }
+        if (name === "documents") return []
+        return []
+      },
+      findRecordsByFilter() {
+        return []
+      },
+      findCollectionByNameOrId() {
+        return { name: "tasks" }
+      },
+      findRecordById() {
+        return new Rec({ owners: [""], created_by: "", user: "" })
+      },
+      save(rec) {
+        return rec
+      },
+    }
+    const out = wired.runEvaluation(app, "2026-08-11")
+    assert.equal(typeof out.notices, "number")
+    assert.throws(
+      () =>
+        wired.runEvaluation({
+          findAllRecords() {
+            throw new Error("load down")
+          },
+        }),
+      /load down/
+    )
+    assert.equal(
+      wired.resolveCreatedBy(
+        {
+          findRecordById(col) {
+            if (col === "documents") return new Rec({ created_by: "" })
+            if (col === "travelers") return new Rec({ user: "", created_by: "" })
+            if (col === "scopes") return new Rec({ owners: [{ id: "" }] })
+            throw new Error("missing")
+          },
+        },
+        { created_by: "", document_id: "d1", traveler_id: "t1", scope_id: "s1" },
+        { asId }
+      ),
+      ""
+    )
+    const existing = new Rec({ id: "t1", scope: "scope1", state: "" })
+    const updated = wired.upsertTask(
+      {
+        findRecordsByFilter() {
+          return [existing]
+        },
+        findCollectionByNameOrId() {
+          return { name: "tasks" }
+        },
+        save(rec) {
+          return rec
+        },
+      },
+      notice
+    )
+    assert.equal(updated.id, "t1")
+  })
 })

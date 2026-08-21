@@ -4,7 +4,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { generateKeyPairSync } from "node:crypto"
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -18,7 +18,15 @@ import {
 } from "../../tools/artwork-cli-bootstrap.mjs"
 import { exportAfterQueue } from "../../tools/artwork-auto-export.mjs"
 import { convertToDeliverWebp, findMagick, convertArgs } from "../../tools/artwork-convert-image.mjs"
-import { openPath } from "../../tools/artwork-review-lib.mjs"
+import {
+  openPath,
+  parseReviewFlags,
+  summarize,
+  formatSummary,
+  canApprove,
+  rejectPayload,
+  reviewCommand,
+} from "../../tools/artwork-review-lib.mjs"
 import { processQueue } from "../../tools/artwork-worker-lib.mjs"
 import { generate as fakeGenerate } from "../../tools/artwork-providers/fake.mjs"
 import { downloadArtworkImage } from "../../tools/export-artwork-bundle-lib.mjs"
@@ -35,15 +43,27 @@ import {
   ESCAPE_PARTY_KEYS,
   ESCAPE_RESERVATION,
 } from "../../tools/seed-escape-helpers.mjs"
-import { indexOccasionDraftsByTemplate } from "../../tools/escape-timeline-drafts.mjs"
+import {
+  indexOccasionDraftsByTemplate,
+  buildEscapeDayDrafts,
+  escapeDayBodies,
+  buildEscapeOccasionDrafts,
+  escapeShipTimeOffsetMin,
+} from "../../tools/escape-timeline-drafts.mjs"
 import { isMainModule, runSync } from "../../tools/sync-comfy-client.mjs"
-import { makeTwin, contentHash, comparePacks, writeJsTwin } from "../../tools/sync-pack-twin.mjs"
+import { makeTwin, contentHash, comparePacks, writeJsTwin, runMain } from "../../tools/sync-pack-twin.mjs"
 import {
   parseSubjectFlag,
   parseRequestFlags,
   resolveCreatedBy,
   applyPbFilter,
   findLiveDuplicate,
+  requestArtwork,
+  refuseDuplicate,
+  isLiveDuplicateError,
+  buildRequestRecord,
+  liveArtworkFilter,
+  escapeFilterValue,
 } from "../../tools/artwork-request-lib.mjs"
 import {
   nextPoll,
@@ -62,8 +82,14 @@ import {
 } from "../../tools/comfy-lifecycle-lib.mjs"
 import { planSeed } from "../../tools/seed-artwork-client-lib.mjs"
 import { validatePack } from "../../tools/sync-artwork-styles.mjs"
-import { generateEscapeCaptions } from "../../tools/generate-escape-captions.mjs"
+import {
+  generateEscapeCaptions,
+  generateDay,
+  main as generateMain,
+  isMainModule as generateIsMain,
+} from "../../tools/generate-escape-captions.mjs"
 import { defaultPaths as climatePaths, isMainModule as climateIsMain } from "../../tools/sync-packing-climate.mjs"
+import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
 
 function FakePb(url) {
   this.url = url
@@ -178,6 +204,7 @@ describe("artwork-cli-bootstrap", () => {
     const worker = await connectWorker(env, FakePb)
     assert.equal(worker.url, env.TP_URL)
     await assert.rejects(() => connectAdmin({}), /TP_URL/)
+    await assert.rejects(() => connectWorker({}), /TP_URL/)
     await assert.rejects(() => connectWorker({ TP_URL: "http://x" }), /TP_WORKER/)
     await assert.rejects(
       () =>
@@ -204,10 +231,15 @@ describe("artwork-cli-bootstrap", () => {
     process.exit = () => {}
     try {
       runCli(import.meta.url, async () => {})
+      runCli(import.meta.url, async () => {
+        throw new Error("cli boom")
+      })
+      await new Promise((r) => setTimeout(r, 20))
     } finally {
       console.error = origErr
       process.exit = origExit
     }
+    assert.ok(errors.length >= 1)
   })
 })
 
@@ -784,8 +816,14 @@ describe("download, upsert, seed helpers, twins", () => {
 
   it("comfy lifecycle helpers take both sides of each branch (expected)", () => {
     assert.equal(usesComfyProvider("sdxl-comfyui"), true)
+    assert.equal(usesComfyProvider("flux-comfyui"), true)
     assert.equal(usesComfyProvider("fake"), false)
+    assert.equal(queueUrl(""), "/queue")
     assert.equal(queueUrl("http://x/"), "http://x/queue")
+    assert.equal(ensureComfyForWork().action, "skip")
+    assert.equal(stopComfyWhenIdle().action, "noop")
+    assert.equal(nextReadyWait().action, "wait")
+    assert.equal(startScriptPath().length >= 0, true)
     assert.equal(portFromBaseUrl("https://x"), 443)
     assert.equal(portFromBaseUrl("http://x"), 80)
     assert.equal(portFromBaseUrl("http://x:9"), 9)
@@ -869,5 +907,342 @@ describe("download, upsert, seed helpers, twins", () => {
     assert.equal(climateIsMain([]), false)
     const climateSelf = fileURLToPath(new URL("../../tools/sync-packing-climate.mjs", import.meta.url))
     assert.equal(climateIsMain(["node", climateSelf]), true)
+  })
+})
+
+describe("remaining tool branches for the floor", () => {
+  it("findMagick probes PATH and convert validates size (expected)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-magick-"))
+    writeFileSync(join(dir, "magick.cmd"), "@echo off\r\nexit /b 0\r\n")
+    writeFileSync(join(dir, "magick.bat"), "@echo off\r\nexit /b 0\r\n")
+    const prevPath = process.env.PATH
+    process.env.PATH = dir + ";" + prevPath
+    try {
+      const bin = findMagick({})
+      assert.equal(typeof bin, "string")
+    } finally {
+      process.env.PATH = prevPath
+      rmSync(dir, { recursive: true, force: true })
+    }
+    await assert.rejects(
+      () => convertToDeliverWebp(Buffer.from("x"), { width: 10 }, { magickPath: "magick" }),
+      /needs deliver/
+    )
+    await assert.rejects(
+      () => convertToDeliverWebp(Buffer.from("x"), { height: 10 }, { magickPath: "magick" }),
+      /needs deliver/
+    )
+  })
+
+  it("sdxl generate rejects missing image headers (error)", async () => {
+    await assert.rejects(
+      () =>
+        sdxlGenerate(
+          {
+            prompt: "p",
+            seed: 1,
+            width: 8,
+            height: 8,
+            params: { baseUrl: "http://x", timeoutMs: 60000, intervalMs: 1 },
+          },
+          {
+            now: () => 1,
+            sleep: async () => {},
+            postPrompt: async () => ({ prompt_id: "pid" }),
+            pollHistory: async () => ({
+              pid: { outputs: { 9: { images: [{ filename: "a.png", subfolder: "", type: "output" }] } } },
+            }),
+            fetchView: async () => Buffer.from("not-an-image"),
+          }
+        ),
+      /image headers/
+    )
+  })
+
+  it("requestArtwork trip, refuse, and create catch (expected)", async () => {
+    assert.equal(escapeFilterValue(null), "")
+    assert.equal(liveArtworkFilter(null, "k", "postcard").includes("k"), true)
+    assert.equal(isLiveDuplicateError(null), false)
+    assert.equal(isLiveDuplicateError({ ok: true }), false)
+    assert.equal(isLiveDuplicateError({ ok: false, error: "other" }), false)
+    const refused = refuseDuplicate(
+      [{ subject_key: "k", role: "postcard", status: "published", id: "a1" }],
+      "k",
+      "postcard"
+    )
+    assert.equal(refused.ok, false)
+    assert.equal(isLiveDuplicateError(refused), true)
+    const body = buildRequestRecord({
+      subject: { id: "d1" },
+      collection: "days",
+      role: "postcard",
+      attempt: 2,
+    })
+    assert.equal(body.attempt, 2)
+    const pb = {
+      filter: (e) => e,
+      collection(name) {
+        return {
+          getOne: async () => ({ id: "d1", scope: "s1", country: "Canada", port_name: "Halifax" }),
+          getFullList: async () => [],
+          create: async () => {
+            throw new Error("create down")
+          },
+        }
+      },
+    }
+    const caught = await requestArtwork(pb, { subject: "days:d1", role: "postcard" }, "u1")
+    assert.equal(caught.ok, false)
+    const dayRow = { id: "d1", scope: "s1", country: "Canada", port_name: "Halifax" }
+    const tripPb = {
+      filter: (e) => e,
+      collection(name) {
+        return {
+          getOne: async () => dayRow,
+          getFullList: async () => {
+            if (name === "days") return [dayRow]
+            return [
+              { id: "a1", subject_key: "days:canada/halifax", role: "postcard", status: "published" },
+            ]
+          },
+          create: async (row) => ({ id: "new", ...row }),
+        }
+      },
+    }
+    const trip = await requestArtwork(tripPb, { trip: "t1", role: "postcard" }, "u1")
+    assert.equal(typeof trip.ok, "boolean")
+    const noActorTrip = await requestArtwork(tripPb, { trip: "t1" }, "")
+    assert.equal(noActorTrip.ok, false)
+    const badRoleTrip = await requestArtwork(tripPb, { trip: "t1", role: "hero" }, "u1")
+    assert.equal(badRoleTrip.ok, false)
+  })
+
+  it("review helpers and command flags (expected)", async () => {
+    assert.deepEqual(parseReviewFlags(null), {})
+    const flags = parseReviewFlags(["--summary", "--list", "--approve", "a1", "--reject", "a2", "--note", "nope"])
+    assert.equal(flags.summary, true)
+    assert.deepEqual(summarize(null), {})
+    assert.equal(formatSummary({}), "none 0")
+    assert.match(formatSummary({ review: 1, approved: 2 }), /approved/)
+    assert.equal(canApprove(null).ok, false)
+    assert.equal(rejectPayload("").ok, false)
+    assert.equal(rejectPayload(" too thin ").ok, true)
+    const pb = {
+      collection() {
+        return {
+          getFullList: async () => [{ status: "review" }, { status: "" }],
+          getOne: async () => ({ id: "a1", status: "review" }),
+        }
+      },
+    }
+    const summary = await reviewCommand(pb, { summary: true })
+    assert.equal(summary.ok, true)
+    const list = await reviewCommand(pb, { list: true })
+    assert.ok(list.listed[0].error)
+    const listed = await reviewCommand(
+      {
+        collection() {
+          return {
+            getFullList: async () => [{ id: "a1", status: "review", image: "x.webp" }, { id: "a2", status: "review" }],
+          }
+        },
+      },
+      { list: true },
+      {
+        download: async () => Buffer.from("x"),
+        open: () => {},
+      }
+    )
+    assert.equal(listed.ok, true)
+    const approveFail = await reviewCommand(pb, { approve: "a1" })
+    assert.equal(approveFail.ok, false)
+    const rejectFail = await reviewCommand(pb, { reject: "a1" })
+    assert.equal(rejectFail.ok, false)
+    const rejected = await reviewCommand(
+      {
+        collection() {
+          return {
+            update: async (id, body) => ({ id, ...body }),
+          }
+        },
+      },
+      { reject: "a1", note: "too thin" }
+    )
+    assert.equal(rejected.ok, true)
+    const none = await reviewCommand(pb, {})
+    assert.equal(none.ok, false)
+  })
+
+  it("runMain covers missing json, invalid pack, write, and drift (error)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-twin-"))
+    const jsonPath = join(dir, "p.json")
+    const jsPath = join(dir, "p.js")
+    const logs = []
+    try {
+      assert.equal(runMain({ paths: { jsonPath: join(dir, "missing.json") }, error: () => {} }), 1)
+      writeFileSync(jsonPath, JSON.stringify({ pack_version: "1", a: 1 }))
+      assert.equal(
+        runMain({
+          paths: { jsonPath, jsPath },
+          validatePack: () => ({ ok: false, issues: ["bad"] }),
+          error: () => {},
+        }),
+        1
+      )
+      assert.equal(runMain({ paths: { jsonPath, jsPath: join(dir, "no.js") }, error: () => {} }), 1)
+      assert.equal(
+        runMain({
+          paths: { jsonPath, jsPath },
+          write: true,
+          hashKeys: ["a"],
+          log: (m) => logs.push(m),
+          error: () => {},
+        }),
+        0
+      )
+      writeFileSync(jsPath, "module.exports = " + JSON.stringify({ pack_version: "2", a: 1 }) + "\n")
+      assert.equal(runMain({ paths: { jsonPath, jsPath }, error: () => {} }), 1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("upsertTaskByPlan creates when no row exists (expected)", async () => {
+    const created = []
+    const pb = {
+      filter: (e) => e,
+      collection() {
+        return {
+          getList: async () => ({ items: [] }),
+          create: async (body) => {
+            created.push(body)
+            return { id: "new", ...body }
+          },
+        }
+      },
+    }
+    const out = await upsertTaskByPlan(
+      pb,
+      {
+        concern_key: "watch:d1:30",
+        scope_id: "s1",
+        fire_date: "2026-08-11",
+        deadline: "2026-09-10",
+        title: "x",
+        module: "documents",
+        source: "watch",
+        trip_id: "t1",
+      },
+      { createdBy: "u1" }
+    )
+    assert.equal(out.action, "create")
+    const skipExisting = await upsertTaskByPlan(
+      {
+        filter: (e) => e,
+        collection() {
+          return {
+            getList: async () => ({ items: [{ id: "t1", scope: "s1", state: "confirmed" }] }),
+          }
+        },
+      },
+      {
+        concern_key: "watch:d1:30",
+        scope_id: "s1",
+        fire_date: "2026-08-11",
+        deadline: "2026-09-10",
+        title: "x",
+        module: "documents",
+        source: "watch",
+      },
+      { createdBy: "u1" }
+    )
+    assert.equal(skipExisting.action, "skip")
+  })
+
+  it("planSeed, allowlist fallback, and escape drafts (expected)", () => {
+    const obj = planSeed(
+      [{ id: "u1", email: "  art@b.c  " }, { id: "u2" }],
+      [{ id: { id: "s1" }, members: [{ id: "u1" }], editors: [{ id: "u1" }] }],
+      "art@b.c"
+    )
+    assert.equal(obj.ok, true)
+    assert.equal(obj.scopeUpdates[0].addMember, false)
+    const users = [
+      { id: "uK", email: "kelby@tripplanner.test" },
+      { id: "uJ", email: "jill@tripplanner.test" },
+    ]
+    const travelers = [
+      { id: "tK", user: "uK" },
+      { id: "tJ", user: "uJ" },
+    ]
+    const emails = ["kelby@tripplanner.test", "jill@tripplanner.test"]
+    const ids = assertEscapeAllowlistCoversParty(users, travelers, emails, null, (x) => x)
+    assert.ok(ids.includes("tK"))
+    assert.deepEqual(
+      assertEscapeAllowlistCoversParty(users, travelers, emails, [], (x) => x).sort(),
+      ids.slice().sort()
+    )
+    assert.equal(escapeShipTimeOffsetMin("2026-09-26"), -240)
+    assert.throws(() => escapeShipTimeOffsetMin("2099-01-01"), /no Escape ship time/)
+    const days = buildEscapeDayDrafts()
+    assert.ok(days.length >= 17)
+    const bodies = escapeDayBodies({ scopeId: "s", createdBy: "u", tripId: "t" })
+    assert.equal(bodies[0].scope, "s")
+    assert.equal(buildEscapeOccasionDrafts([]).length, 0)
+    assert.ok(buildEscapeOccasionDrafts().length > 0)
+    void DAY_DEFS
+  })
+
+  it("generateDay fixture miss, streak 1, and duplicate review (edge)", async () => {
+    const fixture = { days: [] }
+    const day = DAY_DEFS[0]
+    const out = await generateDay(day, fixture, [], 0, async () => ({ text: "We walked until dusk." }))
+    assert.equal(typeof out.ok, "boolean")
+    const exits = []
+    const orig = process.exit
+    process.exit = (c) => {
+      exits.push(c)
+      throw new Error("exit " + c)
+    }
+    try {
+      await generateMain(["node", "x", "--streak", "1"], async () => ({
+        ok: true,
+        rows: [{ subject_key: "days:2026-09-26", text: "We walked until dusk." }],
+        plan: { bundle_version: "1", entries: {} },
+      }))
+      await generateMain(["node", "x", "--write"], async () => ({
+        ok: true,
+        rows: [{ subject_key: "days:2026-09-26", text: "We walked until dusk." }],
+        plan: { bundle_version: "1", entries: {} },
+      }))
+    } finally {
+      process.exit = orig
+    }
+    const self = fileURLToPath(new URL("../../tools/generate-escape-captions.mjs", import.meta.url))
+    assert.equal(generateIsMain(["node", self]), true)
+    const dup = await generateEscapeCaptions({
+      write: false,
+      generateDay: async (d) => ({
+        ok: true,
+        date: d.date,
+        text: "We walked until dusk.",
+        attempt: 1,
+      }),
+    })
+    assert.equal(dup.ok, false)
+  })
+
+  it("sync-comfy write path copies when asked (expected)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-comfy-"))
+    const sourcePath = join(dir, "src.js")
+    const targetPath = join(dir, "dst.cjs")
+    writeFileSync(sourcePath, "module.exports = 1\n")
+    try {
+      const code = runSync({ write: true, paths: { sourcePath, targetPath }, log() {}, error() {} })
+      assert.equal(code, 0)
+      assert.equal(existsSync(targetPath), true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -282,4 +282,24 @@ describe("deliver-notices run (C34)", () => {
       "fire_date after today must skip before the tokens lookup"
     )
   })
+
+  it("empty fire_date still delivers and missing outcome counts as failed (edge)", async () => {
+    const pb = makePb({
+      tasks: { list: [dueTask("t1", { fire_date: "" })] },
+      scopes: { byId: { s1: { id: "s1", members: ["author1"] } } },
+      push_tokens: {
+        list: [{ id: "tok1", user: "author1", token: "device-1", enabled: true, created_by: "u9" }],
+      },
+    })
+    const sendFcm = async () => ({})
+    const summary = await run({ pb, sendFcm, today: "2026-08-11" })
+    assert.equal(summary.tasks, 1)
+    assert.equal(summary.sent, 0)
+    const emptyUsers = makePb({
+      tasks: { list: [dueTask("t2", { scope: "", created_by: "", traveler: "" })] },
+      push_tokens: { list: [] },
+    })
+    const none = await run({ pb: emptyUsers, today: "2026-08-11" })
+    assert.ok(none.skipped >= 1)
+  })
 })

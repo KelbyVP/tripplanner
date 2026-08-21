@@ -205,4 +205,134 @@ describe("entry_rules_lib remaining branches", () => {
     )
     assert.ok(visits.length >= 1)
   })
+
+  it("equal firstEntryDate visits sort by regime id (boundary)", () => {
+    const sameDay = entry.resolveRegimeVisits(
+      [
+        { date: "2026-09-29", country: "Canada" },
+        { date: "2026-09-29", country: "Canada" },
+        { date: "2026-09-29", country: "Portugal" },
+      ],
+      entry.loadPack()
+    )
+    assert.ok(sameDay.length >= 2)
+    const dates = sameDay.map((v) => v.firstEntryDate)
+    assert.ok(dates.every((d) => d === "2026-09-29"))
+  })
+
+  it("Canada gaps split visits and unmapped countries raise (error)", () => {
+    const split = entry.resolveRegimeVisits(
+      [
+        { date: "2026-09-29", country: "Canada" },
+        { date: "2026-10-02", country: "Canada" },
+        { date: "", country: "Canada" },
+        { country: "Canada", date: "nope" },
+        { date: "2026-09-26", country: "  " },
+        { date: "2026-09-26", country: "USA" },
+      ],
+      entry.loadPack()
+    )
+    assert.ok(split.filter((v) => v.regimeId === "canada").length >= 2)
+    assert.throws(
+      () => entry.resolveRegimeVisits([{ date: "2026-09-29", country: "Atlantis" }], entry.loadPack()),
+      /unmapped country/
+    )
+    assert.deepEqual(entry.resolveRegimeVisits(null, entry.loadPack()), [])
+    const pack = JSON.parse(JSON.stringify(entry.loadPack()))
+    pack.regimes[0].match_countries = null
+    const viaMatch = entry.resolveRegimeVisits(
+      [{ date: "2026-09-29", country: "Canada" }],
+      pack
+    )
+    assert.ok(Array.isArray(viaMatch))
+  })
+
+  it("buildEntryPrompts covers nationality, deadline, and passport kinds (expected)", () => {
+    const pack = JSON.parse(JSON.stringify(entry.loadPack()))
+    assert.deepEqual(
+      entry.buildEntryPrompts({ id: "trip1", start: "2026-09-26" }, [], [], [], pack),
+      []
+    )
+    const noNat = entry.buildEntryPrompts(
+      { id: "trip1", start: "2026-09-26", end: "2026-10-12", scope_id: "s1" },
+      [{ date: "2026-09-29", country: "Canada" }],
+      [{ id: "t1", nationality: "" }, { id: "" }],
+      [],
+      pack
+    )
+    assert.ok(noNat.some((p) => /nationality/.test(p.concern_key) || /nationality/.test(p.title)))
+    pack.regimes.push({
+      id: "xreg",
+      match_countries: ["Xland"],
+      first_entry_only: true,
+      checks: [
+        { id: "n1", kind: "other", for_nationalities: ["FR"], deadline_mode: "first_regime_entry" },
+        { id: "n2", kind: "other", for_nationalities: ["US"], deadline_mode: "trip_start" },
+        { id: "n3", kind: "other", deadline_mode: "trip_end" },
+        { id: "n4", kind: "other", deadline_mode: "area_exit" },
+        { id: "n5", kind: "other", deadline_mode: "trip_start_minus_days" },
+        { id: "n6", kind: "passport_validity_rule", deadline_mode: "trip_start" },
+        {
+          id: "n7",
+          kind: "passport_issue_date_needed",
+          deadline_mode: "trip_start",
+        },
+      ],
+    })
+    const orig = entry.COUNTRY_TO_REGIME.Xland
+    entry.COUNTRY_TO_REGIME.Xland = "xreg"
+    try {
+      const ok = entry.buildEntryPrompts(
+        { id: "trip1", start: "2026-09-26", end: "2026-10-12", scope: "s1" },
+        [{ date: "2026-09-29", country: "Xland" }],
+        [{ id: "t1", nationality: "US", scope: "s1" }],
+        [{ id: "doc1", kind: "passport", traveler: "t1", issued_on: "2020-01-01", expires_on: "2030-01-01", scope: "sDoc" }],
+        pack
+      )
+      assert.ok(ok.some((p) => p.concern_key.includes("n2")))
+      assert.ok(ok.some((p) => p.document_id))
+      const badPack = JSON.parse(JSON.stringify(pack))
+      badPack.regimes[badPack.regimes.length - 1].checks.push({
+        id: "n8",
+        kind: "other",
+        deadline_mode: "nope",
+      })
+      assert.throws(
+        () =>
+          entry.buildEntryPrompts(
+            { id: "trip1", start: "2026-09-26", end: "2026-10-12" },
+            [{ date: "2026-09-29", country: "Xland" }],
+            [{ id: "t1", nationality: "US" }],
+            [],
+            badPack
+          ),
+        /unknown deadline_mode|unparsable/
+      )
+    } finally {
+      if (orig === undefined) delete entry.COUNTRY_TO_REGIME.Xland
+      else entry.COUNTRY_TO_REGIME.Xland = orig
+    }
+    const longPack = JSON.parse(JSON.stringify(entry.loadPack()))
+    longPack.trip_meta_checks = [
+      {
+        id: "long",
+        deadline_mode: "trip_start",
+        traveler_slot: "system",
+        detail_template: "x".repeat(1200) + " {source_url}",
+      },
+    ]
+    const long = entry.buildEntryPrompts(
+      { id: "trip1", start: "2026-09-26", end: "2026-10-12", scope_id: "s1" },
+      [],
+      [{ id: "t1", nationality: "US" }],
+      "nope",
+      longPack
+    )
+    assert.ok(long.some((p) => p.detail.length <= 1000))
+    assert.equal(entry.passportMeetsRule({ expires_on: "nope" }, { beyond_days: "x" }, {}).ok, true)
+    assert.equal(entry.normalizeCountry(""), "")
+    assert.equal(entry.normalizeNationality(""), "")
+    assert.equal(entry.entryConcernKey("t", "r", "c", "u").startsWith("entry:"), true)
+    assert.equal(entry.entryMetaConcernKey("t", "m", "system").includes("meta"), true)
+  })
 })

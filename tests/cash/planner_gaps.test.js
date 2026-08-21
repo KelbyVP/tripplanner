@@ -400,6 +400,49 @@ describe("buildCashPlans activity and merge branches", () => {
       },
     })
     assert.ok(holes[0].lines.some((l) => l.id === "activity:actX"))
+    const zeroParty = JSON.parse(JSON.stringify(pack))
+    zeroParty.default_party_size = -1
+    const zeroPlans = cash.buildCashPlans({
+      trip: { id: "t" },
+      days: [{ kind: "port", country: "Canada", date: "2026-09-29" }],
+      pack: zeroParty,
+      opts: { scope_id: "s1", party_size: 0 },
+    })
+    assert.equal(zeroPlans[0].party_size, -1)
+    const maps = cash.assertCountryMapsConsistent({
+      pack_version: "x",
+      countries: { NotAKey: { currency: "X" } },
+      default_cash_operator: 0,
+    })
+    assert.equal(maps.ok, false)
+    assert.ok(maps.issues.length >= 1)
+    assert.equal(cash.loadCashPack({
+      pack_version: "x",
+      countries: {},
+      default_cash_operator: 0,
+    }).default_cash_operator, 0)
+    const hollowMerge = cash.mergePlan(
+      { user_edited: true },
+      { trip_id: "t", scope_id: "s", country: "Canada", currency: "CAD", party_size: 1, amount: 1, denominations: {}, lines: [], reasons: [], guidance: {}, pack_version: "x", status: "", notes: "n" }
+    )
+    assert.equal(hollowMerge.trip_id, "t")
+    assert.equal(hollowMerge.status, "draft")
+    const noCountry = cash.reconcileCashPlans(
+      [{ scope_id: "s1", country: "Canada", currency: "CAD", amount: 10 }],
+      [{ id: "e", payment_method: "cash", amount: 1, scope_id: "s1" }]
+    )
+    assert.ok(noCountry.unallocated.some((u) => u.reason === "no_country"))
+    const noStart = cash.resolveBankOrderScope({}, ["s1", "s2"], { id: "" })
+    assert.equal(typeof noStart, "object")
+    assert.equal(cash.includeInBankOrder({ countries: {} }, "Canada"), true)
+    assert.equal(cash.filterPlansForBankOrder([{ scope_id: "" }], ["s1"]).length, 0)
+    assert.deepEqual(cash.allocateDenominations(5, null)["5"] >= 0, true)
+    assert.equal(cash.allocateDenominations(3, ["0", "-2"])["1"], 3)
+    const skipHome = cash.summarizeForCashOrder(
+      [{ currency: "USD", amount: 10, include_in_bank_order: true, country: "USA" }],
+      { includeHomeCurrency: false, home_currency: "USD" }
+    )
+    assert.equal(skipHome.totals.length, 0)
     for (const country of Object.keys(pack.countries)) {
       const p = JSON.parse(JSON.stringify(pack))
       p.countries[country].lines = [
