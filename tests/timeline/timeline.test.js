@@ -218,6 +218,44 @@ describe("buildTripTimeline", () => {
   })
 })
 
+describe("validateDay", () => {
+  it("rejects a port day whose country field is absent", () => {
+    const r = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+    })
+    assert.equal(r.ok, false)
+    assert.ok(r.errors.includes("port day should have country"))
+  })
+
+  it("rejects a port day whose country is null", () => {
+    const r = timeline.validateDay({
+      date: "2026-10-04",
+      kind: "port",
+      country: null,
+    })
+    assert.equal(r.ok, false)
+    assert.ok(r.errors.includes("port day should have country"))
+  })
+
+  it("rejects embark and disembark days whose country is empty", () => {
+    const embark = timeline.validateDay({
+      date: "2026-09-26",
+      kind: "embark",
+      country: "",
+    })
+    const disembark = timeline.validateDay({
+      date: "2026-10-12",
+      kind: "disembark",
+      country: "",
+    })
+    assert.equal(embark.ok, false)
+    assert.equal(disembark.ok, false)
+    assert.ok(embark.errors.includes("port day should have country"))
+    assert.ok(disembark.errors.includes("port day should have country"))
+  })
+})
+
 describe("assertParentScope", () => {
   it("true only when equal", () => {
     assert.equal(timeline.assertParentScope("s1", "s1"), true)
