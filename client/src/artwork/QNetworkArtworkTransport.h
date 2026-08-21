@@ -1,24 +1,33 @@
 #pragma once
 
-#include "ArtworkTransport.h"
+#include "IAssetTransport.h"
 
+#include <QHash>
 #include <QNetworkAccessManager>
 
+class QNetworkReply;
+
 /// Production HTTP transport. The only production type that includes Qt Network.
-class QNetworkArtworkTransport : public ArtworkTransport
+class QNetworkArtworkTransport : public IAssetTransport
 {
 public:
     explicit QNetworkArtworkTransport(int timeoutMs = 5000);
     ~QNetworkArtworkTransport() override;
 
-    ArtworkReply get(const QUrl &url, const QString &bearer) override;
-    ArtworkReply post(const QUrl &url, const QString &bearer,
-                      const QByteArray &json) override;
+    QString get(const QUrl &url, const QString &bearer) override;
+    QString post(const QUrl &url, const QString &bearer,
+                 const QByteArray &json) override;
+    AssetTransportSignals *transportSignals() const override;
 
 private:
-    ArtworkReply exchange(bool isPost, const QUrl &url, const QString &bearer,
-                          const QByteArray &json);
+    QString exchange(bool isPost, const QUrl &url, const QString &bearer,
+                     const QByteArray &json);
+    void onReplyFinished(const QString &id, QNetworkReply *reply);
 
     QNetworkAccessManager m_nam;
+    mutable AssetTransportSignals m_transportSignals;
+    QHash<QString, QNetworkReply *> m_inflight;
     int m_timeoutMs;
+    int m_nextId{0};
+    bool m_dying{false};
 };

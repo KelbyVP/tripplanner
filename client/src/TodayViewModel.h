@@ -11,7 +11,9 @@
 #include "TripData.h"
 
 class ArtworkChannel;
+class ArtworkChannelSignals;
 class CaptionChannel;
+class CaptionChannelSignals;
 class ITripRepository;
 
 /// Typed occasion list owned by Today. QML and the detail getters share it.
@@ -146,6 +148,8 @@ signals:
 
 private slots:
     void onPollTimeout();
+    void onArtworkChannelChanged();
+    void onCaptionChannelChanged();
 
 private:
     void notifyAll();
@@ -162,7 +166,9 @@ private:
 
     ITripRepository *m_repo{nullptr};
     ArtworkChannel *m_channel{nullptr};
+    ArtworkChannelSignals *m_channelSignals{nullptr};
     CaptionChannel *m_captions{nullptr};
+    CaptionChannelSignals *m_captionSignals{nullptr};
     QTimer m_pollTimer;
     OccasionModel m_occasions;
     int m_selectedOccasion{-1};

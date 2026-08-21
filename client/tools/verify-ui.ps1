@@ -95,6 +95,19 @@ if ($netHits.Count -gt 0) {
 }
 Write-Host "PASS no-network"
 
+# 1c) Nested event loop is gone (TDD-01 Phase 3 item 15 / C7).
+$loopHits = @()
+Get-ChildItem -Path $srcRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+    $hits = Select-String -Path $_.FullName -Pattern "QEventLoop"
+    foreach ($h in $hits) { $loopHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+}
+if ($loopHits.Count -gt 0) {
+    Write-Host "FAIL QEventLoop assert"
+    $loopHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS QEventLoop"
+
 # 1b) Artwork channel env loader. Isolated; does not read User env.
 $envTest = Join-Path $PSScriptRoot "tst_artwork_channel_env.ps1"
 if (-not (Test-Path $envTest)) { Write-Fail "missing tst_artwork_channel_env.ps1" }
