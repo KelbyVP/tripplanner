@@ -316,12 +316,19 @@ function normRule(v) {
   return v == null ? null : String(v)
 }
 
-export function compareRules(liveCols, expected) {
+export function compareRules(liveCols, expected, manifest) {
   const errors = []
   const live = appCollections(liveCols)
   const liveNames = new Set(live.map((c) => c.name))
+  const documented =
+    manifest && manifest.collections && typeof manifest.collections === "object"
+      ? manifest.collections
+      : null
   for (const name of Object.keys(expected || {}).sort()) {
     if (!liveNames.has(name)) {
+      if (documented && !Object.prototype.hasOwnProperty.call(documented, name)) {
+        continue
+      }
       errors.push("collection " + name + " missing on server")
     }
   }
@@ -475,7 +482,7 @@ export async function runProbe(opts = {}) {
   }
 
   const errors = []
-  errors.push(...compareRules(liveCols, expected))
+  errors.push(...compareRules(liveCols, expected, manifest))
 
   const tasks = app.find((c) => c.name === "tasks")
   if (!tasks) {
