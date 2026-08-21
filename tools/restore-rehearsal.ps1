@@ -64,8 +64,24 @@ $prodData = "Z:\Dad\Coding\TripPlanner\pb\pb_data"
 if ((Normalize-Dir $CopyPath) -eq (Normalize-Dir $prodData)) {
   Write-Fail "refusing to serve production pb_data"
 }
+try {
+  $full = [System.IO.Path]::GetFullPath($CopyPath)
+  if ((Normalize-Dir $full) -eq (Normalize-Dir $prodData)) {
+    Write-Fail "refusing to serve production pb_data"
+  }
+} catch {}
 if (-not (Test-Path -LiteralPath $CopyPath)) {
   Write-Fail ("missing copy path: " + $CopyPath)
+}
+$resolved = (Resolve-Path -LiteralPath $CopyPath).Path
+if ((Normalize-Dir $resolved) -eq (Normalize-Dir $prodData)) {
+  Write-Fail "refusing to serve production pb_data"
+}
+if (Test-Path -LiteralPath $prodData) {
+  $resolvedProd = (Resolve-Path -LiteralPath $prodData).Path
+  if ((Normalize-Dir $resolved) -eq (Normalize-Dir $resolvedProd)) {
+    Write-Fail "refusing to serve production pb_data"
+  }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $CopyPath "data.db"))) {
   Write-Fail "copy path missing data.db"
@@ -84,7 +100,6 @@ if (-not (Test-Path -LiteralPath $Foundation)) { Write-Fail ("missing " + $Found
 if (-not $PbRoot) { $PbRoot = Join-Path $Root "pb" }
 $PbExe = Join-Path $PbRoot "pocketbase.exe"
 $HookDir = Join-Path $PbRoot "pb_hooks"
-$MigDir = Join-Path $PbRoot "pb_migrations"
 if (-not (Test-Path -LiteralPath $PbExe)) { Write-Fail ("missing " + $PbExe) }
 
 if (-not $AdminEmail) { $AdminEmail = [string]$env:TP_ADMIN_EMAIL }
@@ -114,14 +129,16 @@ if (Test-Path -LiteralPath $script:Scratch) {
 New-Item -ItemType Directory -Path $script:Scratch -Force | Out-Null
 Get-ChildItem -LiteralPath $CopyPath -Force | Copy-Item -Destination $script:Scratch -Recurse -Force
 
-# Do not invoke PocketBase downs. serve applies pending ups on this scratch copy only.
+# Empty migrations dir so serve does not apply worktree JS that live :8091 has not.
+$emptyMig = Join-Path $script:Scratch "_rehearsal_migrations"
+New-Item -ItemType Directory -Path $emptyMig -Force | Out-Null
 $LogFile = Join-Path $script:Scratch "rehearsal-out.log"
 $ErrFile = Join-Path $script:Scratch "rehearsal-err.log"
 $pbArgs = @(
   "serve",
   "--dir", $script:Scratch,
   "--hooksDir", $HookDir,
-  "--migrationsDir", $MigDir,
+  "--migrationsDir", $emptyMig,
   "--http", "127.0.0.1:$Port"
 )
 

@@ -3,7 +3,7 @@
  * Counts and id hashes vs the content manifest. Never migrate down.
  */
 import { spawnSync } from "node:child_process"
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
@@ -47,9 +47,20 @@ export function portFromUrl(url) {
   return Number(m[1])
 }
 
-export function isProductionPbData(p) {
+export function isProductionPbData(p, io) {
   if (!p) return false
-  return normalizeWinPath(p) === normalizeWinPath(PRODUCTION_PB_DATA)
+  const target = normalizeWinPath(PRODUCTION_PB_DATA)
+  if (normalizeWinPath(p) === target) return true
+  const cwd = (io && io.cwd) || process.cwd()
+  if (normalizeWinPath(resolve(cwd, String(p))) === target) return true
+  const realFn = io && typeof io.realpathSync === "function" ? io.realpathSync : null
+  if (!realFn) return false
+  try {
+    const real = realFn(String(p))
+    return Boolean(real) && normalizeWinPath(real) === target
+  } catch {
+    return false
+  }
 }
 
 export function assertRehearsalPort(port) {
@@ -67,12 +78,12 @@ export function assertRehearsalPort(port) {
 }
 
 export function assertCopyPath(path, io) {
-  const fs = io || { existsSync, statSync }
+  const fs = Object.assign({ existsSync, statSync, realpathSync }, io || {})
   if (path == null || String(path).trim() === "") {
     throw new Error("copy path required")
   }
   const copyPath = String(path)
-  if (isProductionPbData(copyPath)) {
+  if (isProductionPbData(copyPath, fs)) {
     throw new Error("refusing to serve production pb_data")
   }
   if (!fs.existsSync(copyPath)) {
@@ -89,6 +100,16 @@ export function assertCopyPath(path, io) {
   }
   if (!fs.existsSync(join(copyPath, "data.db"))) {
     throw new Error("copy path missing data.db")
+  }
+  if (typeof fs.realpathSync === "function") {
+    try {
+      const real = fs.realpathSync(copyPath)
+      if (real && isProductionPbData(real, fs)) {
+        throw new Error("refusing to serve production pb_data")
+      }
+    } catch (e) {
+      if (e && /production pb_data/.test(e.message || "")) throw e
+    }
   }
   return copyPath
 }
