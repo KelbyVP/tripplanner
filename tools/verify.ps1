@@ -279,7 +279,8 @@ try {
     "tests/tools/deliver_notices.test.js",
     "tests/tools/coverage_includes.test.js",
     "tests/tools/content_manifest.test.js",
-    "tests/tools/verify_prod.test.js"
+    "tests/tools/verify_prod.test.js",
+    "tests/tools/restore_rehearsal.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")
