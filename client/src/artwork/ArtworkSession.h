@@ -2,8 +2,7 @@
 
 #include <QObject>
 
-class ArtworkChannel;
-class CaptionChannel;
+class AssetChannel;
 
 /// Owns the production transport and channel. Header stays off Qt Network.
 class ArtworkSession : public QObject
@@ -15,8 +14,8 @@ public:
     ~ArtworkSession() override;
 
     void configureFromEnvironment();
-    ArtworkChannel *channel();
-    CaptionChannel *captionChannel();
+    AssetChannel *channel();
+    AssetChannel *captionChannel();
 
 private:
     class Impl;
