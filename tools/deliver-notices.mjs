@@ -161,12 +161,13 @@ export async function run(opts = {}) {
   return { ...summary, exitCode: failed > 0 ? 1 : 0 }
 }
 
-const isMain =
-  Boolean(process.argv[1]) &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+export function isMainModule(argv = process.argv, metaUrl = import.meta.url) {
+  return Boolean(argv[1]) && resolve(argv[1]) === fileURLToPath(metaUrl)
+}
 
-if (isMain) {
-  run()
+export function runCli(argv = process.argv, runFn = run) {
+  if (!isMainModule(argv)) return
+  runFn()
     .then((summary) => {
       process.exit(summary.exitCode)
     })
@@ -174,4 +175,8 @@ if (isMain) {
       console.error(err)
       process.exit(1)
     })
+}
+
+if (isMainModule()) {
+  runCli()
 }

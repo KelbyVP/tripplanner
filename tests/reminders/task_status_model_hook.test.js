@@ -245,4 +245,67 @@ describe("tasks status is derived for engine writes (gap C2)", () => {
       [["last_confirmed_on", "2026-08-11"]]
     )
   })
+
+  it("a non-tasks update request is ignored (boundary)", () => {
+    for (const entry of registered.updateRequest) {
+      let nexted = 0
+      entry.handler({
+        collection: { name: "documents" },
+        record: { get() { return "due" }, set() {} },
+        app: {},
+        next() {
+          nexted++
+        },
+      })
+      assert.equal(nexted, 1)
+    }
+  })
+
+  it("a failed document stamp is logged and the write still nexts (error)", () => {
+    const ctx = taskEvent(
+      { state: "confirmed", concern_key: "watch:doc1:365", document: "doc1" },
+      {
+        findRecordById() {
+          throw new Error("documents down")
+        },
+      }
+    )
+    const lines = []
+    const orig = console.log
+    console.log = function () {
+      lines.push(Array.prototype.join.call(arguments, " "))
+    }
+    try {
+      for (const entry of registered.updateRequest) entry.handler(ctx.e)
+    } finally {
+      console.log = orig
+    }
+    assert.equal(ctx.calls.next, registered.updateRequest.length)
+    assert.ok(lines.some((l) => /confirm document stamp failed/.test(l)))
+  })
+
+  it("an outer stamp throw is logged and the write still nexts (error)", () => {
+    const e = {
+      collection: { name: "tasks" },
+      record: {
+        get() {
+          throw new Error("record unreadable")
+        },
+        set() {},
+      },
+      app: {},
+      next() {},
+    }
+    const lines = []
+    const orig = console.log
+    console.log = function () {
+      lines.push(Array.prototype.join.call(arguments, " "))
+    }
+    try {
+      for (const entry of registered.updateRequest) entry.handler(e)
+    } finally {
+      console.log = orig
+    }
+    assert.ok(lines.some((l) => /confirm stamp on update failed/.test(l)))
+  })
 })

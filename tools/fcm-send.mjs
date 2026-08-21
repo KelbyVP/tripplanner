@@ -105,15 +105,15 @@ export async function sendFcm({ serviceAccountPath, deviceToken, title, body }) 
   return { outcome: "sent", detail: text.slice(0, 200) }
 }
 
-// CLI
-const isMain =
-  process.argv[1] &&
-  import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop())
-if (process.argv[1] && process.argv[1].includes("fcm-send")) {
-  const path = process.env.FCM_SERVICE_ACCOUNT_PATH
-  const token = process.env.FCM_DEVICE_TOKEN
-  sendFcm({
-    serviceAccountPath: path,
+export function isMainModule(argv = process.argv) {
+  return Boolean(argv[1] && String(argv[1]).includes("fcm-send"))
+}
+
+export function runCli(env = process.env, send = sendFcm) {
+  const saPath = env.FCM_SERVICE_ACCOUNT_PATH
+  const token = env.FCM_DEVICE_TOKEN
+  return send({
+    serviceAccountPath: saPath,
     deviceToken: token,
     title: FCM_GENERIC_COPY,
     body: FCM_GENERIC_COPY,
@@ -126,4 +126,8 @@ if (process.argv[1] && process.argv[1].includes("fcm-send")) {
       console.error(e)
       process.exit(1)
     })
+}
+
+if (isMainModule()) {
+  runCli()
 }

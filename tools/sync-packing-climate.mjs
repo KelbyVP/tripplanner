@@ -54,10 +54,10 @@ export const loadJsonPack = twin.loadJsonPack
 export const loadJsPack = twin.loadJsPack
 export const writeJsTwin = twin.writeJsTwin
 
-const isMain =
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+export function isMainModule(argv = process.argv, metaUrl = import.meta.url) {
+  return Boolean(argv[1]) && path.resolve(argv[1]) === fileURLToPath(metaUrl)
+}
 
-if (isMain) {
+if (isMainModule()) {
   process.exit(twin.run())
 }

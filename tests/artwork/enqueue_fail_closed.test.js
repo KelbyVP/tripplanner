@@ -335,4 +335,69 @@ describe("the wired halves log a failed enqueue (gap C5)", () => {
       "the returned error must reach a log line: " + JSON.stringify(lines)
     )
   })
+
+  it("occasions update original() throw still nexts (boundary)", () => {
+    const handler = handlerFor(wired.update, "occasions")
+    const record = {
+      id: breakfast.id,
+      get(name) {
+        return name === "id" ? breakfast.id : breakfast[name]
+      },
+      original() {
+        throw new Error("no previous")
+      },
+    }
+    let nexted = 0
+    handler({ app: fakeApp(), record, next: () => nexted++ })
+    assert.equal(nexted, 1)
+  })
+
+  it("a thrown enqueue is logged and still nexts (error)", () => {
+    const daysPath = require.resolve(join(hooksDir, "days_artwork_lib.js"))
+    const occPath = require.resolve(join(hooksDir, "occasions_artwork_lib.js"))
+    const prevDays = require.cache[daysPath]
+    const prevOcc = require.cache[occPath]
+    require.cache[daysPath] = {
+      id: daysPath,
+      filename: daysPath,
+      loaded: true,
+      exports: {
+        enqueueDayPostcard() {
+          throw new Error("helper boom")
+        },
+      },
+    }
+    require.cache[occPath] = {
+      id: occPath,
+      filename: occPath,
+      loaded: true,
+      exports: {
+        enqueueOccasionPostcard() {
+          throw new Error("helper boom")
+        },
+      },
+    }
+    try {
+      for (const c of [
+        { list: wired.create, tag: "days", row: halifax, match: /days artwork: enqueue failed: Error: helper boom/ },
+        { list: wired.update, tag: "days", row: halifax, match: /days artwork: enqueue failed: Error: helper boom/ },
+        { list: wired.create, tag: "occasions", row: breakfast, match: /occasions artwork: enqueue failed: Error: helper boom/ },
+        { list: wired.update, tag: "occasions", row: breakfast, match: /occasions artwork: enqueue failed: Error: helper boom/ },
+      ]) {
+        const handler = handlerFor(c.list, c.tag)
+        let nexted = 0
+        const lines = captureLog(() => {
+          handler({ app: fakeApp(), record: rec(c.row), next: () => nexted++ })
+        })
+        assert.equal(nexted, 1)
+        assert.ok(
+          lines.some((l) => c.match.test(l)),
+          JSON.stringify(lines)
+        )
+      }
+    } finally {
+      require.cache[daysPath] = prevDays
+      require.cache[occPath] = prevOcc
+    }
+  })
 })

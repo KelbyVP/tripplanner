@@ -158,6 +158,19 @@ describe("loadCaptionRows fails closed (gap C4)", () => {
 })
 
 describe("buildContext fails loudly rather than substituting data", () => {
+  it("an occasions list failure still builds a context (edge)", () => {
+    const app = fakeApp({
+      findAllRecords(name) {
+        if (name === "occasions") throw new Error("occasions down")
+        if (name === "days") return siblings.map(rec)
+        if (name === "captions") return []
+        return []
+      },
+    })
+    const ctx = lib.buildContext(app, lib.dayPlain(rec(halifax)), caption)
+    assert.equal(ctx.days_in_trip, 3)
+  })
+
   it("a days list failure raises instead of using the one day (error)", () => {
     const app = fakeApp({
       findAllRecords(name) {
@@ -280,5 +293,57 @@ describe("the wired caption halves log a failed enqueue (gap C5)", () => {
     assert.equal(nexted, 1)
     assert.equal(app.saved.length, 0)
     assert.deepEqual(lines, [])
+  })
+
+  it("a thrown enqueue is logged and still nexts (error)", () => {
+    const helperPath = require.resolve(join(hooksDir, "days_caption_lib.js"))
+    const prev = require.cache[helperPath]
+    require.cache[helperPath] = {
+      id: helperPath,
+      filename: helperPath,
+      loaded: true,
+      exports: {
+        enqueueHeroCaption() {
+          throw new Error("helper boom")
+        },
+        loadParentDayFromOccasion() {
+          throw new Error("helper boom")
+        },
+      },
+    }
+    try {
+      for (const c of [
+        { list: wired.create, tag: "days", record: rec(halifax), match: /days caption: enqueue failed: Error: helper boom/ },
+        { list: wired.update, tag: "days", record: rec(halifax), match: /days caption: enqueue failed: Error: helper boom/ },
+        {
+          list: wired.create,
+          tag: "occasions",
+          record: rec({ id: "occ1", day: "day3" }),
+          match: /occasions caption: enqueue failed: Error: helper boom/,
+        },
+        {
+          list: wired.update,
+          tag: "occasions",
+          record: rec({ id: "occ1", day: "day3" }),
+          match: /occasions caption: enqueue failed: Error: helper boom/,
+        },
+        {
+          list: wired.remove,
+          tag: "occasions",
+          record: rec({ id: "occ1", day: "day3" }),
+          match: /occasions caption: enqueue failed: Error: helper boom/,
+        },
+      ]) {
+        const handler = handlerFor(c.list, c.tag)
+        let nexted = 0
+        const lines = captureLog(() => {
+          handler({ app: fakeApp(), record: c.record, next: () => nexted++ })
+        })
+        assert.equal(nexted, 1)
+        assert.ok(lines.some((l) => c.match.test(l)), JSON.stringify(lines))
+      }
+    } finally {
+      require.cache[helperPath] = prev
+    }
   })
 })
