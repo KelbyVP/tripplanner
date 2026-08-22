@@ -1,6 +1,6 @@
 # Phase A depth 1 — 2026-08-20
 
-Dated production `data.db` copy that gates Phase 0 (tdd-01-architecture.md §8 A.1).
+Dated production `data.db` copy that gated Phase 0 (tdd-01-architecture.md §8 A.1). Wave 1 K1 is recorded.
 
 | Field | Value |
 |---|---|
@@ -12,4 +12,4 @@ Dated production `data.db` copy that gates Phase 0 (tdd-01-architecture.md §8 A
 | Health Tracker `:8090` | stayed healthy |
 | TripPlanner `:8091` | restarted healthy |
 
-Depth 1 is the hook tree plus this `data.db` copy. Restore rehearsal, content manifest, and `tools/verify-prod.ps1` remain depth 2 and still gate Phase 1.
+Depth 1 (K1) is done: hook tree plus this `data.db` copy. Wave 3 Phase A depth 2 (K2) is done: `docs/phase-a-depth2-2026-08-21.md`, `docs/phase-a-depth2-restore-2026-08-21.md`, `tools/verify-prod.ps1`. Depth 2 still gates Phase 1.

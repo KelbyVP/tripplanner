@@ -7,12 +7,12 @@
 | **Author** | Design agent (for Kelby, `kelbyvp@gmail.com`) |
 | **Date** | 2026-08-11 |
 | **Revised** | 2026-08-11 (review round 2 — party algorithm, emit vs fitness, meta FCM scope, pack sync required) |
-| **Status** | Draft |
-| **Depends on** | Brief 01 (access foundation), Brief 02 (documents + reminder engine + FCM) — both complete |
+| **Status** | Shipped. Work order retired. |
+| **Depends on** | Brief 01 (access foundation), Brief 02 (documents + reminder engine + FCM) — both shipped |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate today** | `PASS migrations 4/4 collections 30/30 ruled assertions 39/39` |
+| **Gate** | `tools/verify.ps1` (entry pack twin + `tests/entry/**`) |
 
-This document locks authority, sources, offline contract, Escape coverage, update path, money, and how entry plugs into the Brief 02 task engine. It is detailed enough that `docs/build-brief-03-*.md` can be written largely by transcription.
+This document locks authority, sources, offline contract, Escape coverage, update path, money, and how entry plugs into the reminder task engine. K table and PR Plan are the contract.
 
 **Build Brief 03 offline note (v1):** offline = last synced entry **tasks**, not on-device re-eval of the rule pack.
 
@@ -20,7 +20,7 @@ This document locks authority, sources, offline contract, Escape coverage, updat
 
 ## Overview
 
-Brief 02 built a pure reminder evaluator, standing document watches, trip-relative prompts, task upsert, FCM delivery with generic lock-screen text, and Escape absolute deadlines as seed data. It explicitly deferred **visa and entry-requirement data sourcing** (`docs/build-brief-02-documents-and-reminders.md` §8).
+Brief 02 shipped a pure reminder evaluator, standing document watches, trip-relative prompts, task upsert, FCM delivery with generic lock-screen text, and Escape absolute deadlines as seed data. It deferred **visa and entry-requirement data sourcing**.
 
 Brief 03 finishes product-spec §4 for this sailing: entry prompts driven by **itinerary countries + traveler nationality + curated rules**, not only document expiry. The design keeps absolute country facts and regime rules as **versioned data**, runs them through the **existing pure-evaluator → tasks → FCM pipeline**, and uses **conservative authority wording** (checklist + official-source verify — never legal advice).
 
@@ -1099,7 +1099,6 @@ No open product questions remain for Brief 03 transcription.
 | Doc / code | Why |
 |---|---|
 | `docs/product-spec.md` §4, §9.3–9.7, §17.3 | Product requirements; Escape fixture |
-| `docs/build-brief-02-documents-and-reminders.md` §8 | Defers visa/entry sourcing |
 | `docs/access-control-contract.md` §4–7 | T1–T5; §7.2 facts T5 |
 | `docs/HANDOFF.md` | Build order; Escape ports |
 | `pb/pb_hooks/reminders_lib.js` | evaluate; watch keys; scope/source today |
@@ -1160,7 +1159,7 @@ Architecture claims in Background were re-verified against the tree for this rev
 | | |
 |---|---|
 | **Title** | Build Brief 03 work order; verify polish; FCM ops checklist |
-| **Files** | `docs/build-brief-03-entry-requirements.md`, `tools/verify.ps1`, `docs/HANDOFF.md` optional; audit remaining FCM strings |
+| **Files** | `tools/verify.ps1`; FCM string audit |
 | **Depends on** | PR3, PR4 |
 | **Description** | Transcribe this design. State v1 offline = synced tasks. Rollout: no non-Kelby tokens before real FCM. One-line PASS. |
 

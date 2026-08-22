@@ -6,13 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Reviewed — open questions answered. Rev 5: distinctive facts are derived; nobody pastes tokens. |
+| **Status** | Shipped. Work order never existed; this brief is the contract. |
 | **Depends on** | Briefs 01–05 and 07–08 in tree. Brief 06 fixture client. Brief 06b artwork channel (image path only). |
 | **Immediate use** | The handwritten sentence under the Today polaroid (`Today.postcardCaption`). |
 | **Generation host** | dad2023. SERVER-2019 never runs the writer. The Qt client never calls a model. |
 | **Numbering** | This brief is **09**. Cross-brief references use the full form, for example **Brief 08 K9** or **Brief 06b K6**. |
 
-This document locks what the hero caption pipeline **is**. It is detailed enough that a build brief can be written largely by transcription.
+This document locks the hero caption pipeline. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K27** below are **Brief 09** decisions.
 
@@ -660,7 +660,7 @@ Look-lock and `tst_theme.qml` pin the exported Halifax bundle string (`Three wet
 
 ### No client HTTP in this slice
 
-No new type under `D:\projects\tripplanner\client\src\artwork\`. Brief 06b already links `Qt6::Network` for artwork only. This slice adds no Network outside that exception and no `:8091` in QML. `CLAUDE.md` still says the visual core is fixture-only; that sentence is stale for artwork, not for captions. A later brief may add `CaptionChannel` beside `ArtworkChannel`. It is out of scope here.
+No new type under `D:\projects\tripplanner\client\src\artwork\` in this slice's first PRs. Brief 06b already links `Qt6::Network` for artwork and captions. This slice adds no Network outside that exception and no `:8091` in QML. `CLAUDE.md` records the 06b exception. `CaptionChannel` landed in PR 6b.
 
 ### Tools
 
@@ -884,7 +884,7 @@ Latency target: one caption on CPU < 5 s. Seventeen days < 2 minutes plus retrie
 
 ### Stage 1 — packs and pure lib (no schema)
 
-Voice pack, facts pack with **unsigned** tokens, twins, `caption_lib.js` (spec-injected, no `catalog.js` import), uniqueness and punctuation tests. Server gate gains the two sync calls, the pure tests, and the `$coverageIncludes` lines. Collection count unchanged.
+Voice pack, facts pack with **unsigned** tokens, twins, `caption_lib.js` (spec-injected, no `catalog.js` import), uniqueness and punctuation tests. Server gate gains the two sync calls and the pure tests. Coverage includes are generated from the tree. Collection count unchanged.
 
 ### Stage 2 — collection and hook
 
@@ -1012,7 +1012,7 @@ One approved row → one manifest entry, sha256 matches. One `published` plus on
 
 1. Call `sync-caption-voice.mjs` and `sync-caption-facts.mjs` after the artwork sync.
 2. Append the `tests/caption/*.test.js` files named above. The gate does not glob.
-3. The gate does not glob coverage either. Append every new pure lib to `$coverageIncludes` (see each PR). Artwork already lists `artwork_prompt_lib.js` and friends at `verify.ps1:171–197`.
+3. Coverage includes are generated from `pb/pb_hooks/*.js` and `tools/**/*.mjs|cjs` (Phase 0 step 0.11). Do not hand-maintain that list. Add new tests to the explicit `$testFiles` list.
 4. Exclude only `tools/caption-providers/ollama-http.mjs` (add to `$coverageExcludes` beside `comfy-http.mjs`).
 5. Collection count +1. Migration count +1.
 6. File stays ASCII only.
@@ -1073,7 +1073,6 @@ No undecided question remains. **Q9** does not gate PR 7. The writer distinctive
 |---|---|
 | `D:\projects\tripplanner\CLAUDE.md` | TDD, coverage floor, two gates, PowerShell wrapper |
 | `D:\projects\tripplanner\docs\design-brief-08-artwork.md` | Subject table, provenance, K9, pack twin, worker |
-| `D:\projects\tripplanner\docs\build-brief-08-artwork.md` | Work-order shape this brief should copy |
 | `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` | Transport and channel shape PR 6b reuses |
 | `D:\projects\tripplanner\pb\pb_hooks\days_artwork.pb.js` | After-success enqueue to copy |
 | `D:\projects\tripplanner\pb\pb_hooks\days_artwork_lib.js` | Skip-if-live — captions must **not** skip `approved` |
@@ -1086,7 +1085,7 @@ No undecided question remains. **Q9** does not gate PR 7. The writer distinctive
 | `D:\projects\tripplanner\tools\artwork-request-lib.mjs` | Request shape to copy. **Do not copy override semantics.** |
 | `D:\projects\tripplanner\tools\artwork-worker-lib.mjs` | Lease / worker to copy. **Do not copy `parseWorkerFlags` for `--hold`.** |
 | `D:\projects\tripplanner\pb\pb_hooks\scope_lib.js` | `AFTER_WRITE_IMPL` registry PR 2 must extend |
-| `D:\projects\tripplanner\tools\verify.ps1` | Explicit `$coverageIncludes`; not a glob |
+| `D:\projects\tripplanner\tools\verify.ps1` | Coverage includes generated from the tree; explicit `$testFiles` list |
 | `D:\projects\tripplanner\client\src\TodayViewModel.cpp:354` | Pass-through to replace |
 | `D:\projects\tripplanner\client\qml\components\JournalPhoto.qml:42` | Polaroid foot |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | CHROME allow list |
@@ -1101,7 +1100,7 @@ No undecided question remains. **Q9** does not gate PR 7. The writer distinctive
 | Rev | Date | Change |
 |---|---|---|
 | 0 | 2026-08-14 | Initial draft. Local hybrid writer. Sibling `captions` collection. Per-day keys. Bundle delivery. Uniqueness ledger. |
-| 1 | 2026-08-14 | Review pass. Override skips generate. `scope_lib.js` AFTER_WRITE. Uniqueness ledger tightened. Place opener + article strip. 28-char reject. `$coverageIncludes`. Unsigned facts tokens. Ollama `stop` + 15s timeout + split retry budgets. `(trip, subject_key, role)` index. Export published+approved. Sea-run formula. `loadCaptionsManifest`. Six sea days. Punctuate lowercases the rest. Climate cap two words. |
+| 1 | 2026-08-14 | Review pass. Override skips generate. `scope_lib.js` AFTER_WRITE. Uniqueness ledger tightened. Place opener + article strip. 28-char reject. Coverage floor. Unsigned facts tokens. Ollama `stop` + 15s timeout + split retry budgets. `(trip, subject_key, role)` index. Export published+approved. Sea-run formula. `loadCaptionsManifest`. Six sea days. Punctuate lowercases the rest. Climate cap two words. |
 | 2 | 2026-08-14 | Trip-wide place tokens are full names only; this-day splits drop tokens under 4 letters. Worker `generateLoop` is a written algorithm (no nested mermaid). Override starts at `approved`/`review` on the state diagram. `captionDayIndex` is copied, not imported. Hard word cap is 6. Facts-pack example no longer claims `Spanish` equals `Spain`. Stages align with PRs; Escape 17 waits on Q9. |
 | 3 | 2026-08-14 | Kelby rulings. **Q1** locked: `llama3.2:3b` on CPU. **Q4** locked: first Escape batch auto-approves; `--hold` optional later, default off. **Q9** locked: pipeline first, tokens later; Stages 1–5 unsigned; PR 7 waits on pasted tokens. **Q2 Q3 Q5 Q6 Q7 Q8** keep document defaults. Status: Reviewed — open questions answered. |
 | 4 | 2026-08-14 | Kelby ruling: event add/edit/delete refreshes the hero caption; offline bursts coalesce to one generate from the latest snapshot. **K23–K27**. Q6 overruled. Pending-only unique index. `facts_hash`. Generate-time reread. Server hooks in PR 3b. CaptionChannel in PR 6b reuses 06b transport. Last-good never blanks. |
@@ -1118,42 +1117,42 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 - **Title:** Add caption voice/facts packs and the pure caption library
 - **Files:** `D:\projects\tripplanner\data\caption_voice\packs\2026.08.1.json`; `D:\projects\tripplanner\data\caption_facts\packs\2026.08.1.json`; `D:\projects\tripplanner\pb\pb_hooks\caption_voice_pack.js`; `D:\projects\tripplanner\pb\pb_hooks\caption_facts_pack.js`; `D:\projects\tripplanner\pb\pb_hooks\caption_lib.js`; `D:\projects\tripplanner\tools\sync-caption-voice.mjs`; `D:\projects\tripplanner\tools\sync-caption-facts.mjs`; `D:\projects\tripplanner\tests\caption\voice_pack.test.js`; `D:\projects\tripplanner\tests\caption\facts_pack.test.js`; `D:\projects\tripplanner\tests\caption\lib_punctuate.test.js`; `D:\projects\tripplanner\tests\caption\lib_unique.test.js`; `D:\projects\tripplanner\tests\caption\lib_prompt.test.js`; `D:\projects\tripplanner\tests\caption\lib_fill.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** none
-- **Changes:** Twin gates. Spec-injected lib (no `catalog.js`). Punctuation, uniqueness, writer-prompt, override fill, and `fillCaptionCreate` with no PocketBase. Facts pack is 17 `signed: false` empty tokens. Collection count unchanged. Pins the 17 current fixture notes through `punctuate`. Pins a colliding sea-day pair as a uniqueness fail. **`$coverageIncludes` +=** `pb/pb_hooks/caption_lib.js`, `caption_voice_pack.js`, `caption_facts_pack.js`, `tools/sync-caption-voice.mjs`, `tools/sync-caption-facts.mjs`.
+- **Changes:** Twin gates. Spec-injected lib (no `catalog.js`). Punctuation, uniqueness, writer-prompt, override fill, and `fillCaptionCreate` with no PocketBase. Facts pack is 17 `signed: false` empty tokens. Collection count unchanged. Pins the 17 current fixture notes through `punctuate`. Pins a colliding sea-day pair as a uniqueness fail. Add the named tests to `$testFiles`. Coverage includes are generated from the tree.
 
 ### PR 2 — `captions` collection, catalog, and hook
 
 - **Title:** Add the captions collection and create/update hook
 - **Files:** `D:\projects\tripplanner\pb\pb_migrations\011_captions.js`; `D:\projects\tripplanner\pb\pb_hooks\catalog.js`; `D:\projects\tripplanner\pb\pb_hooks\after_write_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\scope_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\caption.pb.js`; `D:\projects\tripplanner\tests\caption\catalog.test.js`; `D:\projects\tripplanner\tests\caption\integration_hooks.test.js`; `D:\projects\tripplanner\docs\access-control-contract.md` (§5 Machinery, after `artworks`); `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 1
-- **Changes:** T1 `define()`. Required `trip`. Required `facts_hash`. **Pending-only** unique index `(trip, subject_key, role)` excluding `approved` and `published`. `CAPTION_OF` for `days` plus `occasionFacts`. `assertCaptionSubjectScope` body + `scope_lib.js` wrapper + `AFTER_WRITE_IMPL` entry. Hook stamps snapshot, hash, prompt, and seed; override create may start `approved`; generating updates may persist `attempt`/`seed`/`facts_hash`. Superuser cannot change scope after create. Pin that `ARTWORK_OF` subject keys did not move. `catalog.js` and `after_write_lib.js` are already on `$coverageIncludes`.
+- **Changes:** T1 `define()`. Required `trip`. Required `facts_hash`. **Pending-only** unique index `(trip, subject_key, role)` excluding `approved` and `published`. `CAPTION_OF` for `days` plus `occasionFacts`. `assertCaptionSubjectScope` body + `scope_lib.js` wrapper + `AFTER_WRITE_IMPL` entry. Hook stamps snapshot, hash, prompt, and seed; override create may start `approved`; generating updates may persist `attempt`/`seed`/`facts_hash`. Superuser cannot change scope after create. Pin that `ARTWORK_OF` subject keys did not move. `catalog.js` and `after_write_lib.js` are already measured.
 
 ### PR 3 — Request tool
 
 - **Title:** Add caption-request for thin hero rows
 - **Files:** `D:\projects\tripplanner\tools\caption-request.mjs`; `D:\projects\tripplanner\tools\caption-request-lib.mjs`; `D:\projects\tripplanner\tests\caption\integration_request.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 2
-- **Changes:** `--subject`, `--trip`, `--retry`, `--override`, `--hold`. Pending key restamps; it does not create a second job. Hash-mismatch on `approved` is a `--retry`-shaped new row. Override that fails the gate is refused. Override that passes writes `text` and skips the worker. **Do not copy artwork override semantics.** **`$coverageIncludes` +=** `tools/caption-request-lib.mjs`.
+- **Changes:** `--subject`, `--trip`, `--retry`, `--override`, `--hold`. Pending key restamps; it does not create a second job. Hash-mismatch on `approved` is a `--retry`-shaped new row. Override that fails the gate is refused. Override that passes writes `text` and skips the worker. **Do not copy artwork override semantics.** Add the request tests to `$testFiles`.
 
 ### PR 3b — Day and occasion enqueue hooks
 
 - **Title:** Coalesce hero-caption requests on day and occasion writes
 - **Files:** `D:\projects\tripplanner\pb\pb_hooks\days_caption_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\days_caption.pb.js`; `D:\projects\tripplanner\pb\pb_hooks\occasions_caption.pb.js`; `D:\projects\tripplanner\tests\caption\days_enqueue.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 2 (collection). May land with or after PR 3.
-- **Changes:** After-success hooks on `days` and `occasions` (including occasion delete). `enqueueHeroCaption` no-ops on unchanged `facts_hash`, restamps one pending row, or creates a superseding `requested` when last-good hash differs. Seam 9 cases. **`$coverageIncludes` +=** `pb/pb_hooks/days_caption_lib.js`. This PR is what stops a live editor from flooding jobs. The Brief 06 client still cannot edit events.
+- **Changes:** After-success hooks on `days` and `occasions` (including occasion delete). `enqueueHeroCaption` no-ops on unchanged `facts_hash`, restamps one pending row, or creates a superseding `requested` when last-good hash differs. Seam 9 cases. Add enqueue tests to `$testFiles`. This PR is what stops a live editor from flooding jobs. The Brief 06 client still cannot edit events.
 
 ### PR 4 — Worker, fake provider, uniqueness retry
 
 - **Title:** Add caption worker with a fake local provider
 - **Files:** `D:\projects\tripplanner\tools\caption-worker.mjs`; `D:\projects\tripplanner\tools\caption-worker-lib.mjs`; `D:\projects\tripplanner\tools\caption-providers\index.mjs`; `D:\projects\tripplanner\tools\caption-providers\fake.mjs`; `D:\projects\tripplanner\tools\caption-providers\ollama-local.mjs`; `D:\projects\tripplanner\tools\caption-providers\ollama-http.mjs`; `D:\projects\tripplanner\tests\caption\worker_queue.test.js`; `D:\projects\tripplanner\tests\caption\worker_lease.test.js`; `D:\projects\tripplanner\tests\caption\provider.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 3
-- **Changes:** Lease, **reread snapshot**, generate, punctuate, uniqueness retry with persisted `attempt`/`seed`, split `provider_fails`, default success → `approved` and supersede older same-key approved. Mid-loop hash change restamps and does not burn `attempt`. Optional caption-only `--hold` → `review` (not the first-batch path). Fake provider covers the queue. Mocked HTTP test: `stop` on the Ollama body, `timeout_ms` 15000, seed forwarded. `ollama-http.mjs` excluded from coverage. **`$coverageIncludes` +=** `tools/caption-worker-lib.mjs`, `tools/caption-providers/index.mjs`, `tools/caption-providers/fake.mjs`, `tools/caption-providers/ollama-local.mjs`. Unknown provider id is a named error. Live Ollama is not required for merge.
+- **Changes:** Lease, **reread snapshot**, generate, punctuate, uniqueness retry with persisted `attempt`/`seed`, split `provider_fails`, default success → `approved` and supersede older same-key approved. Mid-loop hash change restamps and does not burn `attempt`. Optional caption-only `--hold` → `review` (not the first-batch path). Fake provider covers the queue. Mocked HTTP test: `stop` on the Ollama body, `timeout_ms` 15000, seed forwarded. `ollama-http.mjs` excluded from coverage. Add worker tests to `$testFiles`. Unknown provider id is a named error. Live Ollama is not required for merge.
 
 ### PR 5 — Review, export, reproduce
 
 - **Title:** Add caption review, bundle export, and reproduce
 - **Files:** `D:\projects\tripplanner\tools\caption-review.mjs`; `D:\projects\tripplanner\tools\caption-review-lib.mjs`; `D:\projects\tripplanner\tools\export-caption-bundle.mjs`; `D:\projects\tripplanner\tools\export-caption-bundle-lib.mjs`; `D:\projects\tripplanner\tools\caption-reproduce.mjs`; `D:\projects\tripplanner\tests\caption\export.test.js`; `D:\projects\tripplanner\client\assets\captions\captions_manifest.json` (empty `entries` object is legal); `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 4
-- **Changes:** Approve refuses incomplete provenance. Export concatenates `published` + `approved` and supersedes the older published row. Reproduce checks `prompt_hash` only. Empty manifest file is fine; CMake/QRC add stays in PR 6. **`$coverageIncludes` +=** `tools/caption-review-lib.mjs`, `tools/export-caption-bundle-lib.mjs`.
+- **Changes:** Approve refuses incomplete provenance. Export concatenates `published` + `approved` and supersedes the older published row. Reproduce checks `prompt_hash` only. Empty manifest file is fine; CMake/QRC add stays in PR 6. Add export tests to `$testFiles`.
 
 ### PR 6 — Client reads the captions bundle
 

@@ -3,8 +3,9 @@
 **Working name:** TripPlanner
 **Author:** Kelby
 **Written:** 2026-08-12
-**Status:** Design only — no client code exists yet
-**Companion document:** `D:\projects\tripplanner\docs\product-spec.md` (master, authoritative on behavior)
+**Revised:** 2026-08-20 (live-tree refresh)
+**Status:** Client specification. Visual core, artwork/caption channel, and `ITripRepository` are in tree. Wave plan: `tdd-01-architecture.md` §8. Next is Wave 5 / brief 10.
+**Companion document:** `docs/product-spec.md` (master, authoritative on behavior)
 
 ---
 
@@ -24,21 +25,20 @@ Rules of precedence:
 
 ### 0.1 Platform decision — changed
 
-`product-spec.md` §17.1 and `HANDOFF.md` §4 recorded **Android only**. **Kelby reversed that on
+`product-spec.md` §17.1 and `HANDOFF.md` recorded **Android only**. **Kelby reversed that on
 2026-08-12, and he confirmed the reversal on 2026-08-15. The client targets Android and Windows
 from one Qt/QML codebase.** There is no iOS target. The layout system in section 3 carries the
 whole cost of that reversal. There is no second codebase and no second design.
 
-Both documents now match. `product-spec.md` §14.4 and §17.1 and `HANDOFF.md` sections 1, 3, and
-4 carry Windows and Android as of 2026-08-15. This section is the origin of the decision, not a
-rival to them.
+Both documents now match. `product-spec.md` §14.4 and §17.1 and `HANDOFF.md` carry Windows and
+Android as of 2026-08-15. This section is the origin of the decision, not a rival to them.
 
 ### 0.2 Server state this client builds against
 
-Build Briefs 01–05 run on production port 8091. The client can bind to real data today for
-scopes, trips, days, occasions, activities, tasks, documents, entry requirements, cash plans,
-and expenses. Section 12 maps each screen to its collection and marks the screens that have
-no server behind them yet.
+Production `:8091` holds scopes, trips, days, occasions, activities, tasks, documents, entry
+requirements, cash plans, packing plans, artworks, and captions. Section 12 maps each screen
+to its collection. The client still reads trip data from the fixture through
+`FixtureRepository` / `ITripRepository`. Store and sync are 3.5 / 3.6.
 
 ---
 
@@ -1838,25 +1838,26 @@ The client obeys that and makes it work:
 
 | Screen | Collections | State |
 |---|---|---|
-| Today, occasions | `trips`, `days`, `occasions`, `activities` | **Live** (Brief 05) |
-| Inbox, task card | `tasks`, `notice_log` | **Live** (Brief 02) |
-| Documents | `documents` | **Live**, `watch_rule` field not built |
-| Entry requirements | `tasks` with `source=entry`, entry pack | **Live** (Brief 03) |
-| Cash plan | `cash_plans` | **Live** (Brief 04) |
-| Expenses, settle-up | `expenses` | **Live** (Brief 04) |
-| Scope chip, member list | `scopes`, membership, `visible_peers` | **Live** (Brief 01) |
-| Notifications | `push_tokens`, `notice_log` | **Live**, tokens disabled |
-| Packing, wardrobe, outfits | `items`, `outfits` | Brief 06, not built |
-| Leave-by | `segments`, `places`, offline tiles, routing | Not built |
-| Capture, journal, purge | `memories` (photo, **video**, audio), `device_clocks` | Not built |
+| Today, occasions | `trips`, `days`, `occasions`, `activities` | **Live** on server. Client paints the fixture. |
+| Inbox, task card | `tasks`, `notice_log` | **Live** on server. Client inbox not bound. |
+| Documents | `documents` | **Live**, including `watch_rule` |
+| Entry requirements | `tasks` with `source=entry`, entry pack | **Live** on server |
+| Cash plan | `cash_plans` | **Live** on server |
+| Expenses, settle-up | `expenses` | **Live** on server |
+| Scope chip, member list | `scopes`, membership, `visible_peers` | **Live** on server |
+| Notifications | `push_tokens`, `notice_log` | **Live**. Client registers no token. |
+| Packing, wardrobe, outfits | `packing_plans`, `items`, `outfits` | **Live** on server. Client pack screen not bound. |
+| Artworks, captions | `artworks`, `captions` | **Live**. Client channel reads approved media. |
+| Leave-by | `days` ashore fields, `segments`, `places` | Fixture leave-by screen in tree. Offline tiles and routing not built. |
+| Capture, journal, purge | `memories` (photo, **video**, audio), `device_clocks` | Not built. Phase P face models are in `client/assets/models/`. |
 | Import review (§10.6) | `memories` with `source=imported`, `days`, `occasions`, `device_clocks` | Not built |
 | Albums and sharing | `albums` | Not built |
-| Invite, device registration, revoke | `devices` | `devices` is **Live** (Brief 01). The invite route is not built. |
+| Invite, device registration, revoke | `devices` | `devices` is **Live**. Invite route waits on migration 012. |
 | Flight sandbox | — | Not built |
 | Conflict sheet | `conflicts` | Not built |
 
 **A screen with no server behind it does not ship a fake.** It ships as a disabled entry with
-one line naming the brief that will fill it.
+one line naming the design brief that will fill it.
 
 ---
 
@@ -1929,7 +1930,11 @@ reports, not a claim a person makes by looking.
 
 ## 15. Client build order
 
-Each row becomes an app brief. The order follows `product-spec.md` §17.3 and the 26 September
+**`tdd-01-architecture.md` §8 owns remaining waves.** Visual core and the artwork/caption
+channel are in tree. Waves 3–4 are done (`ITripRepository` on master). Next is Wave 5 /
+brief 10. The table below is the original product order, not the live work queue.
+
+Each row became an app brief. The order follows `product-spec.md` §17.3 and the 26 September
 departure.
 
 | Brief | Contents | Why here |

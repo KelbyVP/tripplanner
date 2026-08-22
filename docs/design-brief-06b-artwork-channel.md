@@ -6,15 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | Design agent (for Kelby, `kelbyvp@gmail.com`) |
 | **Date** | 2026-08-13 |
-| **Status** | Locked by Kelby 2026-08-13. Revised 2026-08-13 after the review. |
+| **Status** | Shipped. Work order and review appendix retired. TDD 01 §6.3 supersedes **K2**. |
 | **Depends on** | Briefs 01–05 and 07–08 on production `:8091`. Brief 06 client shell exists. Brief 08 shipped `artworks`, the prompt library, the style pack, and the dad2023 worker. |
 | **Immediate use** | The Today postcard. The client asks PocketBase for art. dad2023 renders. The image returns. |
 | **Generation host** | dad2023 (RTX 4070). SERVER-2019 (Quadro P2000) never renders an image. |
 | **Numbering** | This brief is **06b**. It is not the old “rest of A01” 06b. |
 
-This document locks what the artwork channel **is**. It is detailed enough that
-`D:\projects\tripplanner\docs\build-brief-06b-artwork-channel.md` can be written largely by
-transcription.
+This document locks the artwork channel. K table and PR Plan are the contract. TDD 01 §6.3 supersedes **K2** (generation stays on the server).
 
 **Key Decision numbering:** all **K1–K21** below are **Brief 06b** decisions. Cross-brief
 references always use the full form, for example **Brief 06 K1** or **Brief 08 K11**.
@@ -244,6 +242,9 @@ configured (`TP_URL` non-empty). One sequence:
    `subject_key`. On unique-index conflict, re-list and treat as in-flight or live.
 6. **Poll.** Re-list that row on a fixed 5 second interval until `approved` or `published`
    with a file, or until `failed` / `rejected`, or until 15 minutes pass. Then stop.
+   Use `QTimer`. Never sleep the GUI thread. Tests inject `pollIntervalMs` and
+   `pollTimeoutMs` (1 ms). Fake HTTP is a FIFO queue per method+path, not one reply.
+   Treat `review` as in-flight, same as `requested` / `generating`.
 7. **Download.** `GET /api/files/artworks/{id}/{filename}` with the bearer token. Write
    bytes to app data. Verify size > 0. Then set `heroSource` to the `file://` path.
 
@@ -628,7 +629,7 @@ block. Do not drop `https://`.
 | **Q4** | Occasion cards on this channel? | No. Postcard on `days` only. |
 | **Q5** | Poll interval and timeout? | 5 seconds. 15 minutes. Then `failed` and plate. |
 
-No open question blocks the build brief.
+No open question remains.
 
 ---
 
@@ -639,13 +640,10 @@ No open question blocks the build brief.
 | `D:\projects\tripplanner\CLAUDE.md` | TDD, coverage, PowerShell wrapper |
 | `D:\projects\tripplanner\docs\product-spec.md` §14.3 | dad2023 renders |
 | `D:\projects\tripplanner\docs\design-brief-06-ui-appearance.md` | Brief 06 K1, K7, K20 |
-| `D:\projects\tripplanner\docs\build-brief-06-ui-appearance.md` | Old 06b map this brief cuts |
-| `D:\projects\tripplanner\docs\design-brief-08-artwork.md` | Brief 08 K5, K11, K12, K16, K19 |
-| `D:\projects\tripplanner\docs\build-brief-08-artwork.md` | Worker, unique index, `heroSource`, Stage 5 |
+| `D:\projects\tripplanner\docs\design-brief-08-artwork.md` | Brief 08 K5, K11, K12, K16, K19; worker; unique index; `heroSource` |
 | `D:\projects\tripplanner\docs\access-control-contract.md` | T1 create and view |
-| `D:\projects\tripplanner\client\CMakeLists.txt` | Network `FATAL_ERROR` to remove |
+| `D:\projects\tripplanner\client\CMakeLists.txt` | Network allow-list for `client/src/artwork/` |
 | `D:\projects\tripplanner\client\tools\verify-ui.ps1` | Greps to split |
-| `D:\projects\tripplanner\docs\build-brief-06b-artwork-channel.md` | The work order. Locked **K1–K21** |
 
 ---
 

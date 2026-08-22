@@ -7,15 +7,15 @@
 | **Author** | Design agent (for Kelby, `kelbyvp@gmail.com`) |
 | **Date** | 2026-08-12 |
 | **Revised** | 2026-08-12 (review round 1 — verify.ps1 path, cash K17/K18 reuse, HH:MM parse, T5 places offline, drop activity.currency) |
-| **Status** | Draft |
-| **Depends on** | Briefs 01–04 **code complete** (access, reminders/FCM, entry, cash planner). Gate green locally. |
+| **Status** | Shipped. Work order retired. |
+| **Depends on** | Briefs 01–04 shipped (access, reminders/FCM, entry, cash). |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate today** | `PASS migrations 7/7 collections 30/30 ruled assertions 129/129` (local `verify.ps1`) |
-| **Production** | SERVER-2019 `:8091` — **depends on Brief 04 deploy complete** before cash cutover ops. Pure/fixture Brief 05 work does **not** block on production cash state. Confirm live cash Scope B + K21 before any cash rebuild tied to timeline seed. |
+| **Gate** | `tools/verify.ps1` (`tests/timeline/**`) |
+| **Production** | SERVER-2019 `:8091` |
 
-This document locks what Brief 05 **builds** (seed completeness, pure helpers, Escape occasion graph, validation, denorm invariants) versus the schema that already exists. It is detailed enough that `D:\projects\tripplanner\docs\build-brief-05-trip-day-occasion.md` can be written largely by transcription.
+This document locks seed completeness, pure helpers, the Escape occasion graph, validation, and denorm invariants. K table and PR Plan are the contract.
 
-**Key Decision numbering:** All **K1–K22** in this document are **Brief 05** decisions. Cross-brief refs always use the full form, e.g. **Brief 04 K18 (port-day counts)** vs **Brief 05 K18 (AFTER_WRITE)**. Build brief must keep that prefix.
+**Key Decision numbering:** All **K1–K22** in this document are **Brief 05** decisions. Cross-brief refs always use the full form, e.g. **Brief 04 K18 (port-day counts)** vs **Brief 05 K18 (AFTER_WRITE)**.
 
 **Offline (v1, locked):** offline = last synced **scoped timeline rows** the device may read: `trips`, `segments`, `days`, `occasions`, `activities` (Scope A for Escape), plus private `outfits` for member scopes. **`places` is T5 server-only** — not client-listed/synced under current rules (access-control-contract §4 T5 / §7.2). Device shows place meaning via `activities.name` and occasion `label` until a §7.2 reference route exists. No on-device pure recompute required for sailing readiness. Packing and outfit **generation** stay out of Brief 05; the **contract** for outfits-on-occasions ships.
 
@@ -763,7 +763,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Document Brief 05 trip/day/occasion work order |
-| **Files** | `docs/build-brief-05-trip-day-occasion.md`, `docs/design-brief-05-trip-day-occasion.md` (copy of this design), `docs/HANDOFF.md`, `README.md` next-slice note |
+| **Files** | this design brief |
 | **Depends on** | **None for draft build brief** — may land **after design approval in parallel with PR1**. Prefer re-touch after PR4 for ops checklist truth. Design archive in-repo when implementation starts. |
 | **Description** | Transcribe Brief 05 K1–K22 (always prefix Brief 05 vs Brief 04 K*), templates, PR stack, ops checklist, packing contract for Brief 06. Call out verify.ps1 explicit path and cash-lib reuse as non-negotiable. |
 
@@ -780,7 +780,6 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | `D:\projects\tripplanner\docs\HANDOFF.md` | Correction #4 occasions; build order |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §1, §4–6 | T1, denorm, re-parenting |
 | `D:\projects\tripplanner\docs\design-brief-04-cash-planner.md` | Cash activity hook; K15–K21; pure-lib culture |
-| `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md` | Work-order style |
 | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` | Existing schema |
 | `D:\projects\tripplanner\pb\pb_hooks\catalog.js` | PARENT_OF |
 | `D:\projects\tripplanner\pb\pb_hooks\denorm.pb.js` | Scope stamp / immutability |
