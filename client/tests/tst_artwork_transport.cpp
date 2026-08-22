@@ -1,13 +1,17 @@
 // Seam 1: FakeArtworkTransport. No socket. No QNetworkAccessManager.
 #include "TpNoModalDialogs.h"
 
+#include "IAssetTransport.h"
+
 #include <QtTest>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QUrl>
+#include <QSignalSpy>
 
 #include "ArtworkChannel.h"
+#include "AssetReplyRouter.h"
 #include "FakeArtworkTransport.h"
 
 #include <QFile>
@@ -18,6 +22,16 @@ class TstArtworkTransport : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase();
+    void getReturnsImmediatelyAndDeliversBySignal();
+    void postReturnsImmediatelyAndDeliversBySignal();
+    void twoGetsDeliverTwoSignals();
+    void missingScriptStillAsyncStatusZero();
+    void manualDeliverDoesNotFireInsideGet();
+    void destroyBeforeDeliverDoesNotCrash();
+    void routerGetInvokesContinuationAfterSignal();
+    void routerCancelDropsCallback();
+    void routerUnknownIdIsIgnored();
     void scripted200JsonBodyParses();
     void scripted401DoesNotThrow();
     void scripted400PocketBaseErrorBodyAvailable();
@@ -26,6 +40,169 @@ private slots:
     void translationUnitOmitsNetworkManager();
     void channelHoldsTheTransport();
 };
+
+void TstArtworkTransport::initTestCase()
+{
+    qRegisterMetaType<ArtworkReply>();
+}
+
+void TstArtworkTransport::getReturnsImmediatelyAndDeliversBySignal()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    scripted.body = QByteArrayLiteral("{\"ok\":true}");
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    const QString id =
+        fake.get(QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString());
+    QVERIFY(!id.isEmpty());
+    QCOMPARE(spy.count(), 0);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toString(), id);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
+    QCOMPARE(reply.status, 200);
+    QCOMPARE(reply.body, QByteArrayLiteral("{\"ok\":true}"));
+}
+
+void TstArtworkTransport::postReturnsImmediatelyAndDeliversBySignal()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    scripted.body = QByteArrayLiteral("{\"ok\":true}");
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/ping"), scripted);
+
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    const QString id = fake.post(
+        QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString(),
+        QByteArrayLiteral("{}"));
+    QCOMPARE(id, QStringLiteral("r1"));
+    QCOMPARE(spy.count(), 0);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toString(), id);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
+    QCOMPARE(reply.status, 200);
+}
+
+void TstArtworkTransport::twoGetsDeliverTwoSignals()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/a"), scripted);
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/b"), scripted);
+
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    const QString id1 =
+        fake.get(QUrl(QStringLiteral("http://artwork-channel.test/api/a")), QString());
+    const QString id2 =
+        fake.get(QUrl(QStringLiteral("http://artwork-channel.test/api/b")), QString());
+    QCOMPARE(id1, QStringLiteral("r1"));
+    QCOMPARE(id2, QStringLiteral("r2"));
+    QCOMPARE(spy.count(), 0);
+    QTRY_COMPARE(spy.count(), 2);
+}
+
+void TstArtworkTransport::missingScriptStillAsyncStatusZero()
+{
+    FakeArtworkTransport fake;
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    const QString id =
+        fake.get(QUrl(QStringLiteral("http://artwork-channel.test/api/missing")), QString());
+    QVERIFY(!id.isEmpty());
+    QCOMPARE(spy.count(), 0);
+    QTRY_COMPARE(spy.count(), 1);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
+    QCOMPARE(reply.status, 0);
+    QVERIFY(!reply.error.isEmpty());
+}
+
+void TstArtworkTransport::manualDeliverDoesNotFireInsideGet()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    const QString id =
+        fake.get(QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString());
+    QCOMPARE(spy.count(), 0);
+    fake.deliver(id);
+    QCOMPARE(spy.count(), 1);
+}
+
+void TstArtworkTransport::destroyBeforeDeliverDoesNotCrash()
+{
+    {
+        FakeArtworkTransport fake;
+        fake.setAutoDeliver(true);
+        ArtworkReply scripted;
+        scripted.status = 200;
+        fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+        fake.get(QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString());
+    }
+    QCoreApplication::processEvents();
+}
+
+void TstArtworkTransport::routerGetInvokesContinuationAfterSignal()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    scripted.body = QByteArrayLiteral("{\"ok\":true}");
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+
+    AssetReplyRouter router(fake);
+    int seen = 0;
+    ArtworkReply got;
+    router.get(QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString(),
+               [&](const ArtworkReply &reply) {
+                   ++seen;
+                   got = reply;
+               });
+    QCOMPARE(seen, 0);
+    QTRY_COMPARE(seen, 1);
+    QCOMPARE(got.status, 200);
+}
+
+void TstArtworkTransport::routerCancelDropsCallback()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+
+    AssetReplyRouter router(fake);
+    int seen = 0;
+    const QString id = router.get(
+        QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString(),
+        [&](const ArtworkReply &) { ++seen; });
+    router.cancel(id);
+    QTRY_COMPARE(seen, 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(seen, 0);
+}
+
+void TstArtworkTransport::routerUnknownIdIsIgnored()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+
+    AssetReplyRouter first(fake);
+    AssetReplyRouter second(fake);
+    int firstSeen = 0;
+    int secondSeen = 0;
+    first.get(QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString(),
+              [&](const ArtworkReply &) { ++firstSeen; });
+    QTRY_COMPARE(firstSeen, 1);
+    QCOMPARE(secondSeen, 0);
+}
 
 void TstArtworkTransport::scripted200JsonBodyParses()
 {
@@ -37,10 +214,13 @@ void TstArtworkTransport::scripted200JsonBodyParses()
                 QStringLiteral("/api/collections/artworks/records"),
                 scripted);
 
-    ArtworkReply reply;
-    reply = fake.get(QUrl(QStringLiteral(
-                        "http://artwork-channel.test/api/collections/artworks/records")),
-                    QString());
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    fake.get(QUrl(QStringLiteral(
+                 "http://artwork-channel.test/api/collections/artworks/records")),
+             QString());
+    QCOMPARE(spy.count(), 0);
+    QTRY_COMPARE(spy.count(), 1);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
     QCOMPARE(reply.status, 200);
     QVERIFY(reply.error.isEmpty());
     const QJsonDocument doc = QJsonDocument::fromJson(reply.body);
@@ -61,11 +241,13 @@ void TstArtworkTransport::scripted401DoesNotThrow()
                 QStringLiteral("/api/collections/users/auth-with-password"),
                 scripted);
 
-    ArtworkReply reply;
-    reply = fake.post(QUrl(QStringLiteral(
-                         "http://artwork-channel.test/api/collections/users/auth-with-password")),
-                     QString(),
-                     QByteArrayLiteral("{}"));
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    fake.post(QUrl(QStringLiteral(
+                  "http://artwork-channel.test/api/collections/users/auth-with-password")),
+              QString(),
+              QByteArrayLiteral("{}"));
+    QTRY_COMPARE(spy.count(), 1);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
     QCOMPARE(reply.status, 401);
     QVERIFY(!reply.body.isEmpty());
 }
@@ -83,11 +265,13 @@ void TstArtworkTransport::scripted400PocketBaseErrorBodyAvailable()
                 QStringLiteral("/api/collections/artworks/records"),
                 scripted);
 
-    ArtworkReply reply;
-    reply = fake.post(QUrl(QStringLiteral(
-                         "http://artwork-channel.test/api/collections/artworks/records")),
-                     QStringLiteral("tok"),
-                     QByteArrayLiteral("{}"));
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    fake.post(QUrl(QStringLiteral(
+                  "http://artwork-channel.test/api/collections/artworks/records")),
+              QStringLiteral("tok"),
+              QByteArrayLiteral("{}"));
+    QTRY_COMPARE(spy.count(), 1);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
     QCOMPARE(reply.status, 400);
     const QJsonDocument doc = QJsonDocument::fromJson(reply.body);
     QVERIFY(doc.isObject());
@@ -100,10 +284,11 @@ void TstArtworkTransport::scripted400PocketBaseErrorBodyAvailable()
 void TstArtworkTransport::missingScriptSetsErrorStatusZero()
 {
     FakeArtworkTransport fake;
-    ArtworkReply reply;
-    reply = fake.get(QUrl(QStringLiteral(
-                        "http://artwork-channel.test/api/missing")),
-                    QString());
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    fake.get(QUrl(QStringLiteral("http://artwork-channel.test/api/missing")),
+             QString());
+    QTRY_COMPARE(spy.count(), 1);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
     QCOMPARE(reply.status, 0);
     QVERIFY(!reply.error.isEmpty());
     QVERIFY(reply.body.isEmpty());
@@ -119,10 +304,12 @@ void TstArtworkTransport::zeroLengthFileBodyStaysEmptyAt200()
                 QStringLiteral("/api/files/artworks/id1/empty.webp"),
                 scripted);
 
-    ArtworkReply reply;
-    reply = fake.get(QUrl(QStringLiteral(
-                        "http://artwork-channel.test/api/files/artworks/id1/empty.webp")),
-                    QStringLiteral("tok"));
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    fake.get(QUrl(QStringLiteral(
+                 "http://artwork-channel.test/api/files/artworks/id1/empty.webp")),
+             QStringLiteral("tok"));
+    QTRY_COMPARE(spy.count(), 1);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
     QCOMPARE(reply.status, 200);
     QVERIFY(reply.body.isEmpty());
 }
@@ -139,7 +326,7 @@ void TstArtworkTransport::channelHoldsTheTransport()
 {
     FakeArtworkTransport fake;
     ArtworkChannel channel(fake);
-    QCOMPARE(&channel.transport(), static_cast<ArtworkTransport *>(&fake));
+    QCOMPARE(&channel.transport(), static_cast<IAssetTransport *>(&fake));
 }
 
 QTEST_MAIN(TstArtworkTransport)

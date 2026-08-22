@@ -88,9 +88,10 @@ void TstCaptionChannel::liveApprovedTextIsCached()
     CaptionChannel channel(fake);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
-    QCOMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
-    QCOMPARE(channel.captionState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("ready"));
     QCOMPARE(channel.subjectKey(), QStringLiteral("days:2026-09-28"));
+    QTRY_VERIFY(!channel.isBusy());
 }
 
 void TstCaptionChannel::pendingDoesNotClearLastGood()
@@ -105,12 +106,12 @@ void TstCaptionChannel::pendingDoesNotClearLastGood()
     CaptionChannel channel(fake);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
-    QCOMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
 
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c2\",\"status\":\"requested\",\"role\":\"hero\",\"text\":\"\"}]"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
 }
 
 void TstCaptionChannel::oneCreateThenPollNewText()
@@ -132,11 +133,11 @@ void TstCaptionChannel::oneCreateThenPollNewText()
     configure(channel, dir.path());
     channel.setPollIntervalMs(1);
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("requesting"));
-    QCOMPARE(fake.count(QStringLiteral("POST"), kCaptionsPath), 1);
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kCaptionsPath), 1);
     channel.tick();
-    QCOMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
-    QCOMPARE(channel.captionState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("ready"));
 }
 
 void TstCaptionChannel::threeEnsuresPostOnceWhenInFlight()
@@ -158,7 +159,7 @@ void TstCaptionChannel::threeEnsuresPostOnceWhenInFlight()
     channel.ensureHeroCaption();
     channel.ensureHeroCaption();
     channel.ensureHeroCaption();
-    QCOMPARE(fake.count(QStringLiteral("POST"), kCaptionsPath), 1);
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kCaptionsPath), 1);
 }
 
 void TstCaptionChannel::transportDownKeepsCachedText()
@@ -173,15 +174,15 @@ void TstCaptionChannel::transportDownKeepsCachedText()
     CaptionChannel channel(fake);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
-    QCOMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
 
     ArtworkReply down;
     down.status = 0;
     down.error = QStringLiteral("offline");
     fake.script(QStringLiteral("GET"), kCaptionsPath, down);
     channel.ensureHeroCaption();
-    QCOMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
-    QCOMPARE(channel.captionState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("offline"));
 }
 
 void TstCaptionChannel::emptyPasswordStaysIdle()
@@ -214,38 +215,38 @@ void TstCaptionChannel::loginAndLookupFailures()
     down.error = QStringLiteral("offline");
     fake.script(QStringLiteral("POST"), kAuthPath, down);
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("offline"));
 
     scriptReply(fake, QStringLiteral("POST"), kAuthPath, 401,
                 QByteArrayLiteral("{\"message\":\"nope\"}"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("failed"));
-    QCOMPARE(channel.lastError(), QStringLiteral("login failed"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("login failed"));
 
     scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
                 QByteArrayLiteral("{\"record\":{\"id\":\"u1\"}}"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("failed"));
 
     scriptAuthOk(fake);
     fake.script(QStringLiteral("GET"), kDaysPath, down);
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("offline"));
 
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 500, QByteArrayLiteral("{}"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("failed"));
-    QCOMPARE(channel.lastError(), QStringLiteral("day lookup failed"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("day lookup failed"));
 
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[]}"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.lastError(), QStringLiteral("no day"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("no day"));
 
     scriptDays(fake);
     scriptReply(fake, QStringLiteral("GET"), kCaptionsPath, 500, QByteArrayLiteral("{}"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.lastError(), QStringLiteral("caption lookup failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("caption lookup failed"));
 
     CaptionChannel noEmail(fake);
     configure(noEmail, dir.path());
@@ -256,7 +257,7 @@ void TstCaptionChannel::loginAndLookupFailures()
         "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
         "\"text\":\"We sat on the rail.\"}]"));
     noEmail.ensureHeroCaption();
-    QCOMPARE(noEmail.captionState(), QStringLiteral("ready"));
+    QTRY_COMPARE(noEmail.captionState(), QStringLiteral("ready"));
 }
 
 void TstCaptionChannel::pollTimeoutAndTerminal()
@@ -278,36 +279,39 @@ void TstCaptionChannel::pollTimeoutAndTerminal()
     channel.setPollIntervalMs(5);
     channel.setPollTimeoutMs(5);
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("requesting"));
     channel.tick();
-    QCOMPARE(channel.captionState(), QStringLiteral("failed"));
-    QCOMPARE(channel.lastError(), QStringLiteral("poll timeout"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("poll timeout"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c-new\",\"status\":\"failed\",\"role\":\"hero\"}]"));
     channel.setPollTimeoutMs(1000);
     channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("requesting"));
     channel.tick();
-    QCOMPARE(channel.lastError(), QStringLiteral("caption failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("caption failed"));
 
     ArtworkReply down;
     down.status = 0;
     down.error = QStringLiteral("offline");
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("requesting"));
     fake.script(QStringLiteral("GET"), kCaptionsPath, down);
     channel.tick();
-    QCOMPARE(channel.captionState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("offline"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("requesting"));
     scriptReply(fake, QStringLiteral("GET"), kCaptionsPath, 500, QByteArrayLiteral("{}"));
     channel.tick();
-    QCOMPARE(channel.lastError(), QStringLiteral("caption lookup failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("caption lookup failed"));
 
     channel.tick();
-    QCOMPARE(channel.captionState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("failed"));
 }
 
 void TstCaptionChannel::uniqueConflictAndCreateFailures()
@@ -328,8 +332,8 @@ void TstCaptionChannel::uniqueConflictAndCreateFailures()
     CaptionChannel channel(fake);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
-    QCOMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
-    QCOMPARE(channel.captionState(), QStringLiteral("ready"));
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("ready"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     scriptReply(fake, QStringLiteral("POST"), kCaptionsPath, 400,
@@ -337,7 +341,7 @@ void TstCaptionChannel::uniqueConflictAndCreateFailures()
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c2\",\"status\":\"requested\",\"role\":\"hero\"}]"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("requesting"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     scriptReply(fake, QStringLiteral("POST"), kCaptionsPath, 400,
@@ -347,21 +351,21 @@ void TstCaptionChannel::uniqueConflictAndCreateFailures()
     down.error = QStringLiteral("offline");
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, down);
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("offline"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     scriptReply(fake, QStringLiteral("POST"), kCaptionsPath, 400,
                 QByteArrayLiteral("validation_not_unique"));
     scriptReply(fake, QStringLiteral("GET"), kCaptionsPath, 500, QByteArrayLiteral("{}"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.lastError(), QStringLiteral("caption lookup failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("caption lookup failed"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     scriptReply(fake, QStringLiteral("POST"), kCaptionsPath, 400,
                 QByteArrayLiteral("validation_not_unique"));
     scriptCaptions(fake, QByteArrayLiteral("[]"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.lastError(), QStringLiteral("create conflict"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("create conflict"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     ArtworkReply createDown;
@@ -369,12 +373,12 @@ void TstCaptionChannel::uniqueConflictAndCreateFailures()
     createDown.error = QStringLiteral("offline");
     fake.script(QStringLiteral("POST"), kCaptionsPath, createDown);
     channel.ensureHeroCaption();
-    QCOMPARE(channel.captionState(), QStringLiteral("offline"));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("offline"));
 
     fake.scriptOnce(QStringLiteral("GET"), kCaptionsPath, empty);
     scriptReply(fake, QStringLiteral("POST"), kCaptionsPath, 500, QByteArrayLiteral("{}"));
     channel.ensureHeroCaption();
-    QCOMPARE(channel.lastError(), QStringLiteral("create failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("create failed"));
 }
 
 void TstCaptionChannel::cacheRoundTripAndGetters()
@@ -392,22 +396,22 @@ void TstCaptionChannel::cacheRoundTripAndGetters()
     first.setPollTimeoutMs(40);
     QCOMPARE(first.pollIntervalMs(), 7);
     first.ensureHeroCaption();
-    QCOMPARE(first.cachedText(), QStringLiteral("We sat on the rail."));
-    QCOMPARE(first.token(), QStringLiteral("tok-1"));
-    QCOMPARE(first.dayId(), QStringLiteral("day-h"));
+    QTRY_COMPARE(first.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(first.token(), QStringLiteral("tok-1"));
+    QTRY_COMPARE(first.dayId(), QStringLiteral("day-h"));
     QVERIFY(&first.transport() == &fake);
 
     CaptionChannel second(fake);
     configure(second, dir.path());
     second.setPassword(QString());
     second.ensureHeroCaption();
-    QCOMPARE(second.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(second.cachedText(), QStringLiteral("We sat on the rail."));
 
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c2\",\"status\":\"review\",\"role\":\"hero\"},"
         "{\"id\":\"c3\",\"status\":\"rejected\",\"role\":\"hero\"}]"));
     first.ensureHeroCaption();
-    QCOMPARE(first.captionState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(first.captionState(), QStringLiteral("requesting"));
 }
 
 void TstCaptionChannel::persistMergePollContinueAndWriteFail()
@@ -422,13 +426,13 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
     CaptionChannel first(fake);
     configure(first, dir.path());
     first.ensureHeroCaption();
-    QCOMPARE(first.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(first.cachedText(), QStringLiteral("We sat on the rail."));
 
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c2\",\"status\":\"approved\",\"role\":\"hero\","
         "\"text\":\"The harbour went quiet.\"}]"));
     first.ensureHeroCaption();
-    QCOMPARE(first.cachedText(), QStringLiteral("The harbour went quiet."));
+    QTRY_COMPARE(first.cachedText(), QStringLiteral("The harbour went quiet."));
     QFile cache(QDir(dir.path()).filePath(QStringLiteral("last-good.json")));
     QVERIFY(cache.open(QIODevice::ReadOnly));
     const QJsonObject obj = QJsonDocument::fromJson(cache.readAll()).object();
@@ -441,16 +445,16 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
     noCache.setPassword(QStringLiteral("secret"));
     noCache.setVisibleDate(QDate(2026, 9, 28));
     noCache.ensureHeroCaption();
-    QCOMPARE(noCache.cachedText(), QStringLiteral("The harbour went quiet."));
-    QCOMPARE(noCache.captionState(), QStringLiteral("ready"));
+    QTRY_COMPARE(noCache.cachedText(), QStringLiteral("The harbour went quiet."));
+    QTRY_COMPARE(noCache.captionState(), QStringLiteral("ready"));
 
     QTemporaryDir blocked;
     QVERIFY(QDir(blocked.path()).mkdir(QStringLiteral("last-good.json")));
     CaptionChannel unwritable(fake);
     configure(unwritable, blocked.path());
     unwritable.ensureHeroCaption();
-    QCOMPARE(unwritable.cachedText(), QStringLiteral("The harbour went quiet."));
-    QCOMPARE(unwritable.captionState(), QStringLiteral("ready"));
+    QTRY_COMPARE(unwritable.cachedText(), QStringLiteral("The harbour went quiet."));
+    QTRY_COMPARE(unwritable.captionState(), QStringLiteral("ready"));
 
     ArtworkReply empty;
     empty.status = 200;
@@ -465,9 +469,9 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
     polling.setPollIntervalMs(5);
     polling.setPollTimeoutMs(1000);
     polling.ensureHeroCaption();
-    QCOMPARE(polling.captionState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(polling.captionState(), QStringLiteral("requesting"));
     polling.tick();
-    QCOMPARE(polling.captionState(), QStringLiteral("requesting"));
+    QTRY_COMPARE(polling.captionState(), QStringLiteral("requesting"));
     QCOMPARE(polling.lastError(), QString());
 }
 

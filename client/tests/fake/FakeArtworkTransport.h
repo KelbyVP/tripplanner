@@ -1,8 +1,10 @@
 #pragma once
 
-#include "ArtworkTransport.h"
+#include "IAssetTransport.h"
 
 #include <QHash>
+#include <QPair>
+#include <QTimer>
 #include <QUrl>
 #include <QVector>
 
@@ -15,7 +17,7 @@ struct ArtworkCall {
 };
 
 /// Scripted GET/POST by method plus path. Never opens a socket.
-class FakeArtworkTransport : public ArtworkTransport
+class FakeArtworkTransport : public IAssetTransport
 {
 public:
     void script(const QString &method, const QString &path, const ArtworkReply &reply)
@@ -41,26 +43,40 @@ public:
         return n;
     }
 
-    ArtworkReply get(const QUrl &url, const QString &bearer) override
+    void setAutoDeliver(bool on) { m_autoDeliver = on; }
+
+    void deliver(const QString &requestId)
     {
-        ArtworkCall call;
-        call.method = QStringLiteral("GET");
-        call.url = url;
-        call.bearer = bearer;
-        m_calls.append(call);
-        return lookup(call.method, url);
+        for (int i = 0; i < m_held.size(); ++i) {
+            if (m_held.at(i).first == requestId) {
+                const auto held = m_held.takeAt(i);
+                emit m_transportSignals.finished(held.first, held.second);
+                return;
+            }
+        }
     }
 
-    ArtworkReply post(const QUrl &url, const QString &bearer,
-                      const QByteArray &json) override
+    void deliverAll()
     {
-        ArtworkCall call;
-        call.method = QStringLiteral("POST");
-        call.url = url;
-        call.bearer = bearer;
-        call.json = json;
-        m_calls.append(call);
-        return lookup(call.method, url);
+        const auto held = m_held;
+        m_held.clear();
+        for (const auto &item : held)
+            emit m_transportSignals.finished(item.first, item.second);
+    }
+
+    QString get(const QUrl &url, const QString &bearer) override
+    {
+        return start(QStringLiteral("GET"), url, bearer, QByteArray());
+    }
+
+    QString post(const QUrl &url, const QString &bearer, const QByteArray &json) override
+    {
+        return start(QStringLiteral("POST"), url, bearer, json);
+    }
+
+    AssetTransportSignals *transportSignals() const override
+    {
+        return &m_transportSignals;
     }
 
 private:
@@ -88,7 +104,34 @@ private:
         return m_scripts.value(k);
     }
 
+    QString start(const QString &method, const QUrl &url, const QString &bearer,
+                  const QByteArray &json)
+    {
+        ArtworkCall call;
+        call.method = method;
+        call.url = url;
+        call.bearer = bearer;
+        call.json = json;
+        m_calls.append(call);
+        const QString id = QStringLiteral("r%1").arg(++m_nextId);
+        const ArtworkReply reply = lookup(method, url);
+        if (m_autoDeliver) {
+            QTimer::singleShot(0, &m_transportSignals, [this, id, reply] {
+                emit m_transportSignals.finished(id, reply);
+            });
+        } else {
+            m_held.append(qMakePair(id, reply));
+        }
+        return id;
+    }
+
+    mutable AssetTransportSignals m_transportSignals;
     QHash<QString, ArtworkReply> m_scripts;
     QHash<QString, QVector<ArtworkReply>> m_once;
     QVector<ArtworkCall> m_calls;
+    QVector<QPair<QString, ArtworkReply>> m_held;
+    int m_nextId{0};
+    bool m_autoDeliver{true};
 };
+
+using FakeAssetTransport = FakeArtworkTransport;
