@@ -3,9 +3,13 @@
 
 #include <QtTest>
 
+#include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "LeaveByViewModel.h"
+
+#include <memory>
+#include <vector>
 
 class TstHeroChrome : public QObject
 {
@@ -25,7 +29,16 @@ private slots:
     void todayHasNoFixtureMutators();
 
 private:
+    ITripRepository *wrap(FixtureTrip *trip)
+    {
+        if (!trip)
+            return nullptr;
+        m_repos.push_back(std::make_unique<FixtureRepository>(trip));
+        return m_repos.back().get();
+    }
+
     FixtureTrip m_fixture{nullptr};
+    std::vector<std::unique_ptr<FixtureRepository>> m_repos;
 };
 
 static int wordCount(const QString &text)
@@ -35,15 +48,16 @@ static int wordCount(const QString &text)
 
 void TstHeroChrome::init()
 {
+    m_repos.clear();
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
 
 void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
 {
     TodayViewModel today(nullptr);
-    today.setFixture(&m_fixture);
+    today.setTripRepository(wrap(&m_fixture));
     LeaveByViewModel leaveBy(nullptr);
-    leaveBy.setFixture(&m_fixture);
+    leaveBy.setTripRepository(wrap(&m_fixture));
 
     // Today chrome without the caption is a fixed pin (Brief 09 K22).
     const int todayChrome = wordCount(today.journalLine())
@@ -82,7 +96,7 @@ void TstHeroChrome::manifestLoadNotifiesTheViewModel()
 {
     FixtureTrip fixture(nullptr);
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    vm.setTripRepository(wrap(&fixture));
     QSignalSpy trip(&fixture, &FixtureTrip::tripChanged);
     QSignalSpy journal(&vm, &TodayViewModel::journalChanged);
 
@@ -101,7 +115,7 @@ void TstHeroChrome::manifestLoadNotifiesTheViewModel()
 void TstHeroChrome::heroSourceUsesManifestEntry()
 {
     TodayViewModel vm(nullptr);
-    vm.setFixture(&m_fixture);
+    vm.setTripRepository(wrap(&m_fixture));
     QVERIFY(m_fixture.loadManifest(
         QStringLiteral(":/qt/qml/TripPlanner/assets/artwork/artwork_manifest.json")));
     QCOMPARE(vm.heroSource(),
@@ -125,7 +139,7 @@ void TstHeroChrome::heroSourceFallsBackToDayKindPlate()
     QVERIFY(fixture.loadManifest(emptyMan));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    vm.setTripRepository(wrap(&fixture));
     QCOMPARE(vm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/placeholders/plate_port.webp"));
     QFile::remove(path);
@@ -142,7 +156,7 @@ void TstHeroChrome::heroSourceFallsBackToEmbarkAndDisembarkPlates()
     ef.close();
     QVERIFY(embark.load(embarkPath));
     TodayViewModel embarkVm(nullptr);
-    embarkVm.setFixture(&embark);
+    embarkVm.setTripRepository(wrap(&embark));
     QCOMPARE(embarkVm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/placeholders/plate_embark.webp"));
     QFile::remove(embarkPath);
@@ -155,7 +169,7 @@ void TstHeroChrome::heroSourceFallsBackToEmbarkAndDisembarkPlates()
     df.close();
     QVERIFY(disembark.load(disembarkPath));
     TodayViewModel disembarkVm(nullptr);
-    disembarkVm.setFixture(&disembark);
+    disembarkVm.setTripRepository(wrap(&disembark));
     QCOMPARE(disembarkVm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/placeholders/plate_disembark.webp"));
     QFile::remove(disembarkPath);
@@ -172,7 +186,7 @@ void TstHeroChrome::heroSourceEmptyWhenNothingKnown()
     QVERIFY(fixture.load(path));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    vm.setTripRepository(wrap(&fixture));
     QVERIFY(vm.heroSource().isEmpty());
     QFile::remove(path);
 }
@@ -195,7 +209,7 @@ void TstHeroChrome::heroSourceEmptyWhenManifestIsBad()
     QVERIFY(!fixture.loadManifest(man));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    vm.setTripRepository(wrap(&fixture));
     QVERIFY(vm.heroSource().isEmpty());
     QFile::remove(fx);
     QFile::remove(man);
@@ -219,7 +233,7 @@ void TstHeroChrome::heroSourceFallsBackToPlateWhenFileIsMissing()
     QVERIFY(fixture.loadManifest(man));
 
     TodayViewModel vm(nullptr);
-    vm.setFixture(&fixture);
+    vm.setTripRepository(wrap(&fixture));
     QCOMPARE(vm.heroSource(),
              QStringLiteral("qrc:/qt/qml/TripPlanner/assets/placeholders/plate_port.webp"));
     QFile::remove(fx);
@@ -232,6 +246,7 @@ void TstHeroChrome::todayHasNoFixtureMutators()
     const QMetaObject *meta = vm.metaObject();
     QCOMPARE(meta->indexOfMethod("loadFixtureFile(QString)"), -1);
     QCOMPARE(meta->indexOfMethod("reloadBundledFixture()"), -1);
+    QCOMPARE(meta->indexOfMethod("setFixture(FixtureTrip*)"), -1);
 }
 
 QTEST_MAIN(TstHeroChrome)

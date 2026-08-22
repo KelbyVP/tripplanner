@@ -29,9 +29,10 @@ public:
     const QHash<QString, ArtworkEntry> &manifest() const { return m_manifest; }
     const QHash<QString, CaptionEntry> &captionsManifest() const { return m_captions; }
 
-    void selectPrevDay();
-    void selectNextDay();
-    void selectLiveDay();
+    bool selectDate(QDate date);
+    bool selectPrevDay();
+    bool selectNextDay();
+    bool selectLiveDay();
     bool canGoPrev() const;
     bool canGoNext() const;
     bool isLiveDay() const;
