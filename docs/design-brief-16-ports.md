@@ -6,13 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft — rev 4 (architecture pass against TDD 01: repository seam, asynchronous transport, descriptor) |
+| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Briefs 01–05 and 06 / 06b / 09 in tree. Brief 10 day identity. Brief 12 ashore window (PR 5 only). **TDD 01 Phase 3 step 3.1** for `ITripRepository`, which `PortsViewModel` depends on, and **step 3.2** for the asynchronous transport. |
 | **Immediate use** | Bottom-nav Ports. Replace the stub with a land-day list: name, date, window. |
 | **Generation host** | None. This brief writes no image and no sentence. |
 | **Numbering** | This brief is **16**. Cross-brief references use the full form, for example **Brief 10 K6** or **Brief 06b K7**. |
 
-This document locks what the Ports tab **is**. It is detailed enough that a build brief can be written largely by transcription.
+This document locks the Ports tab. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K24** below are **Brief 16** decisions.
 
@@ -40,7 +40,7 @@ This brief ships a **new screen**. It is not a swap of one JSON field. The scree
 | Server days | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:66–80`. T1. No arrival / all-aboard until Brief 12. |
 | Server places | Same file `:82–93`. T5. `listRule` is `null`. Brief 05 **K15**. Seed names in `D:\projects\tripplanner\tests\fixtures\reference-trip.js:169–191` do not match `days.port_name`. |
 | Escape land days | `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` `DAY_DEFS`. 9 `port` + 1 `embark` + 1 `disembark` = **11**. |
-| Brief 10 (scratch) | `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-d00b31e7.md`. Type `DayIdentityChannel` under `D:\projects\tripplanner\client\src\artwork\`. Method `ensure()`. Cache `<AppData>/TripPlanner/days/last-good.json`. Full trip: `GET days?filter=trip="<id>"&sort=+date&perPage=50`, paginate if `totalPages > 1`. Structs `DayIdentityRow` / `DayIdentitySnapshot`. States `idle \| checking \| ready \| offline \| failed`. Idle with empty `TP_URL` does **not** read last-good (**Brief 10 K6**). |
+| Brief 10 | `docs/design-brief-10-day-identity.md`. Descriptor on `AssetChannel` (not a new class). Cache `<AppData>/TripPlanner/days/last-good.json`. Full trip: `GET days?filter=trip="<id>"&sort=+date&perPage=50`. `DayIdentityRow` / `DayIdentitySnapshot`. States `idle \| checking \| ready \| offline \| failed`. Idle with empty `TP_URL` does **not** read last-good (**Brief 10 K6**). |
 | Session | `TodayViewModel::create()` at `D:\projects\tripplanner\client\src\TodayViewModel.cpp:147–155` builds its **own** `ArtworkSession`. A second `new ArtworkSession` is a second login. |
 | Pager | Today: `selectPrevDay` / `selectNextDay` / `selectLiveDay` only (`TodayViewModel.h:129–131`). Brief 10 adds `FixtureTrip::selectDate` and walks `DayIdentityChannel`. It does **not** add `Today.selectDate` or `DayIdentityChannel::selectDate`. |
 | Skin | `D:\projects\tripplanner\client\src\theme\SkinController.h`. Tokens: kraft, card, frame, ink, muted, penRed, stampFill, navy, rule, tape, grain*, ok, warn, alert. **No `gold`.** |
@@ -119,13 +119,7 @@ This brief ships a **new screen**. It is not a swap of one JSON field. The scree
 
 ### Naming note
 
-Sections below still write `DayIdentityChannel` where they describe Brief 10 as it stands in
-scratch today. Read every Brief 16 call site as **`ITripRepository`** (**K5**, **K6**). Ports
-names the interface in its headers, its tests, and its CMake list. It names no channel class. If
-Brief 10 ships a class name, that name is Brief 10's private detail behind the interface, and
-per TDD 01 §4 invariant I3 it should be a descriptor on the one `AssetChannel` instead.
-
-Read `ensure()` as `refresh()` on the repository, and read it as **asynchronous** (**K10**).
+Read every Brief 16 call site as **`ITripRepository`** (**K5**, **K6**). Ports names the interface; it names no channel class. Day identity is a descriptor on `AssetChannel` (Brief 10 **K2**, TDD 01 **I3**). Read `ensure()` as `refresh()` on the repository, and read it as **asynchronous** (**K10**).
 
 ---
 
@@ -722,8 +716,8 @@ PR 1 is the disabled-nav honesty ship. PR 2 is mergeable without a server. PR 3 
 - `D:\projects\tripplanner\docs\design-brief-06-ui-appearance.md` K7, K12
 - `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md`
 - `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md`
-- `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-d00b31e7.md` Brief 10
-- `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-132c4b64.md` Brief 12
+- `docs/design-brief-10-day-identity.md` Brief 10
+- `docs/design-brief-12-ashore-window.md` Brief 12
 - `D:\projects\tripplanner\client\qml\Destinations.qml`
 - `D:\projects\tripplanner\client\src\TodayViewModel.cpp:147–155`
 - `D:\projects\tripplanner\client\src\theme\SkinController.h`

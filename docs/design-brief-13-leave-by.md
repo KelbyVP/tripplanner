@@ -6,17 +6,17 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft — rev 2 after design review |
+| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Brief 06 fixture client. **TDD 01 Phase 3, steps 3.1 to 3.4** (`ITripRepository`, the asynchronous transport, `AssetChannel`, the link split) and the Plane 4 `TimeDomain` module. Brief 10 visible day (full `days` row, **Brief 12 K9**). Brief 12 ashore / all-aboard fields. Briefs 01–05 and 07–09 in tree. |
 | **Immediate use** | The Today leave-by chip (`LeaveBy.hasLeaveBy` / `LeaveBy.leaveBy`) and the Leave-by Bridge screen. |
 | **Generation host** | None. The phone computes leave-by. dad2023 and SERVER-2019 do not run this engine. |
 | **Numbering** | This brief is **13**. Cross-brief references use the full form, for example **Brief 13 K1** or **Brief 12 K10**. |
 
-This document locks what the first real leave-by engine **is**. It is detailed enough that a build brief can be written largely by transcription.
+This document locks the leave-by engine. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K30** below are **Brief 13** decisions.
 
-This brief is the **engine half** of app-spec A06. It does **not** close A06 or product-spec §6.4 maps. Offline tiles, routing, and GPS stay a later maps brief. Do not mark tracker item 6 done when this brief lands.
+This brief is the **engine half** of app-spec A06. It does **not** close A06 or product-spec §6.4 maps. Offline tiles, routing, and GPS stay a later maps brief.
 
 ---
 
@@ -107,7 +107,7 @@ This brief builds the first engine the phone can run before 2026-09-26: a ship-t
 
 | # | Decision | Rationale |
 |---|---|---|
-| **K1** | **Offline map tiles and a routing SDK are out of this brief.** They are not a later PR inside Brief 13. The shipped location card and bar stay. Do not add a gray-grid pane. This brief does **not** close A06 or product §6.4 maps. Name a later maps brief on `D:\projects\tripplanner\docs\channel-pr-tracker.md` (hold row under item 6). Leave app-spec §6.2 map acceptance on that brief. | App-spec §17 Q4 still needs tile-pack size per port. Product §14.4 wants self-hosted tiles. Sailing is 2026-09-26. Brief 06 **K15** already deferred tiles. Tracker item 6 must not flip to `done` when 13 lands. |
+| **K1** | **Offline map tiles and a routing SDK are out of this brief.** They are not a later PR inside Brief 13. The shipped location card and bar stay. Do not add a gray-grid pane. This brief does **not** close A06 or product §6.4 maps. Leave app-spec §6.2 map acceptance on a later maps brief. TDD §8 owns wave order. | App-spec §17 Q4 still needs tile-pack size per port. Product §14.4 wants self-hosted tiles. Sailing is 2026-09-26. Brief 06 **K15** already deferred tiles. Landing 13 does not close maps. |
 | **K2** | **Thin reader + pure engine, over the repository.** Domain in `D:\projects\tripplanner\client\src\leaveby\`. `LeaveByViewModel` holds `ITripRepository *` and nothing else. It does not hold a channel, a transport, or a cache pointer, and it performs no I/O. Inputs come from `repository->visibleDay()` (the full `days` row) plus the walk pack. The ViewModel formats and ticks. QML binds. | App-spec §13. Brief 06 **K7**. TDD 01 **I4**: rules are pure, I/O sits at the edge. A ViewModel that reaches a channel cannot be tested without one. |
 | **K3** | **Asynchronous transport, one channel, no request of its own.** This brief issues no HTTP. It reads the day row the day-identity descriptor already fetched over the **asynchronous** seam `IAssetTransport`. Do not cite `QNetworkArtworkTransport`; TDD 01 Phase 3 step 3.2 deletes its nested `QEventLoop` at `D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp:42–44`. **A channel call never blocks a visible screen.** The cache paints first. The network repaints later. No second Network stack. No Network in QML. No `LeaveByInputsChannel`. | Shared lock plus TDD 01 **I2**. A ticking countdown that stalls for a round trip is the worst possible place for a blocking call. |
 | **K4** | **No store, no sync, no device registration. The snapshot file is an interim store.** Last-good is a per-date JSON file in the **caption last-good shape** (a small JSON object), not `ArtworkCache::write` (bytes + sha256 + pending queue). **`leaveby/{date}.json` is a stopgap.** TDD 01 Phase 3 step 3.5 folds it, `days/last-good.json` (**Brief 10 K26**), and `occasions/last-good.json` (**Brief 11 K16**) into `LocalStoreRepository`. Keep every read and write behind the repository so that step swaps the implementation and the ViewModel does not change. | Shared lock. Three ad-hoc stores with three shapes is the debt Phase 3 pays off. Naming it now stops a fourth. |
@@ -703,7 +703,7 @@ adds one visible state to the page and therefore follows PR 5. Maps is not a PR 
 | **Q5** | Disembark / Barcelona flight leave-by in this brief? | **No (K6).** Port days only. |
 | **Q6** | Default buffer 15 minutes? | **Yes (K12).** |
 | **Q7** | Android exact-alarm API and permission denied? | Spike names the API in the build brief. Permission denied paints `alarms off` (PR 6). Paint the countdown anyway. Do not crash and do not fail silently. |
-| **Q8** | Later maps brief number? | Hold row under tracker item 6. Do not reuse 13. Do not mark A06 done. |
+| **Q8** | Later maps brief number? | Hold maps as a later brief (TDD 01 §8 / app-spec A06 remainder). Do not reuse 13. Do not mark A06 done. |
 
 Field names are **not** an open question. Brief 12 locked them.
 
@@ -735,12 +735,12 @@ Field names are **not** an open question. Brief 12 locked them.
 | `D:\projects\tripplanner\CLAUDE.md` | TDD, two gates |
 | `D:\projects\tripplanner\docs\product-spec.md` §6.4, §10.2, §14.4 | Formula, ship time (not §9.2), maps stack |
 | `D:\projects\tripplanner\docs\app-spec.md` §3.3, §6.2, §11, §13, §14, A06 | Screen, Windows, time-only notices, tick |
-| `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-132c4b64.md` | Brief 12 locked `days` table and **K9** / **K10** / **K12** |
-| `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-d00b31e7.md` | Brief 10 last-good, `liveDate` as pager home (**K8**) |
+| `docs/design-brief-12-ashore-window.md` | Brief 12 locked `days` table and **K9** / **K10** / **K12** |
+| `docs/design-brief-10-day-identity.md` | Brief 10 last-good, `liveDate` as pager home (**K8**) |
 | `D:\projects\tripplanner\docs\design-brief-06-ui-appearance.md` **K15** | Tiles deferred |
 | `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` | Transport |
 | `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md` **K26** | Last-good never blanks |
-| `D:\projects\tripplanner\docs\channel-pr-tracker.md` | Item 6; later maps hold |
+| `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 | Wave order; maps stay deferred (A06 / product §6.4) |
 | `D:\projects\tripplanner\client\src\LeaveByViewModel.cpp` | `hasLeaveBy`, `clockLine`, `effectiveSlack` |
 | `D:\projects\tripplanner\client\src\main.cpp:36` | `--look-lock` today |
 | `D:\projects\tripplanner\client\qml\screens\LeaveByScreen.qml` | Location card, no map |

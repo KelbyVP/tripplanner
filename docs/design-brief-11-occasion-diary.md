@@ -7,13 +7,13 @@
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
 | **Revised** | 2026-08-14 (review round 2 — K13 = load-GET-paint once; empty list is terminal; `setPrefetchDays`) |
-| **Status** | Draft |
-| **Depends on** | Briefs 01–05 and 07–09 in tree. Brief 06 fixture client. Brief 06b / 09 live channels. **TDD 01 Phase 3, steps 3.1 to 3.4.** **Brief 10 day identity** (`ITripRepository::visibleDay()` / `days()`). Scratch: `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-d00b31e7.md`. |
+| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master. |
+| **Depends on** | Briefs 01–09 shipped. **TDD 01 Phase 3, steps 3.1 to 3.4.** **Brief 10** (`ITripRepository::visibleDay()` / `days()`). |
 | **Immediate use** | Today diary list and `OccasionSheet`. |
 | **Generation host** | None. This channel reads seed rows. It does not call a model or ComfyUI. |
 | **Numbering** | This brief is **11**. Cross-brief references use the full form, for example **Brief 05 K13** or **Brief 10 K6**. |
 
-This document locks what the occasion diary channel **is**. It is detailed enough that `D:\projects\tripplanner\docs\build-brief-11-occasion-diary.md` can be written largely by transcription.
+This document locks the occasion diary channel. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K24** below are **Brief 11** decisions.
 
@@ -704,8 +704,8 @@ PRs 1–3 are useful alone. PR 4 still leaves the fixture miss path in place.
 - `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md` — header table and channel last-good shape
 - `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` — transport, env, no second Network stack
 - `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` — seed templates, **Brief 05 K12 / K13**
-- `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-d00b31e7.md` — Brief 10 `visible()` / `snapshot()` / **Brief 10 K6**
-- `D:\projects\tripplanner\docs\channel-pr-tracker.md` — fixture item 4, depend on Brief 10
+- `docs/design-brief-10-day-identity.md` — Brief 10 `visibleDay()` / snapshot / **Brief 10 K6**
+- `docs/design-brief-10-day-identity.md` — Brief 10 trip id / visible day; TDD §8 wave order
 - `D:\projects\tripplanner\docs\access-control-contract.md` — `occasions` T1
 - `D:\projects\tripplanner\client\src\TodayViewModel.h` — `OccasionModel`
 - `D:\projects\tripplanner\client\src\TodayViewModel.cpp:517–568` — `detailBody`, `detailHeroSource`, `maybeEnsureSelectedOccasion`

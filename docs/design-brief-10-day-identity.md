@@ -6,13 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft — Rev 1 (review issues addressed) |
-| **Depends on** | Briefs 01–05 and 06/06b/09 in tree. **TDD 01 Phase 3, steps 3.1 to 3.4** (`ITripRepository`, the asynchronous transport, `AssetChannel`, the link split). Server `trips` / `days` live on `:8091`. Client parser: `D:\projects\tripplanner\client\src\fixture\TripData.h`, `FixtureTrip`, `TodayViewModel`. Artwork and caption channels already ship. |
+| **Status** | Locked. Unbuilt. Wave 5 next. Waves 3–4 done; `ITripRepository` is on master. |
+| **Depends on** | Briefs 01–09 shipped. **TDD 01 Phase 3, steps 3.1 to 3.4** (`ITripRepository`, async transport, `AssetChannel`). Server `trips` / `days` live on `:8091`. |
 | **Immediate use** | Today date, day number, day kind, stamp place/region, ship name, live-day pager, fixture banner. After the last PR, `ArtworkChannel` and `CaptionChannel` take `portTitle` / `date` from this channel, not from `D:\projects\tripplanner\client\fixtures\escape_day6.json`. |
 | **Generation host** | None. This channel is read-only. It does not call a model and it does not create `days` or `trips` rows. |
 | **Numbering** | This brief is **10**. Cross-brief references use the full form, for example **Brief 06b K7** or **Brief 09 K26**. |
 
-This document locks what the day-identity channel **is**. It is detailed enough that a build brief can be written largely by transcription.
+This document locks the day-identity channel. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K27** below are **Brief 10** decisions.
 
@@ -62,7 +62,7 @@ The channel does not register a device. It does not open SQLite. It does not syn
 1. **Artwork and captions still key the JSON.** A live day change on `:8091` cannot move the postcard or the caption until the fixture changes.
 2. **Today identity is a design file.** Date, day number, kind, stamp, ship, and banner cannot follow the seeded calendar.
 3. **There is no last-good day list on the device.** Offline Today always paints the baked JSON, even after a successful live fetch in a prior run with `TP_URL` set.
-4. **Later briefs have no trip id.** Brief 17 pack and Brief 11 occasions need a live trip and a visible date. This channel is the unlock (`D:\projects\tripplanner\docs\channel-pr-tracker.md:122–132`).
+4. **Later briefs have no trip id.** Brief 17 pack and Brief 11 occasions need a live trip and a visible date. This channel is the unlock (TDD §8 wave 5, then briefs 11 and 17).
 
 ### What this brief is not
 
@@ -909,7 +909,7 @@ Q1–Q3 do not block the draft. Review can flip Q1 without a second channel.
 - `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md` — header shape, last-good law, `captionDayIndex`
 - `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` — transport, env, fake HTTP, `portTitle` parse
 - `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` — `trips` / `days` graph
-- `D:\projects\tripplanner\docs\channel-pr-tracker.md` — item 3, dependency order
+- `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 — wave order; this PR Plan owns the steps
 - `D:\projects\tripplanner\docs\access-control-contract.md` — T1 on `trips` and `days`
 - `D:\projects\tripplanner\client\src\fixture\TripData.h`
 - `D:\projects\tripplanner\client\src\fixture\FixtureBind.h` — `tripChanged` → `notifyAll`

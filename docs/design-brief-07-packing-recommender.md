@@ -7,22 +7,18 @@
 | **Author** | Design agent (for Kelby, `kelbyvp@gmail.com`) |
 | **Date** | 2026-08-12 |
 | **Revised** | 2026-08-13 (code alignment pass — Brief 05 key vs packing key; migration 003 pattern) |
-| **Status** | Draft (review-approved; code-aligned) |
-| **Depends on** | Briefs **01–05 server** code complete and on production `:8091`. Gate green: `PASS migrations 8/8 collections 30/30 …`. **Independent of UI Brief 06** code (A01 visual core may land in parallel; packing does not require client shell). |
+| **Status** | Shipped in-tree (migration 009, `packing_lib.js`, climate twin, Escape fixture plans). Work order retired. |
+| **Depends on** | Briefs **01–05** shipped on `:8091`. Independent of UI Brief 06. |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate today** | migrations **8/8**, collections **30/30**, via `D:\projects\tripplanner\tools\verify.ps1` (coverage floors **99% line / 95% branch**) |
-| **Production** | SERVER-2019 `:8091` (Tailscale `http://100.102.12.105:8091`) — Brief 05 timeline live (17 days, ~75 occasions Scope A) |
-| **Numbering** | **Brief 06** = A01 visual core (`docs/design-brief-06-ui-appearance.md`, `docs/build-brief-06-ui-appearance.md`). **Brief 06b** = A01 remainder. **This slice = Brief 07** packing. HANDOFF is authority over stale “Brief 06 packing” notes in product-spec §12 / Brief 05 forward text. |
+| **Gate** | `tools/verify.ps1` (packing climate twin + `tests/packing/**`) |
+| **Production** | SERVER-2019 `:8091` |
+| **Numbering** | **Brief 06** = A01 visual core. **Brief 06b** = artwork/caption channel. **This slice = Brief 07** packing. |
 
-This document locks pure packing engine shape, packing-plan storage, scope ownership, Escape wardrobe seed attributes, weather stance, gap detection, task integration, outfit contract, offline contract, migration/hooks/tests/ops, and PR stack. It is detailed enough that `docs/build-brief-07-packing-recommender.md` can be written largely by transcription.
+This document locks packing engine shape, `packing_plans`, scope, Escape wardrobe seed, weather stance, gaps, tasks, outfit contract, and PR stack. K table and PR Plan are the contract.
 
-**Amendments A1–A8 (2026-08-13, after a code review):** eight gaps are now closed. They are written
-into the sections below and listed in full in `docs/build-brief-07-packing-recommender.md` §4.1:
-A1 `port_tags` live on the climate band, A2 normative band schema, A3 one AFTER_WRITE check,
-A4 hand-written toy golden, A5 Stage B tie-break, A6 `to_buy` is not a candidate, A7 merge
-fallbacks and `status` default, A8 both inputs empty.
+**Amendments A1–A8 (2026-08-13):** A1 `port_tags` on the climate band, A2 normative band schema, A3 one AFTER_WRITE check, A4 hand-written toy golden, A5 Stage B tie-break, A6 `to_buy` is not a candidate, A7 merge fallbacks and `status` default, A8 both inputs empty. Written into the sections below.
 
-**Key Decision numbering:** All **K1–K24** in this document are **Brief 07** decisions. Cross-brief refs always use the full form, e.g. **Brief 05 K4 (outfits off PARENT_OF)** vs **Brief 07 K4 (occasion binding)** vs **Brief 06 K\*** (UI only). Build brief must keep that prefix.
+**Key Decision numbering:** All **K1–K24** in this document are **Brief 07** decisions. Cross-brief refs always use the full form, e.g. **Brief 05 K4 (outfits off PARENT_OF)** vs **Brief 07 K4 (occasion binding)** vs **Brief 06 K\*** (UI only).
 
 **Offline (v1, locked):** offline = last synced **member-scoped** `items` + `packing_plans` + Scope A timeline rows the device may already hold (Brief 05) + pack-related **tasks** on member scopes. Pure recompute on device is **not** required for Escape packing readiness. Pack at home pre-departure; at sea the list is a frozen checklist + optional `state` updates (`packed` → `worn` later).
 
@@ -57,10 +53,10 @@ HANDOFF correction #3 is explicit: **packing comes before outfits**. The hard pr
 | Catalog denorm | `catalog.js` PARENT_OF: no outfits; AFTER_WRITE outfits = existence-only. Any new scoped collection with `scope` is auto-discovered by `denorm.pb.js` membership stamping |
 | Access | `docs/access-control-contract.md` — items/outfits T1; wardrobe private |
 | Gate | `tools/verify.ps1` — explicit test paths; coverage **99% line / 95% branch** |
-| Numbering | HANDOFF + `build-brief-06-ui-appearance.md`: Brief 06 = UI A01; **Brief 07 = packing**. `docs/app-spec.md` still says packing “Brief 06, not built” — **stale prose**, not authority |
-| Client | `client\` Brief 06 fixture UI (Today / Leave-by / stubs). **No packing engine or packing screens.** Prepare may stub-route only |
-| Production | Brief 05 ops seed passed (`:8091`); no packing_plans collection yet |
-| Packing code | **None yet** — no `packing_lib.js`, no `data/packing_climate/`, no `tests/packing/` |
+| Numbering | Brief 06 = UI A01; **Brief 07 = packing** |
+| Client | Fixture UI (Today / Leave-by / stubs). Pack tab is Brief 17, unbuilt |
+| Production | Timeline live on `:8091`. Packing in-tree; production seed is not this brief's next step |
+| Packing code | Shipped: `packing_lib.js`, `data/packing_climate/`, `tests/packing/`, migration 009 |
 
 ### Product requirement (authoritative)
 
@@ -133,7 +129,7 @@ Recommender must:
 - Clint/Dawnell full wardrobe production graphs (fixture isolation items only).
 - On-device pure recompute requirement.
 - Changing FCM privacy (still generic lock-screen text).
-- Touching `docs/design-brief-06-ui-appearance.md` or `docs/build-brief-06-ui-appearance.md`.
+- Touching `docs/design-brief-06-ui-appearance.md`.
 
 ---
 
@@ -1091,7 +1087,7 @@ Suggested split (all listed explicitly):
 3. Do **not** call paid weather or clothing APIs without approval.
 4. Do **not** generate outfit rows in this brief.
 5. Do **not** prune user items on re-seed by default.
-6. Do **not** overwrite `docs/design-brief-06-ui-appearance.md` or `build-brief-06-ui-appearance.md`.
+6. Do **not** overwrite `docs/design-brief-06-ui-appearance.md`.
 7. Do **not** invent partial merge when `user_edited` — preserve entire plan (K10).
 8. If real closet data arrives, map into attributes convention — do not redesign grain.
 
@@ -1162,9 +1158,9 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Document Brief 07 packing recommender work order |
-| **Files** | `docs/build-brief-07-packing-recommender.md`, `docs/design-brief-07-packing-recommender.md` (archive of this design), `docs/HANDOFF.md` (next slice / gate 31 **when shipped**), `README.md` |
-| **Depends on** | Draft anytime after design approval; final ops after PR4 |
-| **Description** | Transcribe Brief 07 K1–K24. **Never modify** `design-brief-06-ui-appearance.md` or `build-brief-06-ui-appearance.md`. Note packing = 07, UI = 06. |
+| **Files** | this design brief |
+| **Depends on** | PR4 |
+| **Description** | Archive Brief 07 K1–K24. Packing = 07, UI = 06. |
 
 **Merge order (code):** PR1a → PR1b → PR1c → PR2 → PR3 → PR4.  
 **Docs:** PR5 parallel after design approval.
@@ -1190,7 +1186,6 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | `docs/product-spec.md` §7.1–7.8, §9.7, §17.3 | Packing authority |
 | `docs/HANDOFF.md` | Packing = **Brief 07**; UI = Brief 06; correction #3 |
 | `docs/design-brief-06-ui-appearance.md` | Occupies Brief 06 number — do not overwrite |
-| `docs/build-brief-06-ui-appearance.md` | UI work order |
 | `docs/design-brief-04-cash-planner.md` | mergePlan preserve-all; pack twin culture |
 | `docs/design-brief-05-trip-day-occasion.md` | Occasion contract (forward packing note was pre-UI renumber) |
 | `docs/access-control-contract.md` | T1 wardrobe |

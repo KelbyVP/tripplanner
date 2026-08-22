@@ -7,13 +7,13 @@
 | **Author** | Design agent (for Kelby, `kelbyvp@gmail.com`) |
 | **Date** | 2026-08-12 |
 | **Revised** | 2026-08-12 (review round 2 — cash_order A→B cutover, single bank_order_scope resolve, no trip-scope fallback) |
-| **Status** | Draft |
-| **Depends on** | Briefs 01–03 complete (access, reminders/FCM, entry requirements) |
+| **Status** | Shipped. Work order retired. |
+| **Depends on** | Briefs 01–03 shipped (access, reminders/FCM, entry) |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate today** | `PASS migrations 6/6 collections 30/30 ruled assertions 99/99` |
-| **Production** | SERVER-2019 `:8091` has Brief 03 deployed; Escape entry seeded |
+| **Gate** | `tools/verify.ps1` (cash pack twin + `tests/cash/**`) |
+| **Production** | SERVER-2019 `:8091` |
 
-This document locks data model, pure planner shape, Escape defaults, FX stance, bank-order task integration, scope ownership, reconciliation, offline contract, and Brief 04 boundaries. It is detailed enough that `D:\projects\tripplanner\docs\build-brief-04-cash-planner.md` can be written largely by transcription.
+This document locks data model, pure planner shape, Escape defaults, FX stance, bank-order task integration, scope ownership, reconciliation, offline contract, and Brief 04 boundaries. K table and PR Plan are the contract.
 
 **Build Brief 04 offline note (v1):** offline = last synced `cash_plans` + cash `expenses` + the `cash_order` task on the **bank-order scope** (Scope B for Escape). On-device recompute of the pure library is optional later; it is not required for Escape sailing readiness.
 
@@ -1146,7 +1146,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Document Brief 04 cash planner work order and ops |
-| **Files** | `docs/build-brief-04-cash-planner.md`, `docs/HANDOFF.md`, optional `tools/ops-brief04-cash.ps1` |
+| **Files** | optional `tools/ops-brief04-cash.ps1` |
 | **Depends on** | PR4 preferred |
 | **Description** | Transcribe locked decisions incl. **K21 production cutover checklist**; pack-only normative amounts; privacy checklist; verify.ps1 expectation migrations 7/7. |
 
@@ -1161,7 +1161,6 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | `D:\projects\tripplanner\docs\product-spec.md` §3, §4, §6.3, §9.7, §10.10, §17.3 | Product; Escape currencies; GBP/EUR Gibraltar note |
 | `D:\projects\tripplanner\docs\HANDOFF.md` | Build order |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §4–5 | T1/T2 |
-| `D:\projects\tripplanner\docs\build-brief-03-entry-requirements.md` | Work-order style |
 | `D:\projects\tripplanner\docs\design-brief-03-entry-requirements.md` | Predecessor design |
 | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` | cash_plans, expenses, days |
 | `D:\projects\tripplanner\pb\pb_hooks\reminders_lib.js` | relative cash_order today |

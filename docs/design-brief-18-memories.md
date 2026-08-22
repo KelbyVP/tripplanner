@@ -6,13 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft. Rev 7: the review tray (**K29**, **PR 7**). It reaches from the Memories tab and from a Today banner, groups under trip-day headers, preselects a suggested frame per group, and approves a whole day in two taps. It also paints the **Brief 15 K39** day shortlist. Rev 6: the tab shows both media source classes, `app_capture` and `imported` (**K28**, Brief 15 **K37**); the Windows client renders server bytes; the face index covers imported photographs. Rev 5: enroll once globally, match per scope; enrollment sheet; a scope picker; results never merge across scopes. |
+| **Status** | Locked. Unbuilt (draft PRs 25–33 jumped ahead; ignore as current work). Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Brief 15 (capture), and specifically **Brief 15 K38** / **PR 9** for the scan that fills the review tray, and **Brief 15 K39** / **PR 10** for the day shortlist the tray paints (**K29**). Briefs 01–09 in tree. Brief 06 fixture client. Brief 06b artwork channel (transport only). Brief 09 hero captions stay a different field. **TDD 01 §6.4** for `AssetChannel` and the asynchronous transport. **TDD 01 Phase 5 step 5.5** owns the conflict policy and the deletion registry this brief writes against. **Brief 15 PR 6** writes `faces/index.json`; this brief's PR 6 consumes it (**K27**). **Brief 15 K37** defines the `source` field, and **Brief 15 PR 8** writes the imported rows this tab lists (**K28**). |
 | **Immediate use** | The Memories destination. Review of local captures Brief 15 wrote. Honest empty when the store is empty. |
 | **Generation host** | None. Agents do not write `memories.caption`. No model writes this field. |
 | **Numbering** | This brief is **18**. Cross-brief references use the full form, for example **Brief 15 K1** or **Brief 09 K17**. |
 
-This document locks what the v1 Memories tab **is**. It is detailed enough that a build brief can be written largely by transcription.
+This document locks the v1 Memories tab. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K29** below are **Brief 18** decisions.
 
@@ -152,7 +152,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | **K18** | **`isProtected` is always false in v1.** The API exists on the index. Hero / album / wardrobe protection arrives with those features. A protected item is not trashed. | Product-spec §10.6 rule 3. |
 | **K19** | **Notification text stays generic.** A memory caption never enters a push title or body. | Existing product law. |
 | **K20** | **Memories does not host capture, and it does not host the import picker.** Brief 15 wins the desktop host: `--page capture` → `CaptureScreen.qml` (Brief 15 K17). Windows Today has no bar (Brief 06 K16 / Brief 15 K17). Windows Memories lists `CaptureIndex` only. **The import picker lives on the Brief 15 capture overlay (Brief 15 PR 8), not on this tab.** This tab reads imported rows; it never creates one. | Orchestrator: Brief 15 wins on capture host. One host for every write keeps one write path. |
-| **K21** | **Shared lock stands.** No SQLite, no device registration, no full sync, no installer. | `channel-pr-tracker.md`. |
+| **K21** | **Shared lock stands.** No SQLite, no device registration, no full sync, no installer. | TDD 01 standing client rule until Phase 3 step 3.6. |
 | **K22** | **`ingestRemote(row, bytes)` updates by `remote_id` only, and it never resolves a caption divergence by overwriting.** Never append a new `index.json` row. Local trash stays hidden. Bytes land under `AppDataLocation + "/captures/"`. If `remote_id` is missing or unknown, ingested 0. **Caption merge, three cases:** (a) server text empty, local text non-empty → keep local, no conflict; (b) local text empty → take the server text; (c) **both non-empty and different → keep local, ingest every other field, and write a `conflicts` record that holds both versions.** Case (c) never overwrites and never discards. **Ingest gate:** ingest only a row whose `created_by` equals the authed user id **and** whose `remote_id` already matches a local row. There is no scope test, because there is nothing to test against; see the note below. | product-spec §13.2 forbids last-write-wins and requires a record that preserves every version. Case (c) was last-write-wins invented inside a channel: it silently replaced a note the traveler typed on the phone with different text from the server, and it left no trace. TDD 01 §12 names this brief as the evidence that the conflict seam must land before the merge code does, and TDD 01 §5.5 records that `RemoteEnvelopeWins` must not be adopted unchanged. Brief 15 does not upload, so the only live T4 rows a token can see are seed fixtures. Appending them is a fake album. |
 | **K23** | **Destinations row:** `id: "memories"`, `label: "Memories"`, `stubLine: ""`, `page: "memories"`. `AppFrame` loads `MemoriesScreen`. | Stub copy would lie after this brief. |
 | **K24** | **QML image sources are `file://` or empty.** A remote URL is a defect, same as `TodayViewModel::heroSource`. File-token GET stays in C++. Token fail → no ingest, no QML URL. | Isolation test 9: session bearer is not enough for a protected file. |
@@ -1199,8 +1199,6 @@ disagreement, because a struck number makes the two figures differ.
 
 **The precedence rule, so the next disagreement settles itself.** `D:\projects\tripplanner\docs\tdd-01-architecture.md`
 owns the plan, the waves, and the phases. This plan owns the step list for the Memories screens.
-Where `D:\projects\tripplanner\docs\channel-pr-tracker.md` disagrees with a title or a dependency
-below, this plan wins and the tracker is corrected.
 
 ### PR 1 — Destub Memories (honest empty)
 
@@ -1310,7 +1308,7 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 | `D:\projects\tripplanner\client\qml\Destinations.qml` | Memories stub to destub |
 | `D:\projects\tripplanner\client\qml\AppFrame.qml` | Stub loader |
 | `D:\projects\tripplanner\client\src\capture\CaptureIndex.h` | Brief 15 store this brief consumes |
-| `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-03d5be17.md` | Brief 15 in-flight design |
+| `docs/design-brief-15-capture.md` | Brief 15 capture design |
 | `D:\projects\tripplanner\docs\app-spec.md` §4.1, §6.3, §10, §12, §15 A09+ | Tab meaning, capture, review, no-fake |
 | `D:\projects\tripplanner\docs\product-spec.md` §10 | Filing, purge, default-deny, screening |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §5, §7.4 | T4, promotion copy, file URL trap |
@@ -1323,7 +1321,7 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 | `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp:394` | list helper has no paging |
 | `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp:439` | file-token dance to reuse |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | Literal + nav + stub count |
-| `D:\projects\tripplanner\docs\channel-pr-tracker.md` | Item 14, Brief 15 → 18, shared locks |
+| `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 | Wave order; Brief 15 → 18; shared locks |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K34** | One `media-capture` library, one `MediaCapture` API |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K35** | Enroll once, globally; `users.face_signature`; migration `015_face_enrollment.js` |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K36** | Per-scope matches, `faces/index.json`, no self-refinement |

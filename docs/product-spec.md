@@ -2,8 +2,8 @@
 
 **Working name:** TripPlanner (final name open)
 **Author:** Kelby
-**Revised:** 2026-08-15 (Draft 2)
-**Status:** Design only — no code
+**Revised:** 2026-08-20 (live-tree refresh; settled rulings through 2026-08-15 stand)
+**Status:** Master product document. Code is in tree. Wave plan: `tdd-01-architecture.md` §8.
 **Primary cruise line:** Norwegian Cruise Line (NCL). Others follow.
 
 ---
@@ -134,8 +134,8 @@ Outfit        id, occasion_id, traveler_id, item_ids[], score
 Expense       id, trip_id, scope_id, day_id, amount, currency, payer, split_rule
 CashPlan      id, trip_id, country, amount, denominations, reasons[]
 Document      id, scope_id, kind, file, expires_on, remediation_days,
-              watch_rule (PLANNED, not yet in the schema - notice offsets,
-              e.g. [365, 180] days before expiry; see §4.3)
+              watch_rule (notice offsets, e.g. [365, 180] days before expiry;
+              shipped, migration 003; see §4.3 and §17.2)
 MedPlan       id, traveler_id, drug, form, schedule, storage, docs[], customs_flags[]
 Task          id, scope_id, title, due_rule, lead_days, status, module
 Memory        id, scope_id, day_id, kind, media, coords, captured_at, device_id, segment_time
@@ -250,11 +250,12 @@ should already hold a valid document when they start planning.
 
 **Generalize, do not special-case the passport.** The same mechanism serves any document
 with an expiry: driver licence, global entry, visa, travel insurance, vaccination
-certificate. `Document` gains a `watch_rule` describing the notice offsets, so a new document
-type is data, not code.
+certificate. `Document.watch_rule` holds the notice offsets, so a new document type is
+data, not code.
 
-**Not yet built.** The `documents` collection has no `watch_rule` field today, and no
-scheduled evaluation exists. This section is the design, not the current state.
+**Shipped on the server.** Migration `003_reminders.js` adds `watch_rule` on `documents`.
+The daily `reminder-eval-daily` cron evaluates standing watches with no trip and no open
+app. Remaining: the client registers no device token (§17.2).
 
 **Architectural consequence — this is the part that matters.** Until now every prompt hung
 off a trip. A standing watch does not. Two things follow:
@@ -750,13 +751,12 @@ to Barcelona, and it exercises nearly every hard case in this specification.
 
 #### Time-critical items for this sailing
 
-At the time of writing the ship sails in roughly seven weeks. These are live, not
-hypothetical:
+The ship sails **2026-09-26**. These are live, not hypothetical:
 
 - **Passport validity.** Schengen requires validity beyond the departure date from the
   area, and passports issued within the last ten years. Canada requires a valid passport.
-  Seven weeks is enough to renew, but not with much room. **Check first, before anything
-  else in this project.**
+  The remaining window is enough to renew, but not with much room. **Check first, before
+  anything else in this project.**
 - **EU Entry/Exit System.** The EES became fully operational in April 2026. Biometric
   registration happens at the first Schengen entry, which on this itinerary is Ponta
   Delgada. Travellers are routinely surprised by it.
@@ -764,7 +764,7 @@ hypothetical:
   not strict until spring 2027. This sailing enters Schengen in October 2026, so it sits
   exactly on that boundary. **Verify the current position before departure rather than
   relying on this note.**
-- **The flight home from Barcelona.** One-way, seven weeks out, and rising.
+- **The flight home from Barcelona.** One-way. Tracked outside this spec (§17.2).
 - **Shore excursions and dining** for ten ports.
 
 ---
@@ -1606,10 +1606,10 @@ parts are in the tree today:
   SERVER-2019, and `pb/firebase-service-account.json` holds the credential.
 
 **One part remains: the client registers no device token.** No file under `client/src/` or
-`client/qml/` writes a `push_tokens` row, because the client is a fixture-only visual core
-through Brief 06b. Until an Android build registers a token, the worker finds none and logs
-`no enabled push_tokens for task recipients`. That work belongs to the client sync slice, not
-to a decision.
+`client/qml/` writes a `push_tokens` row. Trip data is fixture-first; the artwork and caption
+channel is the one network exception. Until an Android build registers a token, the worker
+finds none and logs `no enabled push_tokens for task recipients`. Token registration belongs
+to the client sync slice, not to a product decision.
 
 **Moved out — the return flight from Barcelona.** It is a trip expense, and this
 specification does not track trip expenses. Kelby tracks it outside this document.

@@ -6,13 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft — Rev 4 (first consumer of `ITripRepository`; editors gate; asynchronous; server-side why-coverage) |
+| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master (this brief is its first write consumer). |
 | **Depends on** | Brief 07 packing engine and `packing_plans` in tree. Brief 06 fixture client. Brief 06b / 09 transport. Brief 10 day identity for live `trip` id (the descriptor accepts an explicit setter until 10 lands). **TDD 01 Phase 3 step 3.1** for `ITripRepository`; this brief is its **first consumer**. **Step 3.2** for the asynchronous transport. |
 | **Immediate use** | Replace the Pack stub. Show the recommended list. Check items off. |
 | **Generation host** | None. The client does not run `packing_lib.js`. Ops seed stays Brief 07. |
 | **Numbering** | This brief is **17**. Cross-brief references use the full form, for example **Brief 07 K10** or **Brief 06b K7**. |
 
-This document locks what the phone pack list **is**. It is detailed enough that a build brief can be written largely by transcription.
+This document locks the phone pack list. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K26** below are **Brief 17** decisions. Rev 3 keys last-good by `TP_PACKING_EMAIL`.
 
@@ -65,7 +65,7 @@ The phone reads `packing_plans` only when the packing identity is a wardrobe-sco
 | Client network | Allowed only under `D:\projects\tripplanner\client\src\artwork\` and `tst_artwork_channel`. `ArtworkTransport` is GET + POST only (`ArtworkTransport.h:20–22`). `ArtworkSession` is a **child of Today** (`TodayViewModel.cpp:150–153`). `createAttachesIdleChannelWhenEnvUnset` finds it with `findChild` (`tst_today_view_model.cpp:1087–1104`). |
 | Artwork-client | `D:\projects\tripplanner\tools\seed-artwork-client.mjs` adds `artwork-client@tripplanner.local` to **trip.scope only**. Escape trip scope is **A** (`reference-trip.js:73–90`). Scope B holds `wardrobe` (`reference-trip.js:98–104`). |
 | Word budget | `D:\projects\tripplanner\client\tools\word_budget_check.py`. `BIND_RE` is `text:\s*(Today\|LeaveBy)\.` (line 73). `CHROME_BUDGET` is **23** (literal + nav + stub). App-spec §8.5 packing at rest is **~14** ViewModel chrome words. |
-| Tracker | `D:\projects\tripplanner\docs\channel-pr-tracker.md`. Item 13 / Brief 17. Needs trip id from Brief 10. Shared lock: reuse transport. No store. Last-good never blanks a painted line. |
+| Order | TDD §8. Needs trip id from Brief 10. Shared lock: reuse transport. No store. Last-good never blanks a painted line. |
 
 ### Why the engine cannot live on the phone
 
@@ -639,9 +639,9 @@ One pure-function change. No migration. No new hook. No pack twin change.
 | `D:\projects\tripplanner\pb\pb_hooks\packing_validate.js:29-49` | `validatePlanDraft` gains the why-coverage assertion (**K14**): every include line, every `leave_out` entry, and every `gap` carries a non-empty `reason`. It pushes one error per offender, beside the existing `covers_occasion_ids` error. |
 | `D:\projects\tripplanner\tests\packing\validate.test.js` | **The file already exists.** Add cases, written first: empty `reason` on an include line, on a leave-out, and on a gap; whitespace-only `reason`; a valid plan stays valid. |
 
-No `verify.ps1` change. `pb/pb_hooks/packing_validate.js` is already in `$coverageIncludes`
-(`tools/verify.ps1:182`) and `tests/packing/validate.test.js` is already in the explicit test list
-(`tools/verify.ps1:245`). Server floors stay 99% line and 95% branch. Collection count is
+No `verify.ps1` include-list edit. `pb/pb_hooks/packing_validate.js` is already measured
+(generated include list). `tests/packing/validate.test.js` is already in the explicit
+`$testFiles` list. Server floors stay 99% line and 95% branch. Collection count is
 unchanged.
 
 ### Env
@@ -914,10 +914,9 @@ Written first. `validatePlanDraft` is pure, so these cases need no server.
 
 ### `D:\projects\tripplanner\tools\verify.ps1`
 
-No change. `tests/packing/validate.test.js` is already in the explicit list
-(`tools/verify.ps1:245`) and `pb/pb_hooks/packing_validate.js` is already in `$coverageIncludes`
-(`tools/verify.ps1:182`). **K14** adds cases to that file, not a new file. Collection count
-unchanged. No migration.
+No change. `tests/packing/validate.test.js` is already in the explicit `$testFiles` list
+and `pb/pb_hooks/packing_validate.js` is already measured (generated include list).
+**K14** adds cases to that file, not a new file. Collection count unchanged. No migration.
 
 ### `D:\projects\tripplanner\client\tools\verify-ui.ps1`
 
@@ -1022,7 +1021,7 @@ PRs 1–4 do not need Brief 10. PR 5 is usable without it (empty / last-good). W
 | `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md` | Header shape, CaptionChannel reuse |
 | `D:\projects\tripplanner\docs\access-control-contract.md` | `packing_plans` T1 |
 | `D:\projects\tripplanner\docs\app-spec.md` §5.1, §8.5, A07 | Why, word budget, phone checklist |
-| `D:\projects\tripplanner\docs\channel-pr-tracker.md` | Item 13, trip id from 10, shared locks |
+| `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 | Wave order; trip id from Brief 10; shared locks |
 | `D:\projects\tripplanner\pb\pb_hooks\packing_lib.js` | Pure engine |
 | `D:\projects\tripplanner\pb\pb_hooks\packing_stages.js` | Line + reason shape |
 | `D:\projects\tripplanner\pb\pb_migrations\009_packing_plans.js` | Schema |

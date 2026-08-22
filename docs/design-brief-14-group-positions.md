@@ -6,13 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft. Rev 3: descriptor not class; `created` is a hard dependency; hook split; refusal label. |
+| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Briefs 01–05, 06, 06b, 07–09 in tree. **Brief 13** Leave-by page and slack ladder (design in the same pass). Brief 10 snapshot ids if present; otherwise the live `days` list. Does not depend on Briefs 15–18. **TDD 01 Phase 1 step 1.2** is a hard dependency of PR 1; see the dependency note below. **TDD 01 Phase 3 steps 3.1 to 3.3** own the client seam this brief consumes. |
 | **Immediate use** | The Leave-by card titled `YOUR GROUP`. Fixture fields `groupTitle` and `groupRows[].dot` / `groupRows[].line`. |
 | **Generation host** | None. Agents do not author group lines. There is no writer and no image job. |
 | **Numbering** | This brief is **14**. Cross-brief references use the full form, for example **Brief 06b K1** or **Brief 09 K20**. |
 
-This document locks what Leave-by group rows **are** once they stop being two fixture lines. It is detailed enough that a build brief can be written largely by transcription.
+This document locks Leave-by group rows once they stop being two fixture lines. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K26** below are **Brief 14** decisions.
 
@@ -60,7 +60,7 @@ written as `012_checkins.js`; read it as the renumbered file.
 | Slack ladder | Brief 13. `LeaveByViewModel::borderState()` today: `>= 30` ok, `0..29` warn, `< 0` alert (`LeaveByViewModel.cpp:217–225`). Group `dot` must reuse that ladder. This brief does not change the thresholds. |
 | Clock / walk | Brief 13. `leaveBy`, `travelMeta`, `slackMinutes`, `journeyProgress`. Do not redesign. |
 | Day lookup already in tree | `ArtworkChannel::ensurePostcard()` lists `days` by `country` + `port_name` (`D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp:279–308`). `CaptionChannel` lists `days` by `date ~ yyyy-MM-dd` (`D:\projects\tripplanner\client\src\artwork\CaptionChannel.cpp:237–264`). Both copy `id` and `scope`. Days carry `trip` (`D:\projects\tripplanner\pb\pb_migrations\002_collections.js:66–67`). |
-| `devices` | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:16–26`. T4. Fields: `user`, `label`, `platform`. Owner sees own devices only (`docs\access-control-contract.md:154`). No registration flow. App-spec §3.5 (passwordless join codes) is leftover A01 and is out of Briefs 10–18 (`docs\channel-pr-tracker.md:139`). |
+| `devices` | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:16–26`. T4. Fields: `user`, `label`, `platform`. Owner sees own devices only (`docs\access-control-contract.md:154`). No registration flow. App-spec §3.5 (passwordless join codes) is leftover A01 and is out of Briefs 10–18 (TDD standing client rule until Phase 3 step 3.6). |
 | Channel | `ArtworkTransport` GET/POST only (`D:\projects\tripplanner\client\src\artwork\ArtworkTransport.h`). `ArtworkSession::configureFromEnvironment()` at `D:\projects\tripplanner\client\src\artwork\ArtworkSession.cpp:30–54` uses one `TP_ARTWORK_EMAIL`. Empty email becomes `artwork-client@tripplanner.local`. `CaptionChannel` sits beside `ArtworkChannel`. No second Network stack. |
 | Identity | Four seed users (`kelby`, `jill`, `clint`, `dawnell`) in `D:\projects\tripplanner\tests\fixtures\reference-trip.js`. `users.display_name` and `visible_peers` from `D:\projects\tripplanner\pb\pb_migrations\001_access_spine.js`. Service user `artwork-client@tripplanner.local` is a Scope A **member and editor** (`D:\projects\tripplanner\tools\seed-artwork-client.mjs`). T2 `listRule` is membership (`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js:23–28`), so that user can list every Scope A check-in. |
 | AFTER_WRITE | `denorm.pb.js:63` calls `runAfterWriteChecks(e.app, name, e.record)`. PocketBase drops unknown fields. `scope_lib.requestBody` (`D:\projects\tripplanner\pb\pb_hooks\scope_lib.js:70–77`) is the only place that sees a smuggled `coords` key. |
@@ -77,7 +77,7 @@ The fixture line `25 min out` matches the Brief 13 warn band (`slack < 30`), not
 ### Pain this brief closes
 
 1. The card names real people from a JSON file. That is fake live state.
-2. Agents must not type those lines (`docs\channel-pr-tracker.md:142`).
+2. Agents must not type those lines.
 3. Coordinates on the server are a leak surface. Spec §10.7 / HANDOFF §5.8 default-deny is the media law; this brief does not redefine it for slack.
 4. `devices` is T4. Other travelers cannot read a device row. GPS-on-`devices` cannot be the share surface.
 
@@ -134,13 +134,13 @@ Brief 13: leave-by clock, walk math, slack ladder, `hasLeaveBy`, the Start-back 
 | **K11** | **Paint order** (never mix live and fixture): (1) `!hasLeaveBy` → zero rows; (2) `TP_URL` empty (no traveler identity will attach this process) → fixture `groupRows`; (3) `listed` unknown → **zero rows**; (4) actor idle (service user) → **zero rows**; (5) `listed: true` → compose raw `items` (empty → zero). A traveler GET 200 writes `listed: true` even when `items` is `[]`. **Do not cite Brief 09 K26.** Do not say “load cache before first `refreshGroupRows`” — `create()` + `setFixture` paints first (`LeaveByViewModel.cpp:56–58`, `notifyAll` at 96–100). Auth is later. First paint on a `TP_URL` process is empty, not `Kelby · near you`. | Fixture people only on look-lock without `TP_URL`. A traveler phone never flashes them. |
 | **K12** | **A row older than 45 minutes is stale.** Line uses the stale template. After 4 hours, or when `day` is set and is not the visible day, omit the row. Age is `now` minus `created`, so this decision also depends on TDD 01 Phase 1 step 1.2. A row with an empty `created` is **omitted**, never painted as fresh. | Port slack in the fixture is tens of minutes. 45 / 240 are defaults; **Q2**. An unknown age must fail closed (TDD 01 §4 I5). |
 | **K13** | **Self paints as `You`, never `Kelby · near you`.** Phrase `near you` is banned in v1 templates. | `near you` is a proximity claim. v1 has no GPS. The fixture phrase is miss-path only. |
-| **K14** | **Line templates are C++ constants.** The only substitutions are `display_name` (or `You`) and integers. Agents do not author lines. | Channel-tracker lock. Unit tests pin every template. |
+| **K14** | **Line templates are C++ constants.** The only substitutions are `display_name` (or `You`) and integers. Agents do not author lines. | TDD 01 §8 + this brief's PR Plan. Unit tests pin every template. |
 | **K15** | **Group is a descriptor, not a new class.** Do not write a `GroupChannel` class. Register a `checkins` **descriptor** on the one `AssetChannel` of TDD 01 §6.4. The descriptor names the collection, the day axis, the actor gate (**K16**), the identifier resolution (**K25**), the cache document (**K23**), and the pending POST. The descriptor file lives under `D:\projects\tripplanner\client\src\artwork\` and rides the one `ArtworkSession`, the same `TP_URL` / email / password, and the same transport. That transport is **asynchronous**: a call returns at once and delivers by signal (TDD 01 Phase 3 step 3.2). `LeaveByViewModel` reads the asset repository seam, never a concrete channel. **Idle when `TP_URL` is empty, or the session user is not a group actor (**K16**).** | TDD 01 §4 invariant I3 binds the client: a new client subject type is a descriptor, never a new class. TDD 01 §5 records the same copy defect three times on the server. Phase 3 step 3.3 merges `ArtworkChannel` and `CaptionChannel` into `AssetChannel`, so a fourth hand-written class would be merged out again by that step. Reuse transport. `verify-ui.ps1` already allows Network in that directory. No second stack. No `TP_GROUP_EMAIL`. |
 | **K16** | **One process, one session, not a process singleton.** `artwork-client@tripplanner.local` cannot be the group actor. After auth, `GroupChannel` is a group actor only if `users.email` is not that service address **and** `GET /api/collections/travelers/records?filter=user="{id}"&perPage=1` returns a row. Otherwise idle: no `days` GET, no `checkins` GET or POST, `listed` stays unset, cache is not written. Idle service user paints **zero** rows (**K11**), not fixture people. | `ArtworkSession.cpp:30–54` has one email. Empty email becomes the service user. That user is a Scope A member. Idle prevents a 200 list. Wiring is **K26**. |
 | **K17** | **Share actions are new Leave-by slots, not a hijack of Brief 13 Start-back.** Four CONSTANT labels, painted when `hasLeaveBy`. Group card visible when `hasGroup`. Exact strings and word counts in **K22**. | Brief 13 owns Start-back if it adds one. Halifax `leaveBy` is `3:05`, so look-lock paints the four labels at rest. |
 | **K18** | **Sort live rows by `slack_minutes` ascending** (least slack first). Missing slack sorts after numbered rows, then by `display_name`. Self is not pinned to the top. | App-spec §6.2. |
 | **K19** | **Sea day / `!hasLeaveBy`:** do not paint the card and do not offer share. Channel may still cache. | Group is a port-day strip. |
-| **K20** | **Notification text stays generic.** A check-in never enters a push title or body. | Same law as **Brief 09 K20** and the channel-tracker lock. |
+| **K20** | **Notification text stays generic.** A check-in never enters a push title or body. | Same law as **Brief 09 K20**. TDD 01 §8. |
 | **K21** | **Test first.** Every new behavior starts as a failing test. Isolation assertion 1 must include `checkins`. | `D:\projects\tripplanner\CLAUDE.md`. Contract §9. |
 | **K22** | **`groupTitle` stays CHROME.** Live `line` values are content. Pin templates at ≤ 6 words. Four share binds, frozen: `headingBackLabel` = `Heading back` (2); `atPierLabel` = `At the pier` (3); `stillOutLabel` = `Still out` (2); `stopSharingLabel` = `Stop sharing` (2). Add those four names to `word_budget_check.py` `CHROME`. Raise `tst_hero_chrome.cpp` Leave-by pin **64 → 73** in the same PR that paints them. `model.line` stays out of chrome. | Halifax `hasLeaveBy` is true, so the four labels are at-rest chrome (+9). |
 | **K23** | **Cache file is only** `AppData/group/<userId>.json` **=** `{ "listed": bool, "items": [ raw check-in objects ] }`. Raw keys: `id`, `created`, `created_by`, `status`, `slack_minutes`, `trip`, `day`, `scope`, and PocketBase `expand`. Never write `dot`, `line`, or fixture `groupRows`. Load after auth, then call `refreshGroupRows` again. First paint may already have been empty (**K11**). `listed: true` + `items: []` after that refresh is zero rows and must not keep fixture lines. Switching account uses a different file. | Last-good must not paint `Kelby · near you`. |
@@ -766,7 +766,7 @@ Media default-deny is unchanged. `memories.coords` stays on T4 memories and is n
 | Hook reject | PocketBase 400; `assertCheckinRefs` names the check (`trip`, `traveler`, `email`, `coords`, `status`). |
 | Isolation | `tools\verify.ps1` collection rule audit + isolation tests. New collection must not have open rules. |
 | Client | `tst_group_channel.cpp` with `FakeArtworkTransport`. `QNetworkArtworkTransport` already constructed by `tst_artwork_channel` (do not drop that). |
-| Coverage | `$coverageIncludes` += `pb/pb_hooks/checkin_lib.js`. Client line floor unchanged. |
+| Coverage | Add check-in tests to the explicit `$testFiles` list. Coverage includes are generated from the tree. Client line floor unchanged. |
 
 Latency target: one GET < 500 ms on tailnet; paint from cache < 16 ms. Storage: tens of small JSON rows. Negligible against artwork files.
 
@@ -937,7 +937,7 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 - **Title:** Add T2 checkins for opt-in leave-by group state
 - **Files:** `D:\projects\tripplanner\pb\pb_migrations\012_checkins.js`; `D:\projects\tripplanner\pb\pb_hooks\catalog.js`; `D:\projects\tripplanner\pb\pb_hooks\checkin_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\after_write_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\scope_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\denorm.pb.js`; `D:\projects\tripplanner\docs\access-control-contract.md`; `D:\projects\tripplanner\tests\checkin\catalog.test.js`; `D:\projects\tripplanner\tests\checkin\lib.test.js`; `D:\projects\tripplanner\tests\checkin\integration_hooks.test.js`; `D:\projects\tripplanner\tests\access\isolation.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** **TDD 01 Phase 1 step 1.2** for `created`, and **step 1.1** for the model-level hooks Half A registers on. Brief 13 not required. Nothing else.
-- **Changes:** T2 `define()`. Indexes on `(trip, created)` and `(created_by, created)`, both of which need step 1.2. Half A on the model hooks; Half B on the request hook. `checkin_lib.js` is pure `decideCheckinRefs` / `decideCheckinBody` with no query. The wired half loads the rows. `AFTER_WRITE` `assertCheckinRefs` in `AFTER_WRITE_IMPL`. **No `checkin.pb.js`.** `runAfterWriteChecks` receives `requestBody(e)`. A Seam 1 case asserts a fresh row carries a non-empty `created`. A Seam 2 case writes a check-in through `app.save()` and asserts Half A still rejects a non-traveler. Isolation: Scope B row invisible to Clint; service email banned even after a self-made traveler; body `coords` → 400; `created_by` overwritten. **`$coverageIncludes` +=** `pb/pb_hooks/checkin_lib.js`. Collection count +1. No client files.
+- **Changes:** T2 `define()`. Indexes on `(trip, created)` and `(created_by, created)`, both of which need step 1.2. Half A on the model hooks; Half B on the request hook. `checkin_lib.js` is pure `decideCheckinRefs` / `decideCheckinBody` with no query. The wired half loads the rows. `AFTER_WRITE` `assertCheckinRefs` in `AFTER_WRITE_IMPL`. **No `checkin.pb.js`.** `runAfterWriteChecks` receives `requestBody(e)`. A Seam 1 case asserts a fresh row carries a non-empty `created`. A Seam 2 case writes a check-in through `app.save()` and asserts Half A still rejects a non-traveler. Isolation: Scope B row invisible to Clint; service email banned even after a self-made traveler; body `coords` → 400; `created_by` overwritten. Add check-in tests to `$testFiles`. Coverage includes are generated from the tree. Collection count +1. No client files.
 
 ### PR 2 — Compose, hide-empty, share chrome
 
@@ -995,7 +995,7 @@ No content-only PR. There is no generated copy and no bundle to export.
 - `D:\projects\tripplanner\client\src\artwork\CaptionChannel.cpp` — day list by date
 - `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp` — day list by country + port_name
 - `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` — smallest editor login spirit
-- `D:\projects\tripplanner\docs\channel-pr-tracker.md` — Brief 13 → 14 dependency, shared locks
+- `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 — Brief 13 → 14; shared lock: reuse transport, no store
 - `D:\projects\tripplanner\tools\seed-artwork-client-lib.mjs` — `DEFAULT_ARTWORK_EMAIL`
 
 ---

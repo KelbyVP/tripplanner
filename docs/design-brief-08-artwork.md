@@ -6,16 +6,14 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | Design agent (for Kelby, `kelbyvp@gmail.com`) |
 | **Date** | 2026-08-13 |
-| **Status** | Approved. Reconciled with `D:\projects\tripplanner\docs\build-brief-08-artwork.md` on 2026-08-13 |
-| **Depends on** | Briefs 01–05 shipped on `:8091`. Brief 06 client shell exists and is fixture-only. |
+| **Status** | Shipped (in-tree). Work order retired. |
+| **Depends on** | Briefs 01–05 shipped on `:8091`. Brief 06 fixture client shipped. Brief 06b artwork/caption channel shipped. |
 | **Immediate use** | The postcard hero image on the Today page, for a port or a place. |
 | **Generic use** | Any row that declares a subject: an occasion, a day, a venue, a document, an album. |
 | **Generation host** | dad2023 (RTX 4070). SERVER-2019 (Quadro P2000) never renders an image. |
 | **Numbering** | The brief is number 08. Number 07 stays reserved for the packing recommender (**Kelby's ruling**, was Q1). |
 
-This document locks what the artwork subsystem **is**, where the network boundary sits, and how one
-real postcard reaches the Today page. It is detailed enough that
-`D:\projects\tripplanner\docs\build-brief-08-artwork.md` can be written largely by transcription.
+This document locks the artwork subsystem, the network boundary, and how one postcard reaches Today. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K20** below are **Brief 08** decisions. Cross-brief references
 always use the full form, for example **Brief 05 K4**.
@@ -37,7 +35,7 @@ into a bundle the device already holds.
 
 **Default stance (locked):** one new collection, one curated style pack, one pure prompt library, one
 worker with a pluggable provider, and a human approval step before any image ships. The Qt client
-stays fixture-only and offline. It never generates and never downloads.
+never generates. Runtime GET is the shipped 06b channel. Store/sync is TDD Phase 3.
 
 ---
 
@@ -51,7 +49,7 @@ stays fixture-only and offline. It never generates and never downloads.
 | Client assets | `D:\projects\tripplanner\client\assets\` holds `hero-sea.jpg`, `hero-cover.jpg`, and six plates under `placeholders\` |
 | Client data path | `D:\projects\tripplanner\client\fixtures\escape_day6.json` → `FixtureTrip` → `TodayViewModel` → QML. The fixture day is **day 4, Halifax, Canada**, and it carries no day kind |
 | Occasion images | The plates `occ_sete.png` and friends sit on disk. No fixture row names one, and the QRC holds none. Occasion artwork does not exist in the client today |
-| Client network | Forbidden. `client\CMakeLists.txt` raises `FATAL_ERROR` on any Qt Network module. `client\tools\verify-ui.ps1` greps for `QNetwork`, `XMLHttpRequest`, `http://` and `:8091` |
+| Client network | Forbidden outside `client/src/artwork/` (06b exception, shipped). `verify-ui.ps1` still greps for `QNetwork` / `:8091` elsewhere |
 | Server schema | 30 collections, all through `define()` in `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` |
 | Curated packs | `data\entry_rules\packs\` and `data\cash_defaults\packs\` twin into `pb\pb_hooks\*_pack.js`; `tools\sync-*.mjs` gates the drift |
 | Generation policy | `docs\product-spec.md` §14.3 puts every image job on dad2023 and keeps the P2000 out of it |
@@ -87,15 +85,15 @@ paths. A subject abstraction gives one of each. The cost of the abstraction is o
 4. **A job lifecycle** with an explicit human approval step before publication.
 5. **A pluggable provider.** A ComfyUI backend on dad2023 is the default. A second ComfyUI model, also on dad2023, is an alternate behind the same interface.
 6. **Full provenance** on every stored image: model id, seed, prompt hash, prompt version, style version.
-7. **An honest delivery path.** Approved images enter the client as build-time assets in Brief 08. A sync path is named, not built.
+7. **An honest delivery path.** Approved images enter the client as build-time assets in Brief 08. Runtime download is the shipped 06b channel. Full store/sync is TDD Phase 3.
 8. **A named fallback.** The Today page shows something correct when no artwork exists.
 9. **Gate coverage.** Every seam gets expected, edge, and error tests, at 99% lines and 95% branches.
 
 ### Non-goals
 
 - Generation on the phone or on SERVER-2019.
-- Any network call from the Qt client. This stays a defect (**Brief 06 K20**).
-- Runtime artwork download or a sync client. That rides **Brief 06b**.
+- Any network call from the Qt client outside `client/src/artwork/` (**Brief 06 K20**; 06b is the exception).
+- Full product store/sync. That is TDD Phase 3. Runtime artwork GET is the shipped 06b channel.
 - Visual try-on and garment editing (`docs\product-spec.md` §7.5). Different subject, different privacy rules, different brief.
 - Face generation, likeness generation, or any use of a traveler's photograph as an input.
 - Video, animation, or audio.
@@ -108,9 +106,9 @@ paths. A subject abstraction gives one of each. The cost of the abstraction is o
 
 | # | Decision | Rationale |
 |---|---|---|
-| **K1** | **One new collection: `artworks`.** Collection count goes 30 → 31. Migration `009_artworks.js`. | A file field on each subject collection gives no lifecycle, no provenance, and one migration per new subject type. |
+| **K1** | **One new collection: `artworks`.** Migration `010_artworks.js` (packing already took 009). | A file field on each subject collection gives no lifecycle, no provenance, and one migration per new subject type. |
 | **K2** | **The subject reference is polymorphic:** `subject_collection` (text) plus `subject_id` (text). No typed relation. | PocketBase relations bind to one collection. A typed relation per subject type defeats the whole point of the abstraction. |
-| **K3** | **`artworks` uses template T1** through the `define()` factory and the `RULES` map. No hand-written rules. Both live inside the `migrate()` closure of `002_collections.js`, so migration 009 cannot reach them. The build brief extracts both into `D:\projects\tripplanner\pb\pb_hooks\rule_templates.js`, and 002 and 009 require that module. No rule string changes. | `002_collections.js` is the only place rules exist. Members read, editors write. |
+| **K3** | **`artworks` uses template T1** through the `define()` factory and the `RULES` map. No hand-written rules. `define()` and `RULES` live in `D:\projects\tripplanner\pb\pb_hooks\collection_rules.js` (shipped name; not the 002 closure). Migration **010** requires that module. No rule string changes. | Members read, editors write. Packing owns 009. |
 | **K4** | **`artworks` is not in `PARENT_OF`.** The client supplies `scope`. A new `AFTER_WRITE` check `assertArtworkSubjectScope` resolves the subject and requires equal scope. | `PARENT_OF` maps one field to one collection, so it cannot express a polymorphic parent. This is the non-parent path already used by `outfits` (**Brief 05 K4**). |
 | **K5** | **A new declarative table `ARTWORK_OF` in `pb\pb_hooks\catalog.js`** names, per subject collection, the fields the prompt reads, the artwork roles allowed, and the style key the subject uses. Aspect lives on the pack role, not in this table. | Same spirit as `PARENT_OF` and `AFTER_WRITE`. A new subject type is a table entry, never a new branch. |
 | **K6** | **Style lives in a curated pack**, twinned exactly like entry rules and cash defaults: `data\artwork_styles\packs\<version>.json` is the source of truth, `pb\pb_hooks\artwork_style_pack.js` is the twin, `tools\sync-artwork-styles.mjs` gates the drift. **The pack holds several named postcard styles**, keyed by name, not one house style. **(Kelby's ruling, was Q2.)** Amended 2026-08-13: Kelby chose **Concept E**, so the four styles are journal-native paper-and-ink media — `journal-watercolour`, `journal-ink-wash`, `journal-gouache`, `journal-linocut` — not four unrelated print traditions. | The pattern already exists, already has a gate, and already carries a `pack_version`. Style version equals pack version, for every style the pack holds. Several named styles let the app vary its artwork while every image still reads as a postcard. |
@@ -210,8 +208,7 @@ style is now a journal-native paper-and-ink medium tuned to Concept E's tokens
 postcard's picture face only; `JournalPhoto.qml` draws the card border, the tape and the stamp.
 `places` is dropped as a subject: it is T5 `{ scoped: false }`, so it has no `scope` for
 `assertArtworkSubjectScope` to compare, and every port reaches the traveler through a scoped
-`days` row. `occasions` collapses to `subjectKey: ["kind"]`, one image per kind (Q10). Full
-reasoning: `docs\build-brief-08-artwork.md` §7 and §8.
+`days` row. `occasions` collapses to `subjectKey: ["kind"]`, one image per kind (Q10).
 
 | Key | Meaning |
 |---|---|
@@ -251,10 +248,36 @@ the named fields, so the prompt stays a pure function of a fixed field set, neve
 transition table and the provenance check must be pure and unit-tested. The design lists them
 here for that reason.
 
-**The assembly template is fixed, and `prompt_version` names it.** A deterministic function needs
-one wording and one order, or two authors produce two different `prompt_version` 1 strings.
-`D:\projects\tripplanner\docs\build-brief-08-artwork.md` §9.2 holds the template, the fact-phrase
-map, and the exact Halifax output that the gate pins.
+**Assembly template (`prompt_version` 1).** Any wording or order change raises `prompt_version`.
+
+```
+prompt = [ subjectPhrase, contextPhrase, style.medium, style.composition,
+           style.line, palettePhrase ]
+         .filter(nonEmpty)
+         .join(", ")
+```
+
+- `subjectPhrase` = each fact through `FACT_PHRASE`, empty dropped, joined `", "`.
+- `contextPhrase` = `[context.season, context.timeOfDay]`, empty dropped, joined `", "`.
+- `palettePhrase` = `"palette: " + style.palette.join(", ")`.
+
+| Fact name | Rendered as |
+|---|---|
+| `port_name`, `country`, `name`, `label` | Value, unchanged |
+| `kind` (day) | `port` → `a harbour town`; `sea` → `open ocean from a ship's rail`; `embark`/`disembark` → `a cruise terminal` |
+| `kind` (occasion) | `dinner` → `a ship dining room`; `show` → `a theatre interior`; `pool` → `a sun deck`; `excursion` → `a shore excursion view`; `lunch` → `a harbour-side table`; `transit`/`other` → `""` |
+| `exposure` | `indoor` → `interior light`; `outdoor` → `open air`; `mixed` → `""` |
+| `dress_code` | Value, unchanged |
+| `date` | `""` (season already carries the date) |
+| Any other name | `""` |
+
+**Halifax pin** (facts `port_name: "Halifax"`, `country: "Canada"`, `kind: "port"`, `date: "2026-09-29"`; role `postcard`; style `journal-watercolour`; context `{ season: "early autumn light", timeOfDay: "morning", skinFamily: "paper" }`):
+
+```
+Halifax, Canada, a harbour town, early autumn light, morning, loose watercolour and ink wash in a travel journal, one landmark, generous sky, low horizon, wide margin of bare paper, wet-edge bleed, fine pen underdrawing, soft edges, no border, palette: kraft paper, warm cream, journal navy, faded pen red, sea green-grey
+```
+
+If pack wording moves, this string moves with it and `prompt_version` rises.
 
 **Context** carries the tailoring that does not live on the subject row:
 
@@ -362,6 +385,8 @@ The provider interface stays the durable part (**K13**). The model is a configur
 design commitment: a new checkpoint, LoRA or graph is a pack or provider-config edit, never a
 schema change.
 
+**Host.** dad2023 tailnet `100.124.92.80`, ComfyUI port `8188`. Env `TP_COMFY_URL`: `http://127.0.0.1:8188` when the worker runs on dad2023; `http://100.124.92.80:8188` from another tailnet machine.
+
 **This brief implements `sdxl-comfyui` only** (**Q4** default). The registry answers
 `flux-comfyui` with a named error until Kelby rules that a hero image needs it.
 
@@ -416,10 +441,10 @@ plugin today, and a shared Qt 6.8 build loads both the JPEG and the WebP plugin 
 install. The client test suite asserts that `QImageReader` reports `webp`, so a kit without the
 plugin fails the gate before a device sees a blank frame.
 
-**This slice compiles one trip's artwork into the app, because the client is fixture-only and
-cannot fetch (Brief 06).** That is a property of the fixture slice, not of the product. Escape is
-the only trip on the phone in Brief 08, so `D:\projects\tripplanner\tools\export-artwork-bundle.mjs`
-writes its images straight into `client\assets\artwork\`, and CMake compiles them into the QRC:
+**This slice compiles one trip's artwork into the app** as the 08 delivery path. Brief 06b
+shipped runtime GET. Store/sync (bundle off QRC into app data) is TDD Phase 3. Escape is the
+fixture trip, so `D:\projects\tripplanner\tools\export-artwork-bundle.mjs` writes its images
+straight into `client\assets\artwork\`, and CMake compiles them into the QRC:
 
 ```
 D:\projects\tripplanner\client\assets\artwork\
@@ -452,12 +477,10 @@ The fixture day is day 4, Halifax, so the first key is `day4-halifax`. The file 
 carries several trips on one phone, and a second trip must not require a new app build. The phone
 downloads a trip's images when the user adds the trip, or on wifi at plan time, and writes them to
 the application data directory, never into the application binary. The application binary stays
-one size no matter how many trips the phone carries. **The sync path is load-bearing for the
-product, though it is still Brief 06b work and still not built in this slice.** When it lands, the
-bundle moves from the QRC to app data as a downloaded directory, and `heroSource` returns a
-`file://` path instead of a `qrc:` path. The manifest shape does not change, so the ViewModel does
-not change. **Brief 08 builds neither the download nor the store; it proves the manifest shape and
-the `heroSource` contract that Brief 06b's downloader must satisfy.**
+one size no matter how many trips the phone carries. **Brief 06b shipped the runtime GET channel.**
+Moving the bundle from QRC to app data, and a full store, is TDD Phase 3. The manifest shape does
+not change, so the ViewModel does not change. **Brief 08 proves the manifest shape and the
+`heroSource` contract the channel already uses.**
 
 ### Determinism and reproducibility
 
@@ -527,7 +550,7 @@ which is the one element over the photograph.
 
 ## API and interface changes
 
-### Schema — migration `009_artworks.js`
+### Schema — migration `010_artworks.js`
 
 `define("artworks", "T1", [ … ])`. Collection count 30 → 31. Migrations 8 → 9.
 
@@ -564,7 +587,7 @@ Down migration deletes the collection.
 
 | File | Change |
 |---|---|
-| `pb\pb_hooks\rule_templates.js` | **New.** Holds `RULES` and the `define()` factory, moved out of the `002_collections.js` closure so migration 009 can reach them (**K3**). Both migrations require it. Every rule string is unchanged. |
+| `pb\pb_hooks\collection_rules.js` | `RULES` and `define()`. 002 and 010 require it. Rule strings unchanged. |
 | `pb\pb_hooks\catalog.js` | Add `ARTWORK_OF`. Add `artworks: "assertArtworkSubjectScope"` to `AFTER_WRITE`. Do **not** add `artworks` to `PARENT_OF` (**K4**). |
 | `pb\pb_hooks\scope_lib.js` | Add `assertArtworkSubjectScope`: the subject collection is a known key, the subject row exists, and `artwork.scope` equals `subject.scope`. |
 | `pb\pb_hooks\artwork_prompt_lib.js` | **New.** Pure. The table above. |
@@ -613,7 +636,7 @@ Down migration deletes the collection.
 | **Automatic publication with a safety classifier** | Reject. A classifier catches nudity, not a six-fingered hand or a wrong harbour. Kelby's eye is cheaper and better. |
 | **Generation on SERVER-2019** | Reject. `docs\product-spec.md` §14.3. The P2000 cannot do the work. |
 | **Generation on the phone** | Reject. No hardware, no network at sea, and it breaks the client no-network rule. |
-| **The client downloads artwork at run time** | Reject for Brief 08. It is a Brief 06b concern and a Brief 06 defect today. |
+| **The client downloads artwork at run time** | Reject for Brief 08. Shipped in Brief 06b `ArtworkChannel`. Remaining store/sync is TDD Phase 3. |
 | **Stock photography instead of generation** | Reject. Licensing per port, no named postcard style, and no coverage of a sea day or an occasion. |
 | **Text rendered inside the image** | Reject (**K9**). Diffusion text is unreliable and it escapes the word-budget gate. |
 | **One artwork per skin** | Defer (**Q6**). Five renders per subject for a look the scrim already handles. |
@@ -796,7 +819,7 @@ and the delivery path before any schema moves.
 
 ### Stage 2 — the collection and the lifecycle
 
-`pb\pb_hooks\rule_templates.js`, migration `009_artworks.js`, `artwork.pb.js`,
+`pb\pb_hooks\collection_rules.js`, migration `010_artworks.js`, `artwork.pb.js`,
 `assertArtworkSubjectScope`, `ARTWORK_OF` for `days`, `tools\artwork-request.mjs`,
 `tools\artwork-review.mjs`, `tools\export-artwork-bundle.mjs`, `tools\artwork-reproduce.mjs`, and
 seams 2, 4 and 7. Collections 31/31. Migrations 9/9.
@@ -811,13 +834,13 @@ Runs on dad2023. `flux-comfyui` stays unbuilt (**Q4**).
 Add `occasions` and `places` to `ARTWORK_OF`. Generate the full Escape set. Review it in one sitting.
 Export one bundle.
 
-### Stage 5 — sync delivery (load-bearing for the product; depends on Brief 06b)
+### Stage 5 — store delivery (load-bearing; TDD Phase 3, not remaining 06b)
 
-Depends on Brief 06b. The bundle moves from the QRC to app data, and `heroSource` returns a
-`file://` path. The manifest shape does not change. **This stage is not optional in the product**
-(**Kelby's ruling, was Q8**): a phone that carries several trips must download each trip's artwork
-on demand, not compile it into one growing binary. Brief 08 proves the manifest and `heroSource`
-contract; Stage 5 builds the downloader against that same contract.
+The 06b channel already GETs live art. Stage 5 moves the bundle from QRC to app data so
+`heroSource` can return a `file://` path after a trip download. The manifest shape does not
+change. **This stage is not optional in the product** (**Kelby's ruling, was Q8**): a phone
+that carries several trips must download each trip's artwork on demand, not compile it into
+one growing binary. That store path is TDD Phase 3.
 
 ---
 
@@ -865,7 +888,7 @@ contract; Stage 5 builds the downloader against that same contract.
 | **Q10** | **Occasion image reuse.** The fixture currently points three occasions at one plate. Should Stage 4 give every occasion its own image, or should occasion `kind` share one image per kind? | One image per `kind`. It cuts the render count by about half and no user notices. |
 | **Q11** | **Retention after a trip ends.** When a trip is over, what does the phone keep? **Undecided — Kelby has not ruled.** Recommendation: a finished trip drops its full-size images and keeps one small postcard per port, about 600 px and roughly 60 KB; twenty ports is about 1.2 MB. The server keeps every original. If the user opens a past trip and wants full size, the phone re-fetches on wifi. Nothing deletes while the trip runs, and nothing deletes the server copy. This caps the phone at one trip of full artwork plus a small tail per past trip. This needs a new seam: a trip-ended state the client can read, and a prune step that runs on it. | No pruning. The phone keeps every downloaded image for every trip until Kelby rules. |
 
-No open question blocks the build brief. Stage 1 runs on the defaults above.
+No open question remains. Stage 1 used the defaults above.
 
 ---
 
@@ -884,7 +907,6 @@ No open question blocks the build brief. Stage 1 runs on the defaults above.
 | `D:\projects\tripplanner\client\qml\components\JournalPhoto.qml` line 21 | The static hero this brief replaces |
 | `D:\projects\tripplanner\client\src\TodayViewModel.h` | Where `heroSource` lands |
 | `D:\projects\tripplanner\client\fixtures\escape_day6.json` | Where `artworkKey` and `dayKind` land |
-| `D:\projects\tripplanner\docs\build-brief-08-artwork.md` | The work order: the prompt template, the migration detail, and the stage plan |
 | `D:\projects\tripplanner\tools\verify.ps1` | Server gate; explicit test list, not a glob |
 | `D:\projects\tripplanner\client\tools\verify-ui.ps1` | Client gate; the no-network greps |
 
@@ -895,7 +917,7 @@ No open question blocks the build brief. Stage 1 runs on the defaults above.
 | Rev | Date | Change |
 |---|---|---|
 | 0 | 2026-08-13 | Initial draft — subject abstraction, style pack, job lifecycle, bundle delivery, five stages |
-| 1 | 2026-08-13 | The work order `D:\projects\tripplanner\docs\build-brief-08-artwork.md` found gaps in rev 0. No **K** number changed. Corrections listed below. |
+| 1 | 2026-08-13 | Work-order review found gaps in rev 0. No **K** number changed. Corrections listed below. |
 | 2 | 2026-08-14 | Cost: timed live `sdxl-comfyui` on dad2023. 22s first / 16s warm per 1536x1024 postcard. Replaced "a small number of minutes" and "one evening of batch work". Worker success is `approved` (06b K6). |
 
 Rev 1 corrections:
@@ -904,8 +926,8 @@ Rev 1 corrections:
 - **K20** names the passport stamp, not the caption. The caption sits on the polaroid frame below the image.
 - The fixture day is day 4, Halifax. The first artwork key is `day4-halifax`, not `day6-halifax`.
 - The fixture gains `dayKind`. **K19** tier 2 had nothing to select on.
-- **K3** records that `define()` and `RULES` move to `D:\projects\tripplanner\pb\pb_hooks\rule_templates.js`, because migration 009 cannot reach the `002_collections.js` closure.
-- The prompt assembly template is fixed. The work order §9.2 holds it, and `prompt_version` names it.
+- **K3** records that `define()` and `RULES` live in `collection_rules.js` so packing 009 and artwork 010 can both require them.
+- The prompt assembly template is fixed in this brief; `prompt_version` names it.
 - `nextStatusAllowed` and `provenanceComplete` join the pure library. The hook holds no rule.
 - Seams now cover `artwork-request.mjs`, `artwork-review.mjs` and `artwork-reproduce.mjs`.
 - Qt supplies the WebP plugin. `D:\projects\tripplanner\client\CMakeLists.txt` links no image plugin, so a client test asserts the format instead.

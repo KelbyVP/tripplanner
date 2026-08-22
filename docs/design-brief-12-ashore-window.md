@@ -6,13 +6,13 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Draft — Rev 2 after review. Brief 10 snapshot, hide rule, and `gangway_queue_min` freeze. |
+| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Briefs 01–05 and 07–09 in tree. Brief 06 fixture client. **TDD 01 Phase 1** (the access kernel, model-level hooks). **TDD 01 Phase 3, steps 3.1 to 3.4** for the client half. **Brief 10 day identity** (`ITripRepository`, `days/last-good.json`) for the visible day. |
 | **Immediate use** | The diary-head line `Today.ashoreRange` / `Today.hasAshoreRange` under the date. |
 | **Generation host** | None. These are curated ship-local times. No worker. No model. |
 | **Numbering** | This brief is **12**. Cross-brief references use the full form, for example **Brief 10 K5**, **Brief 05 K12**, or **Brief 13**. |
 
-This document locks what the ashore window **is**. It is detailed enough that a build brief can be written largely by transcription.
+This document locks the ashore window. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K22** below are **Brief 12** decisions.
 
@@ -483,7 +483,7 @@ No new QML property. No new `ArtworkSession` type. PR 4 uses `ArtworkSession::da
 | `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` | Copy ashore fields from `DAY_DEFS` / `ASHORE_DEFS`. |
 | `D:\projects\tripplanner\tools\seed-escape-timeline.mjs` | Write all seven keys on every day upsert. Empty = `""` / `false` / `0`. |
 | `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` | Per-date times. |
-| `D:\projects\tripplanner\tools\verify.ps1` | Add `tests/ashore/lib.test.js` (and hook tests) to the explicit list. `$coverageIncludes` += `pb/pb_hooks/ashore_lib.js`. |
+| `D:\projects\tripplanner\tools\verify.ps1` | Add `tests/ashore/lib.test.js` (and hook tests) to the explicit `$testFiles` list. Coverage includes are generated from the tree. |
 
 No `ashore-request.mjs`. No worker.
 
@@ -540,7 +540,7 @@ A new `ashore_windows` row per day, with status, last-good file, and a channel t
 
 | | |
 |---|---|
-| For | Matches the artwork / caption shape in the tracker. Isolated cache. |
+| For | Matches the artwork / caption channel shape (TDD 01 §8 / Brief 06b). Isolated cache. |
 | Against | Times are not generated. There is no worker and no uniqueness gate. Brief 10 already lists the trip calendar. A second table needs `PARENT_OF` or `AFTER_WRITE` scope checks, a request tool, and a second last-good file. Brief 13 would then either join that table or copy the fields onto `days` anyway. |
 
 Rejected. **K1**.
@@ -574,7 +574,7 @@ No Brief 12. Day identity also paints the window.
 | | |
 |---|---|
 | For | One client PR. |
-| Against | The tracker splits items 3 and 5. Brief 10 must stay small (date, kind, port title). Window fields plus format plus hide rules plus the Brief 13 contract are a second brief. PR 1–3 of this brief can land before Brief 10. PR 4 then extends the Brief 10 row. |
+| Against | TDD 01 §8 and this brief's PR Plan keep day-identity (Brief 10) separate from the ashore window. Brief 10 must stay small (date, kind, port title). Window fields plus format plus hide rules plus the Brief 13 contract are a second brief. PR 1–3 of this brief can land before Brief 10. PR 4 then extends the Brief 10 row. |
 
 Rejected as a merge of briefs. Brief 10 still **carries** the fields after PR 4 (**K9**).
 
@@ -665,7 +665,7 @@ enforcement and the `scope_lib.js` split are in tree.
 - **Title:** Add ashore_lib parse and window checks
 - **Files:** `D:\projects\tripplanner\pb\pb_hooks\ashore_lib.js`; `D:\projects\tripplanner\tests\ashore\lib.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** none
-- **Changes:** `parseShipTime` via `timeline_lib` (no copied regex). `hasWindow`. `validateDayAshore`. Expected / edge / error: empty, both bounds, one bound, unpadded, `24:00`, `08:60`, negative minutes, wrap `22:00`/`01:00` (valid pair). Collection count unchanged. **`$coverageIncludes` +=** `pb/pb_hooks/ashore_lib.js`.
+- **Changes:** `parseShipTime` via `timeline_lib` (no copied regex). `hasWindow`. `validateDayAshore`. Expected / edge / error: empty, both bounds, one bound, unpadded, `24:00`, `08:60`, negative minutes, wrap `22:00`/`01:00` (valid pair). Collection count unchanged. Add the lib tests to `$testFiles`. Coverage includes are generated from the tree.
 
 ### PR 2 — `days` fields, dispatch check, Escape seed
 
@@ -694,13 +694,13 @@ PR 4 is the only PR that waits on Brief 10. The diary already formats from the f
 
 ## References
 
-- `C:\Users\kelby\AppData\Local\Temp\grok-S-1-5-21-1569140879-2096156071-798582976-1001\grok-design-doc-d00b31e7.md` — Brief 10 `DayIdentityRow`, calendar GET, `days/last-good.json`
+- `docs/design-brief-10-day-identity.md` — Brief 10 `DayIdentityRow`, calendar GET, `days/last-good.json`
 - `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md` — header shape, last-good order (**Brief 09 K26**), PR plan grain
 - `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` — thin channel, `ArtworkTransport`, no second Network stack
 - `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` — `HH:MM` (**Brief 05 K12**), no `days.segment` (**Brief 05 K9**), **Q1** official NCL times
 - `D:\projects\tripplanner\docs\product-spec.md` §3 day model, §6.1 effective time ashore, §6.4 leave-by, §10.2 ship time
 - `D:\projects\tripplanner\docs\app-spec.md` §6.1 Today, §7.1 sea day has no call window, §7.3 port-plan hours
-- `D:\projects\tripplanner\docs\channel-pr-tracker.md` — item 5, shared locks, 10 → 12 → 13
+- `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 — wave order; Brief 10 → 12 → 13; shared lock: reuse transport, no store
 - `D:\projects\tripplanner\client\src\TodayViewModel.cpp` — `ashoreRange()` / `hasAshoreRange()`
 - `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml` — diary head
 - `D:\projects\tripplanner\docs\tdd-01-architecture.md` §6.4 — `TimeDomain`, `ITripRepository`, the asynchronous transport; §8 Phase 1 for the migration number and the dispatch split

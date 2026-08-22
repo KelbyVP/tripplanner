@@ -1,22 +1,31 @@
-﻿# TripPlanner client (Brief 06 — fixture-only journal)
+# TripPlanner client (Brief 06 fixture journal + Brief 06b channel)
 
-Qt/QML shell: phone-width Today + dark Leave-by, and four tab stubs (Today / Ports / Pack / Memories). Every screen reads colour from the `Skin` singleton. `Theme.qml` holds geometry, motion, and derived alphas only. **Ctrl+T** cycles skins. Programme (Journal) is the look-lock default.
+Qt/QML shell for **Windows and Android**: phone-width Today + Leave-by, four tab stubs
+(Today / Ports / Pack / Memories). Colour from the `Skin` singleton. `Theme.qml` holds
+geometry, motion, and derived alphas only. **Ctrl+T** cycles skins. Programme (Journal)
+is the look-lock default.
 
 ## Hard rule
 
-**design fixture - not sync.** No PocketBase, no HTTP to `:8091`, no half-sync.
-See `fixtures/escape_day6.json`. Calling the network is a Brief 06 defect.
+**design fixture — not sync.** No PocketBase, no HTTP to `:8091`, no half-sync.
+Trip data is `fixtures/escape_day6.json` via `FixtureTrip`. `ITripRepository` is not
+in this tree (Wave 4).
+
+**Exception (Brief 06b, shipped):** `src/artwork/` may use `QNetwork` for artwork and
+captions. Everywhere else, network is a defect. The channel still must not hardcode
+`:8091`, `100.102.12.105`, or `PocketBase`.
 
 ## Qt kit (dad2023)
 
-- **Primary:** `C:\Qt\6.11.1\msvc2022_64` (documented default for this slice)
+- **Primary:** `C:\Qt\6.11.1\msvc2022_64`
 - Also installed: 6.8.3, 6.10.3 — do not switch without noting it here.
 - Language standard: **C++20**. `CMakeLists.txt` sets it and requires it.
-- The sibling app in `D:\Projects\Diet` uses the same kit and the same standard.
-  The two apps must share static C++ libraries, so both toolchains must match.
+- Sibling app `D:\Projects\Diet` uses the same kit and standard so the two apps can
+  share static C++ libraries.
 - Toolchain: Visual Studio 2026 (MSVC 14.51) + Ninja from `C:\Qt\Tools\Ninja`.
+- ONNX Runtime pin `1.21.0` in `CMakeLists.txt`. The Windows zip does not enter the tree.
 
-## Build
+## Build (Windows)
 
 ```bat
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
@@ -25,54 +34,47 @@ cmake --build client/build --config Release
 client\tools\launch.ps1
 ```
 
-Optional look-lock page: `client\tools\launch.ps1 --page leaveby`. Add `--look-lock` to start on
-Programme and ignore the skin saved on the device.
+Look-lock: `client\tools\launch.ps1 --page leaveby`. Add `--look-lock` to start on
+Programme and ignore the saved skin.
 
 ## Launch
 
-Do not double-click `D:\projects\tripplanner\client\build\TripPlannerApp.exe`.
-Windows can load Qt from another folder on PATH. `C:\Program Files\Perforce` ships Qt 6.5.3. That kit does not match this build.
+Do not double-click `client\build\TripPlannerApp.exe`. Windows can load Qt from another
+folder on PATH. `C:\Program Files\Perforce` ships Qt 6.5.3, which does not match this build.
 
-Start the app with one of these:
+Use `client\tools\launch.ps1`, `client\tools\launch.cmd`, or the pinned shortcut (it
+points at `launch.cmd`). The build writes `qt.conf` beside the exe and copies that kit's
+Qt DLLs. `verify-ui.ps1` starts the exe with a wrong kit first on PATH and requires
+`--smoke` to exit 0.
 
-- `D:\projects\tripplanner\client\tools\launch.ps1`
-- `D:\projects\tripplanner\client\tools\launch.cmd`
-- the pinned Start or taskbar shortcut (it points at `launch.cmd`)
+## Android (Phase P, done)
 
-The build writes `qt.conf` beside the exe. The Prefix is the kit that compiled the binary. The build also copies that kit's Qt DLLs next to the exe. `verify-ui.ps1` starts the exe with a wrong kit first on PATH and requires `--smoke` to exit 0.
-
-Kits on this machine:
-
-- Primary: `C:\Qt\6.11.1\msvc2022_64`
-- Also installed: 6.8.3, 6.10.3. Do not switch without a note here.
+`client\tools\build-android.ps1` — stage 1 (no device) is the wave-1 exit.
+Models: `client/assets/models/` (`yunet.onnx`, `sface.onnx`, `ocec.onnx`, `probe_face.jpg`).
+`FaceProbe.cpp` is Android-only.
 
 ## Skins
 
-Programme (Journal), Port, Deck, Night ashore, Plain — **Ctrl+T** cycles. The choice persists on the device. A `--look-lock` launch ignores the saved choice and starts on Programme.
+Programme (Journal), Port, Deck, Night ashore, Plain — **Ctrl+T** cycles. The choice
+persists. `--look-lock` ignores it and starts on Programme.
 
 ## Verify
 
 ```powershell
-client\tools\verify-ui.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\verify-ui.ps1
 ```
 
-The script needs:
-
-- `C:\Program Files\CMake\bin\ctest.exe` (override with `-CTestExe`)
-- OpenCppCoverage at `C:\Program Files\OpenCppCoverage\OpenCppCoverage.exe`
-  or `C:\Users\kelby\Tools\OpenCppCoverage\OpenCppCoverage.exe`
-  (override with `-CoverageExe`)
-
-MSVC and OpenCppCoverage report line coverage only. The gate floor is 99
-percent lines. There is no branch number.
-
-Server gate stays separate: `tools\verify.ps1` (do not fold UI checks into it).
+Needs `C:\Program Files\CMake\bin\ctest.exe` (`-CTestExe`) and OpenCppCoverage
+(`C:\Program Files\OpenCppCoverage\OpenCppCoverage.exe` or
+`C:\Users\kelby\Tools\OpenCppCoverage\OpenCppCoverage.exe`; `-CoverageExe`).
+Floor: 99% lines. No branch number. Server gate stays `tools\verify.ps1`.
 
 ## Look lock
 
 Screenshot matrix: [`docs/look-lock/`](docs/look-lock/README.md).
 
-## Next slices (not this tree yet)
+## Next (not this tree)
 
-- **Brief 06b** — device registration, SQLite store, PocketBase sync, Windows installer
-- **Brief 07** — packing recommender (after look lock)
+After Wave 3 (Phase A depth 2 / `verify-prod.ps1`), Wave 4 starts at
+`ITripRepository` (TDD §8 Phase 3 steps 3.1–3.4). Design briefs 10–18 PR Plans
+own remaining screens. Brief 06b is already shipped.
