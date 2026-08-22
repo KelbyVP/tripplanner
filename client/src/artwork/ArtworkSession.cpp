@@ -3,6 +3,7 @@
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "QNetworkArtworkTransport.h"
+#include "TodayViewModel.h"
 
 #include <QStandardPaths>
 #include <QString>
@@ -60,4 +61,14 @@ AssetChannel *ArtworkSession::channel()
 AssetChannel *ArtworkSession::captionChannel()
 {
     return &m_impl->captions;
+}
+
+void ArtworkSession::attachTo(TodayViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    auto *session = new ArtworkSession(viewModel);
+    session->configureFromEnvironment();
+    viewModel->setArtworkChannel(session->channel());
+    viewModel->setCaptionChannel(session->captionChannel());
 }

@@ -18,8 +18,14 @@
 #include "ArtworkEnsure.h"
 #include "AssetReplyRouter.h"
 #include "ArtworkPipelineLog.h"
+#include "BlockedQmlNetwork.h"
 #include "QNetworkArtworkTransport.h"
 #include "fake/FakeArtworkTransport.h"
+
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QQmlEngine>
 
 #include <QDir>
 #include <QFile>
@@ -127,6 +133,11 @@ private slots:
     void productionPostReturnsImmediatelyAndDeliversBySignal();
     void productionDestroyWhileInFlightDoesNotCrash();
     void boundPortIsNotProduction();
+    void qmlNetworkFactoryBlocksHttp();
+    void qmlNetworkFactoryBlocksHttps();
+    void qmlNetworkFactoryAllowsQrc();
+    void qmlNetworkFactoryAllowsFileAndEmptyScheme();
+    void qmlNetworkFactoryNullEngineIsNoOp();
 
     // Seam 2 — login and idle
     void validPasswordStoresTokenAndSendsBearer();
@@ -3590,6 +3601,84 @@ void TstAssetChannel::tickWhenIdleDoesNotList()
     AssetChannel channel(fake, kArtworkDescriptor);
     channel.tick();
     QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstAssetChannel::qmlNetworkFactoryBlocksHttp()
+{
+    QQmlEngine engine;
+    installBlockedQmlNetwork(&engine);
+    QNetworkAccessManager *nam = engine.networkAccessManager();
+    QVERIFY(nam);
+    QNetworkReply *reply = nam->get(QNetworkRequest(
+        QUrl(QStringLiteral("http://127.0.0.1:1/blocked"))));
+    QSignalSpy spy(reply, &QNetworkReply::finished);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(reply->error(), QNetworkReply::OperationCanceledError);
+    QCOMPARE(reply->readAll(), QByteArray());
+    reply->abort();
+    reply->deleteLater();
+}
+
+void TstAssetChannel::qmlNetworkFactoryBlocksHttps()
+{
+    QQmlEngine engine;
+    installBlockedQmlNetwork(&engine);
+    QNetworkAccessManager *nam = engine.networkAccessManager();
+    QVERIFY(nam);
+    QNetworkReply *reply = nam->get(QNetworkRequest(
+        QUrl(QStringLiteral("https://127.0.0.1:1/blocked"))));
+    QSignalSpy spy(reply, &QNetworkReply::finished);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(reply->error(), QNetworkReply::OperationCanceledError);
+    reply->deleteLater();
+}
+
+void TstAssetChannel::qmlNetworkFactoryAllowsQrc()
+{
+    QQmlEngine engine;
+    installBlockedQmlNetwork(&engine);
+    QNetworkAccessManager *nam = engine.networkAccessManager();
+    QVERIFY(nam);
+    QNetworkReply *reply = nam->get(QNetworkRequest(
+        QUrl(QStringLiteral("qrc:/qt/qml/TripPlanner/qml/main.qml"))));
+    QSignalSpy spy(reply, &QNetworkReply::finished);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(reply->error(), QNetworkReply::NoError);
+    QVERIFY(reply->readAll().size() > 0);
+    reply->deleteLater();
+}
+
+void TstAssetChannel::qmlNetworkFactoryAllowsFileAndEmptyScheme()
+{
+    QQmlEngine engine;
+    installBlockedQmlNetwork(&engine);
+    QNetworkAccessManager *nam = engine.networkAccessManager();
+    QVERIFY(nam);
+
+    const QString path = QDir::temp().filePath(QStringLiteral("tp-blocked-qml-empty.txt"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    QVERIFY(f.write("ok") == 2);
+    f.close();
+
+    QNetworkReply *fileReply = nam->get(QNetworkRequest(QUrl::fromLocalFile(path)));
+    QSignalSpy fileSpy(fileReply, &QNetworkReply::finished);
+    QTRY_COMPARE(fileSpy.count(), 1);
+    QVERIFY(fileReply->error() != QNetworkReply::OperationCanceledError
+            || !fileReply->errorString().contains(QStringLiteral("blocked")));
+    fileReply->deleteLater();
+
+    QNetworkReply *emptyReply = nam->get(QNetworkRequest(QUrl(QStringLiteral("relative-no-scheme"))));
+    QSignalSpy emptySpy(emptyReply, &QNetworkReply::finished);
+    QTRY_COMPARE(emptySpy.count(), 1);
+    QVERIFY(!emptyReply->errorString().contains(QStringLiteral("blocked")));
+    emptyReply->deleteLater();
+    QFile::remove(path);
+}
+
+void TstAssetChannel::qmlNetworkFactoryNullEngineIsNoOp()
+{
+    installBlockedQmlNetwork(nullptr);
 }
 
 void TstAssetChannel::emptyOccasionIdListNon200IsQuiet()

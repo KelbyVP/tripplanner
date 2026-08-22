@@ -107,6 +107,8 @@ private slots:
     void artworkStateForwardsChannelState();
 
     void createAttachesIdleChannelWhenEnvUnset();
+    void createWithoutAttachHasNoSession();
+    void attachToNullIsNoOp();
     void envEmailOverrideStaysIdleWhenUrlAndPasswordUnset();
     void configureFromEnvironmentCopiesUrlAndPassword();
     void maybeEnsurePostcardReadsPasswordFromEnv();
@@ -152,6 +154,7 @@ void TstTodayViewModel::init()
     qunsetenv("TP_URL");
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_ARTWORK_EMAIL");
+    TodayViewModel::setCreateAttach(nullptr);
     ArtworkPipelineLog::instance().setPath(QString());
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
@@ -1446,6 +1449,7 @@ void TstTodayViewModel::artworkStateForwardsChannelState()
 
 void TstTodayViewModel::createAttachesIdleChannelWhenEnvUnset()
 {
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
     QQmlEngine engine;
     TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
     QVERIFY(today);
@@ -1462,6 +1466,21 @@ void TstTodayViewModel::createAttachesIdleChannelWhenEnvUnset()
     QVERIFY(!today->heroSource().contains(QStringLiteral("https://")));
     QVERIFY(!today->heroSource().contains(QStringLiteral(":8091")));
     delete today;
+}
+
+void TstTodayViewModel::createWithoutAttachHasNoSession()
+{
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    QCOMPARE(today->findChild<ArtworkSession *>(), nullptr);
+    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
+    delete today;
+}
+
+void TstTodayViewModel::attachToNullIsNoOp()
+{
+    ArtworkSession::attachTo(nullptr);
 }
 
 void TstTodayViewModel::envEmailOverrideStaysIdleWhenUrlAndPasswordUnset()
