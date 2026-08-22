@@ -1,9 +1,8 @@
 #include "TodayViewModel.h"
-#include "ArtworkChannel.h"
+#include "AssetChannel.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
-#include "CaptionChannel.h"
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
@@ -170,7 +169,7 @@ void TodayViewModel::setTripRepository(ITripRepository *repo)
     notifyAll();
 }
 
-void TodayViewModel::setCaptionChannel(CaptionChannel *channel)
+void TodayViewModel::setCaptionChannel(AssetChannel *channel)
 {
     if (m_captions == channel)
         return;
@@ -179,13 +178,13 @@ void TodayViewModel::setCaptionChannel(CaptionChannel *channel)
     m_captions = channel;
     m_captionSignals = channel ? channel->captionSignals() : nullptr;
     if (m_captionSignals)
-        QObject::connect(m_captionSignals, &CaptionChannelSignals::changed,
+        QObject::connect(m_captionSignals, &AssetChannelSignals::changed,
                          this, &TodayViewModel::onCaptionChannelChanged);
     maybeEnsureCaption();
     emit journalChanged();
 }
 
-void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
+void TodayViewModel::setArtworkChannel(AssetChannel *channel)
 {
     if (m_channel == channel)
         return;
@@ -194,7 +193,7 @@ void TodayViewModel::setArtworkChannel(ArtworkChannel *channel)
     m_channel = channel;
     m_channelSignals = channel ? channel->channelSignals() : nullptr;
     if (m_channelSignals)
-        QObject::connect(m_channelSignals, &ArtworkChannelSignals::changed,
+        QObject::connect(m_channelSignals, &AssetChannelSignals::changed,
                          this, &TodayViewModel::onArtworkChannelChanged);
     maybeEnsurePostcard();
     emit journalChanged();

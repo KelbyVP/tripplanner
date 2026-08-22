@@ -1,16 +1,17 @@
-// CaptionChannel last-good text. Fake transport. No Network module.
+// AssetChannel + kCaptionDescriptor last-good text. Fake transport. No Network module.
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
 #include <QDate>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 
-#include "CaptionChannel.h"
+#include "AssetChannel.h"
 #include "fake/FakeArtworkTransport.h"
 
 class TstCaptionChannel : public QObject
@@ -18,6 +19,10 @@ class TstCaptionChannel : public QObject
     Q_OBJECT
 
 private slots:
+    void captionDescriptorSelectsChannel();
+    void descriptorRows_data();
+    void descriptorRows();
+    void readOnlyCaptionSkipsCreate();
     void liveApprovedTextIsCached();
     void pendingDoesNotClearLastGood();
     void oneCreateThenPollNewText();
@@ -65,7 +70,7 @@ void scriptCaptions(FakeArtworkTransport &fake, const QByteArray &itemsJson)
                 QByteArray("{\"items\":") + itemsJson + '}');
 }
 
-void configure(CaptionChannel &channel, const QString &cacheRoot)
+void configure(AssetChannel &channel, const QString &cacheRoot)
 {
     channel.setBaseUrl(kHost);
     channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
@@ -76,6 +81,135 @@ void configure(CaptionChannel &channel, const QString &cacheRoot)
 
 } // namespace
 
+void TstCaptionChannel::captionDescriptorSelectsChannel()
+{
+    QCOMPARE(QString(kCaptionDescriptor.name), QStringLiteral("caption"));
+    QCOMPARE(QString(kCaptionDescriptor.collection), QStringLiteral("captions"));
+    QVERIFY(!kCaptionDescriptor.readOnly);
+    QVERIFY(!kCaptionDescriptor.binaryPayload);
+    QVERIFY(kCaptionDescriptor.filter != nullptr);
+    QVERIFY(kCaptionDescriptor.subjectKey != nullptr);
+    QVERIFY(kCaptionDescriptor.project != nullptr);
+    QVERIFY(kCaptionDescriptor.cache.load != nullptr);
+    QVERIFY(kCaptionDescriptor.cache.store != nullptr);
+    QCOMPARE(kCaptionDescriptor.refreshMs, 5000);
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake);
+    scriptCaptions(fake, QByteArrayLiteral(
+        "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
+        "\"subject_key\":\"days:2026-09-28\",\"text\":\"We sat on the rail.\"}]"));
+    QTemporaryDir dir;
+    AssetChannel channel(fake, kCaptionDescriptor);
+    QCOMPARE(QString(channel.descriptor().name), QStringLiteral("caption"));
+    QCOMPARE(QString(channel.descriptor().collection), QStringLiteral("captions"));
+    configure(channel, dir.path());
+    channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("ready"));
+    QCOMPARE(channel.subjectKey(), QStringLiteral("days:2026-09-28"));
+    QTRY_VERIFY(!channel.isBusy());
+    QCOMPARE(fake.count(QStringLiteral("GET"), kCaptionsPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 1);
+}
+
+void TstCaptionChannel::descriptorRows_data()
+{
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QString>("collection");
+    QTest::addColumn<bool>("binary");
+    QTest::newRow("caption") << QStringLiteral("caption") << QStringLiteral("captions")
+                             << false;
+    QTest::newRow("artwork") << QStringLiteral("artwork") << QStringLiteral("artworks")
+                             << true;
+}
+
+void TstCaptionChannel::descriptorRows()
+{
+    QFETCH(QString, name);
+    QFETCH(QString, collection);
+    QFETCH(bool, binary);
+    const AssetDescriptor &descriptor = binary ? kArtworkDescriptor : kCaptionDescriptor;
+    QCOMPARE(QString(descriptor.name), name);
+    QCOMPARE(QString(descriptor.collection), collection);
+    QCOMPARE(descriptor.binaryPayload, binary);
+    QVERIFY(descriptor.filter != nullptr);
+    QVERIFY(descriptor.subjectKey != nullptr);
+    QVERIFY(descriptor.project != nullptr);
+    AssetJob job;
+    job.date = QDate(2026, 9, 28);
+    job.country = QStringLiteral("Canada");
+    job.portName = QStringLiteral("Halifax");
+    job.subjectKey = descriptor.subjectKey(job);
+    QVERIFY(job.subjectKey.startsWith(QLatin1String("days:")));
+    const QString filter = descriptor.filter(job);
+    QVERIFY(filter.contains(QStringLiteral("subject_key")));
+    QVERIFY(filter.contains(QStringLiteral("role")));
+    QJsonObject row;
+    if (binary) {
+        AssetJob occ = job;
+        occ.dayId = QStringLiteral("day-h");
+        occ.start = QStringLiteral("08:00");
+        occ.label = QStringLiteral("Breakfast");
+        QVERIFY(descriptor.subjectKey(occ).startsWith(QLatin1String("occasions:")));
+        occ.occasionId = QStringLiteral("occ1");
+        QVERIFY(descriptor.subjectKey(occ).startsWith(QLatin1String("occasions:")));
+        row.insert(QStringLiteral("image"), QStringLiteral("file.webp"));
+        QCOMPARE(descriptor.project(row), QStringLiteral("file.webp"));
+        QJsonObject named;
+        named.insert(QStringLiteral("name"), QStringLiteral("named.webp"));
+        row.insert(QStringLiteral("image"), named);
+        QCOMPARE(descriptor.project(row), QStringLiteral("named.webp"));
+        QJsonArray arr;
+        arr.append(QStringLiteral("arr.webp"));
+        row.insert(QStringLiteral("image"), arr);
+        QCOMPARE(descriptor.project(row), QStringLiteral("arr.webp"));
+        row.insert(QStringLiteral("image"), QJsonArray());
+        QCOMPARE(descriptor.project(row), QString());
+        row.insert(QStringLiteral("image"), 1);
+        QCOMPARE(descriptor.project(row), QString());
+        QVERIFY(descriptor.cache.load == nullptr);
+        QVERIFY(descriptor.cache.store == nullptr);
+    } else {
+        row.insert(QStringLiteral("text"), QStringLiteral("We sat on the rail."));
+        QCOMPARE(descriptor.project(row), QStringLiteral("We sat on the rail."));
+        QVERIFY(descriptor.cache.load != nullptr);
+        QVERIFY(descriptor.cache.store != nullptr);
+        QCOMPARE(descriptor.cache.load(QString(), QStringLiteral("days:2026-09-28")), QString());
+        QCOMPARE(descriptor.cache.load(QStringLiteral("."), QString()), QString());
+        descriptor.cache.store(QString(), QStringLiteral("days:2026-09-28"),
+                               QStringLiteral("x"));
+        descriptor.cache.store(QStringLiteral("."), QString(), QStringLiteral("x"));
+        descriptor.cache.store(QStringLiteral("."), QStringLiteral("days:2026-09-28"),
+                               QString());
+    }
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, descriptor);
+    QCOMPARE(QString(channel.descriptor().collection), collection);
+    QCOMPARE(channel.descriptor().binaryPayload, binary);
+}
+
+void TstCaptionChannel::readOnlyCaptionSkipsCreate()
+{
+    AssetDescriptor descriptor = kCaptionDescriptor;
+    descriptor.readOnly = true;
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake);
+    ArtworkReply empty;
+    empty.status = 200;
+    empty.body = QByteArrayLiteral("{\"items\":[]}");
+    fake.script(QStringLiteral("GET"), kCaptionsPath, empty);
+    QTemporaryDir dir;
+    AssetChannel channel(fake, descriptor);
+    configure(channel, dir.path());
+    channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.captionState(), QStringLiteral("failed"));
+    QTRY_COMPARE(channel.lastError(), QStringLiteral("create failed"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kCaptionsPath), 0);
+}
+
 void TstCaptionChannel::liveApprovedTextIsCached()
 {
     FakeArtworkTransport fake;
@@ -85,7 +219,7 @@ void TstCaptionChannel::liveApprovedTextIsCached()
         "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
         "\"subject_key\":\"days:2026-09-28\",\"text\":\"We sat on the rail.\"}]"));
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
     QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
@@ -103,7 +237,7 @@ void TstCaptionChannel::pendingDoesNotClearLastGood()
         "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
         "\"text\":\"We sat on the rail.\"}]"));
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
     QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
@@ -129,7 +263,7 @@ void TstCaptionChannel::oneCreateThenPollNewText()
         "[{\"id\":\"c-new\",\"status\":\"approved\",\"role\":\"hero\","
         "\"text\":\"We sat on the rail.\"}]"));
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
     channel.setPollIntervalMs(1);
     channel.ensureHeroCaption();
@@ -154,7 +288,7 @@ void TstCaptionChannel::threeEnsuresPostOnceWhenInFlight()
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c-new\",\"status\":\"requested\",\"role\":\"hero\"}]"));
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
     channel.ensureHeroCaption();
@@ -171,7 +305,7 @@ void TstCaptionChannel::transportDownKeepsCachedText()
         "[{\"id\":\"c1\",\"status\":\"published\",\"role\":\"hero\","
         "\"text\":\"We sat on the rail.\"}]"));
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
     QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
@@ -188,7 +322,7 @@ void TstCaptionChannel::transportDownKeepsCachedText()
 void TstCaptionChannel::emptyPasswordStaysIdle()
 {
     FakeArtworkTransport fake;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     channel.setBaseUrl(kHost);
     channel.setVisibleDate(QDate(2026, 9, 28));
     channel.ensureHeroCaption();
@@ -200,10 +334,10 @@ void TstCaptionChannel::loginAndLookupFailures()
 {
     FakeArtworkTransport fake;
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
 
-    CaptionChannel invalid(fake);
+    AssetChannel invalid(fake, kCaptionDescriptor);
     invalid.setBaseUrl(kHost);
     invalid.setPassword(QStringLiteral("secret"));
     invalid.setVisibleDate(QDate());
@@ -248,7 +382,7 @@ void TstCaptionChannel::loginAndLookupFailures()
     channel.ensureHeroCaption();
     QTRY_COMPARE(channel.lastError(), QStringLiteral("caption lookup failed"));
 
-    CaptionChannel noEmail(fake);
+    AssetChannel noEmail(fake, kCaptionDescriptor);
     configure(noEmail, dir.path());
     noEmail.setEmail(QString());
     scriptAuthOk(fake);
@@ -274,7 +408,7 @@ void TstCaptionChannel::pollTimeoutAndTerminal()
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c-new\",\"status\":\"generating\",\"role\":\"hero\"}]"));
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
     channel.setPollIntervalMs(5);
     channel.setPollTimeoutMs(5);
@@ -329,7 +463,7 @@ void TstCaptionChannel::uniqueConflictAndCreateFailures()
         "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
         "\"text\":\"We sat on the rail.\"}]"));
     QTemporaryDir dir;
-    CaptionChannel channel(fake);
+    AssetChannel channel(fake, kCaptionDescriptor);
     configure(channel, dir.path());
     channel.ensureHeroCaption();
     QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
@@ -390,7 +524,7 @@ void TstCaptionChannel::cacheRoundTripAndGetters()
         "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
         "\"text\":\"We sat on the rail.\"}]"));
     QTemporaryDir dir;
-    CaptionChannel first(fake);
+    AssetChannel first(fake, kCaptionDescriptor);
     configure(first, dir.path());
     first.setPollIntervalMs(7);
     first.setPollTimeoutMs(40);
@@ -401,7 +535,7 @@ void TstCaptionChannel::cacheRoundTripAndGetters()
     QTRY_COMPARE(first.dayId(), QStringLiteral("day-h"));
     QVERIFY(&first.transport() == &fake);
 
-    CaptionChannel second(fake);
+    AssetChannel second(fake, kCaptionDescriptor);
     configure(second, dir.path());
     second.setPassword(QString());
     second.ensureHeroCaption();
@@ -423,7 +557,7 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
         "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
         "\"text\":\"We sat on the rail.\"}]"));
     QTemporaryDir dir;
-    CaptionChannel first(fake);
+    AssetChannel first(fake, kCaptionDescriptor);
     configure(first, dir.path());
     first.ensureHeroCaption();
     QTRY_COMPARE(first.cachedText(), QStringLiteral("We sat on the rail."));
@@ -440,7 +574,7 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
     QCOMPARE(obj.value(QStringLiteral("days:2026-09-28")).toString(),
              QStringLiteral("The harbour went quiet."));
 
-    CaptionChannel noCache(fake);
+    AssetChannel noCache(fake, kCaptionDescriptor);
     noCache.setBaseUrl(kHost);
     noCache.setPassword(QStringLiteral("secret"));
     noCache.setVisibleDate(QDate(2026, 9, 28));
@@ -450,7 +584,7 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
 
     QTemporaryDir blocked;
     QVERIFY(QDir(blocked.path()).mkdir(QStringLiteral("last-good.json")));
-    CaptionChannel unwritable(fake);
+    AssetChannel unwritable(fake, kCaptionDescriptor);
     configure(unwritable, blocked.path());
     unwritable.ensureHeroCaption();
     QTRY_COMPARE(unwritable.cachedText(), QStringLiteral("The harbour went quiet."));
@@ -464,7 +598,7 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
                 QByteArrayLiteral("{\"id\":\"c-new\",\"status\":\"requested\"}"));
     scriptCaptions(fake, QByteArrayLiteral(
         "[{\"id\":\"c-new\",\"status\":\"generating\",\"role\":\"hero\"}]"));
-    CaptionChannel polling(fake);
+    AssetChannel polling(fake, kCaptionDescriptor);
     configure(polling, dir.path());
     polling.setPollIntervalMs(5);
     polling.setPollTimeoutMs(1000);

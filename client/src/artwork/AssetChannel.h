@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ArtworkEnsure.h"
+#include "AssetDescriptor.h"
 #include "AssetReplyRouter.h"
 #include "IAssetTransport.h"
 
@@ -14,11 +15,11 @@
 #include <QVector>
 #include <functional>
 
-class ArtworkChannelSignals : public QObject
+class AssetChannelSignals : public QObject
 {
     Q_OBJECT
 public:
-    explicit ArtworkChannelSignals(QObject *parent = nullptr)
+    explicit AssetChannelSignals(QObject *parent = nullptr)
         : QObject(parent)
     {
     }
@@ -27,13 +28,14 @@ signals:
     void changed();
 };
 
-/// Editor login, day lookup, then ArtworkEnsure for the postcard loop.
-class ArtworkChannel
+class AssetChannel
 {
 public:
-    explicit ArtworkChannel(IAssetTransport &transport);
+    AssetChannel(IAssetTransport &transport, const AssetDescriptor &descriptor);
     IAssetTransport &transport() const;
-    ArtworkChannelSignals *channelSignals() const;
+    const AssetDescriptor &descriptor() const;
+    AssetChannelSignals *channelSignals() const;
+    AssetChannelSignals *captionSignals() const;
 
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
@@ -55,10 +57,12 @@ public:
     void prefetchDayOccasions();
     /// Retry creates that were saved while the app or Dad2023 was unreachable.
     void retryPending();
-    /// One poll step. Tests call this. A later stage can drive it from a timer.
+    void ensureHeroCaption();
+    /// One poll step. ViewModel timers and tests call this.
     void tick();
 
     QString artworkState() const;
+    QString captionState() const;
     bool isPolling() const;
     bool isBusy() const;
     QString cachedFileUrl() const;
@@ -66,6 +70,7 @@ public:
     QString cachedFileUrlForOccasion(const QString &dayId, const QString &start,
                                      const QString &label) const;
     QString cachedFileUrlForDayOccasion(int index) const;
+    QString cachedText() const;
     QString lastError() const;
     QString password() const;
     QString token() const;
@@ -82,20 +87,9 @@ public:
                                       const QString &label);
 
 private:
-    struct PendingJob {
-        enum class Kind { Hero, PrefetchHero, Occasion, RetryPending, PrefetchOccasionList };
-        Kind kind{Kind::Hero};
-        QDate date;
-        QString portTitle;
-        QString occasionId;
-        QString dayId;
-        QString start;
-        QString label;
-        QString scope;
-    };
-
     IAssetTransport &m_transport;
     AssetReplyRouter m_router;
+    AssetDescriptor m_descriptor;
     QString m_baseUrl;
     QString m_email;
     QString m_password;
@@ -107,6 +101,7 @@ private:
 
     QString m_state;
     QString m_cachedFileUrl;
+    QString m_cachedText;
     QString m_lastError;
     QString m_token;
     QString m_country;
@@ -123,10 +118,10 @@ private:
     QHash<QString, QString> m_dayOccasionKeyByLabel;
     ArtworkEnsure m_ensure;
     bool m_running{false};
-    QVector<PendingJob> m_queue;
-    PendingJob m_runningJob;
+    QVector<AssetJob> m_queue;
+    AssetJob m_runningJob;
     QString m_runningOccasionLabel;
-    mutable ArtworkChannelSignals m_channelSignals;
+    mutable AssetChannelSignals m_channelSignals;
 
     QString m_scratchState;
     QString m_scratchError;
@@ -136,22 +131,34 @@ private:
     QString m_scratchCollection;
     QString m_scratchRole;
     QString m_scratchScope;
+    bool m_polling{false};
+    int m_pollElapsedMs{0};
 
     void notifyChanged();
     void resetPipeline();
     void pump();
     void finishChain();
-    void startJob(const PendingJob &job);
-    void startHero(const PendingJob &job);
-    void startPrefetchHero(const PendingJob &job);
-    void startOccasion(const PendingJob &job);
-    void startPrefetchOccasionList(const PendingJob &job);
+    void startJob(const AssetJob &job);
+    void startHero(const AssetJob &job);
+    void startPrefetchHero(const AssetJob &job);
+    void startOccasion(const AssetJob &job);
+    void startPrefetchOccasionList(const AssetJob &job);
     void startRetryPending();
+    void startCaption(const AssetJob &job);
     void bindHeroHost();
     void bindPrefetchHost();
     void authenticateThen(bool affectHero, std::function<void(bool)> done);
     void lookupDayThen(std::function<void(bool)> done);
-    void lookupDayFromJob(const PendingJob &job,
+    void lookupDayFromJob(const AssetJob &job,
                           std::function<void(bool, QString, QString, QString, QString)> done);
     void onEnsureFinished();
+    void listCaptions(std::function<void(ArtworkReply)> done);
+    void applyLiveCaption(const QJsonObject &live);
+    void beginCaptionPoll();
+    void endCaptionPoll();
+    void createCaptionRequested();
+    void loadCachedText();
+    void persistCachedText();
+    void tickCaption();
+    static bool uniqueConflict(const ArtworkReply &reply);
 };

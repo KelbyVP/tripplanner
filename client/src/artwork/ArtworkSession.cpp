@@ -1,8 +1,7 @@
 #include "ArtworkSession.h"
 
-#include "ArtworkChannel.h"
+#include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
-#include "CaptionChannel.h"
 #include "QNetworkArtworkTransport.h"
 
 #include <QStandardPaths>
@@ -12,8 +11,8 @@ class ArtworkSession::Impl
 {
 public:
     QNetworkArtworkTransport transport;
-    ArtworkChannel channel{transport};
-    CaptionChannel captions{transport};
+    AssetChannel channel{transport, kArtworkDescriptor};
+    AssetChannel captions{transport, kCaptionDescriptor};
 };
 
 ArtworkSession::ArtworkSession(QObject *parent)
@@ -29,7 +28,7 @@ ArtworkSession::~ArtworkSession()
 
 void ArtworkSession::configureFromEnvironment()
 {
-    ArtworkChannel *ch = channel();
+    AssetChannel *ch = channel();
     ch->setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
     const QString email = qEnvironmentVariable("TP_ARTWORK_EMAIL").trimmed();
     ch->setEmail(email.isEmpty()
@@ -40,7 +39,7 @@ void ArtworkSession::configureFromEnvironment()
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
         + QStringLiteral("/artwork/");
     ch->setCacheRoot(root);
-    CaptionChannel *caps = captionChannel();
+    AssetChannel *caps = captionChannel();
     caps->setBaseUrl(qEnvironmentVariable("TP_URL").trimmed());
     caps->setEmail(email.isEmpty()
                        ? QStringLiteral("artwork-client@tripplanner.local")
@@ -53,12 +52,12 @@ void ArtworkSession::configureFromEnvironment()
     ArtworkPipelineLog::instance().setPath(ArtworkPipelineLog::defaultPath());
 }
 
-ArtworkChannel *ArtworkSession::channel()
+AssetChannel *ArtworkSession::channel()
 {
     return &m_impl->channel;
 }
 
-CaptionChannel *ArtworkSession::captionChannel()
+AssetChannel *ArtworkSession::captionChannel()
 {
     return &m_impl->captions;
 }
