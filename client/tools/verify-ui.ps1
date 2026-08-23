@@ -62,7 +62,7 @@ function Write-Fail([string]$msg) {
     exit 1
 }
 
-Write-Host "TripPlanner client verify-ui (Briefs 06, 08, and 09)"
+Write-Host "TripPlanner client verify-ui (Briefs 06, 08, 09, and 10)"
 Write-Host "Qt kit: $QtPrefix"
 
 # 1) No-network greps. Artwork C++ and tst_artwork_channel may use QNetwork.
@@ -93,6 +93,9 @@ if (Test-Path $channelTest) {
 }
 # CMake: skip FATAL_ERROR. Allow Qt6::Network on TripPlannerNetwork and
 # on tst_artwork_channel. Still fail https:// and Qt6::Http.
+# Brief 10 K18: day identity adds no Network-linked test binary. Its loopback
+# case lives in tst_artwork_channel.cpp, already allowed here and already
+# grepped for :8091 above. If a later brief adds one, name it in both places.
 Get-ChildItem -Path $ClientRoot -Recurse -Filter CMakeLists.txt -ErrorAction SilentlyContinue | ForEach-Object {
     $hits = Select-String -Path $_.FullName -Pattern "find_package\(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://"
     foreach ($h in $hits) {

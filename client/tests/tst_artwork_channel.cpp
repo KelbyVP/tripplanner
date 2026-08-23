@@ -14,8 +14,11 @@
 #include <QSignalSpy>
 
 #include "ArtworkCache.h"
+#include "ArtworkSession.h"
 #include "AssetChannel.h"
 #include "ArtworkEnsure.h"
+#include "DayIdentityDescriptor.h"
+#include "ITripRepository.h"
 #include "AssetReplyRouter.h"
 #include "ArtworkPipelineLog.h"
 #include "BlockedQmlNetwork.h"
@@ -29,6 +32,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QStandardPaths>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 
@@ -45,6 +50,8 @@ struct LocalHttpServer
     QTcpServer server;
     QHash<QString, QPair<int, QByteArray>> scripts;
     QHash<QTcpSocket *, QByteArray> bufs;
+    /// Every request line this server saw, query string included, in order.
+    QStringList targets;
 
     bool start()
     {
@@ -66,6 +73,38 @@ struct LocalHttpServer
     QUrl url(const QString &path) const
     {
         return QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(server.serverPort()).arg(path));
+    }
+
+    /// The first recorded request line for one method and path, query included.
+    QString targetFor(const QString &method, const QString &path) const
+    {
+        const QString prefix = method + QLatin1Char(' ') + path;
+        for (const QString &line : targets) {
+            if (line == prefix || line.startsWith(prefix + QLatin1Char('?')))
+                return line;
+        }
+        return {};
+    }
+
+    /// Decoded query of the first recorded request for one method and path.
+    QUrlQuery queryFor(const QString &method, const QString &path) const
+    {
+        const QString line = targetFor(method, path);
+        const int space = line.indexOf(QLatin1Char(' '));
+        if (space < 0)
+            return {};
+        return QUrlQuery(QUrl(line.mid(space + 1)));
+    }
+
+    int countFor(const QString &method, const QString &path) const
+    {
+        const QString prefix = method + QLatin1Char(' ') + path;
+        int n = 0;
+        for (const QString &line : targets) {
+            if (line == prefix || line.startsWith(prefix + QLatin1Char('?')))
+                ++n;
+        }
+        return n;
     }
 
     void onRead(QTcpSocket *sock)
@@ -91,6 +130,8 @@ struct LocalHttpServer
             return;
         const QByteArray method = raw.left(sp1);
         QByteArray target = raw.mid(sp1 + 1, sp2 - sp1 - 1);
+        targets.append(QString::fromLatin1(method) + QLatin1Char(' ')
+                       + QString::fromLatin1(target));
         const int qpos = target.indexOf('?');
         if (qpos >= 0)
             target = target.left(qpos);
@@ -279,6 +320,18 @@ private slots:
     void emptyOccasionIdAuthFailIsQuiet();
     void tickWhenIdleDoesNotList();
     void emptyOccasionIdListNon200IsQuiet();
+
+    // Brief 10 PR 3 - ArtworkSession, env, and the day-identity loopback (K18).
+    void testEnvironmentUnsetsUrlAndPassword();
+    void sessionChannelByDescriptorIsOnePerDescriptor();
+    void sessionChannelByUnknownDescriptorIsNull();
+    void sessionOwnsOneTripRepositoryAndLeavesItUnbound();
+    void sessionIdleWhenEnvEmptyIgnoresLastGoodOnDisk();
+    void sessionConfiguresIdentityFromEnvAndCachesUnderDays();
+    void sessionReservationPicksTripAmongTwo();
+    void sessionInvalidLiveDateFallsBackToTheFirstDay();
+    void dayIdentityLoopbackAuthThenDaysPageOne();
+    void verifyUiNamesBriefTenAndKeepsTheChannelAllowList();
 
 private:
     void assertThinRequestedBody(const QJsonObject &body);
@@ -3694,6 +3747,371 @@ void TstAssetChannel::emptyOccasionIdListNon200IsQuiet()
                            QString(), QStringLiteral("scope-1"));
     QTRY_VERIFY(!channel.isBusy());
     QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+}
+
+// ---------------------------------------------------------------------------
+// Brief 10 PR 3. ArtworkSession registers the day-identity descriptor and owns
+// the repository; the launch env carries the three new names; and the one
+// production-transport case for this channel lives here, on the binary the gate
+// already allows Qt6::Network (K18). No tst_day_identity_transport.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
+const QString kTripOnePath = QStringLiteral("/api/collections/trips/records/trip-1");
+
+const QByteArray kAuthOkBody =
+    QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}");
+
+const QByteArray kTripOneBody = QByteArrayLiteral(
+    "{\"id\":\"trip-1\",\"name\":\"Norwegian Escape - New York to Barcelona\","
+    "\"ship\":\"Norwegian Escape\",\"reservation\":\"65851725\","
+    "\"start\":\"2026-09-26 00:00:00.000Z\",\"end\":\"2026-10-12 00:00:00.000Z\"}");
+
+const QByteArray kThreeDaysBody = QByteArrayLiteral(
+    "{\"page\":1,\"perPage\":50,\"totalPages\":1,\"items\":["
+    "{\"id\":\"d1\",\"date\":\"2026-09-26 00:00:00.000Z\",\"kind\":\"embark\","
+    "\"port_name\":\"New York\",\"country\":\"USA\",\"scope\":\"scope-1\","
+    "\"ship_time_offset_min\":0},"
+    "{\"id\":\"d2\",\"date\":\"2026-09-27 00:00:00.000Z\",\"kind\":\"sea\","
+    "\"port_name\":\"Atlantic\",\"country\":\"\",\"scope\":\"scope-1\","
+    "\"ship_time_offset_min\":60},"
+    "{\"id\":\"d3\",\"date\":\"2026-09-28 00:00:00.000Z\",\"kind\":\"port\","
+    "\"port_name\":\"Halifax\",\"country\":\"Canada\",\"scope\":\"scope-1\","
+    "\"ship_time_offset_min\":0}]}");
+
+/// AppDataLocation moves to Qt's test location while one of these is alive, so
+/// a session test never writes into the machine's real TripPlanner app data.
+struct TestModePaths
+{
+    TestModePaths() { QStandardPaths::setTestModeEnabled(true); }
+    ~TestModePaths() { QStandardPaths::setTestModeEnabled(false); }
+
+    QString daysRoot() const
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+            + QStringLiteral("/days/");
+    }
+    QString lastGoodPath() const { return daysRoot() + QStringLiteral("last-good.json"); }
+};
+
+void clearIdentityEnv()
+{
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_EMAIL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
+}
+
+QString readTextFile(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return QString::fromUtf8(f.readAll());
+}
+
+QString clientRootPath()
+{
+    return QString::fromLatin1(TP_CLIENT_ROOT);
+}
+
+void scriptIdentityHost(LocalHttpServer &http)
+{
+    http.script(QStringLiteral("POST"), kAuthPath, 200, kAuthOkBody);
+    http.script(QStringLiteral("GET"), kTripOnePath, 200, kTripOneBody);
+    http.script(QStringLiteral("GET"), kDaysPath, 200, kThreeDaysBody);
+}
+
+} // namespace
+
+void TstAssetChannel::testEnvironmentUnsetsUrlAndPassword()
+{
+    // K24: a user-level TP_URL must not reach a ctest run.
+    QVERIFY2(qEnvironmentVariable("TP_URL").isEmpty(),
+             "ctest must unset TP_URL for every test (K24)");
+    QVERIFY2(qEnvironmentVariable("TP_ARTWORK_PASSWORD").isEmpty(),
+             "ctest must unset TP_ARTWORK_PASSWORD for every test (K24)");
+
+    const QString cmake =
+        readTextFile(clientRootPath() + QStringLiteral("/tests/CMakeLists.txt"));
+    QVERIFY2(!cmake.isEmpty(), "tests/CMakeLists.txt is missing");
+    QVERIFY2(cmake.contains(QStringLiteral("TP_URL=unset:")),
+             "tp_set_test_environment does not unset TP_URL");
+    QVERIFY2(cmake.contains(QStringLiteral("TP_ARTWORK_PASSWORD=unset:")),
+             "tp_set_test_environment does not unset TP_ARTWORK_PASSWORD");
+}
+
+void TstAssetChannel::sessionChannelByDescriptorIsOnePerDescriptor()
+{
+    clearIdentityEnv();
+    ArtworkSession session;
+
+    QCOMPARE(session.channel(kArtworkDescriptor), session.channel());
+    QCOMPARE(session.channel(kCaptionDescriptor), session.captionChannel());
+
+    AssetChannel *identity = session.channel(kDayIdentityDescriptor);
+    QVERIFY(identity);
+    QVERIFY(identity != session.channel());
+    QVERIFY(identity != session.captionChannel());
+    QCOMPARE(QString(identity->descriptor().name), QStringLiteral("day-identity"));
+
+    // K2: still one asset channel class and one Network stack for all three.
+    QCOMPARE(&identity->transport(), &session.channel()->transport());
+    QCOMPARE(&identity->transport(), &session.captionChannel()->transport());
+}
+
+void TstAssetChannel::sessionChannelByUnknownDescriptorIsNull()
+{
+    clearIdentityEnv();
+    ArtworkSession session;
+    static const AssetDescriptor stranger{
+        QLatin1StringView("stranger"), QLatin1StringView("nowhere"),
+        true, false, nullptr, nullptr, nullptr, {nullptr, nullptr}, 0, {}};
+    QCOMPARE(session.channel(stranger), nullptr);
+}
+
+void TstAssetChannel::sessionOwnsOneTripRepositoryAndLeavesItUnbound()
+{
+    clearIdentityEnv();
+    ArtworkSession session;
+
+    ITripRepository *repo = session.tripRepository();
+    QVERIFY(repo);
+    QCOMPARE(session.tripRepository(), repo); // owned once, not made per call
+    QCOMPARE(repo->source(), Source::Fixture);
+    QCOMPARE(repo->state(), SyncState::Idle);
+
+    // PR 3 leaves the repository unbound: TodayViewModel::create needs no edit
+    // here, and attachTo must not hand this repository to the ViewModel yet.
+    const QString src = readTextFile(
+        clientRootPath() + QStringLiteral("/src/artwork/ArtworkSession.cpp"));
+    QVERIFY2(!src.isEmpty(), "ArtworkSession.cpp is missing");
+    QVERIFY2(!src.contains(QStringLiteral("setTripRepository")),
+             "PR 3 must leave the day repository unbound; PR 4 binds it");
+}
+
+void TstAssetChannel::sessionIdleWhenEnvEmptyIgnoresLastGoodOnDisk()
+{
+    TestModePaths paths;
+    QVERIFY(QDir().mkpath(paths.daysRoot()));
+    QFile stale(paths.lastGoodPath());
+    QVERIFY(stale.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    stale.write(QByteArrayLiteral(
+        "{\"trip\":{\"id\":\"trip-1\",\"start\":\"2026-09-26\",\"end\":\"2026-10-12\"},"
+        "\"liveDate\":\"2026-09-28\",\"days\":[{\"id\":\"d3\",\"date\":\"2026-09-28\","
+        "\"kind\":\"port\",\"port_name\":\"Halifax\",\"country\":\"Canada\","
+        "\"scope\":\"scope-1\",\"ship_time_offset_min\":0}]}"));
+    stale.close();
+
+    clearIdentityEnv();
+    ArtworkSession session;
+    session.configureFromEnvironment();
+
+    AssetChannel *identity = session.channel(kDayIdentityDescriptor);
+    QVERIFY(identity);
+    identity->ensureIdentity();
+
+    // K6: an idle process never reads the file, even though one is on disk.
+    QCOMPARE(identity->identityState(), QStringLiteral("idle"));
+    QVERIFY(identity->identitySnapshot().days.isEmpty());
+    QVERIFY(!identity->identityIsLastGood());
+
+    QFile::remove(paths.lastGoodPath());
+}
+
+void TstAssetChannel::sessionConfiguresIdentityFromEnvAndCachesUnderDays()
+{
+    TestModePaths paths;
+    QFile::remove(paths.lastGoodPath());
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QVERIFY(http.server.serverPort() != 8091);
+    scriptIdentityHost(http);
+
+    clearIdentityEnv();
+    qputenv("TP_URL", http.url(QString()).toString().toUtf8());
+    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
+    qputenv("TP_TRIP_ID", "trip-1");
+    qputenv("TP_LIVE_DATE", "2026-09-28");
+
+    ArtworkSession session;
+    session.configureFromEnvironment();
+    AssetChannel *identity = session.channel(kDayIdentityDescriptor);
+    QVERIFY(identity);
+
+    QSignalSpy spy(identity->channelSignals(), &AssetChannelSignals::changed);
+    identity->ensureIdentity();
+    QTRY_COMPARE(identity->identityState(), QStringLiteral("ready"));
+    QVERIFY(spy.count() >= 1);
+
+    // TP_URL, the shared password, and TP_TRIP_ID all reached the channel.
+    QCOMPARE(identity->password(), QStringLiteral("env-secret"));
+    QCOMPARE(http.countFor(QStringLiteral("POST"), kAuthPath), 1);
+    QCOMPARE(http.countFor(QStringLiteral("GET"), kTripOnePath), 1);
+    QCOMPARE(http.countFor(QStringLiteral("GET"), kTripsPath), 0);
+
+    // TP_LIVE_DATE won over the listed days (K8).
+    QCOMPARE(identity->identitySnapshot().liveDate, QDate(2026, 9, 28));
+    QCOMPARE(identity->identitySnapshot().days.size(), 3);
+    QCOMPARE(identity->identitySnapshot().days.at(2).portTitle,
+             QStringLiteral("Halifax, Canada"));
+
+    // The cache root is AppData + /days/, so the calendar landed there (K26).
+    QVERIFY2(QFile::exists(paths.lastGoodPath()),
+             "configureFromEnvironment must set the cache root to AppData/days/");
+    const QString onDisk = readTextFile(paths.lastGoodPath());
+    QVERIFY(onDisk.contains(QStringLiteral("ship_time_offset_min")));
+    QVERIFY(!onDisk.contains(QStringLiteral("portTitle")));
+
+    QFile::remove(paths.lastGoodPath());
+    clearIdentityEnv();
+}
+
+void TstAssetChannel::sessionReservationPicksTripAmongTwo()
+{
+    TestModePaths paths;
+    QFile::remove(paths.lastGoodPath());
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QVERIFY(http.server.serverPort() != 8091);
+    http.script(QStringLiteral("POST"), kAuthPath, 200, kAuthOkBody);
+    http.script(QStringLiteral("GET"), kTripsPath, 200, QByteArrayLiteral(
+        "{\"items\":[{\"id\":\"trip-a\",\"reservation\":\"11111111\","
+        "\"ship\":\"Other\",\"start\":\"2026-01-01\",\"end\":\"2026-01-02\"},"
+        "{\"id\":\"trip-b\",\"reservation\":\"65851725\",\"ship\":\"Norwegian Escape\","
+        "\"start\":\"2026-09-26\",\"end\":\"2026-10-12\"}]}"));
+    http.script(QStringLiteral("GET"), kDaysPath, 200, kThreeDaysBody);
+
+    clearIdentityEnv();
+    qputenv("TP_URL", http.url(QString()).toString().toUtf8());
+    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
+    qputenv("TP_TRIP_RESERVATION", "65851725");
+
+    ArtworkSession session;
+    session.configureFromEnvironment();
+    AssetChannel *identity = session.channel(kDayIdentityDescriptor);
+    identity->ensureIdentity();
+    QTRY_COMPARE(identity->identityState(), QStringLiteral("ready"));
+
+    QCOMPARE(http.countFor(QStringLiteral("GET"), kTripOnePath), 0);
+    QCOMPARE(http.countFor(QStringLiteral("GET"), kTripsPath), 1);
+    const QUrlQuery daysQuery = http.queryFor(QStringLiteral("GET"), kDaysPath);
+    QCOMPARE(daysQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-b\""));
+
+    QFile::remove(paths.lastGoodPath());
+    clearIdentityEnv();
+}
+
+void TstAssetChannel::sessionInvalidLiveDateFallsBackToTheFirstDay()
+{
+    TestModePaths paths;
+    QFile::remove(paths.lastGoodPath());
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    scriptIdentityHost(http);
+
+    clearIdentityEnv();
+    qputenv("TP_URL", http.url(QString()).toString().toUtf8());
+    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
+    qputenv("TP_TRIP_ID", "trip-1");
+    qputenv("TP_LIVE_DATE", "not-a-date");
+
+    ArtworkSession session;
+    session.configureFromEnvironment();
+    AssetChannel *identity = session.channel(kDayIdentityDescriptor);
+    identity->ensureIdentity();
+    QTRY_COMPARE(identity->identityState(), QStringLiteral("ready"));
+
+    // K8 last leg: a junk override is no override, so the first day wins.
+    QCOMPARE(identity->identitySnapshot().liveDate, QDate(2026, 9, 26));
+
+    QFile::remove(paths.lastGoodPath());
+    clearIdentityEnv();
+}
+
+void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QVERIFY(http.server.serverPort() != 8091);
+    scriptIdentityHost(http);
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+
+    QNetworkArtworkTransport transport;
+    AssetChannel channel(transport, kDayIdentityDescriptor);
+    channel.setBaseUrl(http.url(QString()).toString());
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setTripId(QStringLiteral("trip-1"));
+    channel.setCacheRoot(tmp.path() + QStringLiteral("/"));
+
+    QSignalSpy spy(channel.channelSignals(), &AssetChannelSignals::changed);
+    channel.ensureIdentity();
+    // K2: the call returned before the socket answered. The reply lands later,
+    // on the transport's own signal path - no event loop inside the transport.
+    QCOMPARE(channel.identityState(), QStringLiteral("checking"));
+    QCOMPARE(http.countFor(QStringLiteral("GET"), kDaysPath), 0);
+
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+    QVERIFY(spy.count() >= 2); // checking, then ready
+
+    QCOMPARE(http.countFor(QStringLiteral("POST"), kAuthPath), 1);
+    QCOMPARE(http.countFor(QStringLiteral("GET"), kDaysPath), 1);
+    const QUrlQuery query = http.queryFor(QStringLiteral("GET"), kDaysPath);
+    QCOMPARE(query.queryItemValue(QStringLiteral("page"), QUrl::FullyDecoded),
+             QStringLiteral("1"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("perPage"), QUrl::FullyDecoded),
+             QStringLiteral("50"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
+             QStringLiteral("+date"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-1\""));
+    QVERIFY(!query.hasQueryItem(QStringLiteral("offset")));
+
+    const DayIdentitySnapshot &snap = channel.identitySnapshot();
+    QCOMPARE(snap.days.size(), 3);
+    QCOMPARE(snap.trip.ship, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(snap.days.at(2).portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(snap.days.at(2).dayNumber, 3);
+    QCOMPARE(snap.days.at(1).shipTimeOffsetMin, 60);
+    QVERIFY(!channel.identityIsLastGood());
+    QVERIFY(QFile::exists(tmp.path() + QStringLiteral("/last-good.json")));
+}
+
+void TstAssetChannel::verifyUiNamesBriefTenAndKeepsTheChannelAllowList()
+{
+    const QString gate =
+        readTextFile(clientRootPath() + QStringLiteral("/tools/verify-ui.ps1"));
+    QVERIFY2(!gate.isEmpty(), "verify-ui.ps1 is missing");
+
+    QVERIFY2(gate.contains(QStringLiteral(
+                 "TripPlanner client verify-ui (Briefs 06, 08, 09, and 10)")),
+             "the verify-ui banner does not name Brief 10");
+
+    // K18: tst_artwork_channel keeps its Qt6::Network allow rule and its
+    // production-port grep, and no second Network-linked test binary appears.
+    QVERIFY2(gate.contains(QStringLiteral(
+                 "if ($line -match \"tst_artwork_channel\" -and $line -match \"Qt6::Network\")")),
+             "verify-ui dropped the tst_artwork_channel Network allow rule");
+    QVERIFY2(gate.contains(QStringLiteral("tests\\tst_artwork_channel.cpp")),
+             "verify-ui dropped the tst_artwork_channel production-port grep");
+    QVERIFY2(!gate.contains(QStringLiteral("tst_day_identity_transport")),
+             "K18 forbids a second Network-linked test binary");
+
+    const QString cmake =
+        readTextFile(clientRootPath() + QStringLiteral("/tests/CMakeLists.txt"));
+    QVERIFY2(!cmake.contains(QStringLiteral("tst_day_identity_transport")),
+             "K18 forbids a second Network-linked test binary");
 }
 
 QTEST_MAIN(TstAssetChannel)
