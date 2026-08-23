@@ -158,8 +158,9 @@ module.exports = {
   },
 
   /**
-   * Name of check functions. Bodies live in after_write_lib (packing,
-   * artwork) or scope_lib (01-05). Keeps feature checks out of denorm.
+   * Name of check functions. Every body lives in after_write_lib.js; the
+   * name is routed to it by dispatch/after_write.js. Keeps feature checks
+   * out of denorm, and out of the Plane 1 access kernel (gap S3).
    */
   AFTER_WRITE: {
     album_media: "assertAlbumMediaScope",

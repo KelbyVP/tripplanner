@@ -406,10 +406,29 @@ that has a `scope` field. `catalog.js` holds four tables:
   tables only, and it never was license to duplicate the code that reads them: one engine now
   reads both. `contract.assertCatalogTable` refuses to boot if a new row omits a required slot.
 
-Add a feature check by naming it in `AFTER_WRITE`, not by branching in denorm. Check bodies for
-packing, artwork, and captions live in `after_write_lib.js`. denorm runs those checks on the
-request, before `e.next()`. Add a subject type by naming it in `ARTWORK_OF` or `CAPTION_OF`.
-Do not add `artworks` or `captions` to `PARENT_OF`.
+Add a feature check by naming it in `AFTER_WRITE`, not by branching in denorm. **Every** check
+body lives in `after_write_lib.js` — Brief 01–05 as much as 07–09 — and the name is routed to it
+by `pb/pb_hooks/dispatch/after_write.js`, the Plane 2 engine (§6.2, gap S3 closed). Register a new
+check there, never in `scope_lib.js`. Add a subject type by naming it in `ARTWORK_OF` or
+`CAPTION_OF`. Do not add `artworks` or `captions` to `PARENT_OF`.
+
+**The kernel runs on model hooks, not on the request (C1, C24 closed, Phase 1 step 1.1).**
+`denorm.pb.js` registers `onRecordCreate`, `onRecordUpdate` and `onRecordDelete`, which fire for
+`app.save()` and `app.delete()` as well as for HTTP. A delete is a write. The two levels are
+disjoint, never layered, so nothing runs twice:
+
+| Level | Owns |
+|---|---|
+| model (`onRecordCreate` / `Update` / `Delete`) | scope derivation and "scope is required", scope immutability, the `created_by` restore, delete admission, AFTER_WRITE |
+| request (`onRecord*Request`) | only what needs a requester: the `created_by` stamp, the membership check, the superuser-must-name-an-author rule |
+
+The split is forced, not chosen: `core.RecordEvent` carries `app`, `context`, `record` and `type`
+— no `auth`, no `hasSuperuserAuth()`, no `requestInfo()`, no `collection`. A model hook reads its
+collection through `record.collection()` (`scope_lib.kernelCollection`); `e.collection.name` raises
+on every `app.save()`. `tests/access/kernel_single_run.test.js` counts invocations so a check
+cannot quietly acquire a second call site. `scope_lib.js` is Plane 1 only now: membership,
+visibility, stamping, immutability, delete admission.
+
 Scope is immutable after create, including for the superuser. Superuser is break-glass for seed,
 not a second access model.
 

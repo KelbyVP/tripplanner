@@ -1,8 +1,15 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * ON_WRITE integrity checks named by catalog.AFTER_WRITE.
- * denorm.pb.js calls these on the create/update request, before e.next().
- * Checks must not need the new row id.
+ * ON_WRITE integrity check BODIES named by catalog.AFTER_WRITE.
+ *
+ * This is the one home for a check body (Brief 01-05 as much as 07-09). The
+ * 01-05 bodies used to sit in scope_lib.js, which made scope_lib both the
+ * Plane 1 access kernel and half the Plane 2 check table - gap S3. The engine
+ * that routes a collection to its check now lives in dispatch/after_write.js;
+ * this file only implements.
+ *
+ * dispatch/after_write.js calls these from denorm.pb.js's MODEL hooks, so a
+ * hook-side app.save() runs them too (C1). Checks must not need the new row id.
  */
 
 function asId(val) {
@@ -146,6 +153,80 @@ function assertCaptionSubjectScope(app, record) {
   }
   if (capScope !== subScope) {
     throw new BadRequestError("caption scope must match subject scope")
+  }
+}
+
+function assertAlbumMediaScope(app, record) {
+  var albumId = asId(record.get("album"))
+  var memoryId = asId(record.get("memory"))
+  if (!albumId || !memoryId) return
+  var album = app.findRecordById("albums", albumId)
+  var memory = app.findRecordById("memories", memoryId)
+  var albumScope = asId(album.get("scope"))
+  var memoryScope = asId(memory.get("scope"))
+  if (albumScope && memoryScope && albumScope !== memoryScope) {
+    throw new BadRequestError(
+      "album_media memory must share the album scope (promote/copy first)"
+    )
+  }
+}
+
+/**
+ * Fail-closed: parent exists; child and parent scopes both required and equal.
+ * Brief 05 K18 occasion/activity path.
+ */
+function assertChildParentScopeEqual(
+  app,
+  record,
+  parentField,
+  parentCollection,
+  childLabel
+) {
+  var parentId = asId(record.get(parentField))
+  if (!parentId) {
+    throw new BadRequestError(childLabel + "." + parentField + " is required")
+  }
+  var parent
+  try {
+    parent = app.findRecordById(parentCollection, parentId)
+  } catch (err) {
+    throw new BadRequestError(childLabel + "." + parentField + " not found")
+  }
+  var parentScope = asId(parent.get("scope"))
+  var childScope = asId(record.get("scope"))
+  if (!parentScope || !childScope) {
+    throw new BadRequestError(
+      childLabel + " and parent must both have a non-empty scope"
+    )
+  }
+  if (parentScope !== childScope) {
+    throw new BadRequestError(
+      childLabel + " scope must match parent scope (cannot re-parent across scopes)"
+    )
+  }
+}
+
+function assertOccasionDayScope(app, record) {
+  assertChildParentScopeEqual(app, record, "day", "days", "occasion")
+}
+
+function assertActivityOccasionScope(app, record) {
+  assertChildParentScopeEqual(app, record, "occasion", "occasions", "activity")
+}
+
+/**
+ * Brief 05 K4/K18: outfit.occasion must exist; scopes may differ
+ * (private wardrobe on shared trip occasion).
+ */
+function assertOutfitOccasionExists(app, record) {
+  var occId = asId(record.get("occasion"))
+  if (!occId) {
+    throw new BadRequestError("outfit.occasion is required")
+  }
+  try {
+    app.findRecordById("occasions", occId)
+  } catch (err) {
+    throw new BadRequestError("outfit.occasion not found")
   }
 }
 
@@ -331,6 +412,11 @@ module.exports = {
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
+  assertAlbumMediaScope: assertAlbumMediaScope,
+  assertChildParentScopeEqual: assertChildParentScopeEqual,
+  assertOccasionDayScope: assertOccasionDayScope,
+  assertActivityOccasionScope: assertActivityOccasionScope,
+  assertOutfitOccasionExists: assertOutfitOccasionExists,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
   validateDescriptors: validateDescriptors,

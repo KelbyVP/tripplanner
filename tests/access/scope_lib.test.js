@@ -18,8 +18,16 @@ class BadRequestError extends Error {
   }
 }
 
+class NotFoundError extends Error {
+  constructor(msg) {
+    super(msg)
+    this.name = "NotFoundError"
+  }
+}
+
 globalThis.__hooks = hooksDir
 globalThis.BadRequestError = BadRequestError
+globalThis.NotFoundError = NotFoundError
 
 const lib = require(join(hooksDir, "scope_lib.js"))
 
@@ -221,129 +229,127 @@ describe("scope_lib peer recompute", () => {
   })
 })
 
-describe("scope_lib AFTER_WRITE checks", () => {
-  it("assertAlbumMediaScope rejects a cross-scope memory (error)", () => {
-    lib.assertAlbumMediaScope({}, rec({ album: "", memory: "m1" }))
-    const app = {
-      findRecordById(col) {
-        return rec({ scope: col === "albums" ? "a" : "b" })
+describe("scope_lib access kernel (Plane 1)", () => {
+  function col(name, scoped) {
+    return {
+      name,
+      fields: {
+        getByName(field) {
+          if (field === "scope" && scoped) return { name: "scope" }
+          throw new Error("no field " + field)
+        },
       },
     }
-    assert.throws(
-      () => lib.assertAlbumMediaScope(app, rec({ album: "al1", memory: "m1" })),
-      /share the album scope/
-    )
-    const same = {
-      findRecordById() {
-        return rec({ scope: "s1" })
-      },
-    }
-    lib.assertAlbumMediaScope(same, rec({ album: "al1", memory: "m1" }))
+  }
+
+  function modelRecord(collectionName, fields, scoped) {
+    const r = rec(fields)
+    r.collection = () => col(collectionName, scoped !== false)
+    return r
+  }
+
+  it("kernelSkips holds scopes, users and every system collection (boundary)", () => {
+    assert.equal(lib.kernelSkips("scopes"), true)
+    assert.equal(lib.kernelSkips("users"), true)
+    assert.equal(lib.kernelSkips("_superusers"), true)
+    assert.equal(lib.kernelSkips("tasks"), false)
   })
 
-  it("assertChildParentScopeEqual requires both scopes and matching ids (error)", () => {
-    assert.throws(
-      () => lib.assertOccasionDayScope({}, rec({ day: "" })),
-      /day is required/
+  it("kernelCollection names a scoped collection and skips the rest (expected)", () => {
+    assert.equal(lib.kernelCollection(modelRecord("tasks", { id: "t1" })), "tasks")
+    assert.equal(lib.kernelCollection(modelRecord("users", { id: "u1" })), "")
+    assert.equal(
+      lib.kernelCollection(modelRecord("notice_log", { id: "n1" }, false)),
+      "",
+      "a collection with no scope field is not the kernel's"
     )
+  })
+
+  it("applyCreateScope copies a parent scope down and refuses an orphan (error)", () => {
+    const app = {
+      findRecordById() {
+        return rec({ scope: "scopeA" })
+      },
+    }
+    const child = rec({ trip: "trip1" })
+    assert.equal(lib.applyCreateScope(app, "days", child), "scopeA")
+    assert.equal(child.get("scope"), "scopeA")
+
+    // No PARENT_OF row: the record must carry its own scope.
+    assert.equal(lib.applyCreateScope(app, "trips", rec({ scope: "scopeB" })), "scopeB")
+    assert.throws(
+      () => lib.applyCreateScope(app, "trips", rec({})),
+      /scope is required/,
+      "an unscoped row must not commit (I5)"
+    )
+  })
+
+  it("applyUpdateScope holds scope immutable and restores created_by (expected)", () => {
+    const app = {
+      findRecordById() {
+        return rec({ scope: "scopeA", created_by: "u1" })
+      },
+    }
+    const changed = rec({ id: "r1", scope: "scopeD", created_by: "u9" })
+    assert.throws(
+      () => lib.applyUpdateScope(app, "tasks", changed),
+      /scope cannot be changed after create/,
+      "contract 6.2: superuser included"
+    )
+    const kept = rec({ id: "r1", created_by: "u9" })
+    assert.equal(lib.applyUpdateScope(app, "tasks", kept), "scopeA")
+    assert.equal(kept.get("scope"), "scopeA")
+    assert.equal(kept.get("created_by"), "u1", "contract 6.3: created_by is server-owned")
+  })
+
+  it("applyUpdateScope keeps an author-less row author-less (edge)", () => {
+    const app = {
+      findRecordById() {
+        return rec({ scope: "scopeA", created_by: "" })
+      },
+    }
+    const row = rec({ id: "r1", created_by: "u9" })
+    lib.applyUpdateScope(app, "tasks", row)
+    assert.equal(row.get("created_by"), "u9", "nothing stored means nothing to restore")
+  })
+
+  it("applyUpdateScope fails closed on a lookup failure and on a corrupt row (error)", () => {
     assert.throws(
       () =>
-        lib.assertOccasionDayScope(
+        lib.applyUpdateScope(
           {
             findRecordById() {
-              throw new Error("missing")
+              throw new Error("database is locked")
             },
           },
-          rec({ day: "d1" })
+          "tasks",
+          rec({ id: "r1" })
         ),
-      /day not found/
+      /record not found/,
+      "swallowing the lookup skipped immutability, the created_by restore and AFTER_WRITE"
     )
     assert.throws(
       () =>
-        lib.assertActivityOccasionScope(
+        lib.applyUpdateScope(
           {
             findRecordById() {
               return rec({ scope: "" })
             },
           },
-          rec({ occasion: "o1", scope: "" })
+          "tasks",
+          rec({ id: "r1", scope: "scopeD" })
         ),
-      /non-empty scope/
-    )
-    assert.throws(
-      () =>
-        lib.assertOccasionDayScope(
-          {
-            findRecordById() {
-              return rec({ scope: "parent" })
-            },
-          },
-          rec({ day: "d1", scope: "child" })
-        ),
-      /must match parent scope/
-    )
-    lib.assertOccasionDayScope(
-      {
-        findRecordById() {
-          return rec({ scope: "s1" })
-        },
-      },
-      rec({ day: "d1", scope: "s1" })
+      /stored scope is empty/,
+      "this path has no membership check, unlike create"
     )
   })
 
-  it("assertOutfitOccasionExists requires a live occasion (error)", () => {
-    assert.throws(() => lib.assertOutfitOccasionExists({}, rec({ occasion: "" })), /required/)
+  it("assertDeleteAdmission admits a scoped row and refuses a scope-less one (C24)", () => {
+    assert.equal(lib.assertDeleteAdmission({}, "tasks", rec({ id: "t1", scope: "scopeA" })), "scopeA")
     assert.throws(
-      () =>
-        lib.assertOutfitOccasionExists(
-          {
-            findRecordById() {
-              throw new Error("missing")
-            },
-          },
-          rec({ occasion: "gone" })
-        ),
-      /not found/
+      () => lib.assertDeleteAdmission({}, "tasks", rec({ id: "t1", scope: "" })),
+      /refusing to delete/,
+      "a delete is a write; it fails closed like every other write path"
     )
-    lib.assertOutfitOccasionExists(
-      {
-        findRecordById() {
-          return rec({ id: "o1" })
-        },
-      },
-      rec({ occasion: "o1" })
-    )
-  })
-
-  it("runAfterWriteChecks no-ops an unknown collection and runs a named check (expected)", () => {
-    const app = {
-      findCollectionByNameOrId() {
-        throw new Error("schema not ready")
-      },
-    }
-    lib.runAfterWriteChecks(app, "trips", rec({}))
-    assert.throws(
-      () => lib.runAfterWriteChecks(app, "outfits", rec({ occasion: "" })),
-      /outfit.occasion is required/
-    )
-  })
-
-  it("validateAfterWriteCatalog rejects an unknown check name (error)", () => {
-    lib.validateAfterWriteCatalog(null)
-    const app = {
-      findCollectionByNameOrId() {
-        throw new Error("schema not ready")
-      },
-    }
-    lib.validateAfterWriteCatalog(app)
-    const catalog = require(`${hooksDir}/catalog.js`)
-    const orig = catalog.AFTER_WRITE.album_media
-    catalog.AFTER_WRITE.album_media = "noSuchFn"
-    try {
-      assert.throws(() => lib.validateAfterWriteCatalog(null), /unknown check/)
-    } finally {
-      catalog.AFTER_WRITE.album_media = orig
-    }
   })
 })

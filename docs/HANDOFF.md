@@ -41,6 +41,20 @@ arrived empty. The current content manifest is `docs/phase-a-depth3-2026-08-23.m
 supersedes `docs/phase-a-depth2-2026-08-21.md`. The comparator fix (gap C46, already closed in
 the tree) now also takes effect on production, since captions there finally have `created` to
 sort on.
+**Also landed, not yet merged:** `phase-1/model-hooks`, branched from `master` `2d8e6b6` (Brief 11
+merged). Phase 1 step 1.1 (C1, C24) and gap S3 only — nothing else from Phase 1. `denorm.pb.js`
+now registers `onRecordCreate`/`onRecordUpdate`/`onRecordDelete`, so the scope kernel (scope
+derivation, "scope is required", scope immutability, the `created_by` restore, delete admission,
+AFTER_WRITE) runs on `app.save()`/`app.delete()`, not only on the `*Request` hooks those two
+bypass — closing invariant I1's model-hook gap. The AFTER_WRITE engine moved out of
+`scope_lib.js` to `pb/pb_hooks/dispatch/after_write.js` (S3); `scope_lib.js` is Plane 1 only now.
+Server gate: `PASS migrations 13/13 collections 33/33 ruled assertions 1729/1729 coverage line
+99.67 branch 95.51 clones 0`. Client gate unaffected: `PASS verify-ui tests 25/25 coverage line
+99.02 floor 99`. **This unblocks Brief 12 PR 2**, which requires a new AFTER_WRITE check to
+register in `pb/pb_hooks/dispatch/`, "never in `scope_lib.js`" — that directory now exists. PR
+opened against `master`; not merged. The rest of Phase 1 (1.2 rev/contested tail, 1.3 cascade,
+1.4 rule freeze, 1.6–1.20) is untouched and still open.
+
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This page is project state and the PR contract. The plan lives in
@@ -176,6 +190,9 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
    one PR opened against `master` covering the branch. Do not merge without Kelby.
 4. **Next after brief 11 merges:** screen PRs continue per each design brief's `## PR Plan`
    (briefs 12–18), per TDD §8 wave order.
+5. **`phase-1/model-hooks` — done, PR open.** Phase 1 step 1.1 (C1, C24) and gap S3, off `master`
+   `2d8e6b6`. Do not merge without Kelby. Brief 12 PR 2 depends on this: it registers a new
+   AFTER_WRITE check into `pb/pb_hooks/dispatch/`, which this branch creates.
 
 K2b, C3, and C46 are closed — Claude Code applied `012` to `:8091` on 2026-08-23 — and
 dropped from this list. The asset-level tools/ half of I3 (Wave 6 Phase 2.2) is now also
