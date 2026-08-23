@@ -3,7 +3,8 @@
 **Status:** live plan. Waves 1–4 done. Wave 6 (autodate, derivation engine, `tools/` CLI unify)
 committed on `recovery/i3-rewire-2026-08-22`, `master` HEAD still `ebf03bb`. Production migrated
 to `012_autodate.js` on 2026-08-23 (`docs/autodate-migration-runbook.md`, now EXECUTED); K2b is
-closed. Next is Wave 5 (brief 10), unblocked once the recovery branch merges.
+closed. Wave 5 (brief 10, day identity) is done — 5 PRs on `brief-10/day-identity`, one PR open
+against `master`, not yet merged. Next is the wave-6 screen work (briefs 11–18).
 **HEAD:** `ebf03bb` on `master` (Merge PR #54, docs copy-up after Wave 3–4).
 **Author:** BLUE, 2026-08-14. Last amended 2026-08-23, docs cluster `tdd` (recovery pass).
 **Governs:** `pb/pb_hooks/`, `pb/pb_migrations/`, `tools/`, `tests/`, `client/`
@@ -34,9 +35,10 @@ Kelby asked for the target architecture and the plan that takes the code there. 
 | Wave 2 | **Done.** Phase 0 steps 0.1–0.7 and 0.9–0.13: GitHub PRs 34–45. Step 0.8 / C10 already writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
 | Wave 3 | **Done.** Phase A depth 2: GitHub PRs 46, 47, 50, 52. Manifest `docs/phase-a-depth2-2026-08-21.md` (superseded by `docs/phase-a-depth3-2026-08-23.md` after the `012` migration — see below). A.5 log `docs/phase-a-depth2-restore-2026-08-21.md`. `tools/verify-prod.ps1` exists. |
 | Wave 4 | **Done.** Phase 3 steps 3.1–3.4: GitHub PRs 48, 49, 51, 53. `ITripRepository`, async `IAssetTransport`, `AssetChannel`, `TripPlannerNetwork` split. |
+| Wave 5 | **Done.** Brief 10, day identity: 5 PRs on `brief-10/day-identity` (off `master` `1c1c01b`, PR #55). `DayIdentityRow`/`DayIdentityProject`/last-good cache; `kDayIdentityDescriptor` + `DayTripRepository`; the descriptor wired into `ArtworkSession` and env (`TP_TRIP_ID`, loopback); `TodayViewModel` identity chrome bound to the repository; artwork/captions keyed from the repository with `ITripRepository` widened (`days()`/`trip()`/`identityDays()`) so `prefetchOtherDays` walks the live calendar. One PR opened against `master` for the branch; not merged. Gates at branch tip: server `assertions 1677/1677 coverage line 99.75 branch 95.56 clones 0`; client `tests 22/22 coverage line 99.07 floor 99`. |
 | Coverage | Gate include list is generated from the tree. Floor stays 99 line / 95 branch. Step 0.11 closed the climb. |
 | Not current work | Draft GitHub PRs 25–33 (capture/memories) jumped ahead. |
-| Next | **Wave 5:** brief 10. Do not start 3.5 / 3.6 (store/sync). |
+| Next | **Wave 6 screen work:** briefs 11–18, per each brief's PR Plan, once brief 10 merges. Do not start 3.5 / 3.6 (store/sync). |
 
 ---
 
