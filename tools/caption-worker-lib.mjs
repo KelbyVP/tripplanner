@@ -13,6 +13,7 @@ import crypto from "node:crypto"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { pickRequested as leasePickRequested } from "./asset-lease-lib.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -80,15 +81,21 @@ export function reclaimExpired(rows, now) {
   return out
 }
 
+/**
+ * The caption queue, oldest request first.
+ *
+ * An ADAPTER over the one queue order in `asset-lease-lib.mjs`. The only thing
+ * that is caption-specific is the eligibility filter (Brief 09 K25: skip
+ * `prompt_source=override` rows and rows that already carry text), so that is
+ * all this passes. The ORDER is not caption-specific and is no longer held
+ * here -- holding it twice is what produced C46.
+ */
 export function pickRequested(rows, maxCaptions) {
-  const cap = maxCaptions == null ? 1 : maxCaptions
-  return (rows || [])
-    .filter((r) => r && r.status === "requested")
-    .filter((r) => r.prompt_source !== "override")
-    .filter((r) => !r.text)
-    .slice()
-    .sort((a, b) => String(a.created || "").localeCompare(String(b.created || "")))
-    .slice(0, cap)
+  return leasePickRequested(
+    rows,
+    maxCaptions,
+    (r) => r.prompt_source !== "override" && !r.text
+  )
 }
 
 export function leaseExpiry(now, leaseMinutes) {

@@ -363,7 +363,7 @@ chrome: writeScopeLabel, writeScopeAccent, unreadCount, syncState, queuedCount
 
 Do not invent production schema fields. Do not claim fixture equals Brief 05 seed labels. Do not present fixture as a synced store snapshot.
 
-Packing is Brief 07 (server `packing_plans` live). The client pack screen is unbound until design brief 17 / Wave 4+.
+Packing is Brief 07. `packing_plans` exists as migration `009_packing_plans.js` but is **not yet seeded on `:8091`** — the dated manifest `docs/phase-a-depth2-2026-08-21.md` records no rows for it. The client pack screen is unbound until design brief 17 / Wave 4+.
 
 ---
 
@@ -546,7 +546,7 @@ Day detail (§7.2) is the Occasion model made visible and feeds packing. It is t
 | HANDOFF “Brief 06 = packing” vs Kelby “UI appearance first” | **Resolved** — UI = Brief 06; packing = **Brief 07** (K18) |
 | app-spec A01 full stack vs appearance-only | **Resolved** — visual core = **06**; registration/store/sync/installer = TDD Phase 3 (K19). 06b shipped as artwork/caption channel. |
 | app-spec §12 “no fake” vs fixture UI on Today (live collections exist) | Fixture is **explicit design paint for look lock**, not a shipped claim of sync; **no network** in 06 (K20). Disabled destinations for unbuilt **or unscoped** modules remain honest with brief pointers (K12). |
-| app-spec §12 packing row | **Live** on server (`packing_plans`); client pack unbound until brief 17 |
+| app-spec §12 packing row | `packing_plans` is migration-only — **not yet seeded on `:8091`** per `docs/phase-a-depth2-2026-08-21.md`; client pack unbound until brief 17 |
 | Brief 05 K22 “Qt UI out of scope” | Still true for Brief 05; Brief 06 **opens** Qt |
 
 ---

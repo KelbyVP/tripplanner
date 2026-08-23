@@ -1,7 +1,16 @@
 # TripPlanner — Handoff
 
-**HEAD:** `9d9cc56` (Merge PR #53 split TripPlannerNetwork). Branch `master`.
+**HEAD:** `ebf03bb` (Merge PR #54, docs copy-up after waves 3–4). Branch `master`.
 Waves 1–4 on master. Next is Wave 5 / brief 10.
+**Working tree:** uncommitted. Carries TDD steps 1.2 (autodate half, plus its comparator tail,
+gap C46), 1.5, 2.1, 2.2, and 2.4 — the autodate root-cause fix, the derivation engine, and the
+`tools/` CLI unification (I3 closed). Both gates green. Nothing committed, nothing pushed.
+**Production is not migrated**: `:8091` still runs the pre-`012` schema, so `captions` there
+still has no `created`/`updated`, every comparison ties, and captions there still cannot
+republish (`docs/autodate-migration-runbook.md` owns that sequence — backup, deploy, restart,
+re-baseline the content manifest). This is a schema gap, not a code gap: the comparator fix is
+already in the tree (gap C46, closed) and needs no further change; it only takes effect once
+`012_autodate.js` has run against `:8091`.
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This page is project state and the PR contract. The plan lives in
@@ -35,6 +44,46 @@ This page is project state and the PR contract. The plan lives in
 `tools/verify-prod.ps1` exists. `ITripRepository` is on master (`client/src/data/ITripRepository.h`).
 Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current work.
 
+### Out of wave order, in the working tree
+
+| Step | State |
+|---|---|
+| 1.2 autodate | **Done.** `define()` owns the `TIMESTAMPS` pair; `001_access_spine.js` appends it to `scopes`; `pb/pb_migrations/012_autodate.js` adds and backfills; `1786677406_updated_artworks.js` deleted. `rev` / `contested_fields` **not started**. |
+| 1.5 | **Done.** Machine-named migration retired in the same change (A.4). |
+| 2.1 | **Done.** `pb/pb_hooks/pipeline/` (7 modules) + one `derive.pb.js`. |
+| 2.2 | **Done.** All seven per-subject enqueue files deleted; artwork and caption enqueue both on the engine. |
+| 2.4 | **Done.** The `tools/` CLI layer (worker lease engine, review CLI, export bundle helpers, hook-loading boilerplate) is unified: `tools/asset-lease-lib.mjs`, `tools/asset-review-lib.mjs`, `tools/asset-export-lib.mjs`, `tools/caption-hooks.mjs`. `tests/tools/twin_parity.test.js` is the structural gate. Partial by design (K7, K25/K26) — see `docs/tdd-01-architecture.md` §6.3. Real bug fixed along the way: caption's `writeManifest` was not atomic; both twins now route through `writeJsonAtomic`. I3 moves to **Closed**. |
+| C46 | **Done, in the tree.** `tools/lib/row-order.mjs` (`byFifo`, `byRecency`, keyed on `created`, never `updated \|\| created`) exists and is wired. Step 2.4's "two call sites" was wrong — `pickRequested`/`pickPublishSet` were authored in the shared libs but never imported anywhere under `tools/`, so the four twins (`artwork-worker-lib.mjs`, `caption-worker-lib.mjs`, `export-artwork-bundle-lib.mjs`, `export-caption-bundle-lib.mjs`) still ran their own unordered copies. The real count was six; all four twins now call the shared comparator. A sweep for the same defect class found four more untiebroken sorts outside the pipeline (`artwork-request-lib.mjs` attempt-picking; three `date`-only day sorts) and fixed those too. `tests/schema/comparator_fields.test.js` gates the class going forward. See `docs/tdd-01-architecture.md` gap C46. Still open, one level out: `tests/tools/twin_parity.test.js` fails on `reclaimExpired`/`leaseExpiry`/`canLease`, duplicated across the two worker libs with no `DIVERGENT` citation — the asset-level tools/ half of I3, tracked as Wave 6 Phase 2.2. |
+| S1 tail | **Open.** `tools/register-caption-worker.ps1` still does not exist opposite `register-artwork-worker.ps1`. Flagged by step 2.4's recon, out of that step's scope. Kelby's call. |
+| DoD 9 | **Open.** `jscpd` is not wired into `tools/verify.ps1`. |
+
+Gate lines from those runs:
+
+```
+PASS  migrations 12/12  collections 33/33 ruled  assertions 1621/1621  coverage line 99.66 branch 95.43
+PASS verify-ui  tests 18/18  coverage line 99.02 floor 99  branch n/a (MSVC reports no branch number)
+```
+
+**These are not committed.** Splitting them into PRs under the one-step-one-PR contract below is
+still owed.
+
+### Production migration — pending, Kelby's to run
+
+`:8091` runs the pre-`012` schema. `captions` there has no `created`/`updated`, so caption
+comparisons all tie and **a caption cannot republish on production today**. The sequence is
+`docs/autodate-migration-runbook.md`: backup, deploy hooks + migrations, restart (the restart
+**is** the migration event), `check-foundation.ps1`, `verify-prod.ps1`, re-baseline the content
+manifest as a **new** dated file, re-run.
+
+Two things to know before running it:
+
+- Autodate moves **no rule string and no id hash**. `verify-prod` reads only the five rule keys
+  and `count` + `ids_sha256`; it cannot see fields. A moved id hash means data was destroyed —
+  stop and roll back. The expected first-run failure is `packing_plans` and `captions` live but
+  not in the 2026-08-21 manifest, because that manifest predates `009` and `011`.
+- Rollback is a `pb_data` restore, never `migrate down` (A.3). `012`'s `down()` is a deliberate
+  no-op.
+
 ### Gates
 
 ```
@@ -59,8 +108,18 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
 
 ## Next work
 
-1. **Wave 5 — brief 10.** Day-identity projection on `ITripRepository`. One step, one PR.
+1. **Land the working tree.** Steps 1.2 (autodate half, including its comparator tail, gap C46),
+   1.5, 2.1, 2.2, 2.4 as separate PRs.
+2. **Kelby: run `docs/autodate-migration-runbook.md`** on SERVER-2019 in a quiet window (K3).
+   Until then, captions cannot republish on production — the schema half (C3) and the comparator
+   half (C46) are both closed in the tree, but neither reaches `:8091` without the runbook.
+3. **Wave 5 — brief 10.** Day-identity projection on `ITripRepository`. One step, one PR.
    Do not start 3.5 / 3.6 (store/sync).
+
+C46 is closed and dropped from this list. What remains, tracked separately, not as next work:
+`tests/tools/twin_parity.test.js` still fails on `reclaimExpired`/`leaseExpiry`/`canLease` held
+twice across the two worker libs — the asset-level tools/ half of I3, Wave 6 Phase 2.2 — and
+`tools/register-caption-worker.ps1` (S1 tail, Kelby's call).
 
 Screen PRs after that follow each design brief's `## PR Plan` (briefs 10–18).
 TDD §8 owns wave order. Brief 15 **PR 0 is struck**; Phase P already owns that job.
@@ -160,6 +219,11 @@ Scheduled task `TripPlannerPocketBase`.
 Shipped ops scripts still on the tree: `tools/ops-brief03-closeout.ps1`,
 `tools/ops-brief04-cash.ps1`, `tools/ops-brief05-timeline.ps1`. Production copies live
 under `Z:\Dad\Coding\TripPlanner\tools\`.
+
+`tools/ops-occasions-artwork.ps1` keeps its filename but now deploys the whole wired hook set,
+creates `pb_hooks/pipeline/` on the destination, and **deletes** the seven retired files there.
+Leaving them would wire every subject twice. `tests/tools/ops_file_list.test.js` walks the
+transitive `require` closure and fails the gate if a reached file is not shipped.
 
 Push tokens remain Kelby-only and disabled until he enables a token.
 `E:\OneDrive` is machine inventory only; backup destinations are Google Drive

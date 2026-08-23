@@ -16,6 +16,7 @@
 #include <QRegularExpression>
 
 #include "ArtworkCache.h"
+#include "ArtworkEnsure.h"
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
@@ -308,8 +309,8 @@ void TstTodayViewModel::detailHeroSourcePrefersOccasionCache()
     const QByteArray bytes = QByteArrayLiteral("RIFF....WEBP-breakfast");
     const QString sha = QStringLiteral(
         "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
-    const QString key = AssetChannel::occasionSubjectKey(
-        AssetChannel::getUniqueID(QStringLiteral("occ1")));
+    const QString key = ArtworkEnsure::occasionSubjectKey(
+        ArtworkEnsure::getUniqueID(QStringLiteral("occ1")));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"), bytes, sha,
                          QStringLiteral("art-b"), 1080, 720).isEmpty());
 
@@ -521,7 +522,7 @@ void TstTodayViewModel::detailHeroSourceParsesTimeWhenStartMissing()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     ArtworkCache cache(tmp.path());
-    const QString key = AssetChannel::occasionSubjectKey(
+    const QString key = ArtworkEnsure::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"),
                          QByteArrayLiteral("RIFF....WEBP"), QStringLiteral("abc"),
@@ -592,7 +593,7 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     vm.setTripRepository(wrap(&m_fixture));
     QTRY_VERIFY(!channel.dayId().isEmpty());
 
-    const QString key = AssetChannel::occasionSubjectKey(
+    const QString key = ArtworkEnsure::occasionSubjectKey(
         channel.dayId(), QStringLiteral("07:30"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"),
                          QByteArrayLiteral("RIFF....WEBP"), QStringLiteral("abc"),

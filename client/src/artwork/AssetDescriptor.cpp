@@ -11,14 +11,6 @@
 
 namespace {
 
-QString quoteFilter(const QString &value)
-{
-    QString escaped = value;
-    escaped.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
-    escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
-    return QLatin1Char('"') + escaped + QLatin1Char('"');
-}
-
 QString imageName(const QJsonObject &row)
 {
     const QJsonValue img = row.value(QStringLiteral("image"));
@@ -35,8 +27,9 @@ QString imageName(const QJsonObject &row)
 
 QString artworkFilter(const AssetJob &job)
 {
-    return QStringLiteral("subject_key = ") + quoteFilter(job.subjectKey)
-        + QStringLiteral(" && role = ") + quoteFilter(QStringLiteral("postcard"));
+    return QStringLiteral("subject_key = ") + ArtworkEnsure::quoteFilter(job.subjectKey)
+        + QStringLiteral(" && role = ")
+        + ArtworkEnsure::quoteFilter(QStringLiteral("postcard"));
 }
 
 QString artworkSubjectKey(const AssetJob &job)
@@ -53,8 +46,8 @@ QString artworkProject(const QJsonObject &row)
 
 QString captionFilter(const AssetJob &job)
 {
-    return QStringLiteral("subject_key = ") + quoteFilter(job.subjectKey)
-        + QStringLiteral(" && role = ") + quoteFilter(QStringLiteral("hero"));
+    return QStringLiteral("subject_key = ") + ArtworkEnsure::quoteFilter(job.subjectKey)
+        + QStringLiteral(" && role = ") + ArtworkEnsure::quoteFilter(QStringLiteral("hero"));
 }
 
 QString captionSubjectKey(const AssetJob &job)

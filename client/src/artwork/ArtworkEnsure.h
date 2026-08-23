@@ -67,6 +67,7 @@ public:
     static QString occasionSubjectKey(const QString &dayId, const QString &start,
                                       const QString &label);
     static QString startFromTime(const QString &time);
+    static bool uniqueConflict(const ArtworkReply &reply);
 
 private:
     Host m_host;
@@ -86,5 +87,4 @@ private:
     void setPrimaryError(const QString &error);
     void writeCacheUrl(const QString &key, const QString &fileUrl);
     void finishChain();
-    static bool uniqueConflict(const ArtworkReply &reply);
 };

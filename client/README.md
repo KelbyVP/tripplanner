@@ -8,8 +8,10 @@ is the look-lock default.
 ## Hard rule
 
 **design fixture — not sync.** No PocketBase, no HTTP to `:8091`, no half-sync.
-Trip data is `fixtures/escape_day6.json` via `FixtureTrip`. `ITripRepository` is not
-in this tree (Wave 4).
+Trip data is `fixtures/escape_day6.json`. Layering: `ITripRepository`
+(`FixtureRepository` implements it; `FixtureTrip` is the JSON loader, not a QML type)
+→ ViewModels (`TodayViewModel`, `LeaveByViewModel`) → the QML singletons `Today`,
+`LeaveBy`, and `Skin`. QML reads properties; it does not compute.
 
 **Exception (Brief 06b, shipped):** `src/artwork/` may use `QNetwork` for artwork and
 captions. Everywhere else, network is a defect. The channel still must not hardcode
@@ -73,8 +75,8 @@ Floor: 99% lines. No branch number. Server gate stays `tools\verify.ps1`.
 
 Screenshot matrix: [`docs/look-lock/`](docs/look-lock/README.md).
 
-## Next (not this tree)
+## Next
 
-After Wave 3 (Phase A depth 2 / `verify-prod.ps1`), Wave 4 starts at
-`ITripRepository` (TDD §8 Phase 3 steps 3.1–3.4). Design briefs 10–18 PR Plans
-own remaining screens. Brief 06b is already shipped.
+Project state — what has shipped and what comes next — lives in
+[`docs/HANDOFF.md`](../docs/HANDOFF.md). Read it there, not here; this file does not
+restate the wave plan. Design briefs 10–18 own the remaining screens.

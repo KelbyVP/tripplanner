@@ -265,7 +265,12 @@ function mentionsToken(text, tokens) {
 function seaRun(row, siblingDays) {
   if (!row || row.kind !== "sea") return { index: 0, length: 0 }
   var days = (siblingDays || []).slice().sort(function (a, b) {
-    return String(a && a.date).localeCompare(String(b && b.date))
+    var c = String(a && a.date).localeCompare(String(b && b.date))
+    if (c) return c
+    // Final tiebreak (defect C46). Two day rows on the same date would
+    // otherwise compare equal, and the sea-run index would depend on the order
+    // the caller happened to build rather than on the data.
+    return String((a && a.id) || "").localeCompare(String((b && b.id) || ""))
   })
   var i = -1
   for (var d = 0; d < days.length; d++) {

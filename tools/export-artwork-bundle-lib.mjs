@@ -8,6 +8,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
+import { pickPublishSet as assetPickPublishSet } from "./asset-export-lib.mjs"
 
 export function sha256Bytes(buf) {
   return promptLib.sha256Bytes(buf)
@@ -31,25 +32,17 @@ export function nextBundleVersion(existing, todayUtc) {
   return prefix + ".1"
 }
 
+/**
+ * Newest artwork row per `subject_key|role`.
+ *
+ * An ADAPTER over the one publish order in `asset-export-lib.mjs`. Artwork rows
+ * always carry a role from the style pack, so there is no role default to
+ * supply -- that, and only that, is what differs from the caption twin. The
+ * comparator itself is no longer held here: two copies of it are why the
+ * missing tiebreak (C46) survived the autodate fix.
+ */
 export function pickPublishSet(rows) {
-  const list = (rows || [])
-    .slice()
-    .sort((a, b) => String(b.updated || b.created || "").localeCompare(
-      String(a.updated || a.created || "")
-    ))
-  const seen = {}
-  const publish = []
-  const supersede = []
-  for (const row of list) {
-    const k = String(row.subject_key) + "|" + String(row.role)
-    if (!seen[k]) {
-      seen[k] = row
-      publish.push(row)
-    } else {
-      supersede.push(row)
-    }
-  }
-  return { publish, supersede }
+  return assetPickPublishSet(rows, "")
 }
 
 function rowKey(row) {

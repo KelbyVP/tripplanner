@@ -1,0 +1,49 @@
+/**
+ * The derivation engine, seen through the shape the two deleted enqueue
+ * libraries used to expose.
+ *
+ * days_artwork_lib.js and occasions_artwork_lib.js were 179 identical lines out
+ * of 221. They are gone (invariant I3). Every assertion the suites made about
+ * them still runs, unchanged, against pb_hooks/pipeline/ — only the module
+ * that answers them moved. Parameterising by subject collection is the point:
+ * one call shape, two subjects, no second file.
+ */
+import { createRequire } from "node:module"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const require = createRequire(import.meta.url)
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+const hooksDir = join(root, "pb/pb_hooks")
+
+const engine = require(join(hooksDir, "pipeline/enqueue.js"))
+const resolveLib = require(join(hooksDir, "pipeline/resolve.js"))
+const coalesce = require(join(hooksDir, "pipeline/coalesce.js"))
+const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
+const defaultCatalog = require(join(hooksDir, "catalog.js"))
+const defaultPrompt = require(join(hooksDir, "artwork_prompt_lib.js"))
+
+export const DESCRIPTOR = descriptors.ARTWORK_DESCRIPTOR
+export const HOOKS_DIR = hooksDir
+
+export function libFor(subject) {
+  return {
+    LIVE_STATUSES: DESCRIPTOR.liveStatuses,
+    project: (record) => resolveLib.project(record, defaultCatalog.ARTWORK_OF[subject]),
+    thinCreateBody: (row) => engine.thinCreateBody(DESCRIPTOR, subject, row),
+    liveDuplicateExists: (rows, key, role) =>
+      coalesce.liveDuplicateExists(
+        rows,
+        key,
+        role || DESCRIPTOR.role,
+        DESCRIPTOR.liveStatuses
+      ),
+    shouldRequest: (row, spec, liveRows, previous) =>
+      engine.shouldRequest(DESCRIPTOR, subject, row, spec, liveRows, previous, defaultPrompt),
+    enqueue: (app, record, previousRecord, promptLib, catalog) =>
+      engine.enqueue(app, DESCRIPTOR, subject, record, previousRecord, {
+        promptLib: promptLib || defaultPrompt,
+        catalog: catalog || defaultCatalog,
+      }),
+  }
+}

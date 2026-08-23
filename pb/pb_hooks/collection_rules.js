@@ -50,6 +50,38 @@ var RULES = {
   },
 }
 
+/**
+ * The autodate pair every collection carries.
+ *
+ * PocketBase does NOT give a base collection created/updated; they are autodate
+ * fields a collection must declare. `define()` never declared them, and the only
+ * autodate in the tree came from an Admin-UI migration that patched one
+ * collection by its generated id. So the pipeline comparators sorted on fields
+ * 31 of 33 collections did not have, every comparison tied, and a stale
+ * published caption kept its subject_key|role slot for ever.
+ *
+ * One function, called by `define()` and by `001_access_spine.js` (which builds
+ * `scopes` by hand) and by `012_autodate.js` (which back-fills a data dir built
+ * before either did). A new collection cannot miss the pair, because it does not
+ * get to choose.
+ */
+function timestampFields() {
+  return [
+    {
+      type: "autodate",
+      name: "created",
+      onCreate: true,
+      onUpdate: false,
+    },
+    {
+      type: "autodate",
+      name: "updated",
+      onCreate: true,
+      onUpdate: true,
+    },
+  ]
+}
+
 function rel(name, collectionId, opts) {
   opts = opts || {}
   return {
@@ -81,7 +113,7 @@ function define(app, users, scopes, name, template, extraFields, opts) {
         rel("created_by", users.id, { required: true }),
       ]
     : []
-  var allFields = baseFields.concat(extraFields || [])
+  var allFields = baseFields.concat(extraFields || []).concat(timestampFields())
 
   var existing = null
   try {
@@ -129,4 +161,5 @@ module.exports = {
   RULES: RULES,
   rel: rel,
   define: define,
+  timestampFields: timestampFields,
 }

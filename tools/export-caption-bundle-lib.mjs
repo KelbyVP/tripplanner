@@ -10,6 +10,10 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
+import {
+  pickPublishSet as assetPickPublishSet,
+  writeJsonAtomic,
+} from "./asset-export-lib.mjs"
 
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -46,27 +50,17 @@ export function wordCount(text) {
   return n.split(/\s+/).filter(Boolean).length
 }
 
+/**
+ * Newest caption row per `subject_key|role`.
+ *
+ * An ADAPTER over the one publish order in `asset-export-lib.mjs`. Caption rows
+ * may carry a blank role and default to "hero"; supplying that default is the
+ * only caption-specific part. The comparator is no longer held here -- it was
+ * this copy, sorting on `updated || created` against a `captions` collection
+ * that had neither field, that never republished.
+ */
 export function pickPublishSet(rows) {
-  const list = (rows || [])
-    .slice()
-    .sort((a, b) =>
-      String(b.updated || b.created || "").localeCompare(
-        String(a.updated || a.created || "")
-      )
-    )
-  const seen = {}
-  const publish = []
-  const supersede = []
-  for (const row of list) {
-    const k = String(row.subject_key) + "|" + String(row.role || "hero")
-    if (!seen[k]) {
-      seen[k] = row
-      publish.push(row)
-    } else {
-      supersede.push(row)
-    }
-  }
-  return { publish, supersede }
+  return assetPickPublishSet(rows, "hero")
 }
 
 export function planCaptionExport({
@@ -145,15 +139,26 @@ export function readExistingManifest(destPath) {
   }
 }
 
-export function writeManifest(destPath, plan) {
-  const body = {
-    bundle_version: plan.bundle_version,
-    voice_version: plan.voice_version,
-    entries: plan.entries || {},
-  }
-  fs.mkdirSync(path.dirname(destPath), { recursive: true })
-  fs.writeFileSync(destPath, JSON.stringify(body, null, 2) + "\n")
-  return body
+/**
+ * Write the captions manifest through the shared atomic writer.
+ *
+ * This used to mkdir-then-writeFileSync straight onto the destination, while
+ * the artwork twin went tmp-then-rename. An interrupted caption export
+ * therefore left a HALF-WRITTEN manifest exactly where `verify-ui.ps1` hashes
+ * one -- the artwork side could not do that. That divergence is what a hand
+ * copy produces; `writeJsonAtomic` in asset-export-lib.mjs is the one
+ * implementation both sides now use.
+ */
+export function writeManifest(destPath, plan, fsImpl = fs) {
+  return writeJsonAtomic(
+    destPath,
+    {
+      bundle_version: plan.bundle_version,
+      voice_version: plan.voice_version,
+      entries: plan.entries || {},
+    },
+    fsImpl
+  )
 }
 
 export function rowsFromEscapeItinerary(opts) {

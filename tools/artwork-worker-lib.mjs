@@ -8,6 +8,7 @@
  */
 import crypto from "node:crypto"
 import { promptLib, roleRecipe } from "./artwork-hooks.mjs"
+import { pickRequested as leasePickRequested } from "./asset-lease-lib.mjs"
 
 export function sha256Bytes(buf) {
   return promptLib.sha256Bytes(buf)
@@ -33,13 +34,17 @@ export function reclaimExpired(rows, now) {
   return out
 }
 
+/**
+ * The artwork queue, oldest request first.
+ *
+ * This is an ADAPTER over the one queue order in `asset-lease-lib.mjs`, not a
+ * second copy of it: artwork has no extra eligibility filter, so it passes
+ * none, while the caption twin passes Brief 09 K25's. Holding the comparator
+ * here as well is what produced C46 -- the tiebreak had to be fixed in four
+ * places and was fixed in none.
+ */
 export function pickRequested(rows, maxImages) {
-  const cap = maxImages == null ? 1 : maxImages
-  return (rows || [])
-    .filter((r) => r.status === "requested")
-    .slice()
-    .sort((a, b) => String(a.created || "").localeCompare(String(b.created || "")))
-    .slice(0, cap)
+  return leasePickRequested(rows, maxImages)
 }
 
 export function parseWorkerFlags(argv) {

@@ -117,9 +117,19 @@ describe("nextBundleVersion", () => {
 
 describe("pickPublishSet", () => {
   it("keeps the newest live row and supersedes the older (expected)", () => {
+    // `created` decides, not `updated` (defect C46). `updated` is inverted so
+    // this test would fail again if the comparator went back to reading it.
     const { publish, supersede } = pickPublishSet([
-      liveRow("old", { updated: "2026-08-14 10:00:00", status: "published" }),
-      liveRow("new", { updated: "2026-08-14 12:00:00", status: "approved" }),
+      liveRow("old", {
+        created: "2026-08-14 10:00:00",
+        updated: "2026-08-14 13:00:00",
+        status: "published",
+      }),
+      liveRow("new", {
+        created: "2026-08-14 12:00:00",
+        updated: "2026-08-14 12:00:00",
+        status: "approved",
+      }),
     ])
     assert.equal(publish.length, 1)
     assert.equal(publish[0].id, "new")
@@ -300,12 +310,19 @@ describe("runExport", () => {
     const dest = join(dir, "captions_manifest.json")
     try {
       const pb = fakePb([
+        // `created` decides, not `updated` (defect C46): this exporter's own
+        // status writes bump `updated`, so the stale published row is the one
+        // with the LATER `updated`. Inverted here on purpose.
         liveRow("old", {
           status: "published",
-          updated: "2026-08-14 09:00:00",
+          created: "2026-08-14 09:00:00",
+          updated: "2026-08-14 13:00:00",
           text: "The morning we went ashore.",
         }),
-        liveRow("new", { updated: "2026-08-14 12:00:00" }),
+        liveRow("new", {
+          created: "2026-08-14 12:00:00",
+          updated: "2026-08-14 12:00:00",
+        }),
       ])
       const result = await runExport({
         pb,

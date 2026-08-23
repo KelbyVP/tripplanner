@@ -12,6 +12,19 @@
 | **Generation host** | dad2023. SERVER-2019 never runs the writer. The Qt client never calls a model. |
 | **Numbering** | This brief is **09**. Cross-brief references use the full form, for example **Brief 08 K9** or **Brief 06b K6**. |
 
+> **File attribution changed on 2026-08-22. Every K constraint below still holds.**
+> The three enqueue files this brief named — `days_caption_lib.js`, `days_caption.pb.js`,
+> `occasions_caption.pb.js` — are **deleted**. Caption enqueue now runs on the shared derivation
+> engine in `pb/pb_hooks/pipeline/`, driven by `CAPTION_DESCRIPTOR` and the `CAPTION_OF` catalog
+> rows, through one wired half, `pb/pb_hooks/derive.pb.js`. The artwork files this brief points at
+> for shape (`days_artwork_lib.js`, `days_artwork.pb.js`) are deleted for the same reason.
+> Read every filename below as the behaviour it names, not as a file that exists. The behaviours
+> map: skip-if-live vs restamp-and-supersede is `coalescePolicy`; pending-only (K25) is
+> `liveStatuses` / `lastGoodStatuses`; the day-keyed vs stop-keyed split (K5/K9) is still two
+> separate catalog tables; the trip-wide snapshot (K23) is `contextShape: "envelope"` plus
+> `CAPTION_OF.days.sources`; an occasion dirtying its parent day (K27) is
+> `CAPTION_OF.days.dirtySignals`. See `docs/tdd-01-architecture.md` §6.3 and invariant I3.
+
 This document locks the hero caption pipeline. K table and PR Plan are the contract.
 
 **Key Decision numbering:** all **K1–K27** below are **Brief 09** decisions.
@@ -122,9 +135,9 @@ Artwork keys a stop as `country` + `port_name`. Two Halifax days share one postc
 | **K22** | **`postcardCaption` stays a CHROME bind, but the word pin becomes a cap.** `tst_hero_chrome.cpp` counts Today chrome **without** the caption as a fixed number, and asserts `wordCount(postcardCaption())` is in `4..6`. | A generated string of varying length cannot keep the Halifax total of 26. The bind name stays in the allow list so an unknown paint still fails the gate. Min 4 matches the uniqueness floor. Max 6 is the reachable word cap under 28 characters. |
 | **K23** | **A hero caption is stale when the canonical day snapshot changes.** Snapshot = date, kind, port_name, country, climate bands, signed facts-pack token, and **ordered occasion ids + titles**. Title is `occasions.label` if non-empty, else `kind`. Order is `start`, then `id`. Hash that snapshot as `facts_hash` (sha256 of `stableStringify`). Store `facts_hash` on the caption row. A write that leaves the hash unchanged is a no-op. **Q6 is overruled.** Occasion titles and ids are writer facts. Do not put `detail`, `dress_code`, `booking_ref`, or activity cost in the snapshot. | Kelby 2026-08-14: add, edit, or delete of the day's events must update the line. The detail sheet is a different surface. |
 | **K24** | **The worker re-reads `days` + that day's `occasions` at generate time.** It does not trust a snapshot frozen on the first dirty signal. Before each `generate` call and again before writing `approved`, it rebuilds the snapshot and `facts_hash`. If the hash moved, it restamps prompt/seed and continues `generateLoop` (not a uniqueness miss). Offline edit A then edit B then online → one generate that sees A+B. | A hook that queued on edit A would otherwise miss edit B. |
-| **K25** | **At most one pending hero row** (`requested` / `generating` / `review`) per `(trip, subject_key, role)`. A later dirty signal restamps that row's `facts_json`, `facts_hash`, prompt, and seed. It does not enqueue a second job. An `approved` or `published` row with a different `facts_hash` causes a **new** `requested` row with `supersedes` set (same as `--retry`). Last-good `text` stays on the old row. The pending unique index **excludes** `approved` and `published` so last-good and refresh can coexist. No `stale` field. | Artwork `days_artwork_lib.js` skips when any live row exists, including `approved`. Captions cannot: a finished sentence must refresh. PocketBase 0.39 rejects `WHERE IN`; the index uses `status !=` for terminal **and** `approved` / `published`. |
+| **K25** | **At most one pending hero row** (`requested` / `generating` / `review`) per `(trip, subject_key, role)`. A later dirty signal restamps that row's `facts_json`, `facts_hash`, prompt, and seed. It does not enqueue a second job. An `approved` or `published` row with a different `facts_hash` causes a **new** `requested` row with `supersedes` set (same as `--retry`). Last-good `text` stays on the old row. The pending unique index **excludes** `approved` and `published` so last-good and refresh can coexist. No `stale` field. | Artwork skips when any live row exists, including `approved`. Captions cannot: a finished sentence must refresh. (2026-08-22: that comparison was `days_artwork_lib.js`, now deleted. The two behaviours are `coalescePolicy: "skip-if-live"` and `"restamp-and-supersede"` in `pipeline/descriptors.js`, with `liveStatuses` / `lastGoodStatuses` carrying the pending-only rule. `coalesce.decide` raises on any third policy, so neither side can inherit the other's default.) PocketBase 0.39 rejects `WHERE IN`; the index uses `status !=` for terminal **and** `approved` / `published`. |
 | **K26** | **Last-good caption stays on screen** until a newer `approved` text arrives. Generate fail, poll timeout, or forever-offline does not blank the polaroid foot. `postcardCaption()` order: channel last-good, then bundle, then `postcardNote`, then empty. | A missing line under the stamp is worse than a slightly old line. |
-| **K27** | **Server coalesce is in this brief. Client dirty-queue is not, until the first event-edit surface.** `days_caption.pb.js` and `occasions_caption.pb.js` run after successful writes (same after-success shape as `D:\projects\tripplanner\pb\pb_hooks\days_artwork.pb.js`). Occasion delete loads the parent `day` and dirties that day. The Brief 06 client cannot edit events today; hooks still land so the first live editor cannot flood jobs. PR 6b reuses `ArtworkTransport` for a `CaptionChannel` when that editor exists. Offline event edits stay local until sync; one request per dirty day after a successful event sync. | Kelby: multiple offline changes → one online generate from the latest day state. |
+| **K27** | **Server coalesce is in this brief. Client dirty-queue is not, until the first event-edit surface.** `days_caption.pb.js` and `occasions_caption.pb.js` run after successful writes (same after-success shape as `D:\projects\tripplanner\pb\pb_hooks\days_artwork.pb.js`). Occasion delete loads the parent `day` and dirties that day. The Brief 06 client cannot edit events today; hooks still land so the first live editor cannot flood jobs. PR 6b reuses `ArtworkTransport` for a `CaptionChannel` when that editor exists. Offline event edits stay local until sync; one request per dirty day after a successful event sync. **[2026-08-22, attribution only: those three files are deleted. The same after-success shape now runs from `pb\pb_hooks\derive.pb.js`, and the occasion-write-dirties-its-day rule is `CAPTION_OF.days.dirtySignals`. Occasion delete is still registered and still dirties the parent day. The constraint is unchanged.]** | Kelby: multiple offline changes → one online generate from the latest day state. |
 
 ---
 
@@ -138,7 +151,7 @@ flowchart TB
     Days[days]
     Occ[occasions]
     Cap[captions]
-    Enq[days_caption_lib.js]
+    Enq[pipeline/ engine + derive.pb.js]
     Hook[caption.pb.js thin]
     Lib[caption_lib.js pure]
     Voice[caption_voice_pack.js twin]
@@ -554,7 +567,7 @@ When the refresh row reaches `approved`, the worker (or export) writes the older
 sequenceDiagram
   participant Occ as occasions
   participant Days as days
-  participant Enq as days_caption_lib
+  participant Enq as pipeline engine
   participant PB as captions
   participant W as caption-worker.mjs
   participant E as export-caption-bundle.mjs
@@ -776,9 +789,9 @@ No `file` field. Down migration deletes `captions` only.
 | `D:\projects\tripplanner\pb\pb_hooks\caption_voice_pack.js` | Generated twin. |
 | `D:\projects\tripplanner\pb\pb_hooks\caption_facts_pack.js` | Generated twin. |
 | `D:\projects\tripplanner\pb\pb_hooks\caption.pb.js` | New. Thin. On create, resolve snapshot/hash/prompt (or the override path) and stamp versions. On update, `nextStatusAllowed` + `provenanceComplete`. Allow `attempt` / `seed` / `error` / `uniqueness_score` / `provider_fails` / `facts_json` / `facts_hash` / `prompt` restamp while `requested` or `generating`. Freeze provenance at `approved`. `review → requested` is legal only for a dirty coalesce. `approved → superseded` is legal when a newer approved row wins. Load the lib inside the callback. |
-| `D:\projects\tripplanner\pb\pb_hooks\days_caption_lib.js` | New. Pure enqueue/coalesce: `canonical` compare, find pending, restamp or create retry. Mirrors `days_artwork_lib.js` but **does not** treat `approved` as a skip. |
-| `D:\projects\tripplanner\pb\pb_hooks\days_caption.pb.js` | New. Thin. `onRecordAfterCreateSuccess` / `AfterUpdateSuccess` on `days`, same shape as `days_artwork.pb.js`. After-success so the day has an id. |
-| `D:\projects\tripplanner\pb\pb_hooks\occasions_caption.pb.js` | New. Thin. After create/update/delete success on `occasions`, load `day`, call `enqueueHeroCaption`. Delete must still dirty the parent day. |
+| ~~`pb\pb_hooks\days_caption_lib.js`~~ → `pb\pb_hooks\pipeline\` | Superseded 2026-08-22. Pure enqueue/coalesce — `canonical` compare, find pending, restamp or create retry — is now `coalesce.decide` under `coalescePolicy: "restamp-and-supersede"`. It still **does not** treat `approved` as a skip; artwork's opposite policy is `skip-if-live`. |
+| ~~`pb\pb_hooks\days_caption.pb.js`~~ → `pb\pb_hooks\derive.pb.js` | Superseded 2026-08-22. `onRecordAfterCreateSuccess` / `AfterUpdateSuccess` on `days` still fire, from the one wired half. After-success so the day has an id. |
+| ~~`pb\pb_hooks\occasions_caption.pb.js`~~ → `CAPTION_OF.days.dirtySignals` | Superseded 2026-08-22. After create/update/**delete** success on `occasions`, the engine resolves the dirty signal to the parent `day` and enqueues for that day. Delete still dirties the parent day; `derive.pb.js` registers delete for exactly this reason. |
 
 These hooks are in this brief (PR 3b), not later work. Artwork still enqueues sea days (`days_request.test.js:97–117`). Caption hooks must too. A burst of three occasion writes restamps one pending row. The request tool uses the same coalesce helper: a second `--subject` for a pending key restamps; it does not refuse as a live duplicate.
 
@@ -1074,8 +1087,9 @@ No undecided question remains. **Q9** does not gate PR 7. The writer distinctive
 | `D:\projects\tripplanner\CLAUDE.md` | TDD, coverage floor, two gates, PowerShell wrapper |
 | `D:\projects\tripplanner\docs\design-brief-08-artwork.md` | Subject table, provenance, K9, pack twin, worker |
 | `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` | Transport and channel shape PR 6b reuses |
-| `D:\projects\tripplanner\pb\pb_hooks\days_artwork.pb.js` | After-success enqueue to copy |
-| `D:\projects\tripplanner\pb\pb_hooks\days_artwork_lib.js` | Skip-if-live — captions must **not** skip `approved` |
+| `D:\projects\tripplanner\pb\pb_hooks\derive.pb.js` | After-success enqueue. Was `days_artwork.pb.js`, deleted 2026-08-22. |
+| `D:\projects\tripplanner\pb\pb_hooks\pipeline\coalesce.js` | Skip-if-live vs restamp-and-supersede — captions must **not** skip `approved`. Was `days_artwork_lib.js`, deleted 2026-08-22. |
+| `D:\projects\tripplanner\pb\pb_hooks\pipeline\descriptors.js` | `CAPTION_DESCRIPTOR` — every caption-only behaviour this brief names, as slots |
 | `D:\projects\tripplanner\docs\access-control-contract.md` | T1; who reads a row |
 | `D:\projects\tripplanner\docs\product-spec.md` §10, §14.3 | Journal vs this line; dad2023 generates |
 | `D:\projects\tripplanner\docs\app-spec.md` (captions.txt) | Later book pack may reuse `text` |
@@ -1136,7 +1150,7 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 3b — Day and occasion enqueue hooks
 
 - **Title:** Coalesce hero-caption requests on day and occasion writes
-- **Files:** `D:\projects\tripplanner\pb\pb_hooks\days_caption_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\days_caption.pb.js`; `D:\projects\tripplanner\pb\pb_hooks\occasions_caption.pb.js`; `D:\projects\tripplanner\tests\caption\days_enqueue.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** as shipped in PR 3b — `days_caption_lib.js`, `days_caption.pb.js`, `occasions_caption.pb.js`. All three were deleted on 2026-08-22 and replaced by `D:\projects\tripplanner\pb\pb_hooks\pipeline\` + `derive.pb.js` + `CAPTION_DESCRIPTOR`. `D:\projects\tripplanner\tests\caption\days_enqueue.test.js` survives with every assertion body unchanged, answered through `tests\caption\engine_adapter.js`. `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 2 (collection). May land with or after PR 3.
 - **Changes:** After-success hooks on `days` and `occasions` (including occasion delete). `enqueueHeroCaption` no-ops on unchanged `facts_hash`, restamps one pending row, or creates a superseding `requested` when last-good hash differs. Seam 9 cases. Add enqueue tests to `$testFiles`. This PR is what stops a live editor from flooding jobs. The Brief 06 client still cannot edit events.
 

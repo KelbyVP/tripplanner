@@ -345,9 +345,10 @@ configured read, `setBaseUrl`, a trip-pick setter, or `refresh()`. A pager swipe
 
 **The first paint never waits on the network.** The cache paints, the request runs on the
 transport's own signal path, and the reply repaints. `TodayViewModel` performs no I/O and holds
-no re-entrancy flag (**K25**). `FixtureBind.h` still connects `FixtureTrip::tripChanged` to
-`notifyAll`; a nested call is now a second projection pass over the same rows, which is cheap and
-correct.
+no re-entrancy flag (**K25**). `FixtureRepository::setTrip`
+(`client/src/data/FixtureRepository.cpp:29`) connects `FixtureTrip::tripChanged` to a lambda that
+rebuilds the snapshot and emits `TripRepositorySignals::changed`; a nested call is now a second
+projection pass over the same rows, which is cheap and correct.
 
 ### `identityState` values
 
@@ -912,7 +913,7 @@ Q1–Q3 do not block the draft. Review can flip Q1 without a second channel.
 - `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 — wave order; this PR Plan owns the steps
 - `D:\projects\tripplanner\docs\access-control-contract.md` — T1 on `trips` and `days`
 - `D:\projects\tripplanner\client\src\fixture\TripData.h`
-- `D:\projects\tripplanner\client\src\fixture\FixtureBind.h` — `tripChanged` → `notifyAll`
+- `D:\projects\tripplanner\client\src\data\FixtureRepository.cpp` — `setTrip` connects `tripChanged` → `rebuild()` + `TripRepositorySignals::changed`
 - `D:\projects\tripplanner\client\src\fixture\FixtureTrip.cpp`
 - `D:\projects\tripplanner\client\src\TodayViewModel.cpp`
 - `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp`

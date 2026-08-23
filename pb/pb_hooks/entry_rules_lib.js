@@ -118,7 +118,13 @@ function resolveRegimeVisits(days, pack) {
   pack = loadPack(pack)
   var list = Array.isArray(days) ? days.slice() : []
   list.sort(function (a, b) {
-    return cmpDate(String(a.date || ""), String(b.date || ""))
+    return (
+      cmpDate(String(a.date || ""), String(b.date || "")) ||
+      // Final tiebreak (defect C46). The calendar walk below splits visits on
+      // a gap of more than one day, so the order of two same-date rows must
+      // not depend on the order the caller happened to build.
+      String(a.id || "").localeCompare(String(b.id || ""))
+    )
   })
 
   var regimeById = {}
