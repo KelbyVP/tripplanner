@@ -1,18 +1,27 @@
 /**
  * Days after-save artwork enqueue. Cache hits are skips.
+ *
+ * Every assertion below used to run against days_artwork_lib.js. That file is
+ * gone (invariant I3); the assertions are unchanged and now answer from
+ * pb_hooks/pipeline/ through the adapter. The tail of this file is the
+ * structural half: the guards that stop a per-subject enqueue library from
+ * coming back.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
+
+import { libFor } from "./engine_adapter.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+const hooksDir = join(root, "pb/pb_hooks")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const promptLib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
-const lib = require(join(root, "pb/pb_hooks/days_artwork_lib.js"))
+const lib = libFor("days")
 
 const spec = catalog.ARTWORK_OF.days
 
@@ -46,7 +55,7 @@ function liveRow(over) {
 describe("shouldRequestDayArtwork", () => {
   it("no live art requests a thin postcard body (expected)", () => {
     const day = halifax()
-    assert.equal(lib.shouldRequestDayArtwork(day, spec, []), true)
+    assert.equal(lib.shouldRequest(day, spec, []), true)
     const body = lib.thinCreateBody(day)
     assert.deepEqual(body, {
       subject_collection: "days",
@@ -71,11 +80,11 @@ describe("shouldRequestDayArtwork", () => {
     const day = halifax()
     const key = keyOf(day)
     assert.equal(
-      lib.shouldRequestDayArtwork(day, spec, [liveRow({ status: "published" })]),
+      lib.shouldRequest(day, spec, [liveRow({ status: "published" })]),
       false
     )
     assert.equal(
-      lib.shouldRequestDayArtwork(day, spec, [liveRow({ status: "requested" })]),
+      lib.shouldRequest(day, spec, [liveRow({ status: "requested" })]),
       false
     )
     assert.equal(lib.liveDuplicateExists([liveRow({ status: "generating" })], key, "postcard"), true)
@@ -113,8 +122,8 @@ describe("shouldRequestDayArtwork", () => {
     assert.equal(keyOf(atlantic), "days:/atlantic")
     assert.notEqual(keyOf(crossing), keyOf(atlantic))
     assert.notEqual(keyOf(crossing), keyOf(halifax()))
-    assert.equal(lib.shouldRequestDayArtwork(crossing, spec, []), true)
-    assert.equal(lib.shouldRequestDayArtwork(atlantic, spec, []), true)
+    assert.equal(lib.shouldRequest(crossing, spec, []), true)
+    assert.equal(lib.shouldRequest(atlantic, spec, []), true)
     const secondCrossing = halifax({
       id: "day6",
       country: "",
@@ -124,7 +133,7 @@ describe("shouldRequestDayArtwork", () => {
     })
     assert.equal(keyOf(secondCrossing), keyOf(crossing))
     const after = [liveRow({ subject_key: keyOf(crossing), status: "requested" })]
-    assert.equal(lib.shouldRequestDayArtwork(secondCrossing, spec, after), false)
+    assert.equal(lib.shouldRequest(secondCrossing, spec, after), false)
     const body = lib.thinCreateBody(crossing)
     assert.equal(body.subject_collection, "days")
     assert.equal(body.subject_id, "day5")
@@ -136,9 +145,9 @@ describe("shouldRequestDayArtwork", () => {
     const second = halifax({ id: "day5", kind: "sea", date: "2026-09-30" })
     assert.equal(keyOf(first), keyOf(second))
     assert.equal(keyOf(first), "days:canada/halifax")
-    assert.equal(lib.shouldRequestDayArtwork(first, spec, []), true)
+    assert.equal(lib.shouldRequest(first, spec, []), true)
     const afterFirst = [liveRow({ subject_key: keyOf(first), status: "requested" })]
-    assert.equal(lib.shouldRequestDayArtwork(second, spec, afterFirst), false)
+    assert.equal(lib.shouldRequest(second, spec, afterFirst), false)
   })
 
   it("port_name or country change on update requests a new key (edge)", () => {
@@ -146,45 +155,45 @@ describe("shouldRequestDayArtwork", () => {
     const next = halifax({ country: "Portugal", port_name: "Ponta Delgada" })
     assert.notEqual(keyOf(prev), keyOf(next))
     const live = [liveRow({ subject_key: keyOf(prev), status: "published" })]
-    assert.equal(lib.shouldRequestDayArtwork(next, spec, live, prev), true)
+    assert.equal(lib.shouldRequest(next, spec, live, prev), true)
     assert.equal(
-      lib.shouldRequestDayArtwork(halifax({ notes: "edited" }), spec, [], prev),
+      lib.shouldRequest(halifax({ notes: "edited" }), spec, [], prev),
       false
     )
     const countryOnly = halifax({ country: "Portugal" })
-    assert.equal(lib.shouldRequestDayArtwork(countryOnly, spec, [], prev), true)
+    assert.equal(lib.shouldRequest(countryOnly, spec, [], prev), true)
   })
 
   it("missing or unknown spec does not request and does not throw (error)", () => {
     const day = halifax()
-    assert.doesNotThrow(() => lib.shouldRequestDayArtwork(day, undefined, []))
-    assert.doesNotThrow(() => lib.shouldRequestDayArtwork(day, null, []))
-    assert.equal(lib.shouldRequestDayArtwork(day, undefined, []), false)
-    assert.equal(lib.shouldRequestDayArtwork(day, null, []), false)
-    assert.equal(lib.shouldRequestDayArtwork(day, {}, []), false)
-    assert.equal(lib.shouldRequestDayArtwork(day, { roles: ["banner"] }, []), false)
+    assert.doesNotThrow(() => lib.shouldRequest(day, undefined, []))
+    assert.doesNotThrow(() => lib.shouldRequest(day, null, []))
+    assert.equal(lib.shouldRequest(day, undefined, []), false)
+    assert.equal(lib.shouldRequest(day, null, []), false)
+    assert.equal(lib.shouldRequest(day, {}, []), false)
+    assert.equal(lib.shouldRequest(day, { roles: ["banner"] }, []), false)
   })
 
   it("empty days list or missing day id does not request and does not throw (boundary)", () => {
-    assert.doesNotThrow(() => lib.shouldRequestDayArtwork(undefined, spec, []))
-    assert.doesNotThrow(() => lib.shouldRequestDayArtwork(null, spec, []))
+    assert.doesNotThrow(() => lib.shouldRequest(undefined, spec, []))
+    assert.doesNotThrow(() => lib.shouldRequest(null, spec, []))
     assert.doesNotThrow(() => lib.liveDuplicateExists(undefined, "days:canada/halifax", "postcard"))
     assert.doesNotThrow(() => lib.thinCreateBody(undefined))
-    assert.equal(lib.shouldRequestDayArtwork(undefined, spec, []), false)
-    assert.equal(lib.shouldRequestDayArtwork(null, spec, []), false)
+    assert.equal(lib.shouldRequest(undefined, spec, []), false)
+    assert.equal(lib.shouldRequest(null, spec, []), false)
     assert.equal(
-      lib.shouldRequestDayArtwork(
+      lib.shouldRequest(
         { country: "Canada", port_name: "Halifax" },
         spec,
         []
       ),
       false
     )
-    assert.equal(lib.shouldRequestDayArtwork({ id: "" }, spec, []), false)
+    assert.equal(lib.shouldRequest({ id: "" }, spec, []), false)
     const created = []
     const days = []
     for (let i = 0; i < days.length; i++) {
-      if (lib.shouldRequestDayArtwork(days[i], spec, [])) {
+      if (lib.shouldRequest(days[i], spec, [])) {
         created.push(lib.thinCreateBody(days[i]))
       }
     }
@@ -194,17 +203,85 @@ describe("shouldRequestDayArtwork", () => {
   })
 })
 
-describe("days_artwork hook source", () => {
-  it("enqueues on after-success and does not run the worker", () => {
-    const hook = readFileSync(join(root, "pb/pb_hooks/days_artwork.pb.js"), "utf8")
+/**
+ * The structural half of invariant I3.
+ *
+ * The prose rule - "a new subject type is a catalog row, never a new file" -
+ * is what the artwork/caption twinning already broke once, because nothing
+ * enforced it. These three guards enforce it. They are deliberately about the
+ * SHAPE of the tree rather than about behaviour: a correct second copy would
+ * pass every behavioural test in this file and still be the defect.
+ */
+describe("no per-subject enqueue library can come back (I3)", () => {
+  function hookFiles() {
+    return readdirSync(hooksDir).filter((n) => n.endsWith(".js"))
+  }
+
+  function bodyOf(name) {
+    return readFileSync(join(hooksDir, name), "utf8")
+  }
+
+  it("no per-subject enqueue library exists, on either side (expected)", () => {
+    const perSubject = hookFiles().filter((n) =>
+      /_(artwork|caption)_lib\.js$/.test(n)
+    )
+    assert.deepEqual(
+      perSubject,
+      [],
+      "a per-subject enqueue library is back: " + perSubject.join(", ")
+    )
+    const perSubjectHooks = hookFiles().filter((n) =>
+      /^(days|occasions)_(artwork|caption)\.pb\.js$/.test(n)
+    )
+    assert.deepEqual(perSubjectHooks, [])
+  })
+
+  it("exactly one .pb.js registers after-success derivation (expected)", () => {
+    // Two wired halves would enqueue every asset twice, silently. Other hooks
+    // may listen on after-create for their own reasons; what must be unique is
+    // the one that drives the derivation engine.
+    const wired = hookFiles().filter(
+      (n) =>
+        n.endsWith(".pb.js") &&
+        /pipeline\/enqueue\.js/.test(bodyOf(n)) &&
+        /onRecordAfterCreateSuccess/.test(bodyOf(n))
+    )
+    assert.deepEqual(wired, ["derive.pb.js"])
+    const hook = bodyOf("derive.pb.js")
     assert.match(hook, /onRecordAfterCreateSuccess/)
     assert.match(hook, /onRecordAfterUpdateSuccess/)
-    assert.match(hook, /artwork_prompt_lib\.js/)
-    assert.match(hook, /catalog\.js/)
+    assert.match(hook, /pipeline\/enqueue\.js/)
     assert.doesNotMatch(hook, /AFTER_WRITE/)
     assert.doesNotMatch(hook, /onRecordCreateRequest/)
     assert.doesNotMatch(hook, /onRecordUpdateRequest/)
     assert.doesNotMatch(hook, /artwork-worker/)
     assert.doesNotMatch(hook, /status:\s*["']approved["']/)
+    // The one wired half must not know which subject it is looking at.
+    assert.doesNotMatch(hook, /"days"|'days'|"occasions"|'occasions'/)
+  })
+
+  it("no hook or tool requires a per-subject enqueue library (error)", () => {
+    const offenders = []
+    for (const name of hookFiles()) {
+      if (/require\([^)]*_(artwork|caption)_lib\.js/.test(bodyOf(name))) {
+        offenders.push("pb_hooks/" + name)
+      }
+    }
+    for (const name of readdirSync(join(root, "tools")).filter((n) => n.endsWith(".mjs"))) {
+      const body = readFileSync(join(root, "tools", name), "utf8")
+      if (/require\([^)]*_(artwork|caption)_lib\.js/.test(body)) {
+        offenders.push("tools/" + name)
+      }
+    }
+    assert.deepEqual(offenders, [], "still reaching for a retired twin: " + offenders.join(", "))
+  })
+
+  it("artwork.pb.js does not branch on the subject collection (expected)", () => {
+    // The four occasions-only pieces are ARTWORK_OF data now. A branch here is
+    // exactly what the engine replaced.
+    const hook = bodyOf("artwork.pb.js")
+    assert.doesNotMatch(hook, /collection === "occasions"/)
+    assert.doesNotMatch(hook, /contextFromOccasion/)
+    assert.doesNotMatch(hook, /enrichOccasionFromDay/)
   })
 })

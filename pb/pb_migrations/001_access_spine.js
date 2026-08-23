@@ -8,6 +8,10 @@
  * not the bare form in contract prose (`members ?= ...`), which matches zero rows.
  */
 migrate((app) => {
+  // `scopes` is the one collection built by hand rather than through define(),
+  // so it must ask for the same autodate pair define() appends. Same source,
+  // never a second literal.
+  const { timestampFields } = require(`${__hooks}/collection_rules.js`)
   const users = app.findCollectionByNameOrId("users")
 
   users.fields.add(new TextField({
@@ -66,7 +70,7 @@ migrate((app) => {
         maxSelect: 999,
         required: false,
       },
-    ],
+    ].concat(timestampFields()),
     indexes: ["CREATE INDEX idx_scopes_label ON scopes (label)"],
   })
   app.save(scopes)

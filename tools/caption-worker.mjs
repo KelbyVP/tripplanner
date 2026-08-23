@@ -7,9 +7,7 @@
  * Default is one pass, then exit. --interval-seconds N>0 loops.
  * --hold is caption-only. First Escape batch does not pass it.
  */
-import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { captionLib } from "./caption-hooks.mjs"
 import { getProvider } from "./caption-providers/index.mjs"
 import {
   processQueue,
@@ -18,15 +16,7 @@ import {
   shouldContinueLoop,
   snapshotFromDay,
 } from "./caption-worker-lib.mjs"
-import { connectWorker, runCli } from "./artwork-cli-bootstrap.mjs"
-
-const require = createRequire(import.meta.url)
-const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const captionLib = require(join(root, "pb", "pb_hooks", "caption_lib.js"))
-
-function sleepSeconds(n) {
-  return new Promise((resolve) => setTimeout(resolve, n * 1000))
-}
+import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
 
 function asId(val) {
   if (!val) return ""
@@ -129,37 +119,16 @@ async function runPass(flags, got, pb) {
     loadLedger: (row) => loadLedger(pb, row),
     supersedeOlder: (row) => supersedeOlder(pb, row),
   })
-  for (const line of result.log) {
-    console.log(
-      [line.id, line.subject_key || "", got.id, line.seconds || 0, line.result].join(" ")
-    )
-  }
+  logQueueResult(result, got.id)
 }
 
-async function main() {
-  const flags = parseCaptionWorkerFlags(process.argv.slice(2))
-  const got = getProvider(flags.providerId)
-  if (!got.ok) {
-    console.error("FAIL caption-worker: " + got.error)
-    process.exit(1)
-  }
-  const pb = await connectWorker()
-  let passIndex = 0
-  const stop = false
-  for (;;) {
-    await runPass(flags, got, pb)
-    if (
-      !shouldContinueLoop({
-        intervalSeconds: flags.intervalSeconds,
-        passIndex,
-        stop,
-      })
-    ) {
-      break
-    }
-    await sleepSeconds(flags.intervalSeconds)
-    passIndex += 1
-  }
-}
-
-runCli(import.meta.url, main)
+runCli(import.meta.url, () =>
+  runWorkerMain({
+    argv: process.argv.slice(2),
+    label: "caption-worker",
+    parseFlags: parseCaptionWorkerFlags,
+    getProvider,
+    shouldContinueLoop,
+    runPass,
+  })
+)

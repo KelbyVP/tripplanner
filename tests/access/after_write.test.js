@@ -7,9 +7,63 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 
+import { deriveCollectionFields } from "../schema/derive_fields.js"
+
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
+
+/** One PocketBase collection stand-in, in every field-list shape hooks read. */
+function collectionOf(name, fieldNames) {
+  const fields = {}
+  for (const f of fieldNames) fields[f] = { name: f }
+  return {
+    name,
+    fields: {
+      getByName(n) {
+        if (!fields[n]) throw new Error("no field " + n)
+        return fields[n]
+      },
+      length: fieldNames.length,
+      [Symbol.iterator]: function* () {
+        for (const f of fieldNames) yield { name: f }
+      },
+    },
+    fieldNames,
+  }
+}
+
+let DERIVED = null
+
+/** Field names of one collection, as pb/pb_migrations actually declares them. */
+function migratedFields(name) {
+  if (!DERIVED) DERIVED = deriveCollectionFields().collections
+  const fields = DERIVED.get(name)
+  if (!fields) throw new Error("no migration creates '" + name + "'")
+  return fields
+}
+
+/**
+ * An app whose schema is the migrated one, not a hand-kept list. The boot
+ * guards are only worth anything if they run against what the migrations
+ * actually build, so the fixture is derived rather than written down.
+ */
+function migratedApp(overrides) {
+  if (!DERIVED) DERIVED = deriveCollectionFields().collections
+  const map = {}
+  for (const [name, fields] of DERIVED) map[name] = collectionOf(name, fields)
+  const extra = overrides || {}
+  for (const name of Object.keys(extra)) {
+    if (extra[name] === null) delete map[name]
+    else map[name] = extra[name]
+  }
+  return {
+    findCollectionByNameOrId(name) {
+      if (!map[name]) throw new Error("missing collection " + name)
+      return map[name]
+    },
+  }
+}
 
 class BadRequestError extends Error {
   constructor(msg) {
@@ -355,31 +409,10 @@ describe("validateCatalog boot check", () => {
   }
 
   it("accepts the live PARENT_OF and ARTWORK_OF tables (expected)", () => {
-    const days = col("days", [
-      "trip",
-      "date",
-      "kind",
-      "port_name",
-      "country",
-      "scope",
-    ])
-    const app = appFrom({
-      scopes: col("scopes", ["members"]),
-      segments: col("segments", ["trip", "scope"]),
-      days,
-      occasions: col("occasions", ["day", "scope", "label", "kind", "exposure", "dress_code", "start"]),
-      activities: col("activities", ["occasion", "scope"]),
-      album_media: col("album_media", ["album", "scope"]),
-      quota_targets: col("quota_targets", ["pack", "scope"]),
-      device_clocks: col("device_clocks", ["device", "scope"]),
-      med_plans: col("med_plans", ["traveler", "scope"]),
-      trips: col("trips", ["scope"]),
-      albums: col("albums", ["scope"]),
-      attribute_packs: col("attribute_packs", ["scope"]),
-      devices: col("devices", ["scope"]),
-      travelers: col("travelers", ["scope"]),
-    })
-    assert.doesNotThrow(() => lib.validateCatalog(app))
+    // The schema comes from replaying pb/pb_migrations, not from a list kept
+    // by hand here: validateCatalog now also checks the descriptors, and a
+    // hand-written schema would only prove the fixture agrees with itself.
+    assert.doesNotThrow(() => lib.validateCatalog(migratedApp()))
   })
 
   it("rejects a PARENT_OF field that is not on the child (error)", () => {
@@ -466,24 +499,18 @@ describe("validateCatalog boot check", () => {
   })
 
   it("reads fields from an iterable list when fieldNames is absent (edge)", () => {
-    const days = {
-      fields: [{ name: "trip" }, { name: "date" }, { name: "kind" }, { name: "port_name" }, { name: "country" }, { name: "scope" }],
-    }
-    const app = appFrom({
-      scopes: col("scopes", ["members"]),
-      segments: { fields: { getByName(n) { if (n !== "trip") throw new Error("no"); return { name: n } } } },
-      days,
-      occasions: col("occasions", ["day", "scope", "label", "kind", "exposure", "dress_code", "start"]),
-      activities: col("activities", ["occasion", "scope"]),
-      album_media: col("album_media", ["album", "scope"]),
-      quota_targets: col("quota_targets", ["pack", "scope"]),
-      device_clocks: col("device_clocks", ["device", "scope"]),
-      med_plans: col("med_plans", ["traveler", "scope"]),
-      trips: col("trips", ["scope"]),
-      albums: col("albums", ["scope"]),
-      attribute_packs: col("attribute_packs", ["scope"]),
-      devices: col("devices", ["scope"]),
-      travelers: col("travelers", ["scope"]),
+    const app = migratedApp({
+      // A bare array of field objects, with no fieldNames and no getByName.
+      days: { fields: migratedFields("days").map((name) => ({ name })) },
+      // getByName only, with no enumerable list at all.
+      segments: {
+        fields: {
+          getByName(n) {
+            if (n !== "trip") throw new Error("no")
+            return { name: n }
+          },
+        },
+      },
     })
     assert.doesNotThrow(() => lib.validateCatalog(app))
   })
@@ -517,23 +544,7 @@ describe("validateCatalog boot check", () => {
   it("ensureCatalog is idempotent (expected)", () => {
     delete require.cache[require.resolve(join(hooksDir, "after_write_lib.js"))]
     const fresh = require(join(hooksDir, "after_write_lib.js"))
-    const days = col("days", ["trip", "date", "kind", "port_name", "country", "scope"])
-    const app = appFrom({
-      scopes: col("scopes", ["members"]),
-      segments: col("segments", ["trip", "scope"]),
-      days,
-      occasions: col("occasions", ["day", "scope", "label", "kind", "exposure", "dress_code", "start"]),
-      activities: col("activities", ["occasion", "scope"]),
-      album_media: col("album_media", ["album", "scope"]),
-      quota_targets: col("quota_targets", ["pack", "scope"]),
-      device_clocks: col("device_clocks", ["device", "scope"]),
-      med_plans: col("med_plans", ["traveler", "scope"]),
-      trips: col("trips", ["scope"]),
-      albums: col("albums", ["scope"]),
-      attribute_packs: col("attribute_packs", ["scope"]),
-      devices: col("devices", ["scope"]),
-      travelers: col("travelers", ["scope"]),
-    })
+    const app = migratedApp()
     assert.doesNotThrow(() => {
       fresh.ensureCatalog(app)
       fresh.ensureCatalog(app)
@@ -575,6 +586,111 @@ describe("validateCatalog boot check", () => {
         if (!/PARENT_OF\./.test(String(err))) throw err
       }
     })
+  })
+})
+
+/**
+ * The descriptor boot guard (invariant I3).
+ *
+ * The caption autodate defect shipped because a promise about a collection was
+ * made in one file and the collection was built in another, and nothing
+ * compared the two. `pipeline/contract.js` can compare them; this is the seam
+ * that makes it RUN, on the boot path, against the live schema. A guard that is
+ * only exported is not a guard.
+ */
+describe("validateDescriptors is the descriptor boot guard", () => {
+  let lib
+  let catalog
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+    catalog = require(join(hooksDir, "catalog.js"))
+  })
+
+  it("every shipped descriptor passes against the migrated schema (expected)", () => {
+    assert.doesNotThrow(() => lib.validateDescriptors(migratedApp()))
+  })
+
+  it("a descriptor promising a field its collection lacks refuses to boot (error)", () => {
+    // Exactly the shipped defect: captions with no `created`, which is what
+    // every caption comparator sorts on. This is the boot failure it deserved.
+    const before012 = migratedApp({
+      captions: collectionOf(
+        "captions",
+        migratedFields("captions").filter((f) => f !== "created" && f !== "updated")
+      ),
+    })
+    assert.throws(
+      () => lib.validateDescriptors(before012),
+      /captions has no field 'created'/
+    )
+  })
+
+  it("a catalog row missing a required slot refuses to boot (error)", () => {
+    for (const slot of ["project", "dirtyOn", "isoFields", "context", "parent"]) {
+      const saved = catalog.ARTWORK_OF.days[slot]
+      delete catalog.ARTWORK_OF.days[slot]
+      try {
+        assert.throws(
+          () => lib.validateDescriptors(migratedApp()),
+          new RegExp("ARTWORK_OF\\.days"),
+          slot + " went unchecked"
+        )
+      } finally {
+        catalog.ARTWORK_OF.days[slot] = saved
+      }
+    }
+  })
+
+  it("a caption source with no failure policy refuses to boot (error, K23)", () => {
+    const spec = catalog.CAPTION_OF.days
+    const saved = spec.sources
+    spec.sources = saved.map((s) =>
+      s.as === "siblingDays" ? { ...s, onMissing: undefined } : s
+    )
+    try {
+      assert.throws(
+        () => lib.validateDescriptors(migratedApp()),
+        /onMissing must be open or closed/
+      )
+    } finally {
+      spec.sources = saved
+    }
+  })
+
+  it("a dirty signal on a field the collection lacks refuses to boot (error, K27)", () => {
+    const spec = catalog.CAPTION_OF.days
+    const saved = spec.dirtySignals
+    spec.dirtySignals = [{ collection: "occasions", field: "belongs_to" }]
+    try {
+      assert.throws(
+        () => lib.validateDescriptors(migratedApp()),
+        /names no field 'belongs_to'/
+      )
+    } finally {
+      spec.dirtySignals = saved
+    }
+  })
+
+  it("a missing asset collection is named, not skipped (error)", () => {
+    assert.throws(
+      () => lib.validateDescriptors(migratedApp({ artworks: null })),
+      /collection 'artworks' is missing/
+    )
+  })
+
+  it("the boot path runs it, not just the export (expected)", () => {
+    // validateCatalog is what onBootstrap reaches through scope_lib. If the
+    // descriptor check is not on that path, a broken promise still boots.
+    const before012 = migratedApp({
+      captions: collectionOf(
+        "captions",
+        migratedFields("captions").filter((f) => f !== "created" && f !== "updated")
+      ),
+    })
+    assert.throws(() => lib.validateCatalog(before012), /captions has no field 'created'/)
   })
 })
 

@@ -7,6 +7,7 @@ import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
+import { MANIFEST_HEADING_RE } from "./content-manifest-lib.mjs"
 
 const require = createRequire(import.meta.url)
 const here = dirname(fileURLToPath(import.meta.url))
@@ -16,6 +17,13 @@ export const UNIQUE_CONCERN_SQL =
   "CREATE UNIQUE INDEX idx_tasks_concern ON tasks (concern_key) WHERE concern_key != ''"
 
 const RULE_KEYS = ["listRule", "viewRule", "createRule", "updateRule", "deleteRule"]
+
+// A content manifest names its Phase A depth. The depth advances on every
+// re-baseline, so match the shape and read the number rather than pinning one.
+// Imported, not redefined: content-manifest-lib.mjs is the manifest format's
+// one home, so the verifier depends on the library instead of keeping a
+// second copy of the same regex in step with it by hand.
+export { MANIFEST_HEADING_RE }
 
 function quotedRule(m) {
   if (m[2] === "null") return null
@@ -183,8 +191,10 @@ function normalizeManifestCollections(data) {
 
 export function parseManifestMarkdown(text) {
   const src = String(text || "")
-  if (!/Phase A depth 2/.test(src)) {
-    throw new Error("not a Phase A depth 2 content manifest")
+  // Any depth is acceptable; a re-baseline mints a new one (depth 2, 3, ...).
+  // The depth number is data, not a validator constant - only the shape is checked.
+  if (!MANIFEST_HEADING_RE.test(src)) {
+    throw new Error("not a Phase A content manifest")
   }
   const collections = {}
   const lines = src.split(/\r?\n/)

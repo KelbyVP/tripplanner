@@ -9,7 +9,7 @@
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { makeTwin } from "./sync-pack-twin.mjs"
+import { makeTwin, runTwinIfMain } from "./sync-pack-twin.mjs"
 import { DAY_DEFS } from "../tests/fixtures/reference-trip-data.js"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -108,10 +108,4 @@ export const loadJsPack = twin.loadJsPack
 export const writeJsTwin = twin.writeJsTwin
 export const runSync = twin.run
 
-const isMain =
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-
-if (isMain) {
-  process.exit(twin.run({ write: process.argv.includes("--write") }))
-}
+runTwinIfMain(import.meta.url, twin)

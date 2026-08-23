@@ -74,6 +74,7 @@ describe("no PowerShell script generates code into tools/ (gap C10)", () => {
     assert.ok(scripts.length >= 5, "found " + scripts.length + " scripts")
     assert.ok(scripts.some((s) => s.endsWith("register-deliver-task.ps1")))
     assert.ok(scripts.some((s) => s.endsWith("register-artwork-worker.ps1")))
+    assert.ok(scripts.some((s) => s.endsWith("register-caption-worker.ps1")))
   })
 
   it("every write cmdlet targets a path outside tools/ (expected)", () => {

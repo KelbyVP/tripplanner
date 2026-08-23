@@ -22,6 +22,33 @@ $ErrorActionPreference = "Stop"
 $ClientRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ClientRoot
 
+# 0) Pin PSModulePath to this edition before anything else runs.
+# PSModulePath is inherited, and a PowerShell 7 parent prepends its own module
+# directories to it. Windows PowerShell 5.1 then auto-loads the 7.x
+# Microsoft.PowerShell.Utility manifest rather than its own, and Get-FileHash
+# ceases to exist - which is how this gate came to die at the artwork manifest
+# sha256 check with "The term 'Get-FileHash' is not recognized". Same class as
+# the Qt runtime pin in step 5c: ambient environment choosing a dependency
+# build. See module-path-pin.ps1. Every child powershell.exe below inherits the
+# pinned value.
+. (Join-Path $PSScriptRoot "module-path-pin.ps1")
+Set-TpModulePathPin
+
+# Fail closed on the pin itself. Without this, a broken pin surfaces hundreds of
+# lines later as a missing tool instead of as the module-path fault it is.
+$requiredCmdlets = @("Get-FileHash", "Select-String", "ConvertFrom-Json", "Get-Content", "Set-Content")
+$missingCmdlets = @()
+foreach ($c in $requiredCmdlets) {
+    if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { $missingCmdlets += $c }
+}
+if ($missingCmdlets.Count -gt 0) {
+    Write-Host "FAIL module-path"
+    Write-Host ("  cmdlets missing after the pin: " + ($missingCmdlets -join ", "))
+    Write-Host ("  PSHOME:        " + $PSHOME)
+    Write-Host ("  PSModulePath:  " + $env:PSModulePath)
+    exit 1
+}
+
 # Every temp file this script makes is listed here and removed on every exit path.
 $script:TempFiles = @()
 function Remove-TempFiles {
@@ -108,6 +135,18 @@ if ($loopHits.Count -gt 0) {
     exit 1
 }
 Write-Host "PASS QEventLoop"
+
+# 1a) Module path pin unit test. It runs in its own process and contaminates its
+# own PSModulePath before pinning, so it reproduces the fault for real rather
+# than inheriting the value this script has already pinned.
+$pinTest = Join-Path $PSScriptRoot "tst_module_path_pin.ps1"
+if (-not (Test-Path $pinTest)) { Write-Fail "missing tst_module_path_pin.ps1" }
+$prevEapPin = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pinTest
+$pinTestExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEapPin
+if ($pinTestExit -ne 0) { Write-Fail "module-path-pin" }
 
 # 1b) Artwork channel env loader. Isolated; does not read User env.
 $envTest = Join-Path $PSScriptRoot "tst_artwork_channel_env.ps1"

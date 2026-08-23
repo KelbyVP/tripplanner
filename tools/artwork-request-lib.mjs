@@ -150,7 +150,16 @@ export async function requestArtwork(pb, flags, createdBy) {
   }
   const prior = live || existing
     .slice()
-    .sort((a, b) => (b.attempt || 0) - (a.attempt || 0))[0]
+    .sort((a, b) => {
+      const byAttempt = (b.attempt || 0) - (a.attempt || 0)
+      if (byAttempt) return byAttempt
+      // Final tiebreak (defect C46). This sort picks a WINNER -- `[0]` seeds
+      // `supersedes` and the next `attempt` -- and several prior rows share an
+      // attempt number routinely. Without this the retry chains off whichever
+      // row PocketBase happened to return first. Ids are monotonic, so the
+      // greater id is the later row.
+      return String(b.id || "").localeCompare(String(a.id || ""))
+    })[0]
   const body = buildRequestRecord({
     subject,
     collection: parsed.collection,

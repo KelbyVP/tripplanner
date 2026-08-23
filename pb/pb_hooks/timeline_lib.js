@@ -312,7 +312,11 @@ function buildDayTimeline(day, occasions, activities) {
 function buildTripTimeline(days, occasions, activities) {
   var list = Array.isArray(days) ? days.slice() : []
   list.sort(function (a, b) {
-    return String(a.date || "").localeCompare(String(b.date || ""))
+    var c = String(a.date || "").localeCompare(String(b.date || ""))
+    if (c) return c
+    // Final tiebreak (defect C46): ids are monotonic, so two day rows on the
+    // same date get a stable order instead of the caller's accidental one.
+    return String(a.id || "").localeCompare(String(b.id || ""))
   })
   var out = []
   for (var i = 0; i < list.length; i++) {

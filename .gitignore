@@ -8,7 +8,8 @@ pb/pocketbase.exe
 
 # Nested git repos / local agent state
 docs/brochure-share/
-.claude/
+.claude/*
+!.claude/settings.json
 
 # Node
 node_modules/

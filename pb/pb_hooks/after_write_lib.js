@@ -250,6 +250,58 @@ function validateArtworkOfCatalog(app) {
   }
 }
 
+/**
+ * The live schema, as a function the pipeline contract can question:
+ * name -> string[] of field names, or null when the collection is absent.
+ */
+function schemaReader(app) {
+  return function (name) {
+    var col
+    try {
+      col = app.findCollectionByNameOrId(name)
+    } catch (err) {
+      return null
+    }
+    if (!col) return null
+    return collectionFieldNames(col)
+  }
+}
+
+/**
+ * The boot guard for invariant I3.
+ *
+ * A descriptor is a PROMISE about a collection and a catalog table; this is
+ * where the promise is checked against what the migrations actually built. It
+ * is the check that was missing when `captions` shipped without the autodate
+ * pair every caption comparator sorts on: the promise lived in one file, the
+ * schema in another, and nothing compared them, so the pipeline went silently
+ * wrong instead of loudly refusing to start.
+ *
+ * Every descriptor is checked against the schema; every WIRED descriptor also
+ * has its catalog table checked, row by row, so a subject type added with a
+ * slot missing cannot enqueue a half-built asset.
+ */
+function validateDescriptors(app) {
+  var contract = require(`${__hooks}/pipeline/contract.js`)
+  var descriptors = require(`${__hooks}/pipeline/descriptors.js`)
+  var catalog = require(`${__hooks}/catalog.js`)
+  var schemaOf = schemaReader(app)
+  var all = descriptors.ALL
+  for (var i = 0; i < all.length; i++) {
+    contract.assertAgainstSchema(all[i], schemaOf)
+  }
+  var wired = descriptors.ENQUEUE
+  for (var w = 0; w < wired.length; w++) {
+    var d = wired[w]
+    contract.assertCatalogTable(
+      d,
+      catalog[d.catalogTable],
+      schemaOf,
+      require(`${__hooks}/` + d.packModule)
+    )
+  }
+}
+
 var catalogChecked = false
 
 function collectionsReady(app) {
@@ -266,6 +318,7 @@ function validateCatalog(app) {
   if (!collectionsReady(app)) return
   validateParentOf(app)
   validateArtworkOfCatalog(app)
+  validateDescriptors(app)
   catalogChecked = true
 }
 
@@ -280,6 +333,7 @@ module.exports = {
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
+  validateDescriptors: validateDescriptors,
   validateCatalog: validateCatalog,
   ensureCatalog: ensureCatalog,
 }

@@ -89,7 +89,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $CopyPath "data.db"))) {
 
 if (-not $ManifestPath) { $ManifestPath = [string]$env:TP_CONTENT_MANIFEST }
 if (-not $ManifestPath) {
-  $ManifestPath = Join-Path $Root "docs\phase-a-depth2-2026-08-21.md"
+  # docs/phase-a-depth2-2026-08-21.md is superseded by depth-3
+  # (docs/phase-a-depth3-2026-08-23.md, written after the 012_autodate
+  # migration) -- default to the current live manifest, not the stale one.
+  $ManifestPath = Join-Path $Root "docs\phase-a-depth3-2026-08-23.md"
 }
 if (-not (Test-Path -LiteralPath $ManifestPath)) {
   Write-Fail ("unreadable manifest: " + $ManifestPath)

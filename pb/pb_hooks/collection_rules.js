@@ -50,6 +50,57 @@ var RULES = {
   },
 }
 
+/**
+ * The autodate pair every collection carries.
+ *
+ * PocketBase does NOT give a base collection created/updated; they are autodate
+ * fields a collection must declare. `define()` never declared them, and the only
+ * autodate in the tree came from an Admin-UI migration that patched one
+ * collection by its generated id. So the pipeline comparators sorted on fields
+ * 31 of 33 collections did not have, every comparison tied, and a stale
+ * published caption kept its subject_key|role slot for ever.
+ *
+ * One function, called by `define()` and by `001_access_spine.js` (which builds
+ * `scopes` by hand) and by `012_autodate.js` (which back-fills a data dir built
+ * before either did). A new collection cannot miss the pair, because it does not
+ * get to choose.
+ */
+/**
+ * The one declaration of the autodate pair. `pipeline/contract.js` reads the
+ * NAMES from here rather than repeating them, so a descriptor that fails to
+ * promise them is a boot failure against this list and not against a second
+ * copy of it. Never write these two names anywhere else.
+ */
+var TIMESTAMPS = [
+  {
+    type: "autodate",
+    name: "created",
+    onCreate: true,
+    onUpdate: false,
+  },
+  {
+    type: "autodate",
+    name: "updated",
+    onCreate: true,
+    onUpdate: true,
+  },
+]
+
+/** Fresh field objects, so a caller that mutates one cannot edit the list. */
+function timestampFields() {
+  var out = []
+  for (var i = 0; i < TIMESTAMPS.length; i++) {
+    var f = TIMESTAMPS[i]
+    out.push({
+      type: f.type,
+      name: f.name,
+      onCreate: f.onCreate,
+      onUpdate: f.onUpdate,
+    })
+  }
+  return out
+}
+
 function rel(name, collectionId, opts) {
   opts = opts || {}
   return {
@@ -81,7 +132,7 @@ function define(app, users, scopes, name, template, extraFields, opts) {
         rel("created_by", users.id, { required: true }),
       ]
     : []
-  var allFields = baseFields.concat(extraFields || [])
+  var allFields = baseFields.concat(extraFields || []).concat(timestampFields())
 
   var existing = null
   try {
@@ -127,6 +178,8 @@ module.exports = {
   SO: SO,
   BY: BY,
   RULES: RULES,
+  TIMESTAMPS: TIMESTAMPS,
   rel: rel,
   define: define,
+  timestampFields: timestampFields,
 }

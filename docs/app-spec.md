@@ -35,8 +35,12 @@ Android as of 2026-08-15. This section is the origin of the decision, not a riva
 
 ### 0.2 Server state this client builds against
 
-Production `:8091` holds scopes, trips, days, occasions, activities, tasks, documents, entry
-requirements, cash plans, packing plans, artworks, and captions. Section 12 maps each screen
+Production `:8091` holds scopes, trips, days, occasions, activities, tasks (including the entry
+requirement fields added by `005_entry_requirements.js`), documents, cash plans, and artworks.
+**`packing_plans` and `captions` are not yet seeded on `:8091`.** Their migrations
+(`009_packing_plans.js`, `011_captions.js`) define the collections, but the dated content
+manifest `docs/phase-a-depth2-2026-08-21.md` records no rows for either, and
+`tools/verify-prod.ps1` treats both as expected-missing. Section 12 maps each screen
 to its collection. The client still reads trip data from the fixture through
 `FixtureRepository` / `ITripRepository`. Store and sync are 3.5 / 3.6.
 
@@ -1846,8 +1850,9 @@ The client obeys that and makes it work:
 | Expenses, settle-up | `expenses` | **Live** on server |
 | Scope chip, member list | `scopes`, membership, `visible_peers` | **Live** on server |
 | Notifications | `push_tokens`, `notice_log` | **Live**. Client registers no token. |
-| Packing, wardrobe, outfits | `packing_plans`, `items`, `outfits` | **Live** on server. Client pack screen not bound. |
-| Artworks, captions | `artworks`, `captions` | **Live**. Client channel reads approved media. |
+| Packing, wardrobe, outfits | `packing_plans`, `items`, `outfits` | `items` and `outfits` **live** on server. **`packing_plans` not yet seeded on `:8091`** (migration only). Client pack screen not bound. |
+| Artworks | `artworks` | **Live** on server (88 rows). Client channel reads approved media. |
+| Captions | `captions` | **Not yet seeded on `:8091`** (migration only). Client channel reads the exported manifest. |
 | Leave-by | `days` ashore fields, `segments`, `places` | Fixture leave-by screen in tree. Offline tiles and routing not built. |
 | Capture, journal, purge | `memories` (photo, **video**, audio), `device_clocks` | Not built. Phase P face models are in `client/assets/models/`. |
 | Import review (§10.6) | `memories` with `source=imported`, `days`, `occasions`, `device_clocks` | Not built |

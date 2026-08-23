@@ -28,17 +28,40 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 
 ### Current tree
 
-Branch `master`, HEAD `9d9cc56` (PR #53, split TripPlannerNetwork).
+Branch `master`, HEAD `ebf03bb` (PR #54, docs copy-up after Waves 3–4).
 
 | Wave | State |
 |---|---|
 | 1 | Done. Phase P steps P.0–P.5 and stage 2 (GitHub PRs 16–24). Models under `client/assets/models/` (yunet, sface, ocec, `probe_face.jpg`). Phase A depth 1 recorded in `docs/phase-a-depth1-2026-08-20.md` (`data.db` sha256 `a378bb2357aec91322e40287e09a76dbf1127e1713449b05018a505ccba25bb1`). |
 | 2 | Done. Phase 0 steps 0.1–0.7 and 0.9–0.13 (GitHub PRs 34–45). Step 0.8 writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
-| 3 | **Done.** Phase A depth 2 (GitHub PRs 46–47, 50, 52). Dated `pb_data` copy, content manifest `docs/phase-a-depth2-2026-08-21.md`, `tools/verify-prod.ps1` green, A.5 restore log `docs/phase-a-depth2-restore-2026-08-21.md`. |
+| 3 | **Done.** Phase A depth 2 (GitHub PRs 46–47, 50, 52). Dated `pb_data` copy, content manifest `docs/phase-a-depth2-2026-08-21.md` (superseded — see below), `tools/verify-prod.ps1` green, A.5 restore log `docs/phase-a-depth2-restore-2026-08-21.md`. |
 | 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48–49, 51, 53). `ITripRepository` + `FixtureRepository`; async `IAssetTransport`; `AssetChannel`; `TripPlannerCore` does not link `Qt6::Network`. |
 | 5 | **Next.** Brief 10. |
 
 Ignore draft GitHub PRs 25–33 (capture/memories).
+
+**Ahead of the wave order, committed on `recovery/i3-rewire-2026-08-22`, not yet merged to
+`master`.** The autodate root-cause fix (TDD steps 1.2, including its comparator tail, gap C46,
+and 1.5), the derivation engine (TDD steps 2.1 and 2.2), and the `tools/` CLI unification (2.4)
+are done and gate-green: `assertions 1631/1631`, `coverage line 99.75 branch 95.6`. This branch
+also carries a recovery from a 2026-08-22 working-tree discard that reverted the just-landed I3
+rewiring on tracked files — see the destructive-git guard below — re-done on top of the
+untracked files that survived, landing above the pre-incident count (1621).
+
+**The production instance is now migrated, as of 2026-08-23.** Claude Code executed it in
+session, **not** by following `docs/autodate-migration-runbook.md` step 1. The runbook prescribed
+stopping the service and `robocopy`-ing `pb_data` to a dated folder; the migration instead used
+PocketBase's native backup endpoint, which snapshots consistently with the service running.
+**There is no `pb_data-2026-08-23` folder** — do not go looking for one. `:8091` runs 33 collections, all 33
+carrying `created`/`updated`, so `captions` there can republish. A native PocketBase backup,
+`pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, no downtime, no file copy), was taken first
+as the rollback point. The safety check passed: all 31 pre-existing collections identical in both
+row count and `ids_sha256` before and after — schema changed, data did not. The two collections
+`012` found missing (`packing_plans`, `captions`, from migrations `009` and `011`, never
+previously applied to production) arrived empty. The current content manifest is
+`docs/phase-a-depth3-2026-08-23.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
+live read-only probe against it passes: `PASS  rules 33/33  counts 33/33  unique-index
+idx_tasks_concern`.
 
 ## Working agreements
 
@@ -66,6 +89,45 @@ Model tiers for agents:
 | Fable | Novel derivation, adversarial review, subtle multi-system debugging, long autonomous runs. |
 | Sonnet | Prescriptive implementation: cause pinned, design dictated, stop conditions explicit. |
 | Haiku | Mechanical sweeps. |
+
+"The default" above means *the default choice when the work fits that row* — it is not a
+value the tool supplies on its own. Omitting `model` inherits the session model silently,
+which is not a choice.
+
+**This table is enforced, not advised.** `tools/hook-require-model-tier.mjs` runs as a
+`PreToolUse` hook on `Agent` and `Workflow` and refuses any call that did not pick a tier:
+an `Agent` call with no `model`, or a workflow with a bare `agent(...)`. It does not pick
+the tier — it only rejects the call that picked none. `model: "opus"` always passes, because
+that is a decision. Forks are exempt; they inherit the parent model by design.
+
+The hook exists because on 2026-08-22 an orchestration run put roughly 100 agents on Opus by
+omitting the option — adversarial verifiers and gate-runners included — while this very table
+sat in the brief each of those agents was reading. Same failure as the artwork/caption
+twinning: a rule in prose with nothing structural behind it.
+
+The wiring lives in `.claude/settings.json`, which `.gitignore` tracks explicitly
+(`.claude/*` then `!.claude/settings.json`) even though the rest of `.claude/` — including
+`.claude/settings.local.json` — stays ignored. Both the script and the hook registration are
+versioned; a new machine gets both from a clone, with nothing to re-add by hand.
+
+**A second `PreToolUse` guard, same shape, now the same fix.** `tools/hook-block-destructive-git.mjs`
+refuses `git restore`, `git checkout` of paths, `git clean`, and `git reset --hard` (and any
+Bash/PowerShell command shaped like them) so an agent cannot silently discard uncommitted
+working-tree state. It exists because on 2026-08-22 exactly that discard reverted tracked files
+(`pb/pb_hooks/catalog.js`, `after_write_lib.js`, `artwork.pb.js`, and the seven superseded
+artwork/caption hook twins) to `master` HEAD and threw away hours of gate-green I3 rewiring;
+only untracked files survived, because a discard cannot touch what git does not track.
+Recovery re-did the lost wiring on top of the surviving engine on `recovery/i3-rewire-2026-08-22`
+and landed with a higher assertion count than before the incident (1629 vs 1621) — restored, and
+improved. Like the model-tier hook, its registration now lives in the tracked
+`.claude/settings.json` alongside the model-tier entry — both the script and the `PreToolUse`
+entry are versioned, with nothing to re-add on a new machine. If something must be undone, the
+fix is to rewrite that specific file deliberately and say so — never
+`restore`/`checkout`/`clean`/`reset --hard`.
+
+**Kelby granted standing commit authority on 2026-08-22.** Commit when prudent, without asking
+first. This does not extend to push or to opening a PR — those still wait for Kelby unless he
+says otherwise for a given piece of work.
 
 The Agent tool has no effort parameter. Put the effort in the brief: "think hard, weigh
 alternatives" for deep work, "execute directly" for mechanical work. Pass known `file:line`
@@ -121,6 +183,18 @@ When Kelby asks for something, take it all the way to done.
 - Report what happened. If a test fails, show the output. Never report "fixed" without evidence.
 - Never size the work in person-days or weeks. Agents run it, so measure by dependency, by
   verification cycles, and by the decisions Kelby must make.
+- **No throat-clearing.** Kelby prohibits it (2026-08-22). Open with the finding, not with a
+  preamble about the answer you are about to give. "Two facts, no editorializing", "Let me be
+  direct", "Short answer:", "Here's what I found" — all of it is throat-clearing, including the
+  kind that announces its own brevity. Delete the run-up and start at the first real word.
+- **No credibility-signalling.** Kelby prohibits this too (2026-08-23). Do not advertise your own
+  rigor, honesty, or thoroughness — report the result and let it stand. Banned: "worth naming",
+  "worth knowing", "to be honest", "tracked honestly, not quietly", "I verified rather than
+  assumed", "I re-ran it myself rather than trust X", "that detail had teeth", and any header
+  that grades your own finding ("false positive on its main claim, correct on a detail").
+  Narrating that you checked something is not evidence; the number is. If a gate was re-run,
+  give the number. If a doc was wrong, say what was wrong and that it is fixed. Flagging your own
+  mistakes is required by agreement 3, but flag them as facts, not as a display of candour.
 
 ### 4. Run every shell command through PowerShell
 
@@ -171,6 +245,22 @@ or another person's backup.
 **This principle does not weaken I1, I5, or I6.** Scope isolation stays. Fail-closed stays. No
 derived artifact crosses a scope boundary. All three prevent accidents.
 
+### 6. Fix the root cause
+
+Kelby settled this on 2026-08-22: **always fix the root cause, never the symptom.**
+
+A workaround leaves in place the shape that produced the bug, so the next person walks into it.
+Cost is not a reason to pre-filter the real fix out of the options — a schema change, a
+production re-baseline, or a backup-and-migrate sequence is work Kelby will authorize, and the
+call is his to make, not yours to make quietly by only offering the cheap path.
+
+When you find a defect, say what the underlying cause is, and lead with the fix for that. Name
+the real cost honestly — backups, re-baselines, manifest updates, live `:8091` steps — but do not
+recommend the contained patch on the grounds that it is smaller or safer.
+
+Ask what let the bug exist, not just what the bug is. A missing timestamp is a bug; the missing
+seam that allowed one twin to lack it is the root cause. Fix that one.
+
 ## Commands
 
 ### Server gate — one command, always run before you claim done
@@ -179,9 +269,9 @@ derived artifact crosses a scope boundary. All three prevent accidents.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify.ps1
 ```
 
-Temp PocketBase on port 18091, pack-twin checks, the explicit node test list, coverage floor,
-collection-rule audit. Prints one `PASS  migrations N/N  collections N/N ruled  assertions N/N
-coverage line … branch …` line. Floor **99% line / 95% branch** over the generated include
+Temp PocketBase on port 18091, pack-twin checks, the jscpd duplication gate, the explicit node
+test list, coverage floor, collection-rule audit. Prints one `PASS  migrations N/N  collections
+N/N ruled  assertions N/N  coverage line … branch …  clones N` line. Floor **99% line / 95% branch** over the generated include
 list (Phase 0 step 0.11 done). Fails closed if it cannot parse TAP or the `all files` row.
 Logs stay in `_verify\` on failure; that directory is deleted on success.
 
@@ -213,10 +303,23 @@ fixture label; artwork and captions manifests; asset names in `client/CMakeLists
 ### Production probe
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth3-2026-08-23.md
 ```
 
-Read-only superuser probe against live `:8091`. Asserts rules vs `RULES`, row counts and id hashes vs `docs/phase-a-depth2-2026-08-21.md`. Manifest-absent collections (`packing_plans`, `captions`) are expected-missing. No canary write.
+Read-only superuser probe against live `:8091`. Asserts rules vs `RULES`, row counts and id hashes
+vs `docs/phase-a-depth3-2026-08-23.md` — the current manifest, taken immediately after the `012`
+migration and superseding `docs/phase-a-depth2-2026-08-21.md` (kept, marked superseded, for its
+historical measurements). No manifest-absent collections remain: `packing_plans` and `captions`
+are both present in the depth-3 manifest, empty. No canary write.
+
+It cannot see fields, so it never proved autodate landed by itself — `compareRules` reads only the
+five rule keys and `compareCounts` only `count` + `ids_sha256`. Adding `created`/`updated` moved
+**no rule string and no id hash**, which is exactly what the 2026-08-23 migration run showed: all
+31 pre-existing collections identical in both count and `ids_sha256` before and after. That is how
+the safety check was read as "schema changed, data did not" rather than as proof the schema
+changed at all — the schema half was confirmed separately, by reading fields off the live capture.
+`docs/autodate-migration-runbook.md` (now EXECUTED) owns that sequence, including the re-baseline
+that produced the depth-3 manifest.
 
 ### Client build by hand
 
@@ -240,6 +343,12 @@ Path `Z:\Dad\Coding\TripPlanner\pb\`, port **8091** over Tailscale only (`100.10
 Port 8090 is Health Tracker — do not touch it. Ops entry points are
 `register-and-start.ps1` (add `-Restart` after a hook deploy) and `check-foundation.ps1`.
 
+**Migrated to `012_autodate.js` on 2026-08-23** (`docs/autodate-migration-runbook.md`, now
+EXECUTED). 33 collections, all 33 carrying `created`/`updated`; `captions` can republish there.
+Rollback point is the native PocketBase backup `pre-012-autodate-2026-08-23.zip`
+(223,187,457 bytes) — restoring it is a `pb_data` restore, never `migrate down` (A.3). Current
+content manifest: `docs/phase-a-depth3-2026-08-23.md`.
+
 ## Server architecture
 
 **Schema is code.** `pb/pb_migrations/` is the only place collections and API rules are defined.
@@ -254,6 +363,24 @@ Port 8090 is Health Tracker — do not touch it. Ops entry points are
 - `010_artworks.js` — `artworks` (Brief 08).
 - `011_captions.js` — `captions` (Brief 09). Unique index covers pending rows only, so a
   last-good approved caption may sit beside a refresh.
+- `012_autodate.js` — the autodate repair. Forward-only. Names all 32 collections it must
+  reach — every collection except the built-in `users` — and resolves each **by name**, never by
+  a generated id; uses `fields.add`, never positional
+  `addAt`; skips any collection that already carries `created` (a guard for a dev tree that has
+  already run `012`, not for production — the live capture on 2026-08-23 proved production's
+  `artworks` had never been patched by the retired `1786677406_updated_artworks.js`; that
+  migration never reached `:8091`, and `012` added `created`/`updated` to `artworks` there like
+  every other collection); then backfills `created = updated = '1970-01-01 00:00:00.000Z'`
+  where `created = ''`. PocketBase adds an autodate column as `TEXT DEFAULT '' NOT NULL` and does
+  not backfill, so without that sentinel every legacy row would still tie on exactly the data that
+  had the bug. `down()` is a deliberate documented no-op: rollback is a `pb_data` restore (A.3).
+  The machine-named `1786677406_updated_artworks.js` is deleted (A.4, C25). **Applied to
+  production 2026-08-23** — see "Production instance" below.
+
+`define()` in `collection_rules.js` owns the `TIMESTAMPS` pair for every template, appended in
+tail position by `timestampFields()`. `001_access_spine.js` appends the same pair to the
+hand-built `scopes`, the one collection `define()` cannot reach. Do not hand-write an autodate
+field on a collection again — that is what produced the caption defect.
 
 PocketBase 0.39 multi-relation rules need `.id ?=` (`members.id ?= @request.auth.id`). The bare
 form used in contract prose matches zero rows.
@@ -267,10 +394,16 @@ that has a `scope` field. `catalog.js` holds four tables:
 
 - `PARENT_OF` — child field → parent collection, so scope copies down.
 - `AFTER_WRITE` — collection → check function name.
-- `ARTWORK_OF` — subject collection → facts, roles, subject key, style. Size comes from the
-  style-pack role, not from this table.
-- `CAPTION_OF` — subject collection → facts, occasion facts, roles, subject key, voice.
-  Captions are day-keyed, artwork is stop-keyed. Do not merge the two tables (Brief 09 K5/K9).
+- `ARTWORK_OF` — subject collection → facts, roles, subject key, style, plus the engine slots
+  `project`, `dirtyOn`, `context`, `composition`, and `parent`. Size comes from the style-pack
+  role, not from this table. `dirtyOn` is a **third list**; never default it to `facts`.
+- `CAPTION_OF` — subject collection → facts, occasion facts, roles, subject key, voice, plus
+  `sources` (the trip-wide reads behind the K23 envelope, each carrying its own `onMissing`
+  policy) and `dirtySignals` (an occasion write dirties its parent day's caption, K27).
+  Captions are day-keyed, artwork is stop-keyed. Do not merge the two **tables** (Brief 09
+  K5/K9) — the keying genuinely differs. That is a statement about these two descriptor
+  tables only, and it never was license to duplicate the code that reads them: one engine now
+  reads both. `contract.assertCatalogTable` refuses to boot if a new row omits a required slot.
 
 Add a feature check by naming it in `AFTER_WRITE`, not by branching in denorm. Check bodies for
 packing, artwork, and captions live in `after_write_lib.js`. denorm runs those checks on the
@@ -286,12 +419,169 @@ JS twin under `pb/pb_hooks/*_pack.js`. The gate runs `sync-entry-pack.mjs`,
 `sync-caption-facts.mjs`, and `sync-caption-voice.mjs`. Shared helpers:
 `tools/sync-pack-twin.mjs`. Use `--write` after editing the JSON.
 
-**Artwork and caption pipelines share one shape.** Request tool enqueues, worker leases and
-renders, review tool approves, export tool writes the client bundle. Pairs:
-`tools/artwork-*.mjs` / `tools/caption-*.mjs`; providers under `tools/artwork-providers/` and
-`tools/caption-providers/`. Hook-side: `artwork_prompt_lib.js`, `caption_lib.js`; wired:
-`artwork.pb.js`, `caption.pb.js`, `days_artwork.pb.js`, `days_caption.pb.js`,
-`occasions_caption.pb.js`.
+**Artwork and caption pipelines share one shape. Enqueue is one engine; the tools CLI layer is now
+partial-unify, not hand-copied.** Request tool enqueues, worker leases and renders, review tool
+approves, export tool writes the client bundle. The lease/claim/reclaim/token engine, the queue
+skeleton, the review CLI parse/summarize/dispatch, and the export `pickPublishSet` /
+`nextBundleVersion` / atomic manifest write live once each, in `tools/asset-lease-lib.mjs`,
+`tools/asset-review-lib.mjs`, and `tools/asset-export-lib.mjs`; `tools/caption-hooks.mjs` mirrors
+`tools/artwork-hooks.mjs` for hook-loading boilerplate — every caption tool loads its hook
+modules through it, including `packing_climate_pack.js` for the offline Escape batch.
+`tools/artwork-*-lib.mjs` and
+`tools/caption-*-lib.mjs` re-export from those shared modules rather than each holding their own
+copy, and their `processQueue` / `reviewCommand` are adapters over `runQueue` /
+`makeReviewCommand` rather than second copies of the claim protocol and the review dispatch. What stays separate, deliberately, because the asset physics genuinely differ: artwork's
+single-attempt render + binary `attachFile` vs caption's `generateLoop` (multi-attempt,
+live-facts restamp, `--hold`, K25/K26); `planExport` vs `planCaptionExport`; providers under
+`tools/artwork-providers/` and `tools/caption-providers/`. Hook-side prompt libraries stay
+separate on purpose too (Brief 09 K7): `artwork_prompt_lib.js`, `caption_lib.js`.
+Wired: `artwork.pb.js`, `caption.pb.js`, `derive.pb.js`.
+
+**Both artwork and caption enqueue are on the engine.** `pb/pb_hooks/pipeline/` holds
+`contract.js`, `descriptors.js`, `resolve.js`, `load.js`, `coalesce.js`, `context.js`, and
+`enqueue.js`, and `derive.pb.js` is the one wired half for every subject type and every asset
+type. `ARTWORK_DESCRIPTOR` and `CAPTION_DESCRIPTOR` both drive `enqueue.runAll`.
+`contract.assertAgainstSchema` turns a descriptor that promises a field its collection lacks into
+a boot failure — that is the autodate class.
+
+Everything Brief 09 needs that Brief 08 does not is a descriptor slot or a catalog slot, never a
+branch: `partitionField` (the trip that narrows a repeating date key, K6), `liveStatuses` /
+`lastGoodStatuses` (pending only, so last-good coexists with a refresh, K25), `coalescePolicy`
+(`restamp-and-supersede` against artwork's `skip-if-live`), `contextShape: "envelope"` with
+`CAPTION_OF.days.sources` (the trip-wide snapshot, K23), `snapshotField`, and
+`CAPTION_OF.days.dirtySignals` (an occasion write dirties its parent day's caption, K27 — an
+occasion is never a caption subject of its own).
+
+**Why the engine exists — Kelby's ruling of 2026-08-22 stands.** Before it, nothing structural
+forced the two sides to stay in step, so they drifted, and the drift was silent. Kelby ruled that
+this was a DRY failure caused by a missing seam, not acceptable symmetry. The principle has not
+changed; only the tense has. Hand-copying one pipeline into the other is still forbidden, and the
+seam is now `pipeline/`, so a new copy has no excuse.
+
+The proof was a shipped bug, and production carried it until 2026-08-23. `artworks` got
+`created`/`updated` autodate fields; `captions` did not, because the copy was incomplete and no
+check caught it. Caption comparators sort on those fields, every comparison ties, a stale
+published row beats a freshly regenerated one, and **captions never republish**, with no error.
+The tests passed only because their fixtures fabricated the missing fields.
+`tests/schema/row_shape.js` now refuses a fixture key that the replayed migrations do not
+declare, so a fixture cannot invent a field again. `012_autodate.js` fixed the schema in the
+tree; **Claude Code applied `012` to `:8091` on 2026-08-23** (in session, not via the runbook), so the
+bug is fixed in production too — `captions` there now carries `created`/`updated` like every
+other collection.
+
+The other half of that bug — gap C46, the comparators had no deterministic tiebreak — is now
+**closed in the tree** too. `tools/lib/row-order.mjs` holds `byFifo` (`created` asc + `id` asc)
+and `byRecency` (`created` desc + `id` desc), keyed on `created` and never on
+`updated || created`, because the exporter's own status writes bump `updated`. The "two call
+sites" this section used to cite was wrong: Phase 2.4 authored `pickRequested` in
+`tools/asset-lease-lib.mjs` and `pickPublishSet` in `tools/asset-export-lib.mjs` but nothing
+under `tools/` imported them — only tests did — so `tools/artwork-worker-lib.mjs`,
+`tools/caption-worker-lib.mjs`, `tools/export-artwork-bundle-lib.mjs`, and
+`tools/export-caption-bundle-lib.mjs` still held their own unordered copies, and production ran
+those. The real count was six, not two. All four twins are now thin adapters over the shared
+engine, so there is one comparator per direction. A sweep for the same class found four more
+sites with no cited tiebreak: `tools/artwork-request-lib.mjs` picked the highest-`attempt` prior
+row with `[0]` and nothing to break a tie between rows that share an attempt number (routine on
+a retry chain), and three day sorts ordered on `date` alone (`caption_lib.js` seaRun,
+`timeline_lib.js` buildTripTimeline, `entry_rules_lib.js` resolveRegimeVisits). All four now
+carry an `id` final tiebreak. `tests/schema/comparator_fields.test.js` gained a third assertion —
+every comparator bound to a collection must read `id`, or carry a cited `totalOrder` exemption
+saying why a tie is impossible — so this defect class is a gate failure now, not a doc row. The
+fix reached production the same way `012_autodate.js` did, through
+`docs/autodate-migration-runbook.md` (executed 2026-08-23) — legacy rows there now carry
+`created` for the comparator to key on, so a legacy-vs-legacy tie resolves on `id` instead of
+tying, and a caption regenerated now beats a stale published row.
+
+The fix for the duplication is `docs/tdd-01-architecture.md` §6.3, *one engine, N descriptors*,
+tracked as invariant
+**I3**. The subject-level half is **closed**: `days_artwork_lib.js` and `occasions_artwork_lib.js`
+(~81% identical) and both `.pb.js` wrappers are gone, and `artwork.pb.js` no longer branches on
+the subject collection. The four occasions-only pieces became catalog data —
+`loadDayRow` → `spec.parent` + `load.loadParent`, `promptLib.getUniqueID` →
+`resolve.valueOf(row, "id")` for every subject, `enrichOccasionFromDay` → `spec.parent.merge` +
+`load.mergeParent`, `contextFromOccasion` → `contextFromSubject(row, spec)` reading
+`spec.context` and `spec.composition`.
+
+The asset-level half is **closed** too: `days_caption_lib.js`, `days_caption.pb.js` and
+`occasions_caption.pb.js` are gone. `caption.pb.js`'s create-request path shares the engine's
+projection and context envelope, and `tools/caption-request-lib.mjs` makes its coalescing decision
+with `pipeline/coalesce.js` and `CAPTION_DESCRIPTOR`, so the tool and the hook cannot disagree.
+Three structural guards keep it that way (`tests/artwork/days_request.test.js`): no per-subject
+enqueue library exists on either side, exactly one `.pb.js` registers after-success derivation,
+and no hook or tool requires a `*_artwork_lib` / `*_caption_lib`.
+
+**The tools/ CLI layer is closed too, as of Phase 2.4 — partial unify, not full merge.** The state
+machine and plumbing are shared (`asset-lease-lib.mjs`, `asset-review-lib.mjs`,
+`asset-export-lib.mjs`, `caption-hooks.mjs`); the asset physics stay separate by design (see
+above). `tests/tools/twin_parity.test.js` is the structural gate: for each pair it computes the
+intersection of exported names and requires every shared name to be the *same function object*
+or to sit in a cited `DIVERGENT` allowlist; a dead allowlist entry (naming an export that no
+longer exists on both twins) fails too, so the list cannot rot. A real bug fell out of the work:
+caption's `writeManifest` used a plain `writeFileSync` where artwork used tmp-then-rename, so an
+interrupted caption export could leave a truncated manifest; both now route through
+`asset-export-lib.mjs`'s `writeJsonAtomic`. The blind spot this gate has — a copy disguised by a
+rename (`parseWorkerFlags` vs `parseCaptionWorkerFlags`, `--hold` is caption-only, K15) never
+enters the export-name intersection — is now covered by the jscpd step below, which reads bodies
+rather than names. `tools/register-caption-worker.ps1` exists now; both registration scripts are
+thin callers of `tools/register-asset-worker.ps1`, and `twin_parity` asserts that neither holds its
+own `Register-ScheduledTask`, trigger, settings, principal or runner write. Gap C46 above is now
+closed; it is no longer a remaining item here.
+
+**The twins are actually ON the shared modules now, and the gate runs.** Phase 2.4 wrote
+`asset-lease-lib.mjs`, `asset-review-lib.mjs` and `asset-export-lib.mjs` but wired in only
+`pickRequested`, `pickPublishSet` and `writeJsonAtomic` — the same "authored but nothing imported
+it" shape that let C46 survive its own fix, one level out. `runQueue`, `makeReviewCommand`,
+`nextBundleVersion`, `reclaimExpired`, `canLease`, `claimableFilter`, `parseParamsJson`,
+`shouldContinueLoop`, `parseReviewFlags`, `summarize`, `formatSummary` and `rejectPayload` were
+imported by nothing, so both workers and both review CLIs still ran their own copies of the whole
+claim protocol and the whole review dispatch. Both `processQueue`s are now adapters over
+`runQueue` (artwork injects the render-size preflight, the seed stamp and the single-shot
+render-then-`attachFile` body; caption injects the K25 eligibility filter and `generateLoop`), and
+both `reviewCommand`s are closures from `makeReviewCommand`. `leaseExpiry` stays in `DIVERGENT`
+but is now an adapter, not a copy: `asset-lease-lib.leaseExpiry` takes the fallback as its third
+argument, so caption passes 10 and artwork re-exports the shared 20. The six caption tools load
+`caption_lib.js`, `caption_voice_pack.js`, `catalog.js` and `packing_climate_pack.js` through
+`tools/caption-hooks.mjs`. `tests/tools/twin_parity.test.js` is green and is **in the gate's
+`$testFiles`** — it was written, left red, and exempted in `NOT_YET_GATED`, so the drift guard was
+itself un-run; that exemption is deleted. It gained a fourth assertion per pair: each twin must
+import its shared engine, because a `DIVERGENT` citation otherwise excuses a whole hand-copied
+body from the identity check, which is exactly the hole `leaseExpiry` sat in.
+
+**Do not add a third copy.** A new subject type is a row in `ARTWORK_OF` or
+`CAPTION_OF`, never a new `*_lib.js`; a new asset type is one descriptor. If you must touch one
+side of the artwork/caption pair, check the other side in the same change and say in your report
+whether they still agree. Three of those four sentences are now enforced by the guards named
+above rather than by prose.
+
+**The general duplication gate is wired** — `jscpd --min-lines 20 --threshold 0`,
+definition-of-done item 9. `tools/verify.ps1` runs it over `pb/pb_hooks` and `tools` right after
+the pack twins, fails closed on a nonzero exit, on an unparseable clone count and on a missing
+binary, and prints `clones N` on the PASS line. `jscpd` is a pinned devDependency (`5.0.16`); the
+gate's `npm install` guard now checks for it too. Two ignores, each carrying its reason in the
+script: `**/pb_hooks/*_pack.js` (generated by `sync-*.mjs --write`, already gated by
+`Assert-PackTwin` — a repeated shape inside a curated pack is data) and `**/tools/vendor/**`
+(kept byte-identical to upstream on purpose). `client/` belongs to `client/tools/verify-ui.ps1`;
+`tests/` is out because the artwork and caption suites are meant to be parallel.
+`tests/tools/duplication_gate.test.js` holds the step in place — the flags, the scope, both
+fail-closed paths, the PASS-line report, and a check that every ignore glob still matches a file
+on disk, so the ignore list cannot rot.
+
+The first honest run found **9 clones**, and all 9 were fixed rather than excluded:
+`stableStringify` / `sha256WithBackend` / `sha256Hex` / `sha256Bytes` went to the new
+`pb/pb_hooks/hash_lib.js` (both prompt libs held byte-identical copies — Brief 09 K7 keeps the two
+*prompt* libraries apart, it never asked for two copies of a hash function); `canApprove` became
+`asset-review-lib.makeCanApprove`; both worker `main()` loops became
+`artwork-cli-bootstrap.runWorkerMain` plus `logQueueResult`; six `sync-*.mjs` entry-point tails
+became `sync-pack-twin.runTwinIfMain`; the two `register-*-worker.ps1` scripts became callers of
+`tools/register-asset-worker.ps1`; and `ops-brief03-closeout.ps1` / `ops-brief07-packing.ps1` now
+open with `tools/ops-common.ps1`'s `Connect-TripPlannerOps`.
+
+**Deploying the hooks.** `tools/ops-occasions-artwork.ps1` keeps its filename but now ships the
+whole wired set, including `pb/pb_hooks/pipeline/`, creates that subdirectory on the destination,
+and **deletes** the seven retired files there — left in place they would be a second wired half
+and every subject would enqueue twice. `tests/tools/ops_file_list.test.js` walks the transitive
+`require` closure from the wired halves and fails the gate if a reached file is not shipped, so
+the list cannot go stale and brick `:8091`.
 
 **Absolute Escape dates live only in the seed scripts** (`tools/seed-escape-*.mjs`). The reminder
 engine uses relative start/end prompts. Notification text is always generic — title and body are

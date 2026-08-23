@@ -119,9 +119,24 @@ describe("planExport", () => {
   })
 
   it("published plus newer approved: newest writes, older is superseded (edge)", () => {
+    // `created` is what decides, not `updated` (defect C46): the exporter's own
+    // status writes bump `updated`, so `updated` is inverted here on purpose --
+    // the older row is the one this exporter touched last.
     const rows = [
-      { ...approved[0], id: "old", status: "published", updated: "2026-08-12 10:00:00" },
-      { ...approved[0], id: "new", status: "approved", updated: "2026-08-13 10:00:00" },
+      {
+        ...approved[0],
+        id: "old",
+        status: "published",
+        created: "2026-08-12 10:00:00",
+        updated: "2026-08-14 10:00:00",
+      },
+      {
+        ...approved[0],
+        id: "new",
+        status: "approved",
+        created: "2026-08-13 10:00:00",
+        updated: "2026-08-13 10:00:00",
+      },
     ]
     const plan = planExport({
       approved: [rows[1]],
@@ -203,7 +218,9 @@ describe("planExport", () => {
         image_sha256: "1122334455667788",
         width: 720,
         height: 540,
-        updated: "2026-08-13 10:00:00",
+        // `created` decides (defect C46); `updated` is inverted to prove it.
+        created: "2026-08-13 10:00:00",
+        updated: "2026-08-13 09:00:00",
         bundle_key: "occ-dinner",
       },
       {
@@ -213,7 +230,8 @@ describe("planExport", () => {
         image_sha256: "1122334455667788",
         width: 720,
         height: 540,
-        updated: "2026-08-13 09:00:00",
+        created: "2026-08-13 09:00:00",
+        updated: "2026-08-13 10:00:00",
         bundle_key: "occ-dinner",
       },
     ]
@@ -788,9 +806,24 @@ describe("runExport orchestrator", () => {
   it("apply path publishes the newest approved and supersedes the published row (edge)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-super-"))
     const updates = []
+    // `created` is what decides, not `updated` (defect C46): the exporter's own
+    // status writes bump `updated`, so `updated` is inverted here on purpose --
+    // the older row is the one this exporter touched last.
     const rows = [
-      { ...approved[0], id: "old", status: "published", updated: "2026-08-12 10:00:00" },
-      { ...approved[0], id: "new", status: "approved", updated: "2026-08-13 10:00:00" },
+      {
+        ...approved[0],
+        id: "old",
+        status: "published",
+        created: "2026-08-12 10:00:00",
+        updated: "2026-08-14 10:00:00",
+      },
+      {
+        ...approved[0],
+        id: "new",
+        status: "approved",
+        created: "2026-08-13 10:00:00",
+        updated: "2026-08-13 10:00:00",
+      },
     ]
     try {
       const result = await runExport({

@@ -1,8 +1,13 @@
 /**
- * Phase A depth 2 content manifest (A.2 / A.5).
+ * Phase A content manifest generator and parser (A.2 / A.5).
  * Per collection: row count and sha256 of ids sorted.
  * Encoding: SHA-256 of UTF-8 sorted ids joined by LF (no trailing newline).
  * Read-only. Fail closed without a live source. Never talks to :8090.
+ * Depth is a parameter, not a constant: a re-baseline mints a new depth
+ * (2, 3, ...); DEFAULT_DEPTH is only the fallback when none is given.
+ * MANIFEST_HEADING_RE is the one shared definition of "what a manifest
+ * heading looks like" - tools/verify-prod.mjs imports it from here rather
+ * than keeping its own copy, so the shape is asserted in exactly one place.
  */
 import { createHash } from "node:crypto"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -17,6 +22,17 @@ const EMPTY_SHA256 = createHash("sha256").update("", "utf8").digest("hex")
 export const IDS_ENCODING = "sha256-utf8-lf-sorted-ids"
 export const DEFAULT_HOST = "SERVER-2019"
 export const DEFAULT_OPERATOR = "grok-execute-plan"
+export const DEFAULT_DEPTH = 2
+
+// A content manifest names its Phase A depth. The depth advances on every
+// re-baseline, so match the shape and read the number rather than pinning one.
+export const MANIFEST_HEADING_RE = /Phase A depth (\d+)\b/
+
+function requireDepth(depth) {
+  const d = depth == null ? DEFAULT_DEPTH : depth
+  if (!Number.isInteger(d) || d < 1) throw new Error("invalid depth")
+  return d
+}
 
 export function hashSortedIds(ids) {
   if (!Array.isArray(ids)) throw new Error("ids must be an array")
@@ -62,9 +78,10 @@ export function isoDate(value) {
   return d.toISOString().slice(0, 10)
 }
 
-export function datedDocRelPath(date) {
+export function datedDocRelPath(date, depth) {
   const day = isoDate(date)
-  return "docs/phase-a-depth2-" + day + ".md"
+  const d = requireDepth(depth)
+  return "docs/phase-a-depth" + d + "-" + day + ".md"
 }
 
 export function parseManifestFlags(argv) {
@@ -168,6 +185,7 @@ export async function snapshotFromSource(source) {
 export function buildManifest(meta, collections) {
   const info = meta || {}
   const date = isoDate(info.date)
+  const depth = requireDepth(info.depth)
   const rows = Array.isArray(collections) ? collections : []
   const snaps = rows.map((row) => {
     const name = row && row.name
@@ -181,6 +199,7 @@ export function buildManifest(meta, collections) {
   snaps.sort((a, b) => a.name.localeCompare(b.name))
   return {
     date,
+    depth,
     host: info.host || DEFAULT_HOST,
     operator: info.operator || DEFAULT_OPERATOR,
     source: info.source || "",
@@ -196,6 +215,7 @@ function padCell(value) {
 export function formatManifestMarkdown(manifest) {
   const m = manifest || {}
   const date = isoDate(m.date)
+  const depth = requireDepth(m.depth)
   const host = padCell(m.host || DEFAULT_HOST)
   const operator = padCell(m.operator || DEFAULT_OPERATOR)
   const source = padCell(m.source || "")
@@ -214,7 +234,9 @@ export function formatManifestMarkdown(manifest) {
     })
     .join("\n")
   return (
-    "# Phase A depth 2 — content manifest — " +
+    "# Phase A depth " +
+    depth +
+    " — content manifest — " +
     date +
     "\n" +
     "\n" +
@@ -251,7 +273,9 @@ export function formatManifestMarkdown(manifest) {
     table +
     "\n" +
     "\n" +
-    "Depth 2 (K2) A2 is this manifest. Next is `tools/verify-prod.ps1` (A3) " +
+    "Depth " +
+    depth +
+    " A2 is this manifest. Next is `tools/verify-prod.ps1` (A3) " +
     "and restore rehearsal (A4/A5). Do not treat a generator-only run as " +
     "a production snapshot.\n"
   )
@@ -272,14 +296,16 @@ function stripTicks(value) {
 
 export function parseManifestMarkdown(text) {
   const src = String(text || "")
-  if (!/Phase A depth 2/.test(src)) {
-    throw new Error("not a Phase A depth 2 content manifest")
+  const heading = MANIFEST_HEADING_RE.exec(src)
+  if (!heading) {
+    throw new Error("not a Phase A content manifest")
   }
   if (!/## Collections/.test(src)) {
     throw new Error("Collections table missing")
   }
+  const depth = Number(heading[1])
   const headingDate = src.match(
-    /Phase A depth 2 — content manifest — (\d{4}-\d{2}-\d{2})/
+    /Phase A depth \d+ [—-] content manifest [—-] (\d{4}-\d{2}-\d{2})/
   )
   const date = headingDate ? headingDate[1] : fieldValue(src, "Date")
   isoDate(date)
@@ -320,6 +346,7 @@ export function parseManifestMarkdown(text) {
   }
   return {
     date,
+    depth,
     host: fieldValue(src, "Host"),
     operator: fieldValue(src, "Operator"),
     source: fieldValue(src, "Source"),
@@ -351,8 +378,10 @@ export async function runManifest(opts) {
   const source = await resolveSource(options, env)
   const snaps = await snapshotFromSource(source)
   const date = flags.date || isoDate(options.now || new Date())
+  const depth = options.depth != null ? options.depth : DEFAULT_DEPTH
   const manifest = {
     date,
+    depth,
     host: flags.host || options.host || DEFAULT_HOST,
     operator: flags.operator || options.operator || DEFAULT_OPERATOR,
     source: sourceLabel(source, env.TP_URL),
@@ -360,7 +389,7 @@ export async function runManifest(opts) {
     collections: snaps,
   }
   const markdown = formatManifestMarkdown(manifest)
-  const rel = datedDocRelPath(date)
+  const rel = datedDocRelPath(date, depth)
   const cwd = options.cwd || process.cwd()
   const path = join(cwd, rel)
   let wrote = false

@@ -19,9 +19,20 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
 const pack = require(join(root, "pb/pb_hooks/artwork_style_pack.js"))
+const load = require(join(root, "pb/pb_hooks/pipeline/load.js"))
 
 function styleOf(name) {
   return pack.styles[name]
+}
+
+/**
+ * There is one context function now, for every subject (invariant I3).
+ * contextFromOccasion was the same body plus three pieces of per-subject
+ * knowledge; those three are ARTWORK_OF.occasions slots, so the occasion
+ * context is this call with that catalog row. The assertions are unchanged.
+ */
+function occasionContext(row) {
+  return lib.contextFromSubject(row, catalog.ARTWORK_OF.occasions)
 }
 
 describe("ACTIVE_ARTWORK_PACK_VERSION", () => {
@@ -291,7 +302,7 @@ describe("derivePrompt", () => {
   })
 
   it("occasion context carries the parent port as place (expected)", () => {
-    const ctx = lib.contextFromOccasion({
+    const ctx = occasionContext({
       date: "2026-09-29",
       start: "08:00",
       kind: "other",
@@ -300,7 +311,7 @@ describe("derivePrompt", () => {
     assert.equal(ctx.season, "early autumn light")
     assert.equal(ctx.timeOfDay, "morning")
     assert.equal(
-      lib.contextFromOccasion({
+      occasionContext({
         start: "08:00",
         kind: "dinner",
         port_name: "Halifax",
@@ -308,7 +319,7 @@ describe("derivePrompt", () => {
       "morning"
     )
     assert.equal(
-      lib.contextFromOccasion({
+      occasionContext({
         start: "10:00",
         kind: "pool",
         port_name: "Atlantic",
@@ -317,22 +328,22 @@ describe("derivePrompt", () => {
     )
     assert.equal(ctx.place, "set in Halifax on 2026-09-29")
     assert.equal(
-      lib.contextFromOccasion({ port_name: "Halifax" }).place,
+      occasionContext({ port_name: "Halifax" }).place,
       "set in Halifax"
     )
     assert.notEqual(
-      lib.contextFromOccasion({
+      occasionContext({
         port_name: "Atlantic crossing",
         date: "2026-10-01",
       }).place,
-      lib.contextFromOccasion({
+      occasionContext({
         port_name: "Atlantic crossing",
         date: "2026-10-02",
       }).place
     )
     assert.match(ctx.composition, /that event filling the frame/)
     assert.doesNotMatch(ctx.composition, /landmark/)
-    assert.equal(lib.contextFromOccasion(null).place, undefined)
+    assert.equal(occasionContext(null).place, undefined)
     assert.equal(lib.contextFromSubject({ port_name: "Halifax", kind: "port" }).place, undefined)
   })
 
@@ -348,7 +359,7 @@ describe("derivePrompt", () => {
       port_name: "Halifax",
     }
     const facts = lib.subjectFacts("occasions", row, spec)
-    const ctx = lib.contextFromOccasion(row)
+    const ctx = occasionContext(row)
     const out = lib.derivePrompt(facts, styleOf("journal-watercolour"), ctx)
     assert.match(out.prompt, /^the event itself: Breakfast, every part of that name visible in the scene, as the main subject of the picture/)
     assert.match(out.prompt, /set in Halifax on 2026-09-29/)
@@ -371,7 +382,7 @@ describe("derivePrompt", () => {
       port_name: "Atlantic",
     }
     const facts = lib.subjectFacts("occasions", row, spec)
-    const ctx = lib.contextFromOccasion(row)
+    const ctx = occasionContext(row)
     const out = lib.derivePrompt(facts, styleOf("journal-watercolour"), ctx)
     assert.match(
       out.prompt,
@@ -582,8 +593,13 @@ describe("copySubjectFacts and readPromptContext", () => {
     assert.equal(lib.subjectKey("occasions", merged, spec), "occasions:occ1")
   })
 
-  it("enrichOccasionFromDay copies port date and trip (expected)", () => {
-    const merged = lib.enrichOccasionFromDay(
+  it("the parent merge copies port date and trip (expected)", () => {
+    // enrichOccasionFromDay is gone (invariant I3): which parent, and which of
+    // its fields fold into the facts, are ARTWORK_OF.occasions.parent slots,
+    // and the merge itself is pipeline/load.js. Same assertions.
+    const parentSpec = catalog.ARTWORK_OF.occasions.parent
+    const mergeInto = (target, parent) => load.mergeParent(target, parent, parentSpec.merge)
+    const merged = mergeInto(
       { label: "Breakfast" },
       { port_name: "Halifax", country: "Canada", date: "2026-09-29", trip: "trip1" }
     )
@@ -591,8 +607,8 @@ describe("copySubjectFacts and readPromptContext", () => {
     assert.equal(merged.country, "Canada")
     assert.equal(merged.date, "2026-09-29")
     assert.equal(merged.trip, "trip1")
-    assert.deepEqual(lib.enrichOccasionFromDay({ label: "x" }, null), { label: "x" })
-    const fromGet = lib.enrichOccasionFromDay(
+    assert.deepEqual(mergeInto({ label: "x" }, null), { label: "x" })
+    const fromGet = mergeInto(
       {},
       {
         get(name) {

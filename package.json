@@ -9,5 +9,8 @@
   },
   "dependencies": {
     "pocketbase": "^0.26.2"
+  },
+  "devDependencies": {
+    "jscpd": "^5.0.16"
   }
 }

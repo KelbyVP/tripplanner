@@ -8,7 +8,11 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { createRequire } from "node:module"
+import {
+  captionLib as lib,
+  voicePack as voice,
+  climatePack as climate,
+} from "./caption-hooks.mjs"
 import { DAY_DEFS } from "../tests/fixtures/reference-trip-data.js"
 import { DAYS_SPEC } from "../tests/caption/caption_fixture.js"
 import { generate as ollamaGenerate } from "./caption-providers/ollama-local.mjs"
@@ -19,11 +23,7 @@ import {
   sha256Text,
 } from "./export-caption-bundle-lib.mjs"
 
-const require = createRequire(import.meta.url)
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const lib = require(path.join(root, "pb/pb_hooks/caption_lib.js"))
-const voice = require(path.join(root, "pb/pb_hooks/caption_voice_pack.js"))
-const climate = require(path.join(root, "pb/pb_hooks/packing_climate_pack.js"))
 
 const TRIP_START = "2026-09-26"
 const ATTEMPT_CAP = 24

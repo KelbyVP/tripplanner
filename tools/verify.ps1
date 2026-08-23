@@ -120,7 +120,10 @@ if (-not $healthy) {
 $exitCode = 1
 Push-Location $Root
 try {
-  if (-not (Test-Path (Join-Path $Root "node_modules\pocketbase"))) {
+  if (
+    -not (Test-Path (Join-Path $Root "node_modules\pocketbase")) -or
+    -not (Test-Path (Join-Path $Root "node_modules\.bin\jscpd.cmd"))
+  ) {
     npm install --silent 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
       try { Stop-Process -Id $pbProc.Id -Force } catch {}
@@ -162,6 +165,76 @@ try {
   )
   foreach ($t in $twins) {
     Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName
+  }
+
+  # ---------------------------------------------------------------------------
+  # Duplication gate. Definition-of-done item 9.
+  #
+  # tests/tools/twin_parity.test.js compares EXPORT NAMES between the artwork
+  # and caption twins, so a copy hidden behind a rename - parseWorkerFlags
+  # against parseCaptionWorkerFlags - never enters the name intersection and
+  # parity cannot see it. jscpd reads bodies, which is that blind spot exactly.
+  #
+  # Scope is the server source this gate owns. client/ belongs to
+  # client/tools/verify-ui.ps1, which is a separate gate on purpose. tests/ is
+  # out because the artwork and caption suites are deliberately parallel: each
+  # twin needs its own coverage, and a shared test body would prove one side.
+  $jscpdPaths = @("pb/pb_hooks", "tools")
+  # Ignored, each with the reason it is not code duplication. A glob that
+  # matches nothing on disk fails tests/tools/duplication_gate.test.js, so a
+  # stale entry cannot rot here quietly.
+  $jscpdIgnore = @(
+    # Generated. sync-*.mjs --write emits these from data/*/packs/*.json and
+    # Assert-PackTwin above already fails on a hand edit. A repeated shape
+    # inside a curated pack is DATA, not copied code.
+    "**/pb_hooks/*_pack.js",
+    # Vendored. tools/sync-comfy-client.mjs keeps this byte-identical to its
+    # upstream on purpose, so it is not ours to de-duplicate.
+    "**/tools/vendor/**"
+  )
+  $jscpdMinLines = 20
+  $jscpdThreshold = 0
+  $jscpdExe = Join-Path $Root "node_modules\.bin\jscpd.cmd"
+  if (-not (Test-Path $jscpdExe)) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Fail "jscpd missing at $jscpdExe - run npm install (it is a devDependency)"
+  }
+  $dupOut = Join-Path $TmpRoot "jscpd-out.txt"
+  $dupErr = Join-Path $TmpRoot "jscpd-err.txt"
+  $dupArgs = @(
+    "--min-lines", "$jscpdMinLines",
+    "--threshold", "$jscpdThreshold",
+    "--reporters", "console",
+    "--no-colors",
+    "--no-tips",
+    "--ignore", ($jscpdIgnore -join ",")
+  ) + $jscpdPaths
+  $dupProc = Start-Process -FilePath $jscpdExe `
+    -ArgumentList $dupArgs `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput $dupOut -RedirectStandardError $dupErr `
+    -PassThru -NoNewWindow -Wait
+  $dupText = ""
+  if (Test-Path $dupOut) { $dupText = Get-Content $dupOut -Raw }
+  if (Test-Path $dupErr) { $dupText += "`n" + (Get-Content $dupErr -Raw) }
+  $cloneCount = $null
+  if ($dupText -match '(?m)^Found\s+(\d+)\s+clones\.') { $cloneCount = [int]$Matches[1] }
+  if ($dupProc.ExitCode -ne 0) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $dupText
+    Write-Fail ("duplicated code: jscpd --min-lines {0} --threshold {1} over {2}" -f `
+      $jscpdMinLines, $jscpdThreshold, ($jscpdPaths -join " "))
+  }
+  # Fail closed: an exit 0 we cannot read is not a pass.
+  if ($null -eq $cloneCount) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $dupText
+    Write-Fail "could not parse the jscpd clone count (fail closed)"
+  }
+  if ($cloneCount -ne 0) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    Write-Host $dupText
+    Write-Fail ("jscpd found {0} clones at --min-lines {1}" -f $cloneCount, $jscpdMinLines)
   }
 
   $testOut = Join-Path $TmpRoot "test-out.txt"
@@ -280,7 +353,21 @@ try {
     "tests/tools/coverage_includes.test.js",
     "tests/tools/content_manifest.test.js",
     "tests/tools/verify_prod.test.js",
-    "tests/tools/restore_rehearsal.test.js"
+    "tests/tools/restore_rehearsal.test.js",
+    "tests/caption/export_republish.test.js",
+    "tests/tools/legacy_tiebreak.test.js",
+    "tests/tools/asset_shared.test.js",
+    "tests/tools/twin_parity.test.js",
+    "tests/tools/ops_file_list.test.js",
+    "tests/tools/test_list.test.js",
+    "tests/tools/duplication_gate.test.js",
+    "tests/schema/comparator_fields.test.js",
+    "tests/pipeline/contract.test.js",
+    "tests/pipeline/resolve.test.js",
+    "tests/pipeline/load.test.js",
+    "tests/pipeline/coalesce.test.js",
+    "tests/pipeline/enqueue_engine.test.js",
+    "tests/pipeline/caption_engine.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")
@@ -439,8 +526,8 @@ try {
     Write-Fail ("collections with open rules: {0}/{1} ruled ({2})" -f $colPass, $colTotal, ($openHits -join "; "))
   }
 
-  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}  coverage line {3} branch {4}" -f `
-    $migCount, $colPass, $passAssert, $lineCov, $branchCov)
+  Write-Host ("PASS  migrations {0}/{0}  collections {1}/{1} ruled  assertions {2}/{2}  coverage line {3} branch {4}  clones {5}" -f `
+    $migCount, $colPass, $passAssert, $lineCov, $branchCov, $cloneCount)
   $exitCode = 0
 } finally {
   Pop-Location

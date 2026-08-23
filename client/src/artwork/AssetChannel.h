@@ -81,10 +81,6 @@ public:
     QString subjectKey() const;
     QString role() const;
     QString subjectCollection() const;
-    static QString getUniqueID(const QString &occasionId);
-    static QString occasionSubjectKey(const QString &uniqueId);
-    static QString occasionSubjectKey(const QString &dayId, const QString &start,
-                                      const QString &label);
 
 private:
     IAssetTransport &m_transport;
@@ -160,5 +156,4 @@ private:
     void loadCachedText();
     void persistCachedText();
     void tickCaption();
-    static bool uniqueConflict(const ArtworkReply &reply);
 };

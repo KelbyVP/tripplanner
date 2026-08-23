@@ -899,22 +899,6 @@ QString AssetChannel::cachedFileUrlForDayOccasion(int index) const
     return cachedFileUrlFor(m_dayOccasionKeys.at(index));
 }
 
-QString AssetChannel::getUniqueID(const QString &occasionId)
-{
-    return ArtworkEnsure::getUniqueID(occasionId);
-}
-
-QString AssetChannel::occasionSubjectKey(const QString &uniqueId)
-{
-    return ArtworkEnsure::occasionSubjectKey(uniqueId);
-}
-
-QString AssetChannel::occasionSubjectKey(const QString &dayId, const QString &start,
-                                          const QString &label)
-{
-    return ArtworkEnsure::occasionSubjectKey(dayId, start, label);
-}
-
 QString AssetChannel::lastError() const
 {
     return m_lastError;
@@ -1248,7 +1232,7 @@ void AssetChannel::createCaptionRequested()
                 finishChain();
                 return;
             }
-            if (uniqueConflict(created)) {
+            if (ArtworkEnsure::uniqueConflict(created)) {
                 listCaptions([this](const ArtworkReply &again) {
                     if (again.status == 0) {
                         m_state = kOffline;
@@ -1292,13 +1276,6 @@ void AssetChannel::createCaptionRequested()
             }
             beginCaptionPoll();
         });
-}
-
-bool AssetChannel::uniqueConflict(const ArtworkReply &reply)
-{
-    if (reply.status != 400)
-        return false;
-    return reply.body.contains("validation_not_unique");
 }
 
 #include "moc_AssetChannel.cpp"

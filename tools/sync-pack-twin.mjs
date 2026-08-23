@@ -3,8 +3,28 @@
  * Exit nonzero on pack_version or content-hash drift.
  */
 import fs from "node:fs"
+import path from "node:path"
 import crypto from "node:crypto"
 import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
+
+/** True when `argv` names `metaUrl`'s file as the process entry point. */
+export function isMainModule(argv, metaUrl) {
+  const args = argv || process.argv
+  return Boolean(args[1]) && path.resolve(args[1]) === fileURLToPath(metaUrl)
+}
+
+/**
+ * The tail every sync-*.mjs wrapper ended with, held six times over: resolve
+ * argv[1], compare it to this module, then run the twin and exit on its code.
+ * Six copies of an entry-point guard is six chances for one of them to drift
+ * out of step with the others, which is the shape this branch keeps closing.
+ */
+export function runTwinIfMain(metaUrl, twin, argv) {
+  const args = argv || process.argv
+  if (!isMainModule(args, metaUrl)) return
+  process.exit(twin.run({ write: args.includes("--write") }))
+}
 
 export function stableStringify(value) {
   if (value === null || typeof value !== "object") {

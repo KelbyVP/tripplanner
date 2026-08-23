@@ -2161,8 +2161,8 @@ void TstAssetChannel::ensureOccasionPostsRequestedWithoutClobberingDay()
     channel.ensureOccasion(QStringLiteral("occ1"), QStringLiteral("day-h"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    QCOMPARE(channel.occasionSubjectKey(QStringLiteral("day-h"), QStringLiteral("08:00"),
-                                        QStringLiteral("Breakfast")),
+    QCOMPARE(ArtworkEnsure::occasionSubjectKey(QStringLiteral("day-h"), QStringLiteral("08:00"),
+                                               QStringLiteral("Breakfast")),
              QStringLiteral("occasions:day-h/08-00/breakfast"));
     QTRY_COMPARE(channel.artworkState(), QStringLiteral("requesting"));
     QVERIFY(lastArtworksPostBody(fake).value(QStringLiteral("subject_collection")).toString()
@@ -2247,20 +2247,20 @@ void TstAssetChannel::cachedFileUrlForReadsCacheDisk()
 
 void TstAssetChannel::twoOccasionsKeepDistinctKeys()
 {
-    QCOMPARE(AssetChannel::getUniqueID(QStringLiteral("occ-pool-1")),
+    QCOMPARE(ArtworkEnsure::getUniqueID(QStringLiteral("occ-pool-1")),
              QStringLiteral("occ-pool-1"));
-    QVERIFY(AssetChannel::getUniqueID(QStringLiteral("occ-pool-1"))
-            != AssetChannel::getUniqueID(QStringLiteral("occ-pool-2")));
-    QCOMPARE(AssetChannel::occasionSubjectKey(QStringLiteral("occ-pool-1")),
+    QVERIFY(ArtworkEnsure::getUniqueID(QStringLiteral("occ-pool-1"))
+            != ArtworkEnsure::getUniqueID(QStringLiteral("occ-pool-2")));
+    QCOMPARE(ArtworkEnsure::occasionSubjectKey(QStringLiteral("occ-pool-1")),
              QStringLiteral("occasions:occ-pool-1"));
-    QCOMPARE(AssetChannel::occasionSubjectKey(QStringLiteral("occ-pool-2")),
+    QCOMPARE(ArtworkEnsure::occasionSubjectKey(QStringLiteral("occ-pool-2")),
              QStringLiteral("occasions:occ-pool-2"));
-    QVERIFY(AssetChannel::occasionSubjectKey(QStringLiteral("occ-pool-1"))
-            != AssetChannel::occasionSubjectKey(QStringLiteral("occ-pool-2")));
-    QCOMPARE(AssetChannel::occasionSubjectKey(QStringLiteral("day4"), QStringLiteral("08:00"),
+    QVERIFY(ArtworkEnsure::occasionSubjectKey(QStringLiteral("occ-pool-1"))
+            != ArtworkEnsure::occasionSubjectKey(QStringLiteral("occ-pool-2")));
+    QCOMPARE(ArtworkEnsure::occasionSubjectKey(QStringLiteral("day4"), QStringLiteral("08:00"),
                                                 QStringLiteral("Breakfast")),
              QStringLiteral("occasions:day4/08-00/breakfast"));
-    QCOMPARE(AssetChannel::occasionSubjectKey(QStringLiteral("day5"), QStringLiteral("08:00"),
+    QCOMPARE(ArtworkEnsure::occasionSubjectKey(QStringLiteral("day5"), QStringLiteral("08:00"),
                                                 QStringLiteral("Breakfast")),
              QStringLiteral("occasions:day5/08-00/breakfast"));
 }
@@ -2440,7 +2440,7 @@ void TstAssetChannel::ensureOccasionLiveDownloadDoesNotClobberDayUrl()
                            QStringLiteral("scope-1"));
     QCOMPARE(channel.cachedFileUrl(), dayUrl);
     QTRY_COMPARE(channel.artworkState(), QStringLiteral("ready"));
-    const QString occKey = AssetChannel::occasionSubjectKey(
+    const QString occKey = ArtworkEnsure::occasionSubjectKey(
         channel.dayId(), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(channel.cachedFileUrlFor(occKey).startsWith(QStringLiteral("file:")));
     QTRY_VERIFY(channel.cachedFileUrlFor(occKey) != dayUrl);
@@ -3015,7 +3015,7 @@ void TstAssetChannel::ensureOccasionUniqueRelistsLive()
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kArtworksPath), 1);
-    const QString key = AssetChannel::occasionSubjectKey(
+    const QString key = ArtworkEnsure::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(channel.cachedFileUrlFor(key).startsWith(QStringLiteral("file:")));
     QVERIFY(channel.artworkState() != QStringLiteral("ready"));
@@ -3041,7 +3041,7 @@ void TstAssetChannel::secondOccasionSameContentAdoptsLiveRow()
     channel.ensureOccasion(QStringLiteral("occ2"), QStringLiteral("day4"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    const QString key = AssetChannel::occasionSubjectKey(
+    const QString key = ArtworkEnsure::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(!artworksFilterOf(fake).isEmpty());
     const QString artFilter = artworksFilterOf(fake);
@@ -3072,7 +3072,7 @@ void TstAssetChannel::secondOccasionUniqueConflictAdoptsContentKey()
     channel.ensureOccasion(QStringLiteral("occ2"), QStringLiteral("day4"),
                            QStringLiteral("08:00"), QStringLiteral("Breakfast"),
                            QStringLiteral("scope-1"));
-    const QString key = AssetChannel::occasionSubjectKey(
+    const QString key = ArtworkEnsure::occasionSubjectKey(
         QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QTRY_VERIFY(lastArtworksFilterOf(fake).contains(
         QStringLiteral("subject_key = \"") + key + QLatin1Char('"')));

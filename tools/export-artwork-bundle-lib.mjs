@@ -8,6 +8,13 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
+import {
+  nextBundleVersion,
+  pickPublishSet as assetPickPublishSet,
+} from "./asset-export-lib.mjs"
+
+/** Bundle versioning is not artwork's; both exporters held the same body. */
+export { nextBundleVersion }
 
 export function sha256Bytes(buf) {
   return promptLib.sha256Bytes(buf)
@@ -20,36 +27,17 @@ export function deliverName(key, sha256) {
   return String(key) + "." + String(sha256).slice(0, 8) + ".webp"
 }
 
-export function nextBundleVersion(existing, todayUtc) {
-  const date = todayUtc || new Date().toISOString().slice(0, 10)
-  const prefix = date.replace(/-/g, ".")
-  const current = existing && existing.bundle_version
-  if (current && String(current).startsWith(prefix + ".")) {
-    const n = parseInt(String(current).slice(prefix.length + 1), 10)
-    return prefix + "." + (isFinite(n) ? n + 1 : 1)
-  }
-  return prefix + ".1"
-}
-
+/**
+ * Newest artwork row per `subject_key|role`.
+ *
+ * An ADAPTER over the one publish order in `asset-export-lib.mjs`. Artwork rows
+ * always carry a role from the style pack, so there is no role default to
+ * supply -- that, and only that, is what differs from the caption twin. The
+ * comparator itself is no longer held here: two copies of it are why the
+ * missing tiebreak (C46) survived the autodate fix.
+ */
 export function pickPublishSet(rows) {
-  const list = (rows || [])
-    .slice()
-    .sort((a, b) => String(b.updated || b.created || "").localeCompare(
-      String(a.updated || a.created || "")
-    ))
-  const seen = {}
-  const publish = []
-  const supersede = []
-  for (const row of list) {
-    const k = String(row.subject_key) + "|" + String(row.role)
-    if (!seen[k]) {
-      seen[k] = row
-      publish.push(row)
-    } else {
-      supersede.push(row)
-    }
-  }
-  return { publish, supersede }
+  return assetPickPublishSet(rows, "")
 }
 
 function rowKey(row) {

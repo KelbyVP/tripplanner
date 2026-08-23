@@ -12,9 +12,12 @@ onRecordCreateRequest((e) => {
   }
   var lib = require(`${__hooks}/caption_lib.js`)
   var catalog = require(`${__hooks}/catalog.js`)
-  var helper = require(`${__hooks}/days_caption_lib.js`)
   var voice = require(`${__hooks}/caption_voice_pack.js`)
+  var resolve = require(`${__hooks}/pipeline/resolve.js`)
+  var contextLib = require(`${__hooks}/pipeline/context.js`)
+  var descriptors = require(`${__hooks}/pipeline/descriptors.js`)
   try {
+    var descriptor = descriptors.CAPTION_DESCRIPTOR
     var collection = String(e.record.get("subject_collection") || "")
     var spec = (catalog.CAPTION_OF || {})[collection]
     if (!spec) {
@@ -30,25 +33,26 @@ onRecordCreateRequest((e) => {
     } catch (lookupErr) {
       throw new BadRequestError("caption create: subject not found")
     }
-    var day = helper.dayPlain(subject)
+    // The projection and the trip-wide envelope are the SAME code the
+    // after-success engine runs (invariant I3). A second copy here is what let
+    // the tool and the hook disagree about what a caption was derived from.
+    var day = resolve.project(subject, spec)
     if (!day || !day.trip) {
       throw new BadRequestError("trip is required")
     }
-    var context = helper.buildContext(e.app, day, lib)
-    var merged = {
-      subject_collection: collection,
-      subject_id: subjectId,
-      role: e.record.get("role"),
-      date: day.date,
-      kind: day.kind,
-      port_name: day.port_name,
-      country: day.country,
-      currency: day.currency,
-      ship_time_offset_min: day.ship_time_offset_min,
-      prompt_override: e.record.get("prompt_override"),
-      hold: String(e.record.get("review_note") || "") === "hold",
-      attempt: e.record.get("attempt"),
-    }
+    var context = contextLib.build(e.app, descriptor, spec, collection, subject, lib, day)
+    var merged = resolve.copyFacts(
+      {
+        subject_collection: collection,
+        subject_id: subjectId,
+        role: e.record.get("role"),
+        prompt_override: e.record.get("prompt_override"),
+        hold: String(e.record.get("review_note") || "") === "hold",
+        attempt: e.record.get("attempt"),
+      },
+      day,
+      spec
+    )
     var filled = lib.fillCaptionCreate(merged, spec, voice, context, [])
     if (!filled.ok) {
       throw new BadRequestError(

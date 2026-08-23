@@ -6,8 +6,39 @@
  *   node tools/artwork-worker.mjs --interval-seconds 30
  * Default --interval-seconds 0 is one pass, then exit.
  */
-import crypto from "node:crypto"
 import { promptLib, roleRecipe } from "./artwork-hooks.mjs"
+import {
+  TERMINAL,
+  canLease,
+  claimableFilter,
+  failRow,
+  leaseExpiry,
+  parseParamsJson,
+  pickRequested as leasePickRequested,
+  reclaimExpired,
+  runQueue,
+  shouldContinueLoop,
+  storedStatus,
+} from "./asset-lease-lib.mjs"
+
+/**
+ * The claim protocol is not artwork's to hold. Every one of these was a
+ * byte-for-byte copy of the caption twin's until the engine in
+ * `asset-lease-lib.mjs` was actually wired in; Phase 2.4 wrote that engine and
+ * left both workers running their own copies, which is the same "authored but
+ * nothing imported it" shape that let defect C46 survive its own fix.
+ *
+ * `leaseExpiry` is re-exported rather than adapted because artwork's fallback
+ * IS the shared default of 20 minutes. The caption twin adapts it to 10.
+ */
+export {
+  canLease,
+  claimableFilter,
+  leaseExpiry,
+  parseParamsJson,
+  reclaimExpired,
+  shouldContinueLoop,
+}
 
 export function sha256Bytes(buf) {
   return promptLib.sha256Bytes(buf)
@@ -22,24 +53,17 @@ export function hashBytes(buf) {
   return sha256Bytes(buf)
 }
 
-export function reclaimExpired(rows, now) {
-  const t = now instanceof Date ? now : new Date(now)
-  const out = []
-  for (const row of rows || []) {
-    if (row.status !== "generating") continue
-    if (!row.lease_expires) continue
-    if (new Date(row.lease_expires) < t) out.push(row)
-  }
-  return out
-}
-
+/**
+ * The artwork queue, oldest request first.
+ *
+ * This is an ADAPTER over the one queue order in `asset-lease-lib.mjs`, not a
+ * second copy of it: artwork has no extra eligibility filter, so it passes
+ * none, while the caption twin passes Brief 09 K25's. Holding the comparator
+ * here as well is what produced C46 -- the tiebreak had to be fixed in four
+ * places and was fixed in none.
+ */
 export function pickRequested(rows, maxImages) {
-  const cap = maxImages == null ? 1 : maxImages
-  return (rows || [])
-    .filter((r) => r.status === "requested")
-    .slice()
-    .sort((a, b) => String(a.created || "").localeCompare(String(b.created || "")))
-    .slice(0, cap)
+  return leasePickRequested(rows, maxImages)
 }
 
 export function parseWorkerFlags(argv) {
@@ -61,14 +85,6 @@ export function parseWorkerFlags(argv) {
   return flags
 }
 
-export function shouldContinueLoop(opts) {
-  const o = opts || {}
-  if (o.stop) return false
-  const n = Number(o.intervalSeconds)
-  if (!Number.isFinite(n) || n <= 0) return false
-  return true
-}
-
 export function artworkImageFile(bytes, name) {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || [])
   const fileName = name || "image.png"
@@ -83,23 +99,6 @@ export function artworkImageFile(bytes, name) {
 export async function attachArtworkFile(pb, id, bytes, fields) {
   const file = artworkImageFile(bytes, "image.png")
   return pb.collection("artworks").update(id, { ...(fields || {}), image: file })
-}
-
-export function leaseExpiry(now, leaseMinutes) {
-  const t = now instanceof Date ? new Date(now.getTime()) : new Date(now)
-  t.setUTCMinutes(t.getUTCMinutes() + (leaseMinutes || 20))
-  return t.toISOString()
-}
-
-export function canLease(row, now) {
-  if (!row) return false
-  if (row.status === "requested") return true
-  const t = now instanceof Date ? now : new Date(now)
-  return (
-    row.status === "generating" &&
-    Boolean(row.lease_expires) &&
-    new Date(row.lease_expires) < t
-  )
 }
 
 export function classifyGenerateResult(result, expected) {
@@ -128,75 +127,28 @@ export function classifyGenerateResult(result, expected) {
   return { ok: true }
 }
 
-export function parseParamsJson(row) {
-  const raw = row && row.params_json
-  if (raw == null || raw === "") return {}
-  if (typeof raw === "object" && !Array.isArray(raw)) return raw
-  try {
-    const parsed = JSON.parse(String(raw))
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
-    return {}
-  } catch (err) {
-    return {}
-  }
-}
-
-export function claimableFilter(now) {
-  const t = now instanceof Date ? now : new Date(now)
-  return (
-    'status = "requested" || (status = "generating" && lease_expires < "' +
-    t.toISOString() +
-    '")'
-  )
-}
-
-const TERMINAL = {
-  rejected: true,
-  failed: true,
-  superseded: true,
-  published: true,
-}
-
-function newLeaseToken() {
-  return crypto.randomBytes(16).toString("hex")
-}
-
-async function storedStatus(getRow, row) {
-  if (typeof getRow === "function") {
-    const cur = await getRow(row.id)
-    return cur && cur.status
-  }
-  return row && row.status
-}
-
-async function failRow(updateRow, row, error, log, getRow) {
-  const status = await storedStatus(getRow, row)
-  if (TERMINAL[status]) {
-    log.push({
-      id: row.id,
-      subject_key: row.subject_key,
-      result: "skipped",
-      error: "already " + status,
-      seconds: 0,
-    })
-    return
-  }
-  await updateRow(row.id, {
-    status: "failed",
+/** Fail this row and bump its attempt, through the shared terminal-status gate. */
+function failArtworkRow({ updateRow, row, error, log, getRow }) {
+  return failRow({
+    updateRow,
+    row,
     error,
-    attempt: (row.attempt || 1) + 1,
-    lease_expires: "",
-    lease_token: "",
-  })
-  log.push({
-    id: row.id,
-    subject_key: row.subject_key,
-    result: "failed",
-    error,
-    seconds: 0,
+    log,
+    getRow,
+    patch: { attempt: (row.attempt || 1) + 1 },
   })
 }
 
+/**
+ * The artwork worker pass.
+ *
+ * An ADAPTER over `runQueue` in `asset-lease-lib.mjs`, not a second copy of the
+ * claim protocol. Reclaiming expired leases, skipping held ones, re-reading the
+ * row before leasing, writing a random token and verifying it won the race are
+ * identical on both workers and now live once. What is artwork's alone is here:
+ * the render size preflight, the seed stamp that must land on the generating
+ * write, and the single-shot render-then-attachFile body (Brief 08).
+ */
 export async function processQueue({
   rows,
   provider,
@@ -207,143 +159,101 @@ export async function processQueue({
   attachFile,
   getRow,
 }) {
-  const t = now || new Date()
-  const log = []
-  for (const expired of reclaimExpired(rows, t)) {
-    await updateRow(expired.id, {
-      status: "requested",
-      attempt: (expired.attempt || 1) + 1,
-      lease_expires: "",
-      lease_token: "",
-      error: "lease expired",
-    })
-    expired.status = "requested"
-    expired.attempt = (expired.attempt || 1) + 1
-    log.push({ id: expired.id, result: "reclaimed" })
-  }
-  // Skip rows whose lease is still held.
-  const held = rows.filter((r) => {
-    return (
-      r.status === "generating" &&
-      r.lease_expires &&
-      new Date(r.lease_expires) >= t
-    )
-  })
-  for (const h of held) {
-    log.push({ id: h.id, result: "skipped" })
-  }
-  const batch = pickRequested(rows, maxImages)
-  if (batch.length < 1 && held.length < 1 && log.every((l) => l.result !== "reclaimed")) {
-    return { ok: true, processed: 0, log }
-  }
-  let processed = 0
-  for (const row of batch) {
-    const started = Date.now()
-    let expected
-    try {
-      expected = renderSizeFor(row.role)
-    } catch (err) {
-      await failRow(
-        updateRow,
-        row,
-        String(err && err.message ? err.message : err),
-        log,
-        getRow
-      )
-      processed += 1
-      continue
-    }
-    if (row.seed == null || row.seed === "") {
-      row.seed = promptLib.seedFor(
-        row.subject_key,
-        row.role,
-        row.prompt_hash,
-        row.attempt == null || row.attempt === "" ? 1 : row.attempt
-      )
-    }
-    const current = typeof getRow === "function" ? await getRow(row.id) : row
-    if (!canLease(current, t)) {
-      log.push({ id: row.id, result: "skipped" })
-      continue
-    }
-    const lease = leaseExpiry(t, leaseMinutes)
-    const token = newLeaseToken()
-    await updateRow(row.id, {
-      status: "generating",
-      lease_expires: lease,
-      lease_token: token,
-      seed: row.seed,
-    })
-    if (typeof getRow === "function") {
-      const heldRow = await getRow(row.id)
-      if (
-        !heldRow ||
-        heldRow.status !== "generating" ||
-        String(heldRow.lease_token || "") !== token
-      ) {
-        log.push({ id: row.id, result: "skipped" })
-        continue
+  return runQueue({
+    rows,
+    now,
+    max: maxImages,
+    leaseMinutes,
+    updateRow,
+    getRow,
+    preflight: (row) => {
+      let expected
+      try {
+        expected = renderSizeFor(row.role)
+      } catch (err) {
+        return {
+          ok: false,
+          error: String(err && err.message ? err.message : err),
+          patch: { attempt: (row.attempt || 1) + 1 },
+        }
       }
-    }
-    try {
-      const result = await provider.generate({
-        prompt: row.prompt,
-        negative: row.negative,
-        seed: row.seed,
-        width: expected.width,
-        height: expected.height,
-        params: parseParamsJson(row),
-      })
-      const check = classifyGenerateResult(result, expected)
-      if (!check.ok) {
-        await failRow(updateRow, row, check.error, log, getRow)
-        processed += 1
-        continue
+      if (row.seed == null || row.seed === "") {
+        row.seed = promptLib.seedFor(
+          row.subject_key,
+          row.role,
+          row.prompt_hash,
+          row.attempt == null || row.attempt === "" ? 1 : row.attempt
+        )
       }
-      if (typeof attachFile !== "function") {
-        await failRow(updateRow, row, "attachFile required", log, getRow)
-        processed += 1
-        continue
-      }
-      const attachStatus = await storedStatus(getRow, row)
-      if (TERMINAL[attachStatus]) {
+      return { ok: true, expected }
+    },
+    leaseExtra: (row) => ({ seed: row.seed }),
+    processRow: async (row, ctx) => {
+      const log = ctx.log
+      const expected = ctx.pre.expected
+      try {
+        const result = await provider.generate({
+          prompt: row.prompt,
+          negative: row.negative,
+          seed: row.seed,
+          width: expected.width,
+          height: expected.height,
+          params: parseParamsJson(row),
+        })
+        const check = classifyGenerateResult(result, expected)
+        if (!check.ok) {
+          await failArtworkRow({ updateRow, row, error: check.error, log, getRow })
+          return { processed: 1 }
+        }
+        if (typeof attachFile !== "function") {
+          await failArtworkRow({
+            updateRow,
+            row,
+            error: "attachFile required",
+            log,
+            getRow,
+          })
+          return { processed: 1 }
+        }
+        const attachStatus = await storedStatus(getRow, row)
+        if (TERMINAL[attachStatus]) {
+          log.push({
+            id: row.id,
+            result: "skipped",
+            error: "already " + attachStatus,
+          })
+          return { processed: 0 }
+        }
+        const sha = sha256Bytes(result.bytes)
+        await attachFile(row.id, result.bytes, {
+          status: "approved",
+          provider_id: provider.id || "fake",
+          model_id: result.model_id,
+          seed: row.seed,
+          params_json: JSON.stringify(result.params || {}),
+          image_sha256: sha,
+          width: expected.width,
+          height: expected.height,
+          lease_expires: "",
+          lease_token: "",
+        })
         log.push({
           id: row.id,
-          result: "skipped",
-          error: "already " + attachStatus,
+          subject_key: row.subject_key,
+          result: "approved",
+          seconds: Math.round((Date.now() - ctx.started) / 1000),
         })
-        continue
+        return { processed: 1 }
+      } catch (err) {
+        await failArtworkRow({
+          updateRow,
+          row,
+          error: String(err && err.message ? err.message : err),
+          log,
+          getRow,
+        })
+        return { processed: 1 }
       }
-      const sha = sha256Bytes(result.bytes)
-      await attachFile(row.id, result.bytes, {
-        status: "approved",
-        provider_id: provider.id || "fake",
-        model_id: result.model_id,
-        seed: row.seed,
-        params_json: JSON.stringify(result.params || {}),
-        image_sha256: sha,
-        width: expected.width,
-        height: expected.height,
-        lease_expires: "",
-        lease_token: "",
-      })
-      log.push({
-        id: row.id,
-        subject_key: row.subject_key,
-        result: "approved",
-        seconds: Math.round((Date.now() - started) / 1000),
-      })
-      processed += 1
-    } catch (err) {
-      await failRow(
-        updateRow,
-        row,
-        String(err && err.message ? err.message : err),
-        log,
-        getRow
-      )
-      processed += 1
-    }
-  }
-  return { ok: true, processed, log }
+    },
+  })
 }

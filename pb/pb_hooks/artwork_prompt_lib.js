@@ -2,10 +2,11 @@
 /**
  * Pure artwork prompt library (Brief 08).
  * No database, no clock, no network, no randomness.
- * Requires only artwork_style_pack.js and catalog.js.
+ * Requires only artwork_style_pack.js, catalog.js and hash_lib.js.
  */
 
 var catalog = require("./catalog.js")
+var hashLib = require("./hash_lib.js")
 
 var ACTIVE_ARTWORK_PACK_VERSION = "2026.08.1"
 
@@ -82,59 +83,12 @@ var PROVENANCE_FIELDS = [
   "params_json",
 ]
 
-function stableStringify(value) {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value)
-  }
-  if (Array.isArray(value)) {
-    var parts = []
-    for (var i = 0; i < value.length; i++) parts.push(stableStringify(value[i]))
-    return "[" + parts.join(",") + "]"
-  }
-  var keys = Object.keys(value).sort()
-  var out = []
-  for (var k = 0; k < keys.length; k++) {
-    out.push(JSON.stringify(keys[k]) + ":" + stableStringify(value[keys[k]]))
-  }
-  return "{" + out.join(",") + "}"
-}
-
-function sha256WithBackend(text, backend) {
-  if (backend && backend.node) {
-    var crypto = require("crypto")
-    return crypto.createHash("sha256").update(String(text)).digest("hex")
-  }
-  if (backend && backend.security && backend.security.sha256) {
-    return backend.security.sha256(String(text))
-  }
-  throw new Error("sha256 unavailable")
-}
-
-function sha256Hex(text) {
-  // Never require("crypto") in the PocketBase JSVM: that abort is
-  // uncatchable and the client sees a generic 400.
-  var isNode =
-    typeof process !== "undefined" &&
-    process.versions &&
-    process.versions.node
-  return sha256WithBackend(String(text), {
-    node: isNode,
-    security: typeof $security !== "undefined" ? $security : null,
-  })
-}
-
-function sha256Bytes(buf) {
-  if (!buf || buf.length < 1) return ""
-  var isNode =
-    typeof process !== "undefined" &&
-    process.versions &&
-    process.versions.node
-  if (isNode) {
-    var crypto = require("crypto")
-    return crypto.createHash("sha256").update(buf).digest("hex")
-  }
-  throw new Error("sha256 unavailable")
-}
+// One copy of the hashing primitives, shared with caption_lib.js. See
+// hash_lib.js for why they are not held twice.
+var stableStringify = hashLib.stableStringify
+var sha256WithBackend = hashLib.sha256WithBackend
+var sha256Hex = hashLib.sha256Hex
+var sha256Bytes = hashLib.sha256Bytes
 
 function isEmptyValue(v) {
   return v == null || v === ""
@@ -314,49 +268,42 @@ function timeOfDayFromStart(start) {
   return "evening"
 }
 
-function contextFromSubject(row) {
+/**
+ * The prompt context for ANY artwork subject. There used to be a second body,
+ * contextFromOccasion, whose whole difference from this one was three pieces of
+ * per-subject knowledge - read the clock instead of the kind table, add a place
+ * phrase, add a composition line - and which reached into catalog.ARTWORK_OF
+ * for a hard-coded "occasions". All three are `spec` now (invariant I3), so a
+ * new subject type is a catalog row rather than a third context function.
+ *
+ *   spec.context.timeOfDay   the field the clock is read from; without it the
+ *                            kind table answers, falling back to `start`
+ *   spec.context.place       whether this subject gets a "set in ..." phrase
+ *   spec.composition         the per-subject framing line
+ *
+ * Called with no spec (the pack-level prompt reproduction check), it behaves
+ * exactly as the single-subject body always did.
+ */
+function contextFromSubject(row, spec) {
   var out = {}
+  var ctx = (spec && spec.context) || {}
   var season = seasonFromDate(row && row.date)
   if (nonEmpty(season)) out.season = season
-  var kind = row && row.kind
-  var tod = kind && TIME_OF_DAY[kind]
-  if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
+  var tod
+  if (ctx.timeOfDay) {
+    tod = timeOfDayFromStart(row && row[ctx.timeOfDay])
+  } else {
+    var kind = row && row.kind
+    tod = kind && TIME_OF_DAY[kind]
+    if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
+  }
   if (nonEmpty(tod)) out.timeOfDay = tod
-  return out
-}
-
-function contextFromOccasion(row) {
-  var out = {}
-  var season = seasonFromDate(row && row.date)
-  if (nonEmpty(season)) out.season = season
-  var tod = timeOfDayFromStart(row && row.start)
-  if (nonEmpty(tod)) out.timeOfDay = tod
-  if (nonEmpty(row && row.port_name)) {
+  if (ctx.place && nonEmpty(row && row.port_name)) {
     out.place = "set in " + String(row.port_name)
     if (nonEmpty(row.date)) out.place += " on " + String(row.date)
   }
-  var spec = catalog.ARTWORK_OF && catalog.ARTWORK_OF.occasions
   if (spec && nonEmpty(spec.composition)) out.composition = String(spec.composition)
   return out
-}
-
-function enrichOccasionFromDay(merged, dayRow) {
-  var dest = merged || {}
-  if (!dayRow) return dest
-  var port = fieldValue(dayRow, "port_name")
-  var country = fieldValue(dayRow, "country")
-  var date = fieldValue(dayRow, "date")
-  var trip = fieldValue(dayRow, "trip")
-  if (!isEmptyValue(port)) dest.port_name = port
-  if (!isEmptyValue(country)) dest.country = country
-  if (date && typeof date.toISOString === "function") {
-    dest.date = String(date.toISOString()).slice(0, 10)
-  } else if (!isEmptyValue(date)) {
-    dest.date = date
-  }
-  if (trip && typeof trip === "object" && trip.id) dest.trip = String(trip.id)
-  else if (!isEmptyValue(trip)) dest.trip = trip
-  return dest
 }
 
 function dayNumber(tripStart, date) {
@@ -594,7 +541,7 @@ function leaseClaimAllowed(existing, incoming, now) {
 function reproduceCheck(row, spec, style, context) {
   var ctx = context
   if (!ctx || (!nonEmpty(ctx.season) && !nonEmpty(ctx.timeOfDay))) {
-    ctx = contextFromSubject(row)
+    ctx = contextFromSubject(row, spec)
   }
   var resolved = resolvePrompt(row, spec, style, ctx)
   var expected = promptHash(resolved.prompt, resolved.negative)
@@ -616,8 +563,6 @@ module.exports = {
   copySubjectFacts: copySubjectFacts,
   readPromptContext: readPromptContext,
   contextFromSubject: contextFromSubject,
-  contextFromOccasion: contextFromOccasion,
-  enrichOccasionFromDay: enrichOccasionFromDay,
   deriveBundleKey: deriveBundleKey,
   renderFact: renderFact,
   promptHash: promptHash,
