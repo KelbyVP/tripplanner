@@ -86,6 +86,12 @@ tp_add_cpp_test(tst_caption_channel tst_caption_channel.cpp)
 target_include_directories(tst_caption_channel PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Brief 10 seam 1: pure day-identity projection. No Network module.
+tp_add_cpp_test(tst_day_identity_project tst_day_identity_project.cpp)
+
+# Brief 10 seam 2: last-good day calendar on disk. Temp root. No Network module.
+tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp)
+
 # Seam 1: fake transport. Do not link the Network module on this binary.
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE
