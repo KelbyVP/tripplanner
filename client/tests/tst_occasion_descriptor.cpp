@@ -263,6 +263,28 @@ void scriptCalendar(FakeArtworkTransport &fake)
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(twoDays()));
 }
 
+/// How many diary GETs named one particular day id in their filter. Brief 11
+/// PR 4 gave the repository a prefetch walk (K23), so the wire now also carries
+/// the OTHER dates of the calendar. What K8 pins is that the visible day is
+/// listed once, by the day id the repository itself holds - not that the whole
+/// process only ever issues one occasion GET.
+int listsForDay(const FakeArtworkTransport &fake, const QString &dayId)
+{
+    int n = 0;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QStringLiteral("GET")
+            || call.url.path() != kOccasionsPath) {
+            continue;
+        }
+        const QUrlQuery query(call.url.query());
+        if (query.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded)
+                .contains(dayId)) {
+            ++n;
+        }
+    }
+    return n;
+}
+
 QString clientRoot()
 {
     return QStringLiteral(TP_CLIENT_ROOT);
@@ -866,8 +888,11 @@ void TstOccasionDescriptor::repositoryServesLiveRowsAndTagsTheSourceLive()
     QCOMPARE(rows.at(0).name, QStringLiteral("Ashore / tender"));
     QCOMPARE(rows.at(0).start, QStringLiteral("08:00"));
     QCOMPARE(repo.occasionSource(), QStringLiteral("live"));
-    // K8: the day id came from the repository's own visible day.
-    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 1);
+    // K8: the day id came from the repository's own visible day, and the
+    // visible day is listed once. The second date on the wire is the K23
+    // prefetch walk, and it names day-04, never day-03.
+    QCOMPARE(listsForDay(fake, kDayId), 1);
+    QCOMPARE(listsForDay(fake, QStringLiteral("day-04")), 1);
 }
 
 void TstOccasionDescriptor::repositoryPaintsTheHonestEmptyDayNotStaleFixtureRows()

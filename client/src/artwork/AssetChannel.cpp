@@ -24,6 +24,11 @@ const QString kEmpty = QStringLiteral("empty");
 const QString kNone = QStringLiteral("none");
 const QString kLastGood = QStringLiteral("lastGood");
 const QString kLive = QStringLiteral("live");
+// Brief 11 observability vocabulary: where the painted rows came from, which is
+// a different question from the K4 source the sync chip reads.
+const QString kLogLive = QStringLiteral("live");
+const QString kLogCache = QStringLiteral("cache");
+const QString kLogIdle = QStringLiteral("idle");
 
 QString captionRowText(const QJsonObject &row)
 {
@@ -500,13 +505,33 @@ void AssetChannel::ensureOccasions()
         m_occasionRows.clear();
         m_occasionSource = kNone;
         m_occasionState = kIdle;
+        m_occasionLogSource = kLogIdle;
+        logOccasions(kIdle);
         return;
     }
     if (m_occasionAttempted || m_occasionInFlight)
         return; // K24: a repaint is not a re-list; the timer owns that
+    m_occasionError.clear();
+    m_occasionLogSource = kLogIdle;
+    if (occasionListIsFresh(occasionDateKey())) {
+        // K23 paying off: the prefetch (or an earlier visit) listed this day off
+        // the wire moments ago, and the K24 interval has not run out. The store
+        // holds the server's current answer, so the flip paints from it and
+        // issues no second GET for a day already listed in this process.
+        QJsonArray items;
+        if (m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(), &items)) {
+            m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
+            // Those rows came off the wire, so the chip stays silent (K4): this
+            // is not the stale last-good of a failed read.
+            m_occasionSource = items.isEmpty() ? kEmpty : kLive;
+            m_occasionLogSource = kLogCache;
+            m_occasionAttempted = true;
+            finishOccasions(items.isEmpty() ? kEmpty : kReady, QString());
+            return;
+        }
+    }
     m_occasionAttempted = true;
     m_occasionInFlight = true;
-    m_occasionError.clear();
     loadOccasionLastGood(); // the cache paints before any request is made
     m_occasionState = kChecking;
     notifyChanged();
@@ -531,6 +556,22 @@ void AssetChannel::loadOccasionLastGood()
     // K16: the store holds raw server rows, so every load remaps them.
     m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
     m_occasionSource = kLastGood;
+    m_occasionLogSource = kLogCache;
+}
+
+bool AssetChannel::occasionListIsFresh(const QString &dateKey) const
+{
+    const QDateTime listedAt = m_occasionListedAt.value(dateKey);
+    if (!listedAt.isValid())
+        return false;
+    return listedAt.msecsTo(QDateTime::currentDateTimeUtc()) < occasionRefreshMs();
+}
+
+int AssetChannel::occasionRefreshMs() const
+{
+    // K24 lives on the descriptor, so the interval and the freshness window are
+    // one number rather than two that can drift apart.
+    return m_descriptor.refreshMs > 0 ? m_descriptor.refreshMs : 60000;
 }
 
 void AssetChannel::listOccasions()
@@ -544,15 +585,82 @@ void AssetChannel::listOccasions()
             return;
         }
         const QJsonArray items = itemsOf(reply);
-        m_descriptor.occasions.cacheWrite(m_cacheRoot, occasionDateKey(),
-                                          m_occasionDayId, items);
+        storeOccasionList(occasionDateKey(), m_occasionDayId, items);
         m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
         // K4 case 2: a 200 with no items is the server saying "no rows". The
         // cached rows for that date go with it, so a cancelled excursion
         // leaves the phone instead of painting for ever.
         m_occasionSource = items.isEmpty() ? kEmpty : kLive;
+        m_occasionLogSource = kLogLive;
         finishOccasions(items.isEmpty() ? kEmpty : kReady, QString());
     });
+}
+
+void AssetChannel::storeOccasionList(const QString &dateKey, const QString &dayId,
+                                     const QJsonArray &items)
+{
+    m_descriptor.occasions.cacheWrite(m_cacheRoot, dateKey, dayId, items);
+    m_occasionListedAt.insert(dateKey, QDateTime::currentDateTimeUtc());
+}
+
+void AssetChannel::prefetchOccasions(const QDate &date, const QString &dayId)
+{
+    if (!m_descriptor.occasions.listUrl)
+        return; // artwork, caption and day identity carry no diary
+    const QString id = dayId.trimmed();
+    if (!date.isValid() || id.isEmpty())
+        return; // K8 on this leg too: no day id, no request
+    if (m_baseUrl.isEmpty() || m_password.isEmpty())
+        return; // K13: an idle process reaches no host and opens no store
+    const QString key = date.toString(QStringLiteral("yyyy-MM-dd"));
+    if (key == occasionDateKey())
+        return; // the visible day belongs to ensureOccasions, not to the walk
+    if (occasionListIsFresh(key) || m_occasionPrefetching.contains(key))
+        return; // K23: one request per date
+    m_occasionPrefetching.insert(key);
+    authenticateThen(false, [this, key, id](bool ok) {
+        if (!ok) {
+            m_occasionPrefetching.remove(key);
+            return; // K23: a date the walk cannot reach is skipped, silently
+        }
+        const QUrl url = m_descriptor.occasions.listUrl(QUrl(m_baseUrl), id);
+        m_router.get(url, m_token, [this, key, id](const ArtworkReply &reply) {
+            m_occasionPrefetching.remove(key);
+            if (reply.status != 200)
+                return; // a failed date leaves the store as it was
+            const QJsonArray items = itemsOf(reply);
+            storeOccasionList(key, id, items);
+            logStep(QStringLiteral("occasion-list"),
+                    QStringLiteral("prefetch ") + key + QLatin1Char(' ')
+                        + QString::number(items.size()) + QLatin1Char(' ') + kLogLive);
+        });
+    });
+    // No notifyChanged: the visible rows, state and source are untouched.
+}
+
+void AssetChannel::refreshOccasions()
+{
+    if (!m_descriptor.occasions.listUrl)
+        return;
+    if (m_occasionInFlight)
+        return; // one list at a time; a tick never stacks a second request
+    // K24: the interval has run out for the visible day, so its stored answer
+    // stops counting as current and the next ensure goes back to the server.
+    m_occasionListedAt.remove(occasionDateKey());
+    m_occasionAttempted = false;
+    ensureOccasions();
+}
+
+void AssetChannel::logOccasions(const QString &state) const
+{
+    // Brief 11 observability: one line per visible ensure. `fixture` is the
+    // repository's source tag, never the channel's, so it cannot appear here.
+    const QString key = m_occasionDate.isValid() ? occasionDateKey()
+                                                 : QStringLiteral("-");
+    logStep(QStringLiteral("occasion-list"),
+            state + QLatin1Char(' ') + key + QLatin1Char(' ')
+                + QString::number(m_occasionRows.size()) + QLatin1Char(' ')
+                + (m_occasionLogSource.isEmpty() ? kLogIdle : m_occasionLogSource));
 }
 
 void AssetChannel::finishOccasions(const QString &state, const QString &error)
@@ -560,6 +668,7 @@ void AssetChannel::finishOccasions(const QString &state, const QString &error)
     m_occasionInFlight = false;
     m_occasionState = state; // never `checking`: the chip must always resolve
     m_occasionError = error;
+    logOccasions(state);
     notifyChanged();
 }
 

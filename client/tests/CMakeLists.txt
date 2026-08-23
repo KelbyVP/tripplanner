@@ -124,6 +124,12 @@ tp_add_cpp_test(tst_occasion_descriptor tst_occasion_descriptor.cpp)
 target_include_directories(tst_occasion_descriptor PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Brief 11 seam 2b: the repository's own prefetch walk (K23) and re-list timer
+# (K24). Fake transport. No Network module on this binary (K20).
+tp_add_cpp_test(tst_occasion_repository tst_occasion_repository.cpp)
+target_include_directories(tst_occasion_repository PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Seam 1: fake transport. Do not link the Network module on this binary.
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE

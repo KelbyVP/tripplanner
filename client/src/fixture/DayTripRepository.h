@@ -3,6 +3,8 @@
 #include "DayIdentity.h"
 #include "ITripRepository.h"
 
+#include <QTimer>
+
 class AssetChannel;
 class FixtureRepository;
 
@@ -30,6 +32,13 @@ public:
     /// domain-row answer every ViewModel walks (Brief 10 PR 5).
     QVector<DayIdentityRow> identityDays() const;
     DayIdentityTrip trip() const;
+
+    /// Brief 11 K24: the diary's re-list interval, in milliseconds. It defaults
+    /// to the occasion descriptor's 60 s and lives here rather than in the
+    /// ViewModel, so a projection layer owns no timer and no I/O. Only tests
+    /// shorten it.
+    int occasionRefreshMs() const;
+    void setOccasionRefreshMs(int ms);
 
     TripRepositorySignals &notifier() override;
     const TripSnapshot &snapshot() const override;
@@ -60,6 +69,11 @@ private:
     /// Brief 11 K8 and K23: the repository, not the ViewModel, hands the diary
     /// its visible date and day id, and asks for one list per day.
     void syncOccasions() const;
+    void onOccasionsChanged();
+    /// K23: walk this repository's own days() once the visible day has an
+    /// answer, and ask for one list per other date. Nothing here runs on a
+    /// paint stack, and nothing here touches the visible rows.
+    void prefetchOtherDays();
     void rebuild();
 
     FixtureRepository *m_fixture{nullptr};
@@ -69,7 +83,11 @@ private:
     TripSnapshot m_snapshot;
     DayRow m_day;
     QDate m_selected;
+    /// K24: the diary's own re-list clock. A ViewModel that owned it could not
+    /// be tested without a network and would re-acquire it per consumer.
+    QTimer m_occasionRefresh;
     bool m_hasDay{false};
     bool m_fixtureInSync{true};
+    bool m_occasionsPrefetched{false};
     mutable bool m_started{false};
 };

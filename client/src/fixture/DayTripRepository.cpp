@@ -7,6 +7,14 @@
 
 namespace {
 
+/// Brief 11 K24. Only reached when a descriptor carries no interval of its own.
+const int kDefaultOccasionRefreshMs = 60000;
+
+/// Brief 11 K23. One Escape sailing is 17 days, so a calendar longer than that
+/// is a defect or another trip - either way it must not become a request storm
+/// behind one paint.
+const int kPrefetchDayCap = 17;
+
 /// Server fields only. Brief 12 adds its call-time fields the same way.
 DayRow rowFrom(const DayIdentityRow &row)
 {
@@ -64,9 +72,32 @@ DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *i
         // Brief 11 K24: the diary answers on its own schedule, and the
         // ViewModel repaints on this one signal. It starts nothing itself.
         QObject::connect(m_occasions->channelSignals(), &AssetChannelSignals::changed,
-                         &m_notifier, [this] { emit m_notifier.changed(); });
+                         &m_notifier, [this] { onOccasionsChanged(); });
+        // K24 again: the timer is the repository's, and its interval is the
+        // descriptor's, so the number is stated once.
+        m_occasionRefresh.setInterval(m_occasions->descriptor().refreshMs > 0
+                                          ? m_occasions->descriptor().refreshMs
+                                          : kDefaultOccasionRefreshMs);
+        QObject::connect(&m_occasionRefresh, &QTimer::timeout, &m_notifier,
+                         [this] { m_occasions->refreshOccasions(); });
+        m_occasionRefresh.start();
     }
     rebuild();
+}
+
+int DayTripRepository::occasionRefreshMs() const
+{
+    return m_occasionRefresh.interval() > 0 ? m_occasionRefresh.interval()
+                                            : kDefaultOccasionRefreshMs;
+}
+
+void DayTripRepository::setOccasionRefreshMs(int ms)
+{
+    if (ms <= 0)
+        return; // a zero interval is a busy loop, not a faster diary
+    m_occasionRefresh.setInterval(ms);
+    if (m_occasions)
+        m_occasionRefresh.start();
 }
 
 QVector<DayIdentityRow> DayTripRepository::identityDays() const
@@ -259,8 +290,40 @@ void DayTripRepository::onIdentityChanged()
     rebuild(); // K15: keeps the selected date when the new list still has it
     if (!identityDays().isEmpty())
         syncFixture();
+    // Brief 11 K23: a new calendar is a new prefetch list. The live days may
+    // have just replaced the fixture's, and those are the dates worth storing.
+    m_occasionsPrefetched = false;
     syncOccasions(); // the visible day may have just acquired its id
     emit m_notifier.changed();
+}
+
+/// Brief 11 K24: one signal reaches the ViewModel, whatever moved the diary -
+/// the first list, the 60 s re-list, or a day flip. paintDiary() runs on it.
+void DayTripRepository::onOccasionsChanged()
+{
+    prefetchOtherDays();
+    emit m_notifier.changed();
+}
+
+void DayTripRepository::prefetchOtherDays()
+{
+    if (!m_occasions || m_occasionsPrefetched)
+        return;
+    const QString state = m_occasions->occasionState();
+    if (state != QStringLiteral("ready") && state != QStringLiteral("empty"))
+        return; // K23: the walk starts only once the visible day has an answer
+    m_occasionsPrefetched = true;
+    int budget = kPrefetchDayCap;
+    for (const DayRow &row : days()) {
+        if (row.date == m_day.date)
+            continue; // ensureOccasions already owns the visible day
+        if (budget == 0)
+            break;
+        --budget;
+        // The channel drops a day with no id and one already listed, so this
+        // walk states the policy and nothing else (K8).
+        m_occasions->prefetchOccasions(row.date, row.id);
+    }
 }
 
 void DayTripRepository::syncOccasions() const
