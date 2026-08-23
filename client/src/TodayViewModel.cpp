@@ -6,7 +6,6 @@
 #include "HeroResolve.h"
 #include "ITripRepository.h"
 #include "SkinController.h"
-#include "TripDataParser.h"
 
 #include <QDebug>
 #include <QFile>
@@ -279,9 +278,14 @@ void TodayViewModel::maybeEnsurePostcard()
         m_channel->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
     }
 
-    const TripData &visibleTrip = m_repo->snapshot().visible;
-    const QString visible = visibleTrip.portTitle;
-    m_channel->setVisibleDate(visibleTrip.date);
+    // K5: the repository already chose live, last-good, or fixture rows, so the
+    // key is one read and no branch. K12: an empty live title stays empty here
+    // and the channel idles on it.
+    const DayRow blank;
+    const DayRow *day = visibleDayRow();
+    const DayRow &visibleDay = day ? *day : blank;
+    const QString visible = visibleDay.portTitle;
+    m_channel->setVisibleDate(visibleDay.date);
     m_channel->setPortTitle(visible);
     const QString previous = artworkState();
     m_channel->ensurePostcard();
@@ -294,33 +298,56 @@ void TodayViewModel::maybeEnsurePostcard()
     emit detailChanged();
     syncPollTimer();
     logTodayHero();
-    // Set the flag before the walk so attach cannot re-enter.
-    if (!m_prefetchedAll) {
-        m_prefetchedAll = true;
+    // The calendar the walk keys off can change under the app: the fixture
+    // paints first and a live list lands later. Remember which calendar was
+    // walked, not merely that one was, or the live days are never prefetched.
+    // Set it before the walk so attach cannot re-enter.
+    const QString signature = dayListSignature();
+    if (m_prefetchedSignature != signature) {
+        m_prefetchedSignature = signature;
         prefetchOtherDays();
     }
 }
 
+/// Identifies one calendar. Two lists with the same dates and titles key the
+/// same prefetch, so a repaint or a swipe re-walks nothing.
+QString TodayViewModel::dayListSignature() const
+{
+    if (!m_repo)
+        return QString();
+    const QVector<DayRow> days = m_repo->days();
+    QString signature = QString::number(days.size());
+    for (const DayRow &day : days) {
+        signature += QLatin1Char('|') + day.date.toString(Qt::ISODate)
+            + QLatin1Char('=') + day.portTitle;
+    }
+    return signature;
+}
+
 void TodayViewModel::prefetchOtherDays()
 {
-    const TripData &visibleTrip = m_repo->snapshot().visible;
-    const QString visible = visibleTrip.portTitle;
+    const DayRow blank;
+    const DayRow *visibleRow = visibleDayRow();
+    const DayRow &visibleDay = visibleRow ? *visibleRow : blank;
+    const QString visible = visibleDay.portTitle;
     const QString previous = artworkState();
     QSet<QString> seenDates;
-    for (const TripData &day : m_repo->snapshot().days) {
+    // K14: the repository's own calendar - live, last-good, or fixture rows -
+    // and the ViewModel does not ask which.
+    for (const DayRow &day : m_repo->days()) {
         if (!day.date.isValid() || day.portTitle.trimmed().isEmpty())
             continue;
         const QString iso = day.date.toString(Qt::ISODate);
         if (seenDates.contains(iso))
             continue;
         seenDates.insert(iso);
-        if (iso == visibleTrip.date.toString(Qt::ISODate))
+        if (iso == visibleDay.date.toString(Qt::ISODate))
             continue;
         m_channel->setVisibleDate(day.date);
         m_channel->setPortTitle(day.portTitle);
         m_channel->prefetchPostcard();
     }
-    m_channel->setVisibleDate(visibleTrip.date);
+    m_channel->setVisibleDate(visibleDay.date);
     m_channel->setPortTitle(visible);
     m_channel->retryPending();
     rememberVisibleHero();
@@ -349,7 +376,9 @@ void TodayViewModel::maybeEnsureCaption()
     else if (m_captions->password().isEmpty())
         m_captions->setPassword(qEnvironmentVariable("TP_ARTWORK_PASSWORD"));
 
-    m_captions->setVisibleDate(m_repo->snapshot().visible.date);
+    // K12: the caption is day-keyed, so an empty live title still gets one.
+    const DayRow *day = visibleDayRow();
+    m_captions->setVisibleDate(day ? day->date : QDate());
     m_captions->ensureHeroCaption();
     syncPollTimer();
 }
@@ -523,8 +552,11 @@ void TodayViewModel::rememberVisibleHero()
 {
     if (!m_channel || !m_repo)
         return;
-    const QString visiblePort =
-        splitOnce(m_repo->snapshot().visible.portTitle, QLatin1Char(',')).first;
+    // K27: the day's portName, whichever source produced it. On the fixture the
+    // repository's own first-comma split fills that field, so there is one rule
+    // here and no branch; on a live 2026-10-05 it is empty, and a fixture-keyed
+    // memory would still be claiming Atlantic crossing.
+    const QString visiblePort = visiblePortName();
     if (m_channel->portName() != visiblePort)
         return;
     const QString url = usableCacheFileUrl(m_channel->cachedFileUrl());
@@ -551,24 +583,24 @@ void TodayViewModel::logTodayHero()
     qInfo().noquote() << QStringLiteral("today-hero") << artworkState() << path;
 }
 
+/// The port the repository says is on screen (Brief 10 PR 5).
+QString TodayViewModel::visiblePortName() const
+{
+    const DayRow *day = visibleDayRow();
+    return day ? day->portName : QString();
+}
+
 QString TodayViewModel::heroSource() const
 {
     if (!m_repo)
         return QString();
     const TripData &trip = m_repo->snapshot().visible;
+    const QString visiblePort = visiblePortName();
     QString cached;
-    if (m_channel) {
-        const QString visiblePort =
-            splitOnce(trip.portTitle, QLatin1Char(',')).first;
-        if (m_channel->portName() == visiblePort)
-            cached = usableCacheFileUrl(m_channel->cachedFileUrl());
-    }
-    if (cached.isEmpty()) {
-        const QString visiblePort =
-            splitOnce(trip.portTitle, QLatin1Char(',')).first;
-        if (m_visibleHeroPort == visiblePort)
-            cached = usableCacheFileUrl(m_visibleHeroUrl);
-    }
+    if (m_channel && m_channel->portName() == visiblePort)
+        cached = usableCacheFileUrl(m_channel->cachedFileUrl());
+    if (cached.isEmpty() && m_visibleHeroPort == visiblePort)
+        cached = usableCacheFileUrl(m_visibleHeroUrl);
     if (cached.isEmpty())
         cached = usableCacheFileUrl(m_cacheFileUrl);
     if (!cached.isEmpty())

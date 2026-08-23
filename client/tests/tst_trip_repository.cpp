@@ -59,6 +59,10 @@ private slots:
     void dayRowSplitsPortAndCountry();
     void dayRowWithoutCommaKeepsPortOnly();
 
+    // Brief 10 PR 5: the calendar every consumer walks is domain rows.
+    void fixtureRepositoryDaysProjectTheWholeCalendar();
+    void fakeRepositoryDaysProjectItsOwnCalendar();
+
 private:
     FixtureTrip m_fixture{nullptr};
 };
@@ -504,6 +508,31 @@ void TstTripRepository::dayRowWithoutCommaKeepsPortOnly()
     const DayRow row = dayRowFrom(data);
     QCOMPARE(row.portName, QStringLiteral("Positano"));
     QVERIFY(row.country.isEmpty());
+}
+
+// Brief 10 PR 5. prefetchOtherDays walks ITripRepository::days(), so every
+// implementation must answer with the calendar it is serving, as domain rows.
+void TstTripRepository::fixtureRepositoryDaysProjectTheWholeCalendar()
+{
+    FixtureRepository repo(&m_fixture);
+    const QVector<DayRow> days = repo.days();
+    QCOMPARE(days.size(), m_fixture.days().size());
+    QCOMPARE(days.at(0).portTitle, QStringLiteral("New York, USA"));
+    QCOMPARE(days.at(2).portName, QStringLiteral("Halifax"));
+    QCOMPARE(days.at(2).country, QStringLiteral("Canada"));
+    QCOMPARE(days.at(2).date, QDate(2026, 9, 28));
+
+    FixtureRepository empty(nullptr);
+    QVERIFY(empty.days().isEmpty());
+}
+
+void TstTripRepository::fakeRepositoryDaysProjectItsOwnCalendar()
+{
+    FakeTripRepository fake;
+    fake.setVisible(m_fixture.data());
+    fake.setDays(m_fixture.days());
+    QCOMPARE(fake.days().size(), m_fixture.days().size());
+    QCOMPARE(fake.days().at(2).portName, QStringLiteral("Halifax"));
 }
 
 QTEST_MAIN(TstTripRepository)

@@ -14,20 +14,24 @@ class FixtureRepository;
 /// starts no request (K25), and the fixture is asked for one thing only, to
 /// follow the visible date so occasions stay on that day (K14).
 ///
-/// The ViewModel sees ITripRepository and nothing else; days() and trip() are
-/// the day-identity extras Brief 10 PR 4 and PR 5 read.
+/// The ViewModel sees ITripRepository and nothing else: days() answers with the
+/// active calendar as domain rows, whichever source produced it. identityDays()
+/// and trip() are the day-identity extras this class adds beside it.
 class DayTripRepository : public ITripRepository
 {
 public:
     DayTripRepository(FixtureRepository *fixture, AssetChannel *identity);
 
-    /// The active calendar: live rows, last-good rows, or empty on the fixture.
-    QVector<DayIdentityRow> days() const;
+    /// The day-identity view of the active calendar: live rows, last-good
+    /// rows, or empty while the fixture is serving. days() below is the
+    /// domain-row answer every ViewModel walks (Brief 10 PR 5).
+    QVector<DayIdentityRow> identityDays() const;
     DayIdentityTrip trip() const;
 
     TripRepositorySignals &notifier() override;
     const TripSnapshot &snapshot() const override;
     const DayRow *visibleDay() const override;
+    QVector<DayRow> days() const override;
     QVector<Occasion> occasions() const override;
     bool selectDate(QDate date) override;
     bool selectPrevDay() override;

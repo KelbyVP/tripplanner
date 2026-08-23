@@ -61,9 +61,24 @@ DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *i
     rebuild();
 }
 
-QVector<DayIdentityRow> DayTripRepository::days() const
+QVector<DayIdentityRow> DayTripRepository::identityDays() const
 {
     return m_identity->identitySnapshot().days;
+}
+
+/// K5 again, for the calendar: one answer, and the caller never asks which
+/// source produced it. Live and last-good rows arrive projected; the fixture
+/// list arrives through the same dayRowFrom split every fixture day uses.
+QVector<DayRow> DayTripRepository::days() const
+{
+    const QVector<DayIdentityRow> rows = identityDays();
+    if (rows.isEmpty())
+        return m_fixture->days();
+    QVector<DayRow> out;
+    out.reserve(rows.size());
+    for (const DayIdentityRow &row : rows)
+        out.append(rowFrom(row));
+    return out;
 }
 
 DayIdentityTrip DayTripRepository::trip() const
@@ -98,7 +113,7 @@ QVector<Occasion> DayTripRepository::occasions() const
 
 bool DayTripRepository::selectDate(QDate date)
 {
-    const QVector<DayIdentityRow> rows = days();
+    const QVector<DayIdentityRow> rows = identityDays();
     if (rows.isEmpty())
         return m_fixture->selectDate(date);
     if (indexOfDate(rows, date) < 0)
@@ -112,7 +127,7 @@ bool DayTripRepository::selectDate(QDate date)
 
 bool DayTripRepository::selectPrevDay()
 {
-    const QVector<DayIdentityRow> rows = days();
+    const QVector<DayIdentityRow> rows = identityDays();
     if (rows.isEmpty())
         return m_fixture->selectPrevDay();
     const int index = indexOfDate(rows, m_selected);
@@ -123,7 +138,7 @@ bool DayTripRepository::selectPrevDay()
 
 bool DayTripRepository::selectNextDay()
 {
-    const QVector<DayIdentityRow> rows = days();
+    const QVector<DayIdentityRow> rows = identityDays();
     if (rows.isEmpty())
         return m_fixture->selectNextDay();
     const int index = indexOfDate(rows, m_selected);
@@ -134,7 +149,7 @@ bool DayTripRepository::selectNextDay()
 
 bool DayTripRepository::selectLiveDay()
 {
-    const QVector<DayIdentityRow> rows = days();
+    const QVector<DayIdentityRow> rows = identityDays();
     if (rows.isEmpty())
         return m_fixture->selectLiveDay();
     const QDate live = m_identity->identitySnapshot().liveDate;
@@ -151,7 +166,7 @@ void DayTripRepository::refresh()
 
 Source DayTripRepository::source() const
 {
-    if (days().isEmpty())
+    if (identityDays().isEmpty())
         return Source::Fixture;
     return m_identity->identityIsLastGood() ? Source::LastGood : Source::Live;
 }
@@ -207,7 +222,7 @@ void DayTripRepository::ensureStarted() const
 void DayTripRepository::onIdentityChanged()
 {
     rebuild(); // K15: keeps the selected date when the new list still has it
-    if (!days().isEmpty())
+    if (!identityDays().isEmpty())
         syncFixture();
     emit m_notifier.changed();
 }
@@ -220,7 +235,7 @@ void DayTripRepository::syncFixture()
 void DayTripRepository::rebuild()
 {
     m_snapshot = m_fixture->snapshot();
-    const QVector<DayIdentityRow> rows = days();
+    const QVector<DayIdentityRow> rows = identityDays();
     if (rows.isEmpty()) {
         const DayRow *day = m_fixture->visibleDay();
         m_hasDay = day != nullptr;

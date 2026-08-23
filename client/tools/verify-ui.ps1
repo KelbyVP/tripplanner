@@ -162,6 +162,13 @@ $ErrorActionPreference = $prevEapEnv
 if ($envTestExit -ne 0) { Write-Fail "artwork-channel-env" }
 
 # 2) Fixture labeling
+#
+# Brief 10 PR 5: artwork and caption keys no longer come from this JSON when the
+# repository serves live or last-good rows. TodayViewModel keys both channels
+# off ITripRepository visibleDay() and days(), so this fixture is the miss path
+# only - idle process, empty last-good, or a projection that cannot form a date
+# (K5, K7). The label below still gates the fixture because that miss path is
+# what look-lock and every idle test still paint.
 $fx = Get-Content (Join-Path $ClientRoot "fixtures\escape_day6.json") -Raw
 if ($fx -notmatch "design fixture - not sync") {
     Write-Host "FAIL fixture label"

@@ -166,9 +166,14 @@ private:
     /// Walks every other day once. The caller must hold a channel and a
     /// repository; maybeEnsurePostcard() is the one caller and it gates on both.
     void prefetchOtherDays();
+    /// Names the calendar the prefetch walked, so a new list re-walks and the
+    /// same list does not.
+    QString dayListSignature() const;
     void syncPollTimer();
     /// The repository's answer for the visible day, or null when it has none.
     const DayRow *visibleDayRow() const;
+    /// That day's port name. The hero memory and heroSource key on it (K27).
+    QString visiblePortName() const;
     void rememberVisibleHero();
     void logTodayHero();
     QString effectiveBaseUrl() const;
@@ -186,5 +191,5 @@ private:
     QString m_visibleHeroPort;
     QString m_baseUrl;
     QString m_artworkState{QStringLiteral("idle")};
-    bool m_prefetchedAll{false};
+    QString m_prefetchedSignature;
 };

@@ -53,6 +53,10 @@ private slots:
     void writesAreRefusedAndChecklistFollowsTheFixture();
     void todayStillPaintsTheFixtureInThisPr();
 
+    // Brief 10 PR 5: one calendar getter, whichever source is serving.
+    void daysServeTheLiveCalendarAsDomainRows();
+    void daysFallBackToTheFixtureCalendarWhenIdle();
+
 private:
     FixtureTrip *m_trip{nullptr};
 };
@@ -237,7 +241,7 @@ void TstDayTripRepository::liveRowsBecomeTheVisibleDayAndTagTheSourceLive()
     QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
     QCOMPARE(repo.visibleDay()->country, QStringLiteral("Canada"));
     QCOMPARE(repo.visibleDay()->kind, QStringLiteral("port"));
-    QCOMPARE(repo.days().size(), 3);
+    QCOMPARE(repo.identityDays().size(), 3);
     QCOMPARE(repo.trip().ship, QStringLiteral("Norwegian Escape"));
     QCOMPARE(repo.trip().dayCount, 17);
     QCOMPARE(repo.snapshot().isLiveDay, true);
@@ -316,7 +320,7 @@ void TstDayTripRepository::lastGoodRowsTagTheSourceLastGoodOnAFailedFetch()
 
     // K5: stale rows stay visible, and the source tag says they are stale.
     QCOMPARE(repo.source(), Source::LastGood);
-    QCOMPARE(repo.days().size(), 3);
+    QCOMPARE(repo.identityDays().size(), 3);
     QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
 }
 
@@ -340,7 +344,7 @@ void TstDayTripRepository::offlineKeepsLastGoodAndReportsOffline()
     QTRY_COMPARE(repo.state(), SyncState::Offline);
 
     QCOMPARE(repo.source(), Source::LastGood);
-    QCOMPARE(repo.days().size(), 3);
+    QCOMPARE(repo.identityDays().size(), 3);
     QVERIFY(repo.lastError().code.isEmpty());
 }
 
@@ -359,7 +363,7 @@ void TstDayTripRepository::anEmptyLiveListLeavesTheFixture()
     QTRY_COMPARE(repo.state(), SyncState::Failed);
 
     QCOMPARE(repo.source(), Source::Fixture);
-    QCOMPARE(repo.days().size(), 0);
+    QCOMPARE(repo.identityDays().size(), 0);
     QCOMPARE(repo.visibleDay()->date, kHalifax);
     QCOMPARE(repo.snapshot().visible.label, QStringLiteral("design fixture - not sync"));
 }
@@ -504,7 +508,7 @@ void TstDayTripRepository::pagerFallsBackToTheFixtureWhenIdle()
     QVERIFY(!repo.selectDate(QDate(2030, 5, 5)));
     QVERIFY(repo.selectLiveDay());
     QCOMPARE(repo.visibleDay()->date, kHalifax);
-    QVERIFY(repo.days().isEmpty());
+    QVERIFY(repo.identityDays().isEmpty());
     QVERIFY(repo.trip().ship.isEmpty());
     QCOMPARE(fake.calls().size(), 0);
 }
@@ -553,7 +557,7 @@ void TstDayTripRepository::refreshJumpsToTheLiveDateWhenTheSelectedDayIsGone()
     without.append(threeDays().at(2));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(without));
     repo.refresh();
-    QTRY_COMPARE(repo.days().size(), 2);
+    QTRY_COMPARE(repo.identityDays().size(), 2);
     QCOMPARE(repo.visibleDay()->date, kHalifax); // K8 liveDate
 }
 
@@ -646,6 +650,48 @@ void TstDayTripRepository::todayStillPaintsTheFixtureInThisPr()
     const QString text = QString::fromUtf8(source.readAll());
     source.close();
     QVERIFY(!text.contains(QStringLiteral("DayTripRepository")));
+}
+
+// Brief 10 PR 5. prefetchOtherDays walks ITripRepository::days(). That answer
+// is the active calendar as domain rows; identityDays() stays the day-identity
+// view of the same list and is empty while the fixture is serving.
+void TstDayTripRepository::daysServeTheLiveCalendarAsDomainRows()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    const QVector<DayRow> days = repo.days();
+    QCOMPARE(days.size(), 3);
+    QCOMPARE(days.at(1).date, kHalifax);
+    QCOMPARE(days.at(1).portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(days.at(1).portName, QStringLiteral("Halifax"));
+    QCOMPARE(days.at(1).dayNumber, 3);
+    QCOMPARE(days.at(1).shipTimeOffsetMin.value_or(0), 360);
+    QCOMPARE(days.size(), repo.identityDays().size());
+}
+
+void TstDayTripRepository::daysFallBackToTheFixtureCalendarWhenIdle()
+{
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    QCOMPARE(repo.source(), Source::Fixture);
+    QCOMPARE(repo.days().size(), fixture.days().size());
+    QVERIFY(repo.days().size() > 1);
+    QCOMPARE(repo.days().at(2).portName, QStringLiteral("Halifax"));
+    QVERIFY(repo.identityDays().isEmpty());
+    QCOMPARE(fake.calls().size(), 0);
 }
 
 QTEST_MAIN(TstDayTripRepository)

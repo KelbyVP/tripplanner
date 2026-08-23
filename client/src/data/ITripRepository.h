@@ -101,6 +101,10 @@ public:
 
     virtual const TripSnapshot &snapshot() const = 0;
     virtual const DayRow *visibleDay() const = 0;
+    /// The active calendar as domain rows - live, last-good, or fixture. The
+    /// caller keys artwork and captions off these and never asks which source
+    /// answered (Brief 10 K5, K14).
+    virtual QVector<DayRow> days() const = 0;
     virtual QVector<Occasion> occasions() const = 0;
     virtual bool selectDate(QDate date) = 0;
     virtual bool selectPrevDay() = 0;

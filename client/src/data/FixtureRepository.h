@@ -18,6 +18,7 @@ public:
     TripRepositorySignals &notifier() override;
     const TripSnapshot &snapshot() const override;
     const DayRow *visibleDay() const override;
+    QVector<DayRow> days() const override;
     QVector<Occasion> occasions() const override;
     bool selectDate(QDate date) override;
     bool selectPrevDay() override;
@@ -40,6 +41,7 @@ private:
     FixtureTrip *m_trip{nullptr};
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
+    QVector<DayRow> m_days;
     DayRow m_day;
     bool m_hasDay{false};
     SyncState m_state{SyncState::Idle};
