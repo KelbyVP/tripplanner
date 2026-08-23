@@ -22,17 +22,21 @@ pipeline comparators had no deterministic tiebreak — the real count of unwired
 six, not the two a stale doc row once claimed), and verified the C46 fix at every real call
 site. Carries TDD steps 1.2 (autodate half, plus its comparator tail, gap C46), 1.5, 2.1, 2.2,
 and 2.4 — the autodate root-cause fix, the derivation engine, and the `tools/` CLI unification
-(I3 closed). Server gate: `assertions 1629/1629`, `coverage line 99.75 branch 95.62` — **above**
+(I3 closed). Server gate: `assertions 1631/1631`, `coverage line 99.75 branch 95.6` — **above**
 the pre-incident baseline (`1621/1621`, `99.66/95.43`), not merely restored to it. Client gate
 also green after an unrelated fix found along the way (`PSModulePath` pin, below).
 
-**Production is not migrated**: `:8091` still runs the pre-`012` schema, so `captions` there
-still has no `created`/`updated`, every comparison ties, and captions there still cannot
-republish (`docs/autodate-migration-runbook.md` owns that sequence — backup, deploy, restart,
-re-baseline the content manifest). This is a schema gap, not a code gap: the comparator fix is
-already in the tree (gap C46, closed) and needs no further change; it only takes effect once
-`012_autodate.js` has run against `:8091`. No production host, port, or path was touched by
-this recovery.
+**Production is migrated, as of 2026-08-23**: Kelby ran `docs/autodate-migration-runbook.md`
+(backup, deploy, restart, re-baseline the content manifest), now marked EXECUTED. `:8091` carries
+`012_autodate.js`; all 33 collections have `created`/`updated`; `captions` there can republish.
+The pre-migration backup, `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, PocketBase's
+native backup endpoint, no downtime), is the rollback point — rollback is a `pb_data` restore,
+never `migrate down`. The safety check passed: all 31 pre-existing collections identical in row
+count and `ids_sha256` before and after; the two new collections (`packing_plans`, `captions`)
+arrived empty. The current content manifest is `docs/phase-a-depth3-2026-08-23.md`, which
+supersedes `docs/phase-a-depth2-2026-08-21.md`. The comparator fix (gap C46, already closed in
+the tree) now also takes effect on production, since captions there finally have `created` to
+sort on.
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This page is project state and the PR contract. The plan lives in
@@ -79,35 +83,54 @@ Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current
 | S1 tail | **Open.** `tools/register-caption-worker.ps1` still does not exist opposite `register-artwork-worker.ps1`. Flagged by step 2.4's recon, out of that step's scope. Kelby's call. |
 | DoD 9 | **Open.** `jscpd` is not wired into `tools/verify.ps1`. |
 
-Gate lines from the final recovery run, `recovery/i3-rewire-2026-08-22`:
+Gate lines, current tree on `recovery/i3-rewire-2026-08-22` (1629/1629 at the recovery run itself;
+1631/1631 after the verify-prod content-manifest parser generalization, below, added its own
+tests):
 
 ```
-PASS  migrations 12/12  collections 33/33 ruled  assertions 1629/1629  coverage line 99.75 branch 95.62
+PASS  migrations 12/12  collections 33/33 ruled  assertions 1631/1631  coverage line 99.75 branch 95.6
 PASS verify-ui  tests 18/18  coverage line 99.02 floor 99  branch n/a (MSVC reports no branch number)
 ```
 
-1629 is above the pre-incident baseline of 1621 — the recovery re-did the lost wiring and closed
-gap C46 in the same pass, not merely restored what the discard destroyed.
+1629 (and now 1631) is above the pre-incident baseline of 1621 — the recovery re-did the lost
+wiring and closed gap C46 in the same pass, not merely restored what the discard destroyed.
 
 **These are committed on `recovery/i3-rewire-2026-08-22`, not pushed, no PR opened.** Splitting
 them into PRs under the one-step-one-PR contract below, and merging to `master`, is still owed.
 
-### Production migration — pending, Kelby's to run
+### Production migration — done, 2026-08-23
 
-`:8091` runs the pre-`012` schema. `captions` there has no `created`/`updated`, so caption
-comparisons all tie and **a caption cannot republish on production today**. The sequence is
-`docs/autodate-migration-runbook.md`: backup, deploy hooks + migrations, restart (the restart
-**is** the migration event), `check-foundation.ps1`, `verify-prod.ps1`, re-baseline the content
-manifest as a **new** dated file, re-run.
+`:8091` now runs the `012` schema. `captions` there has `created`/`updated`, so caption
+comparisons no longer tie and **captions can republish on production**. The sequence run was
+`docs/autodate-migration-runbook.md` (now EXECUTED): backup, deploy hooks + migrations, restart
+(the restart **was** the migration event), `check-foundation.ps1`, `verify-prod.ps1`, re-baseline
+the content manifest as a new dated file, re-run.
 
-Two things to know before running it:
+What actually happened, verified:
 
-- Autodate moves **no rule string and no id hash**. `verify-prod` reads only the five rule keys
-  and `count` + `ids_sha256`; it cannot see fields. A moved id hash means data was destroyed —
-  stop and roll back. The expected first-run failure is `packing_plans` and `captions` live but
-  not in the 2026-08-21 manifest, because that manifest predates `009` and `011`.
+- The backup step used PocketBase's native backup endpoint, not a stop-and-robocopy — the runbook
+  prescribed the latter, but the actual run used the better, no-downtime method: a native
+  PocketBase backup, `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes). See
+  `docs/autodate-migration-runbook.md`'s step 1, corrected to say so for the next operator.
+- Autodate moved **no rule string and no id hash**, as expected. `verify-prod` reads only the five
+  rule keys and `count` + `ids_sha256`; it cannot see fields, so this is not by itself proof the
+  schema changed — the schema half was confirmed separately, by reading fields off the live
+  capture. All 31 pre-existing collections were identical in row count and `ids_sha256` before and
+  after. `packing_plans` and `captions` (predating this deploy but never applied to production)
+  arrived empty.
 - Rollback is a `pb_data` restore, never `migrate down` (A.3). `012`'s `down()` is a deliberate
-  no-op.
+  no-op. The rollback point is the backup above.
+- The content manifest was re-baselined to `docs/phase-a-depth3-2026-08-23.md`, which supersedes
+  `docs/phase-a-depth2-2026-08-21.md` (kept for its historical measurements). A live read-only
+  probe against the depth-3 manifest passes: `PASS  rules 33/33  counts 33/33  unique-index
+  idx_tasks_concern`.
+- `tools/verify-prod.mjs` hardcoded `/Phase A depth 2/` and threw "not a Phase A depth 2 content
+  manifest" for anything else — a phase number baked into a validator, blocking the depth-3
+  manifest above by construction. Fixed by generalizing the guard to
+  `/Phase A depth (\d+)\b/` (`MANIFEST_HEADING_RE`), so any depth number parses while a
+  non-manifest file is still rejected. TDD-first: `tests/tools/verify_prod.test.js` failed red
+  against the real depth-3 file before the fix, green after (45/45 in that file). Server gate
+  after: `assertions 1631/1631`, `coverage line 99.75 branch 95.6`.
 
 ### Gates
 
@@ -139,16 +162,25 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
    working-tree discard (see §"This branch is a recovery" above) and the new
    `tools/hook-block-destructive-git.mjs` guard — call those out in whichever PR carries them
    rather than folding the incident silently into a step's PR.
-2. **Kelby: run `docs/autodate-migration-runbook.md`** on SERVER-2019 in a quiet window (K3).
-   Until then, captions cannot republish on production — the schema half (C3) and the comparator
-   half (C46) are both closed in the tree, but neither reaches `:8091` without the runbook.
-3. **Wave 5 — brief 10.** Day-identity projection on `ITripRepository`. One step, one PR.
+2. **Wave 5 — brief 10.** Day-identity projection on `ITripRepository`. One step, one PR.
    Do not start 3.5 / 3.6 (store/sync).
 
-C46 is closed and dropped from this list. What remains, tracked separately, not as next work:
+K2b, C3, and C46 are closed — Kelby ran `docs/autodate-migration-runbook.md` on 2026-08-23 — and
+dropped from this list. What remains, tracked separately, not as next work:
 `tests/tools/twin_parity.test.js` still fails on `reclaimExpired`/`leaseExpiry`/`canLease` held
 twice across the two worker libs — the asset-level tools/ half of I3, Wave 6 Phase 2.2 — and
-`tools/register-caption-worker.ps1` (S1 tail, Kelby's call).
+`tools/register-caption-worker.ps1` (S1 tail, Kelby's call). Also open, same defect class as the
+`verify-prod.mjs` fix above but not yet applied: `tools/content-manifest-lib.mjs`'s *parser*
+(`parseManifestMarkdown`, :275-282) already accepts any `Phase A depth \d+` and either dash style
+— that half is fine — but its *generator* still mints only depth 2: `datedDocRelPath` (:67) always
+returns `docs/phase-a-depth2-<day>.md`, and `renderManifestMarkdown` (:217, :254) always writes
+the heading "Phase A depth 2" and the trailer "Depth 2 (K2) A2 is this manifest." The depth-3
+manifest used for this migration (`docs/phase-a-depth3-2026-08-23.md`) exists only because it was
+authored by hand outside this generator; the moment someone runs `content-manifest.mjs --write`
+again expecting a depth-3 file, it will produce another depth-2-named one. Generalizing it is a
+separate decision (the generator would need to know what depth it is minting), not folded into
+this pass. A smaller, live-default residue: `tools/restore-rehearsal.ps1:92` still defaults
+`$ManifestPath` to `docs\phase-a-depth2-2026-08-21.md`.
 
 Screen PRs after that follow each design brief's `## PR Plan` (briefs 10–18).
 TDD §8 owns wave order. Brief 15 **PR 0 is struck**; Phase P already owns that job.

@@ -1,5 +1,15 @@
 # Phase A depth 2 — content manifest — 2026-08-21
 
+**Superseded by `docs/phase-a-depth3-2026-08-23.md`** after `012_autodate.js` ran against
+production on 2026-08-23 (`docs/autodate-migration-runbook.md`, now EXECUTED). Three things moved
+between this snapshot and that one, none of them from the migration touching data: `notice_log`
+grew from 106 to 130 rows (append-only, unrelated to `012` — production kept logging delivery
+notices in the two days between snapshots); `packing_plans` and `captions` now exist, empty
+(migrations `009` and `011` predate this file but had never been applied to production until the
+2026-08-23 restart created them); and every collection gained `created`/`updated` (`012` itself —
+invisible here, since this file hashes ids only). The measurements below are kept exactly as
+captured on 2026-08-21 and are not corrected for any of this — read `docs/phase-a-depth3-2026-08-23.md` for the current state.
+
 Dated production content snapshot that gates Phase 1 (tdd-01-architecture.md §8 A.2 / A.5). Per collection: row count and sha256 of ids sorted (UTF-8, LF-joined, no trailing newline).
 
 | Field | Value |

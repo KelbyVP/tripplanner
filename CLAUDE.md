@@ -34,7 +34,7 @@ Branch `master`, HEAD `ebf03bb` (PR #54, docs copy-up after Waves 3–4).
 |---|---|
 | 1 | Done. Phase P steps P.0–P.5 and stage 2 (GitHub PRs 16–24). Models under `client/assets/models/` (yunet, sface, ocec, `probe_face.jpg`). Phase A depth 1 recorded in `docs/phase-a-depth1-2026-08-20.md` (`data.db` sha256 `a378bb2357aec91322e40287e09a76dbf1127e1713449b05018a505ccba25bb1`). |
 | 2 | Done. Phase 0 steps 0.1–0.7 and 0.9–0.13 (GitHub PRs 34–45). Step 0.8 writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
-| 3 | **Done.** Phase A depth 2 (GitHub PRs 46–47, 50, 52). Dated `pb_data` copy, content manifest `docs/phase-a-depth2-2026-08-21.md`, `tools/verify-prod.ps1` green, A.5 restore log `docs/phase-a-depth2-restore-2026-08-21.md`. |
+| 3 | **Done.** Phase A depth 2 (GitHub PRs 46–47, 50, 52). Dated `pb_data` copy, content manifest `docs/phase-a-depth2-2026-08-21.md` (superseded — see below), `tools/verify-prod.ps1` green, A.5 restore log `docs/phase-a-depth2-restore-2026-08-21.md`. |
 | 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48–49, 51, 53). `ITripRepository` + `FixtureRepository`; async `IAssetTransport`; `AssetChannel`; `TripPlannerCore` does not link `Qt6::Network`. |
 | 5 | **Next.** Brief 10. |
 
@@ -43,13 +43,22 @@ Ignore draft GitHub PRs 25–33 (capture/memories).
 **Ahead of the wave order, committed on `recovery/i3-rewire-2026-08-22`, not yet merged to
 `master`.** The autodate root-cause fix (TDD steps 1.2, including its comparator tail, gap C46,
 and 1.5), the derivation engine (TDD steps 2.1 and 2.2), and the `tools/` CLI unification (2.4)
-are done and gate-green: `assertions 1629/1629`, `coverage line 99.75 branch 95.62`. This branch
+are done and gate-green: `assertions 1631/1631`, `coverage line 99.75 branch 95.6`. This branch
 also carries a recovery from a 2026-08-22 working-tree discard that reverted the just-landed I3
 rewiring on tracked files — see the destructive-git guard below — re-done on top of the
 untracked files that survived, landing above the pre-incident count (1621).
-**The production instance has not been migrated.** `:8091` still runs the pre-`012` schema, so
-`captions` there still lacks `created`/`updated` and still cannot republish. Kelby runs
-`docs/autodate-migration-runbook.md` himself; no repo script touches production.
+
+**The production instance is now migrated, as of 2026-08-23.** Kelby ran
+`docs/autodate-migration-runbook.md` (now marked EXECUTED). `:8091` runs 33 collections, all 33
+carrying `created`/`updated`, so `captions` there can republish. A native PocketBase backup,
+`pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, no downtime, no file copy), was taken first
+as the rollback point. The safety check passed: all 31 pre-existing collections identical in both
+row count and `ids_sha256` before and after — schema changed, data did not. The two collections
+`012` found missing (`packing_plans`, `captions`, from migrations `009` and `011`, never
+previously applied to production) arrived empty. The current content manifest is
+`docs/phase-a-depth3-2026-08-23.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
+live read-only probe against it passes: `PASS  rules 33/33  counts 33/33  unique-index
+idx_tasks_concern`.
 
 ## Working agreements
 
@@ -280,16 +289,23 @@ fixture label; artwork and captions manifests; asset names in `client/CMakeLists
 ### Production probe
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth3-2026-08-23.md
 ```
 
-Read-only superuser probe against live `:8091`. Asserts rules vs `RULES`, row counts and id hashes vs `docs/phase-a-depth2-2026-08-21.md`. Manifest-absent collections (`packing_plans`, `captions`) are expected-missing. No canary write.
+Read-only superuser probe against live `:8091`. Asserts rules vs `RULES`, row counts and id hashes
+vs `docs/phase-a-depth3-2026-08-23.md` — the current manifest, taken immediately after the `012`
+migration and superseding `docs/phase-a-depth2-2026-08-21.md` (kept, marked superseded, for its
+historical measurements). No manifest-absent collections remain: `packing_plans` and `captions`
+are both present in the depth-3 manifest, empty. No canary write.
 
-It cannot see fields, so it cannot prove autodate landed — `compareRules` reads only the five rule
-keys and `compareCounts` only `count` + `ids_sha256`. Adding `created`/`updated` therefore moves
-**no rule string and no id hash**. When Kelby runs the `012` migration, a moved id hash means data
-was destroyed, not that the schema changed. `docs/autodate-migration-runbook.md` owns that
-sequence, including the re-baseline to a new dated manifest.
+It cannot see fields, so it never proved autodate landed by itself — `compareRules` reads only the
+five rule keys and `compareCounts` only `count` + `ids_sha256`. Adding `created`/`updated` moved
+**no rule string and no id hash**, which is exactly what the 2026-08-23 migration run showed: all
+31 pre-existing collections identical in both count and `ids_sha256` before and after. That is how
+the safety check was read as "schema changed, data did not" rather than as proof the schema
+changed at all — the schema half was confirmed separately, by reading fields off the live capture.
+`docs/autodate-migration-runbook.md` (now EXECUTED) owns that sequence, including the re-baseline
+that produced the depth-3 manifest.
 
 ### Client build by hand
 
@@ -313,6 +329,12 @@ Path `Z:\Dad\Coding\TripPlanner\pb\`, port **8091** over Tailscale only (`100.10
 Port 8090 is Health Tracker — do not touch it. Ops entry points are
 `register-and-start.ps1` (add `-Restart` after a hook deploy) and `check-foundation.ps1`.
 
+**Migrated to `012_autodate.js` on 2026-08-23** (`docs/autodate-migration-runbook.md`, now
+EXECUTED). 33 collections, all 33 carrying `created`/`updated`; `captions` can republish there.
+Rollback point is the native PocketBase backup `pre-012-autodate-2026-08-23.zip`
+(223,187,457 bytes) — restoring it is a `pb_data` restore, never `migrate down` (A.3). Current
+content manifest: `docs/phase-a-depth3-2026-08-23.md`.
+
 ## Server architecture
 
 **Schema is code.** `pb/pb_migrations/` is the only place collections and API rules are defined.
@@ -330,12 +352,16 @@ Port 8090 is Health Tracker — do not touch it. Ops entry points are
 - `012_autodate.js` — the autodate repair. Forward-only. Names all 32 collections it must
   reach — every collection except the built-in `users` — and resolves each **by name**, never by
   a generated id; uses `fields.add`, never positional
-  `addAt`; skips any collection that already carries `created`, so production's already-patched
-  `artworks` cannot abort the run; then backfills `created = updated = '1970-01-01 00:00:00.000Z'`
+  `addAt`; skips any collection that already carries `created` (a guard for a dev tree that has
+  already run `012`, not for production — the live capture on 2026-08-23 proved production's
+  `artworks` had never been patched by the retired `1786677406_updated_artworks.js`; that
+  migration never reached `:8091`, and `012` added `created`/`updated` to `artworks` there like
+  every other collection); then backfills `created = updated = '1970-01-01 00:00:00.000Z'`
   where `created = ''`. PocketBase adds an autodate column as `TEXT DEFAULT '' NOT NULL` and does
   not backfill, so without that sentinel every legacy row would still tie on exactly the data that
   had the bug. `down()` is a deliberate documented no-op: rollback is a `pb_data` restore (A.3).
-  The machine-named `1786677406_updated_artworks.js` is deleted (A.4, C25).
+  The machine-named `1786677406_updated_artworks.js` is deleted (A.4, C25). **Applied to
+  production 2026-08-23** — see "Production instance" below.
 
 `define()` in `collection_rules.js` owns the `TIMESTAMPS` pair for every template, appended in
 tail position by `timestampFields()`. `001_access_spine.js` appends the same pair to the
@@ -415,14 +441,16 @@ this was a DRY failure caused by a missing seam, not acceptable symmetry. The pr
 changed; only the tense has. Hand-copying one pipeline into the other is still forbidden, and the
 seam is now `pipeline/`, so a new copy has no excuse.
 
-The proof was a shipped bug, and production still carries it. `artworks` got `created`/`updated`
-autodate fields; `captions` did not, because the copy was incomplete and no check caught it.
-Caption comparators sort on those fields, every comparison ties, a stale published row beats a
-freshly regenerated one, and **captions never republish**, with no error. The tests passed only
-because their fixtures fabricated the missing fields. `tests/schema/row_shape.js` now refuses a
-fixture key that the replayed migrations do not declare, so a fixture cannot invent a field again.
-`012_autodate.js` fixes the schema in the tree; **`:8091` is not migrated yet**, so the bug is live
-on production until Kelby runs `docs/autodate-migration-runbook.md`.
+The proof was a shipped bug, and production carried it until 2026-08-23. `artworks` got
+`created`/`updated` autodate fields; `captions` did not, because the copy was incomplete and no
+check caught it. Caption comparators sort on those fields, every comparison ties, a stale
+published row beats a freshly regenerated one, and **captions never republish**, with no error.
+The tests passed only because their fixtures fabricated the missing fields.
+`tests/schema/row_shape.js` now refuses a fixture key that the replayed migrations do not
+declare, so a fixture cannot invent a field again. `012_autodate.js` fixed the schema in the
+tree; **Kelby ran `docs/autodate-migration-runbook.md` against `:8091` on 2026-08-23**, so the
+bug is fixed in production too — `captions` there now carries `created`/`updated` like every
+other collection.
 
 The other half of that bug — gap C46, the comparators had no deterministic tiebreak — is now
 **closed in the tree** too. `tools/lib/row-order.mjs` holds `byFifo` (`created` asc + `id` asc)
@@ -442,9 +470,10 @@ a retry chain), and three day sorts ordered on `date` alone (`caption_lib.js` se
 carry an `id` final tiebreak. `tests/schema/comparator_fields.test.js` gained a third assertion —
 every comparator bound to a collection must read `id`, or carry a cited `totalOrder` exemption
 saying why a tie is impossible — so this defect class is a gate failure now, not a doc row. The
-fix is in the tree only; it reaches production the same way `012_autodate.js` does, through
-`docs/autodate-migration-runbook.md` — until that runs, a legacy row with no `created` at all
-still needs the schema change underneath the comparator to stop tying.
+fix reached production the same way `012_autodate.js` did, through
+`docs/autodate-migration-runbook.md` (executed 2026-08-23) — legacy rows there now carry
+`created` for the comparator to key on, so a legacy-vs-legacy tie resolves on `id` instead of
+tying, and a caption regenerated now beats a stale published row.
 
 The fix for the duplication is `docs/tdd-01-architecture.md` §6.3, *one engine, N descriptors*,
 tracked as invariant

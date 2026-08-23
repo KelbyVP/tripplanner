@@ -314,6 +314,29 @@ describe("manifest markdown format", () => {
     )
   })
 
+  it("accepts any Phase A depth number, not just depth 2 (expected)", () => {
+    const depth3 = [
+      "# Phase A depth 3 - content manifest - 2026-08-23",
+      "",
+      "## Collections",
+      "",
+      "| Collection | Rows | ids sha256 |",
+      "|---|---|---|",
+      "| trips | 1 | " + sha("a") + " |",
+    ].join("\n")
+    const parsed = parseManifestMarkdown(depth3)
+    assert.equal(parsed.collections[0].name, "trips")
+    assert.equal(parsed.collections[0].count, 1)
+
+    const depth4 = depth3.replace("depth 3", "depth 4")
+    const parsed4 = parseManifestMarkdown(depth4)
+    assert.equal(parsed4.collections[0].name, "trips")
+
+    const depth10 = depth3.replace("depth 3", "depth 10")
+    const parsed10 = parseManifestMarkdown(depth10)
+    assert.equal(parsed10.collections[0].name, "trips")
+  })
+
   it("pins the committed :8091 snapshot, not a generator-only overwrite (expected)", () => {
     const dated = join(root, "docs/phase-a-depth2-2026-08-21.md")
     const live = parseManifestMarkdown(readFileSync(dated, "utf8"))

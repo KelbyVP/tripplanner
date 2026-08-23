@@ -1,12 +1,40 @@
 # Autodate migration runbook — production (SERVER-2019, `:8091`)
 
+**EXECUTED 2026-08-23.** This runbook ran against production on 2026-08-23. `:8091` now carries
+`012_autodate.js`: all 33 collections have `created`/`updated`, `captions` there can republish,
+and `1786677406_updated_artworks.js` is retired. Backup taken: `pre-012-autodate-2026-08-23.zip`
+(223,187,457 bytes) — see the corrected step 1 below for how. Safety check passed: all 31
+pre-existing collections identical in row count and `ids_sha256` before and after; the two new
+collections (`packing_plans`, `captions`) arrived empty. Current content manifest:
+`docs/phase-a-depth3-2026-08-23.md` (supersedes `docs/phase-a-depth2-2026-08-21.md`). Rollback
+point is the backup above — a `pb_data` restore, never `migrate down` — and was not needed.
+
 Applies `012_autodate.js` (adds `created`/`updated` to all 32 application collections, backfills legacy rows to `1970-01-01 00:00:00.000Z`) and retires `1786677406_updated_artworks.js`. Gate-verified locally on the final tree: `PASS  migrations 12/12  collections 33/33 ruled  assertions 1565/1565  coverage line 99.66 branch 95.4`. (The autodate change alone measured `1455/1455  coverage line 99.78 branch 95.62`; the derivation engine landed on top of it in the same working tree, so the deploy in step 2 carries both.)
 
 This is a **1.2-class change: irreversible in substance** (tdd-01-architecture.md §8). Rollback is a `pb_data` restore, never `migrate down`. Run inside a quiet window: no traveler in transit, delivery task disabled, outside 06:15 / 06:30 UTC. Leave Health Tracker (`:8090`) alone.
 
-Substitute today's date for `2026-08-22` throughout.
+Substitute today's date for `2026-08-22` throughout — kept as written below for the run this
+runbook documents. A future run of this same procedure (a later migration, on another instance)
+substitutes its own date.
 
 ## 1. Back up `pb_data` (SERVER-2019)
+
+**Corrected for the next operator.** This step originally prescribed stopping the service and
+robocopying `pb_data` by hand, shown below. The actual 2026-08-23 run used PocketBase's native
+backup endpoint instead, which is consistent (no torn files, no WAL/SHM exit-9 guesswork) and
+needs **no downtime** — the service never stopped. Use the native backup; the robocopy form is
+kept only as a documented fallback if the backup endpoint is ever unavailable.
+
+Native backup (what actually ran): call PocketBase's own backup endpoint
+(`POST /api/backups` as a superuser, or the equivalent action in the PocketBase Admin UI's
+Settings → Backups screen) to have PocketBase write a consistent zip of `pb_data` itself, then
+download that file off the box. No repo script wraps this yet — that is a gap worth closing
+(a `tools/backup-prod.mjs` wrapper), but is not part of this change. This produced
+`pre-012-autodate-2026-08-23.zip`, 223,187,457 bytes, with the service running throughout — no
+`Stop-ScheduledTask`, no killed process, no robocopy.
+
+Fallback, stop-and-copy (only if the native backup endpoint is unavailable — this is what the
+original version of this step prescribed):
 
 ```powershell
 Stop-ScheduledTask -TaskName TripPlannerPocketBase
@@ -70,17 +98,38 @@ $env:TP_URL = "http://100.102.12.105:8091"
 node D:\projects\tripplanner\tools\content-manifest.mjs --write --date 2026-08-22
 ```
 
-Writes a **new** file, `docs/phase-a-depth2-2026-08-22.md` — do not hand-edit the 2026-08-21 file (`restore-rehearsal.ps1` still defaults to it). Diff the two: the 31 recorded rows must be byte-identical; the only new rows are `packing_plans 0` and `captions 0`, both with the empty-collection hash `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Then add one line to `docs/phase-a-depth2-2026-08-21.md`: *superseded by `docs/phase-a-depth2-2026-08-22.md` after `012_autodate.js`*.
+**As actually run, this step differed:** `content-manifest.mjs`'s generator hardcodes the
+"Phase A depth 2" heading and a `docs/phase-a-depth2-<day>.md` output filename regardless of
+which depth is being captured (`tools/content-manifest-lib.mjs:67,217,254` — not fixed by this
+run's parser fix, which only generalized the *reader* side). The 2026-08-23 capture was written
+by hand as `docs/phase-a-depth3-2026-08-23.md` with a "Phase A depth 3" heading, so the file the
+next command's `-ManifestPath` names is not what this generator would emit unmodified. Fixing the
+generator to mint the right depth number is a separate, not-yet-done change.
+
+Writes a **new** file — do not hand-edit the 2026-08-21 file (`restore-rehearsal.ps1` still
+defaults to it). Diff the new file against the old: the 31 recorded rows must be byte-identical;
+the only new rows are `packing_plans 0` and `captions 0`, both with the empty-collection hash
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Then add one line to
+`docs/phase-a-depth2-2026-08-21.md`: *superseded by `<new file>` after `012_autodate.js`.*
+As actually run, the new file is `docs/phase-a-depth3-2026-08-23.md` (see the note above on why
+the depth number is not what this generator names on its own), and that note now lives at the
+top of `docs/phase-a-depth2-2026-08-21.md`.
 
 ## 5. Re-run until green
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs\phase-a-depth2-2026-08-22.md
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs\phase-a-depth3-2026-08-23.md
 ```
 
 Green is a line starting `PASS  rules ... unique-index idx_tasks_concern`. Anything else, stop.
 
 ## Rollback
+
+**Not needed on the 2026-08-23 run** (the safety check passed). This procedure assumes step 1's
+original fallback, a `pb_data-<date>` folder copy, as its restore source. Since step 1 as actually
+run produced a zip via PocketBase's native backup endpoint instead, restoring
+`pre-012-autodate-2026-08-23.zip` means extracting it to a folder first, then the same
+rename-and-copy shape below with that extracted folder in place of `pb_data-2026-08-22`:
 
 ```powershell
 Stop-ScheduledTask -TaskName TripPlannerPocketBase
@@ -95,16 +144,23 @@ Start-ScheduledTask -TaskName TripPlannerPocketBase
 
 Then re-run step 3 against `docs\phase-a-depth2-2026-08-21.md`; counts and id hashes must match it exactly. Verify the restore before optimizing anything: `tools/restore-rehearsal.ps1` serves a copy on port 18093 and refuses 8090, 8091, and the live `pb_data` path.
 
-## What this does not fix
+## What this fixed, and what it did not touch
 
-The schema half only. Every existing production row gets the sentinel `1970-01-01 00:00:00.000Z`,
-so before the comparator fix, legacy rows would sort deterministically **oldest** but tie against
-each other — that was gap **C46**. C46 is now **closed in the tree**: `tools/lib/row-order.mjs`
-supplies `byFifo`/`byRecency`, keyed on `created` and never `updated || created`, and all four
-pipeline comparators (`tools/export-caption-bundle-lib.mjs`, `tools/export-artwork-bundle-lib.mjs`,
-`tools/caption-worker-lib.mjs`, `tools/artwork-worker-lib.mjs`) call the shared engine, with an
-`id` final tiebreak for a genuine legacy-vs-legacy tie. That fix reaches production the same way
-the schema fix does — by running this migration — because until `012_autodate.js` runs,
-`captions` has no `created` at all for the comparator to key on. After this migration, a caption
-regenerated **now** beats a legacy published row (the case that mattered), and two legacy rows
-against each other now resolve deterministically too, on `id`, rather than tying.
+The schema half. Every existing production row got the sentinel `1970-01-01 00:00:00.000Z`, so
+before the comparator fix, legacy rows would have sorted deterministically **oldest** but tied
+against each other — that was gap **C46**. C46 was closed in the tree before this run:
+`tools/lib/row-order.mjs` supplies `byFifo`/`byRecency`, keyed on `created` and never
+`updated || created`, and all four pipeline comparators (`tools/export-caption-bundle-lib.mjs`,
+`tools/export-artwork-bundle-lib.mjs`, `tools/caption-worker-lib.mjs`,
+`tools/artwork-worker-lib.mjs`) call the shared engine, with an `id` final tiebreak for a genuine
+legacy-vs-legacy tie. That fix reached production the same way the schema fix did — by running
+this migration — because until `012_autodate.js` ran, `captions` had no `created` at all for the
+comparator to key on. Now that it has run, a caption regenerated **now** beats a legacy published
+row (the case that mattered), and two legacy rows against each other resolve deterministically
+too, on `id`, rather than tying.
+
+Not touched: `rev` / `contested_fields` (TDD step 1.2's other half, not started, no dependency on
+autodate); `tests/tools/twin_parity.test.js`'s still-open `reclaimExpired`/`leaseExpiry`/
+`canLease` duplication across the two worker libs (the asset-level tools/ half of I3, Wave 6
+Phase 2.2); and the `content-manifest-lib.mjs` generator hardcode noted at step 4, which this run
+worked around by hand rather than fixing.

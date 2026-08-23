@@ -1,8 +1,9 @@
 # TDD 01 - Architecture consolidation
 
 **Status:** live plan. Waves 1–4 done. Wave 6 (autodate, derivation engine, `tools/` CLI unify)
-committed on `recovery/i3-rewire-2026-08-22`, `master` HEAD still `ebf03bb`. Next is Wave 5
-(brief 10), unblocked once that branch merges.
+committed on `recovery/i3-rewire-2026-08-22`, `master` HEAD still `ebf03bb`. Production migrated
+to `012_autodate.js` on 2026-08-23 (`docs/autodate-migration-runbook.md`, now EXECUTED); K2b is
+closed. Next is Wave 5 (brief 10), unblocked once the recovery branch merges.
 **HEAD:** `ebf03bb` on `master` (Merge PR #54, docs copy-up after Wave 3–4).
 **Author:** BLUE, 2026-08-14. Last amended 2026-08-23, docs cluster `tdd` (recovery pass).
 **Governs:** `pb/pb_hooks/`, `pb/pb_migrations/`, `tools/`, `tests/`, `client/`
@@ -26,12 +27,12 @@ Kelby asked for the target architecture and the plan that takes the code there. 
 | Fact | State |
 |---|---|
 | Branch / HEAD | `master` `ebf03bb` (PR #54). Wave 6 work (below) is committed on `recovery/i3-rewire-2026-08-22`, not yet merged to `master`. |
-| Wave 6, committed off `master` | Steps **1.2 autodate** (plus its comparator tail, gap C46), **1.5**, **2.1**, **2.2**, and **2.4** are done and gate-green, committed on `recovery/i3-rewire-2026-08-22`. Server gate: `assertions 1629/1629`, `coverage line 99.75 branch 95.62` — up from the pre-incident baseline of `1621/1621`, `99.66/95.43`. Production is **not** migrated: `:8091` still runs the pre-`012` schema. `docs/autodate-migration-runbook.md` is Kelby's to run. |
+| Wave 6, committed off `master` | Steps **1.2 autodate** (plus its comparator tail, gap C46), **1.5**, **2.1**, **2.2**, and **2.4** are done and gate-green, committed on `recovery/i3-rewire-2026-08-22`. Server gate: `assertions 1631/1631`, `coverage line 99.75 branch 95.6` — up from the pre-incident baseline of `1621/1621`, `99.66/95.43`. Production **is migrated**, 2026-08-23: `docs/autodate-migration-runbook.md` ran, `:8091` carries `012_autodate.js`, all 33 collections have `created`/`updated`, captions can republish. Backup and rollback point: native PocketBase backup `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes). |
 | Incident, 2026-08-22 | A working-tree discard reverted tracked files (`catalog.js`, `after_write_lib.js`, `artwork.pb.js`, and the seven superseded hook twins) to `master` HEAD, losing the just-landed I3 rewiring; untracked files (the `pipeline/` engine, `012_autodate.js`, the `tools/asset-*-lib.mjs` trio, `tools/lib/row-order.mjs`) survived because a discard cannot touch what git does not track. Recovered on `recovery/i3-rewire-2026-08-22` by re-doing the lost wiring on top of the surviving engine; final assertion count (1629) is higher than the pre-incident count (1621), not merely restored. |
 | Wave 1 | **Done.** Phase P steps P.0–P.5 and stage 2: GitHub PRs 16–24. Models under `client/assets/models/` (`yunet`, `sface`, `ocec`, `probe_face.jpg`). Android kit at `client/android/`. |
 | Wave 1 | **Done.** Phase A depth 1: `docs/phase-a-depth1-2026-08-20.md`. `data.db` sha256 `a378bb2357aec91322e40287e09a76dbf1127e1713449b05018a505ccba25bb1`. |
 | Wave 2 | **Done.** Phase 0 steps 0.1–0.7 and 0.9–0.13: GitHub PRs 34–45. Step 0.8 / C10 already writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
-| Wave 3 | **Done.** Phase A depth 2: GitHub PRs 46, 47, 50, 52. Manifest `docs/phase-a-depth2-2026-08-21.md`. A.5 log `docs/phase-a-depth2-restore-2026-08-21.md`. `tools/verify-prod.ps1` exists. |
+| Wave 3 | **Done.** Phase A depth 2: GitHub PRs 46, 47, 50, 52. Manifest `docs/phase-a-depth2-2026-08-21.md` (superseded by `docs/phase-a-depth3-2026-08-23.md` after the `012` migration — see below). A.5 log `docs/phase-a-depth2-restore-2026-08-21.md`. `tools/verify-prod.ps1` exists. |
 | Wave 4 | **Done.** Phase 3 steps 3.1–3.4: GitHub PRs 48, 49, 51, 53. `ITripRepository`, async `IAssetTransport`, `AssetChannel`, `TripPlannerNetwork` split. |
 | Coverage | Gate include list is generated from the tree. Floor stays 99 line / 95 branch. Step 0.11 closed the climb. |
 | Not current work | Draft GitHub PRs 25–33 (capture/memories) jumped ahead. |
@@ -549,7 +550,7 @@ C = correctness. S = structure. Identifier, not rank. C39 withdrawn (HMAC as fam
 
 | # | Gap | Close |
 |---|---|---|
-| C3 | No `created`/`updated` on 32/33 collections. **Closed in the tree** (`define()` `TIMESTAMPS` + `012_autodate.js` + backfill); **open on production** until the runbook is run. The comparator half is also closed in the tree — see C46 — but stays live on production until the same runbook lands, because a legacy row with no `created` at all still sorts as oldest, not as a tie, only once `012` has run. | 1.2 |
+| C3 | No `created`/`updated` on 32/33 collections. **Closed**, in the tree (`define()` `TIMESTAMPS` + `012_autodate.js` + backfill) and on production (`docs/autodate-migration-runbook.md` ran 2026-08-23). The comparator half — see C46 — is also closed on production now: legacy rows there carry `created`, so they sort deterministically on `id` instead of tying. | 1.2 |
 | C40 | Occasion artwork key is record id; client cannot compute offline | 2.7 |
 | C41 | Exporter stamps `day.artworkKey` only; validator reads `occ.artworkKey` | 2.8 |
 | C42 | `conflicts.participants` exists; nothing populates it | 1.9 |
@@ -557,7 +558,7 @@ C = correctness. S = structure. Identifier, not rank. C39 withdrawn (HMAC as fam
 | C46 | **Closed in the tree.** `tools/lib/row-order.mjs` holds `byFifo` (`created` asc + `id` asc) and `byRecency` (`created` desc + `id` desc), keyed on `created` and never on `updated \|\| created`. **The "two call sites" this row previously cited was wrong.** Phase 2.4 authored `tools/asset-lease-lib.mjs` and `tools/asset-export-lib.mjs` but nothing under `tools/` imported them — only tests did — so `tools/artwork-worker-lib.mjs`, `tools/caption-worker-lib.mjs`, `tools/export-artwork-bundle-lib.mjs` and `tools/export-caption-bundle-lib.mjs` still held their own copies and production ran those. Fixing only the shared pair would have changed nothing production executes. The real count was six: the two shared functions plus the four twins. All four twins are now thin adapters over the shared engine (`artwork-worker-lib.pickRequested` and `caption-worker-lib.pickRequested` call `asset-lease-lib`'s with their own eligibility filter; `export-artwork-bundle-lib.pickPublishSet` and `export-caption-bundle-lib.pickPublishSet` call `asset-export-lib`'s with their own role default), so there is one comparator per direction now, not six. A repo sweep for `updated \|\| created` and for sorts with no cited tiebreak found four more sites the original entry missed: `tools/artwork-request-lib.mjs` picked the highest-`attempt` prior row with `[0]` and no tiebreak (this sort chooses a winner — it seeds `supersedes` and the next `attempt` — and prior rows share an attempt number routinely), and three day sorts ordered rows on `date` alone: `caption_lib.js` seaRun, `timeline_lib.js` buildTripTimeline, `entry_rules_lib.js` resolveRegimeVisits. All four now carry an `id` final tiebreak. `tests/schema/comparator_fields.test.js` gained a third assertion — every comparator bound to a collection must read `id`, or carry a cited `totalOrder` exemption saying why a tie is impossible (two exist: `reminders_lib.js` on the pre-write `concern_key` unique index, and `seed-escape-deadlines.mjs` on a projection that drops `id`) — so this defect class is a gate failure now, not a doc row. `tests/caption/export_republish.test.js` and `tests/tools/legacy_tiebreak.test.js` are green. | 1.2 tail |
 | C12 | `devices` rules key `created_by`; revoke path broken | 1.4, 1.7, 1.8 |
 | C24 | Further `app.save`/`app.delete` bypasses | 1.1 |
-| C25 | `012_*` sorts before `1786677406_*`. **Closed in the tree** — the stray is deleted, `012_autodate.js` replaces it, and a test asserts no migration resolves a collection by a generated id or carries an unnumbered filename (A.4). **Open on production**: the stray file and its `_migrations` row are still on `Z:\`. The runbook removes the file; the orphan row is harmless and stays. | 1.5 |
+| C25 | `012_*` sorts before `1786677406_*`. **Closed**, in the tree — the stray is deleted, `012_autodate.js` replaces it, and a test asserts no migration resolves a collection by a generated id or carries an unnumbered filename (A.4) — and on production, where the 2026-08-23 runbook run removed the stray file from `Z:\`. Its `_migrations` row is harmless and stays. | 1.5 |
 | C26 | Downs destructive and silent | Phase A: restore, never `migrate down` |
 | C27 | No per-scope backup destination | 1.11 |
 | C28 | Nothing enforces source licensing | 1.18 |
@@ -633,7 +634,7 @@ Steps 5.7 and 5.8 (JS, no deps) may join any wave.
 |---|---|---|---|
 | K1 | A depth 1 | Stop TP service, dated copy | **Done** |
 | K2 | A depth 2 | Restore rehearsal, accept A.5 | **Done** |
-| K2b | `012` on production | Run `docs/autodate-migration-runbook.md` | **Open.** Needs a quiet window (K3). |
+| K2b | `012` on production | Run `docs/autodate-migration-runbook.md` | **Done**, 2026-08-23. Backup `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes); safety check passed; manifest re-baselined to `docs/phase-a-depth3-2026-08-23.md`. |
 | K3 | 1.1–1.3 | Quiet window | Migration wave |
 | K4 | 1.15 | Enable cascade per relation | Delete path |
 | K5 | 2.2 | Occasions slice vs Phase 2 first (D4) | **Moot.** Phase 2 landed first; occasions is catalog data. |
@@ -654,9 +655,14 @@ Rework-expensive steps: 1.2 timestamps; 1.A.1 synced set; 1.3/1.15 cascade; 2.7 
 **A.1 Backup.** Stop TripPlanner only. Copy `Z:\Dad\Coding\TripPlanner\pb\pb_data\` to a dated folder. Record `data.db` sha256. Leave Health Tracker (`:8090`) running.
 
 - **Depth 1 (done):** hook tree + `data.db` copy. Recorded in `docs/phase-a-depth1-2026-08-20.md`.
-- **Depth 2 (wave 3, K2):** full `pb_data` + content manifest (per collection: row count + sha256 of ids sorted). Written to `docs/` as a dated file.
+- **Depth 2 (wave 3, K2):** full `pb_data` + content manifest (per collection: row count + sha256 of ids sorted). Written to `docs/` as a dated file: `docs/phase-a-depth2-2026-08-21.md`.
+- **Depth 3 (K2b, `012` on production, done 2026-08-23):** the pre-migration backup used PocketBase's
+  native backup endpoint, not a stop-and-copy — `pre-012-autodate-2026-08-23.zip`
+  (223,187,457 bytes), no downtime. The content manifest was re-baselined after the migration to
+  `docs/phase-a-depth3-2026-08-23.md`, which supersedes depth 2 as the manifest `verify-prod.ps1`
+  asserts against; depth 2 stays under `docs/` for its historical measurements.
 
-A.5 and A.6 belong to depth 2. They gate Phase 1, not Phase 0.
+A.5 and A.6 belong to depth 2 and depth 3. They gate Phase 1, not Phase 0.
 
 | Phase | Revert |
 |---|---|
@@ -705,7 +711,7 @@ One migration wave. Brief 12 renumbers off `012`.
 
 | Change | Applies | Gap |
 |---|---|---|
-| `created`/`updated` via `define()` — **done in the tree, ahead of this wave**, as `012_autodate.js`. Production still waits on `docs/autodate-migration-runbook.md`. | all 33 | C3 |
+| `created`/`updated` via `define()` — **done in the tree, ahead of this wave**, as `012_autodate.js`. **Applied to production 2026-08-23** via `docs/autodate-migration-runbook.md`. | all 33 | C3 |
 | `rel()` delete outcome, deletes disabled | every parent + `album_media.memory` | C6 |
 | `rev`, `contested_fields` | synced set (§1.A.1) | §6.9 |
 | `invites` T5 | new | D13, D25 |
@@ -730,7 +736,7 @@ One migration wave. Brief 12 renumbers off `012`.
 | Step | Then |
 |---|---|
 | 1.1 | Model hooks. C1, C24. |
-| 1.2 | Autodate + rev/contested. Migration `012`. **Autodate half done in the tree** (`012_autodate.js`, `define()` `TIMESTAMPS`, `scopes` in `001`, backfill sentinel, fixtures pinned to the derived schema by `tests/schema/row_shape.js`). **Comparator tail (C46) done in the tree too** — `tools/lib/row-order.mjs` plus six call-site swaps, not two (see the C46 gap row). `rev` / `contested_fields` untouched. Production run is Kelby's, per `docs/autodate-migration-runbook.md`. |
+| 1.2 | Autodate + rev/contested. Migration `012`. **Autodate half done, in the tree and on production** (`012_autodate.js`, `define()` `TIMESTAMPS`, `scopes` in `001`, backfill sentinel, fixtures pinned to the derived schema by `tests/schema/row_shape.js`; applied to `:8091` 2026-08-23 per `docs/autodate-migration-runbook.md`, now EXECUTED). **Comparator tail (C46) done, in the tree and on production too** — `tools/lib/row-order.mjs` plus six call-site swaps, not two (see the C46 gap row). `rev` / `contested_fields` untouched. |
 | 1.3 | `cascadeDelete` on `rel()`, deletes disabled. |
 | 1.4 | Live rules = `RULES`. `devices` T7. C8, C12. |
 | 1.5 | Retire machine-named migration. C25. **Done in the tree**, in the same change as `012` (A.4). |
@@ -873,12 +879,12 @@ Must work at sea: voice, photo with DeviceClock, return-to-ship, offline consecu
 | Pipeline merge during a live render | Re-point suites before deleting old files |
 | Stop mid-plan leaves the client mid-seam | Coherent stops: after Phase 0 (**passed**), after 1.15 green |
 | Wrong cascade | Per-relation table; orphan audit; K4 |
-| `1786677406_*` vs `012` | Retired in the same change (1.5). **Closed in the tree**; the file is still on production until the runbook runs. |
+| `1786677406_*` vs `012` | Retired in the same change (1.5). **Closed**, in the tree and on production — the 2026-08-23 runbook run removed the file from `Z:\`. |
 | Extraction breaks Health Tracker | D3 floor; that app's gate green first |
 | goja parse error disables a whole hook file | `comfy-client` pure; require inside handler bodies |
 | `pb-rules` silent exposure | Impersonation smoke; no renumber below applied |
 | `release-channel` downgrade | Conformance suite; `versionCode` stays per-app |
-| Hook deploy is a migration | Phase A. Depth 2 done. The next hook deploy carries `012_autodate.js`, so it **is** the autodate migration event; the runbook says so in those words. |
+| Hook deploy is a migration | Phase A. Depth 2 and depth 3 done. The 2026-08-23 hook deploy carried `012_autodate.js`; the restart **was** the autodate migration event, as the runbook said it would be. |
 | 1.2 irreversible | Rehearse on a copy; rollback is `pb_data` restore |
 | Defect mid-Atlantic, no link | Local store after 3.5; freeze server before sailing; last-good `pb_data` on a laptop that sails |
 | SERVER-2019 SPOF | Depth-2 copy off-box; write restore so a second person can run it |
@@ -890,7 +896,7 @@ Must work at sea: voice, photo with DeviceClock, return-to-ship, offline consecu
 
 **Phase A depth 1:** dated `data.db` copy + sha256 in `docs/`. **Done.**
 
-**Phase A depth 2 (gates Phase 1):** A1 full `pb_data`; A2 content manifest; A3 `verify-prod.ps1` exists, read-only, nonzero on mismatch; A4 restore log under `docs/` with the three A.5 outputs and operator name; A5 migration-filename / generated-id assertions (asserted at Phase 1 exit for autodate). **Done.** The A5 assertions now exist as tests and are green in the tree; the autodate change itself still waits on the production run (`docs/autodate-migration-runbook.md`).
+**Phase A depth 2 (gates Phase 1):** A1 full `pb_data`; A2 content manifest; A3 `verify-prod.ps1` exists, read-only, nonzero on mismatch; A4 restore log under `docs/` with the three A.5 outputs and operator name; A5 migration-filename / generated-id assertions (asserted at Phase 1 exit for autodate). **Done.** The A5 assertions exist as tests and are green in the tree; the autodate migration itself ran against production on 2026-08-23 (`docs/autodate-migration-runbook.md`, now EXECUTED), backed up first as `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, native PocketBase backup — that backup, not `migrate down`, is the rollback point). The content manifest was re-baselined to `docs/phase-a-depth3-2026-08-23.md`, which supersedes the depth-2 manifest `docs/phase-a-depth2-2026-08-21.md`.
 
 **Phase P:** P1–P7. **Done** (stage 2 included). Windows packaging remains 5.10.
 
@@ -899,7 +905,7 @@ Must work at sea: voice, photo with DeviceClock, return-to-ship, offline consecu
 1. `verify.ps1` passes; include list generated from the tree; floor 99/95; no file below floor. **Phase 0 done** (step 0.11 closed the climb).
 2. No `onRecord*Request` in the same file as `set("scope"` or `assertScopeImmutable`, except the kernel.
 3. Grep `app.save(` / `app.delete(` over hooks and tools returns only the kernel path.
-4. All 33 collections have `created`/`updated`. **Met in the tree** — a test replays the migrations and asserts both fields on all 33, and a second asserts `012_autodate.js`'s explicit collection list equals that replayed set minus the built-in `users`, so a name missing from the list fails the gate instead of silently keeping the defect. Not yet true on production. Synced set has `rev`/`contested_fields`; nothing else does — **not started**.
+4. All 33 collections have `created`/`updated`. **Met, in the tree and on production** — a test replays the migrations and asserts both fields on all 33, and a second asserts `012_autodate.js`'s explicit collection list equals that replayed set minus the built-in `users`, so a name missing from the list fails the gate instead of silently keeping the defect; production carries the same 33/33 as of the 2026-08-23 migration run. Synced set has `rev`/`contested_fields`; nothing else does — **not started**.
 5. New artwork/caption subject = one table row, zero new files. **Met**, and enforced: three guards in `tests/artwork/days_request.test.js` (no per-subject enqueue library on either side; exactly one `.pb.js` registers after-success derivation; no hook or tool requires a `*_artwork_lib` / `*_caption_lib`), plus `contract.assertCatalogTable` refusing a row that omits a required slot at boot.
 6. No `.pb.js` > 40 lines. No `_lib.js` calls `app`, clock, or `console`.
 7. No source file contains `100.102.12.105`.

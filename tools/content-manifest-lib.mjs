@@ -272,14 +272,14 @@ function stripTicks(value) {
 
 export function parseManifestMarkdown(text) {
   const src = String(text || "")
-  if (!/Phase A depth 2/.test(src)) {
-    throw new Error("not a Phase A depth 2 content manifest")
+  if (!/Phase A depth \d+/.test(src)) {
+    throw new Error("not a Phase A content manifest")
   }
   if (!/## Collections/.test(src)) {
     throw new Error("Collections table missing")
   }
   const headingDate = src.match(
-    /Phase A depth 2 — content manifest — (\d{4}-\d{2}-\d{2})/
+    /Phase A depth \d+ [—-] content manifest [—-] (\d{4}-\d{2}-\d{2})/
   )
   const date = headingDate ? headingDate[1] : fieldValue(src, "Date")
   isoDate(date)

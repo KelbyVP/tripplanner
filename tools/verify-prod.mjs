@@ -17,6 +17,10 @@ export const UNIQUE_CONCERN_SQL =
 
 const RULE_KEYS = ["listRule", "viewRule", "createRule", "updateRule", "deleteRule"]
 
+// A content manifest names its Phase A depth. The depth advances on every
+// re-baseline, so match the shape and read the number rather than pinning one.
+export const MANIFEST_HEADING_RE = /Phase A depth (\d+)\b/
+
 function quotedRule(m) {
   if (m[2] === "null") return null
   if (m[3] != null) return m[3]
@@ -183,8 +187,10 @@ function normalizeManifestCollections(data) {
 
 export function parseManifestMarkdown(text) {
   const src = String(text || "")
-  if (!/Phase A depth 2/.test(src)) {
-    throw new Error("not a Phase A depth 2 content manifest")
+  // Any depth is acceptable; a re-baseline mints a new one (depth 2, 3, ...).
+  // The depth number is data, not a validator constant - only the shape is checked.
+  if (!MANIFEST_HEADING_RE.test(src)) {
+    throw new Error("not a Phase A content manifest")
   }
   const collections = {}
   const lines = src.split(/\r?\n/)
