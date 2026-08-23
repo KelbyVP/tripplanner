@@ -50,6 +50,11 @@ const DayRow *FixtureRepository::visibleDay() const
     return m_hasDay ? &m_day : nullptr;
 }
 
+QVector<DayRow> FixtureRepository::days() const
+{
+    return m_days;
+}
+
 QVector<Occasion> FixtureRepository::occasions() const
 {
     return m_snapshot.visible.occasions;
@@ -124,6 +129,7 @@ QVector<WriteReceipt> FixtureRepository::pending() const
 void FixtureRepository::rebuild()
 {
     m_snapshot = {};
+    m_days.clear();
     m_day = {};
     m_hasDay = false;
     if (!m_trip) {
@@ -137,6 +143,9 @@ void FixtureRepository::rebuild()
     m_snapshot.canGoPrev = m_trip->canGoPrev();
     m_snapshot.canGoNext = m_trip->canGoNext();
     m_snapshot.isLiveDay = m_trip->isLiveDay();
+    m_days.reserve(m_snapshot.days.size());
+    for (const TripData &day : m_snapshot.days)
+        m_days.append(dayRowFrom(day));
     m_hasDay = hasVisibleData();
     if (m_hasDay)
         m_day = dayRowFrom(m_snapshot.visible);

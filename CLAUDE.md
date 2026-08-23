@@ -36,7 +36,7 @@ Branch `master`, HEAD `ebf03bb` (PR #54, docs copy-up after Waves 3–4).
 | 2 | Done. Phase 0 steps 0.1–0.7 and 0.9–0.13 (GitHub PRs 34–45). Step 0.8 writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
 | 3 | **Done.** Phase A depth 2 (GitHub PRs 46–47, 50, 52). Dated `pb_data` copy, content manifest `docs/phase-a-depth2-2026-08-21.md` (superseded — see below), `tools/verify-prod.ps1` green, A.5 restore log `docs/phase-a-depth2-restore-2026-08-21.md`. |
 | 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48–49, 51, 53). `ITripRepository` + `FixtureRepository`; async `IAssetTransport`; `AssetChannel`; `TripPlannerCore` does not link `Qt6::Network`. |
-| 5 | **Next.** Brief 10. |
+| 5 | **Done.** Brief 10, day identity (5 PRs on `brief-10/day-identity`). `DayIdentityRow` / `DayIdentityProject` / last-good cache; `kDayIdentityDescriptor` + `DayTripRepository` behind `ITripRepository`; the descriptor wired into `ArtworkSession` and env (`TP_TRIP_ID`, loopback); `TodayViewModel` identity chrome (`portName`, `portTitle`, `dayNumber`, `syncChip`) bound to the repository; artwork and captions keyed from the repository, `prefetchOtherDays` walking the live calendar. |
 
 Ignore draft GitHub PRs 25–33 (capture/memories).
 

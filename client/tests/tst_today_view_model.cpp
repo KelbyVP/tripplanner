@@ -7,6 +7,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlEngine>
 #include <QSet>
 #include <QStandardItemModel>
@@ -20,11 +23,14 @@
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
+#include "DayIdentityDescriptor.h"
+#include "DayTripRepository.h"
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
 #include "fake/FakeArtworkTransport.h"
+#include "fake/FakeTripRepository.h"
 
 #include <memory>
 #include <vector>
@@ -135,6 +141,29 @@ private slots:
     void heroSourceAcceptsBareLocalPath();
     void duplicateSettersDoNotRetrigger();
     void skinChangeRefreshesOccasionColors();
+
+    // Brief 10 PR 4 seam 5: Today over a fake ITripRepository. No case here
+    // builds a channel, a transport, or a cache file.
+    void liveSourceNamesTheShipEmptiesTheBannerAndKeepsTheChipSilent();
+    void lastGoodSourcePaintsTheOfflineChipOverTheSameRows();
+    void sourceNoneFallsBackToTheFixtureAndPaintsSyncFailed();
+    void fixtureSourceKeepsTheBannerAndASilentChip();
+    void checkingSourceStaysSilentWhileTheFetchRuns();
+    void notifyAllStartsNoRefreshOnTheRepository();
+    void swipeNextWalksTheRepositoryAndStartsNoRefreshOrHttp();
+    void occasionListFollowsTheRepositoryIncludingAnEmptyMiss();
+    void nestedNotifyAllRepaintsAndStartsNoRefresh();
+
+    // Brief 10 PR 5 seam 7: artwork and caption take their keys from the
+    // repository. The fixture is the miss path only.
+    void liveVisibleDayKeysArtworkAndCaption();
+    void emptyLiveTitleIdlesArtworkAndStillKeysTheCaptionByDate();
+    void heroMemoryKeysThePortNameFromTheRepository();
+    void liveHeroMissStaysEmptyAndNeverPicksAPlate();
+    void prefetchWalksTheRepositoryCalendarNotTheFixture();
+    void prefetchRewalksWhenTheLiveCalendarLands();
+    void fixtureSourceStillKeysTheFixturePortTitleAndDate();
+    void verifyUiSaysKeysNoLongerComeFromTheFixtureJson();
 
 private:
     ITripRepository *wrap(FixtureTrip *trip)
@@ -2382,6 +2411,661 @@ void TstTodayViewModel::captionPasswordComesFromAssetChannel()
     vm.setBaseUrl(kTestHost);
     vm.setTripRepository(wrap(&m_fixture));
     QTRY_COMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
+}
+
+// ---------------------------------------------------------------------------
+// Brief 10 PR 4 - seam 5. Today reads one repository. Every case below drives a
+// fake ITripRepository: no channel, no transport, no cache file.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// app-spec 5.2 chips, built from code points so this file stays ASCII and no
+// compiler codepage guess can change what is compared.
+QString offlineChip()
+{
+    return QString(QChar(0x26C5)) + QLatin1String(" off");
+}
+
+QString failedChip()
+{
+    return QString(QChar(0x26A0));
+}
+
+int chromeTokens(const QString &text)
+{
+    return text.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
+}
+
+/// The Halifax day as a repository already tagged it. The label stays set on
+/// purpose: only the source tag may empty the banner (K10).
+TripData overlayHalifax()
+{
+    TripData day;
+    day.label = QStringLiteral("design fixture - not sync");
+    day.shipShortName = QStringLiteral("Norwegian Escape");
+    day.dayCount = 17;
+    day.dayNumber = 3;
+    day.date = QDate(2026, 9, 28);
+    day.liveDate = QDate(2026, 9, 28);
+    day.dayKind = QStringLiteral("port");
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    return day;
+}
+
+TripData overlayDay(const QDate &date, int number, const QString &title)
+{
+    TripData day;
+    day.date = date;
+    day.dayNumber = number;
+    day.portTitle = title;
+    day.dayKind = QStringLiteral("port");
+    return day;
+}
+
+/// Counts the calls the ViewModel is forbidden to make on a repaint or a swipe.
+class CountingTripRepository : public FakeTripRepository
+{
+public:
+    void refresh() override
+    {
+        ++refreshCalls;
+        FakeTripRepository::refresh();
+    }
+
+    bool selectDate(QDate date) override
+    {
+        ++selectDateCalls;
+        return FakeTripRepository::selectDate(date);
+    }
+
+    int refreshCalls{0};
+    int selectDateCalls{0};
+};
+
+} // namespace
+
+void TstTodayViewModel::liveSourceNamesTheShipEmptiesTheBannerAndKeepsTheChipSilent()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.journalLine(), QStringLiteral("Norwegian Escape %1 day 3 of 17")
+                                   .arg(QChar(0x00B7)));
+    QCOMPARE(chromeTokens(vm.journalLine()), 7); // K24
+    QVERIFY(vm.fixtureBanner().isEmpty());       // K10
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+    QCOMPARE(vm.stampRegion(), QStringLiteral("CANADA"));
+    QCOMPARE(vm.stampDate(), QStringLiteral("28 SEP 2026"));
+    QVERIFY(vm.syncChip().isEmpty()); // K5: nothing to say when the day is live
+}
+
+void TstTodayViewModel::lastGoodSourcePaintsTheOfflineChipOverTheSameRows()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Offline);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    // K5: stale rows stay on screen, and the chip says they are stale.
+    QCOMPARE(chromeTokens(vm.journalLine()), 7);
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+    QVERIFY(vm.fixtureBanner().isEmpty());
+    QCOMPARE(vm.syncChip(), offlineChip());
+}
+
+void TstTodayViewModel::sourceNoneFallsBackToTheFixtureAndPaintsSyncFailed()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Fixture);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Failed);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QCOMPARE(vm.syncChip(), failedChip());
+}
+
+void TstTodayViewModel::fixtureSourceKeepsTheBannerAndASilentChip()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::checkingSourceStaysSilentWhileTheFetchRuns()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Checking);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    // The state table gives checking no chip: the fetch has not failed yet.
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::notifyAllStartsNoRefreshOnTheRepository()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    repo.emitChanged();
+
+    // K25 (2): ensure() belongs to the repository, never to a repaint.
+    QCOMPARE(repo.refreshCalls, 0);
+}
+
+void TstTodayViewModel::swipeNextWalksTheRepositoryAndStartsNoRefreshOrHttp()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    AssetChannel channel(fake, kArtworkDescriptor);
+    channel.setPassword(QStringLiteral("secret"));
+
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setDays({overlayDay(QDate(2026, 9, 26), 1, QStringLiteral("New York, USA")),
+                  overlayHalifax(),
+                  overlayDay(QDate(2026, 9, 29), 4, QStringLiteral("Sydney NS, Canada"))});
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&channel);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+    const int before = fake.calls().size();
+
+    vm.selectNextDay();
+
+    // K25 (3): the pager walks the list. No refresh, no extra request.
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Tuesday, September 29"));
+    QCOMPARE(repo.refreshCalls, 0);
+    QCOMPARE(fake.calls().size(), before);
+}
+
+void TstTodayViewModel::occasionListFollowsTheRepositoryIncludingAnEmptyMiss()
+{
+    CountingTripRepository repo;
+    TripData withEvents = overlayHalifax();
+    Occasion breakfast;
+    breakfast.time = QStringLiteral("7:30 AM");
+    breakfast.name = QStringLiteral("Breakfast");
+    withEvents.occasions = {breakfast};
+    repo.setSource(Source::Live);
+    repo.setVisible(withEvents);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+
+    // K14: a repository that cannot place the day answers with no events, and
+    // Today paints that emptiness rather than the previous day's list.
+    TripData missed = overlayHalifax();
+    missed.occasions.clear();
+    repo.setVisible(missed);
+    repo.emitChanged();
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+}
+
+void TstTodayViewModel::nestedNotifyAllRepaintsAndStartsNoRefresh()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QSignalSpy occasions(&vm, &TodayViewModel::occasionsChanged);
+    bool reentered = false;
+    QObject::connect(&vm, &TodayViewModel::journalChanged, &vm, [&] {
+        if (reentered)
+            return;
+        reentered = true;
+        repo.emitChanged(); // K25 (4): re-entry is harmless; no flag guards it
+    });
+
+    repo.emitChanged();
+    QVERIFY(reentered);
+    QVERIFY2(occasions.count() >= 2,
+             "a re-entrancy flag would have swallowed the nested repaint");
+    QCOMPARE(repo.refreshCalls, 0);
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+}
+
+// ---------------------------------------------------------------------------
+// Brief 10 PR 5 - seam 7. Artwork and captions key off the repository, not the
+// fixture JSON. The repository has already applied the K5 source order, so the
+// ViewModel asks visibleDay() and days() and never asks which source answered.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// A projected server row. portTitle is composed the way K11 composes it.
+DayRow liveRow(const QDate &date, const QString &kind, const QString &port,
+               const QString &country, int number)
+{
+    DayRow row;
+    row.date = date;
+    row.kind = kind;
+    row.portName = port;
+    row.country = country;
+    if (!port.isEmpty()) {
+        row.portTitle = country.isEmpty() ? port
+                                          : port + QStringLiteral(", ") + country;
+    }
+    row.dayNumber = number;
+    return row;
+}
+
+/// What TripData still says while the repository serves a live row. The two
+/// diverge on purpose: visibleDay() is the domain answer for the day, and a
+/// repository may leave the display struct parked on a fixture day (that is
+/// exactly what DayTripRepository does with the fixture's own day list). The
+/// ViewModel must key the channels off the domain answer.
+TripData parkedFixtureDay(const QDate &date, const QString &title)
+{
+    TripData day;
+    day.label = QStringLiteral("design fixture - not sync");
+    day.shipShortName = QStringLiteral("Escape");
+    day.dayCount = 17;
+    day.date = date;
+    day.dayKind = QStringLiteral("sea");
+    day.portTitle = title;
+    return day;
+}
+
+/// Every value the artwork or caption channel put in a days filter, by field.
+QSet<QString> daysFilterValues(const FakeArtworkTransport &fake, const QString &field)
+{
+    QSet<QString> values;
+    const QRegularExpression re(field + QStringLiteral(" [~=] \"([^\"]*)\""));
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method != QStringLiteral("GET") || call.url.path() != kDaysPath)
+            continue;
+        const QString filter =
+            QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"));
+        QRegularExpressionMatchIterator it = re.globalMatch(filter);
+        while (it.hasNext())
+            values.insert(it.next().captured(1));
+    }
+    return values;
+}
+
+void scriptCaptionRound(FakeArtworkTransport &fake)
+{
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/captions/records"), 200,
+                QByteArrayLiteral("{\"items\":[]}"));
+    scriptReply(fake, QStringLiteral("POST"),
+                QStringLiteral("/api/collections/captions/records"), 201,
+                QByteArrayLiteral("{\"id\":\"c-new\",\"status\":\"requested\"}"));
+}
+
+const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
+
+QJsonObject identityDayJson(const QString &id, const QString &date, const QString &kind,
+                            const QString &port, const QString &country)
+{
+    QJsonObject day;
+    day.insert(QStringLiteral("id"), id);
+    day.insert(QStringLiteral("date"), date);
+    day.insert(QStringLiteral("kind"), kind);
+    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("country"), country);
+    day.insert(QStringLiteral("scope"), QStringLiteral("scope-escape"));
+    day.insert(QStringLiteral("ship_time_offset_min"), 0);
+    return day;
+}
+
+QByteArray identityListBody(const QJsonArray &items)
+{
+    QJsonObject body;
+    body.insert(QStringLiteral("page"), 1);
+    body.insert(QStringLiteral("perPage"), 50);
+    body.insert(QStringLiteral("totalPages"), 1);
+    body.insert(QStringLiteral("totalItems"), items.size());
+    body.insert(QStringLiteral("items"), items);
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
+
+/// A live calendar that is not the fixture calendar: Reykjavik appears only on
+/// the server, and 2026-10-05 carries the seed's empty port (K12).
+void scriptIdentityCalendar(FakeArtworkTransport &fake)
+{
+    scriptAuthOk(fake);
+    QJsonObject trip;
+    trip.insert(QStringLiteral("id"), QStringLiteral("trip-escape"));
+    trip.insert(QStringLiteral("ship"), QStringLiteral("Norwegian Escape"));
+    trip.insert(QStringLiteral("reservation"), QStringLiteral("65851725"));
+    trip.insert(QStringLiteral("start"), QStringLiteral("2026-09-26"));
+    trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
+    QJsonArray trips;
+    trips.append(trip);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, identityListBody(trips));
+
+    QJsonArray days;
+    days.append(identityDayJson(QStringLiteral("day-03"), QStringLiteral("2026-09-28"),
+                                QStringLiteral("port"), QStringLiteral("Halifax"),
+                                QStringLiteral("Canada")));
+    days.append(identityDayJson(QStringLiteral("day-05"), QStringLiteral("2026-09-30"),
+                                QStringLiteral("port"), QStringLiteral("Reykjavik"),
+                                QStringLiteral("Iceland")));
+    days.append(identityDayJson(QStringLiteral("day-10"), QStringLiteral("2026-10-05"),
+                                QStringLiteral("sea"), QString(), QString()));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, identityListBody(days));
+}
+
+} // namespace
+
+void TstTodayViewModel::liveVisibleDayKeysArtworkAndCaption()
+{
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptEmptyArtworks(artFake);
+
+    FakeArtworkTransport capFake;
+    scriptCaptionRound(capFake);
+
+    AssetChannel art(artFake, kArtworkDescriptor);
+    art.setPassword(QStringLiteral("secret"));
+    AssetChannel captions(capFake, kCaptionDescriptor);
+    captions.setPassword(QStringLiteral("secret"));
+
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(parkedFixtureDay(QDate(2026, 10, 5),
+                                     QStringLiteral("Atlantic crossing")));
+    repo.setVisibleRow(liveRow(QDate(2026, 9, 28), QStringLiteral("port"),
+                               QStringLiteral("Halifax"), QStringLiteral("Canada"), 3));
+    repo.setDayRows({liveRow(QDate(2026, 9, 28), QStringLiteral("port"),
+                             QStringLiteral("Halifax"), QStringLiteral("Canada"), 3)});
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setCaptionChannel(&captions);
+    vm.setBaseUrl(kTestHost);
+    vm.setTripRepository(&repo);
+
+    // The composed live title reaches ArtworkChannel's last-comma parse (K11).
+    QTRY_COMPARE(art.portName(), QStringLiteral("Halifax"));
+    QCOMPARE(art.country(), QStringLiteral("Canada"));
+    // The caption keys the repository's date, not the parked fixture date.
+    QTRY_VERIFY(daysFilterValues(capFake, QStringLiteral("date"))
+                    .contains(QStringLiteral("2026-09-28")));
+    QVERIFY(!daysFilterValues(capFake, QStringLiteral("date"))
+                 .contains(QStringLiteral("2026-10-05")));
+}
+
+void TstTodayViewModel::emptyLiveTitleIdlesArtworkAndStillKeysTheCaptionByDate()
+{
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptEmptyArtworks(artFake);
+
+    FakeArtworkTransport capFake;
+    scriptCaptionRound(capFake);
+
+    AssetChannel art(artFake, kArtworkDescriptor);
+    art.setPassword(QStringLiteral("secret"));
+    AssetChannel captions(capFake, kCaptionDescriptor);
+    captions.setPassword(QStringLiteral("secret"));
+
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    // Seed drift: the fixture still says Atlantic crossing on 2026-10-05.
+    repo.setVisible(parkedFixtureDay(QDate(2026, 10, 5),
+                                     QStringLiteral("Atlantic crossing")));
+    repo.setVisibleRow(liveRow(QDate(2026, 10, 5), QStringLiteral("sea"),
+                               QString(), QString(), 10));
+    repo.setDayRows({liveRow(QDate(2026, 10, 5), QStringLiteral("sea"),
+                             QString(), QString(), 10)});
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setCaptionChannel(&captions);
+    vm.setBaseUrl(kTestHost);
+    vm.setTripRepository(&repo);
+
+    // K12: an empty live title idles artwork. The client never re-invents the
+    // fixture's Atlantic crossing on that day.
+    QVERIFY(art.portName().isEmpty());
+    QCOMPARE(art.artworkState(), QStringLiteral("idle"));
+    QCOMPARE(artFake.count(QStringLiteral("GET"), kDaysPath), 0);
+    QVERIFY(!daysFilterValues(artFake, QStringLiteral("port_name"))
+                 .contains(QStringLiteral("Atlantic crossing")));
+    // The caption is still keyed, by date (K12).
+    QTRY_VERIFY(daysFilterValues(capFake, QStringLiteral("date"))
+                    .contains(QStringLiteral("2026-10-05")));
+}
+
+void TstTodayViewModel::heroMemoryKeysThePortNameFromTheRepository()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptHalifaxAndSydneyDays(fake);
+    scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
+                    "\"role\":\"postcard\",\"subject_key\":\"days:canada/halifax\","
+                    "\"image\":\"card.webp\",\"image_sha256\":\"abc\","
+                    "\"width\":1080,\"height\":720}]}"));
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/files/artworks/art-1/card.webp"),
+                200, QByteArrayLiteral("webp-bytes"));
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    AssetChannel art(fake, kArtworkDescriptor);
+    art.setPassword(QStringLiteral("secret"));
+    art.setCacheRoot(tmp.path());
+
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(parkedFixtureDay(QDate(2026, 10, 5),
+                                     QStringLiteral("Atlantic crossing")));
+    repo.setVisibleRow(liveRow(QDate(2026, 9, 28), QStringLiteral("port"),
+                               QStringLiteral("Halifax"), QStringLiteral("Canada"), 3));
+    repo.setDayRows({liveRow(QDate(2026, 9, 28), QStringLiteral("port"),
+                             QStringLiteral("Halifax"), QStringLiteral("Canada"), 3)});
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setBaseUrl(kTestHost);
+    vm.setTripRepository(&repo);
+
+    // K27: the hero memory keys the day's portName. A fixture first-comma split
+    // would key Atlantic crossing here and drop the Halifax plate on the floor.
+    QTRY_COMPARE(art.artworkState(), QStringLiteral("ready"));
+    QVERIFY(art.cachedFileUrl().startsWith(QStringLiteral("file:")));
+    // The request went out on the repository's row, not the parked fixture day.
+    QVERIFY(daysFilterValues(fake, QStringLiteral("port_name"))
+                .contains(QStringLiteral("Halifax")));
+    QVERIFY(!daysFilterValues(fake, QStringLiteral("port_name"))
+                 .contains(QStringLiteral("Atlantic crossing")));
+    // And the hero memory kept it, because it keys the same portName. A
+    // fixture first-comma split would compare Atlantic crossing against the
+    // channel's Halifax, miss, and drop the ready plate on the floor.
+    QCOMPARE(vm.heroSource(), art.cachedFileUrl());
+}
+
+void TstTodayViewModel::liveHeroMissStaysEmptyAndNeverPicksAPlate()
+{
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    TripData parked = parkedFixtureDay(QDate(2026, 9, 28), QStringLiteral("Halifax, Canada"));
+    parked.dayKind = QStringLiteral("port");
+    repo.setVisible(parked);
+    repo.setVisibleRow(liveRow(QDate(2026, 9, 28), QStringLiteral("port"),
+                               QStringLiteral("Halifax"), QStringLiteral("Canada"), 3));
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    // Idle: the plate tier still answers, so the guard below is not vacuous.
+    QVERIFY(vm.heroSource().contains(QStringLiteral("plate_port.webp")));
+
+    vm.setBaseUrl(kTestHost);
+    // K27: configured channel plus no cache file is empty. resolveHero is not
+    // consulted, so no day kind - live or fixture - can pick a plate here.
+    QVERIFY(vm.heroSource().isEmpty());
+}
+
+void TstTodayViewModel::prefetchWalksTheRepositoryCalendarNotTheFixture()
+{
+    QTemporaryDir cacheDir;
+    QVERIFY(cacheDir.isValid());
+
+    FakeArtworkTransport idFake;
+    scriptIdentityCalendar(idFake);
+    AssetChannel identity(idFake, kDayIdentityDescriptor);
+    identity.setBaseUrl(kTestHost);
+    identity.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    identity.setPassword(QStringLiteral("secret"));
+    identity.setCacheRoot(cacheDir.path());
+    identity.setLiveDateOverride(QDate(2026, 9, 28));
+
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptLivePostcard(artFake);
+    AssetChannel art(artFake, kArtworkDescriptor);
+    art.setPassword(QStringLiteral("secret"));
+
+    FixtureRepository fixtureRepo(&m_fixture);
+    DayTripRepository repo(&fixtureRepo, &identity);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setBaseUrl(kTestHost);
+    vm.setTripRepository(&repo);
+
+    QTRY_COMPARE(art.portName(), QStringLiteral("Halifax"));
+    // Reykjavik exists only on the server, so a fixture-keyed walk can never
+    // ask for it; Ponta Delgada exists only in the fixture, so a live-keyed
+    // walk never does.
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+                    .contains(QStringLiteral("Reykjavik")));
+    QVERIFY(!daysFilterValues(artFake, QStringLiteral("port_name"))
+                 .contains(QStringLiteral("Ponta Delgada")));
+    // K12 on the prefetch path: the empty 2026-10-05 title is skipped, and the
+    // fixture's Atlantic crossing is not written over it.
+    QVERIFY(!daysFilterValues(artFake, QStringLiteral("date"))
+                 .contains(QStringLiteral("2026-10-05")));
+}
+
+void TstTodayViewModel::prefetchRewalksWhenTheLiveCalendarLands()
+{
+    QTemporaryDir cacheDir;
+    QVERIFY(cacheDir.isValid());
+
+    FakeArtworkTransport idFake;
+    idFake.setAutoDeliver(false);
+    scriptIdentityCalendar(idFake);
+    AssetChannel identity(idFake, kDayIdentityDescriptor);
+    identity.setBaseUrl(kTestHost);
+    identity.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    identity.setPassword(QStringLiteral("secret"));
+    identity.setCacheRoot(cacheDir.path());
+    identity.setLiveDateOverride(QDate(2026, 9, 28));
+
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptLivePostcard(artFake);
+    AssetChannel art(artFake, kArtworkDescriptor);
+    art.setPassword(QStringLiteral("secret"));
+
+    FixtureRepository fixtureRepo(&m_fixture);
+    DayTripRepository repo(&fixtureRepo, &identity);
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setBaseUrl(kTestHost);
+    vm.setTripRepository(&repo);
+
+    // First paint is the fixture: the fixture calendar is what gets walked.
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+                    .contains(QStringLiteral("Ponta Delgada")));
+    QVERIFY(!daysFilterValues(artFake, QStringLiteral("port_name"))
+                 .contains(QStringLiteral("Reykjavik")));
+
+    // The live list lands. A prefetch that only remembers "already walked once"
+    // would leave every later day keyed to the fixture for the whole session.
+    idFake.setAutoDeliver(true);
+    idFake.deliverAll();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+                    .contains(QStringLiteral("Reykjavik")));
+}
+
+void TstTodayViewModel::fixtureSourceStillKeysTheFixturePortTitleAndDate()
+{
+    FakeArtworkTransport artFake;
+    scriptAuthOk(artFake);
+    scriptHalifaxAndSydneyDays(artFake);
+    scriptLivePostcard(artFake);
+
+    FakeArtworkTransport capFake;
+    scriptCaptionRound(capFake);
+
+    AssetChannel art(artFake, kArtworkDescriptor);
+    art.setPassword(QStringLiteral("secret"));
+    AssetChannel captions(capFake, kCaptionDescriptor);
+    captions.setPassword(QStringLiteral("secret"));
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&art);
+    vm.setCaptionChannel(&captions);
+    vm.setBaseUrl(kTestHost);
+    vm.setTripRepository(wrap(&m_fixture));
+
+    // K7: with no live rows the fixture is still the key, unchanged by PR 5.
+    QTRY_COMPARE(art.portName(), QStringLiteral("Halifax"));
+    QCOMPARE(art.country(), QStringLiteral("Canada"));
+    QTRY_VERIFY(daysFilterValues(capFake, QStringLiteral("date"))
+                    .contains(QStringLiteral("2026-09-28")));
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+                    .contains(QStringLiteral("Ponta Delgada")));
+}
+
+void TstTodayViewModel::verifyUiSaysKeysNoLongerComeFromTheFixtureJson()
+{
+    QFile gate(QStringLiteral(TP_CLIENT_ROOT) + QStringLiteral("/tools/verify-ui.ps1"));
+    QVERIFY(gate.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString body = QString::fromUtf8(gate.readAll());
+    QVERIFY2(body.contains(QStringLiteral(
+                 "artwork and caption keys no longer come from this JSON")),
+             "verify-ui must say the fixture is the miss path for the keys");
 }
 
 QTEST_MAIN(TstTodayViewModel)

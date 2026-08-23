@@ -17,6 +17,17 @@ public:
         return m_hasDay ? &m_day : nullptr;
     }
 
+    QVector<DayRow> days() const override
+    {
+        if (m_rowsOverride)
+            return m_dayRows;
+        QVector<DayRow> rows;
+        rows.reserve(m_snapshot.days.size());
+        for (const TripData &day : m_snapshot.days)
+            rows.append(dayRowFrom(day));
+        return rows;
+    }
+
     QVector<Occasion> occasions() const override
     {
         return m_snapshot.visible.occasions;
@@ -104,13 +115,32 @@ public:
             m_snapshot.days = {data};
             m_selected = 0;
         }
-        m_day = dayRowFrom(data);
-        m_hasDay = data.date.isValid() || !data.portTitle.isEmpty()
-            || !data.label.isEmpty();
+        if (!m_rowOverride) {
+            m_day = dayRowFrom(data);
+            m_hasDay = data.date.isValid() || !data.portTitle.isEmpty()
+                || !data.label.isEmpty();
+        }
         m_snapshot.canGoPrev = m_selected > 0;
         m_snapshot.canGoNext = m_selected + 1 < m_snapshot.days.size();
         m_snapshot.isLiveDay = data.liveDate.isValid()
             && data.date == data.liveDate;
+    }
+
+    /// Brief 10 PR 5. The domain answer for the visible day, set apart from the
+    /// display TripData. A repository may serve a live row while TripData is
+    /// still parked on a fixture day, and the ViewModel must key off this one.
+    void setVisibleRow(const DayRow &row)
+    {
+        m_day = row;
+        m_hasDay = true;
+        m_rowOverride = true;
+    }
+
+    /// The active calendar as domain rows, independent of snapshot().days.
+    void setDayRows(QVector<DayRow> rows)
+    {
+        m_dayRows = std::move(rows);
+        m_rowsOverride = true;
     }
 
     void setDays(QVector<TripData> days)
@@ -182,7 +212,7 @@ private:
             m_hasDay = m_snapshot.visible.date.isValid()
                 || !m_snapshot.visible.portTitle.isEmpty()
                 || !m_snapshot.visible.label.isEmpty();
-            if (m_hasDay)
+            if (m_hasDay && !m_rowOverride)
                 m_day = dayRowFrom(m_snapshot.visible);
             m_snapshot.canGoPrev = false;
             m_snapshot.canGoNext = false;
@@ -203,7 +233,8 @@ private:
             m_snapshot.visible.dayCount = header.dayCount;
         if (header.liveDate.isValid())
             m_snapshot.visible.liveDate = header.liveDate;
-        m_day = dayRowFrom(m_snapshot.visible);
+        if (!m_rowOverride)
+            m_day = dayRowFrom(m_snapshot.visible);
         m_hasDay = true;
         m_snapshot.canGoPrev = m_selected > 0;
         m_snapshot.canGoNext = m_selected + 1 < m_snapshot.days.size();
@@ -213,7 +244,10 @@ private:
 
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
+    QVector<DayRow> m_dayRows;
     DayRow m_day;
+    bool m_rowOverride{false};
+    bool m_rowsOverride{false};
     bool m_hasDay{false};
     int m_selected{0};
     Source m_source{Source::Fixture};

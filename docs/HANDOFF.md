@@ -69,7 +69,7 @@ This page is project state and the PR contract. The plan lives in
 | 2 | **Done.** Phase 0 steps 0.1–0.7 and 0.9–0.13 merged (GitHub PRs 34–45). Step 0.8 / C10 already writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
 | 3 | **Done.** Phase A depth 2 (GitHub PRs 46, 47, 50, 52). Dated `pb_data` copy, content manifest, `tools/verify-prod.ps1` green, A.5 restore log. Gates Phase 1. |
 | 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48, 49, 51, 53). `ITripRepository`, async `IAssetTransport`, `AssetChannel`, `TripPlannerNetwork` split. |
-| 5 | **Next.** Brief 10. |
+| 5 | **Done.** Brief 10, day identity — 5 PRs on `brief-10/day-identity`, branched from `master` `1c1c01b` (PR #55, recovery merge). PR 1: `DayIdentityRow`/`DayIdentityProject`/last-good cache. PR 2: `kDayIdentityDescriptor` + `DayTripRepository` mapping into the Wave-4 `ITripRepository`/`DayRow`. PR 3: descriptor wired into `ArtworkSession` and the env loader (`TP_TRIP_ID`, loopback). PR 4: `TodayViewModel` identity chrome (`portName`, `portTitle`, `dayNumber`, `syncChip`) bound to the repository; `ITripRepository` widened with `days()`/`trip()` deferred to PR 5. PR 5: artwork and captions keyed from the repository; `ITripRepository` widened (`FixtureRepository`, `DayTripRepository`, `FakeTripRepository`) so `prefetchOtherDays` walks the live calendar via `identityDays()`, not only the fixture list. Gates at the tip of the branch: server `PASS migrations 12/12 collections 33/33 ruled assertions 1677/1677 coverage line 99.75 branch 95.56 clones 0`; client `PASS verify-ui tests 22/22 coverage line 99.07 floor 99 branch n/a (MSVC reports no branch number)`. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
 
 `tools/verify-prod.ps1` exists. `ITripRepository` is on master (`client/src/data/ITripRepository.h`).
 Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current work.
@@ -167,8 +167,11 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
    working-tree discard (see §"This branch is a recovery" above) and the new
    `tools/hook-block-destructive-git.mjs` guard — call those out in whichever PR carries them
    rather than folding the incident silently into a step's PR.
-2. **Wave 5 — brief 10.** Day-identity projection on `ITripRepository`. One step, one PR.
-   Do not start 3.5 / 3.6 (store/sync).
+2. **Wave 5 — brief 10 — done, PR open.** Day-identity projection on `ITripRepository`, all 5
+   PRs landed on `brief-10/day-identity`; one PR opened against `master` covering the branch.
+   Do not merge without Kelby. Do not start 3.5 / 3.6 (store/sync).
+3. **Next after brief 10 merges:** screen PRs continue per each design brief's `## PR Plan`
+   (briefs 11–18), per TDD §8 wave order.
 
 K2b, C3, and C46 are closed — Claude Code applied `012` to `:8091` on 2026-08-23 — and
 dropped from this list. The asset-level tools/ half of I3 (Wave 6 Phase 2.2) is now also

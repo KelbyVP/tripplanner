@@ -1,0 +1,271 @@
+#include "DayTripRepository.h"
+
+#include "AssetChannel.h"
+#include "FixtureRepository.h"
+
+#include <QObject>
+
+namespace {
+
+/// Server fields only. Brief 12 adds its call-time fields the same way.
+DayRow rowFrom(const DayIdentityRow &row)
+{
+    DayRow out;
+    out.date = row.date;
+    out.kind = row.kind;
+    out.portName = row.portName;
+    out.country = row.country;
+    out.portTitle = row.portTitle;  // composed by projection, K11
+    out.dayNumber = row.dayNumber;  // from trips.start, K10
+    out.shipTimeOffsetMin = row.shipTimeOffsetMin;
+    out.id = row.id;
+    out.scope = row.scope;
+    return out;
+}
+
+SyncState stateOf(const QString &channelState)
+{
+    if (channelState == QStringLiteral("checking"))
+        return SyncState::Checking;
+    if (channelState == QStringLiteral("ready"))
+        return SyncState::Ready;
+    if (channelState == QStringLiteral("offline"))
+        return SyncState::Offline;
+    if (channelState == QStringLiteral("failed"))
+        return SyncState::Failed;
+    return SyncState::Idle;
+}
+
+int indexOfDate(const QVector<DayIdentityRow> &rows, const QDate &date)
+{
+    for (int i = 0; i < rows.size(); ++i) {
+        if (rows.at(i).date == date)
+            return i;
+    }
+    return -1;
+}
+
+} // namespace
+
+DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *identity)
+    : m_fixture(fixture)
+    , m_identity(identity)
+{
+    QObject::connect(&m_fixture->notifier(), &TripRepositorySignals::changed,
+                     &m_notifier, [this] {
+                         rebuild();
+                         emit m_notifier.changed();
+                     });
+    QObject::connect(m_identity->channelSignals(), &AssetChannelSignals::changed,
+                     &m_notifier, [this] { onIdentityChanged(); });
+    rebuild();
+}
+
+QVector<DayIdentityRow> DayTripRepository::identityDays() const
+{
+    return m_identity->identitySnapshot().days;
+}
+
+/// K5 again, for the calendar: one answer, and the caller never asks which
+/// source produced it. Live and last-good rows arrive projected; the fixture
+/// list arrives through the same dayRowFrom split every fixture day uses.
+QVector<DayRow> DayTripRepository::days() const
+{
+    const QVector<DayIdentityRow> rows = identityDays();
+    if (rows.isEmpty())
+        return m_fixture->days();
+    QVector<DayRow> out;
+    out.reserve(rows.size());
+    for (const DayIdentityRow &row : rows)
+        out.append(rowFrom(row));
+    return out;
+}
+
+DayIdentityTrip DayTripRepository::trip() const
+{
+    return m_identity->identitySnapshot().trip;
+}
+
+TripRepositorySignals &DayTripRepository::notifier()
+{
+    return m_notifier;
+}
+
+const TripSnapshot &DayTripRepository::snapshot() const
+{
+    ensureStarted();
+    return m_snapshot;
+}
+
+const DayRow *DayTripRepository::visibleDay() const
+{
+    ensureStarted();
+    return m_hasDay ? &m_day : nullptr;
+}
+
+QVector<Occasion> DayTripRepository::occasions() const
+{
+    ensureStarted();
+    if (!m_fixtureInSync)
+        return {}; // K14: never paint the events of another day
+    return m_fixture->occasions();
+}
+
+bool DayTripRepository::selectDate(QDate date)
+{
+    const QVector<DayIdentityRow> rows = identityDays();
+    if (rows.isEmpty())
+        return m_fixture->selectDate(date);
+    if (indexOfDate(rows, date) < 0)
+        return false;
+    m_selected = date;
+    syncFixture();
+    rebuild();
+    emit m_notifier.changed();
+    return true;
+}
+
+bool DayTripRepository::selectPrevDay()
+{
+    const QVector<DayIdentityRow> rows = identityDays();
+    if (rows.isEmpty())
+        return m_fixture->selectPrevDay();
+    const int index = indexOfDate(rows, m_selected);
+    if (index <= 0)
+        return false;
+    return selectDate(rows.at(index - 1).date);
+}
+
+bool DayTripRepository::selectNextDay()
+{
+    const QVector<DayIdentityRow> rows = identityDays();
+    if (rows.isEmpty())
+        return m_fixture->selectNextDay();
+    const int index = indexOfDate(rows, m_selected);
+    if (index < 0 || index + 1 >= rows.size())
+        return false;
+    return selectDate(rows.at(index + 1).date);
+}
+
+bool DayTripRepository::selectLiveDay()
+{
+    const QVector<DayIdentityRow> rows = identityDays();
+    if (rows.isEmpty())
+        return m_fixture->selectLiveDay();
+    const QDate live = m_identity->identitySnapshot().liveDate;
+    if (m_selected == live)
+        return false; // same contract as the fixture: no move, no true
+    return selectDate(live);
+}
+
+void DayTripRepository::refresh()
+{
+    m_started = true;
+    m_identity->refresh();
+}
+
+Source DayTripRepository::source() const
+{
+    if (identityDays().isEmpty())
+        return Source::Fixture;
+    return m_identity->identityIsLastGood() ? Source::LastGood : Source::Live;
+}
+
+SyncState DayTripRepository::state() const
+{
+    return stateOf(m_identity->identityState());
+}
+
+QDateTime DayTripRepository::asOf() const
+{
+    return {};
+}
+
+RepoError DayTripRepository::lastError() const
+{
+    if (state() != SyncState::Failed)
+        return {};
+    RepoError error;
+    error.code = m_identity->identityLastError();
+    error.subject = QStringLiteral("day-identity");
+    return error;
+}
+
+bool DayTripRepository::isChecklistMember() const
+{
+    return m_fixture->isChecklistMember();
+}
+
+bool DayTripRepository::canEditChecklist() const
+{
+    return m_fixture->canEditChecklist();
+}
+
+QString DayTripRepository::enqueue(const FieldWrite &)
+{
+    return {}; // K3: this channel is read-only
+}
+
+QVector<WriteReceipt> DayTripRepository::pending() const
+{
+    return {};
+}
+
+void DayTripRepository::ensureStarted() const
+{
+    if (m_started)
+        return;
+    m_started = true;
+    m_identity->ensureIdentity();
+}
+
+void DayTripRepository::onIdentityChanged()
+{
+    rebuild(); // K15: keeps the selected date when the new list still has it
+    if (!identityDays().isEmpty())
+        syncFixture();
+    emit m_notifier.changed();
+}
+
+void DayTripRepository::syncFixture()
+{
+    m_fixtureInSync = m_fixture->selectDate(m_selected);
+}
+
+void DayTripRepository::rebuild()
+{
+    m_snapshot = m_fixture->snapshot();
+    const QVector<DayIdentityRow> rows = identityDays();
+    if (rows.isEmpty()) {
+        const DayRow *day = m_fixture->visibleDay();
+        m_hasDay = day != nullptr;
+        if (m_hasDay)
+            m_day = *day;
+        return;
+    }
+    int index = indexOfDate(rows, m_selected);
+    if (index < 0)
+        index = indexOfDate(rows, m_identity->identitySnapshot().liveDate);
+    if (index < 0)
+        index = 0; // K8 last leg: the first day in the active list
+    m_selected = rows.at(index).date;
+    m_day = rowFrom(rows.at(index));
+    m_hasDay = true;
+    m_snapshot.canGoPrev = index > 0;
+    m_snapshot.canGoNext = index + 1 < rows.size();
+    m_snapshot.isLiveDay = m_selected == m_identity->identitySnapshot().liveDate;
+
+    // The trip-level chrome the journal line paints. The ViewModel reads one
+    // answer and never asks which source produced it: on this path the ship is
+    // trips.ship as stored (K10), the span comes from trips.start/end, and the
+    // fixture banner is empty because these rows are not the design fixture.
+    const DayIdentityTrip trip = m_identity->identitySnapshot().trip;
+    m_snapshot.visible.date = m_day.date;
+    m_snapshot.visible.dayKind = m_day.kind;
+    m_snapshot.visible.portTitle = m_day.portTitle;
+    m_snapshot.visible.dayNumber = m_day.dayNumber;
+    m_snapshot.visible.shipShortName = trip.ship;
+    m_snapshot.visible.dayCount = trip.dayCount;
+    m_snapshot.visible.liveDate = m_identity->identitySnapshot().liveDate;
+    m_snapshot.visible.label.clear(); // K10
+}

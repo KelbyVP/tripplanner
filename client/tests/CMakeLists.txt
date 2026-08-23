@@ -44,11 +44,21 @@ set(TP_TEST_ENVIRONMENT
     "QT_FORCE_STDERR_LOGGING=1"
     "QT_LOGGING_TO_CONSOLE=1")
 
+# Brief 10 K24. A user-level TP_URL or TP_ARTWORK_PASSWORD would configure the
+# artwork, caption, and day-identity channels inside a ctest run, flip
+# tst_theme.qml off the idle look-lock path, and let a leftover last-good file
+# repaint Today. Strip both from every test process, so the ambient environment
+# cannot choose what the suite measures.
+set(TP_TEST_ENV_MODIFICATION
+    "PATH=path_list_prepend:${TP_QT_BIN_DIR_NATIVE}"
+    "TP_URL=unset:"
+    "TP_ARTWORK_PASSWORD=unset:")
+
 # Applies the headless platform and the Qt DLL path to one ctest test.
 function(tp_set_test_environment name)
     set_tests_properties(${name} PROPERTIES
         ENVIRONMENT "${TP_TEST_ENVIRONMENT}"
-        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${TP_QT_BIN_DIR_NATIVE}"
+        ENVIRONMENT_MODIFICATION "${TP_TEST_ENV_MODIFICATION}"
         # Backstop: no test may stall the gate, whatever the cause.
         TIMEOUT 120)
 endfunction()
@@ -86,6 +96,24 @@ tp_add_cpp_test(tst_caption_channel tst_caption_channel.cpp)
 target_include_directories(tst_caption_channel PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Brief 10 seam 1: pure day-identity projection. No Network module.
+tp_add_cpp_test(tst_day_identity_project tst_day_identity_project.cpp)
+
+# Brief 10 seam 2: last-good day calendar on disk. Temp root. No Network module.
+tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp)
+
+# Brief 10 seam 3: the day-identity descriptor on AssetChannel. Fake transport.
+# No Network module on this binary (K18).
+tp_add_cpp_test(tst_day_identity_descriptor tst_day_identity_descriptor.cpp)
+target_include_directories(tst_day_identity_descriptor PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+# Brief 10 seam 3b: DayTripRepository source order and pager. Fake transport.
+# No Network module on this binary (K18).
+tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp)
+target_include_directories(tst_day_trip_repository PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Seam 1: fake transport. Do not link the Network module on this binary.
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE
@@ -121,7 +149,8 @@ qt_add_executable(tst_artwork_channel tst_artwork_channel.cpp)
 target_link_libraries(tst_artwork_channel PRIVATE
     TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork Qt6::Test Qt6::Network)
 target_compile_definitions(tst_artwork_channel PRIVATE
-    TP_FIXTURE_JSON="${TP_FIXTURE_JSON}")
+    TP_FIXTURE_JSON="${TP_FIXTURE_JSON}"
+    TP_CLIENT_ROOT="${TP_CLIENT_ROOT}")
 add_test(NAME tst_artwork_channel COMMAND tst_artwork_channel)
 tp_set_test_environment(tst_artwork_channel)
 tp_install_qt_conf(tst_artwork_channel)

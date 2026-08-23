@@ -76,6 +76,17 @@ TestCase {
                 && a.y < b.y + b.height && b.y < a.y + a.height
     }
 
+    // Brief 10 K6 / K24: with no TP_URL the channel is idle, so the strip says
+    // nothing and the banner still names the fixture.
+    function test_sync_chip_is_silent_on_the_idle_fixture_path() {
+        var page = openToday()
+        compare(Today.syncChip, "")
+        var chip = findNamed(page, "syncChip")
+        verify(chip)
+        compare(chip.visible, false)
+        compare(Today.fixtureBanner, "design fixture - not sync")
+    }
+
     function test_date_and_ashore_do_not_overlap() {
         var page = createTemporaryObject(todayComponent, suite)
         page.width = 360

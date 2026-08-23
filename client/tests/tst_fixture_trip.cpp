@@ -37,6 +37,10 @@ private slots:
 
     void selectPrevNextClampAtEnds();
     void selectLiveDayReturnsToHalifax();
+    void selectDateOnTheSelectedDayIsANoOpWithNoEmit();
+    void selectDateMovesTheDayAndEmitsOnce();
+    void selectDateMissKeepsTheDayAndReturnsFalse();
+    void selectDateRejectsAnInvalidDate();
     void tripChangedEmitsOnRealChangeOnly();
     void dataAfterNextDayIsSydney();
 
@@ -389,6 +393,69 @@ void TstFixtureTrip::selectLiveDayReturnsToHalifax()
     QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
     QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
     QVERIFY(fixture.isLiveDay());
+    QFile::remove(path);
+}
+
+// Brief 10 K25 (1): selectDate on the already-selected day does not project and
+// does not emit. First paint on Halifax takes this path, so a repaint that
+// syncs the fixture to the visible date must cost nothing.
+void TstFixtureTrip::selectDateOnTheSelectedDayIsANoOpWithNoEmit()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-date-noop.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(fixture.selectDate(QDate(2026, 9, 28)));
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::selectDateMovesTheDayAndEmitsOnce()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-date-hit.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(fixture.selectDate(QDate(2026, 9, 29)));
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 29));
+    QCOMPARE(fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
+    QFile::remove(path);
+}
+
+// K14: a miss must not move the fixture. The caller empties the occasion list
+// rather than paint another day's events.
+void TstFixtureTrip::selectDateMissKeepsTheDayAndReturnsFalse()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-date-miss.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(!fixture.selectDate(QDate(2026, 10, 5)));
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::selectDateRejectsAnInvalidDate()
+{
+    const QString path = writeTemp(QStringLiteral("tp-select-date-bad.json"), threeDayBody());
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+
+    QSignalSpy spy(&fixture, &FixtureTrip::tripChanged);
+    QVERIFY(!fixture.selectDate(QDate()));
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(fixture.data().date, QDate(2026, 9, 28));
     QFile::remove(path);
 }
 

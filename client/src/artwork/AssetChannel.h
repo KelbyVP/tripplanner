@@ -7,6 +7,7 @@
 
 #include <QDate>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
@@ -46,6 +47,20 @@ public:
     void setPollIntervalMs(int ms);
     int pollIntervalMs() const;
     void setPollTimeoutMs(int ms);
+
+    // Brief 10 day identity. Inert unless the descriptor carries calendar ops.
+    void setTripId(const QString &id);
+    void setReservation(const QString &reservation);
+    void setLiveDateOverride(const QDate &date);
+    /// K25: first configured read. Ready with rows in hand makes no request.
+    void ensureIdentity();
+    /// Forces a list. A second call while one is in flight is dropped.
+    void refresh();
+    QString identityState() const;
+    QString identityLastError() const;
+    const DayIdentitySnapshot &identitySnapshot() const;
+    /// True while the painted calendar came off the last-good file (K5).
+    bool identityIsLastGood() const;
 
     void ensurePostcard();
     void prefetchPostcard();
@@ -112,6 +127,17 @@ private:
     QHash<QString, QString> m_cachedByKey;
     QStringList m_dayOccasionKeys;
     QHash<QString, QString> m_dayOccasionKeyByLabel;
+    QString m_tripId;
+    QString m_reservation;
+    QDate m_liveDateOverride;
+    QString m_identityState;
+    QString m_identityError;
+    QString m_authOutcome;
+    DayIdentitySnapshot m_identity;
+    QJsonObject m_identityTrip;
+    QJsonArray m_identityItems;
+    bool m_identityFromCache{false};
+    bool m_identityInFlight{false};
     ArtworkEnsure m_ensure;
     bool m_running{false};
     QVector<AssetJob> m_queue;
@@ -131,6 +157,12 @@ private:
     int m_pollElapsedMs{0};
 
     void notifyChanged();
+    void startIdentity();
+    void loadIdentityLastGood();
+    void resolveIdentityTrip();
+    void listIdentityDays(int page);
+    void applyIdentity();
+    void finishIdentity(const QString &state, const QString &error);
     void resetPipeline();
     void pump();
     void finishChain();

@@ -1,0 +1,916 @@
+// Brief 10 seam 3: the day-identity descriptor run by AssetChannel.
+// Fake transport only. No Network module on this binary (K18).
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDate>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QUrlQuery>
+
+#include "AssetChannel.h"
+#include "AssetDescriptor.h"
+#include "DayIdentity.h"
+#include "DayIdentityCache.h"
+#include "DayIdentityDescriptor.h"
+#include "DayIdentityProject.h"
+#include "fake/FakeArtworkTransport.h"
+
+class TstDayIdentityDescriptor : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void descriptorIsAValueNotAChannelClass();
+    void tripListUrlSortsByStartWithFiftyPerPage();
+    void tripByIdUrlAddressesOneRecord();
+    void dayListUrlFiltersTheTripSortsByDateAndPages();
+    void pickTripTakesTheOnlyRow();
+    void pickTripMatchesTheReservationAmongTwo();
+    void pickTripRefusesZeroManyAndAnUnmatchedReservation();
+
+    void idleWithoutUrlOrPasswordMakesNoRequestAndNoCacheRead();
+    void refreshWhileIdleStaysIdleAndMakesNoRequest();
+    void artworkDescriptorHasNoCalendarSoEnsureIdentityIsANoop();
+
+    void aReadReturnsBeforeTheFakeTransportReplies();
+    void lastGoodPaintsBeforeTheNetworkAnswers();
+    void authOneTripAndSeventeenDaysProjectsHalifaxLive();
+    void shipTimeOffsetReachesTheCacheFileAndTheProjectedRow();
+    void tripIdHitsTheRecordEndpointThenListsDays();
+    void reservationPicksAmongTwoTrips();
+    void twoPagesConcatenateAndTheSecondGetIsPageTwo();
+    void aReadWhileReadyMakesNoExtraRequest();
+    void aSecondRefreshWhileOneIsInFlightMakesOneRequest();
+    void liveDateOverrideWinsOverTheStoredLiveDate();
+
+    void authFailKeepsLastGoodAndReportsFailed();
+    void statusZeroKeepsTheOverlayAndReportsOffline();
+    void tripIdMissMakesNoDaysGet_data();
+    void tripIdMissMakesNoDaysGet();
+    void tripLookupFailuresKeepLastGood_data();
+    void tripLookupFailuresKeepLastGood();
+    void dayListFailuresKeepLastGood_data();
+    void dayListFailuresKeepLastGood();
+    void emptyDaysAfterTwoHundredDoesNotOverwriteLastGood();
+    void everyRowUnusableIsAnEmptyCalendar();
+    void anEmptyCacheRootNeitherReadsNorWritesAFile();
+
+    void neitherNewTestBinaryLinksTheNetworkModule();
+};
+
+namespace {
+
+const QString kAuthPath = QStringLiteral("/api/collections/users/auth-with-password");
+const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
+const QString kTripPath = QStringLiteral("/api/collections/trips/records/trip-escape");
+const QString kDaysPath = QStringLiteral("/api/collections/days/records");
+const QString kHost = QStringLiteral("http://day-identity.test");
+
+const QDate kStart(2026, 9, 26);
+const QDate kHalifax(2026, 9, 28);
+
+void scriptReply(FakeArtworkTransport &fake, const QString &method, const QString &path,
+                 int status, const QByteArray &body)
+{
+    ArtworkReply reply;
+    reply.status = status;
+    reply.body = body;
+    fake.script(method, path, reply);
+}
+
+void scriptStatusZero(FakeArtworkTransport &fake, const QString &method, const QString &path)
+{
+    ArtworkReply reply;
+    reply.status = 0;
+    reply.error = QStringLiteral("host unreachable");
+    fake.script(method, path, reply);
+}
+
+void scriptAuthOk(FakeArtworkTransport &fake)
+{
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
+}
+
+QJsonObject escapeTripJson()
+{
+    QJsonObject trip;
+    trip.insert(QStringLiteral("id"), QStringLiteral("trip-escape"));
+    trip.insert(QStringLiteral("name"),
+                QStringLiteral("Norwegian Escape - New York to Barcelona"));
+    trip.insert(QStringLiteral("ship"), QStringLiteral("Norwegian Escape"));
+    trip.insert(QStringLiteral("reservation"), QStringLiteral("65851725"));
+    trip.insert(QStringLiteral("start"), QStringLiteral("2026-09-26 00:00:00.000Z"));
+    trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12 00:00:00.000Z"));
+    return trip;
+}
+
+QJsonObject dayJson(const QString &id, const QString &date, const QString &kind,
+                    const QString &port, const QString &country, int offset = 0)
+{
+    QJsonObject day;
+    day.insert(QStringLiteral("id"), id);
+    day.insert(QStringLiteral("date"), date + QStringLiteral(" 00:00:00.000Z"));
+    day.insert(QStringLiteral("kind"), kind);
+    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("country"), country);
+    day.insert(QStringLiteral("scope"), QStringLiteral("scope-escape"));
+    day.insert(QStringLiteral("ship_time_offset_min"), offset);
+    return day;
+}
+
+/// The seventeen seeded Escape days, 2026-10-05 empty on purpose (K12).
+QJsonArray escapeDayItems()
+{
+    struct Def { const char *date; const char *kind; const char *port; const char *country; };
+    static const Def defs[] = {
+        {"2026-09-26", "embark", "New York", "USA"},
+        {"2026-09-27", "sea", "Atlantic", ""},
+        {"2026-09-28", "port", "Halifax", "Canada"},
+        {"2026-09-29", "port", "Sydney NS", "Canada"},
+        {"2026-09-30", "sea", "Atlantic crossing", ""},
+        {"2026-10-01", "sea", "Atlantic crossing", ""},
+        {"2026-10-02", "sea", "Atlantic crossing", ""},
+        {"2026-10-03", "sea", "Atlantic crossing", ""},
+        {"2026-10-04", "port", "Ponta Delgada", "Portugal"},
+        {"2026-10-05", "sea", "", ""},
+        {"2026-10-06", "port", "Madeira", "Portugal"},
+        {"2026-10-07", "port", "Gibraltar", "UK territory"},
+        {"2026-10-08", "port", "Motril", "Spain"},
+        {"2026-10-09", "port", "Melilla", "Spain"},
+        {"2026-10-10", "port", "Ibiza", "Spain"},
+        {"2026-10-11", "port", "Palma de Mallorca", "Spain"},
+        {"2026-10-12", "disembark", "Barcelona", "Spain"},
+    };
+    QJsonArray items;
+    int n = 0;
+    for (const Def &def : defs) {
+        items.append(dayJson(QStringLiteral("day-%1").arg(++n, 2, 10, QLatin1Char('0')),
+                             QLatin1String(def.date), QLatin1String(def.kind),
+                             QLatin1String(def.port), QLatin1String(def.country)));
+    }
+    return items;
+}
+
+QByteArray listBody(const QJsonArray &items, int page = 1, int totalPages = 1)
+{
+    QJsonObject body;
+    body.insert(QStringLiteral("page"), page);
+    body.insert(QStringLiteral("perPage"), 50);
+    body.insert(QStringLiteral("totalPages"), totalPages);
+    body.insert(QStringLiteral("totalItems"), items.size());
+    body.insert(QStringLiteral("items"), items);
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
+
+QByteArray tripListBody(const QJsonArray &items)
+{
+    return listBody(items);
+}
+
+void scriptHappyPath(FakeArtworkTransport &fake)
+{
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+}
+
+void configure(AssetChannel &channel, const QString &cacheRoot)
+{
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(cacheRoot);
+    channel.setLiveDateOverride(kHalifax);
+}
+
+/// A last-good file with the whole Escape calendar already on disk.
+DayIdentitySnapshot writeLastGood(const QString &root)
+{
+    const DayIdentitySnapshot snapshot = DayIdentityProject::projectSnapshot(
+        escapeTripJson(), escapeDayItems(), kHalifax);
+    DayIdentityCache cache(root);
+    const bool ok = cache.write(snapshot);
+    Q_ASSERT(ok);
+    Q_UNUSED(ok);
+    return snapshot;
+}
+
+const DayIdentityRow *rowFor(const DayIdentitySnapshot &snapshot, const QDate &date)
+{
+    for (const DayIdentityRow &row : snapshot.days) {
+        if (row.date == date)
+            return &row;
+    }
+    return nullptr;
+}
+
+QUrlQuery queryOf(const QUrl &url)
+{
+    return QUrlQuery(url.query());
+}
+
+QString clientRoot()
+{
+    return QStringLiteral(TP_CLIENT_ROOT);
+}
+
+} // namespace
+
+void TstDayIdentityDescriptor::descriptorIsAValueNotAChannelClass()
+{
+    QCOMPARE(QString(kDayIdentityDescriptor.name), QStringLiteral("day-identity"));
+    QCOMPARE(QString(kDayIdentityDescriptor.collection), QStringLiteral("days"));
+    QVERIFY(kDayIdentityDescriptor.readOnly);
+    QVERIFY(!kDayIdentityDescriptor.binaryPayload);
+    QVERIFY(kDayIdentityDescriptor.identity.tripByIdUrl != nullptr);
+    QVERIFY(kDayIdentityDescriptor.identity.tripListUrl != nullptr);
+    QVERIFY(kDayIdentityDescriptor.identity.listUrl != nullptr);
+    QVERIFY(kDayIdentityDescriptor.identity.pickTrip != nullptr);
+    QVERIFY(kDayIdentityDescriptor.identity.projectAll != nullptr);
+    QVERIFY(kDayIdentityDescriptor.identity.cacheRead != nullptr);
+    QVERIFY(kDayIdentityDescriptor.identity.cacheWrite != nullptr);
+    // Artwork and caption carry no calendar ops, so the identity path is inert
+    // for them. One channel class, N descriptors.
+    QVERIFY(kArtworkDescriptor.identity.listUrl == nullptr);
+    QVERIFY(kCaptionDescriptor.identity.listUrl == nullptr);
+}
+
+void TstDayIdentityDescriptor::tripListUrlSortsByStartWithFiftyPerPage()
+{
+    const QUrl url = kDayIdentityDescriptor.identity.tripListUrl(QUrl(kHost));
+    QCOMPARE(url.path(), kTripsPath);
+    const QUrlQuery query = queryOf(url);
+    QCOMPARE(query.queryItemValue(QStringLiteral("sort")), QStringLiteral("+start"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("perPage")), QStringLiteral("50"));
+}
+
+void TstDayIdentityDescriptor::tripByIdUrlAddressesOneRecord()
+{
+    const QUrl url = kDayIdentityDescriptor.identity.tripByIdUrl(
+        QUrl(kHost), QStringLiteral("trip-escape"));
+    QCOMPARE(url.path(), kTripPath);
+    QVERIFY(url.query().isEmpty());
+}
+
+void TstDayIdentityDescriptor::dayListUrlFiltersTheTripSortsByDateAndPages()
+{
+    const QUrl first = kDayIdentityDescriptor.identity.listUrl(
+        QUrl(kHost), QStringLiteral("trip-escape"), 1);
+    QCOMPARE(first.path(), kDaysPath);
+    const QUrlQuery firstQuery = queryOf(first);
+    QCOMPARE(firstQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-escape\""));
+    QCOMPARE(firstQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
+             QStringLiteral("+date"));
+    QCOMPARE(firstQuery.queryItemValue(QStringLiteral("perPage")), QStringLiteral("50"));
+    QCOMPARE(firstQuery.queryItemValue(QStringLiteral("page")), QStringLiteral("1"));
+    QVERIFY(!firstQuery.hasQueryItem(QStringLiteral("offset")));
+
+    const QUrl second = kDayIdentityDescriptor.identity.listUrl(
+        QUrl(kHost), QStringLiteral("trip-escape"), 2);
+    QCOMPARE(queryOf(second).queryItemValue(QStringLiteral("page")), QStringLiteral("2"));
+}
+
+void TstDayIdentityDescriptor::pickTripTakesTheOnlyRow()
+{
+    QJsonArray items;
+    items.append(escapeTripJson());
+    const QJsonObject picked = kDayIdentityDescriptor.identity.pickTrip(items, QString());
+    QCOMPARE(picked.value(QStringLiteral("id")).toString(), QStringLiteral("trip-escape"));
+}
+
+void TstDayIdentityDescriptor::pickTripMatchesTheReservationAmongTwo()
+{
+    QJsonObject other = escapeTripJson();
+    other.insert(QStringLiteral("id"), QStringLiteral("trip-other"));
+    other.insert(QStringLiteral("reservation"), QStringLiteral("11111111"));
+    QJsonArray items;
+    items.append(other);
+    items.append(escapeTripJson());
+    const QJsonObject picked =
+        kDayIdentityDescriptor.identity.pickTrip(items, QStringLiteral("65851725"));
+    QCOMPARE(picked.value(QStringLiteral("id")).toString(), QStringLiteral("trip-escape"));
+}
+
+void TstDayIdentityDescriptor::pickTripRefusesZeroManyAndAnUnmatchedReservation()
+{
+    QJsonObject other = escapeTripJson();
+    other.insert(QStringLiteral("id"), QStringLiteral("trip-other"));
+    other.insert(QStringLiteral("reservation"), QStringLiteral("11111111"));
+
+    QJsonArray none;
+    QVERIFY(kDayIdentityDescriptor.identity.pickTrip(none, QString()).isEmpty());
+    QVERIFY(kDayIdentityDescriptor.identity.pickTrip(none, QStringLiteral("65851725"))
+                .isEmpty());
+
+    QJsonArray many;
+    many.append(other);
+    many.append(escapeTripJson());
+    // K9: never guess among many trips.
+    QVERIFY(kDayIdentityDescriptor.identity.pickTrip(many, QString()).isEmpty());
+    QVERIFY(kDayIdentityDescriptor.identity.pickTrip(many, QStringLiteral("99999999"))
+                .isEmpty());
+}
+
+void TstDayIdentityDescriptor::idleWithoutUrlOrPasswordMakesNoRequestAndNoCacheRead()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    channel.setCacheRoot(dir.path());
+    channel.setPassword(QStringLiteral("secret"));
+    channel.ensureIdentity();
+    QCOMPARE(channel.identityState(), QStringLiteral("idle"));
+
+    AssetChannel noPassword(fake, kDayIdentityDescriptor);
+    noPassword.setCacheRoot(dir.path());
+    noPassword.setBaseUrl(kHost);
+    noPassword.ensureIdentity();
+    QCOMPARE(noPassword.identityState(), QStringLiteral("idle"));
+
+    // K6: an idle process never reads the file, even though one is on disk.
+    QVERIFY(channel.identitySnapshot().days.isEmpty());
+    QVERIFY(noPassword.identitySnapshot().days.isEmpty());
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstDayIdentityDescriptor::refreshWhileIdleStaysIdleAndMakesNoRequest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    channel.setCacheRoot(dir.path());
+    channel.refresh();
+    QCOMPARE(channel.identityState(), QStringLiteral("idle"));
+    QVERIFY(channel.identitySnapshot().days.isEmpty());
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstDayIdentityDescriptor::artworkDescriptorHasNoCalendarSoEnsureIdentityIsANoop()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kArtworkDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    channel.refresh();
+    QCOMPARE(channel.identityState(), QStringLiteral("idle"));
+    QVERIFY(channel.identitySnapshot().days.isEmpty());
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstDayIdentityDescriptor::aReadReturnsBeforeTheFakeTransportReplies()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyPath(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+
+    // K2: the call returned, the reply has not. Nothing blocked the caller.
+    QCOMPARE(channel.identityState(), QStringLiteral("checking"));
+    QVERIFY(channel.identitySnapshot().days.isEmpty());
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
+
+    fake.deliverAll(); // auth
+    fake.deliverAll(); // trip list
+    fake.deliverAll(); // day list
+    QCOMPARE(channel.identityState(), QStringLiteral("ready"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::lastGoodPaintsBeforeTheNetworkAnswers()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyPath(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+
+    QCOMPARE(channel.identityState(), QStringLiteral("checking"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+    QVERIFY(channel.identityIsLastGood());
+
+    fake.deliverAll();
+    fake.deliverAll();
+    fake.deliverAll();
+    QCOMPARE(channel.identityState(), QStringLiteral("ready"));
+    QVERIFY(!channel.identityIsLastGood());
+}
+
+void TstDayIdentityDescriptor::authOneTripAndSeventeenDaysProjectsHalifaxLive()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptHappyPath(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+
+    const DayIdentitySnapshot &snapshot = channel.identitySnapshot();
+    QCOMPARE(snapshot.days.size(), 17);
+    QCOMPARE(snapshot.trip.ship, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(snapshot.trip.start, kStart);
+    QCOMPARE(snapshot.trip.dayCount, 17);
+    QCOMPARE(snapshot.liveDate, kHalifax);
+    QVERIFY(channel.identityLastError().isEmpty());
+
+    const DayIdentityRow *halifax = rowFor(snapshot, kHalifax);
+    QVERIFY(halifax != nullptr);
+    QCOMPARE(halifax->portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(halifax->dayNumber, 3);
+    QCOMPARE(halifax->kind, QStringLiteral("port"));
+
+    // K12: the seed row is empty, and the client does not invent fixture copy.
+    const DayIdentityRow *crossing = rowFor(snapshot, QDate(2026, 10, 5));
+    QVERIFY(crossing != nullptr);
+    QVERIFY(crossing->portTitle.isEmpty());
+
+    // The full calendar is on disk, not the visible day (K26).
+    DayIdentitySnapshot fromDisk;
+    QVERIFY(DayIdentityCache(dir.path()).read(&fromDisk));
+    QCOMPARE(fromDisk.days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::shipTimeOffsetReachesTheCacheFileAndTheProjectedRow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    QJsonArray items;
+    items.append(dayJson(QStringLiteral("day-01"), QStringLiteral("2026-09-26"),
+                         QStringLiteral("embark"), QStringLiteral("New York"),
+                         QStringLiteral("USA"), 0));
+    items.append(dayJson(QStringLiteral("day-03"), QStringLiteral("2026-09-28"),
+                         QStringLiteral("port"), QStringLiteral("Halifax"),
+                         QStringLiteral("Canada"), 360));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(items));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+
+    const DayIdentityRow *halifax = rowFor(channel.identitySnapshot(), kHalifax);
+    QVERIFY(halifax != nullptr);
+    QCOMPARE(halifax->shipTimeOffsetMin, 360);
+
+    QFile file(DayIdentityCache(dir.path()).filePath());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonArray stored = QJsonDocument::fromJson(file.readAll())
+                                  .object()
+                                  .value(QStringLiteral("days"))
+                                  .toArray();
+    file.close();
+    QCOMPARE(stored.size(), 2);
+    QCOMPARE(stored.at(1).toObject().value(QStringLiteral("ship_time_offset_min")).toInt(),
+             360);
+}
+
+void TstDayIdentityDescriptor::tripIdHitsTheRecordEndpointThenListsDays()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripPath, 200,
+                QJsonDocument(escapeTripJson()).toJson(QJsonDocument::Compact));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.setTripId(QStringLiteral("trip-escape"));
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+
+    QCOMPARE(fake.count(QStringLiteral("GET"), kTripPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kTripsPath), 0);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 1);
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::reservationPicksAmongTwoTrips()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonObject other = escapeTripJson();
+    other.insert(QStringLiteral("id"), QStringLiteral("trip-other"));
+    other.insert(QStringLiteral("reservation"), QStringLiteral("11111111"));
+    QJsonArray trips;
+    trips.append(other);
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.setReservation(QStringLiteral("65851725"));
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+    QCOMPARE(channel.identitySnapshot().trip.id, QStringLiteral("trip-escape"));
+
+    const QUrlQuery query = queryOf(fake.calls().last().url);
+    QCOMPARE(query.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-escape\""));
+}
+
+void TstDayIdentityDescriptor::twoPagesConcatenateAndTheSecondGetIsPageTwo()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+
+    const QJsonArray all = escapeDayItems();
+    QJsonArray first;
+    QJsonArray second;
+    for (int i = 0; i < all.size(); ++i)
+        (i < 9 ? first : second).append(all.at(i));
+
+    ArtworkReply page1;
+    page1.status = 200;
+    page1.body = listBody(first, 1, 2);
+    ArtworkReply page2;
+    page2.status = 200;
+    page2.body = listBody(second, 2, 2);
+    fake.scriptOnce(QStringLiteral("GET"), kDaysPath, page1);
+    fake.scriptOnce(QStringLiteral("GET"), kDaysPath, page2);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 2);
+    const DayIdentitySnapshot &snapshot = channel.identitySnapshot();
+    QCOMPARE(snapshot.days.size(), 17);
+    QCOMPARE(snapshot.days.first().date, kStart);
+    QCOMPARE(snapshot.days.last().date, QDate(2026, 10, 12));
+
+    const QUrlQuery secondQuery = queryOf(fake.calls().last().url);
+    QCOMPARE(secondQuery.queryItemValue(QStringLiteral("page")), QStringLiteral("2"));
+    QCOMPARE(secondQuery.queryItemValue(QStringLiteral("perPage")), QStringLiteral("50"));
+    QCOMPARE(secondQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
+             QStringLiteral("+date"));
+    QCOMPARE(secondQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-escape\""));
+}
+
+void TstDayIdentityDescriptor::aReadWhileReadyMakesNoExtraRequest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptHappyPath(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+    const int settled = fake.calls().size();
+
+    channel.ensureIdentity();
+    channel.ensureIdentity();
+    QCOMPARE(fake.calls().size(), settled);
+    QCOMPARE(channel.identityState(), QStringLiteral("ready"));
+}
+
+void TstDayIdentityDescriptor::aSecondRefreshWhileOneIsInFlightMakesOneRequest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyPath(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.refresh();
+    channel.refresh();
+    channel.ensureIdentity();
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+
+    fake.deliverAll();
+    fake.deliverAll();
+    fake.deliverAll();
+    QCOMPARE(channel.identityState(), QStringLiteral("ready"));
+
+    // refresh() forces a list even when the channel is already ready.
+    channel.refresh();
+    QCOMPARE(fake.count(QStringLiteral("GET"), kTripsPath), 2);
+}
+
+void TstDayIdentityDescriptor::liveDateOverrideWinsOverTheStoredLiveDate()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path()); // stores liveDate 2026-09-28
+
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptHappyPath(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.setLiveDateOverride(QDate(2026, 10, 4));
+    channel.ensureIdentity();
+    QCOMPARE(channel.identitySnapshot().liveDate, QDate(2026, 10, 4));
+
+    fake.deliverAll();
+    fake.deliverAll();
+    fake.deliverAll();
+    QCOMPARE(channel.identitySnapshot().liveDate, QDate(2026, 10, 4));
+}
+
+void TstDayIdentityDescriptor::authFailKeepsLastGoodAndReportsFailed()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 401, QByteArrayLiteral("{}"));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("failed"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("login failed"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+    QVERIFY(channel.identityIsLastGood());
+    QCOMPARE(fake.count(QStringLiteral("GET"), kTripsPath), 0);
+}
+
+void TstDayIdentityDescriptor::statusZeroKeepsTheOverlayAndReportsOffline()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptStatusZero(fake, QStringLiteral("POST"), kAuthPath);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("offline"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("login failed"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::tripIdMissMakesNoDaysGet_data()
+{
+    QTest::addColumn<int>("status");
+    QTest::addColumn<QByteArray>("body");
+    QTest::addColumn<QString>("state");
+
+    QTest::newRow("404") << 404 << QByteArrayLiteral("{}") << QStringLiteral("failed");
+    QTest::newRow("403") << 403 << QByteArrayLiteral("{}") << QStringLiteral("failed");
+    QTest::newRow("200 empty record")
+        << 200 << QByteArrayLiteral("{}") << QStringLiteral("failed");
+    QTest::newRow("status 0") << 0 << QByteArray() << QStringLiteral("offline");
+}
+
+void TstDayIdentityDescriptor::tripIdMissMakesNoDaysGet()
+{
+    QFETCH(int, status);
+    QFETCH(QByteArray, body);
+    QFETCH(QString, state);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripPath, status, body);
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.setTripId(QStringLiteral("trip-escape"));
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), state);
+
+    QCOMPARE(channel.identityLastError(), QStringLiteral("trip lookup failed"));
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+    QVERIFY(channel.identityIsLastGood());
+}
+
+void TstDayIdentityDescriptor::tripLookupFailuresKeepLastGood_data()
+{
+    QTest::addColumn<int>("status");
+    QTest::addColumn<QByteArray>("body");
+    QTest::addColumn<QString>("state");
+    QTest::addColumn<QString>("error");
+
+    QJsonArray none;
+    QJsonObject other = escapeTripJson();
+    other.insert(QStringLiteral("id"), QStringLiteral("trip-other"));
+    QJsonArray many;
+    many.append(other);
+    many.append(escapeTripJson());
+
+    QTest::newRow("zero trips")
+        << 200 << listBody(none) << QStringLiteral("failed") << QStringLiteral("no trip");
+    QTest::newRow("many trips, no reservation")
+        << 200 << listBody(many) << QStringLiteral("failed") << QStringLiteral("no trip");
+    QTest::newRow("403 on the list")
+        << 403 << QByteArrayLiteral("{}") << QStringLiteral("failed")
+        << QStringLiteral("trip lookup failed");
+    QTest::newRow("status 0 on the list")
+        << 0 << QByteArray() << QStringLiteral("offline")
+        << QStringLiteral("trip lookup failed");
+}
+
+void TstDayIdentityDescriptor::tripLookupFailuresKeepLastGood()
+{
+    QFETCH(int, status);
+    QFETCH(QByteArray, body);
+    QFETCH(QString, state);
+    QFETCH(QString, error);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, status, body);
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), state);
+    QCOMPARE(channel.identityLastError(), error);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 0);
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::dayListFailuresKeepLastGood_data()
+{
+    QTest::addColumn<int>("status");
+    QTest::addColumn<QByteArray>("body");
+    QTest::addColumn<QString>("state");
+
+    QTest::newRow("403") << 403 << QByteArrayLiteral("{}") << QStringLiteral("failed");
+    QTest::newRow("status 0") << 0 << QByteArray() << QStringLiteral("offline");
+}
+
+void TstDayIdentityDescriptor::dayListFailuresKeepLastGood()
+{
+    QFETCH(int, status);
+    QFETCH(QByteArray, body);
+    QFETCH(QString, state);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, status, body);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), state);
+    QCOMPARE(channel.identityLastError(), QStringLiteral("day list failed"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::emptyDaysAfterTwoHundredDoesNotOverwriteLastGood()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(QJsonArray()));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("failed"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("empty days"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+
+    DayIdentitySnapshot fromDisk;
+    QVERIFY(DayIdentityCache(dir.path()).read(&fromDisk));
+    QCOMPARE(fromDisk.days.size(), 17);
+}
+
+void TstDayIdentityDescriptor::everyRowUnusableIsAnEmptyCalendar()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    QJsonArray junk;
+    junk.append(dayJson(QStringLiteral("day-x"), QStringLiteral("not-a-date"),
+                        QStringLiteral("port"), QStringLiteral("Halifax"),
+                        QStringLiteral("Canada")));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(junk));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("failed"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("empty days"));
+    QVERIFY(channel.identitySnapshot().days.isEmpty());
+    QVERIFY(!QFile::exists(DayIdentityCache(dir.path()).filePath()));
+}
+
+void TstDayIdentityDescriptor::anEmptyCacheRootNeitherReadsNorWritesAFile()
+{
+    // No configured root is a miss, never the working directory.
+    const QString stray = QDir::current().filePath(QStringLiteral("last-good.json"));
+    QVERIFY(!QFile::exists(stray));
+
+    FakeArtworkTransport fake;
+    scriptHappyPath(fake);
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    channel.setBaseUrl(kHost);
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setLiveDateOverride(kHalifax);
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+    QVERIFY(!channel.identityIsLastGood());
+    QVERIFY(!QFile::exists(stray));
+}
+
+void TstDayIdentityDescriptor::neitherNewTestBinaryLinksTheNetworkModule()
+{
+    QFile lists(QDir(clientRoot()).filePath(QStringLiteral("tests/CMakeLists.txt")));
+    QVERIFY(lists.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString text = QString::fromUtf8(lists.readAll());
+    lists.close();
+
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        if (!line.contains(QStringLiteral("tst_day_identity_descriptor"))
+            && !line.contains(QStringLiteral("tst_day_trip_repository"))) {
+            continue;
+        }
+        QVERIFY2(!line.contains(QStringLiteral("Qt6::Network")), qPrintable(line));
+        QVERIFY2(!line.contains(QStringLiteral("TripPlannerNetwork")), qPrintable(line));
+    }
+    QVERIFY(text.contains(QStringLiteral("tp_add_cpp_test(tst_day_identity_descriptor")));
+    QVERIFY(text.contains(QStringLiteral("tp_add_cpp_test(tst_day_trip_repository")));
+}
+
+QTEST_MAIN(TstDayIdentityDescriptor)
+#include "tst_day_identity_descriptor.moc"

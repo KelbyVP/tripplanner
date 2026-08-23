@@ -1,0 +1,115 @@
+#include "DayIdentityProject.h"
+
+#include <QJsonValue>
+#include <QLatin1Char>
+
+#include <algorithm>
+
+namespace {
+
+/// days.ship_time_offset_min is a number field, but a hand-edited cache file or
+/// a text body may carry it as a string. Anything else is 0 (K26 keeps the
+/// value typed; a dropped offset is a missed ship in Brief 13).
+int offsetMinutesFrom(const QJsonValue &value)
+{
+    if (value.isDouble())
+        return qRound(value.toDouble());
+    bool ok = false;
+    const int parsed = value.toString().trimmed().toInt(&ok);
+    return ok ? parsed : 0;
+}
+
+bool earlierDay(const DayIdentityRow &a, const DayIdentityRow &b)
+{
+    if (a.date != b.date)
+        return a.date < b.date;
+    return a.id < b.id; // total order: two rows on one date never tie
+}
+
+} // namespace
+
+namespace DayIdentityProject {
+
+QDate parsePbDate(const QString &raw)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.size() < 10)
+        return {};
+    return QDate::fromString(trimmed.left(10), Qt::ISODate);
+}
+
+QString composePortTitle(const QString &portName, const QString &country)
+{
+    const QString port = portName.trimmed();
+    if (port.isEmpty())
+        return {}; // K11: country is never the title on its own
+    const QString region = country.trimmed();
+    if (region.isEmpty())
+        return port;
+    return port + QStringLiteral(", ") + region;
+}
+
+int dayNumber(const QDate &tripStart, const QDate &date)
+{
+    if (!tripStart.isValid() || !date.isValid())
+        return 0;
+    return static_cast<int>(tripStart.daysTo(date)) + 1;
+}
+
+int dayCount(const QDate &tripStart, const QDate &tripEnd)
+{
+    if (!tripStart.isValid() || !tripEnd.isValid())
+        return 0;
+    const qint64 span = tripStart.daysTo(tripEnd) + 1;
+    return span > 0 ? static_cast<int>(span) : 0;
+}
+
+DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJson)
+{
+    DayIdentityRow row;
+    row.id = dayJson.value(QStringLiteral("id")).toString();
+    row.date = parsePbDate(dayJson.value(QStringLiteral("date")).toString());
+    row.kind = dayJson.value(QStringLiteral("kind")).toString();
+    row.portName = dayJson.value(QStringLiteral("port_name")).toString();
+    row.country = dayJson.value(QStringLiteral("country")).toString();
+    row.scope = dayJson.value(QStringLiteral("scope")).toString();
+    row.shipTimeOffsetMin =
+        offsetMinutesFrom(dayJson.value(QStringLiteral("ship_time_offset_min")));
+    row.portTitle = composePortTitle(row.portName, row.country);
+    row.dayNumber = dayNumber(trip.start, row.date);
+    return row;
+}
+
+DayIdentitySnapshot projectSnapshot(const QJsonObject &tripJson,
+                                    const QJsonArray &dayItems,
+                                    const QDate &liveDate)
+{
+    DayIdentitySnapshot snapshot;
+    snapshot.trip.id = tripJson.value(QStringLiteral("id")).toString();
+    snapshot.trip.name = tripJson.value(QStringLiteral("name")).toString();
+    snapshot.trip.ship = tripJson.value(QStringLiteral("ship")).toString();
+    snapshot.trip.reservation = tripJson.value(QStringLiteral("reservation")).toString();
+    snapshot.trip.start = parsePbDate(tripJson.value(QStringLiteral("start")).toString());
+    snapshot.trip.end = parsePbDate(tripJson.value(QStringLiteral("end")).toString());
+
+    for (const QJsonValue &item : dayItems) {
+        if (!item.isObject())
+            continue;
+        const DayIdentityRow row = projectRow(snapshot.trip, item.toObject());
+        if (!row.date.isValid())
+            continue; // a row the calendar cannot place is not a day
+        snapshot.days.append(row);
+    }
+    std::sort(snapshot.days.begin(), snapshot.days.end(), earlierDay);
+
+    snapshot.trip.dayCount = dayCount(snapshot.trip.start, snapshot.trip.end);
+    if (snapshot.trip.dayCount == 0)
+        snapshot.trip.dayCount = static_cast<int>(snapshot.days.size());
+
+    snapshot.liveDate = liveDate;
+    if (!snapshot.liveDate.isValid() && !snapshot.days.isEmpty())
+        snapshot.liveDate = snapshot.days.first().date; // K8, last leg
+    return snapshot;
+}
+
+} // namespace DayIdentityProject
