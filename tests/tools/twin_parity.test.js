@@ -33,6 +33,14 @@
  * DIVERGENT also rots: an entry naming something that is no longer in the
  * intersection fails, so the allowlist cannot outlive its reason.
  *
+ * Identity alone has one hole: a DIVERGENT entry excuses a name from the
+ * identity check, so a twin could park a whole hand-copied body behind a
+ * citation and still pass. `leaseExpiry` sat in exactly that hole -- its
+ * citation was true (10 minutes against 20) but the entire body was copied to
+ * change one number. So each pair also has to IMPORT its shared engine: a
+ * DIVERGENT export is allowed to be a per-side adapter, not a second
+ * implementation, and an adapter has something to adapt.
+ *
  * WHAT IT DOES NOT COVER -- stated plainly
  * ----------------------------------------
  *   - Two copies under DIFFERENT names (parseWorkerFlags vs
@@ -63,13 +71,16 @@ const PAIRS = [
     name: "worker-lib",
     artwork: "tools/artwork-worker-lib.mjs",
     caption: "tools/caption-worker-lib.mjs",
+    shared: "tools/asset-lease-lib.mjs",
     divergent: {
       pickRequested:
         "Brief 09 K25: the caption queue also skips prompt_source=override rows " +
         "and rows that already carry text; artwork has no such filter.",
       leaseExpiry:
-        "Brief 09: the caption worker's default lease is 10 minutes " +
-        "(--lease-minutes default), the artwork worker's is 20.",
+        "Brief 09: the caption worker's fallback lease is 10 minutes " +
+        "(--lease-minutes default), the artwork worker's is 20. Both are " +
+        "adapters over asset-lease-lib.leaseExpiry, which takes the fallback " +
+        "as its third argument; only that number differs.",
       processQueue:
         "The per-asset body is the asset physics: artwork renders once and " +
         "attaches a binary; caption runs the uniqueness-gated generateLoop " +
@@ -80,6 +91,7 @@ const PAIRS = [
     name: "review-lib",
     artwork: "tools/artwork-review-lib.mjs",
     caption: "tools/caption-review-lib.mjs",
+    shared: "tools/asset-review-lib.mjs",
     divergent: {
       canApprove:
         "Brief 09 K7: artwork_prompt_lib.js and caption_lib.js stay separate, " +
@@ -94,6 +106,7 @@ const PAIRS = [
     name: "export-lib",
     artwork: "tools/export-artwork-bundle-lib.mjs",
     caption: "tools/export-caption-bundle-lib.mjs",
+    shared: "tools/asset-export-lib.mjs",
     divergent: {
       pickPublishSet:
         "Caption rows default to role 'hero' when the field is blank; artwork " +
@@ -229,6 +242,26 @@ describe("artwork and caption CLI twins share one implementation", () => {
         pair.name +
           ": DIVERGENT names exports that no longer exist on both twins, so the " +
           "allowlist has outlived its reason: " + dead.join(", ")
+      )
+    })
+
+    it(pair.name + ": both twins sit on the shared engine (expected)", () => {
+      const specifier = "./" + pair.shared.split("/").pop()
+      const detached = [pair.artwork, pair.caption]
+        .filter((rel) => {
+          const src = readFileSync(join(root, rel), "utf8")
+          return !src.includes('from "' + specifier + '"')
+        })
+        .sort()
+      assert.deepEqual(
+        detached,
+        [],
+        pair.name +
+          ": these twins import nothing from " +
+          pair.shared +
+          ", so every shared name they hold is a second implementation and " +
+          "every DIVERGENT entry is a hand copy rather than an adapter:\n  " +
+          detached.join("\n  ")
       )
     })
 

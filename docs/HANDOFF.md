@@ -14,8 +14,8 @@ rewiring. Untracked files survived — `pb/pb_hooks/pipeline/`, `derive.pb.js`,
 `tests/schema/` suites — because a discard cannot touch what git does not track. Everything is
 now committed at `865843a`, so nothing more can be lost. A new `PreToolUse` guard,
 `tools/hook-block-destructive-git.mjs`, now refuses `restore`/`checkout`/`clean`/`reset --hard`
-so this cannot recur silently (registration lives in `.claude/settings.local.json`, gitignored,
-re-add on a new machine — see `CLAUDE.md`).
+so this cannot recur silently (registration lives in the tracked `.claude/settings.json`,
+committed alongside the model-tier hook — see `CLAUDE.md`).
 
 This session re-did the lost wiring on top of the surviving engine, closed gap C46 (the
 pipeline comparators had no deterministic tiebreak — the real count of unwired call sites was
@@ -170,21 +170,23 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
    Do not start 3.5 / 3.6 (store/sync).
 
 K2b, C3, and C46 are closed — Claude Code applied `012` to `:8091` on 2026-08-23 — and
-dropped from this list. What remains, tracked separately, not as next work:
-`tests/tools/twin_parity.test.js` still fails on `reclaimExpired`/`leaseExpiry`/`canLease` held
-twice across the two worker libs — the asset-level tools/ half of I3, Wave 6 Phase 2.2 — and
-`tools/register-caption-worker.ps1` (S1 tail, Kelby's call). Also open, same defect class as the
-`verify-prod.mjs` fix above but not yet applied: `tools/content-manifest-lib.mjs`'s *parser*
-(`parseManifestMarkdown`, :275-282) already accepts any `Phase A depth \d+` and either dash style
-— that half is fine — but its *generator* still mints only depth 2: `datedDocRelPath` (:67) always
-returns `docs/phase-a-depth2-<day>.md`, and `renderManifestMarkdown` (:217, :254) always writes
-the heading "Phase A depth 2" and the trailer "Depth 2 (K2) A2 is this manifest." The depth-3
-manifest used for this migration (`docs/phase-a-depth3-2026-08-23.md`) exists only because it was
-authored by hand outside this generator; the moment someone runs `content-manifest.mjs --write`
-again expecting a depth-3 file, it will produce another depth-2-named one. Generalizing it is a
-separate decision (the generator would need to know what depth it is minting), not folded into
-this pass. A smaller, live-default residue: `tools/restore-rehearsal.ps1:92` still defaults
-`$ManifestPath` to `docs\phase-a-depth2-2026-08-21.md`.
+dropped from this list. The asset-level tools/ half of I3 (Wave 6 Phase 2.2) is now also
+**closed**: `tests/tools/twin_parity.test.js` no longer fails on `reclaimExpired`/`leaseExpiry`/
+`canLease` — both worker libs delegate to `tools/asset-lease-lib.mjs`, both review libs delegate
+to `tools/asset-review-lib.mjs` via `makeReviewCommand`, and `nextBundleVersion` is shared;
+`leaseExpiry`'s real 10-vs-20-minute divergence is now an adapter over the shared function, not a
+second body. The gate gained a per-pair assertion that each twin actually imports its shared
+engine module, so a copy hidden behind a `DIVERGENT` citation can no longer pass silently. What
+remains, tracked separately, not as next work: a copy hidden behind a rename (e.g.
+`parseWorkerFlags` vs `parseCaptionWorkerFlags`) still escapes the export-name intersection check
+— no body-similarity scan exists — and `tools/register-caption-worker.ps1` (S1 tail, Kelby's
+call) still does not exist.
+
+`tools/content-manifest-lib.mjs`'s generator is also now generalized: `datedDocRelPath` and
+`formatManifestMarkdown` take a `depth` parameter (default 2, validated), so a depth-3 manifest
+mints its own filename and heading instead of always producing a depth-2-named file.
+`tools/restore-rehearsal.ps1:92`'s default `-ManifestPath` now points at
+`docs/phase-a-depth3-2026-08-23.md`, the manifest production actually re-baselined against.
 
 Screen PRs after that follow each design brief's `## PR Plan` (briefs 10–18).
 TDD §8 owns wave order. Brief 15 **PR 0 is struck**; Phase P already owns that job.

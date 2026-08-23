@@ -391,6 +391,22 @@ describe("asset-lease-lib runQueue", () => {
     assert.equal(out.log[0].result, "failed")
   })
 
+  it("a failing preflight merges its patch into the failed row (edge)", async () => {
+    const s = store([requested("a")])
+    const out = await runQueue(
+      opts(s, {
+        preflight: (row) => ({
+          ok: false,
+          error: "unknown role: banner",
+          patch: { attempt: (row.attempt || 1) + 1 },
+        }),
+      })
+    )
+    assert.equal(out.processed, 1)
+    assert.equal(s.stored("a").status, "failed")
+    assert.equal(s.stored("a").attempt, 2)
+  })
+
   it("a passing preflight hands its value to processRow (expected)", async () => {
     const s = store([requested("a")])
     let pre = null

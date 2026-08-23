@@ -105,10 +105,12 @@ omitting the option — adversarial verifiers and gate-runners included — whil
 sat in the brief each of those agents was reading. Same failure as the artwork/caption
 twinning: a rule in prose with nothing structural behind it.
 
-The wiring lives in `.claude/settings.local.json`, which `.gitignore:11` excludes. The script
-is versioned; the hook registration is not. On a new machine, re-add the `PreToolUse` entry.
+The wiring lives in `.claude/settings.json`, which `.gitignore` tracks explicitly
+(`.claude/*` then `!.claude/settings.json`) even though the rest of `.claude/` — including
+`.claude/settings.local.json` — stays ignored. Both the script and the hook registration are
+versioned; a new machine gets both from a clone, with nothing to re-add by hand.
 
-**A second `PreToolUse` guard, same shape, same gap.** `tools/hook-block-destructive-git.mjs`
+**A second `PreToolUse` guard, same shape, now the same fix.** `tools/hook-block-destructive-git.mjs`
 refuses `git restore`, `git checkout` of paths, `git clean`, and `git reset --hard` (and any
 Bash/PowerShell command shaped like them) so an agent cannot silently discard uncommitted
 working-tree state. It exists because on 2026-08-22 exactly that discard reverted tracked files
@@ -117,10 +119,11 @@ artwork/caption hook twins) to `master` HEAD and threw away hours of gate-green 
 only untracked files survived, because a discard cannot touch what git does not track.
 Recovery re-did the lost wiring on top of the surviving engine on `recovery/i3-rewire-2026-08-22`
 and landed with a higher assertion count than before the incident (1629 vs 1621) — restored, and
-improved. Like the model-tier hook, its registration lives in `.claude/settings.local.json`,
-which `.gitignore:11` excludes: the script is versioned, the `PreToolUse` entry is not, and both
-entries need re-adding on a new machine. If something must be undone, the fix is to rewrite that
-specific file deliberately and say so — never `restore`/`checkout`/`clean`/`reset --hard`.
+improved. Like the model-tier hook, its registration now lives in the tracked
+`.claude/settings.json` alongside the model-tier entry — both the script and the `PreToolUse`
+entry are versioned, with nothing to re-add on a new machine. If something must be undone, the
+fix is to rewrite that specific file deliberately and say so — never
+`restore`/`checkout`/`clean`/`reset --hard`.
 
 **Kelby granted standing commit authority on 2026-08-22.** Commit when prudent, without asking
 first. This does not extend to push or to opening a PR — those still wait for Kelby unless he
@@ -422,9 +425,12 @@ approves, export tool writes the client bundle. The lease/claim/reclaim/token en
 skeleton, the review CLI parse/summarize/dispatch, and the export `pickPublishSet` /
 `nextBundleVersion` / atomic manifest write live once each, in `tools/asset-lease-lib.mjs`,
 `tools/asset-review-lib.mjs`, and `tools/asset-export-lib.mjs`; `tools/caption-hooks.mjs` mirrors
-`tools/artwork-hooks.mjs` for hook-loading boilerplate. `tools/artwork-*-lib.mjs` and
+`tools/artwork-hooks.mjs` for hook-loading boilerplate — every caption tool loads its hook
+modules through it, including `packing_climate_pack.js` for the offline Escape batch.
+`tools/artwork-*-lib.mjs` and
 `tools/caption-*-lib.mjs` re-export from those shared modules rather than each holding their own
-copy. What stays separate, deliberately, because the asset physics genuinely differ: artwork's
+copy, and their `processQueue` / `reviewCommand` are adapters over `runQueue` /
+`makeReviewCommand` rather than second copies of the claim protocol and the review dispatch. What stays separate, deliberately, because the asset physics genuinely differ: artwork's
 single-attempt render + binary `attachFile` vs caption's `generateLoop` (multi-attempt,
 live-facts restamp, `--hold`, K25/K26); `planExport` vs `planCaptionExport`; providers under
 `tools/artwork-providers/` and `tools/caption-providers/`. Hook-side prompt libraries stay
@@ -519,11 +525,27 @@ hidden: a divergence hidden behind a rename (`parseWorkerFlags` vs `parseCaption
 a new name would still slip through — closing that needs body-level similarity scanning this repo
 does not have; and `tools/register-caption-worker.ps1` still does not exist opposite
 `register-artwork-worker.ps1` (flagged, out of scope, Kelby's call). Gap C46 above is now closed;
-it is no longer a remaining item here. `tests/tools/twin_parity.test.js` still fails as of the
-C46 work, on a different pair of names: `reclaimExpired`, `leaseExpiry`, and `canLease` are held
-twice, once in each worker lib, with no `DIVERGENT` citation — the same shape C46 came from, one
-level out, in the tools/ CLI layer rather than the pipeline. That is the asset-level half of I3
-still open (`docs/tdd-01-architecture.md` §5 I3 row), not a new gap, and not closed by this work.
+it is no longer a remaining item here.
+
+**The twins are actually ON the shared modules now, and the gate runs.** Phase 2.4 wrote
+`asset-lease-lib.mjs`, `asset-review-lib.mjs` and `asset-export-lib.mjs` but wired in only
+`pickRequested`, `pickPublishSet` and `writeJsonAtomic` — the same "authored but nothing imported
+it" shape that let C46 survive its own fix, one level out. `runQueue`, `makeReviewCommand`,
+`nextBundleVersion`, `reclaimExpired`, `canLease`, `claimableFilter`, `parseParamsJson`,
+`shouldContinueLoop`, `parseReviewFlags`, `summarize`, `formatSummary` and `rejectPayload` were
+imported by nothing, so both workers and both review CLIs still ran their own copies of the whole
+claim protocol and the whole review dispatch. Both `processQueue`s are now adapters over
+`runQueue` (artwork injects the render-size preflight, the seed stamp and the single-shot
+render-then-`attachFile` body; caption injects the K25 eligibility filter and `generateLoop`), and
+both `reviewCommand`s are closures from `makeReviewCommand`. `leaseExpiry` stays in `DIVERGENT`
+but is now an adapter, not a copy: `asset-lease-lib.leaseExpiry` takes the fallback as its third
+argument, so caption passes 10 and artwork re-exports the shared 20. The six caption tools load
+`caption_lib.js`, `caption_voice_pack.js`, `catalog.js` and `packing_climate_pack.js` through
+`tools/caption-hooks.mjs`. `tests/tools/twin_parity.test.js` is green and is **in the gate's
+`$testFiles`** — it was written, left red, and exempted in `NOT_YET_GATED`, so the drift guard was
+itself un-run; that exemption is deleted. It gained a fourth assertion per pair: each twin must
+import its shared engine, because a `DIVERGENT` citation otherwise excuses a whole hand-copied
+body from the identity check, which is exactly the hole `leaseExpiry` sat in.
 
 **Do not add a third copy.** A new subject type is a row in `ARTWORK_OF` or
 `CAPTION_OF`, never a new `*_lib.js`; a new asset type is one descriptor. If you must touch one

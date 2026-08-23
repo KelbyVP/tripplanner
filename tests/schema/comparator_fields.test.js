@@ -202,22 +202,12 @@ const BINDINGS = {
   "tools/asset-review-lib.mjs#0": {
     collection: null,
     fields: [],
-    why: "formatSummary sorts status names in a tally, which are strings",
+    why: "formatSummary sorts status names in a tally, which are strings -- and now sorts them ONCE: the artwork and caption review twins re-export this one rather than each holding a copy",
   },
   "tools/artwork-request-lib.mjs#0": {
     collection: "artworks",
     fields: ["attempt", "id"],
     why: "picks the highest-attempt prior artwork row, id descending when several share an attempt",
-  },
-  "tools/artwork-review-lib.mjs#0": {
-    collection: null,
-    fields: [],
-    why: "formatSummary sorts status names in a tally, which are strings; the artwork twin of asset-review-lib.mjs#0",
-  },
-  "tools/caption-review-lib.mjs#0": {
-    collection: null,
-    fields: [],
-    why: "formatSummary sorts status names in a tally, which are strings; the caption twin of asset-review-lib.mjs#0",
   },
   "tools/content-manifest-lib.mjs#0": {
     collection: null,

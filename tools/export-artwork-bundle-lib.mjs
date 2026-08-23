@@ -8,7 +8,13 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
-import { pickPublishSet as assetPickPublishSet } from "./asset-export-lib.mjs"
+import {
+  nextBundleVersion,
+  pickPublishSet as assetPickPublishSet,
+} from "./asset-export-lib.mjs"
+
+/** Bundle versioning is not artwork's; both exporters held the same body. */
+export { nextBundleVersion }
 
 export function sha256Bytes(buf) {
   return promptLib.sha256Bytes(buf)
@@ -19,17 +25,6 @@ const root = path.join(__dirname, "..")
 
 export function deliverName(key, sha256) {
   return String(key) + "." + String(sha256).slice(0, 8) + ".webp"
-}
-
-export function nextBundleVersion(existing, todayUtc) {
-  const date = todayUtc || new Date().toISOString().slice(0, 10)
-  const prefix = date.replace(/-/g, ".")
-  const current = existing && existing.bundle_version
-  if (current && String(current).startsWith(prefix + ".")) {
-    const n = parseInt(String(current).slice(prefix.length + 1), 10)
-    return prefix + "." + (isFinite(n) ? n + 1 : 1)
-  }
-  return prefix + ".1"
 }
 
 /**

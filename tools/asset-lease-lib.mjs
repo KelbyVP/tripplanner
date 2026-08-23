@@ -161,7 +161,9 @@ export async function failRow({
  *
  *   rows, now, max, leaseMinutes, updateRow, getRow  -- the queue and its store
  *   eligible    (row) -> boolean         extra pickRequested filter
- *   preflight   (row) -> {ok, error?}    !ok fails the row WITHOUT leasing it
+ *   preflight   (row) -> {ok, error?, patch?}  !ok fails the row WITHOUT
+ *                                        leasing it, merging `patch` into the
+ *                                        failed write (artwork bumps `attempt`)
  *   leaseExtra  (row, current) -> fields merged into the generating patch
  *   processRow  async (row, ctx) -> {processed?}   the per-asset body
  *
@@ -222,7 +224,14 @@ export async function runQueue({
     if (typeof preflight === "function") {
       pre = await preflight(row)
       if (!pre.ok) {
-        await failRow({ updateRow, row, error: pre.error, log, getRow })
+        await failRow({
+          updateRow,
+          row,
+          error: pre.error,
+          log,
+          getRow,
+          patch: pre.patch || {},
+        })
         processed += 1
         continue
       }

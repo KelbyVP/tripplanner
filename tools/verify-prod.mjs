@@ -7,6 +7,7 @@ import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
+import { MANIFEST_HEADING_RE } from "./content-manifest-lib.mjs"
 
 const require = createRequire(import.meta.url)
 const here = dirname(fileURLToPath(import.meta.url))
@@ -19,7 +20,10 @@ const RULE_KEYS = ["listRule", "viewRule", "createRule", "updateRule", "deleteRu
 
 // A content manifest names its Phase A depth. The depth advances on every
 // re-baseline, so match the shape and read the number rather than pinning one.
-export const MANIFEST_HEADING_RE = /Phase A depth (\d+)\b/
+// Imported, not redefined: content-manifest-lib.mjs is the manifest format's
+// one home, so the verifier depends on the library instead of keeping a
+// second copy of the same regex in step with it by hand.
+export { MANIFEST_HEADING_RE }
 
 function quotedRule(m) {
   if (m[2] === "null") return null

@@ -74,13 +74,7 @@ function testFilesOnDisk(dir) {
  * broken, so it must name a file that exists and one that the gate does not
  * already run - a stale citation fails below rather than rotting quietly.
  */
-const NOT_YET_GATED = {
-  "tests/tools/twin_parity.test.js":
-    "Red on the asset-level half of I3, which is open (tdd-01-architecture 5, " +
-    "I3 row; Wave 6). reclaimExpired / leaseExpiry / canLease and the review " +
-    "and export CLI helpers are still held twice, once per twin, and six " +
-    "caption tools still hand-copy the hook loader. Gate it when that lands.",
-}
+const NOT_YET_GATED = {}
 
 const listed = quoted(arrayBlock(src, "testFiles"))
 const onDisk = testFilesOnDisk(testsDir)

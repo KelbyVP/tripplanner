@@ -284,6 +284,7 @@ try {
     "tests/caption/export_republish.test.js",
     "tests/tools/legacy_tiebreak.test.js",
     "tests/tools/asset_shared.test.js",
+    "tests/tools/twin_parity.test.js",
     "tests/tools/ops_file_list.test.js",
     "tests/tools/test_list.test.js",
     "tests/schema/comparator_fields.test.js",

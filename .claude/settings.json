@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node D:/projects/tripplanner/tools/hook-require-model-tier.mjs",
+            "timeout": 15,
+            "statusMessage": "Checking model tiers..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node D:/projects/tripplanner/tools/hook-block-destructive-git.mjs",
+            "timeout": 15,
+            "statusMessage": "Checking for working-tree discards..."
+          }
+        ]
+      }
+    ]
+  }
+}

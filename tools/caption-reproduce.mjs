@@ -4,19 +4,13 @@
  *
  *   node tools/caption-reproduce.mjs --id <caption_id>
  */
-import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
 import {
   reproduceCheck,
   rebuildPrompt,
   parseReviewFlags,
 } from "./caption-review-lib.mjs"
+import { voicePack as voice } from "./caption-hooks.mjs"
 import { connectAdmin, runCli } from "./artwork-cli-bootstrap.mjs"
-
-const require = createRequire(import.meta.url)
-const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const voice = require(join(root, "pb", "pb_hooks", "caption_voice_pack.js"))
 
 async function main() {
   const flags = parseReviewFlags(process.argv.slice(2))

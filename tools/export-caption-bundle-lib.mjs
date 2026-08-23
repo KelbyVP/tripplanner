@@ -9,31 +9,21 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { createRequire } from "node:module"
+import { captionLib, voicePack as voice } from "./caption-hooks.mjs"
 import {
+  nextBundleVersion,
   pickPublishSet as assetPickPublishSet,
   writeJsonAtomic,
 } from "./asset-export-lib.mjs"
 
-const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(__dirname, "..")
-const captionLib = require(path.join(root, "pb", "pb_hooks", "caption_lib.js"))
-const voice = require(path.join(root, "pb", "pb_hooks", "caption_voice_pack.js"))
+
+/** Bundle versioning is not caption's; both exporters held the same body. */
+export { nextBundleVersion }
 
 export function sha256Text(text) {
   return captionLib.sha256Hex(String(text || ""))
-}
-
-export function nextBundleVersion(existing, todayUtc) {
-  const date = todayUtc || new Date().toISOString().slice(0, 10)
-  const prefix = date.replace(/-/g, ".")
-  const current = existing && existing.bundle_version
-  if (current && String(current).startsWith(prefix + ".")) {
-    const n = parseInt(String(current).slice(prefix.length + 1), 10)
-    return prefix + "." + (Number.isFinite(n) ? n + 1 : 1)
-  }
-  return prefix + ".1"
 }
 
 export function dateKey(row) {

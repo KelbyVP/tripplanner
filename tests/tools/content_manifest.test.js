@@ -379,6 +379,104 @@ describe("manifest markdown format", () => {
   })
 })
 
+describe("manifest depth is a parameter, not a constant", () => {
+  it("mints a depth-3 manifest end to end (expected)", () => {
+    const meta = {
+      date: "2026-08-23",
+      depth: 3,
+      host: "SERVER-2019",
+      operator: "claude-code",
+      source: "live http://100.102.12.105:8091 (read-only)",
+    }
+    const manifest = buildManifest(meta, [{ name: "trips", ids: ["a"] }])
+    assert.equal(manifest.depth, 3)
+    const md = formatManifestMarkdown(manifest)
+    assert.match(md, /^# Phase A depth 3/)
+    assert.doesNotMatch(md, /Phase A depth 2\b/)
+    const parsed = parseManifestMarkdown(md)
+    assert.equal(parsed.date, "2026-08-23")
+    assert.equal(parsed.collections[0].name, "trips")
+    assert.equal(
+      datedDocRelPath("2026-08-23", 3),
+      "docs/phase-a-depth3-2026-08-23.md"
+    )
+  })
+
+  it("defaults to depth 2 when no depth is given (expected)", () => {
+    const manifest = buildManifest({ date: "2026-08-21" }, [
+      { name: "trips", ids: ["a"] },
+    ])
+    assert.equal(manifest.depth, 2)
+    assert.match(formatManifestMarkdown(manifest), /Phase A depth 2/)
+    assert.equal(
+      datedDocRelPath("2026-08-21"),
+      "docs/phase-a-depth2-2026-08-21.md"
+    )
+  })
+
+  it("rejects a non-integer or non-positive depth (error)", () => {
+    assert.throws(
+      () =>
+        buildManifest({ date: "2026-08-21", depth: 0 }, [
+          { name: "trips", ids: ["a"] },
+        ]),
+      /depth/
+    )
+    assert.throws(
+      () =>
+        buildManifest({ date: "2026-08-21", depth: 1.5 }, [
+          { name: "trips", ids: ["a"] },
+        ]),
+      /depth/
+    )
+    assert.throws(
+      () => formatManifestMarkdown({ date: "2026-08-21", depth: -1 }),
+      /depth/
+    )
+    assert.throws(() => datedDocRelPath("2026-08-21", 0), /depth/)
+  })
+
+  it("runManifest mints a requested depth through options (expected)", async () => {
+    const result = await runManifest({
+      argv: [
+        "--date",
+        "2026-08-23",
+        "--host",
+        "SERVER-2019",
+        "--operator",
+        "claude-code",
+      ],
+      env: { TP_URL: "http://127.0.0.1:18091" },
+      source: fakeSource({ trips: ["t1"] }),
+      depth: 3,
+    })
+    assert.equal(result.manifest.depth, 3)
+    assert.equal(result.rel, "docs/phase-a-depth3-2026-08-23.md")
+    assert.match(result.markdown, /Phase A depth 3/)
+  })
+
+  it("a hyphenated heading date still parses (expected)", () => {
+    const depth3 = [
+      "# Phase A depth 3 - content manifest - 2026-08-23",
+      "",
+      "## Collections",
+      "",
+      "| Collection | Rows | ids sha256 |",
+      "|---|---|---|",
+      "| trips | 1 | " + sha("a") + " |",
+    ].join("\n")
+    const parsed = parseManifestMarkdown(depth3)
+    assert.equal(parsed.date, "2026-08-23")
+  })
+
+  it("still rejects a non-manifest document regardless of depth wording (error)", () => {
+    assert.throws(
+      () => parseManifestMarkdown("# Just a doc\n\nNo heading shape here.\n"),
+      /content manifest/
+    )
+  })
+})
+
 describe("snapshotFromSource", () => {
   it("snapshots injected collections without talking to PocketBase (expected)", async () => {
     const snaps = await snapshotFromSource(

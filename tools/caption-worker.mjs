@@ -7,9 +7,7 @@
  * Default is one pass, then exit. --interval-seconds N>0 loops.
  * --hold is caption-only. First Escape batch does not pass it.
  */
-import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { captionLib } from "./caption-hooks.mjs"
 import { getProvider } from "./caption-providers/index.mjs"
 import {
   processQueue,
@@ -19,10 +17,6 @@ import {
   snapshotFromDay,
 } from "./caption-worker-lib.mjs"
 import { connectWorker, runCli } from "./artwork-cli-bootstrap.mjs"
-
-const require = createRequire(import.meta.url)
-const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const captionLib = require(join(root, "pb", "pb_hooks", "caption_lib.js"))
 
 function sleepSeconds(n) {
   return new Promise((resolve) => setTimeout(resolve, n * 1000))
