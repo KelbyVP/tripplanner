@@ -40,8 +40,13 @@ import {
   summarize,
   formatSummary,
   rejectPayload,
+  makeCanApprove,
   makeReviewCommand,
 } from "../../tools/asset-review-lib.mjs"
+import {
+  logQueueResult,
+  runWorkerMain,
+} from "../../tools/artwork-cli-bootstrap.mjs"
 import {
   pickPublishSet,
   nextBundleVersion,
@@ -731,3 +736,152 @@ describe("caption export writes its manifest atomically", () => {
     )
   })
 })
+
+describe("asset-review-lib makeCanApprove", () => {
+  const complete = { ok: true, missing: [] }
+
+  it("approves a review row whose content is present (expected)", () => {
+    const gate = makeCanApprove({
+      provenanceComplete: () => complete,
+      contentPresent: () => true,
+      emptyContentError: "image is empty",
+    })
+    assert.deepEqual(gate({ status: "review" }), { ok: true })
+  })
+
+  it("names every missing provenance field (error)", () => {
+    const gate = makeCanApprove({
+      provenanceComplete: () => ({ ok: false, missing: ["seed", "model_id"] }),
+      contentPresent: () => true,
+      emptyContentError: "image is empty",
+    })
+    assert.deepEqual(gate({ status: "review" }), {
+      ok: false,
+      error: "provenance incomplete: seed, model_id",
+      missing: ["seed", "model_id"],
+    })
+  })
+
+  it("refuses a row that is not in review, and a null row (edge)", () => {
+    const gate = makeCanApprove({
+      provenanceComplete: () => complete,
+      contentPresent: () => true,
+      emptyContentError: "text is empty",
+    })
+    assert.deepEqual(gate({ status: "approved" }), {
+      ok: false,
+      error: "status is approved, not review",
+    })
+    assert.deepEqual(gate(null), {
+      ok: false,
+      error: "status is null, not review",
+    })
+  })
+
+  it("carries each asset's own empty-content message (boundary)", () => {
+    const image = makeCanApprove({
+      provenanceComplete: () => complete,
+      contentPresent: () => false,
+      emptyContentError: "image is empty",
+    })
+    const text = makeCanApprove({
+      provenanceComplete: () => complete,
+      contentPresent: () => false,
+      emptyContentError: "text is empty",
+    })
+    assert.deepEqual(image({ status: "review" }), { ok: false, error: "image is empty" })
+    assert.deepEqual(text({ status: "review" }), { ok: false, error: "text is empty" })
+  })
+})
+
+describe("the shared worker CLI main", () => {
+  function provider(id) {
+    return () => ({ ok: true, id, generate: () => ({}) })
+  }
+
+  it("prints one line per queue result, with blanks filled (expected)", () => {
+    const lines = []
+    logQueueResult(
+      {
+        log: [
+          { id: "r1", subject_key: "days:d1", seconds: 3, result: "ok" },
+          { id: "r2", result: "failed" },
+        ],
+      },
+      "fake",
+      (l) => lines.push(l)
+    )
+    assert.deepEqual(lines, ["r1 days:d1 fake 3 ok", "r2  fake 0 failed"])
+  })
+
+  it("prints nothing for a missing or empty result (edge)", () => {
+    const lines = []
+    logQueueResult(null, "fake", (l) => lines.push(l))
+    logQueueResult({}, "fake", (l) => lines.push(l))
+    logQueueResult({ log: [] }, "fake", (l) => lines.push(l))
+    assert.deepEqual(lines, [])
+  })
+
+  it("runs exactly one pass when the interval says stop (expected)", async () => {
+    const passes = []
+    await runWorkerMain({
+      argv: ["--provider", "fake"],
+      label: "artwork-worker",
+      parseFlags: () => ({ providerId: "fake", intervalSeconds: 0 }),
+      getProvider: provider("fake"),
+      shouldContinueLoop: () => false,
+      runPass: async (flags, got, pb) => passes.push([got.id, pb.tag]),
+      connect: async () => ({ tag: "pb" }),
+    })
+    assert.deepEqual(passes, [["fake", "pb"]])
+  })
+
+  it("loops, sleeping the interval, until shouldContinueLoop stops (edge)", async () => {
+    const slept = []
+    let passes = 0
+    await runWorkerMain({
+      argv: [],
+      label: "caption-worker",
+      parseFlags: () => ({ providerId: "fake", intervalSeconds: 30 }),
+      getProvider: provider("fake"),
+      shouldContinueLoop: ({ intervalSeconds, passIndex, stop }) => {
+        assert.equal(intervalSeconds, 30)
+        assert.equal(stop, false)
+        return passIndex < 2
+      },
+      runPass: async () => {
+        passes += 1
+      },
+      connect: async () => ({}),
+      sleep: async (n) => slept.push(n),
+    })
+    assert.equal(passes, 3)
+    assert.deepEqual(slept, [30, 30])
+  })
+
+  it("fails closed on an unknown provider, before connecting (error)", async () => {
+    const errors = []
+    const exits = []
+    let connected = false
+    await runWorkerMain({
+      argv: ["--provider", "nope"],
+      label: "caption-worker",
+      parseFlags: () => ({ providerId: "nope" }),
+      getProvider: () => ({ ok: false, error: "unknown provider nope" }),
+      shouldContinueLoop: () => false,
+      runPass: async () => {
+        throw new Error("must not run a pass")
+      },
+      connect: async () => {
+        connected = true
+        return {}
+      },
+      error: (m) => errors.push(m),
+      exit: (c) => exits.push(c),
+    })
+    assert.deepEqual(errors, ["FAIL caption-worker: unknown provider nope"])
+    assert.deepEqual(exits, [1])
+    assert.equal(connected, false, "it must not log in when the provider is unknown")
+  })
+})
+

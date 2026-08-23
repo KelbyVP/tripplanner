@@ -45,6 +45,43 @@ export function rejectPayload(note) {
 }
 
 /**
+ * Build the per-side approval gate.
+ *
+ * Brief 09 K7 keeps artwork_prompt_lib.js and caption_lib.js apart, so the
+ * CONTENT check differs: one side wants an image, the other wants text. The
+ * provenance check, the "must be in review" check and the shapes of all three
+ * error returns never did, yet both twins carried them anyway - a copy the
+ * export-name parity check could see only because the names happened to match.
+ *
+ *   provenanceComplete  (row) -> {ok, missing[]}   the twin's own lib
+ *   contentPresent      (row) -> boolean          the asset physics
+ *   emptyContentError   the message when contentPresent says no
+ */
+export function makeCanApprove({
+  provenanceComplete,
+  contentPresent,
+  emptyContentError,
+}) {
+  return function canApprove(row) {
+    const check = provenanceComplete(row || {})
+    if (!check.ok) {
+      return {
+        ok: false,
+        error: "provenance incomplete: " + check.missing.join(", "),
+        missing: check.missing,
+      }
+    }
+    if (!row || row.status !== "review") {
+      return { ok: false, error: "status is " + (row && row.status) + ", not review" }
+    }
+    if (!contentPresent(row)) {
+      return { ok: false, error: emptyContentError }
+    }
+    return { ok: true }
+  }
+}
+
+/**
  * Build the per-side review command.
  *
  *   collection  the PocketBase collection to read and write

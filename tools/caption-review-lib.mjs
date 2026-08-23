@@ -7,34 +7,22 @@
  *   node tools/caption-review.mjs --reject <id> --note "<reason>"
  */
 import { captionLib as lib } from "./caption-hooks.mjs"
-import {
+import { makeCanApprove, makeReviewCommand } from "./asset-review-lib.mjs"
+
+/** The review CLI plumbing, from the one place both twins now read it. */
+export {
   formatSummary,
-  makeReviewCommand,
   parseReviewFlags,
   rejectPayload,
   summarize,
 } from "./asset-review-lib.mjs"
 
-/** The review CLI plumbing, from the one place both twins now read it. */
-export { formatSummary, parseReviewFlags, rejectPayload, summarize }
-
-export function canApprove(row) {
-  const check = lib.provenanceComplete(row || {})
-  if (!check.ok) {
-    return {
-      ok: false,
-      error: "provenance incomplete: " + check.missing.join(", "),
-      missing: check.missing,
-    }
-  }
-  if (!row || row.status !== "review") {
-    return { ok: false, error: "status is " + (row && row.status) + ", not review" }
-  }
-  if (!row.text || !String(row.text).trim()) {
-    return { ok: false, error: "text is empty" }
-  }
-  return { ok: true }
-}
+/** Caption's half of the gate: written text (K7). */
+export const canApprove = makeCanApprove({
+  provenanceComplete: (row) => lib.provenanceComplete(row),
+  contentPresent: (row) => !!(row.text && String(row.text).trim()),
+  emptyContentError: "text is empty",
+})
 
 export function reproduceCheck(row, rebuiltPrompt) {
   if (!row) return { ok: false, error: "row is missing" }

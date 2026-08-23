@@ -13,15 +13,11 @@ import {
   claimableFilter,
   shouldContinueLoop,
 } from "./artwork-worker-lib.mjs"
-import { connectWorker, runCli } from "./artwork-cli-bootstrap.mjs"
+import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { exportAfterQueue } from "./artwork-auto-export.mjs"
 import { usesComfyProvider } from "./comfy-lifecycle-lib.mjs"
 import { runEnsure, runStopWhenIdle } from "./comfy-lifecycle.mjs"
-
-function sleepSeconds(n) {
-  return new Promise((resolve) => setTimeout(resolve, n * 1000))
-}
 
 async function runPass(flags, got, pb) {
   const now = new Date()
@@ -45,11 +41,7 @@ async function runPass(flags, got, pb) {
         await attachArtworkFile(pb, id, bytes, fields)
       },
     })
-    for (const line of result.log) {
-      console.log(
-        [line.id, line.subject_key || "", got.id, line.seconds || 0, line.result].join(" ")
-      )
-    }
+    logQueueResult(result, got.id)
     const exported = await exportAfterQueue({
       processed: result.processed,
       dryRun: process.argv.includes("--dry-run"),
@@ -67,30 +59,13 @@ async function runPass(flags, got, pb) {
   }
 }
 
-async function main() {
-  const flags = parseWorkerFlags(process.argv.slice(2))
-  const got = getProvider(flags.providerId)
-  if (!got.ok) {
-    console.error("FAIL artwork-worker: " + got.error)
-    process.exit(1)
-  }
-  const pb = await connectWorker()
-  let passIndex = 0
-  const stop = false
-  for (;;) {
-    await runPass(flags, got, pb)
-    if (
-      !shouldContinueLoop({
-        intervalSeconds: flags.intervalSeconds,
-        passIndex,
-        stop,
-      })
-    ) {
-      break
-    }
-    await sleepSeconds(flags.intervalSeconds)
-    passIndex += 1
-  }
-}
-
-runCli(import.meta.url, main)
+runCli(import.meta.url, () =>
+  runWorkerMain({
+    argv: process.argv.slice(2),
+    label: "artwork-worker",
+    parseFlags: parseWorkerFlags,
+    getProvider,
+    shouldContinueLoop,
+    runPass,
+  })
+)

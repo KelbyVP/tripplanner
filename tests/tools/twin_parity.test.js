@@ -296,3 +296,68 @@ describe("the shared asset modules exist", () => {
     })
   }
 })
+
+/**
+ * The scheduled-task registration scripts are a twin pair too, and PowerShell
+ * has no export table for the check above to read. register-caption-worker.ps1
+ * was hand-copied from register-artwork-worker.ps1 and ran ~90 percent
+ * identical: same env lookups, same node discovery, same runner write, same
+ * trigger, settings and principal. A trigger fix landing on one of them and
+ * not the other would have been silent. Both delegate to one script now, and
+ * differ only in the data they pass.
+ */
+describe("the worker registration scripts share one body", () => {
+  const SHARED = "tools/register-asset-worker.ps1"
+  const WRAPPERS = [
+    "tools/register-artwork-worker.ps1",
+    "tools/register-caption-worker.ps1",
+  ]
+
+  it("the shared registration script exists (expected)", () => {
+    assert.ok(existsSync(join(root, SHARED)), SHARED + " is missing")
+  })
+
+  it("each wrapper delegates rather than repeating the mechanics (expected)", () => {
+    for (const rel of WRAPPERS) {
+      const src = readFileSync(join(root, rel), "utf8")
+      assert.match(src, /register-asset-worker\.ps1/, rel + " does not delegate")
+      assert.match(src, /-TaskName\s/, rel + " names no task")
+      assert.match(src, /-WorkerScript\s/, rel + " names no worker")
+      for (const cmdlet of [
+        "Register-ScheduledTask",
+        "New-ScheduledTaskTrigger",
+        "New-ScheduledTaskSettingsSet",
+        "New-ScheduledTaskPrincipal",
+        "Set-Content",
+      ]) {
+        assert.doesNotMatch(
+          src,
+          new RegExp("\\b" + cmdlet + "\\b"),
+          rel + " still holds its own copy of " + cmdlet
+        )
+      }
+    }
+  })
+
+  it("the two wrappers register different tasks and workers (edge)", () => {
+    const read = (rel) => readFileSync(join(root, rel), "utf8")
+    const artwork = read(WRAPPERS[0])
+    const caption = read(WRAPPERS[1])
+    assert.match(artwork, /TripPlannerArtworkWorker/)
+    assert.match(caption, /TripPlannerCaptionWorker/)
+    assert.match(artwork, /artwork-worker\.mjs/)
+    assert.match(caption, /caption-worker\.mjs/)
+    // The flags genuinely differ: --max-images against --max-captions, and
+    // two different default providers (Brief 08 K12, Brief 09 K15).
+    assert.match(artwork, /--max-images/)
+    assert.match(caption, /--max-captions/)
+    assert.doesNotMatch(caption, /--max-images/)
+  })
+
+  it("every registration script in tools/ stays ASCII (boundary)", () => {
+    for (const rel of [SHARED, ...WRAPPERS]) {
+      const src = readFileSync(join(root, rel), "utf8")
+      assert.doesNotMatch(src, /[^\x00-\x7F]/, rel + " holds a non-ASCII character")
+    }
+  })
+})

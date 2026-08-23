@@ -86,22 +86,20 @@ import {
  */
 const BINDINGS = {
   // ---- pb/pb_hooks ----
-  "pb/pb_hooks/artwork_prompt_lib.js#0": {
+  // stableStringify moved to hash_lib.js: artwork_prompt_lib.js and
+  // caption_lib.js held a byte-identical copy of it, and a prompt_hash that
+  // drifts between the twins is the autodate class again. One site now.
+  "pb/pb_hooks/hash_lib.js#0": {
     collection: null,
     fields: [],
     why: "stableStringify sorts an object's own key names, not rows",
   },
   "pb/pb_hooks/caption_lib.js#0": {
-    collection: null,
-    fields: [],
-    why: "stableStringify sorts an object's own key names, not rows",
-  },
-  "pb/pb_hooks/caption_lib.js#1": {
     collection: "days",
     fields: ["date", "id"],
     why: "seaRun orders the trip's sibling days",
   },
-  "pb/pb_hooks/caption_lib.js#2": {
+  "pb/pb_hooks/caption_lib.js#1": {
     collection: "occasions",
     fields: ["id", "start"],
     why: "sortOccasions orders a day's occasions for the caption facts snapshot",

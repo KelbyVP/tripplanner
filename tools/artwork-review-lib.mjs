@@ -11,40 +11,29 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { promptLib as lib } from "./artwork-hooks.mjs"
-import {
+import { makeCanApprove, makeReviewCommand } from "./asset-review-lib.mjs"
+
+/**
+ * Flag parsing, the status tally, its rendering and the reject payload are the
+ * review CLI's plumbing, not artwork's. They were held twice, byte for byte,
+ * against the caption twin; `asset-review-lib.mjs` holds one of each, and the
+ * re-export below is a pass-through so callers keep their import path. What is
+ * artwork's alone is `canApprove` (Brief 09 K7 keeps the two prompt libraries
+ * apart) and what `--list` does with the rows.
+ */
+export {
   formatSummary,
-  makeReviewCommand,
   parseReviewFlags,
   rejectPayload,
   summarize,
 } from "./asset-review-lib.mjs"
 
-/**
- * Flag parsing, the status tally, its rendering and the reject payload are the
- * review CLI's plumbing, not artwork's. They were held twice, byte for byte,
- * against the caption twin; `asset-review-lib.mjs` holds one of each. What is
- * artwork's alone is `canApprove` (Brief 09 K7 keeps the two prompt libraries
- * apart) and what `--list` does with the rows.
- */
-export { formatSummary, parseReviewFlags, rejectPayload, summarize }
-
-export function canApprove(row) {
-  const check = lib.provenanceComplete(row || {})
-  if (!check.ok) {
-    return {
-      ok: false,
-      error: "provenance incomplete: " + check.missing.join(", "),
-      missing: check.missing,
-    }
-  }
-  if (!row || row.status !== "review") {
-    return { ok: false, error: "status is " + (row && row.status) + ", not review" }
-  }
-  if (!lib.imagePresent(row)) {
-    return { ok: false, error: "image is empty" }
-  }
-  return { ok: true }
-}
+/** Artwork's half of the gate: a rendered image (K7). */
+export const canApprove = makeCanApprove({
+  provenanceComplete: (row) => lib.provenanceComplete(row),
+  contentPresent: (row) => lib.imagePresent(row),
+  emptyContentError: "image is empty",
+})
 
 export function openPath(filePath, opener) {
   if (typeof opener === "function") {

@@ -30,6 +30,7 @@ $files = @(
   "caption.pb.js",
   "caption_lib.js",
   "caption_voice_pack.js",
+  "hash_lib.js",
   "packing_climate_pack.js",
   "pipeline/coalesce.js",
   "pipeline/context.js",

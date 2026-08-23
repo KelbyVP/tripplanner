@@ -1,28 +1,16 @@
 # Brief 07 packing ops on SERVER-2019. ASCII only.
 # Do not run against production from a feature worktree unless Kelby asks.
 $ErrorActionPreference = "Stop"
-$root = "Z:\Dad\Coding\TripPlanner"
-$pbRoot = Join-Path $root "pb"
-$tools = Join-Path $root "tools"
-$base = "http://100.102.12.105:8091"
 
-. (Join-Path $tools "secrets.ps1")
-$creds = Get-TripPlannerAdminCreds -Root $pbRoot
-
-Write-Host "=== health ==="
-$tp = Invoke-RestMethod -Uri "$base/api/health"
-Write-Host ("tripplanner " + ($tp | ConvertTo-Json -Compress))
-try {
-  $ht = Invoke-RestMethod -Uri "http://127.0.0.1:8090/api/health"
-  Write-Host ("health_tracker " + ($ht | ConvertTo-Json -Compress))
-} catch {
-  Write-Host ("health_tracker WARN: " + $_.Exception.Message)
-}
-
-$body = @{ identity = $creds.Email; password = $creds.Password } | ConvertTo-Json
-$auth = Invoke-RestMethod -Uri "$base/api/collections/_superusers/auth-with-password" `
-  -Method POST -Body $body -ContentType "application/json"
-$h = @{ Authorization = $auth.token }
+# Paths, secrets, both health probes and the superuser auth live once, in
+# ops-common.ps1. Only this brief's checks are below.
+. (Join-Path $PSScriptRoot "ops-common.ps1")
+$ops = Connect-TripPlannerOps
+$root = $ops.Root
+$tools = $ops.Tools
+$base = $ops.Base
+$creds = $ops.Creds
+$h = $ops.Headers
 
 $col = Invoke-RestMethod -Uri "$base/api/collections/packing_plans" -Headers $h
 Write-Host ("packing_plans id=" + $col.id)
