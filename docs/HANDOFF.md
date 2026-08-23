@@ -70,6 +70,7 @@ This page is project state and the PR contract. The plan lives in
 | 3 | **Done.** Phase A depth 2 (GitHub PRs 46, 47, 50, 52). Dated `pb_data` copy, content manifest, `tools/verify-prod.ps1` green, A.5 restore log. Gates Phase 1. |
 | 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48, 49, 51, 53). `ITripRepository`, async `IAssetTransport`, `AssetChannel`, `TripPlannerNetwork` split. |
 | 5 | **Done.** Brief 10, day identity — 5 PRs on `brief-10/day-identity`, branched from `master` `1c1c01b` (PR #55, recovery merge). PR 1: `DayIdentityRow`/`DayIdentityProject`/last-good cache. PR 2: `kDayIdentityDescriptor` + `DayTripRepository` mapping into the Wave-4 `ITripRepository`/`DayRow`. PR 3: descriptor wired into `ArtworkSession` and the env loader (`TP_TRIP_ID`, loopback). PR 4: `TodayViewModel` identity chrome (`portName`, `portTitle`, `dayNumber`, `syncChip`) bound to the repository; `ITripRepository` widened with `days()`/`trip()` deferred to PR 5. PR 5: artwork and captions keyed from the repository; `ITripRepository` widened (`FixtureRepository`, `DayTripRepository`, `FakeTripRepository`) so `prefetchOtherDays` walks the live calendar via `identityDays()`, not only the fixture list. Gates at the tip of the branch: server `PASS migrations 12/12 collections 33/33 ruled assertions 1677/1677 coverage line 99.75 branch 95.56 clones 0`; client `PASS verify-ui tests 22/22 coverage line 99.07 floor 99 branch n/a (MSVC reports no branch number)`. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
+| 6 | **Done, PR open.** Brief 11, occasion diary channel — 4 PRs on `brief-11/occasion-diary`, branched from `master` `69b54c4` (PR #56, Brief 10 merge). PR 1: `pb_migrations/014_occasion_display_fields.js` adds `occasions.eyebrow`/`occasions.detail`; `OccasionMapper` maps `Occasion.kind`/`Occasion.end`, ship-time format, derives `critical`, Brief 05 K13 sort. PR 2: `OccasionDescriptor` on `AssetChannel`, no new channel class, wired into `ArtworkSession` and `DayTripRepository` (`occasions()`/`occasionState()`/`occasionSource()`), cache-first/request-second. PR 3: `TodayViewModel::notifyAll()` calls `paintDiary()` ahead of the existing Brief 10 chrome, no channel setter/`ensureDay()`/timer/request added. PR 4: `DayTripRepository` owns the prefetch walk (K23) and 60 s refresh (K24) with an `occasion-list` pipeline-log line; `TodayViewModel` still repaints only on `changed()`. Gates at the tip of the branch: server `PASS migrations 13/13 collections 33/33 ruled assertions 1686/1686 coverage line 99.75 branch 95.54 clones 0`; client `PASS verify-ui tests 25/25 coverage line 99.02 floor 99 branch n/a (MSVC reports no branch number)`. Two K10 constraints could not be met exactly as written — see the brief-11 PR body / this row's remainder in the PR description for the return-to-ship ambiguity (both `port.transit.ashore` and `port.transit.return` share kind `transit`, so both paint critical) and the missing `all_aboard` plumbing (Brief 12's job) that leaves the second K10 leg untested on the live path. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
 
 `tools/verify-prod.ps1` exists. `ITripRepository` is on master (`client/src/data/ITripRepository.h`).
 Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current work.
@@ -170,8 +171,11 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
 2. **Wave 5 — brief 10 — done, PR open.** Day-identity projection on `ITripRepository`, all 5
    PRs landed on `brief-10/day-identity`; one PR opened against `master` covering the branch.
    Do not merge without Kelby. Do not start 3.5 / 3.6 (store/sync).
-3. **Next after brief 10 merges:** screen PRs continue per each design brief's `## PR Plan`
-   (briefs 11–18), per TDD §8 wave order.
+3. **Wave 6 — brief 11 — done, PR open.** Occasion diary channel, all 4 PRs landed on
+   `brief-11/occasion-diary` (branched from `master` `69b54c4`, after brief 10 / PR #56 merged);
+   one PR opened against `master` covering the branch. Do not merge without Kelby.
+4. **Next after brief 11 merges:** screen PRs continue per each design brief's `## PR Plan`
+   (briefs 12–18), per TDD §8 wave order.
 
 K2b, C3, and C46 are closed — Claude Code applied `012` to `:8091` on 2026-08-23 — and
 dropped from this list. The asset-level tools/ half of I3 (Wave 6 Phase 2.2) is now also

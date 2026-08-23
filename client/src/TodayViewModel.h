@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QColor>
+#include <QDate>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
@@ -160,6 +161,12 @@ private slots:
 
 private:
     void notifyAll();
+    /// Brief 11 K13 and K22. The whole diary repaint: take the rows the
+    /// repository already resolved, decide which row stays open, and tell QML.
+    /// It performs no I/O, starts no timer and asks the repository for nothing
+    /// but its answer - the request, the 60 s re-list and the prefetch walk all
+    /// live behind ITripRepository (K23, K24).
+    void paintDiary();
     void maybeEnsurePostcard();
     void maybeEnsureCaption();
     void maybeEnsureSelectedOccasion();
@@ -192,4 +199,7 @@ private:
     QString m_baseUrl;
     QString m_artworkState{QStringLiteral("idle")};
     QString m_prefetchedSignature;
+    /// The date the diary last painted. K22 reads it to tell a same-day refresh
+    /// (keep the open row) from a day flip (close the sheet).
+    QDate m_paintedDate;
 };

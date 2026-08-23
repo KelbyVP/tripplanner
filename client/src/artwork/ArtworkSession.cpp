@@ -6,6 +6,7 @@
 #include "DayIdentityProject.h"
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
+#include "OccasionDescriptor.h"
 #include "QNetworkArtworkTransport.h"
 #include "TodayViewModel.h"
 
@@ -20,7 +21,8 @@ public:
     AssetChannel channel{transport, kArtworkDescriptor};
     AssetChannel captions{transport, kCaptionDescriptor};
     AssetChannel identity{transport, kDayIdentityDescriptor};
-    DayTripRepository repository{FixtureRepository::instance(), &identity};
+    AssetChannel occasions{transport, kOccasionDescriptor};
+    DayTripRepository repository{FixtureRepository::instance(), &identity, &occasions};
 };
 
 namespace {
@@ -63,6 +65,9 @@ void ArtworkSession::configureFromEnvironment()
         {&m_impl->channel, QLatin1StringView("/artwork/")},
         {&m_impl->captions, QLatin1StringView("/captions/")},
         {&m_impl->identity, QLatin1StringView("/days/")},
+        // Brief 11 K16: a new root, and a file that shares only its name with
+        // the caption store. Different shape, different owner.
+        {&m_impl->occasions, QLatin1StringView("/occasions/")},
     };
     for (const WiredChannel &row : wired) {
         row.channel->setBaseUrl(url);
@@ -94,7 +99,8 @@ AssetChannel *ArtworkSession::captionChannel()
 
 AssetChannel *ArtworkSession::channel(const AssetDescriptor &descriptor)
 {
-    AssetChannel *const all[] = {&m_impl->channel, &m_impl->captions, &m_impl->identity};
+    AssetChannel *const all[] = {&m_impl->channel, &m_impl->captions, &m_impl->identity,
+                                 &m_impl->occasions};
     for (AssetChannel *candidate : all) {
         if (candidate->descriptor().name == descriptor.name)
             return candidate;

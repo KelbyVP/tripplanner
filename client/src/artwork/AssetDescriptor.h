@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DayIdentity.h"
+#include "TripData.h"
 
 #include <QDate>
 #include <QJsonArray>
@@ -8,6 +9,7 @@
 #include <QLatin1StringView>
 #include <QString>
 #include <QUrl>
+#include <QVector>
 
 /// One request the channel will run.
 struct AssetJob {
@@ -52,6 +54,26 @@ struct AssetIdentityOps {
     bool (*cacheWrite)(const QString &root, const DayIdentitySnapshot &snapshot);
 };
 
+/// The read-only day-diary half of a descriptor (Brief 11 K2). Artwork,
+/// caption and day identity leave every slot null, so AssetChannel's occasion
+/// path is inert for them; the occasion descriptor fills them all in. Same
+/// shape as AssetIdentityOps above and for the same reason: the endpoint, the
+/// projection and the store arrive as VALUES, so a fourth asset type is a
+/// descriptor and never an OccasionChannel class.
+struct AssetOccasionOps {
+    /// K8. Keyed by day id only - there is no by-date lookup to fall back to,
+    /// because a date filter with no trip clause can select another trip's day.
+    QUrl (*listUrl)(const QUrl &base, const QString &dayId);
+    /// Pure, and the same function the fixture path would use (K10 - K12).
+    QVector<Occasion> (*map)(const QJsonArray &items, const QString &dayId);
+    /// K16 interim store: raw server items keyed by yyyy-MM-dd, remapped on
+    /// every load. A hit carrying an empty array is an answered empty day, not
+    /// a miss, so cacheRead reports the hit through its return value.
+    bool (*cacheRead)(const QString &root, const QString &dateKey, QJsonArray *out);
+    bool (*cacheWrite)(const QString &root, const QString &dateKey,
+                       const QString &dayId, const QJsonArray &items);
+};
+
 struct AssetDescriptor {
     QLatin1StringView name;
     QLatin1StringView collection;
@@ -63,6 +85,7 @@ struct AssetDescriptor {
     CacheRef cache;
     int refreshMs;
     AssetIdentityOps identity;
+    AssetOccasionOps occasions;
 };
 
 extern const AssetDescriptor kArtworkDescriptor;

@@ -367,7 +367,8 @@ try {
     "tests/pipeline/load.test.js",
     "tests/pipeline/coalesce.test.js",
     "tests/pipeline/enqueue_engine.test.js",
-    "tests/pipeline/caption_engine.test.js"
+    "tests/pipeline/caption_engine.test.js",
+    "tests/occasions/display_fields.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")

@@ -4,7 +4,9 @@
 committed on `recovery/i3-rewire-2026-08-22`, `master` HEAD still `ebf03bb`. Production migrated
 to `012_autodate.js` on 2026-08-23 (`docs/autodate-migration-runbook.md`, now EXECUTED); K2b is
 closed. Wave 5 (brief 10, day identity) is done — 5 PRs on `brief-10/day-identity`, one PR open
-against `master`, not yet merged. Next is the wave-6 screen work (briefs 11–18).
+against `master`, not yet merged. Wave 6 screen work has started: brief 11 (occasion diary) is
+done — 4 PRs on `brief-11/occasion-diary`, one PR open against `master`, not yet merged. Next is
+brief 12, once brief 11 merges.
 **HEAD:** `ebf03bb` on `master` (Merge PR #54, docs copy-up after Wave 3–4).
 **Author:** BLUE, 2026-08-14. Last amended 2026-08-23, docs cluster `tdd` (recovery pass).
 **Governs:** `pb/pb_hooks/`, `pb/pb_migrations/`, `tools/`, `tests/`, `client/`
@@ -36,9 +38,10 @@ Kelby asked for the target architecture and the plan that takes the code there. 
 | Wave 3 | **Done.** Phase A depth 2: GitHub PRs 46, 47, 50, 52. Manifest `docs/phase-a-depth2-2026-08-21.md` (superseded by `docs/phase-a-depth3-2026-08-23.md` after the `012` migration — see below). A.5 log `docs/phase-a-depth2-restore-2026-08-21.md`. `tools/verify-prod.ps1` exists. |
 | Wave 4 | **Done.** Phase 3 steps 3.1–3.4: GitHub PRs 48, 49, 51, 53. `ITripRepository`, async `IAssetTransport`, `AssetChannel`, `TripPlannerNetwork` split. |
 | Wave 5 | **Done.** Brief 10, day identity: 5 PRs on `brief-10/day-identity` (off `master` `1c1c01b`, PR #55). `DayIdentityRow`/`DayIdentityProject`/last-good cache; `kDayIdentityDescriptor` + `DayTripRepository`; the descriptor wired into `ArtworkSession` and env (`TP_TRIP_ID`, loopback); `TodayViewModel` identity chrome bound to the repository; artwork/captions keyed from the repository with `ITripRepository` widened (`days()`/`trip()`/`identityDays()`) so `prefetchOtherDays` walks the live calendar. One PR opened against `master` for the branch; not merged. Gates at branch tip: server `assertions 1677/1677 coverage line 99.75 branch 95.56 clones 0`; client `tests 22/22 coverage line 99.07 floor 99`. |
+| Wave 6 (screen) | **Done.** Brief 11, occasion diary channel: 4 PRs on `brief-11/occasion-diary` (off `master` `69b54c4`, after brief 10 / PR #56 merged). PR 1: `pb_migrations/014_occasion_display_fields.js` (`occasions.eyebrow`/`occasions.detail`), `OccasionMapper` (ship-time format, `Occasion.kind`/`Occasion.end`, derived `critical`, Brief 05 K13 sort). PR 2: `OccasionDescriptor` on `AssetChannel` (no new channel class), wired into `ArtworkSession` and `DayTripRepository`, cache-first/request-second. PR 3: `TodayViewModel::notifyAll()` calls `paintDiary()` ahead of the Brief 10 chrome; no channel setter, `ensureDay()` call, timer, or request added. PR 4: `DayTripRepository` owns the K23 prefetch walk and the K24 60 s refresh, `occasion-list` pipeline-log line; `TodayViewModel` still repaints only on `changed()`. One PR opened against `master` for the branch; not merged. Gates at branch tip: server `migrations 13/13 collections 33/33 ruled assertions 1686/1686 coverage line 99.75 branch 95.54 clones 0`; client `tests 25/25 coverage line 99.02 floor 99`. Two K10 constraints named, not silently resolved: the brief's critical rule (`CRITICAL_KINDS = {"transit"}`) cannot single out the return-to-ship row alone, because `port.transit.ashore` and `port.transit.return` share kind `transit` and `occasions` carries no discriminating column — a live port day paints both red, not one; and `mapOccasionItems`'s pinned signature carries no `all_aboard` parameter, so K10's second leg (start matches the day's all-aboard) is implemented and unit-tested but untested on the live path until Brief 12 adds `days.all_aboard`. |
 | Coverage | Gate include list is generated from the tree. Floor stays 99 line / 95 branch. Step 0.11 closed the climb. |
 | Not current work | Draft GitHub PRs 25–33 (capture/memories) jumped ahead. |
-| Next | **Wave 6 screen work:** briefs 11–18, per each brief's PR Plan, once brief 10 merges. Do not start 3.5 / 3.6 (store/sync). |
+| Next | **Wave 6 screen work continues:** briefs 12–18, per each brief's PR Plan, once brief 11 merges. Do not start 3.5 / 3.6 (store/sync). |
 
 ---
 

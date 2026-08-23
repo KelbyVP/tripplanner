@@ -25,6 +25,8 @@
 #include "ArtworkSession.h"
 #include "DayIdentityDescriptor.h"
 #include "DayTripRepository.h"
+#include "OccasionDescriptor.h"
+#include "OccasionMapper.h"
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
@@ -164,6 +166,26 @@ private slots:
     void prefetchRewalksWhenTheLiveCalendarLands();
     void fixtureSourceStillKeysTheFixturePortTitleAndDate();
     void verifyUiSaysKeysNoLongerComeFromTheFixtureJson();
+
+    // Brief 11 PR 3 seam 3: the diary paints whatever the repository resolved.
+    // Today owns no diary channel, no ensureDay(), no timer and no request; it
+    // repaints on changed() and it never asks which source answered.
+    void fixtureDiaryPaintsFiveHalifaxRowsAndTheGardenCafeSheet();
+    void anIdleDiaryWithALeftoverCacheFileStillPaintsTheFixtureFive();
+    void aDateThatIsNotTheFixturePagePaintsNoRowsNotTheLastList();
+    void lastGoodPaintsSixSeedRowsAndKeepsTheReturnRowRed();
+    void anAnsweredEmptyDayPaintsNoRowsAndKeepsTheChipSilent();
+    void aLiveDiaryThatGoesOfflineKeepsItsRowsAndPaintsTheChip();
+    void aSameDayRefreshKeepsTheSelectedOccasionById();
+    void aVisibleDayChangeResetsTheSelection();
+    void aLiveReplaceOfFixtureRowsResetsTheSelection();
+    void aKeptSelectionReEnsuresItsOwnOccasionArt();
+    void theViewModelOwnsNoDiaryChannelTimerOrRequest();
+
+    // Brief 11 PR 4: the repository owns the 60 s re-list and the prefetch walk.
+    // Today gains no timer and no request; it repaints on changed().
+    void aRepositoryRefreshChangesTheRowCountThroughTheChangedSignal();
+    void theViewModelStartsNoDiaryRequestWhenTheRepositoryRefreshes();
 
 private:
     ITripRepository *wrap(FixtureTrip *trip)
@@ -3066,6 +3088,555 @@ void TstTodayViewModel::verifyUiSaysKeysNoLongerComeFromTheFixtureJson()
     QVERIFY2(body.contains(QStringLiteral(
                  "artwork and caption keys no longer come from this JSON")),
              "verify-ui must say the fixture is the miss path for the keys");
+}
+
+// ---------------------------------------------------------------------------
+// Brief 11 PR 3 - seam 3. Today paints the diary the repository already
+// resolved. The ViewModel holds no diary channel, calls no ensureDay(), starts
+// no timer and issues no request: paintDiary() runs on changed() and nothing
+// else. K5 keeps another day's rows off the screen, K13 keeps the first frame
+// off the network, K21 keeps the five look-lock rows, and K22 decides which row
+// stays open across a repaint.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+const QString kDiaryDayId = QStringLiteral("day-03");
+
+/// The Brief 05 port template as the mapper hands it to the repository: six
+/// rows, ids and raw starts intact, `critical` derived from `kind` rather than
+/// authored (K10). Deliberately fed in list order, not clock order, so the
+/// Brief 05 K13 sort is what puts Ashore / tender first.
+QVector<Occasion> seedPortRows()
+{
+    QVector<OccasionMapper::OccasionDraft> drafts;
+    const auto add = [&drafts](const QString &id, const QString &start,
+                               const QString &label, const QString &kind,
+                               const QString &dressCode) {
+        OccasionMapper::OccasionDraft draft;
+        draft.id = id;
+        draft.dayId = kDiaryDayId;
+        draft.start = start;
+        draft.label = label;
+        draft.kind = kind;
+        draft.dressCode = dressCode;
+        drafts.append(draft);
+    };
+    add(QStringLiteral("o-dinner"), QStringLiteral("18:30"),
+        QStringLiteral("Dinner onboard"), QStringLiteral("dinner"),
+        QStringLiteral("smart casual"));
+    add(QStringLiteral("o-return"), QStringLiteral("15:00"),
+        QStringLiteral("Return to ship"), QStringLiteral("transit"),
+        QStringLiteral("casual"));
+    add(QStringLiteral("o-ashore"), QStringLiteral("08:00"),
+        QStringLiteral("Ashore / tender"), QStringLiteral("transit"),
+        QStringLiteral("casual"));
+    add(QStringLiteral("o-show"), QStringLiteral("20:30"),
+        QStringLiteral("Evening entertainment"), QStringLiteral("show"),
+        QStringLiteral("smart casual"));
+    add(QStringLiteral("o-excursion"), QStringLiteral("09:00"),
+        QStringLiteral("Port time / excursion"), QStringLiteral("excursion"),
+        QStringLiteral("casual"));
+    add(QStringLiteral("o-lunch"), QStringLiteral("12:00"),
+        QStringLiteral("Lunch ashore"), QStringLiteral("meal"),
+        QStringLiteral("casual"));
+    return OccasionMapper::mapOccasions(drafts);
+}
+
+int rowOfName(QAbstractItemModel *model, const QString &name)
+{
+    const int role = model->roleNames().key("name");
+    for (int i = 0; i < model->rowCount(); ++i) {
+        if (model->data(model->index(i, 0), role).toString() == name)
+            return i;
+    }
+    return -1;
+}
+
+QVariant roleAt(QAbstractItemModel *model, int row, const char *role)
+{
+    return model->data(model->index(row, 0), model->roleNames().key(role));
+}
+
+/// A leftover last-good file written through the descriptor's own store, so the
+/// test never invents a second on-disk shape (K16).
+void writeLeftoverDiaryCache(const QString &root)
+{
+    QJsonObject item;
+    item.insert(QStringLiteral("id"), QStringLiteral("o-ashore"));
+    item.insert(QStringLiteral("day"), kDiaryDayId);
+    item.insert(QStringLiteral("label"), QStringLiteral("Ashore / tender"));
+    item.insert(QStringLiteral("kind"), QStringLiteral("transit"));
+    item.insert(QStringLiteral("start"), QStringLiteral("08:00"));
+    item.insert(QStringLiteral("dress_code"), QStringLiteral("casual"));
+    QJsonArray items;
+    items.append(item);
+    QVERIFY(kOccasionDescriptor.occasions.cacheWrite(
+        root, QStringLiteral("2026-09-28"), kDiaryDayId, items));
+}
+
+/// The subject key reaches the wire either in a list filter or in a create
+/// body, so both halves of the call are searched.
+bool sawSubjectKey(const FakeArtworkTransport &fake, const QString &key)
+{
+    for (const ArtworkCall &call : fake.calls()) {
+        if (QString::fromUtf8(call.json).contains(key)
+            || QUrl::fromPercentEncoding(call.url.toString().toUtf8()).contains(key))
+            return true;
+    }
+    return false;
+}
+
+QString viewModelSource(const QString &file)
+{
+    QFile source(QStringLiteral(TP_CLIENT_ROOT) + QStringLiteral("/src/") + file);
+    if (!source.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    return QString::fromUtf8(source.readAll());
+}
+
+} // namespace
+
+void TstTodayViewModel::fixtureDiaryPaintsFiveHalifaxRowsAndTheGardenCafeSheet()
+{
+    TodayViewModel vm(nullptr);
+    ITripRepository *repo = wrap(&m_fixture);
+    vm.setTripRepository(repo);
+
+    // K21: look-lock keeps the five authored Halifax rows, and the fixture is
+    // the source the repository names for them (K5 date match).
+    QCOMPARE(repo->occasionSource(), QStringLiteral("fixture"));
+    QCOMPARE(repo->occasionState(), QStringLiteral("idle"));
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(roleAt(vm.occasions(), 0, "name").toString(), QStringLiteral("Breakfast"));
+
+    vm.setSelectedOccasion(0);
+    QVERIFY2(vm.detailBody().contains(QStringLiteral("Garden Cafe")),
+             "the fixture sheet keeps its authored prose on the miss path");
+    QVERIFY(vm.syncChip().isEmpty()); // an idle diary has nothing to report
+}
+
+void TstTodayViewModel::anIdleDiaryWithALeftoverCacheFileStillPaintsTheFixtureFive()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString root = QDir(dir.path()).filePath(QStringLiteral("occasions"));
+    writeLeftoverDiaryCache(root);
+
+    // No base url and no password: the whole stack is idle (K13). The leftover
+    // file is exactly the one a prior configured run would have left behind.
+    FakeArtworkTransport fake;
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel diary(fake, kOccasionDescriptor);
+    diary.setCacheRoot(root);
+
+    FixtureRepository fixture(&m_fixture);
+    DayTripRepository repo(&fixture, &identity, &diary);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(roleAt(vm.occasions(), 3, "name").toString(), QStringLiteral("Back aboard"));
+    QCOMPARE(repo.occasionState(), QStringLiteral("idle"));
+    QCOMPARE(fake.calls().size(), 0);
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::aDateThatIsNotTheFixturePagePaintsNoRowsNotTheLastList()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(overlayHalifax());
+    repo.setOccasionSource(QStringLiteral("lastGood"));
+    repo.setOccasionRows(seedPortRows());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+
+    // K5 / Brief 10 K14: the repository could not place this date, so Today
+    // paints the emptiness rather than yesterday's list.
+    repo.setVisible(overlayDay(QDate(2026, 9, 29), 4, QStringLiteral("Sydney NS, Canada")));
+    repo.setOccasionSource(QStringLiteral("none"));
+    repo.setOccasionRows({});
+    repo.emitChanged();
+
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+    QCOMPARE(vm.selectedOccasion(), -1);
+    QCOMPARE(repo.refreshCalls, 0);
+}
+
+void TstTodayViewModel::lastGoodPaintsSixSeedRowsAndKeepsTheReturnRowRed()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready); // the day list is fine; only the diary is stale
+    repo.setOccasionSource(QStringLiteral("lastGood"));
+    repo.setOccasionState(QStringLiteral("offline"));
+    repo.setOccasionRows(seedPortRows());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    // K21: the live swap is intended - six seed rows replace the five fixture
+    // ones, and the titles are the Brief 05 templates.
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+    QCOMPARE(roleAt(vm.occasions(), 0, "name").toString(),
+             QStringLiteral("Ashore / tender"));
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.detailBody(), QStringLiteral("casual")); // K10 note fallback
+
+    // K12: the raw start survives the map, because the artwork subject key is
+    // built from "08:00" and never from "8:00 AM".
+    const Occasion *first = static_cast<OccasionModel *>(vm.occasions())->at(0);
+    QVERIFY(first);
+    QCOMPARE(first->start, QStringLiteral("08:00"));
+    QCOMPARE(first->dayId, kDiaryDayId);
+
+    // K10: the return-to-ship row is still red after the swap.
+    const int returnRow = rowOfName(vm.occasions(), QStringLiteral("Return to ship"));
+    QVERIFY(returnRow >= 0);
+    const SkinTokens &tokens = SkinController::instance()->tokens();
+    QCOMPARE(roleAt(vm.occasions(), returnRow, "critical").toBool(), true);
+    QCOMPARE(roleAt(vm.occasions(), returnRow, "nameColor").value<QColor>(), tokens.penRed);
+    const int dinnerRow = rowOfName(vm.occasions(), QStringLiteral("Dinner onboard"));
+    QCOMPARE(roleAt(vm.occasions(), dinnerRow, "critical").toBool(), false);
+
+    // K4: the rows are stale, and the chip says so even though the day list is
+    // ready. One chip serves both channels.
+    QCOMPARE(vm.syncChip(), offlineChip());
+}
+
+void TstTodayViewModel::anAnsweredEmptyDayPaintsNoRowsAndKeepsTheChipSilent()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+    repo.setOccasionSource(QStringLiteral("live"));
+    repo.setOccasionState(QStringLiteral("ready"));
+    repo.setOccasionRows(seedPortRows());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+
+    // K4 case 2: the curator emptied the day and the server said so. That is an
+    // answer, not a fault - no stale rows survive it, and no chip cries wolf.
+    repo.setOccasionSource(QStringLiteral("empty"));
+    repo.setOccasionState(QStringLiteral("empty"));
+    repo.setOccasionRows({});
+    repo.emitChanged();
+
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::aLiveDiaryThatGoesOfflineKeepsItsRowsAndPaintsTheChip()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+    repo.setOccasionSource(QStringLiteral("live"));
+    repo.setOccasionState(QStringLiteral("ready"));
+    repo.setOccasionRows(seedPortRows());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.syncChip().isEmpty());
+
+    // K4 case 1: the transport failed, so the painted rows stay and the chip
+    // appears. Falling back to the five fixture rows here would be a lie.
+    repo.setOccasionSource(QStringLiteral("lastGood"));
+    repo.setOccasionState(QStringLiteral("offline"));
+    repo.emitChanged();
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+    QCOMPARE(vm.syncChip(), offlineChip());
+
+    repo.setOccasionState(QStringLiteral("failed"));
+    repo.emitChanged();
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+    QCOMPARE(vm.syncChip(), failedChip());
+}
+
+void TstTodayViewModel::aSameDayRefreshKeepsTheSelectedOccasionById()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setOccasionSource(QStringLiteral("live"));
+    repo.setOccasionRows(seedPortRows());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    const int returnRow = rowOfName(vm.occasions(), QStringLiteral("Return to ship"));
+    QCOMPARE(returnRow, 3);
+    vm.setSelectedOccasion(returnRow);
+    QCOMPARE(vm.detailName(), QStringLiteral("Return to ship"));
+
+    // K22: a silent 60 s refresh must not close an open sheet. The curator
+    // cancelled the excursion, so the kept row moves up one index - the ViewModel
+    // follows the id, not the index.
+    QVector<Occasion> fewer = seedPortRows();
+    fewer.removeAt(1);
+    repo.setOccasionRows(fewer);
+    repo.emitChanged();
+
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(vm.selectedOccasion(), 2);
+    QCOMPARE(vm.detailName(), QStringLiteral("Return to ship"));
+}
+
+void TstTodayViewModel::aVisibleDayChangeResetsTheSelection()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setOccasionSource(QStringLiteral("live"));
+    repo.setOccasionRows(seedPortRows());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    vm.setSelectedOccasion(3);
+    QSignalSpy selection(&vm, &TodayViewModel::selectedOccasionChanged);
+
+    // K22: a new day closes the sheet, even though every id still exists.
+    repo.setVisible(overlayDay(QDate(2026, 9, 29), 4, QStringLiteral("Sydney NS, Canada")));
+    repo.emitChanged();
+
+    QCOMPARE(vm.selectedOccasion(), -1);
+    QCOMPARE(selection.count(), 1);
+    QVERIFY(vm.detailName().isEmpty());
+}
+
+void TstTodayViewModel::aLiveReplaceOfFixtureRowsResetsTheSelection()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Fixture);
+    repo.setVisible(overlayHalifax());
+    repo.setOccasionSource(QStringLiteral("fixture"));
+    repo.setOccasionRows(m_fixture.data().occasions);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    vm.setSelectedOccasion(0);
+    QCOMPARE(vm.detailName(), QStringLiteral("Breakfast"));
+
+    // K22 last leg: fixture rows carry no id, so nothing identifies the open
+    // sheet across the swap and the selection resets rather than landing on
+    // whatever seed row happens to sit at index 0.
+    repo.setOccasionSource(QStringLiteral("live"));
+    repo.setOccasionRows(seedPortRows());
+    repo.emitChanged();
+
+    QCOMPARE(vm.occasions()->rowCount(), 6);
+    QCOMPARE(vm.selectedOccasion(), -1);
+}
+
+void TstTodayViewModel::aKeptSelectionReEnsuresItsOwnOccasionArt()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    AssetChannel channel(fake, kArtworkDescriptor);
+    channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
+    channel.setPassword(QStringLiteral("secret"));
+
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setOccasionSource(QStringLiteral("live"));
+    repo.setOccasionRows(seedPortRows());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    vm.setSelectedOccasion(3);
+    QCOMPARE(vm.detailName(), QStringLiteral("Return to ship"));
+
+    // The sheet was opened before any channel existed, so nothing has asked for
+    // that row's art yet.
+    const QString subject = ArtworkEnsure::occasionSubjectKey(
+        kDiaryDayId, QStringLiteral("15:00"), QStringLiteral("Return to ship"));
+    vm.setArtworkChannel(&channel);
+    vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
+    QVERIFY(!sawSubjectKey(fake, subject));
+
+    // paintDiary() keeps the selection (K22) and then ensures its art, so the
+    // open sheet fills in rather than staying blank until the next tap.
+    repo.emitChanged();
+    QCOMPARE(vm.selectedOccasion(), 3);
+    QTRY_VERIFY(sawSubjectKey(fake, subject));
+}
+
+void TstTodayViewModel::theViewModelOwnsNoDiaryChannelTimerOrRequest()
+{
+    const QString header = viewModelSource(QStringLiteral("TodayViewModel.h"));
+    const QString body = viewModelSource(QStringLiteral("TodayViewModel.cpp"));
+    QVERIFY(!header.isEmpty());
+    QVERIFY(!body.isEmpty());
+
+    // K24 / K13: the diary's request, its 60 s re-list and its prefetch walk all
+    // belong to the repository. A ViewModel that grew any of them back could not
+    // be tested without a network, and would re-acquire the poll per consumer.
+    const QStringList forbidden{QStringLiteral("setOccasionChannel"),
+                                QStringLiteral("ensureOccasions"),
+                                QStringLiteral("setOccasionDay"),
+                                QStringLiteral("ensureDay"),
+                                QStringLiteral("kOccasionDescriptor"),
+                                // PR 4: the re-list and the prefetch walk too.
+                                QStringLiteral("refreshOccasions"),
+                                QStringLiteral("prefetchOccasions"),
+                                QStringLiteral("setOccasionRefreshMs")};
+    for (const QString &token : forbidden) {
+        QVERIFY2(!header.contains(token) && !body.contains(token),
+                 qPrintable(QStringLiteral("TodayViewModel must not carry %1").arg(token)));
+    }
+
+    // The one timer this class may own is the artwork/caption poll of Brief 06b.
+    QVERIFY2(header.count(QStringLiteral("QTimer m_")) == 1,
+             "the diary refresh timer belongs to the repository (K24)");
+}
+
+// ---------------------------------------------------------------------------
+// Brief 11 PR 4. The 60 s re-list and the prefetch walk are the repository's
+// (K23, K24). What Today has to prove here is the other half of that split: a
+// refresh it neither scheduled nor requested still reaches the model, through
+// changed() and nothing else.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+const QString kDiaryOccasionsPath = QStringLiteral("/api/collections/occasions/records");
+
+/// One-day live calendar, so the diary lists exactly one day and the prefetch
+/// walk has nothing to add to the request count.
+void scriptOneDayCalendarAndDiary(FakeArtworkTransport &fake, const QJsonArray &first,
+                                  const QJsonArray &rest)
+{
+    scriptAuthOk(fake);
+    QJsonObject trip;
+    trip.insert(QStringLiteral("id"), QStringLiteral("trip-escape"));
+    trip.insert(QStringLiteral("ship"), QStringLiteral("Norwegian Escape"));
+    trip.insert(QStringLiteral("reservation"), QStringLiteral("65851725"));
+    trip.insert(QStringLiteral("start"), QStringLiteral("2026-09-26"));
+    trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
+    QJsonArray trips;
+    trips.append(trip);
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, identityListBody(trips));
+
+    QJsonArray days;
+    days.append(identityDayJson(kDiaryDayId, QStringLiteral("2026-09-28"),
+                                QStringLiteral("port"), QStringLiteral("Halifax"),
+                                QStringLiteral("Canada")));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, identityListBody(days));
+
+    ArtworkReply once;
+    once.status = 200;
+    once.body = identityListBody(first);
+    fake.scriptOnce(QStringLiteral("GET"), kDiaryOccasionsPath, once);
+    scriptReply(fake, QStringLiteral("GET"), kDiaryOccasionsPath, 200,
+                identityListBody(rest));
+}
+
+/// Raw server rows for the diary list, in the arbitrary order a list may hold.
+QJsonArray diaryItems(int count)
+{
+    const QStringList labels{QStringLiteral("Ashore / tender"),
+                             QStringLiteral("Port time / excursion"),
+                             QStringLiteral("Lunch ashore"),
+                             QStringLiteral("Return to ship"),
+                             QStringLiteral("Dinner onboard"),
+                             QStringLiteral("Evening entertainment")};
+    const QStringList starts{QStringLiteral("08:00"), QStringLiteral("09:00"),
+                             QStringLiteral("12:00"), QStringLiteral("15:00"),
+                             QStringLiteral("18:30"), QStringLiteral("20:30")};
+    QJsonArray items;
+    for (int i = 0; i < count && i < labels.size(); ++i) {
+        QJsonObject row;
+        row.insert(QStringLiteral("id"), QStringLiteral("o-%1").arg(i));
+        row.insert(QStringLiteral("day"), kDiaryDayId);
+        row.insert(QStringLiteral("label"), labels.at(i));
+        row.insert(QStringLiteral("kind"), QStringLiteral("other"));
+        row.insert(QStringLiteral("start"), starts.at(i));
+        row.insert(QStringLiteral("dress_code"), QStringLiteral("casual"));
+        items.append(row);
+    }
+    return items;
+}
+
+} // namespace
+
+void TstTodayViewModel::aRepositoryRefreshChangesTheRowCountThroughTheChangedSignal()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    // Six rows now; the curator then cancels two, and only a re-list can know.
+    scriptOneDayCalendarAndDiary(fake, diaryItems(6), diaryItems(4));
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel diary(fake, kOccasionDescriptor);
+    identity.setBaseUrl(kTestHost);
+    identity.setPassword(QStringLiteral("secret"));
+    identity.setCacheRoot(QDir(dir.path()).filePath(QStringLiteral("days")));
+    identity.setLiveDateOverride(QDate(2026, 9, 28));
+    diary.setBaseUrl(kTestHost);
+    diary.setPassword(QStringLiteral("secret"));
+    diary.setCacheRoot(QDir(dir.path()).filePath(QStringLiteral("occasions")));
+
+    FixtureRepository fixture(&m_fixture);
+    DayTripRepository repo(&fixture, &identity, &diary);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QTRY_COMPARE(vm.occasions()->rowCount(), 6);
+    QCOMPARE(roleAt(vm.occasions(), 0, "name").toString(),
+             QStringLiteral("Ashore / tender"));
+
+    // K24: the ViewModel scheduled nothing and asked for nothing. The row count
+    // follows the repository's own re-list, through changed().
+    repo.setOccasionRefreshMs(10);
+    QTRY_COMPARE(vm.occasions()->rowCount(), 4);
+    QCOMPARE(roleAt(vm.occasions(), 3, "name").toString(),
+             QStringLiteral("Return to ship"));
+    QVERIFY(vm.syncChip().isEmpty()); // a healthy refresh says nothing
+}
+
+void TstTodayViewModel::theViewModelStartsNoDiaryRequestWhenTheRepositoryRefreshes()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+    repo.setOccasionSource(QStringLiteral("live"));
+    repo.setOccasionState(QStringLiteral("ready"));
+    repo.setOccasionRows(seedPortRows());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    AssetChannel channel(fake, kOccasionDescriptor);
+    channel.setBaseUrl(kTestHost);
+    channel.setPassword(QStringLiteral("secret"));
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    const int before = fake.calls().size();
+
+    // A refresh the repository ran on its own: the ViewModel repaints and does
+    // not reach for a channel it has no pointer to (K24).
+    QVector<Occasion> fewer = seedPortRows();
+    fewer.removeLast();
+    repo.setOccasionRows(fewer);
+    repo.emitChanged();
+    QTest::qWait(30);
+
+    QCOMPARE(vm.occasions()->rowCount(), 5);
+    QCOMPARE(fake.calls().size(), before);
+    QCOMPARE(repo.refreshCalls, 0);
+    QCOMPARE(channel.occasionState(), QStringLiteral("idle"));
 }
 
 QTEST_MAIN(TstTodayViewModel)

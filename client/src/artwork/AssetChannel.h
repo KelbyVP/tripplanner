@@ -6,10 +6,12 @@
 #include "IAssetTransport.h"
 
 #include <QDate>
+#include <QDateTime>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -61,6 +63,28 @@ public:
     const DayIdentitySnapshot &identitySnapshot() const;
     /// True while the painted calendar came off the last-good file (K5).
     bool identityIsLastGood() const;
+
+    // Brief 11 occasion diary. Inert unless the descriptor carries diary ops.
+    /// The day the diary paints. A new day drops the rows of the old one, so
+    /// yesterday's excursion can never appear under today's date (K5).
+    void setOccasionDay(const QDate &date, const QString &dayId);
+    /// K13: publish last-good, then start one list. Returns before the reply.
+    /// One list per visible day; the K24 refresh timer owns the re-list.
+    void ensureOccasions();
+    /// K23: list one day that is NOT the visible one into the store. It never
+    /// touches the painted rows, the state or the source, so a walk of the
+    /// whole calendar cannot repaint - or blank - the day in front of the
+    /// traveler. The repository owns the walk; this is one step of it.
+    void prefetchOccasions(const QDate &date, const QString &dayId);
+    /// K24: force a re-list of the visible day. The repository's timer is the
+    /// only caller. A call while one list is in flight is dropped.
+    void refreshOccasions();
+    QVector<Occasion> occasionRows() const;
+    /// idle | checking | ready | empty | offline | failed (K4).
+    QString occasionState() const;
+    /// none | lastGood | live | empty. The repository adds `fixture`.
+    QString occasionSource() const;
+    QString occasionLastError() const;
 
     void ensurePostcard();
     void prefetchPostcard();
@@ -138,6 +162,23 @@ private:
     QJsonArray m_identityItems;
     bool m_identityFromCache{false};
     bool m_identityInFlight{false};
+    QDate m_occasionDate;
+    QString m_occasionDayId;
+    QVector<Occasion> m_occasionRows;
+    QString m_occasionState;
+    QString m_occasionSource;
+    QString m_occasionError;
+    /// Where the painted rows came from, for the observability line only. The
+    /// chip reads m_occasionSource; these two answer different questions, and a
+    /// flip onto a freshly prefetched day is `live` to the chip and `cache` here.
+    QString m_occasionLogSource;
+    /// K23 / K24: the dates this process has listed off the wire, and when. A
+    /// day the prefetch just listed is not re-listed on the flip; the refresh
+    /// timer is what retires an entry.
+    QHash<QString, QDateTime> m_occasionListedAt;
+    QSet<QString> m_occasionPrefetching;
+    bool m_occasionInFlight{false};
+    bool m_occasionAttempted{false};
     ArtworkEnsure m_ensure;
     bool m_running{false};
     QVector<AssetJob> m_queue;
@@ -163,6 +204,20 @@ private:
     void listIdentityDays(int page);
     void applyIdentity();
     void finishIdentity(const QString &state, const QString &error);
+    QString occasionDateKey() const;
+    void loadOccasionLastGood();
+    /// True when this process listed that date less than one refresh interval
+    /// ago, so the store already holds the server's current answer for it.
+    bool occasionListIsFresh(const QString &dateKey) const;
+    /// K24's interval, read off the descriptor rather than typed twice.
+    int occasionRefreshMs() const;
+    void listOccasions();
+    /// One place writes the store and stamps the date as freshly listed, so the
+    /// visible list and the prefetch walk cannot record it differently.
+    void storeOccasionList(const QString &dateKey, const QString &dayId,
+                           const QJsonArray &items);
+    void logOccasions(const QString &state) const;
+    void finishOccasions(const QString &state, const QString &error);
     void resetPipeline();
     void pump();
     void finishChain();
