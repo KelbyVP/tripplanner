@@ -26,6 +26,10 @@ struct CaptionEntry {
 /// `clock` and `meridiem` are the two halves of `time`, split once at load so
 /// the diary can set them at different sizes. `critical` marks the one entry of
 /// the day that carries a consequence; the screen never picks that row itself.
+/// `kind` and `end` are Brief 11 additions. Both are C++ only: the diary paints
+/// neither, and `OccasionModel` gives neither a role. `kind` is what the K10
+/// critical rule reads, and `end` is the row's closing time, carried so a later
+/// brief has it without a second list.
 struct Occasion {
     QString time;
     QString clock;
@@ -39,6 +43,8 @@ struct Occasion {
     QString dayId;
     QString start;
     QString id;
+    QString kind;
+    QString end;
 };
 
 /// One member of the travelling group on the Leave-by screen.

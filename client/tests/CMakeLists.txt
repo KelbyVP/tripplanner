@@ -114,6 +114,10 @@ tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp)
 target_include_directories(tst_day_trip_repository PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,
+# and no Network module on this binary.
+tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)
+
 # Seam 1: fake transport. Do not link the Network module on this binary.
 tp_add_cpp_test(tst_artwork_transport tst_artwork_transport.cpp)
 target_include_directories(tst_artwork_transport PRIVATE
