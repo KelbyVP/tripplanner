@@ -20,7 +20,10 @@ class FixtureRepository;
 class DayTripRepository : public ITripRepository
 {
 public:
-    DayTripRepository(FixtureRepository *fixture, AssetChannel *identity);
+    /// `occasions` is the Brief 11 diary channel. Null leaves the diary on the
+    /// fixture, which is what a build without the descriptor wired wants.
+    DayTripRepository(FixtureRepository *fixture, AssetChannel *identity,
+                      AssetChannel *occasions = nullptr);
 
     /// The day-identity view of the active calendar: live rows, last-good
     /// rows, or empty while the fixture is serving. days() below is the
@@ -33,6 +36,8 @@ public:
     const DayRow *visibleDay() const override;
     QVector<DayRow> days() const override;
     QVector<Occasion> occasions() const override;
+    QString occasionState() const override;
+    QString occasionSource() const override;
     bool selectDate(QDate date) override;
     bool selectPrevDay() override;
     bool selectNextDay() override;
@@ -52,10 +57,14 @@ private:
     void ensureStarted() const;
     void onIdentityChanged();
     void syncFixture();
+    /// Brief 11 K8 and K23: the repository, not the ViewModel, hands the diary
+    /// its visible date and day id, and asks for one list per day.
+    void syncOccasions() const;
     void rebuild();
 
     FixtureRepository *m_fixture{nullptr};
     AssetChannel *m_identity{nullptr};
+    AssetChannel *m_occasions{nullptr};
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
     DayRow m_day;

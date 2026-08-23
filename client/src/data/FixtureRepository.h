@@ -20,6 +20,8 @@ public:
     const DayRow *visibleDay() const override;
     QVector<DayRow> days() const override;
     QVector<Occasion> occasions() const override;
+    QString occasionState() const override;
+    QString occasionSource() const override;
     bool selectDate(QDate date) override;
     bool selectPrevDay() override;
     bool selectNextDay() override;

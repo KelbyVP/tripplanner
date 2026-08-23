@@ -62,6 +62,20 @@ public:
     /// True while the painted calendar came off the last-good file (K5).
     bool identityIsLastGood() const;
 
+    // Brief 11 occasion diary. Inert unless the descriptor carries diary ops.
+    /// The day the diary paints. A new day drops the rows of the old one, so
+    /// yesterday's excursion can never appear under today's date (K5).
+    void setOccasionDay(const QDate &date, const QString &dayId);
+    /// K13: publish last-good, then start one list. Returns before the reply.
+    /// One list per visible day; the K24 refresh timer owns the re-list.
+    void ensureOccasions();
+    QVector<Occasion> occasionRows() const;
+    /// idle | checking | ready | empty | offline | failed (K4).
+    QString occasionState() const;
+    /// none | lastGood | live | empty. The repository adds `fixture`.
+    QString occasionSource() const;
+    QString occasionLastError() const;
+
     void ensurePostcard();
     void prefetchPostcard();
     /// Queue a unique postcard for one occasion. Offline POSTs are persisted.
@@ -138,6 +152,14 @@ private:
     QJsonArray m_identityItems;
     bool m_identityFromCache{false};
     bool m_identityInFlight{false};
+    QDate m_occasionDate;
+    QString m_occasionDayId;
+    QVector<Occasion> m_occasionRows;
+    QString m_occasionState;
+    QString m_occasionSource;
+    QString m_occasionError;
+    bool m_occasionInFlight{false};
+    bool m_occasionAttempted{false};
     ArtworkEnsure m_ensure;
     bool m_running{false};
     QVector<AssetJob> m_queue;
@@ -163,6 +185,10 @@ private:
     void listIdentityDays(int page);
     void applyIdentity();
     void finishIdentity(const QString &state, const QString &error);
+    QString occasionDateKey() const;
+    void loadOccasionLastGood();
+    void listOccasions();
+    void finishOccasions(const QString &state, const QString &error);
     void resetPipeline();
     void pump();
     void finishChain();

@@ -19,6 +19,11 @@ const QString kOffline = QStringLiteral("offline");
 const QString kPostcard = QStringLiteral("postcard");
 const QString kRequesting = QStringLiteral("requesting");
 const QString kReady = QStringLiteral("ready");
+// Brief 11 K4. `empty` is an answer, not a fault: the server said "no rows".
+const QString kEmpty = QStringLiteral("empty");
+const QString kNone = QStringLiteral("none");
+const QString kLastGood = QStringLiteral("lastGood");
+const QString kLive = QStringLiteral("live");
 
 QString captionRowText(const QJsonObject &row)
 {
@@ -434,6 +439,127 @@ void AssetChannel::finishIdentity(const QString &state, const QString &error)
     m_identityError = error;
     logStep(QStringLiteral("day-identity"),
             state + QLatin1Char(' ') + QString::number(m_identity.days.size()));
+    notifyChanged();
+}
+
+// ---------------------------------------------------------------------------
+// Brief 11 occasion diary. The channel drives the descriptor's diary ops; it
+// holds no knowledge of dress codes, sort order, or which row is red.
+// ---------------------------------------------------------------------------
+
+void AssetChannel::setOccasionDay(const QDate &date, const QString &dayId)
+{
+    const QString trimmed = dayId.trimmed();
+    if (m_occasionDate == date && m_occasionDayId == trimmed)
+        return;
+    m_occasionDate = date;
+    m_occasionDayId = trimmed;
+    // K5 / Brief 10 K14: a new day starts from nothing painted. Yesterday's
+    // rows must never be shown under today's date while the list is in flight.
+    m_occasionRows.clear();
+    m_occasionSource = kNone;
+    m_occasionState = kIdle;
+    m_occasionError.clear();
+    m_occasionAttempted = false;
+}
+
+QVector<Occasion> AssetChannel::occasionRows() const
+{
+    return m_occasionRows;
+}
+
+QString AssetChannel::occasionState() const
+{
+    return m_occasionState.isEmpty() ? kIdle : m_occasionState;
+}
+
+QString AssetChannel::occasionSource() const
+{
+    return m_occasionSource.isEmpty() ? kNone : m_occasionSource;
+}
+
+QString AssetChannel::occasionLastError() const
+{
+    return m_occasionError;
+}
+
+QString AssetChannel::occasionDateKey() const
+{
+    return m_occasionDate.toString(QStringLiteral("yyyy-MM-dd"));
+}
+
+void AssetChannel::ensureOccasions()
+{
+    if (!m_descriptor.occasions.listUrl)
+        return; // artwork, caption and day identity carry no diary
+    if (!m_occasionDate.isValid() || m_baseUrl.isEmpty() || m_password.isEmpty()
+        || m_occasionDayId.isEmpty()) {
+        // Idle, an unusable date, and a missing day id all end the same way:
+        // no request, no file read (K13), and no row painted from another day.
+        // K8 deletes the date lookup that used to stand in for the day id.
+        m_occasionRows.clear();
+        m_occasionSource = kNone;
+        m_occasionState = kIdle;
+        return;
+    }
+    if (m_occasionAttempted || m_occasionInFlight)
+        return; // K24: a repaint is not a re-list; the timer owns that
+    m_occasionAttempted = true;
+    m_occasionInFlight = true;
+    m_occasionError.clear();
+    loadOccasionLastGood(); // the cache paints before any request is made
+    m_occasionState = kChecking;
+    notifyChanged();
+    authenticateThen(false, [this](bool ok) {
+        if (!ok) {
+            // K4 case 1: the painted rows stay, and the chip says why.
+            finishOccasions(m_authOutcome, QStringLiteral("login failed"));
+            return;
+        }
+        listOccasions();
+    });
+}
+
+void AssetChannel::loadOccasionLastGood()
+{
+    // The diary ops arrive as one set, and ensureOccasions has already checked
+    // listUrl, so the store is here too. Same all-or-nothing rule the identity
+    // path follows.
+    QJsonArray items;
+    if (!m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(), &items))
+        return;
+    // K16: the store holds raw server rows, so every load remaps them.
+    m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
+    m_occasionSource = kLastGood;
+}
+
+void AssetChannel::listOccasions()
+{
+    const QUrl url = m_descriptor.occasions.listUrl(QUrl(m_baseUrl), m_occasionDayId);
+    m_router.get(url, m_token, [this](const ArtworkReply &reply) {
+        if (reply.status != 200) {
+            // K4 case 1 again, on the list leg. Rows and source are untouched.
+            finishOccasions(reply.status == 0 ? kOffline : kFailed,
+                            QStringLiteral("occasion list failed"));
+            return;
+        }
+        const QJsonArray items = itemsOf(reply);
+        m_descriptor.occasions.cacheWrite(m_cacheRoot, occasionDateKey(),
+                                          m_occasionDayId, items);
+        m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
+        // K4 case 2: a 200 with no items is the server saying "no rows". The
+        // cached rows for that date go with it, so a cancelled excursion
+        // leaves the phone instead of painting for ever.
+        m_occasionSource = items.isEmpty() ? kEmpty : kLive;
+        finishOccasions(items.isEmpty() ? kEmpty : kReady, QString());
+    });
+}
+
+void AssetChannel::finishOccasions(const QString &state, const QString &error)
+{
+    m_occasionInFlight = false;
+    m_occasionState = state; // never `checking`: the chip must always resolve
+    m_occasionError = error;
     notifyChanged();
 }
 

@@ -53,6 +53,7 @@ set(TP_SOURCES
     src/artwork/DayIdentityCache.cpp
     src/artwork/DayIdentityDescriptor.cpp
     src/artwork/OccasionMapper.cpp
+    src/artwork/OccasionDescriptor.cpp
     src/fixture/DayTripRepository.cpp
     src/artwork/AssetReplyRouter.cpp
     src/artwork/ArtworkPipelineLog.cpp

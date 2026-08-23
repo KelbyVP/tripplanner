@@ -30,8 +30,30 @@ public:
 
     QVector<Occasion> occasions() const override
     {
+        if (m_occasionsOverride)
+            return m_occasionRows;
         return m_snapshot.visible.occasions;
     }
+
+    /// Brief 11. A test drives the diary's resolved answer directly: the rows,
+    /// the chip state, and the tag. Nothing here opens a file or a socket.
+    QString occasionState() const override { return m_occasionState; }
+    QString occasionSource() const override
+    {
+        if (!m_occasionSource.isEmpty())
+            return m_occasionSource;
+        return occasions().isEmpty() ? QStringLiteral("none")
+                                     : QStringLiteral("fixture");
+    }
+
+    void setOccasionRows(QVector<Occasion> rows)
+    {
+        m_occasionRows = std::move(rows);
+        m_occasionsOverride = true;
+    }
+
+    void setOccasionState(const QString &state) { m_occasionState = state; }
+    void setOccasionSource(const QString &source) { m_occasionSource = source; }
 
     bool selectDate(QDate date) override
     {
@@ -256,4 +278,8 @@ private:
     RepoError m_error;
     bool m_checklistMember{false};
     bool m_checklistEditor{false};
+    QVector<Occasion> m_occasionRows;
+    bool m_occasionsOverride{false};
+    QString m_occasionState{QStringLiteral("idle")};
+    QString m_occasionSource;
 };

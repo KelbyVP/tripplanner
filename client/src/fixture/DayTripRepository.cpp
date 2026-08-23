@@ -47,9 +47,11 @@ int indexOfDate(const QVector<DayIdentityRow> &rows, const QDate &date)
 
 } // namespace
 
-DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *identity)
+DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *identity,
+                                     AssetChannel *occasions)
     : m_fixture(fixture)
     , m_identity(identity)
+    , m_occasions(occasions)
 {
     QObject::connect(&m_fixture->notifier(), &TripRepositorySignals::changed,
                      &m_notifier, [this] {
@@ -58,6 +60,12 @@ DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *i
                      });
     QObject::connect(m_identity->channelSignals(), &AssetChannelSignals::changed,
                      &m_notifier, [this] { onIdentityChanged(); });
+    if (m_occasions) {
+        // Brief 11 K24: the diary answers on its own schedule, and the
+        // ViewModel repaints on this one signal. It starts nothing itself.
+        QObject::connect(m_occasions->channelSignals(), &AssetChannelSignals::changed,
+                         &m_notifier, [this] { emit m_notifier.changed(); });
+    }
     rebuild();
 }
 
@@ -103,12 +111,37 @@ const DayRow *DayTripRepository::visibleDay() const
     return m_hasDay ? &m_day : nullptr;
 }
 
+/// Brief 11 K13 source order, resolved once and behind the interface: the
+/// diary's own answer when it has one, the date-matched fixture otherwise, and
+/// the honest empty day when neither has rows for this date.
+///
+/// The branch is on the SOURCE, not on the row count. An answered day with no
+/// rows (K4 case 2) must paint empty, and falling back to the fixture there
+/// would put five authored Halifax lines back on a day the curator emptied.
 QVector<Occasion> DayTripRepository::occasions() const
 {
     ensureStarted();
+    if (m_occasions && m_occasions->occasionSource() != QStringLiteral("none"))
+        return m_occasions->occasionRows();
     if (!m_fixtureInSync)
         return {}; // K14: never paint the events of another day
     return m_fixture->occasions();
+}
+
+QString DayTripRepository::occasionState() const
+{
+    ensureStarted(); // K25: any first read starts the day, not only occasions()
+    return m_occasions ? m_occasions->occasionState() : m_fixture->occasionState();
+}
+
+QString DayTripRepository::occasionSource() const
+{
+    ensureStarted();
+    if (m_occasions && m_occasions->occasionSource() != QStringLiteral("none"))
+        return m_occasions->occasionSource();
+    if (!m_fixtureInSync)
+        return QStringLiteral("none");
+    return m_fixture->occasionSource();
 }
 
 bool DayTripRepository::selectDate(QDate date)
@@ -121,6 +154,7 @@ bool DayTripRepository::selectDate(QDate date)
     m_selected = date;
     syncFixture();
     rebuild();
+    syncOccasions(); // the diary follows the day, and drops the old rows first
     emit m_notifier.changed();
     return true;
 }
@@ -217,6 +251,7 @@ void DayTripRepository::ensureStarted() const
         return;
     m_started = true;
     m_identity->ensureIdentity();
+    syncOccasions();
 }
 
 void DayTripRepository::onIdentityChanged()
@@ -224,7 +259,19 @@ void DayTripRepository::onIdentityChanged()
     rebuild(); // K15: keeps the selected date when the new list still has it
     if (!identityDays().isEmpty())
         syncFixture();
+    syncOccasions(); // the visible day may have just acquired its id
     emit m_notifier.changed();
+}
+
+void DayTripRepository::syncOccasions() const
+{
+    if (!m_occasions)
+        return;
+    // K8: the day id comes from the repository's own visible day. There is no
+    // by-date lookup to fall back to, so no id means no request.
+    m_occasions->setOccasionDay(m_hasDay ? m_day.date : QDate(),
+                                m_hasDay ? m_day.id : QString());
+    m_occasions->ensureOccasions();
 }
 
 void DayTripRepository::syncFixture()

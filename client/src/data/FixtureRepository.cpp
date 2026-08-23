@@ -60,6 +60,18 @@ QVector<Occasion> FixtureRepository::occasions() const
     return m_snapshot.visible.occasions;
 }
 
+/// Brief 11 K13: the fixture is the miss path, and a miss path never checks,
+/// fails, or goes offline. It is idle, and it either has rows or has none.
+QString FixtureRepository::occasionState() const
+{
+    return QStringLiteral("idle");
+}
+
+QString FixtureRepository::occasionSource() const
+{
+    return occasions().isEmpty() ? QStringLiteral("none") : QStringLiteral("fixture");
+}
+
 bool FixtureRepository::selectDate(QDate date)
 {
     return m_trip && m_trip->selectDate(date);
