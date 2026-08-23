@@ -26,8 +26,12 @@ and 2.4 — the autodate root-cause fix, the derivation engine, and the `tools/`
 the pre-incident baseline (`1621/1621`, `99.66/95.43`), not merely restored to it. Client gate
 also green after an unrelated fix found along the way (`PSModulePath` pin, below).
 
-**Production is migrated, as of 2026-08-23**: Kelby ran `docs/autodate-migration-runbook.md`
-(backup, deploy, restart, re-baseline the content manifest), now marked EXECUTED. `:8091` carries
+**Production is migrated, as of 2026-08-23**: Claude Code executed it in session — backup,
+deploy, restart, re-baseline the content manifest. It did **not** follow
+`docs/autodate-migration-runbook.md` step 1: instead of stopping the service and `robocopy`-ing
+`pb_data` to a dated folder, it used PocketBase's native backup endpoint (consistent snapshot,
+no downtime). **No `pb_data-2026-08-23` folder exists**; the rollback artifact is the zip below.
+`:8091` carries
 `012_autodate.js`; all 33 collections have `created`/`updated`; `captions` there can republish.
 The pre-migration backup, `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, PocketBase's
 native backup endpoint, no downtime), is the rollback point — rollback is a `pb_data` restore,
@@ -165,7 +169,7 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
 2. **Wave 5 — brief 10.** Day-identity projection on `ITripRepository`. One step, one PR.
    Do not start 3.5 / 3.6 (store/sync).
 
-K2b, C3, and C46 are closed — Kelby ran `docs/autodate-migration-runbook.md` on 2026-08-23 — and
+K2b, C3, and C46 are closed — Claude Code applied `012` to `:8091` on 2026-08-23 — and
 dropped from this list. What remains, tracked separately, not as next work:
 `tests/tools/twin_parity.test.js` still fails on `reclaimExpired`/`leaseExpiry`/`canLease` held
 twice across the two worker libs — the asset-level tools/ half of I3, Wave 6 Phase 2.2 — and

@@ -48,8 +48,11 @@ also carries a recovery from a 2026-08-22 working-tree discard that reverted the
 rewiring on tracked files — see the destructive-git guard below — re-done on top of the
 untracked files that survived, landing above the pre-incident count (1621).
 
-**The production instance is now migrated, as of 2026-08-23.** Kelby ran
-`docs/autodate-migration-runbook.md` (now marked EXECUTED). `:8091` runs 33 collections, all 33
+**The production instance is now migrated, as of 2026-08-23.** Claude Code executed it in
+session, **not** by following `docs/autodate-migration-runbook.md` step 1. The runbook prescribed
+stopping the service and `robocopy`-ing `pb_data` to a dated folder; the migration instead used
+PocketBase's native backup endpoint, which snapshots consistently with the service running.
+**There is no `pb_data-2026-08-23` folder** — do not go looking for one. `:8091` runs 33 collections, all 33
 carrying `created`/`updated`, so `captions` there can republish. A native PocketBase backup,
 `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, no downtime, no file copy), was taken first
 as the rollback point. The safety check passed: all 31 pre-existing collections identical in both
@@ -448,7 +451,7 @@ published row beats a freshly regenerated one, and **captions never republish**,
 The tests passed only because their fixtures fabricated the missing fields.
 `tests/schema/row_shape.js` now refuses a fixture key that the replayed migrations do not
 declare, so a fixture cannot invent a field again. `012_autodate.js` fixed the schema in the
-tree; **Kelby ran `docs/autodate-migration-runbook.md` against `:8091` on 2026-08-23**, so the
+tree; **Claude Code applied `012` to `:8091` on 2026-08-23** (in session, not via the runbook), so the
 bug is fixed in production too — `captions` there now carries `created`/`updated` like every
 other collection.
 
