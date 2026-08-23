@@ -22,6 +22,37 @@ const QChar kOfflineGlyph(0x26C5); // sun behind cloud
 const QChar kFailedGlyph(0x26A0);  // warning sign
 const QChar kMiddleDot(0x00B7);
 
+/// The one place a sync state becomes a glyph. Both channels answer through it,
+/// so the day list and the diary can never disagree about what a stale screen
+/// looks like.
+QString chipGlyph(SyncState state)
+{
+    switch (state) {
+    case SyncState::Offline:
+        return QString(kOfflineGlyph) + QLatin1String(" off");
+    case SyncState::Failed:
+        return QString(kFailedGlyph);
+    case SyncState::Idle:
+    case SyncState::Checking:
+    case SyncState::Ready:
+        break;
+    }
+    return QString(); // nothing to report; the strip stays absent
+}
+
+/// Brief 11 K4: the diary's own chip input. Only an answer the repository could
+/// not complete speaks. `empty` is an answered day with no rows, not a fault, and
+/// `checking` has not failed yet - reporting either would teach the traveler to
+/// ignore the chip on the day it matters.
+SyncState diaryState(const QString &name)
+{
+    if (name == QLatin1String("offline"))
+        return SyncState::Offline;
+    if (name == QLatin1String("failed"))
+        return SyncState::Failed;
+    return SyncState::Ready;
+}
+
 /// K14 first tier: a local cache file URL. Remote URLs never win.
 QString localPathFromCacheUrl(const QString &url)
 {
@@ -436,23 +467,60 @@ const DayRow *TodayViewModel::visibleDayRow() const
     return m_repo ? m_repo->visibleDay() : nullptr;
 }
 
+// Brief 11 K13 / K22. The diary repaint, and nothing else: the repository has
+// already chosen live, last-good or fixture rows (K5), so there is one read and
+// no branch on the source here.
+//
+// K22 decides the open sheet. A silent 60 s refresh must not close a sheet the
+// traveler is reading, so the row is followed by its id, not by its index - the
+// curator may have deleted the row above it. A day flip closes the sheet even
+// when every id still exists, and a fixture list has no ids at all, so a live
+// list replacing it closes the sheet rather than landing on a stranger.
+void TodayViewModel::paintDiary()
+{
+    const DayRow *day = visibleDayRow();
+    const QDate paintedDate = day ? day->date : QDate();
+    const bool sameDay = paintedDate.isValid() && paintedDate == m_paintedDate;
+    QString previousId;
+    if (const Occasion *open = m_occasions.at(m_selectedOccasion))
+        previousId = open->id;
+
+    m_occasions.setRows(m_repo ? m_repo->occasions() : QVector<Occasion>{});
+    m_paintedDate = paintedDate;
+
+    int selection = -1;
+    if (sameDay && !previousId.isEmpty()) {
+        for (int row = 0; row < m_occasions.rowCount(); ++row) {
+            const Occasion *candidate = m_occasions.at(row);
+            if (candidate && candidate->id == previousId) {
+                selection = row;
+                break;
+            }
+        }
+    }
+    const bool selectionChanged = m_selectedOccasion != selection;
+    m_selectedOccasion = selection;
+
+    emit occasionsChanged();
+    if (selectionChanged)
+        emit selectedOccasionChanged();
+    emit detailChanged();
+    // A sheet that survived the repaint still wants its plate, and nothing else
+    // will ask for it until the next tap.
+    maybeEnsureSelectedOccasion();
+}
+
 // K25: every step here is projection. No step performs I/O, no step asks the
 // repository to refresh, and no flag guards re-entry.
 void TodayViewModel::notifyAll()
 {
-    m_occasions.setRows(m_repo ? m_repo->occasions() : QVector<Occasion>{});
-    const bool selectionChanged = m_selectedOccasion != -1;
-    m_selectedOccasion = -1;
+    paintDiary();
     maybeEnsurePostcard();
     maybeEnsureCaption();
     emit fixtureChanged();
     emit dateLabelChanged();
     emit journalChanged();
     emit syncChanged();
-    emit occasionsChanged();
-    if (selectionChanged)
-        emit selectedOccasionChanged();
-    emit detailChanged();
 }
 
 QString TodayViewModel::dateLabel() const
@@ -475,19 +543,14 @@ QString TodayViewModel::syncChip() const
 {
     if (!m_repo)
         return QString();
-    QString glyph;
-    switch (m_repo->state()) {
-    case SyncState::Offline:
-        glyph = QString(kOfflineGlyph) + QLatin1String(" off");
-        break;
-    case SyncState::Failed:
-        glyph = QString(kFailedGlyph);
-        break;
-    case SyncState::Idle:
-    case SyncState::Checking:
-    case SyncState::Ready:
-        return QString(); // nothing to report; the strip stays absent
-    }
+    // Brief 11 K4: one chip serves both channels. The day list speaks first
+    // because a calendar it could not refresh makes every row on screen stale;
+    // when it is happy, the diary still gets to say the itinerary is.
+    QString glyph = chipGlyph(m_repo->state());
+    if (glyph.isEmpty())
+        glyph = chipGlyph(diaryState(m_repo->occasionState()));
+    if (glyph.isEmpty())
+        return QString();
     // app-spec 5.2 pairs the glyph with the queued-change count. This channel
     // is read-only (K3), so there is usually nothing to count and the number
     // is dropped rather than painted as a zero.
