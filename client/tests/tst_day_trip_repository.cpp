@@ -1,0 +1,620 @@
+// Brief 10 seam 3b: DayTripRepository owns source order (K5) and the pager.
+// Fake transport only. No Network module on this binary (K18).
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDate>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+
+#include "AssetChannel.h"
+#include "DayIdentityCache.h"
+#include "DayIdentityDescriptor.h"
+#include "DayIdentityProject.h"
+#include "DayTripRepository.h"
+#include "FixtureRepository.h"
+#include "FixtureTrip.h"
+#include "fake/FakeArtworkTransport.h"
+
+class TstDayTripRepository : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init();
+
+    void idleChannelServesTheFixtureAndReadsNoCache();
+    void firstConfiguredReadStartsOneRefreshAndNoMore();
+    void liveRowsBecomeTheVisibleDayAndTagTheSourceLive();
+    void liveRowCarriesShipTimeOffsetAndScope();
+    void lastGoodRowsTagTheSourceLastGoodOnAFailedFetch();
+    void offlineKeepsLastGoodAndReportsOffline();
+    void anEmptyLiveListLeavesTheFixture();
+    void changedFiresWhenTheLiveListLands();
+
+    void pagerWalksTheLiveListAndStartsNoRequest();
+    void selectDateSyncsTheFixtureSoOccasionsFollow();
+    void selectDateMissKeepsTheDayAndEmptiesOccasions();
+    void selectLiveDayReturnsToTheLiveDate();
+    void pagerFallsBackToTheFixtureWhenIdle();
+
+    void refreshKeepsTheSelectedDateWhenItSurvives();
+    void refreshJumpsToTheLiveDateWhenTheSelectedDayIsGone();
+
+    void stateMapsTheChannelState_data();
+    void stateMapsTheChannelState();
+    void lastErrorIsNonemptyOnlyWhenFailed();
+    void writesAreRefusedAndChecklistFollowsTheFixture();
+    void todayStillPaintsTheFixtureInThisPr();
+
+private:
+    FixtureTrip *m_trip{nullptr};
+};
+
+namespace {
+
+const QString kAuthPath = QStringLiteral("/api/collections/users/auth-with-password");
+const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
+const QString kDaysPath = QStringLiteral("/api/collections/days/records");
+const QString kHost = QStringLiteral("http://day-repository.test");
+
+const QDate kStart(2026, 9, 26);
+const QDate kHalifax(2026, 9, 28);
+const QDate kSydney(2026, 9, 29);
+
+void scriptReply(FakeArtworkTransport &fake, const QString &method, const QString &path,
+                 int status, const QByteArray &body)
+{
+    ArtworkReply reply;
+    reply.status = status;
+    reply.body = body;
+    fake.script(method, path, reply);
+}
+
+QJsonObject escapeTripJson()
+{
+    QJsonObject trip;
+    trip.insert(QStringLiteral("id"), QStringLiteral("trip-escape"));
+    trip.insert(QStringLiteral("name"), QStringLiteral("Escape crossing"));
+    trip.insert(QStringLiteral("ship"), QStringLiteral("Norwegian Escape"));
+    trip.insert(QStringLiteral("reservation"), QStringLiteral("65851725"));
+    trip.insert(QStringLiteral("start"), QStringLiteral("2026-09-26"));
+    trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
+    return trip;
+}
+
+QJsonObject dayJson(const QString &id, const QString &date, const QString &kind,
+                    const QString &port, const QString &country, int offset = 0)
+{
+    QJsonObject day;
+    day.insert(QStringLiteral("id"), id);
+    day.insert(QStringLiteral("date"), date);
+    day.insert(QStringLiteral("kind"), kind);
+    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("country"), country);
+    day.insert(QStringLiteral("scope"), QStringLiteral("scope-escape"));
+    day.insert(QStringLiteral("ship_time_offset_min"), offset);
+    return day;
+}
+
+/// Three days, so the pager has a previous, a live, and a next.
+QJsonArray threeDays()
+{
+    QJsonArray items;
+    items.append(dayJson(QStringLiteral("day-01"), QStringLiteral("2026-09-26"),
+                         QStringLiteral("embark"), QStringLiteral("New York"),
+                         QStringLiteral("USA")));
+    items.append(dayJson(QStringLiteral("day-03"), QStringLiteral("2026-09-28"),
+                         QStringLiteral("port"), QStringLiteral("Halifax"),
+                         QStringLiteral("Canada"), 360));
+    items.append(dayJson(QStringLiteral("day-04"), QStringLiteral("2026-09-29"),
+                         QStringLiteral("port"), QStringLiteral("Sydney NS"),
+                         QStringLiteral("Canada")));
+    return items;
+}
+
+QByteArray listBody(const QJsonArray &items)
+{
+    QJsonObject body;
+    body.insert(QStringLiteral("page"), 1);
+    body.insert(QStringLiteral("perPage"), 50);
+    body.insert(QStringLiteral("totalPages"), 1);
+    body.insert(QStringLiteral("totalItems"), items.size());
+    body.insert(QStringLiteral("items"), items);
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
+
+void scriptCalendar(FakeArtworkTransport &fake, const QJsonArray &days)
+{
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(days));
+}
+
+void configure(AssetChannel &channel, const QString &cacheRoot)
+{
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(cacheRoot);
+    channel.setLiveDateOverride(kHalifax);
+}
+
+void writeLastGood(const QString &root)
+{
+    const DayIdentitySnapshot snapshot =
+        DayIdentityProject::projectSnapshot(escapeTripJson(), threeDays(), kHalifax);
+    DayIdentityCache cache(root);
+    const bool ok = cache.write(snapshot);
+    Q_ASSERT(ok);
+    Q_UNUSED(ok);
+}
+
+} // namespace
+
+void TstDayTripRepository::init()
+{
+    if (!m_trip) {
+        m_trip = new FixtureTrip(this);
+        QVERIFY(m_trip->load(QStringLiteral(TP_FIXTURE_JSON)));
+    }
+    QVERIFY(m_trip->selectDate(kHalifax));
+}
+
+void TstDayTripRepository::idleChannelServesTheFixtureAndReadsNoCache()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    channel.setCacheRoot(dir.path()); // no url, no password: K6 idle
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    QCOMPARE(repo.source(), Source::Fixture);
+    QCOMPARE(repo.state(), SyncState::Idle);
+    QVERIFY(repo.visibleDay() != nullptr);
+    QCOMPARE(repo.visibleDay()->date, kHalifax);
+    QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
+    QCOMPARE(repo.snapshot().visible.label, QStringLiteral("design fixture - not sync"));
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstDayTripRepository::firstConfiguredReadStartsOneRefreshAndNoMore()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    QCOMPARE(fake.calls().size(), 0); // construction reads nothing
+    (void)repo.snapshot();
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    // K2: the read returned before the transport answered.
+    QCOMPARE(repo.state(), SyncState::Checking);
+    QCOMPARE(repo.source(), Source::Fixture);
+
+    (void)repo.snapshot();
+    (void)repo.visibleDay();
+    (void)repo.occasions();
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+}
+
+void TstDayTripRepository::liveRowsBecomeTheVisibleDayAndTagTheSourceLive()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    QCOMPARE(repo.state(), SyncState::Ready);
+    QVERIFY(repo.visibleDay() != nullptr);
+    QCOMPARE(repo.visibleDay()->date, kHalifax);
+    QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
+    QCOMPARE(repo.visibleDay()->country, QStringLiteral("Canada"));
+    QCOMPARE(repo.visibleDay()->kind, QStringLiteral("port"));
+    QCOMPARE(repo.days().size(), 3);
+    QCOMPARE(repo.trip().ship, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(repo.trip().dayCount, 17);
+    QCOMPARE(repo.snapshot().isLiveDay, true);
+    QCOMPARE(repo.snapshot().canGoPrev, true);
+    QCOMPARE(repo.snapshot().canGoNext, true);
+}
+
+void TstDayTripRepository::liveRowCarriesShipTimeOffsetAndScope()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    const DayRow *day = repo.visibleDay();
+    QVERIFY(day != nullptr);
+    QCOMPARE(day->id, QStringLiteral("day-03"));
+    QCOMPARE(day->scope, QStringLiteral("scope-escape"));
+    QVERIFY(day->shipTimeOffsetMin.has_value());
+    QCOMPARE(day->shipTimeOffsetMin.value(), 360);
+}
+
+void TstDayTripRepository::lastGoodRowsTagTheSourceLastGoodOnAFailedFetch()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 401, QByteArrayLiteral("{}"));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.state(), SyncState::Failed);
+
+    // K5: stale rows stay visible, and the source tag says they are stale.
+    QCOMPARE(repo.source(), Source::LastGood);
+    QCOMPARE(repo.days().size(), 3);
+    QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
+}
+
+void TstDayTripRepository::offlineKeepsLastGoodAndReportsOffline()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    ArtworkReply down;
+    down.status = 0;
+    down.error = QStringLiteral("host unreachable");
+    fake.script(QStringLiteral("POST"), kAuthPath, down);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.state(), SyncState::Offline);
+
+    QCOMPARE(repo.source(), Source::LastGood);
+    QCOMPARE(repo.days().size(), 3);
+    QVERIFY(repo.lastError().code.isEmpty());
+}
+
+void TstDayTripRepository::anEmptyLiveListLeavesTheFixture()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, QJsonArray());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.state(), SyncState::Failed);
+
+    QCOMPARE(repo.source(), Source::Fixture);
+    QCOMPARE(repo.days().size(), 0);
+    QCOMPARE(repo.visibleDay()->date, kHalifax);
+    QCOMPARE(repo.snapshot().visible.label, QStringLiteral("design fixture - not sync"));
+}
+
+void TstDayTripRepository::changedFiresWhenTheLiveListLands()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    QSignalSpy spy(&repo.notifier(), &TripRepositorySignals::changed);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    QVERIFY(spy.count() > 0);
+}
+
+void TstDayTripRepository::pagerWalksTheLiveListAndStartsNoRequest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    const int settled = fake.calls().size();
+
+    QVERIFY(repo.selectNextDay());
+    QCOMPARE(repo.visibleDay()->date, kSydney);
+    QCOMPARE(repo.snapshot().canGoNext, false);
+    QCOMPARE(repo.snapshot().isLiveDay, false);
+    QVERIFY(!repo.selectNextDay());
+
+    QVERIFY(repo.selectPrevDay());
+    QCOMPARE(repo.visibleDay()->date, kHalifax);
+    QVERIFY(repo.selectPrevDay());
+    QCOMPARE(repo.visibleDay()->date, kStart);
+    QCOMPARE(repo.snapshot().canGoPrev, false);
+    QVERIFY(!repo.selectPrevDay());
+
+    // K25: a swipe is a walk over rows already held. Zero extra requests.
+    QCOMPARE(fake.calls().size(), settled);
+}
+
+void TstDayTripRepository::selectDateSyncsTheFixtureSoOccasionsFollow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    QVERIFY(repo.selectDate(kSydney));
+    QCOMPARE(repo.visibleDay()->date, kSydney);
+    QCOMPARE(m_trip->data().date, kSydney);
+    QVERIFY(!repo.occasions().isEmpty());
+    QCOMPARE(repo.occasions().size(), m_trip->data().occasions.size());
+    QCOMPARE(repo.occasions().first().name, m_trip->data().occasions.first().name);
+}
+
+void TstDayTripRepository::selectDateMissKeepsTheDayAndEmptiesOccasions()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    // A calendar the fixture does not carry, so the fixture sync misses.
+    QJsonArray items;
+    items.append(dayJson(QStringLiteral("day-99"), QStringLiteral("2027-01-01"),
+                         QStringLiteral("port"), QStringLiteral("Lisbon"),
+                         QStringLiteral("Portugal")));
+    scriptCalendar(fake, items);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    QCOMPARE(repo.visibleDay()->date, QDate(2027, 1, 1));
+    // K14: never paint another day's events.
+    QVERIFY(repo.occasions().isEmpty());
+    QCOMPARE(m_trip->data().date, kHalifax);
+
+    // An unknown date is a miss and moves nothing.
+    QVERIFY(!repo.selectDate(QDate(2030, 5, 5)));
+    QCOMPARE(repo.visibleDay()->date, QDate(2027, 1, 1));
+}
+
+void TstDayTripRepository::selectLiveDayReturnsToTheLiveDate()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    QVERIFY(repo.selectNextDay());
+    QCOMPARE(repo.snapshot().isLiveDay, false);
+    QVERIFY(repo.selectLiveDay());
+    QCOMPARE(repo.visibleDay()->date, kHalifax);
+    QCOMPARE(repo.snapshot().isLiveDay, true);
+    // Same contract as the fixture: no move, no true, and never a request.
+    QVERIFY(!repo.selectLiveDay());
+}
+
+void TstDayTripRepository::pagerFallsBackToTheFixtureWhenIdle()
+{
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    QCOMPARE(repo.source(), Source::Fixture);
+    QVERIFY(repo.selectNextDay());
+    QCOMPARE(repo.visibleDay()->date, kSydney);
+    QVERIFY(repo.selectPrevDay());
+    QCOMPARE(repo.visibleDay()->date, kHalifax);
+    QVERIFY(repo.selectDate(kStart));
+    QCOMPARE(repo.visibleDay()->date, kStart);
+    QVERIFY(!repo.selectDate(QDate(2030, 5, 5)));
+    QVERIFY(repo.selectLiveDay());
+    QCOMPARE(repo.visibleDay()->date, kHalifax);
+    QVERIFY(repo.days().isEmpty());
+    QVERIFY(repo.trip().ship.isEmpty());
+    QCOMPARE(fake.calls().size(), 0);
+}
+
+void TstDayTripRepository::refreshKeepsTheSelectedDateWhenItSurvives()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    QVERIFY(repo.selectNextDay());
+    QCOMPARE(repo.visibleDay()->date, kSydney);
+
+    repo.refresh();
+    QTRY_COMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 2);
+    QCOMPARE(repo.visibleDay()->date, kSydney); // K15
+}
+
+void TstDayTripRepository::refreshJumpsToTheLiveDateWhenTheSelectedDayIsGone()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    QVERIFY(repo.selectPrevDay());
+    QCOMPARE(repo.visibleDay()->date, kStart);
+
+    // The next list drops embark day, so the selected date no longer exists.
+    QJsonArray without;
+    without.append(threeDays().at(1));
+    without.append(threeDays().at(2));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(without));
+    repo.refresh();
+    QTRY_COMPARE(repo.days().size(), 2);
+    QCOMPARE(repo.visibleDay()->date, kHalifax); // K8 liveDate
+}
+
+void TstDayTripRepository::stateMapsTheChannelState_data()
+{
+    QTest::addColumn<int>("authStatus");
+    QTest::addColumn<bool>("deliver");
+    QTest::addColumn<int>("expected");
+
+    QTest::newRow("checking") << 200 << false << int(SyncState::Checking);
+    QTest::newRow("ready") << 200 << true << int(SyncState::Ready);
+    QTest::newRow("offline") << 0 << true << int(SyncState::Offline);
+    QTest::newRow("failed") << 401 << true << int(SyncState::Failed);
+}
+
+void TstDayTripRepository::stateMapsTheChannelState()
+{
+    QFETCH(int, authStatus);
+    QFETCH(bool, deliver);
+    QFETCH(int, expected);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptCalendar(fake, threeDays());
+    if (authStatus != 200) {
+        ArtworkReply auth;
+        auth.status = authStatus;
+        auth.body = QByteArrayLiteral("{}");
+        auth.error = QStringLiteral("host unreachable");
+        fake.script(QStringLiteral("POST"), kAuthPath, auth);
+    }
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    if (deliver) {
+        fake.deliverAll();
+        fake.deliverAll();
+        fake.deliverAll();
+    }
+    QCOMPARE(int(repo.state()), expected);
+}
+
+void TstDayTripRepository::lastErrorIsNonemptyOnlyWhenFailed()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 401, QByteArrayLiteral("{}"));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.state(), SyncState::Failed);
+
+    QCOMPARE(repo.lastError().code, QStringLiteral("login failed"));
+    QCOMPARE(repo.lastError().subject, QStringLiteral("day-identity"));
+    QVERIFY(!repo.asOf().isValid());
+}
+
+void TstDayTripRepository::writesAreRefusedAndChecklistFollowsTheFixture()
+{
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    FieldWrite write;
+    write.collection = QStringLiteral("days");
+    write.field = QStringLiteral("kind");
+    QVERIFY(repo.enqueue(write).isEmpty());
+    QVERIFY(repo.pending().isEmpty());
+    QCOMPARE(repo.isChecklistMember(), fixture.isChecklistMember());
+    QCOMPARE(repo.canEditChecklist(), fixture.canEditChecklist());
+}
+
+void TstDayTripRepository::todayStillPaintsTheFixtureInThisPr()
+{
+    // PR 2 compiles the repository; PR 4 binds it. TodayViewModel must not
+    // reach for it yet.
+    QFile source(QDir(QStringLiteral(TP_CLIENT_ROOT))
+                     .filePath(QStringLiteral("src/TodayViewModel.cpp")));
+    QVERIFY(source.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString text = QString::fromUtf8(source.readAll());
+    source.close();
+    QVERIFY(!text.contains(QStringLiteral("DayTripRepository")));
+}
+
+QTEST_MAIN(TstDayTripRepository)
+#include "tst_day_trip_repository.moc"
