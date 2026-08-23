@@ -40,10 +40,13 @@ Branch `master`, HEAD `ebf03bb` (PR #54, docs copy-up after Waves 3–4).
 
 Ignore draft GitHub PRs 25–33 (capture/memories).
 
-**Uncommitted in the working tree, ahead of the wave order.** The autodate root-cause fix
-(TDD steps 1.2, including its comparator tail, gap C46, and 1.5) and the derivation engine
-(TDD steps 2.1 and 2.2) are done and gate-green on `master` as unstaged work. Nothing is
-committed and nothing is pushed.
+**Ahead of the wave order, committed on `recovery/i3-rewire-2026-08-22`, not yet merged to
+`master`.** The autodate root-cause fix (TDD steps 1.2, including its comparator tail, gap C46,
+and 1.5), the derivation engine (TDD steps 2.1 and 2.2), and the `tools/` CLI unification (2.4)
+are done and gate-green: `assertions 1629/1629`, `coverage line 99.75 branch 95.62`. This branch
+also carries a recovery from a 2026-08-22 working-tree discard that reverted the just-landed I3
+rewiring on tracked files — see the destructive-git guard below — re-done on top of the
+untracked files that survived, landing above the pre-incident count (1621).
 **The production instance has not been migrated.** `:8091` still runs the pre-`012` schema, so
 `captions` there still lacks `created`/`updated` and still cannot republish. Kelby runs
 `docs/autodate-migration-runbook.md` himself; no repo script touches production.
@@ -92,6 +95,24 @@ twinning: a rule in prose with nothing structural behind it.
 
 The wiring lives in `.claude/settings.local.json`, which `.gitignore:11` excludes. The script
 is versioned; the hook registration is not. On a new machine, re-add the `PreToolUse` entry.
+
+**A second `PreToolUse` guard, same shape, same gap.** `tools/hook-block-destructive-git.mjs`
+refuses `git restore`, `git checkout` of paths, `git clean`, and `git reset --hard` (and any
+Bash/PowerShell command shaped like them) so an agent cannot silently discard uncommitted
+working-tree state. It exists because on 2026-08-22 exactly that discard reverted tracked files
+(`pb/pb_hooks/catalog.js`, `after_write_lib.js`, `artwork.pb.js`, and the seven superseded
+artwork/caption hook twins) to `master` HEAD and threw away hours of gate-green I3 rewiring;
+only untracked files survived, because a discard cannot touch what git does not track.
+Recovery re-did the lost wiring on top of the surviving engine on `recovery/i3-rewire-2026-08-22`
+and landed with a higher assertion count than before the incident (1629 vs 1621) — restored, and
+improved. Like the model-tier hook, its registration lives in `.claude/settings.local.json`,
+which `.gitignore:11` excludes: the script is versioned, the `PreToolUse` entry is not, and both
+entries need re-adding on a new machine. If something must be undone, the fix is to rewrite that
+specific file deliberately and say so — never `restore`/`checkout`/`clean`/`reset --hard`.
+
+**Kelby granted standing commit authority on 2026-08-22.** Commit when prudent, without asking
+first. This does not extend to push or to opening a PR — those still wait for Kelby unless he
+says otherwise for a given piece of work.
 
 The Agent tool has no effort parameter. Put the effort in the brief: "think hard, weigh
 alternatives" for deep work, "execute directly" for mechanical work. Pass known `file:line`

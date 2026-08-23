@@ -7,13 +7,18 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { libFor } from "./engine_adapter.js"
+
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 const promptLib = require(join(hooksDir, "artwork_prompt_lib.js"))
-const daysLib = require(join(hooksDir, "days_artwork_lib.js"))
-const occLib = require(join(hooksDir, "occasions_artwork_lib.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
+
+// The two per-subject enqueue libraries are gone (invariant I3). These are the
+// same engine, asked for one subject each; the assertions below are unchanged.
+const daysLib = libFor("days")
+const occLib = libFor("occasions")
 
 function rec(fields) {
   return {
@@ -71,12 +76,12 @@ describe("artwork_prompt_lib ids, facts, and attempts", () => {
 
 describe("days and occasions artwork enqueue gaps", () => {
   it("asId and fieldValue tolerate a thrown get and a plain object (edge)", () => {
-    const day = daysLib.dayFromRecord
-      ? daysLib.dayFromRecord(rec({ id: "d1", port_name: "Halifax", _getThrow: true }))
-      : daysLib.enqueueDayPostcard
+    const day = daysLib.project
+      ? daysLib.project(rec({ id: "d1", port_name: "Halifax", _getThrow: true }))
+      : daysLib.enqueue
     assert.ok(day)
-    const fromPlain = daysLib.dayFromRecord
-      ? daysLib.dayFromRecord({ id: "d2", port_name: "Halifax", country: "Canada" })
+    const fromPlain = daysLib.project
+      ? daysLib.project({ id: "d2", port_name: "Halifax", country: "Canada" })
       : null
     if (fromPlain) assert.equal(fromPlain.id, "d2")
     const objId = daysLib.thinCreateBody({
@@ -93,11 +98,11 @@ describe("days and occasions artwork enqueue gaps", () => {
     })
     assert.equal(emptyRel.scope, "")
     assert.equal(emptyRel.created_by, "")
-    daysLib.shouldRequestDayArtwork(null, catalog.ARTWORK_OF.days, [])
-    daysLib.shouldRequestDayArtwork({ id: "d1" }, { roles: "postcard" }, [])
+    daysLib.shouldRequest(null, catalog.ARTWORK_OF.days, [])
+    daysLib.shouldRequest({ id: "d1" }, { roles: "postcard" }, [])
     daysLib.liveDuplicateExists([null, { subject_key: "k", role: "postcard", status: "failed" }], "k", "postcard")
     daysLib.thinCreateBody(null)
-    daysLib.dayFromRecord(null)
+    daysLib.project(null)
   })
 
   it("saveThinArtwork reports fill failure and a missing Record (error)", () => {
@@ -112,7 +117,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       save() {},
     }
     const badSpec = { roles: ["postcard"], style: "missing-style", facts: [], subjectKey: ["id"] }
-    const filled = daysLib.enqueueDayPostcard(
+    const filled = daysLib.enqueue(
       app,
       rec({
         id: "d1",
@@ -131,7 +136,7 @@ describe("days and occasions artwork enqueue gaps", () => {
 
     delete globalThis.Record
     try {
-      const out = daysLib.enqueueDayPostcard(
+      const out = daysLib.enqueue(
         app,
         rec({
           id: "d1",
@@ -168,7 +173,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       scope: "s1",
       created_by: "u1",
     })
-    const out = daysLib.enqueueDayPostcard(app, row, row, promptLib, catalog)
+    const out = daysLib.enqueue(app, row, row, promptLib, catalog)
     assert.equal(out.ok, true)
     assert.equal(out.skipped, true)
   })
@@ -194,7 +199,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       created_by: "u1",
     })
     const skipApp = { findRecordsByFilter() { return [] } }
-    const skipped = occLib.enqueueOccasionPostcard(
+    const skipped = occLib.enqueue(
       skipApp,
       breakfast,
       breakfast,
@@ -215,19 +220,19 @@ describe("days and occasions artwork enqueue gaps", () => {
       },
       save() {},
     }
-    const ok = occLib.enqueueOccasionPostcard(app, breakfast, null, promptLib, catalog)
+    const ok = occLib.enqueue(app, breakfast, null, promptLib, catalog)
     assert.equal(ok.ok, true, ok.error)
 
     delete globalThis.Record
     try {
-      const missing = occLib.enqueueOccasionPostcard(app, breakfast, null, promptLib, catalog)
+      const missing = occLib.enqueue(app, breakfast, null, promptLib, catalog)
       assert.equal(missing.ok, false)
     } finally {
       globalThis.Record = prev
     }
-    assert.equal(typeof occLib.getUniqueID, "function")
-    assert.equal(occLib.getUniqueID(breakfast), "occ1")
-    const thrownGet = occLib.occasionFromRecord({
+    assert.equal(typeof promptLib.getUniqueID, "function")
+    assert.equal(promptLib.getUniqueID(breakfast), "occ1")
+    const thrownGet = occLib.project({
       id: "occ9",
       get() {
         throw new Error("get failed")
@@ -236,7 +241,7 @@ describe("days and occasions artwork enqueue gaps", () => {
     assert.equal(thrownGet.id, "occ9")
     const noId = occLib.thinCreateBody({ id: "o1", scope: { name: "x" }, created_by: { name: "y" } })
     assert.equal(noId.scope, "")
-    const fillFail = occLib.enqueueOccasionPostcard(
+    const fillFail = occLib.enqueue(
       {
         findRecordsByFilter() {
           return []
@@ -255,15 +260,15 @@ describe("days and occasions artwork enqueue gaps", () => {
       { ARTWORK_OF: { occasions: { roles: ["postcard"], style: "missing-style" } } }
     )
     assert.equal(fillFail.ok, false)
-    occLib.shouldRequestOccasionArtwork(null, catalog.ARTWORK_OF.occasions, [])
-    occLib.shouldRequestOccasionArtwork({ id: "o1" }, null, [])
-    occLib.shouldRequestOccasionArtwork({ id: "o1" }, { roles: "postcard" }, [])
+    occLib.shouldRequest(null, catalog.ARTWORK_OF.occasions, [])
+    occLib.shouldRequest({ id: "o1" }, null, [])
+    occLib.shouldRequest({ id: "o1" }, { roles: "postcard" }, [])
     occLib.liveDuplicateExists(null, "k", "postcard")
     occLib.liveDuplicateExists([{ subject_key: "k", role: "postcard", status: "failed" }], "k", "postcard")
     occLib.liveDuplicateExists([null, { subject_key: "k", role: "x", status: "published" }], "k")
     occLib.thinCreateBody(null)
-    occLib.occasionFromRecord(null)
-    occLib.enqueueOccasionPostcard(
+    occLib.project(null)
+    occLib.enqueue(
       { findRecordsByFilter() { return [] } },
       rec({ id: "o1", day: "d", start: "08:00", label: "A", scope: "s", created_by: "u" }),
       rec({ id: "o1", day: "d", start: "08:00", label: "A" }),
@@ -283,7 +288,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       created_by: "u1",
     }
     const key = promptLib.subjectKey("days", dayFields, catalog.ARTWORK_OF.days)
-    const liveSkip = daysLib.enqueueDayPostcard(
+    const liveSkip = daysLib.enqueue(
       {
         findRecordsByFilter() {
           return [
@@ -305,7 +310,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       catalog
     )
     assert.equal(liveSkip.skipped, true)
-    const thrown = daysLib.enqueueDayPostcard(
+    const thrown = daysLib.enqueue(
       {
         findRecordsByFilter() {
           throw new Error("db down")
@@ -317,7 +322,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       catalog
     )
     assert.equal(thrown.ok, false)
-    const noFn = daysLib.enqueueDayPostcard({}, rec(dayFields), null, promptLib, catalog)
+    const noFn = daysLib.enqueue({}, rec(dayFields), null, promptLib, catalog)
     assert.equal(noFn.ok, false)
     const prev = globalThis.Record
     globalThis.Record = function Record() {
@@ -328,7 +333,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       this.get = (k) => this._f[k]
     }
     try {
-      const saved = daysLib.enqueueDayPostcard(
+      const saved = daysLib.enqueue(
         {
           findRecordsByFilter() {
             return null
@@ -357,10 +362,10 @@ describe("days and occasions artwork enqueue gaps", () => {
       })
       const occKey = promptLib.subjectKey(
         "occasions",
-        occLib.occasionFromRecord(breakfast),
+        occLib.project(breakfast),
         catalog.ARTWORK_OF.occasions
       )
-      const occLive = occLib.enqueueOccasionPostcard(
+      const occLive = occLib.enqueue(
         {
           findRecordsByFilter() {
             return [
@@ -382,7 +387,7 @@ describe("days and occasions artwork enqueue gaps", () => {
         catalog
       )
       assert.equal(occLive.skipped, true)
-      const occThrow = occLib.enqueueOccasionPostcard(
+      const occThrow = occLib.enqueue(
         {
           findRecordsByFilter() {
             throw new Error("occ db")
@@ -401,7 +406,7 @@ describe("days and occasions artwork enqueue gaps", () => {
         kind: "port",
         date: "2026-09-29",
       })
-      const occSaved = occLib.enqueueOccasionPostcard(
+      const occSaved = occLib.enqueue(
         {
           findRecordsByFilter() {
             return []
@@ -425,11 +430,11 @@ describe("days and occasions artwork enqueue gaps", () => {
     }
     assert.equal(daysLib.liveDuplicateExists([], "", "postcard"), false)
     assert.equal(daysLib.liveDuplicateExists([{ subject_key: "k", role: "postcard", status: "published" }], "k"), true)
-    assert.equal(daysLib.shouldRequestDayArtwork({ id: "d1", country: null, port_name: null }, catalog.ARTWORK_OF.days, [], { country: undefined, port_name: undefined }), false)
-    assert.equal(daysLib.shouldRequestDayArtwork({ id: "d1", country: "Canada", port_name: "X" }, catalog.ARTWORK_OF.days, [], { country: "Canada", port_name: "Y" }), true)
+    assert.equal(daysLib.shouldRequest({ id: "d1", country: null, port_name: null }, catalog.ARTWORK_OF.days, [], { country: undefined, port_name: undefined }), false)
+    assert.equal(daysLib.shouldRequest({ id: "d1", country: "Canada", port_name: "X" }, catalog.ARTWORK_OF.days, [], { country: "Canada", port_name: "Y" }), true)
     assert.equal(occLib.liveDuplicateExists([{ subject_key: "k", role: "postcard", status: "generating" }], "k"), true)
-    assert.equal(occLib.shouldRequestOccasionArtwork({ id: "o1", day: null, start: null, label: null }, catalog.ARTWORK_OF.occasions, [], { day: undefined, start: undefined, label: undefined }), false)
-    daysLib.dayFromRecord({
+    assert.equal(occLib.shouldRequest({ id: "o1", day: null, start: null, label: null }, catalog.ARTWORK_OF.occasions, [], { day: undefined, start: undefined, label: undefined }), false)
+    daysLib.project({
       id: "plain",
       port_name: "Halifax",
       country: "Canada",

@@ -13,13 +13,45 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseSubjectFlag, resolveCreatedBy, escapeFilterValue, applyPbFilter } from "./artwork-request-lib.mjs"
+import { captionLib, voicePack as voice, catalog } from "./caption-hooks.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const captionLib = require(join(root, "pb/pb_hooks/caption_lib.js"))
-const enqueueLib = require(join(root, "pb/pb_hooks/days_caption_lib.js"))
-const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const voice = require(join(root, "pb/pb_hooks/caption_voice_pack.js"))
+const coalesce = require(join(root, "pb/pb_hooks/pipeline/coalesce.js"))
+const load = require(join(root, "pb/pb_hooks/pipeline/load.js"))
+const descriptors = require(join(root, "pb/pb_hooks/pipeline/descriptors.js"))
+
+/**
+ * The coalescing decision is the HOOK's, not a second copy of it (invariant
+ * I3). This tool used to reach into the retired per-subject caption library for
+ * findLastGood and decideEnqueue; when that library and the hook drifted, the
+ * tool and the server disagreed about whether a caption already existed, with
+ * no error either side.
+ */
+const DESCRIPTOR = descriptors.CAPTION_DESCRIPTOR
+
+/** captions is the only collection here, so an untyped row is a hero row. */
+function thinRows(rows) {
+  const out = []
+  for (const raw of rows || []) {
+    const row = load.thinRow(raw, DESCRIPTOR.rowFields)
+    if (!row) continue
+    out.push(row.role ? row : { ...row, role: DESCRIPTOR.role })
+  }
+  return out
+}
+
+function coalesceContext(trip, subjectKey, factsHash) {
+  return {
+    subjectKey: subjectKey,
+    role: DESCRIPTOR.role,
+    liveStatuses: DESCRIPTOR.liveStatuses,
+    lastGoodStatuses: DESCRIPTOR.lastGoodStatuses,
+    factsHash: String(factsHash || ""),
+    partitionField: DESCRIPTOR.partitionField,
+    partition: trip || "",
+  }
+}
 
 export { parseSubjectFlag, resolveCreatedBy }
 
@@ -48,17 +80,15 @@ export function pickRequested(rows) {
 }
 
 export function decideCaptionRequest(rows, factsHash, trip, subjectKey, retry) {
+  const thin = thinRows(rows)
+  const ctx = coalesceContext(trip, subjectKey, factsHash)
+  // --retry is the operator overriding the hash test, not a second policy: it
+  // still supersedes last-good exactly the way the engine would.
   if (retry) {
-    const last = enqueueLib.findLastGood(rows, trip, subjectKey, "hero")
+    const last = coalesce.findByStatus(thin, ctx, DESCRIPTOR.lastGoodStatuses)
     return { action: "create", supersedes: last && last.id }
   }
-  return enqueueLib.decideEnqueue({
-    rows: rows,
-    factsHash: factsHash,
-    trip: trip,
-    subjectKey: subjectKey,
-    role: "hero",
-  })
+  return coalesce.decide(thin, DESCRIPTOR.coalescePolicy, ctx)
 }
 
 export function validateOverride(text, placeTokens) {

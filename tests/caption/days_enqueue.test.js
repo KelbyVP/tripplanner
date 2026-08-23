@@ -1,5 +1,11 @@
 /**
  * Seam 9 — enqueue / coalesce (Brief 09). Pure. No live PocketBase.
+ *
+ * Every assertion below used to run against the per-subject caption enqueue
+ * library. That file is gone (invariant I3): the same behaviours now come out
+ * of pb_hooks/pipeline/ driven by CAPTION_DESCRIPTOR and CAPTION_OF.days, and
+ * the adapter re-exposes them under the names this suite already used. Nothing
+ * here was weakened; only the module that answers moved.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
@@ -7,9 +13,10 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { lib } from "./engine_adapter.js"
+
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/days_caption_lib.js"))
 const caption = require(join(root, "pb/pb_hooks/caption_lib.js"))
 
 const KEY = "days:2026-09-28"

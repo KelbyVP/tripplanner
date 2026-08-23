@@ -1,18 +1,25 @@
 /**
  * Occasion after-save artwork enqueue. Unique per event, not per kind.
+ *
+ * Same engine as days, same call shape, one different catalog row - which is
+ * the whole point of invariant I3. occasions_artwork_lib.js was 179 of its 221
+ * lines identical to the days copy; it is gone, and every assertion below is
+ * unchanged.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
+
+import { libFor } from "./engine_adapter.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
 const promptLib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
-const lib = require(join(root, "pb/pb_hooks/occasions_artwork_lib.js"))
+const lib = libFor("occasions")
 
 const spec = catalog.ARTWORK_OF.occasions
 
@@ -58,7 +65,7 @@ describe("ARTWORK_OF.occasions", () => {
 describe("shouldRequestOccasionArtwork", () => {
   it("no live art requests a thin postcard body (expected)", () => {
     const occ = breakfast()
-    assert.equal(lib.shouldRequestOccasionArtwork(occ, spec, []), true)
+    assert.equal(lib.shouldRequest(occ, spec, []), true)
     const body = lib.thinCreateBody(occ)
     assert.deepEqual(body, {
       subject_collection: "occasions",
@@ -80,11 +87,11 @@ describe("shouldRequestOccasionArtwork", () => {
     assert.equal(keyOf(a), "occasions:occ1")
     assert.equal(keyOf(b), "occasions:occ2")
     assert.notEqual(keyOf(a), keyOf(b))
-    assert.equal(lib.shouldRequestOccasionArtwork(a, spec, []), true)
-    assert.equal(lib.shouldRequestOccasionArtwork(b, spec, []), true)
+    assert.equal(lib.shouldRequest(a, spec, []), true)
+    assert.equal(lib.shouldRequest(b, spec, []), true)
     const afterA = [liveRow({ subject_key: keyOf(a), status: "requested" })]
-    assert.equal(lib.shouldRequestOccasionArtwork(a, spec, afterA), false)
-    assert.equal(lib.shouldRequestOccasionArtwork(b, spec, afterA), true)
+    assert.equal(lib.shouldRequest(a, spec, afterA), false)
+    assert.equal(lib.shouldRequest(b, spec, afterA), true)
   })
 
   it("two events of the same kind on one day stay unique (edge)", () => {
@@ -101,18 +108,18 @@ describe("shouldRequestOccasionArtwork", () => {
       start: "19:00",
     })
     assert.notEqual(keyOf(first), keyOf(second))
-    assert.equal(lib.shouldRequestOccasionArtwork(first, spec, []), true)
-    assert.equal(lib.shouldRequestOccasionArtwork(second, spec, []), true)
+    assert.equal(lib.shouldRequest(first, spec, []), true)
+    assert.equal(lib.shouldRequest(second, spec, []), true)
   })
 
   it("live published or requested for the same key is a skip (expected)", () => {
     const occ = breakfast()
     assert.equal(
-      lib.shouldRequestOccasionArtwork(occ, spec, [liveRow({ status: "published" })]),
+      lib.shouldRequest(occ, spec, [liveRow({ status: "published" })]),
       false
     )
     assert.equal(
-      lib.shouldRequestOccasionArtwork(occ, spec, [liveRow({ status: "requested" })]),
+      lib.shouldRequest(occ, spec, [liveRow({ status: "requested" })]),
       false
     )
     assert.equal(lib.liveDuplicateExists([liveRow({ status: "generating" })], keyOf(occ), "postcard"), true)
@@ -125,9 +132,9 @@ describe("shouldRequestOccasionArtwork", () => {
     assert.equal(promptLib.getUniqueID(prev), promptLib.getUniqueID(renamed))
     assert.equal(keyOf(prev), keyOf(renamed))
     const live = [liveRow({ subject_key: keyOf(prev), status: "published" })]
-    assert.equal(lib.shouldRequestOccasionArtwork(renamed, spec, live, prev), false)
+    assert.equal(lib.shouldRequest(renamed, spec, live, prev), false)
     assert.equal(
-      lib.shouldRequestOccasionArtwork(breakfast({ dress_code: "smart" }), spec, [], prev),
+      lib.shouldRequest(breakfast({ dress_code: "smart" }), spec, [], prev),
       false
     )
   })
@@ -151,40 +158,66 @@ describe("shouldRequestOccasionArtwork", () => {
     assert.equal(keyOf(a), "occasions:occ-pool-1")
     assert.equal(keyOf(b), "occasions:occ-pool-2")
     assert.notEqual(keyOf(a), keyOf(b))
-    assert.equal(lib.shouldRequestOccasionArtwork(a, spec, []), true)
-    assert.equal(lib.shouldRequestOccasionArtwork(b, spec, []), true)
+    assert.equal(lib.shouldRequest(a, spec, []), true)
+    assert.equal(lib.shouldRequest(b, spec, []), true)
   })
 
   it("missing spec or missing id does not request and does not throw (error)", () => {
     const occ = breakfast()
-    assert.doesNotThrow(() => lib.shouldRequestOccasionArtwork(occ, undefined, []))
-    assert.equal(lib.shouldRequestOccasionArtwork(occ, undefined, []), false)
-    assert.equal(lib.shouldRequestOccasionArtwork(occ, null, []), false)
-    assert.equal(lib.shouldRequestOccasionArtwork(occ, {}, []), false)
-    assert.equal(lib.shouldRequestOccasionArtwork(undefined, spec, []), false)
-    assert.equal(lib.shouldRequestOccasionArtwork({ day: "day4" }, spec, []), false)
+    assert.doesNotThrow(() => lib.shouldRequest(occ, undefined, []))
+    assert.equal(lib.shouldRequest(occ, undefined, []), false)
+    assert.equal(lib.shouldRequest(occ, null, []), false)
+    assert.equal(lib.shouldRequest(occ, {}, []), false)
+    assert.equal(lib.shouldRequest(undefined, spec, []), false)
+    assert.equal(lib.shouldRequest({ day: "day4" }, spec, []), false)
     assert.equal(lib.thinCreateBody(undefined).subject_id, "")
     assert.equal(lib.liveDuplicateExists(undefined, keyOf(occ), "postcard"), false)
   })
 
   it("relation-shaped day id still builds a stable key (edge)", () => {
     const occ = breakfast({ day: { id: "day4xyz" } })
-    const row = lib.occasionFromRecord(occ)
+    const row = lib.project(occ)
     assert.equal(row.day, "day4xyz")
     assert.equal(keyOf(row), "occasions:occ1")
   })
 })
 
-describe("occasions_artwork hook source", () => {
-  it("enqueues on after-success and does not run the worker", () => {
-    const hook = readFileSync(join(root, "pb/pb_hooks/occasions_artwork.pb.js"), "utf8")
-    assert.match(hook, /onRecordAfterCreateSuccess/)
-    assert.match(hook, /onRecordAfterUpdateSuccess/)
-    assert.match(hook, /artwork_prompt_lib\.js/)
-    assert.match(hook, /catalog\.js/)
-    assert.doesNotMatch(hook, /AFTER_WRITE/)
-    assert.doesNotMatch(hook, /onRecordCreateRequest/)
-    assert.doesNotMatch(hook, /artwork-worker/)
-    assert.doesNotMatch(hook, /status:\s*["']approved["']/)
+/**
+ * The four pieces that used to justify a second enqueue library, as data.
+ *
+ * loadDayRow, getUniqueID, enrichOccasionFromDay and contextFromOccasion were
+ * the entire difference between the two artwork libraries. Each one is a slot
+ * on this catalog row now, so the difference between a day and an occasion is
+ * a table entry rather than a file.
+ */
+describe("the occasions-only pieces are ARTWORK_OF data (I3)", () => {
+  it("names its own key, dirty set, parent, and context (expected)", () => {
+    // getUniqueID -> resolve.valueOf(row, "id"), for every subject.
+    assert.deepEqual(spec.subjectKey, ["id"])
+    // The subject re-enqueues on what moves the event, not on its facts.
+    assert.deepEqual(spec.dirtyOn, ["day", "start", "label"])
+    assert.notDeepEqual(spec.dirtyOn, spec.facts)
+    // loadDayRow + enrichOccasionFromDay -> spec.parent + load.mergeParent.
+    assert.equal(spec.parent.collection, "days")
+    assert.equal(spec.parent.field, "day")
+    assert.equal(spec.parent.onMissing, "open")
+    assert.deepEqual(spec.parent.merge, ["port_name", "country", "date", "trip"])
+    // contextFromOccasion -> contextFromSubject(row, spec).
+    assert.equal(spec.context.timeOfDay, "start")
+    assert.equal(spec.context.place, true)
+    assert.match(spec.composition, /that event filling the frame/)
+    // A day is the same engine with none of the four.
+    assert.equal(catalog.ARTWORK_OF.days.parent, null)
+    assert.equal(catalog.ARTWORK_OF.days.context.place, false)
+  })
+
+  it("the per-subject hook files are gone, not merely unused (expected)", () => {
+    for (const name of ["occasions_artwork.pb.js", "occasions_artwork_lib.js"]) {
+      assert.equal(
+        existsSync(join(root, "pb/pb_hooks", name)),
+        false,
+        name + " is back beside the engine that replaced it"
+      )
+    }
   })
 })

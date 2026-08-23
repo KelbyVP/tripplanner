@@ -284,7 +284,15 @@ try {
     "tests/caption/export_republish.test.js",
     "tests/tools/legacy_tiebreak.test.js",
     "tests/tools/asset_shared.test.js",
-    "tests/schema/comparator_fields.test.js"
+    "tests/tools/ops_file_list.test.js",
+    "tests/tools/test_list.test.js",
+    "tests/schema/comparator_fields.test.js",
+    "tests/pipeline/contract.test.js",
+    "tests/pipeline/resolve.test.js",
+    "tests/pipeline/load.test.js",
+    "tests/pipeline/coalesce.test.js",
+    "tests/pipeline/enqueue_engine.test.js",
+    "tests/pipeline/caption_engine.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")

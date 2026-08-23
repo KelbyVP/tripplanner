@@ -13,7 +13,11 @@ onRecordCreateRequest((e) => {
   var lib = require(`${__hooks}/artwork_prompt_lib.js`)
   var catalog = require(`${__hooks}/catalog.js`)
   var pack = require(`${__hooks}/artwork_style_pack.js`)
+  var engine = require(`${__hooks}/pipeline/enqueue.js`)
+  var contextLib = require(`${__hooks}/pipeline/context.js`)
+  var descriptors = require(`${__hooks}/pipeline/descriptors.js`)
   try {
+    var descriptor = descriptors.ARTWORK_DESCRIPTOR
     var collection = String(e.record.get("subject_collection") || "")
     var spec = (catalog.ARTWORK_OF || {})[collection]
     var merged = {
@@ -23,9 +27,9 @@ onRecordCreateRequest((e) => {
       prompt_override: e.record.get("prompt_override"),
       attempt: e.record.get("attempt"),
     }
+    var subject = null
     var subjectId = String(e.record.get("subject_id") || "")
     if (subjectId && spec) {
-      var subject
       try {
         subject = e.app.findRecordById(collection, subjectId)
       } catch (lookupErr) {
@@ -33,20 +37,18 @@ onRecordCreateRequest((e) => {
           "artwork create: subject not found: " + collection + "/" + subjectId
         )
       }
-      lib.copySubjectFacts(merged, subject, spec)
-      if (collection === "occasions") {
-        merged.id = lib.getUniqueID(subject)
-        var dayRef = typeof subject.get === "function" ? subject.get("day") : subject.day
-        var dayId = dayRef && dayRef.id ? String(dayRef.id) : String(dayRef || "")
-        if (dayId) {
-          try {
-            var day = e.app.findRecordById("days", dayId)
-            lib.enrichOccasionFromDay(merged, day)
-          } catch (dayErr) {
-            // Occasion can still enqueue; prompt just omits the port.
-          }
-        }
-      }
+      // Facts, the unique id, the context field, and the parent merge all come
+      // from the catalog row. This hook used to branch on `occasions` for the
+      // last three; that branch is ARTWORK_OF data now (invariant I3), so a new
+      // subject type is a table row and never an edit here.
+      engine.buildFacts(
+        e.app,
+        descriptor,
+        collection,
+        subject,
+        { promptLib: lib, catalog: catalog },
+        merged
+      )
       var tripRef = typeof subject.get === "function" ? subject.get("trip") : subject.trip
       if (tripRef) {
         try {
@@ -65,10 +67,15 @@ onRecordCreateRequest((e) => {
         "artwork create: unknown style " + (styleName || "(missing)")
       )
     }
-    var context =
-      collection === "occasions"
-        ? lib.contextFromOccasion(merged)
-        : lib.contextFromSubject(merged)
+    var context = contextLib.build(
+      e.app,
+      descriptor,
+      spec,
+      collection,
+      subject,
+      lib,
+      merged
+    )
     var filled = lib.fillArtworkCreate(merged, spec, style, context)
     if (!filled.ok) {
       throw new BadRequestError(

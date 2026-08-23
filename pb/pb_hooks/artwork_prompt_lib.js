@@ -314,49 +314,42 @@ function timeOfDayFromStart(start) {
   return "evening"
 }
 
-function contextFromSubject(row) {
+/**
+ * The prompt context for ANY artwork subject. There used to be a second body,
+ * contextFromOccasion, whose whole difference from this one was three pieces of
+ * per-subject knowledge - read the clock instead of the kind table, add a place
+ * phrase, add a composition line - and which reached into catalog.ARTWORK_OF
+ * for a hard-coded "occasions". All three are `spec` now (invariant I3), so a
+ * new subject type is a catalog row rather than a third context function.
+ *
+ *   spec.context.timeOfDay   the field the clock is read from; without it the
+ *                            kind table answers, falling back to `start`
+ *   spec.context.place       whether this subject gets a "set in ..." phrase
+ *   spec.composition         the per-subject framing line
+ *
+ * Called with no spec (the pack-level prompt reproduction check), it behaves
+ * exactly as the single-subject body always did.
+ */
+function contextFromSubject(row, spec) {
   var out = {}
+  var ctx = (spec && spec.context) || {}
   var season = seasonFromDate(row && row.date)
   if (nonEmpty(season)) out.season = season
-  var kind = row && row.kind
-  var tod = kind && TIME_OF_DAY[kind]
-  if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
+  var tod
+  if (ctx.timeOfDay) {
+    tod = timeOfDayFromStart(row && row[ctx.timeOfDay])
+  } else {
+    var kind = row && row.kind
+    tod = kind && TIME_OF_DAY[kind]
+    if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
+  }
   if (nonEmpty(tod)) out.timeOfDay = tod
-  return out
-}
-
-function contextFromOccasion(row) {
-  var out = {}
-  var season = seasonFromDate(row && row.date)
-  if (nonEmpty(season)) out.season = season
-  var tod = timeOfDayFromStart(row && row.start)
-  if (nonEmpty(tod)) out.timeOfDay = tod
-  if (nonEmpty(row && row.port_name)) {
+  if (ctx.place && nonEmpty(row && row.port_name)) {
     out.place = "set in " + String(row.port_name)
     if (nonEmpty(row.date)) out.place += " on " + String(row.date)
   }
-  var spec = catalog.ARTWORK_OF && catalog.ARTWORK_OF.occasions
   if (spec && nonEmpty(spec.composition)) out.composition = String(spec.composition)
   return out
-}
-
-function enrichOccasionFromDay(merged, dayRow) {
-  var dest = merged || {}
-  if (!dayRow) return dest
-  var port = fieldValue(dayRow, "port_name")
-  var country = fieldValue(dayRow, "country")
-  var date = fieldValue(dayRow, "date")
-  var trip = fieldValue(dayRow, "trip")
-  if (!isEmptyValue(port)) dest.port_name = port
-  if (!isEmptyValue(country)) dest.country = country
-  if (date && typeof date.toISOString === "function") {
-    dest.date = String(date.toISOString()).slice(0, 10)
-  } else if (!isEmptyValue(date)) {
-    dest.date = date
-  }
-  if (trip && typeof trip === "object" && trip.id) dest.trip = String(trip.id)
-  else if (!isEmptyValue(trip)) dest.trip = trip
-  return dest
 }
 
 function dayNumber(tripStart, date) {
@@ -594,7 +587,7 @@ function leaseClaimAllowed(existing, incoming, now) {
 function reproduceCheck(row, spec, style, context) {
   var ctx = context
   if (!ctx || (!nonEmpty(ctx.season) && !nonEmpty(ctx.timeOfDay))) {
-    ctx = contextFromSubject(row)
+    ctx = contextFromSubject(row, spec)
   }
   var resolved = resolvePrompt(row, spec, style, ctx)
   var expected = promptHash(resolved.prompt, resolved.negative)
@@ -616,8 +609,6 @@ module.exports = {
   copySubjectFacts: copySubjectFacts,
   readPromptContext: readPromptContext,
   contextFromSubject: contextFromSubject,
-  contextFromOccasion: contextFromOccasion,
-  enrichOccasionFromDay: enrichOccasionFromDay,
   deriveBundleKey: deriveBundleKey,
   renderFact: renderFact,
   promptHash: promptHash,

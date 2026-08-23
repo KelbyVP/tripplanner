@@ -1,8 +1,10 @@
 # TDD 01 - Architecture consolidation
 
-**Status:** live plan. Waves 1–4 done. Next is Wave 5 (brief 10).
-**HEAD:** `9d9cc56` on `master` (Merge PR #53, split TripPlannerNetwork).
-**Author:** BLUE, 2026-08-14. Last amended 2026-08-20, docs cluster `tdd`.
+**Status:** live plan. Waves 1–4 done. Wave 6 (autodate, derivation engine, `tools/` CLI unify)
+committed on `recovery/i3-rewire-2026-08-22`, `master` HEAD still `ebf03bb`. Next is Wave 5
+(brief 10), unblocked once that branch merges.
+**HEAD:** `ebf03bb` on `master` (Merge PR #54, docs copy-up after Wave 3–4).
+**Author:** BLUE, 2026-08-14. Last amended 2026-08-23, docs cluster `tdd` (recovery pass).
 **Governs:** `pb/pb_hooks/`, `pb/pb_migrations/`, `tools/`, `tests/`, `client/`
 **Touches:** `D:\Projects\Diet` (KVP Health Tracker) for the shared libraries in §6.6 only
 **Authority:** this file owns the plan and waves. Design-brief PR Plans own remaining screen steps. `access-control-contract.md` owns rules. `product-spec.md` owns product. `CLAUDE.md` owns working agreements.
@@ -23,8 +25,9 @@ Kelby asked for the target architecture and the plan that takes the code there. 
 
 | Fact | State |
 |---|---|
-| Branch / HEAD | `master` `ebf03bb` (PR #54). |
-| Uncommitted | Steps **1.2 autodate**, **1.5**, **2.1**, and **2.2** are done in the working tree, ahead of the wave order, and gate-green. Nothing committed, nothing pushed. Production is **not** migrated: `:8091` still runs the pre-`012` schema. `docs/autodate-migration-runbook.md` is Kelby's to run. |
+| Branch / HEAD | `master` `ebf03bb` (PR #54). Wave 6 work (below) is committed on `recovery/i3-rewire-2026-08-22`, not yet merged to `master`. |
+| Wave 6, committed off `master` | Steps **1.2 autodate** (plus its comparator tail, gap C46), **1.5**, **2.1**, **2.2**, and **2.4** are done and gate-green, committed on `recovery/i3-rewire-2026-08-22`. Server gate: `assertions 1629/1629`, `coverage line 99.75 branch 95.62` — up from the pre-incident baseline of `1621/1621`, `99.66/95.43`. Production is **not** migrated: `:8091` still runs the pre-`012` schema. `docs/autodate-migration-runbook.md` is Kelby's to run. |
+| Incident, 2026-08-22 | A working-tree discard reverted tracked files (`catalog.js`, `after_write_lib.js`, `artwork.pb.js`, and the seven superseded hook twins) to `master` HEAD, losing the just-landed I3 rewiring; untracked files (the `pipeline/` engine, `012_autodate.js`, the `tools/asset-*-lib.mjs` trio, `tools/lib/row-order.mjs`) survived because a discard cannot touch what git does not track. Recovered on `recovery/i3-rewire-2026-08-22` by re-doing the lost wiring on top of the surviving engine; final assertion count (1629) is higher than the pre-incident count (1621), not merely restored. |
 | Wave 1 | **Done.** Phase P steps P.0–P.5 and stage 2: GitHub PRs 16–24. Models under `client/assets/models/` (`yunet`, `sface`, `ocec`, `probe_face.jpg`). Android kit at `client/android/`. |
 | Wave 1 | **Done.** Phase A depth 1: `docs/phase-a-depth1-2026-08-20.md`. `data.db` sha256 `a378bb2357aec91322e40287e09a76dbf1127e1713449b05018a505ccba25bb1`. |
 | Wave 2 | **Done.** Phase 0 steps 0.1–0.7 and 0.9–0.13: GitHub PRs 34–45. Step 0.8 / C10 already writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
@@ -610,7 +613,7 @@ Every phase is test-first. Measured in waves, verification cycles, owner decisio
 | 3 | Phase A depth 2 | **Done** |
 | 4 | Phase 3 steps 3.1–3.4 | **Done** |
 | 5 | Design brief 10 | **Next** |
-| 6 | Phase 1; Phase 2; Phase 2b | Steps 1.2 (autodate half), 1.5, 2.1 and 2.2 already landed in the working tree |
+| 6 | Phase 1; Phase 2; Phase 2b | Steps 1.2 (autodate half + C46 comparator tail), 1.5, 2.1, 2.2, and 2.4 committed on `recovery/i3-rewire-2026-08-22`, not yet merged to `master` |
 | 7 | Phase G | |
 | 8 | Phase 5 steps 5.0–5.5 | |
 | 9 | Phase 3 steps 3.5–3.12; Phase 4 | |

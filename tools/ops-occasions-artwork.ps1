@@ -1,6 +1,13 @@
-# Copy occasion-artwork hooks from this repo onto SERVER-2019's pb_hooks.
+# Copy the wired derivation hook set from this repo onto SERVER-2019's pb_hooks.
 # ASCII only. Does not restart PocketBase; run register-and-start.ps1 -Restart
 # on SERVER-2019 after the copy.
+#
+# The filename is historical. This ships the WHOLE wired set, not one subject:
+# there is one engine now (invariant I3), under pb_hooks/pipeline/, and every
+# subject and asset type rides it. Half a hook set makes PocketBase refuse to
+# boot on SERVER-2019, so the list is held to the tree by
+# tests/tools/ops_file_list.test.js, which walks the transitive require closure
+# from the wired halves.
 $ErrorActionPreference = "Stop"
 $src = "D:\Projects\TripPlanner\pb\pb_hooks"
 $dst = "Z:\Dad\Coding\TripPlanner\pb\pb_hooks"
@@ -8,23 +15,59 @@ if (-not (Test-Path $dst)) {
   Write-Host "FAIL missing $dst"
   exit 1
 }
-# Same companions as day/hero artwork: catalog AFTER_WRITE names must
-# exist in scope_lib / after_write_lib or PocketBase refuses to boot.
+# Every file reachable by require from a wired half. Catalog AFTER_WRITE names
+# must exist in scope_lib / after_write_lib, and every pipeline module must
+# arrive, or PocketBase refuses to boot.
 $files = @(
   "catalog.js",
+  "collection_rules.js",
   "scope_lib.js",
   "after_write_lib.js",
+  "derive.pb.js",
   "artwork.pb.js",
   "artwork_prompt_lib.js",
   "artwork_style_pack.js",
-  "occasions_artwork.pb.js",
-  "occasions_artwork_lib.js"
+  "caption.pb.js",
+  "caption_lib.js",
+  "caption_voice_pack.js",
+  "packing_climate_pack.js",
+  "pipeline/coalesce.js",
+  "pipeline/context.js",
+  "pipeline/contract.js",
+  "pipeline/descriptors.js",
+  "pipeline/enqueue.js",
+  "pipeline/load.js",
+  "pipeline/resolve.js"
 )
+# The seven per-subject hooks the engine replaced. Left in place on the
+# destination they would be a SECOND wired half, and every subject would
+# enqueue twice, so the deploy deletes them rather than merely stopping.
+$retired = @(
+  "days_artwork.pb.js",
+  "days_artwork_lib.js",
+  "days_caption.pb.js",
+  "days_caption_lib.js",
+  "occasions_artwork.pb.js",
+  "occasions_artwork_lib.js",
+  "occasions_caption.pb.js"
+)
+$pipelineDst = Join-Path $dst "pipeline"
+if (-not (Test-Path $pipelineDst)) {
+  New-Item -ItemType Directory -Path $pipelineDst | Out-Null
+  Write-Host "created pipeline directory"
+}
 foreach ($n in $files) {
   $from = Join-Path $src $n
   $to = Join-Path $dst $n
   if (-not (Test-Path $from)) { throw "missing $from" }
   Copy-Item -Path $from -Destination $to -Force
   Write-Host ("copied " + $n)
+}
+foreach ($n in $retired) {
+  $gone = Join-Path $dst $n
+  if (Test-Path $gone) {
+    Remove-Item -Path $gone -Force
+    Write-Host ("removed retired " + $n)
+  }
 }
 Write-Host "OK hooks copied. Restart PocketBase on SERVER-2019."

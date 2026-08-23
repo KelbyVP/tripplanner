@@ -1,16 +1,38 @@
 # TripPlanner — Handoff
 
-**HEAD:** `ebf03bb` (Merge PR #54, docs copy-up after waves 3–4). Branch `master`.
-Waves 1–4 on master. Next is Wave 5 / brief 10.
-**Working tree:** uncommitted. Carries TDD steps 1.2 (autodate half, plus its comparator tail,
-gap C46), 1.5, 2.1, 2.2, and 2.4 — the autodate root-cause fix, the derivation engine, and the
-`tools/` CLI unification (I3 closed). Both gates green. Nothing committed, nothing pushed.
+**HEAD:** `ebf03bb` on `master` (Merge PR #54, docs copy-up after waves 3–4).
+**Working branch:** `recovery/i3-rewire-2026-08-22`, HEAD past `865843a`, **committed**, not
+pushed, no PR opened. Waves 1–4 on master. Next is Wave 5 / brief 10, unblocked once this
+branch merges.
+
+**This branch is a recovery, not a fresh feature.** On 2026-08-22 a working-tree discard
+reverted tracked files (`pb/pb_hooks/catalog.js`, `after_write_lib.js`, `artwork.pb.js`, and the
+seven superseded artwork/caption hook twins) to `master` HEAD, throwing away the just-landed I3
+rewiring. Untracked files survived — `pb/pb_hooks/pipeline/`, `derive.pb.js`,
+`012_autodate.js`, `tools/asset-lease-lib.mjs`/`asset-review-lib.mjs`/`asset-export-lib.mjs`,
+`tools/caption-hooks.mjs`, `tools/lib/row-order.mjs`, and the `tests/pipeline/` /
+`tests/schema/` suites — because a discard cannot touch what git does not track. Everything is
+now committed at `865843a`, so nothing more can be lost. A new `PreToolUse` guard,
+`tools/hook-block-destructive-git.mjs`, now refuses `restore`/`checkout`/`clean`/`reset --hard`
+so this cannot recur silently (registration lives in `.claude/settings.local.json`, gitignored,
+re-add on a new machine — see `CLAUDE.md`).
+
+This session re-did the lost wiring on top of the surviving engine, closed gap C46 (the
+pipeline comparators had no deterministic tiebreak — the real count of unwired call sites was
+six, not the two a stale doc row once claimed), and verified the C46 fix at every real call
+site. Carries TDD steps 1.2 (autodate half, plus its comparator tail, gap C46), 1.5, 2.1, 2.2,
+and 2.4 — the autodate root-cause fix, the derivation engine, and the `tools/` CLI unification
+(I3 closed). Server gate: `assertions 1629/1629`, `coverage line 99.75 branch 95.62` — **above**
+the pre-incident baseline (`1621/1621`, `99.66/95.43`), not merely restored to it. Client gate
+also green after an unrelated fix found along the way (`PSModulePath` pin, below).
+
 **Production is not migrated**: `:8091` still runs the pre-`012` schema, so `captions` there
 still has no `created`/`updated`, every comparison ties, and captions there still cannot
 republish (`docs/autodate-migration-runbook.md` owns that sequence — backup, deploy, restart,
 re-baseline the content manifest). This is a schema gap, not a code gap: the comparator fix is
 already in the tree (gap C46, closed) and needs no further change; it only takes effect once
-`012_autodate.js` has run against `:8091`.
+`012_autodate.js` has run against `:8091`. No production host, port, or path was touched by
+this recovery.
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
 This page is project state and the PR contract. The plan lives in
@@ -44,7 +66,7 @@ This page is project state and the PR contract. The plan lives in
 `tools/verify-prod.ps1` exists. `ITripRepository` is on master (`client/src/data/ITripRepository.h`).
 Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current work.
 
-### Out of wave order, in the working tree
+### Out of wave order, committed on `recovery/i3-rewire-2026-08-22`
 
 | Step | State |
 |---|---|
@@ -57,15 +79,18 @@ Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current
 | S1 tail | **Open.** `tools/register-caption-worker.ps1` still does not exist opposite `register-artwork-worker.ps1`. Flagged by step 2.4's recon, out of that step's scope. Kelby's call. |
 | DoD 9 | **Open.** `jscpd` is not wired into `tools/verify.ps1`. |
 
-Gate lines from those runs:
+Gate lines from the final recovery run, `recovery/i3-rewire-2026-08-22`:
 
 ```
-PASS  migrations 12/12  collections 33/33 ruled  assertions 1621/1621  coverage line 99.66 branch 95.43
+PASS  migrations 12/12  collections 33/33 ruled  assertions 1629/1629  coverage line 99.75 branch 95.62
 PASS verify-ui  tests 18/18  coverage line 99.02 floor 99  branch n/a (MSVC reports no branch number)
 ```
 
-**These are not committed.** Splitting them into PRs under the one-step-one-PR contract below is
-still owed.
+1629 is above the pre-incident baseline of 1621 — the recovery re-did the lost wiring and closed
+gap C46 in the same pass, not merely restored what the discard destroyed.
+
+**These are committed on `recovery/i3-rewire-2026-08-22`, not pushed, no PR opened.** Splitting
+them into PRs under the one-step-one-PR contract below, and merging to `master`, is still owed.
 
 ### Production migration — pending, Kelby's to run
 
@@ -108,8 +133,12 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
 
 ## Next work
 
-1. **Land the working tree.** Steps 1.2 (autodate half, including its comparator tail, gap C46),
-   1.5, 2.1, 2.2, 2.4 as separate PRs.
+1. **Split `recovery/i3-rewire-2026-08-22` into PRs and merge to `master`.** Steps 1.2 (autodate
+   half, including its comparator tail, gap C46), 1.5, 2.1, 2.2, 2.4 as separate PRs, per the
+   one-step-one-PR contract below. The branch also carries the recovery from the 2026-08-22
+   working-tree discard (see §"This branch is a recovery" above) and the new
+   `tools/hook-block-destructive-git.mjs` guard — call those out in whichever PR carries them
+   rather than folding the incident silently into a step's PR.
 2. **Kelby: run `docs/autodate-migration-runbook.md`** on SERVER-2019 in a quiet window (K3).
    Until then, captions cannot republish on production — the schema half (C3) and the comparator
    half (C46) are both closed in the tree, but neither reaches `:8091` without the runbook.

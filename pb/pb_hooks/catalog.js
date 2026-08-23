@@ -6,6 +6,13 @@
  * AFTER_WRITE: per-collection integrity checks. denorm runs them on the
  * create/update request, before e.next(); they must not need the new row id.
  *
+ * ARTWORK_OF and CAPTION_OF are the derivation-engine tables (invariant I3).
+ * They stay SEPARATE tables on purpose - artwork is stop-keyed, captions are
+ * day-keyed, and the coalesce policies are opposites (Brief 09 K5/K9) - but one
+ * engine reads both. Every slot below is data the engine reads; none of it is a
+ * branch. `pipeline/contract.js` refuses to boot when a row omits one, so a new
+ * subject type cannot be half-added.
+ *
  * RULES and define() live in collection_rules.js. 002, 009, 010, and 011 call define().
  */
 module.exports = {
@@ -13,6 +20,23 @@ module.exports = {
    * Subject types that may request artwork. A new subject type is a table
    * entry, never a new branch (Brief 08 K5). Size comes from the style-pack
    * role recipe, not from this table.
+   *
+   * Per-subject slots the engine reads:
+   *   roles       which asset roles this subject may carry
+   *   facts       the fields the prompt names
+   *   subjectKey  the fields the asset key is built from
+   *   style       the style-pack entry (descriptor.packField)
+   *   project     the fields resolve.project lifts off the record
+   *   isoFields   projected fields narrowed to a calendar day
+   *   dirtyOn     a THIRD list: what makes a re-write worth re-enqueueing.
+   *               Never `facts`, never `subjectKey`. A day re-enqueues on
+   *               country or port_name; editing its date or kind does not
+   *               move the postcard.
+   *   context     how contextFromSubject reads this subject: which field
+   *               carries the time of day, and whether it gets a place phrase
+   *   parent      the row whose facts merge in, or null
+   *   sources     trip-wide context reads (artwork needs none)
+   *   dirtySignals writes elsewhere that dirty this subject's asset
    */
   ARTWORK_OF: {
     days: {
@@ -20,6 +44,13 @@ module.exports = {
       facts: ["port_name", "country", "kind", "date"],
       subjectKey: ["country", "port_name"],
       style: "journal-watercolour",
+      project: ["port_name", "country", "date"],
+      isoFields: ["date"],
+      dirtyOn: ["country", "port_name"],
+      context: { timeOfDay: null, place: false },
+      parent: null,
+      sources: [],
+      dirtySignals: [],
     },
     occasions: {
       roles: ["postcard"],
@@ -28,12 +59,37 @@ module.exports = {
       style: "journal-watercolour",
       composition:
         "close or mid view of that event filling the frame, setting and weather behind, wide margin of bare paper",
+      project: ["day", "start", "label", "exposure", "dress_code"],
+      isoFields: [],
+      dirtyOn: ["day", "start", "label"],
+      // An occasion has no kind table entry worth trusting, so its time of day
+      // comes from the clock. That used to be contextFromOccasion.
+      context: { timeOfDay: "start", place: true },
+      // loadDayRow + enrichOccasionFromDay, as data.
+      parent: {
+        field: "day",
+        collection: "days",
+        onMissing: "open",
+        merge: ["port_name", "country", "date", "trip"],
+      },
+      sources: [],
+      dirtySignals: [],
     },
   },
 
   /**
    * Subject types that may request a hero caption. Day-keyed, not stop-keyed.
    * Do not merge with ARTWORK_OF (Brief 09 K5/K9).
+   *
+   * `sources` is the trip-wide snapshot the caption context is assembled from
+   * (K23). Each read carries its OWN failure policy, because the two answers
+   * genuinely differ: a short sibling-day list silently changes days_in_trip
+   * and the derived token, so it fails closed; a caption with no occasion facts
+   * is still a caption, so that one fails open.
+   *
+   * `dirtySignals` is K27: an occasion is never a caption subject of its own,
+   * but writing one dirties its parent day's caption. That is a catalog row,
+   * not a second hook file.
    */
   CAPTION_OF: {
     days: {
@@ -42,6 +98,51 @@ module.exports = {
       occasionFacts: ["id", "label", "kind", "start"],
       subjectKey: ["date"],
       voice: "journal-note",
+      project: [
+        "date",
+        "kind",
+        "port_name",
+        "country",
+        "currency",
+        "ship_time_offset_min",
+        "trip",
+      ],
+      isoFields: ["date"],
+      // Empty on purpose (K24): the caption re-derives on every write and the
+      // facts hash is the dirty test. Empty is a decision; absent is a defect.
+      dirtyOn: [],
+      context: {},
+      parent: null,
+      sources: [
+        {
+          as: "tripStart",
+          kind: "one",
+          by: "trip",
+          collection: "trips",
+          pick: "start",
+          iso: true,
+          onMissing: "open",
+        },
+        {
+          as: "siblingDays",
+          kind: "many",
+          collection: "days",
+          field: "trip",
+          equals: "trip",
+          project: "self",
+          onMissing: "closed",
+        },
+        {
+          as: "occasions",
+          kind: "many",
+          collection: "occasions",
+          field: "day",
+          equals: "id",
+          project: "occasionFacts",
+          onMissing: "open",
+        },
+      ],
+      dirtySignals: [{ collection: "occasions", field: "day" }],
     },
   },
 

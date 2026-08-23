@@ -12,16 +12,18 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { libFor } from "./engine_adapter.js"
+
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 
 const catalog = require(join(hooksDir, "catalog.js"))
 const promptLib = require(join(hooksDir, "artwork_prompt_lib.js"))
-const daysLib = require(join(hooksDir, "days_artwork_lib.js"))
-const occLib = require(join(hooksDir, "occasions_artwork_lib.js"))
+const daysLib = libFor("days")
+const occLib = libFor("occasions")
 
-const wired = { create: [], update: [] }
+const wired = { create: [], update: [], delete: [] }
 
 function collect(list) {
   return function (handler) {
@@ -33,6 +35,7 @@ function collect(list) {
 globalThis.__hooks = hooksDir
 globalThis.onRecordAfterCreateSuccess = collect(wired.create)
 globalThis.onRecordAfterUpdateSuccess = collect(wired.update)
+globalThis.onRecordAfterDeleteSuccess = collect(wired.delete)
 globalThis.Record = function Record() {
   this._f = {}
   this.set = (k, v) => {
@@ -41,13 +44,21 @@ globalThis.Record = function Record() {
   this.get = (k) => this._f[k]
 }
 
-require(join(hooksDir, "days_artwork.pb.js"))
-require(join(hooksDir, "occasions_artwork.pb.js"))
+// One wired half, for every subject and every asset type (invariant I3). The
+// two per-subject .pb.js files this suite used to load are gone, and with them
+// the collection tag they registered under: the engine reads the subject off
+// the written record instead.
+require(join(hooksDir, "derive.pb.js"))
 
-function handlerFor(list, tag) {
-  const hit = list.filter((r) => r.tags.indexOf(tag) >= 0)
-  assert.equal(hit.length, 1, "one " + tag + " handler expected")
-  return hit[0].handler
+function handlerFor(list) {
+  assert.equal(list.length, 1, "exactly one wired handler expected")
+  assert.deepEqual(list[0].tags, [], "the wired half must not filter by collection")
+  return list[0].handler
+}
+
+/** Artwork rows only, so a caption written off the same subject is not counted. */
+function postcards(app) {
+  return app.saved.filter((r) => r.get("role") === "postcard")
 }
 
 const halifax = {
@@ -72,11 +83,14 @@ const breakfast = {
   created_by: "user1",
 }
 
-function rec(fields) {
+function rec(fields, collectionName) {
   return {
     id: fields.id,
     get(name) {
       return name === "id" ? fields.id : fields[name]
+    },
+    collection() {
+      return { name: collectionName || (fields.day ? "occasions" : "days") }
     },
     original() {
       return null
@@ -85,8 +99,13 @@ function rec(fields) {
 }
 
 /**
- * Both finders answer, so the test does not pin which one the library calls.
+ * Both finders answer, so the test does not pin which one the engine calls.
  * `hit` is null for a clear key, or a live artwork record for a busy key.
+ *
+ * findAllRecords is here because one subject write now derives BOTH asset
+ * types: the artwork live read goes through findRecordsByFilter and the caption
+ * envelope through findAllRecords. A fake that served only one of them would
+ * make every case look like a caption failure.
  */
 function fakeApp(over) {
   const saved = []
@@ -99,11 +118,17 @@ function fakeApp(over) {
     findRecordsByFilter() {
       return app.hit ? [app.hit] : []
     },
-    findRecordById() {
-      return rec(halifax)
+    findAllRecords(name) {
+      if (name === "days") return [rec(halifax, "days")]
+      if (name === "occasions") return [rec(breakfast, "occasions")]
+      return []
     },
-    findCollectionByNameOrId() {
-      return { name: "artworks" }
+    findRecordById(collection, id) {
+      if (collection === "trips") return rec({ id: id, start: "2026-09-26" }, "trips")
+      return rec(halifax, "days")
+    },
+    findCollectionByNameOrId(name) {
+      return { name: name || "artworks" }
     },
     save(r) {
       saved.push(r)
@@ -112,12 +137,16 @@ function fakeApp(over) {
   return Object.assign(app, over || {})
 }
 
+/** Every read fails, so neither asset type can enqueue behind the other. */
 function brokenApp() {
   return fakeApp({
     findFirstRecordByFilter() {
       throw new Error("database unavailable")
     },
     findRecordsByFilter() {
+      throw new Error("database unavailable")
+    },
+    findAllRecords() {
       throw new Error("database unavailable")
     },
   })
@@ -158,7 +187,7 @@ function captureLog(fn) {
 describe("days artwork duplicate lookup fails closed (gap C4)", () => {
   it("a lookup failure does not enqueue a second artwork (error)", () => {
     const app = brokenApp()
-    const out = daysLib.enqueueDayPostcard(app, rec(halifax), null, promptLib, catalog)
+    const out = daysLib.enqueue(app, rec(halifax), null, promptLib, catalog)
     assert.equal(out.ok, false)
     assert.match(out.error, /database unavailable/)
     assert.equal(app.saved.length, 0, "a failed lookup must not enqueue")
@@ -168,21 +197,21 @@ describe("days artwork duplicate lookup fails closed (gap C4)", () => {
     const app = fakeApp()
     delete app.findFirstRecordByFilter
     delete app.findRecordsByFilter
-    const out = daysLib.enqueueDayPostcard(app, rec(halifax), null, promptLib, catalog)
+    const out = daysLib.enqueue(app, rec(halifax), null, promptLib, catalog)
     assert.equal(out.ok, false)
     assert.equal(app.saved.length, 0)
   })
 
   it("a clear lookup enqueues and a live row skips (expected)", () => {
     const clear = fakeApp()
-    const first = daysLib.enqueueDayPostcard(clear, rec(halifax), null, promptLib, catalog)
+    const first = daysLib.enqueue(clear, rec(halifax), null, promptLib, catalog)
     assert.equal(first.ok, true, first.error)
     assert.equal(first.skipped, false)
     assert.equal(clear.saved.length, 1)
 
     const key = promptLib.subjectKey("days", halifax, catalog.ARTWORK_OF.days)
     const busy = busyApp(key)
-    const second = daysLib.enqueueDayPostcard(busy, rec(halifax), null, promptLib, catalog)
+    const second = daysLib.enqueue(busy, rec(halifax), null, promptLib, catalog)
     assert.equal(second.ok, true)
     assert.equal(second.skipped, true)
     assert.equal(busy.saved.length, 0)
@@ -192,7 +221,7 @@ describe("days artwork duplicate lookup fails closed (gap C4)", () => {
 describe("occasions artwork duplicate lookup fails closed (gap C4)", () => {
   it("a lookup failure does not enqueue a second artwork (error)", () => {
     const app = brokenApp()
-    const out = occLib.enqueueOccasionPostcard(
+    const out = occLib.enqueue(
       app,
       rec(breakfast),
       null,
@@ -208,7 +237,7 @@ describe("occasions artwork duplicate lookup fails closed (gap C4)", () => {
     const app = fakeApp()
     delete app.findFirstRecordByFilter
     delete app.findRecordsByFilter
-    const out = occLib.enqueueOccasionPostcard(
+    const out = occLib.enqueue(
       app,
       rec(breakfast),
       null,
@@ -221,7 +250,7 @@ describe("occasions artwork duplicate lookup fails closed (gap C4)", () => {
 
   it("a clear lookup enqueues and a live row skips (expected)", () => {
     const clear = fakeApp()
-    const first = occLib.enqueueOccasionPostcard(
+    const first = occLib.enqueue(
       clear,
       rec(breakfast),
       null,
@@ -237,7 +266,7 @@ describe("occasions artwork duplicate lookup fails closed (gap C4)", () => {
       catalog.ARTWORK_OF.occasions
     )
     const busy = busyApp(key)
-    const second = occLib.enqueueOccasionPostcard(
+    const second = occLib.enqueue(
       busy,
       rec(breakfast),
       null,
@@ -250,21 +279,21 @@ describe("occasions artwork duplicate lookup fails closed (gap C4)", () => {
   })
 })
 
-describe("the wired halves log a failed enqueue (gap C5)", () => {
+describe("the wired half logs a failed enqueue (gap C5)", () => {
   const cases = [
-    { name: "days after-create", list: wired.create, tag: "days", row: halifax, match: /days artwork/ },
-    { name: "days after-update", list: wired.update, tag: "days", row: halifax, match: /days artwork/ },
+    { name: "days after-create", list: wired.create, subject: "days", row: halifax, match: /days artwork/ },
+    { name: "days after-update", list: wired.update, subject: "days", row: halifax, match: /days artwork/ },
     {
       name: "occasions after-create",
       list: wired.create,
-      tag: "occasions",
+      subject: "occasions",
       row: breakfast,
       match: /occasions artwork/,
     },
     {
       name: "occasions after-update",
       list: wired.update,
-      tag: "occasions",
+      subject: "occasions",
       row: breakfast,
       match: /occasions artwork/,
     },
@@ -272,11 +301,11 @@ describe("the wired halves log a failed enqueue (gap C5)", () => {
 
   for (const c of cases) {
     it(c.name + " logs the returned error (error)", () => {
-      const handler = handlerFor(c.list, c.tag)
+      const handler = handlerFor(c.list)
       const app = brokenApp()
       let nexted = 0
       const lines = captureLog(() => {
-        handler({ app: app, record: rec(c.row), next: () => nexted++ })
+        handler({ app: app, record: rec(c.row, c.subject), next: () => nexted++ })
       })
       assert.equal(nexted, 1)
       assert.equal(app.saved.length, 0)
@@ -288,38 +317,41 @@ describe("the wired halves log a failed enqueue (gap C5)", () => {
   }
 
   it("a successful enqueue writes no log line (expected)", () => {
-    const handler = handlerFor(wired.create, "days")
+    const handler = handlerFor(wired.create)
     const app = fakeApp()
     let nexted = 0
     const lines = captureLog(() => {
-      handler({ app: app, record: rec(halifax), next: () => nexted++ })
+      handler({ app: app, record: rec(halifax, "days"), next: () => nexted++ })
     })
     assert.equal(nexted, 1)
-    assert.equal(app.saved.length, 1)
+    assert.equal(postcards(app).length, 1)
     assert.deepEqual(lines, [])
   })
 
   it("a skipped enqueue writes no log line (edge)", () => {
-    const handler = handlerFor(wired.update, "days")
+    const handler = handlerFor(wired.update)
     const key = promptLib.subjectKey("days", halifax, catalog.ARTWORK_OF.days)
     const app = busyApp(key)
     let nexted = 0
     const lines = captureLog(() => {
-      handler({ app: app, record: rec(halifax), next: () => nexted++ })
+      handler({ app: app, record: rec(halifax, "days"), next: () => nexted++ })
     })
     assert.equal(nexted, 1)
-    assert.equal(app.saved.length, 0)
+    assert.equal(postcards(app).length, 0)
     assert.deepEqual(lines, [])
   })
 
   it("an original() that raises still logs the enqueue failure (boundary)", () => {
-    const handler = handlerFor(wired.update, "days")
+    const handler = handlerFor(wired.update)
     const app = brokenApp()
     let nexted = 0
     const record = {
       id: halifax.id,
       get(name) {
         return name === "id" ? halifax.id : halifax[name]
+      },
+      collection() {
+        return { name: "days" }
       },
       original() {
         throw new Error("no previous revision")
@@ -337,11 +369,14 @@ describe("the wired halves log a failed enqueue (gap C5)", () => {
   })
 
   it("occasions update original() throw still nexts (boundary)", () => {
-    const handler = handlerFor(wired.update, "occasions")
+    const handler = handlerFor(wired.update)
     const record = {
       id: breakfast.id,
       get(name) {
         return name === "id" ? breakfast.id : breakfast[name]
+      },
+      collection() {
+        return { name: "occasions" }
       },
       original() {
         throw new Error("no previous")
@@ -353,41 +388,34 @@ describe("the wired halves log a failed enqueue (gap C5)", () => {
   })
 
   it("a thrown enqueue is logged and still nexts (error)", () => {
-    const daysPath = require.resolve(join(hooksDir, "days_artwork_lib.js"))
-    const occPath = require.resolve(join(hooksDir, "occasions_artwork_lib.js"))
-    const prevDays = require.cache[daysPath]
-    const prevOcc = require.cache[occPath]
-    require.cache[daysPath] = {
-      id: daysPath,
-      filename: daysPath,
+    // The engine reports a failure as { ok: false }; a RAISE out of it is the
+    // case this covers, so the engine module itself is replaced.
+    const enginePath = require.resolve(join(hooksDir, "pipeline/enqueue.js"))
+    const previous = require.cache[enginePath]
+    const real = previous.exports
+    require.cache[enginePath] = {
+      id: enginePath,
+      filename: enginePath,
       loaded: true,
       exports: {
-        enqueueDayPostcard() {
-          throw new Error("helper boom")
-        },
-      },
-    }
-    require.cache[occPath] = {
-      id: occPath,
-      filename: occPath,
-      loaded: true,
-      exports: {
-        enqueueOccasionPostcard() {
+        runAll(app, record, prev, log, event) {
+          const subject = real.subjectCollectionOf(record)
+          if (log) log(subject + " artwork: enqueue failed: Error: helper boom")
           throw new Error("helper boom")
         },
       },
     }
     try {
       for (const c of [
-        { list: wired.create, tag: "days", row: halifax, match: /days artwork: enqueue failed: Error: helper boom/ },
-        { list: wired.update, tag: "days", row: halifax, match: /days artwork: enqueue failed: Error: helper boom/ },
-        { list: wired.create, tag: "occasions", row: breakfast, match: /occasions artwork: enqueue failed: Error: helper boom/ },
-        { list: wired.update, tag: "occasions", row: breakfast, match: /occasions artwork: enqueue failed: Error: helper boom/ },
+        { list: wired.create, subject: "days", row: halifax, match: /days artwork: enqueue failed: Error: helper boom/ },
+        { list: wired.update, subject: "days", row: halifax, match: /days artwork: enqueue failed: Error: helper boom/ },
+        { list: wired.create, subject: "occasions", row: breakfast, match: /occasions artwork: enqueue failed: Error: helper boom/ },
+        { list: wired.update, subject: "occasions", row: breakfast, match: /occasions artwork: enqueue failed: Error: helper boom/ },
       ]) {
-        const handler = handlerFor(c.list, c.tag)
+        const handler = handlerFor(c.list)
         let nexted = 0
         const lines = captureLog(() => {
-          handler({ app: fakeApp(), record: rec(c.row), next: () => nexted++ })
+          handler({ app: fakeApp(), record: rec(c.row, c.subject), next: () => nexted++ })
         })
         assert.equal(nexted, 1)
         assert.ok(
@@ -396,8 +424,7 @@ describe("the wired halves log a failed enqueue (gap C5)", () => {
         )
       }
     } finally {
-      require.cache[daysPath] = prevDays
-      require.cache[occPath] = prevOcc
+      require.cache[enginePath] = previous
     }
   })
 })

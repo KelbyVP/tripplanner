@@ -65,21 +65,40 @@ var RULES = {
  * before either did). A new collection cannot miss the pair, because it does not
  * get to choose.
  */
+/**
+ * The one declaration of the autodate pair. `pipeline/contract.js` reads the
+ * NAMES from here rather than repeating them, so a descriptor that fails to
+ * promise them is a boot failure against this list and not against a second
+ * copy of it. Never write these two names anywhere else.
+ */
+var TIMESTAMPS = [
+  {
+    type: "autodate",
+    name: "created",
+    onCreate: true,
+    onUpdate: false,
+  },
+  {
+    type: "autodate",
+    name: "updated",
+    onCreate: true,
+    onUpdate: true,
+  },
+]
+
+/** Fresh field objects, so a caller that mutates one cannot edit the list. */
 function timestampFields() {
-  return [
-    {
-      type: "autodate",
-      name: "created",
-      onCreate: true,
-      onUpdate: false,
-    },
-    {
-      type: "autodate",
-      name: "updated",
-      onCreate: true,
-      onUpdate: true,
-    },
-  ]
+  var out = []
+  for (var i = 0; i < TIMESTAMPS.length; i++) {
+    var f = TIMESTAMPS[i]
+    out.push({
+      type: f.type,
+      name: f.name,
+      onCreate: f.onCreate,
+      onUpdate: f.onUpdate,
+    })
+  }
+  return out
 }
 
 function rel(name, collectionId, opts) {
@@ -159,6 +178,7 @@ module.exports = {
   SO: SO,
   BY: BY,
   RULES: RULES,
+  TIMESTAMPS: TIMESTAMPS,
   rel: rel,
   define: define,
   timestampFields: timestampFields,
