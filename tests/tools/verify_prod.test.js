@@ -274,6 +274,26 @@ describe("verify-prod pure helpers", () => {
     )
   })
 
+  it("parseManifest accepts a depth-3 markdown table (expected)", () => {
+    const md = [
+      "# Phase A depth 3 - content manifest - 2026-08-23",
+      "",
+      "Dated production content snapshot taken immediately after the `012_autodate` migration.",
+      "",
+      "| Collection | Rows | ids sha256 |",
+      "|---|---|---|",
+      "| trips | 1 | `" + emptyHash + "` |",
+      "| days | 0 | " + emptyHash.toUpperCase() + " |",
+      "| captions | 0 | " + emptyHash + " |",
+      "",
+    ].join("\n")
+    const parsed = parseManifest(md)
+    assert.equal(parsed.collections.trips.count, 1)
+    assert.equal(parsed.collections.trips.ids_sha256, emptyHash)
+    assert.equal(parsed.collections.days.count, 0)
+    assert.equal(parsed.collections.captions.count, 0)
+  })
+
   it("parseArgs reads known flags and ignores a dangling flag (edge)", () => {
     const parsed = parseArgs([
       "node",
