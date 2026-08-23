@@ -13,6 +13,7 @@
 class AssetChannel;
 class AssetChannelSignals;
 class ITripRepository;
+struct DayRow;
 
 /// Typed occasion list owned by Today. QML and the detail getters share it.
 class OccasionModel : public QAbstractListModel
@@ -57,6 +58,7 @@ class TodayViewModel : public QObject
 
     Q_PROPERTY(QString dateLabel READ dateLabel NOTIFY dateLabelChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
+    Q_PROPERTY(QString syncChip READ syncChip NOTIFY syncChanged)
     Q_PROPERTY(QString journalLine READ journalLine NOTIFY journalChanged)
     Q_PROPERTY(QString stampPlace READ stampPlace NOTIFY journalChanged)
     Q_PROPERTY(QString stampRegion READ stampRegion NOTIFY journalChanged)
@@ -109,6 +111,9 @@ public:
 
     QString dateLabel() const;
     QString fixtureBanner() const;
+    /// app-spec 5.2 chip. Empty while the day is live, idle, or still checking;
+    /// a glyph once the repository is serving rows it could not refresh (K5).
+    QString syncChip() const;
     QString journalLine() const;
     QString stampPlace() const;
     QString stampRegion() const;
@@ -146,6 +151,7 @@ signals:
     void selectedOccasionChanged();
     void detailChanged();
     void artworkStateChanged();
+    void syncChanged();
 
 private slots:
     void onPollTimeout();
@@ -161,6 +167,8 @@ private:
     /// repository; maybeEnsurePostcard() is the one caller and it gates on both.
     void prefetchOtherDays();
     void syncPollTimer();
+    /// The repository's answer for the visible day, or null when it has none.
+    const DayRow *visibleDayRow() const;
     void rememberVisibleHero();
     void logTodayHero();
     QString effectiveBaseUrl() const;

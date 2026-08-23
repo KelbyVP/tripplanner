@@ -15,6 +15,8 @@ DayRow rowFrom(const DayIdentityRow &row)
     out.kind = row.kind;
     out.portName = row.portName;
     out.country = row.country;
+    out.portTitle = row.portTitle;  // composed by projection, K11
+    out.dayNumber = row.dayNumber;  // from trips.start, K10
     out.shipTimeOffsetMin = row.shipTimeOffsetMin;
     out.id = row.id;
     out.scope = row.scope;
@@ -237,4 +239,18 @@ void DayTripRepository::rebuild()
     m_snapshot.canGoPrev = index > 0;
     m_snapshot.canGoNext = index + 1 < rows.size();
     m_snapshot.isLiveDay = m_selected == m_identity->identitySnapshot().liveDate;
+
+    // The trip-level chrome the journal line paints. The ViewModel reads one
+    // answer and never asks which source produced it: on this path the ship is
+    // trips.ship as stored (K10), the span comes from trips.start/end, and the
+    // fixture banner is empty because these rows are not the design fixture.
+    const DayIdentityTrip trip = m_identity->identitySnapshot().trip;
+    m_snapshot.visible.date = m_day.date;
+    m_snapshot.visible.dayKind = m_day.kind;
+    m_snapshot.visible.portTitle = m_day.portTitle;
+    m_snapshot.visible.dayNumber = m_day.dayNumber;
+    m_snapshot.visible.shipShortName = trip.ship;
+    m_snapshot.visible.dayCount = trip.dayCount;
+    m_snapshot.visible.liveDate = m_identity->identitySnapshot().liveDate;
+    m_snapshot.visible.label.clear(); // K10
 }

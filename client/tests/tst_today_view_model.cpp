@@ -25,6 +25,7 @@
 #include "TodayViewModel.h"
 #include "SkinController.h"
 #include "fake/FakeArtworkTransport.h"
+#include "fake/FakeTripRepository.h"
 
 #include <memory>
 #include <vector>
@@ -135,6 +136,18 @@ private slots:
     void heroSourceAcceptsBareLocalPath();
     void duplicateSettersDoNotRetrigger();
     void skinChangeRefreshesOccasionColors();
+
+    // Brief 10 PR 4 seam 5: Today over a fake ITripRepository. No case here
+    // builds a channel, a transport, or a cache file.
+    void liveSourceNamesTheShipEmptiesTheBannerAndKeepsTheChipSilent();
+    void lastGoodSourcePaintsTheOfflineChipOverTheSameRows();
+    void sourceNoneFallsBackToTheFixtureAndPaintsSyncFailed();
+    void fixtureSourceKeepsTheBannerAndASilentChip();
+    void checkingSourceStaysSilentWhileTheFetchRuns();
+    void notifyAllStartsNoRefreshOnTheRepository();
+    void swipeNextWalksTheRepositoryAndStartsNoRefreshOrHttp();
+    void occasionListFollowsTheRepositoryIncludingAnEmptyMiss();
+    void nestedNotifyAllRepaintsAndStartsNoRefresh();
 
 private:
     ITripRepository *wrap(FixtureTrip *trip)
@@ -2382,6 +2395,247 @@ void TstTodayViewModel::captionPasswordComesFromAssetChannel()
     vm.setBaseUrl(kTestHost);
     vm.setTripRepository(wrap(&m_fixture));
     QTRY_COMPARE(vm.postcardCaption(), QStringLiteral("We sat on the rail."));
+}
+
+// ---------------------------------------------------------------------------
+// Brief 10 PR 4 - seam 5. Today reads one repository. Every case below drives a
+// fake ITripRepository: no channel, no transport, no cache file.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// app-spec 5.2 chips, built from code points so this file stays ASCII and no
+// compiler codepage guess can change what is compared.
+QString offlineChip()
+{
+    return QString(QChar(0x26C5)) + QLatin1String(" off");
+}
+
+QString failedChip()
+{
+    return QString(QChar(0x26A0));
+}
+
+int chromeTokens(const QString &text)
+{
+    return text.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
+}
+
+/// The Halifax day as a repository already tagged it. The label stays set on
+/// purpose: only the source tag may empty the banner (K10).
+TripData overlayHalifax()
+{
+    TripData day;
+    day.label = QStringLiteral("design fixture - not sync");
+    day.shipShortName = QStringLiteral("Norwegian Escape");
+    day.dayCount = 17;
+    day.dayNumber = 3;
+    day.date = QDate(2026, 9, 28);
+    day.liveDate = QDate(2026, 9, 28);
+    day.dayKind = QStringLiteral("port");
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    return day;
+}
+
+TripData overlayDay(const QDate &date, int number, const QString &title)
+{
+    TripData day;
+    day.date = date;
+    day.dayNumber = number;
+    day.portTitle = title;
+    day.dayKind = QStringLiteral("port");
+    return day;
+}
+
+/// Counts the calls the ViewModel is forbidden to make on a repaint or a swipe.
+class CountingTripRepository : public FakeTripRepository
+{
+public:
+    void refresh() override
+    {
+        ++refreshCalls;
+        FakeTripRepository::refresh();
+    }
+
+    bool selectDate(QDate date) override
+    {
+        ++selectDateCalls;
+        return FakeTripRepository::selectDate(date);
+    }
+
+    int refreshCalls{0};
+    int selectDateCalls{0};
+};
+
+} // namespace
+
+void TstTodayViewModel::liveSourceNamesTheShipEmptiesTheBannerAndKeepsTheChipSilent()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.journalLine(), QStringLiteral("Norwegian Escape %1 day 3 of 17")
+                                   .arg(QChar(0x00B7)));
+    QCOMPARE(chromeTokens(vm.journalLine()), 7); // K24
+    QVERIFY(vm.fixtureBanner().isEmpty());       // K10
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+    QCOMPARE(vm.stampRegion(), QStringLiteral("CANADA"));
+    QCOMPARE(vm.stampDate(), QStringLiteral("28 SEP 2026"));
+    QVERIFY(vm.syncChip().isEmpty()); // K5: nothing to say when the day is live
+}
+
+void TstTodayViewModel::lastGoodSourcePaintsTheOfflineChipOverTheSameRows()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Offline);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    // K5: stale rows stay on screen, and the chip says they are stale.
+    QCOMPARE(chromeTokens(vm.journalLine()), 7);
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
+    QVERIFY(vm.fixtureBanner().isEmpty());
+    QCOMPARE(vm.syncChip(), offlineChip());
+}
+
+void TstTodayViewModel::sourceNoneFallsBackToTheFixtureAndPaintsSyncFailed()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Fixture);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Failed);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QCOMPARE(vm.syncChip(), failedChip());
+}
+
+void TstTodayViewModel::fixtureSourceKeepsTheBannerAndASilentChip()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::checkingSourceStaysSilentWhileTheFetchRuns()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Checking);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    // The state table gives checking no chip: the fetch has not failed yet.
+    QVERIFY(vm.syncChip().isEmpty());
+}
+
+void TstTodayViewModel::notifyAllStartsNoRefreshOnTheRepository()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    repo.emitChanged();
+
+    // K25 (2): ensure() belongs to the repository, never to a repaint.
+    QCOMPARE(repo.refreshCalls, 0);
+}
+
+void TstTodayViewModel::swipeNextWalksTheRepositoryAndStartsNoRefreshOrHttp()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    AssetChannel channel(fake, kArtworkDescriptor);
+    channel.setPassword(QStringLiteral("secret"));
+
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setDays({overlayDay(QDate(2026, 9, 26), 1, QStringLiteral("New York, USA")),
+                  overlayHalifax(),
+                  overlayDay(QDate(2026, 9, 29), 4, QStringLiteral("Sydney NS, Canada"))});
+
+    TodayViewModel vm(nullptr);
+    vm.setArtworkChannel(&channel);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Monday, September 28"));
+    const int before = fake.calls().size();
+
+    vm.selectNextDay();
+
+    // K25 (3): the pager walks the list. No refresh, no extra request.
+    QCOMPARE(vm.dateLabel(), QStringLiteral("Tuesday, September 29"));
+    QCOMPARE(repo.refreshCalls, 0);
+    QCOMPARE(fake.calls().size(), before);
+}
+
+void TstTodayViewModel::occasionListFollowsTheRepositoryIncludingAnEmptyMiss()
+{
+    CountingTripRepository repo;
+    TripData withEvents = overlayHalifax();
+    Occasion breakfast;
+    breakfast.time = QStringLiteral("7:30 AM");
+    breakfast.name = QStringLiteral("Breakfast");
+    withEvents.occasions = {breakfast};
+    repo.setSource(Source::Live);
+    repo.setVisible(withEvents);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.occasions()->rowCount(), 1);
+
+    // K14: a repository that cannot place the day answers with no events, and
+    // Today paints that emptiness rather than the previous day's list.
+    TripData missed = overlayHalifax();
+    missed.occasions.clear();
+    repo.setVisible(missed);
+    repo.emitChanged();
+    QCOMPARE(vm.occasions()->rowCount(), 0);
+}
+
+void TstTodayViewModel::nestedNotifyAllRepaintsAndStartsNoRefresh()
+{
+    CountingTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(overlayHalifax());
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QSignalSpy occasions(&vm, &TodayViewModel::occasionsChanged);
+    bool reentered = false;
+    QObject::connect(&vm, &TodayViewModel::journalChanged, &vm, [&] {
+        if (reentered)
+            return;
+        reentered = true;
+        repo.emitChanged(); // K25 (4): re-entry is harmless; no flag guards it
+    });
+
+    repo.emitChanged();
+    QVERIFY(reentered);
+    QVERIFY2(occasions.count() >= 2,
+             "a re-entrancy flag would have swallowed the nested repaint");
+    QCOMPARE(repo.refreshCalls, 0);
+    QCOMPARE(vm.stampPlace(), QStringLiteral("HALIFAX"));
 }
 
 QTEST_MAIN(TstTodayViewModel)

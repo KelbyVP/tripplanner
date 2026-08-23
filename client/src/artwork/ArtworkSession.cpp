@@ -115,6 +115,9 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     session->configureFromEnvironment();
     viewModel->setArtworkChannel(session->channel());
     viewModel->setCaptionChannel(session->captionChannel());
-    // The day-identity channel stays unbound here. Brief 10 PR 4 hands the
-    // repository to the ViewModel; until then Today paints the fixture.
+    // Brief 10 PR 4. The repository owns the K5 source order, so Today asks it
+    // for the visible day and never asks which source answered. With TP_URL or
+    // the password unset the channel stays idle and this serves the fixture,
+    // so look-lock does not move (K6, K7, K24).
+    viewModel->setTripRepository(session->tripRepository());
 }

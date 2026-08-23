@@ -31,6 +31,7 @@ private slots:
     void idleChannelServesTheFixtureAndReadsNoCache();
     void firstConfiguredReadStartsOneRefreshAndNoMore();
     void liveRowsBecomeTheVisibleDayAndTagTheSourceLive();
+    void liveRowsCarryTheJournalChromeAndEmptyTheBanner();
     void liveRowCarriesShipTimeOffsetAndScope();
     void lastGoodRowsTagTheSourceLastGoodOnAFailedFetch();
     void offlineKeepsLastGoodAndReportsOffline();
@@ -242,6 +243,37 @@ void TstDayTripRepository::liveRowsBecomeTheVisibleDayAndTagTheSourceLive()
     QCOMPARE(repo.snapshot().isLiveDay, true);
     QCOMPARE(repo.snapshot().canGoPrev, true);
     QCOMPARE(repo.snapshot().canGoNext, true);
+}
+
+// Brief 10 PR 4, K10. The trip-level chrome the journal line paints comes from
+// the repository, so no ViewModel getter branches on "live else fixture".
+void TstDayTripRepository::liveRowsCarryTheJournalChromeAndEmptyTheBanner()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDays());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    // trips.ship as stored, never the fixture short name (K10, Q1).
+    QCOMPARE(repo.snapshot().visible.shipShortName, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(repo.snapshot().visible.dayCount, 17);
+    QCOMPARE(repo.snapshot().visible.date, kHalifax);
+    QCOMPARE(repo.snapshot().visible.dayKind, QStringLiteral("port"));
+    QCOMPARE(repo.snapshot().visible.portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(repo.snapshot().visible.dayNumber, 3);
+    // K10: an empty banner is a claim that these rows are not the design file.
+    QVERIFY(repo.snapshot().visible.label.isEmpty());
+
+    // The projected day carries the same two values, so a getter reads one row.
+    QCOMPARE(repo.visibleDay()->portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(repo.visibleDay()->dayNumber, 3);
 }
 
 void TstDayTripRepository::liveRowCarriesShipTimeOffsetAndScope()

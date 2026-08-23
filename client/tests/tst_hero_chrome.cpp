@@ -7,6 +7,7 @@
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "LeaveByViewModel.h"
+#include "fake/FakeTripRepository.h"
 
 #include <memory>
 #include <vector>
@@ -19,6 +20,9 @@ private slots:
     void init();
 
     void chromeWordCountPinsTheBoundStrings();
+    void liveOverlayPinsSevenJournalTokensAndASilentChip();
+    void lastGoodOverlayPinsAVisibleChip();
+    void wordBudgetAllowListNamesTheSyncChip();
     void manifestLoadNotifiesTheViewModel();
     void heroSourceUsesManifestEntry();
     void heroSourceFallsBackToDayKindPlate();
@@ -90,6 +94,72 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     QCOMPARE(leaveByWords, 64);
 
     QCOMPARE(wordCount(today.fixtureBanner()), 5);
+    // K5: the idle path has nothing to report, so the chip adds no word.
+    QCOMPARE(wordCount(today.syncChip()), 0);
+}
+
+namespace {
+
+/// The Halifax day as a configured repository already tagged it. The label
+/// stays set: only the source tag may empty the banner (K10).
+TripData liveHalifax()
+{
+    TripData day;
+    day.label = QStringLiteral("design fixture - not sync");
+    day.shipShortName = QStringLiteral("Norwegian Escape");
+    day.dayCount = 17;
+    day.dayNumber = 3;
+    day.date = QDate(2026, 9, 28);
+    day.liveDate = QDate(2026, 9, 28);
+    day.dayKind = QStringLiteral("port");
+    day.portTitle = QStringLiteral("Halifax, Canada");
+    return day;
+}
+
+} // namespace
+
+// K24: a configured live overlay is a separate pin. The idle numbers above do
+// not move; this one counts the middle dot as the helper always has.
+void TstHeroChrome::liveOverlayPinsSevenJournalTokensAndASilentChip()
+{
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(liveHalifax());
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel today(nullptr);
+    today.setTripRepository(&repo);
+
+    QCOMPARE(wordCount(today.journalLine()), 7);
+    QCOMPARE(wordCount(today.fixtureBanner()), 0);
+    QCOMPARE(wordCount(today.syncChip()), 0);
+}
+
+void TstHeroChrome::lastGoodOverlayPinsAVisibleChip()
+{
+    FakeTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(liveHalifax());
+    repo.setState(SyncState::Failed);
+
+    TodayViewModel today(nullptr);
+    today.setTripRepository(&repo);
+
+    QCOMPARE(wordCount(today.journalLine()), 7);
+    QCOMPARE(wordCount(today.fixtureBanner()), 0);
+    // K5: stale rows never paint with every state signal suppressed.
+    QVERIFY(!today.syncChip().isEmpty());
+}
+
+// The chip is chrome, so a rename must fail the word-budget gate rather than
+// paint an unknown bind name.
+void TstHeroChrome::wordBudgetAllowListNamesTheSyncChip()
+{
+    QFile gate(QStringLiteral(TP_CLIENT_ROOT) + QStringLiteral("/tools/word_budget_check.py"));
+    QVERIFY2(gate.open(QIODevice::ReadOnly), "word_budget_check.py is missing");
+    const QString body = QString::fromUtf8(gate.readAll());
+    QVERIFY2(body.contains(QStringLiteral("\"Today.syncChip\"")),
+             "CHROME must name Today.syncChip");
 }
 
 void TstHeroChrome::manifestLoadNotifiesTheViewModel()

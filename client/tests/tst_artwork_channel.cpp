@@ -19,6 +19,7 @@
 #include "ArtworkEnsure.h"
 #include "DayIdentityDescriptor.h"
 #include "ITripRepository.h"
+#include "TodayViewModel.h"
 #include "AssetReplyRouter.h"
 #include "ArtworkPipelineLog.h"
 #include "BlockedQmlNetwork.h"
@@ -325,7 +326,7 @@ private slots:
     void testEnvironmentUnsetsUrlAndPassword();
     void sessionChannelByDescriptorIsOnePerDescriptor();
     void sessionChannelByUnknownDescriptorIsNull();
-    void sessionOwnsOneTripRepositoryAndLeavesItUnbound();
+    void sessionOwnsOneTripRepositoryAndBindsItToToday();
     void sessionIdleWhenEnvEmptyIgnoresLastGoodOnDisk();
     void sessionConfiguresIdentityFromEnvAndCachesUnderDays();
     void sessionReservationPicksTripAmongTwo();
@@ -3874,7 +3875,7 @@ void TstAssetChannel::sessionChannelByUnknownDescriptorIsNull()
     QCOMPARE(session.channel(stranger), nullptr);
 }
 
-void TstAssetChannel::sessionOwnsOneTripRepositoryAndLeavesItUnbound()
+void TstAssetChannel::sessionOwnsOneTripRepositoryAndBindsItToToday()
 {
     clearIdentityEnv();
     ArtworkSession session;
@@ -3885,13 +3886,20 @@ void TstAssetChannel::sessionOwnsOneTripRepositoryAndLeavesItUnbound()
     QCOMPARE(repo->source(), Source::Fixture);
     QCOMPARE(repo->state(), SyncState::Idle);
 
-    // PR 3 leaves the repository unbound: TodayViewModel::create needs no edit
-    // here, and attachTo must not hand this repository to the ViewModel yet.
+    // Brief 10 PR 4: attachTo hands this repository to Today, so identity
+    // chrome follows the channel when the env configures one. PR 3 left it
+    // unbound; that hold is over.
     const QString src = readTextFile(
         clientRootPath() + QStringLiteral("/src/artwork/ArtworkSession.cpp"));
     QVERIFY2(!src.isEmpty(), "ArtworkSession.cpp is missing");
-    QVERIFY2(!src.contains(QStringLiteral("setTripRepository")),
-             "PR 3 must leave the day repository unbound; PR 4 binds it");
+    QVERIFY2(src.contains(QStringLiteral("setTripRepository")),
+             "PR 4 must hand the day repository to the ViewModel");
+
+    // The env is clear, so the bound repository still serves the fixture (K6).
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    QCOMPARE(today.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QVERIFY(today.syncChip().isEmpty());
 }
 
 void TstAssetChannel::sessionIdleWhenEnvEmptyIgnoresLastGoodOnDisk()

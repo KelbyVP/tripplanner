@@ -54,6 +54,21 @@ Item {
                 font.pixelSize: 17
             }
 
+            // app-spec 5.2 sync strip: a glyph at the trailing edge, absent when
+            // the day is live. The ViewModel composes it; this reads it.
+            Text {
+                id: syncChip
+                objectName: "syncChip"
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.pageInset
+                anchors.baseline: journalHead.baseline
+                text: Today.syncChip
+                visible: Today.syncChip.length > 0
+                color: Skin.penRed
+                font.family: Skin.fontSans
+                font.pixelSize: 14
+            }
+
             MouseArea {
                 id: liveDayCue
                 objectName: "liveDayCue"

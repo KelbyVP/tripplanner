@@ -41,11 +41,17 @@ struct WriteReceipt {
 };
 
 /// Domain day. Display strings stay on TripData.
+///
+/// portTitle and dayNumber are projections, not server columns: the repository
+/// composes them once so no ViewModel splits a string or counts a calendar
+/// (Brief 10 K10, K11).
 struct DayRow {
     QDate date;
     QString kind;
     QString portName;
     QString country;
+    QString portTitle;
+    int dayNumber{0};
     std::optional<int> shipTimeOffsetMin;
     std::optional<int> allAboardMin;
     std::optional<int> arrivalMin;
@@ -73,6 +79,8 @@ inline DayRow dayRowFrom(const TripData &data)
     row.date = data.date;
     row.kind = data.dayKind;
     row.slackMinutes = data.slackMinutes;
+    row.portTitle = data.portTitle;
+    row.dayNumber = data.dayNumber;
     const int comma = data.portTitle.indexOf(QLatin1Char(','));
     if (comma < 0) {
         row.portName = data.portTitle;

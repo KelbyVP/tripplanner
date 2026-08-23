@@ -17,6 +17,12 @@
 
 namespace {
 
+// app-spec 5.2 glyphs and the journal separator, written as code points so this
+// file stays ASCII and no compiler codepage guess can change what is painted.
+const QChar kOfflineGlyph(0x26C5); // sun behind cloud
+const QChar kFailedGlyph(0x26A0);  // warning sign
+const QChar kMiddleDot(0x00B7);
+
 /// K14 first tier: a local cache file URL. Remote URLs never win.
 QString localPathFromCacheUrl(const QString &url)
 {
@@ -394,6 +400,15 @@ void TodayViewModel::setArtworkState(const QString &state)
     emit journalChanged();
 }
 
+/// The one day every getter formats. The repository has already applied the K5
+/// source order, so no getter asks which source answered.
+const DayRow *TodayViewModel::visibleDayRow() const
+{
+    return m_repo ? m_repo->visibleDay() : nullptr;
+}
+
+// K25: every step here is projection. No step performs I/O, no step asks the
+// repository to refresh, and no flag guards re-entry.
 void TodayViewModel::notifyAll()
 {
     m_occasions.setRows(m_repo ? m_repo->occasions() : QVector<Occasion>{});
@@ -404,6 +419,7 @@ void TodayViewModel::notifyAll()
     emit fixtureChanged();
     emit dateLabelChanged();
     emit journalChanged();
+    emit syncChanged();
     emit occasionsChanged();
     if (selectionChanged)
         emit selectedOccasionChanged();
@@ -412,47 +428,78 @@ void TodayViewModel::notifyAll()
 
 QString TodayViewModel::dateLabel() const
 {
-    if (!m_repo || !m_repo->snapshot().visible.date.isValid())
+    const DayRow *day = visibleDayRow();
+    if (!day || !day->date.isValid())
         return QString();
     // Voyage date, not the system clock. QLocale::c so banners do not follow the machine.
-    return QLocale::c().toString(m_repo->snapshot().visible.date, QStringLiteral("dddd, MMMM d"));
+    return QLocale::c().toString(day->date, QStringLiteral("dddd, MMMM d"));
 }
 
 QString TodayViewModel::fixtureBanner() const
 {
-    return m_repo ? m_repo->snapshot().visible.label : QString();
+    if (!m_repo || m_repo->source() != Source::Fixture)
+        return QString(); // K10: an empty banner claims the day is not the fixture
+    return m_repo->snapshot().visible.label;
+}
+
+QString TodayViewModel::syncChip() const
+{
+    if (!m_repo)
+        return QString();
+    QString glyph;
+    switch (m_repo->state()) {
+    case SyncState::Offline:
+        glyph = QString(kOfflineGlyph) + QLatin1String(" off");
+        break;
+    case SyncState::Failed:
+        glyph = QString(kFailedGlyph);
+        break;
+    case SyncState::Idle:
+    case SyncState::Checking:
+    case SyncState::Ready:
+        return QString(); // nothing to report; the strip stays absent
+    }
+    // app-spec 5.2 pairs the glyph with the queued-change count. This channel
+    // is read-only (K3), so there is usually nothing to count and the number
+    // is dropped rather than painted as a zero.
+    const int queued = m_repo->pending().size();
+    if (queued > 0)
+        glyph += QLatin1Char(' ') + QString(kMiddleDot) + QLatin1Char(' ')
+            + QString::number(queued);
+    return glyph;
 }
 
 QString TodayViewModel::journalLine() const
 {
-    if (!m_repo)
+    const DayRow *day = visibleDayRow();
+    if (!day)
         return QString();
     const TripData &trip = m_repo->snapshot().visible;
-    return QStringLiteral("%1 · day %2 of %3")
+    return QStringLiteral("%1 %2 day %3 of %4")
         .arg(trip.shipShortName)
-        .arg(trip.dayNumber)
+        .arg(kMiddleDot)
+        .arg(day->dayNumber)
         .arg(trip.dayCount);
 }
 
 QString TodayViewModel::stampPlace() const
 {
-    if (!m_repo)
-        return QString();
-    return splitOnce(m_repo->snapshot().visible.portTitle, QLatin1Char(',')).first.toUpper();
+    const DayRow *day = visibleDayRow();
+    return day ? day->portName.toUpper() : QString();
 }
 
 QString TodayViewModel::stampRegion() const
 {
-    if (!m_repo)
-        return QString();
-    return splitOnce(m_repo->snapshot().visible.portTitle, QLatin1Char(',')).second.trimmed().toUpper();
+    const DayRow *day = visibleDayRow();
+    return day ? day->country.trimmed().toUpper() : QString();
 }
 
 QString TodayViewModel::stampDate() const
 {
-    if (!m_repo || !m_repo->snapshot().visible.date.isValid())
+    const DayRow *day = visibleDayRow();
+    if (!day || !day->date.isValid())
         return QString();
-    return QLocale::c().toString(m_repo->snapshot().visible.date, QStringLiteral("dd MMM yyyy")).toUpper();
+    return QLocale::c().toString(day->date, QStringLiteral("dd MMM yyyy")).toUpper();
 }
 
 QString TodayViewModel::postcardCaption() const

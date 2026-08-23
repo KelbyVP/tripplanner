@@ -43,6 +43,9 @@ CHROME = {
     "Today.stampRegion",
     "Today.stampDate",
     "Today.fixtureBanner",
+    # app-spec 5.2 sync strip. Absent at rest, so it adds no at-rest word; it is
+    # listed here so a rename fails this gate instead of painting an unknown bind.
+    "Today.syncChip",
     "Today.closeLabel",
     "LeaveBy.clockLine",
     "LeaveBy.positionLabel",
