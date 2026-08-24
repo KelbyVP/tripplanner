@@ -364,7 +364,15 @@ void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
                           QStringLiteral("fixture/DayTripRepository.cpp")}));
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::formatShip12")),
              QStringList({QStringLiteral("artwork/OccasionMapper.cpp"),
-                          QStringLiteral("ashore/AshoreWindow.cpp")}));
+                          QStringLiteral("ashore/AshoreWindow.cpp"),
+                          QStringLiteral("leaveby/LeaveByEngine.cpp")}));
+
+    // Brief 13 PR 2. The leave-by engine formats five clocks and parses none,
+    // and it is the only caller of the ship-clock shift. Naming it here is
+    // reuse: the list still fails on an unnamed fourth site, and the ViewModel
+    // stays off it, which is the point - it is the tempting one.
+    QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::shipTime")),
+             QStringList({QStringLiteral("leaveby/LeaveByEngine.cpp")}));
 
     // Named explicitly because these three are the tempting places for a
     // fourth: the painter, and the two layers that carry the strings. None of

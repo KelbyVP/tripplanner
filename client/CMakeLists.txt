@@ -35,6 +35,7 @@ set(TP_DOMAIN_SOURCES
     src/time/TimeDomain.cpp
     src/ashore/AshoreWindow.cpp
     src/leaveby/LeaveByWalkPack.cpp
+    src/leaveby/LeaveByEngine.cpp
 )
 qt_add_library(TripPlannerDomain STATIC ${TP_DOMAIN_SOURCES})
 # TripPlannerCore links Domain PUBLIC below, and tp_add_cpp_test links Core, so

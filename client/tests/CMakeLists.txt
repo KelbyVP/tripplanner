@@ -129,6 +129,11 @@ tp_add_cpp_test(tst_ashore_window tst_ashore_window.cpp)
 # and no Network module on this binary.
 tp_add_cpp_test(tst_leave_by_walk_pack tst_leave_by_walk_pack.cpp)
 
+# Brief 13 seam 2: the pure leave-by engine. Both clocks arrive as arguments, so
+# there is no wall clock, no file and no transport on this binary, and no
+# Network module.
+tp_add_cpp_test(tst_leave_by_engine tst_leave_by_engine.cpp)
+
 # Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,
 # and no Network module on this binary.
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)

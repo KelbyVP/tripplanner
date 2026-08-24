@@ -339,15 +339,25 @@ struct AssetDescriptor {
 int parseShipHhmm(QStringView);                 // else -1          LANDED
 QString formatShip12(int minutes);              // 957 -> "3:57"    LANDED
 std::optional<int> offsetFor(const DayRow&);                     // not built
-QDateTime shipTime(QDateTime utc, int offsetMin);                // not built
+QDateTime shipTime(QDateTime utc, int offsetMin);                 // LANDED
 DeviceClock solve(QVector<PhotoStamp>, const Itinerary&);        // not built
 ```
 
-**Partly landed, Brief 12 PR 3.** The module exists with the **two** functions marked above and no
-others. Briefs 12 and 13 both need those two, and Brief 12's K22 forbids `AshoreWindow` from
-declaring either, so the module could not wait; the remaining three are later Plane 4 work and are
-deliberately **not** declared. A declaration nothing implements, sitting beside a live duplicate of
-the same fact, is precisely the shape that let gap C46 survive its own fix.
+**Partly landed, Brief 12 PR 3 and Brief 13 PR 2.** The module exists with the **three** functions
+marked `LANDED` above and no others. Briefs 12 and 13 both need the first two, and Brief 12's K22
+forbids `AshoreWindow` from declaring either, so the module could not wait. `shipTime` landed in
+Brief 13 PR 2 **with its caller in the same change** — `leaveby/LeaveByEngine.cpp` is the one
+site, and it is what turns a UTC instant into the ship's wall clock so rule R1 can compare the
+ship's calendar day against the day being painted. It is defined **inside** the
+`namespace TimeDomain { }` block: the qualified `QDateTime TimeDomain::shipTime(...)` form would put
+a `TimeDomain::` token in `time/TimeDomain.cpp` and fail the third Guard A list below on a correct
+implementation.
+
+The other two are later Plane 4 work and are deliberately **not** declared. A declaration nothing
+implements, sitting beside a live duplicate of the same fact, is precisely the shape that let gap
+C46 survive its own fix. `offsetFor` has a second reason: it would be a one-line accessor over an
+already-`std::optional<int>` `DayRow` field, and it would make `TripPlannerDomain` depend on
+`src/data`, inverting the layering. `LeaveByEngine` reads `row.shipTimeOffsetMin` directly.
 
 **C13 now holds end to end on the client.** `DayRow::shipTimeOffsetMin` had always been
 `std::optional<int>`, but `DayIdentityRow` declared it `int{0}` and the projection assigned one
@@ -367,8 +377,13 @@ duration body names the offset one again. The **server** half of C13 — making
 Two source greps in `client/tests/tst_ashore_window.cpp` keep the module singular. **Guard A** is an
 **equality** between the sorted list of files under `client/src/` that name
 `TimeDomain::parseShipHhmm` and the three allowed ones (`artwork/OccasionMapper.cpp`,
-`data/ITripRepository.h`, `fixture/DayTripRepository.cpp`), and the same for `formatShip12` and its
-two. **Guard B** sweeps every `.cpp` and `.h` under `client/src/`, comments stripped, for the shapes
+`data/ITripRepository.h`, `fixture/DayTripRepository.cpp`), the same for `formatShip12` and its
+**three** (`artwork/OccasionMapper.cpp`, `ashore/AshoreWindow.cpp`, `leaveby/LeaveByEngine.cpp` —
+Brief 13 PR 2 added the last, in the PR that made the call), and the same for `shipTime` and its
+one (`leaveby/LeaveByEngine.cpp`). Brief 13's five formatted clocks — the numeral, the painted
+all-aboard, the subtraction column's two bookends, the ship clock line and the phone clock line —
+are all that one call site; `LeaveByViewModel.cpp` stays off every list, which is the point, since
+it is the tempting one. **Guard B** sweeps every `.cpp` and `.h` under `client/src/`, comments stripped, for the shapes
 a clock is built out of — `% 12`, `+ 11`, `.at(2)`, `left(2)`, `mid(3, 2)`, `":"`, `':'`,
 `QRegularExpression`, `"AM"`, `"PM"` — and requires each shape's file list to equal a named
 allowlist in which every entry but `time/TimeDomain.cpp` carries a `why` string; an empty `why`
