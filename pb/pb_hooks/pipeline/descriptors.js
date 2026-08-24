@@ -189,15 +189,123 @@ var CAPTION_DESCRIPTOR = {
   logTag: "caption",
 }
 
+/**
+ * Walk minutes (Brief 13 follow-up). The third asset type, and the proof that
+ * the second one did not hard-code a pair: everything walk needs that neither
+ * of the other two has is a slot below, and the only new files are a pure
+ * prompt library and a curated method pack.
+ *
+ * Three slots carry the whole of what makes a walk different:
+ *
+ *   requiredValues   a day with no trip, no port name or no country is not a
+ *                    shore stop. Every sea day carries country "", so the sea
+ *                    days drop out on the truthiness gate that already exists
+ *                    (enqueue.hasRequiredValues) rather than on a new engine
+ *                    slot that tests `kind`.
+ *   rowFields        the trip, so coalesce.matches can read the partition off
+ *                    the thin live row. Without it another trip's walk row
+ *                    reads as this trip's duplicate.
+ *   liveQuery        "all", for the same reason: the SQL filter narrows on
+ *                    subject_key and role only, so the partition has to be
+ *                    applied in JS over the whole set.
+ */
+var WALK_DESCRIPTOR = {
+  name: "walk",
+  collection: "walks",
+  catalogTable: "WALK_OF",
+  role: "ashore",
+  packModule: "walk_method_pack.js",
+  packField: "method",
+  packBucket: "methods",
+  // fillWalkCreate takes the named method entry, the way the artwork fill takes
+  // the named style: the whole pack is not the argument, but the entry still
+  // has to resolve, which is what packBucket is validated against.
+  packArg: "entry",
+  promptModule: "walk_lib.js",
+  fill: "fillWalkCreate",
+  fillExtra: null,
+  // walk_lib imports no catalog, so the engine copies spec.facts off the
+  // projected row (resolve.copyFacts) - caption's choice, not artwork's.
+  factsFn: null,
+  contextShape: "subject",
+  contextFn: "contextFromSubject",
+  requires: {
+    asset: [
+      "created",
+      "updated",
+      "trip",
+      "subject_key",
+      "role",
+      "status",
+      "scope",
+      "created_by",
+    ],
+    subject: ["scope", "trip", "port_name", "country"],
+  },
+  // A shore stop, and only a shore stop. Truthiness, not a kind test.
+  requiredValues: ["trip", "port_name", "country"],
+  // A port key repeats across trips, so without the partition a second trip
+  // would silently never enqueue.
+  partitionField: "trip",
+  order: { key: "created", tiebreak: "id", direction: "asc" },
+  publishOrder: { key: "created", tiebreak: "id", direction: "desc" },
+  // Artwork's set, not caption's: an approved walk is a cache hit, because the
+  // minutes do not go stale on a day write.
+  liveStatuses: ["requested", "generating", "review", "approved", "published"],
+  lastGoodStatuses: [],
+  coalescePolicy: "skip-if-live",
+  liveQuery: "all",
+  rowFields: ["trip"],
+  identityFields: [
+    "subject_collection",
+    "subject_id",
+    "role",
+    "scope",
+    "created_by",
+  ],
+  bodyFields: ["trip"],
+  // port_name and country are stamped columns so the exporter keys on a column
+  // rather than doing subject_key string surgery.
+  stampFields: [
+    "trip",
+    "subject_key",
+    "port_name",
+    "country",
+    "status",
+    "prompt",
+    "prompt_source",
+    "prompt_hash",
+    "prompt_version",
+    "method_version",
+    "seed",
+    "attempt",
+  ],
+  optionalStampFields: ["bundle_key"],
+  snapshotField: null,
+  contextFallbackFields: [],
+  provenanceFields: [
+    "prompt",
+    "prompt_hash",
+    "prompt_version",
+    "method_version",
+    "provider_id",
+    "model_id",
+    "seed",
+    "params_json",
+  ],
+  logTag: "walk",
+}
+
 /** Every descriptor, for boot validation. */
-var ALL = [ARTWORK_DESCRIPTOR, CAPTION_DESCRIPTOR]
+var ALL = [ARTWORK_DESCRIPTOR, CAPTION_DESCRIPTOR, WALK_DESCRIPTOR]
 
 /** Descriptors the after-success engine drives. */
-var ENQUEUE = [ARTWORK_DESCRIPTOR, CAPTION_DESCRIPTOR]
+var ENQUEUE = [ARTWORK_DESCRIPTOR, CAPTION_DESCRIPTOR, WALK_DESCRIPTOR]
 
 module.exports = {
   ARTWORK_DESCRIPTOR: ARTWORK_DESCRIPTOR,
   CAPTION_DESCRIPTOR: CAPTION_DESCRIPTOR,
+  WALK_DESCRIPTOR: WALK_DESCRIPTOR,
   ALL: ALL,
   ENQUEUE: ENQUEUE,
 }

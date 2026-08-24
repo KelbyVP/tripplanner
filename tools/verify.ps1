@@ -161,6 +161,7 @@ try {
     @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" },
     @{ Script = "tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
     @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
+    @{ Script = "tools/sync-walk-methods.mjs"; Fail = "walk method JSON/JS twin drift (sync-walk-methods failed)"; LogName = "sync-walk-methods" },
     @{ Script = "tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
@@ -372,6 +373,13 @@ try {
     "tests/pipeline/coalesce.test.js",
     "tests/pipeline/enqueue_engine.test.js",
     "tests/pipeline/caption_engine.test.js",
+    "tests/walk/contract.test.js",
+    "tests/walk/catalog.test.js",
+    "tests/walk/method_pack.test.js",
+    "tests/walk/lib.test.js",
+    "tests/walk/preview.test.js",
+    "tests/walk/enqueue.test.js",
+    "tests/walk/after_write.test.js",
     "tests/occasions/display_fields.test.js",
     "tests/ashore/lib.test.js",
     "tests/ashore/hooks.test.js",

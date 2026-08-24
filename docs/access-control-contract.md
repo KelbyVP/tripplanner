@@ -339,6 +339,7 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | `conflicts` | T1 | Visible to the scope whose row is contested. Migration 012 moves the row to T6 and narrows it to the participants and the scope owners. See §11 |
 | `artworks` | T1 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal |
 | `captions` | T1 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. |
+| `walks` | T1 | Walk minutes as pipeline output. Polymorphic subject (`subject_collection` + `subject_id`), keyed `(trip, subject_key, role)`. Not in `PARENT_OF`; the engine supplies `scope` from the subject day. `AFTER_WRITE` `assertWalkSubjectScope`. T1, never T5: a derived artifact outside scope would break I6. Members read the minutes. Editors write. |
 | `device_clocks` | T4 | A device's offset is the owner's business |
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | |

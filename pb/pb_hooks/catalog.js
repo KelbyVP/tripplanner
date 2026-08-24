@@ -148,6 +148,39 @@ module.exports = {
     },
   },
 
+  /**
+   * Subject types that may request walk minutes. A third table, not a second
+   * role on ARTWORK_OF: `assertCatalogTable` validates `spec[packField]`
+   * against `pack[packBucket]`, so a walk descriptor reading ARTWORK_OF would
+   * demand that every artwork row also name a walk method.
+   *
+   * The subject is `days`, keyed exactly as ARTWORK_OF.days is. `places` would
+   * be the tidier noun and is referenced by zero hooks and zero tools, so it
+   * would mean seeding a second entity before a single walk row could exist.
+   *
+   * Sea days drop out with no engine slot at all: `requiredValues` on the
+   * descriptor is a truthiness gate, and every sea day carries country "".
+   * That is why there is no `requiredMatch` slot and no `kind` test here.
+   */
+  WALK_OF: {
+    days: {
+      roles: ["ashore"],
+      facts: ["port_name", "country", "kind", "date"],
+      subjectKey: ["country", "port_name"],
+      method: "pier-to-centre-2026.08",
+      project: ["port_name", "country", "date", "trip"],
+      isoFields: ["date"],
+      // A THIRD list, never defaulted to `facts`. Walk minutes are a property
+      // of the place, so a Brief 12 ashore-time edit or a date fix must not
+      // re-enqueue a row whose port has not moved.
+      dirtyOn: ["country", "port_name"],
+      context: { timeOfDay: null, place: false },
+      parent: null,
+      sources: [],
+      dirtySignals: [],
+    },
+  },
+
   PARENT_OF: {
     segments: { field: "trip", collection: "trips" },
     days: { field: "trip", collection: "trips" },
@@ -176,5 +209,6 @@ module.exports = {
     packing_plans: "assertPackingPlanRefsExist",
     artworks: "assertArtworkSubjectScope",
     captions: "assertCaptionSubjectScope",
+    walks: "assertWalkSubjectScope",
   },
 }

@@ -323,10 +323,24 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
     )
   })
 
-  it("the whole catalog still resolves, and days is the eighth entry (edge)", () => {
+  it("the whole catalog still resolves, days among its nine entries (edge)", () => {
+    // The count moves whenever a collection gains a check - `walks` made it
+    // nine - so it is asserted alongside the names rather than on its own: a
+    // silent DROP is what this catches, and a name list says which one went.
     installGlobals()
     assert.doesNotThrow(() => dispatch.validateAfterWriteCatalog())
-    assert.equal(Object.keys(catalog.AFTER_WRITE).length, 8)
+    assert.deepEqual(Object.keys(catalog.AFTER_WRITE).sort(), [
+      "activities",
+      "album_media",
+      "artworks",
+      "captions",
+      "days",
+      "occasions",
+      "outfits",
+      "packing_plans",
+      "walks",
+    ])
+    assert.equal(Object.keys(catalog.AFTER_WRITE).length, 9)
   })
 
   it("the Plane 1 kernel never learns the name (error)", () => {
