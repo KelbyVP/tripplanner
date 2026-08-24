@@ -1,0 +1,85 @@
+/// <reference path="../pb_data/types.d.ts" />
+/**
+ * Pure ashore-window helpers (Brief 12).
+ * No database, no network, no clock, no PocketBase types.
+ *
+ * K4: one parse. `parseShipTime` is re-exported from timeline_lib by identity,
+ * never re-declared here, so the zero-padded HH:MM regex lives in exactly one
+ * file. The require is at module top level (the lib-to-lib form of
+ * caption_lib.js:7 and artwork_prompt_lib.js:8-9) because a lazy require inside
+ * a function body would hand back a different function object.
+ */
+
+var timeline = require("./timeline_lib.js")
+
+/** Migration 013 field order. Drives the message order in validateDayAshore. */
+var ASHORE_TIME_FIELDS = ["arrival", "gangway_open", "all_aboard"]
+var ASHORE_MINUTE_FIELDS = [
+  "tender_out_min",
+  "tender_back_min",
+  "gangway_queue_min",
+]
+
+/** Absent or empty is never an error (K19). `false` is a value, not a blank. */
+function isBlank(v) {
+  return v == null || String(v).trim() === ""
+}
+
+/**
+ * K5: a window exists only when both bounds parse. K18: a wrap
+ * (all_aboard < gangway_open) is a legal overnight call, not an error.
+ * @returns {boolean}
+ */
+function hasWindow(open, close) {
+  return (
+    timeline.parseShipTime(open) !== null &&
+    timeline.parseShipTime(close) !== null
+  )
+}
+
+/** A duration is a finite number >= 0 with no upper bound. A boolean is not one. */
+function isNonNegativeNumber(v) {
+  if (typeof v === "boolean") return false
+  var n = Number(v)
+  return isFinite(n) && n >= 0
+}
+
+/**
+ * Field-shape validation for the seven `days` call-time columns (K19).
+ * Never requires a pair: an incomplete port row is legal on the server and the
+ * client is what hides it (K5/K6).
+ *
+ * @param {object} values plain values bag, never a PocketBase record
+ * @returns {string[]} messages in migration field order, [] when the row is fine
+ */
+function validateDayAshore(values) {
+  var v = values && typeof values === "object" ? values : {}
+  var errors = []
+  var i
+  for (i = 0; i < ASHORE_TIME_FIELDS.length; i++) {
+    var tf = ASHORE_TIME_FIELDS[i]
+    if (isBlank(v[tf])) continue
+    if (timeline.parseShipTime(v[tf]) === null) {
+      errors.push("days." + tf + " must be HH:MM")
+    }
+  }
+  if (!isBlank(v.tender) && typeof v.tender !== "boolean") {
+    errors.push("days.tender must be a boolean")
+  }
+  for (i = 0; i < ASHORE_MINUTE_FIELDS.length; i++) {
+    var mf = ASHORE_MINUTE_FIELDS[i]
+    if (isBlank(v[mf])) continue
+    if (!isNonNegativeNumber(v[mf])) {
+      errors.push("days." + mf + " must be a number >= 0")
+    }
+  }
+  return errors
+}
+
+module.exports = {
+  ASHORE_TIME_FIELDS: ASHORE_TIME_FIELDS,
+  ASHORE_MINUTE_FIELDS: ASHORE_MINUTE_FIELDS,
+  parseShipTime: timeline.parseShipTime,
+  hasWindow: hasWindow,
+  validateDayAshore: validateDayAshore,
+}
