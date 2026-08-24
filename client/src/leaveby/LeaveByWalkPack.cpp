@@ -41,6 +41,12 @@ LeaveByWalkPack LeaveByWalkPack::parse(const QByteArray &json)
     // A value that is not a duration reads as zero here rather than as a miss:
     // these three are trip-wide padding, and a pack with no contingency block
     // is still a usable pack. A port's own minutes are not treated this way.
+    // Provenance. QJsonValue::toString answers an empty string for an absent
+    // key and for a number, an array, an object, null and true alike, so a
+    // pack that claims something that is not a string claims nothing - which
+    // is the honest reading, and never a throw.
+    pack.m_source = root.value(QLatin1String("source")).toString();
+
     const QJsonObject contingency = root.value(QLatin1String("contingency")).toObject();
     pack.m_contingencyWalkMin = qMax(0, duration(contingency, "walk"));
     pack.m_contingencyTaxiMin = qMax(0, duration(contingency, "taxi"));
@@ -65,6 +71,10 @@ LeaveByWalkPack LeaveByWalkPack::parse(const QByteArray &json)
         entry.walkMin = walk;
         entry.taxiMin = taxi;
         entry.portAgent = row.value(QLatin1String("port_agent")).toString();
+        // Empty on the placeholder, the provider's sentence on an exported
+        // pack. Set only on an entry that already passed the K11 check above,
+        // so a basis never travels with minutes that were dropped.
+        entry.basis = row.value(QLatin1String("basis")).toString();
         pack.m_byPort.insert(it.key(), entry);
     }
     return pack;

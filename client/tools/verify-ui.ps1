@@ -272,6 +272,19 @@ if ($cmakeText -notlike "*assets/captions/captions_manifest.json*") {
 }
 Write-Host "PASS captions-manifest"
 
+# 2d) Walk packs. Every JSON under assets/leaveby must say which half of the
+# tree produced its minutes: `source` is required and must be exactly
+# "placeholder" or "pipeline", so a file claiming neither fails rather than
+# passing as either. On a pipeline file the per-port sha256 is recomputed from
+# the canonical payload and compared. The rules and their own rejection cases
+# live in walk_pack_check.ps1; -SelfTest runs those cases first, because a gate
+# whose rejections are never exercised is a gate nobody has seen work.
+$walkCheck = Join-Path $PSScriptRoot "walk_pack_check.ps1"
+& $walkCheck -SelfTest
+if ($LASTEXITCODE -ne 0) { Write-Fail "walk pack checker failed its own cases" }
+& $walkCheck -Dir (Join-Path $ClientRoot "assets\leaveby") -CMakePath $cmakePath
+if ($LASTEXITCODE -ne 0) { Write-Fail "walk pack" }
+
 $plates = @("plate_port.webp", "plate_sea.webp", "plate_embark.webp", "plate_disembark.webp")
 $plateDir = Join-Path $ClientRoot "assets\placeholders"
 foreach ($plate in $plates) {

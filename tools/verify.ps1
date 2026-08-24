@@ -249,7 +249,7 @@ try {
     "node_modules/**",
     "tools/artwork-providers/comfy-http.mjs",
     "tools/comfy-lifecycle.mjs",
-    "tools/caption-providers/ollama-http.mjs"
+    "tools/provider-ollama-http.mjs"
   )
   $excludeExact = @{}
   foreach ($e in $coverageExcludes) {
@@ -386,6 +386,8 @@ try {
     "tests/walk/worker_lease.test.js",
     "tests/walk/review.test.js",
     "tests/walk/provider.test.js",
+    "tests/walk/provider_ollama.test.js",
+    "tests/walk/export.test.js",
     "tests/occasions/display_fields.test.js",
     "tests/ashore/lib.test.js",
     "tests/ashore/hooks.test.js",

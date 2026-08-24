@@ -77,6 +77,14 @@ private slots:
     void shippedBytesParseTheSecondCuratedPort();
     void shippedBytesCarryContingencyAndBuffer();
 
+    // Provenance: which half of the pipeline produced these minutes.
+    void theShippedPackDeclaresItselfAPlaceholder();
+    void aPipelineShapedManifestParsesWithABasis();
+    void anAbsentSourceReadsEmpty();
+    void aNonStringSourceReadsEmpty();
+    void anAbsentBasisReadsEmpty();
+    void aPartialEntryLeaksNoBasis();
+
     // Edge.
     void anEmptyPortNameMisses();
     void aWrongCasePortNameMisses();
@@ -137,6 +145,96 @@ void TstLeaveByWalkPack::shippedBytesCarryContingencyAndBuffer()
     QCOMPARE(pack.contingencyWalkMin(), 0);
     QCOMPARE(pack.contingencyTaxiMin(), 5);
     QCOMPARE(pack.defaultBufferMin(), 15);
+}
+
+void TstLeaveByWalkPack::theShippedPackDeclaresItselfAPlaceholder()
+{
+    // The nine ports that ship today are hand estimates. `source` says so, in
+    // the file, so nobody has to remember which half of the tree produced them
+    // - and `basis` is empty on all nine INCLUDING Halifax, because "pinned by
+    // the fixture" is a reason to trust a number, not provenance for it.
+    const LeaveByWalkPack pack = LeaveByWalkPack::parse(readFile(shippedPackPath()));
+    QCOMPARE(pack.source(), QStringLiteral("placeholder"));
+    const QStringList ports{QStringLiteral("Halifax"),      QStringLiteral("Sydney NS"),
+                            QStringLiteral("Ponta Delgada"), QStringLiteral("Madeira"),
+                            QStringLiteral("Gibraltar"),    QStringLiteral("Motril"),
+                            QStringLiteral("Melilla"),      QStringLiteral("Ibiza"),
+                            QStringLiteral("Palma de Mallorca")};
+    for (const QString &port : ports) {
+        const WalkPackEntry entry = pack.lookup(port);
+        QVERIFY2(entry.hit, qPrintable(port));
+        QVERIFY2(entry.basis.isEmpty(), qPrintable(port + QStringLiteral(" claims a basis")));
+    }
+}
+
+void TstLeaveByWalkPack::aPipelineShapedManifestParsesWithABasis()
+{
+    // The shape tools/export-walk-bundle-lib.mjs writes. The reader needs no
+    // structural change for it: unknown keys are ignored, the root keys it
+    // already reads are in the same places, and `basis` sits beside
+    // `port_agent`.
+    const LeaveByWalkPack pack = LeaveByWalkPack::parse(QByteArray(
+        "{\"bundle_version\":\"2026.08.24.1\",\"method_version\":\"2026.08.1\","
+        "\"source\":\"pipeline\",\"contingency\":{\"walk\":0,\"taxi\":5},"
+        "\"default_buffer_min\":15,\"by_port\":{\"Palma de Mallorca\":{"
+        "\"country\":\"Spain\",\"walk_min\":25,\"taxi_min\":10,\"port_agent\":\"\","
+        "\"basis\":\"pier is 1.4 km from the Born along the seafront promenade\","
+        "\"sha256\":\"abc123\",\"walk_id\":\"kq2f9ab\"}}}"));
+    QCOMPARE(pack.source(), QStringLiteral("pipeline"));
+    QCOMPARE(pack.defaultBufferMin(), 15);
+    QCOMPARE(pack.contingencyTaxiMin(), 5);
+    const WalkPackEntry entry = pack.lookup(QStringLiteral("Palma de Mallorca"));
+    QVERIFY(entry.hit);
+    QCOMPARE(entry.walkMin, 25);
+    QCOMPARE(entry.taxiMin, 10);
+    QCOMPARE(entry.basis,
+             QStringLiteral("pier is 1.4 km from the Born along the seafront promenade"));
+}
+
+void TstLeaveByWalkPack::anAbsentSourceReadsEmpty()
+{
+    // A pack with no provenance claim is still a usable pack on the client -
+    // the leave-by does not depend on knowing where the minutes came from.
+    // Refusing it belongs to the gate (verify-ui.ps1 step 2d), which fails a
+    // file claiming neither rather than letting it pass as either.
+    const LeaveByWalkPack pack =
+        LeaveByWalkPack::parse(packWith("{\"walk_min\":18,\"taxi_min\":8}"));
+    QCOMPARE(pack.source(), QString());
+    QVERIFY(pack.lookup(QStringLiteral("Halifax")).hit);
+}
+
+void TstLeaveByWalkPack::aNonStringSourceReadsEmpty()
+{
+    for (const char *value : {"7", "[\"pipeline\"]", "{\"a\":1}", "null", "true"}) {
+        const LeaveByWalkPack pack = LeaveByWalkPack::parse(
+            QByteArray("{\"source\":") + value
+            + ",\"by_port\":{\"Halifax\":{\"walk_min\":18,\"taxi_min\":8}}}");
+        QVERIFY2(pack.source().isEmpty(), value);
+        QVERIFY2(pack.lookup(QStringLiteral("Halifax")).hit, value);
+    }
+}
+
+void TstLeaveByWalkPack::anAbsentBasisReadsEmpty()
+{
+    const LeaveByWalkPack pack = LeaveByWalkPack::parse(
+        packWith("{\"walk_min\":18,\"taxi_min\":8,\"basis\":42}"));
+    const WalkPackEntry entry = pack.lookup(QStringLiteral("Halifax"));
+    QVERIFY(entry.hit);
+    // A non-string basis is not a sentence. The minutes still stand: the basis
+    // is provenance, not part of the arithmetic.
+    QCOMPARE(entry.basis, QString());
+}
+
+void TstLeaveByWalkPack::aPartialEntryLeaksNoBasis()
+{
+    // K11 again, with the new field: a dropped entry must not hand back a basis
+    // sentence attached to zero minutes, which would read as a real answer.
+    const LeaveByWalkPack pack = LeaveByWalkPack::parse(packWith(
+        "{\"walk_min\":18,\"basis\":\"pier road to the town centre\"}"));
+    const WalkPackEntry miss = pack.lookup(QStringLiteral("Halifax"));
+    QVERIFY(!miss.hit);
+    QCOMPARE(miss.basis, QString());
+    QCOMPARE(miss.walkMin, 0);
 }
 
 void TstLeaveByWalkPack::anEmptyPortNameMisses()

@@ -4,15 +4,22 @@
 #include <QHash>
 #include <QString>
 
-/// One port's curated shore-side minutes. `hit` is the whole contract: a caller
-/// that reads walkMin without reading hit gets zeros, never another port's
-/// numbers and never a plausible-looking default.
+/// One port's shore-side minutes. `hit` is the whole contract: a caller that
+/// reads walkMin without reading hit gets zeros, never another port's numbers
+/// and never a plausible-looking default.
+///
+/// `basis` is the sentence naming the route the walk follows - the provider's
+/// own words on a pipeline-produced pack, and empty on the placeholder. It is
+/// provenance, never part of the arithmetic: a dropped entry hands back an
+/// empty basis along with its zeros, so a sentence can never appear beside
+/// minutes nobody stands behind.
 struct WalkPackEntry
 {
     bool hit{false};
     int walkMin{0};
     int taxiMin{0};
     QString portAgent;
+    QString basis;
 };
 
 /// Brief 13 K11. The curated walk-minutes pack, as a pure value.
@@ -20,9 +27,11 @@ struct WalkPackEntry
 /// Pure by design, following AshoreWindow: no QObject, no Qt UI type, no
 /// network, no clock. It reads JSON and answers questions about ports.
 ///
-/// There is no JS twin under pb/pb_hooks and no copy under data/*/packs/. A
-/// *_pack.js exists so a server-side hook can require() it, and no hook reads
-/// walk minutes; a twin would have a reader on neither side.
+/// The MINUTES have no JS twin and no copy under data/*/packs/. What exists
+/// server-side is walk_method_pack.js - the curated question, its bounds and
+/// the trip-wide padding - which a hook does read; the per-port answers are
+/// produced by the pipeline and land here as a manifest, so twinning them
+/// would put a second writer on numbers that have exactly one.
 class LeaveByWalkPack
 {
 public:
@@ -45,12 +54,20 @@ public:
     /// name misses.
     WalkPackEntry lookup(const QString &portName) const;
 
+    /// "placeholder" or "pipeline" - which half of the tree produced these
+    /// minutes. Empty when the file makes no claim, or makes one that is not a
+    /// string. The client does not gate on it (a leave-by does not depend on
+    /// knowing where the minutes came from); client/tools/verify-ui.ps1 does,
+    /// so a shipped pack claiming neither fails rather than passing as either.
+    QString source() const { return m_source; }
+
     int contingencyWalkMin() const { return m_contingencyWalkMin; }
     int contingencyTaxiMin() const { return m_contingencyTaxiMin; }
     int defaultBufferMin() const { return m_defaultBufferMin; }
 
 private:
     QHash<QString, WalkPackEntry> m_byPort;
+    QString m_source;
     int m_contingencyWalkMin{0};
     int m_contingencyTaxiMin{0};
     int m_defaultBufferMin{0};
