@@ -6,11 +6,13 @@
 #include "DayIdentityProject.h"
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
+#include "LeaveByViewModel.h"
 #include "OccasionDescriptor.h"
 #include "QNetworkArtworkTransport.h"
 #include "TodayViewModel.h"
 
 #include <QLatin1StringView>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QString>
 
@@ -35,6 +37,25 @@ struct WiredChannel {
     QLatin1StringView cacheSubdir;
 };
 
+/// Brief 14 K26, the cross-attach. Today owns the one session; Leave-by is a
+/// second reader of the same repository. QML gives no creation order, so each
+/// half remembers itself here and picks the other up whenever it arrives. Both
+/// are QPointers, so a destroyed ViewModel or session leaves a null rather than
+/// a dangling read - the reason a raw pointer is not enough.
+QPointer<ArtworkSession> g_session;
+QPointer<LeaveByViewModel> g_leaveBy;
+
+/// Points the remembered Leave-by at `session`'s repository, or back at the
+/// process fixture when no session is alive. Leave-by never builds a session,
+/// so this is the only place its repository changes hands.
+void pointLeaveByAt(ArtworkSession *session)
+{
+    if (!g_leaveBy)
+        return;
+    g_leaveBy->setTripRepository(session ? session->tripRepository()
+                                         : FixtureRepository::instance());
+}
+
 } // namespace
 
 ArtworkSession::ArtworkSession(QObject *parent)
@@ -45,6 +66,15 @@ ArtworkSession::ArtworkSession(QObject *parent)
 
 ArtworkSession::~ArtworkSession()
 {
+    // Brief 14 K26. The repository lives in m_impl, so any Leave-by reading it
+    // has to be moved off before the delete below. A QObject::destroyed
+    // connection cannot do this: that signal fires from ~QObject, after this
+    // body has run, and hands Leave-by a freed repository. The owner is the one
+    // that knows, so the owner does it.
+    if (g_session == this) {
+        g_session = nullptr;
+        pointLeaveByAt(nullptr);
+    }
     delete m_impl;
 }
 
@@ -126,4 +156,19 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     // the password unset the channel stays idle and this serves the fixture,
     // so look-lock does not move (K6, K7, K24).
     viewModel->setTripRepository(session->tripRepository());
+
+    // Brief 14 K26. The session stays Today's child; only a note of it is
+    // process-wide, so today->findChild<ArtworkSession *>() keeps its answer.
+    // A Leave-by made before this point is re-pointed now.
+    g_session = session;
+    pointLeaveByAt(session);
+}
+
+void ArtworkSession::attachTo(LeaveByViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    g_leaveBy = viewModel;
+    if (g_session)
+        viewModel->setTripRepository(g_session->tripRepository());
 }

@@ -96,7 +96,17 @@ public:
     /// Builds the QML singleton and wires it to the process fixture repository.
     static LeaveByViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
+    /// Brief 14 K26. The one repository is owned elsewhere, so create() offers
+    /// itself to a hook the app sets and takes back whatever that hook decides.
+    /// A plain function pointer, deliberately: it names no channel and no
+    /// session, so this class stays off the network module.
+    using CreateAttach = void (*)(LeaveByViewModel *);
+    static void setCreateAttach(CreateAttach fn);
+
     void setTripRepository(ITripRepository *repo);
+    /// C++ test API. The seam is a pointer identity, so the cross-attach cases
+    /// have to be able to read it.
+    ITripRepository *tripRepository() const { return m_repo; }
 
     QString leaveBy() const;
     bool hasLeaveBy() const;

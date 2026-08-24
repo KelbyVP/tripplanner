@@ -94,6 +94,11 @@ target_link_libraries(tst_today_view_model PRIVATE TripPlannerNetwork)
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)
 target_include_directories(tst_leave_by_view_model PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+# Brief 13 PR 4. ArtworkSession lives in TripPlannerNetwork, and the K26 cross
+# attach is asserted from the Leave-by side. This links that module and nothing
+# lower: Leave-by's own half of the seam is a plain function pointer, so the
+# ViewModel still names no transport.
+target_link_libraries(tst_leave_by_view_model PRIVATE TripPlannerNetwork)
 tp_add_cpp_test(tst_hero_chrome tst_hero_chrome.cpp)
 
 # Seam: last-good caption text. Fake transport. No Network module.

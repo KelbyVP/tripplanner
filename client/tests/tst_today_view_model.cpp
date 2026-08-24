@@ -1543,7 +1543,10 @@ void TstTodayViewModel::createWithoutAttachHasNoSession()
 
 void TstTodayViewModel::attachToNullIsNoOp()
 {
-    ArtworkSession::attachTo(nullptr);
+    // Brief 13 PR 4 added the Leave-by overload of attachTo, so a bare nullptr
+    // no longer names one function. The cast says which arm this case drives;
+    // the Leave-by arm's own null case lives in tst_leave_by_view_model.cpp.
+    ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
 }
 
 void TstTodayViewModel::envEmailOverrideStaysIdleWhenUrlAndPasswordUnset()

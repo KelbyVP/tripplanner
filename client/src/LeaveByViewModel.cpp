@@ -118,10 +118,26 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
     updateTick();
 }
 
+namespace {
+
+LeaveByViewModel::CreateAttach g_createAttach = nullptr;
+
+} // namespace
+
+void LeaveByViewModel::setCreateAttach(CreateAttach fn)
+{
+    g_createAttach = fn;
+}
+
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new LeaveByViewModel(nullptr);
+    // The fixture first, so a Leave-by built before anything else still paints.
+    // The hook then hands over the one live repository if one already exists,
+    // or remembers this Leave-by until it does.
     viewModel->setTripRepository(FixtureRepository::instance());
+    if (g_createAttach)
+        g_createAttach(viewModel);
     return viewModel;
 }
 

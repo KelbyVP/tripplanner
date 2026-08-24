@@ -27,6 +27,7 @@
 #include <QTimeZone>
 #include <QTimer>
 
+#include "ArtworkSession.h"
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "ITripRepository.h"
@@ -35,6 +36,7 @@
 #include "SkinCatalogue.h"
 #include "SkinController.h"
 #include "TimeDomain.h"
+#include "TodayViewModel.h"
 #include "fake/FakeTripRepository.h"
 
 #include <memory>
@@ -179,6 +181,19 @@ private slots:
     void singletonFactoryWiresTheFixture();
     void seaDayHidesTheCueAndLiveRestoresHalifax();
 
+    // Seam M - one session, two ViewModels (Brief 14 K26 cross-attach)
+    void todayThenLeaveByShareTheOneRepository();
+    void leaveByThenTodayShareTheOneRepository();
+    void bothOrdersLeaveExactlyOneSessionOwnedByToday();
+    void createWithNoAttachHookServesTheFixture();
+    void clearingTheAttachHookRestoresTheFixture();
+    void attachingANullLeaveByIsANoOp();
+    void aLeaveByMadeFirstPaintsAndThenRepaints();
+    void destroyingTodayRepointsLeaveByAtTheFixture();
+    void anIdleSessionKeepsTheLookLockStrings();
+    void aLiveRowDrivesTheEngineWithNoBranchOnSource();
+    void aLiveDayWithoutAnAllAboardNamesTheMissingHalf();
+
 private:
     ITripRepository *wrap(FixtureTrip *trip)
     {
@@ -213,6 +228,10 @@ void TstLeaveByViewModel::cleanup()
 {
     SkinController::setLookLock(false);
     SkinController::instance()->setSkin(QStringLiteral("programme"));
+    // Seam M. Both attach hooks are process statics, so a case that sets one
+    // would otherwise decide what the next case measures.
+    LeaveByViewModel::setCreateAttach(nullptr);
+    TodayViewModel::setCreateAttach(nullptr);
 }
 
 // ---------------------------------------------------------------- Seam I ----
@@ -1054,6 +1073,249 @@ void TstLeaveByViewModel::seaDayHidesTheCueAndLiveRestoresHalifax()
     QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
     QVERIFY(vm.hasLeaveBy());
     QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+}
+
+// ---------------------------------------------------------------- Seam M ----
+//
+// Brief 13 PR 4, closing C2. One ArtworkSession, owned by Today, and two
+// ViewModels that find it in either creation order - Brief 14 K26's cross
+// attach (docs/design-brief-14-group-positions.md:149). Leave-by never builds a
+// session and never names one: its half of the seam is a plain function
+// pointer, so Core still does not reach Network.
+//
+// The repository identity is asserted against session->tripRepository(), the
+// one object attachTo hands out. Today's own half of that is already pinned by
+// tst_today_view_model.cpp; a second copy here would be the same assertion
+// twice.
+
+/// Both hooks, as main.cpp sets them. A case that wants one order calls the two
+/// create() functions in that order and nothing else.
+static void wireBothAttachHooks()
+{
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+}
+
+static ITripRepository *processFixture()
+{
+    return FixtureRepository::instance();
+}
+
+void TstLeaveByViewModel::todayThenLeaveByShareTheOneRepository()
+{
+    wireBothAttachHooks();
+    QQmlEngine engine;
+
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QVERIFY(leaveBy);
+    QCOMPARE(leaveBy->tripRepository(), session->tripRepository());
+    QVERIFY(leaveBy->tripRepository() != processFixture());
+
+    delete leaveBy;
+    delete today;
+}
+
+void TstLeaveByViewModel::leaveByThenTodayShareTheOneRepository()
+{
+    // QML singleton creation order is not guaranteed, so the reverse order is
+    // not a curiosity: it is the race this design exists to remove.
+    wireBothAttachHooks();
+    QQmlEngine engine;
+
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QVERIFY(leaveBy);
+    QCOMPARE(leaveBy->tripRepository(), processFixture());
+
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+    QCOMPARE(leaveBy->tripRepository(), session->tripRepository());
+
+    delete leaveBy;
+    delete today;
+}
+
+void TstLeaveByViewModel::bothOrdersLeaveExactlyOneSessionOwnedByToday()
+{
+    // The Brief 14 K26 pin. A process session parented to qApp would null
+    // tst_today_view_model.cpp's findChild assertions; Today owns the session
+    // in both orders, and there is never a second one.
+    wireBothAttachHooks();
+    QQmlEngine engine;
+
+    TodayViewModel *todayFirst = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBySecond = LeaveByViewModel::create(&engine, nullptr);
+    QVERIFY(todayFirst->findChild<ArtworkSession *>());
+    QCOMPARE(todayFirst->findChildren<ArtworkSession *>().size(), qsizetype(1));
+    QCOMPARE(leaveBySecond->findChildren<ArtworkSession *>().size(), qsizetype(0));
+    delete leaveBySecond;
+    delete todayFirst;
+
+    LeaveByViewModel *leaveByFirst = LeaveByViewModel::create(&engine, nullptr);
+    TodayViewModel *todaySecond = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(todaySecond->findChild<ArtworkSession *>());
+    QCOMPARE(todaySecond->findChildren<ArtworkSession *>().size(), qsizetype(1));
+    QCOMPARE(leaveByFirst->findChildren<ArtworkSession *>().size(), qsizetype(0));
+    delete leaveByFirst;
+    delete todaySecond;
+}
+
+void TstLeaveByViewModel::createWithNoAttachHookServesTheFixture()
+{
+    // What every other case in this file relies on: no hook, no session, and
+    // the process fixture, exactly as before PR 4.
+    LeaveByViewModel::setCreateAttach(nullptr);
+    QQmlEngine engine;
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QVERIFY(leaveBy);
+    QCOMPARE(leaveBy->tripRepository(), processFixture());
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:57"));
+    delete leaveBy;
+}
+
+void TstLeaveByViewModel::clearingTheAttachHookRestoresTheFixture()
+{
+    wireBothAttachHooks();
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today->findChild<ArtworkSession *>());
+
+    LeaveByViewModel::setCreateAttach(nullptr);
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QCOMPARE(leaveBy->tripRepository(), processFixture());
+
+    delete leaveBy;
+    delete today;
+}
+
+void TstLeaveByViewModel::attachingANullLeaveByIsANoOp()
+{
+    ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
+
+    // And the null did not become the remembered Leave-by: a real one created
+    // afterwards still finds the session.
+    wireBothAttachHooks();
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QCOMPARE(leaveBy->tripRepository(),
+             today->findChild<ArtworkSession *>()->tripRepository());
+    delete leaveBy;
+    delete today;
+}
+
+void TstLeaveByViewModel::aLeaveByMadeFirstPaintsAndThenRepaints()
+{
+    // The ordering the static pointers exist for. A Leave-by made before any
+    // Today paints fixture rows rather than nothing, and is re-pointed - with
+    // its change signals - when Today arrives.
+    wireBothAttachHooks();
+    QQmlEngine engine;
+
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QVERIFY(leaveBy->hasLeaveBy());
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:57"));
+
+    QSignalSpy painted(leaveBy, &LeaveByViewModel::fixtureChanged);
+    QSignalSpy clock(leaveBy, &LeaveByViewModel::clockLineChanged);
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(painted.count() >= 1);
+    QVERIFY(clock.count() >= 1);
+    QCOMPARE(leaveBy->tripRepository(),
+             today->findChild<ArtworkSession *>()->tripRepository());
+    // TP_URL is unset for every ctest process, so the session is idle and the
+    // repository still serves the fixture day underneath.
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:57"));
+
+    delete leaveBy;
+    delete today;
+}
+
+void TstLeaveByViewModel::destroyingTodayRepointsLeaveByAtTheFixture()
+{
+    // The lifetime case. The session is Today's child, so deleting Today
+    // deletes it; Leave-by must neither crash nor keep the dangling pointer.
+    wireBothAttachHooks();
+    QQmlEngine engine;
+
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QCOMPARE(leaveBy->tripRepository(),
+             today->findChild<ArtworkSession *>()->tripRepository());
+
+    delete today;
+    QCOMPARE(leaveBy->tripRepository(), processFixture());
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:57"));
+
+    delete leaveBy;
+}
+
+void TstLeaveByViewModel::anIdleSessionKeepsTheLookLockStrings()
+{
+    // Mirrors ArtworkSession.cpp's stated contract: with TP_URL unset the
+    // channel stays idle and the repository serves the fixture, so look-lock
+    // does not move. 3:05 is Jill's authored numeral, not the computation.
+    qunsetenv("TP_URL");
+    SkinController::setLookLock(true);
+    wireBothAttachHooks();
+    QQmlEngine engine;
+
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QCOMPARE(leaveBy->tripRepository(),
+             today->findChild<ArtworkSession *>()->tripRepository());
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(leaveBy->clockLine(), QStringLiteral("2:47 ship time"));
+
+    delete leaveBy;
+    delete today;
+}
+
+void TstLeaveByViewModel::aLiveRowDrivesTheEngineWithNoBranchOnSource()
+{
+    // K24. A live row carrying all_aboard and ship_time_offset_min reaches the
+    // engine through the same DayRow the fixture uses. The ViewModel never asks
+    // source(); this case asks it only to prove the row really is a live one.
+    FakeTripRepository live;
+    live.setSource(Source::Live);
+    live.setVisibleRow(halifaxRow());
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&live);
+
+    QCOMPARE(live.source(), Source::Live);
+    QVERIFY(vm.hasLeaveBy());
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+    QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
+    QVERIFY(vm.unavailableReason().isEmpty());
+}
+
+void TstLeaveByViewModel::aLiveDayWithoutAnAllAboardNamesTheMissingHalf()
+{
+    // The production truth until migration 013 reaches :8091. A live day whose
+    // all_aboard column does not exist yet paints the honest reason, never a
+    // stale fixture numeral.
+    FakeTripRepository live;
+    live.setSource(Source::Live);
+    DayRow row = halifaxRow();
+    row.allAboardMin.reset();
+    live.setVisibleRow(row);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&live);
+
+    QVERIFY(!vm.hasLeaveBy());
+    QVERIFY(vm.leaveBy().isEmpty());
+    QCOMPARE(vm.unavailableReason(), QStringLiteral("all aboard time unknown"));
+    QVERIFY(vm.leaveByMeta().isEmpty());
 }
 
 QTEST_MAIN(TstLeaveByViewModel)
