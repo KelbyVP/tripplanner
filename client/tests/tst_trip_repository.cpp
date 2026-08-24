@@ -2,9 +2,12 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDateTime>
 #include <QJsonValue>
 #include <QQmlEngine>
 #include <QSignalSpy>
+#include <QTime>
+#include <QTimeZone>
 
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
@@ -134,9 +137,14 @@ void TstTripRepository::leaveByReadsFakeRepository()
     fake.setDays(m_fixture.days());
 
     LeaveByViewModel vm(nullptr);
+    // Brief 13 K22. The engine paints the computation, not the fixture's
+    // authored "3:05", and the clock is injected so the line is deterministic:
+    // 17:47Z with the Halifax -180 offset is 2:47 PM ship time.
+    vm.setClocksForTest(QDateTime(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::UTC),
+                        QDateTime(QDate(2026, 9, 28), QTime(11, 5), QTimeZone::UTC));
     vm.setTripRepository(&fake);
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
-    QCOMPARE(vm.slackMinutes(), 80);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+    QCOMPARE(vm.slackMinutes(), 70);
     QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
     QVERIFY(vm.hasLeaveBy());
 }
@@ -474,7 +482,7 @@ void TstTripRepository::leaveByCreateWiresFixtureRepository()
     QQmlEngine engine;
     LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
     QVERIFY(leaveBy);
-    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:57"));
     delete leaveBy;
 }
 

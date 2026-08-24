@@ -88,7 +88,12 @@ tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp)
 tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp)
 tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)
 target_link_libraries(tst_today_view_model PRIVATE TripPlannerNetwork)
+# Brief 13 PR 3. The Leave-by painter over the engine. FakeTripRepository is how
+# a day row the fixture cannot express - an unknown port, a missing all-aboard,
+# a missing offset - reaches the ViewModel. No transport, no Network module.
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)
+target_include_directories(tst_leave_by_view_model PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 tp_add_cpp_test(tst_hero_chrome tst_hero_chrome.cpp)
 
 # Seam: last-good caption text. Fake transport. No Network module.

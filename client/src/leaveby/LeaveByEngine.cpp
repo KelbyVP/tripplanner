@@ -11,9 +11,6 @@
 
 namespace {
 
-/// K10's one threshold, spelled once. ladderOf below is the only reader.
-constexpr int kCalmFromMin = 30;
-
 bool isTaxi(const LeaveByInputs &in)
 {
     return in.mode == QLatin1String("taxi");

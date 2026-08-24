@@ -112,7 +112,13 @@ LeaveBySnapshot computeLeaveBy(const LeaveByInputs &in,
                                const QDateTime &nowUtc,
                                const QDateTime &nowDeviceLocal);
 
+/// K10's one threshold, spelled once, beside the one function that reads it.
+/// It is public because the demo lever needs a slack that lands in each band,
+/// and a hand-written 30 over there would be a second copy of this boundary -
+/// which is what the two deleted threshold blocks in LeaveByViewModel were.
+constexpr int kCalmFromMin = 30;
+
 /// Public and free on purpose: Brief 14 K9 reuses this ladder over a stored
 /// slack_minutes with no live clock. Do not move it onto a ViewModel.
-/// >= 30 -> ok, >= 0 -> warn, else alert (K10).
+/// >= kCalmFromMin -> ok, >= 0 -> warn, else alert (K10).
 QString ladderOf(int slackMin);

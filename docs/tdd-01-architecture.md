@@ -413,7 +413,9 @@ Rows `{id, label, defaultSequence, enabledWhen, scopeClass}`. QML `Repeater` gat
 
 #### 6.4.7–6.4.10 ViewModel, TripData, QML, skin
 
-A ViewModel may hold interface pointers, project domain values, own a selection, emit signals. It may not open a file, read env, hold a timer, or name a concrete channel. No shared ViewModel base; `RowModel<T>` + `RoleTraits<T>`.
+A ViewModel may hold interface pointers, project domain values, own a selection, emit signals. It may not open a file, read env, or name a concrete channel. It may own a wall-clock tick, provided the clock itself is injectable and is read in exactly one place — a tick is presentation timing, not I/O. No shared ViewModel base; `RowModel<T>` + `RoleTraits<T>`.
+
+**Amended by Brief 13 PR 3**, which is the first ViewModel that has to paint a clock: `LeaveByViewModel` shows the ship time and the slack against it, and both move once a second. The timer clause was the only one of the four that a screen with a clock cannot honour, so it is the only one that moved. The reason the amendment is narrow enough to be safe is that a timer was never the hazard — an unreachable clock was. `nowUtc()` and `nowLocal()` are that ViewModel's only wall-clock reads, `setClocksForTest` replaces both, and seam K's structural cases enforce it, so the tick is drivable from a test rather than ambient. Brief 14's K12 staleness rule drives the same seam instead of adding a second one. **The other three clauses are unchanged and still hold**: the walk pack is opened once by `LeaveByWalkPack::shipped()` in Domain and never by the ViewModel, nothing in the ViewModel reads the environment, and no channel type is named in its header. Widening this rule past the tick needs its own amendment.
 
 `TripData` today holds pre-formatted strings a store cannot produce. Domain `DayRow` keeps raw fields; the ViewModel formats via `TimeDomain`.
 

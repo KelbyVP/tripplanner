@@ -2,6 +2,10 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDate>
+#include <QDateTime>
+#include <QTime>
+#include <QTimeZone>
 
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
@@ -61,6 +65,14 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     TodayViewModel today(nullptr);
     today.setTripRepository(wrap(&m_fixture));
     LeaveByViewModel leaveBy(nullptr);
+    // Brief 13. This file counts what ships to a traveller at rest, and at rest
+    // the app is not look-locked - look-lock is a screenshot mode. So the count
+    // is taken over the engine's strings, with the clock injected so the line is
+    // deterministic: 17:47Z at the Halifax -180 offset is 2:47 PM ship time.
+    // The measurement holds only while the walk pack resolves Halifax, which is
+    // why the pack is a process-wide shipped() and not a per-object load.
+    leaveBy.setClocksForTest(QDateTime(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::UTC),
+                             QDateTime(QDate(2026, 9, 28), QTime(11, 5), QTimeZone::UTC));
     leaveBy.setTripRepository(wrap(&m_fixture));
 
     // Today chrome without the caption is a fixed pin (Brief 09 K22).
@@ -91,7 +103,11 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
         + wordCount(leaveBy.standbyTitle())
         + wordCount(leaveBy.standbyMeta())
         + wordCount(leaveBy.backLabel());
-    QCOMPARE(leaveByWords, 64);
+    // Brief 13 K27. 64 before the engine, 54 after it. The engine cut ten words
+    // of chrome and added none: the authored location title is gone, the
+    // location meta and the slack line are the engine's shorter forms, and the
+    // only string that grew is "GPS" -> "No fix" (K16).
+    QCOMPARE(leaveByWords, 54);
 
     QCOMPARE(wordCount(today.fixtureBanner()), 5);
     // K5: the idle path has nothing to report, so the chip adds no word.

@@ -1,10 +1,14 @@
 #pragma once
 
+#include "LeaveByEngine.h"
+
 #include <QAbstractListModel>
 #include <QColor>
+#include <QDateTime>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 
 class ITripRepository;
@@ -41,6 +45,17 @@ private:
 };
 
 /// What the Leave-by screen shows, including the ok / warn / alert ladder.
+///
+/// Brief 13 K2. This is a painter, not a second engine: it fills LeaveByInputs
+/// from ITripRepository and the shipped walk pack, calls computeLeaveBy once,
+/// and binds the snapshot. It holds no threshold of its own (the ladder is
+/// ladderOf, in the engine header), no channel, no cache, and no file - the pack
+/// is read once by LeaveByWalkPack::shipped(), in Domain.
+///
+/// It does own a one-second tick. tdd-01 6.4.7 permits that, as amended by this
+/// brief, because the clock behind it is injectable and is read in exactly one
+/// place: nowUtc() and nowLocal() below. The other two clauses of that rule are
+/// unchanged and still hold here - no file is opened and no environment is read.
 class LeaveByViewModel : public QObject
 {
     Q_OBJECT
@@ -50,7 +65,6 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(QString leaveBy READ leaveBy NOTIFY fixtureChanged)
     Q_PROPERTY(bool hasLeaveBy READ hasLeaveBy NOTIFY fixtureChanged)
     Q_PROPERTY(QString leaveByMeta READ leaveByMeta NOTIFY fixtureChanged)
-    Q_PROPERTY(QString clockLine READ clockLine NOTIFY fixtureChanged)
     Q_PROPERTY(QString locationTitle READ locationTitle NOTIFY fixtureChanged)
     Q_PROPERTY(QString locationMeta READ locationMeta NOTIFY fixtureChanged)
     Q_PROPERTY(QString slackLine READ slackLine NOTIFY fixtureChanged)
@@ -59,6 +73,10 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(double journeyProgress READ journeyProgress NOTIFY fixtureChanged)
     Q_PROPERTY(QAbstractItemModel *groupRows READ groupRows NOTIFY fixtureChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
+
+    // K8. The clock moves once a second and the rest of the screen does not, so
+    // it carries its own signal: a tick must not repaint the page.
+    Q_PROPERTY(QString clockLine READ clockLine NOTIFY clockLineChanged)
 
     Q_PROPERTY(QString liveLine READ liveLine CONSTANT)
     Q_PROPERTY(QString pageTitle READ pageTitle CONSTANT)
@@ -102,14 +120,33 @@ public:
     int slackMinutes() const;
     QColor borderColor() const;
 
+    /// Painted from PR 6 on. C++ only until then, so no QML bind can appear
+    /// without the word-budget list naming it.
+    QString unavailableReason() const;
+    QString primaryAction() const;
+    QString deviceClockLine() const;
+
+    /// K12, K13. Device-local terms of the formula. They default to the pack's
+    /// own default_buffer_min and to walking; persistence lands in the brief
+    /// that gives the user a control to set them.
+    void setBufferMinutes(int minutes);
+    void setMode(const QString &mode);
+
     /// C++ test API. Not QML.
     QString borderState() const;
     int demoOffsetMinutes() const { return m_demoOffsetMinutes; }
     void setDemoOffsetMinutes(int minutes);
     void setDemoState(const QString &state);
 
+    /// The clock seam. These two are the only wall-clock reads in this class,
+    /// which is what makes the tick injectable rather than ambient; Brief 14's
+    /// staleness rule drives this seam instead of adding a second one.
+    void setClocksForTest(const QDateTime &utc, const QDateTime &local);
+    void clearClocksForTest();
+
 signals:
     void fixtureChanged();
+    void clockLineChanged();
 
     void slackMinutesChanged();
     void borderStateChanged();
@@ -117,6 +154,12 @@ signals:
     void demoOffsetMinutesChanged();
 
 private:
+    QDateTime nowUtc() const;
+    QDateTime nowLocal() const;
+    LeaveBySnapshot compute() const;
+    /// The tick's path: recompute and emit only what actually moved.
+    void recompute();
+    void updateTick();
     int effectiveSlack() const;
     void notifyAlertProperties();
     void notifyAll();
@@ -124,5 +167,13 @@ private:
 
     ITripRepository *m_repo{nullptr};
     GroupRowModel m_groupRows;
+    QTimer m_tick;
+    LeaveBySnapshot m_snapshot;
+    int m_bufferMin{0};
+    QString m_mode{QStringLiteral("walk")};
     int m_demoOffsetMinutes{0};
+    bool m_demoActive{false};
+    QDateTime m_testUtc;
+    QDateTime m_testLocal;
+    bool m_clocksInjected{false};
 };

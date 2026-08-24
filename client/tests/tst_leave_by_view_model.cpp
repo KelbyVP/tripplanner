@@ -1,23 +1,112 @@
-// LeaveByViewModel: the fixture-to-Leave-by seam, including the alert ladder.
+// LeaveByViewModel: the repository-to-Leave-by seam, driven by the engine.
+//
+// Brief 13 PR 3. The ViewModel no longer reads a display `leaveBy` off the
+// fixture and no longer holds a threshold of its own. It fills LeaveByInputs
+// from ITripRepository plus the shipped walk pack, calls computeLeaveBy once,
+// and paints the snapshot. Three things this file has to prove:
+//   K6   hasLeaveBy is a rule (port day + a usable all-aboard + a pack hit),
+//        never `!leaveBy().isEmpty()` - the shape K6 forbids.
+//   F1   the ladder has exactly one body. borderState() and borderColor() route
+//        through ladderOf and test no threshold of their own, and a source-level
+//        case fails if a `30` ever reappears in the painter.
+//   K29  look-lock keeps the authored fixture strings, so the screenshots do not
+//        move; every other path paints the engine's answer, because a fixture
+//        display string on a live path is the drift ashoreRange() prevents.
 #include "TpNoModalDialogs.h"
 #include "TpPropertySweep.h"
 
 #include <QtTest>
 #include <QColor>
 #include <QDate>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlEngine>
 #include <QStandardItemModel>
+#include <QTime>
+#include <QTimeZone>
+#include <QTimer>
 
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
+#include "ITripRepository.h"
+#include "LeaveByEngine.h"
 #include "LeaveByViewModel.h"
 #include "SkinCatalogue.h"
 #include "SkinController.h"
+#include "TimeDomain.h"
+#include "fake/FakeTripRepository.h"
 
 #include <memory>
 #include <vector>
+
+namespace {
+
+/// A UTC instant that is `minutes` past ship midnight on the Halifax day, given
+/// the fixture's -180 offset. The test states the ship clock it means and lets
+/// the arithmetic run the other way, exactly as the engine test does.
+QDateTime shipClockAt(int minutes)
+{
+    const QDateTime ship(QDate(2026, 9, 28),
+                         QTime(minutes / 60, minutes - (minutes / 60) * 60),
+                         QTimeZone::UTC);
+    return ship.addSecs(180 * 60);
+}
+
+/// The device wall clock the tests inject. Its only visible effect is the foot
+/// Micro, so one fixed value is enough everywhere.
+QDateTime deviceClock()
+{
+    return QDateTime(QDate(2026, 9, 28), QTime(11, 5), QTimeZone::UTC);
+}
+
+QString readSource(const QString &relative)
+{
+    QFile source(QStringLiteral(TP_CLIENT_ROOT) + QLatin1Char('/') + relative);
+    if (!source.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    return QString::fromUtf8(source.readAll());
+}
+
+/// The same source with every `//` comment removed, so a doc comment naming a
+/// shape does not pass or fail a structural case on the strength of prose.
+QString withoutComments(const QString &text)
+{
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    QStringList kept;
+    for (const QString &line : lines) {
+        const int slashes = line.indexOf(QStringLiteral("//"));
+        kept.append(slashes < 0 ? line : line.left(slashes));
+    }
+    return kept.join(QLatin1Char('\n'));
+}
+
+/// The one clock line the wall clock would produce for the Halifax offset at a
+/// given instant, composed the way the engine composes it.
+QString shipLineAt(const QDateTime &utc)
+{
+    const QDateTime ship = TimeDomain::shipTime(utc, -180);
+    const int minutes = ship.time().hour() * 60 + ship.time().minute();
+    return TimeDomain::formatShip12(minutes) + QStringLiteral(" ship time");
+}
+
+/// The Halifax domain row the engine reads, with every term named. Tests that
+/// need one term different copy this and change that term.
+DayRow halifaxRow()
+{
+    DayRow row;
+    row.date = QDate(2026, 9, 28);
+    row.kind = QStringLiteral("port");
+    row.portName = QStringLiteral("Halifax");
+    row.country = QStringLiteral("Canada");
+    row.portTitle = QStringLiteral("Halifax, Canada");
+    row.dayNumber = 3;
+    row.shipTimeOffsetMin = -180;
+    row.allAboardMin = 990;
+    return row;
+}
+
+} // namespace
 
 class TstLeaveByViewModel : public QObject
 {
@@ -27,34 +116,68 @@ private slots:
     void init();
     void cleanup();
 
-    void leaveByReadsFixture();
+    // Seam I - the ViewModel over the engine, look-lock off
+    void leaveByReadsTheEngine();
     void leaveByReadsEveryProperty();
-    void leaveByMetaIsComposed();
-    void clockLineIsComposed();
-    void clockLineDropsASpaceWhenAHalfIsEmpty();
-    void leaveByWithoutFixtureIsEmpty();
-    void borderStateLadder_data();
-    void borderStateLadder();
+    void leaveByMetaIsComposedFromTheSnapshot();
+    void clockLineIsTheShipClock();
+    void aLiveShipClockDrivesTheSlackAndTheLadder();
+    void journeyProgressIsZeroWithoutAnArrival();
+    void journeyProgressFollowsTheArrivalWindow();
+    void aSeaDayHasNoLeaveByAndNoReason();
+    void anUnknownPortNamesTheMissingWalkTime();
+    void aMissingAllAboardNamesItself();
+    void aPortDayWithoutAnOffsetStillPaintsTheNumeral();
+    void leaveByWithoutRepositoryIsEmpty();
+    void bufferAndModeAreDeviceLocalTerms();
+    void theEngineAndTheFixtureDisplayStringDiverge();
+
+    // Seam I2 - the ladder has exactly one body
+    void borderStateReadsTheSnapshotLadder();
+    void borderColorNeverDisagreesWithBorderState_data();
+    void borderColorNeverDisagreesWithBorderState();
+    void thePainterHoldsNoThresholdBody();
+
+    // Seam J - look-lock (K29)
+    void lookLockPaintsTheAuthoredFixtureStrings();
+    void lookLockRunsNoTick();
+    void lookLockKeepsHasLeaveByOnTheK6Rule();
+    void lookLockOnASeaDayStillHidesTheCue();
+    void leavingLookLockRestoresTheEngineStrings();
+    void lookLockClockLineDropsASpaceWhenAHalfIsEmpty();
+    void lookLockJourneyProgressClamped_data();
+    void lookLockJourneyProgressClamped();
+
+    // Seam K - the tick (K8)
+    void theTickIsASecondTimerWhenNotLookLocked();
+    void aTickThatChangesOnlyTheMinuteEmitsTheClockOnly();
+    void aTickAcrossALadderBoundaryEmitsTheAlertProperties();
+    void aTickThatChangesNothingEmitsNothing();
+    void clearingTheTestClockRestoresTheWallClock();
+    void theViewModelHoldsNoChannelNoFileAndNoSettings();
+
+    // Seam L - the demo lever (C5)
     void demoStateSetsBorderState_data();
     void demoStateSetsBorderState();
+    void demoOffsetShiftsTheSlackAndTheLadder_data();
+    void demoOffsetShiftsTheSlackAndTheLadder();
+    void anInactiveDemoKeepsTheStaleLadderCalm();
     void repeatedOffsetDoesNotEmit();
+    void unknownDemoStateIsANoOp();
+    void demoAndClockApiAreNotQml();
+
+    // Repository wiring, unchanged behaviour
     void slackChangeNotifiesOnlyTheAlertProperties();
     void skinCycleEmitsBorderColorChanged();
     void setFixtureNotifiesOnce();
-    void leaveByNotifiesWhenAttachedFixtureChanges();
+    void leaveByNotifiesWhenAnEngineInputChanges();
     void setFixtureDisconnectsTheOldFixture();
     void fixtureBannerReadsTheLabel();
     void leaveByChromeStringsAreComposed();
     void groupRowsExposeBehindAndDotColor();
     void groupRowAlertIsBehind();
-    void journeyProgressClamped_data();
-    void journeyProgressClamped();
-    void demoApiIsNotQml();
     void singletonFactoryWiresTheFixture();
-    void halifaxHasLeaveBy();
-    void seaDayHasEmptyLeaveBy();
-    void hasLeaveByFollowsLeaveByText();
-    void sydneyHasEmptyLeaveByAndLiveRestoresHalifax();
+    void seaDayHidesTheCueAndLiveRestoresHalifax();
 
 private:
     ITripRepository *wrap(FixtureTrip *trip)
@@ -82,27 +205,39 @@ static QColor ladderColor(const QString &state)
 void TstLeaveByViewModel::init()
 {
     m_repos.clear();
+    SkinController::setLookLock(false);
     QVERIFY(m_fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 }
 
 void TstLeaveByViewModel::cleanup()
 {
+    SkinController::setLookLock(false);
     SkinController::instance()->setSkin(QStringLiteral("programme"));
 }
 
-void TstLeaveByViewModel::leaveByReadsFixture()
+// ---------------------------------------------------------------- Seam I ----
+
+void TstLeaveByViewModel::leaveByReadsTheEngine()
 {
+    // K22. 990 - (18 walk + 0 contingency + 15 buffer) = 957 -> 3:57. The
+    // fixture's authored "3:05" is Jill's mockup and is not this number.
     LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
     vm.setTripRepository(wrap(&m_fixture));
 
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
-    QCOMPARE(vm.slackMinutes(), 80);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+    QVERIFY(vm.hasLeaveBy());
+    QVERIFY(vm.unavailableReason().isEmpty());
     QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
-    QCOMPARE(vm.positionLabel(), QStringLiteral("GPS"));
+    // K16. No last-known place and no fix until the maps brief.
+    QCOMPARE(vm.positionLabel(), QStringLiteral("No fix"));
+    QVERIFY(vm.locationTitle().isEmpty());
+    QCOMPARE(vm.locationMeta(), QStringLiteral("18 min walk %1 8 min taxi")
+                                    .arg(QChar(0x00B7)));
     QCOMPARE(vm.groupTitle(), QStringLiteral("YOUR GROUP"));
-    QCOMPARE(vm.journeyProgress(), 0.62);
     QVERIFY(vm.groupRows());
     QCOMPARE(vm.groupRows()->rowCount(), 2);
+    QVERIFY(!vm.deviceClockLine().isEmpty());
 }
 
 void TstLeaveByViewModel::leaveByReadsEveryProperty()
@@ -112,23 +247,328 @@ void TstLeaveByViewModel::leaveByReadsEveryProperty()
     tpSweepProperties(&vm);
 }
 
-void TstLeaveByViewModel::leaveByMetaIsComposed()
+void TstLeaveByViewModel::leaveByMetaIsComposedFromTheSnapshot()
 {
+    // Same shape as before; the source is the engine, not two fixture keys.
     LeaveByViewModel vm(nullptr);
     vm.setTripRepository(wrap(&m_fixture));
     QCOMPARE(vm.leaveByMeta(),
-             QStringLiteral("All aboard 4:30 · 18 min walk + buffer"));
+             QStringLiteral("All aboard 4:30 %1 18 min walk + buffer")
+                 .arg(QChar(0x00B7)));
+
+    // No leave-by, no sentence: half of one would read as a real all-aboard.
+    LeaveByViewModel bare(nullptr);
+    QVERIFY(bare.leaveByMeta().isEmpty());
 }
 
-void TstLeaveByViewModel::clockLineIsComposed()
+void TstLeaveByViewModel::clockLineIsTheShipClock()
 {
     LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
     vm.setTripRepository(wrap(&m_fixture));
     QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
 }
 
-void TstLeaveByViewModel::clockLineDropsASpaceWhenAHalfIsEmpty()
+void TstLeaveByViewModel::aLiveShipClockDrivesTheSlackAndTheLadder()
 {
+    // Ship 16:00 on the Halifax day: 957 - 960 = -3, which is past the leave-by.
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(16 * 60), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.slackMinutes(), -3);
+    QCOMPARE(vm.borderState(), QStringLiteral("alert"));
+    QCOMPARE(vm.borderColor(), ladderColor(QStringLiteral("alert")));
+    QCOMPARE(vm.slackLine(), QStringLiteral("Take a taxi"));
+    QCOMPARE(vm.primaryAction(), QStringLiteral("Take a taxi"));
+}
+
+void TstLeaveByViewModel::journeyProgressIsZeroWithoutAnArrival()
+{
+    // K17. The fixture's authored 0.62 is a look-lock number; the engine has no
+    // arrival to measure against, so the arc is at zero on this path.
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.journeyProgress(), 0.0);
+}
+
+void TstLeaveByViewModel::journeyProgressFollowsTheArrivalWindow()
+{
+    DayRow row = halifaxRow();
+    row.arrivalMin = 8 * 60; // 480. leave-by 957, so the window is 477 wide.
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(row);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(480 + 477 / 2), deviceClock());
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.journeyProgress() > 0.4);
+    QVERIFY(vm.journeyProgress() < 0.6);
+}
+
+void TstLeaveByViewModel::aSeaDayHasNoLeaveByAndNoReason()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QVERIFY(m_fixture.selectPrevDay());
+    QCOMPARE(m_fixture.data().dayKind, QStringLiteral("sea"));
+
+    QVERIFY(!vm.hasLeaveBy());
+    QVERIFY(vm.leaveBy().isEmpty());
+    // A sea day is not a failure, so it names nothing.
+    QVERIFY(vm.unavailableReason().isEmpty());
+}
+
+void TstLeaveByViewModel::anUnknownPortNamesTheMissingWalkTime()
+{
+    // K11. A port the curated pack does not know paints no time at all: a
+    // leave-by built out of the buffer alone would look authoritative.
+    DayRow row = halifaxRow();
+    row.portName = QStringLiteral("Nowhere");
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(row);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(!vm.hasLeaveBy());
+    QVERIFY(vm.leaveBy().isEmpty());
+    QCOMPARE(vm.unavailableReason(), QStringLiteral("walk time unknown"));
+}
+
+void TstLeaveByViewModel::aMissingAllAboardNamesItself()
+{
+    // The live path until migration 013 reaches :8091 - a port day with no
+    // canonical all-aboard. It says so rather than painting a guess.
+    DayRow row = halifaxRow();
+    row.allAboardMin.reset();
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(row);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(!vm.hasLeaveBy());
+    QCOMPARE(vm.unavailableReason(), QStringLiteral("all aboard time unknown"));
+}
+
+void TstLeaveByViewModel::aPortDayWithoutAnOffsetStillPaintsTheNumeral()
+{
+    // C1. The numeral is ship-time minute arithmetic with no clock read in it,
+    // so an unknown offset blocks the live half and never the leave-by.
+    DayRow row = halifaxRow();
+    row.shipTimeOffsetMin.reset();
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(row);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(16 * 60), deviceClock());
+    vm.setTripRepository(&repo);
+
+    QVERIFY(vm.hasLeaveBy());
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+    QCOMPARE(vm.clockLine(), QStringLiteral("ship clock unknown"));
+    QCOMPARE(vm.slackMinutes(), 0);
+    QCOMPARE(vm.borderState(), QStringLiteral("ok"));
+    QVERIFY(vm.slackLine().isEmpty());
+}
+
+void TstLeaveByViewModel::leaveByWithoutRepositoryIsEmpty()
+{
+    LeaveByViewModel vm(nullptr);
+    QVERIFY(vm.leaveBy().isEmpty());
+    QVERIFY(!vm.hasLeaveBy());
+    QVERIFY(vm.leaveByMeta().isEmpty());
+    QVERIFY(vm.clockLine().isEmpty());
+    QVERIFY(vm.locationMeta().isEmpty());
+    QVERIFY(vm.slackLine().isEmpty());
+    QVERIFY(vm.fixtureBanner().isEmpty());
+    QCOMPARE(vm.journeyProgress(), 0.0);
+    QCOMPARE(vm.slackMinutes(), 0);
+    QVERIFY(vm.groupRows());
+    QCOMPARE(vm.groupRows()->rowCount(), 0);
+    // K10. Nothing known is not an alarm.
+    QCOMPARE(vm.borderState(), QStringLiteral("ok"));
+    QCOMPARE(vm.borderColor(), ladderColor(QStringLiteral("ok")));
+}
+
+void TstLeaveByViewModel::bufferAndModeAreDeviceLocalTerms()
+{
+    // K12, K13. Both terms exist only on the device, which is the reason there
+    // is no server half of this engine. They default to the pack's own
+    // default_buffer_min and to walking until a control sets them.
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57")); // 990 - (18 + 0 + 15)
+
+    vm.setBufferMinutes(45);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:27")); // 990 - (18 + 0 + 45)
+
+    vm.setMode(QStringLiteral("taxi"));
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:32")); // 990 - (8 + 5 + 45)
+    QCOMPARE(vm.leaveByMeta(),
+             QStringLiteral("All aboard 4:30 %1 8 min taxi + buffer")
+                 .arg(QChar(0x00B7)));
+
+    // Setting either to what it already is repaints nothing: the delta is
+    // computed off the snapshot, so there is no second equality guard to keep
+    // in step with the first.
+    QSignalSpy fixture(&vm, &LeaveByViewModel::fixtureChanged);
+    vm.setBufferMinutes(45);
+    vm.setMode(QStringLiteral("taxi"));
+    QCOMPARE(fixture.count(), 0);
+}
+
+void TstLeaveByViewModel::theEngineAndTheFixtureDisplayStringDiverge()
+{
+    // K22, stated as a test so the divergence is deliberate and visible: the
+    // authored fixture string stays "3:05" for the look-lock screenshots while
+    // the engine paints "3:57". Retuning either to match the other is forbidden.
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(m_fixture.data().leaveBy, QStringLiteral("3:05"));
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+}
+
+// --------------------------------------------------------------- Seam I2 ----
+
+void TstLeaveByViewModel::borderStateReadsTheSnapshotLadder()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+    // 957 - 887 = 70, comfortably calm.
+    QCOMPARE(vm.slackMinutes(), 70);
+    QCOMPARE(vm.borderState(), ladderOf(70));
+}
+
+void TstLeaveByViewModel::borderColorNeverDisagreesWithBorderState_data()
+{
+    QTest::addColumn<int>("shipMinutes");
+    QTest::addColumn<QString>("expected");
+
+    // Driven through the clock, which is the only thing that moves the ladder
+    // on the live path. leave-by is 957.
+    QTest::newRow("calm") << 14 * 60 + 47 << "ok";
+    QTest::newRow("ok boundary at 30") << 927 << "ok";
+    QTest::newRow("warn boundary at 29") << 928 << "warn";
+    QTest::newRow("warn boundary at 0") << 957 << "warn";
+    QTest::newRow("alert boundary at -1") << 958 << "alert";
+    QTest::newRow("alert deep") << 23 * 60 << "alert";
+}
+
+void TstLeaveByViewModel::borderColorNeverDisagreesWithBorderState()
+{
+    QFETCH(int, shipMinutes);
+    QFETCH(QString, expected);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(shipMinutes), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.borderState(), expected);
+    // The structural half: the colour is a map of the state, so the two can
+    // never disagree about the same inputs.
+    QCOMPARE(vm.borderColor(), ladderColor(vm.borderState()));
+}
+
+void TstLeaveByViewModel::thePainterHoldsNoThresholdBody()
+{
+    // F1. Before this brief the painter carried two hand-copies of
+    // `< 0 alert / < 30 warn / else ok` over the fixture's slackMinutes. Both
+    // are deleted; the one body is ladderOf, in the engine header. A `30`
+    // anywhere in the painter is that copy coming back, including the demo
+    // lever's target, which was itself a copy of the ladder's boundary.
+    const QString body =
+        withoutComments(readSource(QStringLiteral("src/LeaveByViewModel.cpp")));
+    QVERIFY(!body.isEmpty());
+    QVERIFY2(!body.contains(QStringLiteral("30")), "no threshold literal");
+    QVERIFY(body.contains(QStringLiteral("ladderOf")));
+}
+
+// ---------------------------------------------------------------- Seam J ----
+
+void TstLeaveByViewModel::lookLockPaintsTheAuthoredFixtureStrings()
+{
+    // K29. The screenshots under client/docs/look-lock are Jill's, and the
+    // engine's numbers are not hers. Under look-lock the authored strings win.
+    SkinController::setLookLock(true);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
+    QCOMPARE(vm.slackMinutes(), 80);
+    QCOMPARE(vm.positionLabel(), QStringLiteral("GPS"));
+    QCOMPARE(vm.journeyProgress(), 0.62);
+    QCOMPARE(vm.locationTitle(), QStringLiteral("You're near the Citadel"));
+    QCOMPARE(vm.slackLine(), QStringLiteral("Plenty of time if you leave soon"));
+    QCOMPARE(vm.leaveByMeta(),
+             QStringLiteral("All aboard 4:30 %1 18 min walk + buffer")
+                 .arg(QChar(0x00B7)));
+    QCOMPARE(vm.borderState(), QStringLiteral("ok"));
+}
+
+void TstLeaveByViewModel::lookLockRunsNoTick()
+{
+    SkinController::setLookLock(true);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QTimer *tick = vm.findChild<QTimer *>();
+    QVERIFY(tick);
+    QVERIFY(!tick->isActive());
+}
+
+void TstLeaveByViewModel::lookLockKeepsHasLeaveByOnTheK6Rule()
+{
+    // C6. No look-lock exception is needed anywhere: Halifax is a port day, it
+    // carries a canonical all-aboard, and the pack knows it, so K6's rule
+    // already answers true. Look-lock overrides strings, never the rule.
+    SkinController::setLookLock(true);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QVERIFY(vm.hasLeaveBy());
+}
+
+void TstLeaveByViewModel::lookLockOnASeaDayStillHidesTheCue()
+{
+    SkinController::setLookLock(true);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QVERIFY(m_fixture.selectPrevDay());
+    QCOMPARE(m_fixture.data().dayKind, QStringLiteral("sea"));
+    QVERIFY(!vm.hasLeaveBy());
+}
+
+void TstLeaveByViewModel::leavingLookLockRestoresTheEngineStrings()
+{
+    SkinController::setLookLock(true);
+    LeaveByViewModel vm(nullptr);
+    ITripRepository *repo = wrap(&m_fixture);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(repo);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+
+    SkinController::setLookLock(false);
+    vm.setTripRepository(repo);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+    QCOMPARE(vm.positionLabel(), QStringLiteral("No fix"));
+    QCOMPARE(vm.slackMinutes(), 70);
+    QTimer *tick = vm.findChild<QTimer *>();
+    QVERIFY(tick);
+    QVERIFY(tick->isActive());
+}
+
+void TstLeaveByViewModel::lookLockClockLineDropsASpaceWhenAHalfIsEmpty()
+{
+    // The authored clock is two keys, and a curator may leave either empty.
+    // This composition exists only under look-lock now: on the engine path the
+    // engine composes the line and there are no halves to join.
+    SkinController::setLookLock(true);
+
     FixtureTrip emptyClock(nullptr);
     const QString clockPath = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-empty-clock.json"));
     QFile clockFile(clockPath);
@@ -156,48 +596,151 @@ void TstLeaveByViewModel::clockLineDropsASpaceWhenAHalfIsEmpty()
     QFile::remove(shipPath);
 }
 
-void TstLeaveByViewModel::leaveByWithoutFixtureIsEmpty()
+void TstLeaveByViewModel::lookLockJourneyProgressClamped_data()
 {
+    QTest::addColumn<double>("raw");
+    QTest::addColumn<double>("expected");
+
+    QTest::newRow("below") << -0.2 << 0.0;
+    QTest::newRow("zero") << 0.0 << 0.0;
+    QTest::newRow("one") << 1.0 << 1.0;
+    QTest::newRow("above") << 1.4 << 1.0;
+}
+
+void TstLeaveByViewModel::lookLockJourneyProgressClamped()
+{
+    QFETCH(double, raw);
+    QFETCH(double, expected);
+
+    SkinController::setLookLock(true);
+    const QJsonObject obj{{QStringLiteral("journeyProgress"), raw}};
+    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-progress.json"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(QJsonDocument(obj).toJson());
+    f.close();
+
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
     LeaveByViewModel vm(nullptr);
-    QVERIFY(vm.leaveBy().isEmpty());
-    QVERIFY(!vm.hasLeaveBy());
-    QVERIFY(vm.leaveByMeta().isEmpty());
-    QVERIFY(vm.clockLine().isEmpty());
-    QVERIFY(vm.fixtureBanner().isEmpty());
-    QCOMPARE(vm.journeyProgress(), 0.0);
-    QVERIFY(vm.groupRows());
-    QCOMPARE(vm.groupRows()->rowCount(), 0);
-    QCOMPARE(vm.borderState(), QStringLiteral("warn"));
-    QCOMPARE(vm.borderColor(), ladderColor(QStringLiteral("warn")));
+    vm.setTripRepository(wrap(&fixture));
+    QCOMPARE(vm.journeyProgress(), expected);
+    QFile::remove(path);
 }
 
-void TstLeaveByViewModel::borderStateLadder_data()
+// ---------------------------------------------------------------- Seam K ----
+
+void TstLeaveByViewModel::theTickIsASecondTimerWhenNotLookLocked()
 {
-    QTest::addColumn<int>("offset");
-    QTest::addColumn<QString>("expected");
-
-    QTest::newRow("full slack") << 0 << "ok";
-    QTest::newRow("ok at 31") << 49 << "ok";
-    QTest::newRow("ok boundary at 30") << 50 << "ok";
-    QTest::newRow("warn boundary at 29") << 51 << "warn";
-    QTest::newRow("warn at 1") << 79 << "warn";
-    QTest::newRow("warn boundary at 0") << 80 << "warn";
-    QTest::newRow("alert boundary at -1") << 81 << "alert";
-    QTest::newRow("alert deep") << 200 << "alert";
-}
-
-void TstLeaveByViewModel::borderStateLadder()
-{
-    QFETCH(int, offset);
-    QFETCH(QString, expected);
-
+    // K8. The tick is presentation timing, which is why tdd-01 6.4.7 now allows
+    // it: the clock behind it is injectable and is read in exactly one place.
     LeaveByViewModel vm(nullptr);
     vm.setTripRepository(wrap(&m_fixture));
-    vm.setDemoOffsetMinutes(offset);
-
-    QCOMPARE(vm.borderState(), expected);
-    QCOMPARE(vm.borderColor(), ladderColor(expected));
+    QTimer *tick = vm.findChild<QTimer *>();
+    QVERIFY(tick);
+    QVERIFY(tick->isActive());
+    QCOMPARE(tick->interval(), 1000);
 }
+
+void TstLeaveByViewModel::aTickThatChangesOnlyTheMinuteEmitsTheClockOnly()
+{
+    // B13:327. A ticking clock must not repaint the screen. 14:47 -> 14:48
+    // moves the clock line and the slack and nothing that is painted.
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QSignalSpy clock(&vm, &LeaveByViewModel::clockLineChanged);
+    QSignalSpy fixture(&vm, &LeaveByViewModel::fixtureChanged);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 48), deviceClock());
+
+    QCOMPARE(clock.count(), 1);
+    QCOMPARE(fixture.count(), 0);
+    QCOMPARE(vm.clockLine(), QStringLiteral("2:48 ship time"));
+}
+
+void TstLeaveByViewModel::aTickAcrossALadderBoundaryEmitsTheAlertProperties()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(927), deviceClock()); // slack 30, calm
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.borderState(), QStringLiteral("ok"));
+
+    QSignalSpy slack(&vm, &LeaveByViewModel::slackMinutesChanged);
+    QSignalSpy color(&vm, &LeaveByViewModel::borderColorChanged);
+    QSignalSpy state(&vm, &LeaveByViewModel::borderStateChanged);
+    vm.setClocksForTest(shipClockAt(928), deviceClock()); // slack 29, warn
+
+    QCOMPARE(slack.count(), 1);
+    QCOMPARE(color.count(), 1);
+    QCOMPARE(state.count(), 1);
+    QCOMPARE(vm.borderState(), QStringLiteral("warn"));
+}
+
+void TstLeaveByViewModel::aTickThatChangesNothingEmitsNothing()
+{
+    // Fired through the real timer, so the wiring itself is proven and not just
+    // the injector: same instant in, no signal out.
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QSignalSpy clock(&vm, &LeaveByViewModel::clockLineChanged);
+    QSignalSpy fixture(&vm, &LeaveByViewModel::fixtureChanged);
+    QSignalSpy slack(&vm, &LeaveByViewModel::slackMinutesChanged);
+
+    QTimer *tick = vm.findChild<QTimer *>();
+    QVERIFY(tick);
+    QVERIFY(QMetaObject::invokeMethod(tick, "timeout"));
+
+    QCOMPARE(clock.count(), 0);
+    QCOMPARE(fixture.count(), 0);
+    QCOMPARE(slack.count(), 0);
+}
+
+void TstLeaveByViewModel::clearingTheTestClockRestoresTheWallClock()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
+
+    // Read the wall clock either side of the call: whichever minute the getter
+    // landed in, the answer has to be one of the two, and never the injected
+    // one. That is race-free without the test owning a second clock body.
+    const QDateTime before = QDateTime::currentDateTimeUtc();
+    vm.clearClocksForTest();
+    const QString actual = vm.clockLine();
+    const QDateTime after = QDateTime::currentDateTimeUtc();
+    QVERIFY2(actual == shipLineAt(before) || actual == shipLineAt(after),
+             qPrintable(actual));
+}
+
+void TstLeaveByViewModel::theViewModelHoldsNoChannelNoFileAndNoSettings()
+{
+    // K2 and tdd-01 6.4.7. The painter opens no file (the walk pack is read once
+    // by LeaveByWalkPack::shipped() in Domain), reads no environment, names no
+    // concrete channel, and holds no cache. The amendment to 6.4.7 widened that
+    // rule by exactly one clause - the tick - and nothing else.
+    const QString header =
+        withoutComments(readSource(QStringLiteral("src/LeaveByViewModel.h")));
+    const QString body =
+        withoutComments(readSource(QStringLiteral("src/LeaveByViewModel.cpp")));
+    QVERIFY(!header.isEmpty());
+    QVERIFY(!body.isEmpty());
+    for (const QString &banned : {QStringLiteral("QFile"), QStringLiteral("QSettings"),
+                                  QStringLiteral("QNetwork"), QStringLiteral("AssetChannel"),
+                                  QStringLiteral("ArtworkSession"), QStringLiteral("Cache"),
+                                  QStringLiteral("qgetenv"), QStringLiteral("environment")}) {
+        QVERIFY2(!header.contains(banned), qPrintable(banned));
+        QVERIFY2(!body.contains(banned), qPrintable(banned));
+    }
+    // The engine owns every clock format; a TimeDomain call here would be a
+    // formatter in the painter and would need a fourth name on Guard A's list.
+    QVERIFY(!body.contains(QStringLiteral("TimeDomain::")));
+}
+
+// ---------------------------------------------------------------- Seam L ----
 
 void TstLeaveByViewModel::demoStateSetsBorderState_data()
 {
@@ -208,26 +751,70 @@ void TstLeaveByViewModel::demoStateSetsBorderState_data()
     QTest::newRow("ok") << "ok" << true << "ok";
     QTest::newRow("warn") << "warn" << true << "warn";
     QTest::newRow("alert") << "alert" << true << "alert";
-    QTest::newRow("unknown") << "sideways" << true << "ok";
     QTest::newRow("ok no fixture") << "ok" << false << "ok";
     QTest::newRow("warn no fixture") << "warn" << false << "warn";
     QTest::newRow("alert no fixture") << "alert" << false << "alert";
-    QTest::newRow("unknown no fixture") << "sideways" << false << "warn";
 }
 
 void TstLeaveByViewModel::demoStateSetsBorderState()
 {
+    // C5. The lever drives the ladder even though the slack is not live, which
+    // is the whole point of it: it is how the three states get looked at.
     QFETCH(QString, state);
     QFETCH(bool, withFixture);
     QFETCH(QString, expected);
 
     LeaveByViewModel vm(nullptr);
-    if (withFixture)
+    if (withFixture) {
+        vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
         vm.setTripRepository(wrap(&m_fixture));
+    }
     vm.setDemoState(state);
 
     QCOMPARE(vm.borderState(), expected);
     QCOMPARE(vm.borderColor(), ladderColor(expected));
+}
+
+void TstLeaveByViewModel::demoOffsetShiftsTheSlackAndTheLadder_data()
+{
+    QTest::addColumn<int>("offset");
+    QTest::addColumn<int>("slack");
+    QTest::addColumn<QString>("expected");
+
+    // The live slack at 14:47 ship is 70.
+    QTest::newRow("no shift") << 0 << 70 << "ok";
+    QTest::newRow("ok boundary") << 40 << 30 << "ok";
+    QTest::newRow("warn boundary") << 41 << 29 << "warn";
+    QTest::newRow("zero boundary") << 70 << 0 << "warn";
+    QTest::newRow("alert boundary") << 71 << -1 << "alert";
+    QTest::newRow("alert deep") << 200 << -130 << "alert";
+}
+
+void TstLeaveByViewModel::demoOffsetShiftsTheSlackAndTheLadder()
+{
+    QFETCH(int, offset);
+    QFETCH(int, slack);
+    QFETCH(QString, expected);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+    vm.setDemoOffsetMinutes(offset);
+
+    QCOMPARE(vm.slackMinutes(), slack);
+    QCOMPARE(vm.borderState(), expected);
+    QCOMPARE(vm.borderColor(), ladderColor(expected));
+}
+
+void TstLeaveByViewModel::anInactiveDemoKeepsTheStaleLadderCalm()
+{
+    // K10. The fixture day is not today, so there is no live slack, and a
+    // stale slack must never look live however alarming it would have been.
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.slackMinutes(), 0);
+    QCOMPARE(vm.borderState(), QStringLiteral("ok"));
+    QVERIFY(vm.slackLine().isEmpty());
 }
 
 void TstLeaveByViewModel::repeatedOffsetDoesNotEmit()
@@ -243,6 +830,37 @@ void TstLeaveByViewModel::repeatedOffsetDoesNotEmit()
     vm.setDemoOffsetMinutes(21);
     QCOMPARE(spy.count(), 1);
 }
+
+void TstLeaveByViewModel::unknownDemoStateIsANoOp()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QSignalSpy spy(&vm, &LeaveByViewModel::borderStateChanged);
+    vm.setDemoState(QStringLiteral("sideways"));
+    QCOMPARE(spy.count(), 0);
+    // Still the engine's live answer, not a demo one.
+    QCOMPARE(vm.slackMinutes(), 70);
+    QCOMPARE(vm.borderState(), QStringLiteral("ok"));
+}
+
+void TstLeaveByViewModel::demoAndClockApiAreNotQml()
+{
+    LeaveByViewModel vm(nullptr);
+    const QMetaObject *meta = vm.metaObject();
+    QCOMPARE(meta->indexOfProperty("borderState"), -1);
+    QCOMPARE(meta->indexOfProperty("demoOffsetMinutes"), -1);
+    QCOMPARE(meta->indexOfMethod("setDemoState(QString)"), -1);
+    // The clock seam is C++ only for the same reason the demo lever is: QML
+    // must not be able to move the clock the whole screen is timed against.
+    QCOMPARE(meta->indexOfMethod("setClocksForTest(QDateTime,QDateTime)"), -1);
+    QCOMPARE(meta->indexOfMethod("clearClocksForTest()"), -1);
+    QCOMPARE(meta->indexOfMethod("setBufferMinutes(int)"), -1);
+    QCOMPARE(meta->indexOfMethod("setMode(QString)"), -1);
+}
+
+// -------------------------------------------------- repository wiring ----
 
 void TstLeaveByViewModel::slackChangeNotifiesOnlyTheAlertProperties()
 {
@@ -276,6 +894,7 @@ void TstLeaveByViewModel::setFixtureNotifiesOnce()
 {
     LeaveByViewModel vm(nullptr);
     QSignalSpy fixture(&vm, &LeaveByViewModel::fixtureChanged);
+    QSignalSpy clock(&vm, &LeaveByViewModel::clockLineChanged);
     QSignalSpy slack(&vm, &LeaveByViewModel::slackMinutesChanged);
     QSignalSpy border(&vm, &LeaveByViewModel::borderStateChanged);
     QSignalSpy color(&vm, &LeaveByViewModel::borderColorChanged);
@@ -283,32 +902,35 @@ void TstLeaveByViewModel::setFixtureNotifiesOnce()
     vm.setTripRepository(wrap(&m_fixture));
 
     QCOMPARE(fixture.count(), 1);
+    QCOMPARE(clock.count(), 1);
     QCOMPARE(slack.count(), 1);
     QCOMPARE(border.count(), 1);
     QCOMPARE(color.count(), 1);
 }
 
-void TstLeaveByViewModel::leaveByNotifiesWhenAttachedFixtureChanges()
+void TstLeaveByViewModel::leaveByNotifiesWhenAnEngineInputChanges()
 {
     LeaveByViewModel vm(nullptr);
     vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
 
     QSignalSpy fixture(&vm, &LeaveByViewModel::fixtureChanged);
     QSignalSpy slack(&vm, &LeaveByViewModel::slackMinutesChanged);
     QSignalSpy border(&vm, &LeaveByViewModel::borderStateChanged);
 
+    // An engine input, not a display string: all aboard an hour earlier moves
+    // the numeral by an hour. 930 - 33 = 897.
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-leave-trip-changed.json"));
     QFile f(path);
     QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    f.write(R"({"leaveBy":"2:00","slackMinutes":10})");
+    f.write(R"({"allAboardHhmm":"15:30"})");
     f.close();
     QVERIFY(m_fixture.load(path));
 
     QCOMPARE(fixture.count(), 1);
     QCOMPARE(slack.count(), 1);
     QCOMPARE(border.count(), 1);
-    QCOMPARE(vm.leaveBy(), QStringLiteral("2:00"));
-    QCOMPARE(vm.slackMinutes(), 10);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("2:57"));
     QFile::remove(path);
 }
 
@@ -326,7 +948,7 @@ void TstLeaveByViewModel::setFixtureDisconnectsTheOldFixture()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-old-leave.json"));
     QFile f(path);
     QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    f.write(R"({"leaveBy":"1:00"})");
+    f.write(R"({"allAboardHhmm":"15:30"})");
     f.close();
 
     QVERIFY(m_fixture.load(path));
@@ -403,112 +1025,35 @@ void TstLeaveByViewModel::groupRowAlertIsBehind()
     QFile::remove(path);
 }
 
-void TstLeaveByViewModel::journeyProgressClamped_data()
-{
-    QTest::addColumn<double>("raw");
-    QTest::addColumn<double>("expected");
-
-    QTest::newRow("below") << -0.2 << 0.0;
-    QTest::newRow("zero") << 0.0 << 0.0;
-    QTest::newRow("one") << 1.0 << 1.0;
-    QTest::newRow("above") << 1.4 << 1.0;
-}
-
-void TstLeaveByViewModel::journeyProgressClamped()
-{
-    QFETCH(double, raw);
-    QFETCH(double, expected);
-
-    const QJsonObject obj{{QStringLiteral("journeyProgress"), raw}};
-    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-progress.json"));
-    QFile f(path);
-    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    f.write(QJsonDocument(obj).toJson());
-    f.close();
-
-    FixtureTrip fixture(nullptr);
-    QVERIFY(fixture.load(path));
-    LeaveByViewModel vm(nullptr);
-    vm.setTripRepository(wrap(&fixture));
-    QCOMPARE(vm.journeyProgress(), expected);
-    QFile::remove(path);
-}
-
-void TstLeaveByViewModel::demoApiIsNotQml()
-{
-    LeaveByViewModel vm(nullptr);
-    const QMetaObject *meta = vm.metaObject();
-    QCOMPARE(meta->indexOfProperty("borderState"), -1);
-    QCOMPARE(meta->indexOfProperty("demoOffsetMinutes"), -1);
-    QCOMPARE(meta->indexOfMethod("setDemoState(QString)"), -1);
-}
-
 void TstLeaveByViewModel::singletonFactoryWiresTheFixture()
 {
     QQmlEngine engine;
     LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
     QVERIFY(leaveBy);
-    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:57"));
     delete leaveBy;
 }
 
-void TstLeaveByViewModel::halifaxHasLeaveBy()
-{
-    LeaveByViewModel vm(nullptr);
-    vm.setTripRepository(wrap(&m_fixture));
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
-    QVERIFY(vm.hasLeaveBy());
-    QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
-}
-
-void TstLeaveByViewModel::seaDayHasEmptyLeaveBy()
-{
-    LeaveByViewModel vm(nullptr);
-    vm.setTripRepository(wrap(&m_fixture));
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
-    QVERIFY(vm.hasLeaveBy());
-
-    m_fixture.selectPrevDay();
-    QCOMPARE(m_fixture.data().dayKind, QStringLiteral("sea"));
-    QVERIFY(vm.leaveBy().isEmpty());
-    QVERIFY(!vm.hasLeaveBy());
-}
-
-void TstLeaveByViewModel::hasLeaveByFollowsLeaveByText()
-{
-    LeaveByViewModel bare(nullptr);
-    QVERIFY(bare.leaveBy().isEmpty());
-    QVERIFY(!bare.hasLeaveBy());
-
-    LeaveByViewModel vm(nullptr);
-    vm.setTripRepository(wrap(&m_fixture));
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
-    QVERIFY(vm.hasLeaveBy());
-
-    m_fixture.selectPrevDay();
-    QCOMPARE(m_fixture.data().dayKind, QStringLiteral("sea"));
-    QVERIFY(vm.leaveBy().isEmpty());
-    QVERIFY(!vm.hasLeaveBy());
-}
-
-void TstLeaveByViewModel::sydneyHasEmptyLeaveByAndLiveRestoresHalifax()
+void TstLeaveByViewModel::seaDayHidesTheCueAndLiveRestoresHalifax()
 {
     LeaveByViewModel vm(nullptr);
     vm.setTripRepository(wrap(&m_fixture));
     QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
     QVERIFY(vm.hasLeaveBy());
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
 
+    // Sydney is a port the pack knows, with no canonical all-aboard on the
+    // fixture: the cue hides and the reason names the missing half.
     m_fixture.selectNextDay();
-    QCOMPARE(m_fixture.data().date, QDate(2026, 9, 29));
     QCOMPARE(m_fixture.data().portTitle, QStringLiteral("Sydney NS, Canada"));
     QVERIFY(!vm.hasLeaveBy());
     QVERIFY(vm.leaveBy().isEmpty());
+    QCOMPARE(vm.unavailableReason(), QStringLiteral("all aboard time unknown"));
 
     m_fixture.selectLiveDay();
     QCOMPARE(m_fixture.data().date, QDate(2026, 9, 28));
     QVERIFY(vm.hasLeaveBy());
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
 }
 
 QTEST_MAIN(TstLeaveByViewModel)
