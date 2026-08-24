@@ -89,6 +89,8 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
     data.shipShortName = str(object, "shipShortName", fallback.shipShortName);
     data.dayCount = integer(object, "dayCount", fallback.dayCount);
     data.ashoreRange = str(object, "ashoreRange", fallback.ashoreRange);
+    data.gangwayOpen = str(object, "gangwayOpen", fallback.gangwayOpen);
+    data.allAboardHhmm = str(object, "allAboardHhmm", fallback.allAboardHhmm);
     data.postcardNote = str(object, "postcardNote", fallback.postcardNote);
     data.dayNumber = integer(object, "dayNumber", fallback.dayNumber);
     data.artworkKey = str(object, "artworkKey", fallback.artworkKey);

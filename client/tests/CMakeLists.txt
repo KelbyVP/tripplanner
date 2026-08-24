@@ -119,6 +119,11 @@ target_include_directories(tst_day_trip_repository PRIVATE
 # Network module on this binary.
 tp_add_cpp_test(tst_time_domain tst_time_domain.cpp)
 
+# Brief 12 seam 1: the pure ashore sentence, plus the K22 guards that keep the
+# h12 wrap and the hand parse in exactly one file. No transport, no clock, no
+# Network module on this binary.
+tp_add_cpp_test(tst_ashore_window tst_ashore_window.cpp)
+
 # Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,
 # and no Network module on this binary.
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)

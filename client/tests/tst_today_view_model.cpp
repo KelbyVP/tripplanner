@@ -187,6 +187,17 @@ private slots:
     void aRepositoryRefreshChangesTheRowCountThroughTheChangedSignal();
     void theViewModelStartsNoDiaryRequestWhenTheRepositoryRefreshes();
 
+    // Brief 12 PR 4 seam 5: K7. The repository has already chosen the source,
+    // so this getter branches on that one answer and formats from the row.
+    void liveAshoreRangeIsFormattedFromTheVisibleRow();
+    void aStaleAshoreWindowNeverPaintsWithoutTheChip();
+    void anInFlightCheckStillPaintsTheLastGoodWindow();
+    void theFixtureArmKeepsItsAuthoredSentence();
+    void aLiveSeaDayPaintsNoWindowAndNoFixtureLeak();
+    void aLiveHalfWindowPaintsNothing();
+    void aLiveDayWithNoRowPaintsNoWindow();
+    void aSeaDayHideDoesNotClearAnotherDaysWindow();
+
 private:
     ITripRepository *wrap(FixtureTrip *trip)
     {
@@ -3637,6 +3648,185 @@ void TstTodayViewModel::theViewModelStartsNoDiaryRequestWhenTheRepositoryRefresh
     QCOMPARE(fake.calls().size(), before);
     QCOMPARE(repo.refreshCalls, 0);
     QCOMPARE(channel.occasionState(), QStringLiteral("idle"));
+}
+
+// ---------------------------------------------------------------------------
+// Brief 12 PR 4 - seam 5. K7: the ashore sentence comes from the domain row on
+// every non-fixture source, and from the authored string on the fixture arm.
+// The repository has already applied the K5 source order (Brief 10 K5), so this
+// getter branches on that one answer and does no I/O, no wait, and no parse.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// A port row with a call window on it, in minutes since ship midnight.
+DayRow ashoreRow(std::optional<int> open, std::optional<int> close)
+{
+    DayRow row = liveRow(QDate(2026, 9, 28), QStringLiteral("port"),
+                         QStringLiteral("Halifax"), QStringLiteral("Canada"), 3);
+    row.gangwayOpenMin = open;
+    row.allAboardMin = close;
+    return row;
+}
+
+/// A display day still carrying the fixture's authored sentence. On a live
+/// source this string must not reach the screen: DayTripRepository copies the
+/// fixture snapshot wholesale, so it is there on every live day.
+TripData dayWithAuthoredSentence()
+{
+    TripData day = parkedFixtureDay(QDate(2026, 9, 28),
+                                    QStringLiteral("Halifax, Canada"));
+    day.ashoreRange = QStringLiteral("ashore 8:00 – 4:30");
+    return day;
+}
+
+const QString kHalifaxWindow = QStringLiteral("ashore 8:00 – 4:30");
+
+} // namespace
+
+void TstTodayViewModel::liveAshoreRangeIsFormattedFromTheVisibleRow()
+{
+    FakeTripRepository repo;
+    repo.setSource(Source::Live); // wipes the snapshot and the day; call it first
+    repo.setVisibleRow(ashoreRow(480, 990));
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.ashoreRange(), kHalifaxWindow);
+    QVERIFY(vm.hasAshoreRange());
+}
+
+void TstTodayViewModel::aStaleAshoreWindowNeverPaintsWithoutTheChip()
+{
+    // K6. A last-good window is still shown - a remembered call time beats no
+    // call time - but never silently: the chip says the screen is not live.
+    for (const SyncState state : {SyncState::Offline, SyncState::Failed}) {
+        FakeTripRepository repo;
+        repo.setSource(Source::LastGood);
+        repo.setVisibleRow(ashoreRow(480, 990));
+        repo.setState(state);
+
+        TodayViewModel vm(nullptr);
+        vm.setTripRepository(&repo);
+
+        QCOMPARE(vm.ashoreRange(), kHalifaxWindow);
+        QVERIFY(vm.hasAshoreRange());
+        QVERIFY(!vm.syncChip().isEmpty());
+    }
+}
+
+void TstTodayViewModel::anInFlightCheckStillPaintsTheLastGoodWindow()
+{
+    // K7's in-flight rule: a refresh in progress does not blank the window the
+    // traveller is reading. Checking paints no chip, and that is correct - the
+    // rows on screen are the last good ones and a request is under way.
+    FakeTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisibleRow(ashoreRow(480, 990));
+    repo.setState(SyncState::Checking);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QCOMPARE(vm.ashoreRange(), kHalifaxWindow);
+}
+
+void TstTodayViewModel::theFixtureArmKeepsItsAuthoredSentence()
+{
+    // The fixture is a design document, not a data source: whatever the day row
+    // happens to carry, the fixture arm paints the string the author wrote.
+    for (const SyncState state : {SyncState::Idle, SyncState::Ready}) {
+        FakeTripRepository repo;
+        repo.setVisible(dayWithAuthoredSentence()); // source stays Fixture
+        repo.setVisibleRow(ashoreRow(545, 1020));   // 9:05 - 5:00, ignored here
+        repo.setState(state);
+
+        TodayViewModel vm(nullptr);
+        vm.setTripRepository(&repo);
+
+        QCOMPARE(vm.ashoreRange(), kHalifaxWindow);
+        QVERIFY(vm.hasAshoreRange());
+    }
+}
+
+void TstTodayViewModel::aLiveSeaDayPaintsNoWindowAndNoFixtureLeak()
+{
+    // The defect this PR closes: a live sea day used to paint Halifax's ashore
+    // sentence, because the repository copies the fixture snapshot wholesale.
+    // The display struct still carries it here; the screen must not.
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisible(dayWithAuthoredSentence());
+    repo.setVisibleRow(ashoreRow(std::nullopt, std::nullopt));
+    repo.setState(SyncState::Ready);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QVERIFY(!repo.snapshot().visible.ashoreRange.isEmpty());
+    QVERIFY(vm.ashoreRange().isEmpty());
+    QVERIFY(!vm.hasAshoreRange());
+}
+
+void TstTodayViewModel::aLiveHalfWindowPaintsNothing()
+{
+    // K5 through the ViewModel: one bound is no window, from either side.
+    FakeTripRepository openOnly;
+    openOnly.setSource(Source::Live);
+    openOnly.setVisible(dayWithAuthoredSentence());
+    openOnly.setVisibleRow(ashoreRow(480, std::nullopt));
+
+    TodayViewModel first(nullptr);
+    first.setTripRepository(&openOnly);
+    QVERIFY(first.ashoreRange().isEmpty());
+    QVERIFY(!first.hasAshoreRange());
+
+    FakeTripRepository closeOnly;
+    closeOnly.setSource(Source::Live);
+    closeOnly.setVisible(dayWithAuthoredSentence());
+    closeOnly.setVisibleRow(ashoreRow(std::nullopt, 990));
+
+    TodayViewModel second(nullptr);
+    second.setTripRepository(&closeOnly);
+    QVERIFY(second.ashoreRange().isEmpty());
+    QVERIFY(!second.hasAshoreRange());
+}
+
+void TstTodayViewModel::aLiveDayWithNoRowPaintsNoWindow()
+{
+    // A live source that has not resolved a visible day yet. There is nothing
+    // to format, and the fixture string is not a fallback.
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    QVERIFY(!repo.visibleDay());
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.ashoreRange().isEmpty());
+    QVERIFY(!vm.hasAshoreRange());
+}
+
+void TstTodayViewModel::aSeaDayHideDoesNotClearAnotherDaysWindow()
+{
+    // K6. The hide belongs to the day, not to the screen: paging back onto the
+    // port day paints its window again, with no refresh and no re-parse.
+    FakeTripRepository repo;
+    repo.setSource(Source::Live);
+    repo.setVisibleRow(ashoreRow(480, 990));
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.ashoreRange(), kHalifaxWindow);
+
+    repo.setVisibleRow(ashoreRow(std::nullopt, std::nullopt));
+    repo.emitChanged();
+    QVERIFY(vm.ashoreRange().isEmpty());
+
+    repo.setVisibleRow(ashoreRow(480, 990));
+    repo.emitChanged();
+    QCOMPARE(vm.ashoreRange(), kHalifaxWindow);
 }
 
 QTEST_MAIN(TstTodayViewModel)

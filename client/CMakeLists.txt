@@ -33,11 +33,12 @@ set(TP_DOMAIN_SOURCES
     src/fixture/HeroResolve.cpp
     src/fixture/TripDataParser.cpp
     src/time/TimeDomain.cpp
+    src/ashore/AshoreWindow.cpp
 )
 qt_add_library(TripPlannerDomain STATIC ${TP_DOMAIN_SOURCES})
 # TripPlannerCore links Domain PUBLIC below, and tp_add_cpp_test links Core, so
 # this one PUBLIC entry reaches Core, the app, and every test binary.
-target_include_directories(TripPlannerDomain PUBLIC src src/fixture src/time)
+target_include_directories(TripPlannerDomain PUBLIC src src/fixture src/time src/ashore)
 target_link_libraries(TripPlannerDomain PUBLIC Qt6::Core)
 
 set(TP_SOURCES
