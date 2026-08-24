@@ -2,7 +2,8 @@
  * Pure ashore-window tests - Brief 12 PR 1.
  *
  * Seam 1: ashore_lib -> timeline_lib.parseShipTime (K4, one parse, no copied regex).
- * Seam 2: hasWindow(open, close) (K5 both bounds must parse, K18 overnight wrap).
+ * Seam 2: no export without a reader (the C46 shape), which is why hasWindow
+ *         is gone - K19 leaves it no possible caller.
  * Seam 3: validateDayAshore(values) -> error list (K19 shape only, never a pair).
  *
  * No live PocketBase. Modelled on tests/timeline/timeline.test.js.
@@ -11,12 +12,38 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
+import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const ashore = require(join(root, "pb/pb_hooks/ashore_lib.js"))
 const timeline = require(join(root, "pb/pb_hooks/timeline_lib.js"))
+
+/**
+ * An export that nothing reads is the C46 shape: authored, gated by its own
+ * tests, and running nowhere. `pickRequested` and `runQueue` both survived
+ * their own fix that way. An entry here says an export is deliberately not
+ * called, and why - anything else must have a reader.
+ */
+const EXPORTED_FOR_STRUCTURE = {
+  parseShipTime:
+    "K4. The identity re-export is the assertion: `ashore.parseShipTime === " +
+    "timeline.parseShipTime` is only satisfiable without a second regex here. " +
+    "Production reaches the parse through validateDayAshore, which calls " +
+    "timeline_lib directly.",
+}
+
+/** Every .js/.mjs under pb/pb_hooks and tools, recursively. */
+function sourceFiles(dir) {
+  const out = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...sourceFiles(full))
+    else if (/\.(js|mjs)$/.test(entry.name)) out.push(full)
+  }
+  return out
+}
 
 /** A full valid Escape port day (K13 seed defaults). */
 function portDay(overrides) {
@@ -51,6 +78,26 @@ describe("ashore_lib module shape", () => {
       "gangway_queue_min",
     ])
   })
+
+  it("exports nothing that no production file reads (the C46 shape)", () => {
+    const requirers = sourceFiles(join(root, "pb/pb_hooks"))
+      .concat(sourceFiles(join(root, "tools")))
+      .filter((f) => !f.endsWith("ashore_lib.js"))
+      .map((f) => ({ file: f, text: readFileSync(f, "utf8") }))
+      .filter((f) => f.text.includes("ashore_lib.js"))
+    assert.ok(requirers.length > 0, "nothing requires ashore_lib.js at all")
+
+    const unread = Object.keys(ashore).filter(
+      (name) =>
+        !EXPORTED_FOR_STRUCTURE[name] &&
+        !requirers.some((f) => f.text.includes("." + name)),
+    )
+    assert.deepEqual(
+      unread,
+      [],
+      "exported and never read; delete it or cite it in EXPORTED_FOR_STRUCTURE",
+    )
+  })
 })
 
 describe("ashore_lib.parseShipTime", () => {
@@ -79,37 +126,15 @@ describe("ashore_lib.parseShipTime", () => {
   })
 })
 
-describe("ashore_lib.hasWindow", () => {
-  it("is true when both bounds parse", () => {
-    assert.equal(ashore.hasWindow("08:00", "16:30"), true)
-  })
-
-  it("is true for a K18 overnight wrap", () => {
-    assert.equal(ashore.hasWindow("22:00", "01:00"), true)
-  })
-
-  it("is true for equal bounds", () => {
-    assert.equal(ashore.hasWindow("08:00", "08:00"), true)
-  })
-
-  it("is false when the open bound is empty", () => {
-    assert.equal(ashore.hasWindow("", "16:30"), false)
-  })
-
-  it("is false when the close bound is empty", () => {
-    assert.equal(ashore.hasWindow("08:00", ""), false)
-  })
-
-  it("is false when both bounds are empty (sea day)", () => {
-    assert.equal(ashore.hasWindow("", ""), false)
-  })
-
-  it("is false when the close bound is unpadded", () => {
-    assert.equal(ashore.hasWindow("08:00", "7:00"), false)
-  })
-
-  it("is false for null bounds", () => {
-    assert.equal(ashore.hasWindow(null, null), false)
+describe("ashore_lib has no pair rule (K19)", () => {
+  it("exposes no hasWindow, because no server path may require a pair", () => {
+    // The K5/K18 bound cases moved to validateDayAshore below, which is where
+    // the server's only rule about these columns lives: shape, never pairing.
+    // A window is the client's question; the server keeps a half-filled port
+    // day legal, so a hasWindow here could have no caller by construction.
+    assert.equal(ashore.hasWindow, undefined)
+    assert.deepEqual(ashore.validateDayAshore({ gangway_open: "22:00" }), [])
+    assert.deepEqual(ashore.validateDayAshore({ all_aboard: "01:00" }), [])
   })
 })
 

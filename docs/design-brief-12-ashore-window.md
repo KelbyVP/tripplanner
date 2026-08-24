@@ -295,15 +295,47 @@ Two source greps in `client/tests/tst_ashore_window.cpp`, reading the tree throu
   The same test then names the three tempting places for that fourth — `TodayViewModel.cpp`,
   `artwork/DayIdentityProject.cpp`, `artwork/DayIdentityCache.cpp` — and requires `TimeDomain::`
   to appear in none of them outside comments.
-- **Guard B — no second body** (`ashoreWindowKeepsNoSecondBody`). `AshoreWindow.cpp`, comments
-  stripped, contains none of `+ 11) % 12` (the h12 wrap), `.at(2)` (the hand parse),
-  `QRegularExpression`, `"AM"`, or `"PM"`.
+- **Guard B — no second body** (`noSecondClockBodyAnywhereUnderSrc`, **widened in Rev 5, PR 8**).
+  Every `.cpp` and `.h` under `client/src/`, comments stripped, is swept for the shapes a clock is
+  built out of: `% 12` and `+ 11` (the h12 wrap), `.at(2)` (the index-2 colon test), `left(2)` and
+  `mid(3, 2)` (the padded slices), `":"` and `':'` (a colon a clock could be split on),
+  `QRegularExpression`, `"AM"` and `"PM"`. Each shape carries the complete list of files allowed to
+  hold it, compared by **equality**, so a stale entry fails as loudly as a new copy. Each allowed
+  file other than `time/TimeDomain.cpp` carries a `why` string, and an empty `why` fails the test —
+  an uncited exemption is unwritable rather than merely discouraged. Four exemptions exist:
+  `artwork/ArtworkCache.cpp` (`section(':', -1)` takes the tail of a subject key),
+  `artwork/ArtworkPipelineLog.cpp` (`QRegularExpression` redacts secrets from a log line),
+  `artwork/OccasionMapper.cpp` (`"AM"`/`"PM"`, the one meridiem decision), and
+  `artwork/ArtworkEnsure.cpp` (`':'` and the meridiem) — see below.
+  The two per-file checks that shipped in Rev 4, `ashoreWindowKeepsNoSecondBody` and
+  `occasionMapperKeepsNoSecondBody` (`tst_time_domain.cpp`), stay as they are; they are now the
+  narrow case of the sweep, not the whole of it.
 
 Guard B is the one that stops a copy; Guard A only stops an unnamed call site. Both are needed:
-a call site of the shared function is reuse, and only a second body is duplication. **Stated
-limit:** Guard B is scoped to `AshoreWindow.cpp` — the file **K22** names — not swept across
-`client/src/`, so a hand-rolled h12 in some third file would pass both guards. Widening B to the
-whole of `client/src/` is the obvious next turn of the screw and is not done here.
+a call site of the shared function is reuse, and only a second body is duplication. ~~**Stated
+limit:** Guard B is scoped to `AshoreWindow.cpp`.~~ **Closed in Rev 5.** The stated limit was real:
+with an h12 wrap planted in `TodayViewModel.cpp`, both Rev 4 per-file checks passed and Guard A
+passed too — Guard A matches the token `TimeDomain::`, which a hand-rolled body does not contain
+by construction. The widened sweep fails on that plant, naming both shapes and the file.
+
+**`ArtworkEnsure::startFromTime` is exempt, and why (Rev 5).** The widened sweep immediately found
+a second colon parse at `client/src/artwork/ArtworkEnsure.cpp:170-200`: `clock.split(':')`,
+`parts.at(0).toInt()`, and its own AM/PM arithmetic, called from `TodayViewModel.cpp:750,789`. It
+is pre-existing and it does **not** route through `TimeDomain`, deliberately:
+
+- It runs the other way — a display string with a meridiem (`"3:57 PM"`, and the curator's
+  unpadded `"9:00"`) to a 24-hour key fragment, never to minutes. It contains **neither** canonical
+  body: no h12 wrap, no strict index-2 parse. It is not a copy of `parseShipHhmm` or of
+  `formatShip12`, and it stays banned from both of those shapes.
+- Its output is not painted. It is slugged into the artwork subject key
+  `occasions:<dayId>/<start>/<label>` (`ArtworkEnsure.cpp:163-168`) that `ArtworkCache` stores
+  files under. `TimeDomain::parseShipHhmm` is strict by design (**K4**, Brief 05 K12) and answers
+  `-1` for exactly the values `startFromTime` tolerates, so routing it through would silently
+  change subject keys and orphan every cached occasion plate. Tolerance is this function's
+  contract, not an oversight.
+- Expressing it through `TimeDomain` would take a third and fourth public function (a tolerant
+  12-hour parse and an `HH:MM` formatter). TDD 01 §6.4.3 pins two, and the module's own header
+  records why the other three are not declared.
 
 ### Last-good and hide
 
@@ -585,7 +617,7 @@ Fixture Halifax after PR 3:
 `ashore_lib.js` (pure, spec-injected):
 
 - `parseShipTime` — call `timeline_lib.parseShipTime`. Do not copy the regex. The C++ side calls `TimeDomain` for the same rule (**K22**).
-- `hasWindow(open, close)` — both parse.
+- ~~`hasWindow(open, close)`~~ — **not built (Rev 5, PR 8).** It shipped in PR 1 and was deleted: K19 forbids any server path from requiring a pair, so nothing could ever call it, and an export with no reader is the C46 shape the whole engine work exists to end. Whether both bounds parse is the client's question, answered by `AshoreWindow::format` returning `""` — which for the same reason has no `hasWindow` either. `tests/ashore/lib.test.js` now fails on any `ashore_lib` export that no requiring file reads, unless it carries a cited reason in `EXPORTED_FOR_STRUCTURE` (`parseShipTime` does: the K4 identity re-export *is* the assertion).
 - `validateDayAshore(day)` — each present time field is empty or valid `HH:MM`; each present minute field is a number `>= 0`; `tender` is bool or absent. Return an error list. Do not require a pair.
 
 `AFTER_WRITE.days = "assertDayAshore"` in `D:\projects\tripplanner\pb\pb_hooks\catalog.js`. Body in
@@ -619,7 +651,7 @@ Caption and artwork still do their own day GET (**Brief 10 K22**). They may igno
 |---|---|---|
 | `TimeDomain::parseShipHhmm` | `client/src/time/TimeDomain.h` — **created by Brief 12 PR 3**; the brief assumed it existed | `HH:MM` → minutes, or −1. **Not re-declared here** (**K22**). |
 | `TimeDomain::formatShip12` | same | 12-hour, no leading zero. **Not re-declared here.** |
-| ~~`AshoreWindow::hasWindow`~~ | — | **Not built (Rev 4).** Zero production callers, and `hasAshoreRange()` must also answer on the fixture arm where there are no minutes. `format` returning `""` is the same rule with no second entry point. |
+| ~~`AshoreWindow::hasWindow`~~ | — | **Not built (Rev 4).** Zero production callers, and `hasAshoreRange()` must also answer on the fixture arm where there are no minutes. `format` returning `""` is the same rule with no second entry point. The server twin `ashore_lib.hasWindow` *was* built in PR 1 and is deleted in PR 8 for the same reason. |
 | `AshoreWindow::format` | `client/src/ashore/AshoreWindow.h` | locked sentence or empty. Takes `std::optional<int>` minutes (Rev 4), not `HH:MM`; calls `TimeDomain::formatShip12` for each clock |
 | `DayIdentityRow` extra fields | `D:\projects\tripplanner\client\src\artwork\DayIdentity.h` | last-good times (**K9**) |
 | `TodayViewModel::ashoreRange` | `TodayViewModel.cpp` | paint order **K7** |
@@ -867,7 +899,7 @@ enforcement and the `scope_lib.js` split are in tree.
 - **Title:** Add ashore_lib parse and window checks
 - **Files:** `D:\projects\tripplanner\pb\pb_hooks\ashore_lib.js`; `D:\projects\tripplanner\tests\ashore\lib.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** none
-- **Changes:** `parseShipTime` via `timeline_lib` (no copied regex). `hasWindow`. `validateDayAshore`. Expected / edge / error: empty, both bounds, one bound, unpadded, `24:00`, `08:60`, negative minutes, wrap `22:00`/`01:00` (valid pair). Collection count unchanged. Add the lib tests to `$testFiles`. Coverage includes are generated from the tree.
+- **Changes:** `parseShipTime` via `timeline_lib` (no copied regex). `validateDayAshore`. (`hasWindow` shipped here and was deleted in PR 8 — see "Server validation" above.) Expected / edge / error: empty, both bounds, one bound, unpadded, `24:00`, `08:60`, negative minutes, wrap `22:00`/`01:00` (valid pair). Collection count unchanged. Add the lib tests to `$testFiles`. Coverage includes are generated from the tree.
 
 ### PR 2 — `days` fields, dispatch check, Escape seed
 

@@ -4,6 +4,7 @@
 
 #include <QtTest>
 #include <QDate>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -93,6 +94,18 @@ void verifyDefaults(const DayIdentityRow &row)
     QCOMPARE(row.gangwayQueueMin, 0);
 }
 
+/// The production source, for the one structural case below. A behavioural
+/// assertion cannot see the difference between two coercions that agree today
+/// and a single coercion wearing two names; only the text can.
+QString projectSource()
+{
+    QFile source(QStringLiteral(TP_CLIENT_ROOT)
+                 + QStringLiteral("/src/artwork/DayIdentityProject.cpp"));
+    if (!source.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    return QString::fromUtf8(source.readAll());
+}
+
 } // namespace
 
 class TstDayIdentityProject : public QObject
@@ -124,6 +137,7 @@ private slots:
     void anUnusableDurationIsZeroAndANegativeOnePassesThrough();
     void theClocksAreStoredVerbatimAndNeverNormalized();
     void theCallWindowNeverRoutesThroughTheOffsetCoercion();
+    void theDurationCoercionDoesNotCallTheOffsetCoercion();
 
     void invalidDateRowIsDroppedFromTheSnapshot();
     void eitherInvalidDateGivesDayNumberZero();
@@ -436,6 +450,26 @@ void TstDayIdentityProject::theCallWindowNeverRoutesThroughTheOffsetCoercion()
     QCOMPARE(row.shipTimeOffsetMin.value(), 360);
     QCOMPARE(row.gangwayQueueMin, 0);
     QCOMPARE(row.allAboardHhmm, QStringLiteral("16:30"));
+}
+
+void TstDayIdentityProject::theDurationCoercionDoesNotCallTheOffsetCoercion()
+{
+    // The case above pins the two answers; this pins the two contracts. Written
+    // as `offsetMinutesFrom(value).value_or(0)`, every future tightening of the
+    // offset rule - a range check, a rejection of a negative - would silently
+    // become a duration rule too, and the values would agree right up until the
+    // day one of them was meant not to. What the two genuinely share is the
+    // JSON tolerance, so that is what they share: one neutral primitive, and
+    // each coercion owning its own answer for "absent".
+    const QString source = projectSource();
+    QVERIFY(!source.isEmpty());
+    const int start = source.indexOf(QStringLiteral("int durationMinutesFrom("));
+    QVERIFY(start >= 0);
+    const int end = source.indexOf(QStringLiteral("\n}"), start);
+    QVERIFY(end > start);
+    const QString body = source.mid(start, end - start);
+    QVERIFY2(!body.contains(QStringLiteral("offsetMinutesFrom")),
+             qPrintable(body));
 }
 
 void TstDayIdentityProject::invalidDateRowIsDroppedFromTheSnapshot()

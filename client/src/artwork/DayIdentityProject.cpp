@@ -8,14 +8,13 @@
 
 namespace {
 
-/// days.ship_time_offset_min is a number field, but a hand-edited cache file or
-/// a text body may carry it as a string. Absent, null, a bool, or an unparseable
-/// string is nullopt, not 0: 0 is the ship running on UTC, and C13 (tdd-01
-/// 6.4.3) forbids spending that value on "the server never said".
-///
-/// Only a clock offset coerces this way. A duration's absent value genuinely is
-/// 0, so do not rename this to intFrom and reuse it for the Brief 12 durations.
-std::optional<int> offsetMinutesFrom(const QJsonValue &value)
+/// The JSON tolerance the two call-time coercions below share, and which
+/// neither of them owns: a `days` number column that a hand-edited cache file
+/// or a text body may spell as a string. It answers only "is there a number
+/// here" - nullopt for absent, null, a bool, or an unparseable string. What an
+/// absent value *means* is deliberately not decided here, because the two
+/// callers decide it differently.
+std::optional<int> numberFrom(const QJsonValue &value)
 {
     if (value.isDouble())
         return qRound(value.toDouble());
@@ -26,13 +25,22 @@ std::optional<int> offsetMinutesFrom(const QJsonValue &value)
     return parsed;
 }
 
+/// days.ship_time_offset_min. Absent is nullopt, never 0: 0 is the ship running
+/// on UTC, and C13 (tdd-01 6.4.3) forbids spending that value on "the server
+/// never said".
+std::optional<int> offsetMinutesFrom(const QJsonValue &value)
+{
+    return numberFrom(value);
+}
+
 /// Brief 12 K9. A duration's absent value genuinely is 0 - no tender ride, no
-/// queue - so this answers 0 where offsetMinutesFrom answers nullopt. Two
-/// names, two meanings, one coercion: the string tolerance is shared, the
-/// "absent" answer is not, and merging the two names is what C13 forbids.
+/// queue - so this answers 0 where offsetMinutesFrom answers nullopt. It reads
+/// numberFrom directly and never offsetMinutesFrom: written the other way, a
+/// later tightening of the offset rule would silently become a duration rule,
+/// and the two would agree right up until the day one of them was meant not to.
 int durationMinutesFrom(const QJsonValue &value)
 {
-    return offsetMinutesFrom(value).value_or(0);
+    return numberFrom(value).value_or(0);
 }
 
 /// days.tender is a bool column, but a hand-edited cache file may spell it as a

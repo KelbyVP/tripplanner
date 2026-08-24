@@ -8,6 +8,13 @@
  * file. The require is at module top level (the lib-to-lib form of
  * caption_lib.js:7 and artwork_prompt_lib.js:8-9) because a lazy require inside
  * a function body would hand back a different function object.
+ *
+ * There is deliberately no `hasWindow`. K19 forbids any server path from
+ * requiring a pair, so nothing here could ever call it; an export with no
+ * reader is the C46 shape, and `tests/ashore/lib.test.js` now fails on one.
+ * Both bounds parsing is the client's question (K5/K6), answered there by
+ * `AshoreWindow::format` returning empty - which is why that has no `hasWindow`
+ * either.
  */
 
 var timeline = require("./timeline_lib.js")
@@ -23,18 +30,6 @@ var ASHORE_MINUTE_FIELDS = [
 /** Absent or empty is never an error (K19). `false` is a value, not a blank. */
 function isBlank(v) {
   return v == null || String(v).trim() === ""
-}
-
-/**
- * K5: a window exists only when both bounds parse. K18: a wrap
- * (all_aboard < gangway_open) is a legal overnight call, not an error.
- * @returns {boolean}
- */
-function hasWindow(open, close) {
-  return (
-    timeline.parseShipTime(open) !== null &&
-    timeline.parseShipTime(close) !== null
-  )
 }
 
 /** A duration is a finite number >= 0 with no upper bound. A boolean is not one. */
@@ -80,6 +75,5 @@ module.exports = {
   ASHORE_TIME_FIELDS: ASHORE_TIME_FIELDS,
   ASHORE_MINUTE_FIELDS: ASHORE_MINUTE_FIELDS,
   parseShipTime: timeline.parseShipTime,
-  hasWindow: hasWindow,
   validateDayAshore: validateDayAshore,
 }

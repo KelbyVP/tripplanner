@@ -84,6 +84,79 @@ QStringList sourcesContaining(const QString &token)
     return hits;
 }
 
+/// One file allowed to contain one body shape, and why. The reason is a field
+/// rather than a comment so the guard can require it: an exemption with an
+/// empty `why` fails, which is what makes an uncited exemption unwritable.
+struct Exemption
+{
+    const char *file;
+    const char *why;
+};
+
+/// One body shape a clock is built out of, and the complete list of files under
+/// client/src allowed to contain it. Guard B compares the sweep against this
+/// list by equality, not by containment: an entry naming a file that no longer
+/// carries the shape fails too, so the allowlist cannot rot into a blanket
+/// exemption the way the server's NOT_YET_GATED did.
+struct ClockShape
+{
+    const char *shape;
+    const char *what;
+    QVector<Exemption> allowed;
+};
+
+/// The canonical bodies. Everything else in the table below is an exemption.
+const Exemption kCanonical{"time/TimeDomain.cpp",
+                           "the canonical body - TDD 01 6.4.3, Plane 4"};
+
+QVector<ClockShape> clockShapes()
+{
+    // ArtworkEnsure::startFromTime runs the other way: a display string with a
+    // meridiem ("3:57 PM", and the curator's unpadded "9:00") to a 24-hour key
+    // fragment, never to minutes. It holds neither canonical body - no h12
+    // wrap, no strict index-2 parse - so it is not a copy of either, and it
+    // stays banned from both shapes below. It must not route through
+    // TimeDomain: TimeDomain::parseShipHhmm is strict by design (Brief 05 K12),
+    // and its answer for the values startFromTime tolerates is -1. Its output
+    // is not painted, it is slugged into the artwork subject key
+    // "occasions:<dayId>/<start>/<label>" (ArtworkEnsure.cpp:163-168) that
+    // ArtworkCache stores files under and TodayViewModel.cpp:750,789 look them
+    // up by, so a stricter parse would silently change keys and orphan every
+    // cached occasion plate. Tolerance is the contract here, not an oversight.
+    const Exemption ensure{"artwork/ArtworkEnsure.cpp",
+                           "display time to artwork subject key, never a clock"};
+    return {
+        {"% 12", "the twelve-hour wrap", {kCanonical}},
+        {"+ 11", "the twelve-hour wrap", {kCanonical}},
+        {".at(2)", "the index-2 colon test", {kCanonical}},
+        {"left(2)", "the padded-hour slice", {kCanonical}},
+        {"mid(3, 2)", "the padded-minute slice", {kCanonical}},
+        {"\":\"", "a colon string a clock could be split on", {}},
+        {"':'",
+         "a colon char a clock could be split on",
+         {{"artwork/ArtworkCache.cpp",
+           "section(':', -1) takes the tail of a subject key, not a time"},
+          ensure,
+          kCanonical}},
+        {"QRegularExpression",
+         "a regex a time string could be matched with",
+         {{"artwork/ArtworkPipelineLog.cpp",
+           "redacts secrets out of a log line; no time string reaches it"}}},
+        {"\"AM\"",
+         "a meridiem decision",
+         {ensure,
+          {"artwork/OccasionMapper.cpp",
+           "the one meridiem decision (plan decision 5); the wrap and the pad "
+           "it wraps are TimeDomain's"}}},
+        {"\"PM\"",
+         "a meridiem decision",
+         {ensure,
+          {"artwork/OccasionMapper.cpp",
+           "the one meridiem decision (plan decision 5); the wrap and the pad "
+           "it wraps are TimeDomain's"}}},
+    };
+}
+
 } // namespace
 
 class TstAshoreWindow : public QObject
@@ -101,6 +174,7 @@ private slots:
     void neverEmitsAHalfSentence();
 
     // Seam 2 - K22 purity, structural
+    void noSecondClockBodyAnywhereUnderSrc();
     void ashoreWindowKeepsNoSecondBody();
     void ashoreWindowCallsTimeDomain();
     void ashoreWindowIsNotAQtObject();
@@ -188,6 +262,41 @@ void TstAshoreWindow::neverEmitsAHalfSentence()
             QCOMPARE(halves.at(1), TimeDomain::formatShip12(*close));
         }
     }
+}
+
+void TstAshoreWindow::noSecondClockBodyAnywhereUnderSrc()
+{
+    // Guard B, and the only guard in this file that can see a copy. Guard A
+    // sweeps the whole tree but matches "TimeDomain::", which a hand-rolled
+    // body does not contain by definition; the two per-file checks below read
+    // one named file each, so a copy in a third file passes both. This sweeps
+    // every .cpp and .h under client/src for the shapes a clock is built out
+    // of, and every file that carries one is named here with its reason.
+    // Every mismatch is collected before anything fails, so one run names the
+    // whole list rather than the first shape that happens to sort early.
+    QStringList problems;
+    for (const ClockShape &shape : clockShapes()) {
+        QStringList allowed;
+        for (const Exemption &exempt : shape.allowed) {
+            const QString file = QString::fromLatin1(exempt.file);
+            if (QString::fromLatin1(exempt.why).trimmed().isEmpty()) {
+                problems.append(QStringLiteral("%1: %2 is exempt with no reason")
+                                    .arg(QString::fromLatin1(shape.shape), file));
+            }
+            allowed.append(file);
+        }
+        allowed.sort();
+        const QStringList found = sourcesContaining(QString::fromLatin1(shape.shape));
+        if (found != allowed) {
+            problems.append(
+                QStringLiteral("%1 (%2): allowed [%3], found [%4]")
+                    .arg(QString::fromLatin1(shape.shape),
+                         QString::fromLatin1(shape.what),
+                         allowed.join(QStringLiteral(", ")),
+                         found.join(QStringLiteral(", "))));
+        }
+    }
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QStringLiteral(" | "))));
 }
 
 void TstAshoreWindow::ashoreWindowKeepsNoSecondBody()
