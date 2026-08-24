@@ -1,9 +1,15 @@
 # TripPlanner — Handoff
 
-**HEAD:** `ebf03bb` on `master` (Merge PR #54, docs copy-up after waves 3–4).
-**Working branch:** `recovery/i3-rewire-2026-08-22`, HEAD past `865843a`, **committed**, not
-pushed, no PR opened. Waves 1–4 on master. Next is Wave 5 / brief 10, unblocked once this
-branch merges.
+**HEAD:** `2d8e6b6` on `master` (Merge PR #57, brief 11 / occasion diary). Waves 1–6 are on
+`master`: the recovery branch merged as PR #55, brief 10 as PR #56, brief 11 as PR #57.
+**Working branch, as of 2026-08-23:** `brief-12/ashore-window`, branched from
+`phase-1/model-hooks` `640b066`, **committed**, not pushed, no PR opened — wave 7 in the State
+table. Two branches are stacked and unmerged: `phase-1/model-hooks` (pushed, PR open, off `master`
+`2d8e6b6`) and `brief-12/ashore-window` on top of it. They merge in that order; brief 12 cannot
+land before phase 1 step 1.1, because `assertDayAshore` registers in the `dispatch/` module that
+branch creates.
+**Superseded, kept for the history below:** `recovery/i3-rewire-2026-08-22`, HEAD past `865843a` —
+now merged.
 
 **This branch is a recovery, not a fresh feature.** On 2026-08-22 a working-tree discard
 reverted tracked files (`pb/pb_hooks/catalog.js`, `after_write_lib.js`, `artwork.pb.js`, and the
@@ -85,6 +91,8 @@ This page is project state and the PR contract. The plan lives in
 | 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48, 49, 51, 53). `ITripRepository`, async `IAssetTransport`, `AssetChannel`, `TripPlannerNetwork` split. |
 | 5 | **Done.** Brief 10, day identity — 5 PRs on `brief-10/day-identity`, branched from `master` `1c1c01b` (PR #55, recovery merge). PR 1: `DayIdentityRow`/`DayIdentityProject`/last-good cache. PR 2: `kDayIdentityDescriptor` + `DayTripRepository` mapping into the Wave-4 `ITripRepository`/`DayRow`. PR 3: descriptor wired into `ArtworkSession` and the env loader (`TP_TRIP_ID`, loopback). PR 4: `TodayViewModel` identity chrome (`portName`, `portTitle`, `dayNumber`, `syncChip`) bound to the repository; `ITripRepository` widened with `days()`/`trip()` deferred to PR 5. PR 5: artwork and captions keyed from the repository; `ITripRepository` widened (`FixtureRepository`, `DayTripRepository`, `FakeTripRepository`) so `prefetchOtherDays` walks the live calendar via `identityDays()`, not only the fixture list. Gates at the tip of the branch: server `PASS migrations 12/12 collections 33/33 ruled assertions 1677/1677 coverage line 99.75 branch 95.56 clones 0`; client `PASS verify-ui tests 22/22 coverage line 99.07 floor 99 branch n/a (MSVC reports no branch number)`. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
 | 6 | **Done, PR open.** Brief 11, occasion diary channel — 4 PRs on `brief-11/occasion-diary`, branched from `master` `69b54c4` (PR #56, Brief 10 merge). PR 1: `pb_migrations/014_occasion_display_fields.js` adds `occasions.eyebrow`/`occasions.detail`; `OccasionMapper` maps `Occasion.kind`/`Occasion.end`, ship-time format, derives `critical`, Brief 05 K13 sort. PR 2: `OccasionDescriptor` on `AssetChannel`, no new channel class, wired into `ArtworkSession` and `DayTripRepository` (`occasions()`/`occasionState()`/`occasionSource()`), cache-first/request-second. PR 3: `TodayViewModel::notifyAll()` calls `paintDiary()` ahead of the existing Brief 10 chrome, no channel setter/`ensureDay()`/timer/request added. PR 4: `DayTripRepository` owns the prefetch walk (K23) and 60 s refresh (K24) with an `occasion-list` pipeline-log line; `TodayViewModel` still repaints only on `changed()`. Gates at the tip of the branch: server `PASS migrations 13/13 collections 33/33 ruled assertions 1686/1686 coverage line 99.75 branch 95.54 clones 0`; client `PASS verify-ui tests 25/25 coverage line 99.02 floor 99 branch n/a (MSVC reports no branch number)`. Two K10 constraints could not be met exactly as written — see the brief-11 PR body / this row's remainder in the PR description for the return-to-ship ambiguity (both `port.transit.ashore` and `port.transit.return` share kind `transit`, so both paint critical) and the missing `all_aboard` plumbing (Brief 12's job) that leaves the second K10 leg untested on the live path. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
+
+| 7 | **Done, committed, not pushed, no PR opened.** Brief 12, ashore window — 7 PRs on `brief-12/ashore-window`, branched from `phase-1/model-hooks` `640b066`. That branch point is a hard dependency, not convenience: `assertDayAshore` registers in `pb/pb_hooks/dispatch/` and must fire on `app.save()`, which only step 1.1's model hooks give it. PR 1: `pb/pb_hooks/ashore_lib.js`, pure, `parseShipTime` re-exported from `timeline_lib` (identity, not a copied regex), plus `hasWindow` and `validateDayAshore`. PR 2: `pb_migrations/013_day_ashore_window.js` adds the seven optional `days` columns, `AFTER_WRITE.days = "assertDayAshore"`, `ashoreDefFor(kind)` seeds the Escape values, and `tools/ops-occasions-artwork.ps1` gains the five names the `require` closure from `after_write_lib.js` now reaches (`ashore_lib.js` → `timeline_lib.js` → `cash_planner_lib.js` → `cash_defaults_pack.js`, `reminders_lib.js`; a short list bricks the first `days` write on `:8091`). PR 3: `client/src/time/TimeDomain.h`/`.cpp`, the Plane 4 module TDD §6.4.3 specifies — only `parseShipHhmm` and `formatShip12`, the other three deliberately undeclared — and `OccasionMapper`'s local parse and local h12 deleted in favour of it. PR 4: `AshoreWindow::format`, fixture structured times, the fixture-path parse in `dayRowFrom`, the ViewModel paint order. PR 5: `DayIdentityRow::shipTimeOffsetMin` → `std::optional<int>`, closing C13's client half (it was `int{0}` assigned into `DayRow`'s optional, so `has_value()` was unconditionally true and absent read as UTC). PR 6: the seven fields on `DayIdentityRow` / `DayIdentityProject` / `DayIdentityCache` and the live-path parse in `rowFrom`. PR 7: docs. Gates at the tip of the branch: server `PASS migrations 14/14 collections 33/33 ruled assertions 1807/1807 coverage line 99.67 branch 95.53 clones 0`; client `PASS verify-ui tests 27/27 coverage line 99.02 floor 99 branch n/a (MSVC reports no branch number)`. Two items are **for Kelby**, both deliberately not done — see "Stop — do not decide" below. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
 
 `tools/verify-prod.ps1` exists. `ITripRepository` is on master (`client/src/data/ITripRepository.h`).
 Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current work.
@@ -193,6 +201,12 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
 5. **`phase-1/model-hooks` — done, PR open.** Phase 1 step 1.1 (C1, C24) and gap S3, off `master`
    `2d8e6b6`. Do not merge without Kelby. Brief 12 PR 2 depends on this: it registers a new
    AFTER_WRITE check into `pb/pb_hooks/dispatch/`, which this branch creates.
+6. **Wave 7 — brief 12 — done, committed, no PR opened.** Ashore window, all 7 PRs on
+   `brief-12/ashore-window`, branched from `phase-1/model-hooks` `640b066`. It therefore merges
+   **after** `phase-1/model-hooks`, not in parallel with it. Do not push or open a PR without
+   Kelby. Two items out of it are his to decide — the Brief 11 K10 critical-row rule and the
+   production rollout of `013` — both written up under "Stop — do not decide". Do not start
+   3.5 / 3.6 (store/sync).
 
 K2b, C3, and C46 are closed — Claude Code applied `012` to `:8091` on 2026-08-23 — and
 dropped from this list. The asset-level tools/ half of I3 (Wave 6 Phase 2.2) is now also
@@ -260,6 +274,33 @@ A PR passes review when all five hold.
 | Two documents disagree | **The reviewer** |
 
 Owner decision points K1–K10 live in TDD §8. **K1 is done** (depth 1). **K2 is done** (depth 2 copy, manifest, `verify-prod.ps1`, A.5 log).
+
+**Open for Kelby out of Brief 12 (wave 7), both deliberately left undone:**
+
+1. **The Brief 11 K10 critical-row rule.** Brief 11 could not single out the return-to-ship row,
+   because `port.transit.ashore` and `port.transit.return` share kind `transit`, so both painted
+   critical. Brief 12 PR 2 created `days.all_aboard` and seeds `"16:30"` on every port day, which
+   is the discriminating column K10 always wanted. The handoff's originally proposed rule — match
+   the occasion's `start` to `all_aboard` — fires on nothing: `port.transit.return` runs
+   15:00–16:30, so its **end** is the all-aboard time. The change is `OccasionMapper.cpp:88-89`:
+   the set literal `{"transit"}` does not move, `||` becomes `&&`, and an `end` comparison joins
+   the `start` one, making kind necessary and all-aboard the discriminator. Result on a seeded
+   port day: one red row, not two. `Occasion::end` already exists and is already mapped; the
+   fixture path is unaffected (`TripDataParser.cpp:134` reads `critical` straight off the JSON, so
+   look-lock keeps its authored red row). Live-path plumbing still needs the all-aboard value to
+   reach `mapOccasionItems` — `matchesAllAboard(draft.start, draft.allAboard)` is already the
+   second half of the rule, but nothing feeds `allAboard` on the live path. After Brief 12 PR 6
+   that value is on `DayIdentityRow`, and the minimal change is one extra argument at the single
+   `setOccasionDay` call site, `DayTripRepository.cpp:359`. **Fold into Brief 13 or not — Kelby's
+   call.**
+2. **Production rollout of migration `013`.** Brief 12 landed it in the tree only. `:8091` needs,
+   in this order: the five new hook files deployed (`tools/ops-occasions-artwork.ps1` already
+   ships them — a short list bricks the first `days` write), `013` applied, a re-run of
+   `tools/seed-escape-timeline.mjs` (idempotent, keyed by date), then
+   `register-and-start.ps1 -Restart` for the new `AFTER_WRITE` name. Adding fields moves no rule
+   string and no `ids_sha256`, so `verify-prod.ps1` stays green either way and will **not** prove
+   `013` landed — read the fields off a live capture, exactly as the `012` run did. **Kelby's word
+   to go.**
 
 **PP1** (Kelby): attach a physical `arm64-v8a` phone, API 33+, USB; serial as
 `TP_ANDROID_SERIAL`. Binds Brief 15 PR 6 in wave 11. Waves 3–10 do not wait for it.

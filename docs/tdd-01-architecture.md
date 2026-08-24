@@ -336,12 +336,35 @@ struct AssetDescriptor {
 `client/src/time/TimeDomain.h`. Free functions, no `QObject`, no I/O. `offsetFor` returns `nullopt`, never `0` (C13). Ship time is canonical. Device zone is never a clock.
 
 ```cpp
-int parseShipHhmm(QStringView);                 // else -1
-QString formatShip12(int minutes);              // 957 -> "3:57"
-std::optional<int> offsetFor(const DayRow&);
-QDateTime shipTime(QDateTime utc, int offsetMin);
-DeviceClock solve(QVector<PhotoStamp>, const Itinerary&);
+int parseShipHhmm(QStringView);                 // else -1          LANDED
+QString formatShip12(int minutes);              // 957 -> "3:57"    LANDED
+std::optional<int> offsetFor(const DayRow&);                     // not built
+QDateTime shipTime(QDateTime utc, int offsetMin);                // not built
+DeviceClock solve(QVector<PhotoStamp>, const Itinerary&);        // not built
 ```
+
+**Partly landed, Brief 12 PR 3.** The module exists with the **two** functions marked above and no
+others. Briefs 12 and 13 both need those two, and Brief 12's K22 forbids `AshoreWindow` from
+declaring either, so the module could not wait; the remaining three are later Plane 4 work and are
+deliberately **not** declared. A declaration nothing implements, sitting beside a live duplicate of
+the same fact, is precisely the shape that let gap C46 survive its own fix.
+
+**C13 now holds end to end on the client.** `DayRow::shipTimeOffsetMin` had always been
+`std::optional<int>`, but `DayIdentityRow` declared it `int{0}` and the projection assigned one
+into the other, so `has_value()` was unconditionally true and an absent offset was
+indistinguishable from UTC — C13 defeated in the tree while appearing satisfied. Brief 12 PR 5 made
+`DayIdentityRow::shipTimeOffsetMin` a `std::optional<int>`: the projection answers `nullopt` for an
+absent, null, or unparseable value, `days/last-good.json` writes JSON `null` rather than dropping
+the key, and a duration's absent value keeps its own coercion (`durationMinutesFrom`, answering
+`0`) so one function never has to mean both. The **server** half of C13 — making
+`days.ship_time_offset_min` required, step 1.16 — is untouched and still open.
+
+Two source greps in `client/tests/tst_ashore_window.cpp` keep the module singular: an **equality**
+between the sorted list of files under `client/src/` that name `TimeDomain::parseShipHhmm` and the
+three allowed ones (`artwork/OccasionMapper.cpp`, `data/ITripRepository.h`,
+`fixture/DayTripRepository.cpp`), the same for `formatShip12` and its two, and a body check that
+`AshoreWindow.cpp` contains no h12 wrap, hand parse, or `QRegularExpression`. A call site of the
+shared function is reuse; a second body is the I3 defect one plane down.
 
 #### 6.4.4 `LayoutService`
 
