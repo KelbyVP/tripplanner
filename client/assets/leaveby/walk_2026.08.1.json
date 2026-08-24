@@ -1,0 +1,16 @@
+{
+  "pack_version": "2026.08.1",
+  "contingency": { "walk": 0, "taxi": 5 },
+  "default_buffer_min": 15,
+  "by_port": {
+    "Halifax":           { "country": "Canada",    "walk_min": 18, "taxi_min": 8,  "port_agent": "" },
+    "Sydney NS":         { "country": "Canada",    "walk_min": 20, "taxi_min": 10, "port_agent": "" },
+    "Ponta Delgada":     { "country": "Portugal",  "walk_min": 15, "taxi_min": 8,  "port_agent": "" },
+    "Madeira":           { "country": "Portugal",  "walk_min": 25, "taxi_min": 10, "port_agent": "" },
+    "Gibraltar":         { "country": "Gibraltar", "walk_min": 20, "taxi_min": 8,  "port_agent": "" },
+    "Motril":            { "country": "Spain",     "walk_min": 30, "taxi_min": 12, "port_agent": "" },
+    "Melilla":           { "country": "Spain",     "walk_min": 15, "taxi_min": 8,  "port_agent": "" },
+    "Ibiza":             { "country": "Spain",     "walk_min": 20, "taxi_min": 10, "port_agent": "" },
+    "Palma de Mallorca": { "country": "Spain",     "walk_min": 25, "taxi_min": 10, "port_agent": "" }
+  }
+}

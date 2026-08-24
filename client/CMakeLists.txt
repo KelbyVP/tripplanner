@@ -34,11 +34,12 @@ set(TP_DOMAIN_SOURCES
     src/fixture/TripDataParser.cpp
     src/time/TimeDomain.cpp
     src/ashore/AshoreWindow.cpp
+    src/leaveby/LeaveByWalkPack.cpp
 )
 qt_add_library(TripPlannerDomain STATIC ${TP_DOMAIN_SOURCES})
 # TripPlannerCore links Domain PUBLIC below, and tp_add_cpp_test links Core, so
 # this one PUBLIC entry reaches Core, the app, and every test binary.
-target_include_directories(TripPlannerDomain PUBLIC src src/fixture src/time src/ashore)
+target_include_directories(TripPlannerDomain PUBLIC src src/fixture src/time src/ashore src/leaveby)
 target_link_libraries(TripPlannerDomain PUBLIC Qt6::Core)
 
 set(TP_SOURCES
@@ -96,6 +97,7 @@ qt_add_qml_module(TripPlannerCore
         qml/components/NavIcon.qml
     RESOURCES
         fixtures/escape_day6.json
+        assets/leaveby/walk_2026.08.1.json
         assets/artwork/artwork_manifest.json
         assets/captions/captions_manifest.json
         assets/artwork/day4-halifax.830fb332.webp

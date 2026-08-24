@@ -124,6 +124,11 @@ tp_add_cpp_test(tst_time_domain tst_time_domain.cpp)
 # Network module on this binary.
 tp_add_cpp_test(tst_ashore_window tst_ashore_window.cpp)
 
+# Brief 13 seam 1: the curated walk-minutes pack and its loader. Reads the pack
+# from the qml module's qrc and from the source tree; no transport, no clock,
+# and no Network module on this binary.
+tp_add_cpp_test(tst_leave_by_walk_pack tst_leave_by_walk_pack.cpp)
+
 # Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,
 # and no Network module on this binary.
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)
