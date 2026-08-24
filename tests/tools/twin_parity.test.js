@@ -209,8 +209,21 @@ export const GROUPS = [
     members: {
       artwork: "tools/artwork-worker-lib.mjs",
       caption: "tools/caption-worker-lib.mjs",
+      walk: "tools/walk-worker-lib.mjs",
     },
     divergent: {
+      "artwork|walk": {
+        processQueue:
+          "The per-asset body is the asset physics: artwork renders once and " +
+          "attaches a binary; walk asks one question and checks the answer " +
+          "against walk_lib.minutesPresent. Both are adapters over runQueue.",
+      },
+      "caption|walk": {
+        processQueue:
+          "Caption runs the uniqueness-gated generateLoop (Brief 09 K25/K26); " +
+          "a walk answer is right or wrong on its own, so it is asked once. " +
+          "Both are adapters over runQueue.",
+      },
       "artwork|caption": {
         pickRequested:
           "Brief 09 K25: the caption queue also skips prompt_source=override rows " +
@@ -233,8 +246,28 @@ export const GROUPS = [
     members: {
       artwork: "tools/artwork-review-lib.mjs",
       caption: "tools/caption-review-lib.mjs",
+      walk: "tools/walk-review-lib.mjs",
     },
     divergent: {
+      "artwork|walk": {
+        canApprove:
+          "Brief 09 K7 keeps the prompt libraries separate: the approval gate " +
+          "reads a rendered image on one side and two whole in-bounds minute " +
+          "counts with a basis sentence on the other.",
+        reviewCommand:
+          "Per-side closure from the shared makeReviewCommand: different " +
+          "collection, different canApprove, and artwork's --list writes and " +
+          "opens temp image files while walk's assembles a leave-by block.",
+      },
+      "caption|walk": {
+        canApprove:
+          "Brief 09 K7: caption's gate reads written text, walk's reads two " +
+          "whole in-bounds minute counts and a basis sentence.",
+        reviewCommand:
+          "Per-side closure from the shared makeReviewCommand: caption passes " +
+          "no --list hook at all, walk passes one that reads the day's " +
+          "all-aboard time and derives the leave-by minute.",
+      },
       "artwork|caption": {
         canApprove:
           "Brief 09 K7: artwork_prompt_lib.js and caption_lib.js stay separate, " +
@@ -300,6 +333,21 @@ export const LOADERS = [
       captionLib: "caption_lib.js",
       voicePack: "caption_voice_pack.js",
       catalog: "catalog.js",
+    },
+  },
+  {
+    name: "walk",
+    loader: "tools/walk-hooks.mjs",
+    prefixes: ["walk-", "export-walk-"],
+    exact: [],
+    exports: {
+      walkLib: "walk_lib.js",
+      methodPack: "walk_method_pack.js",
+      catalog: "catalog.js",
+      // The review CLI turns a day's all_aboard into minutes. ashore_lib
+      // already does that conversion, and a second HH:MM parser inside a walk
+      // tool would be a new clock body (Brief 12 K22).
+      ashoreLib: "ashore_lib.js",
     },
   },
 ]

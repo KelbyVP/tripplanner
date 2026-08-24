@@ -193,9 +193,9 @@ const BINDINGS = {
     why: "pickPublishSet picks the newest asset per subject_key|role, for BOTH bundles from one implementation (invariant I3)",
   },
   "tools/asset-lease-lib.mjs#0": {
-    collection: ["artworks", "captions"],
+    collection: ["artworks", "captions", "walks"],
     fields: ["created", "id"],
-    why: "pickRequested leases the asset queue oldest first, for BOTH workers from one implementation (invariant I3)",
+    why: "pickRequested leases the asset queue oldest first, for ALL THREE workers from one implementation (invariant I3) -- the walk worker re-exports nothing of it, so this is the only comparator its queue has",
   },
   "tools/asset-review-lib.mjs#0": {
     collection: null,
