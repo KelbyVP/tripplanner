@@ -18,7 +18,9 @@
 #include "AssetChannel.h"
 #include "ArtworkEnsure.h"
 #include "DayIdentityDescriptor.h"
+#include "FixtureRepository.h"
 #include "ITripRepository.h"
+#include "LeaveByViewModel.h"
 #include "TodayViewModel.h"
 #include "AssetReplyRouter.h"
 #include "ArtworkPipelineLog.h"
@@ -333,6 +335,17 @@ private slots:
     void sessionInvalidLiveDateFallsBackToTheFirstDay();
     void dayIdentityLoopbackAuthThenDaysPageOne();
     void verifyUiNamesBriefTenAndKeepsTheChannelAllowList();
+
+    // Brief 13 PR 4 / Brief 14 K26 - session lifetime under the cross-attach.
+    // The Leave-by side of this seam is asserted from the ViewModel in
+    // tst_leave_by_view_model.cpp; these are the cases only the owner of the
+    // session can drive, because they destroy the session or the ViewModel and
+    // then read the other half.
+    void bothAttachOrdersHandOutTheOneRepository();
+    void destroyingTheSessionLeavesNoDanglingRepositoryInLeaveBy();
+    void destroyingLeaveByLeavesNoDanglingViewModelInTheSession();
+    void attachingANullViewModelOfEitherKindIsANoOp();
+    void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
 
 private:
     void assertThinRequestedBody(const QJsonObject &body);
@@ -4127,6 +4140,190 @@ void TstAssetChannel::verifyUiNamesBriefTenAndKeepsTheChannelAllowList()
         readTextFile(clientRootPath() + QStringLiteral("/tests/CMakeLists.txt"));
     QVERIFY2(!cmake.contains(QStringLiteral("tst_day_identity_transport")),
              "K18 forbids a second Network-linked test binary");
+}
+
+// -------------------------------------------- Brief 14 K26 session lifetime --
+//
+// The cross-attach is two file-static QPointers in ArtworkSession.cpp, and a
+// QPointer only earns its place when something is actually destroyed. These
+// cases destroy real objects in both orders of death, which is the half of the
+// seam the Leave-by side cannot drive: tst_leave_by_view_model.cpp owns the
+// binding assertions, this file owns the lifetimes of the session that does
+// the binding.
+//
+// A Leave-by is built directly rather than through create(): create() names an
+// AppDataLocation cache root, and this seam is about pointers, not files. The
+// two steps create() takes before the hook - the process fixture first, the
+// hook second - are reproduced below where they matter.
+
+namespace {
+
+/// What LeaveByViewModel::create() does around the attach hook, without the
+/// QML engine or the cache root.
+void createLeaveByLike(LeaveByViewModel *leaveBy)
+{
+    leaveBy->setTripRepository(FixtureRepository::instance());
+    ArtworkSession::attachTo(leaveBy);
+}
+
+} // namespace
+
+void TstAssetChannel::bothAttachOrdersHandOutTheOneRepository()
+{
+    clearIdentityEnv();
+
+    {
+        // Today first, then Leave-by.
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+
+        LeaveByViewModel leaveBy(nullptr);
+        createLeaveByLike(&leaveBy);
+        QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+        QVERIFY(leaveBy.tripRepository() != FixtureRepository::instance());
+        QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
+    }
+
+    {
+        // Leave-by first. QML gives no creation order, so this is the same
+        // case, not a curiosity: it paints the fixture until a session exists.
+        LeaveByViewModel leaveBy(nullptr);
+        createLeaveByLike(&leaveBy);
+        QCOMPARE(leaveBy.tripRepository(), FixtureRepository::instance());
+
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        // One repository, handed out once: the session does not mint a second
+        // on a second read, and Leave-by holds that same object.
+        ITripRepository *const repo = session->tripRepository();
+        QCOMPARE(session->tripRepository(), repo);
+        QCOMPARE(leaveBy.tripRepository(), repo);
+        QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
+    }
+}
+
+void TstAssetChannel::destroyingTheSessionLeavesNoDanglingRepositoryInLeaveBy()
+{
+    clearIdentityEnv();
+    LeaveByViewModel leaveBy(nullptr);
+
+    auto *today = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+    createLeaveByLike(&leaveBy);
+    QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+
+    // The session is Today's child, so this destroys it - and the repository
+    // lives inside it. A Leave-by still pointing there would read freed memory
+    // on its next tick.
+    delete today;
+    QCOMPARE(leaveBy.tripRepository(), FixtureRepository::instance());
+
+    // Not just the pointer: a recompute over it answers what a ViewModel bound
+    // straight to the process fixture answers. Against a control rather than
+    // against a numeral, because a live day-identity case earlier in this
+    // binary moves FixtureTrip's selected day, so the fixture's own answer is
+    // not a constant here.
+    leaveBy.setBufferMinutes(15);
+    LeaveByViewModel control(nullptr);
+    control.setTripRepository(FixtureRepository::instance());
+    control.setBufferMinutes(15);
+    QCOMPARE(leaveBy.hasLeaveBy(), control.hasLeaveBy());
+    QCOMPARE(leaveBy.leaveBy(), control.leaveBy());
+}
+
+void TstAssetChannel::destroyingLeaveByLeavesNoDanglingViewModelInTheSession()
+{
+    clearIdentityEnv();
+
+    // Half one: a Leave-by that registers and then dies before any session
+    // exists. attachTo(TodayViewModel *) repoints whatever it remembers, so it
+    // must find nothing here.
+    auto *early = new LeaveByViewModel(nullptr);
+    createLeaveByLike(early);
+    delete early;
+
+    auto *today = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+
+    // Half two: a Leave-by that dies while a live session remembers it. The
+    // destructor repoints what it remembers, so a dead one must be nothing
+    // there too.
+    auto *late = new LeaveByViewModel(nullptr);
+    createLeaveByLike(late);
+    QCOMPARE(late->tripRepository(), session->tripRepository());
+    delete late;
+
+    delete today;
+
+    // Nothing remembered survived either death: a Leave-by made now finds no
+    // session and serves the process fixture.
+    LeaveByViewModel after(nullptr);
+    createLeaveByLike(&after);
+    QCOMPARE(after.tripRepository(), FixtureRepository::instance());
+}
+
+void TstAssetChannel::attachingANullViewModelOfEitherKindIsANoOp()
+{
+    clearIdentityEnv();
+
+    // Neither overload may build a session, remember a null, or forget what it
+    // already knows.
+    ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    auto *session = today.findChild<ArtworkSession *>();
+    QVERIFY(session);
+
+    LeaveByViewModel leaveBy(nullptr);
+    createLeaveByLike(&leaveBy);
+    QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+
+    // Again with both halves live: the nulls still change nothing.
+    ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
+    QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
+    QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+}
+
+void TstAssetChannel::aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack()
+{
+    clearIdentityEnv();
+    LeaveByViewModel leaveBy(nullptr);
+
+    auto *first = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(first);
+    auto *firstSession = first->findChild<ArtworkSession *>();
+    QVERIFY(firstSession);
+    createLeaveByLike(&leaveBy);
+    QCOMPARE(leaveBy.tripRepository(), firstSession->tripRepository());
+
+    // A second Today - a QML engine torn down and rebuilt - takes over.
+    // Leave-by must follow the live session, not stay on the one about to die.
+    auto *second = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(second);
+    auto *secondSession = second->findChild<ArtworkSession *>();
+    QVERIFY(secondSession);
+    QVERIFY(secondSession != firstSession);
+    QCOMPARE(leaveBy.tripRepository(), secondSession->tripRepository());
+    QVERIFY(leaveBy.tripRepository() != firstSession->tripRepository());
+
+    // The superseded session dies first. It is no longer the remembered one,
+    // so its destructor must not drag Leave-by off the live repository.
+    delete first;
+    QCOMPARE(leaveBy.tripRepository(), secondSession->tripRepository());
+
+    delete second;
+    QCOMPARE(leaveBy.tripRepository(), FixtureRepository::instance());
 }
 
 QTEST_MAIN(TstAssetChannel)
