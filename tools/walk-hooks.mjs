@@ -27,6 +27,14 @@ export const catalog = require(path.join(root, "pb/pb_hooks/catalog.js"))
 export const ashoreLib = require(path.join(root, "pb/pb_hooks/ashore_lib.js"))
 
 /**
+ * `hashLib` is here for the exporter and no other reason: every published port
+ * carries a sha256 over its canonical payload, and hash_lib.js already holds
+ * the one stableStringify/sha256Hex pair in this repo. A second hash inside a
+ * walk tool would be the artwork/caption twin defect at one remove.
+ */
+export const hashLib = require(path.join(root, "pb/pb_hooks/hash_lib.js"))
+
+/**
  * The curated method this subject type asks its provider, or a raise.
  *
  * The mirror of artwork-hooks.roleRecipe: a spec naming a method the pack does

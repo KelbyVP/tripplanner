@@ -61,6 +61,9 @@ function nestedMeasuredTools() {
     "tools/caption-providers/index.mjs",
     "tools/caption-providers/fake.mjs",
     "tools/caption-providers/ollama-local.mjs",
+    "tools/walk-providers/index.mjs",
+    "tools/walk-providers/fake.mjs",
+    "tools/walk-providers/ollama-local.mjs",
     "tools/vendor/comfy-client.cjs",
   ]
 }
@@ -228,7 +231,10 @@ describe("coverage include list matches the production tree", () => {
   it("does not require HTTP fetch wrappers when they sit on the exclude list (edge)", () => {
     const wrappers = [
       "tools/artwork-providers/comfy-http.mjs",
-      "tools/caption-providers/ollama-http.mjs",
+      // Ollama's fetch wrapper was never caption's: the walk provider asks the
+      // same daemon the same way, so it sits at the tools/ root now and both
+      // providers import it.
+      "tools/provider-ollama-http.mjs",
       "tools/comfy-lifecycle.mjs",
     ]
     for (const f of wrappers) {

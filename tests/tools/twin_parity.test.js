@@ -285,8 +285,43 @@ export const GROUPS = [
     members: {
       artwork: "tools/export-artwork-bundle-lib.mjs",
       caption: "tools/export-caption-bundle-lib.mjs",
+      walk: "tools/export-walk-bundle-lib.mjs",
     },
     divergent: {
+      "artwork|walk": {
+        pickPublishSet:
+          "Both are adapters over the one publish order in asset-export-lib.mjs " +
+          "and differ only in the role a blank field defaults to: artwork rows " +
+          "always carry a role from the style pack, walk rows default to 'ashore'.",
+        readExistingManifest:
+          "Artwork reads a manifest out of a destination DIRECTORY and returns " +
+          "null when absent; walk reads one manifest FILE path and returns an " +
+          "empty-by_port object, which its planner requires.",
+        runExport:
+          "Brief 08 vs Brief 13: the artwork bundle downloads, converts and " +
+          "writes image files and sweeps orphans; the walk bundle writes a " +
+          "by_port table of two minute counts, a basis sentence and a per-port " +
+          "sha256, and refuses to write an empty one.",
+      },
+      "caption|walk": {
+        pickPublishSet:
+          "Both are adapters over the one publish order in asset-export-lib.mjs " +
+          "and differ only in the role a blank field defaults to: 'hero' for a " +
+          "caption, 'ashore' for a walk.",
+        readExistingManifest:
+          "Caption's empty answer is {entries:{}} and walk's is {by_port:{}}, " +
+          "because the two manifests key their tables differently: captions are " +
+          "day-keyed, walks are keyed on days.port_name verbatim.",
+        writeManifest:
+          "Both go through asset-export-lib.writeJsonAtomic; what differs is the " +
+          "body -- caption writes bundle_version/voice_version/entries, walk " +
+          "writes source, method_version, contingency, default_buffer_min and " +
+          "by_port, the shape LeaveByWalkPack::parse already reads.",
+        runExport:
+          "Brief 09 vs Brief 13: the caption bundle writes inline text gated on " +
+          "word count, char count and uniqueness; the walk bundle writes minute " +
+          "counts gated by walk_lib.minutesPresent and refuses an empty table.",
+      },
       "artwork|caption": {
         pickPublishSet:
           "Caption rows default to role 'hero' when the field is blank; artwork " +
@@ -344,6 +379,11 @@ export const LOADERS = [
       walkLib: "walk_lib.js",
       methodPack: "walk_method_pack.js",
       catalog: "catalog.js",
+      // The exporter stamps a per-port sha256 over the canonical payload.
+      // hash_lib.js already holds the one stableStringify/sha256Hex pair in
+      // this repo; a second hash inside a walk tool would be the twin defect
+      // at one remove.
+      hashLib: "hash_lib.js",
       // The review CLI turns a day's all_aboard into minutes. ashore_lib
       // already does that conversion, and a second HH:MM parser inside a walk
       // tool would be a new clock body (Brief 12 K22).

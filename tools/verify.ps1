@@ -25,6 +25,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# The PocketBase spin-up lives in ONE file, and this gate is one of its two
+# callers. tools/run-local.ps1 is the other. ASCII only, on both sides: 5.1
+# reads a BOM-less dot-sourced file as ANSI.
+. (Join-Path $PSScriptRoot "pb-local.ps1")
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $PbExe = Join-Path $Root "pb\pocketbase.exe"
 $MigDir = Join-Path $Root "pb\pb_migrations"
@@ -65,57 +69,28 @@ function Assert-PackTwin {
   }
 }
 
-if (-not (Test-Path $PbExe)) { Write-Fail "pocketbase.exe missing at $PbExe - download 0.39.5 into pb\" }
-if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
-
 Ensure-Dir $TmpRoot
 if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
 Ensure-Dir $DataDir
 
-Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
-  ForEach-Object {
-    try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
-  }
-
+if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
 $migFiles = @(Get-ChildItem $MigDir -Filter "*.js" | Sort-Object Name)
 $migCount = $migFiles.Count
 if ($migCount -lt 1) { Write-Fail "no migration files in $MigDir" }
 
-# Superuser BEFORE serve - prevents installer browser popup.
-& $PbExe superuser upsert $AdminEmail $AdminPassword --dir $DataDir | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Fail "superuser upsert failed (before serve)" }
-
-$pbArgs = @(
-  "serve",
-  "--dir", $DataDir,
-  "--hooksDir", $HookDir,
-  "--migrationsDir", $MigDir,
-  "--http", "127.0.0.1:$Port"
-)
-
-$pbProc = Start-Process -FilePath $PbExe -ArgumentList $pbArgs `
-  -RedirectStandardOutput $LogFile -RedirectStandardError $ErrFile `
-  -PassThru -WindowStyle Hidden
-
-$baseUrl = "http://127.0.0.1:$Port"
-$healthy = $false
-for ($i = 0; $i -lt 60; $i++) {
-  Start-Sleep -Milliseconds 250
-  if ($pbProc.HasExited) {
-    $err = ""
-    if (Test-Path $ErrFile) { $err = Get-Content $ErrFile -Raw }
-    if (Test-Path $LogFile) { $err += "`n" + (Get-Content $LogFile -Raw) }
-    Write-Fail "pocketbase exited early (code $($pbProc.ExitCode)): $err"
-  }
-  try {
-    $r = Invoke-WebRequest -Uri "$baseUrl/api/health" -UseBasicParsing -TimeoutSec 2
-    if ($r.StatusCode -eq 200) { $healthy = $true; break }
-  } catch {}
+# Fresh temp instance on the gate's own port. The spin-up itself - superuser
+# before serve, the health wait, the loopback bind - is pb-local.ps1's.
+$pbLocal = $null
+try {
+  $pbLocal = Start-LocalPocketBase `
+    -PbExe $PbExe -DataDir $DataDir -MigDir $MigDir -HookDir $HookDir `
+    -Port $Port -AdminEmail $AdminEmail -AdminPassword $AdminPassword `
+    -LogFile $LogFile -ErrFile $ErrFile
+} catch {
+  Write-Fail $_.Exception.Message
 }
-if (-not $healthy) {
-  try { Stop-Process -Id $pbProc.Id -Force } catch {}
-  Write-Fail "pocketbase did not become healthy on $baseUrl"
-}
+$pbProc = $pbLocal.Process
+$baseUrl = $pbLocal.BaseUrl
 
 $exitCode = 1
 Push-Location $Root
@@ -366,6 +341,7 @@ try {
     "tests/tools/ops_file_list.test.js",
     "tests/tools/test_list.test.js",
     "tests/tools/duplication_gate.test.js",
+    "tests/tools/local_instance.test.js",
     "tests/tools/provider_registry.test.js",
     "tests/schema/comparator_fields.test.js",
     "tests/pipeline/contract.test.js",

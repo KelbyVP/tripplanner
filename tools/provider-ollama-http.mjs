@@ -1,9 +1,17 @@
 /**
- * Ollama network wrappers (Brief 09).
+ * The one place a local-model call touches the network.
  *
- * These functions hold a fetch and a return. Decisions (body shape,
- * timeout classification, retry) live in ollama-local.mjs.
- * Named in --test-coverage-exclude=tools/caption-providers/ollama-http.mjs.
+ * This file holds a fetch and a return. Every decision - body shape, timeout
+ * classification, what counts as an empty answer - lives in provider-ollama.mjs,
+ * which has no fetch and is measured like any other production file.
+ *
+ * It used to sit at tools/caption-providers/ollama-http.mjs. The wrapper was
+ * never caption's: it is Ollama's, and the walk provider needs the same one.
+ * Leaving it under caption-providers/ would have meant either a second copy or
+ * a walk provider reaching into the caption directory, and the first of those
+ * is the shape that let `captions` miss the autodate fields `artworks` got.
+ *
+ * Named in --test-coverage-exclude=tools/provider-ollama-http.mjs (tools/verify.ps1).
  */
 export async function postGenerate(baseUrl, body, timeoutMs) {
   const ms = timeoutMs == null ? 15000 : Number(timeoutMs)
