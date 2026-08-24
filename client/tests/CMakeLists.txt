@@ -114,6 +114,11 @@ tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp)
 target_include_directories(tst_day_trip_repository PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# TDD 01 6.4.3: the pure ship-time seam, plus the I3 guard that keeps the h12
+# wrap and the hand parse in exactly one file. No transport, no clock, no
+# Network module on this binary.
+tp_add_cpp_test(tst_time_domain tst_time_domain.cpp)
+
 # Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,
 # and no Network module on this binary.
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)
