@@ -4,19 +4,26 @@
 #include <QLatin1Char>
 
 #include <algorithm>
+#include <optional>
 
 namespace {
 
 /// days.ship_time_offset_min is a number field, but a hand-edited cache file or
-/// a text body may carry it as a string. Anything else is 0 (K26 keeps the
-/// value typed; a dropped offset is a missed ship in Brief 13).
-int offsetMinutesFrom(const QJsonValue &value)
+/// a text body may carry it as a string. Absent, null, a bool, or an unparseable
+/// string is nullopt, not 0: 0 is the ship running on UTC, and C13 (tdd-01
+/// 6.4.3) forbids spending that value on "the server never said".
+///
+/// Only a clock offset coerces this way. A duration's absent value genuinely is
+/// 0, so do not rename this to intFrom and reuse it for the Brief 12 durations.
+std::optional<int> offsetMinutesFrom(const QJsonValue &value)
 {
     if (value.isDouble())
         return qRound(value.toDouble());
     bool ok = false;
     const int parsed = value.toString().trimmed().toInt(&ok);
-    return ok ? parsed : 0;
+    if (!ok)
+        return std::nullopt;
+    return parsed;
 }
 
 bool earlierDay(const DayIdentityRow &a, const DayIdentityRow &b)

@@ -12,6 +12,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include <optional>
+
 #include "DayIdentity.h"
 #include "DayIdentityCache.h"
 #include "DayIdentityProject.h"
@@ -104,7 +106,8 @@ private slots:
     void writeThenReadTheFullCalendarAndRecomputeDayThree();
     void diskCarriesServerFieldsOnlyAndNoExtraBag();
     void shipTimeOffsetSurvivesAWriteThenRead();
-    void dayWithoutShipTimeOffsetReadsZero();
+    void absentShipTimeOffsetWritesJsonNullUnderTheSameKey();
+    void dayWithoutShipTimeOffsetReadsAbsent();
     void missingFileIsAMiss();
     void everyStoredRowUnusableIsAMiss();
     void emptyDaysArrayIsAMiss();
@@ -218,12 +221,49 @@ void TstDayIdentityCache::shipTimeOffsetSurvivesAWriteThenRead()
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
-    QCOMPARE(back.days.at(2).shipTimeOffsetMin, 360);
-    QCOMPARE(back.days.at(16).shipTimeOffsetMin, -240);
-    QCOMPARE(back.days.at(3).shipTimeOffsetMin, 0);
+    QVERIFY(back.days.at(2).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(2).shipTimeOffsetMin.value(), 360);
+    QVERIFY(back.days.at(16).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(16).shipTimeOffsetMin.value(), -240);
+    // The seed gives every other day an engaged 0, and a written 0 round-trips
+    // as an engaged 0, not as an absence.
+    QVERIFY(back.days.at(3).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(3).shipTimeOffsetMin.value(), 0);
 }
 
-void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsZero()
+void TstDayIdentityCache::absentShipTimeOffsetWritesJsonNullUnderTheSameKey()
+{
+    // K26 pins the day object's key set as one literal list. An absent offset
+    // therefore writes JSON null under the same key rather than dropping it,
+    // so the key set never varies with the data, and null reads back as
+    // nullopt (C13) rather than as a UTC zero.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+
+    DayIdentitySnapshot snap = escapeSnapshot();
+    snap.days[2].shipTimeOffsetMin = 360;
+    snap.days[3].shipTimeOffsetMin = std::nullopt;
+    QVERIFY(cache.write(snap));
+
+    const QJsonArray days = readDisk(cache.filePath()).value(QStringLiteral("days")).toArray();
+    const QJsonObject sydney = days.at(3).toObject();
+    QVERIFY(sydney.contains(QStringLiteral("ship_time_offset_min")));
+    QVERIFY(sydney.value(QStringLiteral("ship_time_offset_min")).isNull());
+    const QStringList sydneyKeys = sydney.keys();
+    const QStringList halifaxKeys = days.at(2).toObject().keys();
+    QCOMPARE(QSet<QString>(sydneyKeys.begin(), sydneyKeys.end()),
+             QSet<QString>(halifaxKeys.begin(), halifaxKeys.end()));
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    QVERIFY(!back.days.at(3).shipTimeOffsetMin.has_value());
+    QVERIFY(back.days.at(2).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(2).shipTimeOffsetMin.value(), 360);
+    QCOMPARE(back.days.at(3).portName, QStringLiteral("Sydney NS"));
+}
+
+void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsAbsent()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -251,7 +291,7 @@ void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsZero()
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
     QCOMPARE(back.days.size(), 1);
-    QCOMPARE(back.days.at(0).shipTimeOffsetMin, 0);
+    QVERIFY(!back.days.at(0).shipTimeOffsetMin.has_value());
     QCOMPARE(back.days.at(0).dayNumber, 3);
 }
 

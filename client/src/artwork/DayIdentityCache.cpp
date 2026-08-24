@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonValue>
 
 namespace {
 
@@ -31,6 +32,10 @@ QJsonObject tripObject(const DayIdentityTrip &trip)
 }
 
 /// Server fields only. dayCount, portTitle and dayNumber are derived on read.
+///
+/// An absent ship-time offset writes JSON null rather than dropping the key, so
+/// the day object's key set never varies with the data (K26 pins it as one
+/// literal list) and projection reads the null straight back as nullopt (C13).
 QJsonObject dayObject(const DayIdentityRow &row)
 {
     QJsonObject json;
@@ -40,7 +45,9 @@ QJsonObject dayObject(const DayIdentityRow &row)
     json.insert(QStringLiteral("port_name"), row.portName);
     json.insert(QStringLiteral("country"), row.country);
     json.insert(QStringLiteral("scope"), row.scope);
-    json.insert(QStringLiteral("ship_time_offset_min"), row.shipTimeOffsetMin);
+    json.insert(QStringLiteral("ship_time_offset_min"),
+                row.shipTimeOffsetMin.has_value() ? QJsonValue(row.shipTimeOffsetMin.value())
+                                                  : QJsonValue());
     return json;
 }
 

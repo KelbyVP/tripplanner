@@ -4097,7 +4097,8 @@ void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
     QCOMPARE(snap.trip.ship, QStringLiteral("Norwegian Escape"));
     QCOMPARE(snap.days.at(2).portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(snap.days.at(2).dayNumber, 3);
-    QCOMPARE(snap.days.at(1).shipTimeOffsetMin, 60);
+    QVERIFY(snap.days.at(1).shipTimeOffsetMin.has_value());
+    QCOMPARE(snap.days.at(1).shipTimeOffsetMin.value(), 60);
     QVERIFY(!channel.identityIsLastGood());
     QVERIFY(QFile::exists(tmp.path() + QStringLiteral("/last-good.json")));
 }

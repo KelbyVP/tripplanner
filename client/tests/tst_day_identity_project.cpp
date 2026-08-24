@@ -82,8 +82,9 @@ private slots:
     void composeTrimsBothSides();
     void shipTimeOffsetProjectsNonZero();
     void shipTimeOffsetAsStringProjects();
-    void missingShipTimeOffsetIsZero();
-    void nonNumericShipTimeOffsetIsZeroAndRowKept();
+    void shipTimeOffsetZeroProjectsAsAnEngagedZero();
+    void missingShipTimeOffsetIsAbsent();
+    void nonNumericShipTimeOffsetIsAbsentAndRowKept();
     void invalidDateRowIsDroppedFromTheSnapshot();
     void eitherInvalidDateGivesDayNumberZero();
     void dayCountRejectsAnInvalidOrReversedSpan();
@@ -194,35 +195,58 @@ void TstDayIdentityProject::shipTimeOffsetProjectsNonZero()
     QJsonObject day = halifaxJson();
     day.insert(QStringLiteral("ship_time_offset_min"), 360);
     const DayIdentityRow row = projectRow(escapeTrip(), day);
-    QCOMPARE(row.shipTimeOffsetMin, 360);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), 360);
 }
 
 void TstDayIdentityProject::shipTimeOffsetAsStringProjects()
 {
     QJsonObject day = halifaxJson();
     day.insert(QStringLiteral("ship_time_offset_min"), QStringLiteral("-240"));
-    QCOMPARE(projectRow(escapeTrip(), day).shipTimeOffsetMin, -240);
+    const DayIdentityRow row = projectRow(escapeTrip(), day);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), -240);
 }
 
-void TstDayIdentityProject::missingShipTimeOffsetIsZero()
+void TstDayIdentityProject::shipTimeOffsetZeroProjectsAsAnEngagedZero()
 {
-    QCOMPARE(projectRow(escapeTrip(), halifaxJson()).shipTimeOffsetMin, 0);
+    // C13's other half. A day whose ship clock genuinely runs on UTC sent a 0
+    // and must not read back as "unknown", or the fix has only moved the
+    // collision to the other side.
+    QJsonObject day = halifaxJson();
+    day.insert(QStringLiteral("ship_time_offset_min"), 0);
+    DayIdentityRow row = projectRow(escapeTrip(), day);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), 0);
+
+    // Same for a hand-edited cache file that spelt the zero as a string.
+    day.insert(QStringLiteral("ship_time_offset_min"), QStringLiteral(" 0 "));
+    row = projectRow(escapeTrip(), day);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), 0);
 }
 
-void TstDayIdentityProject::nonNumericShipTimeOffsetIsZeroAndRowKept()
+void TstDayIdentityProject::missingShipTimeOffsetIsAbsent()
+{
+    // tdd-01 6.4.3 C13: absent is nullopt, never 0. A days row the server never
+    // gave an offset for is not a UTC day.
+    QVERIFY(!projectRow(escapeTrip(), halifaxJson()).shipTimeOffsetMin.has_value());
+}
+
+void TstDayIdentityProject::nonNumericShipTimeOffsetIsAbsentAndRowKept()
 {
     QJsonObject day = halifaxJson();
     day.insert(QStringLiteral("ship_time_offset_min"), QStringLiteral("later"));
     DayIdentityRow row = projectRow(escapeTrip(), day);
-    QCOMPARE(row.shipTimeOffsetMin, 0);
+    QVERIFY(!row.shipTimeOffsetMin.has_value());
     QCOMPARE(row.portTitle, QStringLiteral("Halifax, Canada"));
 
     day.insert(QStringLiteral("ship_time_offset_min"), true);
-    QCOMPARE(projectRow(escapeTrip(), day).shipTimeOffsetMin, 0);
+    QVERIFY(!projectRow(escapeTrip(), day).shipTimeOffsetMin.has_value());
 
     day.insert(QStringLiteral("ship_time_offset_min"), QJsonValue());
     row = projectRow(escapeTrip(), day);
-    QCOMPARE(row.shipTimeOffsetMin, 0);
+    QVERIFY(!row.shipTimeOffsetMin.has_value());
     QCOMPARE(row.id, QStringLiteral("day_halifax"));
 }
 

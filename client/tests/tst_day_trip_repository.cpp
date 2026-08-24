@@ -33,6 +33,7 @@ private slots:
     void liveRowsBecomeTheVisibleDayAndTagTheSourceLive();
     void liveRowsCarryTheJournalChromeAndEmptyTheBanner();
     void liveRowCarriesShipTimeOffsetAndScope();
+    void liveRowWithoutAServerOffsetLeavesItAbsent();
     void lastGoodRowsTagTheSourceLastGoodOnAFailedFetch();
     void offlineKeepsLastGoodAndReportsOffline();
     void anEmptyLiveListLeavesTheFixture();
@@ -120,6 +121,18 @@ QJsonArray threeDays()
     items.append(dayJson(QStringLiteral("day-04"), QStringLiteral("2026-09-29"),
                          QStringLiteral("port"), QStringLiteral("Sydney NS"),
                          QStringLiteral("Canada")));
+    return items;
+}
+
+/// The same three days, but the server never gave Halifax an offset. C13
+/// (tdd-01 6.4.3): that row must reach DayRow as nullopt, not as an engaged 0
+/// no caller can tell apart from a genuine UTC day.
+QJsonArray threeDaysNoOffsetOnHalifax()
+{
+    QJsonArray items = threeDays();
+    QJsonObject halifax = items.at(1).toObject();
+    halifax.remove(QStringLiteral("ship_time_offset_min"));
+    items.replace(1, halifax);
     return items;
 }
 
@@ -300,6 +313,38 @@ void TstDayTripRepository::liveRowCarriesShipTimeOffsetAndScope()
     QCOMPARE(day->scope, QStringLiteral("scope-escape"));
     QVERIFY(day->shipTimeOffsetMin.has_value());
     QCOMPARE(day->shipTimeOffsetMin.value(), 360);
+}
+
+void TstDayTripRepository::liveRowWithoutAServerOffsetLeavesItAbsent()
+{
+    // Seam 3, rowFrom. C13: offsetFor returns nullopt, never 0. A day the
+    // server never gave an offset for is not a UTC day, and Brief 13's
+    // "ship clock unknown" rule cannot exist until the two are distinguishable.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, threeDaysNoOffsetOnHalifax());
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    const DayRow *day = repo.visibleDay();
+    QVERIFY(day != nullptr);
+    QCOMPARE(day->id, QStringLiteral("day-03"));
+    QVERIFY(!day->shipTimeOffsetMin.has_value());
+
+    // Boundary: the embark day was given an explicit 0, and that is a genuine
+    // UTC offset. It must stay engaged, or the fix has traded one collision
+    // for the other.
+    const QVector<DayRow> days = repo.days();
+    QCOMPARE(days.size(), 3);
+    QVERIFY(days.at(0).shipTimeOffsetMin.has_value());
+    QCOMPARE(days.at(0).shipTimeOffsetMin.value(), 0);
+    QVERIFY(!days.at(1).shipTimeOffsetMin.has_value());
 }
 
 void TstDayTripRepository::lastGoodRowsTagTheSourceLastGoodOnAFailedFetch()

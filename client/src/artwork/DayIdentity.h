@@ -4,6 +4,8 @@
 #include <QString>
 #include <QVector>
 
+#include <optional>
+
 // Brief 10: the values Today needs to name the visible day. Plain structs, no
 // QObject, no network. TripData stays the fat fixture struct; these rows carry
 // server fields only, plus two values projection computes in memory.
@@ -18,7 +20,10 @@ struct DayIdentityRow {
     QString portName;          // days.port_name
     QString country;           // days.country
     QString scope;
-    int shipTimeOffsetMin{0};  // days.ship_time_offset_min - persisted, K26
+    // days.ship_time_offset_min - persisted, K26. Optional because a clock has
+    // no meaningful zero to spend on "absent": 0 is UTC. tdd-01 6.4.3 C13 wants
+    // nullopt, never 0, and DayRow has always declared it that way.
+    std::optional<int> shipTimeOffsetMin;
     QString portTitle;         // composed in memory only, K11
     int dayNumber{0};          // from trips.start, K10 - memory only
 };
