@@ -10,21 +10,25 @@ Where the two disagree, trust the tree.
 
 | | |
 |---|---|
-| `master` | `2d8e6b6` (PR #57, Brief 11 merged) |
-| Open PR that matters | **#58** `phase-1/model-hooks` - Phase 1 step 1.1 + gap S3, gates green, **not merged** |
-| Branch you are probably on | `phase-1/model-hooks` |
-| Branch created but empty | `brief-12/ashore-window` (cut from `2d8e6b6`, no commits) |
+| `master` | `2d8e6b6` (PR #57, Brief 11 merged) - unchanged this session |
+| Open PR that matters | **#58** `phase-1/model-hooks` - Phase 1 step 1.1 + gap S3, gates green, **not merged**. The C1 review named in section 5 is done; its recommendation is merge as-is. |
+| Current branch | `brief-12/ashore-window`, HEAD `909172d`, **8 commits**, gates green, **not pushed**. Cut from `phase-1/model-hooks` `640b066`, not from `master` - Brief 12 blocks on Phase 1 step 1.1 and the dispatch split, which live only in unmerged #58. |
 
-Merged this session: **#55** (autodate root cause + derivation engine + tools unify + C46),
-**#56** (Brief 10 day identity), **#57** (Brief 11 occasion diary).
+Merged in the prior session: **#55** (autodate root cause + derivation engine + tools unify +
+C46), **#56** (Brief 10 day identity), **#57** (Brief 11 occasion diary). Nothing merged in this
+(Brief 12) session - the branch is complete and gate-green but waits on Kelby to push and open
+the PR (section 3, item 2).
 
-Gate lines as of the last run on `phase-1/model-hooks`:
+Gate lines as of the last run, at `brief-12/ashore-window` HEAD `909172d`:
 
 ```
-PASS  migrations 13/13  collections 33/33 ruled  assertions 1729/1729
-      coverage line 99.67  branch 95.5  clones 0
-PASS verify-ui  tests 25/25  coverage line 99.02 floor 99
+PASS  migrations 14/14  collections 33/33 ruled  assertions 1801/1801  coverage line 99.67 branch 95.52  clones 0
+PASS verify-ui  tests 27/27  coverage line 99.03 floor 99
 ```
+
+The count moved `1729 -> 1801` across the session's 8 PRs, peaking at **1807** through PRs 2-7
+and landing at 1801 after PR 8. **That drop is deliberate, not a regression** - see section 6.
+`collections` stayed 33/33 ruled and `clones` stayed 0 across every PR.
 
 **Ignore GitHub PRs 25-33.** They are the old draft capture/memories stack and are not current
 work. `git branch -a` is full of stale `execute-plan/*` branches from earlier sessions; none are
@@ -50,6 +54,10 @@ Kelby did not run the runbook**, and the docs were corrected once because they s
   file. `verify-prod.ps1` needs `-ManifestPath docs/phase-a-depth3-2026-08-23.md`.
 - Production runs migrations `001`-`014`. `verify-prod` reads ids and rules only, so it cannot
   see fields: **a moved id hash means data was destroyed, not that the schema changed.**
+- **New this session:** `013_day_ashore_window.js` exists only on `brief-12/ashore-window`, not
+  on `master` and not on production. It sits numerically before the already-applied `014`, which
+  is fine - PocketBase applies whatever migration file is pending, not in strict numeric order.
+  Rollout is not yet scheduled; see the open decision in section 5.
 
 The auto-mode classifier blocks production writes. It allowed read-only SSH and
 `Stop`/`Start-ScheduledTask` but denied `robocopy` of `pb_data` and denied the deploy workflow
@@ -59,14 +67,26 @@ twice. If it blocks you, say so - do not write a permission rule for yourself to
 
 ## 3. Do this next, in this order
 
-1. **Merge #58.** Review the C1 finding in section 5 first.
-2. **Brief 12** (`docs/design-brief-12-ashore-window.md`, PR Plan line 653), 4 PRs. Branch
-   `brief-12/ashore-window` exists and is empty. PR 2 was blocked on Phase 1 step 1.1 and the
-   `dispatch/` split - **#58 unblocks it**. Migration number is **013** (012 is autodate,
-   014 is Brief 11). PR 2 also adds `days.all_aboard`, which section 5 needs.
-3. **Briefs 13-18**: leave-by, group positions, capture, ports, pack list, memories. Each has a
-   `## PR Plan` section; the pattern that worked is one workflow per brief, one agent per PR in
-   order, both gates after each PR, commit per PR, halt the chain rather than build on red.
+Brief 12 (ashore window) is **done**: 8 commits on `brief-12/ashore-window`, both gates green.
+It is no longer next work - do not re-open it. The new order:
+
+1. **Merge #58** (`phase-1/model-hooks`). The C1 review is done; its recommendation is **merge
+   as-is**. The review found `pipeline/enqueue.js` is **no longer a bypass** - since #58, its
+   `app.save()` calls fire `onRecordCreate -> runAfterWriteChecks`, and `catalog.js:172-173`
+   routes them to the asserts like any other write, closing the second bypass site C1 originally
+   named. The real remaining hole is `reminders_eval.pb.js:186,230`: `resolveCreatedBy`'s
+   fallback chain never checks the resolved author is a member of `scope_id`, and nothing checks
+   `scope_id` agrees with the source document's scope - `tasks` has no `AFTER_WRITE` entry at
+   all. The root-cause fix is **auth-independent** and belongs at model create: require
+   `created_by` non-empty and in `scope.members` (`userInMembers` already exists at
+   `scope_lib.js:252-260`), plus one `AFTER_WRITE` row for `tasks`. The full review was written
+   to a scratch file outside the repo this session and is gone - this paragraph is the substance
+   of it, not a citation to re-fetch.
+2. **Push `brief-12/ashore-window` and open its PR** (8 commits, gates green at
+   `assertions 1801/1801` server, `tests 27/27` client). Kelby's call, not an agent's.
+3. **Brief 13** (leave-by), then Briefs 14-18 in the same one-workflow-per-brief pattern
+   (section 4). Brief 13 inherits `TimeDomain` and `DayRow`'s minute fields from Brief 12, so
+   start there rather than re-deriving ship-time parsing.
 4. **The rest of Phase 1** - steps 1.2 (`rev`/`contested_fields`), 1.3 cascade delete, 1.4 rule
    freeze, 1.6-1.18. Seventeen steps, its own wave, includes new collections and three
    `POST /api/tp/*` routes. Do not let a brief drag one in sideways.
@@ -100,7 +120,7 @@ Sequential within a phase.
 
 ## 5. Open decisions - these are Kelby's, not yours
 
-### K10: a port day paints two red rows, brief says one
+### K10: a port day paints two red rows, brief says one - **SUPERSEDED, see the 2026-08-23 update below**
 
 Brief 11 K10 says `critical` is true for the day's return-to-ship row. Both
 `port.transit.ashore` and `port.transit.return` carry kind `transit` (`timeline_lib.js:88-128`),
@@ -120,7 +140,24 @@ when Brief 12 PR 2 lands.
 live path today. The signature is pinned by the descriptor's function-pointer type, so it either
 grows a parameter or the descriptor fills `OccasionDraft.allAboard` itself.
 
-### C1: only the auth-independent half moved
+**Update, Brief 12 session (2026-08-23): K10 is now RESOLVABLE and still unresolved.** Brief 12
+PR 2 created `days.all_aboard` and seeds `"16:30"` on every port day, which lands the fix this
+section predicted - with one correction. The rule this section proposed (match `start` to
+`all_aboard`) fires on nothing: `port.transit.return` runs 15:00-16:30, so its **end**, not its
+start, is the all-aboard time. The change is at
+`client/src/artwork/OccasionMapper.cpp:88-89` - the set literal `{"transit"}` does not move,
+`||` becomes `&&`, and an end comparison joins the start one, making `kind` necessary and
+all-aboard the discriminator. Result on a seeded port day: one red row, not two.
+`Occasion::end` already exists and is already mapped, so the field side is free.
+
+The fixture path is untouched: `TripDataParser.cpp:132` reads `critical` straight off the JSON,
+so look-lock cannot regress from this change. Live plumbing still needs the all-aboard value to
+reach `mapOccasionItems` - after Brief 12 PR 6 it exists on `DayIdentityRow`, and the minimal
+change is one extra argument at the single `setOccasionDay` call site in
+`DayTripRepository::syncOccasions()`. **Not implemented.** Open question for Kelby: does this
+fold into Brief 13, or land as its own small PR first.
+
+### C1: only the auth-independent half moved - **RESOLVED by review, fix not yet applied**
 
 `core.RecordEvent` in PocketBase 0.39.5 is `{app, context, record, type}` - verified at
 `pb/pb_data/types.d.ts:9654`. **No `e.auth`, no `hasSuperuserAuth()`, no `requestInfo()`, no
@@ -136,6 +173,27 @@ is a real question the architecture doc did not anticipate. Two live bypass site
 named: `reminders_eval.pb.js:186,230` and `pipeline/enqueue.js:216,229` - the latter already had
 a comment documenting the bypass and hand-duplicating scope stamping while never calling
 `assertArtworkSubjectScope` / `assertCaptionSubjectScope`.
+
+**Update, Brief 12 session (2026-08-23): reviewed, recommendation is merge #58 as-is.** The
+`pipeline/enqueue.js:216,229` bypass site is closed by #58 itself - its `app.save()` calls now
+fire `onRecordCreate -> runAfterWriteChecks`, and `catalog.js:172-173` routes them to the same
+asserts as any other write. Only `reminders_eval.pb.js:186,230` remains, and the fix is
+auth-independent (not the different-mechanism question this section originally worried about):
+require `created_by` non-empty and a member of `scope.members` at model create
+(`scope_lib.userInMembers` already exists, `scope_lib.js:252-260`), plus one `AFTER_WRITE` row
+for `tasks`, which has none today. See section 3, item 1, for the fix as the next PR - it is not
+yet applied.
+
+### Production rollout of migration 013
+
+Brief 12 PR 2 landed `013_day_ashore_window.js` in the tree only (section 2). Deploying it to
+`:8091` is a four-step sequence, in order: deploy the new hook files **first** (the ashore check
+is a model hook now, so the first `days` write throws if the hooks are missing when `013` lands
+first), then run `013` itself, then re-run `tools/seed-escape-timeline.mjs` so the seeded
+Escape days carry the new ashore fields, then `register-and-start.ps1 -Restart`. Adding fields
+moves no rule string and no `ids_sha256`, so `verify-prod.ps1` stays green throughout and will
+**not** prove `013` landed - read the fields off a live capture, the same way the `012` run was
+confirmed. **Awaiting Kelby's word** - not scheduled.
 
 ### Smaller, still open
 
@@ -167,6 +225,13 @@ change may need `/hooks` or a restart to reload.
 **Assertion count is the completion test.** A green gate at a lower number is a regression, not a
 pass. Record the number before a change and require the number after to exceed it.
 
+**The rule has exactly one recorded exception, and it was proved, not assumed.** Brief 12 PR 8
+took the server count from 1807 to 1801. `ashore_lib.hasWindow` was deleted as unreachable - K19
+says the server never requires an ashore pair, so no production caller of `hasWindow` can exist -
+and its removal took 9 `node:test` cases out and 3 in, net -6. Independently verified as the
+only test file that lost a case that PR, with no weakening anywhere else. Do not read a 1807 ->
+1801 drop in this history as a regression; it is this exception, already accounted for.
+
 **Other hard-won specifics:**
 
 - `tools/verify.ps1` is **ASCII only** and keeps an **explicit** `$testFiles` list. A new test
@@ -189,6 +254,27 @@ pass. Record the number before a change and require the number after to exceed i
   comments**.
 - Workflow script files must be **LF, not CRLF**, or the permission dialog rejects them as
   containing control characters.
+- **A commit message's gate numbers are a record, not a caption - check them against the run.**
+  Five Brief 12 commit messages (`7c85a0e`, `0510c42`, `33b25c5`, `105bb7b`, `e82d5cb`) all state
+  client "tests 25/25" where the measured counts at those points were 26/26 and 27/27. The code
+  was unaffected and the server counts in all seven messages are correct; the cause was the
+  commit agent quoting a stale number instead of the gate it was actually handed. `909172d`'s
+  body carries the corrected record.
+- **A guard scoped too narrowly is worse than no guard - it reads as covered.** Brief 12's first
+  Guard B was two per-file checks; a copy in any third file passed silently. It was widened to a
+  ten-shape sweep over every `.cpp`/`.h` under `client/src` with a cited per-file, per-shape
+  exemption table compared by equality (so a stale entry fails too), the citation itself a struct
+  field whose emptiness fails the test. Proved, not assumed: planting `((8 + 11) % 12) + 1` in
+  `TodayViewModel` and watching the old two-file checks stay green is what forced the rewrite.
+- `tests/ashore/lib.test.js` now fails on any `ashore_lib` export that no production file reads,
+  unless it carries a cited `EXPORTED_FOR_STRUCTURE` reason - the C46 shape (an unread export
+  with no cited excuse) as a gate, not a doc row.
+- `client/src/artwork/ArtworkEnsure.cpp:170-200` (`startFromTime`) holds a tolerant 12h time
+  parse and carries a **cited exemption** from the clock-body guard above. Do not "fix" it by
+  routing it through `TimeDomain::parseShipHhmm`: its output is slugged into the artwork subject
+  key `occasions:<dayId>/<start>/<label>`, `parseShipHhmm` is strict per K4 and returns -1 for
+  exactly the values `startFromTime` tolerates (`"9:00"`, `"3:57 PM"`), so unifying them would
+  change subject keys and orphan every cached occasion plate.
 
 ---
 
