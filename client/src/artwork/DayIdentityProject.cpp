@@ -26,6 +26,26 @@ std::optional<int> offsetMinutesFrom(const QJsonValue &value)
     return parsed;
 }
 
+/// Brief 12 K9. A duration's absent value genuinely is 0 - no tender ride, no
+/// queue - so this answers 0 where offsetMinutesFrom answers nullopt. Two
+/// names, two meanings, one coercion: the string tolerance is shared, the
+/// "absent" answer is not, and merging the two names is what C13 forbids.
+int durationMinutesFrom(const QJsonValue &value)
+{
+    return offsetMinutesFrom(value).value_or(0);
+}
+
+/// days.tender is a bool column, but a hand-edited cache file may spell it as a
+/// string. A bool has no third answer, so anything that is not a bool and not
+/// "true" is no tender - never a dropped row.
+bool tenderFrom(const QJsonValue &value)
+{
+    if (value.isBool())
+        return value.toBool();
+    return value.toString().trimmed().compare(QStringLiteral("true"),
+                                              Qt::CaseInsensitive) == 0;
+}
+
 bool earlierDay(const DayIdentityRow &a, const DayIdentityRow &b)
 {
     if (a.date != b.date)
@@ -82,6 +102,19 @@ DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJso
     row.scope = dayJson.value(QStringLiteral("scope")).toString();
     row.shipTimeOffsetMin =
         offsetMinutesFrom(dayJson.value(QStringLiteral("ship_time_offset_min")));
+    // Brief 12 K9, the seven call-time columns, under the locked server names.
+    // The clocks are copied verbatim: this layer is the wire and the last-good
+    // file, and normalizing "8:00" here would erase the K5 hide one layer down.
+    // Absent reads exactly like empty (K9 rule 2) - a Brief 10 cache file, or a
+    // server that has not run 013, is a day with no window, not a fault.
+    row.arrival = dayJson.value(QStringLiteral("arrival")).toString();
+    row.gangwayOpen = dayJson.value(QStringLiteral("gangway_open")).toString();
+    row.allAboardHhmm = dayJson.value(QStringLiteral("all_aboard")).toString();
+    row.tender = tenderFrom(dayJson.value(QStringLiteral("tender")));
+    row.tenderOutMin = durationMinutesFrom(dayJson.value(QStringLiteral("tender_out_min")));
+    row.tenderBackMin = durationMinutesFrom(dayJson.value(QStringLiteral("tender_back_min")));
+    row.gangwayQueueMin =
+        durationMinutesFrom(dayJson.value(QStringLiteral("gangway_queue_min")));
     row.portTitle = composePortTitle(row.portName, row.country);
     row.dayNumber = dayNumber(trip.start, row.date);
     return row;

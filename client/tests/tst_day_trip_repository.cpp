@@ -19,6 +19,7 @@
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
+#include "TodayViewModel.h"
 #include "fake/FakeArtworkTransport.h"
 
 class TstDayTripRepository : public QObject
@@ -57,6 +58,15 @@ private slots:
     // Brief 10 PR 5: one calendar getter, whichever source is serving.
     void daysServeTheLiveCalendarAsDomainRows();
     void daysFallBackToTheFixtureCalendarWhenIdle();
+
+    // Brief 12 PR 6, seam 3: rowFrom is the live path's one parse site.
+    void liveRowCarriesTheCallWindowAsMinutes();
+    void aDroppedClockStaysAbsentAndMidnightStaysEngaged();
+    void anUnpaddedOrOutOfRangeClockIsAbsent();
+
+    // Brief 12 PR 6, seam 4: the whole path, server JSON to painted sentence.
+    void todayFormatsTheLiveWindowAndHidesTheSeaDay();
+    void aLiveIncompletePortRowHidesAndTheFixtureDoesNotReturn();
 
 private:
     FixtureTrip *m_trip{nullptr};
@@ -134,6 +144,45 @@ QJsonArray threeDaysNoOffsetOnHalifax()
     halifax.remove(QStringLiteral("ship_time_offset_min"));
     items.replace(1, halifax);
     return items;
+}
+
+/// Brief 12 K10: the seven call-time keys, spelled the way `days` spells them.
+QJsonObject withCallWindow(QJsonObject day, const QString &arrival,
+                           const QString &gangwayOpen, const QString &allAboard,
+                           bool tender = false, int tenderOut = 0,
+                           int tenderBack = 0, int queue = 0)
+{
+    day.insert(QStringLiteral("arrival"), arrival);
+    day.insert(QStringLiteral("gangway_open"), gangwayOpen);
+    day.insert(QStringLiteral("all_aboard"), allAboard);
+    day.insert(QStringLiteral("tender"), tender);
+    day.insert(QStringLiteral("tender_out_min"), tenderOut);
+    day.insert(QStringLiteral("tender_back_min"), tenderBack);
+    day.insert(QStringLiteral("gangway_queue_min"), queue);
+    return day;
+}
+
+/// threeDays(), with the first day turned into a sea day carrying the empty
+/// defaults and Halifax carrying the given window. Both shapes are in one live
+/// list on purpose: K6 says a hide on one date must not disturb another.
+QJsonArray calendarWithHalifaxWindow(const QString &arrival, const QString &gangwayOpen,
+                                     const QString &allAboard, bool tender = false,
+                                     int tenderOut = 0, int tenderBack = 0, int queue = 0)
+{
+    QJsonArray items = threeDays();
+    QJsonObject sea = items.at(0).toObject();
+    sea.insert(QStringLiteral("kind"), QStringLiteral("sea"));
+    items.replace(0, withCallWindow(sea, QString(), QString(), QString()));
+    items.replace(1, withCallWindow(items.at(1).toObject(), arrival, gangwayOpen,
+                                    allAboard, tender, tenderOut, tenderBack, queue));
+    return items;
+}
+
+/// The K3 sentence, built from code points so this file stays ASCII.
+QString ashoreSentence(const QString &open, const QString &close)
+{
+    return QStringLiteral("ashore ") + open + QLatin1Char(' ') + QChar(0x2013)
+        + QLatin1Char(' ') + close;
 }
 
 QByteArray listBody(const QJsonArray &items)
@@ -737,6 +786,165 @@ void TstDayTripRepository::daysFallBackToTheFixtureCalendarWhenIdle()
     QCOMPARE(repo.days().at(2).portName, QStringLiteral("Halifax"));
     QVERIFY(repo.identityDays().isEmpty());
     QCOMPARE(fake.calls().size(), 0);
+}
+
+// Brief 12 PR 6 seam 3. rowFrom is the live and last-good path's ONE parse
+// site: the HH:MM string the server sent becomes minutes exactly here, and
+// every layer above it holds minutes. DayIdentityRow keeps the strings because
+// it is the wire and the last-good file.
+void TstDayTripRepository::liveRowCarriesTheCallWindowAsMinutes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, calendarWithHalifaxWindow(QStringLiteral("08:00"),
+                                                   QStringLiteral("08:00"),
+                                                   QStringLiteral("16:30"), true, 25, 30, 12));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    const DayRow *day = repo.visibleDay();
+    QVERIFY(day != nullptr);
+    QCOMPARE(day->arrivalMin.value_or(-1), 480);
+    QCOMPARE(day->gangwayOpenMin.value_or(-1), 480);
+    QCOMPARE(day->allAboardMin.value_or(-1), 990);
+    QVERIFY(day->tender);
+    QCOMPARE(day->tenderOutMin, 25);
+    QCOMPARE(day->tenderBackMin, 30);
+    QCOMPARE(day->gangwayQueueMin, 12);
+
+    // The sea day in the same list carries nothing, and a duration's absent
+    // value is 0 where a clock's is nullopt.
+    const QVector<DayRow> days = repo.days();
+    QCOMPARE(days.size(), 3);
+    QVERIFY(!days.at(0).arrivalMin.has_value());
+    QVERIFY(!days.at(0).gangwayOpenMin.has_value());
+    QVERIFY(!days.at(0).allAboardMin.has_value());
+    QVERIFY(!days.at(0).tender);
+    QCOMPARE(days.at(0).tenderOutMin, 0);
+    QCOMPARE(days.at(0).tenderBackMin, 0);
+    QCOMPARE(days.at(0).gangwayQueueMin, 0);
+}
+
+void TstDayTripRepository::aDroppedClockStaysAbsentAndMidnightStaysEngaged()
+{
+    // C13's shape one column over. An empty string is "the curator never said"
+    // and must not read as 00:00; a genuine 00:00 must not read as absent.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, calendarWithHalifaxWindow(QStringLiteral("00:00"), QString(),
+                                                   QStringLiteral("00:00")));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    const DayRow *day = repo.visibleDay();
+    QVERIFY(day != nullptr);
+    QVERIFY(day->arrivalMin.has_value());
+    QCOMPARE(day->arrivalMin.value(), 0);
+    QVERIFY(!day->gangwayOpenMin.has_value());
+    QVERIFY(day->allAboardMin.has_value());
+    QCOMPARE(day->allAboardMin.value(), 0);
+}
+
+void TstDayTripRepository::anUnpaddedOrOutOfRangeClockIsAbsent()
+{
+    // Brief 05 K12 padding, enforced one layer down from the wire. An unusable
+    // clock is not half a window - it is no window, and the paint hides.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, calendarWithHalifaxWindow(QStringLiteral("8:00"),
+                                                   QStringLiteral("24:00"),
+                                                   QStringLiteral("aa:bb")));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    const DayRow *day = repo.visibleDay();
+    QVERIFY(day != nullptr);
+    QVERIFY(!day->arrivalMin.has_value());
+    QVERIFY(!day->gangwayOpenMin.has_value());
+    QVERIFY(!day->allAboardMin.has_value());
+}
+
+// Brief 12 PR 6 seam 4. Server JSON to painted sentence, over a fake transport:
+// projection, the last-good shape, rowFrom, and the K7 paint order in one path.
+void TstDayTripRepository::todayFormatsTheLiveWindowAndHidesTheSeaDay()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, calendarWithHalifaxWindow(QStringLiteral("08:00"),
+                                                   QStringLiteral("08:00"),
+                                                   QStringLiteral("16:30")));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.ashoreRange(),
+             ashoreSentence(QStringLiteral("8:00"), QStringLiteral("4:30")));
+    QVERIFY(vm.hasAshoreRange());
+
+    // K6: the sea day hides, and hiding it must not clear the Halifax row.
+    QVERIFY(repo.selectDate(QDate(2026, 9, 26)));
+    QVERIFY(vm.ashoreRange().isEmpty());
+    QVERIFY(!vm.hasAshoreRange());
+
+    QVERIFY(repo.selectDate(kHalifax));
+    QCOMPARE(vm.ashoreRange(),
+             ashoreSentence(QStringLiteral("8:00"), QStringLiteral("4:30")));
+    QVERIFY(vm.hasAshoreRange());
+}
+
+void TstDayTripRepository::aLiveIncompletePortRowHidesAndTheFixtureDoesNotReturn()
+{
+    // K5/K6/K7. A successful live list is the truth, including when what it
+    // says is "half a window". The half hides, the stale pair is not restored,
+    // and the fixture's authored sentence - which is still sitting on the
+    // wholesale-copied snapshot - does not stand in for the server's answer.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, calendarWithHalifaxWindow(QStringLiteral("08:00"),
+                                                   QStringLiteral("08:00"), QString()));
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.ashoreRange().isEmpty());
+    QVERIFY(!vm.hasAshoreRange());
+
+    // The fixture string is present and is deliberately not what was painted.
+    QVERIFY(!repo.snapshot().visible.ashoreRange.isEmpty());
+    QVERIFY(repo.visibleDay()->gangwayOpenMin.has_value());
+    QVERIFY(!repo.visibleDay()->allAboardMin.has_value());
 }
 
 QTEST_MAIN(TstDayTripRepository)

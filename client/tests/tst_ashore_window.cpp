@@ -246,14 +246,27 @@ void TstAshoreWindow::ashoreWindowSourceStaysAscii()
 
 void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
 {
-    // Guard A at its PR-4 state. The live path joins this list in PR 6; until
-    // then a fourth call site is an unnamed one, and this fails on it.
+    // Guard A, complete. Two parse sites, one per path (fixture and
+    // live/last-good), plus the diary's sort. A fifth is an unnamed one and
+    // this fails on it.
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::parseShipHhmm")),
              QStringList({QStringLiteral("artwork/OccasionMapper.cpp"),
-                          QStringLiteral("data/ITripRepository.h")}));
+                          QStringLiteral("data/ITripRepository.h"),
+                          QStringLiteral("fixture/DayTripRepository.cpp")}));
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::formatShip12")),
              QStringList({QStringLiteral("artwork/OccasionMapper.cpp"),
                           QStringLiteral("ashore/AshoreWindow.cpp")}));
+
+    // Named explicitly because these three are the tempting places for a
+    // fourth: the painter, and the two layers that carry the strings. None of
+    // them parses or formats a clock - they copy, and the seam converts.
+    for (const QString &relative : {QStringLiteral("TodayViewModel.cpp"),
+                                    QStringLiteral("artwork/DayIdentityProject.cpp"),
+                                    QStringLiteral("artwork/DayIdentityCache.cpp")}) {
+        const QString body = withoutComments(readSource(QStringLiteral("src/") + relative));
+        QVERIFY2(!body.isEmpty(), qPrintable(relative));
+        QVERIFY2(!body.contains(QStringLiteral("TimeDomain::")), qPrintable(relative));
+    }
 }
 
 void TstAshoreWindow::theFixtureSentenceIsWhatTheFormatterProduces()

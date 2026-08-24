@@ -48,6 +48,18 @@ QJsonObject dayObject(const DayIdentityRow &row)
     json.insert(QStringLiteral("ship_time_offset_min"),
                 row.shipTimeOffsetMin.has_value() ? QJsonValue(row.shipTimeOffsetMin.value())
                                                   : QJsonValue());
+    // Brief 12 K9. Seven named keys under the SERVER column names, so read()'s
+    // re-projection through projectRow needs no second deserializer and no
+    // second spelling of any of them. Never an untyped extra bag: a bag would
+    // let a field reach the file without a type, which is the shape a fixture
+    // key invented in tests/schema/row_shape.js is now refused for.
+    json.insert(QStringLiteral("arrival"), row.arrival);
+    json.insert(QStringLiteral("gangway_open"), row.gangwayOpen);
+    json.insert(QStringLiteral("all_aboard"), row.allAboardHhmm);
+    json.insert(QStringLiteral("tender"), row.tender);
+    json.insert(QStringLiteral("tender_out_min"), row.tenderOutMin);
+    json.insert(QStringLiteral("tender_back_min"), row.tenderBackMin);
+    json.insert(QStringLiteral("gangway_queue_min"), row.gangwayQueueMin);
     return json;
 }
 
