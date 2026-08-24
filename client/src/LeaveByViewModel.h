@@ -45,6 +45,36 @@ private:
     QVector<GroupRowView> m_rows;
 };
 
+/// app-spec 6.2's subtraction column, as a list model.
+///
+/// Same shape as GroupRowModel above, and deliberately not the same class: the
+/// two role tables are genuinely different data, and merging them would mean a
+/// row of QVariantMaps that no compiler checks. The one part that was not
+/// different - the index guard both `data()` bodies open with - is a single
+/// shared free function, so there is no copied body here.
+class SubtractionRowModel : public QAbstractListModel
+{
+    Q_OBJECT
+
+public:
+    enum Role {
+        LabelRole = Qt::UserRole + 1,
+        MinutesRole,
+        TextRole
+    };
+
+    explicit SubtractionRowModel(QObject *parent = nullptr);
+
+    void setRows(const QVector<SubtractionRow> &rows);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+private:
+    QVector<SubtractionRow> m_rows;
+};
+
 /// What the Leave-by screen shows, including the ok / warn / alert ladder.
 ///
 /// Brief 13 K2. This is a painter, not a second engine: it fills LeaveByInputs
@@ -81,9 +111,21 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(QAbstractItemModel *groupRows READ groupRows NOTIFY fixtureChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
 
+    // PR 6. The working behind the numeral, why there is none, what to do about
+    // it, the agent to call, and app-spec 5.2's sync strip - one composition,
+    // shared with Today.
+    Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY fixtureChanged)
+    Q_PROPERTY(QString primaryAction READ primaryAction NOTIFY fixtureChanged)
+    Q_PROPERTY(QString portAgent READ portAgent NOTIFY fixtureChanged)
+    Q_PROPERTY(QString syncChip READ syncChip NOTIFY fixtureChanged)
+    Q_PROPERTY(QString subtractionLabel READ subtractionLabel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *subtractionRows READ subtractionRows NOTIFY fixtureChanged)
+
     // K8. The clock moves once a second and the rest of the screen does not, so
-    // it carries its own signal: a tick must not repaint the page.
+    // it carries its own signal: a tick must not repaint the page. The phone
+    // clock at the foot moves on the same beat, so it rides the same signal.
     Q_PROPERTY(QString clockLine READ clockLine NOTIFY clockLineChanged)
+    Q_PROPERTY(QString deviceClockLine READ deviceClockLine NOTIFY clockLineChanged)
 
     Q_PROPERTY(QString liveLine READ liveLine CONSTANT)
     Q_PROPERTY(QString pageTitle READ pageTitle CONSTANT)
@@ -142,11 +184,17 @@ public:
     int slackMinutes() const;
     QColor borderColor() const;
 
-    /// Painted from PR 6 on. C++ only until then, so no QML bind can appear
-    /// without the word-budget list naming it.
     QString unavailableReason() const;
     QString primaryAction() const;
     QString deviceClockLine() const;
+    QString portAgent() const;
+    /// C4. Composed by SyncChip, exactly as Today composes it. This class holds
+    /// no glyph and no rule of its own.
+    QString syncChip() const;
+    /// The disclosure affordance. A getter rather than a QML literal because
+    /// CHROME_BUDGET measures 23 of 23: one `text: "..."` fails the gate at 24.
+    QString subtractionLabel() const;
+    QAbstractItemModel *subtractionRows() const;
 
     /// K12, K13. Device-local terms of the formula. They default to the pack's
     /// own default_buffer_min and to walking; persistence lands in the brief
@@ -196,6 +244,7 @@ private:
 
     ITripRepository *m_repo{nullptr};
     GroupRowModel m_groupRows;
+    SubtractionRowModel m_subRows;
     QTimer m_tick;
     LeaveByCache m_cache;
     /// F3.2's reader. The tick recomputes once a second, so without this the

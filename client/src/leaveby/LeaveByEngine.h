@@ -28,6 +28,20 @@ struct SubtractionRow
     QString text;
 };
 
+/// Value equality, so a caller can ask whether the column actually moved.
+/// The one-second tick recomputes the whole snapshot; without this the list
+/// model would reset under the reader's finger every second for a column that
+/// did not change, and the fixtureChanged repaint would fire with it.
+inline bool operator==(const SubtractionRow &a, const SubtractionRow &b)
+{
+    return a.label == b.label && a.minutes == b.minutes && a.text == b.text;
+}
+
+inline bool operator!=(const SubtractionRow &a, const SubtractionRow &b)
+{
+    return !(a == b);
+}
+
 /// Every term of K9's formula, and nothing else.
 ///
 /// days.gangway_open is deliberately absent: it is display only and is never
@@ -111,6 +125,13 @@ constexpr int kEngineVersion = 1;
 LeaveBySnapshot computeLeaveBy(const LeaveByInputs &in,
                                const QDateTime &nowUtc,
                                const QDateTime &nowDeviceLocal);
+
+/// R5's one decision, public and free for the same reason ladderOf is: the
+/// look-locked paint has to reach it too (a control that flipped to the taxi on
+/// the day of sailing would not be a still frame), and spelling the two words a
+/// second time over there would be the copy this brief keeps removing.
+/// "alert" -> "Take a taxi", anything else -> "Start back".
+QString primaryActionFor(const QString &ladder);
 
 /// K10's one threshold, spelled once, beside the one function that reads it.
 /// It is public because the demo lever needs a slack that lands in each band,

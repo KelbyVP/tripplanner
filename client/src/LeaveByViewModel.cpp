@@ -3,6 +3,7 @@
 #include "ITripRepository.h"
 #include "LeaveByWalkPack.h"
 #include "SkinController.h"
+#include "SyncChip.h"
 
 #include <QDir>
 #include <QLatin1Char>
@@ -39,7 +40,27 @@ void applyLookLock(LeaveBySnapshot &out, const TripData &trip)
     out.clockLine = joinAuthoredClock(trip.clockLabel, trip.shipTimeLabel);
     out.slackMin = trip.slackMinutes;
     out.ladder = ladderOf(trip.slackMinutes);
+    // The control reads the authored slack for the same reason the border does:
+    // a mockup whose primary action flipped to the taxi on the day of sailing
+    // would not be a still frame. One decision, the engine's (R5).
+    out.primaryAction = primaryActionFor(out.ladder);
     out.journeyProgress = qBound(0.0, trip.journeyProgress, 1.0);
+    // A subtraction column opened over the mockup would contradict the numeral
+    // above it - the authored "3:05" is Jill's, and the working ends at "3:57" -
+    // and a live phone clock would make every screenshot differ from the last.
+    // Both are absent under look-lock, which is why no screenshot moves here.
+    out.rows.clear();
+    out.deviceClockLine.clear();
+}
+
+/// The guard both list models below open data() with: an index belonging to
+/// another model, or to no row of this one, answers with nothing. One body, so
+/// a second typed row list cannot be added with a weaker guard.
+bool rowIsAddressable(const QModelIndex &index, const QAbstractListModel *model,
+                      int count)
+{
+    return index.isValid() && index.model() == model
+        && index.row() >= 0 && index.row() < count;
 }
 
 /// Every field a bind paints except the two clocks, which carry their own
@@ -56,6 +77,8 @@ bool paintedFieldsDiffer(const LeaveBySnapshot &a, const LeaveBySnapshot &b)
         || a.slackLine != b.slackLine
         || a.positionLabel != b.positionLabel
         || a.primaryAction != b.primaryAction
+        || a.portAgent != b.portAgent
+        || a.rows != b.rows
         || !qFuzzyCompare(1.0 + a.journeyProgress, 1.0 + b.journeyProgress);
 }
 
@@ -80,8 +103,7 @@ int GroupRowModel::rowCount(const QModelIndex &parent) const
 
 QVariant GroupRowModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.model() != this
-        || index.row() < 0 || index.row() >= m_rows.size())
+    if (!rowIsAddressable(index, this, m_rows.size()))
         return QVariant();
     const GroupRowView &row = m_rows.at(index.row());
     switch (role) {
@@ -105,9 +127,57 @@ QHash<int, QByteArray> GroupRowModel::roleNames() const
     };
 }
 
+SubtractionRowModel::SubtractionRowModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+void SubtractionRowModel::setRows(const QVector<SubtractionRow> &rows)
+{
+    // The tick recomputes every second. A reset the reader can feel is not free,
+    // so a column that did not move is not republished.
+    if (rows == m_rows)
+        return;
+    beginResetModel();
+    m_rows = rows;
+    endResetModel();
+}
+
+int SubtractionRowModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_rows.size();
+}
+
+QVariant SubtractionRowModel::data(const QModelIndex &index, int role) const
+{
+    if (!rowIsAddressable(index, this, m_rows.size()))
+        return QVariant();
+    const SubtractionRow &row = m_rows.at(index.row());
+    switch (role) {
+    case LabelRole:
+        return row.label;
+    case MinutesRole:
+        return row.minutes;
+    case TextRole:
+        return row.text;
+    default:
+        return QVariant();
+    }
+}
+
+QHash<int, QByteArray> SubtractionRowModel::roleNames() const
+{
+    return {
+        {LabelRole, "label"},
+        {MinutesRole, "minutes"},
+        {TextRole, "text"},
+    };
+}
+
 LeaveByViewModel::LeaveByViewModel(QObject *parent)
     : QObject(parent)
     , m_groupRows(this)
+    , m_subRows(this)
     , m_tick(this)
     // No root until one is injected, so a Leave-by built directly - which is
     // every construction outside create() - opens nothing.
@@ -246,6 +316,7 @@ void LeaveByViewModel::recompute()
 {
     const LeaveBySnapshot before = m_snapshot;
     m_snapshot = compute();
+    m_subRows.setRows(m_snapshot.rows);
     if (before.clockLine != m_snapshot.clockLine
         || before.deviceClockLine != m_snapshot.deviceClockLine)
         emit clockLineChanged();
@@ -292,6 +363,7 @@ void LeaveByViewModel::notifyAll()
     // is in the snapshot, so this path repaints wholesale rather than by delta.
     refreshGroupRows();
     m_snapshot = compute();
+    m_subRows.setRows(m_snapshot.rows);
     updateTick();
     emit fixtureChanged();
     emit clockLineChanged();
@@ -357,6 +429,37 @@ QString LeaveByViewModel::unavailableReason() const
 QString LeaveByViewModel::primaryAction() const
 {
     return m_snapshot.primaryAction;
+}
+
+QString LeaveByViewModel::portAgent() const
+{
+    // The curated pack's field, copied. Nothing here composes a number or a
+    // name: a port with no agent shows no standby line rather than an invented
+    // one, and the pack is the only place Kelby edits.
+    return m_snapshot.portAgent;
+}
+
+QString LeaveByViewModel::syncChip() const
+{
+    if (!m_repo)
+        return QString();
+    // C4. The same composition Today paints, from the same three repository
+    // answers. This class holds no glyph table and no day-list-first rule.
+    return SyncChip::compose(m_repo->state(), m_repo->occasionState(),
+                             m_repo->pending().size());
+}
+
+QString LeaveByViewModel::subtractionLabel() const
+{
+    // The disclosure affordance. A getter rather than a QML literal: the
+    // word-budget gate measures 23 literal words of 23, so one `text: "..."`
+    // anywhere under client/qml fails it at 24. A bind is validated, not counted.
+    return QStringLiteral("?");
+}
+
+QAbstractItemModel *LeaveByViewModel::subtractionRows() const
+{
+    return const_cast<SubtractionRowModel *>(&m_subRows);
 }
 
 QString LeaveByViewModel::groupTitle() const

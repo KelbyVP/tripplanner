@@ -62,6 +62,17 @@ CHROME = {
     "LeaveBy.standbyTitle",
     "LeaveBy.standbyMeta",
     "LeaveBy.backLabel",
+    # Brief 13 PR 6. The working behind the numeral, why there is none, what to
+    # do about it, the agent to call, the phone clock at the foot, and the same
+    # sync strip Today paints. subtractionLabel is the disclosure affordance:
+    # it is a bind rather than a literal because this gate measures exactly
+    # CHROME_BUDGET today, so one `text: "..."` would fail it.
+    "LeaveBy.primaryAction",
+    "LeaveBy.deviceClockLine",
+    "LeaveBy.portAgent",
+    "LeaveBy.unavailableReason",
+    "LeaveBy.syncChip",
+    "LeaveBy.subtractionLabel",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.

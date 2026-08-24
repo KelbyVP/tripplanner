@@ -33,8 +33,10 @@
 #include "ITripRepository.h"
 #include "LeaveByEngine.h"
 #include "LeaveByViewModel.h"
+#include "LeaveByWalkPack.h"
 #include "SkinCatalogue.h"
 #include "SkinController.h"
+#include "SyncChip.h"
 #include "TimeDomain.h"
 #include "TodayViewModel.h"
 #include "fake/FakeTripRepository.h"
@@ -133,6 +135,20 @@ private slots:
     void leaveByWithoutRepositoryIsEmpty();
     void bufferAndModeAreDeviceLocalTerms();
     void theEngineAndTheFixtureDisplayStringDiverge();
+
+    // Seam N - the PR 6 binds: the subtraction disclosure, the chip, the foot
+    void subtractionRowsExposeLabelMinutesAndText();
+    void subtractionRowsGuardTheIndexAndTheRole();
+    void subtractionRowsAreEmptyWithoutALeaveBy();
+    void subtractionRowsFollowTheSnapshot();
+    void subtractionLabelIsOneWordAndTheScreenPaintsNoLiteral();
+    void primaryActionFollowsTheLiveLadder();
+    void deviceClockLineIsThePhoneClockNotTheShipClock();
+    void unavailableReasonNamesEachBlockedPath();
+    void portAgentComesFromTheShippedPack();
+    void syncChipIsTheSharedComposition();
+    void lookLockHidesTheSubtractionAndThePhoneClock();
+    void everyNewBindNameIsInTheWordBudgetList();
 
     // Seam I2 - the ladder has exactly one body
     void borderStateReadsTheSnapshotLadder();
@@ -450,6 +466,328 @@ void TstLeaveByViewModel::theEngineAndTheFixtureDisplayStringDiverge()
     vm.setTripRepository(wrap(&m_fixture));
     QCOMPARE(m_fixture.data().leaveBy, QStringLiteral("3:05"));
     QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
+}
+
+// ---------------------------------------------------------------- Seam N ----
+//
+// PR 6. The screen stops being a numeral with no working: the subtraction
+// column app-spec 6.2 specifies is bound behind a disclosure, the phone clock
+// joins the ship clock at the foot, the blocked paths say why, and the sync
+// strip Today already paints is reused rather than re-composed.
+
+void TstLeaveByViewModel::subtractionRowsExposeLabelMinutesAndText()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QAbstractItemModel *model = vm.subtractionRows();
+    QVERIFY(model);
+    const QHash<int, QByteArray> roles = model->roleNames();
+    QCOMPARE(roles.size(), 3);
+    QVERIFY(roles.values().contains("label"));
+    QVERIFY(roles.values().contains("minutes"));
+    QVERIFY(roles.values().contains("text"));
+
+    // Halifax, walking: 16:30 all aboard, minus 18 walk and 15 buffer. No
+    // tender, no queue and no walking contingency, so none of those three
+    // prints - a row reading "tender" with nothing taken off would invite the
+    // reader to believe there was one.
+    QCOMPARE(model->rowCount(), 4);
+    const int label = roles.key("label");
+    const int minutes = roles.key("minutes");
+    const int text = roles.key("text");
+    const QChar minus(0x2212);
+    QCOMPARE(model->data(model->index(0, 0), label).toString(),
+             QStringLiteral("all aboard"));
+    QCOMPARE(model->data(model->index(0, 0), minutes).toInt(), 990);
+    QCOMPARE(model->data(model->index(0, 0), text).toString(), QStringLiteral("4:30"));
+    QCOMPARE(model->data(model->index(1, 0), label).toString(), QStringLiteral("walk"));
+    QCOMPARE(model->data(model->index(1, 0), text).toString(),
+             QString(minus) + QStringLiteral("18"));
+    // app-spec 1093 spells the buffer row "your buffer", not "buffer".
+    QCOMPARE(model->data(model->index(2, 0), label).toString(),
+             QStringLiteral("your buffer"));
+    QCOMPARE(model->data(model->index(2, 0), minutes).toInt(), 15);
+    QCOMPARE(model->data(model->index(3, 0), label).toString(),
+             QStringLiteral("leave by"));
+    QCOMPARE(model->data(model->index(3, 0), text).toString(), vm.leaveBy());
+}
+
+void TstLeaveByViewModel::subtractionRowsGuardTheIndexAndTheRole()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QAbstractItemModel *model = vm.subtractionRows();
+    QVERIFY(model);
+
+    // Error cases, the same three the group rows guard against: no index, a
+    // role nobody declared, and an index belonging to somebody else's model.
+    QVERIFY(!model->data(QModelIndex(), Qt::DisplayRole).isValid());
+    QVERIFY(!model->data(model->index(0, 0), Qt::DisplayRole).isValid());
+    QCOMPARE(model->rowCount(model->index(0, 0)), 0);
+
+    QStandardItemModel other;
+    other.appendRow(new QStandardItem(QStringLiteral("x")));
+    QVERIFY(!model->data(other.index(0, 0),
+                         model->roleNames().key("label")).isValid());
+}
+
+void TstLeaveByViewModel::subtractionRowsAreEmptyWithoutALeaveBy()
+{
+    // A screen with no leave-by has no working to show, so the disclosure has
+    // nothing to open and the affordance hides with it.
+    DayRow sea = halifaxRow();
+    sea.kind = QStringLiteral("sea");
+    sea.portName.clear();
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(sea);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    QVERIFY(!vm.hasLeaveBy());
+    QCOMPARE(vm.subtractionRows()->rowCount(), 0);
+
+    // No repository at all is the same answer.
+    LeaveByViewModel bare(nullptr);
+    QCOMPARE(bare.subtractionRows()->rowCount(), 0);
+}
+
+void TstLeaveByViewModel::subtractionRowsFollowTheSnapshot()
+{
+    // A device-local term moves the working, so the column moves with it.
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+    QAbstractItemModel *model = vm.subtractionRows();
+    QCOMPARE(model->rowCount(), 4);
+
+    vm.setMode(QStringLiteral("taxi"));
+    // Taxi adds the 5 min contingency row the walk mode has none of.
+    QCOMPARE(model->rowCount(), 5);
+    QCOMPARE(model->data(model->index(1, 0), model->roleNames().key("label")).toString(),
+             QStringLiteral("taxi"));
+
+    // A tick that changes nothing must not reset the view under the reader's
+    // finger, so the model is only rebuilt when the rows actually differ.
+    QSignalSpy reset(model, &QAbstractItemModel::modelReset);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 48), deviceClock());
+    QCOMPARE(reset.count(), 0);
+}
+
+void TstLeaveByViewModel::subtractionLabelIsOneWordAndTheScreenPaintsNoLiteral()
+{
+    LeaveByViewModel vm(nullptr);
+    QCOMPARE(vm.subtractionLabel(), QStringLiteral("?"));
+    QCOMPARE(vm.subtractionLabel().simplified().split(QLatin1Char(' '),
+                                                      Qt::SkipEmptyParts).size(),
+             1);
+
+    // Structural. CHROME_BUDGET measures exactly 23 of 23, so one `text: "..."`
+    // literal anywhere under client/qml fails the word gate at 24. The
+    // disclosure affordance is a bind for that reason, and this case fails
+    // before the gate does if a literal creeps back into this screen.
+    const QString screen = readSource(QStringLiteral("qml/screens/LeaveByScreen.qml"));
+    QVERIFY(!screen.isEmpty());
+    QVERIFY2(!withoutComments(screen).contains(QStringLiteral("text: \"")),
+             "LeaveByScreen.qml must bind every painted string, never spell one");
+    QVERIFY(screen.contains(QStringLiteral("text: LeaveBy.subtractionLabel")));
+}
+
+void TstLeaveByViewModel::primaryActionFollowsTheLiveLadder()
+{
+    // R5. The taxi is offered against a live alert and against nothing else.
+    LeaveByViewModel calm(nullptr);
+    calm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    calm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(calm.borderState(), QStringLiteral("ok"));
+    QCOMPARE(calm.primaryAction(), QStringLiteral("Start back"));
+
+    LeaveByViewModel late(nullptr);
+    late.setClocksForTest(shipClockAt(16 * 60), deviceClock());
+    late.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(late.borderState(), QStringLiteral("alert"));
+    QCOMPARE(late.primaryAction(), QStringLiteral("Take a taxi"));
+
+    // An alert-shaped stale slack is not an alert: with no clock the ladder
+    // stays calm (K10) and the control must not shout.
+    DayRow noOffset = halifaxRow();
+    noOffset.shipTimeOffsetMin.reset();
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(noOffset);
+    LeaveByViewModel stale(nullptr);
+    stale.setTripRepository(&repo);
+    QCOMPARE(stale.primaryAction(), QStringLiteral("Start back"));
+}
+
+void TstLeaveByViewModel::deviceClockLineIsThePhoneClockNotTheShipClock()
+{
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
+    QCOMPARE(vm.deviceClockLine(), QStringLiteral("11:05 phone time"));
+    // The whole point of the foot Micro (K16): the two clocks disagree, and the
+    // traveller can see which one the numeral is in.
+    QVERIFY(vm.deviceClockLine() != vm.clockLine());
+
+    // A device instant that is not a clock at all paints no phone line rather
+    // than a fabricated midnight.
+    LeaveByViewModel bad(nullptr);
+    bad.setClocksForTest(shipClockAt(14 * 60 + 47), QDateTime());
+    bad.setTripRepository(wrap(&m_fixture));
+    QVERIFY(bad.deviceClockLine().isEmpty());
+}
+
+void TstLeaveByViewModel::unavailableReasonNamesEachBlockedPath()
+{
+    // Expected: a day with a leave-by claims nothing is missing.
+    LeaveByViewModel good(nullptr);
+    good.setTripRepository(wrap(&m_fixture));
+    QVERIFY(good.hasLeaveBy());
+    QVERIFY(good.unavailableReason().isEmpty());
+
+    DayRow noAllAboard = halifaxRow();
+    noAllAboard.allAboardMin.reset();
+    FakeTripRepository missing;
+    missing.setVisible(m_fixture.data());
+    missing.setVisibleRow(noAllAboard);
+    LeaveByViewModel a(nullptr);
+    a.setTripRepository(&missing);
+    QCOMPARE(a.unavailableReason(), QStringLiteral("all aboard time unknown"));
+
+    DayRow strange = halifaxRow();
+    strange.portName = QStringLiteral("Atlantis");
+    FakeTripRepository unknownPort;
+    unknownPort.setVisible(m_fixture.data());
+    unknownPort.setVisibleRow(strange);
+    LeaveByViewModel b(nullptr);
+    b.setTripRepository(&unknownPort);
+    QCOMPARE(b.unavailableReason(), QStringLiteral("walk time unknown"));
+
+    // Boundary: a curated leg longer than the shore day. The screen says so
+    // rather than painting a negative clock.
+    LeaveByViewModel c(nullptr);
+    c.setTripRepository(wrap(&m_fixture));
+    c.setBufferMinutes(2000);
+    QVERIFY(!c.hasLeaveBy());
+    QCOMPARE(c.unavailableReason(), QStringLiteral("not enough time ashore"));
+
+    // A sea day is not a blocked port day; it has nothing to explain.
+    DayRow seaRow = halifaxRow();
+    seaRow.kind = QStringLiteral("sea");
+    FakeTripRepository sea;
+    sea.setVisible(m_fixture.data());
+    sea.setVisibleRow(seaRow);
+    LeaveByViewModel d(nullptr);
+    d.setTripRepository(&sea);
+    QVERIFY(d.unavailableReason().isEmpty());
+}
+
+void TstLeaveByViewModel::portAgentComesFromTheShippedPack()
+{
+    // The pack is the only source of an agent number: the ViewModel copies the
+    // entry's field and composes nothing. Every shipped entry's port_agent is
+    // still empty pending Kelby's pass, so this asserts the wiring against the
+    // pack rather than against a literal - the day he fills Halifax in, this
+    // case follows the pack and a ViewModel that stopped reading it fails.
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.portAgent(),
+             LeaveByWalkPack::shipped().lookup(QStringLiteral("Halifax")).portAgent);
+
+    // Edge: a port the pack does not carry has no agent, and no repository at
+    // all has none either.
+    DayRow strange = halifaxRow();
+    strange.portName = QStringLiteral("Atlantis");
+    FakeTripRepository unknownPort;
+    unknownPort.setVisible(m_fixture.data());
+    unknownPort.setVisibleRow(strange);
+    LeaveByViewModel b(nullptr);
+    b.setTripRepository(&unknownPort);
+    QVERIFY(b.portAgent().isEmpty());
+
+    LeaveByViewModel bare(nullptr);
+    QVERIFY(bare.portAgent().isEmpty());
+}
+
+void TstLeaveByViewModel::syncChipIsTheSharedComposition()
+{
+    // C4. One chip, two screens. Leave-by composes nothing of its own; the
+    // cross-screen equality case lives in tst_hero_chrome beside Today's.
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+    repo.setState(SyncState::Failed);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+    QCOMPARE(vm.syncChip(),
+             SyncChip::compose(repo.state(), repo.occasionState(),
+                               repo.pending().size()));
+    QVERIFY(!vm.syncChip().isEmpty());
+
+    // A repository that has nothing to report leaves the strip absent.
+    repo.setState(SyncState::Ready);
+    vm.setTripRepository(nullptr);
+    vm.setTripRepository(&repo);
+    QVERIFY(vm.syncChip().isEmpty());
+
+    LeaveByViewModel bare(nullptr);
+    QVERIFY(bare.syncChip().isEmpty());
+}
+
+void TstLeaveByViewModel::lookLockHidesTheSubtractionAndThePhoneClock()
+{
+    // K29. Look-lock is a still frame of Jill's mockup. The authored numeral is
+    // "3:05" and the engine's working ends at "3:57", so a column opened over
+    // the mockup would contradict the number above it; and a live phone clock
+    // would make every screenshot differ from the last. Both are absent, which
+    // is why this PR moves no look-lock screenshot.
+    SkinController::setLookLock(true);
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(vm.subtractionRows()->rowCount(), 0);
+    QVERIFY(vm.deviceClockLine().isEmpty());
+    // The control still reads off the authored slack, not off the wall clock,
+    // for the same reason: a mockup that flips on the day of sailing is not a
+    // still frame. The fixture's slack is calm, so the calm word shows.
+    QCOMPARE(vm.primaryAction(), QStringLiteral("Start back"));
+
+    SkinController::setLookLock(false);
+    LeaveByViewModel live(nullptr);
+    live.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    live.setTripRepository(wrap(&m_fixture));
+    QVERIFY(live.subtractionRows()->rowCount() > 0);
+    QVERIFY(!live.deviceClockLine().isEmpty());
+}
+
+void TstLeaveByViewModel::everyNewBindNameIsInTheWordBudgetList()
+{
+    // Structural, in the shape of tst_hero_chrome's Today.syncChip case: a bind
+    // the gate does not know fails with "unknown bind names", so every name the
+    // screen paints has to be declared, and a rename fails here first.
+    QFile gate(QStringLiteral(TP_CLIENT_ROOT) + QStringLiteral("/tools/word_budget_check.py"));
+    QVERIFY2(gate.open(QIODevice::ReadOnly), "word_budget_check.py is missing");
+    const QString body = QString::fromUtf8(gate.readAll());
+    const QString screen = readSource(QStringLiteral("qml/screens/LeaveByScreen.qml"));
+    QVERIFY(!screen.isEmpty());
+    for (const QString &name : {QStringLiteral("primaryAction"),
+                                QStringLiteral("deviceClockLine"),
+                                QStringLiteral("portAgent"),
+                                QStringLiteral("unavailableReason"),
+                                QStringLiteral("syncChip"),
+                                QStringLiteral("subtractionLabel")}) {
+        const QString bind = QStringLiteral("LeaveBy.") + name;
+        QVERIFY2(screen.contains(QStringLiteral("text: ") + bind), qPrintable(bind));
+        QVERIFY2(body.contains(QLatin1Char('"') + bind + QLatin1Char('"')),
+                 qPrintable(bind));
+    }
 }
 
 // --------------------------------------------------------------- Seam I2 ----

@@ -48,6 +48,8 @@ set(TP_SOURCES
     src/LeaveByViewModel.cpp
     src/data/FixtureRepository.cpp
     src/data/JsonFileStore.cpp
+    # Brief 13 C4. app-spec 5.2's strip, composed once for Today and Leave-by.
+    src/data/SyncChip.cpp
     src/data/TripRepositorySignals.h
     # Both do file I/O, so they sit in Core with DayIdentityCache rather than in
     # Domain, which is pure. LeaveByCache.h stays beside the engine it stores.

@@ -82,6 +82,12 @@ QString inputsHashOf(const LeaveByInputs &in)
 
 } // namespace
 
+QString primaryActionFor(const QString &ladder)
+{
+    return ladder == QLatin1String("alert") ? QStringLiteral("Take a taxi")
+                                            : QStringLiteral("Start back");
+}
+
 QString ladderOf(int slackMin)
 {
     if (slackMin >= kCalmFromMin)
@@ -200,9 +206,7 @@ LeaveBySnapshot computeLeaveBy(const LeaveByInputs &in,
 
     // R5. The taxi is offered only against a live alert; an alert-shaped stale
     // slack is not an alert, and the ladder above already refused to call it one.
-    out.primaryAction = (out.slackLive && out.ladder == QLatin1String("alert"))
-        ? QStringLiteral("Take a taxi")
-        : QStringLiteral("Start back");
+    out.primaryAction = primaryActionFor(out.slackLive ? out.ladder : QString());
 
     // R6. K17. Time, not GPS, and never a divide by zero: a window that does not
     // open is no progress rather than an infinity.
