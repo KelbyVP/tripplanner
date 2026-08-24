@@ -78,6 +78,7 @@ bool paintedFieldsDiffer(const LeaveBySnapshot &a, const LeaveBySnapshot &b)
         || a.positionLabel != b.positionLabel
         || a.primaryAction != b.primaryAction
         || a.portAgent != b.portAgent
+        || a.alarmState != b.alarmState
         || a.rows != b.rows
         || !qFuzzyCompare(1.0 + a.journeyProgress, 1.0 + b.journeyProgress);
 }
@@ -238,7 +239,16 @@ void LeaveByViewModel::setTripRepository(ITripRepository *repo)
 void LeaveByViewModel::setCacheRoot(const QString &root)
 {
     m_cache = LeaveByCache(root);
+    // K26. The fired record lives beside the snapshot it belongs to, so one
+    // setter names one directory and no second root can drift from this one.
+    m_notifier.setRoot(root);
     m_lastWrittenHash.clear();
+    recompute();
+}
+
+void LeaveByViewModel::setNotifierPlatform(INotifierPlatform *platform)
+{
+    m_notifier.setPlatform(platform);
     recompute();
 }
 
@@ -256,6 +266,11 @@ bool LeaveByViewModel::cacheEligible() const
 {
     return m_repo && m_repo->source() != Source::Fixture && !m_demoActive
         && !SkinController::lookLock();
+}
+
+bool LeaveByViewModel::noticesEligible() const
+{
+    return !m_demoActive && !SkinController::lookLock();
 }
 
 LeaveBySnapshot LeaveByViewModel::compute()
@@ -289,6 +304,12 @@ LeaveBySnapshot LeaveByViewModel::compute()
     LeaveBySnapshot out = computeLeaveBy(in, nowUtc(), nowLocal());
     if (SkinController::lookLock() && m_repo)
         applyLookLock(out, m_repo->snapshot().visible);
+    // K18. The operating system is brought in line with the answer that was
+    // just computed, and it answers back with the state the page paints. Under
+    // a demo lever or a look-locked frame it is not asked at all, and the
+    // snapshot keeps its honest default.
+    if (noticesEligible())
+        out.alarmState = m_notifier.sync(out, in, nowUtc());
     if (!cacheEligible())
         return out;
 
@@ -455,6 +476,14 @@ QString LeaveByViewModel::subtractionLabel() const
     // word-budget gate measures 23 literal words of 23, so one `text: "..."`
     // anywhere under client/qml fails it at 24. A bind is validated, not counted.
     return QStringLiteral("?");
+}
+
+QString LeaveByViewModel::alarmState() const
+{
+    // The notifier's answer, copied. No rule of its own: a screen that decided
+    // for itself whether an alarm was standing would be the second authority
+    // on a fact only the operating system holds.
+    return m_snapshot.alarmState;
 }
 
 QAbstractItemModel *LeaveByViewModel::subtractionRows() const

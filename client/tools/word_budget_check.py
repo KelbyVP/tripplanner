@@ -73,6 +73,9 @@ CHROME = {
     "LeaveBy.unavailableReason",
     "LeaveBy.syncChip",
     "LeaveBy.subtractionLabel",
+    # Brief 13 PR 7a, K18. Whether a local alarm is standing. Silent whenever
+    # one is, and on a build that raises none, so it adds no at-rest literal.
+    "LeaveBy.alarmState",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.

@@ -94,6 +94,13 @@ struct LeaveBySnapshot
     double journeyProgress{0.0};
     QVector<SubtractionRow> rows;
     QString inputsHash;
+    /// Brief 13 K18, PR 7a. Whether a local alarm is actually standing:
+    /// "on" | "off-no-permission" | "not-scheduled". The engine never sets it -
+    /// it is the operating system's answer, filled in by LeaveByNotifier - and
+    /// it defaults to the honest one, so a screen that never asked cannot paint
+    /// an alarm nobody set. It is deliberately absent from the cache body:
+    /// remembering it would let yesterday's permission paint today's page.
+    QString alarmState{QStringLiteral("not-scheduled")};
 };
 
 /// Bump when any rule below changes. It lives here, beside the rules it

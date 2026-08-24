@@ -54,6 +54,10 @@ set(TP_SOURCES
     # Both do file I/O, so they sit in Core with DayIdentityCache rather than in
     # Domain, which is pure. LeaveByCache.h stays beside the engine it stores.
     src/leaveby/LeaveByCache.cpp
+    # Brief 13 PR 7a. Reads and writes the fired record, so it sits in Core with
+    # the caches rather than in Domain. It links no transport module: a local
+    # alarm is raised by the device from its own timer, never over a socket.
+    src/leaveby/LeaveByNotifier.cpp
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp

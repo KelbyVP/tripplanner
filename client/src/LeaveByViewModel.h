@@ -2,6 +2,7 @@
 
 #include "LeaveByCache.h"
 #include "LeaveByEngine.h"
+#include "LeaveByNotifier.h"
 
 #include <QAbstractListModel>
 #include <QColor>
@@ -119,6 +120,10 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(QString portAgent READ portAgent NOTIFY fixtureChanged)
     Q_PROPERTY(QString syncChip READ syncChip NOTIFY fixtureChanged)
     Q_PROPERTY(QString subtractionLabel READ subtractionLabel CONSTANT)
+    // PR 7a, K18. Whether a local alarm is standing. A denied permission is a
+    // painted state, not a log line: a traveller who believes an alarm will
+    // fire, and gets none, is worse off than one who never expected it.
+    Q_PROPERTY(QString alarmState READ alarmState NOTIFY fixtureChanged)
     Q_PROPERTY(QAbstractItemModel *subtractionRows READ subtractionRows NOTIFY fixtureChanged)
 
     // K8. The clock moves once a second and the rest of the screen does not, so
@@ -158,6 +163,12 @@ public:
     /// AppDataLocation + "/leaveby"; tests pass a temp path; a ViewModel that
     /// is never given one writes and reads nothing.
     void setCacheRoot(const QString &root);
+
+    /// K18, K19, PR 7b. The operating system's alarm surface. Every ViewModel
+    /// starts on the desktop no-op, so a build with no Android platform is
+    /// silent rather than undefined; the Android implementation replaces it
+    /// here when it lands, and tests substitute a counting double.
+    void setNotifierPlatform(INotifierPlatform *platform);
     /// C++ test API. The seam is a pointer identity, so the cross-attach cases
     /// have to be able to read it.
     ITripRepository *tripRepository() const { return m_repo; }
@@ -194,6 +205,7 @@ public:
     /// The disclosure affordance. A getter rather than a QML literal because
     /// CHROME_BUDGET measures 23 of 23: one `text: "..."` fails the gate at 24.
     QString subtractionLabel() const;
+    QString alarmState() const;
     QAbstractItemModel *subtractionRows() const;
 
     /// K12, K13. Device-local terms of the formula. They default to the pack's
@@ -234,6 +246,12 @@ private:
     /// and a look-locked frame is a mockup. None of the three is an observation
     /// worth remembering, and none may come back later dressed as last-good.
     bool cacheEligible() const;
+    /// K21, K29. A demo shift is a lever and a look-locked frame is a mockup;
+    /// neither may set an alarm on a traveller's phone. There is no source
+    /// clause here on purpose: the fixture path is already silent because its
+    /// slack is not live, and blocking it by source would make a real ship-day
+    /// run of --page leaveby untestable.
+    bool noticesEligible() const;
     /// The tick's path: recompute and emit only what actually moved.
     void recompute();
     void updateTick();
@@ -247,6 +265,10 @@ private:
     SubtractionRowModel m_subRows;
     QTimer m_tick;
     LeaveByCache m_cache;
+    /// K26. The alarms, and the record of which of them are already set. Its
+    /// root is the cache's, so the fired record sits beside the snapshot it
+    /// belongs to and one setter names one directory.
+    LeaveByNotifier m_notifier;
     /// F3.2's reader. The tick recomputes once a second, so without this the
     /// last-good file would be rewritten every second for an answer that did
     /// not move. This is why the engine hashes its inputs at all.

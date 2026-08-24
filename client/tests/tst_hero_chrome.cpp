@@ -118,7 +118,10 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
         + wordCount(leaveBy.portAgent())
         + wordCount(leaveBy.unavailableReason())
         + wordCount(leaveBy.syncChip())
-        + wordCount(leaveBy.subtractionLabel());
+        + wordCount(leaveBy.subtractionLabel())
+        // PR 7a's bind. At rest on a desktop build it is "not-scheduled", one
+        // word, because that build raises no alarms at all.
+        + wordCount(leaveBy.alarmState());
     // Brief 13 K27, ruling C12b. 64 was the count before the engine; the engine
     // cut it to 54, and PR 6 spends six of those ten back on the working behind
     // the numeral ("Start back", "11:05 phone time", the "?" affordance; the
@@ -130,7 +133,8 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     // this measured pin plus a monotone-decrease guard, so the count can ratchet
     // down as copy tightens and can never silently grow back past where the
     // brief found it.
-    QCOMPARE(leaveByWords, 60);
+    // PR 7a spends one more of them on the alarm state.
+    QCOMPARE(leaveByWords, 61);
     QVERIFY2(leaveByWords < 64, "K27: the engine must cut chrome, never add");
 
     QCOMPARE(wordCount(today.fixtureBanner()), 5);

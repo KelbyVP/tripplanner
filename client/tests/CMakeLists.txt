@@ -151,6 +151,14 @@ tp_add_cpp_test(tst_leave_by_cache tst_leave_by_cache.cpp)
 target_include_directories(tst_leave_by_cache PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
+# Brief 13 seam 7a: the leave-by trigger arithmetic, the four locked bodies, the
+# fired record, and the production desktop no-op platform. FakeTripRepository
+# supplies the live day the painted alarm state is read over. No transport, no
+# Network module: a local alarm never touches a socket.
+tp_add_cpp_test(tst_leave_by_notifier tst_leave_by_notifier.cpp)
+target_include_directories(tst_leave_by_notifier PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,
 # and no Network module on this binary.
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)

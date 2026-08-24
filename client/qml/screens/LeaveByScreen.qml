@@ -139,6 +139,20 @@ Item {
                             font.family: Skin.fontSans
                             font.pixelSize: 12
                         }
+                        // K18. A denied alarm permission is a painted state,
+                        // not a log line: a traveller who believes an alarm
+                        // will fire, and gets none, is worse off than one who
+                        // never expected it. Silent when an alarm is standing
+                        // and on a build that raises none.
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: LeaveBy.alarmState
+                            visible: LeaveBy.alarmState === "off-no-permission"
+                            color: Skin.frame
+                            font.family: Skin.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
                         // app-spec 6.2's subtraction column, behind a disclosure
                         // so the numeral keeps the card at rest. The affordance
                         // is a bind, never a literal: the word-budget gate
