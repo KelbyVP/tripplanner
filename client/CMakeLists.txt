@@ -47,7 +47,11 @@ set(TP_SOURCES
     src/TodayViewModel.cpp
     src/LeaveByViewModel.cpp
     src/data/FixtureRepository.cpp
+    src/data/JsonFileStore.cpp
     src/data/TripRepositorySignals.h
+    # Both do file I/O, so they sit in Core with DayIdentityCache rather than in
+    # Domain, which is pure. LeaveByCache.h stays beside the engine it stores.
+    src/leaveby/LeaveByCache.cpp
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp

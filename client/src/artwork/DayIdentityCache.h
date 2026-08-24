@@ -18,7 +18,9 @@
 /// read() re-runs projectSnapshot, so Halifax is day 3 again after a round trip.
 ///
 /// Neither call throws. A miss leaves the caller's snapshot untouched, because
-/// last-good must never blank a painted line (K5).
+/// last-good must never blank a painted line (K5). The write goes through
+/// JsonFileStore, so an interrupted one leaves the previous calendar intact
+/// rather than a truncated stub - which is the same promise, one layer down.
 class DayIdentityCache
 {
 public:

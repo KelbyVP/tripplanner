@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LeaveByCache.h"
 #include "LeaveByEngine.h"
 
 #include <QAbstractListModel>
@@ -54,8 +55,14 @@ private:
 ///
 /// It does own a one-second tick. tdd-01 6.4.7 permits that, as amended by this
 /// brief, because the clock behind it is injectable and is read in exactly one
-/// place: nowUtc() and nowLocal() below. The other two clauses of that rule are
-/// unchanged and still hold here - no file is opened and no environment is read.
+/// place: nowUtc() and nowLocal() below.
+///
+/// It also owns a LeaveByCache, which is the second amendment that same section
+/// carries (Brief 13 PR 5). The rule's file clause guards against a ViewModel
+/// that decides for itself what to open; this one decides nothing. The root is
+/// injected by setCacheRoot, an empty root does no I/O at all, and every write
+/// goes through one store with one shape. The environment clause is untouched:
+/// nothing here reads it, and no channel type is named in this header.
 class LeaveByViewModel : public QObject
 {
     Q_OBJECT
@@ -104,6 +111,11 @@ public:
     static void setCreateAttach(CreateAttach fn);
 
     void setTripRepository(ITripRepository *repo);
+
+    /// K4. Where last-good leave-by snapshots live. create() passes
+    /// AppDataLocation + "/leaveby"; tests pass a temp path; a ViewModel that
+    /// is never given one writes and reads nothing.
+    void setCacheRoot(const QString &root);
     /// C++ test API. The seam is a pointer identity, so the cross-attach cases
     /// have to be able to read it.
     ITripRepository *tripRepository() const { return m_repo; }
@@ -166,7 +178,14 @@ signals:
 private:
     QDateTime nowUtc() const;
     QDateTime nowLocal() const;
-    LeaveBySnapshot compute() const;
+    /// One paint, and the cache traffic that goes with it: a good answer is
+    /// remembered, a day the repository cannot answer for is repainted from
+    /// what was remembered. Not const, because both of those write.
+    LeaveBySnapshot compute();
+    /// K4, K21, K29. Fixture rows are authored data, a demo shift is a lever,
+    /// and a look-locked frame is a mockup. None of the three is an observation
+    /// worth remembering, and none may come back later dressed as last-good.
+    bool cacheEligible() const;
     /// The tick's path: recompute and emit only what actually moved.
     void recompute();
     void updateTick();
@@ -178,6 +197,11 @@ private:
     ITripRepository *m_repo{nullptr};
     GroupRowModel m_groupRows;
     QTimer m_tick;
+    LeaveByCache m_cache;
+    /// F3.2's reader. The tick recomputes once a second, so without this the
+    /// last-good file would be rewritten every second for an answer that did
+    /// not move. This is why the engine hashes its inputs at all.
+    QString m_lastWrittenHash;
     LeaveBySnapshot m_snapshot;
     int m_bufferMin{0};
     QString m_mode{QStringLiteral("walk")};

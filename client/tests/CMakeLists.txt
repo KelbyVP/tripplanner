@@ -144,6 +144,13 @@ tp_add_cpp_test(tst_leave_by_walk_pack tst_leave_by_walk_pack.cpp)
 # Network module.
 tp_add_cpp_test(tst_leave_by_engine tst_leave_by_engine.cpp)
 
+# Brief 13 seam 5: the atomic JSON store and the per-date leave-by cache, plus
+# the ViewModel's use of both. Temp roots only; FakeTripRepository supplies the
+# live rows a fixture cannot express. No transport and no Network module.
+tp_add_cpp_test(tst_leave_by_cache tst_leave_by_cache.cpp)
+target_include_directories(tst_leave_by_cache PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,
 # and no Network module on this binary.
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp)

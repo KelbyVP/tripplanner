@@ -4,8 +4,10 @@
 #include "LeaveByWalkPack.h"
 #include "SkinController.h"
 
+#include <QDir>
 #include <QLatin1Char>
 #include <QLatin1String>
+#include <QStandardPaths>
 #include <QtGlobal>
 
 namespace {
@@ -107,6 +109,9 @@ LeaveByViewModel::LeaveByViewModel(QObject *parent)
     : QObject(parent)
     , m_groupRows(this)
     , m_tick(this)
+    // No root until one is injected, so a Leave-by built directly - which is
+    // every construction outside create() - opens nothing.
+    , m_cache(QString())
     , m_bufferMin(LeaveByWalkPack::shipped().defaultBufferMin())
 {
     m_tick.setInterval(1000);
@@ -132,6 +137,12 @@ void LeaveByViewModel::setCreateAttach(CreateAttach fn)
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new LeaveByViewModel(nullptr);
+    // K4. The composition root names the one place last-good leave-by
+    // snapshots live, the same writable location every other cache on this
+    // client already uses. The ViewModel itself decides nothing about it.
+    viewModel->setCacheRoot(
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+            .filePath(QStringLiteral("leaveby")));
     // The fixture first, so a Leave-by built before anything else still paints.
     // The hook then hands over the one live repository if one already exists,
     // or remembers this Leave-by until it does.
@@ -154,6 +165,13 @@ void LeaveByViewModel::setTripRepository(ITripRepository *repo)
     notifyAll();
 }
 
+void LeaveByViewModel::setCacheRoot(const QString &root)
+{
+    m_cache = LeaveByCache(root);
+    m_lastWrittenHash.clear();
+    recompute();
+}
+
 QDateTime LeaveByViewModel::nowUtc() const
 {
     return m_clocksInjected ? m_testUtc : QDateTime::currentDateTimeUtc();
@@ -164,7 +182,13 @@ QDateTime LeaveByViewModel::nowLocal() const
     return m_clocksInjected ? m_testLocal : QDateTime::currentDateTime();
 }
 
-LeaveBySnapshot LeaveByViewModel::compute() const
+bool LeaveByViewModel::cacheEligible() const
+{
+    return m_repo && m_repo->source() != Source::Fixture && !m_demoActive
+        && !SkinController::lookLock();
+}
+
+LeaveBySnapshot LeaveByViewModel::compute()
 {
     LeaveByInputs in;
     in.bufferMin = m_bufferMin;
@@ -195,6 +219,26 @@ LeaveBySnapshot LeaveByViewModel::compute() const
     LeaveBySnapshot out = computeLeaveBy(in, nowUtc(), nowLocal());
     if (SkinController::lookLock() && m_repo)
         applyLookLock(out, m_repo->snapshot().visible);
+    if (!cacheEligible())
+        return out;
+
+    const DayRow *day = m_repo->visibleDay();
+    const QDate date = day ? day->date : QDate();
+    if (out.hasLeaveBy) {
+        // F3.2. The hash is the write-skip key: the tick recomputes every
+        // second and the answer moves only when an input does.
+        if (out.inputsHash != m_lastWrittenHash && m_cache.write(date, out, in))
+            m_lastWrittenHash = out.inputsHash;
+        return out;
+    }
+
+    // K14. A day the repository can no longer answer for repaints from the last
+    // good answer for that same date. Per-date keys are what make this safe: a
+    // sea day has no file to fall through to, so its miss stays a miss.
+    LeaveBySnapshot stored;
+    LeaveByInputs storedInputs;
+    if (m_cache.read(date, &stored, &storedInputs))
+        return stored;
     return out;
 }
 

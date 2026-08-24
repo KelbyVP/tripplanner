@@ -737,10 +737,17 @@ void TstLeaveByViewModel::clearingTheTestClockRestoresTheWallClock()
 
 void TstLeaveByViewModel::theViewModelHoldsNoChannelNoFileAndNoSettings()
 {
-    // K2 and tdd-01 6.4.7. The painter opens no file (the walk pack is read once
-    // by LeaveByWalkPack::shipped() in Domain), reads no environment, names no
-    // concrete channel, and holds no cache. The amendment to 6.4.7 widened that
-    // rule by exactly one clause - the tick - and nothing else.
+    // K2 and tdd-01 6.4.7. The painter reads no environment, names no concrete
+    // channel, and owns no file body of its own.
+    //
+    // The blanket ban on the token "Cache" left here by PR 3 is gone, because
+    // PR 5 landed the second amendment to 6.4.7: the ViewModel holds a
+    // LeaveByCache by value. Deleting the guard would have been the wrong
+    // answer, so it is tighter now instead of absent. What 6.4.7 is actually
+    // for is a ViewModel that picks its own path and rolls its own write, and
+    // both of those are still banned below: the root is injected by
+    // setCacheRoot, the bytes belong to JsonFileStore, and the one
+    // writable-location read in this file is the composition root's.
     const QString header =
         withoutComments(readSource(QStringLiteral("src/LeaveByViewModel.h")));
     const QString body =
@@ -749,11 +756,21 @@ void TstLeaveByViewModel::theViewModelHoldsNoChannelNoFileAndNoSettings()
     QVERIFY(!body.isEmpty());
     for (const QString &banned : {QStringLiteral("QFile"), QStringLiteral("QSettings"),
                                   QStringLiteral("QNetwork"), QStringLiteral("AssetChannel"),
-                                  QStringLiteral("ArtworkSession"), QStringLiteral("Cache"),
+                                  QStringLiteral("ArtworkSession"),
+                                  QStringLiteral("ArtworkCache"),
+                                  QStringLiteral("DayIdentityCache"),
+                                  QStringLiteral("QIODevice"), QStringLiteral("QJsonDocument"),
                                   QStringLiteral("qgetenv"), QStringLiteral("environment")}) {
         QVERIFY2(!header.contains(banned), qPrintable(banned));
         QVERIFY2(!body.contains(banned), qPrintable(banned));
     }
+    // Exactly one cache, on an injected root. A second one, or a root this
+    // class chose for itself, is the shape 6.4.7 exists to stop.
+    QVERIFY(header.contains(QStringLiteral("LeaveByCache m_cache")));
+    QVERIFY(header.contains(QStringLiteral("void setCacheRoot")));
+    QCOMPARE(body.count(QStringLiteral("QStandardPaths::writableLocation")), 1);
+    QVERIFY(body.mid(body.indexOf(QStringLiteral("LeaveByViewModel::create")))
+                .contains(QStringLiteral("QStandardPaths")));
     // The engine owns every clock format; a TimeDomain call here would be a
     // formatter in the painter and would need a fourth name on Guard A's list.
     QVERIFY(!body.contains(QStringLiteral("TimeDomain::")));
