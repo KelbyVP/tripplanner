@@ -28,6 +28,8 @@ var AFTER_WRITE_IMPL = {
   assertOccasionDayScope: checks.assertOccasionDayScope,
   assertActivityOccasionScope: checks.assertActivityOccasionScope,
   assertOutfitOccasionExists: checks.assertOutfitOccasionExists,
+  // Brief 12 K17: the ashore check registers HERE, never in scope_lib.js.
+  assertDayAshore: checks.assertDayAshore,
   assertPackingPlanRefsExist: checks.assertPackingPlanRefsExist,
   assertArtworkSubjectScope: checks.assertArtworkSubjectScope,
   assertCaptionSubjectScope: checks.assertCaptionSubjectScope,

@@ -31,6 +31,15 @@ $files = @(
   "after_write_lib.js",
   "denorm.pb.js",
   "dispatch/after_write.js",
+  # Brief 12: after_write_lib.js requires ashore_lib.js for assertDayAshore,
+  # and ashore_lib.js re-exports timeline_lib.js's parser, which drags in the
+  # cash planner and its two companions. Ship all five or the first days write
+  # on the destination throws at require time - the seed re-run included.
+  "ashore_lib.js",
+  "timeline_lib.js",
+  "cash_planner_lib.js",
+  "cash_defaults_pack.js",
+  "reminders_lib.js",
   "derive.pb.js",
   "artwork.pb.js",
   "artwork_prompt_lib.js",

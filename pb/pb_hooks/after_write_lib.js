@@ -230,6 +230,35 @@ function assertOutfitOccasionExists(app, record) {
   }
 }
 
+/**
+ * Brief 12 K19: the seven `days` call-time columns must hold shapes the client
+ * can parse. A malformed clock is not a display bug - `parseShipHhmm` drops it
+ * and the window silently disappears (K5), so the write is where it has to
+ * fail. Never requires a pair on `kind=port`: an editor may save one bound.
+ *
+ * Field shape only. The rule lives once, in ashore_lib.validateDayAshore; this
+ * body reads the record and turns the message list into the 400. Migration 013
+ * deliberately declares no `min` and no format on the columns so this is the
+ * single enforcer, with a single message.
+ *
+ * Runs on the MODEL hook, so an app.save() from a tool or another hook is
+ * checked too (C1/C24). It reads no other row: the new row has no id yet.
+ */
+function assertDayAshore(app, record) {
+  var ashore = require(`${__hooks}/ashore_lib.js`)
+  var names = ashore.ASHORE_TIME_FIELDS.concat(["tender"]).concat(
+    ashore.ASHORE_MINUTE_FIELDS
+  )
+  var values = {}
+  for (var i = 0; i < names.length; i++) {
+    values[names[i]] = record.get(names[i])
+  }
+  var errors = ashore.validateDayAshore(values)
+  if (errors.length) {
+    throw new BadRequestError(errors.join("; "))
+  }
+}
+
 function collectionFieldNames(col) {
   if (Array.isArray(col.fieldNames)) return col.fieldNames.slice()
   var names = []
@@ -417,6 +446,7 @@ module.exports = {
   assertOccasionDayScope: assertOccasionDayScope,
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
+  assertDayAshore: assertDayAshore,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
   validateDescriptors: validateDescriptors,

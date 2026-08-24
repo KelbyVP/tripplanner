@@ -3,8 +3,10 @@
  * Runtime catalog for hooks.
  *
  * PARENT_OF: when a row carries this relation, scope is copied from the parent.
- * AFTER_WRITE: per-collection integrity checks. denorm runs them on the
- * create/update request, before e.next(); they must not need the new row id.
+ * AFTER_WRITE: per-collection integrity checks. denorm runs them on the MODEL
+ * create/update hooks, before e.next(), so a hook-side app.save() is checked
+ * too (C1/C24) - not on the request, which fires for HTTP only. A check must
+ * not need the new row id.
  *
  * ARTWORK_OF and CAPTION_OF are the derivation-engine tables (invariant I3).
  * They stay SEPARATE tables on purpose - artwork is stop-keyed, captions are
@@ -164,6 +166,9 @@ module.exports = {
    */
   AFTER_WRITE: {
     album_media: "assertAlbumMediaScope",
+    // Brief 12 K19: field shape of the seven call-time columns. No parent
+    // read, no pair requirement - one bound is a legal save.
+    days: "assertDayAshore",
     occasions: "assertOccasionDayScope",
     activities: "assertActivityOccasionScope",
     // Brief 05 K4: outfits are not in PARENT_OF. Occasion must exist.
