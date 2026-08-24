@@ -252,6 +252,10 @@ Every PR report has five parts. A missing part is a rejection.
    owns it.
 5. **Root cause in one sentence, when the PR is a fix.**
 
+Every part is written under CLAUDE.md agreement 3's phrasing rules — no throat-clearing, no
+credibility-signalling, no banned phrase (2026-08-23, extended 2026-08-24), no "I'd rather X now
+than Y" staged deliberation. Kelby ignores a report that contains one.
+
 ### Acceptance
 
 A PR passes review when all five hold.

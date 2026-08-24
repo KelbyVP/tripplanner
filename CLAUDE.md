@@ -198,6 +198,22 @@ When Kelby asks for something, take it all the way to done.
   Narrating that you checked something is not evidence; the number is. If a gate was re-run,
   give the number. If a doc was wrong, say what was wrong and that it is fixed. Flagging your own
   mistakes is required by agreement 3, but flag them as facts, not as a display of candour.
+- **More banned phrases, added 2026-08-24.** The same defect keeps returning in new wording, each
+  time drawn from actual misuse in this project. Also banned, on top of the 2026-08-23 list above:
+  "the honest caveat", "verified rather than taken on faith", "rather than trusting the reports",
+  "rather than accepting X's own accounting", "confirming independently", "not a style objection",
+  "worth naming", "worth knowing", "to be honest", "tracked honestly, not quietly", "I re-ran it
+  myself rather than trust X", "that detail had teeth", "the discipline that's been working", and
+  any header that grades its own finding.
+- **No staged deliberation.** Kelby prohibited the construction "I'd rather X now than Y" outright
+  on 2026-08-24, after repeated misuse, along with its variants — "rather than wait", "instead of
+  letting it surface", "before it becomes a problem". It stages a deliberation between two things
+  that were never in competition, so a plain report is dressed up as weighed judgment. State the
+  fact and stop.
+- **The consequence, as a fact.** Kelby ignores the entire response when it contains these
+  violations. A violating report is a report that did not land.
+- **Correct and continue.** When corrected, correct it and continue. Do not write an analysis of
+  the mistake — a paragraph of self-insight is the same defect wearing a different coat.
 
 ### 4. Run every shell command through PowerShell
 
