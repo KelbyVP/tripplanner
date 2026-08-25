@@ -2,9 +2,9 @@
  * Seam: approved walk rows -> client/assets/leaveby/walk_manifest.json.
  *
  * This is the step that makes the minutes a PIPELINE OUTPUT rather than a file
- * somebody typed. The shipped pack currently carries nine hand-estimated ports;
- * the exporter is what replaces them with numbers a model produced, a person
- * approved, and a row can be traced back to.
+ * somebody typed. It has run: the nine ports that ship carry numbers a model
+ * produced, a person approved, and a row can be traced back to, and the hand
+ * estimates they replaced are deleted.
  *
  * Three things this file pins hardest:
  *
@@ -36,8 +36,25 @@ import {
   writeManifest,
 } from "../../tools/export-walk-bundle-lib.mjs"
 import { methodPack } from "../../tools/walk-hooks.mjs"
+import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+
+const SHIPPED_MANIFEST = "client/assets/leaveby/walk_manifest.json"
+
+/**
+ * The port calls a shipped manifest has no row for.
+ *
+ * Case-sensitive on purpose, and the reason is the client:
+ * LeaveByWalkPack::lookup keys a QHash<QString, WalkPackEntry> on the port
+ * name, so "HALIFAX" does not answer for "Halifax" - it misses, and the
+ * leave-by for that day paints nothing. A case-insensitive check here would
+ * pass a manifest the app cannot read.
+ */
+function portsMissingFrom(manifest, portNames) {
+  const table = (manifest && manifest.by_port) || {}
+  return portNames.filter((name) => !Object.prototype.hasOwnProperty.call(table, name))
+}
 
 const METHOD = methodPack.methods["pier-to-centre-2026.08"]
 
@@ -485,5 +502,41 @@ describe("the exporter sits on the shared engine", () => {
       "the exporter orders asset rows itself instead of through pickPublishSet"
     )
     assert.doesNotMatch(src, /row-order\.mjs/, "the exporter reaches past pickPublishSet")
+  })
+})
+
+describe("the shipped manifest covers the itinerary the LIVE lookup keys on", () => {
+  // client/tools/walk_pack_check.ps1 -TripPath reads the DESIGN FIXTURE's
+  // portTitle fields. The live path never opens that file: LeaveByViewModel
+  // looks the pack up by DayRow::portName, which arrives from the server's
+  // days.port_name verbatim, and days.port_name is seeded from DAY_DEFS here.
+  // So the fixture-side pass proves the look-lock screen and this pass proves
+  // the ship. Without it a port call that exists only on the live trip ships a
+  // blank leave-by with every gate green.
+  const portNames = DAY_DEFS.filter((d) => d.kind === "port").map((d) => d.port_name)
+
+  it("every port call of the reference trip has a by_port row (expected)", () => {
+    const manifest = JSON.parse(readFileSync(join(root, SHIPPED_MANIFEST), "utf8"))
+    assert.ok(portNames.length >= 1, "the reference trip has no port call to cover")
+    assert.deepEqual(portsMissingFrom(manifest, portNames), [])
+    assert.equal(manifest.source, "pipeline")
+  })
+
+  it("a port call the manifest never named is reported (error)", () => {
+    const manifest = { by_port: { Halifax: { walk_min: 17 } } }
+    assert.deepEqual(portsMissingFrom(manifest, ["Halifax", "Sydney NS"]), ["Sydney NS"])
+  })
+
+  it("a row that differs only in case is a miss, as it is in the client (edge)", () => {
+    // QHash<QString, WalkPackEntry>::value is case-sensitive, so "HALIFAX"
+    // answers nothing for "Halifax" and that day paints no leave-by. A gate
+    // that matched loosely would pass a manifest the app reads as absent.
+    assert.deepEqual(portsMissingFrom({ by_port: { HALIFAX: {} } }, ["Halifax"]), ["Halifax"])
+  })
+
+  it("no by_port table at all misses every port (boundary)", () => {
+    assert.deepEqual(portsMissingFrom({}, ["Halifax"]), ["Halifax"])
+    assert.deepEqual(portsMissingFrom(null, ["Halifax"]), ["Halifax"])
+    assert.deepEqual(portsMissingFrom({ by_port: {} }, []), [])
   })
 })

@@ -17,14 +17,17 @@
  * alike.
  *
  * It owns exactly one thing the engine deliberately does not: `kind === "port"`.
- * The engine's eligibility gate is truthiness (`requiredValues`), which drops
- * every sea day because a sea day carries no country, but keeps New York
- * (embark) and Barcelona (disembark), which do. Those two enqueue once and sit
- * in `requested` for ever, harmlessly, because the exporter publishes
- * `approved` only. Through the TOOL they would not be harmless: `rejected` is
- * not in `liveStatuses`, so `skip-if-live` does not skip a rejected row and
- * every full request pass would re-create them. A `kind` test belongs in the
- * tool, not in an engine whose gate is truthiness by design.
+ * The engine's eligibility gate is truthiness over `requiredValues`
+ * ["trip","port_name","country","all_aboard"], and over the reference itinerary
+ * it enqueues NINE rows: every sea day carries no country, and New York
+ * (embark) and Barcelona (disembark) carry a country but no all-aboard time, so
+ * the fourth name drops them (tests/walk/enqueue.test.js pins the nine).
+ *
+ * What the `kind` test still buys, therefore, is the one row the engine
+ * deliberately accepts: an embark or disembark day whose all_aboard has been
+ * filled in. Truthiness cannot tell that row from a shore call, and it is not
+ * meant to - a gate made of field names has no business knowing what an embark
+ * day is. The tool refuses it, because walk minutes are requested for ports.
  */
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
@@ -71,13 +74,31 @@ export function parseWalkFlags(argv) {
 }
 
 /**
+ * How a refusal names the day it means.
+ *
+ * `requestTrip` aborts the whole pass on the first ineligible day, so this
+ * string is the only thing pointing at the row to fix; without it the operator
+ * opens seventeen day rows by hand. The id is what a fix needs and the port
+ * name (or the date, on a day that has none) is what a person recognizes.
+ */
+function dayLabel(day) {
+  const bits = []
+  const id = asId(day.id)
+  if (id) bits.push("days:" + id)
+  const where = String(day.port_name || day.date || "")
+  if (where) bits.push(where)
+  return bits.length ? bits.join(" ") + ": " : ""
+}
+
+/**
  * Is this day one a traveler walks into town from?
  *
  * Two refusals, in this order and for two different reasons. `kind` is the
  * tool's own gate and comes first, so an embark day is refused as an embark day
- * rather than passing whenever it happens to carry a country. `requiredValues`
- * is the ENGINE's gate, quoted verbatim, so a day the engine would silently
- * skip fails here with the reason spelled out instead.
+ * rather than passing whenever its all-aboard time happens to be filled in -
+ * the one row the engine's truthiness gate accepts and this tool must not.
+ * `requiredValues` is the ENGINE's gate, quoted verbatim, so a day the engine
+ * would silently skip fails here with the reason spelled out instead.
  */
 export function walkEligibility(day) {
   if (!day) return { ok: false, error: "day is missing" }
@@ -97,6 +118,7 @@ export function walkEligibility(day) {
     return {
       ok: false,
       error:
+        dayLabel(day) +
         "walks requires " +
         names.join(", ") +
         "; this day is missing " +

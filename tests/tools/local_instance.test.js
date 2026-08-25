@@ -25,7 +25,15 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync, readdirSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -45,11 +53,29 @@ function readBytes(rel) {
   return readFileSync(join(root, rel))
 }
 
+/**
+ * Every .ps1 under a directory, at any depth, as paths relative to it.
+ *
+ * RECURSIVE, and that is the whole point. tools/ already has five
+ * subdirectories - artwork-providers, caption-providers, lib, vendor,
+ * walk-providers - and a new pipeline helper script lands in one of them. A
+ * top-level-only sweep answers "no second copy exists" without having looked
+ * where the next copy would be written.
+ */
+function scriptsUnder(dir) {
+  const out = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      out.push(...scriptsUnder(join(dir, entry.name)).map((p) => entry.name + "/" + p))
+    } else if (entry.name.endsWith(".ps1")) {
+      out.push(entry.name)
+    }
+  }
+  return out.sort()
+}
+
 function scripts() {
-  return readdirSync(toolsDir)
-    .filter((n) => n.endsWith(".ps1"))
-    .sort()
-    .map((n) => "tools/" + n)
+  return scriptsUnder(toolsDir).map((p) => "tools/" + p)
 }
 
 /**
@@ -128,6 +154,23 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
     const src = read(RUN_LOCAL)
     assert.match(src, /\.\s+\(Join-Path\s+\$PSScriptRoot\s+"pb-local\.ps1"\)/)
     assert.match(src, /Start-LocalPocketBase/)
+  })
+
+  it("the sweep reaches a script in a subdirectory (error)", () => {
+    // The regression this guard names is "a second file grows its own copy".
+    // tools/ has five subdirectories and a new pipeline helper lands in one of
+    // them, so a sweep that stops at the top level answers the question
+    // without having looked where the answer would be.
+    const tmp = mkdtempSync(join(tmpdir(), "tp-sweep-"))
+    try {
+      mkdirSync(join(tmp, "walk-providers"))
+      writeFileSync(join(tmp, "top.ps1"), "# top\n")
+      writeFileSync(join(tmp, "walk-providers", "buried.ps1"), "# buried\n")
+      writeFileSync(join(tmp, "walk-providers", "notes.txt"), "not a script\n")
+      assert.deepEqual(scriptsUnder(tmp), ["top.ps1", "walk-providers/buried.ps1"])
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
   })
 
   it("no second copy of any spin-up step exists under tools/ (error)", () => {

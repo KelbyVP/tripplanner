@@ -6,9 +6,10 @@
 #
 # WHAT THIS GATE IS FOR
 # ---------------------
-# The nine ports that ship today are hand estimates. They are allowed to ship,
-# and they are NOT allowed to ship silently: every walk pack under
-# client/assets/leaveby must say which half of the tree produced it. `source` is
+# The nine ports that ship today are pipeline output, and the hand estimates
+# they replaced are deleted. Neither is allowed to ship silently: every walk
+# pack under client/assets/leaveby must say which half of the tree produced it,
+# and a hand estimate re-entering would have to claim so. `source` is
 # required and must be exactly "placeholder" or "pipeline", so a file claiming
 # neither fails rather than passing as either - a missing claim is the one
 # reading that would let a hand edit re-enter through the front door.
@@ -44,6 +45,13 @@
 # added to the trip fails this gate on its missing row; a gate that compared a
 # count would have passed it the moment the manifest also grew by one row, for
 # some other port.
+#
+# Names are compared ORDINALLY, because the client compares them that way and
+# PowerShell does not (see Get-PropertyEntry). This half reads the DESIGN
+# FIXTURE, which is the itinerary the look-lock screen paints. The live screen
+# keys the pack on the server's days.port_name, and that itinerary is covered on
+# the server side, in tests/walk/export.test.js - one gate each, because the two
+# itineraries are two files and either can grow a port call the other has not.
 param(
     [string]$Dir = "",
     [string]$CMakePath = "",
@@ -62,18 +70,43 @@ function ConvertTo-JsonStringBody([string]$text) {
 }
 
 function Get-WalkEntryHash($entry) {
-    $canonical = '{"basis":"' + (ConvertTo-JsonStringBody ([string]$entry.basis)) +
-        '","port_agent":"' + (ConvertTo-JsonStringBody ([string]$entry.port_agent)) +
-        '","taxi_min":' + [string][int]$entry.taxi_min +
-        ',"walk_min":' + [string][int]$entry.walk_min + '}'
+    # Read ordinally: the exporter writes these four names in lower case and
+    # hashes exactly them, so a differently-cased key is a different field.
+    $canonical = '{"basis":"' + (ConvertTo-JsonStringBody ([string](Get-PropertyValue $entry "basis"))) +
+        '","port_agent":"' + (ConvertTo-JsonStringBody ([string](Get-PropertyValue $entry "port_agent"))) +
+        '","taxi_min":' + [string][int](Get-PropertyValue $entry "taxi_min") +
+        ',"walk_min":' + [string][int](Get-PropertyValue $entry "walk_min") + '}'
     $sha = [System.Security.Cryptography.SHA256]::Create()
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($canonical)
     return (-join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString("x2") }))
 }
 
+# Property lookup, ORDINAL.
+#
+# PowerShell compares strings case-insensitively by default - `-contains`, `-eq`
+# and `.$name` property access alike - and the client does not.
+# LeaveByWalkPack::lookup keys a QHash<QString, WalkPackEntry> on the port name,
+# so a by_port row stamped "HALIFAX" answers nothing for the port call
+# "Halifax": hit is false and that day's leave-by paints nothing at all. A gate
+# that matched loosely would pass exactly the manifest the app cannot read, and
+# by_port keys are live data - they are stamped from the walks row's port_name,
+# so a casing change on a day row reaches the manifest.
+function Get-PropertyEntry($object, [string]$name) {
+    if ($null -eq $object) { return $null }
+    foreach ($prop in $object.PSObject.Properties) {
+        if ([string]::Equals($prop.Name, $name, [StringComparison]::Ordinal)) { return $prop }
+    }
+    return $null
+}
+
 function Test-HasProperty($object, [string]$name) {
-    if ($null -eq $object) { return $false }
-    return @($object.PSObject.Properties.Name) -contains $name
+    return $null -ne (Get-PropertyEntry $object $name)
+}
+
+function Get-PropertyValue($object, [string]$name) {
+    $prop = Get-PropertyEntry $object $name
+    if ($null -eq $prop) { return $null }
+    return $prop.Value
 }
 
 # No control characters. An accented letter is fine: JSON.stringify leaves it
@@ -118,28 +151,34 @@ function Test-WalkPackFile([string]$path, [string]$cmakeText) {
         $failures += "$name has no source; a walk pack must claim placeholder or pipeline"
     } elseif ($pack.source -isnot [string]) {
         $failures += "$name source is not a string"
-    } elseif ($LEGAL_SOURCES -notcontains $pack.source) {
+    } elseif ($LEGAL_SOURCES -cnotcontains $pack.source) {
         $failures += "$name source is '$($pack.source)', not placeholder or pipeline"
     }
-    $isPipeline = (Test-HasProperty $pack "source") -and ($pack.source -eq "pipeline")
+    $isPipeline = ([string](Get-PropertyValue $pack "source")) -ceq "pipeline"
 
     if (-not (Test-HasProperty $pack "by_port")) {
         $failures += "$name has no by_port table"
         return $failures
     }
-    foreach ($port in @($pack.by_port.PSObject.Properties.Name)) {
-        $entry = $pack.by_port.$port
-        if (-not (Test-Minutes $entry.walk_min)) {
+    $byPort = Get-PropertyValue $pack "by_port"
+    foreach ($port in @($byPort.PSObject.Properties.Name)) {
+        $entry = Get-PropertyValue $byPort $port
+        $walkMin = Get-PropertyValue $entry "walk_min"
+        $taxiMin = Get-PropertyValue $entry "taxi_min"
+        $basis = Get-PropertyValue $entry "basis"
+        $sha = Get-PropertyValue $entry "sha256"
+        if (-not (Test-Minutes $walkMin)) {
             $failures += "$name ${port}: walk_min is not a whole number of minutes"
         }
-        if (-not (Test-Minutes $entry.taxi_min)) {
+        if (-not (Test-Minutes $taxiMin)) {
             $failures += "$name ${port}: taxi_min is not a whole number of minutes"
         }
         if (-not (Test-HasProperty $entry "basis")) {
             $failures += "$name ${port}: no basis field; provenance is not optional"
         }
         foreach ($field in @("basis", "port_agent")) {
-            if ((Test-HasProperty $entry $field) -and -not (Test-HashSafe ([string]$entry.$field))) {
+            if ((Test-HasProperty $entry $field) -and
+                -not (Test-HashSafe ([string](Get-PropertyValue $entry $field)))) {
                 $failures += "$name ${port}: $field holds a control character"
             }
         }
@@ -147,16 +186,16 @@ function Test-WalkPackFile([string]$path, [string]$cmakeText) {
             $failures += "$name ${port}: the port name holds a control character"
         }
         if (-not $isPipeline) { continue }
-        if ([string]::IsNullOrEmpty([string]$entry.basis)) {
+        if ([string]::IsNullOrEmpty([string]$basis)) {
             $failures += "$name ${port}: a pipeline entry with an empty basis is not provenance"
         }
-        if (-not (Test-HasProperty $entry "sha256") -or [string]::IsNullOrEmpty([string]$entry.sha256)) {
+        if (-not (Test-HasProperty $entry "sha256") -or [string]::IsNullOrEmpty([string]$sha)) {
             $failures += "$name ${port}: a pipeline entry carries no sha256"
             continue
         }
-        if ((Test-Minutes $entry.walk_min) -and (Test-Minutes $entry.taxi_min)) {
+        if ((Test-Minutes $walkMin) -and (Test-Minutes $taxiMin)) {
             $want = Get-WalkEntryHash $entry
-            if ($want -ne ([string]$entry.sha256).ToLowerInvariant()) {
+            if ($want -ne ([string]$sha).ToLowerInvariant()) {
                 $failures += "$name ${port}: sha256 does not match the canonical payload"
             }
         }
@@ -201,12 +240,13 @@ function Test-WalkCoverage([string]$dir, [string]$tripPath) {
         return @("$SHIPPED_MANIFEST is not readable JSON")
     }
     if ($null -eq $pack) { return @("$SHIPPED_MANIFEST is not a walk pack object") }
-    if (-not (Test-HasProperty $pack "source") -or [string]$pack.source -ne "pipeline") {
+    if (([string](Get-PropertyValue $pack "source")) -cne "pipeline") {
         $failures += "$SHIPPED_MANIFEST is not a pipeline export; hand estimates may not ship"
     }
     if (-not (Test-HasProperty $pack "by_port")) {
         return $failures + @("$SHIPPED_MANIFEST has no by_port table to cover anything with")
     }
+    $byPort = Get-PropertyValue $pack "by_port"
     $ports = @()
     try {
         $ports = @(Get-TripPortNames $tripPath)
@@ -218,12 +258,12 @@ function Test-WalkCoverage([string]$dir, [string]$tripPath) {
         return $failures + @("no port call was read from '$tripPath', so coverage proved nothing")
     }
     foreach ($port in $ports) {
-        if (-not (Test-HasProperty $pack.by_port $port)) {
+        if (-not (Test-HasProperty $byPort $port)) {
             $failures += "$SHIPPED_MANIFEST has no row for the port call '$port'"
             continue
         }
-        $entry = $pack.by_port.$port
-        if ([string]::IsNullOrEmpty([string]$entry.basis)) {
+        $entry = Get-PropertyValue $byPort $port
+        if ([string]::IsNullOrEmpty([string](Get-PropertyValue $entry "basis"))) {
             $failures += "$SHIPPED_MANIFEST ${port}: ships with an empty basis"
         }
     }
@@ -285,7 +325,24 @@ function Invoke-CoverageSelfTest([string]$root) {
         @{ name = "an unreadable itinerary fails rather than throwing";
            trip = "{ not json"; pack = $bothRows; expect = 1; match = "is not readable JSON" },
         @{ name = "an unreadable manifest fails rather than throwing";
-           trip = $tripTwoPorts; pack = "{ not json"; expect = 1; match = "not readable JSON" }
+           trip = $tripTwoPorts; pack = "{ not json"; expect = 1; match = "not readable JSON" },
+        # The client keys a QHash<QString, WalkPackEntry> on the port name
+        # (LeaveByWalkPack::lookup), and QHash is case-sensitive: "HALIFAX"
+        # answers nothing for "Halifax", so that day paints no leave-by at all.
+        # PowerShell's -contains and its `.$name` property access are both
+        # case-INsensitive, so a gate written the obvious way passes exactly the
+        # manifest the app cannot read.
+        @{ name = "a row whose case does not match the port call fails";
+           trip = $tripTwoPorts;
+           pack = '{"source":"pipeline","by_port":{"HALIFAX":{"walk_min":17,"taxi_min":8,"basis":"pier to Barrington"},' +
+               $rowSydney + '}}';
+           expect = 1; match = "no row for the port call 'Halifax'" },
+        # Same rule one level up: `source` is read by the client as an exact
+        # string, so a manifest claiming "Pipeline" is not a pipeline export.
+        @{ name = "a source that matches only case-insensitively is not a pipeline export";
+           trip = $tripTwoPorts;
+           pack = '{"source":"Pipeline","by_port":{' + $rowHalifax + ',' + $rowSydney + '}}';
+           expect = 1; match = "is not a pipeline export" }
     )
     foreach ($case in $cases) {
         New-SelfTestPack $dir $SHIPPED_MANIFEST $case.pack | Out-Null

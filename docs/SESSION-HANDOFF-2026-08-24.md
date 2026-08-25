@@ -213,7 +213,10 @@ coordinates and a walking speed - not a language one. Build a deterministic prov
 Keep `tools/walk-providers/ollama-local.mjs`. It is a working adapter and a second opinion; it is
 not the source of truth.
 
-### Until then
+### Until then - SUPERSEDED, see the postscript below
+
+This section described the tree at Walk PR 5. Everything it says is waiting has since landed.
+It is kept because the reasoning behind `source` is still the rule; the state it reports is not.
 
 `client/assets/leaveby/walk_2026.08.1.json` keeps shipping with `source: "placeholder"` and an
 empty `basis` on every row **including Halifax** - "pinned by the fixture" is not provenance.
@@ -224,6 +227,28 @@ claiming neither fails rather than passing as either.
 deletion, no `LeaveByWalkPack` path change to `walk_manifest.json`, and the nine-port coverage
 assertion is not yet in `verify-ui.ps1` or `tst_leave_by_walk_pack.cpp`. Those wait on data worth
 approving.
+
+### Postscript, 2026-08-24: PRs 9-11 landed, and the review after them
+
+- `client/assets/leaveby/walk_2026.08.1.json` is **deleted**. It is not on disk, not in
+  `CMakeLists.txt` RESOURCES, and `tst_leave_by_walk_pack.cpp` fails if either comes back.
+- `client/assets/leaveby/walk_manifest.json` ships instead, `source: "pipeline"`, nine rows,
+  each with a `basis` sentence naming the route it measured and a per-port `sha256` over the
+  canonical payload. Halifax is **17 min / 958 / "3:58"**, the pipeline's answer, not the hand
+  estimate of 18.
+- The coverage assertion is live in `verify-ui.ps1` step 2d (`walk_pack_check.ps1 -TripPath`)
+  and in `tst_leave_by_walk_pack.cpp`.
+- Port names are matched **ordinally** on both sides: PowerShell's `-contains` and `.$name` are
+  case-insensitive and `QHash<QString, WalkPackEntry>` is not, so a row stamped `HALIFAX` would
+  have passed the gate and painted no leave-by at all.
+- The fixture half of that gate reads `client/fixtures/escape_day6.json`, which the look-lock
+  screen paints. The **live** screen keys the pack on the server's `days.port_name`, seeded from
+  `tests/fixtures/reference-trip-data.js`, and that itinerary is covered on the server side in
+  `tests/walk/export.test.js`. Two itineraries, two gates; either can grow a port call the other
+  has not.
+- The K22 pin is `tst_leave_by_walk_pack.cpp` and nothing else - a case there sweeps the client
+  test sources and fails on a second claimant. `tst_leave_by_engine.cpp` runs synthetic minutes
+  (walk 18 -> 957) and says so.
 
 ### Running the pipeline locally
 

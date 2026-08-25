@@ -8,16 +8,16 @@
  *
  * THE ELIGIBILITY SPLIT, stated once
  * ----------------------------------
- * The engine's gate is truthiness: `requiredValues ["trip","port_name",
- * "country"]` drops every sea day, because a sea day carries no country. It
- * does NOT drop New York (embark) or Barcelona (disembark), which both carry
- * one - so the engine enqueues 11 rows over the reference itinerary, and
- * `tests/walk/enqueue.test.js` asserts exactly that.
+ * The engine's gate is truthiness over `requiredValues ["trip","port_name",
+ * "country","all_aboard"]`. Every sea day carries no country; New York
+ * (embark) and Barcelona (disembark) carry a country but no all-aboard time,
+ * so the fourth name drops them too. The engine enqueues NINE rows over the
+ * reference itinerary, and `tests/walk/enqueue.test.js` asserts exactly that.
  *
- * The tool's gate is `kind === "port"`, which is where a kind test belongs.
- * Without it every full request pass would re-enqueue New York and Barcelona
- * for ever: `rejected` is not in `liveStatuses`, so `skip-if-live` does not
- * skip a rejected row. That is the residual this file pins at NINE.
+ * The tool's gate is `kind === "port"`, and what it still buys is the single
+ * row the engine deliberately accepts: an embark or disembark day whose
+ * all_aboard has been filled in. Truthiness cannot tell that row from a shore
+ * call and is not meant to. The nine this file pins are the same nine.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
@@ -182,8 +182,8 @@ describe("eligibleDays -- the tool's kind test", () => {
       [...new Set(dropped.map((d) => d.kind))].sort(),
       ["disembark", "embark", "sea"]
     )
-    // New York and Barcelona carry a country, so the ENGINE keeps them. This
-    // filter is the only thing that does not.
+    // New York and Barcelona carry a country. The engine drops them anyway,
+    // on all_aboard; this filter drops them on what they are.
     assert.ok(dropped.some((d) => d.port_name === "New York"))
     assert.ok(dropped.some((d) => d.port_name === "Barcelona"))
   })
@@ -227,6 +227,48 @@ describe("walkEligibility", () => {
     const got = walkEligibility({ id: "dayX", kind: "port" })
     assert.equal(got.ok, false)
     assert.match(got.error, /missing trip, port_name, country, all_aboard/)
+  })
+
+  it("the refusal names the day it means (error)", () => {
+    // A trip pass aborts on the first ineligible day. An anonymous refusal
+    // leaves the operator opening seventeen day rows by hand to find the one
+    // the message meant.
+    const got = walkEligibility(halifax({ all_aboard: "" }))
+    assert.equal(got.ok, false)
+    assert.match(got.error, /days:day3/)
+    assert.match(got.error, /Halifax/)
+    assert.match(got.error, /missing all_aboard/)
+  })
+
+  it("a day with no port_name falls back to its date (edge)", () => {
+    const got = walkEligibility({ id: "day9", kind: "port", date: "2026-10-04" })
+    assert.equal(got.ok, false)
+    assert.match(got.error, /days:day9/)
+    assert.match(got.error, /2026-10-04/)
+  })
+
+  it("a day with no identity at all still states the rule (boundary)", () => {
+    const got = walkEligibility({ kind: "port" })
+    assert.equal(got.ok, false)
+    assert.match(got.error, /^walks requires /)
+  })
+
+  it("an embark day carrying a port all-aboard is the kind gate's one job (edge)", () => {
+    // The engine accepts this row: its gate is truthiness over requiredValues,
+    // and every one of the four is present (tests/walk/enqueue.test.js pins
+    // that it enqueues). The tool refuses it, because an embark day is not a
+    // shore call however its window was filled in. This is the whole remaining
+    // reason the tool carries a kind test.
+    const day = halifax({
+      id: "day1",
+      kind: "embark",
+      port_name: "New York",
+      country: "USA",
+    })
+    const got = walkEligibility(day)
+    assert.equal(got.ok, false)
+    assert.match(got.error, /"embark", not a port call/)
+    assert.ok(day.all_aboard, "the row under test must carry a truthy all_aboard")
   })
 })
 
@@ -571,6 +613,10 @@ describe("requestWalk -- a whole trip", () => {
     const out = await requestWalk(pb, { trip: TRIP }, ACTOR)
     assert.equal(out.ok, false)
     assert.match(out.error, /missing country/)
+    // And it says WHICH day: the abort enqueues nothing after it, so the
+    // message is the only thing pointing at the row to fix.
+    assert.match(out.error, /Gibraltar/)
+    assert.match(out.error, /days:day12/)
   })
 
   it("a day row that omits its own trip takes it from --trip (edge)", async () => {

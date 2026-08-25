@@ -72,6 +72,35 @@ QStringList manifestPortNames()
     return root.value(QLatin1String("by_port")).toObject().keys();
 }
 
+/// The walk minutes a look-lock string claims, in whatever wording it claims
+/// them.
+///
+/// Answers -1 when the string makes no walk claim at all - no "walk", or no
+/// digits - and -2 when it makes one this tie cannot read: the word and a
+/// number are both there, but no number sits beside the word. -2 is a FAILURE
+/// at the call site, not a skip. The first form of this check matched only
+/// "^N min walk", so "about 18 min walk", "walk of 25 min" or "approx 18 min
+/// walk" matched nothing, went unchecked, and the screen could print three
+/// times the pipeline's measurement with every gate still green - the same
+/// drift the check was written to close, arriving through the wording instead
+/// of through the number.
+int walkMinutesClaimedBy(const QString &meta)
+{
+    if (!meta.contains(QLatin1String("walk"), Qt::CaseInsensitive))
+        return -1;
+    static const QRegularExpression anyNumber(QStringLiteral("\\d+"));
+    if (!anyNumber.match(meta).hasMatch())
+        return -1;
+    static const QRegularExpression beside(
+        QStringLiteral("(\\d+)[^\\d]{0,12}walk|walk[^\\d]{0,12}(\\d+)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = beside.match(meta);
+    if (!match.hasMatch())
+        return -2;
+    return match.captured(1).isEmpty() ? match.captured(2).toInt()
+                                       : match.captured(1).toInt();
+}
+
 /// A one-entry pack body, so an error case changes exactly one field and the
 /// rest of the document stays valid. Anything a case wants rejected has to be
 /// rejected by the field it edited, not by a broken document.
@@ -136,6 +165,8 @@ private slots:
     void everyPortDayInTheFixtureResolves();
     void aPortAbsentFromThePackIsAMissNotAZeroWalk();
     void theFixtureTravelMetaAgreesWithThePackMinutes();
+    void aWalkNumberInAnyWordingIsTied();
+    void thisFileIsTheOnlyK22Pin();
     void theCmakeResourcesNameThePack();
 };
 
@@ -503,21 +534,66 @@ void TstLeaveByWalkPack::theFixtureTravelMetaAgreesWithThePackMinutes()
     FixtureTrip trip(nullptr);
     QVERIFY(trip.load(QStringLiteral(TP_FIXTURE_JSON)));
     const LeaveByWalkPack &pack = LeaveByWalkPack::shipped();
-    const QRegularExpression walkMeta(QStringLiteral("^(\\d+) min walk"));
     int checked = 0;
     for (const TripData &day : trip.days()) {
-        const QRegularExpressionMatch match = walkMeta.match(day.travelMeta);
-        if (!match.hasMatch())
+        const int claimed = walkMinutesClaimedBy(day.travelMeta);
+        if (claimed == -1)
             continue;
+        QVERIFY2(claimed != -2,
+                 qPrintable(QStringLiteral("travelMeta \"") + day.travelMeta
+                            + QStringLiteral("\" paints a walk and a number this tie "
+                                             "cannot read; reword it so the number sits "
+                                             "beside the word")));
         const DayRow row = dayRowFrom(day);
         const WalkPackEntry entry = pack.lookup(row.portName);
         QVERIFY2(entry.hit, qPrintable(row.portName
                                        + QStringLiteral(" is painted with a walk the pack "
                                                         "has no row for")));
-        QCOMPARE(match.captured(1).toInt(), entry.walkMin);
+        QCOMPARE(claimed, entry.walkMin);
         ++checked;
     }
     QVERIFY2(checked > 0, "no fixture day paints a walk, so the tie proved nothing");
+}
+
+void TstLeaveByWalkPack::aWalkNumberInAnyWordingIsTied()
+{
+    // The wordings the previous "^(\\d+) min walk" form let through. Each one
+    // is a fixture edit somebody could plausibly make.
+    QCOMPARE(walkMinutesClaimedBy(QStringLiteral("17 min walk + buffer")), 17);
+    QCOMPARE(walkMinutesClaimedBy(QStringLiteral("about 18 min walk")), 18);
+    QCOMPARE(walkMinutesClaimedBy(QStringLiteral("Walk of 25 min + buffer")), 25);
+    QCOMPARE(walkMinutesClaimedBy(QStringLiteral("approx. 8 minute walk, then a taxi")), 8);
+    // No claim: nothing to tie.
+    QCOMPARE(walkMinutesClaimedBy(QString()), -1);
+    QCOMPARE(walkMinutesClaimedBy(QStringLiteral("tender, then 12 min by taxi")), -1);
+    QCOMPARE(walkMinutesClaimedBy(QStringLiteral("a short walk into town")), -1);
+    // A claim this tie cannot read is a failure at the call site, never a skip.
+    QCOMPARE(walkMinutesClaimedBy(
+                 QStringLiteral("walk into town, past the terminal and the "
+                                "customs hall and the taxi rank, 25 min")),
+             -2);
+}
+
+void TstLeaveByWalkPack::thisFileIsTheOnlyK22Pin()
+{
+    // Two files claiming the K22 pin is two authorities on one number, and on
+    // 2026-08-24 they disagreed: the engine suite pinned 957 / "3:57" from a
+    // synthetic walk of 18 while the shipped manifest, this file, the view
+    // model suite and the notifier suite all pinned 17 / 958 / "3:58".
+    // The pin belongs where the SHIPPED BYTES are read, which is here. The
+    // engine suite's inputs are arithmetic fixtures and say so.
+    const QDir tests(QDir(clientRoot()).filePath(QStringLiteral("tests")));
+    const QStringList sources =
+        tests.entryList(QStringList() << QStringLiteral("*.cpp"), QDir::Files, QDir::Name);
+    QVERIFY2(sources.size() > 1, "the client test sweep found nothing to sweep");
+    static const QRegularExpression pin(QStringLiteral("K22\\s*pin"),
+                                        QRegularExpression::CaseInsensitiveOption);
+    QStringList claimants;
+    for (const QString &name : sources) {
+        if (pin.match(QString::fromUtf8(readFile(tests.filePath(name)))).hasMatch())
+            claimants.append(name);
+    }
+    QCOMPARE(claimants, QStringList{QStringLiteral("tst_leave_by_walk_pack.cpp")});
 }
 
 void TstLeaveByWalkPack::theCmakeResourcesNameThePack()

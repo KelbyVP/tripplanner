@@ -35,8 +35,17 @@
 
 namespace {
 
-/// The Halifax day the whole brief is pinned to: all aboard 16:30 (990), the
-/// pack's walk 18 / taxi 8, contingency 0 walking and 5 by taxi, buffer 15.
+/// The arithmetic fixture every case below varies one term of: all aboard
+/// 16:30 (990), walk 18 / taxi 8, contingency 0 walking and 5 by taxi,
+/// buffer 15.
+///
+/// These minutes are SYNTHETIC. They are not the shipped pack's - the pipeline
+/// measured Halifax at a 17-minute walk, and that number, with the 958 /
+/// "3:58" it produces, is pinned in tst_leave_by_walk_pack.cpp against the
+/// shipped bytes. The engine is pure: both clocks and every minute arrive as
+/// arguments, so binding this file to a manifest would mean a re-export
+/// reprinting an arithmetic suite. Its job is that the subtraction is right for
+/// whatever it is handed, and 18 is what it is handed here.
 LeaveByInputs halifax()
 {
     LeaveByInputs in;
@@ -114,7 +123,7 @@ class TstLeaveByEngine : public QObject
 
 private slots:
     // Seam B - the arithmetic
-    void halifaxIsTheK22Pin();
+    void theSubtractionIsTermByTerm();
     void taxiModeTakesTheTaxiMinutesAndItsContingency();
     void tenderSubtractsOnlyWhenTheDayIsTender();
     void theGangwayQueueSubtracts();
@@ -164,11 +173,13 @@ private slots:
     void theEngineVersionLivesBesideTheRules();
 };
 
-void TstLeaveByEngine::halifaxIsTheK22Pin()
+void TstLeaveByEngine::theSubtractionIsTermByTerm()
 {
-    // 990 - (18 walk + 15 buffer + 0 contingency) = 957 -> "3:57". This is the
-    // number the brief computes and Jill's mockup does not; K22 forbids tuning
-    // either one to reprint the other.
+    // 990 - (18 walk + 15 buffer + 0 contingency) = 957 -> "3:57", over the
+    // synthetic minutes halifax() hands it. K22 forbids tuning a number to
+    // reprint a mockup; what it pins for the SHIPPED walk is 17 -> 958 ->
+    // "3:58", and that lives in tst_leave_by_walk_pack.cpp, where the bytes
+    // are read.
     const LeaveBySnapshot out = computeLeaveBy(halifax(), shipClockAt(600), QDateTime());
     QVERIFY(out.hasLeaveBy);
     QVERIFY(out.unavailableReason.isEmpty());
