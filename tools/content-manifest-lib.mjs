@@ -13,6 +13,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { adminEnv, connectAdmin } from "./artwork-cli-bootstrap.mjs"
+import { PINNED, growthClass } from "./lib/append-only.mjs"
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const SHA256_RE = /^[a-f0-9]{64}$/
@@ -49,6 +50,7 @@ export function collectionSnapshot(name, ids) {
     name,
     count: ids.length,
     ids_sha256: hashSortedIds(ids),
+    growth: growthClass(name),
   }
 }
 
@@ -203,6 +205,7 @@ export function buildManifest(meta, collections) {
     host: info.host || DEFAULT_HOST,
     operator: info.operator || DEFAULT_OPERATOR,
     source: info.source || "",
+    cutoff: info.cutoff || defaultCutoff(date),
     encoding: IDS_ENCODING,
     collections: snaps,
   }
@@ -210,6 +213,14 @@ export function buildManifest(meta, collections) {
 
 function padCell(value) {
   return String(value == null ? "" : value)
+}
+
+// The `created` watermark an append-only collection's baseline prefix is read
+// against. PocketBase stores `created` as fixed-width `YYYY-MM-DD HH:MM:SS.sssZ`
+// and the filter compares lexically, so the space separator matters: an ISO `T`
+// would sort wrong against the stored column.
+export function defaultCutoff(date) {
+  return isoDate(date) + " 23:59:59.999Z"
 }
 
 export function formatManifestMarkdown(manifest) {
@@ -229,10 +240,13 @@ export function formatManifestMarkdown(manifest) {
         String(c.count) +
         " | `" +
         padCell(c.ids_sha256) +
-        "` |"
+        "` | " +
+        padCell(c.growth || PINNED) +
+        " |"
       )
     })
     .join("\n")
+  const cutoff = padCell(m.cutoff || defaultCutoff(date))
   return (
     "# Phase A depth " +
     depth +
@@ -265,11 +279,14 @@ export function formatManifestMarkdown(manifest) {
     EMPTY_SHA256 +
     "` |\n" +
     "| Health Tracker `:8090` | not contacted |\n" +
+    "| Baseline cutoff | " +
+    cutoff +
+    " |\n" +
     "\n" +
     "## Collections\n" +
     "\n" +
-    "| Collection | Rows | ids sha256 |\n" +
-    "|---|---|---|\n" +
+    "| Collection | Rows | ids sha256 | Growth |\n" +
+    "|---|---|---|---|\n" +
     table +
     "\n" +
     "\n" +
@@ -339,7 +356,10 @@ export function parseManifestMarkdown(text) {
     if (!SHA256_RE.test(hash)) {
       throw new Error("collection " + name + " ids sha256 is not a sha256 hex")
     }
-    collections.push({ name, count, ids_sha256: hash })
+    // A legacy three-column manifest has no Growth cell. Absent means pinned,
+    // the strict reading, so docs/phase-a-depth2-2026-08-21.md keeps parsing.
+    const growth = stripTicks(cells[3] || PINNED).toLowerCase()
+    collections.push({ name, count, ids_sha256: hash, growth })
   }
   if (!headerSeen || collections.length < 1) {
     throw new Error("Collections table missing")
@@ -350,6 +370,7 @@ export function parseManifestMarkdown(text) {
     host: fieldValue(src, "Host"),
     operator: fieldValue(src, "Operator"),
     source: fieldValue(src, "Source"),
+    cutoff: fieldValue(src, "Baseline cutoff"),
     encoding: IDS_ENCODING,
     collections,
   }
@@ -385,6 +406,7 @@ export async function runManifest(opts) {
     host: flags.host || options.host || DEFAULT_HOST,
     operator: flags.operator || options.operator || DEFAULT_OPERATOR,
     source: sourceLabel(source, env.TP_URL),
+    cutoff: options.cutoff || defaultCutoff(date),
     encoding: IDS_ENCODING,
     collections: snaps,
   }

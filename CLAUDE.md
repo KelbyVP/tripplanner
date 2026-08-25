@@ -61,8 +61,9 @@ row count and `ids_sha256` before and after — schema changed, data did not. Th
 `012` found missing (`packing_plans`, `captions`, from migrations `009` and `011`, never
 previously applied to production) arrived empty. The current content manifest is
 `docs/phase-a-depth3-2026-08-23.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
-live read-only probe against it passes: `PASS  rules 33/33  counts 33/33  unique-index
-idx_tasks_concern`.
+live read-only probe against it passed on capture day: `PASS  rules 33/33  counts 33/33
+unique-index idx_tasks_concern`. That line has since gained a `growth 3 append-only` field — see
+"Production probe" below for why, and for the `notice_log` count drift that forced it.
 
 ## Working agreements
 
@@ -313,8 +314,30 @@ migration and superseding `docs/phase-a-depth2-2026-08-21.md` (kept, marked supe
 historical measurements). No manifest-absent collections remain: `packing_plans` and `captions`
 are both present in the depth-3 manifest, empty. No canary write.
 
+**A collection carries a growth class, and it lives in code.** `tools/lib/append-only.mjs` is the
+one home: `notice_log`, `artworks` and `captions` are `append-only`, everything else is `pinned`.
+The class comes from a write-site census — a create site and no delete site anywhere under
+`tools/` or `pb/pb_hooks/` — and `tests/tools/append_only_table.test.js` fails the gate if a delete
+site ever appears, or if the table and the depth-3 manifest disagree in either direction. The
+generator stamps the class into the manifest's fourth `Growth` column and the probe cross-checks it,
+so a hand-edited manifest cannot declare a pinned collection append-only. A manifest may only make
+an assertion *stricter* than the table says, never looser, which is why a legacy three-column
+manifest (depth 2) still parses: an absent `Growth` cell means `pinned`.
+
+**Append-only is not a skip.** For those three, the manifest's `count` and `ids_sha256` are read as
+the **baseline prefix** — the rows with `created <=` the `Baseline cutoff` metadata row — and are
+still asserted exactly, plus a floor that the live total never falls below the baseline count. A
+deleted baseline row still fails, as `collection notice_log baseline rows 129 != 130 (row deleted)`.
+What it no longer does is go red because production delivered a notice, which is what
+`FAIL  collection notice_log count 142 != 130` was. The PASS line names the relaxation so it is
+never silent: `PASS  rules 33/33  counts 33/33  growth 3 append-only  unique-index
+idx_tasks_concern`. Known blind spot: deleting a row created *after* the cutoff and appending a
+replacement is invisible to a stateless probe; only a re-baseline, which moves the cutoff forward,
+narrows it.
+
 It cannot see fields, so it never proved autodate landed by itself — `compareRules` reads only the
-five rule keys and `compareCounts` only `count` + `ids_sha256`. Adding `created`/`updated` moved
+five rule keys and `compareCounts` only `count` + `ids_sha256` (plus, for an append-only collection,
+the same pair over the baseline prefix). Adding `created`/`updated` moved
 **no rule string and no id hash**, which is exactly what the 2026-08-23 migration run showed: all
 31 pre-existing collections identical in both count and `ids_sha256` before and after. That is how
 the safety check was read as "schema changed, data did not" rather than as proof the schema

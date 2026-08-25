@@ -87,7 +87,15 @@ describe("collectionSnapshot", () => {
       name: "trips",
       count: 2,
       ids_sha256: sha("a\nb"),
+      growth: "pinned",
     })
+  })
+
+  it("stamps the growth class from the shared table (expected)", () => {
+    assert.equal(collectionSnapshot("notice_log", ["a"]).growth, "append-only")
+    assert.equal(collectionSnapshot("artworks", []).growth, "append-only")
+    assert.equal(collectionSnapshot("captions", []).growth, "append-only")
+    assert.equal(collectionSnapshot("tasks", ["a"]).growth, "pinned")
   })
 
   it("keeps a zero-row collection instead of omitting it (edge)", () => {
@@ -1012,5 +1020,65 @@ describe("content-manifest CLI", () => {
     }
     assert.ok(writes.some((w) => w[0] === "out" && /Phase A depth 2/.test(w[1])))
     assert.ok(writes.some((w) => w[0] === "err" && /wrote /.test(w[1])))
+  })
+})
+
+describe("manifest growth column", () => {
+  const meta = { date: "2026-08-23", depth: 3 }
+
+  it("formatManifestMarkdown emits the Growth column and the Baseline cutoff row (expected)", () => {
+    const manifest = buildManifest(meta, [
+      { name: "trips", ids: ["t1"] },
+      { name: "notice_log", ids: ["n1", "n2"] },
+    ])
+    const md = formatManifestMarkdown(manifest)
+    assert.match(md, /\| Collection \| Rows \| ids sha256 \| Growth \|/)
+    assert.match(md, /\|---\|---\|---\|---\|/)
+    assert.match(md, /\| trips \| 1 \| `[0-9a-f]{64}` \| pinned \|/)
+    assert.match(md, /\| notice_log \| 2 \| `[0-9a-f]{64}` \| append-only \|/)
+    assert.match(md, /\| Baseline cutoff \| 2026-08-23 23:59:59\.999Z \|/)
+  })
+
+  it("formatManifestMarkdown honours an explicit cutoff (edge)", () => {
+    const manifest = buildManifest(meta, [{ name: "trips", ids: ["t1"] }])
+    manifest.cutoff = "2026-01-02 03:04:05.006Z"
+    assert.match(
+      formatManifestMarkdown(manifest),
+      /\| Baseline cutoff \| 2026-01-02 03:04:05\.006Z \|/
+    )
+  })
+
+  it("parseManifestMarkdown round-trips growth and cutoff (expected)", () => {
+    const manifest = buildManifest(meta, [
+      { name: "trips", ids: ["t1"] },
+      { name: "notice_log", ids: ["n1"] },
+      { name: "artworks", ids: [] },
+      { name: "captions", ids: [] },
+    ])
+    const parsed = parseManifestMarkdown(formatManifestMarkdown(manifest))
+    const byName = {}
+    for (const c of parsed.collections) byName[c.name] = c
+    assert.equal(byName.trips.growth, "pinned")
+    assert.equal(byName.notice_log.growth, "append-only")
+    assert.equal(byName.artworks.growth, "append-only")
+    assert.equal(byName.captions.growth, "append-only")
+    assert.equal(parsed.cutoff, "2026-08-23 23:59:59.999Z")
+  })
+
+  it("parseManifestMarkdown defaults a legacy 3-column row to pinned (edge)", () => {
+    const parsed = parseManifestMarkdown(
+      [
+        "# Phase A depth 2 - content manifest - 2026-08-21",
+        "",
+        "## Collections",
+        "",
+        "| Collection | Rows | ids sha256 |",
+        "|---|---|---|",
+        "| notice_log | 1 | `" + sha("n1") + "` |",
+        "",
+      ].join("\n")
+    )
+    assert.equal(parsed.collections[0].growth, "pinned")
+    assert.equal(parsed.cutoff, "")
   })
 })
