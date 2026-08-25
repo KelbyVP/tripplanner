@@ -8,6 +8,12 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { connectAdmin } from "./artwork-cli-bootstrap.mjs"
 import { MANIFEST_HEADING_RE } from "./content-manifest-lib.mjs"
+import {
+  APPEND_ONLY_CLASS,
+  PINNED,
+  growthClass,
+  isGrowthClass,
+} from "./lib/append-only.mjs"
 
 const require = createRequire(import.meta.url)
 const here = dirname(fileURLToPath(import.meta.url))
@@ -140,7 +146,32 @@ export function probeEnv(env, args) {
   return { ok: true, url, email, password, manifestPath }
 }
 
-function collectionRow(name, count, hashRaw) {
+// The manifest may only make a collection's assertion STRICTER than the code
+// says, never looser. Declaring `append-only` for a collection that
+// tools/lib/append-only.mjs calls pinned is a self-certifying exemption and is
+// refused; declaring `pinned` for an append-only one - which is what an absent
+// Growth cell on a legacy manifest means - is the strict direction and stands.
+function readGrowth(name, growthRaw) {
+  const growth = String(growthRaw || PINNED)
+    .replace(/`/g, "")
+    .trim()
+    .toLowerCase()
+  if (!isGrowthClass(growth)) {
+    throw new Error(
+      "manifest collection " + name + " growth must be pinned or append-only"
+    )
+  }
+  if (growth === APPEND_ONLY_CLASS && growthClass(name) !== APPEND_ONLY_CLASS) {
+    throw new Error(
+      "manifest collection " +
+        name +
+        " growth append-only disagrees with tools/lib/append-only.mjs"
+    )
+  }
+  return growth
+}
+
+function collectionRow(name, count, hashRaw, growthRaw) {
   if (!name) throw new Error("manifest collection missing name")
   if (!Number.isInteger(count) || count < 0) {
     throw new Error(
@@ -156,7 +187,7 @@ function collectionRow(name, count, hashRaw) {
       "manifest collection " + name + " ids_sha256 must be 64 hex chars"
     )
   }
-  return { count, ids_sha256: hash }
+  return { count, ids_sha256: hash, growth: readGrowth(name, growthRaw) }
 }
 
 function normalizeManifestCollections(data) {
@@ -184,7 +215,7 @@ function normalizeManifestCollections(data) {
     if (!row || typeof row !== "object") {
       throw new Error("manifest collection " + name + " invalid")
     }
-    collections[name] = collectionRow(name, row.count, row.ids_sha256)
+    collections[name] = collectionRow(name, row.count, row.ids_sha256, row.growth)
   }
   return { collections }
 }
@@ -219,7 +250,8 @@ export function parseManifestMarkdown(text) {
     const name = cells[0]
     if (!name) continue
     const count = Number(cells[1])
-    collections[name] = collectionRow(name, count, cells[2])
+    // cells[3] is undefined on a legacy three-column manifest -> pinned.
+    collections[name] = collectionRow(name, count, cells[2], cells[3])
   }
   if (!headerSeen || Object.keys(collections).length < 1) {
     throw new Error("Collections table missing")
@@ -375,12 +407,55 @@ export function compareCounts(liveByName, manifest) {
       errors.push("collection " + name + " in manifest but not live")
       continue
     }
+    if (exp.growth === APPEND_ONLY_CLASS) {
+      errors.push(...appendOnlyErrors(name, exp, got))
+      continue
+    }
     if (got.count !== exp.count) {
       errors.push("collection " + name + " count " + got.count + " != " + exp.count)
     }
     if (String(got.ids_sha256).toLowerCase() !== String(exp.ids_sha256).toLowerCase()) {
       errors.push("collection " + name + " ids_sha256 mismatch")
     }
+  }
+  return errors
+}
+
+// Not a skip. The manifest pair is the BASELINE PREFIX - the `count` oldest
+// rows, which are exactly the rows the capture saw - and is still asserted
+// exactly. Rows appended after the capture are unconstrained; everything the
+// equality check caught about the baseline still fails here, with the same
+// message shape.
+function appendOnlyErrors(name, exp, got) {
+  const errors = []
+  const hist = got.historical
+  if (!hist) {
+    errors.push("collection " + name + " append-only but no baseline-prefix read")
+    return errors
+  }
+  if (got.count < exp.count) {
+    errors.push(
+      "collection " + name + " shrank below baseline " + got.count + " < " + exp.count
+    )
+  }
+  if (hist.count !== exp.count) {
+    errors.push(
+      "collection " +
+        name +
+        " baseline rows " +
+        hist.count +
+        " != " +
+        exp.count +
+        " (row deleted)"
+    )
+  }
+  if (String(hist.ids_sha256).toLowerCase() !== String(exp.ids_sha256).toLowerCase()) {
+    errors.push(
+      "collection " +
+        name +
+        " baseline ids_sha256 mismatch (a baseline row deleted, or a row" +
+        " inserted with an older created than the baseline)"
+    )
   }
   return errors
 }
@@ -400,8 +475,20 @@ async function listCollections(pb) {
   return pb.collections.getFullList()
 }
 
-async function listIds(pb, name) {
-  const rows = await pb.collection(name).getFullList({ fields: "id", batch: 200 })
+// The baseline prefix is the OLDEST `count` rows by `(created, id)` - the
+// capture's own cardinality - and never "the rows before a wall-clock cutoff".
+// A cutoff has to be measured at the instant of capture and cannot be recovered
+// afterwards; one that is even slightly late counts rows appended after the
+// capture as baseline rows and reports a deletion that never happened, and one
+// that is early drops captured rows out of the prefix and reports the same
+// phantom deletion from the other side. Cardinality has no such instant to get
+// wrong: every captured row is older than every row appended after it, so the
+// oldest N rows ARE the captured N unless one of them was deleted.
+// `(created, id)` is a total order because ids are unique.
+async function listIds(pb, name, sort) {
+  const opts = { fields: "id", batch: 200 }
+  if (sort) opts.sort = sort
+  const rows = await pb.collection(name).getFullList(opts)
   const ids = []
   for (const row of rows || []) {
     if (!row || row.id == null || row.id === "") {
@@ -504,8 +591,19 @@ export async function runProbe(opts = {}) {
   const liveByName = {}
   for (const col of app) {
     try {
-      const ids = await listIds(pb, col.name)
+      const exp = manifest.collections[col.name]
+      const appendOnly = Boolean(exp) && exp.growth === APPEND_ONLY_CLASS
+      // One read serves both assertions for an append-only collection: the
+      // whole list gives the floor, its oldest-first prefix gives the baseline.
+      const ids = await listIds(pb, col.name, appendOnly ? "created,id" : "")
       liveByName[col.name] = { count: ids.length, ids_sha256: hashIds(ids) }
+      if (appendOnly) {
+        const hist = ids.slice(0, exp.count)
+        liveByName[col.name].historical = {
+          count: hist.length,
+          ids_sha256: hashIds(hist),
+        }
+      }
     } catch (e) {
       errors.push(
         "unreadable collection " +
@@ -519,6 +617,10 @@ export async function runProbe(opts = {}) {
 
   if (errors.length) return failClosed(errors)
   const n = Object.keys(manifest.collections).length
+  // Report the relaxation count so the exception is never silent.
+  const relaxed = Object.values(manifest.collections).filter(
+    (c) => c.growth === APPEND_ONLY_CLASS
+  ).length
   return {
     ok: true,
     exitCode: 0,
@@ -532,6 +634,9 @@ export async function runProbe(opts = {}) {
       n +
       "/" +
       n +
+      "  growth " +
+      relaxed +
+      " append-only" +
       "  unique-index idx_tasks_concern",
   }
 }

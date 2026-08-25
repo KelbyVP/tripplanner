@@ -36,6 +36,7 @@ import {
   runCli,
   main,
 } from "../../tools/verify-prod.mjs"
+import { APPEND_ONLY, growthClass } from "../../tools/lib/append-only.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const require = createRequire(import.meta.url)
@@ -920,5 +921,291 @@ describe("verify-prod live temp instance", { skip: !hasPb }, () => {
     const result = await runProbe({ pb, manifest: snap.manifest, root })
     assert.equal(result.ok, false)
     assert.ok(result.errors.some((e) => /tasks/.test(e) && /count/.test(e)))
+  })
+})
+
+// A fake whose getFullList honours `sort: "created,id"`, so the probe's
+// oldest-first baseline-prefix read is exercised for real rather than assumed.
+function makeGrowthPb({ collections = [], records = {}, throwOnSort } = {}) {
+  const calls = []
+  return {
+    calls,
+    collections: {
+      async getFullList() {
+        return collections
+      },
+    },
+    collection(name) {
+      return {
+        async getFullList(opts) {
+          calls.push({ name, opts: opts || {} })
+          const rows = (records[name] || []).slice()
+          const sort = opts && opts.sort
+          if (!sort) return rows
+          if (throwOnSort) throw throwOnSort
+          if (sort !== "created,id") throw new Error("unexpected sort " + sort)
+          rows.sort((a, b) => {
+            const ac = String(a.created || "")
+            const bc = String(b.created || "")
+            if (ac !== bc) return ac < bc ? -1 : 1
+            return String(a.id) < String(b.id) ? -1 : 1
+          })
+          return rows
+        },
+      }
+    },
+  }
+}
+
+describe("verify-prod append-only growth class", () => {
+  it("compareCounts holds an append-only collection to its baseline prefix, not its total (expected)", () => {
+    const baseHash = hashIds(["n1", "n2"])
+    const errors = compareCounts(
+      {
+        notice_log: {
+          count: 142,
+          ids_sha256: hashIds(["n1", "n2", "n3"]),
+          historical: { count: 2, ids_sha256: baseHash },
+        },
+      },
+      {
+        collections: {
+          notice_log: { count: 2, ids_sha256: baseHash, growth: "append-only" },
+        },
+      }
+    )
+    assert.deepEqual(errors, [])
+  })
+
+  it("compareCounts fails when an append-only collection loses a baseline row (error)", () => {
+    const errors = compareCounts(
+      {
+        notice_log: {
+          count: 141,
+          ids_sha256: hashIds(["n2", "n3"]),
+          historical: { count: 1, ids_sha256: hashIds(["n2"]) },
+        },
+      },
+      {
+        collections: {
+          notice_log: {
+            count: 2,
+            ids_sha256: hashIds(["n1", "n2"]),
+            growth: "append-only",
+          },
+        },
+      }
+    )
+    assert.equal(errors.length, 2)
+    assert.ok(errors.every((e) => /notice_log/.test(e)))
+    assert.ok(errors.some((e) => /baseline rows 1 != 2/.test(e) && /row deleted/.test(e)))
+    assert.ok(
+      errors.some((e) => /baseline ids_sha256 mismatch/.test(e) && /row deleted/.test(e))
+    )
+  })
+
+  it("compareCounts fails when an append-only collection shrinks below its floor (error)", () => {
+    const baseHash = hashIds(["n1", "n2"])
+    const errors = compareCounts(
+      {
+        notice_log: {
+          count: 1,
+          ids_sha256: hashIds(["n1"]),
+          historical: { count: 2, ids_sha256: baseHash },
+        },
+      },
+      {
+        collections: {
+          notice_log: { count: 2, ids_sha256: baseHash, growth: "append-only" },
+        },
+      }
+    )
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /notice_log shrank below baseline 1 < 2/)
+  })
+
+  it("compareCounts fails when an append-only collection has no baseline-prefix read (error)", () => {
+    const baseHash = hashIds(["n1"])
+    const errors = compareCounts(
+      { notice_log: { count: 5, ids_sha256: hashIds(["n1", "n2"]) } },
+      {
+        collections: {
+          notice_log: { count: 1, ids_sha256: baseHash, growth: "append-only" },
+        },
+      }
+    )
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /notice_log append-only but no baseline-prefix read/)
+  })
+
+  it("parseManifest reads the Growth column and defaults a 3-column row to pinned (expected)", () => {
+    const md = [
+      "# Phase A depth 3 - content manifest - 2026-08-23",
+      "",
+      "## Collections",
+      "",
+      "| Collection | Rows | ids sha256 | Growth |",
+      "|---|---|---|---|",
+      "| trips | 1 | `" + emptyHash + "` | pinned |",
+      "| notice_log | 0 | `" + emptyHash + "` | append-only |",
+      "",
+    ].join("\n")
+    const parsed = parseManifest(md)
+    assert.equal(parsed.collections.trips.growth, "pinned")
+    assert.equal(parsed.collections.notice_log.growth, "append-only")
+
+    const legacy = [
+      "# Phase A depth 2 - content manifest - 2026-08-21",
+      "",
+      "## Collections",
+      "",
+      "| Collection | Rows | ids sha256 |",
+      "|---|---|---|",
+      "| trips | 1 | `" + emptyHash + "` |",
+      "| notice_log | 0 | `" + emptyHash + "` |",
+      "",
+    ].join("\n")
+    const old = parseManifest(legacy)
+    assert.equal(old.collections.trips.growth, "pinned")
+    assert.equal(old.collections.notice_log.growth, "pinned")
+  })
+
+  it("parseManifest refuses a growth class the shared table does not declare (error)", () => {
+    assert.throws(
+      () =>
+        parseManifest({
+          collections: {
+            trips: { count: 1, ids_sha256: emptyHash, growth: "append-only" },
+          },
+        }),
+      /trips growth append-only disagrees with tools\/lib\/append-only/
+    )
+    assert.throws(
+      () =>
+        parseManifest({
+          collections: {
+            trips: { count: 1, ids_sha256: emptyHash, growth: "whenever" },
+          },
+        }),
+      /growth must be pinned or append-only/
+    )
+  })
+
+  it("runProbe reads an append-only collection oldest-first and passes when the table grew (expected)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [
+      { id: "n2", created: "2026-08-24 00:00:00.000Z" },
+      { id: "n1", created: "2026-08-20 00:00:00.000Z" },
+    ]
+    world.manifest.collections.notice_log = {
+      count: 1,
+      ids_sha256: hashIds(["n1"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, true, result.errors && result.errors.join("; "))
+    const sorted = pb.calls.filter((c) => c.opts && c.opts.sort)
+    assert.equal(sorted.length, 1)
+    assert.equal(sorted[0].name, "notice_log")
+    assert.equal(sorted[0].opts.sort, "created,id")
+    assert.match(result.line, /growth 1 append-only/)
+  })
+
+  it("runProbe passes when an append-only row lands on the capture day after the capture (edge)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [
+      { id: "n1", created: "2026-08-23 10:00:00.000Z" },
+      { id: "n2", created: "2026-08-23 18:00:00.000Z" },
+    ]
+    world.manifest.collections.notice_log = {
+      count: 1,
+      ids_sha256: hashIds(["n1"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, true, result.errors && result.errors.join("; "))
+  })
+
+  it("runProbe still fails when a baseline row is deleted and a newer one replaces it (error)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [
+      { id: "n2", created: "2026-08-23 18:00:00.000Z" },
+      { id: "n3", created: "2026-08-24 09:00:00.000Z" },
+    ]
+    world.manifest.collections.notice_log = {
+      count: 2,
+      ids_sha256: hashIds(["n1", "n2"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, false)
+    assert.ok(
+      result.errors.some(
+        (e) => /notice_log baseline ids_sha256 mismatch/.test(e) && /row deleted/.test(e)
+      )
+    )
+  })
+
+  it("runProbe orders the prefix on id when created ties (edge)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [
+      { id: "n2", created: "1970-01-01 00:00:00.000Z" },
+      { id: "n1", created: "1970-01-01 00:00:00.000Z" },
+    ]
+    world.manifest.collections.notice_log = {
+      count: 1,
+      ids_sha256: hashIds(["n1"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, true, result.errors && result.errors.join("; "))
+  })
+
+  it("runProbe reports an unreadable append-only baseline read rather than passing (error)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [{ id: "n1", created: "2026-08-20 00:00:00.000Z" }]
+    world.manifest.collections.notice_log = {
+      count: 1,
+      ids_sha256: hashIds(["n1"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+      throwOnSort: new Error("sort unsupported"),
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, false)
+    assert.ok(result.errors.some((e) => /unreadable collection notice_log/.test(e)))
+  })
+
+  it("growthClass names exactly the three append-only collections (expected)", () => {
+    assert.deepEqual(Object.keys(APPEND_ONLY).sort(), [
+      "artworks",
+      "captions",
+      "notice_log",
+    ])
+    assert.equal(growthClass("notice_log"), "append-only")
+    assert.equal(growthClass("tasks"), "pinned")
+    assert.equal(growthClass("hasOwnProperty"), "pinned")
+    for (const reason of Object.values(APPEND_ONLY)) {
+      assert.match(String(reason), /\.mjs:\d/)
+    }
   })
 })

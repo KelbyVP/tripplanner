@@ -13,6 +13,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { adminEnv, connectAdmin } from "./artwork-cli-bootstrap.mjs"
+import { PINNED, growthClass } from "./lib/append-only.mjs"
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const SHA256_RE = /^[a-f0-9]{64}$/
@@ -49,6 +50,7 @@ export function collectionSnapshot(name, ids) {
     name,
     count: ids.length,
     ids_sha256: hashSortedIds(ids),
+    growth: growthClass(name),
   }
 }
 
@@ -229,7 +231,9 @@ export function formatManifestMarkdown(manifest) {
         String(c.count) +
         " | `" +
         padCell(c.ids_sha256) +
-        "` |"
+        "` | " +
+        padCell(c.growth || PINNED) +
+        " |"
       )
     })
     .join("\n")
@@ -268,8 +272,8 @@ export function formatManifestMarkdown(manifest) {
     "\n" +
     "## Collections\n" +
     "\n" +
-    "| Collection | Rows | ids sha256 |\n" +
-    "|---|---|---|\n" +
+    "| Collection | Rows | ids sha256 | Growth |\n" +
+    "|---|---|---|---|\n" +
     table +
     "\n" +
     "\n" +
@@ -339,7 +343,10 @@ export function parseManifestMarkdown(text) {
     if (!SHA256_RE.test(hash)) {
       throw new Error("collection " + name + " ids sha256 is not a sha256 hex")
     }
-    collections.push({ name, count, ids_sha256: hash })
+    // A legacy three-column manifest has no Growth cell. Absent means pinned,
+    // the strict reading, so docs/phase-a-depth2-2026-08-21.md keeps parsing.
+    const growth = stripTicks(cells[3] || PINNED).toLowerCase()
+    collections.push({ name, count, ids_sha256: hash, growth })
   }
   if (!headerSeen || collections.length < 1) {
     throw new Error("Collections table missing")

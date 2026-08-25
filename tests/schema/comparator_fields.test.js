@@ -227,6 +227,16 @@ const BINDINGS = {
     fields: ["name"],
     why: "sorts per-collection manifest snapshots, not rows of a collection",
   },
+  "tools/lib/append-only.mjs#0": {
+    collection: null,
+    fields: [],
+    why: "deleteOffenders sorts the collection names it matched, not rows",
+  },
+  "tools/lib/append-only.mjs#1": {
+    collection: null,
+    fields: [],
+    why: "deleteOffenders sorts its own report lines, not rows",
+  },
   "tools/seed-escape-deadlines.mjs#0": {
     collection: "days",
     fields: ["date"],

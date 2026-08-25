@@ -94,8 +94,9 @@ row count and `ids_sha256` before and after — schema changed, data did not. Th
 `012` found missing (`packing_plans`, `captions`, from migrations `009` and `011`, never
 previously applied to production) arrived empty. The current content manifest is
 `docs/phase-a-depth3-2026-08-23.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
-live read-only probe against it passes: `PASS  rules 33/33  counts 33/33  unique-index
-idx_tasks_concern`.
+live read-only probe against it passed on capture day: `PASS  rules 33/33  counts 33/33
+unique-index idx_tasks_concern`. That line has since gained a `growth 3 append-only` field — see
+"Production probe" below for why, and for the `notice_log` count drift that forced it.
 
 ## Working agreements
 
@@ -392,8 +393,47 @@ migration and superseding `docs/phase-a-depth2-2026-08-21.md` (kept, marked supe
 historical measurements). No manifest-absent collections remain: `packing_plans` and `captions`
 are both present in the depth-3 manifest, empty. No canary write.
 
+**A collection carries a growth class, and it lives in code.** `tools/lib/append-only.mjs` is the
+one home: `notice_log`, `artworks` and `captions` are `append-only`, everything else is `pinned`.
+The class comes from a write-site census — a create site and no delete site anywhere under
+`tools/` or `pb/pb_hooks/` — and `tests/tools/append_only_table.test.js` fails the gate if a delete
+site ever appears, or if the table and the depth-3 manifest disagree in either direction. That
+census is **file-scoped**, because neither real delete idiom names its collection on the delete
+line: a tool binds the collection first (`const log = pb.collection("notice_log")` …
+`log.delete(id)`) and a hook deletes the record object (`app.delete(existingRec)`). The first cut
+required the name and `.delete(` on the *same source line*, which a working `notice_log` purge tool
+passes 4/4. `append-only.mjs`'s `deleteOffenders` now flags any file that both names an append-only
+collection and calls delete, comments stripped, with `DELETE_ALLOW` for a cited exemption (empty
+today) and a rot check that an allowlisted file still deletes. The
+generator stamps the class into the manifest's fourth `Growth` column and the probe cross-checks it,
+so a hand-edited manifest cannot declare a pinned collection append-only. A manifest may only make
+an assertion *stricter* than the table says, never looser, which is why a legacy three-column
+manifest (depth 2) still parses: an absent `Growth` cell means `pinned`.
+
+**Append-only is not a skip.** For those three, the manifest's `count` and `ids_sha256` are read as
+the **baseline prefix** — the `count` oldest rows by `(created, id)`, which are exactly the rows the
+capture saw — and are still asserted exactly, plus a floor that the live total never falls below the
+baseline count. A deleted baseline row still fails, as `collection notice_log baseline rows 129 !=
+130 (row deleted)`. What it no longer does is go red because production delivered a notice, which is
+what `FAIL  collection notice_log count 142 != 130` was. The PASS line names the relaxation so it is
+never silent: `PASS  rules 33/33  counts 33/33  growth 3 append-only  unique-index
+idx_tasks_concern`.
+
+**The prefix is cardinality, never a wall-clock cutoff.** The first cut of this carried a
+`Baseline cutoff` metadata row, stamped as the capture *date* plus `23:59:59.999Z`, and asked the
+server for `created <= cutoff`. That reinterprets a snapshot taken at some instant on 08-23 as the
+prefix at the end of 08-23, so the first notice delivered later that same day counts as a baseline
+row and the probe reports `baseline rows 131 != 130 (row deleted)` for a row nothing deleted. A
+cutoff has to be measured at the instant of capture, cannot be recovered afterwards, and is wrong in
+the other direction too if it lands early. Cardinality has no instant to get wrong: every row
+appended after the capture is younger than every captured row, so the oldest N *are* the captured N
+unless one was deleted. `(created, id)` is a total order because ids are unique. Known blind spot,
+unchanged: deleting a row created *after* the capture and appending a replacement is invisible to a
+stateless probe; only a re-baseline narrows it.
+
 It cannot see fields, so it never proved autodate landed by itself — `compareRules` reads only the
-five rule keys and `compareCounts` only `count` + `ids_sha256`. Adding `created`/`updated` moved
+five rule keys and `compareCounts` only `count` + `ids_sha256` (plus, for an append-only collection,
+the same pair over the baseline prefix). Adding `created`/`updated` moved
 **no rule string and no id hash**, which is exactly what the 2026-08-23 migration run showed: all
 31 pre-existing collections identical in both count and `ids_sha256` before and after. That is how
 the safety check was read as "schema changed, data did not" rather than as proof the schema
