@@ -336,12 +336,53 @@ struct AssetDescriptor {
 `client/src/time/TimeDomain.h`. Free functions, no `QObject`, no I/O. `offsetFor` returns `nullopt`, never `0` (C13). Ship time is canonical. Device zone is never a clock.
 
 ```cpp
-int parseShipHhmm(QStringView);                 // else -1
-QString formatShip12(int minutes);              // 957 -> "3:57"
-std::optional<int> offsetFor(const DayRow&);
-QDateTime shipTime(QDateTime utc, int offsetMin);
-DeviceClock solve(QVector<PhotoStamp>, const Itinerary&);
+int parseShipHhmm(QStringView);                 // else -1          LANDED
+QString formatShip12(int minutes);              // 957 -> "3:57"    LANDED
+std::optional<int> offsetFor(const DayRow&);                     // not built
+QDateTime shipTime(QDateTime utc, int offsetMin);                // not built
+DeviceClock solve(QVector<PhotoStamp>, const Itinerary&);        // not built
 ```
+
+**Partly landed, Brief 12 PR 3.** The module exists with the **two** functions marked above and no
+others. Briefs 12 and 13 both need those two, and Brief 12's K22 forbids `AshoreWindow` from
+declaring either, so the module could not wait; the remaining three are later Plane 4 work and are
+deliberately **not** declared. A declaration nothing implements, sitting beside a live duplicate of
+the same fact, is precisely the shape that let gap C46 survive its own fix.
+
+**C13 now holds end to end on the client.** `DayRow::shipTimeOffsetMin` had always been
+`std::optional<int>`, but `DayIdentityRow` declared it `int{0}` and the projection assigned one
+into the other, so `has_value()` was unconditionally true and an absent offset was
+indistinguishable from UTC — C13 defeated in the tree while appearing satisfied. Brief 12 PR 5 made
+`DayIdentityRow::shipTimeOffsetMin` a `std::optional<int>`: the projection answers `nullopt` for an
+absent, null, or unparseable value, `days/last-good.json` writes JSON `null` rather than dropping
+the key, and a duration's absent value keeps its own coercion (`durationMinutesFrom`, answering
+`0`) so one function never has to mean both. PR 8 made that last clause true rather than nominal:
+`durationMinutesFrom` was written `offsetMinutesFrom(value).value_or(0)`, which is one coercion
+wearing two names, and any later tightening of the offset rule would have become a duration rule
+silently. Both now read a neutral `numberFrom` — the JSON tolerance is genuinely shared, the
+meaning of "absent" is not — and a source-level case in `tst_day_identity_project.cpp` fails if the
+duration body names the offset one again. The **server** half of C13 — making
+`days.ship_time_offset_min` required, step 1.16 — is untouched and still open.
+
+Two source greps in `client/tests/tst_ashore_window.cpp` keep the module singular. **Guard A** is an
+**equality** between the sorted list of files under `client/src/` that name
+`TimeDomain::parseShipHhmm` and the three allowed ones (`artwork/OccasionMapper.cpp`,
+`data/ITripRepository.h`, `fixture/DayTripRepository.cpp`), and the same for `formatShip12` and its
+two. **Guard B** sweeps every `.cpp` and `.h` under `client/src/`, comments stripped, for the shapes
+a clock is built out of — `% 12`, `+ 11`, `.at(2)`, `left(2)`, `mid(3, 2)`, `":"`, `':'`,
+`QRegularExpression`, `"AM"`, `"PM"` — and requires each shape's file list to equal a named
+allowlist in which every entry but `time/TimeDomain.cpp` carries a `why` string; an empty `why`
+fails, so an uncited exemption cannot be written. A call site of the shared function is reuse; a
+second body is the I3 defect one plane down.
+
+Guard B was scoped to two named files when Brief 12 shipped, and that scope was the hole: Guard A
+matches the token `TimeDomain::`, which a hand-rolled body does not contain by construction, so a
+copy in any third file passed everything. PR 8 widened it and proved it by planting an h12 wrap in
+`TodayViewModel.cpp` — both per-file checks and Guard A stayed green; the sweep failed, naming the
+file. The widening found one real second parse body, `ArtworkEnsure::startFromTime`, which is
+exempt with its reason recorded: it converts a display time to an artwork **subject key**, not to a
+clock, so a stricter parse would change keys and orphan cached plates. `pipeline/`'s lesson applies
+here too — a rule in prose with nothing structural behind it does not hold.
 
 #### 6.4.4 `LayoutService`
 

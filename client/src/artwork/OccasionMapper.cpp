@@ -1,5 +1,6 @@
 #include "OccasionMapper.h"
 
+#include "TimeDomain.h"
 #include "TripDataParser.h"
 
 #include <QJsonArray>
@@ -96,19 +97,10 @@ namespace OccasionMapper {
 
 int shipTimeMinutes(const QString &hhmm)
 {
-    const QString value = hhmm.trimmed();
-    if (value.size() != 5 || value.at(2) != QLatin1Char(':'))
-        return -1;
-    for (const int at : {0, 1, 3, 4}) {
-        const QChar digit = value.at(at);
-        if (digit < QLatin1Char('0') || digit > QLatin1Char('9'))
-            return -1;
-    }
-    const int hours = value.left(2).toInt();
-    const int minutes = value.mid(3, 2).toInt();
-    if (hours > 23 || minutes > 59)
-        return -1;
-    return hours * 60 + minutes;
+    // The canonical parse lives in TimeDomain (TDD 01 6.4.3). The only thing
+    // the diary adds is tolerance for surrounding whitespace, so the trim is
+    // the whole of this function's own behaviour.
+    return TimeDomain::parseShipHhmm(QStringView(hhmm).trimmed());
 }
 
 QString formatShipTime(const QString &hhmm)
@@ -116,16 +108,11 @@ QString formatShipTime(const QString &hhmm)
     const int total = shipTimeMinutes(hhmm);
     if (total < 0)
         return {};
-    const int hours = total / 60;
-    const int minutes = total % 60;
-    // 00 and 12 both read as 12; the rest is the usual twelve-hour wrap.
-    const int shown = ((hours + 11) % 12) + 1;
+    // The twelve-hour wrap and the minute pad are TimeDomain's, byte for byte.
+    // Only the meridiem is genuinely different output, so only it stays here.
     const QString suffix =
-        hours < 12 ? QStringLiteral("AM") : QStringLiteral("PM");
-    return QStringLiteral("%1:%2 %3")
-        .arg(shown)
-        .arg(minutes, 2, 10, QLatin1Char('0'))
-        .arg(suffix);
+        total < 720 ? QStringLiteral("AM") : QStringLiteral("PM");
+    return TimeDomain::formatShip12(total) + QLatin1Char(' ') + suffix;
 }
 
 QVector<Occasion> mapOccasions(QVector<OccasionDraft> drafts)

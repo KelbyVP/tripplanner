@@ -4,6 +4,7 @@
 
 #include <QtTest>
 #include <QDate>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -63,6 +64,48 @@ QJsonObject halifaxJson()
                    QStringLiteral("Canada"));
 }
 
+/// Brief 12 K9/K10: the seven call-time keys under the locked server column
+/// names. all_aboard, never allAboard; gangway_queue_min is the only
+/// gangway-queue column.
+QJsonObject withCallWindow(QJsonObject day, const QJsonValue &arrival,
+                           const QJsonValue &gangwayOpen, const QJsonValue &allAboard,
+                           const QJsonValue &tender, const QJsonValue &tenderOut,
+                           const QJsonValue &tenderBack, const QJsonValue &queue)
+{
+    day.insert(QStringLiteral("arrival"), arrival);
+    day.insert(QStringLiteral("gangway_open"), gangwayOpen);
+    day.insert(QStringLiteral("all_aboard"), allAboard);
+    day.insert(QStringLiteral("tender"), tender);
+    day.insert(QStringLiteral("tender_out_min"), tenderOut);
+    day.insert(QStringLiteral("tender_back_min"), tenderBack);
+    day.insert(QStringLiteral("gangway_queue_min"), queue);
+    return day;
+}
+
+/// Every one of the seven at the value a sea day carries: empty, false, zero.
+void verifyDefaults(const DayIdentityRow &row)
+{
+    QVERIFY(row.arrival.isEmpty());
+    QVERIFY(row.gangwayOpen.isEmpty());
+    QVERIFY(row.allAboardHhmm.isEmpty());
+    QVERIFY(!row.tender);
+    QCOMPARE(row.tenderOutMin, 0);
+    QCOMPARE(row.tenderBackMin, 0);
+    QCOMPARE(row.gangwayQueueMin, 0);
+}
+
+/// The production source, for the one structural case below. A behavioural
+/// assertion cannot see the difference between two coercions that agree today
+/// and a single coercion wearing two names; only the text can.
+QString projectSource()
+{
+    QFile source(QStringLiteral(TP_CLIENT_ROOT)
+                 + QStringLiteral("/src/artwork/DayIdentityProject.cpp"));
+    if (!source.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    return QString::fromUtf8(source.readAll());
+}
+
 } // namespace
 
 class TstDayIdentityProject : public QObject
@@ -82,8 +125,20 @@ private slots:
     void composeTrimsBothSides();
     void shipTimeOffsetProjectsNonZero();
     void shipTimeOffsetAsStringProjects();
-    void missingShipTimeOffsetIsZero();
-    void nonNumericShipTimeOffsetIsZeroAndRowKept();
+    void shipTimeOffsetZeroProjectsAsAnEngagedZero();
+    void missingShipTimeOffsetIsAbsent();
+    void nonNumericShipTimeOffsetIsAbsentAndRowKept();
+    // Brief 12 PR 6, seam 1: the seven call-time keys.
+    void callWindowProjectsTheSevenServerKeys();
+    void aTenderCallCarriesItsThreeDurations();
+    void aSeaDayProjectsTheEmptyDefaults();
+    void anItemMissingTheSevenProjectsTheSameDefaults();
+    void aStringTenderAndStringDurationCoerce();
+    void anUnusableDurationIsZeroAndANegativeOnePassesThrough();
+    void theClocksAreStoredVerbatimAndNeverNormalized();
+    void theCallWindowNeverRoutesThroughTheOffsetCoercion();
+    void theDurationCoercionDoesNotCallTheOffsetCoercion();
+
     void invalidDateRowIsDroppedFromTheSnapshot();
     void eitherInvalidDateGivesDayNumberZero();
     void dayCountRejectsAnInvalidOrReversedSpan();
@@ -194,36 +249,227 @@ void TstDayIdentityProject::shipTimeOffsetProjectsNonZero()
     QJsonObject day = halifaxJson();
     day.insert(QStringLiteral("ship_time_offset_min"), 360);
     const DayIdentityRow row = projectRow(escapeTrip(), day);
-    QCOMPARE(row.shipTimeOffsetMin, 360);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), 360);
 }
 
 void TstDayIdentityProject::shipTimeOffsetAsStringProjects()
 {
     QJsonObject day = halifaxJson();
     day.insert(QStringLiteral("ship_time_offset_min"), QStringLiteral("-240"));
-    QCOMPARE(projectRow(escapeTrip(), day).shipTimeOffsetMin, -240);
+    const DayIdentityRow row = projectRow(escapeTrip(), day);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), -240);
 }
 
-void TstDayIdentityProject::missingShipTimeOffsetIsZero()
+void TstDayIdentityProject::shipTimeOffsetZeroProjectsAsAnEngagedZero()
 {
-    QCOMPARE(projectRow(escapeTrip(), halifaxJson()).shipTimeOffsetMin, 0);
+    // C13's other half. A day whose ship clock genuinely runs on UTC sent a 0
+    // and must not read back as "unknown", or the fix has only moved the
+    // collision to the other side.
+    QJsonObject day = halifaxJson();
+    day.insert(QStringLiteral("ship_time_offset_min"), 0);
+    DayIdentityRow row = projectRow(escapeTrip(), day);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), 0);
+
+    // Same for a hand-edited cache file that spelt the zero as a string.
+    day.insert(QStringLiteral("ship_time_offset_min"), QStringLiteral(" 0 "));
+    row = projectRow(escapeTrip(), day);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), 0);
 }
 
-void TstDayIdentityProject::nonNumericShipTimeOffsetIsZeroAndRowKept()
+void TstDayIdentityProject::missingShipTimeOffsetIsAbsent()
+{
+    // tdd-01 6.4.3 C13: absent is nullopt, never 0. A days row the server never
+    // gave an offset for is not a UTC day.
+    QVERIFY(!projectRow(escapeTrip(), halifaxJson()).shipTimeOffsetMin.has_value());
+}
+
+void TstDayIdentityProject::nonNumericShipTimeOffsetIsAbsentAndRowKept()
 {
     QJsonObject day = halifaxJson();
     day.insert(QStringLiteral("ship_time_offset_min"), QStringLiteral("later"));
     DayIdentityRow row = projectRow(escapeTrip(), day);
-    QCOMPARE(row.shipTimeOffsetMin, 0);
+    QVERIFY(!row.shipTimeOffsetMin.has_value());
     QCOMPARE(row.portTitle, QStringLiteral("Halifax, Canada"));
 
     day.insert(QStringLiteral("ship_time_offset_min"), true);
-    QCOMPARE(projectRow(escapeTrip(), day).shipTimeOffsetMin, 0);
+    QVERIFY(!projectRow(escapeTrip(), day).shipTimeOffsetMin.has_value());
 
     day.insert(QStringLiteral("ship_time_offset_min"), QJsonValue());
     row = projectRow(escapeTrip(), day);
-    QCOMPARE(row.shipTimeOffsetMin, 0);
+    QVERIFY(!row.shipTimeOffsetMin.has_value());
     QCOMPARE(row.id, QStringLiteral("day_halifax"));
+}
+
+void TstDayIdentityProject::callWindowProjectsTheSevenServerKeys()
+{
+    // Brief 12 K9. This layer is the wire and the last-good file, so the three
+    // clocks stay the HH:MM strings the server sent. Minutes are DayRow's
+    // representation and are produced at rowFrom, one layer down.
+    const DayIdentityRow row = projectRow(
+        escapeTrip(),
+        withCallWindow(halifaxJson(), QStringLiteral("08:00"), QStringLiteral("08:00"),
+                       QStringLiteral("16:30"), false, 0, 0, 0));
+    QCOMPARE(row.arrival, QStringLiteral("08:00"));
+    QCOMPARE(row.gangwayOpen, QStringLiteral("08:00"));
+    QCOMPARE(row.allAboardHhmm, QStringLiteral("16:30"));
+    QVERIFY(!row.tender);
+    QCOMPARE(row.tenderOutMin, 0);
+    QCOMPARE(row.tenderBackMin, 0);
+    QCOMPARE(row.gangwayQueueMin, 0);
+    // The Brief 10 fields are untouched by the new ones.
+    QCOMPARE(row.portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(row.dayNumber, 3);
+}
+
+void TstDayIdentityProject::aTenderCallCarriesItsThreeDurations()
+{
+    const DayIdentityRow row = projectRow(
+        escapeTrip(),
+        withCallWindow(halifaxJson(), QStringLiteral("07:30"), QStringLiteral("08:15"),
+                       QStringLiteral("16:30"), true, 25, 30, 10));
+    QVERIFY(row.tender);
+    QCOMPARE(row.arrival, QStringLiteral("07:30"));
+    QCOMPARE(row.gangwayOpen, QStringLiteral("08:15"));
+    QCOMPARE(row.tenderOutMin, 25);
+    QCOMPARE(row.tenderBackMin, 30);
+    QCOMPARE(row.gangwayQueueMin, 10);
+}
+
+void TstDayIdentityProject::aSeaDayProjectsTheEmptyDefaults()
+{
+    // K19 makes every column optional, so a sea day is saved as empty string,
+    // false and zero rather than as an absent key.
+    const DayIdentityRow row = projectRow(
+        escapeTrip(),
+        withCallWindow(dayJson(QStringLiteral("day_sea"), QStringLiteral("2026-09-27"),
+                               QStringLiteral("sea"), QStringLiteral("Atlantic"), QString()),
+                       QString(), QString(), QString(), false, 0, 0, 0));
+    verifyDefaults(row);
+    QCOMPARE(row.dayNumber, 2);
+}
+
+void TstDayIdentityProject::anItemMissingTheSevenProjectsTheSameDefaults()
+{
+    // K9 rule 2. A last-good file written before Brief 12, or a server that has
+    // not run 013 yet, sends no such keys at all. That is the same day as one
+    // that sent empties - not a fault, and never a partial window.
+    verifyDefaults(projectRow(escapeTrip(), halifaxJson()));
+}
+
+void TstDayIdentityProject::aStringTenderAndStringDurationCoerce()
+{
+    // A hand-edited cache file, or a text body, may spell a bool or a number as
+    // a string. That is a shape the projection tolerates rather than a day it
+    // drops.
+    const DayIdentityRow row = projectRow(
+        escapeTrip(),
+        withCallWindow(halifaxJson(), QStringLiteral("08:00"), QStringLiteral("08:00"),
+                       QStringLiteral("16:30"), QStringLiteral("true"),
+                       QStringLiteral(" 25 "), QStringLiteral("30"),
+                       QStringLiteral("12")));
+    QVERIFY(row.tender);
+    QCOMPARE(row.tenderOutMin, 25);
+    QCOMPARE(row.tenderBackMin, 30);
+    QCOMPARE(row.gangwayQueueMin, 12);
+
+    // Case does not matter, and anything that is not "true" is false. A bool
+    // column has no third answer, so an unreadable value reads as no tender.
+    QJsonObject day = halifaxJson();
+    day.insert(QStringLiteral("tender"), QStringLiteral("TRUE"));
+    QVERIFY(projectRow(escapeTrip(), day).tender);
+    day.insert(QStringLiteral("tender"), QStringLiteral("no"));
+    QVERIFY(!projectRow(escapeTrip(), day).tender);
+    day.insert(QStringLiteral("tender"), 1);
+    QVERIFY(!projectRow(escapeTrip(), day).tender);
+    day.insert(QStringLiteral("tender"), QJsonValue());
+    QVERIFY(!projectRow(escapeTrip(), day).tender);
+    day.insert(QStringLiteral("tender"), true);
+    QVERIFY(projectRow(escapeTrip(), day).tender);
+}
+
+void TstDayIdentityProject::anUnusableDurationIsZeroAndANegativeOnePassesThrough()
+{
+    QJsonObject day = halifaxJson();
+    day.insert(QStringLiteral("gangway_queue_min"), QStringLiteral("abc"));
+    QCOMPARE(projectRow(escapeTrip(), day).gangwayQueueMin, 0);
+    day.insert(QStringLiteral("gangway_queue_min"), QJsonValue());
+    QCOMPARE(projectRow(escapeTrip(), day).gangwayQueueMin, 0);
+    day.insert(QStringLiteral("gangway_queue_min"), true);
+    QCOMPARE(projectRow(escapeTrip(), day).gangwayQueueMin, 0);
+
+    // A negative duration is nonsense, and assertDayAshore is what refuses it
+    // on the way in. The client repeats the server's answer rather than
+    // inventing a correction that would hide the bad row.
+    day.insert(QStringLiteral("gangway_queue_min"), -5);
+    day.insert(QStringLiteral("tender_out_min"), -1);
+    const DayIdentityRow row = projectRow(escapeTrip(), day);
+    QCOMPARE(row.gangwayQueueMin, -5);
+    QCOMPARE(row.tenderOutMin, -1);
+    QCOMPARE(row.id, QStringLiteral("day_halifax"));
+}
+
+void TstDayIdentityProject::theClocksAreStoredVerbatimAndNeverNormalized()
+{
+    // K9's reason for keeping strings here: a minute count written back would
+    // silently normalize a malformed curator value, and the K5 hide on the next
+    // read would be gone. An unpadded "8:00" stays "8:00" at this layer and is
+    // rejected one layer down, where TimeDomain::parseShipHhmm answers -1.
+    const DayIdentityRow row = projectRow(
+        escapeTrip(),
+        withCallWindow(halifaxJson(), QStringLiteral("8:00"), QStringLiteral("24:00"),
+                       QStringLiteral("aa:bb"), false, 0, 0, 0));
+    QCOMPARE(row.arrival, QStringLiteral("8:00"));
+    QCOMPARE(row.gangwayOpen, QStringLiteral("24:00"));
+    QCOMPARE(row.allAboardHhmm, QStringLiteral("aa:bb"));
+
+    // A non-string clock is not a clock. It reads as absent, not as a coerced
+    // number, so nothing downstream can format it.
+    QJsonObject day = halifaxJson();
+    day.insert(QStringLiteral("arrival"), 800);
+    QVERIFY(projectRow(escapeTrip(), day).arrival.isEmpty());
+}
+
+void TstDayIdentityProject::theCallWindowNeverRoutesThroughTheOffsetCoercion()
+{
+    // The two coercions answer differently on purpose and must not be merged:
+    // an absent clock offset is nullopt (0 is UTC), an absent duration is 0.
+    QJsonObject day = withCallWindow(halifaxJson(), QStringLiteral("08:00"),
+                                     QStringLiteral("08:00"), QStringLiteral("16:30"),
+                                     false, 0, 0, 0);
+    DayIdentityRow row = projectRow(escapeTrip(), day);
+    QVERIFY(!row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.gangwayQueueMin, 0);
+
+    day.insert(QStringLiteral("ship_time_offset_min"), 360);
+    row = projectRow(escapeTrip(), day);
+    QVERIFY(row.shipTimeOffsetMin.has_value());
+    QCOMPARE(row.shipTimeOffsetMin.value(), 360);
+    QCOMPARE(row.gangwayQueueMin, 0);
+    QCOMPARE(row.allAboardHhmm, QStringLiteral("16:30"));
+}
+
+void TstDayIdentityProject::theDurationCoercionDoesNotCallTheOffsetCoercion()
+{
+    // The case above pins the two answers; this pins the two contracts. Written
+    // as `offsetMinutesFrom(value).value_or(0)`, every future tightening of the
+    // offset rule - a range check, a rejection of a negative - would silently
+    // become a duration rule too, and the values would agree right up until the
+    // day one of them was meant not to. What the two genuinely share is the
+    // JSON tolerance, so that is what they share: one neutral primitive, and
+    // each coercion owning its own answer for "absent".
+    const QString source = projectSource();
+    QVERIFY(!source.isEmpty());
+    const int start = source.indexOf(QStringLiteral("int durationMinutesFrom("));
+    QVERIFY(start >= 0);
+    const int end = source.indexOf(QStringLiteral("\n}"), start);
+    QVERIFY(end > start);
+    const QString body = source.mid(start, end - start);
+    QVERIFY2(!body.contains(QStringLiteral("offsetMinutesFrom")),
+             qPrintable(body));
 }
 
 void TstDayIdentityProject::invalidDateRowIsDroppedFromTheSnapshot()

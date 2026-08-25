@@ -11,6 +11,7 @@
 
 #include "FixtureTrip.h"
 #include "HeroResolve.h"
+#include "ITripRepository.h"
 #include "TripDataParser.h"
 
 class TstFixtureTrip : public QObject
@@ -58,6 +59,11 @@ private slots:
     void rejectsNonObjectJson();
 
     void carriesTheJournalFields();
+
+    void carriesTheStructuredAshorePair();
+    void dayRowCarriesTheAshoreMinutes();
+    void absentAshoreKeysLeaveTheMinutesAbsent();
+    void anUnpaddedAshoreTimeLeavesTheMinutesAbsent();
 
     void splitsTheClockFromTheMeridiem_data();
     void splitsTheClockFromTheMeridiem();
@@ -660,6 +666,77 @@ void TstFixtureTrip::carriesTheJournalFields()
     QCOMPARE(fixture.data().dayCount, 17);
     QCOMPARE(fixture.data().ashoreRange, QStringLiteral("ashore 8:00 – 4:30"));
     QCOMPARE(fixture.data().postcardNote, QStringLiteral("the morning we went ashore"));
+}
+
+void TstFixtureTrip::carriesTheStructuredAshorePair()
+{
+    // Brief 12 K12. The structured pair joins the fixture; the display strings
+    // beside it do not move. allAboard stays "4:30" because LeaveByViewModel
+    // and tst_hero_chrome read that one, and ashoreRange stays the authored
+    // sentence because the fixture arm still paints it verbatim.
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+
+    QCOMPARE(fixture.data().gangwayOpen, QStringLiteral("08:00"));
+    QCOMPARE(fixture.data().allAboardHhmm, QStringLiteral("16:30"));
+    QCOMPARE(fixture.data().allAboard, QStringLiteral("4:30"));
+    QCOMPARE(fixture.data().ashoreRange, QStringLiteral("ashore 8:00 – 4:30"));
+}
+
+void TstFixtureTrip::dayRowCarriesTheAshoreMinutes()
+{
+    // The fixture path's one parse site. A clock reaches the domain row as
+    // minutes; a duration reaches it as a plain int, because a duration has a
+    // meaningful zero and a clock does not.
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+
+    const DayRow row = dayRowFrom(fixture.data());
+    QCOMPARE(row.gangwayOpenMin, std::optional<int>(480));
+    QCOMPARE(row.allAboardMin, std::optional<int>(990));
+    // The fixture carries no arrival, so this stays absent rather than 00:00.
+    QVERIFY(!row.arrivalMin.has_value());
+    QVERIFY(!row.tender);
+    QCOMPARE(row.tenderOutMin, 0);
+    QCOMPARE(row.tenderBackMin, 0);
+    QCOMPARE(row.gangwayQueueMin, 0);
+}
+
+void TstFixtureTrip::absentAshoreKeysLeaveTheMinutesAbsent()
+{
+    // A sea day, or any day the curator left alone. Absent must read as absent,
+    // never as midnight: 00:00 is a real clock and would paint a window.
+    const QString path = writeTemp(QStringLiteral("tp-no-ashore.json"),
+                                   R"({"portTitle":"Halifax, Canada"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QVERIFY(fixture.data().gangwayOpen.isEmpty());
+    QVERIFY(fixture.data().allAboardHhmm.isEmpty());
+
+    const DayRow row = dayRowFrom(fixture.data());
+    QVERIFY(!row.gangwayOpenMin.has_value());
+    QVERIFY(!row.allAboardMin.has_value());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::anUnpaddedAshoreTimeLeavesTheMinutesAbsent()
+{
+    // Brief 05 K12: the server refuses an unpadded "8:00", so the client must
+    // not rescue one. The value is present and unusable, and the row says so by
+    // staying absent - which is what makes the ashore sentence disappear rather
+    // than paint half of itself.
+    const QString path = writeTemp(QStringLiteral("tp-unpadded-ashore.json"),
+                                   R"({"gangwayOpen":"8:00","allAboardHhmm":"4:30"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().gangwayOpen, QStringLiteral("8:00"));
+
+    const DayRow row = dayRowFrom(fixture.data());
+    QVERIFY(!row.gangwayOpenMin.has_value());
+    QVERIFY(!row.allAboardMin.has_value());
+    QFile::remove(path);
 }
 
 void TstFixtureTrip::splitsTheClockFromTheMeridiem_data()

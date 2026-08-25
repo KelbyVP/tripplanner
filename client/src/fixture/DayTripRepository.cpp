@@ -2,6 +2,7 @@
 
 #include "AssetChannel.h"
 #include "FixtureRepository.h"
+#include "TimeDomain.h"
 
 #include <QObject>
 
@@ -15,7 +16,17 @@ const int kDefaultOccasionRefreshMs = 60000;
 /// behind one paint.
 const int kPrefetchDayCap = 17;
 
-/// Server fields only. Brief 12 adds its call-time fields the same way.
+/// Server fields only, and the live path's ONE parse site (Brief 12).
+///
+/// DayIdentityRow holds the three clocks as the HH:MM strings the server sent,
+/// because that row is the wire and the last-good file. DayRow holds them as
+/// minutes, because every caller above does arithmetic or formatting. The
+/// conversion happens exactly here, through TimeDomain::parseShipHhmm and
+/// nothing else, so no ViewModel, painter or cache owns a second parse.
+///
+/// An unusable clock stays ABSENT rather than becoming 0: 00:00 is midnight,
+/// not "no time given" (C13's shape one column over). The three durations copy
+/// straight through, because a duration's zero is a real answer.
 DayRow rowFrom(const DayIdentityRow &row)
 {
     DayRow out;
@@ -26,6 +37,19 @@ DayRow rowFrom(const DayIdentityRow &row)
     out.portTitle = row.portTitle;  // composed by projection, K11
     out.dayNumber = row.dayNumber;  // from trips.start, K10
     out.shipTimeOffsetMin = row.shipTimeOffsetMin;
+    out.tender = row.tender;
+    out.tenderOutMin = row.tenderOutMin;
+    out.tenderBackMin = row.tenderBackMin;
+    out.gangwayQueueMin = row.gangwayQueueMin;
+    const int arrival = TimeDomain::parseShipHhmm(row.arrival);
+    if (arrival >= 0)
+        out.arrivalMin = arrival;
+    const int open = TimeDomain::parseShipHhmm(row.gangwayOpen);
+    if (open >= 0)
+        out.gangwayOpenMin = open;
+    const int aboard = TimeDomain::parseShipHhmm(row.allAboardHhmm);
+    if (aboard >= 0)
+        out.allAboardMin = aboard;
     out.id = row.id;
     out.scope = row.scope;
     return out;

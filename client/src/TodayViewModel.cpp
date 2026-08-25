@@ -2,6 +2,7 @@
 #include "AssetChannel.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
+#include "AshoreWindow.h"
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
@@ -679,7 +680,19 @@ QString TodayViewModel::heroSource() const
 
 QString TodayViewModel::ashoreRange() const
 {
-    return m_repo ? m_repo->snapshot().visible.ashoreRange : QString();
+    if (!m_repo)
+        return QString();
+    // Brief 12 K7. The repository already chose the source (Brief 10 K5), so
+    // this getter branches on that one answer and does no I/O, no wait, and no
+    // parse. On a live or last-good day the sentence is composed from the
+    // domain row; the fixture's authored string is a design document and must
+    // not stand in for a day the server answered for.
+    if (m_repo->source() != Source::Fixture) {
+        const DayRow *day = m_repo->visibleDay();
+        return day ? AshoreWindow::format(day->gangwayOpenMin, day->allAboardMin)
+                   : QString();
+    }
+    return m_repo->snapshot().visible.ashoreRange;
 }
 
 bool TodayViewModel::hasAshoreRange() const

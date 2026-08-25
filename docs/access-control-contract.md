@@ -256,7 +256,7 @@ across scopes. Do not build such an aggregate.
 |---|---|---|
 | `trips` | T1 | See §5.2 — a trip is multi-scope |
 | `segments` | T1 | |
-| `days` | T1 | |
+| `days` | T1 | Brief 12: seven optional call-time fields (`arrival`, `gangway_open`, `all_aboard`, `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min`). AFTER_WRITE: field shape only - no pair is required, so an editor may save one bound (K19). No rule and no template change |
 | `places` | T5 | Server-only. All five rules are null and they stay null. The client never syncs `places`. A device label comes from the activity text or the occasion text. Place detail reaches the client only through the §7.2 route |
 | `occasions` | T1 | Brief 05: optional `label`. AFTER_WRITE: day exists; scope matches day |
 | `activities` | T1 | Brief 05: optional `name`. AFTER_WRITE: occasion exists; scope matches occasion |

@@ -67,6 +67,11 @@ struct TripData {
     QString shipShortName;
     int dayCount{0};
     QString ashoreRange;
+    // Brief 12 K12. The structured pair behind ashoreRange, in the server's own
+    // shape, so the authored sentence can be checked against the formatter.
+    // allAboardHhmm is days.all_aboard - NOT the display allAboard below.
+    QString gangwayOpen;   // days.gangway_open shape, "08:00"
+    QString allAboardHhmm; // days.all_aboard shape, "16:30"
     QString postcardNote;
     int dayNumber{0};
     QString artworkKey;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TimeDomain.h"
 #include "TripData.h"
 #include "TripRepositorySignals.h"
 
@@ -57,6 +58,11 @@ struct DayRow {
     std::optional<int> arrivalMin;
     std::optional<int> gangwayOpenMin;
     bool tender{false};
+    // Brief 12 K9. Durations, not clocks: a duration has a meaningful zero, so
+    // these are plain ints where the three clocks above are optionals.
+    int tenderOutMin{0};    // days.tender_out_min
+    int tenderBackMin{0};   // days.tender_back_min
+    int gangwayQueueMin{0}; // days.gangway_queue_min
     int slackMinutes{0};
     QString id;
     QString scope;
@@ -88,6 +94,18 @@ inline DayRow dayRowFrom(const TripData &data)
         row.portName = data.portTitle.left(comma);
         row.country = data.portTitle.mid(comma + 1).trimmed();
     }
+    // Brief 12. The fixture path's one parse site, and the only one on this
+    // path: the clock becomes minutes here and stays minutes everywhere after,
+    // so nothing downstream owns a second parse. An unusable value stays absent
+    // rather than becoming 0, because 00:00 is midnight, not "no time given".
+    const int open = TimeDomain::parseShipHhmm(data.gangwayOpen);
+    if (open >= 0)
+        row.gangwayOpenMin = open;
+    const int aboard = TimeDomain::parseShipHhmm(data.allAboardHhmm);
+    if (aboard >= 0)
+        row.allAboardMin = aboard;
+    // The fixture carries no arrival and no tender numbers, so arrivalMin stays
+    // absent and the three durations stay 0 on this path.
     return row;
 }
 

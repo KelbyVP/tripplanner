@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonValue>
 
 namespace {
 
@@ -31,6 +32,10 @@ QJsonObject tripObject(const DayIdentityTrip &trip)
 }
 
 /// Server fields only. dayCount, portTitle and dayNumber are derived on read.
+///
+/// An absent ship-time offset writes JSON null rather than dropping the key, so
+/// the day object's key set never varies with the data (K26 pins it as one
+/// literal list) and projection reads the null straight back as nullopt (C13).
 QJsonObject dayObject(const DayIdentityRow &row)
 {
     QJsonObject json;
@@ -40,7 +45,21 @@ QJsonObject dayObject(const DayIdentityRow &row)
     json.insert(QStringLiteral("port_name"), row.portName);
     json.insert(QStringLiteral("country"), row.country);
     json.insert(QStringLiteral("scope"), row.scope);
-    json.insert(QStringLiteral("ship_time_offset_min"), row.shipTimeOffsetMin);
+    json.insert(QStringLiteral("ship_time_offset_min"),
+                row.shipTimeOffsetMin.has_value() ? QJsonValue(row.shipTimeOffsetMin.value())
+                                                  : QJsonValue());
+    // Brief 12 K9. Seven named keys under the SERVER column names, so read()'s
+    // re-projection through projectRow needs no second deserializer and no
+    // second spelling of any of them. Never an untyped extra bag: a bag would
+    // let a field reach the file without a type, which is the shape a fixture
+    // key invented in tests/schema/row_shape.js is now refused for.
+    json.insert(QStringLiteral("arrival"), row.arrival);
+    json.insert(QStringLiteral("gangway_open"), row.gangwayOpen);
+    json.insert(QStringLiteral("all_aboard"), row.allAboardHhmm);
+    json.insert(QStringLiteral("tender"), row.tender);
+    json.insert(QStringLiteral("tender_out_min"), row.tenderOutMin);
+    json.insert(QStringLiteral("tender_back_min"), row.tenderBackMin);
+    json.insert(QStringLiteral("gangway_queue_min"), row.gangwayQueueMin);
     return json;
 }
 

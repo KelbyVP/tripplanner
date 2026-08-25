@@ -486,7 +486,8 @@ void TstDayIdentityDescriptor::shipTimeOffsetReachesTheCacheFileAndTheProjectedR
 
     const DayIdentityRow *halifax = rowFor(channel.identitySnapshot(), kHalifax);
     QVERIFY(halifax != nullptr);
-    QCOMPARE(halifax->shipTimeOffsetMin, 360);
+    QVERIFY(halifax->shipTimeOffsetMin.has_value());
+    QCOMPARE(halifax->shipTimeOffsetMin.value(), 360);
 
     QFile file(DayIdentityCache(dir.path()).filePath());
     QVERIFY(file.open(QIODevice::ReadOnly));
