@@ -25,6 +25,8 @@ import {
   pocketBaseSource,
   liveSourceFromEnv,
   runManifest,
+  DEFAULT_OPERATOR,
+  MANIFEST_HEADING_RE,
 } from "../../tools/content-manifest-lib.mjs"
 import {
   main,
@@ -159,10 +161,11 @@ describe("parseManifestFlags and dated path", () => {
       date: null,
       host: null,
       operator: null,
+      depth: null,
     })
   })
 
-  it("reads --write, --date, --host, --operator (expected)", () => {
+  it("reads --write, --date, --host, --operator, --depth (expected)", () => {
     const flags = parseManifestFlags([
       "--write",
       "--date",
@@ -170,13 +173,16 @@ describe("parseManifestFlags and dated path", () => {
       "--host",
       "SERVER-2019",
       "--operator",
-      "grok-execute-plan",
+      "claude-code",
+      "--depth",
+      "4",
     ])
     assert.deepEqual(flags, {
       write: true,
       date: "2026-08-21",
       host: "SERVER-2019",
-      operator: "grok-execute-plan",
+      operator: "claude-code",
+      depth: 4,
     })
   })
 
@@ -196,6 +202,7 @@ describe("parseManifestFlags and dated path", () => {
     assert.throws(() => parseManifestFlags(["--date"]), /--date requires/)
     assert.throws(() => parseManifestFlags(["--host", "--write"]), /--host requires/)
     assert.throws(() => parseManifestFlags(["--operator"]), /--operator requires/)
+    assert.throws(() => parseManifestFlags(["--depth"]), /--depth requires/)
     assert.throws(() => parseManifestFlags(["--nope"]), /unknown flag/)
     assert.throws(() => isoDate("21-08-2026"), /invalid date/)
     assert.throws(() => isoDate(new Date("not-a-date")), /invalid date/)
@@ -383,7 +390,7 @@ describe("manifest markdown format", () => {
       { name: "trips", ids: ["a"] },
     ])
     assert.equal(fallback.host, "SERVER-2019")
-    assert.equal(fallback.operator, "grok-execute-plan")
+    assert.equal(fallback.operator, "unattributed")
   })
 })
 
@@ -482,6 +489,143 @@ describe("manifest depth is a parameter, not a constant", () => {
       () => parseManifestMarkdown("# Just a doc\n\nNo heading shape here.\n"),
       /content manifest/
     )
+  })
+})
+
+describe("--depth reaches the CLI", () => {
+  const env = { TP_URL: "http://127.0.0.1:18091" }
+
+  it("mints the requested depth in heading and path (expected)", async () => {
+    const result = await runManifest({
+      argv: [
+        "--date",
+        "2026-08-25",
+        "--operator",
+        "claude-code",
+        "--depth",
+        "4",
+      ],
+      env,
+      source: fakeSource({ trips: ["t1"] }),
+    })
+    assert.equal(result.manifest.depth, 4)
+    assert.equal(result.rel, "docs/phase-a-depth4-2026-08-25.md")
+    assert.match(result.markdown, /^# Phase A depth 4/)
+    assert.doesNotMatch(result.markdown, /Phase A depth 2\b/)
+  })
+
+  it("--write lands the file at the requested depth (expected)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-manifest-depth-"))
+    try {
+      const result = await runManifest({
+        argv: [
+          "--write",
+          "--date",
+          "2026-08-25",
+          "--operator",
+          "claude-code",
+          "--depth",
+          "5",
+        ],
+        env,
+        source: fakeSource({ trips: ["t1"] }),
+        cwd: dir,
+        mkdir: true,
+      })
+      assert.equal(result.wrote, true)
+      assert.equal(result.path, join(dir, "docs/phase-a-depth5-2026-08-25.md"))
+      const parsed = parseManifestMarkdown(readFileSync(result.path, "utf8"))
+      assert.equal(parsed.depth, 5)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("the flag beats an options depth (boundary)", async () => {
+    const result = await runManifest({
+      argv: ["--date", "2026-08-25", "--operator", "claude-code", "--depth", "6"],
+      env,
+      source: fakeSource({ trips: ["t1"] }),
+      depth: 3,
+    })
+    assert.equal(result.manifest.depth, 6)
+  })
+
+  it("rejects a depth that is not an integer >= 1 (error)", async () => {
+    assert.throws(() => parseManifestFlags(["--depth", "0"]), /depth/)
+    assert.throws(() => parseManifestFlags(["--depth", "-1"]), /depth/)
+    assert.throws(() => parseManifestFlags(["--depth", "1.5"]), /depth/)
+    assert.throws(() => parseManifestFlags(["--depth", "three"]), /depth/)
+    assert.throws(() => parseManifestFlags(["--depth", ""]), /depth/)
+  })
+
+  it("round-trips every depth through heading and parser (boundary)", () => {
+    for (const depth of [1, 2, 3, 4, 9, 10, 11, 42, 100]) {
+      const md = formatManifestMarkdown(
+        buildManifest(
+          { date: "2026-08-25", depth, operator: "claude-code" },
+          [{ name: "trips", ids: ["a"] }]
+        )
+      )
+      const heading = MANIFEST_HEADING_RE.exec(md)
+      assert.ok(heading, "depth " + depth + " heading unmatched")
+      assert.equal(Number(heading[1]), depth)
+      assert.equal(parseManifestMarkdown(md).depth, depth)
+      assert.equal(
+        datedDocRelPath("2026-08-25", depth),
+        "docs/phase-a-depth" + depth + "-2026-08-25.md"
+      )
+    }
+  })
+})
+
+describe("operator provenance is not defaulted to a past operator", () => {
+  const env = { TP_URL: "http://127.0.0.1:18091" }
+
+  it("names no specific operator in its fallback (expected)", () => {
+    assert.equal(DEFAULT_OPERATOR, "unattributed")
+    assert.doesNotMatch(DEFAULT_OPERATOR, /grok/)
+  })
+
+  it("refuses to write a manifest with no named operator (error)", async () => {
+    await assert.rejects(
+      () =>
+        runManifest({
+          argv: ["--write", "--date", "2026-08-25"],
+          env,
+          source: fakeSource({ trips: ["t1"] }),
+          writeFile() {
+            throw new Error("must not write")
+          },
+        }),
+      /--operator/
+    )
+  })
+
+  it("a dry run without --operator says unattributed (edge)", async () => {
+    const result = await runManifest({
+      argv: ["--date", "2026-08-25"],
+      env,
+      source: fakeSource({ trips: ["t1"] }),
+    })
+    assert.equal(result.manifest.operator, "unattributed")
+    assert.match(result.markdown, /\| Operator \| unattributed \|/)
+    assert.doesNotMatch(result.markdown, /grok-execute-plan/)
+  })
+
+  it("an options operator satisfies --write without the flag (boundary)", async () => {
+    let wrote = 0
+    const result = await runManifest({
+      argv: ["--write", "--date", "2026-08-25"],
+      env,
+      source: fakeSource({ trips: ["t1"] }),
+      operator: "claude-code",
+      writeFile() {
+        wrote += 1
+      },
+    })
+    assert.equal(wrote, 1)
+    assert.equal(result.manifest.operator, "claude-code")
   })
 })
 
@@ -853,6 +997,7 @@ describe("runManifest", () => {
       date: null,
       host: null,
       operator: null,
+      depth: null,
     })
     assert.throws(() => collectionSnapshot(1, []), /collection name required/)
     assert.throws(() => formatManifestMarkdown({}), /invalid date/)
@@ -890,7 +1035,7 @@ describe("runManifest", () => {
     })
     assert.match(result.manifest.date, /^\d{4}-\d{2}-\d{2}$/)
     assert.equal(result.manifest.host, "SERVER-2019")
-    assert.equal(result.manifest.operator, "grok-execute-plan")
+    assert.equal(result.manifest.operator, "unattributed")
     assert.equal(isoDate(0), "1970-01-01")
     assert.throws(
       () => formatManifestMarkdown(),
@@ -966,7 +1111,7 @@ describe("content-manifest CLI", () => {
     const out = []
     const err = []
     const result = await cliMain({
-      argv: ["--write", "--date", "2026-08-21"],
+      argv: ["--write", "--date", "2026-08-21", "--operator", "claude-code"],
       env: { TP_URL: "http://127.0.0.1:18091" },
       source: fakeSource({ days: ["d1"] }),
       cwd: join(tmpdir(), "tp-manifest-cli"),
@@ -1009,7 +1154,7 @@ describe("content-manifest CLI", () => {
       defaultStdout("md")
       defaultStderr("wrote x")
       await cliMain({
-        argv: ["--write", "--date", "2026-08-21"],
+        argv: ["--write", "--date", "2026-08-21", "--operator", "claude-code"],
         env: { TP_URL: "http://127.0.0.1:18091" },
         source: fakeSource({ days: ["d1"] }),
         writeFile() {},

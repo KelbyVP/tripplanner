@@ -22,7 +22,12 @@ const EMPTY_SHA256 = createHash("sha256").update("", "utf8").digest("hex")
 
 export const IDS_ENCODING = "sha256-utf8-lf-sorted-ids"
 export const DEFAULT_HOST = "SERVER-2019"
-export const DEFAULT_OPERATOR = "grok-execute-plan"
+// Provenance is not defaultable. A default that names one past operator
+// signs every future manifest with a name that did not run it, which is
+// exactly the defect this constant used to carry ("grok-execute-plan").
+// The fallback now claims nobody; --write refuses to land a file that
+// would record it, so the honest string only ever reaches a dry run.
+export const DEFAULT_OPERATOR = "unattributed"
 export const DEFAULT_DEPTH = 2
 
 // A content manifest names its Phase A depth. The depth advances on every
@@ -87,7 +92,13 @@ export function datedDocRelPath(date, depth) {
 }
 
 export function parseManifestFlags(argv) {
-  const flags = { write: false, date: null, host: null, operator: null }
+  const flags = {
+    write: false,
+    date: null,
+    host: null,
+    operator: null,
+    depth: null,
+  }
   const args = Array.isArray(argv) ? argv : []
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
@@ -95,14 +106,17 @@ export function parseManifestFlags(argv) {
       flags.write = true
       continue
     }
-    if (a === "--date" || a === "--host" || a === "--operator") {
+    if (a === "--date" || a === "--host" || a === "--operator" || a === "--depth") {
       const v = args[++i]
       if (v == null || String(v).startsWith("--")) {
         throw new Error(a + " requires a value")
       }
       if (a === "--date") flags.date = String(v)
       else if (a === "--host") flags.host = String(v)
-      else flags.operator = String(v)
+      else if (a === "--operator") flags.operator = String(v)
+      // Same validator the builder and the formatter use, so the CLI
+      // cannot mint a depth those would refuse.
+      else flags.depth = requireDepth(Number(v))
       continue
     }
     throw new Error("unknown flag " + a)
@@ -382,15 +396,24 @@ export async function runManifest(opts) {
   const flags = parseManifestFlags(argv)
   refuseHealthTracker(env.TP_URL)
   if (flags.date) isoDate(flags.date)
+  const operator = flags.operator || options.operator || ""
+  // A dry run may print "unattributed"; a written manifest is the durable
+  // record of who took the snapshot, so it must name one.
+  if (flags.write && !operator) {
+    throw new Error("--write requires --operator: a manifest names who ran it")
+  }
   const source = await resolveSource(options, env)
   const snaps = await snapshotFromSource(source)
   const date = flags.date || isoDate(options.now || new Date())
-  const depth = options.depth != null ? options.depth : DEFAULT_DEPTH
+  // The flag wins over an injected option: an explicit re-baseline depth
+  // beats a caller's default, and requireDepth has already vetted it.
+  const requested = flags.depth != null ? flags.depth : options.depth
+  const depth = requireDepth(requested)
   const manifest = {
     date,
     depth,
     host: flags.host || options.host || DEFAULT_HOST,
-    operator: flags.operator || options.operator || DEFAULT_OPERATOR,
+    operator: operator || DEFAULT_OPERATOR,
     source: sourceLabel(source, env.TP_URL),
     encoding: IDS_ENCODING,
     collections: snaps,
