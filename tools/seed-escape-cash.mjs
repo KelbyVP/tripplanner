@@ -155,10 +155,15 @@ export async function upsertEscapeCashPlans(pb, {
  */
 export async function upsertNotices(pb, notices, { createdBy, tripPrimaryScopeId }) {
   let n = 0
+  // One scopes read per scope for the whole run: every notice resolves its
+  // author against the scope its task lands in, and a seed walks the same few
+  // scopes over and over.
+  const scopeMembersCache = new Map()
   for (const notice of notices) {
     const result = await upsertTaskByPlan(pb, notice, {
       createdBy,
       tripPrimaryScopeId,
+      scopeMembersCache,
     })
     if (result.wrote) n++
   }

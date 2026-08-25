@@ -213,7 +213,7 @@ describe("the scope kernel runs on app.save() and app.delete() (C1, C24)", () =>
       "create",
       "occasions",
       { id: "o1", day: "d1", created_by: "u1" },
-      { days: { d1: { scope: "s1" } } }
+      { days: { d1: { scope: "s1" } }, scopes: { s1: { members: ["u1"] } } }
     )
     runAll(handlers, ctx)
     assert.equal(
@@ -281,7 +281,7 @@ describe("the scope kernel runs on app.save() and app.delete() (C1, C24)", () =>
         subject_id: "d1",
         role: "postcard",
       },
-      { days: { d1: { scope: "s2" } } }
+      { days: { d1: { scope: "s2" } }, scopes: { s1: { members: ["u1"] } } }
     )
     assert.throws(
       () => runAll(handlers, ctx),
@@ -357,7 +357,7 @@ describe("the scope kernel runs on app.save() and app.delete() (C1, C24)", () =>
       "create",
       "occasions",
       { id: "o1", day: "d1", created_by: "u1" },
-      { days: { d1: { scope: "s1" } } }
+      { days: { d1: { scope: "s1" } }, scopes: { s1: { members: ["u1"] } } }
     )
     assert.equal("collection" in ctx.e, false, "the fixture must not supply e.collection")
     assert.doesNotThrow(() => runAll(handlers, ctx))
