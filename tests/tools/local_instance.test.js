@@ -61,10 +61,21 @@ function scripts() {
  * probing a server somebody else started is not starting one. Serving is:
  * `--hooksDir` appears only in a PocketBase `serve` argument list, and
  * `superuser upsert` only in the create-an-admin step that precedes it.
+ *
+ * There are THREE markers, and each of the first two has a proven evasion:
+ * a copy that serves a restored production database skips the superuser
+ * entirely and so never matches marker 1 (that is exactly what
+ * restore-rehearsal.ps1 did), and PowerShell takes `--hooksDir=$dir` as
+ * readily as `"--hooksDir", $dir`, so a quoted marker 2 misses the equals form
+ * (that is what start-pocketbase.ps1 writes). Marker 2 is therefore unquoted,
+ * and marker 3 is `HasExited`, which appears only in a start-then-wait-on-the
+ * -handle loop - a probe of somebody else's server has no process handle to
+ * ask.
  */
 const SPINUP_MARKERS = [
   { name: "superuser upsert", re: /superuser\s+upsert/ },
-  { name: "serve --hooksDir", re: /"--hooksDir"/ },
+  { name: "serve --hooksDir", re: /--hooksDir/ },
+  { name: "health wait loop", re: /HasExited/ },
 ]
 
 /**
@@ -76,29 +87,17 @@ const SPINUP_MARKERS = [
  * mean either a false failure for ever or deleting the guard, so it is named
  * here with the reason - and the test below asserts it really is the production
  * script, so the exemption cannot quietly come to cover a new local copy.
- */
-const OPS_SCRIPTS = ["tools/register-and-start.ps1"]
-
-/**
- * The A.5 restore rehearsal, which holds a third copy of the serve-and-wait
- * block - and this is the honest record of that, not a clean bill.
  *
- * It is a real duplicate: same Start-Process, same health loop, same loopback
- * bind. It is NOT folded into pb-local.ps1 in this change because its copy
- * differs in one way that is a data hazard rather than a parameter: it never
- * upserts a superuser, because the whole point is to serve a restored copy of
- * production untouched, and Start-LocalPocketBase writes one before every
- * serve. Folding it in needs a -SkipSuperuser switch plus a -HealthAttempts
- * parameter, and it rewrites two assertions in tests/tools/restore_rehearsal.js
- * that pin the serve arguments as literals - in a disaster-recovery script that
- * cannot be exercised without a dated pb_data copy.
- *
- * The three differences are asserted below, so this entry stays a description
- * of a known third copy rather than a hole a fourth could slip through.
+ * start-pocketbase.ps1 is the body of that scheduled task: it binds
+ * 100.102.12.105:8091, loops forever restarting PocketBase, has no health-wait
+ * loop and hands back no URL, so it is not a local spin-up either. It is named
+ * here rather than left to quoting luck - it writes `--hooksDir=$root\pb_hooks`
+ * and so matches marker 2 now that the marker no longer requires the quoted
+ * form. The test below asserts both files are still the production ones.
  */
-const REHEARSAL_SCRIPTS = ["tools/restore-rehearsal.ps1"]
+const OPS_SCRIPTS = ["tools/register-and-start.ps1", "tools/start-pocketbase.ps1"]
 
-const EXEMPT = OPS_SCRIPTS.concat(REHEARSAL_SCRIPTS)
+const EXEMPT = OPS_SCRIPTS
 
 function filesWith(re) {
   return scripts()
@@ -142,27 +141,71 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
     }
   })
 
-  it("exempts only the production ops script, and only while it is one (edge)", () => {
+  it("exempts only the production ops scripts, and only while they are ones (edge)", () => {
+    const onDisk = scripts()
+    for (const rel of EXEMPT) {
+      // A dead allowlist entry is an allowlist that has started to rot: it
+      // names nothing, so it excuses nothing, and it hides that the file it
+      // used to excuse is gone.
+      assert.ok(onDisk.indexOf(rel) >= 0, rel + " is exempted but no longer exists")
+    }
     for (const rel of OPS_SCRIPTS) {
       const src = read(rel)
-      // It talks to the production instance and registers a Windows scheduled
-      // task. A local runner does neither.
-      assert.match(src, /Register-ScheduledTask/, rel + " no longer registers the service")
+      // Both talk to the production instance, on the Tailscale address. A
+      // local runner binds loopback and never names this host.
       assert.match(src, /100\.102\.12\.105/, rel + " no longer names the production host")
-      // And it does not serve: the block this guard protects is absent from it.
-      assert.doesNotMatch(src, /"--hooksDir"/, rel + " has grown its own serve block")
+      // Neither waits on a process handle for health: register-and-start.ps1
+      // registers a task and start-pocketbase.ps1 blocks on WaitForExit. The
+      // start-then-poll block this guard protects is absent from both.
+      assert.doesNotMatch(src, /HasExited/, rel + " has grown its own health-wait loop")
     }
+    // register-and-start.ps1 registers the Windows scheduled task.
+    const reg = read("tools/register-and-start.ps1")
+    assert.match(reg, /Register-ScheduledTask/, "register-and-start.ps1 no longer registers the service")
+    assert.doesNotMatch(reg, /--hooksDir/, "register-and-start.ps1 has grown its own serve block")
+    // start-pocketbase.ps1 is the task BODY: it serves, but only production,
+    // and it never writes a superuser (register-and-start.ps1 did that first).
+    const body = read("tools/start-pocketbase.ps1")
+    assert.doesNotMatch(body, /superuser\s+upsert/, "start-pocketbase.ps1 has grown a superuser step")
+    assert.doesNotMatch(body, /127\.0\.0\.1/, "start-pocketbase.ps1 has grown a loopback bind")
   })
 
-  it("holds the rehearsal exemption to the three differences that justify it (edge)", () => {
-    for (const rel of REHEARSAL_SCRIPTS) {
+  it("tools/restore-rehearsal.ps1 calls the shared spin-up and never writes a superuser (expected)", () => {
+    const src = read("tools/restore-rehearsal.ps1")
+    assert.match(src, /\.\s+\(Join-Path\s+\$PSScriptRoot\s+"pb-local\.ps1"\)/)
+    assert.match(src, /Start-LocalPocketBase/)
+    // POSITIVE assertion, deliberately. Omitting -SkipSuperuser fails SILENTLY:
+    // the upsert writes a row into _superusers in the served scratch copy,
+    // _superusers is not one of the 33 collections in the content manifest, so
+    // every count and every ids_sha256 still matches and the rehearsal prints
+    // PASS while asserting a database it had just written to. doesNotMatch on
+    // `superuser upsert` alone would be satisfied by that missing switch too.
+    assert.match(src, /-SkipSuperuser/, "restore-rehearsal.ps1 no longer skips the superuser upsert")
+    assert.doesNotMatch(src, /superuser\s+upsert/, "restore-rehearsal.ps1 now upserts a superuser")
+    // It serves a scratch copy, never a live data directory.
+    assert.match(src, /Copy-Item/, "restore-rehearsal.ps1 no longer serves a copy")
+    // Empty migrations dir: a rehearsal must not apply worktree JS.
+    assert.match(src, /_rehearsal_migrations/, "restore-rehearsal.ps1 no longer empties migrations")
+    // The port refusals must still PRECEDE the call, because the shared
+    // spin-up frees its port by killing whatever holds it.
+    // The CALL, not the first mention: the dot-source comment names the
+    // function too, and a comment is not a spin-up.
+    const call = src.search(/=\s*Start-LocalPocketBase/)
+    assert.ok(call > 0, "restore-rehearsal.ps1 does not call Start-LocalPocketBase")
+    const refuse8090 = src.indexOf("refusing Health Tracker port 8090")
+    const refuse8091 = src.indexOf("refusing production port 8091")
+    assert.ok(refuse8090 >= 0 && refuse8090 < call, "the 8090 refusal no longer precedes the spin-up")
+    assert.ok(refuse8091 >= 0 && refuse8091 < call, "the 8091 refusal no longer precedes the spin-up")
+  })
+
+  it("neither shared-module caller overrides the spin-up defaults (edge)", () => {
+    // The two new parameters exist for the rehearsal. Their defaults reproduce
+    // what verify.ps1 and run-local.ps1 did before they existed, and neither
+    // passes either name, so this pins that behaviour byte for byte.
+    for (const rel of [VERIFY, RUN_LOCAL]) {
       const src = read(rel)
-      // 1. It must never write a superuser into a restored production copy.
-      assert.doesNotMatch(src, /superuser\s+upsert/, rel + " now upserts a superuser")
-      // 2. It serves a scratch copy, never a live data directory.
-      assert.match(src, /Copy-Item/, rel + " no longer serves a copy")
-      // 3. Empty migrations dir: a rehearsal must not apply worktree JS.
-      assert.match(src, /_rehearsal_migrations/, rel + " no longer empties migrations")
+      assert.doesNotMatch(src, /-SkipSuperuser/, rel + " now skips the superuser upsert")
+      assert.doesNotMatch(src, /-HealthAttempts/, rel + " now overrides the health-wait budget")
     }
   })
 
@@ -175,8 +218,9 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
   it("keeps both shared-module callers ASCII (error)", () => {
     // tools/verify.ps1 dot-sources pb-local.ps1, and Windows PowerShell 5.1
     // reads a BOM-less file as ANSI: one UTF-8 dash in the dot-sourced file
-    // breaks the GATE, not just the local run.
-    for (const rel of [PB_LOCAL, RUN_LOCAL]) {
+    // breaks the GATE, not just the local run. restore-rehearsal.ps1 is on the
+    // list because it dot-sources pb-local.ps1 too.
+    for (const rel of [PB_LOCAL, RUN_LOCAL, "tools/restore-rehearsal.ps1"]) {
       const bytes = readBytes(rel)
       const bad = []
       for (let i = 0; i < bytes.length; i++) {

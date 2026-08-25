@@ -49,7 +49,13 @@ function Clear-LocalPocketBasePort {
 .DESCRIPTION
   Throws on every failure path - port still held, exe missing, process exited
   early, never became healthy - so a caller decides how to report it. The gate
-  turns the message into its own FAIL line; the local runner prints it.
+  turns the message into its own FAIL line; the local runner prints it; the
+  restore rehearsal catches and turns it into a FAIL plus a scratch delete.
+
+  -HealthAttempts and -SkipSuperuser default to what the gate and the local
+  runner already did (60 quarter-second polls, superuser upserted), so neither
+  passes either. The rehearsal passes both: a restored production copy is
+  larger and slower to open, and nothing may write to it.
 .OUTPUTS
   Hashtable: Process, BaseUrl, Port, DataDir, AdminEmail, AdminPassword.
 #>
@@ -63,7 +69,9 @@ function Start-LocalPocketBase {
     [Parameter(Mandatory = $true)][string]$AdminEmail,
     [Parameter(Mandatory = $true)][string]$AdminPassword,
     [Parameter(Mandatory = $true)][string]$LogFile,
-    [Parameter(Mandatory = $true)][string]$ErrFile
+    [Parameter(Mandatory = $true)][string]$ErrFile,
+    [int]$HealthAttempts = 60,
+    [switch]$SkipSuperuser
   )
 
   if (-not (Test-Path $PbExe)) {
@@ -74,8 +82,14 @@ function Start-LocalPocketBase {
   Clear-LocalPocketBasePort -Port $Port
 
   # Superuser BEFORE serve - prevents the installer browser popup.
-  & $PbExe superuser upsert $AdminEmail $AdminPassword --dir $DataDir | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "superuser upsert failed (before serve)" }
+  # -SkipSuperuser is for a restored production copy: the A.5 rehearsal asserts
+  # that copy is intact, and a write of its own would be asserting a database it
+  # had just changed. That failure is silent - _superusers is not one of the 33
+  # collections in the content manifest, so counts and hashes still match.
+  if (-not $SkipSuperuser) {
+    & $PbExe superuser upsert $AdminEmail $AdminPassword --dir $DataDir | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "superuser upsert failed (before serve)" }
+  }
 
   $pbArgs = @(
     "serve",
@@ -91,7 +105,7 @@ function Start-LocalPocketBase {
 
   $baseUrl = "http://127.0.0.1:$Port"
   $healthy = $false
-  for ($i = 0; $i -lt 60; $i++) {
+  for ($i = 0; $i -lt $HealthAttempts; $i++) {
     Start-Sleep -Milliseconds 250
     if ($pbProc.HasExited) {
       $err = ""

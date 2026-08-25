@@ -24,6 +24,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# The one spin-up in this repo. Serve-and-wait lives in Start-LocalPocketBase;
+# this script was its third copy until Brief 13. ASCII only, both files.
+. (Join-Path $PSScriptRoot "pb-local.ps1")
+
 $script:pbProc = $null
 $script:Scratch = ""
 
@@ -137,33 +141,23 @@ $emptyMig = Join-Path $script:Scratch "_rehearsal_migrations"
 New-Item -ItemType Directory -Path $emptyMig -Force | Out-Null
 $LogFile = Join-Path $script:Scratch "rehearsal-out.log"
 $ErrFile = Join-Path $script:Scratch "rehearsal-err.log"
-$pbArgs = @(
-  "serve",
-  "--dir", $script:Scratch,
-  "--hooksDir", $HookDir,
-  "--migrationsDir", $emptyMig,
-  "--http", "127.0.0.1:$Port"
-)
-
 $rehearsalUrl = "http://127.0.0.1:$Port"
-$script:pbProc = Start-Process -FilePath $PbExe -ArgumentList $pbArgs `
-  -RedirectStandardOutput $LogFile -RedirectStandardError $ErrFile `
-  -PassThru -WindowStyle Hidden
-
-$healthy = $false
-for ($i = 0; $i -lt 80; $i++) {
-  Start-Sleep -Milliseconds 250
-  if ($script:pbProc.HasExited) {
-    $err = ""
-    if (Test-Path -LiteralPath $ErrFile) { $err = Get-Content $ErrFile -Raw }
-    Write-Fail ("rehearsal pocketbase exited early (code " + $script:pbProc.ExitCode + "): " + $err)
-  }
-  try {
-    $r = Invoke-WebRequest -Uri ($rehearsalUrl + "/api/health") -UseBasicParsing -TimeoutSec 2
-    if ($r.StatusCode -eq 200) { $healthy = $true; break }
-  } catch {}
+# -SkipSuperuser is load-bearing: this serves a restored copy of production and
+# asserts it is intact, so it must not write a row of its own. Every argument
+# goes by name - Windows PowerShell 5.1 would bind a bare switch positionally.
+# The 8090/8091 refusals above run before this line, which matters because the
+# shared spin-up frees its port by stopping whatever holds it.
+try {
+  $inst = Start-LocalPocketBase `
+    -PbExe $PbExe -DataDir $script:Scratch -MigDir $emptyMig -HookDir $HookDir `
+    -Port $Port -AdminEmail $AdminEmail -AdminPassword $AdminPassword `
+    -LogFile $LogFile -ErrFile $ErrFile `
+    -HealthAttempts 80 -SkipSuperuser
+  $script:pbProc = $inst.Process
+  $rehearsalUrl = $inst.BaseUrl
+} catch {
+  Write-Fail ("rehearsal " + $_.Exception.Message)
 }
-if (-not $healthy) { Write-Fail ("rehearsal pocketbase did not become healthy on " + $rehearsalUrl) }
 
 $env:TP_URL = $rehearsalUrl
 $env:TP_REHEARSAL_PORT = [string]$Port
