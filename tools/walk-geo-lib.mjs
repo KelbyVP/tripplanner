@@ -109,6 +109,18 @@ export function findBerth(berths, country, portName) {
  * owed. The totals are computed here, from the same two numbers the sentence
  * prints, so the sentence and the stored minutes cannot disagree.
  *
+ * The distances are printed at `constants.km_decimals` places because that is
+ * the precision `deriveWalk` CARRIES, not because the sentence rounds them. It
+ * used to round them: the great circle and the route distance were two
+ * independently rounded views of one full-precision product, and four of the
+ * nine Escape ports printed a pair that does not multiply out - Ponta Delgada
+ * "0.60 km x route factor 1.3 = 0.79 km", Madeira the same 0.60 to 0.77, Ibiza
+ * 1.54 to 2.01, Palma 2.19 to 2.84. Every minute count was still right, which
+ * is what made it worth fixing at the source: a reviewer who redoes the
+ * multiply and gets a number the sentence does not contain has to decide
+ * whether to trust the sentence or their own arithmetic, and this method exists
+ * so that question never comes up.
+ *
  * `confidence` is the berth row's, and it is appended whenever it is anything
  * but high. `basis` is the only field the review CLI prints
  * (walk-review-lib.mjs formatWalkRow), so a confidence that stayed in the pack
@@ -139,11 +151,11 @@ export function formatBasis(input) {
     " -> " +
     i.centre_label +
     ": great-circle " +
-    Number(i.km).toFixed(2) +
+    Number(i.km).toFixed(c.km_decimals) +
     " km x route factor " +
     c.route_factor +
     " = " +
-    Number(i.route_km).toFixed(2) +
+    Number(i.route_km).toFixed(c.km_decimals) +
     " km; walk at " +
     c.walk_speed_kmh +
     " km/h = " +
@@ -240,12 +252,19 @@ export function deriveWalk(input) {
   const tender = tenderMinutes(row, constants, pack.pack_version)
   if (!tender.ok) return tender
 
-  const km = haversineKm(
-    { lat: row.berth_lat, lon: row.berth_lon },
-    { lat: row.centre_lat, lon: row.centre_lon },
-    constants.earth_radius_km
+  // Rounded ONCE, here, where the great circle stops being a float and becomes
+  // the number a person reviews. Everything downstream - the route distance,
+  // both minute counts, the basis sentence, params_json - is derived from this
+  // value, so the sentence a reviewer redoes is the arithmetic that ran.
+  const km = roundTo(
+    haversineKm(
+      { lat: row.berth_lat, lon: row.berth_lon },
+      { lat: row.centre_lat, lon: row.centre_lon },
+      constants.earth_radius_km
+    ),
+    constants.km_decimals
   )
-  const routeKm = km * constants.route_factor
+  const routeKm = roundTo(km * constants.route_factor, constants.km_decimals)
   // The PACE legs, before any allowance. formatBasis prints these and states
   // the allowance as its own addition, so the sentence redoes to itself.
   const paceWalkMin = minutesFor(routeKm, constants.walk_speed_kmh)

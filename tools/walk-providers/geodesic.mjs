@@ -25,7 +25,7 @@
  * this one.
  */
 import { methodPack } from "../walk-hooks.mjs"
-import { deriveWalk, roundTo } from "../walk-geo-lib.mjs"
+import { deriveWalk } from "../walk-geo-lib.mjs"
 
 export const PROVIDER_ID = "geodesic"
 
@@ -78,8 +78,12 @@ export async function generate(input, pack) {
       // the row rather than left in the pack. It is in the basis too, because
       // that is the field the review CLI prints.
       confidence: berth.confidence,
-      great_circle_km: roundTo(derived.km, 3),
-      route_km: roundTo(derived.route_km, 3),
+      // Echoed as derived, at the pack's own km_decimals. The `3` that used to
+      // sit here was a second precision, chosen in a provider body, disagreeing
+      // with the two places the basis sentence prints - so params_json and the
+      // basis could state two different distances for one walk.
+      great_circle_km: derived.km,
+      route_km: derived.route_km,
       route_factor: c.route_factor,
       walk_speed_kmh: c.walk_speed_kmh,
       taxi_speed_kmh: c.taxi_speed_kmh,

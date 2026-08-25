@@ -46,6 +46,7 @@ function geoMethod(constants = {}) {
       taxi_speed_kmh: 25,
       taxi_overhead_min: 4,
       tender_policy: "exclude",
+      km_decimals: 2,
       ...constants,
     },
     rounding: "ceil",
@@ -403,6 +404,7 @@ describe("walk method pack: the deterministic method", () => {
       "route_factor",
       "taxi_speed_kmh",
       "taxi_overhead_min",
+      "km_decimals",
     ]) {
       const got = validatePack(geoPack({ constants: { [key]: null } }))
       assert.equal(got.ok, false, key + " was accepted as null")
@@ -419,6 +421,18 @@ describe("walk method pack: the deterministic method", () => {
     assert.equal(validatePack(geoPack({ constants: { taxi_overhead_min: 0 } })).ok, true)
     assert.equal(validatePack(geoPack({ constants: { taxi_overhead_min: -1 } })).ok, false)
     assert.equal(validatePack(geoPack({ constants: { taxi_overhead_min: 2.5 } })).ok, false)
+  })
+
+  it("km_decimals is a whole number of places, 1 to 4 (boundary)", () => {
+    // It is the precision the derivation CARRIES, so it decides the minutes,
+    // not just how the basis reads. Zero places would round a 600 m walk to a
+    // kilometre; six would print a sentence no reviewer can redo in their head.
+    assert.equal(validatePack(geoPack({ constants: { km_decimals: 1 } })).ok, true)
+    assert.equal(validatePack(geoPack({ constants: { km_decimals: 4 } })).ok, true)
+    assert.equal(validatePack(geoPack({ constants: { km_decimals: 0 } })).ok, false)
+    assert.equal(validatePack(geoPack({ constants: { km_decimals: 5 } })).ok, false)
+    assert.equal(validatePack(geoPack({ constants: { km_decimals: 2.5 } })).ok, false)
+    assert.equal(validatePack(geoPack({ constants: { km_decimals: "2" } })).ok, false)
   })
 
   it("an unknown tender policy, or an allowance with no minutes, is refused (error)", () => {

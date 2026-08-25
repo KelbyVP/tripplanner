@@ -51,17 +51,24 @@ const CONSTANTS = METHOD.constants
  * The nine ports the reference itinerary calls at, with the minutes the
  * calibrated table produces. Written here rather than read from the pack: a
  * table that carried its own answers would prove nothing about the derivation.
+ *
+ * `km` is the distance the METHOD carries, at constants.km_decimals places -
+ * the same number the basis sentence prints and the same number the minutes
+ * come off. The berth table's own three-place figure is checked separately,
+ * against its coordinates, by "each row's stated km is the great circle of its
+ * own coordinates". Ponta Delgada and Madeira both read 0.60 here and are
+ * genuinely 0.604 and 0.595 apart in the table.
  */
 const EXPECTED = [
   { country: "Canada", port_name: "Halifax", km: 0.98, walk_min: 17, taxi_min: 8 },
-  { country: "Canada", port_name: "Sydney NS", km: 0.408, walk_min: 8, taxi_min: 6 },
-  { country: "Portugal", port_name: "Ponta Delgada", km: 0.604, walk_min: 11, taxi_min: 6 },
-  { country: "Portugal", port_name: "Madeira", km: 0.595, walk_min: 11, taxi_min: 6 },
-  { country: "UK territory", port_name: "Gibraltar", km: 1.209, walk_min: 21, taxi_min: 8 },
-  { country: "Spain", port_name: "Motril", km: 3.367, walk_min: 59, taxi_min: 15 },
-  { country: "Spain", port_name: "Melilla", km: 0.897, walk_min: 16, taxi_min: 7 },
-  { country: "Spain", port_name: "Ibiza", km: 1.544, walk_min: 27, taxi_min: 9 },
-  { country: "Spain", port_name: "Palma de Mallorca", km: 2.188, walk_min: 38, taxi_min: 11 },
+  { country: "Canada", port_name: "Sydney NS", km: 0.41, walk_min: 8, taxi_min: 6 },
+  { country: "Portugal", port_name: "Ponta Delgada", km: 0.6, walk_min: 11, taxi_min: 6 },
+  { country: "Portugal", port_name: "Madeira", km: 0.6, walk_min: 11, taxi_min: 6 },
+  { country: "UK territory", port_name: "Gibraltar", km: 1.21, walk_min: 21, taxi_min: 8 },
+  { country: "Spain", port_name: "Motril", km: 3.37, walk_min: 59, taxi_min: 15 },
+  { country: "Spain", port_name: "Melilla", km: 0.9, walk_min: 16, taxi_min: 7 },
+  { country: "Spain", port_name: "Ibiza", km: 1.54, walk_min: 27, taxi_min: 9 },
+  { country: "Spain", port_name: "Palma de Mallorca", km: 2.19, walk_min: 38, taxi_min: 11 },
 ]
 
 /** A pack whose berth table and constants are the test's, not the shipped one's. */
@@ -243,14 +250,16 @@ describe("deriveWalk over the nine reference ports", () => {
       assert.equal(got.ok, true, got.error)
       assert.equal(got.walk_min, want.walk_min)
       assert.equal(got.taxi_min, want.taxi_min)
-      // Metres, not a rounded string: Madeira's 0.595 km sits exactly on a
-      // toFixed(2) boundary, where the derived 0.59502 rounds to 0.60 and the
-      // literal 0.595 rounds to 0.59 - a comparison that fails on floating
-      // point rather than on the distance.
-      assert.ok(
-        Math.abs(got.km - want.km) < 0.005,
+      // Exact, not a tolerance. deriveWalk rounds the great circle once, at
+      // constants.km_decimals, and everything downstream comes off that value,
+      // so there is a single number to compare and no boundary to straddle -
+      // Madeira's 0.59502 answers 0.60 and cannot answer anything else.
+      assert.equal(
+        got.km,
+        want.km,
         want.port_name + " derived km " + got.km + " against the expected " + want.km
       )
+      assert.equal(got.route_km, Number((want.km * CONSTANTS.route_factor).toFixed(2)))
       // The gate the review CLI and the worker both read.
       const check = walkLib.minutesPresent(
         { walk_min: got.walk_min, taxi_min: got.taxi_min, basis: got.basis },
@@ -280,6 +289,52 @@ describe("deriveWalk over the nine reference ports", () => {
       got.basis.length >= METHOD.basis_min_chars,
       "basis is " + got.basis.length + " chars, floor is " + METHOD.basis_min_chars
     )
+  })
+
+  it("the sentence's own numbers redo to the sentence's own minutes (expected)", () => {
+    // The reviewer's actual job, done the way a reviewer does it: read the
+    // sentence, multiply, divide, and see the minute counts come back. Nothing
+    // here reads a coordinate or calls the derivation - only the string.
+    //
+    // The four ports this caught printed a great-circle and a route distance
+    // that were independently rounded views of one product: Ponta Delgada said
+    // 0.60 x 1.3 = 0.79, Madeira 0.60 x 1.3 = 0.77, Ibiza 1.54 x 1.3 = 2.01,
+    // Palma 2.19 x 1.3 = 2.84. A reviewer redoing the multiply gets a number
+    // the sentence does not contain.
+    const SENTENCE =
+      /great-circle ([\d.]+) km x route factor ([\d.]+) = ([\d.]+) km; walk at ([\d.]+) km\/h = (\d+) min; taxi at ([\d.]+) km\/h plus (\d+) min at the rank = (\d+) min/
+    for (const want of EXPECTED) {
+      const got = deriveWalk({
+        pack: methodPack,
+        method_name: METHOD_NAME,
+        country: want.country,
+        port_name: want.port_name,
+      })
+      assert.equal(got.ok, true, want.port_name + ": " + got.error)
+      const m = SENTENCE.exec(got.basis)
+      assert.ok(m, want.port_name + ": basis does not state its own derivation: " + got.basis)
+      const [, km, factor, routeKm, walkKmh, walkMin, taxiKmh, overhead, taxiMin] = m.map(Number)
+      assert.equal(
+        Number((km * factor).toFixed(2)),
+        routeKm,
+        want.port_name + ": " + km + " x " + factor + " is not the stated " + routeKm
+      )
+      assert.equal(
+        Math.ceil((routeKm / walkKmh) * 60),
+        walkMin,
+        want.port_name + ": " + routeKm + " km at " + walkKmh + " km/h is not " + walkMin + " min"
+      )
+      assert.equal(
+        Math.ceil((routeKm / taxiKmh) * 60) + overhead,
+        taxiMin,
+        want.port_name + ": taxi leg does not redo to " + taxiMin + " min"
+      )
+      // And the two the sentence states are the two the row carries: no
+      // tender port among the nine, so there is no allowance to add back.
+      assert.equal(got.tender_min, 0, want.port_name)
+      assert.equal(walkMin, got.walk_min, want.port_name)
+      assert.equal(taxiMin, got.taxi_min, want.port_name)
+    }
   })
 
   it("every derived basis clears the curated floor (boundary)", () => {
@@ -606,8 +661,12 @@ describe("the geodesic provider", () => {
     assert.equal(out.params.walk_speed_kmh, 4.5)
     assert.equal(out.params.taxi_speed_kmh, 25)
     assert.equal(out.params.taxi_overhead_min, 4)
-    assert.equal(out.params.great_circle_km, 1.544)
-    assert.equal(out.params.route_km, 2.007)
+    // The pack's km_decimals, not a second precision chosen in the provider:
+    // params_json and the basis state one distance for one walk.
+    assert.equal(out.params.great_circle_km, 1.54)
+    // 1.54 x 1.3 = 2.002, which is 2.00 at two places - and 2.00 is what the
+    // basis prints and what the 27 walk minutes come off.
+    assert.equal(out.params.route_km, 2)
   })
 
   it("an unknown port answers a named error, never minutes (error)", async () => {

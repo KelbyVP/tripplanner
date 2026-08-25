@@ -131,6 +131,16 @@ function checkConstants(issues, name, constants) {
   if (!wholeMinutes(constants.taxi_overhead_min)) {
     issues.push("method " + name + " constants.taxi_overhead_min is not whole minutes")
   }
+  // The precision the derivation CARRIES, not a display setting: the great
+  // circle is rounded to this many places before the route distance and the
+  // minutes come off it, so the basis sentence prints the numbers the
+  // arithmetic actually used. Zero places would round a 600 m walk to 1 km and
+  // six would print a sentence no reviewer can redo in their head, so it is a
+  // whole number between 1 and 4.
+  const places = constants.km_decimals
+  if (!wholeMinutes(places) || places < 1 || places > 4) {
+    issues.push("method " + name + " constants.km_decimals is not a whole number of 1 to 4")
+  }
   // The tender decision is DATA. A tender port is either derived plus a
   // curated allowance or excluded with a named error, and which one it is is
   // the pack's call, never the provider's.
