@@ -323,10 +323,21 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
     )
   })
 
-  it("the whole catalog still resolves, and days is the eighth entry (edge)", () => {
+  it("the whole catalog still resolves, and days is one of its entries (edge)", () => {
     installGlobals()
     assert.doesNotThrow(() => dispatch.validateAfterWriteCatalog())
-    assert.equal(Object.keys(catalog.AFTER_WRITE).length, 8)
+    // Not a hardcoded entry count: the table grows whenever any brief
+    // registers a check, so a count pinned here fails on somebody else's
+    // registration and says nothing about days. What matters is that days is
+    // registered and that every registered name resolves to a real body.
+    const names = Object.keys(catalog.AFTER_WRITE)
+    assert.ok(names.indexOf("days") >= 0, "days must stay registered")
+    for (const collectionName of names) {
+      assert.equal(
+        typeof dispatch.resolveAfterWriteCheck(catalog.AFTER_WRITE[collectionName]),
+        "function"
+      )
+    }
   })
 
   it("the Plane 1 kernel never learns the name (error)", () => {
@@ -560,7 +571,16 @@ describe("a days write through app.save() runs assertDayAshore (C1, C24)", () =>
     installGlobals()
   })
 
-  const store = { trips: { t1: { scope: "s1" } }, days: { d1: { scope: "s1", created_by: "u1" } } }
+  // scopes/s1 is here for Phase 1's assertCreateAuthor, which admits the
+  // author on the model create path: created_by must be a member of the
+  // row's effective scope. Without the scope row that check fails closed on
+  // its findRecordById, so every days create in this seam would raise
+  // "missing scopes/s1" before assertDayAshore ever ran.
+  const store = {
+    trips: { t1: { scope: "s1" } },
+    days: { d1: { scope: "s1", created_by: "u1" } },
+    scopes: { s1: { members: ["u1"] } },
+  }
 
   it("a well-formed day commits (expected)", () => {
     const handlers = handlersFor(registered.create, "days")
