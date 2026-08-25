@@ -5,6 +5,7 @@
 import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
+import { admissibleAuthor } from "./lib/scope-author.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -45,10 +46,33 @@ export async function upsertTaskByPlan(pb, notice, opts) {
   }
 
   const work = plan.notice
+  // The author is admitted against the row's OWN scope, per notice, not taken
+  // from the seed identity. A passport prompt lands in the passport's personal
+  // scope, which the seed author is usually not a member of, and
+  // scope_lib.assertCreateAuthor refuses that create with a 400. Decide it
+  // before any I/O: on a cutover the rejection would otherwise arrive after the
+  // delete below, losing the task, and upsertNotices has no per-notice catch,
+  // so one such notice would abort the entire seed run.
+  const author = await admissibleAuthor(
+    pb,
+    work.scope_id,
+    [work.created_by, createdBy],
+    { cache: opts.scopeMembersCache, asIdList: util.asIdList }
+  )
+  if (!author) {
+    console.error(
+      "task-upsert: no admissible author in scope " +
+        work.scope_id +
+        " for " +
+        sanitized.concern_key +
+        "; skipped"
+    )
+    return { wrote: false, action: "skip_no_author", record: existingRow || undefined }
+  }
   const fields = noticeToTaskFields(work)
   const body = {
     scope: work.scope_id,
-    created_by: createdBy,
+    created_by: author,
     ...fields,
     trip: work.trip_id || undefined,
   }

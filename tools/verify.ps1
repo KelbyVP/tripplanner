@@ -357,6 +357,7 @@ try {
     "tests/tools/coverage_gaps.test.js",
     "tests/tools/generated_code.test.js",
     "tests/tools/deliver_notices.test.js",
+    "tests/tools/task_author_admission.test.js",
     "tests/tools/coverage_includes.test.js",
     "tests/tools/content_manifest.test.js",
     "tests/tools/verify_prod.test.js",
