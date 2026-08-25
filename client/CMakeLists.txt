@@ -74,6 +74,9 @@ set(TP_SOURCES
     src/artwork/DayIdentityDescriptor.cpp
     src/artwork/OccasionMapper.cpp
     src/artwork/OccasionDescriptor.cpp
+    # Brief 14 K15. A fifth descriptor, not a fifth channel class: the endpoint
+    # shapes, the actor gate, the create body and the store are values.
+    src/artwork/CheckinDescriptor.cpp
     src/fixture/DayTripRepository.cpp
     src/artwork/AssetReplyRouter.cpp
     src/artwork/ArtworkPipelineLog.cpp

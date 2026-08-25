@@ -198,6 +198,17 @@ namespace {
 
 LeaveByViewModel::CreateAttach g_createAttach = nullptr;
 
+/// Brief 14 K25's table, by name. shareRefusalLines() is still the one place
+/// the five wordings are spelled; this is what stops a caller reading one of
+/// them out with a bare number, which is unreadable at the call site and is
+/// also the shape Brief 12's K22 sweep bans for clocks.
+enum class ShareRefusal { NoChannel, NotAllowed, NoDay, Queued, Refused };
+
+QString refusalLine(ShareRefusal row)
+{
+    return LeaveByViewModel::shareRefusalLines().value(static_cast<int>(row));
+}
+
 } // namespace
 
 void LeaveByViewModel::setCreateAttach(CreateAttach fn)
@@ -401,8 +412,51 @@ void LeaveByViewModel::setGroupFeed(const GroupFeed &feed)
 {
     m_hasFeed = true;
     m_feed = feed;
+    // K13. Only whoever listed the feed knows which of these authors is the
+    // person holding the phone, so the id rides in with the rows. An empty one
+    // leaves whatever was set directly in place rather than un-naming the
+    // reader on the first repaint.
+    if (!feed.selfUserId.isEmpty())
+        m_selfUserId = feed.selfUserId;
     refreshGroupRows();
     emit fixtureChanged();
+}
+
+void LeaveByViewModel::pullGroupFeed()
+{
+    if (!m_repo)
+        return;
+    const std::optional<GroupFeed> feed = m_repo->groupFeed();
+    if (!feed)
+        return; // K11 rung 2: no channel is not the same as nobody has shared
+    m_hasFeed = true;
+    m_feed = *feed;
+    if (!feed->selfUserId.isEmpty())
+        m_selfUserId = feed->selfUserId;
+}
+
+void LeaveByViewModel::applyShareOutcome(const QString &outcome)
+{
+    // K25's whole table, in one place. `sent` and "no tap yet" both say
+    // nothing: the row the tap created is the feedback, and a line that stayed
+    // up after a successful share would read as a failure.
+    if (outcome.isEmpty() || outcome == QLatin1String("sent")) {
+        setRefusal(QString());
+        return;
+    }
+    if (outcome == QLatin1String("denied"))
+        setRefusal(refusalLine(ShareRefusal::NotAllowed));
+    else if (outcome == QLatin1String("no-day"))
+        setRefusal(refusalLine(ShareRefusal::NoDay));
+    else if (outcome == QLatin1String("queued"))
+        setRefusal(refusalLine(ShareRefusal::Queued));
+    else if (outcome == QLatin1String("refused"))
+        setRefusal(refusalLine(ShareRefusal::Refused));
+    else
+        // `off`, and any word a repository invents. There is nowhere legal to
+        // send it either, so it lands on the same first row rather than on a
+        // sixth wording nobody wrote.
+        setRefusal(refusalLine(ShareRefusal::NoChannel));
 }
 
 void LeaveByViewModel::setSelfUserId(const QString &userId)
@@ -426,6 +480,11 @@ void LeaveByViewModel::notifyAll()
     // The snapshot goes first now: Brief 14 K19 makes the group rows depend on
     // hasLeaveBy, and hasLeaveBy is the snapshot's answer.
     m_snapshot = compute();
+    // Brief 14. The live feed and the settled outcome of the last tap arrive on
+    // the same signal as everything else, so a card that filled in and a tap
+    // that landed are one repaint rather than two seams.
+    pullGroupFeed();
+    applyShareOutcome(m_repo ? m_repo->shareOutcome() : QString());
     refreshGroupRows();
     m_subRows.setRows(m_snapshot.rows);
     updateTick();
@@ -593,15 +652,23 @@ void LeaveByViewModel::setRefusal(const QString &line)
     emit shareRefusalLineChanged();
 }
 
-void LeaveByViewModel::shareStatus(const QString &)
+void LeaveByViewModel::shareStatus(const QString &status)
 {
-    // K25. There is no channel in this half of the brief, so every tap refuses,
-    // and it refuses out loud. A control that quietly did nothing would leave a
-    // traveler believing the rest of the party can see where they are.
+    // K25. A tap never does nothing. With no repository there is nowhere for the
+    // row to go and the screen says so; with one, the repository owns the actor
+    // gate, the ids and the pending create, and answers what became of it.
     //
-    // An unrecognised verb lands here too: there is nowhere legal to send it
-    // either, and inventing a sixth wording for it would be a second table.
-    setRefusal(shareRefusalLines().constFirst());
+    // K8: the number that goes with the verb is a COPY of the one already on
+    // this screen, and it is absent on a day with no leave-by answer - never
+    // zero, which is the loudest thing the card can say about a person.
+    if (!m_repo) {
+        setRefusal(refusalLine(ShareRefusal::NoChannel));
+        return;
+    }
+    m_repo->shareCheckin(status, hasLeaveBy()
+                                     ? std::optional<int>(slackMinutes())
+                                     : std::nullopt);
+    applyShareOutcome(m_repo->shareOutcome());
 }
 
 double LeaveByViewModel::journeyProgress() const

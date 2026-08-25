@@ -155,6 +155,13 @@ tp_add_cpp_test(tst_leave_by_engine tst_leave_by_engine.cpp)
 # and no transport on this binary either, and no Network module.
 tp_add_cpp_test(tst_group_line tst_group_line.cpp)
 
+# Brief 14 seam 5: the checkins descriptor on AssetChannel - the actor gate, the
+# id resolution, the append-only pending create, and the {listed, items} store.
+# Fake transport. No Network module on this binary (K15).
+tp_add_cpp_test(tst_group_channel tst_group_channel.cpp)
+target_include_directories(tst_group_channel PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
 # Brief 13 seam 5: the atomic JSON store and the per-date leave-by cache, plus
 # the ViewModel's use of both. Temp roots only; FakeTripRepository supplies the
 # live rows a fixture cannot express. No transport and no Network module.

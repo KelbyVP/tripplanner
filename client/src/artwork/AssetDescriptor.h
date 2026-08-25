@@ -83,6 +83,58 @@ struct AssetOccasionOps {
                        const QString &dayId, const QJsonArray &items);
 };
 
+/// The opt-in group half of a descriptor (Brief 14 K15, K16, K23, K25).
+///
+/// Artwork, caption, day identity and occasions leave every slot null, exactly
+/// as they do with AssetIdentityOps and AssetOccasionOps above, so AssetChannel's
+/// group path is inert for them and a fifth asset type is a descriptor rather
+/// than a GroupChannel class. The endpoint shapes, the actor gate, the create
+/// body, the store and the pending file all arrive here as VALUES.
+///
+/// This is the first op-block that WRITES. That is why the create body is a
+/// function too: the one place that decides which columns a check-in carries is
+/// a pure function beside the endpoint it posts to, so a position-shaped key
+/// cannot be added by a caller that never read K5.
+struct AssetGroupOps {
+    /// K16 step 2. Does this login have a `travelers` row of its own? A login
+    /// that does not is somebody's spare account, not a person on the pier.
+    QUrl (*travelerProbeUrl)(const QUrl &base, const QString &userId);
+    /// K25's fallback leg, the caption path's own shape. Used only when the
+    /// Brief 10 snapshot has not already answered, because a date filter with no
+    /// trip clause can select another trip's day.
+    QUrl (*dayByDateUrl)(const QUrl &base, const QString &date);
+    /// K6 and K10. The whole trip's feed, newest first, with the author
+    /// expanded, wide enough that one busy traveler cannot push another off it.
+    QUrl (*listUrl)(const QUrl &base, const QString &tripId);
+    QUrl (*createUrl)(const QUrl &base);
+    /// K5, K8. status plus the resolved ids, and the tap-time slack only when
+    /// there was one. An absent slack is absent from the body: it must not
+    /// arrive as a very tight zero.
+    QJsonObject (*createBody)(const QString &status, bool hasSlack, int slackMinutes,
+                              const QString &tripId, const QString &dayId,
+                              const QString &scope);
+    /// K16 step 1, read off the login before a socket is opened.
+    bool (*actorAllowed)(const QString &email);
+    /// K23. Exactly {listed, items:[raw rows]} at group/<userId>.json. A hit
+    /// carrying an empty array is an answered empty day, not a miss, so the hit
+    /// is reported through the return value.
+    bool (*cacheRead)(const QString &root, const QString &userId, bool *listed,
+                      QJsonArray *items);
+    bool (*cacheWrite)(const QString &root, const QString &userId, bool listed,
+                       const QJsonArray &items);
+    /// K6. One pending create per user. The newest tap replaces the one before
+    /// it, and the tick is what sends it.
+    ///
+    /// Keyed on the LOGIN, not on the user id the store above uses: a tap can
+    /// land before the first auth reply does, and a file keyed on an id nobody
+    /// knows yet is a file that is never written. Two logins on one device
+    /// still get two files, so a queued tap cannot be sent as somebody else.
+    bool (*pendingRead)(const QString &root, const QString &actorKey, QJsonObject *out);
+    bool (*pendingWrite)(const QString &root, const QString &actorKey,
+                         const QJsonObject &body);
+    void (*pendingClear)(const QString &root, const QString &actorKey);
+};
+
 struct AssetDescriptor {
     QLatin1StringView name;
     QLatin1StringView collection;
@@ -95,6 +147,7 @@ struct AssetDescriptor {
     int refreshMs;
     AssetIdentityOps identity;
     AssetOccasionOps occasions;
+    AssetGroupOps group;
 };
 
 extern const AssetDescriptor kArtworkDescriptor;

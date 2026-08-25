@@ -3,6 +3,7 @@
 #include "ArtworkEnsure.h"
 #include "AssetDescriptor.h"
 #include "AssetReplyRouter.h"
+#include "GroupLine.h"
 #include "IAssetTransport.h"
 
 #include <QDate>
@@ -88,6 +89,38 @@ public:
     /// none | lastGood | live | empty. The repository adds `fixture`.
     QString occasionSource() const;
     QString occasionLastError() const;
+
+    // Brief 14 opt-in check-ins. Inert unless the descriptor carries group ops.
+    /// K25's first leg. The Brief 10 snapshot already holds all three; when it
+    /// does, no day is looked up at all.
+    void setGroupIds(const QString &tripId, const QString &dayId, const QString &scope);
+    /// K25's fallback key. Only read when the three ids above are not all set.
+    void setGroupDate(const QDate &date);
+    /// K16, K23, K25 in one step: gate the actor, resolve the ids, send whatever
+    /// tap is pending, and list the feed. Returns before any reply.
+    void ensureGroup();
+    /// The 15 s tick. A denied actor and an unconfigured build both no-op, so a
+    /// timer that keeps running reaches no host.
+    void refreshGroup();
+    GroupFeed groupFeed() const;
+    /// unknown | allowed | denied (K16). The repository stops ticking on denied.
+    QString groupActorState() const;
+    /// Whether this build is POINTED at a server: group ops wired, and a host
+    /// and password configured. K11 rung 2 turns on exactly this - a wired but
+    /// unpointed channel is still a design fixture, so the repository reports
+    /// "no feed" rather than "a channel that has not answered", and the
+    /// authored look-lock rows survive.
+    bool groupIsConfigured() const;
+    /// groupIsConfigured() AND an actor the gate has not turned down. The
+    /// repository asks before it starts its clock, because a timer that runs
+    /// for the life of a look-lock process is a timer somebody later gives work.
+    bool groupCanRun() const;
+    /// K6, K25. Records one pending create and returns the immediate outcome:
+    /// off | denied | no-day | queued. It never posts - the tick does, so three
+    /// taps with no signal become one append carrying the newest verb.
+    QString shareCheckin(const QString &status, bool hasSlack, int slackMinutes);
+    /// "" | off | denied | no-day | queued | refused | sent (K25).
+    QString shareOutcome() const;
 
     void ensurePostcard();
     void prefetchPostcard();
@@ -183,6 +216,20 @@ private:
     QSet<QString> m_occasionPrefetching;
     bool m_occasionInFlight{false};
     bool m_occasionAttempted{false};
+    // Brief 14. The group half's whole state: the resolved ids, the actor
+    // verdict, the listed feed, and the outcome of the last tap.
+    QString m_groupTripId;
+    QString m_groupDayId;
+    QString m_groupScope;
+    QDate m_groupDate;
+    QString m_groupActor;
+    bool m_groupListed{false};
+    bool m_groupListedKnown{false};
+    QJsonArray m_groupItems;
+    bool m_groupInFlight{false};
+    bool m_groupAttempted{false};
+    bool m_groupLoaded{false};
+    QString m_groupShareOutcome;
     ArtworkEnsure m_ensure;
     bool m_running{false};
     QVector<AssetJob> m_queue;
@@ -223,6 +270,22 @@ private:
                            const QJsonArray &items);
     void logOccasions(const QString &state) const;
     void finishOccasions(const QString &state, const QString &error);
+    /// K23. Read once per process, after auth: the store is keyed by the user
+    /// id, and nothing knows that id until the login has come back.
+    void loadGroupLastGood();
+    /// K16 step 2, run once. A verdict already reached is not re-probed, so a
+    /// denied login costs one request for the life of the process.
+    void probeTravelerThen(std::function<void(bool)> done);
+    /// K25. Snapshot ids first; the caption-style day list only if they are not
+    /// all in hand. `false` means there is nothing legal to file against.
+    void resolveGroupIdsThen(std::function<void(bool)> done);
+    /// K6. Sends the one pending create, if there is one, before the list runs,
+    /// so the feed the traveler sees already contains the tap they just made.
+    void sendPendingCheckinThen(std::function<void()> done);
+    void listGroup();
+    bool groupIdsResolved() const;
+    QString setShareOutcome(const QString &outcome);
+    void finishGroup();
     void resetPipeline();
     void pump();
     void finishChain();

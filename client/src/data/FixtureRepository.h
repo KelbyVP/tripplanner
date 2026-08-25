@@ -35,6 +35,9 @@ public:
     bool canEditChecklist() const override;
     QString enqueue(const FieldWrite &write) override;
     QVector<WriteReceipt> pending() const override;
+    std::optional<GroupFeed> groupFeed() const override;
+    void shareCheckin(const QString &status, std::optional<int> slackMinutes) override;
+    QString shareOutcome() const override;
 
 private:
     void rebuild();
@@ -47,4 +50,8 @@ private:
     DayRow m_day;
     bool m_hasDay{false};
     SyncState m_state{SyncState::Idle};
+    /// K25. The fixture cannot send a check-in anywhere, and a control that
+    /// quietly did nothing is worse than one that says it did not, so the
+    /// refusal is remembered rather than dropped.
+    QString m_shareOutcome;
 };

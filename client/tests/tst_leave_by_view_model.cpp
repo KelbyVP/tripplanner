@@ -227,6 +227,15 @@ private slots:
     void theFourShareLabelsAreFrozen();
     void theScreenHidesTheCardAndPaintsTheShareRow();
 
+    void theFeedArrivesThroughTheRepositorySeam();
+    void aRepositoryWithNoGroupChannelLeavesTheFixtureRungAlone();
+    void shareAsTheServiceLoginSaysTheLoginCannotShare();
+    void shareWithNoResolvedDaySaysThereIsNoDayYet();
+    void aQueuedShareSaysItIsWaitingForSignal();
+    void aRefusedShareSaysTheServerSaidNo();
+    void aSettledShareClearsTheLine();
+    void theTapCarriesTheTapTimeSlackAndNothingElse();
+
 private:
     ITripRepository *wrap(FixtureTrip *trip)
     {
@@ -1677,6 +1686,12 @@ void TstLeaveByViewModel::anIdleSessionKeepsTheLookLockStrings()
              today->findChild<ArtworkSession *>()->tripRepository());
     QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:05"));
     QCOMPARE(leaveBy->clockLine(), QStringLiteral("2:47 ship time"));
+    // Brief 14 K11 rung 2. The session wires a group channel, but it is pointed
+    // at nothing, so the card is still a mockup and the two authored rows are
+    // still the honest thing to paint. A wired-but-unpointed channel reporting
+    // itself as "has not listed yet" would have blanked every look-lock plate.
+    QCOMPARE(leaveBy->groupRows()->rowCount(), 2);
+    QVERIFY(leaveBy->hasGroup());
 
     delete leaveBy;
     delete today;
@@ -2016,6 +2031,179 @@ void TstLeaveByViewModel::theScreenHidesTheCardAndPaintsTheShareRow()
     QVERIFY(screen.contains(QStringLiteral("visible: LeaveBy.hasLeaveBy")));
     QVERIFY(screen.contains(QStringLiteral("LeaveBy.shareRefusalLine")));
     QVERIFY(screen.contains(QStringLiteral("LeaveBy.shareStatus(")));
+}
+
+void TstLeaveByViewModel::theFeedArrivesThroughTheRepositorySeam()
+{
+    // Brief 14 K15. The ViewModel names no channel and asks no transport for
+    // anything: whoever holds the channel answers groupFeed() on the one seam
+    // ViewModels already depend on, and the card composes from that.
+    qputenv("TP_URL", "http://group-seam.test");
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+
+    GroupFeed feed;
+    feed.listedKnown = true;
+    feed.listed = true;
+    feed.selfUserId = QStringLiteral("u-self");
+    feed.items = {slack(checkin(QStringLiteral("u-self"), QStringLiteral("Kelby"),
+                                QStringLiteral("at_pier"), 1, QStringLiteral("c1")),
+                        60),
+                  slack(checkin(QStringLiteral("u-jill"), QStringLiteral("Jill"),
+                                QStringLiteral("still_out"), 2, QStringLiteral("c2")),
+                        15)};
+    repo.setGroupFeed(feed);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+
+    // K13 rides the feed: the repository knows which login listed it, so the
+    // reader's own row is the one that says You without a second setter.
+    QCOMPARE(paintedLines(vm),
+             QStringList({QStringLiteral("Jill - still ashore"),
+                          QStringLiteral("You - at the pier")}));
+    QVERIFY(vm.hasGroup());
+    qunsetenv("TP_URL");
+}
+
+void TstLeaveByViewModel::aRepositoryWithNoGroupChannelLeavesTheFixtureRungAlone()
+{
+    // K11 rung 2, unchanged by the live half. A repository with no group channel
+    // answers "there is no feed" rather than "nobody has shared", so an
+    // unconfigured build still paints the authored look-lock rows.
+    qunsetenv("TP_URL");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QVERIFY(!wrap(&m_fixture)->groupFeed().has_value());
+    QCOMPARE(vm.groupRows()->rowCount(), 2);
+}
+
+void TstLeaveByViewModel::shareAsTheServiceLoginSaysTheLoginCannotShare()
+{
+    // K16, K25 row 2. The artwork worker is a member of the scope, so the
+    // server would take the row; the client refuses first, and says so.
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+    repo.setNextShareOutcome(QStringLiteral("denied"));
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+    vm.shareStatus(QStringLiteral("heading_back"));
+
+    QCOMPARE(vm.shareRefusalLine(), QStringLiteral("This login cannot share."));
+    QCOMPARE(repo.shareCalls, 1);
+}
+
+void TstLeaveByViewModel::shareWithNoResolvedDaySaysThereIsNoDayYet()
+{
+    // K25 row 3. Nothing legal to file the row against, so the tap is refused
+    // rather than posted at whatever day happened to be nearest.
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+    repo.setNextShareOutcome(QStringLiteral("no-day"));
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+    vm.shareStatus(QStringLiteral("at_pier"));
+
+    QCOMPARE(vm.shareRefusalLine(), QStringLiteral("No day to share yet."));
+}
+
+void TstLeaveByViewModel::aQueuedShareSaysItIsWaitingForSignal()
+{
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+    repo.setNextShareOutcome(QStringLiteral("queued"));
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+    QSignalSpy refused(&vm, &LeaveByViewModel::shareRefusalLineChanged);
+    vm.shareStatus(QStringLiteral("still_out"));
+
+    QCOMPARE(vm.shareRefusalLine(), QStringLiteral("Queued until you reconnect."));
+    QCOMPARE(refused.count(), 1);
+}
+
+void TstLeaveByViewModel::aRefusedShareSaysTheServerSaidNo()
+{
+    // The settled outcome arrives on the repository's own signal, a tick after
+    // the tap, so this is the path that proves the line is not only the
+    // immediate answer.
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+    repo.setNextShareOutcome(QStringLiteral("queued"));
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+    vm.shareStatus(QStringLiteral("heading_back"));
+    QCOMPARE(vm.shareRefusalLine(), QStringLiteral("Queued until you reconnect."));
+
+    repo.settleShare(QStringLiteral("refused"));
+    QCOMPARE(vm.shareRefusalLine(), QStringLiteral("The server refused that."));
+}
+
+void TstLeaveByViewModel::aSettledShareClearsTheLine()
+{
+    // A tap that landed says nothing at all. The row it created is the feedback.
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+    repo.setNextShareOutcome(QStringLiteral("queued"));
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+    vm.shareStatus(QStringLiteral("heading_back"));
+    QVERIFY(!vm.shareRefusalLine().isEmpty());
+
+    repo.settleShare(QStringLiteral("sent"));
+    QVERIFY(vm.shareRefusalLine().isEmpty());
+}
+
+void TstLeaveByViewModel::theTapCarriesTheTapTimeSlackAndNothingElse()
+{
+    // K1, K8. A copy of the number already on this screen goes with the verb,
+    // and nothing else does - there is no position to send and no way to send
+    // one. A day with no leave-by answer sends the verb alone.
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(halifaxRow());
+    repo.setNextShareOutcome(QStringLiteral("queued"));
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+    vm.shareStatus(QStringLiteral("heading_back"));
+
+    QCOMPARE(repo.lastShareStatus, QStringLiteral("heading_back"));
+    QVERIFY(repo.lastShareSlack.has_value());
+    QCOMPARE(repo.lastShareSlack.value(), vm.slackMinutes());
+
+    DayRow sea = halifaxRow();
+    sea.kind = QStringLiteral("sea");
+    FakeTripRepository seaRepo;
+    seaRepo.setVisible(m_fixture.data());
+    seaRepo.setVisibleRow(sea);
+    seaRepo.setNextShareOutcome(QStringLiteral("queued"));
+    LeaveByViewModel seaVm(nullptr);
+    seaVm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    seaVm.setTripRepository(&seaRepo);
+    seaVm.shareStatus(QStringLiteral("still_out"));
+
+    QVERIFY(!seaVm.hasLeaveBy());
+    QVERIFY(!seaRepo.lastShareSlack.has_value());
 }
 
 QTEST_MAIN(TstLeaveByViewModel)

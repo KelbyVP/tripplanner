@@ -2,6 +2,7 @@
 
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
+#include "CheckinDescriptor.h"
 #include "DayIdentityDescriptor.h"
 #include "DayIdentityProject.h"
 #include "DayTripRepository.h"
@@ -24,7 +25,10 @@ public:
     AssetChannel captions{transport, kCaptionDescriptor};
     AssetChannel identity{transport, kDayIdentityDescriptor};
     AssetChannel occasions{transport, kOccasionDescriptor};
-    DayTripRepository repository{FixtureRepository::instance(), &identity, &occasions};
+    // Brief 14 K15. A fifth descriptor on the same class and the same transport.
+    AssetChannel group{transport, kCheckinDescriptor};
+    DayTripRepository repository{FixtureRepository::instance(), &identity, &occasions,
+                                 &group};
 };
 
 namespace {
@@ -98,6 +102,10 @@ void ArtworkSession::configureFromEnvironment()
         // Brief 11 K16: a new root, and a file that shares only its name with
         // the caption store. Different shape, different owner.
         {&m_impl->occasions, QLatin1StringView("/occasions/")},
+        // Brief 14 K23: group/<userId>.json, and the one pending create beside
+        // it. No TP_GROUP_EMAIL - the same login rides every channel, and the
+        // K16 actor gate is what decides whether this one may share.
+        {&m_impl->group, QLatin1StringView("/group/")},
     };
     for (const WiredChannel &row : wired) {
         row.channel->setBaseUrl(url);
@@ -130,7 +138,7 @@ AssetChannel *ArtworkSession::captionChannel()
 AssetChannel *ArtworkSession::channel(const AssetDescriptor &descriptor)
 {
     AssetChannel *const all[] = {&m_impl->channel, &m_impl->captions, &m_impl->identity,
-                                 &m_impl->occasions};
+                                 &m_impl->occasions, &m_impl->group};
     for (AssetChannel *candidate : all) {
         if (candidate->descriptor().name == descriptor.name)
             return candidate;
