@@ -33,6 +33,12 @@ $files = @(
   "after_write_lib.js",
   "denorm.pb.js",
   "dispatch/after_write.js",
+  # Brief 14: the request-level body-guard engine and its pure lib. denorm.pb.js
+  # requires dispatch/request_body.js on every create and update request, and
+  # after_write_lib.js requires checkin_lib.js for assertCheckinRefs. Half of
+  # this pair on the destination throws at require time on the first write.
+  "dispatch/request_body.js",
+  "checkin_lib.js",
   # Brief 12: after_write_lib.js requires ashore_lib.js for assertDayAshore,
   # and ashore_lib.js re-exports timeline_lib.js's parser, which drags in the
   # cash planner and its two companions. Ship all five or the first days write

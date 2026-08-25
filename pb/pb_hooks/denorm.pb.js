@@ -49,6 +49,7 @@
 onBootstrap((e) => {
   e.next()
   require(`${__hooks}/dispatch/after_write.js`).validateAfterWriteCatalog(e.app)
+  require(`${__hooks}/dispatch/request_body.js`).validateRequestBodyCatalog()
 })
 
 onRecordCreate((e) => {
@@ -90,19 +91,19 @@ onRecordDelete((e) => {
 /**
  * Request half, create: the caller's identity. No scope stamping and no
  * AFTER_WRITE here - onRecordCreate owns both, and fires inside this same save.
+ *
+ * `requestGate` runs the catalog REQUEST_BODY guards and answers whether the
+ * Plane 1 request checks apply at all. It lives in dispatch/request_body.js,
+ * not as a helper in this file: PocketBase runs each handler in its own
+ * runtime, so a function declared at module scope here is simply not defined
+ * when the handler executes, and every write in the instance 400s.
  */
 onRecordCreateRequest((e) => {
+  if (require(`${__hooks}/dispatch/request_body.js`).requestGate(e)) {
+    e.next()
+    return
+  }
   var lib = require(`${__hooks}/scope_lib.js`)
-  var name = e.collection.name
-
-  if (lib.kernelSkips(name)) {
-    e.next()
-    return
-  }
-  if (!lib.collectionHasScopeField(e.collection)) {
-    e.next()
-    return
-  }
 
   if (lib.isSuperuser(e)) {
     // Do NOT stamp created_by from e.auth (_superusers vs users relation).
@@ -124,7 +125,7 @@ onRecordCreateRequest((e) => {
   // A child collection inherits its parent's scope, and membership of that
   // scope was checked when the parent was created. Only a row that names its
   // own scope needs the caller checked against it.
-  if (!lib.parentScope(e.app, name, e.record)) {
+  if (!lib.parentScope(e.app, e.collection.name, e.record)) {
     var scopeId = lib.asId(e.record.get("scope"))
     if (!scopeId) {
       throw new BadRequestError("scope is required")
@@ -143,17 +144,13 @@ onRecordCreateRequest((e) => {
  * request's own save runs.
  */
 onRecordUpdateRequest((e) => {
+  // A PATCH is another chance to send a key the schema has no column for, so
+  // the same gate runs here.
+  if (require(`${__hooks}/dispatch/request_body.js`).requestGate(e)) {
+    e.next()
+    return
+  }
   var lib = require(`${__hooks}/scope_lib.js`)
-  var name = e.collection.name
-
-  if (lib.kernelSkips(name)) {
-    e.next()
-    return
-  }
-  if (!lib.collectionHasScopeField(e.collection)) {
-    e.next()
-    return
-  }
 
   if (!lib.isSuperuser(e)) {
     if (!e.auth || !e.auth.id) {

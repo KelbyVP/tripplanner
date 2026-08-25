@@ -781,4 +781,95 @@ describe("TripPlanner access isolation", () => {
     }
     assert.ok(rejected, "unknown trip must fail")
   })
+
+  // ---------------------------------------------------------------- Brief 14
+  //
+  // `checkins` is T2 and it is the first collection whose whole purpose is to
+  // show one traveler's state to another. Assertion 1 already sweeps it, since
+  // it iterates the live collection list against contract A5. These four say
+  // the specific thing the brief promises: a tap is consent to THAT scope and
+  // to no other, and nobody may rewrite somebody else's row.
+
+  it("28: Brief 14 - a Scope A check-in is visible to every Scope A member", async () => {
+    const kelby = await authAs("kelby")
+    const row = await kelby.collection("checkins").create({
+      scope: fixture.scopes.A,
+      created_by: fixture.users.kelby.id,
+      status: "heading_back",
+      slack_minutes: 26,
+      trip: fixture.trip,
+    })
+    assert.equal(row.created_by, fixture.users.kelby.id)
+    const clint = await authAs("clint")
+    const rows = await listAll(clint, "checkins")
+    assert.ok(
+      rows.some((r) => r.id === row.id),
+      "assertion 28: Clint must see Kelby's Scope A check-in"
+    )
+  })
+
+  it("29: Brief 14 - a couple-scope check-in never reaches the other couple", async () => {
+    const kelby = await authAs("kelby")
+    const row = await kelby.collection("checkins").create({
+      scope: fixture.scopes.B,
+      created_by: fixture.users.kelby.id,
+      status: "at_pier",
+      trip: fixture.trip,
+    })
+    const clint = await authAs("clint")
+    const rows = await listAll(clint, "checkins")
+    assert.equal(
+      rows.some((r) => r.id === row.id),
+      false,
+      "assertion 29: Clint listed a Scope B check-in"
+    )
+    await assert.rejects(
+      () => clint.collection("checkins").getOne(row.id),
+      (err) => {
+        const s = statusOf(err)
+        assert.ok(s === 404 || s === 403, `expected 404/403, got ${s}`)
+        return true
+      }
+    )
+  })
+
+  it("30: Brief 14 - a co-member cannot rewrite another traveler's check-in", async () => {
+    // Append-only means the feed is a record of what each person said, so a
+    // scope member editing someone else's verb is the one write T2 must refuse
+    // even inside a scope both of them belong to.
+    const kelby = await authAs("kelby")
+    const row = await kelby.collection("checkins").create({
+      scope: fixture.scopes.A,
+      created_by: fixture.users.kelby.id,
+      status: "still_out",
+      trip: fixture.trip,
+    })
+    const jill = await authAs("jill")
+    await assert.rejects(
+      () => jill.collection("checkins").update(row.id, { status: "stopped" }),
+      (err) => {
+        const s = statusOf(err)
+        assert.ok(s === 404 || s === 403 || s === 400, `expected reject, got ${s}`)
+        return true
+      }
+    )
+  })
+
+  it("31: Brief 14 - an outsider cannot append a check-in to a scope", async () => {
+    const outsider = await authAs("outsider")
+    await assert.rejects(
+      () =>
+        outsider.collection("checkins").create({
+          scope: fixture.scopes.A,
+          created_by: fixture.users.outsider.id,
+          status: "at_pier",
+          trip: fixture.trip,
+        }),
+      (err) => {
+        const s = statusOf(err)
+        assert.ok(s === 403 || s === 400, `expected 403/400, got ${s}: ${err.message}`)
+        return true
+      }
+    )
+  })
 })

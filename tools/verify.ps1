@@ -377,6 +377,9 @@ try {
     "tests/occasions/display_fields.test.js",
     "tests/ashore/lib.test.js",
     "tests/ashore/hooks.test.js",
+    "tests/checkin/lib.test.js",
+    "tests/checkin/catalog.test.js",
+    "tests/checkin/integration_hooks.test.js",
     "tests/timeline/ashore_drafts.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).

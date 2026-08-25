@@ -291,6 +291,105 @@ function assertDayAshore(app, record) {
   }
 }
 
+/**
+ * Brief 14 K3, security half: a check-in has to be about this voyage, and its
+ * author has to be a person on it.
+ *
+ * The rule table lives once, in checkin_lib.decideCheckinRefs, which touches
+ * nothing. This body does the reads and turns the message list into the 400.
+ *
+ * Runs on the MODEL hook, so an app.save() from a tool or another hook is
+ * checked too (C1/C24) - a request-only guard would leave the whole hook-side
+ * path open, and this is the check that decides whose slack number crosses a
+ * scope boundary.
+ *
+ * Every lookup fails CLOSED. A relation that does not resolve raises here; it
+ * never degrades into an empty fact that the pure table would then read as
+ * "no opinion" and pass.
+ */
+function assertCheckinRefs(app, record) {
+  var lib = require(`${__hooks}/checkin_lib.js`)
+  var tripId = asId(record.get("trip"))
+  var scopeId = asId(record.get("scope"))
+  var dayId = asId(record.get("day"))
+  var authorId = asId(record.get("created_by"))
+
+  var facts = {
+    status: record.get("status"),
+    tripId: tripId,
+    scopeTripId: "",
+    hasDay: !!dayId,
+    dayTripId: "",
+    authorEmail: "",
+    authorHasTravelerRow: false,
+    authorIsScopeMember: false,
+  }
+
+  if (tripId) {
+    try {
+      app.findRecordById("trips", tripId)
+    } catch (err) {
+      throw new BadRequestError("checkins.trip not found")
+    }
+  }
+  if (scopeId) {
+    var scope
+    try {
+      scope = app.findRecordById("scopes", scopeId)
+    } catch (err) {
+      throw new BadRequestError("checkins.scope not found")
+    }
+    facts.scopeTripId = asId(scope.get("trip"))
+    facts.authorIsScopeMember = userInMembers(app, scopeId, authorId)
+  }
+  if (dayId) {
+    var day
+    try {
+      day = app.findRecordById("days", dayId)
+    } catch (err) {
+      throw new BadRequestError("checkins.day not found")
+    }
+    facts.dayTripId = asId(day.get("trip"))
+  }
+  if (authorId) {
+    var author
+    try {
+      author = app.findRecordById("users", authorId)
+    } catch (err) {
+      throw new BadRequestError("checkins.created_by not found")
+    }
+    facts.authorEmail = author.get("email")
+    facts.authorHasTravelerRow = hasTravelerRow(app, authorId)
+  }
+
+  var errors = lib.decideCheckinRefs(facts)
+  if (errors.length) {
+    throw new BadRequestError(errors.join("; "))
+  }
+}
+
+/**
+ * Is this user a traveler on the voyage at all (K16, server half)?
+ *
+ * Existence-only, and deliberately not scope-matched: travelers rows sit on the
+ * PERSONAL scopes (D, E, C in the reference trip) while a check-in sits on the
+ * couple or party scope, so a scope-equal test would refuse every real
+ * traveler. What it excludes is a login with no traveler row at all - a service
+ * account, or a scope member added for one document.
+ *
+ * Fails CLOSED: an app that cannot answer is not an app that answered "yes".
+ */
+function hasTravelerRow(app, userId) {
+  if (!userId) return false
+  if (!app || typeof app.findRecordsByFilter !== "function") {
+    throw new BadRequestError("checkins: travelers lookup unavailable")
+  }
+  var rows = app.findRecordsByFilter("travelers", "user = {:user}", "", 1, 0, {
+    user: userId,
+  })
+  return !!(rows && rows.length)
+}
+
 function collectionFieldNames(col) {
   if (Array.isArray(col.fieldNames)) return col.fieldNames.slice()
   var names = []
@@ -482,6 +581,8 @@ module.exports = {
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
   assertDayAshore: assertDayAshore,
+  assertCheckinRefs: assertCheckinRefs,
+  hasTravelerRow: hasTravelerRow,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
   validateDescriptors: validateDescriptors,

@@ -335,6 +335,8 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
       "album_media",
       "artworks",
       "captions",
+      // Brief 14: the security half of the check-in check.
+      "checkins",
       "days",
       "occasions",
       "outfits",
