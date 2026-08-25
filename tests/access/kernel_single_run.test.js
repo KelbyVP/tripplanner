@@ -208,8 +208,13 @@ describe("the kernel runs once per write, not once per hook level", () => {
   })
 
   it("a hook-side app.save() create runs the same check exactly once (expected)", () => {
+    const store = { scopes: { s1: { members: ["u1"] } } }
     const calls = countChecks("expenses", () => {
-      const out = hookSaveCreate("expenses", { id: "e1", scope: "s1" }, {})
+      const out = hookSaveCreate(
+        "expenses",
+        { id: "e1", scope: "s1", created_by: "u1" },
+        store
+      )
       assert.equal(out.nexts, registered.create.length)
     })
     assert.equal(calls, 1, "app.save() must reach the check, and reach it once (C1)")
@@ -284,13 +289,29 @@ describe("the kernel runs once per write, not once per hook level", () => {
     )
   })
 
-  it("a hook-side create gets no created_by stamp and no membership check (boundary)", () => {
-    // Not a gap: app.save() has no requester to stamp or to check. The model
-    // half still refuses the write if no scope can be derived, which is what
-    // keeps a hook-side write inside I1.
-    const out = hookSaveCreate("expenses", { id: "e1", scope: "s1", created_by: "u9" }, {})
-    assert.equal(out.fields.created_by, "u9")
+  it("a hook-side create gets no created_by stamp, but its author is admitted (boundary)", () => {
+    // app.save() has no requester to stamp - the record's own created_by
+    // stands. It is no longer unchecked, though: the model half admits the
+    // named AUTHOR against the row's scope, auth-independently, so a hook-side
+    // write can no longer plant an outsider author (PR #58 review finding).
+    const store = { scopes: { s1: { members: ["u1", "u9"] } } }
+    const out = hookSaveCreate(
+      "expenses",
+      { id: "e1", scope: "s1", created_by: "u9" },
+      store
+    )
+    assert.equal(out.fields.created_by, "u9", "no requester, so no stamp")
     assert.equal(out.nexts, registered.create.length)
+    assert.throws(
+      () =>
+        hookSaveCreate(
+          "expenses",
+          { id: "e3", scope: "s1", created_by: "outsider" },
+          store
+        ),
+      /created_by must be a member/,
+      "a hook-side create must admit its author against the scope"
+    )
     assert.throws(
       () => hookSaveCreate("expenses", { id: "e2" }, {}),
       /scope is required/,

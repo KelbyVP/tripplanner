@@ -176,5 +176,9 @@ module.exports = {
     packing_plans: "assertPackingPlanRefsExist",
     artworks: "assertArtworkSubjectScope",
     captions: "assertCaptionSubjectScope",
+    // A task's scope must equal its source document's scope; traveler is
+    // existence-only (trip-scoped notices legitimately name a personal-scope
+    // traveler).
+    tasks: "assertTaskSourceScope",
   },
 }

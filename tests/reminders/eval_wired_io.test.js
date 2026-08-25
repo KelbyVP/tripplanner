@@ -22,6 +22,14 @@ function Rec(fields) {
 
 const asId = (x) => (x == null ? "" : typeof x === "string" ? x : x.id || "")
 
+// upsertTask now pre-checks author membership before any I/O (the kernel's
+// assertCreateAuthor would otherwise reject after the cutover delete), so
+// every create-path fake app must resolve the scope row.
+const memberScopes = (col, id) => {
+  if (col === "scopes") return new Rec({ id, members: ["user1"] })
+  throw new Error("missing " + col + "/" + id)
+}
+
 const notice = {
   title: "plain",
   module: "documents",
@@ -132,6 +140,7 @@ describe("reminders_eval.pb.js I/O", () => {
       findRecordsByFilter() {
         return [existing]
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -161,6 +170,7 @@ describe("reminders_eval.pb.js I/O", () => {
       findRecordsByFilter() {
         return [existing]
       },
+      findRecordById: memberScopes,
       delete() {
         throw new Error("delete down")
       },
@@ -204,6 +214,7 @@ describe("reminders_eval.pb.js I/O", () => {
         findRecordsByFilter() {
           return []
         },
+        findRecordById: memberScopes,
         findCollectionByNameOrId() {
           return { name: "tasks" }
         },
@@ -224,6 +235,7 @@ describe("reminders_eval.pb.js I/O", () => {
       findRecordsByFilter() {
         return saves === 0 ? [] : [raced]
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -244,6 +256,7 @@ describe("reminders_eval.pb.js I/O", () => {
       findRecordsByFilter() {
         return [confirmed]
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -263,6 +276,7 @@ describe("reminders_eval.pb.js I/O", () => {
       findRecordsByFilter() {
         return []
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -282,6 +296,7 @@ describe("reminders_eval.pb.js I/O", () => {
         n++
         return n === 1 ? [] : [raced]
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -316,6 +331,7 @@ describe("reminders_eval.pb.js I/O", () => {
         if (n === 1) return []
         throw new Error("race lookup down")
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -332,6 +348,7 @@ describe("reminders_eval.pb.js I/O", () => {
         n++
         return n === 1 ? [] : [raced]
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -381,6 +398,7 @@ describe("reminders_eval.pb.js I/O", () => {
         n++
         return n === 1 ? [] : [dismissed]
       },
+      findRecordById: memberScopes,
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
@@ -431,6 +449,7 @@ describe("reminders_eval.pb.js I/O", () => {
         findRecordsByFilter() {
           return []
         },
+        findRecordById: memberScopes,
         findCollectionByNameOrId() {
           return { name: "tasks" }
         },
