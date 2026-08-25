@@ -8,45 +8,65 @@ record of the LLM walk run and the reasoning that replaced it.
 
 ## 1. Where the tree is
 
-**Nothing is pushed except `phase-1/model-hooks`.** The work is a stack of three branches plus two
-siblings.
+**All of it is merged.** `master` is `deacd61` and carries every branch this session produced. Six
+pull requests were opened and merged in dependency order on 2026-08-25:
 
-```
-master 2d8e6b6                       unmoved
- +- phase-1/model-hooks    640b066   pushed, PR #58 open, gates green, UNMERGED
- |   +- brief-12/ashore-window  b30e621   unpushed,  9 commits above #58
- |   |   +- brief-13/leave-by       ee8c92e   unpushed, 24 commits above brief-12
- |   |       +- brief-11/critical-row   48c5d1f   unpushed,  2 commits above brief-13
- |   +- phase-1/author-admission    eb3a74d   unpushed,  2 commits above #58
- +- fix/verify-prod-append-only     b4c6076   unpushed,  2 commits above master
-```
-
-`brief-13/leave-by` is the working branch: 35 commits above `master`.
-
-### Merge order
-
-1. **#58** `phase-1/model-hooks` - everything above it depends on Phase 1 step 1.1 and the
-   `dispatch/` split.
-2. `brief-12/ashore-window`
-3. `brief-13/leave-by`
-4. `brief-11/critical-row`
-
-`phase-1/author-admission` and `fix/verify-prod-append-only` touch neither the Brief stack nor each
-other. `phase-1/author-admission` closes #58's own review finding, so it wants to go in with or
-straight after #58. Either can be merged in any order relative to the stack.
-
-### Gate lines, each quoted from the commit that ran it
-
-| Branch tip | Server | Client |
+| PR | Branch | Merge commit on master |
 |---|---|---|
-| `brief-11/critical-row` `48c5d1f` | `PASS migrations 15/15 collections 34/34 ruled assertions 2194/2194 line 99.69 branch 95.47 clones 0` | `PASS verify-ui tests 32/32 line 99.19 floor 99` |
-| `brief-13/leave-by` `ee8c92e` | **unrecorded** - the tip is client-only; the last server gate on the branch is `294258b`: `migrations 15/15 collections 34/34 ruled assertions 2186/2186 line 99.69 branch 95.46 clones 0` | `PASS verify-ui tests 32/32 line 99.2 floor 99` |
-| `phase-1/author-admission` `eb3a74d` | `PASS migrations 13/13 collections 33/33 ruled assertions 1766/1766 line 99.67 branch 95.5 clones 0` | **unrecorded** |
-| `fix/verify-prod-append-only` `b4c6076` | `PASS migrations 13/13 collections 33/33 ruled assertions 1711/1711 line 99.75 branch 95.53 clones 0` | **unrecorded** |
+| #58 | `phase-1/model-hooks` | `4a40983` |
+| #60 | `phase-1/author-admission` | `12e2a10` |
+| #62 | `brief-12/ashore-window` | `60ce043` |
+| #61 | `brief-13/leave-by` | `1a6431e` |
+| #63 | `brief-11/critical-row` | `9073d0a` |
+| #59 | `fix/verify-prod-append-only` | `deacd61` |
 
-The server gate's branch number has run-to-run variance of about 0.03 - two runs on an unchanged
-tree gave 95.43 and 95.46. A branch-coverage move of that size is noise; a move in `assertions` is
-not, and is a question to account for, never a re-baseline.
+Each branch had `master` merged into it first, was gated on the merged content, and only then had
+its PR merged, so no merge landed ungated. Merge commits, not squashes, so the stack stays readable.
+
+### Gate lines on merged `master` `deacd61`, quoted from the runs that produced them
+
+```
+PASS  migrations 15/15  collections 34/34 ruled  assertions 2256/2256  coverage line 99.7 branch 95.43  clones 0
+PASS verify-ui  tests 32/32  coverage line 99.19 floor 99
+```
+
+`2256` is above every branch tip's count, which is the expected direction: the merges are additive
+and two of them needed reconciliation work that added cases.
+
+### What the merges cost, and it was not nothing
+
+`brief-12/ashore-window` auto-merged its registries cleanly but produced **two test failures** that
+only exist in the merged world, both in `tests/ashore/hooks.test.js`, both fixed in `5611180`:
+
+- The C1/C24 model-hook seam's fake app store had no `scopes` rows, so `master`'s new
+  `assertCreateAuthor` raised `missing scopes/s1` on the model create path before `assertDayAshore`
+  ever ran. A fixture gap that only two independently-green branches could expose.
+- `assert.equal(Object.keys(catalog.AFTER_WRITE).length, 8)` - author admission registers `tasks`,
+  making 9. **A pinned registry count is the wrong assertion**: it fails on any other brief's
+  registration and asserts nothing about the row it was written to protect. Replaced with "`days`
+  is registered, and every registered name resolves to a function".
+
+That second one is the reusable lesson. A count is not a membership assertion.
+
+### A build-environment gap on this machine
+
+`client/tools/verify-ui.ps1` fails at `VsDevCmd.bat` with `'vswhere.exe' is not recognized`.
+`C:\Program Files (x86)\Microsoft Visual Studio\Installer` is on neither the machine nor the user
+PATH. Every client-gate run here needs it prepended:
+
+```
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$env:PATH = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer;' + $env:PATH; & 'D:/projects/tripplanner/client/tools/verify-ui.ps1'"
+```
+
+No repo file was changed for this. It is a machine PATH gap, and fixing it properly means adding
+that directory to the user PATH once.
+
+### A correction to the K10 disclosure
+
+PR #63's body records it and it contradicts what the K10 branch report first said: on the live path
+against `:8091`, which has no `days.all_aboard`, the diary paints **one** red row, not zero. The
+last-transit-row fallback picks the 15:00 "Return to ship" leg. Zero was the answer for the
+originally planned predicate, not for the one that shipped.
 
 ---
 

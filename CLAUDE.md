@@ -28,22 +28,22 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 
 ### Current tree
 
-Branch `master`, HEAD `2d8e6b6` (PR #57, Brief 11 / occasion diary merged) — unmoved. The work
-sits in a stack of three plus two siblings, and **nothing below `phase-1/model-hooks` is pushed**:
+Branch `master`, HEAD `deacd61`. **Everything is merged.** Six pull requests landed on
+2026-08-25 in dependency order, each gated on its merged content before its PR was merged:
+#58 `phase-1/model-hooks`, #60 `phase-1/author-admission`, #62 `brief-12/ashore-window`,
+#61 `brief-13/leave-by`, #63 `brief-11/critical-row`, #59 `fix/verify-prod-append-only`.
+There is no open stack and no unpushed branch.
+
+Gate lines on `deacd61`, quoted from the runs that produced them:
 
 ```
-master 2d8e6b6
- +- phase-1/model-hooks    640b066  pushed, PR #58 open, gates green, unmerged
- |   +- brief-12/ashore-window  b30e621  unpushed
- |   |   +- brief-13/leave-by       ee8c92e  unpushed  <- working branch
- |   |       +- brief-11/critical-row   48c5d1f  unpushed
- |   +- phase-1/author-admission    eb3a74d  unpushed
- +- fix/verify-prod-append-only     b4c6076  unpushed, cut from master
+PASS  migrations 15/15  collections 34/34 ruled  assertions 2256/2256  coverage line 99.7 branch 95.43  clones 0
+PASS verify-ui  tests 32/32  coverage line 99.19 floor 99
 ```
 
-Merge order is bottom-up along the stack: #58, then `brief-12/ashore-window`, then
-`brief-13/leave-by`, then `brief-11/critical-row`. `phase-1/author-admission` and
-`fix/verify-prod-append-only` are independent of the Brief stack and can go in any order.
+The client gate needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer` prepended to
+`PATH` on this machine — `VsDevCmd.bat` cannot find `vswhere.exe` without it.
+
 `docs/SESSION-HANDOFF-2026-08-25.md` carries the current state, traps and open decisions.
 
 | Wave | State |
