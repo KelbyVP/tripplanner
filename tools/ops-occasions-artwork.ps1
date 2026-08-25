@@ -7,7 +7,9 @@
 # subject and asset type rides it. Half a hook set makes PocketBase refuse to
 # boot on SERVER-2019, so the list is held to the tree by
 # tests/tools/ops_file_list.test.js, which walks the transitive require closure
-# from the wired halves.
+# from EVERY pb_hooks/*.pb.js found on disk - not from a hand-picked subset of
+# them. A root set that omits a wired half made that walk read as covered while
+# covering nothing, which is how reminders_eval.pb.js stayed unlisted.
 $ErrorActionPreference = "Stop"
 $src = "D:\Projects\TripPlanner\pb\pb_hooks"
 $dst = "Z:\Dad\Coding\TripPlanner\pb\pb_hooks"
@@ -40,6 +42,24 @@ $files = @(
   "cash_planner_lib.js",
   "cash_defaults_pack.js",
   "reminders_lib.js",
+  # The reminder evaluator is a wired half too, and it was named by no ops
+  # script until now. The author-admission fix rewrote reminders_eval.pb.js to
+  # decide admission BEFORE app.delete(); the new kernel beside the old
+  # evaluator deletes a cutover task and then fails its re-create, logged and
+  # swallowed by runEvaluation's per-notice catch. Ship the evaluator, the cron
+  # and delivery halves that load it, and its five transitive libraries.
+  "reminders.pb.js",
+  "reminders_eval.pb.js",
+  "reminders_eval_lib.js",
+  "reminders_util.js",
+  "reminders_deliver.pb.js",
+  "task_cutover_lib.js",
+  "entry_rules_lib.js",
+  "entry_rules_pack.js",
+  "prompt_bundle_lib.js",
+  # The membership/visibility hook on scopes itself. Same class: a wired half
+  # that loads scope_lib.js and never travelled with it.
+  "scopes.pb.js",
   "derive.pb.js",
   "artwork.pb.js",
   "artwork_prompt_lib.js",

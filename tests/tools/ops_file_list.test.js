@@ -59,6 +59,112 @@ function pipelineModules() {
 }
 
 /**
+ * Every wired half on disk. A `.pb.js` is by definition a file PocketBase
+ * loads and runs, so every one of them is a root of the deploy graph.
+ *
+ * Read from the tree, never hand-listed: a root set that omits a wired half
+ * makes this whole test read as covered while covering nothing. That is how
+ * reminders_eval.pb.js - rewritten by the author-admission fix - stayed absent
+ * from the deploy list with the closure walk green beside it.
+ */
+function wiredHalves() {
+  return readdirSync(hooksDir)
+    .filter((n) => n.endsWith(".pb.js"))
+    .sort()
+}
+
+/**
+ * A `.pb.js` deliberately kept out of the deploy, name -> cited reason.
+ *
+ * Empty on purpose. An entry here excuses a wired half from the walk, so each
+ * one must name a file that is still on disk; the assertion below fails on an
+ * entry that no longer matches, so the list cannot rot into a blanket excuse.
+ */
+const EXEMPT_WIRED = {}
+
+/** Balanced-parenthesis argument text of every `name(...)` call in `body`. */
+function callArgs(body, name) {
+  const out = []
+  const re = new RegExp("\\b" + name + "\\s*\\(", "g")
+  let m
+  while ((m = re.exec(body))) {
+    const open = m.index + m[0].length - 1
+    let depth = 0
+    for (let i = open; i < body.length; i++) {
+      if (body[i] === "(") depth++
+      else if (body[i] === ")") {
+        depth--
+        if (depth === 0) {
+          out.push(body.slice(open + 1, i))
+          break
+        }
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Locally declared functions that call `require` - the JSVM/Node shims hooks
+ * use, such as reminders_eval.pb.js's `hookRequire`.
+ *
+ * Without this the walk sees `require(__hooks + "/" + name)`, finds no literal
+ * in it, and reports a file that pulls in five libraries as a leaf.
+ */
+function requireWrappers(body) {
+  const names = new Set()
+  for (const m of body.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)) {
+    const open = body.indexOf("{", m.index + m[0].length)
+    if (open < 0) continue
+    let depth = 0
+    for (let i = open; i < body.length; i++) {
+      if (body[i] === "{") depth++
+      else if (body[i] === "}") {
+        depth--
+        if (depth === 0) {
+          if (body.slice(open, i).includes("require(")) names.add(m[1])
+          break
+        }
+      }
+    }
+  }
+  return names
+}
+
+/** Every module path named by a require, or by a require wrapper's call site. */
+function moduleRefs(body) {
+  const refs = []
+  for (const callee of ["require", ...requireWrappers(body)]) {
+    for (const arg of callArgs(body, callee)) {
+      for (const q of arg.matchAll(/[`"']([^`"']*\.js)[`"']/g)) refs.push(q[1])
+    }
+  }
+  return refs
+}
+
+/** Normalize a require target to a path under pb_hooks. */
+function resolveRef(ref, dir) {
+  let rel = ref
+  if (rel.startsWith("${__hooks}/")) rel = rel.slice("${__hooks}/".length)
+  else if (rel.startsWith("/")) rel = rel.slice(1) // `__hooks + "/name.js"`
+  else rel = dir ? dir + "/" + rel : rel
+  const out = []
+  for (const part of rel.split("/")) {
+    if (part === "." || part === "") continue
+    if (part === "..") out.pop()
+    else out.push(part)
+  }
+  const path = out.join("/")
+  // A bare name inside a subdirectory resolves at the hooks root when the
+  // sibling does not exist - the same fallback the JSVM makes via __hooks.
+  if (dir && !existsSync(join(hooksDir, path))) {
+    const bare = ref.replace(/^\.\//, "")
+    if (!bare.includes("/") && existsSync(join(hooksDir, bare))) return bare
+  }
+  return path
+}
+
+/**
  * Every hook file reachable by `require` from a wired half, transitively.
  *
  * Hand-listing the companions is what made this list go stale: caption_lib.js
@@ -83,40 +189,26 @@ function requireClosure(seeds) {
     const body = readFileSync(file, "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\/\/.*/g, "")
-    for (const m of body.matchAll(/require\(\s*[`"']([^`"']+\.js)[`"']\s*\)/g)) {
-      const ref = m[1]
-      if (ref.startsWith("${__hooks}/")) {
-        queue.push(ref.slice("${__hooks}/".length))
-        continue
-      }
-      const parts = (dir ? dir + "/" + ref : ref).split("/")
-      const out = []
-      for (const part of parts) {
-        if (part === "." || part === "") continue
-        if (part === "..") out.pop()
-        else out.push(part)
-      }
-      queue.push(out.join("/"))
-    }
+    for (const ref of moduleRefs(body)) queue.push(resolveRef(ref, dir))
   }
   return { reached: [...seen].sort(), missing }
 }
 
+/** The roots of the deploy graph: every wired half, plus the shared kernel. */
+function walkRoots() {
+  return [
+    ...wiredHalves().filter((n) => !(n in EXEMPT_WIRED)),
+    // Not `.pb.js`, but loaded by the kernel on every scoped write.
+    "after_write_lib.js",
+    "scope_lib.js",
+    "catalog.js",
+    "collection_rules.js",
+  ]
+}
+
 describe("the production deploy list reaches the whole hook graph", () => {
   it("ships every file reachable from a wired half (expected)", () => {
-    const { reached, missing } = requireClosure([
-      "derive.pb.js",
-      "artwork.pb.js",
-      "caption.pb.js",
-      // The access kernel is a wired half too. It was not seeded here before,
-      // so a destination could keep an old denorm.pb.js against a new
-      // scope_lib.js and raise on the first scoped write.
-      "denorm.pb.js",
-      "after_write_lib.js",
-      "scope_lib.js",
-      "catalog.js",
-      "collection_rules.js",
-    ])
+    const { reached, missing } = requireClosure(walkRoots())
     assert.deepEqual(missing, [], "a hook requires a file that is not in the tree")
     const notShipped = reached.filter((n) => !shipped.includes(n))
     assert.deepEqual(
@@ -124,6 +216,45 @@ describe("the production deploy list reaches the whole hook graph", () => {
       [],
       "reachable by require but never copied to production: " + notShipped.join(", ")
     )
+  })
+
+  it("roots the walk at every .pb.js on disk (expected)", () => {
+    const halves = wiredHalves()
+    assert.ok(halves.length > 0, "no wired half found under pb_hooks")
+    const roots = walkRoots()
+    for (const n of halves) {
+      if (n in EXEMPT_WIRED) continue
+      assert.ok(roots.includes(n), n + " is a wired half but not a root of the walk")
+    }
+  })
+
+  it("ships every wired half itself, not only what it requires (expected)", () => {
+    // reminders_eval.pb.js was rewritten by the author-admission fix and named
+    // by no ops script. A destination running the new kernel beside the old
+    // evaluator deletes a cutover task and then fails its re-create.
+    for (const n of wiredHalves()) {
+      if (n in EXEMPT_WIRED) continue
+      assert.ok(shipped.includes(n), n + " is a wired half that is never deployed")
+    }
+  })
+
+  it("keeps no exemption for a file that left the tree (error)", () => {
+    for (const [name, reason] of Object.entries(EXEMPT_WIRED)) {
+      assert.equal(
+        existsSync(join(hooksDir, name)),
+        true,
+        name + " is exempted from the deploy walk but is not in the tree"
+      )
+      assert.ok(
+        typeof reason === "string" && reason.length > 0,
+        name + " is exempted with no cited reason"
+      )
+      assert.equal(
+        shipped.includes(name),
+        false,
+        name + " is both exempted and shipped"
+      )
+    }
   })
 
   it("names the wired half and every pipeline module (expected)", () => {
