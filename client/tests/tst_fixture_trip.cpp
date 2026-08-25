@@ -65,6 +65,11 @@ private slots:
     void absentAshoreKeysLeaveTheMinutesAbsent();
     void anUnpaddedAshoreTimeLeavesTheMinutesAbsent();
 
+    void carriesTheHalifaxShipTimeOffset();
+    void anAbsentShipTimeOffsetStaysAbsent();
+    void anUnreadableShipTimeOffsetStaysAbsent();
+    void aZeroShipTimeOffsetIsPresent();
+
     void splitsTheClockFromTheMeridiem_data();
     void splitsTheClockFromTheMeridiem();
 
@@ -117,7 +122,7 @@ void TstFixtureTrip::loadsRealFixture()
     QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(fixture.data().slackMinutes, 80);
     QCOMPARE(fixture.data().allAboard, QStringLiteral("4:30"));
-    QCOMPARE(fixture.data().travelMeta, QStringLiteral("18 min walk + buffer"));
+    QCOMPARE(fixture.data().travelMeta, QStringLiteral("17 min walk + buffer"));
     QCOMPARE(fixture.data().clockLabel, QStringLiteral("2:47"));
     QCOMPARE(fixture.data().positionLabel, QStringLiteral("GPS"));
     QCOMPARE(fixture.data().groupTitle, QStringLiteral("YOUR GROUP"));
@@ -736,6 +741,58 @@ void TstFixtureTrip::anUnpaddedAshoreTimeLeavesTheMinutesAbsent()
     const DayRow row = dayRowFrom(fixture.data());
     QVERIFY(!row.gangwayOpenMin.has_value());
     QVERIFY(!row.allAboardMin.has_value());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::carriesTheHalifaxShipTimeOffset()
+{
+    // Brief 13 C1. The Halifax day carries the real 2026-09-28 offset, so the
+    // fixture path runs the same engine code as the live path instead of being
+    // exempted from K7. -180 is ESCAPE_SHIP_TIME_OFFSET_MIN for that date.
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+
+    QCOMPARE(fixture.data().shipTimeOffsetMin, std::optional<int>(-180));
+    const DayRow row = dayRowFrom(fixture.data());
+    QCOMPARE(row.shipTimeOffsetMin, std::optional<int>(-180));
+}
+
+void TstFixtureTrip::anAbsentShipTimeOffsetStaysAbsent()
+{
+    // The other sixteen days carry no offset, which is what exercises K7's
+    // blocked clock from the same fixture. Absent must not read as 0: UTC is a
+    // real offset and would paint a clock that looks right and is wrong.
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
+    QVERIFY(fixture.selectPrevDay());
+    QCOMPARE(fixture.data().dayKind, QStringLiteral("sea"));
+
+    QVERIFY(!fixture.data().shipTimeOffsetMin.has_value());
+    QVERIFY(!dayRowFrom(fixture.data()).shipTimeOffsetMin.has_value());
+}
+
+void TstFixtureTrip::anUnreadableShipTimeOffsetStaysAbsent()
+{
+    const QString path = writeTemp(QStringLiteral("tp-bad-offset.json"),
+                                   R"({"shipTimeOffsetMin":"minus three hours"})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QVERIFY(!fixture.data().shipTimeOffsetMin.has_value());
+    QFile::remove(path);
+}
+
+void TstFixtureTrip::aZeroShipTimeOffsetIsPresent()
+{
+    // The boundary that forced a second helper: integer() conflates absent with
+    // its fallback, and 0 is a legal offset that must read as present-and-zero.
+    const QString path = writeTemp(QStringLiteral("tp-zero-offset.json"),
+                                   R"({"shipTimeOffsetMin":0})");
+    QVERIFY(!path.isEmpty());
+    FixtureTrip fixture(nullptr);
+    QVERIFY(fixture.load(path));
+    QCOMPARE(fixture.data().shipTimeOffsetMin, std::optional<int>(0));
+    QCOMPARE(dayRowFrom(fixture.data()).shipTimeOffsetMin, std::optional<int>(0));
     QFile::remove(path);
 }
 

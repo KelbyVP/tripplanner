@@ -339,15 +339,25 @@ struct AssetDescriptor {
 int parseShipHhmm(QStringView);                 // else -1          LANDED
 QString formatShip12(int minutes);              // 957 -> "3:57"    LANDED
 std::optional<int> offsetFor(const DayRow&);                     // not built
-QDateTime shipTime(QDateTime utc, int offsetMin);                // not built
+QDateTime shipTime(QDateTime utc, int offsetMin);                 // LANDED
 DeviceClock solve(QVector<PhotoStamp>, const Itinerary&);        // not built
 ```
 
-**Partly landed, Brief 12 PR 3.** The module exists with the **two** functions marked above and no
-others. Briefs 12 and 13 both need those two, and Brief 12's K22 forbids `AshoreWindow` from
-declaring either, so the module could not wait; the remaining three are later Plane 4 work and are
-deliberately **not** declared. A declaration nothing implements, sitting beside a live duplicate of
-the same fact, is precisely the shape that let gap C46 survive its own fix.
+**Partly landed, Brief 12 PR 3 and Brief 13 PR 2.** The module exists with the **three** functions
+marked `LANDED` above and no others. Briefs 12 and 13 both need the first two, and Brief 12's K22
+forbids `AshoreWindow` from declaring either, so the module could not wait. `shipTime` landed in
+Brief 13 PR 2 **with its caller in the same change** — `leaveby/LeaveByEngine.cpp` is the one
+site, and it is what turns a UTC instant into the ship's wall clock so rule R1 can compare the
+ship's calendar day against the day being painted. It is defined **inside** the
+`namespace TimeDomain { }` block: the qualified `QDateTime TimeDomain::shipTime(...)` form would put
+a `TimeDomain::` token in `time/TimeDomain.cpp` and fail the third Guard A list below on a correct
+implementation.
+
+The other two are later Plane 4 work and are deliberately **not** declared. A declaration nothing
+implements, sitting beside a live duplicate of the same fact, is precisely the shape that let gap
+C46 survive its own fix. `offsetFor` has a second reason: it would be a one-line accessor over an
+already-`std::optional<int>` `DayRow` field, and it would make `TripPlannerDomain` depend on
+`src/data`, inverting the layering. `LeaveByEngine` reads `row.shipTimeOffsetMin` directly.
 
 **C13 now holds end to end on the client.** `DayRow::shipTimeOffsetMin` had always been
 `std::optional<int>`, but `DayIdentityRow` declared it `int{0}` and the projection assigned one
@@ -367,8 +377,13 @@ duration body names the offset one again. The **server** half of C13 — making
 Two source greps in `client/tests/tst_ashore_window.cpp` keep the module singular. **Guard A** is an
 **equality** between the sorted list of files under `client/src/` that name
 `TimeDomain::parseShipHhmm` and the three allowed ones (`artwork/OccasionMapper.cpp`,
-`data/ITripRepository.h`, `fixture/DayTripRepository.cpp`), and the same for `formatShip12` and its
-two. **Guard B** sweeps every `.cpp` and `.h` under `client/src/`, comments stripped, for the shapes
+`data/ITripRepository.h`, `fixture/DayTripRepository.cpp`), the same for `formatShip12` and its
+**three** (`artwork/OccasionMapper.cpp`, `ashore/AshoreWindow.cpp`, `leaveby/LeaveByEngine.cpp` —
+Brief 13 PR 2 added the last, in the PR that made the call), and the same for `shipTime` and its
+one (`leaveby/LeaveByEngine.cpp`). Brief 13's five formatted clocks — the numeral, the painted
+all-aboard, the subtraction column's two bookends, the ship clock line and the phone clock line —
+are all that one call site; `LeaveByViewModel.cpp` stays off every list, which is the point, since
+it is the tempting one. **Guard B** sweeps every `.cpp` and `.h` under `client/src/`, comments stripped, for the shapes
 a clock is built out of — `% 12`, `+ 11`, `.at(2)`, `left(2)`, `mid(3, 2)`, `":"`, `':'`,
 `QRegularExpression`, `"AM"`, `"PM"` — and requires each shape's file list to equal a named
 allowlist in which every entry but `time/TimeDomain.cpp` carries a `why` string; an empty `why`
@@ -398,7 +413,13 @@ Rows `{id, label, defaultSequence, enabledWhen, scopeClass}`. QML `Repeater` gat
 
 #### 6.4.7–6.4.10 ViewModel, TripData, QML, skin
 
-A ViewModel may hold interface pointers, project domain values, own a selection, emit signals. It may not open a file, read env, hold a timer, or name a concrete channel. No shared ViewModel base; `RowModel<T>` + `RoleTraits<T>`.
+A ViewModel may hold interface pointers, project domain values, own a selection, emit signals. It may not open a file, read env, or name a concrete channel. It may own a wall-clock tick, provided the clock itself is injectable and is read in exactly one place — a tick is presentation timing, not I/O. No shared ViewModel base; `RowModel<T>` + `RoleTraits<T>`.
+
+**Amended by Brief 13 PR 3**, which is the first ViewModel that has to paint a clock: `LeaveByViewModel` shows the ship time and the slack against it, and both move once a second. The timer clause was the only one of the four that a screen with a clock cannot honour, so it is the only one that moved. The reason the amendment is narrow enough to be safe is that a timer was never the hazard — an unreachable clock was. `nowUtc()` and `nowLocal()` are that ViewModel's only wall-clock reads, `setClocksForTest` replaces both, and seam K's structural cases enforce it, so the tick is drivable from a test rather than ambient. Brief 14's K12 staleness rule drives the same seam instead of adding a second one. **The other three clauses are unchanged and still hold**: the walk pack is opened once by `LeaveByWalkPack::shipped()` in Domain and never by the ViewModel, nothing in the ViewModel reads the environment, and no channel type is named in its header. Widening this rule past the tick needs its own amendment.
+
+**Amended again by Brief 13 PR 5**, which is that own amendment, for the file clause and for nothing else. `LeaveByViewModel` holds a `LeaveByCache` by value and writes one file per date, because the last-good leave-by answer has to outlive the process that computed it and the ViewModel is the only object that knows when an answer is worth keeping — it holds the buffer, the mode, the demo lever and the look-lock branch, none of which the repository can see. The narrowing that makes it safe is the same in shape as the tick's: the hazard was never a file, it was a ViewModel choosing its own. This one chooses nothing. The root is injected by `setCacheRoot`, `create()` is the only production caller and passes `AppDataLocation + "/leaveby"`, an empty root does no I/O at all — which is every direct construction in the suite — and the bytes go through `client/src/data/JsonFileStore.{h,cpp}`, one atomic write with two callers, rather than a body of the ViewModel's own. **The environment and channel clauses are still untouched**, and the file clause is widened to exactly the three conditions above and no further — the root arrives from outside (`client/src/LeaveByViewModel.cpp:214-215` is the only production caller, `:239-247` the only setter, and it names the notifier's root too, so a second directory cannot drift from this one), no root means no I/O, and every byte goes through `JsonFileStore`. A ViewModel that picks its own path, or that writes bytes by a second route, is still the defect this rule exists to stop.
+
+The plan for Brief 13 contradicted itself on this point: its decision 11 recorded the PR 3 tick amendment as leaving the file-open clause "honoured unchanged", while its own PR 5 section put `LeaveByCache` inside the ViewModel by value. The tree resolved that by amending the clause rather than by moving the cache out, because the eligibility rules that decide whether an answer may be remembered at all (K4, K21, K29 — fixture rows, a demo shift and a look-locked frame are none of them observations) are ViewModel state and are visible nowhere else. The widening is the amendment above, bounded by those three conditions; it is not a general licence for a ViewModel to hold a store.
 
 `TripData` today holds pre-formatted strings a store cannot produce. Domain `DayRow` keeps raw fields; the ViewModel formats via `TimeDomain`.
 

@@ -82,20 +82,29 @@ function assertPackingPlanRefsExist(app, record) {
  * that spec's roles, the subject row must exist, and artwork.scope
  * must equal subject.scope.
  */
-function assertArtworkSubjectScope(app, record) {
+/**
+ * One derived asset must not sit in a different scope from its subject.
+ *
+ * The same six failures for every asset type: the subject collection has to be
+ * a key of that asset's catalog table, the role has to be one that table allows,
+ * the subject id has to be given and has to resolve, and the two scopes have to
+ * be present and equal. Only the table name and the noun in the message differ,
+ * so `tableName` and `label` are arguments rather than a second and third copy
+ * of this body - CLAUDE.md's "do not add a third copy", applied where the third
+ * copy was about to be written.
+ */
+function assertSubjectScopeMatch(app, record, tableName, label) {
   var catalog = require(`${__hooks}/catalog.js`)
   var collection = String(record.get("subject_collection") || "")
-  var table = catalog.ARTWORK_OF
+  var table = catalog[tableName]
   if (!collection || !Object.prototype.hasOwnProperty.call(table, collection)) {
-    throw new BadRequestError(
-      "subject_collection is not a key of ARTWORK_OF"
-    )
+    throw new BadRequestError("subject_collection is not a key of " + tableName)
   }
   var spec = table[collection]
   var role = String(record.get("role") || "")
   var allowed = spec.roles
   if (!role || allowed.indexOf(role) < 0) {
-    throw new BadRequestError("role is not in ARTWORK_OF[" + collection + "].roles")
+    throw new BadRequestError("role is not in " + tableName + "[" + collection + "].roles")
   }
   var subjectId = String(record.get("subject_id") || "")
   if (!subjectId) {
@@ -107,53 +116,26 @@ function assertArtworkSubjectScope(app, record) {
   } catch (err) {
     throw new BadRequestError("subject_id not found")
   }
-  var artScope = asId(record.get("scope"))
+  var assetScope = asId(record.get("scope"))
   var subScope = asId(subject.get("scope"))
-  if (!artScope || !subScope) {
-    throw new BadRequestError(
-      "artwork and subject must both have a non-empty scope"
-    )
+  if (!assetScope || !subScope) {
+    throw new BadRequestError(label + " and subject must both have a non-empty scope")
   }
-  if (artScope !== subScope) {
-    throw new BadRequestError("artwork scope must match subject scope")
+  if (assetScope !== subScope) {
+    throw new BadRequestError(label + " scope must match subject scope")
   }
 }
 
+function assertArtworkSubjectScope(app, record) {
+  assertSubjectScopeMatch(app, record, "ARTWORK_OF", "artwork")
+}
+
 function assertCaptionSubjectScope(app, record) {
-  var catalog = require(`${__hooks}/catalog.js`)
-  var collection = String(record.get("subject_collection") || "")
-  var table = catalog.CAPTION_OF
-  if (!collection || !Object.prototype.hasOwnProperty.call(table, collection)) {
-    throw new BadRequestError(
-      "subject_collection is not a key of CAPTION_OF"
-    )
-  }
-  var spec = table[collection]
-  var role = String(record.get("role") || "")
-  var allowed = spec.roles
-  if (!role || allowed.indexOf(role) < 0) {
-    throw new BadRequestError("role is not in CAPTION_OF[" + collection + "].roles")
-  }
-  var subjectId = String(record.get("subject_id") || "")
-  if (!subjectId) {
-    throw new BadRequestError("subject_id is required")
-  }
-  var subject
-  try {
-    subject = app.findRecordById(collection, subjectId)
-  } catch (err) {
-    throw new BadRequestError("subject_id not found")
-  }
-  var capScope = asId(record.get("scope"))
-  var subScope = asId(subject.get("scope"))
-  if (!capScope || !subScope) {
-    throw new BadRequestError(
-      "caption and subject must both have a non-empty scope"
-    )
-  }
-  if (capScope !== subScope) {
-    throw new BadRequestError("caption scope must match subject scope")
-  }
+  assertSubjectScopeMatch(app, record, "CAPTION_OF", "caption")
+}
+
+function assertWalkSubjectScope(app, record) {
+  assertSubjectScopeMatch(app, record, "WALK_OF", "walk")
 }
 
 function assertAlbumMediaScope(app, record) {
@@ -473,8 +455,10 @@ function ensureCatalog(app) {
 
 module.exports = {
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertSubjectScopeMatch: assertSubjectScopeMatch,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
+  assertWalkSubjectScope: assertWalkSubjectScope,
   assertAlbumMediaScope: assertAlbumMediaScope,
   assertTaskSourceScope: assertTaskSourceScope,
   assertChildParentScopeEqual: assertChildParentScopeEqual,

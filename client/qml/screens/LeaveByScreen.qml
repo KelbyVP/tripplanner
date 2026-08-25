@@ -39,15 +39,28 @@ Item {
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
                 }
-                Text {
+                // app-spec 5.2's strip sits beside the fix, so a stale screen
+                // says so where the traveller is already reading the clock.
+                Row {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.pageInset
                     anchors.verticalCenter: parent.verticalCenter
-                    text: LeaveBy.positionLabel
-                    color: Skin.frame
-                    font.family: Skin.fontSans
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
+                    spacing: 8
+                    Text {
+                        text: LeaveBy.syncChip
+                        visible: LeaveBy.syncChip !== ""
+                        color: Skin.frame
+                        font.family: Skin.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        text: LeaveBy.positionLabel
+                        color: Skin.frame
+                        font.family: Skin.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
                 }
             }
 
@@ -79,6 +92,7 @@ Item {
                 spacing: 10
 
                 Rectangle {
+                    id: leaveByCard
                     objectName: "leaveByCard"
                     width: parent.width
                     height: coralCol.implicitHeight + 40
@@ -110,9 +124,93 @@ Item {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: LeaveBy.leaveByMeta
+                            visible: LeaveBy.leaveByMeta !== ""
                             color: Skin.frame
                             font.family: Skin.fontSans
                             font.pixelSize: 12
+                        }
+                        // K6. A screen with no leave-by says why rather than
+                        // leaving a blank numeral to be read as a zero.
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: LeaveBy.unavailableReason
+                            visible: LeaveBy.unavailableReason !== ""
+                            color: Skin.frame
+                            font.family: Skin.fontSans
+                            font.pixelSize: 12
+                        }
+                        // K18. A denied alarm permission is a painted state,
+                        // not a log line: a traveller who believes an alarm
+                        // will fire, and gets none, is worse off than one who
+                        // never expected it. Silent when an alarm is standing
+                        // and on a build that raises none.
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: LeaveBy.alarmState
+                            visible: LeaveBy.alarmState === "off-no-permission"
+                            color: Skin.frame
+                            font.family: Skin.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+                        // app-spec 6.2's subtraction column, behind a disclosure
+                        // so the numeral keeps the card at rest. The affordance
+                        // is a bind, never a literal: the word-budget gate
+                        // measures exactly its budget today.
+                        Text {
+                            id: disclosure
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            property bool open: false
+
+                            text: LeaveBy.subtractionLabel
+                            visible: subRepeater.count > 0
+                            color: Skin.frame
+                            font.family: Skin.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -10
+                                onClicked: disclosure.open = !disclosure.open
+                            }
+                        }
+                        Column {
+                            id: subCol
+                            // Sized off the card, never off coralCol: the card's
+                            // own height is coralCol's implicit height, so a
+                            // width read the other way would be a binding loop.
+                            width: leaveByCard.width - 2 * Theme.leaveByCardInset
+                            spacing: 2
+                            visible: disclosure.open && disclosure.visible
+                            Repeater {
+                                id: subRepeater
+                                model: LeaveBy.subtractionRows
+                                delegate: Item {
+                                    id: subRow
+                                    required property string label
+                                    required property string text
+
+                                    width: subCol.width
+                                    height: 18
+                                    Text {
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: subRow.label
+                                        color: Skin.frame
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: 11
+                                    }
+                                    Text {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: subRow.text
+                                        color: Skin.frame
+                                        font.family: Skin.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -129,8 +227,13 @@ Item {
                         anchors.top: parent.top
                         anchors.margins: 14
                         spacing: 6
+                        // K16. The engine names no last-known place yet, so an
+                        // empty title collapses rather than leaving a gap that
+                        // reads as a missing word.
                         Text {
                             text: LeaveBy.locationTitle
+                            visible: LeaveBy.locationTitle !== ""
+                            height: visible ? implicitHeight : 0
                             color: Skin.frame
                             font.family: Skin.fontSans
                             font.pixelSize: 14
@@ -242,6 +345,35 @@ Item {
                             font.family: Skin.fontSans
                             font.pixelSize: 12
                         }
+                        // K11. The agent the curated pack names for this port,
+                        // and nothing when it names none.
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: LeaveBy.portAgent
+                            visible: LeaveBy.portAgent !== ""
+                            color: Skin.frame
+                            font.family: Skin.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+
+                // R5. One control, and the engine decides what it says: a taxi
+                // against a live alert, otherwise the walk back.
+                Rectangle {
+                    objectName: "leaveByPrimaryAction"
+                    width: parent.width
+                    height: 44
+                    radius: Skin.radiusCard
+                    color: Skin.card
+                    Text {
+                        anchors.centerIn: parent
+                        text: LeaveBy.primaryAction
+                        color: Skin.navy
+                        font.family: Skin.fontSans
+                        font.pixelSize: 14
+                        font.weight: Font.Bold
                     }
                 }
 
@@ -266,6 +398,23 @@ Item {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         text: LeaveBy.fixtureBanner
+                        color: Skin.frame
+                        font.family: Skin.fontSans
+                        font.pixelSize: 10
+                    }
+                }
+
+                // K16. The phone's own clock at the foot, so the traveller can
+                // see which of the two the numeral above is in. Absent under
+                // look-lock, where a running clock would move every screenshot.
+                Item {
+                    width: parent.width
+                    height: LeaveBy.deviceClockLine === "" ? 0 : 18
+                    Text {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: LeaveBy.deviceClockLine
+                        visible: LeaveBy.deviceClockLine !== ""
                         color: Skin.frame
                         font.family: Skin.fontSans
                         font.pixelSize: 10

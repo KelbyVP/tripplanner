@@ -1,12 +1,11 @@
 #include "DayIdentityCache.h"
 
 #include "DayIdentityProject.h"
+#include "JsonFileStore.h"
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 
@@ -79,8 +78,6 @@ bool DayIdentityCache::write(const DayIdentitySnapshot &snapshot)
 {
     if (snapshot.days.isEmpty())
         return false; // never persist an empty calendar over a good one
-    if (!QDir(m_root).exists() && !QDir().mkpath(m_root))
-        return false;
 
     QJsonArray days;
     for (const DayIdentityRow &row : snapshot.days)
@@ -91,13 +88,12 @@ bool DayIdentityCache::write(const DayIdentitySnapshot &snapshot)
     root.insert(QStringLiteral("liveDate"), isoOrEmpty(snapshot.liveDate));
     root.insert(QStringLiteral("days"), days);
 
-    QFile out(filePath());
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false; // a write fail leaves memory as it is
-    const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    const bool ok = out.write(json) == json.size();
-    out.close();
-    return ok;
+    // Brief 13 F2. This used to open filePath() with QIODevice::Truncate and
+    // write into it, so a process killed mid-write left a truncated file that
+    // read() then missed - and "last-good must never blank a painted line"
+    // failed at exactly the moment it matters. The body is JsonFileStore's now:
+    // one write, two callers, and the parent directory is its business too.
+    return JsonFileStore::write(filePath(), root);
 }
 
 bool DayIdentityCache::read(DayIdentitySnapshot *out) const
@@ -105,15 +101,10 @@ bool DayIdentityCache::read(DayIdentitySnapshot *out) const
     if (!out)
         return false;
 
-    QFile file(filePath());
-    if (!file.open(QIODevice::ReadOnly))
-        return false;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    file.close();
-    if (!doc.isObject())
+    QJsonObject root;
+    if (!JsonFileStore::read(filePath(), &root))
         return false;
 
-    const QJsonObject root = doc.object();
     const QJsonValue daysValue = root.value(QStringLiteral("days"));
     if (!daysValue.isArray())
         return false;

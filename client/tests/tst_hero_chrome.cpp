@@ -2,11 +2,16 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDate>
+#include <QDateTime>
+#include <QTime>
+#include <QTimeZone>
 
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "LeaveByViewModel.h"
+#include "SyncChip.h"
 #include "fake/FakeTripRepository.h"
 
 #include <memory>
@@ -23,6 +28,13 @@ private slots:
     void liveOverlayPinsSevenJournalTokensAndASilentChip();
     void lastGoodOverlayPinsAVisibleChip();
     void wordBudgetAllowListNamesTheSyncChip();
+
+    // Seam M - the one sync-chip composition (Brief 13 C4)
+    void syncChipComposesTheGlyphForEachState();
+    void syncChipQueuedCountAndUnknownOccasionState();
+    void bothScreensPaintTheOneChip();
+    void neitherViewModelHoldsAChipBodyOfItsOwn();
+
     void manifestLoadNotifiesTheViewModel();
     void heroSourceUsesManifestEntry();
     void heroSourceFallsBackToDayKindPlate();
@@ -61,6 +73,14 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     TodayViewModel today(nullptr);
     today.setTripRepository(wrap(&m_fixture));
     LeaveByViewModel leaveBy(nullptr);
+    // Brief 13. This file counts what ships to a traveller at rest, and at rest
+    // the app is not look-locked - look-lock is a screenshot mode. So the count
+    // is taken over the engine's strings, with the clock injected so the line is
+    // deterministic: 17:47Z at the Halifax -180 offset is 2:47 PM ship time.
+    // The measurement holds only while the walk pack resolves Halifax, which is
+    // why the pack is a process-wide shipped() and not a per-object load.
+    leaveBy.setClocksForTest(QDateTime(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::UTC),
+                             QDateTime(QDate(2026, 9, 28), QTime(11, 5), QTimeZone::UTC));
     leaveBy.setTripRepository(wrap(&m_fixture));
 
     // Today chrome without the caption is a fixed pin (Brief 09 K22).
@@ -90,8 +110,32 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
         + wordCount(leaveBy.leaveByLabel())
         + wordCount(leaveBy.standbyTitle())
         + wordCount(leaveBy.standbyMeta())
-        + wordCount(leaveBy.backLabel());
-    QCOMPARE(leaveByWords, 64);
+        + wordCount(leaveBy.backLabel())
+        // PR 6's binds, counted in the same at-rest sum rather than in a second
+        // pin: a screen's chrome is what it paints, and these are painted.
+        + wordCount(leaveBy.primaryAction())
+        + wordCount(leaveBy.deviceClockLine())
+        + wordCount(leaveBy.portAgent())
+        + wordCount(leaveBy.unavailableReason())
+        + wordCount(leaveBy.syncChip())
+        + wordCount(leaveBy.subtractionLabel())
+        // PR 7a's bind. At rest on a desktop build it is "not-scheduled", one
+        // word, because that build raises no alarms at all.
+        + wordCount(leaveBy.alarmState());
+    // Brief 13 K27, ruling C12b. 64 was the count before the engine; the engine
+    // cut it to 54, and PR 6 spends six of those ten back on the working behind
+    // the numeral ("Start back", "11:05 phone time", the "?" affordance; the
+    // agent, the reason and the chip are all silent at rest).
+    //
+    // K27's literal cap of 40 is not applied: reaching it means cutting shipping
+    // copy out of liveLine, standbyTitle, standbyMeta or leaveByMeta, which
+    // word_budget_check.py's own docstring forbids. What is applied instead is
+    // this measured pin plus a monotone-decrease guard, so the count can ratchet
+    // down as copy tightens and can never silently grow back past where the
+    // brief found it.
+    // PR 7a spends one more of them on the alarm state.
+    QCOMPARE(leaveByWords, 61);
+    QVERIFY2(leaveByWords < 64, "K27: the engine must cut chrome, never add");
 
     QCOMPARE(wordCount(today.fixtureBanner()), 5);
     // K5: the idle path has nothing to report, so the chip adds no word.
@@ -160,6 +204,109 @@ void TstHeroChrome::wordBudgetAllowListNamesTheSyncChip()
     const QString body = QString::fromUtf8(gate.readAll());
     QVERIFY2(body.contains(QStringLiteral("\"Today.syncChip\"")),
              "CHROME must name Today.syncChip");
+}
+
+// ------------------------------------------------ Seam M: the one chip ----
+//
+// Brief 13 C4. The chip was composed inside TodayViewModel.cpp's anonymous
+// namespace, which made a second screen wanting the same strip a copy of the
+// glyph table, the day-list-first rule and the queued tail. SyncChip::compose is
+// that composition, once, and both ViewModels call it.
+
+namespace {
+
+const QChar kOffline(0x26C5); // sun behind cloud
+const QChar kFailed(0x26A0);  // warning sign
+const QChar kDot(0x00B7);
+
+QString offlineChip()
+{
+    return QString(kOffline) + QStringLiteral(" off");
+}
+
+} // namespace
+
+void TstHeroChrome::syncChipComposesTheGlyphForEachState()
+{
+    const QString idle = QStringLiteral("idle");
+    // Nothing to report: the strip is absent rather than reassuring.
+    QVERIFY(SyncChip::compose(SyncState::Ready, QStringLiteral("ready"), 0).isEmpty());
+    QCOMPARE(SyncChip::compose(SyncState::Offline, idle, 0), offlineChip());
+    QCOMPARE(SyncChip::compose(SyncState::Failed, idle, 0), QString(kFailed));
+
+    // Brief 11 K4: the day list speaks first. A calendar that could not refresh
+    // makes every row stale, so its glyph wins over the diary's.
+    QCOMPARE(SyncChip::compose(SyncState::Failed, QStringLiteral("offline"), 0),
+             QString(kFailed));
+    // When the day list is happy the diary still gets to say the itinerary is not.
+    QCOMPARE(SyncChip::compose(SyncState::Ready, QStringLiteral("offline"), 0),
+             offlineChip());
+    QCOMPARE(SyncChip::compose(SyncState::Ready, QStringLiteral("failed"), 0),
+             QString(kFailed));
+
+    // Edge: an answer still in flight has not failed yet, on either channel.
+    QVERIFY(SyncChip::compose(SyncState::Idle, QStringLiteral("checking"), 0).isEmpty());
+    QVERIFY(SyncChip::compose(SyncState::Checking, QStringLiteral("checking"), 0).isEmpty());
+}
+
+void TstHeroChrome::syncChipQueuedCountAndUnknownOccasionState()
+{
+    const QString idle = QStringLiteral("idle");
+    // Boundary: a count of zero is dropped, never painted as a zero.
+    QCOMPARE(SyncChip::compose(SyncState::Offline, idle, 0), offlineChip());
+    QCOMPARE(SyncChip::compose(SyncState::Offline, idle, 3),
+             offlineChip() + QLatin1Char(' ') + QString(kDot) + QStringLiteral(" 3"));
+    // A negative count is not a queue either; only a real backlog speaks.
+    QCOMPARE(SyncChip::compose(SyncState::Offline, idle, -1), offlineChip());
+    // A silent state stays silent however many writes are waiting: the count is
+    // a tail on a glyph, not a chip of its own.
+    QVERIFY(SyncChip::compose(SyncState::Ready, idle, 4).isEmpty());
+
+    // Error: an occasionState string nobody defined is read as Ready, so a typo
+    // on the server cannot invent a fault the traveller has to interpret.
+    QVERIFY(SyncChip::compose(SyncState::Ready, QStringLiteral("bananas"), 0).isEmpty());
+    QVERIFY(SyncChip::compose(SyncState::Ready, QString(), 0).isEmpty());
+}
+
+void TstHeroChrome::bothScreensPaintTheOneChip()
+{
+    FakeTripRepository repo;
+    repo.setSource(Source::LastGood);
+    repo.setVisible(liveHalifax());
+    repo.setState(SyncState::Failed);
+
+    TodayViewModel today(nullptr);
+    today.setTripRepository(&repo);
+    LeaveByViewModel leaveBy(nullptr);
+    leaveBy.setTripRepository(&repo);
+
+    const QString expected =
+        SyncChip::compose(repo.state(), repo.occasionState(), repo.pending().size());
+    QVERIFY(!expected.isEmpty());
+    QCOMPARE(today.syncChip(), expected);
+    QCOMPARE(leaveBy.syncChip(), expected);
+
+    // No repository, no claim about sync on either screen.
+    TodayViewModel bareToday(nullptr);
+    LeaveByViewModel bareLeaveBy(nullptr);
+    QVERIFY(bareToday.syncChip().isEmpty());
+    QVERIFY(bareLeaveBy.syncChip().isEmpty());
+}
+
+void TstHeroChrome::neitherViewModelHoldsAChipBodyOfItsOwn()
+{
+    // The I3 guard for this seam: the glyph code points live in SyncChip.cpp and
+    // nowhere else, so a second screen cannot grow a second table.
+    const QStringList painters{QStringLiteral("/src/TodayViewModel.cpp"),
+                               QStringLiteral("/src/LeaveByViewModel.cpp")};
+    for (const QString &relative : painters) {
+        QFile source(QStringLiteral(TP_CLIENT_ROOT) + relative);
+        QVERIFY2(source.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(relative));
+        const QString body = QString::fromUtf8(source.readAll());
+        QVERIFY2(!body.contains(QStringLiteral("0x26C5")), qPrintable(relative));
+        QVERIFY2(!body.contains(QStringLiteral("0x26A0")), qPrintable(relative));
+        QVERIFY2(body.contains(QStringLiteral("SyncChip::compose")), qPrintable(relative));
+    }
 }
 
 void TstHeroChrome::manifestLoadNotifiesTheViewModel()

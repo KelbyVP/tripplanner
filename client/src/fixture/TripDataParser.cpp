@@ -4,6 +4,8 @@
 #include <QJsonObject>
 #include <QJsonValue>
 
+#include <optional>
+
 namespace {
 
 QString str(const QJsonObject &o, const char *key, const QString &fallback)
@@ -17,6 +19,19 @@ int integer(const QJsonObject &o, const char *key, int fallback)
     const QJsonValue value = o.value(QLatin1String(key));
     if (!value.isDouble())
         return fallback;
+    return value.toInt();
+}
+
+// Absent or unreadable is absent, and never a number. integer() above cannot
+// answer this question: it conflates "the key was missing" with "the key held
+// its fallback", and 0 is a legal ship-time offset that must read as
+// present-and-zero. Two functions because there are two questions, not because
+// one was copied.
+std::optional<int> optionalInteger(const QJsonObject &o, const char *key)
+{
+    const QJsonValue value = o.value(QLatin1String(key));
+    if (!value.isDouble())
+        return std::nullopt;
     return value.toInt();
 }
 
@@ -91,6 +106,10 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
     data.ashoreRange = str(object, "ashoreRange", fallback.ashoreRange);
     data.gangwayOpen = str(object, "gangwayOpen", fallback.gangwayOpen);
     data.allAboardHhmm = str(object, "allAboardHhmm", fallback.allAboardHhmm);
+    // Absent or unreadable keeps the fallback, the same contract every other key
+    // in this function has. What differs is that "absent" is representable here.
+    if (const std::optional<int> offset = optionalInteger(object, "shipTimeOffsetMin"))
+        data.shipTimeOffsetMin = offset;
     data.postcardNote = str(object, "postcardNote", fallback.postcardNote);
     data.dayNumber = integer(object, "dayNumber", fallback.dayNumber);
     data.artworkKey = str(object, "artworkKey", fallback.artworkKey);

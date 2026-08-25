@@ -32,6 +32,10 @@ const HALIFAX = {
   country: "Canada",
   kind: "port",
   date: "2026-09-29",
+  // WALK_DESCRIPTOR.requiredValues reads this off the projected row; a day
+  // nobody goes ashore on carries "" and derives no walk. Neither the artwork
+  // nor the caption descriptor projects it.
+  all_aboard: "16:30",
   scope: "scope1",
   created_by: "user1",
 }
@@ -354,15 +358,18 @@ describe("runAll dispatches by the record's own collection", () => {
       withRecordType(() => {
         const app = appWith()
         const out = engine.runAll(app, rec(s.row, s.name), null, null)
-        // A days write derives both a postcard and a hero caption. An occasion
-        // write derives its own postcard and dirties its parent day's caption
-        // (Brief 09 K27) - and that second target is a catalog row
-        // (CAPTION_OF.days.dirtySignals), not a third hook file.
-        assert.equal(out.length, 2)
+        // A days write derives a postcard, a hero caption and a walk. An
+        // occasion write derives its own postcard and dirties its parent day's
+        // caption (Brief 09 K27) - and that second target is a catalog row
+        // (CAPTION_OF.days.dirtySignals), not a third hook file. WALK_OF names
+        // only `days`, and names no dirty signal, so an occasion write reaches
+        // two targets where a day write reaches three.
+        const expected = s.name === "days" ? ["ashore", "hero", "postcard"] : ["hero", "postcard"]
+        assert.equal(out.length, expected.length)
         for (const r of out) assert.equal(r.ok, true, r.error)
-        assert.equal(app.saved.length, 2)
+        assert.equal(app.saved.length, expected.length)
         const roles = app.saved.map((r) => r.get("role")).sort()
-        assert.deepEqual(roles, ["hero", "postcard"])
+        assert.deepEqual(roles, expected)
         // Both rows point at the subject each asset type is keyed on: the
         // postcard at the written row, the caption always at a day.
         const caption = app.saved.find((r) => r.get("role") === "hero")
@@ -421,11 +428,13 @@ describe("runAll dispatches by the record's own collection", () => {
       assert.equal(app.saved[0].get("role"), "hero")
 
       const dayLines = []
+      // Artwork alone reads through findRecordsByFilter; the caption and the
+      // walk both read through findAllRecords, so two of the three still run.
       assert.deepEqual(
         engine
           .runAll(app, rec(HALIFAX, "days"), null, (line) => dayLines.push(line))
           .map((r) => r.ok),
-        [false, true]
+        [false, true, true]
       )
       assert.deepEqual(dayLines, ["days artwork: enqueue failed: Error: database unavailable"])
     })

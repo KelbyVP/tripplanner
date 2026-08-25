@@ -5,6 +5,7 @@
 #include "ArtworkSession.h"
 #include "BlockedQmlNetwork.h"
 #include "Fonts.h"
+#include "LeaveByViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
 
@@ -29,7 +30,10 @@ int main(int argc, char *argv[])
             qWarning("Font load failed: %s", qUtf8Printable(path));
     }
 
+    // Brief 14 K26. Both singletons offer themselves to the same cross-attach,
+    // so whichever QML builds first, one session and one repository serve both.
     TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
     const QStringList args = app.arguments();
 

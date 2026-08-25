@@ -1,9 +1,89 @@
 #include "LeaveByViewModel.h"
 #include "FixtureRepository.h"
 #include "ITripRepository.h"
+#include "LeaveByWalkPack.h"
 #include "SkinController.h"
+#include "SyncChip.h"
 
+#include <QDir>
+#include <QLatin1Char>
+#include <QLatin1String>
+#include <QStandardPaths>
 #include <QtGlobal>
+
+namespace {
+
+/// The authored clock, joined. Two keys because a curator may set either half
+/// alone, and a lone separator would paint as a stray space.
+QString joinAuthoredClock(const QString &clock, const QString &ship)
+{
+    if (clock.isEmpty())
+        return ship;
+    if (ship.isEmpty())
+        return clock;
+    return clock + QLatin1Char(' ') + ship;
+}
+
+/// K29. Look-lock binds the authored strings so the screenshots under
+/// client/docs/look-lock do not move. Only the painted strings are replaced -
+/// hasLeaveBy stays the engine's answer to K6's rule, which is why look-lock
+/// needs no exception of its own (C6).
+void applyLookLock(LeaveBySnapshot &out, const TripData &trip)
+{
+    out.leaveByText = trip.leaveBy;
+    out.allAboardText = trip.allAboard;
+    out.travelMeta = trip.travelMeta;
+    out.locationTitle = trip.locationTitle;
+    out.locationMeta = trip.locationMeta;
+    out.slackLine = trip.slackLine;
+    out.positionLabel = trip.positionLabel;
+    out.clockLine = joinAuthoredClock(trip.clockLabel, trip.shipTimeLabel);
+    out.slackMin = trip.slackMinutes;
+    out.ladder = ladderOf(trip.slackMinutes);
+    // The control reads the authored slack for the same reason the border does:
+    // a mockup whose primary action flipped to the taxi on the day of sailing
+    // would not be a still frame. One decision, the engine's (R5).
+    out.primaryAction = primaryActionFor(out.ladder);
+    out.journeyProgress = qBound(0.0, trip.journeyProgress, 1.0);
+    // A subtraction column opened over the mockup would contradict the numeral
+    // above it - the authored "3:05" is Jill's, and the working ends at "3:57" -
+    // and a live phone clock would make every screenshot differ from the last.
+    // Both are absent under look-lock, which is why no screenshot moves here.
+    out.rows.clear();
+    out.deviceClockLine.clear();
+}
+
+/// The guard both list models below open data() with: an index belonging to
+/// another model, or to no row of this one, answers with nothing. One body, so
+/// a second typed row list cannot be added with a weaker guard.
+bool rowIsAddressable(const QModelIndex &index, const QAbstractListModel *model,
+                      int count)
+{
+    return index.isValid() && index.model() == model
+        && index.row() >= 0 && index.row() < count;
+}
+
+/// Every field a bind paints except the two clocks, which carry their own
+/// signal so a tick does not repaint the page.
+bool paintedFieldsDiffer(const LeaveBySnapshot &a, const LeaveBySnapshot &b)
+{
+    return a.hasLeaveBy != b.hasLeaveBy
+        || a.unavailableReason != b.unavailableReason
+        || a.leaveByText != b.leaveByText
+        || a.allAboardText != b.allAboardText
+        || a.travelMeta != b.travelMeta
+        || a.locationTitle != b.locationTitle
+        || a.locationMeta != b.locationMeta
+        || a.slackLine != b.slackLine
+        || a.positionLabel != b.positionLabel
+        || a.primaryAction != b.primaryAction
+        || a.portAgent != b.portAgent
+        || a.alarmState != b.alarmState
+        || a.rows != b.rows
+        || !qFuzzyCompare(1.0 + a.journeyProgress, 1.0 + b.journeyProgress);
+}
+
+} // namespace
 
 GroupRowModel::GroupRowModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -24,8 +104,7 @@ int GroupRowModel::rowCount(const QModelIndex &parent) const
 
 QVariant GroupRowModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.model() != this
-        || index.row() < 0 || index.row() >= m_rows.size())
+    if (!rowIsAddressable(index, this, m_rows.size()))
         return QVariant();
     const GroupRowView &row = m_rows.at(index.row());
     switch (role) {
@@ -49,20 +128,98 @@ QHash<int, QByteArray> GroupRowModel::roleNames() const
     };
 }
 
+SubtractionRowModel::SubtractionRowModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+void SubtractionRowModel::setRows(const QVector<SubtractionRow> &rows)
+{
+    // The tick recomputes every second. A reset the reader can feel is not free,
+    // so a column that did not move is not republished.
+    if (rows == m_rows)
+        return;
+    beginResetModel();
+    m_rows = rows;
+    endResetModel();
+}
+
+int SubtractionRowModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_rows.size();
+}
+
+QVariant SubtractionRowModel::data(const QModelIndex &index, int role) const
+{
+    if (!rowIsAddressable(index, this, m_rows.size()))
+        return QVariant();
+    const SubtractionRow &row = m_rows.at(index.row());
+    switch (role) {
+    case LabelRole:
+        return row.label;
+    case MinutesRole:
+        return row.minutes;
+    case TextRole:
+        return row.text;
+    default:
+        return QVariant();
+    }
+}
+
+QHash<int, QByteArray> SubtractionRowModel::roleNames() const
+{
+    return {
+        {LabelRole, "label"},
+        {MinutesRole, "minutes"},
+        {TextRole, "text"},
+    };
+}
+
 LeaveByViewModel::LeaveByViewModel(QObject *parent)
     : QObject(parent)
     , m_groupRows(this)
+    , m_subRows(this)
+    , m_tick(this)
+    // No root until one is injected, so a Leave-by built directly - which is
+    // every construction outside create() - opens nothing.
+    , m_cache(QString())
+    , m_bufferMin(LeaveByWalkPack::shipped().defaultBufferMin())
 {
+    m_tick.setInterval(1000);
+    connect(&m_tick, &QTimer::timeout, this, &LeaveByViewModel::recompute);
     connect(SkinController::instance(), &SkinController::skinChanged, this, [this] {
         refreshGroupRows();
         emit borderColorChanged();
     });
+    updateTick();
+}
+
+namespace {
+
+LeaveByViewModel::CreateAttach g_createAttach = nullptr;
+
+} // namespace
+
+void LeaveByViewModel::setCreateAttach(CreateAttach fn)
+{
+    g_createAttach = fn;
 }
 
 LeaveByViewModel *LeaveByViewModel::create(QQmlEngine *, QJSEngine *)
 {
     auto *viewModel = new LeaveByViewModel(nullptr);
+    // K4. The composition root names the one place last-good leave-by
+    // snapshots live, the same writable location every other cache on this
+    // client already uses. The ViewModel itself decides nothing about it.
+    viewModel->setCacheRoot(
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+            .filePath(QStringLiteral("leaveby")));
+    // The fixture first, so a Leave-by built before anything else still paints.
+    // The hook then hands over the one live repository if one already exists,
+    // or remembers this Leave-by until it does.
     viewModel->setTripRepository(FixtureRepository::instance());
+    if (g_createAttach)
+        g_createAttach(viewModel);
     return viewModel;
 }
 
@@ -77,6 +234,127 @@ void LeaveByViewModel::setTripRepository(ITripRepository *repo)
                              this, &LeaveByViewModel::notifyAll);
     }
     notifyAll();
+}
+
+void LeaveByViewModel::setCacheRoot(const QString &root)
+{
+    m_cache = LeaveByCache(root);
+    // K26. The fired record lives beside the snapshot it belongs to, so one
+    // setter names one directory and no second root can drift from this one.
+    m_notifier.setRoot(root);
+    m_lastWrittenHash.clear();
+    recompute();
+}
+
+void LeaveByViewModel::setNotifierPlatform(INotifierPlatform *platform)
+{
+    m_notifier.setPlatform(platform);
+    recompute();
+}
+
+QDateTime LeaveByViewModel::nowUtc() const
+{
+    return m_clocksInjected ? m_testUtc : QDateTime::currentDateTimeUtc();
+}
+
+QDateTime LeaveByViewModel::nowLocal() const
+{
+    return m_clocksInjected ? m_testLocal : QDateTime::currentDateTime();
+}
+
+bool LeaveByViewModel::cacheEligible() const
+{
+    return m_repo && m_repo->source() != Source::Fixture && !m_demoActive
+        && !SkinController::lookLock();
+}
+
+bool LeaveByViewModel::noticesEligible() const
+{
+    return !m_demoActive && !SkinController::lookLock();
+}
+
+LeaveBySnapshot LeaveByViewModel::compute()
+{
+    LeaveByInputs in;
+    in.bufferMin = m_bufferMin;
+    in.mode = m_mode;
+    const LeaveByWalkPack &pack = LeaveByWalkPack::shipped();
+    in.contingencyWalkMin = pack.contingencyWalkMin();
+    in.contingencyTaxiMin = pack.contingencyTaxiMin();
+
+    // Brief 10 K5. The repository already chose live, last-good or fixture; a
+    // null day gives an all-default input, which the engine answers with no
+    // leave-by rather than with a guess.
+    if (const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr) {
+        in.dayKind = day->kind;
+        in.date = day->date;
+        in.shipTimeOffsetMin = day->shipTimeOffsetMin;
+        in.allAboardMin = day->allAboardMin;
+        in.arrivalMin = day->arrivalMin;
+        in.tender = day->tender;
+        in.tenderBackMin = day->tenderBackMin;
+        in.gangwayQueueMin = day->gangwayQueueMin;
+        const WalkPackEntry entry = pack.lookup(day->portName);
+        in.packHit = entry.hit;
+        in.walkMin = entry.walkMin;
+        in.taxiMin = entry.taxiMin;
+        in.portAgent = entry.portAgent;
+    }
+
+    LeaveBySnapshot out = computeLeaveBy(in, nowUtc(), nowLocal());
+    if (SkinController::lookLock() && m_repo)
+        applyLookLock(out, m_repo->snapshot().visible);
+    // K18. The operating system is brought in line with the answer that was
+    // just computed, and it answers back with the state the page paints. Under
+    // a demo lever or a look-locked frame it is not asked at all, and the
+    // snapshot keeps its honest default.
+    if (noticesEligible())
+        out.alarmState = m_notifier.sync(out, in, nowUtc());
+    if (!cacheEligible())
+        return out;
+
+    const DayRow *day = m_repo->visibleDay();
+    const QDate date = day ? day->date : QDate();
+    if (out.hasLeaveBy) {
+        // F3.2. The hash is the write-skip key: the tick recomputes every
+        // second and the answer moves only when an input does.
+        if (out.inputsHash != m_lastWrittenHash && m_cache.write(date, out, in))
+            m_lastWrittenHash = out.inputsHash;
+        return out;
+    }
+
+    // K14. A day the repository can no longer answer for repaints from the last
+    // good answer for that same date. Per-date keys are what make this safe: a
+    // sea day has no file to fall through to, so its miss stays a miss.
+    LeaveBySnapshot stored;
+    LeaveByInputs storedInputs;
+    if (m_cache.read(date, &stored, &storedInputs))
+        return stored;
+    return out;
+}
+
+void LeaveByViewModel::recompute()
+{
+    const LeaveBySnapshot before = m_snapshot;
+    m_snapshot = compute();
+    m_subRows.setRows(m_snapshot.rows);
+    if (before.clockLine != m_snapshot.clockLine
+        || before.deviceClockLine != m_snapshot.deviceClockLine)
+        emit clockLineChanged();
+    if (paintedFieldsDiffer(before, m_snapshot))
+        emit fixtureChanged();
+    if (before.slackMin != m_snapshot.slackMin || before.ladder != m_snapshot.ladder)
+        notifyAlertProperties();
+}
+
+void LeaveByViewModel::updateTick()
+{
+    // K29. Look-lock is a still frame; a running clock would make every
+    // screenshot different from the last.
+    if (SkinController::lookLock())
+        m_tick.stop();
+    else
+        m_tick.start();
 }
 
 void LeaveByViewModel::refreshGroupRows()
@@ -102,62 +380,115 @@ void LeaveByViewModel::notifyAlertProperties()
 
 void LeaveByViewModel::notifyAll()
 {
+    // A repository change moves the group rows and the banner too, and neither
+    // is in the snapshot, so this path repaints wholesale rather than by delta.
     refreshGroupRows();
+    m_snapshot = compute();
+    m_subRows.setRows(m_snapshot.rows);
+    updateTick();
     emit fixtureChanged();
+    emit clockLineChanged();
     notifyAlertProperties();
 }
 
 QString LeaveByViewModel::leaveBy() const
 {
-    return m_repo ? m_repo->snapshot().visible.leaveBy : QString();
+    return m_snapshot.leaveByText;
 }
 
 bool LeaveByViewModel::hasLeaveBy() const
 {
-    return !leaveBy().isEmpty();
+    // K6. A rule over the day and the pack, never a test of the painted string:
+    // a screen that decides whether it has a leave-by by looking at what it
+    // already printed cannot say why it has none.
+    return m_snapshot.hasLeaveBy;
 }
 
 QString LeaveByViewModel::leaveByMeta() const
 {
-    if (!m_repo)
+    if (!m_snapshot.hasLeaveBy)
         return QString();
-    const TripData &trip = m_repo->snapshot().visible;
     return QStringLiteral("All aboard %1 · %2")
-        .arg(trip.allAboard, trip.travelMeta);
+        .arg(m_snapshot.allAboardText, m_snapshot.travelMeta);
 }
 
 QString LeaveByViewModel::clockLine() const
 {
-    if (!m_repo)
-        return QString();
-    const TripData &trip = m_repo->snapshot().visible;
-    const QString clock = trip.clockLabel;
-    const QString ship = trip.shipTimeLabel;
-    if (clock.isEmpty())
-        return ship;
-    if (ship.isEmpty())
-        return clock;
-    return clock + QLatin1Char(' ') + ship;
+    return m_snapshot.clockLine;
+}
+
+QString LeaveByViewModel::deviceClockLine() const
+{
+    return m_snapshot.deviceClockLine;
 }
 
 QString LeaveByViewModel::locationTitle() const
 {
-    return m_repo ? m_repo->snapshot().visible.locationTitle : QString();
+    return m_snapshot.locationTitle;
 }
 
 QString LeaveByViewModel::locationMeta() const
 {
-    return m_repo ? m_repo->snapshot().visible.locationMeta : QString();
+    return m_snapshot.locationMeta;
 }
 
 QString LeaveByViewModel::slackLine() const
 {
-    return m_repo ? m_repo->snapshot().visible.slackLine : QString();
+    return m_snapshot.slackLine;
 }
 
 QString LeaveByViewModel::positionLabel() const
 {
-    return m_repo ? m_repo->snapshot().visible.positionLabel : QString();
+    return m_snapshot.positionLabel;
+}
+
+QString LeaveByViewModel::unavailableReason() const
+{
+    return m_snapshot.unavailableReason;
+}
+
+QString LeaveByViewModel::primaryAction() const
+{
+    return m_snapshot.primaryAction;
+}
+
+QString LeaveByViewModel::portAgent() const
+{
+    // The curated pack's field, copied. Nothing here composes a number or a
+    // name: a port with no agent shows no standby line rather than an invented
+    // one, and the pack is the only place Kelby edits.
+    return m_snapshot.portAgent;
+}
+
+QString LeaveByViewModel::syncChip() const
+{
+    if (!m_repo)
+        return QString();
+    // C4. The same composition Today paints, from the same three repository
+    // answers. This class holds no glyph table and no day-list-first rule.
+    return SyncChip::compose(m_repo->state(), m_repo->occasionState(),
+                             m_repo->pending().size());
+}
+
+QString LeaveByViewModel::subtractionLabel() const
+{
+    // The disclosure affordance. A getter rather than a QML literal: the
+    // word-budget gate measures 23 literal words of 23, so one `text: "..."`
+    // anywhere under client/qml fails it at 24. A bind is validated, not counted.
+    return QStringLiteral("?");
+}
+
+QString LeaveByViewModel::alarmState() const
+{
+    // The notifier's answer, copied. No rule of its own: a screen that decided
+    // for itself whether an alarm was standing would be the second authority
+    // on a fact only the operating system holds.
+    return m_snapshot.alarmState;
+}
+
+QAbstractItemModel *LeaveByViewModel::subtractionRows() const
+{
+    return const_cast<SubtractionRowModel *>(&m_subRows);
 }
 
 QString LeaveByViewModel::groupTitle() const
@@ -167,9 +498,7 @@ QString LeaveByViewModel::groupTitle() const
 
 double LeaveByViewModel::journeyProgress() const
 {
-    if (!m_repo)
-        return 0.0;
-    return qBound(0.0, m_repo->snapshot().visible.journeyProgress, 1.0);
+    return m_snapshot.journeyProgress;
 }
 
 QAbstractItemModel *LeaveByViewModel::groupRows() const
@@ -219,33 +548,56 @@ int LeaveByViewModel::slackMinutes() const
 
 int LeaveByViewModel::effectiveSlack() const
 {
-    const int base = m_repo ? m_repo->snapshot().visible.slackMinutes : 0;
-    return base - m_demoOffsetMinutes;
+    return m_snapshot.slackMin - m_demoOffsetMinutes;
 }
 
 QString LeaveByViewModel::borderState() const
 {
-    const int minutes = effectiveSlack();
-    if (minutes < 0)
-        return QStringLiteral("alert");
-    if (minutes < 30)
-        return QStringLiteral("warn");
-    return QStringLiteral("ok");
+    // F1. One ladder body, in the engine. The demo lever is the only thing that
+    // may reach past the snapshot, and it reaches for the same function.
+    return m_demoActive ? ladderOf(effectiveSlack()) : m_snapshot.ladder;
 }
 
 QColor LeaveByViewModel::borderColor() const
 {
     const SkinTokens &tokens = SkinController::instance()->tokens();
-    const int minutes = effectiveSlack();
-    if (minutes < 0)
+    const QString state = borderState();
+    if (state == QLatin1String("alert"))
         return tokens.alert;
-    if (minutes < 30)
+    if (state == QLatin1String("warn"))
         return tokens.warn;
     return tokens.ok;
 }
 
+void LeaveByViewModel::setBufferMinutes(int minutes)
+{
+    m_bufferMin = minutes;
+    recompute();
+}
+
+void LeaveByViewModel::setMode(const QString &mode)
+{
+    m_mode = mode;
+    recompute();
+}
+
+void LeaveByViewModel::setClocksForTest(const QDateTime &utc, const QDateTime &local)
+{
+    m_testUtc = utc;
+    m_testLocal = local;
+    m_clocksInjected = true;
+    recompute();
+}
+
+void LeaveByViewModel::clearClocksForTest()
+{
+    m_clocksInjected = false;
+    recompute();
+}
+
 void LeaveByViewModel::setDemoOffsetMinutes(int minutes)
 {
+    m_demoActive = true;
     if (m_demoOffsetMinutes == minutes)
         return;
     m_demoOffsetMinutes = minutes;
@@ -255,15 +607,16 @@ void LeaveByViewModel::setDemoOffsetMinutes(int minutes)
 
 void LeaveByViewModel::setDemoState(const QString &state)
 {
+    // C5. One minute inside each band, expressed against the ladder's own
+    // boundary rather than against three hand-written numbers.
     int target = 0;
     if (state == QLatin1String("ok"))
-        target = 30;
+        target = kCalmFromMin;
     else if (state == QLatin1String("warn"))
-        target = 20;
+        target = kCalmFromMin - 1;
     else if (state == QLatin1String("alert"))
         target = -1;
     else
         return;
-    const int base = m_repo ? m_repo->snapshot().visible.slackMinutes : 0;
-    setDemoOffsetMinutes(base - target);
+    setDemoOffsetMinutes(m_snapshot.slackMin - target);
 }

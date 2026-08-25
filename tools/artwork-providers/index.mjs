@@ -1,23 +1,24 @@
 /**
  * Provider registry (Brief 08 K13).
  * An unknown id returns a named error and does not throw.
+ *
+ * The ladder and the signature rule are not artwork's: they are the same on
+ * every asset registry and now live once, in tools/provider-registry.mjs. What
+ * is artwork's is this table.
  */
+import { makeRegistry, providerSignature } from "../provider-registry.mjs"
 import * as fake from "./fake.mjs"
 import * as sdxl from "./sdxl-comfyui.mjs"
 
-export function getProvider(id) {
-  if (id === "fake") {
-    return { ok: true, id, generate: fake.generate }
-  }
-  if (id === "sdxl-comfyui") {
-    return { ok: true, id, generate: sdxl.generate }
-  }
-  if (id === "flux-comfyui") {
-    return { ok: false, error: "provider not built", id }
-  }
-  return { ok: false, error: "unknown provider: " + String(id), id }
-}
+const registry = makeRegistry({
+  providers: {
+    fake: fake.generate,
+    "sdxl-comfyui": sdxl.generate,
+    // Named, so a typo cannot pass as "coming soon", but not built.
+    "flux-comfyui": { error: "provider not built" },
+  },
+})
 
-export function providerSignature(fn) {
-  return typeof fn === "function" && fn.length >= 1
-}
+export const getProvider = registry.getProvider
+
+export { providerSignature }

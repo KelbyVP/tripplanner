@@ -33,6 +33,7 @@ var AFTER_WRITE_IMPL = {
   assertPackingPlanRefsExist: checks.assertPackingPlanRefsExist,
   assertArtworkSubjectScope: checks.assertArtworkSubjectScope,
   assertCaptionSubjectScope: checks.assertCaptionSubjectScope,
+  assertWalkSubjectScope: checks.assertWalkSubjectScope,
   assertTaskSourceScope: checks.assertTaskSourceScope,
 }
 

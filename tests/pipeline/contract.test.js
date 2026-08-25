@@ -70,6 +70,29 @@ const CAPTIONS_FIELDS = [
   "text",
 ]
 
+const WALKS_FIELDS = [
+  "created",
+  "updated",
+  "trip",
+  "subject_collection",
+  "subject_id",
+  "subject_key",
+  "role",
+  "status",
+  "scope",
+  "created_by",
+  "port_name",
+  "country",
+  "prompt",
+  "prompt_source",
+  "prompt_hash",
+  "prompt_version",
+  "method_version",
+  "seed",
+  "attempt",
+  "bundle_key",
+]
+
 const DAYS_FIELDS = [
   "scope",
   "trip",
@@ -99,6 +122,7 @@ function schemaOf(map) {
 const LIVE = schemaOf({
   artworks: ARTWORKS_FIELDS,
   captions: CAPTIONS_FIELDS,
+  walks: WALKS_FIELDS,
   days: DAYS_FIELDS,
   occasions: OCCASIONS_FIELDS,
   trips: TRIPS_FIELDS,
@@ -109,13 +133,14 @@ function clone(value) {
 }
 
 describe("assertDescriptor shape", () => {
-  it("both shipped descriptors are well formed (expected)", () => {
+  it("every shipped descriptor is well formed (expected)", () => {
     for (const d of descriptors.ALL) {
       assert.equal(contract.assertDescriptor(d), true, d.name)
     }
     assert.deepEqual(descriptors.ENQUEUE, [
       descriptors.ARTWORK_DESCRIPTOR,
       descriptors.CAPTION_DESCRIPTOR,
+      descriptors.WALK_DESCRIPTOR,
     ])
   })
 
@@ -261,7 +286,7 @@ describe("assertDescriptor shape", () => {
 })
 
 describe("assertAgainstSchema is the autodate boot failure", () => {
-  it("both descriptors pass against the live collections (expected)", () => {
+  it("every descriptor passes against the live collections (expected)", () => {
     for (const d of descriptors.ALL) {
       assert.equal(contract.assertAgainstSchema(d, LIVE), true, d.name)
     }

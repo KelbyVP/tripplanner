@@ -241,7 +241,7 @@ TestCase {
         compare(occasionProbe.count, 5)
         compare(Today.dateLabel, "Monday, September 28")
         verify(Today.occasions !== null)
-        compare(LeaveBy.leaveBy, "3:05")
+        compare(LeaveBy.leaveBy, "3:58")
         compare(LeaveBy.fixtureBanner, "design fixture - not sync")
     }
 }

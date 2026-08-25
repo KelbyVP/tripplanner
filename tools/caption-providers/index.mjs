@@ -1,20 +1,21 @@
 /**
  * Caption provider registry (Brief 09).
  * An unknown id returns a named error and does not throw.
+ *
+ * The ladder and the signature rule live once, in tools/provider-registry.mjs.
+ * What is caption's is this table.
  */
+import { makeRegistry, providerSignature } from "../provider-registry.mjs"
 import * as fake from "./fake.mjs"
 import * as ollama from "./ollama-local.mjs"
 
-export function getProvider(id) {
-  if (id === "fake") {
-    return { ok: true, id, generate: fake.generate }
-  }
-  if (id === "ollama-local") {
-    return { ok: true, id, generate: ollama.generate }
-  }
-  return { ok: false, error: "unknown provider: " + String(id), id }
-}
+const registry = makeRegistry({
+  providers: {
+    fake: fake.generate,
+    "ollama-local": ollama.generate,
+  },
+})
 
-export function providerSignature(fn) {
-  return typeof fn === "function" && fn.length >= 1
-}
+export const getProvider = registry.getProvider
+
+export { providerSignature }

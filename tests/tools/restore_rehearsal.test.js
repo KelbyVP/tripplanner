@@ -1445,9 +1445,12 @@ describe("restore-rehearsal.ps1 wrapper", () => {
     assert.doesNotMatch(src, /LocalPort\s+8090/)
     assert.doesNotMatch(src, /LocalPort\s+8091/)
     assert.match(src, /Copy-Item/)
-    assert.match(src, /"--dir", \$script:Scratch/)
+    // The serve arguments are no longer literals here: the spin-up moved to
+    // tools/pb-local.ps1's Start-LocalPocketBase, so what this pins is that the
+    // scratch copy and the empty migrations dir are what get handed to it.
+    assert.match(src, /-DataDir \$script:Scratch/)
     assert.match(src, /_rehearsal_migrations/)
-    assert.match(src, /"--migrationsDir", \$emptyMig/)
+    assert.match(src, /-MigDir \$emptyMig/)
     assert.doesNotMatch(src, /Join-Path \$PbRoot "pb_migrations"/)
     assert.doesNotMatch(src, /Join-Path \$Root "pb\\pb_migrations"/)
     const mjs = readFileSync(mjsPath, "utf8")

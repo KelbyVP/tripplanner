@@ -7,6 +7,7 @@
 
 var catalog = require("./catalog.js")
 var hashLib = require("./hash_lib.js")
+var ident = require("./ident_lib.js")
 
 var ACTIVE_ARTWORK_PACK_VERSION = "2026.08.1"
 
@@ -87,7 +88,6 @@ var PROVENANCE_FIELDS = [
 // hash_lib.js for why they are not held twice.
 var stableStringify = hashLib.stableStringify
 var sha256WithBackend = hashLib.sha256WithBackend
-var sha256Hex = hashLib.sha256Hex
 var sha256Bytes = hashLib.sha256Bytes
 
 function isEmptyValue(v) {
@@ -106,42 +106,12 @@ function subjectFacts(collection, row, spec) {
   return out
 }
 
-function slugPart(value) {
-  if (value == null) return ""
-  var s = String(value).toLowerCase()
-  if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-  s = s.replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")
-  return s
-}
-
-function getUniqueID(record) {
-  if (!record) return ""
-  if (typeof record.get === "function") {
-    try {
-      var fromGet = record.get("id")
-      if (fromGet && typeof fromGet === "object" && fromGet.id)
-        return String(fromGet.id)
-      if (fromGet) return String(fromGet)
-    } catch (err) {
-      // PocketBase models expose id on the object, not always via get("id").
-    }
-  }
-  var raw = record.id
-  if (raw && typeof raw === "object" && raw.id) return String(raw.id)
-  if (raw) return String(raw)
-  return ""
-}
-
-function subjectKey(collection, row, spec) {
-  var fields = (spec && spec.subjectKey) || []
-  var parts = []
-  for (var i = 0; i < fields.length; i++) {
-    var name = fields[i]
-    var value = name === "id" ? getUniqueID(row) : (row && row[name])
-    parts.push(slugPart(value))
-  }
-  return String(collection || "") + ":" + parts.join("/")
-}
+// The identity primitives, shared with walk_lib.js. See ident_lib.js for why
+// they are not held twice: a slug function, a subject key, a seed derivation
+// and an attempt counter are not what Brief 09 K7 keeps apart.
+var slugPart = ident.slugPart
+var getUniqueID = ident.getUniqueID
+var subjectKey = ident.subjectKey
 
 function nonEmpty(s) {
   return s != null && String(s) !== ""
@@ -350,15 +320,10 @@ function readPromptContext(source) {
 }
 
 function promptHash(prompt, negative) {
-  return sha256Hex(stableStringify({ negative: negative, prompt: prompt }))
+  return ident.hashOf({ negative: negative, prompt: prompt })
 }
 
-function normalizeAttempt(value) {
-  if (value == null || value === "" || value === 0) return 1
-  var n = Number(value)
-  if (!isFinite(n) || n < 1) return 1
-  return n
-}
+var normalizeAttempt = ident.normalizeAttempt
 
 function imagePresent(row) {
   if (!row) return false
@@ -368,17 +333,7 @@ function imagePresent(row) {
   return true
 }
 
-function seedFor(subjectKeyValue, role, hash, attempt) {
-  var hex = sha256Hex(
-    stableStringify({
-      attempt: attempt,
-      promptHash: hash,
-      role: role,
-      subjectKey: subjectKeyValue,
-    })
-  )
-  return parseInt(hex.slice(0, 8), 16) >>> 0
-}
+var seedFor = ident.seedFor
 
 function fillArtworkCreate(row, spec, style, context, packOverride) {
   var check = validateRequest(row, spec, style, packOverride)
@@ -452,22 +407,8 @@ function nextStatusAllowed(from, to) {
   return !!node[to]
 }
 
-function fieldPresent(row, name) {
-  if (!row || !Object.prototype.hasOwnProperty.call(row, name)) return false
-  var v = row[name]
-  if (v == null || v === "") return false
-  return true
-}
-
 function provenanceComplete(row) {
-  var missing = []
-  for (var i = 0; i < PROVENANCE_FIELDS.length; i++) {
-    var name = PROVENANCE_FIELDS[i]
-    if (!fieldPresent(row, name) && !(name === "seed" && row && typeof row.seed === "number")) {
-      missing.push(name)
-    }
-  }
-  return { ok: missing.length === 0, missing: missing }
+  return ident.provenanceComplete(row, PROVENANCE_FIELDS)
 }
 
 function validateArtworkOf(table, schema, pack) {

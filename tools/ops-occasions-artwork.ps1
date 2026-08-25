@@ -47,7 +47,16 @@ $files = @(
   "caption.pb.js",
   "caption_lib.js",
   "caption_voice_pack.js",
+  # Walk minutes: the third asset type. There is no walk.pb.js on purpose - a
+  # walk row is written by derive.pb.js and by superuser tools, never by a
+  # per-asset request-path hook. WALK_DESCRIPTOR names both files below, and
+  # ops_file_list.test.js fails until both are here.
+  "walk_lib.js",
+  "walk_method_pack.js",
   "hash_lib.js",
+  # The subject key, seed and attempt primitives artwork_prompt_lib.js and
+  # walk_lib.js both answer from. Missing here, both raise at require time.
+  "ident_lib.js",
   "packing_climate_pack.js",
   "pipeline/coalesce.js",
   "pipeline/context.js",

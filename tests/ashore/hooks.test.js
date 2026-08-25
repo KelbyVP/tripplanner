@@ -323,13 +323,26 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
     )
   })
 
-  it("the whole catalog still resolves, and days is one of its entries (edge)", () => {
+  it("the whole catalog still resolves, days among its named entries (edge)", () => {
     installGlobals()
     assert.doesNotThrow(() => dispatch.validateAfterWriteCatalog())
-    // Not a hardcoded entry count: the table grows whenever any brief
-    // registers a check, so a count pinned here fails on somebody else's
-    // registration and says nothing about days. What matters is that days is
-    // registered and that every registered name resolves to a real body.
+    // A silent DROP is what this catches, and a name list says which one went.
+    // The list is asserted by name, never by a bare count: a pinned integer
+    // fails on somebody else's registration and says nothing about which
+    // collection moved. Adding a check here is one line; losing one is a fail.
+    assert.deepEqual(Object.keys(catalog.AFTER_WRITE).sort(), [
+      "activities",
+      "album_media",
+      "artworks",
+      "captions",
+      "days",
+      "occasions",
+      "outfits",
+      "packing_plans",
+      "tasks",
+      "walks",
+    ])
+    // Every registered name must resolve to a real body, not just days.
     const names = Object.keys(catalog.AFTER_WRITE)
     assert.ok(names.indexOf("days") >= 0, "days must stay registered")
     for (const collectionName of names) {

@@ -14,10 +14,14 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDate>
+#include <QDateTime>
 #include <QFile>
 #include <QString>
 #include <QStringList>
 #include <QStringView>
+#include <QTime>
+#include <QTimeZone>
 #include <QVector>
 
 #include <climits>
@@ -120,6 +124,14 @@ private slots:
     // Seam 3 - round trip
     void roundTripsEveryTableRow();
     void anInvalidStringFeedsAnEmptyClock();
+
+    // Seam 5 - shipTime (Brief 13 PR 2; tdd-01 6.4.3)
+    void shipTimeShiftsAnInstantByTheOffset();
+    void shipTimeWithNoOffsetIsTheSameInstant();
+    void shipTimeRollsTheDateBackAcrossMidnight();
+    void shipTimeReadsALocalStampThroughUtc();
+    void shipTimeOfAnInvalidStampIsInvalid();
+    void shipTimeAnswersInUtcSoNoZoneIsConsulted();
 
     // Seam 4 - OccasionMapper delegation (I3)
     void occasionMapperCallsTimeDomain();
@@ -229,6 +241,78 @@ void TstTimeDomain::anInvalidStringFeedsAnEmptyClock()
     const int minutes = TimeDomain::parseShipHhmm(QStringLiteral("7:00"));
     QCOMPARE(minutes, -1);
     QVERIFY(TimeDomain::formatShip12(minutes).isEmpty());
+}
+
+void TstTimeDomain::shipTimeShiftsAnInstantByTheOffset()
+{
+    // The Halifax case Brief 13 rule R1 runs on: 17:47Z at -180 is 14:47 ship
+    // time, which is minute 887 of the ship day.
+    const QDateTime utc(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::UTC);
+    const QDateTime ship = TimeDomain::shipTime(utc, -180);
+    QCOMPARE(ship.date(), QDate(2026, 9, 28));
+    QCOMPARE(ship.time(), QTime(14, 47));
+    QCOMPARE(ship.time().hour() * 60 + ship.time().minute(), 887);
+
+    // The other direction: Barcelona in summer is UTC+120.
+    const QDateTime east = TimeDomain::shipTime(utc, 120);
+    QCOMPARE(east.date(), QDate(2026, 9, 28));
+    QCOMPARE(east.time(), QTime(19, 47));
+}
+
+void TstTimeDomain::shipTimeWithNoOffsetIsTheSameInstant()
+{
+    // Boundary. Zero is a legal offset, not "no offset given" - that distinction
+    // lives in the std::optional the caller holds, never in this function.
+    const QDateTime utc(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::UTC);
+    QCOMPARE(TimeDomain::shipTime(utc, 0), utc);
+}
+
+void TstTimeDomain::shipTimeRollsTheDateBackAcrossMidnight()
+{
+    // The slackLive boundary. A negative offset near UTC midnight puts the ship
+    // on the previous calendar day, which is exactly the comparison Brief 13
+    // K30 makes against the day's own date.
+    const QDateTime utc(QDate(2026, 9, 28), QTime(1, 0), QTimeZone::UTC);
+    const QDateTime ship = TimeDomain::shipTime(utc, -180);
+    QCOMPARE(ship.date(), QDate(2026, 9, 27));
+    QCOMPARE(ship.time(), QTime(22, 0));
+
+    // And forward, at the other end of the day.
+    const QDateTime late(QDate(2026, 9, 28), QTime(23, 30), QTimeZone::UTC);
+    const QDateTime ahead = TimeDomain::shipTime(late, 120);
+    QCOMPARE(ahead.date(), QDate(2026, 9, 29));
+    QCOMPARE(ahead.time(), QTime(1, 30));
+}
+
+void TstTimeDomain::shipTimeReadsALocalStampThroughUtc()
+{
+    // A caller that hands over a local-spec stamp gets the same answer as one
+    // that converted first, so a device zone can never leak into the ship clock
+    // by way of the argument's spec.
+    const QDateTime local(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::LocalTime);
+    QCOMPARE(TimeDomain::shipTime(local, -180), TimeDomain::shipTime(local.toUTC(), -180));
+}
+
+void TstTimeDomain::shipTimeOfAnInvalidStampIsInvalid()
+{
+    // Error. An unset clock stays unset rather than becoming the epoch, so a
+    // caller cannot paint 1970 as a ship time.
+    QVERIFY(!TimeDomain::shipTime(QDateTime(), -180).isValid());
+    QVERIFY(!TimeDomain::shipTime(QDateTime(), 0).isValid());
+}
+
+void TstTimeDomain::shipTimeAnswersInUtcSoNoZoneIsConsulted()
+{
+    // The answer is a wall clock the caller reads .date() and .time() off. If it
+    // came back in local spec, those two would be the device zone's answer and
+    // K7 would be defeated silently.
+    const QDateTime utc(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::UTC);
+    QCOMPARE(TimeDomain::shipTime(utc, -180).timeSpec(), Qt::UTC);
+    QCOMPARE(TimeDomain::shipTime(QDateTime(QDate(2026, 9, 28), QTime(6, 0),
+                                            QTimeZone::LocalTime),
+                                  -180)
+                 .timeSpec(),
+             Qt::UTC);
 }
 
 void TstTimeDomain::occasionMapperCallsTimeDomain()

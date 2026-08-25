@@ -34,18 +34,30 @@ set(TP_DOMAIN_SOURCES
     src/fixture/TripDataParser.cpp
     src/time/TimeDomain.cpp
     src/ashore/AshoreWindow.cpp
+    src/leaveby/LeaveByWalkPack.cpp
+    src/leaveby/LeaveByEngine.cpp
 )
 qt_add_library(TripPlannerDomain STATIC ${TP_DOMAIN_SOURCES})
 # TripPlannerCore links Domain PUBLIC below, and tp_add_cpp_test links Core, so
 # this one PUBLIC entry reaches Core, the app, and every test binary.
-target_include_directories(TripPlannerDomain PUBLIC src src/fixture src/time src/ashore)
+target_include_directories(TripPlannerDomain PUBLIC src src/fixture src/time src/ashore src/leaveby)
 target_link_libraries(TripPlannerDomain PUBLIC Qt6::Core)
 
 set(TP_SOURCES
     src/TodayViewModel.cpp
     src/LeaveByViewModel.cpp
     src/data/FixtureRepository.cpp
+    src/data/JsonFileStore.cpp
+    # Brief 13 C4. app-spec 5.2's strip, composed once for Today and Leave-by.
+    src/data/SyncChip.cpp
     src/data/TripRepositorySignals.h
+    # Both do file I/O, so they sit in Core with DayIdentityCache rather than in
+    # Domain, which is pure. LeaveByCache.h stays beside the engine it stores.
+    src/leaveby/LeaveByCache.cpp
+    # Brief 13 PR 7a. Reads and writes the fired record, so it sits in Core with
+    # the caches rather than in Domain. It links no transport module: a local
+    # alarm is raised by the device from its own timer, never over a socket.
+    src/leaveby/LeaveByNotifier.cpp
     src/theme/SkinCatalogue.cpp
     src/theme/SkinController.cpp
     src/theme/Fonts.cpp
@@ -96,6 +108,7 @@ qt_add_qml_module(TripPlannerCore
         qml/components/NavIcon.qml
     RESOURCES
         fixtures/escape_day6.json
+        assets/leaveby/walk_manifest.json
         assets/artwork/artwork_manifest.json
         assets/captions/captions_manifest.json
         assets/artwork/day4-halifax.830fb332.webp

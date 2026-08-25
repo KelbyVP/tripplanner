@@ -42,6 +42,10 @@ const HALIFAX = {
   kind: "port",
   port_name: "Halifax",
   country: "Canada",
+  // WALK_DESCRIPTOR.requiredValues reads this: a day nobody goes ashore on
+  // carries all_aboard "" and derives no walk. Neither the artwork nor the
+  // caption descriptor projects it, so it moves no hash on either side.
+  all_aboard: "16:30",
   trip: TRIP,
   scope: "scopeA",
   created_by: "user1",
@@ -50,7 +54,14 @@ const HALIFAX = {
 const SIBLINGS = [
   HALIFAX,
   { ...HALIFAX, id: "day4", date: "2026-09-29", port_name: "Sydney" },
-  { ...HALIFAX, id: "day5", date: "2026-09-30", kind: "sea", port_name: "Atlantic" },
+  {
+    ...HALIFAX,
+    id: "day5",
+    date: "2026-09-30",
+    kind: "sea",
+    port_name: "Atlantic",
+    all_aboard: "",
+  },
 ]
 
 function rec(fields, collectionName) {
@@ -436,13 +447,13 @@ describe("an occasion write is a dirty signal for its day (K27)", () => {
   })
 })
 
-describe("both descriptors are driven by one enqueue function", () => {
+describe("every descriptor is driven by one enqueue function", () => {
   it("the caption descriptor is wired, not merely authored (expected)", () => {
     const names = descriptors.ENQUEUE.map((d) => d.name).sort()
-    assert.deepEqual(names, ["artwork", "caption"])
+    assert.deepEqual(names, ["artwork", "caption", "walk"])
   })
 
-  it("a days write derives both an artwork and a caption (expected)", () => {
+  it("a days write derives an artwork, a caption and a walk (expected)", () => {
     const app = fakeApp({
       findRecordsByFilter() {
         return []
@@ -454,7 +465,7 @@ describe("both descriptors are driven by one enqueue function", () => {
     const lines = []
     withRecordType(() => engine.runAll(app, rec(HALIFAX, "days"), null, (l) => lines.push(l)))
     const roles = app.saved.map((r) => r.get("role")).sort()
-    assert.deepEqual(roles, ["hero", "postcard"])
+    assert.deepEqual(roles, ["ashore", "hero", "postcard"])
     assert.deepEqual(lines, [])
   })
 })
