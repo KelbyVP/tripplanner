@@ -1,10 +1,38 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Denormalization contract (access-control-contract.md §6).
+ * The scope kernel (access-control-contract.md 6, tdd-01-architecture 6.1).
  *
- * Applies to any collection that has a `scope` field (discovered at request
- * time). Catalog AFTER_WRITE checks run on the request, before e.next(),
- * and must not need the new row id (one call site).
+ * Applies to any collection that has a `scope` field (discovered at write
+ * time, never listed).
+ *
+ * C1 / C24: enforcement used to sit entirely on onRecordCreateRequest and
+ * onRecordUpdateRequest, which fire only for an HTTP request. A hook-side
+ * app.save() (pipeline/enqueue.js, reminders_eval.pb.js) or app.delete()
+ * (reminders_eval.pb.js) walked past scope stamping, scope immutability, the
+ * created_by restore and every catalog AFTER_WRITE check. It is on the MODEL
+ * hooks now, which fire for both paths. A delete is a write, so it gets one too.
+ *
+ * The split between the two levels is forced, not chosen. core.RecordEvent
+ * carries app, context, record and type - no auth, no hasSuperuserAuth(), no
+ * requestInfo(), no collection - so a model hook has no requester to check
+ * membership against and no identity to stamp into created_by.
+ *
+ *   MODEL hook   (every write path)  scope derivation and "scope is required",
+ *                                    scope immutability, the created_by
+ *                                    restore, delete admission, AFTER_WRITE.
+ *
+ *   REQUEST hook (HTTP only)         reject or replace a client-supplied
+ *                                    field: stamp created_by from the caller,
+ *                                    refuse a scope the caller is not a member
+ *                                    of, refuse a superuser create that names
+ *                                    no author.
+ *
+ * NOTHING RUNS ON BOTH. Each half is disjoint, so an HTTP write runs each
+ * check exactly once and an app.save() runs the model half exactly once. In
+ * particular runAfterWriteChecks has one call site per event type, on the
+ * model hook only; leaving a copy on the request hook would fire every
+ * integrity check twice for an HTTP write and once for a hook-side write -
+ * two behaviours, not one.
  *
  * Scope is immutable after create for everyone, including superuser.
  * Superuser is break-glass for data seed, not a second access model.
@@ -12,15 +40,53 @@
 
 onBootstrap((e) => {
   e.next()
-  var lib = require(`${__hooks}/scope_lib.js`)
-  lib.validateAfterWriteCatalog(e.app)
+  require(`${__hooks}/dispatch/after_write.js`).validateAfterWriteCatalog(e.app)
 })
 
+onRecordCreate((e) => {
+  var lib = require(`${__hooks}/scope_lib.js`)
+  var name = lib.kernelCollection(e.record)
+  if (!name) {
+    e.next()
+    return
+  }
+  lib.applyCreateScope(e.app, name, e.record)
+  require(`${__hooks}/dispatch/after_write.js`).runAfterWriteChecks(e.app, name, e.record)
+  e.next()
+})
+
+onRecordUpdate((e) => {
+  var lib = require(`${__hooks}/scope_lib.js`)
+  var name = lib.kernelCollection(e.record)
+  if (!name) {
+    e.next()
+    return
+  }
+  lib.applyUpdateScope(e.app, name, e.record)
+  require(`${__hooks}/dispatch/after_write.js`).runAfterWriteChecks(e.app, name, e.record)
+  e.next()
+})
+
+onRecordDelete((e) => {
+  var lib = require(`${__hooks}/scope_lib.js`)
+  var name = lib.kernelCollection(e.record)
+  if (!name) {
+    e.next()
+    return
+  }
+  lib.assertDeleteAdmission(e.app, name, e.record)
+  e.next()
+})
+
+/**
+ * Request half, create: the caller's identity. No scope stamping and no
+ * AFTER_WRITE here - onRecordCreate owns both, and fires inside this same save.
+ */
 onRecordCreateRequest((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
   var name = e.collection.name
 
-  if (name === "scopes" || name === "users" || name.indexOf("_") === 0) {
+  if (lib.kernelSkips(name)) {
     e.next()
     return
   }
@@ -36,7 +102,6 @@ onRecordCreateRequest((e) => {
         "created_by is required and must be a users id (not a superuser id)"
       )
     }
-    lib.runAfterWriteChecks(e.app, name, e.record)
     e.next()
     return
   }
@@ -47,10 +112,10 @@ onRecordCreateRequest((e) => {
 
   e.record.set("created_by", e.auth.id)
 
-  var parent = lib.parentScope(e.app, name, e.record)
-  if (parent) {
-    e.record.set("scope", parent)
-  } else {
+  // A child collection inherits its parent's scope, and membership of that
+  // scope was checked when the parent was created. Only a row that names its
+  // own scope needs the caller checked against it.
+  if (!lib.parentScope(e.app, name, e.record)) {
     var scopeId = lib.asId(e.record.get("scope"))
     if (!scopeId) {
       throw new BadRequestError("scope is required")
@@ -60,15 +125,19 @@ onRecordCreateRequest((e) => {
     }
   }
 
-  lib.runAfterWriteChecks(e.app, name, e.record)
   e.next()
 })
 
+/**
+ * Request half, update: authentication only. Scope immutability, the
+ * created_by restore and AFTER_WRITE belong to onRecordUpdate, which this
+ * request's own save runs.
+ */
 onRecordUpdateRequest((e) => {
   var lib = require(`${__hooks}/scope_lib.js`)
   var name = e.collection.name
 
-  if (name === "scopes" || name === "users" || name.indexOf("_") === 0) {
+  if (lib.kernelSkips(name)) {
     e.next()
     return
   }
@@ -77,52 +146,11 @@ onRecordUpdateRequest((e) => {
     return
   }
 
-  var existing
-  try {
-    existing = e.app.findRecordById(name, e.record.id)
-  } catch (err) {
-    // Fail closed. Swallowing this skipped the scope-immutability check, the
-    // created_by restore, and the integrity checks, for any lookup failure -
-    // a database error as much as a missing row.
-    //
-    // Log the real cause, then raise a typed API error so the caller gets a
-    // meaningful status instead of a raw internal error string. The lookup is
-    // by primary key, so a missing row is by far the likeliest cause; the log
-    // line carries the truth when it is not.
-    console.log(
-      "denorm: findRecordById failed for " + name + "/" + e.record.id + ": " + err
-    )
-    throw new NotFoundError("record not found")
-  }
-
-  // Contract §6.2: scope immutable after create (superuser included).
-  var oldScope = lib.asId(existing.get("scope"))
-  var newScope = lib.asId(e.record.get("scope"))
-  if (!oldScope) {
-    // scope is a required relation, so an empty stored value means the row is
-    // corrupt. Refuse rather than accept whatever the client supplied: this
-    // path has no membership check, unlike create.
-    throw new BadRequestError(
-      "stored scope is empty on " + name + "/" + e.record.id + "; refusing to update"
-    )
-  }
-  if (newScope && newScope !== oldScope) {
-    throw new BadRequestError("scope cannot be changed after create")
-  }
-  e.record.set("scope", oldScope)
-
-  // created_by is server-owned; never rewritable (superuser included).
-  var oldAuthor = lib.asId(existing.get("created_by"))
-  if (oldAuthor) {
-    e.record.set("created_by", oldAuthor)
-  }
-
   if (!lib.isSuperuser(e)) {
     if (!e.auth || !e.auth.id) {
       throw new ForbiddenError("authentication required")
     }
   }
 
-  lib.runAfterWriteChecks(e.app, name, e.record)
   e.next()
 })

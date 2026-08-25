@@ -108,6 +108,10 @@ describe("the production deploy list reaches the whole hook graph", () => {
       "derive.pb.js",
       "artwork.pb.js",
       "caption.pb.js",
+      // The access kernel is a wired half too. It was not seeded here before,
+      // so a destination could keep an old denorm.pb.js against a new
+      // scope_lib.js and raise on the first scoped write.
+      "denorm.pb.js",
       "after_write_lib.js",
       "scope_lib.js",
       "catalog.js",
@@ -144,6 +148,31 @@ describe("the production deploy list reaches the whole hook graph", () => {
     assert.ok(Object.keys(catalog.AFTER_WRITE).length > 0)
     for (const home of ["scope_lib.js", "after_write_lib.js"]) {
       assert.ok(shipped.includes(home), home + " is missing from the deploy list")
+    }
+  })
+
+  it("ships the kernel and its dispatch module together (expected)", () => {
+    // gap S3 split the routing engine out of scope_lib.js. Half of that pair
+    // on the destination bricks :8091 on the first scoped write, which is a
+    // deploy failure with no test behind it unless it is asserted here.
+    for (const name of ["denorm.pb.js", "dispatch/after_write.js"]) {
+      assert.ok(shipped.includes(name), name + " is missing from the deploy list")
+    }
+    assert.match(
+      src,
+      /"pipeline",\s*"dispatch"/,
+      "the deploy must create pb_hooks/dispatch on the destination"
+    )
+  })
+
+  it("ships every module under a pb_hooks subdirectory (expected)", () => {
+    // A hand-kept list cannot see a new subdirectory. Read them from the tree.
+    for (const sub of ["pipeline", "dispatch"]) {
+      const names = readdirSync(join(hooksDir, sub)).filter((n) => n.endsWith(".js"))
+      assert.ok(names.length > 0, sub + " holds no module")
+      for (const n of names) {
+        assert.ok(shipped.includes(sub + "/" + n), sub + "/" + n + " is not deployed")
+      }
     }
   })
 

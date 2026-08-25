@@ -820,3 +820,115 @@ describe("assertPackingPlanRefsExist extras", () => {
     )
   })
 })
+
+/**
+ * The Brief 01-05 check bodies. They used to live in scope_lib.js, which made
+ * that file the Plane 1 access kernel and half the Plane 2 check table at once
+ * (gap S3). A check body has one home now, and this is it.
+ */
+describe("Brief 01-05 AFTER_WRITE check bodies", () => {
+  let lib
+
+  beforeEach(() => {
+    global.__hooks = hooksDir
+    global.BadRequestError = BadRequestError
+    lib = require(join(hooksDir, "after_write_lib.js"))
+  })
+
+  it("assertAlbumMediaScope rejects a cross-scope memory (error)", () => {
+    lib.assertAlbumMediaScope({}, recordOf({ album: "", memory: "m1" }))
+    const app = {
+      findRecordById(col) {
+        return recordOf({ scope: col === "albums" ? "a" : "b" })
+      },
+    }
+    assert.throws(
+      () => lib.assertAlbumMediaScope(app, recordOf({ album: "al1", memory: "m1" })),
+      /share the album scope/
+    )
+    const same = {
+      findRecordById() {
+        return recordOf({ scope: "s1" })
+      },
+    }
+    lib.assertAlbumMediaScope(same, recordOf({ album: "al1", memory: "m1" }))
+  })
+
+  it("assertChildParentScopeEqual requires both scopes and matching ids (error)", () => {
+    assert.throws(
+      () => lib.assertOccasionDayScope({}, recordOf({ day: "" })),
+      /day is required/
+    )
+    assert.throws(
+      () =>
+        lib.assertOccasionDayScope(
+          {
+            findRecordById() {
+              throw new Error("missing")
+            },
+          },
+          recordOf({ day: "d1" })
+        ),
+      /day not found/
+    )
+    assert.throws(
+      () =>
+        lib.assertActivityOccasionScope(
+          {
+            findRecordById() {
+              return recordOf({ scope: "" })
+            },
+          },
+          recordOf({ occasion: "o1", scope: "" })
+        ),
+      /non-empty scope/
+    )
+    assert.throws(
+      () =>
+        lib.assertOccasionDayScope(
+          {
+            findRecordById() {
+              return recordOf({ scope: "parent" })
+            },
+          },
+          recordOf({ day: "d1", scope: "child" })
+        ),
+      /must match parent scope/
+    )
+    lib.assertOccasionDayScope(
+      {
+        findRecordById() {
+          return recordOf({ scope: "s1" })
+        },
+      },
+      recordOf({ day: "d1", scope: "s1" })
+    )
+  })
+
+  it("assertOutfitOccasionExists requires a live occasion (error)", () => {
+    assert.throws(
+      () => lib.assertOutfitOccasionExists({}, recordOf({ occasion: "" })),
+      /required/
+    )
+    assert.throws(
+      () =>
+        lib.assertOutfitOccasionExists(
+          {
+            findRecordById() {
+              throw new Error("missing")
+            },
+          },
+          recordOf({ occasion: "gone" })
+        ),
+      /not found/
+    )
+    lib.assertOutfitOccasionExists(
+      {
+        findRecordById() {
+          return recordOf({ id: "o1" })
+        },
+      },
+      recordOf({ occasion: "o1" })
+    )
+  })
+})

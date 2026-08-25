@@ -100,7 +100,7 @@ Snapshot against master `732c2b0`. Phase 0 closed the fail-open bugs in the four
 
 | Invariant | State | Remaining |
 |---|---|---|
-| I1 | Broken | Scope enforcement still on `*Request` hooks. `app.save()` / `app.delete()` skip it (C1, C24). Client pack checklist still keys membership while T1 write needs editors. |
+| I1 | Improved | Step 1.1 closed C1/C24: `denorm.pb.js` model hooks now stamp and enforce scope on every write, including `app.save()`/`app.delete()`. Remaining: the auth-dependent half (membership check, `created_by` stamp) still lives on `*Request` hooks by necessity — `core.RecordEvent` carries no `auth` — so Phase 1's exit ("no `*Request` hook enforces scope") is not yet reached; steps 1.2's rev/contested tail, 1.3 cascade, 1.4 rule freeze, and 1.6-1.20 are still open. Client pack checklist still keys membership while T1 write needs editors. |
 | I2 | Not started | Client loads `client/fixtures/escape_day6.json`. ViewModels hold `FixtureTrip*`. Nested `QEventLoop` at `QNetworkArtworkTransport.cpp:42-44`. Autodate is closed **in the tree** — `define()` owns `TIMESTAMPS`, `012_autodate.js` adds and backfills the pair, all 33 collections carry it — but production has not been migrated, so C3 is live on `:8091` until `docs/autodate-migration-runbook.md` is run. |
 | I3 | Closed | One engine in `pb/pb_hooks/pipeline/`, one wired half in `derive.pb.js` for every subject AND every asset type. Both per-subject artwork libraries, both artwork wrappers, `days_caption_lib.js`, `days_caption.pb.js` and `occasions_caption.pb.js` are deleted; no subject branch left in `artwork.pb.js`. A new subject type is a catalog row; a new asset type is one descriptor, refused at boot by `contract.js` if it promises a field its collection lacks. Phase 2.4 closed the tools/ CLI layer too — `tools/asset-lease-lib.mjs`, `tools/asset-review-lib.mjs`, `tools/asset-export-lib.mjs`, `tools/caption-hooks.mjs` share the state machine and plumbing; `tests/tools/twin_parity.test.js` is the structural gate. This is a *partial* unify by design — per-asset render/generate bodies, `planExport`/`planCaptionExport`, and the provider directories stay separate (K7, K25/K26). `tools/register-caption-worker.ps1` now exists opposite `register-artwork-worker.ps1` (both thin callers into `tools/register-asset-worker.ps1`); the S1 tail is closed. Gap C46 (comparator tiebreak) is **closed** — see its row below; the "2 call sites" this row used to cite was itself wrong, corrected there. The asset-level tools/ half of I3, Wave 6 Phase 2.2, is now also **closed**: `reclaimExpired` / `canLease` / `claimableFilter` / `parseParamsJson` / `shouldContinueLoop` are shared from `tools/asset-lease-lib.mjs`; `formatSummary` / `parseReviewFlags` / `rejectPayload` / `summarize` are shared from `tools/asset-review-lib.mjs`; `nextBundleVersion` is shared from `tools/asset-export-lib.mjs`; `leaseExpiry`'s 10-vs-20-minute divergence is an adapter over the shared function, not a second body. `tests/tools/twin_parity.test.js` gained a per-pair assertion that each twin imports its shared engine module, so a `DIVERGENT` citation can no longer mask an un-imported copy. The rename blind spot is now closed too: `jscpd` (item 9, wired into `tools/verify.ps1`) catches a copy hidden behind a rename via body similarity, where `twin_parity.test.js`'s export-name intersection check could not see it. |
 | I4 | Mixed | Server `*_lib.js` / `*.pb.js` split mostly holds; `reminders_eval` is now split (`reminders_eval_lib.js` + `reminders_eval.pb.js`). Client ViewModels still do I/O. |
@@ -155,10 +155,14 @@ A plane number is an identifier, not a layer.
 
 | File | Contents |
 |---|---|
-| `pb/pb_hooks/access/access_lib.js` | Pure. Membership, visibility, stamp, immutability, delete admission. |
-| `pb/pb_hooks/access/access.pb.js` | Thin. Registers the three model hooks for every scoped collection. |
+| `pb/pb_hooks/scope_lib.js` | Pure. Membership, visibility, stamp, immutability, delete admission. |
+| `pb/pb_hooks/denorm.pb.js` | Thin. Registers the three model hooks for every scoped collection. |
 
-Plane 1 owns `collection_rules.js` until Phase 5 moves it to `pb-rules`. Target ~200 lines. `scope_lib.js` splits: membership stays here, dispatch moves to Plane 2.
+**Step 1.1 landed.** The two files above are the access plane; the `access/` directory in the original plan was not created, because `scope_lib.js` and `denorm.pb.js` already were those two files and renaming them would have been churn with no reader. `scope_lib.js` split as planned: membership stayed, dispatch moved to Plane 2, and the Brief 01-05 check bodies moved to `after_write_lib.js`.
+
+Only the auth-independent half of the kernel could move. `core.RecordEvent` carries `app`, `context`, `record` and `type` - no `auth`, no `hasSuperuserAuth()`, no `requestInfo()`, no `collection` - so the membership check and the `created_by` stamp stay on the request hook, and a model hook reads its collection through `record.collection()`. The two levels are disjoint rather than layered, so no check runs twice; `tests/access/kernel_single_run.test.js` counts invocations to hold that.
+
+Plane 1 owns `collection_rules.js` until Phase 5 moves it to `pb-rules`. Target ~200 lines.
 
 Request hooks keep one job: reject a client-supplied field. `requestBody(e)` does not exist on a model hook.
 
@@ -195,7 +199,7 @@ Request hooks keep one job: reject a client-supplied field. `requestBody(e)` doe
 
 **Job:** route a write to checks and denormalization, from a table.
 
-This is `catalog.js` plus the engine now buried in `scope_lib.js`. Move to `pb/pb_hooks/dispatch/`. Validate every table (`ARTWORK_OF`, `CAPTION_OF`, later `ENRICH_OF`, `EXPORT_OF`) through one generic function. Collapse the two 36-line after-write twins into one parameterized function.
+This is `catalog.js` plus the AFTER_WRITE engine, which **has moved** out of `scope_lib.js` to `pb/pb_hooks/dispatch/after_write.js` (step 1.1, gap S3). A new check registers there and its body goes in `after_write_lib.js`. Validate every table (`ARTWORK_OF`, `CAPTION_OF`, later `ENRICH_OF`, `EXPORT_OF`) through one generic function. Collapse the two 36-line after-write twins into one parameterized function.
 
 ### 6.3 Plane 3 - the derivation pipeline
 
@@ -391,7 +395,7 @@ Pure. `Plan plan(TripSnapshot, manifests, budgetBytes)`. Hard ceiling. Tiers: (1
 
 ### 6.5 Plane 5 - verification
 
-Server gate: `tools/verify.ps1`. Client gate: `client/tools/verify-ui.ps1`. Floor 99 line / 95 branch (client: line only; MSVC reports no branch). Include list is generated from `pb/pb_hooks/*.js` and `tools/*.{mjs,cjs}` (step 0.9, done). `*.pb.js` stay unmeasured (JSVM); target: no `.pb.js` exceeds 40 lines so zero coverage misstates nothing (C9, Phase 2).
+Server gate: `tools/verify.ps1`. Client gate: `client/tools/verify-ui.ps1`. Floor 99 line / 95 branch (client: line only; MSVC reports no branch). Include list is generated from `pb/pb_hooks/**/*.js` and `tools/*.{mjs,cjs}` (step 0.9, done). The hooks glob recurses, so `pipeline/` and `dispatch/` are measured; before step 1.1 it stopped at the top level, and the S3 split would have raised the reported number by measuring 88 fewer lines. `tests/tools/coverage_includes.test.js` walks `pb_hooks` recursively and fails if a nested module is outside the include list. `*.pb.js` stay unmeasured (JSVM); target: no `.pb.js` exceeds 40 lines so zero coverage misstates nothing (C9, Phase 2).
 
 Still open in this plane: rule audit compares to `RULES` exactly (C8, step 1.4); migration content/order/idempotency tests; drop tautological `{n}/{n}` counters.
 
@@ -547,7 +551,7 @@ C = correctness. S = structure. Identifier, not rank. C39 withdrawn (HMAC as fam
 
 | # | Gap | Risk |
 |---|---|---|
-| C1 | `app.save()` skips scope enforcement. C24 adds `app.delete()` sites. | Security invariant. Phase 1 step 1.1. |
+| C1 | `app.save()` skips scope enforcement. C24 adds `app.delete()` sites. **Closed in the tree** (step 1.1). `denorm.pb.js` registers `onRecordCreate`/`onRecordUpdate`/`onRecordDelete`; scope derivation, immutability, the `created_by` restore, delete admission and AFTER_WRITE all run there, so `pipeline/enqueue.js` and `reminders_eval.pb.js` writes are subject to them. The request hooks keep only what needs a requester. | Security invariant. Phase 1 step 1.1. |
 | C16 | Production backup not fully scripted; `serve` applies migrations. Depth 1 copy exists (`docs/phase-a-depth1-2026-08-20.md`). Depth 2 done (`docs/phase-a-depth2-2026-08-21.md`, restore log, `tools/verify-prod.ps1`). Residual: `serve` still applies migrations. | Residual after Wave 3. |
 | C17a | Tools auth as `_superusers`; export libs have no `scope`. | I6. Step 2.6. |
 
@@ -562,7 +566,7 @@ C = correctness. S = structure. Identifier, not rank. C39 withdrawn (HMAC as fam
 | C43 | Six hook libraries hard-code cruise vocabulary | Phase G |
 | C46 | **Closed in the tree.** `tools/lib/row-order.mjs` holds `byFifo` (`created` asc + `id` asc) and `byRecency` (`created` desc + `id` desc), keyed on `created` and never on `updated \|\| created`. **The "two call sites" this row previously cited was wrong.** Phase 2.4 authored `tools/asset-lease-lib.mjs` and `tools/asset-export-lib.mjs` but nothing under `tools/` imported them — only tests did — so `tools/artwork-worker-lib.mjs`, `tools/caption-worker-lib.mjs`, `tools/export-artwork-bundle-lib.mjs` and `tools/export-caption-bundle-lib.mjs` still held their own copies and production ran those. Fixing only the shared pair would have changed nothing production executes. The real count was six: the two shared functions plus the four twins. All four twins are now thin adapters over the shared engine (`artwork-worker-lib.pickRequested` and `caption-worker-lib.pickRequested` call `asset-lease-lib`'s with their own eligibility filter; `export-artwork-bundle-lib.pickPublishSet` and `export-caption-bundle-lib.pickPublishSet` call `asset-export-lib`'s with their own role default), so there is one comparator per direction now, not six. A repo sweep for `updated \|\| created` and for sorts with no cited tiebreak found four more sites the original entry missed: `tools/artwork-request-lib.mjs` picked the highest-`attempt` prior row with `[0]` and no tiebreak (this sort chooses a winner — it seeds `supersedes` and the next `attempt` — and prior rows share an attempt number routinely), and three day sorts ordered rows on `date` alone: `caption_lib.js` seaRun, `timeline_lib.js` buildTripTimeline, `entry_rules_lib.js` resolveRegimeVisits. All four now carry an `id` final tiebreak. `tests/schema/comparator_fields.test.js` gained a third assertion — every comparator bound to a collection must read `id`, or carry a cited `totalOrder` exemption saying why a tie is impossible (two exist: `reminders_lib.js` on the pre-write `concern_key` unique index, and `seed-escape-deadlines.mjs` on a projection that drops `id`) — so this defect class is a gate failure now, not a doc row. `tests/caption/export_republish.test.js` and `tests/tools/legacy_tiebreak.test.js` are green. | 1.2 tail |
 | C12 | `devices` rules key `created_by`; revoke path broken | 1.4, 1.7, 1.8 |
-| C24 | Further `app.save`/`app.delete` bypasses | 1.1 |
+| C24 | Further `app.save`/`app.delete` bypasses. **Closed with C1**: a delete is a write and has its own model hook. The substantive delete outcome table (cascade / block / null-and-tolerate) is still 1.3 and 1.15; 1.1 landed the seam and fail-closed only. | 1.1 |
 | C25 | `012_*` sorts before `1786677406_*`. **Closed**, in the tree — the stray is deleted, `012_autodate.js` replaces it, and a test asserts no migration resolves a collection by a generated id or carries an unnumbered filename (A.4) — and on production, where the 2026-08-23 runbook run removed the stray file from `Z:\`. Its `_migrations` row is harmless and stays. | 1.5 |
 | C26 | Downs destructive and silent | Phase A: restore, never `migrate down` |
 | C27 | No per-scope backup destination | 1.11 |
@@ -572,7 +576,7 @@ C = correctness. S = structure. Identifier, not rank. C39 withdrawn (HMAC as fam
 | C37 | Stock Tracker commits OAuth secret | D23, Kelby, not this plan |
 | C38 | Christmas updater stores no payload hash | 5.9 |
 | S2 | No client repository seam | 3.1 |
-| S3 | `scope_lib.js` mixes access and dispatch | Phase 1 |
+| S3 | `scope_lib.js` mixes access and dispatch. **Closed in the tree.** The AFTER_WRITE engine is `pb/pb_hooks/dispatch/after_write.js`; the Brief 01-05 check bodies joined 07-09's in `after_write_lib.js`; `scope_lib.js` is Plane 1 only. `tests/access/dispatch_split.test.js` fails if either half moves back. | Phase 1 |
 | S13 | No plane owned domain libraries | 2b |
 | S14 | Enrichment mis-assigned to Plane 3 | 1.19, §6.3b |
 | S15 | Media path unowned; no screening | Plane 8, Phase 4 |
@@ -740,7 +744,7 @@ One migration wave. Brief 12 renumbers off `012`.
 
 | Step | Then |
 |---|---|
-| 1.1 | Model hooks. C1, C24. |
+| 1.1 | Model hooks. C1, C24. **Done in the tree.** `denorm.pb.js` registers `onRecordCreate`/`onRecordUpdate`/`onRecordDelete`; the auth-independent kernel (scope derivation, immutability, the `created_by` restore, delete admission, AFTER_WRITE) runs there, so `app.save()`/`app.delete()` no longer bypass it. Gap S3 landed in the same change: the AFTER_WRITE engine moved to `pb/pb_hooks/dispatch/after_write.js`. The rest of Phase 1 (1.2 rev/contested tail, 1.3 cascade, 1.4 rule freeze, 1.6-1.20) is untouched. |
 | 1.2 | Autodate + rev/contested. Migration `012`. **Autodate half done, in the tree and on production** (`012_autodate.js`, `define()` `TIMESTAMPS`, `scopes` in `001`, backfill sentinel, fixtures pinned to the derived schema by `tests/schema/row_shape.js`; applied to `:8091` 2026-08-23 per `docs/autodate-migration-runbook.md`, now EXECUTED). **Comparator tail (C46) done, in the tree and on production too** — `tools/lib/row-order.mjs` plus six call-site swaps, not two (see the C46 gap row). `rev` / `contested_fields` untouched. |
 | 1.3 | `cascadeDelete` on `rel()`, deletes disabled. |
 | 1.4 | Live rules = `RULES`. `devices` T7. C8, C12. |

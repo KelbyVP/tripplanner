@@ -255,8 +255,9 @@ try {
     if ($e -notmatch '\*') { $excludeExact[$e] = $true }
   }
   $coverageIncludes = @(
-    Get-ChildItem $HookDir -Filter "*.js" -File | ForEach-Object {
-      "pb/pb_hooks/" + $_.Name
+    Get-ChildItem $HookDir -Filter "*.js" -File -Recurse | ForEach-Object {
+      $rel = $_.FullName.Substring($HookDir.Length).TrimStart('\')
+      "pb/pb_hooks/" + ($rel -replace '\\', '/')
     }
     Get-ChildItem $PSScriptRoot -Filter "*.mjs" -File -Recurse | ForEach-Object {
       $rel = $_.FullName.Substring($PSScriptRoot.Length).TrimStart('\')
@@ -278,6 +279,9 @@ try {
     "tests/access/collection_rules.test.js",
     "tests/access/after_write.test.js",
     "tests/access/pack_twin.test.js",
+    "tests/access/scope_kernel_model_hook.test.js",
+    "tests/access/kernel_single_run.test.js",
+    "tests/access/dispatch_split.test.js",
     "tests/reminders/evaluate.test.js",
     "tests/reminders/eval_wired_io.test.js",
     "tests/reminders/util_cutover.test.js",
