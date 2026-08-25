@@ -487,8 +487,13 @@ day, not from memory:
 - Row counts: `days` 17, `occasions` 78, `tasks` 19, `notice_log` 154, `artworks` 88,
   `captions` 17 (all 17 `requested`), `walks` 0.
 - `/api/health` returns `{"message":"API is healthy.","code":200}`. The only level-4 entries in
-  `/api/logs` are `[recordAuthResponse] Failed to send login alert` — no SMTP is configured, they
-  predate the deploy (2026-08-24 entries and earlier), and **no hook load error appears at all**.
+  `/api/logs` are `[recordAuthResponse] Failed to send login alert`. No SMTP is configured, so
+  **every** superuser auth-with-password appends one — the deploy, the seed re-run, and each
+  read-only capture included, which is why 2026-08-25 entries run right up to the latest probe
+  (2026-08-25 11:05:00Z, 11:06:18Z, 11:07:38Z and later). They are not evidence of a fault and
+  they do not predate the deploy. The assertion this record makes is narrower and holds:
+  **no hook load error appears at any level**. The only other level>=4 rows are level-8
+  request-error entries (`GET /`, `HEAD /`, and a few 2026-08-21 artwork/caption calls).
 
 **Two rollback points, both native PocketBase backups**, listed live from `/api/backups`:
 

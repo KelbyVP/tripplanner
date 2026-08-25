@@ -149,9 +149,15 @@ hand-picked subset (`7c6391d`), which is what would have caught this.
 
 ### The post-deploy boot is clean
 
-The live `/api/logs` carries **no hook load error**. The only level-4 entries are
-`[recordAuthResponse] Failed to send login alert` - no SMTP is configured on the box - and they
-predate the deploy, appearing on 2026-08-24 and earlier.
+The live `/api/logs` carries **no hook load error at any level**. That is the whole claim.
+
+The only level-4 entries are `[recordAuthResponse] Failed to send login alert`. No SMTP is
+configured on the box, so every superuser auth-with-password appends one: the deploy, the seed
+re-run and each read-only capture wrote 2026-08-25 entries of their own (11:05:00Z, 11:06:18Z,
+11:07:38Z and later), and a capture's own login shows up in the capture it is taking. They do
+**not** predate the deploy. A fresh one after any login is expected, not a fault. The only other
+level>=4 rows are level-8 request-error entries (`GET /`, `HEAD /`, a `_migrations` read, and a
+few 2026-08-21 artwork/caption calls).
 
 ### The deploy sequence — CORRECTED 2026-08-25 after the outage above, and now EXECUTED
 
