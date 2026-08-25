@@ -14,16 +14,22 @@
  * core.RecordEvent carries app, context, record and type - no auth, no
  * hasSuperuserAuth(), no requestInfo(), no collection. So:
  *
- *   applyCreateScope / applyUpdateScope / assertDeleteAdmission
+ *   applyCreateScope / assertCreateAuthor / applyUpdateScope /
+ *   assertDeleteAdmission
  *       auth-INDEPENDENT. Run on the model hook, which app.save() and
- *       app.delete() cannot walk around (C1, C24).
+ *       app.delete() cannot walk around (C1, C24). assertCreateAuthor is a
+ *       predicate over the record and its scope only - created_by non-empty
+ *       and in scope.members - so it needs no requester and admits the AUTHOR
+ *       the way applyCreateScope admits the row.
  *
- *   isSuperuser / requestBody / resolvedIdList / userInMembers
+ *   isSuperuser / requestBody / resolvedIdList
  *       auth-DEPENDENT. There is no requester on a model hook, so the
- *       membership check and the created_by stamp stay on the request hook.
+ *       created_by stamp and the caller-membership refusal stay on the
+ *       request hook. userInMembers itself is auth-independent (it reads only
+ *       the scopes table) and serves both planes.
  *
- * Each of the three kernel functions has exactly one call site, in
- * denorm.pb.js's model hooks, so nothing runs twice on an HTTP write.
+ * Each kernel function has exactly one call site, in denorm.pb.js's model
+ * hooks, so nothing runs twice on an HTTP write.
  */
 
 function asIdList(val) {
@@ -336,6 +342,34 @@ function applyCreateScope(app, collectionName, record) {
 }
 
 /**
+ * Create kernel, author half: admit the author, not just the row.
+ *
+ * The row's admission (applyCreateScope) used to be the whole create kernel;
+ * nothing checked that created_by named a member of the scope the row landed
+ * in. A superuser HTTP create checked presence only, a PARENT_OF child
+ * checked nothing, and every hook-side app.save() checked nothing - so
+ * reminders_eval had to invent an author downstream. The predicate is
+ * auth-independent: created_by non-empty AND in members(effective scope).
+ * A missing scope row raises out of userInMembers's findRecordById, which is
+ * the fail-closed outcome.
+ *
+ * Create-only by design: created_by is server-owned after create
+ * (applyUpdateScope restores it), so update has nothing left to admit, and a
+ * legacy row authored by a non-member keeps updating.
+ */
+function assertCreateAuthor(app, collectionName, record, scopeId) {
+  var author = asId(record.get("created_by"))
+  if (!author) {
+    throw new BadRequestError("created_by is required on " + collectionName)
+  }
+  if (!userInMembers(app, scopeId, author)) {
+    throw new BadRequestError(
+      "created_by must be a member of the row's scope on " + collectionName
+    )
+  }
+}
+
+/**
  * Update kernel, auth-independent half: contract 6.2 and 6.3.
  *
  * Scope is immutable after create for everyone, superuser included, and
@@ -434,6 +468,7 @@ module.exports = {
   kernelSkips: kernelSkips,
   kernelCollection: kernelCollection,
   applyCreateScope: applyCreateScope,
+  assertCreateAuthor: assertCreateAuthor,
   applyUpdateScope: applyUpdateScope,
   assertDeleteAdmission: assertDeleteAdmission,
 }

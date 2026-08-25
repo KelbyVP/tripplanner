@@ -18,14 +18,22 @@
  * membership against and no identity to stamp into created_by.
  *
  *   MODEL hook   (every write path)  scope derivation and "scope is required",
- *                                    scope immutability, the created_by
- *                                    restore, delete admission, AFTER_WRITE.
+ *                                    author admission (created_by non-empty
+ *                                    and in scope.members), scope
+ *                                    immutability, the created_by restore,
+ *                                    delete admission, AFTER_WRITE.
  *
  *   REQUEST hook (HTTP only)         reject or replace a client-supplied
  *                                    field: stamp created_by from the caller,
  *                                    refuse a scope the caller is not a member
  *                                    of, refuse a superuser create that names
  *                                    no author.
+ *
+ * The two membership checks are not the same check. The request half asks
+ * "may this CALLER write here" and needs e.auth; the model half asks "is the
+ * named AUTHOR a member here" and needs only the record - so a superuser
+ * seed, a PARENT_OF child, and a hook-side app.save() all pass through the
+ * author predicate they used to walk around.
  *
  * NOTHING RUNS ON BOTH. Each half is disjoint, so an HTTP write runs each
  * check exactly once and an app.save() runs the model half exactly once. In
@@ -50,7 +58,8 @@ onRecordCreate((e) => {
     e.next()
     return
   }
-  lib.applyCreateScope(e.app, name, e.record)
+  var scopeId = lib.applyCreateScope(e.app, name, e.record)
+  lib.assertCreateAuthor(e.app, name, e.record, scopeId)
   require(`${__hooks}/dispatch/after_write.js`).runAfterWriteChecks(e.app, name, e.record)
   e.next()
 })
