@@ -150,6 +150,11 @@ tp_add_cpp_test(tst_look_lock_plates tst_look_lock_plates.cpp)
 # Network module.
 tp_add_cpp_test(tst_leave_by_engine tst_leave_by_engine.cpp)
 
+# Brief 14 seam 3: the pure leave-by group composer. Raw check-in rows in,
+# composed lines out, with `now` as an argument - so there is no clock, no file
+# and no transport on this binary either, and no Network module.
+tp_add_cpp_test(tst_group_line tst_group_line.cpp)
+
 # Brief 13 seam 5: the atomic JSON store and the per-date leave-by cache, plus
 # the ViewModel's use of both. Temp roots only; FakeTripRepository supplies the
 # live rows a fixture cannot express. No transport and no Network module.

@@ -76,6 +76,15 @@ CHROME = {
     # Brief 13 PR 7a, K18. Whether a local alarm is standing. Silent whenever
     # one is, and on a build that raises none, so it adds no at-rest literal.
     "LeaveBy.alarmState",
+    # Brief 14 K17, K22. The four share slots, bound through the one ShareSlot
+    # component rather than repeated four times, and the line a refused tap
+    # paints. The refusal is absent at rest, so like Today.syncChip it adds no
+    # at-rest word and is listed so a rename fails this gate first.
+    "LeaveBy.shareHeadingBackLabel",
+    "LeaveBy.shareAtPierLabel",
+    "LeaveBy.shareStillOutLabel",
+    "LeaveBy.shareStopLabel",
+    "LeaveBy.shareRefusalLine",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.
@@ -87,7 +96,11 @@ CONTENT = {
 
 ALLOWED = CHROME | CONTENT
 
-BIND_RE = re.compile(r"text:\s*(Today|LeaveBy)\.([A-Za-z_][A-Za-z0-9_]*)")
+# `label:` is here as well as `text:` because a bind routed through a reusable
+# component's property is still a bind the screen paints. Destinations.qml's own
+# `label:` entries are literals, so they never reach this pattern - it requires a
+# Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
+BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy)\.([A-Za-z_][A-Za-z0-9_]*)")
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 NAV_RE = re.compile(r'label:\s*"([^"]+)"')
 STUB_RE = re.compile(r'stubLine:\s*"([^"]*)"')

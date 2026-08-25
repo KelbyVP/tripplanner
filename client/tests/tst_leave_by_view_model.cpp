@@ -210,6 +210,23 @@ private slots:
     void aLiveRowDrivesTheEngineWithNoBranchOnSource();
     void aLiveDayWithoutAnAllAboardNamesTheMissingHalf();
 
+    // Seam 4 - Brief 14, the group feed and the four share slots. Channel-less:
+    // the feed arrives as {listed, raw items} and nothing here names a
+    // transport, which is the whole point of the seam PR 3 later drives.
+    void noFeedAndNoUrlKeepsTheFixtureRows();
+    void aConfiguredUrlWithNoFeedPaintsNoGroupRows();
+    void aFeedThatHasNotListedPaintsNoGroupRows();
+    void aListedFeedPaintsComposedLinesAndNeverTheFixture();
+    void aListedButEmptyFeedHidesTheWholeCard();
+    void aStoredLineInTheFeedIsNeverPainted();
+    void theFeedSortsTightestSlackFirst();
+    void aDayWithNoLeaveByPaintsNoGroupRows();
+    void shareWithNoChannelCanOnlyRefuse();
+    void anUnknownStatusRefusesWithTheFirstLine();
+    void everyRefusalLineIsAConstantOfFourOrFiveWords();
+    void theFourShareLabelsAreFrozen();
+    void theScreenHidesTheCardAndPaintsTheShareRow();
+
 private:
     ITripRepository *wrap(FixtureTrip *trip)
     {
@@ -782,12 +799,27 @@ void TstLeaveByViewModel::everyNewBindNameIsInTheWordBudgetList()
                                 QStringLiteral("portAgent"),
                                 QStringLiteral("unavailableReason"),
                                 QStringLiteral("syncChip"),
-                                QStringLiteral("subtractionLabel")}) {
+                                QStringLiteral("subtractionLabel"),
+                                // Brief 14 K17, K22. The four share slots and
+                                // the refusal line beneath them.
+                                QStringLiteral("shareHeadingBackLabel"),
+                                QStringLiteral("shareAtPierLabel"),
+                                QStringLiteral("shareStillOutLabel"),
+                                QStringLiteral("shareStopLabel"),
+                                QStringLiteral("shareRefusalLine")}) {
         const QString bind = QStringLiteral("LeaveBy.") + name;
-        QVERIFY2(screen.contains(QStringLiteral("text: ") + bind), qPrintable(bind));
+        // Either bind form the gate now reads: `text:` directly, or `label:`
+        // through the one reusable share slot. A name bound neither way is a
+        // dead CHROME entry, which is the rot this case exists to catch.
+        QVERIFY2(screen.contains(QStringLiteral("text: ") + bind)
+                     || screen.contains(QStringLiteral("label: ") + bind),
+                 qPrintable(bind));
         QVERIFY2(body.contains(QLatin1Char('"') + bind + QLatin1Char('"')),
                  qPrintable(bind));
     }
+    // And the gate really does read that second form, rather than the four
+    // labels passing this case while the gate never sees them.
+    QVERIFY(body.contains(QStringLiteral("(?:text|label):")));
 }
 
 // --------------------------------------------------------------- Seam I2 ----
@@ -1098,10 +1130,20 @@ void TstLeaveByViewModel::theViewModelHoldsNoChannelNoFileAndNoSettings()
                                   QStringLiteral("ArtworkCache"),
                                   QStringLiteral("DayIdentityCache"),
                                   QStringLiteral("QIODevice"), QStringLiteral("QJsonDocument"),
-                                  QStringLiteral("qgetenv"), QStringLiteral("environment")}) {
+                                  QStringLiteral("qgetenv")}) {
         QVERIFY2(!header.contains(banned), qPrintable(banned));
         QVERIFY2(!body.contains(banned), qPrintable(banned));
     }
+    // The blanket ban on the token "environment" is gone the same way the
+    // blanket ban on "Cache" went, and for the same reason: Brief 14 K11 makes
+    // "is this build pointed at a server" a paint decision, and answering it
+    // anywhere else would mean a second authority on it - TodayViewModel
+    // already reads exactly this variable for exactly this question. Deleting
+    // the guard would have been the wrong answer, so it is tighter now instead
+    // of absent: one read, of one name, and no other variable at all.
+    QCOMPARE(body.count(QStringLiteral("qEnvironmentVariable")), 1);
+    QCOMPARE(body.count(QStringLiteral("qEnvironmentVariable(\"TP_URL\")")), 1);
+    QVERIFY(!header.contains(QStringLiteral("qEnvironmentVariable")));
     // Exactly one cache, on an injected root. A second one, or a root this
     // class chose for itself, is the shape 6.4.7 exists to stop.
     QVERIFY(header.contains(QStringLiteral("LeaveByCache m_cache")));
@@ -1383,12 +1425,20 @@ void TstLeaveByViewModel::groupRowAlertIsBehind()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-alert-dot.json"));
     QFile f(path);
     QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    f.write(R"({"groupRows":[{"dot":"alert","line":"Late"},{"dot":"ok","line":"On time"}]})");
+    // Brief 14 K19 made the day fields load-bearing here: a card with no
+    // leave-by paints no rows at all, so this fixture has to be a real port day
+    // before it can say anything about a dot colour.
+    f.write(R"({"date":"2026-09-28","dayKind":"port","portTitle":"Halifax, Canada",)"
+            R"("allAboardHhmm":"16:30","shipTimeOffsetMin":-180,)"
+            R"("groupRows":[{"dot":"alert","line":"Late"},{"dot":"ok","line":"On time"}]})");
     f.close();
     QVERIFY(fixture.load(path));
 
+    qunsetenv("TP_URL");
     LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
     vm.setTripRepository(wrap(&fixture));
+    QVERIFY(vm.hasLeaveBy());
     QAbstractItemModel *model = vm.groupRows();
     const QHash<int, QByteArray> roles = model->roleNames();
     const SkinTokens &tokens = SkinController::instance()->tokens();
@@ -1671,6 +1721,301 @@ void TstLeaveByViewModel::aLiveDayWithoutAnAllAboardNamesTheMissingHalf()
     QVERIFY(vm.leaveBy().isEmpty());
     QCOMPARE(vm.unavailableReason(), QStringLiteral("all aboard time unknown"));
     QVERIFY(vm.leaveByMeta().isEmpty());
+}
+
+// ----------------------------------------------------------------- Seam 4 ---
+
+namespace {
+
+/// One raw `checkins` row, spelled the way the wire spells it. Built here
+/// rather than through a channel on purpose: the feed setter is
+/// channel-independent, so this whole seam is testable with no transport.
+QJsonObject checkin(const QString &author, const QString &name,
+                    const QString &status, int minutesAgo,
+                    const QString &id = QStringLiteral("c1"))
+{
+    const QDateTime created = shipClockAt(14 * 60 + 47).addSecs(-60 * minutesAgo);
+    QJsonObject user;
+    user.insert(QStringLiteral("display_name"), name);
+    QJsonObject expand;
+    expand.insert(QStringLiteral("created_by"), user);
+
+    QJsonObject row;
+    row.insert(QStringLiteral("id"), id);
+    row.insert(QStringLiteral("created_by"), author);
+    row.insert(QStringLiteral("status"), status);
+    row.insert(QStringLiteral("created"),
+               created.toUTC().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
+                   + QStringLiteral("Z"));
+    row.insert(QStringLiteral("expand"), expand);
+    return row;
+}
+
+QJsonObject slack(QJsonObject row, int minutes)
+{
+    row.insert(QStringLiteral("slack_minutes"), minutes);
+    return row;
+}
+
+QStringList paintedLines(LeaveByViewModel &vm)
+{
+    QAbstractItemModel *model = vm.groupRows();
+    const int lineRole = model->roleNames().key("line");
+    QStringList out;
+    for (int i = 0; i < model->rowCount(); ++i)
+        out.append(model->data(model->index(i, 0), lineRole).toString());
+    return out;
+}
+
+int wordsIn(const QString &text)
+{
+    return text.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
+}
+
+} // namespace
+
+void TstLeaveByViewModel::noFeedAndNoUrlKeepsTheFixtureRows()
+{
+    // K11, rung 2. Today's behaviour, preserved: an unconfigured build is a
+    // design fixture, and the authored rows are what the look-lock plates show.
+    qunsetenv("TP_URL");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.groupRows()->rowCount(), 2);
+    QVERIFY(vm.hasGroup());
+    QCOMPARE(vm.groupTitle(), QStringLiteral("YOUR GROUP"));
+}
+
+void TstLeaveByViewModel::aConfiguredUrlWithNoFeedPaintsNoGroupRows()
+{
+    // K11, rung 2 the other way. A build pointed at a server is not a mockup,
+    // so the authored names must not stand in for people who have not shared.
+    qputenv("TP_URL", "http://group-feed.test");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QCOMPARE(vm.groupRows()->rowCount(), 0);
+    QVERIFY(!vm.hasGroup());
+    qunsetenv("TP_URL");
+}
+
+void TstLeaveByViewModel::aFeedThatHasNotListedPaintsNoGroupRows()
+{
+    // K11, rung 3. `listed` unknown is not `listed` false and is certainly not
+    // a fixture: a channel that has not answered yet knows nothing, and the
+    // card says nothing rather than saying something authored.
+    qunsetenv("TP_URL");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+    QCOMPARE(vm.groupRows()->rowCount(), 2);
+
+    GroupFeed feed;
+    feed.listedKnown = false;
+    vm.setGroupFeed(feed);
+
+    QCOMPARE(vm.groupRows()->rowCount(), 0);
+    QVERIFY(!vm.hasGroup());
+}
+
+void TstLeaveByViewModel::aListedFeedPaintsComposedLinesAndNeverTheFixture()
+{
+    // K11, rung 5. Once a list has come back the card is composed, and the
+    // authored "Kelby - near you" can never return: it is not in the feed, and
+    // the feed is the only thing the composer reads.
+    qunsetenv("TP_URL");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setSelfUserId(QStringLiteral("u-self"));
+    vm.setTripRepository(wrap(&m_fixture));
+
+    GroupFeed feed;
+    feed.listedKnown = true;
+    feed.listed = true;
+    feed.items = {slack(checkin(QStringLiteral("u-self"), QStringLiteral("Kelby"),
+                                QStringLiteral("heading_back"), 1, QStringLiteral("c1")),
+                        40),
+                  slack(checkin(QStringLiteral("u-jill"), QStringLiteral("Jill"),
+                                QStringLiteral("still_out"), 2, QStringLiteral("c2")),
+                        20)};
+    vm.setGroupFeed(feed);
+
+    const QStringList lines = paintedLines(vm);
+    QCOMPARE(lines,
+             QStringList({QStringLiteral("Jill - still ashore"),
+                          QStringLiteral("You - heading back")}));
+    for (const QString &line : lines) {
+        QVERIFY2(!line.contains(QStringLiteral("near you")), qPrintable(line));
+        QVERIFY2(!line.contains(QStringLiteral("Kelby")), qPrintable(line));
+    }
+    QVERIFY(vm.hasGroup());
+}
+
+void TstLeaveByViewModel::aListedButEmptyFeedHidesTheWholeCard()
+{
+    // K17. Nobody has shared, so there is no card at all - not a heading over
+    // an empty space, which reads as a failure rather than as a choice.
+    qunsetenv("TP_URL");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    GroupFeed feed;
+    feed.listedKnown = true;
+    feed.listed = true;
+    vm.setGroupFeed(feed);
+
+    QCOMPARE(vm.groupRows()->rowCount(), 0);
+    QVERIFY(!vm.hasGroup());
+    QVERIFY(vm.groupTitle().isEmpty());
+}
+
+void TstLeaveByViewModel::aStoredLineInTheFeedIsNeverPainted()
+{
+    // K23. The cache holds raw rows. A `line` key that reached it from anywhere
+    // is a string nobody reviewed, and the composer is the only author here.
+    qunsetenv("TP_URL");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QJsonObject planted = slack(checkin(QStringLiteral("u-jill"), QStringLiteral("Jill"),
+                                        QStringLiteral("at_pier"), 1),
+                                60);
+    planted.insert(QStringLiteral("line"), QStringLiteral("Jill - near you"));
+
+    GroupFeed feed;
+    feed.listedKnown = true;
+    feed.listed = true;
+    feed.items = {planted};
+    vm.setGroupFeed(feed);
+
+    QCOMPARE(paintedLines(vm), QStringList({QStringLiteral("Jill - at the pier")}));
+}
+
+void TstLeaveByViewModel::theFeedSortsTightestSlackFirst()
+{
+    // K18, through the ViewModel rather than only through the composer: the
+    // order QML sees is the order the card is read in.
+    qunsetenv("TP_URL");
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+
+    GroupFeed feed;
+    feed.listedKnown = true;
+    feed.listed = true;
+    feed.items = {slack(checkin(QStringLiteral("u-a"), QStringLiteral("Alex"),
+                                QStringLiteral("still_out"), 1, QStringLiteral("ca")),
+                        40),
+                  slack(checkin(QStringLiteral("u-b"), QStringLiteral("Bea"),
+                                QStringLiteral("still_out"), 1, QStringLiteral("cb")),
+                        10)};
+    vm.setGroupFeed(feed);
+
+    QCOMPARE(paintedLines(vm),
+             QStringList({QStringLiteral("Bea - still ashore"),
+                          QStringLiteral("Alex - still ashore")}));
+    const int behindRole = vm.groupRows()->roleNames().key("behind");
+    QCOMPARE(vm.groupRows()->data(vm.groupRows()->index(0, 0), behindRole).toBool(), true);
+    QCOMPARE(vm.groupRows()->data(vm.groupRows()->index(1, 0), behindRole).toBool(), false);
+}
+
+void TstLeaveByViewModel::aDayWithNoLeaveByPaintsNoGroupRows()
+{
+    // K19. No leave-by, no group: a card that ranked people against a deadline
+    // the ship does not have that day would be ranking them against nothing.
+    // The visible day still carries the authored rows, so this proves the rule
+    // rather than passing on an empty list.
+    qunsetenv("TP_URL");
+    DayRow row = halifaxRow();
+    row.portName = QStringLiteral("Nowhere");
+    FakeTripRepository repo;
+    repo.setVisible(m_fixture.data());
+    repo.setVisibleRow(row);
+
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(&repo);
+
+    QVERIFY(!m_fixture.data().groupRows.isEmpty());
+    QVERIFY(!vm.hasLeaveBy());
+    QCOMPARE(vm.groupRows()->rowCount(), 0);
+    QVERIFY(!vm.hasGroup());
+}
+
+void TstLeaveByViewModel::shareWithNoChannelCanOnlyRefuse()
+{
+    // K25. A tap never does nothing. With no channel wired there is nowhere for
+    // the row to go, and the screen says so instead of appearing to have sent.
+    LeaveByViewModel vm(nullptr);
+    vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
+    vm.setTripRepository(wrap(&m_fixture));
+    QVERIFY(vm.shareRefusalLine().isEmpty());
+
+    QSignalSpy refused(&vm, &LeaveByViewModel::shareRefusalLineChanged);
+    vm.shareStatus(QStringLiteral("heading_back"));
+
+    QCOMPARE(vm.shareRefusalLine(), QStringLiteral("Sharing is off here."));
+    QCOMPARE(refused.count(), 1);
+}
+
+void TstLeaveByViewModel::anUnknownStatusRefusesWithTheFirstLine()
+{
+    // A verb outside K7's enum has nowhere legal to go either, so it lands on
+    // the same first row of the refusal table rather than on a silent return.
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    vm.shareStatus(QStringLiteral("wandering"));
+
+    QCOMPARE(vm.shareRefusalLine(), LeaveByViewModel::shareRefusalLines().first());
+    QCOMPARE(vm.shareRefusalLine(), QStringLiteral("Sharing is off here."));
+}
+
+void TstLeaveByViewModel::everyRefusalLineIsAConstantOfFourOrFiveWords()
+{
+    // K25. All five, spelled once, short enough to read at a gangway.
+    const QStringList lines = LeaveByViewModel::shareRefusalLines();
+    QCOMPARE(lines.size(), 5);
+    const QList<int> expected{4, 4, 5, 4, 4};
+    for (int i = 0; i < lines.size(); ++i)
+        QCOMPARE(wordsIn(lines.at(i)), expected.at(i));
+    QCOMPARE(lines.at(0), QStringLiteral("Sharing is off here."));
+    QCOMPARE(lines.at(1), QStringLiteral("This login cannot share."));
+    QCOMPARE(lines.at(2), QStringLiteral("No day to share yet."));
+    QCOMPARE(lines.at(3), QStringLiteral("Queued until you reconnect."));
+    QCOMPARE(lines.at(4), QStringLiteral("The server refused that."));
+}
+
+void TstLeaveByViewModel::theFourShareLabelsAreFrozen()
+{
+    // K17, K22. Four new slots, nine words, and they are the +9 the hero-chrome
+    // pin moves by in this same commit.
+    LeaveByViewModel vm(nullptr);
+    QCOMPARE(vm.shareHeadingBackLabel(), QStringLiteral("Heading back"));
+    QCOMPARE(vm.shareAtPierLabel(), QStringLiteral("At the pier"));
+    QCOMPARE(vm.shareStillOutLabel(), QStringLiteral("Still out"));
+    QCOMPARE(vm.shareStopLabel(), QStringLiteral("Stop sharing"));
+    QCOMPARE(wordsIn(vm.shareHeadingBackLabel()), 2);
+    QCOMPARE(wordsIn(vm.shareAtPierLabel()), 3);
+    QCOMPARE(wordsIn(vm.shareStillOutLabel()), 2);
+    QCOMPARE(wordsIn(vm.shareStopLabel()), 2);
+}
+
+void TstLeaveByViewModel::theScreenHidesTheCardAndPaintsTheShareRow()
+{
+    // The two visibility rules, read off the screen: the card is gone when
+    // there is nothing in it, and the share row follows the leave-by cue, so a
+    // sea day offers no tap at all.
+    const QString screen = readSource(QStringLiteral("qml/screens/LeaveByScreen.qml"));
+    QVERIFY(!screen.isEmpty());
+    QVERIFY(screen.contains(QStringLiteral("visible: LeaveBy.hasGroup")));
+    QVERIFY(screen.contains(QStringLiteral("visible: LeaveBy.hasLeaveBy")));
+    QVERIFY(screen.contains(QStringLiteral("LeaveBy.shareRefusalLine")));
+    QVERIFY(screen.contains(QStringLiteral("LeaveBy.shareStatus(")));
 }
 
 QTEST_MAIN(TstLeaveByViewModel)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GroupLine.h"
 #include "LeaveByCache.h"
 #include "LeaveByEngine.h"
 #include "LeaveByNotifier.h"
@@ -92,8 +93,16 @@ private:
 /// carries (Brief 13 PR 5). The rule's file clause guards against a ViewModel
 /// that decides for itself what to open; this one decides nothing. The root is
 /// injected by setCacheRoot, an empty root does no I/O at all, and every write
-/// goes through one store with one shape. The environment clause is untouched:
-/// nothing here reads it, and no channel type is named in this header.
+/// goes through one store with one shape.
+///
+/// Brief 14 amends the environment clause of that same section, and only that
+/// clause. This class reads one variable, TP_URL, in one place, to answer one
+/// question K11 makes a paint decision: is this build pointed at a server, in
+/// which case the authored group names are a mockup standing in for people who
+/// have not shared. TodayViewModel already reads the same name for the same
+/// question, so answering it anywhere else would create a second authority on
+/// it. No channel type is named in this header, no transport is linked, and the
+/// group feed arrives as a plain {listed, raw rows} value.
 class LeaveByViewModel : public QObject
 {
     Q_OBJECT
@@ -111,6 +120,21 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(double journeyProgress READ journeyProgress NOTIFY fixtureChanged)
     Q_PROPERTY(QAbstractItemModel *groupRows READ groupRows NOTIFY fixtureChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
+
+    // Brief 14 K17. Whether the card exists at all. An empty group is not a
+    // heading over blank space - that reads as a failure - so the screen binds
+    // this and the whole card goes away.
+    Q_PROPERTY(bool hasGroup READ hasGroup NOTIFY fixtureChanged)
+    // K17, K22. Four slots, frozen copy, nine words. They are constants rather
+    // than QML literals for the same reason subtractionLabel is: the word gate
+    // counts literals, and these are chrome the gate has to know by name.
+    Q_PROPERTY(QString shareHeadingBackLabel READ shareHeadingBackLabel CONSTANT)
+    Q_PROPERTY(QString shareAtPierLabel READ shareAtPierLabel CONSTANT)
+    Q_PROPERTY(QString shareStillOutLabel READ shareStillOutLabel CONSTANT)
+    Q_PROPERTY(QString shareStopLabel READ shareStopLabel CONSTANT)
+    // K25. A tap never does nothing. Silent at rest, so it costs no at-rest
+    // word; it carries its own signal because a refusal moves nothing else.
+    Q_PROPERTY(QString shareRefusalLine READ shareRefusalLine NOTIFY shareRefusalLineChanged)
 
     // PR 6. The working behind the numeral, why there is none, what to do about
     // it, the agent to call, and app-spec 5.2's sync strip - one composition,
@@ -192,6 +216,31 @@ public:
     QString standbyMeta() const;
     QString backLabel() const;
 
+    bool hasGroup() const;
+    QString shareHeadingBackLabel() const;
+    QString shareAtPierLabel() const;
+    QString shareStillOutLabel() const;
+    QString shareStopLabel() const;
+    QString shareRefusalLine() const;
+
+    /// K25's whole table, in K11's order of appearance, so one test can read
+    /// all five and no caller can invent a sixth wording.
+    static QStringList shareRefusalLines();
+
+    /// K17, K25. The tap. This PR has no channel to send through, so it can
+    /// only refuse - and refusing out loud is the behaviour, not a placeholder:
+    /// a control that appeared to have sent is worse than one that says it did
+    /// not. PR 3 gives it somewhere to go.
+    Q_INVOKABLE void shareStatus(const QString &status);
+
+    /// Brief 14 K11, K23. The group feed, as a value. Whoever holds a channel
+    /// hands the rows over; this class never asks for them, which is what keeps
+    /// the transport out of the painter.
+    void setGroupFeed(const GroupFeed &feed);
+    /// K13. Which author is the reader. Empty means nobody, and the card names
+    /// everyone it can name.
+    void setSelfUserId(const QString &userId);
+
     int slackMinutes() const;
     QColor borderColor() const;
 
@@ -229,6 +278,7 @@ public:
 signals:
     void fixtureChanged();
     void clockLineChanged();
+    void shareRefusalLineChanged();
 
     void slackMinutesChanged();
     void borderStateChanged();
@@ -260,8 +310,18 @@ private:
     void notifyAll();
     void refreshGroupRows();
 
+    /// K11's one environment read, in one place. See the class comment.
+    bool configuredForAServer() const;
+    void setRefusal(const QString &line);
+
     ITripRepository *m_repo{nullptr};
     GroupRowModel m_groupRows;
+    /// K11's rung 1. A feed that was never handed over is not a feed that came
+    /// back empty, so "was setGroupFeed ever called" is its own fact.
+    bool m_hasFeed{false};
+    GroupFeed m_feed;
+    QString m_selfUserId;
+    QString m_shareRefusal;
     SubtractionRowModel m_subRows;
     QTimer m_tick;
     LeaveByCache m_cache;
