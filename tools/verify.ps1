@@ -363,6 +363,7 @@ try {
     "tests/walk/review.test.js",
     "tests/walk/provider.test.js",
     "tests/walk/provider_ollama.test.js",
+    "tests/walk/geodesic.test.js",
     "tests/walk/export.test.js",
     "tests/occasions/display_fields.test.js",
     "tests/ashore/lib.test.js",

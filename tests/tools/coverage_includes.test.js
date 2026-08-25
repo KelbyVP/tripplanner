@@ -63,6 +63,7 @@ function nestedMeasuredTools() {
     "tools/caption-providers/ollama-local.mjs",
     "tools/walk-providers/index.mjs",
     "tools/walk-providers/fake.mjs",
+    "tools/walk-providers/geodesic.mjs",
     "tools/walk-providers/ollama-local.mjs",
     "tools/vendor/comfy-client.cjs",
   ]

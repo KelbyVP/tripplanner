@@ -28,10 +28,55 @@ import {
   loadJsonPack,
   loadJsPack,
   writeJsTwin,
+  HASH_KEYS,
 } from "../../tools/sync-walk-methods.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+
+/** The deterministic method and the one berth row it can reach. */
+function geoMethod(constants = {}) {
+  return {
+    label: "cruise berth to town centre, by great-circle geometry",
+    kind: "deterministic",
+    constants: {
+      earth_radius_km: 6371.0088,
+      walk_speed_kmh: 4.5,
+      route_factor: 1.3,
+      taxi_speed_kmh: 25,
+      taxi_overhead_min: 4,
+      tender_policy: "exclude",
+      ...constants,
+    },
+    rounding: "ceil",
+    bounds: { walk_min: { min: 0, max: 120 }, taxi_min: { min: 0, max: 60 } },
+    basis_min_chars: 12,
+  }
+}
+
+function berthRow(extra = {}) {
+  return {
+    country: "Canada",
+    port_name: "Halifax",
+    berth_label: "Pier 22, Halifax Seaport",
+    berth_lat: 44.6379,
+    berth_lon: -63.5646,
+    centre_label: "Grand Parade",
+    centre_lat: 44.6482,
+    centre_lon: -63.575,
+    km: 1.41,
+    confidence: "high",
+    ...extra,
+  }
+}
+
+/** A pack whose method is deterministic, so the berth table is required. */
+function geoPack(overrides = {}) {
+  return validPack({
+    methods: { "pier-to-centre-geo-2026.08": geoMethod(overrides.constants) },
+    berths: overrides.berths === undefined ? { ports: [berthRow()] } : overrides.berths,
+  })
+}
 
 function validPack(overrides = {}) {
   return {
@@ -223,5 +268,187 @@ describe("walk method pack twin", () => {
     assert.equal(validatePack(validPack({ default_buffer_min: null })).ok, false)
     assert.equal(validatePack(validPack({ default_buffer_min: 2.5 })).ok, false)
     assert.equal(validatePack(validPack({ prompt_version: null })).ok, false)
+  })
+})
+
+
+/**
+ * The deterministic half of the pack: the constants and the berth coordinates
+ * the geodesic provider derives from.
+ *
+ * These are gated here rather than in the provider because a provider that
+ * held its own numbers would be exactly the thing this method replaced - an
+ * unreviewed constant producing a plausible answer. A typo in walk_speed_kmh
+ * or a berth row missing a coordinate has to be a gate failure, not a wrong
+ * minute count that reads fine.
+ */
+describe("walk method pack: the deterministic method", () => {
+  it("the shipped pack carries the geodesic method and its constants (expected)", () => {
+    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    const method = pack.methods["pier-to-centre-geo-2026.08"]
+    assert.ok(method, "the pack has no deterministic method")
+    assert.equal(method.rounding, "ceil")
+    assert.equal(method.basis_min_chars, 12)
+    assert.deepEqual(method.bounds.walk_min, { min: 0, max: 120 })
+    const c = method.constants
+    assert.equal(c.walk_speed_kmh, 4.5)
+    assert.equal(c.route_factor, 1.3)
+    assert.equal(c.taxi_speed_kmh, 25)
+    assert.equal(c.taxi_overhead_min, 4)
+    assert.equal(c.earth_radius_km, 6371.0088)
+    // The tender decision is data, not a code branch: exclude, and the note
+    // says why no allowance is invented.
+    assert.equal(c.tender_policy, "exclude")
+    assert.equal(c.tender_allowance_min, undefined)
+    assert.match(method.tender_note, /excluded|fails closed/)
+    // The LLM method is kept beside it as a second opinion.
+    assert.ok(pack.methods["pier-to-centre-2026.08"])
+  })
+
+  it("the berth table is hashed, so it cannot drift silently (expected)", () => {
+    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    assert.ok(HASH_KEYS.includes("berths"), "berths is outside the content hash")
+    // Every top-level key except the version itself, which comparePacks reads
+    // on its own. An unhashed key is a key a hand-edited twin could change.
+    const unhashed = Object.keys(pack).filter(
+      (k) => k !== "pack_version" && !HASH_KEYS.includes(k)
+    )
+    assert.deepEqual(unhashed, [], "top-level keys outside the content hash")
+  })
+
+  it("a deterministic method missing a constant is refused (error)", () => {
+    assert.equal(validatePack(geoPack()).ok, true)
+    for (const key of [
+      "earth_radius_km",
+      "walk_speed_kmh",
+      "route_factor",
+      "taxi_speed_kmh",
+      "taxi_overhead_min",
+    ]) {
+      const got = validatePack(geoPack({ constants: { [key]: null } }))
+      assert.equal(got.ok, false, key + " was accepted as null")
+      assert.ok(got.issues.some((i) => i.includes(key)), got.issues.join("; "))
+    }
+  })
+
+  it("a non-positive or non-numeric constant is refused (boundary)", () => {
+    assert.equal(validatePack(geoPack({ constants: { walk_speed_kmh: 0 } })).ok, false)
+    assert.equal(validatePack(geoPack({ constants: { route_factor: -1 } })).ok, false)
+    assert.equal(validatePack(geoPack({ constants: { taxi_speed_kmh: "25" } })).ok, false)
+    // The rank overhead is the one constant that may be zero: a rank with cars
+    // waiting and a driver who takes a card is not a contradiction.
+    assert.equal(validatePack(geoPack({ constants: { taxi_overhead_min: 0 } })).ok, true)
+    assert.equal(validatePack(geoPack({ constants: { taxi_overhead_min: -1 } })).ok, false)
+    assert.equal(validatePack(geoPack({ constants: { taxi_overhead_min: 2.5 } })).ok, false)
+  })
+
+  it("an unknown tender policy, or an allowance with no minutes, is refused (error)", () => {
+    const bad = validatePack(geoPack({ constants: { tender_policy: "wing it" } }))
+    assert.equal(bad.ok, false)
+    assert.ok(bad.issues.some((i) => /tender_policy/.test(i)), bad.issues.join("; "))
+    const noMinutes = validatePack(geoPack({ constants: { tender_policy: "allowance" } }))
+    assert.equal(noMinutes.ok, false)
+    assert.ok(
+      noMinutes.issues.some((i) => /tender_allowance_min/.test(i)),
+      noMinutes.issues.join("; ")
+    )
+    assert.equal(
+      validatePack(
+        geoPack({ constants: { tender_policy: "allowance", tender_allowance_min: 10 } })
+      ).ok,
+      true
+    )
+    assert.equal(
+      validatePack(
+        geoPack({ constants: { tender_policy: "allowance", tender_allowance_min: 1.5 } })
+      ).ok,
+      false
+    )
+  })
+
+  it("a deterministic method with no berth table at all is refused (error)", () => {
+    const none = validatePack(geoPack({ berths: null }))
+    assert.equal(none.ok, false)
+    assert.ok(none.issues.some((i) => /berths/.test(i)), none.issues.join("; "))
+    assert.equal(validatePack(geoPack({ berths: { ports: [] } })).ok, false)
+    assert.equal(validatePack(geoPack({ berths: { ports: "nine" } })).ok, false)
+    // A pack with no deterministic method needs no table, and the asked method
+    // is still valid on its own.
+    assert.equal(validatePack(validPack()).ok, true)
+  })
+
+  it("a berth row missing a label or a coordinate is refused (error)", () => {
+    for (const key of [
+      "country",
+      "port_name",
+      "berth_label",
+      "centre_label",
+      "berth_lat",
+      "berth_lon",
+      "centre_lat",
+      "centre_lon",
+    ]) {
+      const got = validatePack(geoPack({ berths: { ports: [berthRow({ [key]: null })] } }))
+      assert.equal(got.ok, false, key + " was accepted as null")
+      assert.ok(got.issues.some((i) => i.includes(key)), got.issues.join("; "))
+    }
+    assert.equal(validatePack(geoPack({ berths: { ports: [null] } })).ok, false)
+  })
+
+  it("a coordinate outside the globe is refused (boundary)", () => {
+    assert.equal(
+      validatePack(geoPack({ berths: { ports: [berthRow({ berth_lat: 91 })] } })).ok,
+      false
+    )
+    assert.equal(
+      validatePack(geoPack({ berths: { ports: [berthRow({ centre_lon: -181 })] } })).ok,
+      false
+    )
+    assert.equal(
+      validatePack(geoPack({ berths: { ports: [berthRow({ berth_lat: -90, berth_lon: 180 })] } }))
+        .ok,
+      true
+    )
+  })
+
+  it("two rows for the same country and port are refused (edge)", () => {
+    const dup = validatePack(geoPack({ berths: { ports: [berthRow(), berthRow()] } }))
+    assert.equal(dup.ok, false)
+    assert.ok(dup.issues.some((i) => /twice|duplicate/.test(i)), dup.issues.join("; "))
+    // Same port name in another country is a different port, and legal.
+    assert.equal(
+      validatePack(
+        geoPack({ berths: { ports: [berthRow(), berthRow({ country: "Spain" })] } })
+      ).ok,
+      true
+    )
+  })
+
+  it("a method with neither a question nor constants is refused (error)", () => {
+    const bare = validatePack(
+      validPack({
+        methods: {
+          m: {
+            rounding: "ceil",
+            bounds: { walk_min: { min: 0, max: 1 }, taxi_min: { min: 0, max: 1 } },
+            basis_min_chars: 12,
+          },
+        },
+      })
+    )
+    assert.equal(bare.ok, false)
+    assert.ok(bare.issues.some((i) => /question/.test(i)), bare.issues.join("; "))
+  })
+
+  it("a method with no basis_min_chars is refused (boundary)", () => {
+    // minutesPresent falls back to a floor of 1 character, which would pass a
+    // basis of "x" as a derivation a reviewer could act on.
+    const method = geoMethod()
+    delete method.basis_min_chars
+    const got = validatePack(
+      validPack({ methods: { geo: method }, berths: { ports: [berthRow()] } })
+    )
+    assert.equal(got.ok, false)
+    assert.ok(got.issues.some((i) => /basis_min_chars/.test(i)), got.issues.join("; "))
   })
 })

@@ -34,6 +34,100 @@ function checkBound(issues, name, key, bound) {
   }
 }
 
+/** A positive, finite number. Speeds and factors that are neither derive nothing. */
+function positiveNumber(value) {
+  return typeof value === "number" && isFinite(value) && value > 0
+}
+
+function checkCoordinate(issues, name, row, key, limit) {
+  const value = row[key]
+  if (typeof value !== "number" || !isFinite(value)) {
+    issues.push("berth " + name + " " + key + " is not a number")
+    return
+  }
+  if (value < -limit || value > limit) {
+    issues.push("berth " + name + " " + key + " is outside +/-" + limit)
+  }
+}
+
+/**
+ * The coordinates the deterministic method derives from.
+ *
+ * Keyed on the seed's verbatim `country` and `port_name`, because that is what
+ * the walk row carries and the derivation matches both halves exactly. A
+ * duplicate key is refused rather than resolved: two rows for one port means
+ * two answers, and picking the first would make which one wins an accident of
+ * file order.
+ */
+function checkBerths(issues, berths) {
+  const ports = berths && berths.ports
+  if (!Array.isArray(ports) || ports.length < 1) {
+    issues.push("berths.ports is missing or empty, and a deterministic method needs it")
+    return
+  }
+  const seen = {}
+  for (let i = 0; i < ports.length; i++) {
+    const row = ports[i]
+    if (!row || typeof row !== "object") {
+      issues.push("berths.ports[" + i + "] is not an object")
+      continue
+    }
+    const name = String(row.port_name) + ", " + String(row.country)
+    for (const key of ["country", "port_name", "berth_label", "centre_label"]) {
+      if (!row[key] || typeof row[key] !== "string") {
+        issues.push("berth " + name + " " + key + " is missing")
+      }
+    }
+    checkCoordinate(issues, name, row, "berth_lat", 90)
+    checkCoordinate(issues, name, row, "berth_lon", 180)
+    checkCoordinate(issues, name, row, "centre_lat", 90)
+    checkCoordinate(issues, name, row, "centre_lon", 180)
+    const key = row.country + "|" + row.port_name
+    if (seen[key]) issues.push("berth " + name + " appears twice")
+    seen[key] = true
+  }
+}
+
+/**
+ * The constants a deterministic method derives with.
+ *
+ * Every one of them is here rather than in tools/walk-providers/geodesic.mjs on
+ * purpose: a number inside a provider body is a number nobody reviewed, and the
+ * whole reason walk minutes stopped being hand-estimated is that a reviewer can
+ * read what produced them. A typo in walk_speed_kmh has to fail the gate, not
+ * ship a wrong minute count that reads fine.
+ */
+function checkConstants(issues, name, constants) {
+  for (const key of [
+    "earth_radius_km",
+    "walk_speed_kmh",
+    "route_factor",
+    "taxi_speed_kmh",
+  ]) {
+    if (!positiveNumber(constants[key])) {
+      issues.push("method " + name + " constants." + key + " is not a positive number")
+    }
+  }
+  // The rank overhead may be zero - a rank with cars waiting is not a
+  // contradiction - but it is whole minutes, like every other minute count.
+  if (!wholeMinutes(constants.taxi_overhead_min)) {
+    issues.push("method " + name + " constants.taxi_overhead_min is not whole minutes")
+  }
+  // The tender decision is DATA. A tender port is either derived plus a
+  // curated allowance or excluded with a named error, and which one it is is
+  // the pack's call, never the provider's.
+  const policy = constants.tender_policy
+  if (policy !== "exclude" && policy !== "allowance") {
+    issues.push(
+      "method " + name + " constants.tender_policy must be exclude or allowance"
+    )
+  } else if (policy === "allowance" && !wholeMinutes(constants.tender_allowance_min)) {
+    issues.push(
+      "method " + name + " constants.tender_allowance_min is not whole minutes"
+    )
+  }
+}
+
 export function validatePack(pack) {
   const issues = []
   if (!pack || typeof pack !== "object") {
@@ -44,6 +138,7 @@ export function validatePack(pack) {
     issues.push("prompt_version is missing")
   }
   const methods = pack.methods
+  let needsBerths = false
   if (!methods || typeof methods !== "object") {
     issues.push("methods table is missing")
   } else {
@@ -53,10 +148,21 @@ export function validatePack(pack) {
         issues.push("method " + name + " is not an object")
         continue
       }
-      // The question is what a provider is actually asked, so a template with
-      // no place in it would ask the same question for every port.
-      if (!method.question || String(method.question).indexOf("{port}") < 0) {
-        issues.push("method " + name + " question does not name {port}")
+      // A method is either ASKED or DERIVED. An asked method's question is a
+      // template with no place in it would ask the same question for every
+      // port; a derived one has no question at all and carries the constants
+      // it derives with instead.
+      if (method.constants && typeof method.constants === "object") {
+        needsBerths = true
+        checkConstants(issues, name, method.constants)
+      } else if (!method.question || String(method.question).indexOf("{port}") < 0) {
+        issues.push("method " + name + " has neither a question naming {port} nor constants")
+      }
+      // The floor a basis has to clear to be a derivation a reviewer can act
+      // on. minutesPresent falls back to one character when this is absent,
+      // which would pass a basis of "x".
+      if (!wholeMinutes(method.basis_min_chars) || method.basis_min_chars < 1) {
+        issues.push("method " + name + " basis_min_chars is missing")
       }
       if (!ROUNDING[method.rounding]) {
         issues.push("method " + name + " rounding must be ceil")
@@ -80,11 +186,15 @@ export function validatePack(pack) {
   if (!wholeMinutes(pack.default_buffer_min)) {
     issues.push("default_buffer_min is not whole minutes")
   }
+  if (needsBerths) checkBerths(issues, pack.berths)
   return { ok: issues.length === 0, issues }
 }
 
 const twin = makeTwin({
-  hashKeys: ["prompt_version", "methods", "contingency", "default_buffer_min"],
+  // `berths` is hashed like every other top-level key. contentHash reads ONLY
+  // the keys named here, so an unlisted key is one a hand-edited twin could
+  // change with the gate still green.
+  hashKeys: ["prompt_version", "methods", "berths", "contingency", "default_buffer_min"],
   header: {
     brief: "Walk method pack twin (walk minutes as pipeline output).",
     dataRel: "data/walk_methods/packs/",
@@ -105,6 +215,7 @@ const twin = makeTwin({
   },
 })
 
+export const HASH_KEYS = twin.HASH_KEYS
 export const stableStringify = twin.stableStringify
 export const contentHash = twin.contentHash
 export const comparePacks = twin.comparePacks
