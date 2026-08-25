@@ -9,7 +9,8 @@
  * provider that is not here fails closed rather than falling back to one, so a
  * typo can never quietly fill the queue with test minutes.
  *
- * `geodesic` is the source of truth. `ollama-local` is kept as a second
+ * `geodesic` is the source of truth, and it is what the worker defaults to
+ * (walk-worker-lib.mjs parseWalkWorkerFlags). `ollama-local` is kept as a second
  * opinion, not as a fallback: it is a working adapter and a useful sanity
  * check, but its answers moved 2.7x with the seed alone, so nothing selects it
  * unless a person types --provider ollama-local.

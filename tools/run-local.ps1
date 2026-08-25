@@ -38,7 +38,7 @@
 .EXAMPLE
   # request the nine port walks, then generate them
   tools\run-local.ps1 -Command 'node tools/walk-request.mjs --trip $env:TP_TRIP_ID'
-  tools\run-local.ps1 -Command 'node tools/walk-worker.mjs --max-walks 9 --provider ollama-local'
+  tools\run-local.ps1 -Command 'node tools/walk-worker.mjs --max-walks 9'
   tools\run-local.ps1 -Command 'node tools/walk-review.mjs --list'
 #>
 param(

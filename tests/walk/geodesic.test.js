@@ -400,6 +400,54 @@ describe("deriveWalk fails closed", () => {
     assert.match(got.basis, /tender allowance \+12 min/)
   })
 
+  it("a tender allowance of zero minutes still excludes (boundary)", () => {
+    // Zero passed every check before: wholeMinutes allows it, tenderMinutes
+    // took `allowance >= 0`, and formatBasis printed the tender clause only
+    // when the minutes were positive - so a tender port derived and read
+    // exactly like a docked pier. A tender crossing is never zero long.
+    const pack = packWith({
+      constants: { tender_policy: "allowance", tender_allowance_min: 0 },
+    })
+    const got = deriveWalk({
+      pack,
+      method_name: METHOD_NAME,
+      country: "Testland",
+      port_name: "Tenderville",
+    })
+    assert.equal(got.ok, false, "a zero-minute allowance derived a tender port")
+    assert.match(got.error, /tender port/)
+    assert.match(got.error, /Tenderville/)
+  })
+
+  it("the tender basis reconciles leg by leg, allowance shown separately (expected)", () => {
+    // The stored minutes used to be attributed to pace alone: "walk at 4.5
+    // km/h = 32 min" when 32 was 20 minutes of walking plus a 12 minute
+    // allowance, so a reviewer redoing the arithmetic got 20 and could not
+    // tell whether the 12 was already in.
+    const pack = packWith({
+      constants: { tender_policy: "allowance", tender_allowance_min: 12 },
+    })
+    const got = deriveWalk({
+      pack,
+      method_name: METHOD_NAME,
+      country: "Testland",
+      port_name: "Tenderville",
+    })
+    assert.equal(got.ok, true, got.error)
+    // 0.01 deg of longitude at the equator is 1.1119 km; x1.3 = 1.4455 km.
+    // 1.4455 / 4.5 x 60 = 19.3 -> 20 walking; / 25 x 60 = 3.5 -> 4, +4 at the
+    // rank = 8 by taxi. The allowance is added on top of both.
+    assert.match(got.basis, /great-circle 1\.11 km/)
+    assert.match(got.basis, /walk at 4\.5 km\/h = 20 min/)
+    assert.match(got.basis, /rank = 8 min/)
+    assert.match(
+      got.basis,
+      /tender allowance \+12 min on both legs = 32 min walk \/ 20 min taxi/
+    )
+    assert.equal(got.walk_min, 32)
+    assert.equal(got.taxi_min, 20)
+  })
+
   it("a tender policy of allowance with no minutes still excludes (error)", () => {
     const pack = packWith({ constants: { tender_policy: "allowance" } })
     const got = deriveWalk({
@@ -424,6 +472,67 @@ describe("deriveWalk fails closed", () => {
     })
     assert.equal(got.ok, true, got.error)
     assert.equal(got.tender_min, 0)
+  })
+})
+
+describe("berth-position confidence reaches the reviewer", () => {
+  it("a low-confidence berth says so in the basis (expected)", () => {
+    // The review CLI prints `basis` and never params_json
+    // (walk-review-lib.mjs formatWalkRow), so a confidence that lives only in
+    // the pack never reaches the person approving the number. Motril's berth
+    // is somewhere along an 860 m quay: at 4.5 km/h with route factor 1.3
+    // that is roughly a +/-15 minute swing on its 59, and contingency.walk is
+    // 0, so nothing downstream cushions it.
+    const motril = deriveWalk({
+      pack: methodPack,
+      method_name: METHOD_NAME,
+      country: "Spain",
+      port_name: "Motril",
+    })
+    assert.equal(motril.ok, true, motril.error)
+    assert.match(motril.basis, /berth position confidence: low/)
+  })
+
+  it("a high-confidence berth adds no clause (edge)", () => {
+    const halifax = deriveWalk({
+      pack: methodPack,
+      method_name: METHOD_NAME,
+      country: "Canada",
+      port_name: "Halifax",
+    })
+    assert.doesNotMatch(halifax.basis, /confidence/)
+  })
+
+  it("every less-than-high berth carries the clause, and only those (boundary)", () => {
+    for (const row of methodPack.berths.ports) {
+      const got = deriveWalk({
+        pack: methodPack,
+        method_name: METHOD_NAME,
+        country: row.country,
+        port_name: row.port_name,
+      })
+      assert.equal(got.ok, true, got.error)
+      if (row.confidence === "high") {
+        assert.doesNotMatch(got.basis, /confidence/, row.port_name)
+      } else {
+        assert.match(
+          got.basis,
+          new RegExp("berth position confidence: " + row.confidence),
+          row.port_name
+        )
+      }
+    }
+  })
+
+  it("the provider echoes the confidence into params_json too (expected)", async () => {
+    const low = await geoGenerate({
+      params: { port_name: "Melilla", country: "Spain" },
+    })
+    assert.equal(low.params.confidence, "low")
+    const high = await geoGenerate({
+      params: { port_name: "Halifax", country: "Canada" },
+    })
+    assert.equal(high.params.confidence, "high")
   })
 })
 

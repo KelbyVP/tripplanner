@@ -27,6 +27,7 @@ import {
   parseParamsJson,
 } from "../../tools/walk-worker-lib.mjs"
 import { store, requestedWalk, METHOD, methodPack } from "./worker_support.js"
+import { catalog } from "../../tools/walk-hooks.mjs"
 
 function queueOpts(s, extras = {}) {
   return {
@@ -60,9 +61,14 @@ describe("parseWalkWorkerFlags", () => {
     assert.equal(f.intervalSeconds, 30)
   })
 
-  it("the default provider is the real one, so a bare run fails closed (expected)", () => {
+  it("the default provider is the deterministic one (expected)", () => {
+    // The source of truth, not the retired model. A bare
+    // `node tools/walk-worker.mjs --max-walks 9` after a re-request used to
+    // fill all nine rows with seed-dependent LLM minutes - the 2.7x swing the
+    // geodesic method exists to retire - while walk-providers/index.mjs
+    // claimed nothing selects ollama-local unless a person types it.
     const f = parseWalkWorkerFlags([])
-    assert.equal(f.providerId, "ollama-local")
+    assert.equal(f.providerId, "geodesic")
     assert.equal(f.maxWalks, 1)
     assert.equal(f.leaseMinutes, 20)
     assert.equal(f.intervalSeconds, 0)
@@ -368,10 +374,28 @@ describe("processRow", () => {
   })
 
   it("the method comes from the pack when the caller names none (expected)", async () => {
+    // Proved by the pack's own BOUNDS being in force, not by reading back a
+    // method_version the fixture set and processRow never writes.
+    const bounds = methodPack.methods[catalog.WALK_OF.days.method].bounds
+    assert.equal(bounds.walk_min.max, 120)
     const s = store([requestedWalk("r1")])
     await processQueue(queueOpts(s, { method: null }))
     assert.equal(s.get("r1").status, "review")
-    assert.equal(s.get("r1").method_version, methodPack.pack_version)
+    assert.equal(s.get("r1").walk_min, 18)
+
+    const over = store([requestedWalk("r1")])
+    await processQueue(
+      queueOpts(over, {
+        method: null,
+        generate: async () => ({
+          walk_min: bounds.walk_min.max + 1,
+          taxi_min: 6,
+          basis: "pier road to the centre",
+        }),
+      })
+    )
+    assert.equal(over.get("r1").status, "failed")
+    assert.match(over.get("r1").error, /walk_min is above 120/)
   })
 })
 

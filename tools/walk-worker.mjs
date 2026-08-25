@@ -1,7 +1,9 @@
 /**
  * Walk worker.
- *   node tools/walk-worker.mjs --max-walks 9 --provider ollama-local
+ *   node tools/walk-worker.mjs --max-walks 9
  *   node tools/walk-worker.mjs --max-walks 1 --provider fake
+ * --provider defaults to geodesic, the deterministic derivation. The retired
+ * ollama-local model runs only when a person types --provider ollama-local.
  * One pass, then exit. --interval-seconds N>0 loops.
  *
  * Run by hand. There is no scheduled task and no register-walk-worker.ps1: the

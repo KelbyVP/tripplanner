@@ -66,6 +66,8 @@ function berthRow(extra = {}) {
     centre_lon: -63.575,
     km: 1.41,
     confidence: "high",
+    // Declared, not omitted. An absent key would derive as a docked pier.
+    tender: false,
     ...extra,
   }
 }
@@ -407,6 +409,74 @@ describe("walk method pack: the deterministic method", () => {
     assert.equal(
       validatePack(geoPack({ berths: { ports: [berthRow({ berth_lat: -90, berth_lon: 180 })] } }))
         .ok,
+      true
+    )
+  })
+
+  it("a berth row that does not declare tender is refused (error)", () => {
+    // The whole fail-closed guarantee rests on `tender`, and a falsy absent key
+    // reads as a docked pier: an unmarked anchorage would publish pure pier
+    // geometry with a clean basis and no tender crossing counted at all. The
+    // declaration is the gate's, not the curator's memory.
+    const undeclared = { ...berthRow() }
+    delete undeclared.tender
+    const got = validatePack(geoPack({ berths: { ports: [undeclared] } }))
+    assert.equal(got.ok, false, "a row with no tender key was accepted")
+    assert.ok(got.issues.some((i) => /tender/.test(i)), got.issues.join("; "))
+    // A string is not a declaration either.
+    assert.equal(
+      validatePack(geoPack({ berths: { ports: [berthRow({ tender: "no" })] } })).ok,
+      false
+    )
+    assert.equal(
+      validatePack(geoPack({ berths: { ports: [berthRow({ tender: true })] } })).ok,
+      true
+    )
+  })
+
+  it("every shipped berth row declares tender explicitly (expected)", () => {
+    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    for (const row of pack.berths.ports) {
+      assert.equal(typeof row.tender, "boolean", row.port_name + " does not declare tender")
+    }
+  })
+
+  it("a berth row with no confidence, or an unknown one, is refused (error)", () => {
+    // `confidence` is not decoration: it is appended to the basis the reviewer
+    // reads, so an absent one would silently drop the signal from the row.
+    const missing = { ...berthRow() }
+    delete missing.confidence
+    const got = validatePack(geoPack({ berths: { ports: [missing] } }))
+    assert.equal(got.ok, false, "a row with no confidence was accepted")
+    assert.ok(got.issues.some((i) => /confidence/.test(i)), got.issues.join("; "))
+    assert.equal(
+      validatePack(geoPack({ berths: { ports: [berthRow({ confidence: "guess" })] } })).ok,
+      false
+    )
+    for (const level of ["high", "medium", "low"]) {
+      assert.equal(
+        validatePack(geoPack({ berths: { ports: [berthRow({ confidence: level })] } })).ok,
+        true,
+        level
+      )
+    }
+  })
+
+  it("a tender allowance of zero minutes is refused (boundary)", () => {
+    // Zero would validate, derive a tender port, and print a basis identical to
+    // a docked pier's. A tender crossing is never zero minutes long.
+    const zero = validatePack(
+      geoPack({ constants: { tender_policy: "allowance", tender_allowance_min: 0 } })
+    )
+    assert.equal(zero.ok, false, "a zero-minute tender allowance was accepted")
+    assert.ok(
+      zero.issues.some((i) => /tender_allowance_min/.test(i)),
+      zero.issues.join("; ")
+    )
+    assert.equal(
+      validatePack(
+        geoPack({ constants: { tender_policy: "allowance", tender_allowance_min: 1 } })
+      ).ok,
       true
     )
   })

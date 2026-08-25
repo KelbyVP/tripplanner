@@ -74,6 +74,10 @@ export async function generate(input, pack) {
       centre_label: berth.centre_label,
       centre_lat: berth.centre_lat,
       centre_lon: berth.centre_lon,
+      // The curator's judgement about the berth position itself, carried onto
+      // the row rather than left in the pack. It is in the basis too, because
+      // that is the field the review CLI prints.
+      confidence: berth.confidence,
       great_circle_km: roundTo(derived.km, 3),
       route_km: roundTo(derived.route_km, 3),
       route_factor: c.route_factor,

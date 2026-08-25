@@ -97,12 +97,43 @@ export function findBerth(berths, country, portName) {
  * Both ends named, the great-circle distance, the route factor that turns it
  * into a walked distance, the pace, and the two minute counts that fall out.
  * Every number a reviewer would need to redo the arithmetic is in it.
+ *
+ * IT MUST RECONCILE, LEG BY LEG
+ * -----------------------------
+ * `walk_min` and `taxi_min` here are the PACE minutes - what the distance and
+ * the speed alone give. The tender allowance is stated as its own addition,
+ * with the totals it produces, rather than folded into the two numbers the
+ * sentence attributes to the pace. Folding it in made the sentence unredoable:
+ * a stored "walk at 4.5 km/h = 32 min" over 1.45 km recomputes to 20, so a
+ * reviewer could not tell whether the allowance was already counted or still
+ * owed. The totals are computed here, from the same two numbers the sentence
+ * prints, so the sentence and the stored minutes cannot disagree.
+ *
+ * `confidence` is the berth row's, and it is appended whenever it is anything
+ * but high. `basis` is the only field the review CLI prints
+ * (walk-review-lib.mjs formatWalkRow), so a confidence that stayed in the pack
+ * or in params_json would never reach the person approving the number - and
+ * where along an 860 m quay a ship lies is worth a +/-15 minute swing on a
+ * long walk, with contingency.walk at 0 to cushion it.
  */
 export function formatBasis(input) {
   const i = input || {}
   const c = i.constants || {}
+  const tenderMin = Number(i.tender_min) || 0
   const tender =
-    i.tender_min > 0 ? "; tender allowance +" + i.tender_min + " min on both legs" : ""
+    tenderMin > 0
+      ? "; tender allowance +" +
+        tenderMin +
+        " min on both legs = " +
+        (i.walk_min + tenderMin) +
+        " min walk / " +
+        (i.taxi_min + tenderMin) +
+        " min taxi"
+      : ""
+  const confidence =
+    i.confidence && i.confidence !== "high"
+      ? "; berth position confidence: " + i.confidence
+      : ""
   return (
     i.berth_label +
     " -> " +
@@ -125,6 +156,7 @@ export function formatBasis(input) {
     i.taxi_min +
     " min" +
     tender +
+    confidence +
     "."
   )
 }
@@ -146,11 +178,14 @@ function failed(error) {
 function tenderMinutes(row, constants, packVersion) {
   if (!row.tender) return { ok: true, minutes: 0 }
   const allowance = constants.tender_allowance_min
+  // At least one minute, never zero. A zero allowance would derive a tender
+  // port whose basis reads exactly like a docked pier's - the crossing counted
+  // as taking no time - which is the same unsourced minute count in reverse.
   if (
     constants.tender_policy === "allowance" &&
     typeof allowance === "number" &&
     isFinite(allowance) &&
-    allowance >= 0
+    allowance >= 1
   ) {
     return { ok: true, minutes: allowance }
   }
@@ -211,11 +246,12 @@ export function deriveWalk(input) {
     constants.earth_radius_km
   )
   const routeKm = km * constants.route_factor
-  const walkMin = minutesFor(routeKm, constants.walk_speed_kmh) + tender.minutes
-  const taxiMin =
-    minutesFor(routeKm, constants.taxi_speed_kmh) +
-    constants.taxi_overhead_min +
-    tender.minutes
+  // The PACE legs, before any allowance. formatBasis prints these and states
+  // the allowance as its own addition, so the sentence redoes to itself.
+  const paceWalkMin = minutesFor(routeKm, constants.walk_speed_kmh)
+  const paceTaxiMin = minutesFor(routeKm, constants.taxi_speed_kmh) + constants.taxi_overhead_min
+  const walkMin = paceWalkMin + tender.minutes
+  const taxiMin = paceTaxiMin + tender.minutes
   return {
     ok: true,
     walk_min: walkMin,
@@ -230,10 +266,11 @@ export function deriveWalk(input) {
       centre_label: row.centre_label,
       km: km,
       route_km: routeKm,
-      walk_min: walkMin,
-      taxi_min: taxiMin,
+      walk_min: paceWalkMin,
+      taxi_min: paceTaxiMin,
       constants: constants,
       tender_min: tender.minutes,
+      confidence: row.confidence,
     }),
   }
 }

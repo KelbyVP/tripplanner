@@ -34,7 +34,7 @@
         "taxi_overhead_min": 4,
         "tender_policy": "exclude"
       },
-      "tender_note": "tender_policy is 'exclude' and no tender_allowance_min is curated, so a berth row marked tender:true fails closed with a named error rather than being derived. Time in a tender queue is a ship-operations number, not a geometry one: it depends on the number of tenders in the water, the number of passengers ashore and the hour of the day, none of which this method holds. Inventing an allowance would put back exactly the unsourced minute count this method replaces. To derive a tender port, curate tender_allowance_min here and set tender_policy to 'allowance'; the derivation then adds it to both the walk and the taxi leg and says so in the basis. None of the nine ports the Escape calls at is a tender call.",
+      "tender_note": "tender_policy is 'exclude' and no tender_allowance_min is curated, so a berth row marked tender:true fails closed with a named error rather than being derived. The marking is not the curator's to forget: tools/sync-walk-methods.mjs refuses any berth row that does not declare tender true or false, so an unmarked anchorage cannot ship as pier geometry. Time in a tender queue is a ship-operations number, not a geometry one: it depends on the number of tenders in the water, the number of passengers ashore and the hour of the day, none of which this method holds. Inventing an allowance would put back exactly the unsourced minute count this method replaces. To derive a tender port, curate tender_allowance_min here and set tender_policy to 'allowance'; the derivation then adds it to both the walk and the taxi leg and says so in the basis, stating the pace minutes and the allowance separately so the sentence still redoes to itself. The allowance must be at least one minute: zero would derive a tender port whose basis reads word for word like a docked pier's. None of the nine ports the Escape calls at is a tender call.",
       "rounding": "ceil",
       "bounds": {
         "walk_min": { "min": 0, "max": 120 },
@@ -56,6 +56,7 @@
         "centre_lat": 44.6482,
         "centre_lon": -63.575,
         "km": 1.41,
+        "tender": false,
         "confidence": "high"
       },
       {
@@ -68,6 +69,7 @@
         "centre_lat": 46.1409,
         "centre_lon": -60.1957,
         "km": 0.408,
+        "tender": false,
         "confidence": "medium"
       },
       {
@@ -80,6 +82,7 @@
         "centre_lat": 37.7395,
         "centre_lon": -25.6685,
         "km": 0.604,
+        "tender": false,
         "confidence": "medium"
       },
       {
@@ -92,6 +95,7 @@
         "centre_lat": 32.6496,
         "centre_lon": -16.9088,
         "km": 0.827,
+        "tender": false,
         "confidence": "medium"
       },
       {
@@ -104,6 +108,7 @@
         "centre_lat": 36.1451,
         "centre_lon": -5.3527,
         "km": 1.209,
+        "tender": false,
         "confidence": "high"
       },
       {
@@ -116,6 +121,7 @@
         "centre_lat": 36.7452,
         "centre_lon": -3.5208,
         "km": 3.367,
+        "tender": false,
         "confidence": "low"
       },
       {
@@ -128,6 +134,7 @@
         "centre_lat": 35.2922,
         "centre_lon": -2.9379,
         "km": 0.897,
+        "tender": false,
         "confidence": "low"
       },
       {
@@ -140,6 +147,7 @@
         "centre_lat": 38.9093,
         "centre_lon": 1.4337,
         "km": 1.544,
+        "tender": false,
         "confidence": "medium"
       },
       {
@@ -152,6 +160,7 @@
         "centre_lat": 39.5714,
         "centre_lon": 2.6516,
         "km": 2.704,
+        "tender": false,
         "confidence": "medium"
       }
     ]

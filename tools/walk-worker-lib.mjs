@@ -1,8 +1,9 @@
 /**
  * Walk worker. Holds no question logic: the prompt is already on the row.
  *
- *   node tools/walk-worker.mjs --max-walks 1 --provider fake
  *   node tools/walk-worker.mjs --max-walks 9
+ *   node tools/walk-worker.mjs --max-walks 1 --provider fake
+ * Default --provider geodesic, the deterministic derivation.
  * Default --interval-seconds 0 is one pass, then exit.
  *
  * There is no scheduled task for this worker and no register-walk-worker.ps1.
@@ -63,9 +64,13 @@ export const TERMINAL = {
 export function parseWalkWorkerFlags(argv) {
   const flags = {
     maxWalks: 1,
-    // The REAL provider, not the fake. A bare run must fail closed rather than
-    // quietly filling the queue with deterministic test minutes.
-    providerId: "ollama-local",
+    // The SOURCE OF TRUTH, not the fake and not the retired model. A bare run
+    // used to default to ollama-local, so a re-request answered by
+    // `node tools/walk-worker.mjs --max-walks 9` filled all nine rows with
+    // seed-dependent LLM minutes - the 2.7x swing the geodesic method exists
+    // to retire - while walk-providers/index.mjs claimed nothing selects
+    // ollama-local unless a person types it. Now nothing does.
+    providerId: "geodesic",
     leaseMinutes: 20,
     intervalSeconds: 0,
   }

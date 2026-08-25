@@ -16,6 +16,9 @@ const PACK_VERSION = "2026.08.1"
 
 const ROUNDING = { ceil: true }
 
+/** The confidence levels a berth row may claim. Anything else is a typo. */
+const CONFIDENCE = { high: true, medium: true, low: true }
+
 function wholeMinutes(value) {
   return typeof value === "number" && isFinite(value) && value >= 0 && value % 1 === 0
 }
@@ -82,6 +85,21 @@ function checkBerths(issues, berths) {
     checkCoordinate(issues, name, row, "berth_lon", 180)
     checkCoordinate(issues, name, row, "centre_lat", 90)
     checkCoordinate(issues, name, row, "centre_lon", 180)
+    // The tender declaration is REQUIRED, not optional. deriveWalk reads
+    // `row.tender` and an absent key is falsy, so an unmarked anchorage would
+    // derive as a docked pier: pure walking geometry, a basis that reads
+    // clean, and the 20-40 minutes in a tender queue counted nowhere. The
+    // fail-closed guarantee the method promises has to rest on this gate, not
+    // on a curator remembering to add a key.
+    if (typeof row.tender !== "boolean") {
+      issues.push("berth " + name + " does not declare tender true or false")
+    }
+    // `confidence` is not decoration either: the derivation appends it to the
+    // basis, which is the one field the review CLI prints, so a row without
+    // one would silently drop the signal the reviewer is meant to weigh.
+    if (CONFIDENCE[row.confidence] !== true) {
+      issues.push("berth " + name + " confidence must be high, medium or low")
+    }
     const key = row.country + "|" + row.port_name
     if (seen[key]) issues.push("berth " + name + " appears twice")
     seen[key] = true
@@ -121,9 +139,16 @@ function checkConstants(issues, name, constants) {
     issues.push(
       "method " + name + " constants.tender_policy must be exclude or allowance"
     )
-  } else if (policy === "allowance" && !wholeMinutes(constants.tender_allowance_min)) {
+  } else if (
+    policy === "allowance" &&
+    !(wholeMinutes(constants.tender_allowance_min) && constants.tender_allowance_min >= 1)
+  ) {
+    // At least one minute. Zero would validate, derive a tender port, and
+    // print a basis word for word identical to a docked pier's - a crossing
+    // counted as taking no time at all, which is never true and which no
+    // reviewer reading the basis could see.
     issues.push(
-      "method " + name + " constants.tender_allowance_min is not whole minutes"
+      "method " + name + " constants.tender_allowance_min is not whole minutes of at least 1"
     )
   }
 }
