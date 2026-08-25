@@ -1,0 +1,31 @@
+{
+    "note":  "Written by client/tools/capture-look-lock.ps1 in the same run that took the plates. Do not hand-edit: re-run the capture.",
+    "capturedOn":  "2026-08-24",
+    "liveDate":  "2026-09-28",
+    "fields":  {
+                   "allAboard":  "4:30",
+                   "clockLabel":  "2:47",
+                   "groupTitle":  "YOUR GROUP",
+                   "leaveBy":  "3:05",
+                   "locationMeta":  "Suggested: walk to pier · taxi if rain picks up",
+                   "locationTitle":  "You\u0027re near the Citadel",
+                   "portTitle":  "Halifax, Canada",
+                   "positionLabel":  "GPS",
+                   "shipTimeLabel":  "ship time",
+                   "slackLine":  "Plenty of time if you leave soon",
+                   "travelMeta":  "17 min walk + buffer"
+               },
+    "groupRows":  [
+                      "Kelby · near you",
+                      "Clint \u0026 Dawnell · 25 min out"
+                  ],
+    "plates":  [
+                   "jill-leaveby-live.png",
+                   "leaveby-deck.png",
+                   "leaveby-night.png",
+                   "leaveby-plain.png",
+                   "leaveby-port.png",
+                   "leaveby-programme.png",
+                   "live-now.png"
+               ]
+}

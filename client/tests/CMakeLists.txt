@@ -139,6 +139,12 @@ tp_add_cpp_test(tst_ashore_window tst_ashore_window.cpp)
 # and no Network module on this binary.
 tp_add_cpp_test(tst_leave_by_walk_pack tst_leave_by_walk_pack.cpp)
 
+# The look-lock plates and the fixture they were captured from. Nothing in the
+# build produces a PNG, so this is the only thing tying the six hand-captured
+# leave-by plates to the data they paint; without it a fixture edit leaves them
+# stale in silence, which is exactly how they came to say "18 min" for weeks.
+tp_add_cpp_test(tst_look_lock_plates tst_look_lock_plates.cpp)
+
 # Brief 13 seam 2: the pure leave-by engine. Both clocks arrive as arguments, so
 # there is no wall clock, no file and no transport on this binary, and no
 # Network module.
