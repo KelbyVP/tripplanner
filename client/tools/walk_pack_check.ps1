@@ -30,9 +30,24 @@
 # -SelfTest runs the checker against synthetic packs in a temp directory. A gate
 # whose rejections are never exercised is a gate nobody has seen work; these
 # cases are the error and boundary half of this seam.
+#
+# COVERAGE (-TripPath)
+# -------------------
+# The per-file rules above say a shipped row is well formed. They say nothing
+# about a port call with NO row, which is the failure that actually strands
+# someone: the leave-by for that day is simply blank. So a second pass reads the
+# itinerary, takes every day whose kind is "port", and requires walk_manifest.json
+# - the one path LeaveByWalkPack::shipped() opens - to carry a row for each, with
+# source "pipeline" and a non-empty basis.
+#
+# The port set is READ, never counted. Nothing here says nine. A tenth port call
+# added to the trip fails this gate on its missing row; a gate that compared a
+# count would have passed it the moment the manifest also grew by one row, for
+# some other port.
 param(
     [string]$Dir = "",
     [string]$CMakePath = "",
+    [string]$TripPath = "",
     [switch]$SelfTest
 )
 
@@ -152,6 +167,69 @@ function Test-WalkPackFile([string]$path, [string]$cmakeText) {
     return $failures
 }
 
+# The file the client actually opens. LeaveByWalkPack::shipped() reads exactly
+# this qrc name, so coverage is asserted against it rather than against whatever
+# else happens to sit in the directory.
+$SHIPPED_MANIFEST = "walk_manifest.json"
+
+# Every port call the itinerary has, named the way the client names it.
+# dayRowFrom (client/src/data/ITripRepository.h) splits portTitle at the first
+# comma and keys the pack on the left half, so this does the same - a second
+# derivation here would let the gate look for names the app never asks for.
+function Get-TripPortNames([string]$path) {
+    $trip = Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    $names = @()
+    foreach ($day in @($trip.days)) {
+        if ([string]$day.dayKind -ne "port") { continue }
+        $title = [string]$day.portTitle
+        $comma = $title.IndexOf(",")
+        if ($comma -lt 0) { $names += $title } else { $names += $title.Substring(0, $comma) }
+    }
+    return $names
+}
+
+function Test-WalkCoverage([string]$dir, [string]$tripPath) {
+    $failures = @()
+    $manifestPath = Join-Path $dir $SHIPPED_MANIFEST
+    if (-not (Test-Path $manifestPath)) {
+        return @("$SHIPPED_MANIFEST does not ship; that is the one path the client opens")
+    }
+    $pack = $null
+    try {
+        $pack = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        return @("$SHIPPED_MANIFEST is not readable JSON")
+    }
+    if ($null -eq $pack) { return @("$SHIPPED_MANIFEST is not a walk pack object") }
+    if (-not (Test-HasProperty $pack "source") -or [string]$pack.source -ne "pipeline") {
+        $failures += "$SHIPPED_MANIFEST is not a pipeline export; hand estimates may not ship"
+    }
+    if (-not (Test-HasProperty $pack "by_port")) {
+        return $failures + @("$SHIPPED_MANIFEST has no by_port table to cover anything with")
+    }
+    $ports = @()
+    try {
+        $ports = @(Get-TripPortNames $tripPath)
+    } catch {
+        return $failures + @("the itinerary at '$tripPath' is not readable JSON")
+    }
+    # Fail closed on an empty port set: a sweep over nothing is not coverage.
+    if ($ports.Count -lt 1) {
+        return $failures + @("no port call was read from '$tripPath', so coverage proved nothing")
+    }
+    foreach ($port in $ports) {
+        if (-not (Test-HasProperty $pack.by_port $port)) {
+            $failures += "$SHIPPED_MANIFEST has no row for the port call '$port'"
+            continue
+        }
+        $entry = $pack.by_port.$port
+        if ([string]::IsNullOrEmpty([string]$entry.basis)) {
+            $failures += "$SHIPPED_MANIFEST ${port}: ships with an empty basis"
+        }
+    }
+    return $failures
+}
+
 function New-SelfTestPack([string]$dir, [string]$fileName, [string]$body) {
     $path = Join-Path $dir $fileName
     # UTF-8 without a BOM, the encoding the exporter writes and Get-Content
@@ -167,6 +245,72 @@ function New-SelfTestPack([string]$dir, [string]$fileName, [string]$body) {
 # actually gave for Palma.
 function Get-SelfTestAccentedBasis {
     return "Passeig des Born to Pla" + [char]0x00E7 + "a Major"
+}
+
+# The coverage half's own rejection cases. Same reason as the cases above: a
+# gate nobody has watched reject anything is a gate nobody has seen work.
+function Invoke-CoverageSelfTest([string]$root) {
+    $problems = @()
+    $dir = Join-Path $root "coverage"
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $tripTwoPorts = '{"days":[{"dayKind":"embark","portTitle":"New York, USA"},' +
+        '{"dayKind":"sea","portTitle":"Atlantic"},' +
+        '{"dayKind":"port","portTitle":"Halifax, Canada"},' +
+        '{"dayKind":"port","portTitle":"Sydney NS, Canada"}]}'
+    $tripNoPorts = '{"days":[{"dayKind":"sea","portTitle":"Atlantic"}]}'
+    $rowHalifax = '"Halifax":{"walk_min":17,"taxi_min":8,"basis":"pier to Barrington"}'
+    $rowSydney = '"Sydney NS":{"walk_min":8,"taxi_min":6,"basis":"pavilion to Charlotte"}'
+    $bothRows = '{"source":"pipeline","by_port":{' + $rowHalifax + ',' + $rowSydney + '}}'
+    $cases = @(
+        @{ name = "both port calls covered passes";
+           trip = $tripTwoPorts; pack = $bothRows; expect = 0; match = "" },
+        @{ name = "a port call with no row fails, naming the port";
+           trip = $tripTwoPorts;
+           pack = '{"source":"pipeline","by_port":{' + $rowHalifax + '}}';
+           expect = 1; match = "no row for the port call 'Sydney NS'" },
+        @{ name = "a covered port with an empty basis fails";
+           trip = $tripTwoPorts;
+           pack = '{"source":"pipeline","by_port":{' + $rowHalifax +
+               ',"Sydney NS":{"walk_min":8,"taxi_min":6,"basis":""}}}';
+           expect = 1; match = "ships with an empty basis" },
+        @{ name = "a placeholder manifest fails however complete it is";
+           trip = $tripTwoPorts;
+           pack = '{"source":"placeholder","by_port":{' + $rowHalifax + ',' + $rowSydney + '}}';
+           expect = 1; match = "is not a pipeline export" },
+        @{ name = "no by_port table at all fails";
+           trip = $tripTwoPorts; pack = '{"source":"pipeline"}';
+           expect = 1; match = "no by_port table" },
+        @{ name = "an itinerary with no port call fails rather than passing vacuously";
+           trip = $tripNoPorts; pack = $bothRows; expect = 1; match = "coverage proved nothing" },
+        @{ name = "an unreadable itinerary fails rather than throwing";
+           trip = "{ not json"; pack = $bothRows; expect = 1; match = "is not readable JSON" },
+        @{ name = "an unreadable manifest fails rather than throwing";
+           trip = $tripTwoPorts; pack = "{ not json"; expect = 1; match = "not readable JSON" }
+    )
+    foreach ($case in $cases) {
+        New-SelfTestPack $dir $SHIPPED_MANIFEST $case.pack | Out-Null
+        $tripPath = New-SelfTestPack $dir "trip.json" $case.trip
+        $got = @(Test-WalkCoverage $dir $tripPath)
+        if ($got.Count -ne $case.expect) {
+            $problems += ("coverage selftest '" + $case.name + "': expected " + $case.expect +
+                " failure(s), got " + $got.Count + " [" + ($got -join " | ") + "]")
+            continue
+        }
+        if ($case.match -ne "" -and ($got -join " | ") -notlike ("*" + $case.match + "*")) {
+            $problems += ("coverage selftest '" + $case.name + "': no failure said '" +
+                $case.match + "' [" + ($got -join " | ") + "]")
+        }
+    }
+    # The missing-manifest case needs an empty directory of its own.
+    $bare = Join-Path $root "coverage-bare"
+    New-Item -ItemType Directory -Path $bare -Force | Out-Null
+    $tripPath = New-SelfTestPack $bare "trip.json" $tripTwoPorts
+    $got = @(Test-WalkCoverage $bare $tripPath)
+    if ($got.Count -ne 1 -or ($got -join " | ") -notlike "*does not ship*") {
+        $problems += ("coverage selftest 'a missing manifest fails closed': got [" +
+            ($got -join " | ") + "]")
+    }
+    return $problems
 }
 
 function Invoke-SelfTest {
@@ -233,6 +377,7 @@ function Invoke-SelfTest {
                     "' [" + ($got -join " | ") + "]")
             }
         }
+        $problems += @(Invoke-CoverageSelfTest $tmp)
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }
@@ -260,7 +405,16 @@ if ($packs.Count -lt 1) {
 }
 $all = @()
 foreach ($pack in $packs) { $all += @(Test-WalkPackFile $pack.FullName $cmakeText) }
+$covered = 0
+if ($TripPath -ne "") {
+    if (-not (Test-Path $TripPath)) {
+        $all += "no itinerary at '$TripPath' to read the port calls from"
+    } else {
+        $all += @(Test-WalkCoverage $Dir $TripPath)
+        try { $covered = @(Get-TripPortNames $TripPath).Count } catch { $covered = 0 }
+    }
+}
 foreach ($f in $all) { Write-Host "FAIL walk-pack $f" }
 if ($all.Count -gt 0) { exit 1 }
-Write-Host ("PASS walk-pack " + $packs.Count + " file(s)")
+Write-Host ("PASS walk-pack " + $packs.Count + " file(s)  " + $covered + " port call(s) covered")
 exit 0

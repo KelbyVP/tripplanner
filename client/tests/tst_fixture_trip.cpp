@@ -122,7 +122,7 @@ void TstFixtureTrip::loadsRealFixture()
     QCOMPARE(fixture.data().portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(fixture.data().slackMinutes, 80);
     QCOMPARE(fixture.data().allAboard, QStringLiteral("4:30"));
-    QCOMPARE(fixture.data().travelMeta, QStringLiteral("18 min walk + buffer"));
+    QCOMPARE(fixture.data().travelMeta, QStringLiteral("17 min walk + buffer"));
     QCOMPARE(fixture.data().clockLabel, QStringLiteral("2:47"));
     QCOMPARE(fixture.data().positionLabel, QStringLiteral("GPS"));
     QCOMPARE(fixture.data().groupTitle, QStringLiteral("YOUR GROUP"));

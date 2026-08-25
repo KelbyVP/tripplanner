@@ -143,8 +143,8 @@ void TstTripRepository::leaveByReadsFakeRepository()
     vm.setClocksForTest(QDateTime(QDate(2026, 9, 28), QTime(17, 47), QTimeZone::UTC),
                         QDateTime(QDate(2026, 9, 28), QTime(11, 5), QTimeZone::UTC));
     vm.setTripRepository(&fake);
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
-    QCOMPARE(vm.slackMinutes(), 70);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:58"));
+    QCOMPARE(vm.slackMinutes(), 71);
     QCOMPARE(vm.clockLine(), QStringLiteral("2:47 ship time"));
     QVERIFY(vm.hasLeaveBy());
 }
@@ -482,7 +482,7 @@ void TstTripRepository::leaveByCreateWiresFixtureRepository()
     QQmlEngine engine;
     LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
     QVERIFY(leaveBy);
-    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:57"));
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:58"));
     delete leaveBy;
 }
 

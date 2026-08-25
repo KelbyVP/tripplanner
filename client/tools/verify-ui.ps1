@@ -276,13 +276,20 @@ Write-Host "PASS captions-manifest"
 # tree produced its minutes: `source` is required and must be exactly
 # "placeholder" or "pipeline", so a file claiming neither fails rather than
 # passing as either. On a pipeline file the per-port sha256 is recomputed from
-# the canonical payload and compared. The rules and their own rejection cases
-# live in walk_pack_check.ps1; -SelfTest runs those cases first, because a gate
-# whose rejections are never exercised is a gate nobody has seen work.
+# the canonical payload and compared.
+#
+# -TripPath adds the coverage pass: every port call the itinerary has must have
+# a row in walk_manifest.json, and that manifest must be a pipeline export with
+# a non-empty basis on each covered row. The port set is read out of the
+# itinerary, so adding a port call cannot silently ship a day with a blank
+# leave-by. The rules and their own rejection cases live in
+# walk_pack_check.ps1; -SelfTest runs those cases first, because a gate whose
+# rejections are never exercised is a gate nobody has seen work.
 $walkCheck = Join-Path $PSScriptRoot "walk_pack_check.ps1"
 & $walkCheck -SelfTest
 if ($LASTEXITCODE -ne 0) { Write-Fail "walk pack checker failed its own cases" }
-& $walkCheck -Dir (Join-Path $ClientRoot "assets\leaveby") -CMakePath $cmakePath
+& $walkCheck -Dir (Join-Path $ClientRoot "assets\leaveby") -CMakePath $cmakePath `
+    -TripPath (Join-Path $ClientRoot "fixtures\escape_day6.json")
 if ($LASTEXITCODE -ne 0) { Write-Fail "walk pack" }
 
 $plates = @("plate_port.webp", "plate_sea.webp", "plate_embark.webp", "plate_disembark.webp")

@@ -108,7 +108,7 @@ qt_add_qml_module(TripPlannerCore
         qml/components/NavIcon.qml
     RESOURCES
         fixtures/escape_day6.json
-        assets/leaveby/walk_2026.08.1.json
+        assets/leaveby/walk_manifest.json
         assets/artwork/artwork_manifest.json
         assets/captions/captions_manifest.json
         assets/artwork/day4-halifax.830fb332.webp

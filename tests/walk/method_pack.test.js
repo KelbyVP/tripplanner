@@ -4,8 +4,8 @@
  * The method pack is the curated half of a walk row: the question a provider is
  * asked, the walking-speed assumption behind the answer, the rounding rule, the
  * plausibility bounds a reviewer is holding the answer to, and the trip-wide
- * contingency and buffer minutes that today sit hand-typed in
- * client/assets/leaveby/walk_2026.08.1.json. `pack_version` becomes
+ * contingency and buffer minutes the exporter copies onto
+ * client/assets/leaveby/walk_manifest.json. `pack_version` becomes
  * `method_version` on every row, so the padding numbers are pipeline output too.
  *
  * JSON is the source of truth; the JS twin under pb_hooks is generated.
@@ -127,13 +127,17 @@ describe("walk method pack twin", () => {
     assert.equal(method.rounding, "ceil")
     assert.deepEqual(method.bounds.walk_min, { min: 0, max: 120 })
     assert.deepEqual(method.bounds.taxi_min, { min: 0, max: 60 })
-    // The numbers the placeholder file holds by hand, so PR 4's file and this
-    // pack are the same two numbers rather than two hand-typed pairs.
+    // The exported manifest carries the same padding, because the exporter
+    // copies it off this pack rather than restating it - so the client and the
+    // server are one pair of numbers, not two hand-typed ones.
     const shipped = JSON.parse(
-      readFileSync(join(root, "client/assets/leaveby/walk_2026.08.1.json"), "utf8")
+      readFileSync(join(root, "client/assets/leaveby/walk_manifest.json"), "utf8")
     )
     assert.deepEqual(shipped.contingency, pack.contingency)
     assert.equal(shipped.default_buffer_min, pack.default_buffer_min)
+    // And it is pipeline output now: the hand-estimated placeholder is deleted,
+    // so a file claiming "placeholder" here would be one that came back.
+    assert.equal(shipped.source, "pipeline")
   })
 
   it("sync-walk-methods exits 0 on a matching twin (expected)", () => {

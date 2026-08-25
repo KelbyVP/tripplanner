@@ -384,7 +384,7 @@ describe("the manifest reaches disk atomically", () => {
       by_port: {},
     })
     const shipped = readExistingManifest(
-      join(root, "client/assets/leaveby/walk_2026.08.1.json")
+      join(root, "client/assets/leaveby/walk_manifest.json")
     )
     assert.equal(typeof shipped.by_port, "object")
   })

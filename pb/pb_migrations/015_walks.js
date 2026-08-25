@@ -4,10 +4,11 @@
  * define().
  *
  * The third asset type on the derivation engine. Per-port walk and taxi minutes
- * were hand-authored into client/assets/leaveby/walk_2026.08.1.json with eight
- * of nine ports left as estimates; they are trip facts, and this repo already
- * has one machine for producing trip facts. This collection is the queue that
- * machine writes to.
+ * were hand-authored into a placeholder pack with eight of nine ports left as
+ * estimates; they are trip facts, and this repo already has one machine for
+ * producing trip facts. This collection is the queue that machine writes to,
+ * and its output is client/assets/leaveby/walk_manifest.json - the placeholder
+ * is deleted.
  *
  * Scoped, not unscoped: T5 carries five null rules, which would strip the
  * `scope` and `created_by` the engine's thin create body always writes and put

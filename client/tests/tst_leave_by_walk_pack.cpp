@@ -7,9 +7,10 @@
 //        not resolve to a zero-minute taxi, because a zero would silently make
 //        the leave-by later than the real one - the one direction that strands
 //        a traveller. Same for a walk_min that is a string or negative.
-//   C14  every port day the trip actually has resolves to an entry. The test
-//        walks TP_FIXTURE_JSON through dayRowFrom rather than repeating the
-//        nine names, so the pack cannot drift away from the itinerary.
+//   C14  every port day the trip actually has resolves to an entry, and to one
+//        carrying a basis. The test walks TP_FIXTURE_JSON through dayRowFrom
+//        and never counts the ports, so a tenth port call fails on its missing
+//        row instead of passing a hard-coded nine.
 //   R5   the qrc load works from a ctest binary. The bytes behind the qrc path
 //        are compared to the bytes on disk, so a resource that never got built
 //        into the module fails as "qrc bytes differ", not as a parse bug.
@@ -26,6 +27,9 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 
@@ -40,10 +44,14 @@ QString clientRoot()
     return QStringLiteral(TP_CLIENT_ROOT);
 }
 
+/// The manifest tools/export-walk-bundle.mjs writes, named the way
+/// artwork_manifest.json and captions_manifest.json are named: the bundle
+/// version lives INSIDE the file, not in its name, so a re-export overwrites
+/// one path instead of leaving the previous curation on disk beside it.
 QString shippedPackPath()
 {
     return QDir(clientRoot()).filePath(
-        QStringLiteral("assets/leaveby/walk_2026.08.1.json"));
+        QStringLiteral("assets/leaveby/walk_manifest.json"));
 }
 
 QByteArray readFile(const QString &path)
@@ -52,6 +60,16 @@ QByteArray readFile(const QString &path)
     if (!file.open(QIODevice::ReadOnly))
         return QByteArray();
     return file.readAll();
+}
+
+/// The manifest's own by_port key list. Read from the file rather than
+/// restated, so the coverage cases below cannot drift behind a re-export that
+/// added or renamed a port.
+QStringList manifestPortNames()
+{
+    const QJsonObject root =
+        QJsonDocument::fromJson(readFile(shippedPackPath())).object();
+    return root.value(QLatin1String("by_port")).toObject().keys();
 }
 
 /// A one-entry pack body, so an error case changes exactly one field and the
@@ -78,7 +96,7 @@ private slots:
     void shippedBytesCarryContingencyAndBuffer();
 
     // Provenance: which half of the pipeline produced these minutes.
-    void theShippedPackDeclaresItselfAPlaceholder();
+    void theShippedPackDeclaresItselfAPipelineExport();
     void aPipelineShapedManifestParsesWithABasis();
     void anAbsentSourceReadsEmpty();
     void aNonStringSourceReadsEmpty();
@@ -116,6 +134,8 @@ private slots:
 
     // Cross-seam and gate mirror.
     void everyPortDayInTheFixtureResolves();
+    void aPortAbsentFromThePackIsAMissNotAZeroWalk();
+    void theFixtureTravelMetaAgreesWithThePackMinutes();
     void theCmakeResourcesNameThePack();
 };
 
@@ -124,8 +144,10 @@ void TstLeaveByWalkPack::shippedBytesParseToTheCuratedHalifaxPair()
     const LeaveByWalkPack pack = LeaveByWalkPack::parse(readFile(shippedPackPath()));
     const WalkPackEntry halifax = pack.lookup(QStringLiteral("Halifax"));
     QVERIFY(halifax.hit);
-    // K22 pins this pair: 990 - 18 - 15 = 957, which the engine paints "3:57".
-    QCOMPARE(halifax.walkMin, 18);
+    // K22 pins this pair: 990 - 17 - 15 = 958, which the engine paints "3:58".
+    // 17 is the pipeline's answer (Pier 22 to Barrington at Spring Garden,
+    // 0.98 km great-circle x 1.3 at 4.5 km/h), not the hand estimate of 18.
+    QCOMPARE(halifax.walkMin, 17);
     QCOMPARE(halifax.taxiMin, 8);
     QCOMPARE(halifax.portAgent, QString());
 }
@@ -135,8 +157,8 @@ void TstLeaveByWalkPack::shippedBytesParseTheSecondCuratedPort()
     const LeaveByWalkPack pack = LeaveByWalkPack::parse(readFile(shippedPackPath()));
     const WalkPackEntry sydney = pack.lookup(QStringLiteral("Sydney NS"));
     QVERIFY(sydney.hit);
-    QCOMPARE(sydney.walkMin, 20);
-    QCOMPARE(sydney.taxiMin, 10);
+    QCOMPARE(sydney.walkMin, 8);
+    QCOMPARE(sydney.taxiMin, 6);
 }
 
 void TstLeaveByWalkPack::shippedBytesCarryContingencyAndBuffer()
@@ -147,23 +169,22 @@ void TstLeaveByWalkPack::shippedBytesCarryContingencyAndBuffer()
     QCOMPARE(pack.defaultBufferMin(), 15);
 }
 
-void TstLeaveByWalkPack::theShippedPackDeclaresItselfAPlaceholder()
+void TstLeaveByWalkPack::theShippedPackDeclaresItselfAPipelineExport()
 {
-    // The nine ports that ship today are hand estimates. `source` says so, in
-    // the file, so nobody has to remember which half of the tree produced them
-    // - and `basis` is empty on all nine INCLUDING Halifax, because "pinned by
-    // the fixture" is a reason to trust a number, not provenance for it.
+    // The nine ports that ship are pipeline output now: a provider derived
+    // them, a person approved them, and every row names the route it measured.
+    // The port list is read out of the manifest rather than restated, so a
+    // tenth row cannot arrive with an empty basis and pass by not being listed.
     const LeaveByWalkPack pack = LeaveByWalkPack::parse(readFile(shippedPackPath()));
-    QCOMPARE(pack.source(), QStringLiteral("placeholder"));
-    const QStringList ports{QStringLiteral("Halifax"),      QStringLiteral("Sydney NS"),
-                            QStringLiteral("Ponta Delgada"), QStringLiteral("Madeira"),
-                            QStringLiteral("Gibraltar"),    QStringLiteral("Motril"),
-                            QStringLiteral("Melilla"),      QStringLiteral("Ibiza"),
-                            QStringLiteral("Palma de Mallorca")};
+    QCOMPARE(pack.source(), QStringLiteral("pipeline"));
+    const QStringList ports = manifestPortNames();
+    QVERIFY2(!ports.isEmpty(), "the manifest ships no by_port rows at all");
     for (const QString &port : ports) {
         const WalkPackEntry entry = pack.lookup(port);
         QVERIFY2(entry.hit, qPrintable(port));
-        QVERIFY2(entry.basis.isEmpty(), qPrintable(port + QStringLiteral(" claims a basis")));
+        QVERIFY2(!entry.basis.isEmpty(),
+                 qPrintable(port + QStringLiteral(" ships with no basis; \"pinned by the "
+                                                  "fixture\" is not provenance")));
     }
 }
 
@@ -243,7 +264,7 @@ void TstLeaveByWalkPack::anEmptyPortNameMisses()
     const WalkPackEntry miss = pack.lookup(QString());
     QVERIFY(!miss.hit);
     // A miss is all-zero, so a caller that ignores `hit` cannot read a walk of
-    // 18 minutes off some other port.
+    // 17 minutes off some other port.
     QCOMPARE(miss.walkMin, 0);
     QCOMPARE(miss.taxiMin, 0);
     QCOMPARE(miss.portAgent, QString());
@@ -368,7 +389,7 @@ void TstLeaveByWalkPack::loadReadsTheSourceTreePack()
     const LeaveByWalkPack pack = LeaveByWalkPack::load(shippedPackPath());
     const WalkPackEntry halifax = pack.lookup(QStringLiteral("Halifax"));
     QVERIFY(halifax.hit);
-    QCOMPARE(halifax.walkMin, 18);
+    QCOMPARE(halifax.walkMin, 17);
 }
 
 void TstLeaveByWalkPack::loadOfAMissingPathIsAnEmptyPack()
@@ -394,7 +415,7 @@ void TstLeaveByWalkPack::shippedResolvesTheNinePorts()
     QCOMPARE(pack.contingencyTaxiMin(), 5);
     const WalkPackEntry halifax = pack.lookup(QStringLiteral("Halifax"));
     QVERIFY2(halifax.hit, "the qrc pack did not parse - is it in RESOURCES?");
-    QCOMPARE(halifax.walkMin, 18);
+    QCOMPARE(halifax.walkMin, 17);
     QCOMPARE(halifax.taxiMin, 8);
     QVERIFY(pack.lookup(QStringLiteral("Palma de Mallorca")).hit);
 }
@@ -404,7 +425,7 @@ void TstLeaveByWalkPack::shippedIsParsedOnceAndStable()
     const LeaveByWalkPack &first = LeaveByWalkPack::shipped();
     const LeaveByWalkPack &second = LeaveByWalkPack::shipped();
     QCOMPARE(&first, &second);
-    QCOMPARE(second.lookup(QStringLiteral("Halifax")).walkMin, 18);
+    QCOMPARE(second.lookup(QStringLiteral("Halifax")).walkMin, 17);
 }
 
 void TstLeaveByWalkPack::qrcBytesEqualTheSourceTreeBytes()
@@ -413,28 +434,90 @@ void TstLeaveByWalkPack::qrcBytesEqualTheSourceTreeBytes()
     // the two byte streams makes a resource that never got built into the
     // module fail here, in one line, instead of surfacing as an empty pack.
     const QByteArray fromQrc = readFile(QStringLiteral(
-        ":/qt/qml/TripPlanner/assets/leaveby/walk_2026.08.1.json"));
+        ":/qt/qml/TripPlanner/assets/leaveby/walk_manifest.json"));
     QVERIFY2(!fromQrc.isEmpty(), "the pack is not in the qml module's RESOURCES");
     QCOMPARE(fromQrc, readFile(shippedPackPath()));
 }
 
 void TstLeaveByWalkPack::everyPortDayInTheFixtureResolves()
 {
-    // C14. The itinerary is the authority on which keys the pack needs, so the
-    // nine names are read out of the fixture rather than repeated here.
+    // C14, and the client half of the coverage assertion that
+    // client/tools/walk_pack_check.ps1 makes over the shipped manifest: every
+    // port call the trip actually has must resolve, and must resolve to a row
+    // that says where its minutes came from.
+    //
+    // The port set is read out of the itinerary, never counted here. A tenth
+    // port call added to the fixture makes this case fail on the missing row
+    // rather than pass because a hard-coded nine still matched.
     FixtureTrip trip(nullptr);
     QVERIFY(trip.load(QStringLiteral(TP_FIXTURE_JSON)));
     const LeaveByWalkPack &pack = LeaveByWalkPack::shipped();
+    QCOMPARE(pack.source(), QStringLiteral("pipeline"));
     int ports = 0;
     for (const TripData &day : trip.days()) {
         const DayRow row = dayRowFrom(day);
         if (row.kind != QStringLiteral("port"))
             continue;
         ++ports;
-        QVERIFY2(pack.lookup(row.portName).hit,
+        const WalkPackEntry entry = pack.lookup(row.portName);
+        QVERIFY2(entry.hit,
                  qPrintable(QStringLiteral("no walk-pack entry for ") + row.portName));
+        QVERIFY2(!entry.basis.isEmpty(),
+                 qPrintable(row.portName + QStringLiteral(" resolves with no basis")));
     }
-    QCOMPARE(ports, 9);
+    // Not a count of nine - only proof the loop was not vacuous. A fixture that
+    // lost its port days would otherwise let an empty manifest pass.
+    QVERIFY2(ports > 0, "the fixture has no port days, so the sweep proved nothing");
+}
+
+void TstLeaveByWalkPack::aPortAbsentFromThePackIsAMissNotAZeroWalk()
+{
+    // The discriminating case for K11. A zero-minute entry is a legal curation
+    // (a berth at the gangway), so `hit` is the ONLY thing separating "we
+    // measured it and it is nothing" from "we have never measured this port".
+    // A caller that read walkMin alone could not tell them apart, and the
+    // second one, painted as a leave-by, strands a traveller.
+    const LeaveByWalkPack &shipped = LeaveByWalkPack::shipped();
+    const WalkPackEntry absent = shipped.lookup(QStringLiteral("Reykjavik"));
+    QVERIFY2(!absent.hit, "a port the manifest never named answered as a hit");
+    QCOMPARE(absent.walkMin, 0);
+    QCOMPARE(absent.taxiMin, 0);
+    QCOMPARE(absent.basis, QString());
+
+    const WalkPackEntry gangway = LeaveByWalkPack::parse(
+                                      packWith("{\"walk_min\":0,\"taxi_min\":0}"))
+                                      .lookup(QStringLiteral("Halifax"));
+    QVERIFY2(gangway.hit, "a measured zero must stay a hit");
+    QCOMPARE(gangway.walkMin, absent.walkMin);
+    // Same minutes, opposite meaning. `hit` is what carries the difference.
+    QVERIFY(gangway.hit != absent.hit);
+}
+
+void TstLeaveByWalkPack::theFixtureTravelMetaAgreesWithThePackMinutes()
+{
+    // The one structural tie between the design fixture's authored look-lock
+    // string and the pipeline's answer. escape_day6.json paints "N min walk +
+    // buffer" under look-lock while the live path takes its N from this pack;
+    // before this case the two could differ and no gate would notice, which is
+    // exactly how "18 min walk" outlived a 17-minute measurement.
+    FixtureTrip trip(nullptr);
+    QVERIFY(trip.load(QStringLiteral(TP_FIXTURE_JSON)));
+    const LeaveByWalkPack &pack = LeaveByWalkPack::shipped();
+    const QRegularExpression walkMeta(QStringLiteral("^(\\d+) min walk"));
+    int checked = 0;
+    for (const TripData &day : trip.days()) {
+        const QRegularExpressionMatch match = walkMeta.match(day.travelMeta);
+        if (!match.hasMatch())
+            continue;
+        const DayRow row = dayRowFrom(day);
+        const WalkPackEntry entry = pack.lookup(row.portName);
+        QVERIFY2(entry.hit, qPrintable(row.portName
+                                       + QStringLiteral(" is painted with a walk the pack "
+                                                        "has no row for")));
+        QCOMPARE(match.captured(1).toInt(), entry.walkMin);
+        ++checked;
+    }
+    QVERIFY2(checked > 0, "no fixture day paints a walk, so the tie proved nothing");
 }
 
 void TstLeaveByWalkPack::theCmakeResourcesNameThePack()
@@ -444,8 +527,10 @@ void TstLeaveByWalkPack::theCmakeResourcesNameThePack()
     const QByteArray cmake =
         readFile(QDir(clientRoot()).filePath(QStringLiteral("CMakeLists.txt")));
     QVERIFY(!cmake.isEmpty());
-    QVERIFY2(cmake.contains("assets/leaveby/walk_2026.08.1.json"),
-             "the walk pack is not in qt_add_qml_module RESOURCES");
+    QVERIFY2(cmake.contains("assets/leaveby/walk_manifest.json"),
+             "the walk manifest is not in qt_add_qml_module RESOURCES");
+    QVERIFY2(!cmake.contains("assets/leaveby/walk_2026.08.1.json"),
+             "the retired placeholder pack is still named in RESOURCES");
     QVERIFY2(cmake.contains("src/leaveby/LeaveByWalkPack.cpp"),
              "LeaveByWalkPack.cpp is not in TP_DOMAIN_SOURCES");
 }

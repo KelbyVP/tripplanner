@@ -9,11 +9,17 @@
 
 namespace {
 
-/// The qrc path of the shipped pack. The version is in the filename, so a new
-/// curation is a new file plus this one line plus the RESOURCES entry, and an
-/// old build can never silently read a newer pack.
+/// The qrc path of the shipped manifest, named the way
+/// artwork_manifest.json and captions_manifest.json are named.
+///
+/// The version used to live in the filename (walk_2026.08.1.json), which meant
+/// a re-export either left the previous curation on disk beside the new one or
+/// required this line and the RESOURCES entry to move in step with it. The
+/// bundle version lives INSIDE the file instead (`bundle_version`), exactly as
+/// the other two manifests carry theirs, so tools/export-walk-bundle.mjs
+/// overwrites one path and nothing has to be renamed to ship a new curation.
 const char *const kShippedPackPath =
-    ":/qt/qml/TripPlanner/assets/leaveby/walk_2026.08.1.json";
+    ":/qt/qml/TripPlanner/assets/leaveby/walk_manifest.json";
 
 /// One rule for every duration in the pack: a whole, non-negative number of
 /// minutes, or -1 for "not a duration". Absent, non-numeric, fractional and

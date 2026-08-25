@@ -57,8 +57,8 @@ QDateTime deviceClock()
     return QDateTime(kDay, QTime(11, 47), QTimeZone::UTC);
 }
 
-/// The Halifax day the brief pins: all aboard 16:30, walk 18, buffer 15, so the
-/// leave-by is 957 and the numeral is the one K26's two live bodies carry.
+/// The Halifax day the brief pins: all aboard 16:30, walk 17, buffer 15, so the
+/// leave-by is 958 and the numeral is the one K26's two live bodies carry.
 LeaveByInputs halifax()
 {
     LeaveByInputs in;
@@ -68,7 +68,7 @@ LeaveByInputs halifax()
     in.allAboardMin = 990;
     in.arrivalMin = 480;
     in.packHit = true;
-    in.walkMin = 18;
+    in.walkMin = 17;
     in.taxiMin = 8;
     in.bufferMin = 15;
     in.mode = QStringLiteral("walk");
@@ -154,7 +154,7 @@ QStringList packPlaces()
 {
     const QJsonObject pack =
         QJsonDocument::fromJson(readFile(QStringLiteral(TP_CLIENT_ROOT)
-                                         + QStringLiteral("/assets/leaveby/walk_2026.08.1.json")))
+                                         + QStringLiteral("/assets/leaveby/walk_manifest.json")))
             .object();
     const QJsonObject byPort = pack.value(QStringLiteral("by_port")).toObject();
     QStringList places;
@@ -244,34 +244,34 @@ void TstLeaveByNotifier::cleanup()
 void TstLeaveByNotifier::fourTriggersAtTheShipMinutesTheBriefNames()
 {
     const LeaveBySnapshot snapshot = snapshotAt(14 * 60 + 47);
-    QCOMPARE(snapshot.leaveByMin, 957);
+    QCOMPARE(snapshot.leaveByMin, 958);
 
     const QVector<LeaveByTrigger> triggers = LeaveByNotifier::triggersFor(snapshot);
     QCOMPARE(triggers.size(), 4);
     QCOMPARE(triggers.at(0).id, QStringLiteral("120"));
-    QCOMPARE(triggers.at(0).shipMin, 837);
+    QCOMPARE(triggers.at(0).shipMin, 838);
     QCOMPARE(triggers.at(1).id, QStringLiteral("30"));
-    QCOMPARE(triggers.at(1).shipMin, 927);
+    QCOMPARE(triggers.at(1).shipMin, 928);
     QCOMPARE(triggers.at(2).id, QStringLiteral("0"));
-    QCOMPARE(triggers.at(2).shipMin, 957);
+    QCOMPARE(triggers.at(2).shipMin, 958);
     // The past marker: the first minute the slack is below zero, so "Behind."
     // lands once the leave-by has actually gone by rather than on it.
     QCOMPARE(triggers.at(3).id, QStringLiteral("neg"));
-    QCOMPARE(triggers.at(3).shipMin, 958);
+    QCOMPARE(triggers.at(3).shipMin, 959);
 }
 
 void TstLeaveByNotifier::theFourBodiesAreLockedByteForByte()
 {
     const LeaveBySnapshot snapshot = snapshotAt(14 * 60 + 47);
-    QCOMPARE(snapshot.leaveByText, QStringLiteral("3:57"));
+    QCOMPARE(snapshot.leaveByText, QStringLiteral("3:58"));
 
     const QVector<LeaveByTrigger> triggers = LeaveByNotifier::triggersFor(snapshot);
     QCOMPARE(triggers.at(0).body, QStringLiteral("Start back in 2 hours."));
     QCOMPARE(triggers.at(1).body, QStringLiteral("Start back in 30 minutes."));
     // K26. {h12} is the snapshot's own numeral: the notifier formats no clock,
     // which is why Guard A's formatShip12 list does not move in this PR.
-    QCOMPARE(triggers.at(2).body, QStringLiteral("Start back. Leave-by 3:57."));
-    QCOMPARE(triggers.at(3).body, QStringLiteral("Behind. Leave-by was 3:57."));
+    QCOMPARE(triggers.at(2).body, QStringLiteral("Start back. Leave-by 3:58."));
+    QCOMPARE(triggers.at(3).body, QStringLiteral("Behind. Leave-by was 3:58."));
 }
 
 void TstLeaveByNotifier::noBodyNamesAPlaceAPersonOrAnAgent()
@@ -323,16 +323,16 @@ void TstLeaveByNotifier::aDayWithNoLeaveByYieldsNoTriggers()
 
 void TstLeaveByNotifier::aTriggerMinuteConvertsWithTheOffsetItWasMeasuredIn()
 {
-    // 15:57 ship time at -180 is 18:57Z. The conversion is the offset the
+    // 15:58 ship time at -180 is 18:58Z. The conversion is the offset the
     // snapshot was computed with, never the device zone (K7).
-    QCOMPARE(triggerUtc(kDay, 957, kOffsetMin),
-             QDateTime(kDay, QTime(18, 57), QTimeZone::UTC));
+    QCOMPARE(triggerUtc(kDay, 958, kOffsetMin),
+             QDateTime(kDay, QTime(18, 58), QTimeZone::UTC));
     QCOMPARE(triggerUtc(kDay, 0, 0), QDateTime(kDay, QTime(0, 0), QTimeZone::UTC));
     // A ship minute before midnight belongs to the previous UTC day, and says
     // so rather than clamping into a day it did not happen on.
     QCOMPARE(triggerUtc(kDay, -60, 0),
              QDateTime(QDate(2026, 9, 27), QTime(23, 0), QTimeZone::UTC));
-    QVERIFY(!triggerUtc(QDate(), 957, kOffsetMin).isValid());
+    QVERIFY(!triggerUtc(QDate(), 958, kOffsetMin).isValid());
 }
 
 // -------------------------------------------------- Seam 2: scheduling ------
@@ -399,7 +399,7 @@ void TstLeaveByNotifier::anEmptyNumeralSchedulesNothing()
 
 void TstLeaveByNotifier::pastTriggersAreDroppedRatherThanBurst()
 {
-    // The app opens at 15:40 ship time. 837 and 927 are already behind, and
+    // The app opens at 15:40 ship time. 838 and 928 are already behind, and
     // neither may fire: a catch-up burst on launch is the defect K30 names.
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -423,9 +423,9 @@ void TstLeaveByNotifier::aTriggerExactlyAtNowIsDropped()
     notifier.setRoot(tmp.path());
     notifier.setPlatform(&platform);
 
-    // Exactly 15:57 ship time. The 0 trigger is now, not later, so it is gone;
+    // Exactly 15:58 ship time. The 0 trigger is now, not later, so it is gone;
     // an alarm set for the instant it is being set is an alarm that never rings.
-    QCOMPARE(notifier.sync(snapshotAt(957), halifax(), shipClockAt(957)),
+    QCOMPARE(notifier.sync(snapshotAt(958), halifax(), shipClockAt(958)),
              QStringLiteral("on"));
     QCOMPARE(platform.scheduledIds(), QStringList{QStringLiteral("neg")});
 }
@@ -443,13 +443,13 @@ void TstLeaveByNotifier::futureTriggersCarryTheSnapshotOffset()
              QStringLiteral("on"));
     QCOMPARE(platform.calls.size(), 4);
     QCOMPARE(platform.calls.at(0).whenUtc,
-             QDateTime(kDay, QTime(16, 57), QTimeZone::UTC));
+             QDateTime(kDay, QTime(16, 58), QTimeZone::UTC));
     QCOMPARE(platform.calls.at(1).whenUtc,
-             QDateTime(kDay, QTime(18, 27), QTimeZone::UTC));
+             QDateTime(kDay, QTime(18, 28), QTimeZone::UTC));
     QCOMPARE(platform.calls.at(2).whenUtc,
-             QDateTime(kDay, QTime(18, 57), QTimeZone::UTC));
-    QCOMPARE(platform.calls.at(3).whenUtc,
              QDateTime(kDay, QTime(18, 58), QTimeZone::UTC));
+    QCOMPARE(platform.calls.at(3).whenUtc,
+             QDateTime(kDay, QTime(18, 59), QTimeZone::UTC));
     for (const ScheduleCall &call : platform.calls)
         QCOMPARE(call.whenUtc.timeSpec(), Qt::UTC);
 }
@@ -474,7 +474,7 @@ void TstLeaveByNotifier::aFiredTriggerIsNotScheduledTwice()
     const QJsonObject body = QJsonDocument::fromJson(readFile(path)).object();
     QCOMPARE(body.value(QStringLiteral("date")).toString(),
              kDay.toString(Qt::ISODate));
-    QCOMPARE(body.value(QStringLiteral("leave_by_min")).toInt(-1), 957);
+    QCOMPARE(body.value(QStringLiteral("leave_by_min")).toInt(-1), 958);
     QStringList fired;
     for (const QJsonValue &value : body.value(QStringLiteral("fired")).toArray())
         fired.append(value.toString());
@@ -510,7 +510,7 @@ void TstLeaveByNotifier::aMovedLeaveByCancelsAndSchedulesAgain()
     LeaveByInputs later = halifax();
     later.bufferMin = 45;
     const LeaveBySnapshot moved = snapshotAt(8 * 60, later);
-    QCOMPARE(moved.leaveByMin, 927);
+    QCOMPARE(moved.leaveByMin, 928);
     QCOMPARE(notifier.sync(moved, later, shipClockAt(8 * 60)), QStringLiteral("on"));
     QCOMPARE(platform.cancels, 1);
     QCOMPARE(platform.calls.size(), 8);
@@ -640,8 +640,8 @@ void TstLeaveByNotifier::theDesktopPlatformSchedulesNothing()
     QCOMPARE(desktop->supported(), false);
     QCOMPARE(desktop->permitted(), false);
     QCOMPARE(desktop->schedule(QStringLiteral("0"),
-                               QDateTime(kDay, QTime(18, 57), QTimeZone::UTC),
-                               QStringLiteral("Start back. Leave-by 3:57.")),
+                               QDateTime(kDay, QTime(18, 58), QTimeZone::UTC),
+                               QStringLiteral("Start back. Leave-by 3:58.")),
              false);
     desktop->cancelAll();
     // Same object every call: one no-op for the process, not one per caller.
@@ -747,8 +747,8 @@ void TstLeaveByNotifier::aDeniedPermissionStillPaintsTheCountdown()
     QCOMPARE(vm.alarmState(), QStringLiteral("off-no-permission"));
     QCOMPARE(platform.calls.size(), 0);
     QVERIFY(vm.hasLeaveBy());
-    QCOMPARE(vm.leaveBy(), QStringLiteral("3:57"));
-    QCOMPARE(vm.slackMinutes(), 70);
+    QCOMPARE(vm.leaveBy(), QStringLiteral("3:58"));
+    QCOMPARE(vm.slackMinutes(), 71);
     QCOMPARE(vm.borderState(), QStringLiteral("ok"));
 
     // Granted between two frames, the same painter says so.
