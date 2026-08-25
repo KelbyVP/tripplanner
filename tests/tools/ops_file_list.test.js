@@ -7,6 +7,10 @@
  * nothing in the repo notices, because the copy list is hand-written. This
  * file holds it to the tree instead.
  *
+ * The parsers live in tools/lib/ops-deploy-list.mjs so the coverage floor
+ * measures them and so the regression cases below can drive the walk against
+ * tests/fixtures/ops-walk instead of pb/pb_hooks.
+ *
  * Read-only. It never contacts production and never runs the script.
  */
 import { describe, it } from "node:test"
@@ -15,40 +19,31 @@ import { createRequire } from "node:module"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import {
+  arrayBlock,
+  moduleRefs,
+  quotedNames,
+  requireClosure,
+  stripJsComments,
+  stripPsComments,
+} from "../../tools/lib/ops-deploy-list.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const hooksDir = join(root, "pb/pb_hooks")
 const opsPath = join(root, "tools/ops-occasions-artwork.ps1")
+const fixtureDir = join(root, "tests/fixtures/ops-walk")
 
 const catalog = require(join(hooksDir, "catalog.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
 
 const src = readFileSync(opsPath, "utf8")
+// PowerShell comments are stripped before any name is read: a line disabled
+// with `#` is a file the deploy no longer copies, whatever it still quotes.
+const psSrc = stripPsComments(src)
 
-/** Body of `$name = @( ... )`, counting nested parentheses. */
-function arrayBlock(text, name) {
-  const re = new RegExp("\\$" + name + "\\s*=\\s*@\\(")
-  const m = re.exec(text)
-  if (!m) return ""
-  const open = m.index + m[0].length - 1
-  let depth = 0
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === "(") depth++
-    else if (text[i] === ")") {
-      depth--
-      if (depth === 0) return text.slice(open + 1, i)
-    }
-  }
-  return ""
-}
-
-function quoted(block) {
-  return [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1])
-}
-
-const shipped = quoted(arrayBlock(src, "files"))
-const retired = quoted(arrayBlock(src, "retired"))
+const shipped = quotedNames(arrayBlock(psSrc, "files"))
+const retired = quotedNames(arrayBlock(psSrc, "retired"))
 
 /** Every pipeline module, from the tree, not from a second hand-kept list. */
 function pipelineModules() {
@@ -82,118 +77,6 @@ function wiredHalves() {
  */
 const EXEMPT_WIRED = {}
 
-/** Balanced-parenthesis argument text of every `name(...)` call in `body`. */
-function callArgs(body, name) {
-  const out = []
-  const re = new RegExp("\\b" + name + "\\s*\\(", "g")
-  let m
-  while ((m = re.exec(body))) {
-    const open = m.index + m[0].length - 1
-    let depth = 0
-    for (let i = open; i < body.length; i++) {
-      if (body[i] === "(") depth++
-      else if (body[i] === ")") {
-        depth--
-        if (depth === 0) {
-          out.push(body.slice(open + 1, i))
-          break
-        }
-      }
-    }
-  }
-  return out
-}
-
-/**
- * Locally declared functions that call `require` - the JSVM/Node shims hooks
- * use, such as reminders_eval.pb.js's `hookRequire`.
- *
- * Without this the walk sees `require(__hooks + "/" + name)`, finds no literal
- * in it, and reports a file that pulls in five libraries as a leaf.
- */
-function requireWrappers(body) {
-  const names = new Set()
-  for (const m of body.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)) {
-    const open = body.indexOf("{", m.index + m[0].length)
-    if (open < 0) continue
-    let depth = 0
-    for (let i = open; i < body.length; i++) {
-      if (body[i] === "{") depth++
-      else if (body[i] === "}") {
-        depth--
-        if (depth === 0) {
-          if (body.slice(open, i).includes("require(")) names.add(m[1])
-          break
-        }
-      }
-    }
-  }
-  return names
-}
-
-/** Every module path named by a require, or by a require wrapper's call site. */
-function moduleRefs(body) {
-  const refs = []
-  for (const callee of ["require", ...requireWrappers(body)]) {
-    for (const arg of callArgs(body, callee)) {
-      for (const q of arg.matchAll(/[`"']([^`"']*\.js)[`"']/g)) refs.push(q[1])
-    }
-  }
-  return refs
-}
-
-/** Normalize a require target to a path under pb_hooks. */
-function resolveRef(ref, dir) {
-  let rel = ref
-  if (rel.startsWith("${__hooks}/")) rel = rel.slice("${__hooks}/".length)
-  else if (rel.startsWith("/")) rel = rel.slice(1) // `__hooks + "/name.js"`
-  else rel = dir ? dir + "/" + rel : rel
-  const out = []
-  for (const part of rel.split("/")) {
-    if (part === "." || part === "") continue
-    if (part === "..") out.pop()
-    else out.push(part)
-  }
-  const path = out.join("/")
-  // A bare name inside a subdirectory resolves at the hooks root when the
-  // sibling does not exist - the same fallback the JSVM makes via __hooks.
-  if (dir && !existsSync(join(hooksDir, path))) {
-    const bare = ref.replace(/^\.\//, "")
-    if (!bare.includes("/") && existsSync(join(hooksDir, bare))) return bare
-  }
-  return path
-}
-
-/**
- * Every hook file reachable by `require` from a wired half, transitively.
- *
- * Hand-listing the companions is what made this list go stale: caption_lib.js
- * pulls packing_climate_pack.js for its climate bands, and a copy that stopped
- * at the obvious files would fail only later, at the first caption write. The
- * graph is read from the tree so the list cannot fall behind it.
- */
-function requireClosure(seeds) {
-  const seen = new Set()
-  const queue = [...seeds]
-  const missing = []
-  while (queue.length) {
-    const name = queue.shift()
-    if (seen.has(name)) continue
-    seen.add(name)
-    const file = join(hooksDir, name)
-    if (!existsSync(file)) {
-      missing.push(name)
-      continue
-    }
-    const dir = name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : ""
-    const body = readFileSync(file, "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\/\/.*/g, "")
-    for (const ref of moduleRefs(body)) queue.push(resolveRef(ref, dir))
-  }
-  return { reached: [...seen].sort(), missing }
-}
-
 /** The roots of the deploy graph: every wired half, plus the shared kernel. */
 function walkRoots() {
   return [
@@ -208,7 +91,7 @@ function walkRoots() {
 
 describe("the production deploy list reaches the whole hook graph", () => {
   it("ships every file reachable from a wired half (expected)", () => {
-    const { reached, missing } = requireClosure(walkRoots())
+    const { reached, missing } = requireClosure(walkRoots(), hooksDir)
     assert.deepEqual(missing, [], "a hook requires a file that is not in the tree")
     const notShipped = reached.filter((n) => !shipped.includes(n))
     assert.deepEqual(
@@ -339,5 +222,90 @@ describe("the production deploy list reaches the whole hook graph", () => {
     assert.doesNotMatch(src, /8091/)
     assert.doesNotMatch(src, /8090/)
     assert.doesNotMatch(src, /100\.102\.12\.105/)
+  })
+})
+
+describe("the deploy walk reads the require shapes an author may write", () => {
+  it("reaches a library loaded through an arrow-expression shim (expected)", () => {
+    // `const hookRequire = (name) => require(__hooks + "/" + name)` is not a
+    // `function NAME(` declaration. A walk that keys on recognized callee names
+    // reported arrow.pb.js as a leaf, so its lib was never demanded of $files,
+    // the deploy shipped a wired half without its load-time dependency, and
+    // PocketBase refused to boot on the next restart.
+    const { reached, missing } = requireClosure(["arrow.pb.js"], fixtureDir)
+    assert.deepEqual(missing, [])
+    assert.ok(reached.includes("arrow_lib.js"), "arrow shim read as a leaf: " + reached.join(", "))
+  })
+
+  it("reaches libraries loaded through function-expression shims (expected)", () => {
+    // `var hookRequire = function (name)` and `module.exports.load = function`
+    // fail the same declaration regex.
+    const { reached, missing } = requireClosure(["assigned.pb.js"], fixtureDir)
+    assert.deepEqual(missing, [])
+    for (const n of ["assigned_lib.js", "arrow_lib.js"]) {
+      assert.ok(reached.includes(n), n + " not reached: " + reached.join(", "))
+    }
+  })
+
+  it("still fails on a literal require of a file that is not on disk (error)", () => {
+    const { missing } = requireClosure(["dangling.pb.js"], fixtureDir)
+    assert.deepEqual(missing, ["absent_lib.js"])
+  })
+
+  it("does not turn a quoted name that is no file into a failure (edge)", () => {
+    // The walk over-approximates on purpose: a spurious match may only demand
+    // an extra file in $files, never invent a missing one.
+    const { reached, missing } = requireClosure(["mention.pb.js"], fixtureDir)
+    assert.deepEqual(missing, [])
+    assert.deepEqual(reached, ["mention.pb.js"])
+  })
+
+  it("collects a quoted .js name from any call site, not a known callee (edge)", () => {
+    const body = stripJsComments(
+      'const load = (n) => require(__hooks + "/" + n)\nload("scope_lib.js")\n'
+    )
+    const refs = moduleRefs(body)
+    assert.ok(
+      [...refs.required, ...refs.mentioned].includes("scope_lib.js"),
+      "shim call site not seen"
+    )
+  })
+
+  it("ignores a require inside a comment (edge)", () => {
+    const body = stripJsComments('// require("ghost_lib.js")\n/* require("g2.js") */\n')
+    const refs = moduleRefs(body)
+    assert.deepEqual([...refs.required, ...refs.mentioned], [])
+  })
+})
+
+describe("the deploy list parser reads PowerShell as PowerShell", () => {
+  it("does not count a commented-out file as shipped (error)", () => {
+    // Disabling one Copy-Item during an ops debug is routine. PowerShell skips
+    // the line; a parser that reads the quoted name anyway keeps the guard
+    // green while the destination loses reminders_util.js and :8091 refuses to
+    // boot on the two evaluator halves that require it.
+    const disabled = src.replace('  "reminders_util.js",', '  # "reminders_util.js",')
+    assert.notEqual(disabled, src, "the fixture edit matched no line in the ops script")
+    const names = quotedNames(arrayBlock(stripPsComments(disabled), "files"))
+    assert.equal(
+      names.includes("reminders_util.js"),
+      false,
+      "a commented-out entry still reads as shipped"
+    )
+    assert.ok(names.includes("scope_lib.js"), "the strip ate live entries too")
+  })
+
+  it("does not read a filename out of a prose comment (edge)", () => {
+    const text = '$files = @(\n  # ships "ghost_lib.js" one day\n  "real_lib.js"\n)\n'
+    assert.deepEqual(quotedNames(arrayBlock(stripPsComments(text), "files")), ["real_lib.js"])
+  })
+
+  it("returns nothing for an array that is not in the script (edge)", () => {
+    assert.equal(arrayBlock(psSrc, "nosucharray"), "")
+    assert.deepEqual(quotedNames(arrayBlock(psSrc, "nosucharray")), [])
+  })
+
+  it("returns nothing for an unterminated array (error)", () => {
+    assert.equal(arrayBlock('$files = @(\n  "a.js",\n', "files"), "")
   })
 })

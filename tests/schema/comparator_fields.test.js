@@ -237,6 +237,11 @@ const BINDINGS = {
     fields: [],
     why: "deleteOffenders sorts its own report lines, not rows",
   },
+  "tools/lib/ops-deploy-list.mjs#0": {
+    collection: null,
+    fields: [],
+    why: "requireClosure sorts the hook FILENAMES the deploy walk reached, which are strings on disk, not rows of a collection",
+  },
   "tools/seed-escape-deadlines.mjs#0": {
     collection: "days",
     fields: ["date"],
