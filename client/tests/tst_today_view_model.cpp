@@ -3118,22 +3118,27 @@ namespace {
 const QString kDiaryDayId = QStringLiteral("day-03");
 
 /// The Brief 05 port template as the mapper hands it to the repository: six
-/// rows, ids and raw starts intact, `critical` derived from `kind` rather than
-/// authored (K10). Deliberately fed in list order, not clock order, so the
-/// Brief 05 K13 sort is what puts Ashore / tender first.
+/// rows, ids and raw starts intact, `critical` derived from the row's kind AND
+/// the day's all-aboard rather than authored (K10). Deliberately fed in list
+/// order, not clock order, so the Brief 05 K13 sort is what puts Ashore /
+/// tender first. Every row carries the day's all_aboard because the value is
+/// day-level; the two `transit` rows differ only in their end, which is what
+/// picks the return-to-ship row out as the one red row.
 QVector<Occasion> seedPortRows()
 {
     QVector<OccasionMapper::OccasionDraft> drafts;
     const auto add = [&drafts](const QString &id, const QString &start,
                                const QString &label, const QString &kind,
-                               const QString &dressCode) {
+                               const QString &dressCode, const QString &end = QString()) {
         OccasionMapper::OccasionDraft draft;
         draft.id = id;
         draft.dayId = kDiaryDayId;
         draft.start = start;
+        draft.end = end;
         draft.label = label;
         draft.kind = kind;
         draft.dressCode = dressCode;
+        draft.allAboard = QStringLiteral("16:30");
         drafts.append(draft);
     };
     add(QStringLiteral("o-dinner"), QStringLiteral("18:30"),
@@ -3141,10 +3146,10 @@ QVector<Occasion> seedPortRows()
         QStringLiteral("smart casual"));
     add(QStringLiteral("o-return"), QStringLiteral("15:00"),
         QStringLiteral("Return to ship"), QStringLiteral("transit"),
-        QStringLiteral("casual"));
+        QStringLiteral("casual"), QStringLiteral("16:30"));
     add(QStringLiteral("o-ashore"), QStringLiteral("08:00"),
         QStringLiteral("Ashore / tender"), QStringLiteral("transit"),
-        QStringLiteral("casual"));
+        QStringLiteral("casual"), QStringLiteral("09:00"));
     add(QStringLiteral("o-show"), QStringLiteral("20:30"),
         QStringLiteral("Evening entertainment"), QStringLiteral("show"),
         QStringLiteral("smart casual"));
@@ -3317,6 +3322,11 @@ void TstTodayViewModel::lastGoodPaintsSixSeedRowsAndKeepsTheReturnRowRed()
     QCOMPARE(roleAt(vm.occasions(), returnRow, "nameColor").value<QColor>(), tokens.penRed);
     const int dinnerRow = rowOfName(vm.occasions(), QStringLiteral("Dinner onboard"));
     QCOMPARE(roleAt(vm.occasions(), dinnerRow, "critical").toBool(), false);
+    // And it is the ONLY red row: the ashore leg shares kind `transit` but
+    // ends at 09:00, not at the day's all-aboard, so the sheet paints it plain.
+    const int ashoreRow = rowOfName(vm.occasions(), QStringLiteral("Ashore / tender"));
+    QVERIFY(ashoreRow >= 0);
+    QCOMPARE(roleAt(vm.occasions(), ashoreRow, "critical").toBool(), false);
 
     // K4: the rows are stale, and the chip says so even though the day list is
     // ready. One chip serves both channels.

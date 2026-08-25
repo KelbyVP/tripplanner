@@ -29,8 +29,10 @@ ground is `Skin.navy` (`LeaveByScreen.qml:13`), so it reads one pixel back and r
 until the skin it asked for is the skin on screen. Do not type into another window while
 it runs.
 
-The same run writes `leaveby-fixture.json` — the verbatim leave-by strings the capture
-painted. Do not hand-edit that file; re-run the capture.
+The same run writes `leaveby-fixture.json` — the leave-by day row of
+`client/fixtures/escape_day6.json` as it stood when the PNGs were taken. It is read out of
+the fixture FILE, not off the window, so what it pins is the data version the plates were
+captured beside. Do not hand-edit that file; re-run the capture.
 
 ## Why the plates are gated
 
@@ -46,6 +48,13 @@ recorded string to the live fixture. Edit `travelMeta` and the client gate fails
 key, the captured value and the live one. It does not compare pixels — a pixel gate fails on
 a font hint or a driver update and teaches everyone to ignore it. What a plate owes the tree
 is the data version it was captured from.
+
+That comparison holds the fixture side. The other half — that each recorded key still
+reaches the page — is its own case in the same file: it drives `LeaveByViewModel` under
+look-lock and asserts every recorded value comes out of the painted properties. Without
+it, a key that quietly stopped being fixture-bound would paint the engine's answer while
+the record went on agreeing with the fixture, which is the same silent divergence the
+plates already suffered once.
 
 Because the record is only ever written beside a fresh set of PNGs, the gate cannot be
 greened without actually re-capturing.

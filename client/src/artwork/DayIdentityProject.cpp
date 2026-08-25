@@ -54,6 +54,15 @@ bool tenderFrom(const QJsonValue &value)
                                               Qt::CaseInsensitive) == 0;
 }
 
+/// One stored clock, as every client reader must see it. A non-string is not a
+/// clock and reads as absent; a string keeps its FORMAT and loses only its
+/// surrounding whitespace, which the server's own validating parse ignored and
+/// so let into the column. See the call site for why the trim lives here.
+QString clockOf(const QJsonValue &value)
+{
+    return value.toString().trimmed();
+}
+
 bool earlierDay(const DayIdentityRow &a, const DayIdentityRow &b)
 {
     if (a.date != b.date)
@@ -111,13 +120,22 @@ DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJso
     row.shipTimeOffsetMin =
         offsetMinutesFrom(dayJson.value(QStringLiteral("ship_time_offset_min")));
     // Brief 12 K9, the seven call-time columns, under the locked server names.
-    // The clocks are copied verbatim: this layer is the wire and the last-good
-    // file, and normalizing "8:00" here would erase the K5 hide one layer down.
-    // Absent reads exactly like empty (K9 rule 2) - a Brief 10 cache file, or a
-    // server that has not run 013, is a day with no window, not a fault.
-    row.arrival = dayJson.value(QStringLiteral("arrival")).toString();
-    row.gangwayOpen = dayJson.value(QStringLiteral("gangway_open")).toString();
-    row.allAboardHhmm = dayJson.value(QStringLiteral("all_aboard")).toString();
+    // The clock FORMAT is copied verbatim: normalizing "8:00" here would erase
+    // the K5 hide one layer down. Absent reads exactly like empty (K9 rule 2) -
+    // a Brief 10 cache file, or a server that has not run 013, is a day with no
+    // window, not a fault.
+    //
+    // Surrounding whitespace is the one thing that does not survive, and it is
+    // not a format: the server validates these columns through a parse that
+    // trims, so " 16:30" was a legal stored value, and the client has two
+    // readers of it that disagree - the diary trims and paints the
+    // gangway-close row red, TimeDomain::parseShipHhmm is strict and no-trim
+    // and hides the leave-by chip on that same day. This projection is the one
+    // wire seam every reader comes through, so the trim belongs here and
+    // nowhere else. Padding is untouched: " 8:00 " is still "8:00".
+    row.arrival = clockOf(dayJson.value(QStringLiteral("arrival")));
+    row.gangwayOpen = clockOf(dayJson.value(QStringLiteral("gangway_open")));
+    row.allAboardHhmm = clockOf(dayJson.value(QStringLiteral("all_aboard")));
     row.tender = tenderFrom(dayJson.value(QStringLiteral("tender")));
     row.tenderOutMin = durationMinutesFrom(dayJson.value(QStringLiteral("tender_out_min")));
     row.tenderBackMin = durationMinutesFrom(dayJson.value(QStringLiteral("tender_back_min")));

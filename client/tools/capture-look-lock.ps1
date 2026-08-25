@@ -182,7 +182,12 @@ try {
 }
 
 # The fixture record, written only here - beside a set of PNGs that were just
-# taken. tst_look_lock_plates reads it back and compares it to the live fixture.
+# taken. It is read out of the fixture FILE, not off the window: the only thing
+# this script asserts about actual pixels is the skin ground. What the record
+# pins is therefore the DATA VERSION the plates were captured beside, which is
+# what it is for. That it equals what the plates painted holds because look-lock
+# binds these keys from the fixture (LeaveByViewModel::applyLookLock), and THAT
+# half is gated separately, by tst_look_lock_plates' binding case.
 $trip = Get-Content $fixturePath -Raw -Encoding UTF8 | ConvertFrom-Json
 $day = $trip.days | Where-Object { $_.date -eq $trip.liveDate } | Select-Object -First 1
 if (-not $day) {

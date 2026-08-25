@@ -1,4 +1,4 @@
-﻿// Brief 11 seam 2: the occasion descriptor run by AssetChannel, and the
+// Brief 11 seam 2: the occasion descriptor run by AssetChannel, and the
 // repository that serves its rows. Fake transport only. No Network module on
 // this binary (K20).
 //
@@ -63,6 +63,11 @@ private slots:
     void aStoredEmptyDayStaysEmptyAndNeverFallsBackToStaleRows();
     void aSecondEnsureForTheSameDayListsOnce();
     void aNewVisibleDayDropsTheRowsOfTheOldOne();
+    void theChannelPaintsOneRedRowOnASeededPortDay();
+    void aDayWithNoAllAboardStillPaintsOneRedRow();
+    void aCorrectedAllAboardOnTheSameDayIsANewDay();
+    void aReplyForADayTheUserHasLeftNeverPaintsOrPoisonsTheStore();
+    void aStoredEntryFromAnotherDayIdIsAMiss();
 
     void theCacheRoundTripsRawItemsAndRemapsOnLoad();
     void aMissingCorruptOrForeignCacheIsAMiss();
@@ -118,10 +123,15 @@ void scriptAuthOk(FakeArtworkTransport &fake)
                 QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
 }
 
+/// The all-aboard `ashoreDefFor` seeds on every Escape port day. K10's
+/// discriminator between the two `transit` rows a port day carries.
+const QString kAllAboard = QStringLiteral("16:30");
+
 QJsonObject occasionJson(const QString &id, const QString &start, const QString &label,
                          const QString &kind, const QString &dressCode,
                          const QString &eyebrow = QString(),
-                         const QString &detail = QString())
+                         const QString &detail = QString(),
+                         const QString &end = QString())
 {
     QJsonObject row;
     row.insert(QStringLiteral("id"), id);
@@ -129,7 +139,7 @@ QJsonObject occasionJson(const QString &id, const QString &start, const QString 
     row.insert(QStringLiteral("label"), label);
     row.insert(QStringLiteral("kind"), kind);
     row.insert(QStringLiteral("start"), start);
-    row.insert(QStringLiteral("end"), QString());
+    row.insert(QStringLiteral("end"), end);
     row.insert(QStringLiteral("dress_code"), dressCode);
     row.insert(QStringLiteral("eyebrow"), eyebrow);
     row.insert(QStringLiteral("detail"), detail);
@@ -143,13 +153,17 @@ QJsonArray portTemplateItems()
     items.append(occasionJson(QStringLiteral("o-dinner"), QStringLiteral("18:30"),
                               QStringLiteral("Dinner onboard"), QStringLiteral("dinner"),
                               QStringLiteral("smart casual")));
+    // The two `transit` rows of a seeded port day. They share the kind and
+    // differ only in their end, so K10's discriminator is the end (16:30).
     items.append(occasionJson(QStringLiteral("o-return"), QStringLiteral("15:00"),
                               QStringLiteral("Return to ship"), QStringLiteral("transit"),
-                              QStringLiteral("casual")));
+                              QStringLiteral("casual"), QString(), QString(),
+                              QStringLiteral("16:30")));
     items.append(occasionJson(QStringLiteral("o-ashore"), QStringLiteral("08:00"),
                               QStringLiteral("Ashore / tender"), QStringLiteral("transit"),
                               QStringLiteral("casual"), QStringLiteral("TENDER PORT"),
-                              QStringLiteral("Tender tickets in the theatre.")));
+                              QStringLiteral("Tender tickets in the theatre."),
+                              QStringLiteral("09:00")));
     items.append(occasionJson(QStringLiteral("o-show"), QStringLiteral("20:30"),
                               QStringLiteral("Evening entertainment"),
                               QStringLiteral("show"), QStringLiteral("smart casual")));
@@ -356,13 +370,13 @@ void TstOccasionDescriptor::idleWithoutUrlOrPasswordMakesNoRequestAndNoCacheRead
     AssetChannel noUrl(fake, kOccasionDescriptor);
     noUrl.setCacheRoot(dir.path());
     noUrl.setPassword(QStringLiteral("secret"));
-    noUrl.setOccasionDay(kHalifax, kDayId);
+    noUrl.setOccasionDay(kHalifax, kDayId, kAllAboard);
     noUrl.ensureOccasions();
 
     AssetChannel noPassword(fake, kOccasionDescriptor);
     noPassword.setCacheRoot(dir.path());
     noPassword.setBaseUrl(kHost);
-    noPassword.setOccasionDay(kHalifax, kDayId);
+    noPassword.setOccasionDay(kHalifax, kDayId, kAllAboard);
     noPassword.ensureOccasions();
 
     // K13: an idle process never opens last-good, so a leftover file from a
@@ -385,7 +399,7 @@ void TstOccasionDescriptor::anInvalidVisibleDateMakesNoRequest()
     scriptAuthOk(fake);
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(QDate(), kDayId);
+    channel.setOccasionDay(QDate(), kDayId, kAllAboard);
     channel.ensureOccasions();
 
     QCOMPARE(channel.occasionState(), QStringLiteral("idle"));
@@ -405,7 +419,7 @@ void TstOccasionDescriptor::anEmptyDayIdMakesNoRequestAtAll()
                 listBody(portTemplateItems()));
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, QString());
+    channel.setOccasionDay(kHalifax, QString(), kAllAboard);
     channel.ensureOccasions();
 
     // K8: no day lookup by date exists, so a missing day id ends the turn. Not
@@ -423,7 +437,7 @@ void TstOccasionDescriptor::anotherDescriptorHasNoDiarySoEnsureOccasionsIsANoop(
     scriptAuthOk(fake);
     AssetChannel channel(fake, kArtworkDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
 
     QCOMPARE(channel.occasionState(), QStringLiteral("idle"));
@@ -443,7 +457,7 @@ void TstOccasionDescriptor::aReadReturnsBeforeTheFakeTransportReplies()
 
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
 
     // K13 / I2: the call returned, the reply has not. Nothing blocked a frame.
@@ -472,7 +486,7 @@ void TstOccasionDescriptor::lastGoodPaintsBeforeTheNetworkAnswers()
 
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
 
     // The cache painted six rows before one byte moved.
@@ -497,7 +511,7 @@ void TstOccasionDescriptor::sixSeedRowsLandReadyAndTheFileIsWritten()
 
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
     QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
 
@@ -552,7 +566,7 @@ void TstOccasionDescriptor::authFailuresKeepLastGood()
     scriptStatus(fake, QStringLiteral("POST"), kAuthPath, status);
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
     QTRY_COMPARE(channel.occasionState(), state);
 
@@ -586,7 +600,7 @@ void TstOccasionDescriptor::listFailuresKeepLastGood()
     scriptStatus(fake, QStringLiteral("GET"), kOccasionsPath, status);
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
     QTRY_COMPARE(channel.occasionState(), state);
 
@@ -611,7 +625,7 @@ void TstOccasionDescriptor::anEmptyTwoHundredClearsTheDateAndRewritesTheFile()
                 listBody(QJsonArray()));
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
     QTRY_COMPARE(channel.occasionState(), QStringLiteral("empty"));
 
@@ -635,7 +649,7 @@ void TstOccasionDescriptor::anEmptyTwoHundredWithNoLastGoodIsEmptyNotChecking()
                 listBody(QJsonArray()));
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
 
     // Never stay checking: a state the chip cannot resolve is a hang.
@@ -654,7 +668,7 @@ void TstOccasionDescriptor::aStoredEmptyDayStaysEmptyAndNeverFallsBackToStaleRow
     scriptAuthOk(fake);
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
 
     // A stored empty list is a cache HIT, not a miss: the day is known to have
@@ -674,7 +688,7 @@ void TstOccasionDescriptor::aSecondEnsureForTheSameDayListsOnce()
 
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
     channel.ensureOccasions(); // a second paint is not a second list
     QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
@@ -696,15 +710,190 @@ void TstOccasionDescriptor::aNewVisibleDayDropsTheRowsOfTheOldOne()
 
     AssetChannel channel(fake, kOccasionDescriptor);
     configure(channel, dir.path());
-    channel.setOccasionDay(kHalifax, kDayId);
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
     channel.ensureOccasions();
     QTRY_COMPARE(channel.occasionRows().size(), 6);
 
     // K5 / Brief 10 K14: Halifax rows must never paint under another date.
-    channel.setOccasionDay(QDate(2026, 9, 29), QStringLiteral("day-04"));
+    channel.setOccasionDay(QDate(2026, 9, 29), QStringLiteral("day-04"), kAllAboard);
     QVERIFY(channel.occasionRows().isEmpty());
     QCOMPARE(channel.occasionSource(), QStringLiteral("none"));
     QCOMPARE(channel.occasionState(), QStringLiteral("idle"));
+}
+
+void TstOccasionDescriptor::theChannelPaintsOneRedRowOnASeededPortDay()
+{
+    // K10 end to end, through the descriptor's map pointer. Brief 05 gives the
+    // ashore row and the return row the same kind `transit`, so the day's
+    // all_aboard is what decides which of the two is red - and it decides on
+    // the END of the window (15:00-16:30), not the start.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(portTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, dir.path());
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
+    channel.ensureOccasions();
+    QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
+
+    const QVector<Occasion> rows = channel.occasionRows();
+    QCOMPARE(rows.size(), 6);
+    int red = 0;
+    for (const Occasion &row : rows) {
+        if (row.critical)
+            ++red;
+    }
+    QCOMPARE(red, 1);
+    QCOMPARE(rows.at(3).name, QStringLiteral("Return to ship"));
+    QVERIFY(rows.at(3).critical);
+    QCOMPARE(rows.at(0).name, QStringLiteral("Ashore / tender"));
+    QVERIFY(!rows.at(0).critical);
+}
+
+void TstOccasionDescriptor::aDayWithNoAllAboardStillPaintsOneRedRow()
+{
+    // The fallback leg on the wire path, and the shape production wears until
+    // migration 013 reaches :8091 and the timeline seed re-runs: the days rows
+    // carry no all_aboard at all. The day still has a gangway to cross, so the
+    // LAST transit row is red - never both, and never the 08:00 ashore leg.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(portTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, dir.path());
+    channel.setOccasionDay(kHalifax, kDayId, QString());
+    channel.ensureOccasions();
+    QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
+
+    const QVector<Occasion> rows = channel.occasionRows();
+    QCOMPARE(rows.size(), 6);
+    int red = 0;
+    for (const Occasion &row : rows) {
+        if (row.critical)
+            ++red;
+    }
+    QCOMPARE(red, 1);
+    QCOMPARE(rows.at(3).name, QStringLiteral("Return to ship"));
+    QVERIFY(rows.at(3).critical);
+    QVERIFY(!rows.at(0).critical);
+}
+
+void TstOccasionDescriptor::aReplyForADayTheUserHasLeftNeverPaintsOrPoisonsTheStore()
+{
+    // The day flips while its list is in flight. setOccasionDay clears the
+    // painted rows but cancels nothing, and ensureOccasions for the NEW day
+    // early-returns on the in-flight flag - so without a guard the old day's
+    // reply lands, is stored under the NEW day's date key, is mapped with the
+    // NEW day's id stamped over every row, and paints Halifax's excursions
+    // under Sydney. The poisoned entry then serves as Sydney's last-good across
+    // restarts, because the store's day_id is never checked on read.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(portTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, dir.path());
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
+    channel.ensureOccasions();
+    fake.deliverAll(); // auth for Halifax; the list is now in flight
+
+    const QDate sydney(2026, 9, 29);
+    const QString sydneyKey = QStringLiteral("2026-09-29");
+    const QString sydneyId = QStringLiteral("day-04");
+    channel.setOccasionDay(sydney, sydneyId, QStringLiteral("15:00"));
+    channel.ensureOccasions();
+
+    fake.deliverAll(); // Halifax's list reply arrives under Sydney
+    QVERIFY2(channel.occasionRows().isEmpty(),
+             "the old day's rows painted under the new day");
+
+    // Halifax's own date keeps its rows: they are that day's truth, and its
+    // next visit is a cache hit rather than a second GET.
+    const QJsonObject store = cacheJson(dir.path());
+    QVERIFY(store.contains(kHalifaxKey));
+    QCOMPARE(store.value(kHalifaxKey).toObject().value(QStringLiteral("day_id")).toString(),
+             kDayId);
+    QCOMPARE(store.value(kHalifaxKey).toObject().value(QStringLiteral("items")).toArray().size(),
+             6);
+    QVERIFY2(!store.contains(sydneyKey),
+             "Halifax's rows were written under Sydney's date key");
+
+    // The guard also releases the flag, so Sydney - refused its own request at
+    // the in-flight check - is actually fetched instead of staying blank.
+    fake.deliverAll(); // Sydney auth
+    fake.deliverAll(); // Sydney list
+    QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
+    QCOMPARE(channel.occasionRows().size(), 6);
+    QCOMPARE(cacheJson(dir.path())
+                 .value(sydneyKey)
+                 .toObject()
+                 .value(QStringLiteral("day_id"))
+                 .toString(),
+             sydneyId);
+}
+
+void TstOccasionDescriptor::aStoredEntryFromAnotherDayIdIsAMiss()
+{
+    // Defence in depth for the same class, and the only thing that helps a
+    // device whose store was already poisoned by a build without the guard
+    // above: an entry filed under this date but recorded against a different
+    // day id is not this day's last-good.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(kOccasionDescriptor.occasions.cacheWrite(dir.path(), kHalifaxKey,
+                                                     QStringLiteral("day-99"),
+                                                     portTemplateItems()));
+    QJsonArray items;
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId,
+                                                     &items));
+    QVERIFY(items.isEmpty());
+    QVERIFY(kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey,
+                                                    QStringLiteral("day-99"), &items));
+    QCOMPARE(items.size(), 6);
+}
+
+void TstOccasionDescriptor::aCorrectedAllAboardOnTheSameDayIsANewDay()
+{
+    // all_aboard is part of the painted day's identity: a curator who moves it
+    // moves the red row. Were the guard keyed on date and id alone, the new
+    // value would sit in the member unused until the day changed.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(portTemplateItems()));
+
+    AssetChannel channel(fake, kOccasionDescriptor);
+    configure(channel, dir.path());
+    channel.setOccasionDay(kHalifax, kDayId, kAllAboard);
+    channel.ensureOccasions();
+    QTRY_COMPARE(channel.occasionRows().size(), 6);
+    QVERIFY(channel.occasionRows().at(3).critical);
+
+    // Same date, same day id, all-aboard moved to the ashore row's end.
+    channel.setOccasionDay(kHalifax, kDayId, QStringLiteral("09:00"));
+    QVERIFY(channel.occasionRows().isEmpty()); // K5: nothing painted mid-flip
+    channel.ensureOccasions();
+    QTRY_COMPARE(channel.occasionRows().size(), 6);
+    QVERIFY(!channel.occasionRows().at(3).critical);
+    QVERIFY(channel.occasionRows().at(0).critical); // Ashore / tender, ends 09:00
+
+    // The identical triple is still a no-op, so a repaint is not a re-list.
+    channel.setOccasionDay(kHalifax, kDayId, QStringLiteral("09:00"));
+    QCOMPARE(channel.occasionRows().size(), 6);
 }
 
 void TstOccasionDescriptor::theCacheRoundTripsRawItemsAndRemapsOnLoad()
@@ -719,18 +908,18 @@ void TstOccasionDescriptor::theCacheRoundTripsRawItemsAndRemapsOnLoad()
         QJsonArray()));
 
     QJsonArray items;
-    QVERIFY(kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, &items));
+    QVERIFY(kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
     QCOMPARE(items.size(), 6);
 
     QJsonArray sydney;
     QVERIFY(kOccasionDescriptor.occasions.cacheRead(dir.path(),
                                                     QStringLiteral("2026-09-29"),
-                                                    &sydney));
+                                                    QStringLiteral("day-04"), &sydney));
     QVERIFY(sydney.isEmpty());
 
     // K16: raw items in, remapped on every load, so a mapper change reaches an
     // offline device without a wipe.
-    const QVector<Occasion> rows = kOccasionDescriptor.occasions.map(items, kDayId);
+    const QVector<Occasion> rows = kOccasionDescriptor.occasions.map(items, kDayId, kAllAboard);
     QCOMPARE(rows.size(), 6);
     QCOMPARE(rows.at(0).name, QStringLiteral("Ashore / tender"));
 }
@@ -742,14 +931,14 @@ void TstOccasionDescriptor::aMissingCorruptOrForeignCacheIsAMiss()
     QJsonArray items;
 
     // No file at all.
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 
     // A file that is not JSON.
     QFile corrupt(cacheFile(dir.path()));
     QVERIFY(corrupt.open(QIODevice::WriteOnly));
     corrupt.write(QByteArrayLiteral("{not json"));
     corrupt.close();
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 
     // A file written by a future mapper version.
     QJsonObject future;
@@ -761,37 +950,39 @@ void TstOccasionDescriptor::aMissingCorruptOrForeignCacheIsAMiss()
     QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate));
     corrupt.write(QJsonDocument(future).toJson(QJsonDocument::Compact));
     corrupt.close();
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 
     // A date this device has never seen, and an entry with no items array.
     writeLastGood(dir.path(), portTemplateItems());
     QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(),
                                                      QStringLiteral("2026-10-12"),
-                                                     &items));
+                                                     kDayId, &items));
     QJsonObject bent = cacheJson(dir.path());
     bent.insert(kHalifaxKey, QStringLiteral("not an object"));
     QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate));
     corrupt.write(QJsonDocument(bent).toJson(QJsonDocument::Compact));
     corrupt.close();
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 
     bent.insert(kHalifaxKey, QJsonObject{{QStringLiteral("day_id"), kDayId}});
     QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate));
     corrupt.write(QJsonDocument(bent).toJson(QJsonDocument::Compact));
     corrupt.close();
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 }
 
 void TstOccasionDescriptor::anEmptyCacheRootNeitherReadsNorWritesAFile()
 {
     QJsonArray items;
     // An empty root must never fall back to the working directory.
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(QString(), kHalifaxKey, &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(QString(), kHalifaxKey, kDayId,
+                                                     &items));
     QVERIFY(!kOccasionDescriptor.occasions.cacheWrite(QString(), kHalifaxKey, kDayId,
                                                       portTemplateItems()));
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), QString(), &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), QString(), kDayId,
+                                                     &items));
     QVERIFY(!kOccasionDescriptor.occasions.cacheWrite(dir.path(), QString(), kDayId,
                                                       portTemplateItems()));
     QVERIFY(!QFile::exists(cacheFile(dir.path())));
@@ -820,7 +1011,7 @@ void TstOccasionDescriptor::anUnwritableStoreFailsAndSaysSo()
     QVERIFY(!kOccasionDescriptor.occasions.cacheWrite(root, kHalifaxKey, kDayId,
                                                       portTemplateItems()));
     QJsonArray items;
-    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(root, kHalifaxKey, &items));
+    QVERIFY(!kOccasionDescriptor.occasions.cacheRead(root, kHalifaxKey, kDayId, &items));
 }
 
 void TstOccasionDescriptor::repositoryWithNoDiaryChannelServesTheFixture()

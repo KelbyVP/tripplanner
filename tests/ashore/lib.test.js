@@ -126,6 +126,60 @@ describe("ashore_lib.parseShipTime", () => {
   })
 })
 
+describe("ashore_lib.normalizeDayAshore", () => {
+  it("returns nothing to change for an already-canonical port day", () => {
+    assert.deepEqual(ashore.normalizeDayAshore(portDay()), {})
+  })
+
+  it("names the clock columns that are stored with surrounding whitespace", () => {
+    // The defect this closes: parseShipTime trims, so " 16:30" VALIDATES, and
+    // 013 puts no pattern on the column, so " 16:30" is what the wire returns.
+    // The client then has two readers of one legal value - the diary trims and
+    // paints the red row, TimeDomain::parseShipHhmm does not and drops the
+    // leave-by chip - so one day warns about a deadline it will not show.
+    assert.deepEqual(ashore.normalizeDayAshore(portDay({ all_aboard: " 16:30" })), {
+      all_aboard: "16:30",
+    })
+    assert.deepEqual(
+      ashore.normalizeDayAshore(
+        portDay({ arrival: "08:00\t", gangway_open: "\n08:00 " }),
+      ),
+      { arrival: "08:00", gangway_open: "08:00" },
+    )
+  })
+
+  it("leaves a malformed clock alone, so validateDayAshore still names it", () => {
+    // Trimming is not rescuing. "8:00" stays "8:00" and stays a 400.
+    assert.deepEqual(ashore.normalizeDayAshore(portDay({ arrival: " 8:00 " })), {
+      arrival: "8:00",
+    })
+    assert.deepEqual(ashore.validateDayAshore({ arrival: "8:00" }), [
+      "days.arrival must be HH:MM",
+    ])
+  })
+
+  it("never names a blank, a missing key or a non-string", () => {
+    // A blank column is a day nobody goes ashore on, and rewriting "" to "" is
+    // a write with no reason. Absent stays absent.
+    assert.deepEqual(ashore.normalizeDayAshore({ all_aboard: "" }), {})
+    assert.deepEqual(ashore.normalizeDayAshore({ all_aboard: "   " }), {})
+    assert.deepEqual(ashore.normalizeDayAshore({ all_aboard: null }), {})
+    assert.deepEqual(ashore.normalizeDayAshore({}), {})
+    assert.deepEqual(ashore.normalizeDayAshore(undefined), {})
+    assert.deepEqual(ashore.normalizeDayAshore(null), {})
+    assert.deepEqual(ashore.normalizeDayAshore("nonsense"), {})
+  })
+
+  it("touches only the three clock columns, never the durations or tender", () => {
+    assert.deepEqual(
+      ashore.normalizeDayAshore(
+        portDay({ tender: false, tender_out_min: 0, gangway_queue_min: 5 }),
+      ),
+      {},
+    )
+  })
+})
+
 describe("ashore_lib has no pair rule (K19)", () => {
   it("exposes no hasWindow, because no server path may require a pair", () => {
     // The K5/K18 bound cases moved to validateDayAshore below, which is where

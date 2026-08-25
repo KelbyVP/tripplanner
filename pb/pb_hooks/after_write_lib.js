@@ -257,8 +257,17 @@ function assertOutfitOccasionExists(app, record) {
  * deliberately declares no `min` and no format on the columns so this is the
  * single enforcer, with a single message.
  *
+ * It also NORMALIZES the three clocks before validating, because a value the
+ * server accepted after trimming must be the value the server stores. Without
+ * that, " 16:30" is a legal stored all_aboard and the client's two readers of
+ * it disagree - the diary trims and paints the row red, the strict leave-by
+ * parse drops it and hides the chip. The rule stays in ashore_lib
+ * (normalizeDayAshore); this body does the record.set, and it runs BEFORE
+ * validation so the 400 is judged on exactly what will be stored.
+ *
  * Runs on the MODEL hook, so an app.save() from a tool or another hook is
- * checked too (C1/C24). It reads no other row: the new row has no id yet.
+ * checked too (C1/C24), and the write happens before e.next() persists the
+ * row. It reads no other row: the new row has no id yet.
  */
 function assertDayAshore(app, record) {
   var ashore = require(`${__hooks}/ashore_lib.js`)
@@ -266,8 +275,15 @@ function assertDayAshore(app, record) {
     ashore.ASHORE_MINUTE_FIELDS
   )
   var values = {}
-  for (var i = 0; i < names.length; i++) {
+  var i
+  for (i = 0; i < names.length; i++) {
     values[names[i]] = record.get(names[i])
+  }
+  var fixes = ashore.normalizeDayAshore(values)
+  var fixed = Object.keys(fixes)
+  for (i = 0; i < fixed.length; i++) {
+    record.set(fixed[i], fixes[fixed[i]])
+    values[fixed[i]] = fixes[fixed[i]]
   }
   var errors = ashore.validateDayAshore(values)
   if (errors.length) {

@@ -391,12 +391,22 @@ describe("assertDayAshore", () => {
     }
   }
 
+  /** Records what the check wrote back, so normalization is observable. */
   function recordOf(fields) {
-    return { get: (name) => fields[name] }
+    const written = {}
+    return {
+      written,
+      get: (name) => (name in written ? written[name] : fields[name]),
+      set: (name, value) => {
+        written[name] = value
+      },
+    }
   }
 
   function call(fields) {
-    lib.assertDayAshore(noReadApp(), recordOf(fields))
+    const record = recordOf(fields)
+    lib.assertDayAshore(noReadApp(), record)
+    return record.written
   }
 
   const PORT_DAY = {
@@ -491,6 +501,35 @@ describe("assertDayAshore", () => {
         )
         return true
       }
+    )
+  })
+
+  it("stores a clock in canonical form, whitespace and all (expected)", () => {
+    // The write is where the value becomes canonical, because validation
+    // already trims and the column carries no pattern: without this, " 16:30"
+    // is a 200 and " 16:30" is what every reader gets back. The client then
+    // disagrees with itself - the diary trims and paints the gangway-close row
+    // red, the strict leave-by parse drops the same string and hides the chip.
+    assert.deepEqual(call(Object.assign({}, PORT_DAY, { all_aboard: " 16:30" })), {
+      all_aboard: "16:30",
+    })
+    assert.deepEqual(
+      call(Object.assign({}, PORT_DAY, { arrival: " 08:00", gangway_open: "08:00 " })),
+      { arrival: "08:00", gangway_open: "08:00" }
+    )
+  })
+
+  it("writes nothing back when every column is already canonical (edge)", () => {
+    assert.deepEqual(call(PORT_DAY), {})
+    assert.deepEqual(call(SEA_DAY), {})
+    assert.deepEqual(call({}), {})
+  })
+
+  it("still rejects a padded-but-malformed clock after normalizing (error)", () => {
+    // Trimming is not rescuing: " 8:00 " normalizes to "8:00" and stays a 400.
+    assert.throws(
+      () => call(Object.assign({}, PORT_DAY, { arrival: " 8:00 " })),
+      /days\.arrival must be HH:MM/
     )
   })
 

@@ -27,9 +27,14 @@ namespace {
 
 const QString kDay = QStringLiteral("day-h");
 
+/// The all-aboard time `ashoreDefFor` seeds on every Escape port day, and the
+/// end of the Brief 05 return-to-ship window. K10's discriminator.
+const QString kAllAboard = QStringLiteral("16:30");
+
 /// One server row as the K10 pin table writes it.
 OccasionDraft draft(const QString &id, const QString &start, const QString &label,
-                    const QString &kind, const QString &dressCode)
+                    const QString &kind, const QString &dressCode,
+                    const QString &end = QString())
 {
     OccasionDraft d;
     d.id = id;
@@ -37,33 +42,63 @@ OccasionDraft draft(const QString &id, const QString &start, const QString &labe
     d.kind = kind;
     d.label = label;
     d.start = start;
+    d.end = end;
     d.dressCode = dressCode;
     return d;
 }
 
-/// The Brief 05 port template, in the arbitrary order a list reply may hold.
+/// The Brief 05 port template, in the arbitrary order a list reply may hold,
+/// with the seeded windows: the two `transit` rows differ only by their end.
 QVector<OccasionDraft> portTemplate()
 {
     QVector<OccasionDraft> rows;
     rows.append(draft(QStringLiteral("o-dinner"), QStringLiteral("18:30"),
                       QStringLiteral("Dinner onboard"), QStringLiteral("dinner"),
-                      QStringLiteral("smart casual")));
+                      QStringLiteral("smart casual"), QStringLiteral("21:00")));
     rows.append(draft(QStringLiteral("o-return"), QStringLiteral("15:00"),
                       QStringLiteral("Return to ship"), QStringLiteral("transit"),
-                      QStringLiteral("casual")));
+                      QStringLiteral("casual"), QStringLiteral("16:30")));
     rows.append(draft(QStringLiteral("o-ashore"), QStringLiteral("08:00"),
                       QStringLiteral("Ashore / tender"), QStringLiteral("transit"),
-                      QStringLiteral("casual")));
+                      QStringLiteral("casual"), QStringLiteral("09:00")));
     rows.append(draft(QStringLiteral("o-show"), QStringLiteral("20:30"),
                       QStringLiteral("Evening entertainment"), QStringLiteral("show"),
                       QStringLiteral("smart casual")));
     rows.append(draft(QStringLiteral("o-excursion"), QStringLiteral("09:00"),
                       QStringLiteral("Port time / excursion"), QStringLiteral("excursion"),
-                      QStringLiteral("active / sportswear")));
+                      QStringLiteral("active / sportswear"), QStringLiteral("14:00")));
     rows.append(draft(QStringLiteral("o-lunch"), QStringLiteral("13:00"),
                       QStringLiteral("Lunch ashore"), QStringLiteral("lunch"),
-                      QStringLiteral("casual")));
+                      QStringLiteral("casual"), QStringLiteral("14:30")));
     return rows;
+}
+
+/// The same template as the wire delivers it on a seeded port day: every row
+/// carries the day's `all_aboard`, because the value is day-level, not row-level.
+QVector<OccasionDraft> seededPortTemplate(const QString &allAboard = kAllAboard)
+{
+    QVector<OccasionDraft> rows = portTemplate();
+    for (OccasionDraft &row : rows)
+        row.allAboard = allAboard;
+    return rows;
+}
+
+QHash<QString, Occasion> byIdOf(const QVector<Occasion> &rows)
+{
+    QHash<QString, Occasion> out;
+    for (const Occasion &row : rows)
+        out.insert(row.id, row);
+    return out;
+}
+
+int criticalCount(const QVector<Occasion> &rows)
+{
+    int count = 0;
+    for (const Occasion &row : rows) {
+        if (row.critical)
+            ++count;
+    }
+    return count;
 }
 
 /// The Brief 05 sea template: pool, dinner, show. No transit row anywhere.
@@ -129,10 +164,18 @@ private slots:
     void liveRowsCarryNoArtworkKey();
 
     // K10 - critical is derived, never written
+    void onlyTheReturnToShipRowIsCriticalOnASeededPortDay();
+    void aPortDayWithNoAllAboardStillPaintsItsLastTransitRow();
+    void embarkDayPaintsItsMusterRowRed();
+    void disembarkDayPaintsItsWalkOffRowRed();
+    void twoTransitRowsSharingAnEndPaintOnlyTheLater();
+    void anAllAboardThatNamesNoRowFallsBackToTheLastTransitRow();
+    void anAllAboardNamedRowBeatsALaterTransitRow();
     void returnToShipRowIsCriticalOnAPortDay();
-    void allAboardStartMakesARowCritical();
+    void allAboardEndMakesATransitRowCritical();
     void allAboardMatchesOnUnpaddedTextToo();
-    void emptyAllAboardMarksNothingCritical();
+    void allAboardAloneIsNotEnoughWithoutTheKind();
+    void aTransitRowWithNoUsableStartIsNeverTheFallback();
     void seaDayHasNoCriticalRow();
 
     // K11 / Brief 05 K13 - the order
@@ -142,6 +185,7 @@ private slots:
 
     // mapOccasionItems
     void itemsMapThroughTheSameRules();
+    void itemsCarryTheDaysAllAboardIntoTheRule();
     void nonObjectItemsAreSkipped();
     void missingItemKeysMapToEmptyStrings();
 };
@@ -273,7 +317,7 @@ void TstOccasionMapper::visibleDayIdWinsOverTheItemDay()
     items.append(item(QStringLiteral("o2"), QStringLiteral("day-old"), QStringLiteral("18:30"),
                       QStringLiteral("Dinner onboard"), QStringLiteral("dinner"),
                       QStringLiteral("smart casual")));
-    const QVector<Occasion> mapped = mapOccasionItems(items, kDay);
+    const QVector<Occasion> mapped = mapOccasionItems(items, kDay, kAllAboard);
     QCOMPARE(mapped.size(), 2);
     for (const Occasion &row : mapped)
         QCOMPARE(row.dayId, kDay);
@@ -285,7 +329,7 @@ void TstOccasionMapper::itemDayIsKeptWhenNoVisibleDayIsGiven()
     items.append(item(QStringLiteral("o1"), QStringLiteral("day-old"), QStringLiteral("08:00"),
                       QStringLiteral("Ashore / tender"), QStringLiteral("transit"),
                       QStringLiteral("casual")));
-    const QVector<Occasion> mapped = mapOccasionItems(items, QString());
+    const QVector<Occasion> mapped = mapOccasionItems(items, QString(), kAllAboard);
     QCOMPARE(mapped.size(), 1);
     QCOMPARE(mapped.at(0).dayId, QStringLiteral("day-old"));
 }
@@ -342,58 +386,232 @@ void TstOccasionMapper::liveRowsCarryNoArtworkKey()
         QVERIFY(row.artworkKey.isEmpty());
 }
 
-void TstOccasionMapper::returnToShipRowIsCriticalOnAPortDay()
+void TstOccasionMapper::onlyTheReturnToShipRowIsCriticalOnASeededPortDay()
 {
-    const QVector<Occasion> rows = mapOccasions(portTemplate());
-    QHash<QString, Occasion> byId;
-    for (const Occasion &row : rows)
-        byId.insert(row.id, row);
-    // The red row survives the live swap: it is derived from kind, not written.
+    // K10, the whole rule in one case. Brief 05 gives BOTH the ashore row and
+    // the return row kind `transit`, so kind alone cannot pick the gangway
+    // close - it paints two red rows, which is one red row too many. The day's
+    // all_aboard is the discriminator, and it matches the return row's END
+    // (15:00-16:30), never its start.
+    const QVector<Occasion> rows = mapOccasions(seededPortTemplate());
+    QCOMPARE(rows.size(), 6);
+    QCOMPARE(criticalCount(rows), 1);
+    const QHash<QString, Occasion> byId = byIdOf(rows);
     QVERIFY(byId.value(QStringLiteral("o-return")).critical);
-    // Brief 05 gives the ashore transit row the same kind, so it is red too.
-    QVERIFY(byId.value(QStringLiteral("o-ashore")).critical);
-    // Everything else on the day stays quiet.
+    // Same kind, different end. This is the assertion the old rule got wrong.
+    QVERIFY(!byId.value(QStringLiteral("o-ashore")).critical);
     QVERIFY(!byId.value(QStringLiteral("o-excursion")).critical);
     QVERIFY(!byId.value(QStringLiteral("o-lunch")).critical);
     QVERIFY(!byId.value(QStringLiteral("o-dinner")).critical);
     QVERIFY(!byId.value(QStringLiteral("o-show")).critical);
 }
 
-void TstOccasionMapper::allAboardStartMakesARowCritical()
+void TstOccasionMapper::aPortDayWithNoAllAboardStillPaintsItsLastTransitRow()
 {
-    OccasionDraft d = draft(QStringLiteral("o-lunch"), QStringLiteral("16:30"),
-                            QStringLiteral("Lunch ashore"), QStringLiteral("lunch"),
-                            QStringLiteral("casual"));
-    d.allAboard = QStringLiteral("16:30");
-    const Occasion row = mapOccasions({d}).at(0);
-    QVERIFY(row.critical);
+    // The fallback leg. An exact-match join on all_aboard ALONE loses the red
+    // row whenever the two values drift, and the day still has a gangway to
+    // cross. The LAST transit row of the day is the one nearest the deadline,
+    // so it is the answer when all_aboard names none - and it can never be the
+    // 08:00 ashore row while a later transit row exists, which was the whole
+    // reason the join was written.
+    for (const QString &absent :
+         {QString(), QStringLiteral("   "), QStringLiteral("17:45")}) {
+        const QVector<Occasion> rows = mapOccasions(seededPortTemplate(absent));
+        QCOMPARE(criticalCount(rows), 1);
+        const QHash<QString, Occasion> byId = byIdOf(rows);
+        QVERIFY2(byId.value(QStringLiteral("o-return")).critical, qPrintable(absent));
+        QVERIFY2(!byId.value(QStringLiteral("o-ashore")).critical, qPrintable(absent));
+    }
+}
 
+void TstOccasionMapper::embarkDayPaintsItsMusterRowRed()
+{
+    // 2026-09-26, New York. `ashoreDefFor` seeds ASHORE_NONE on an embark day,
+    // so all_aboard is "" - and the Brief 05 embark template carries exactly
+    // one transit row, "Embark / muster" 14:00-17:00. Final boarding before the
+    // ship leaves New York is the hardest deadline of the sailing, and a rule
+    // that needed all_aboard painted it in the same ink as the dinner row.
+    QVector<OccasionDraft> rows;
+    rows.append(draft(QStringLiteral("e-muster"), QStringLiteral("14:00"),
+                      QStringLiteral("Embark / muster"), QStringLiteral("transit"),
+                      QStringLiteral("casual"), QStringLiteral("17:00")));
+    rows.append(draft(QStringLiteral("e-dinner"), QStringLiteral("18:30"),
+                      QStringLiteral("First night dinner"), QStringLiteral("dinner"),
+                      QStringLiteral("smart casual"), QStringLiteral("21:00")));
+    const QVector<Occasion> mapped = mapOccasions(rows);
+    QCOMPARE(criticalCount(mapped), 1);
+    QVERIFY(byIdOf(mapped).value(QStringLiteral("e-muster")).critical);
+}
+
+void TstOccasionMapper::disembarkDayPaintsItsWalkOffRowRed()
+{
+    // 2026-10-12, Barcelona. One transit row, 06:30-10:00, and no all_aboard.
+    QVector<OccasionDraft> rows;
+    rows.append(draft(QStringLiteral("d-off"), QStringLiteral("06:30"),
+                      QStringLiteral("Disembark / transfer"), QStringLiteral("transit"),
+                      QStringLiteral("casual"), QStringLiteral("10:00")));
+    const QVector<Occasion> mapped = mapOccasions(rows);
+    QCOMPARE(criticalCount(mapped), 1);
+    QVERIFY(mapped.at(0).critical);
+}
+
+void TstOccasionMapper::twoTransitRowsSharingAnEndPaintOnlyTheLater()
+{
+    // A curator edit the server accepts without complaint: the ashore row
+    // stretched to the whole ashore window, 08:00-16:30, because that is when
+    // the gangway actually closes. Both transit rows then END at all_aboard.
+    // Only ONE row may be red (TripData.h:29), and it is the one nearest the
+    // deadline - red on the 08:00 row is the traveler who plans their afternoon
+    // around 8am, which is the failure the discriminator exists to prevent.
+    QVector<OccasionDraft> rows = portTemplate();
+    for (OccasionDraft &row : rows) {
+        row.allAboard = kAllAboard;
+        if (row.id == QStringLiteral("o-ashore"))
+            row.end = kAllAboard;
+    }
+    const QVector<Occasion> mapped = mapOccasions(rows);
+    QCOMPARE(criticalCount(mapped), 1);
+    QVERIFY(byIdOf(mapped).value(QStringLiteral("o-return")).critical);
+    QVERIFY(!byIdOf(mapped).value(QStringLiteral("o-ashore")).critical);
+}
+
+void TstOccasionMapper::anAllAboardThatNamesNoRowFallsBackToTheLastTransitRow()
+{
+    // tests/fixtures/reference-trip-data.js:63 documents the procedure:
+    // "Official NCL call times replace these two values with no code change".
+    // A curator follows it, sets Ibiza's all_aboard to 17:00, and does not
+    // touch the occasion row - which still ends 16:30. An exact-match join then
+    // silently removed the gangway-close warning from the one day the curator
+    // had just edited. The join is a HINT now, not the whole rule.
+    const QVector<Occasion> rows =
+        mapOccasions(seededPortTemplate(QStringLiteral("17:00")));
+    QCOMPARE(criticalCount(rows), 1);
+    QVERIFY(byIdOf(rows).value(QStringLiteral("o-return")).critical);
+}
+
+void TstOccasionMapper::anAllAboardNamedRowBeatsALaterTransitRow()
+{
+    // all_aboard still discriminates, and it outranks the fallback: a shuttle
+    // row that runs after the gangway closes does not steal the red.
+    QVector<OccasionDraft> rows = portTemplate();
+    for (OccasionDraft &row : rows)
+        row.allAboard = kAllAboard;
+    OccasionDraft shuttle = draft(QStringLiteral("o-shuttle"), QStringLiteral("19:00"),
+                                  QStringLiteral("Crew shuttle"), QStringLiteral("transit"),
+                                  QStringLiteral("casual"), QStringLiteral("20:00"));
+    shuttle.allAboard = kAllAboard;
+    rows.append(shuttle);
+    const QVector<Occasion> mapped = mapOccasions(rows);
+    QCOMPARE(criticalCount(mapped), 1);
+    QVERIFY(byIdOf(mapped).value(QStringLiteral("o-return")).critical);
+    QVERIFY(!byIdOf(mapped).value(QStringLiteral("o-shuttle")).critical);
+}
+
+void TstOccasionMapper::returnToShipRowIsCriticalOnAPortDay()
+{
+    const QVector<Occasion> rows = mapOccasions(seededPortTemplate());
+    const QHash<QString, Occasion> byId = byIdOf(rows);
+    // The red row survives the live swap: it is derived from the row's kind and
+    // the day's all-aboard, never written by the mapper or copied off a column.
+    QVERIFY(byId.value(QStringLiteral("o-return")).critical);
+    // Everything else on the day stays quiet.
+    QVERIFY(!byId.value(QStringLiteral("o-ashore")).critical);
+    QVERIFY(!byId.value(QStringLiteral("o-excursion")).critical);
+    QVERIFY(!byId.value(QStringLiteral("o-lunch")).critical);
+    QVERIFY(!byId.value(QStringLiteral("o-dinner")).critical);
+    QVERIFY(!byId.value(QStringLiteral("o-show")).critical);
+}
+
+void TstOccasionMapper::allAboardEndMakesATransitRowCritical()
+{
+    // The END, not the start. `port.transit.return` runs 15:00-16:30 against an
+    // all_aboard of 16:30, so a rule keyed on start would fire on no seed row.
+    OccasionDraft d = draft(QStringLiteral("o-return"), QStringLiteral("15:00"),
+                            QStringLiteral("Return to ship"), QStringLiteral("transit"),
+                            QStringLiteral("casual"), QStringLiteral("16:30"));
+    d.allAboard = kAllAboard;
+    QVERIFY(mapOccasions({d}).at(0).critical);
+
+    // The row it names is chosen over any other transit row, whatever the day's
+    // order - shown by anAllAboardNamedRowBeatsALaterTransitRow. On a day with
+    // ONE transit row the fallback answers the same row anyway, so the value it
+    // carries cannot change this outcome, and that is the point: a day with a
+    // gangway to cross always has exactly one red row.
     d.allAboard = QStringLiteral("17:00");
-    QVERIFY(!mapOccasions({d}).at(0).critical);
+    QVERIFY(mapOccasions({d}).at(0).critical);
+    d.allAboard = QStringLiteral("15:00");
+    QVERIFY(mapOccasions({d}).at(0).critical);
+    d.allAboard = QString();
+    QVERIFY(mapOccasions({d}).at(0).critical);
+    // A row with no end of its own cannot be NAMED, but it is still the only
+    // crossing of the day, so the fallback still finds it.
+    d.end = QString();
+    d.allAboard = kAllAboard;
+    QVERIFY(mapOccasions({d}).at(0).critical);
 }
 
 void TstOccasionMapper::allAboardMatchesOnUnpaddedTextToo()
 {
     // Neither side parses, so the comparison is the raw text. A curator who
-    // typed "9:00" on both must still get the red row.
-    OccasionDraft d = draft(QStringLiteral("o-lunch"), QStringLiteral("9:00"),
-                            QStringLiteral("Lunch ashore"), QStringLiteral("lunch"),
-                            QStringLiteral("casual"));
-    d.allAboard = QStringLiteral(" 9:00 ");
-    QVERIFY(mapOccasions({d}).at(0).critical);
+    // typed "9:00" on both must still get the red row - and on a day with two
+    // transit rows that is what decides WHICH one, so the text leg is the
+    // difference between the early row and the late one here.
+    OccasionDraft early = draft(QStringLiteral("o-early"), QStringLiteral("08:00"),
+                                QStringLiteral("Ashore"), QStringLiteral("transit"),
+                                QStringLiteral("casual"), QStringLiteral("9:00"));
+    OccasionDraft late = draft(QStringLiteral("o-late"), QStringLiteral("15:00"),
+                               QStringLiteral("Return to ship"), QStringLiteral("transit"),
+                               QStringLiteral("casual"), QStringLiteral("16:30"));
+    early.allAboard = QStringLiteral(" 9:00 ");
+    late.allAboard = early.allAboard;
+    QHash<QString, Occasion> byId = byIdOf(mapOccasions({early, late}));
+    QVERIFY(byId.value(QStringLiteral("o-early")).critical);
+    QVERIFY(!byId.value(QStringLiteral("o-late")).critical);
 
-    d.allAboard = QStringLiteral("9:30");
+    // Naming neither row falls back to the later one.
+    early.allAboard = QStringLiteral("9:30");
+    late.allAboard = early.allAboard;
+    byId = byIdOf(mapOccasions({early, late}));
+    QVERIFY(!byId.value(QStringLiteral("o-early")).critical);
+    QVERIFY(byId.value(QStringLiteral("o-late")).critical);
+}
+
+void TstOccasionMapper::allAboardAloneIsNotEnoughWithoutTheKind()
+{
+    // The kind leg is still necessary. Brief 05 ends `port.meal.lunch` at 14:30
+    // and the dinner row could land on all-aboard by coincidence; neither is
+    // the gangway close, so neither goes red.
+    OccasionDraft d = draft(QStringLiteral("o-lunch"), QStringLiteral("15:00"),
+                            QStringLiteral("Lunch ashore"), QStringLiteral("lunch"),
+                            QStringLiteral("casual"), QStringLiteral("16:30"));
+    d.allAboard = kAllAboard;
     QVERIFY(!mapOccasions({d}).at(0).critical);
 }
 
-void TstOccasionMapper::emptyAllAboardMarksNothingCritical()
+void TstOccasionMapper::aTransitRowWithNoUsableStartIsNeverTheFallback()
 {
-    OccasionDraft d = draft(QStringLiteral("o-lunch"), QString(), QStringLiteral("Lunch ashore"),
-                            QStringLiteral("lunch"), QStringLiteral("casual"));
-    d.allAboard = QString();
-    QVERIFY(!mapOccasions({d}).at(0).critical);
-    d.allAboard = QStringLiteral("   ");
-    QVERIFY(!mapOccasions({d}).at(0).critical);
+    // The fallback is "the row nearest the deadline", and a row with no usable
+    // clock is at no distance from anything - it is not a deadline the traveler
+    // can plan around, so it never collects the red by sorting last. With no
+    // other transit row on the day, nothing is red at all.
+    OccasionDraft broken = draft(QStringLiteral("o-broken"), QStringLiteral("9:00"),
+                                 QStringLiteral("Tender queue"), QStringLiteral("transit"),
+                                 QStringLiteral("casual"), QStringLiteral("10:00"));
+    QCOMPARE(criticalCount(mapOccasions({broken})), 0);
+
+    // Beside a usable transit row, the usable one takes it.
+    OccasionDraft good = draft(QStringLiteral("o-return"), QStringLiteral("15:00"),
+                               QStringLiteral("Return to ship"), QStringLiteral("transit"),
+                               QStringLiteral("casual"), QStringLiteral("16:30"));
+    const QHash<QString, Occasion> byId = byIdOf(mapOccasions({broken, good}));
+    QVERIFY(byId.value(QStringLiteral("o-return")).critical);
+    QVERIFY(!byId.value(QStringLiteral("o-broken")).critical);
+
+    // Named by all_aboard, though, it is red however its start reads: the day
+    // said which crossing this is, and that outranks the ordering guess.
+    broken.end = kAllAboard;
+    broken.allAboard = kAllAboard;
+    QVERIFY(mapOccasions({broken}).at(0).critical);
 }
 
 void TstOccasionMapper::seaDayHasNoCriticalRow()
@@ -466,7 +684,7 @@ void TstOccasionMapper::overlappingRowsAreBothKeptInStartOrder()
 void TstOccasionMapper::emptyDraftsMapToAnEmptyList()
 {
     QVERIFY(mapOccasions({}).isEmpty());
-    QVERIFY(mapOccasionItems(QJsonArray(), kDay).isEmpty());
+    QVERIFY(mapOccasionItems(QJsonArray(), kDay, kAllAboard).isEmpty());
 }
 
 void TstOccasionMapper::itemsMapThroughTheSameRules()
@@ -483,7 +701,7 @@ void TstOccasionMapper::itemsMapThroughTheSameRules()
                       QStringLiteral("09:00"), QStringLiteral("Port time / excursion"),
                       QStringLiteral("excursion"), QStringLiteral("active / sportswear")));
 
-    const QVector<Occasion> mapped = mapOccasionItems(items, kDay);
+    const QVector<Occasion> mapped = mapOccasionItems(items, kDay, kAllAboard);
     QCOMPARE(mapped.size(), 2);
     QCOMPARE(mapped.at(0).name, QStringLiteral("Port time / excursion"));
 
@@ -500,6 +718,37 @@ void TstOccasionMapper::itemsMapThroughTheSameRules()
     QVERIFY(row.critical);
 }
 
+void TstOccasionMapper::itemsCarryTheDaysAllAboardIntoTheRule()
+{
+    // The seam the defect lived in: `all_aboard` is a `days` column, so it
+    // cannot arrive on an item. It is the caller's third argument or it is
+    // nowhere - and when it is nowhere the day still has a gangway, so the
+    // later of its two transit rows is the one that goes red.
+    QJsonArray items;
+    QJsonObject ret = item(QStringLiteral("o-return"), kDay, QStringLiteral("15:00"),
+                           QStringLiteral("Return to ship"), QStringLiteral("transit"),
+                           QStringLiteral("casual"));
+    ret.insert(QStringLiteral("end"), QStringLiteral("16:30"));
+    items.append(ret);
+    QJsonObject ashore = item(QStringLiteral("o-ashore"), kDay, QStringLiteral("08:00"),
+                              QStringLiteral("Ashore / tender"), QStringLiteral("transit"),
+                              QStringLiteral("casual"));
+    ashore.insert(QStringLiteral("end"), QStringLiteral("09:00"));
+    items.append(ashore);
+
+    const QVector<Occasion> withAboard = mapOccasionItems(items, kDay, kAllAboard);
+    QCOMPARE(criticalCount(withAboard), 1);
+    QVERIFY(byIdOf(withAboard).value(QStringLiteral("o-return")).critical);
+    QVERIFY(!byIdOf(withAboard).value(QStringLiteral("o-ashore")).critical);
+
+    // No all-aboard: two `transit` rows, and the 15:00 one is still the
+    // crossing nearest the deadline. Never the 08:00 row, never both.
+    const QVector<Occasion> without = mapOccasionItems(items, kDay, QString());
+    QCOMPARE(criticalCount(without), 1);
+    QVERIFY(byIdOf(without).value(QStringLiteral("o-return")).critical);
+    QVERIFY(!byIdOf(without).value(QStringLiteral("o-ashore")).critical);
+}
+
 void TstOccasionMapper::nonObjectItemsAreSkipped()
 {
     QJsonArray items;
@@ -509,7 +758,7 @@ void TstOccasionMapper::nonObjectItemsAreSkipped()
     items.append(item(QStringLiteral("o-lunch"), QStringLiteral("day-old"),
                       QStringLiteral("13:00"), QStringLiteral("Lunch ashore"),
                       QStringLiteral("lunch"), QStringLiteral("casual")));
-    const QVector<Occasion> mapped = mapOccasionItems(items, kDay);
+    const QVector<Occasion> mapped = mapOccasionItems(items, kDay, kAllAboard);
     QCOMPARE(mapped.size(), 1);
     QCOMPARE(mapped.at(0).id, QStringLiteral("o-lunch"));
 }
@@ -520,7 +769,7 @@ void TstOccasionMapper::missingItemKeysMapToEmptyStrings()
     QJsonObject bare;
     bare.insert(QStringLiteral("id"), QStringLiteral("o-bare"));
     items.append(bare);
-    const QVector<Occasion> mapped = mapOccasionItems(items, kDay);
+    const QVector<Occasion> mapped = mapOccasionItems(items, kDay, kAllAboard);
     QCOMPARE(mapped.size(), 1);
     const Occasion &row = mapped.at(0);
     QCOMPARE(row.id, QStringLiteral("o-bare"));

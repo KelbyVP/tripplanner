@@ -57,7 +57,8 @@ QUrl occasionListUrl(const QUrl &base, const QString &dayId)
     return url;
 }
 
-bool occasionCacheRead(const QString &root, const QString &dateKey, QJsonArray *out)
+bool occasionCacheRead(const QString &root, const QString &dateKey, const QString &dayId,
+                       QJsonArray *out)
 {
     if (root.isEmpty() || dateKey.isEmpty() || !out)
         return false; // an unset root is a miss, never the working directory
@@ -66,6 +67,13 @@ bool occasionCacheRead(const QString &root, const QString &dateKey, QJsonArray *
         return false;
     const QJsonValue entry = store.value(dateKey);
     if (!entry.isObject())
+        return false;
+    // The day id the entry was written against has to be the day being asked
+    // for. A date alone is not the key: an entry can only have been filed under
+    // this date for another day by a bug - a reply that outlived the day flip
+    // that issued it - and serving it would paint one day's rows under another
+    // for as long as the file survives, restarts included.
+    if (entry.toObject().value(kDayIdKey).toString() != dayId)
         return false;
     const QJsonValue items = entry.toObject().value(kItemsKey);
     if (!items.isArray())

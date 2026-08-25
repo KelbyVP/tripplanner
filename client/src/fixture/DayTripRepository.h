@@ -82,6 +82,11 @@ private:
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
     DayRow m_day;
+    /// days.all_aboard as the server holds it, HH:MM. DayRow carries the same
+    /// fact as minutes; the K10 critical rule compares against the occasion
+    /// rows' raw `end` text, so the raw form is what has to reach the diary.
+    /// Empty on the fixture path, which paints `critical` from its own JSON.
+    QString m_dayAllAboard;
     QDate m_selected;
     /// K24: the diary's own re-list clock. A ViewModel that owned it could not
     /// be tested without a network and would re-acquire it per consumer.
