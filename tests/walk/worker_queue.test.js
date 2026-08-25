@@ -429,7 +429,7 @@ describe("port identity reaches the provider through params", () => {
   const goodAnswer = {
     walk_min: 25,
     taxi_min: 9,
-    basis: "Pier 22 to Grand Parade: great-circle 1.41 km",
+    basis: "Pier 22 to Barrington at Spring Garden: great-circle 0.98 km",
     model_id: "geodesic/pier-to-centre-geo-2026.08",
     params: { port_name: "Halifax" },
   }
@@ -467,17 +467,17 @@ describe("port identity reaches the provider through params", () => {
 })
 
 describe("the geodesic provider through the worker", () => {
-  it("writes Halifax at 25 walk / 9 taxi for review (expected)", async () => {
+  it("writes Halifax at 17 walk / 8 taxi for review (expected)", async () => {
     const s = store([requestedWalk("w1")])
     await processQueue(
       queueOpts(s, { generate: geoGenerate, method: methodPack.methods[GEO_METHOD] })
     )
     const row = s.get("w1")
     assert.equal(row.status, "review")
-    assert.equal(row.walk_min, 25)
-    assert.equal(row.taxi_min, 9)
+    assert.equal(row.walk_min, 17)
+    assert.equal(row.taxi_min, 8)
     assert.equal(row.model_id, "geodesic/pier-to-centre-geo-2026.08")
-    assert.match(row.basis, /great-circle 1\.41 km/)
+    assert.match(row.basis, /great-circle 0\.98 km/)
     assert.equal(row.error, "")
     // params_json is the derivation's own inputs, so the row records what
     // produced the number rather than a seed and a temperature.

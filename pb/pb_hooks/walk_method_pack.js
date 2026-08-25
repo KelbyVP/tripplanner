@@ -33,7 +33,7 @@ module.exports = {
       "assumptions": [
         "an unhurried adult walking pace of 4.5 km/h, the same pace the asked method assumes",
         "the berth a large cruise ship is assigned, named per port in the berths table below",
-        "town centre means the named civic square or street corner in the berths table, not a single landmark",
+        "town centre means the first street a visitor would call the centre, not a single landmark",
         "a route factor of 1.3 over the great-circle line, the middle of the published 1.2-1.4 range for walking street networks; a cruise pier is a dead-end spur with one exit gate, so a port whose walk rounds a harbour basin comes out short rather than long"
       ],
       "constants": {
@@ -60,7 +60,7 @@ module.exports = {
     }
   },
   "berths": {
-    "source_note": "Reconciled from two independent coordinate passes on 2026-08-24. 18 of 22 pairs agreed within 200 m. The four that did not are resolved by a named feature and recorded in confidence: Madeira's berth is the Gare Maritima Internacional rather than the mid-mole midpoint, because that is where passengers leave the pier; Madeira's centre is Praca do Municipio, the named square, to match the civic-square convention every other row uses; Motril's berth is the Muelle del Dique on draught grounds (the Muelle de Poniente is 6.4 m and cannot float a ship drawing 8.5 m); Melilla's berth is the Espigon Nordeste, the only placement with a length argument for a 326 m ship. Motril and Melilla stay low: where along an 860 m quay a ship lies is not known here. New York and Barcelona carry no row on purpose - eligibleDays filters embark and disembark days, so a row for either would be data nothing can reach.",
+    "source_note": "Reconciled from two independent coordinate passes on 2026-08-24, then audited against the assumption sentence on the same day. 18 of 22 pairs agreed within 200 m. The four that did not are resolved by a named feature and recorded in confidence: Madeira's berth is the Gare Maritima Internacional rather than the mid-mole midpoint, because that is where passengers leave the pier; Motril's berth is the Muelle del Dique on draught grounds (the Muelle de Poniente is 6.4 m and cannot float a ship drawing 8.5 m); Melilla's berth is the Espigon Nordeste, the only placement with a length argument for a 326 m ship. Motril and Melilla stay low: where along an 860 m quay a ship lies is not known here. New York and Barcelona carry no row on purpose - eligibleDays filters embark and disembark days, so a row for either would be data nothing can reach. The audit moved three centres that were landmark squares rather than the first street a passenger would call the centre, each of which inflated its walk: Halifax from Grand Parade to Barrington at Spring Garden (579 m nearer, 25 min to 17), Madeira from Praca do Municipio to Avenida Arriaga at the Zarco monument (234 m, 15 to 11), Palma from Placa Major to the foot of the Born at Placa de la Reina (523 m, 47 to 38). All three got in through a 'civic-square convention' this note used to cite, which had also been written into the deterministic method's own assumption line - it read 'the named civic square or street corner in the berths table', so the sentence described the table instead of constraining it. That line is now the asked method's sentence verbatim, and validatePack refuses a pack whose methods word it two different ways. The six unmoved rows already satisfied the sentence; the convention only changed the answer where it was wrong.",
     "ports": [
       {
         "country": "Canada",
@@ -68,10 +68,10 @@ module.exports = {
         "berth_label": "Pier 22, Halifax Seaport",
         "berth_lat": 44.6379,
         "berth_lon": -63.5646,
-        "centre_label": "Grand Parade (Barrington Street at Duke Street)",
-        "centre_lat": 44.6482,
-        "centre_lon": -63.575,
-        "km": 1.41,
+        "centre_label": "Barrington Street at Spring Garden Road",
+        "centre_lat": 44.643,
+        "centre_lon": -63.5747,
+        "km": 0.98,
         "tender": false,
         "confidence": "high"
       },
@@ -107,10 +107,10 @@ module.exports = {
         "berth_label": "Molhe da Pontinha north face at the Gare Maritima Internacional",
         "berth_lat": 32.6423,
         "berth_lon": -16.9105,
-        "centre_label": "Praca do Municipio",
-        "centre_lat": 32.6496,
-        "centre_lon": -16.9088,
-        "km": 0.827,
+        "centre_label": "Avenida Arriaga at the Zarco monument",
+        "centre_lat": 32.6475,
+        "centre_lon": -16.909,
+        "km": 0.595,
         "tender": false,
         "confidence": "medium"
       },
@@ -172,10 +172,10 @@ module.exports = {
         "berth_label": "Moll de Ponent cruise terminals, north berthing face",
         "berth_lat": 39.5546,
         "berth_lon": 2.6288,
-        "centre_label": "Placa Major, Palma",
-        "centre_lat": 39.5714,
-        "centre_lon": 2.6516,
-        "km": 2.704,
+        "centre_label": "Passeig del Born at Placa de la Reina",
+        "centre_lat": 39.5687,
+        "centre_lon": 2.6466,
+        "km": 2.188,
         "tender": false,
         "confidence": "medium"
       }

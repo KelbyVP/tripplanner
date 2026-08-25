@@ -53,15 +53,15 @@ const CONSTANTS = METHOD.constants
  * table that carried its own answers would prove nothing about the derivation.
  */
 const EXPECTED = [
-  { country: "Canada", port_name: "Halifax", km: 1.41, walk_min: 25, taxi_min: 9 },
+  { country: "Canada", port_name: "Halifax", km: 0.98, walk_min: 17, taxi_min: 8 },
   { country: "Canada", port_name: "Sydney NS", km: 0.408, walk_min: 8, taxi_min: 6 },
   { country: "Portugal", port_name: "Ponta Delgada", km: 0.604, walk_min: 11, taxi_min: 6 },
-  { country: "Portugal", port_name: "Madeira", km: 0.827, walk_min: 15, taxi_min: 7 },
+  { country: "Portugal", port_name: "Madeira", km: 0.595, walk_min: 11, taxi_min: 6 },
   { country: "UK territory", port_name: "Gibraltar", km: 1.209, walk_min: 21, taxi_min: 8 },
   { country: "Spain", port_name: "Motril", km: 3.367, walk_min: 59, taxi_min: 15 },
   { country: "Spain", port_name: "Melilla", km: 0.897, walk_min: 16, taxi_min: 7 },
   { country: "Spain", port_name: "Ibiza", km: 1.544, walk_min: 27, taxi_min: 9 },
-  { country: "Spain", port_name: "Palma de Mallorca", km: 2.704, walk_min: 47, taxi_min: 13 },
+  { country: "Spain", port_name: "Palma de Mallorca", km: 2.188, walk_min: 38, taxi_min: 11 },
 ]
 
 /** A pack whose berth table and constants are the test's, not the shipped one's. */
@@ -96,13 +96,13 @@ function tenderPort(extra = {}) {
 }
 
 describe("great-circle geometry", () => {
-  it("the Halifax berth-to-centre pair measures 1.410 km (expected)", () => {
+  it("the Halifax berth-to-centre pair measures 0.980 km (expected)", () => {
     const km = haversineKm(
       { lat: 44.6379, lon: -63.5646 },
-      { lat: 44.6482, lon: -63.575 },
+      { lat: 44.643, lon: -63.5747 },
       CONSTANTS.earth_radius_km
     )
-    assert.ok(Math.abs(km - 1.4102) < 0.0005, "great-circle km was " + km)
+    assert.ok(Math.abs(km - 0.9799) < 0.0005, "great-circle km was " + km)
   })
 
   it("a long pair matches a published distance (expected)", () => {
@@ -243,7 +243,14 @@ describe("deriveWalk over the nine reference ports", () => {
       assert.equal(got.ok, true, got.error)
       assert.equal(got.walk_min, want.walk_min)
       assert.equal(got.taxi_min, want.taxi_min)
-      assert.equal(Number(got.km.toFixed(2)), Number(want.km.toFixed(2)))
+      // Metres, not a rounded string: Madeira's 0.595 km sits exactly on a
+      // toFixed(2) boundary, where the derived 0.59502 rounds to 0.60 and the
+      // literal 0.595 rounds to 0.59 - a comparison that fails on floating
+      // point rather than on the distance.
+      assert.ok(
+        Math.abs(got.km - want.km) < 0.005,
+        want.port_name + " derived km " + got.km + " against the expected " + want.km
+      )
       // The gate the review CLI and the worker both read.
       const check = walkLib.minutesPresent(
         { walk_min: got.walk_min, taxi_min: got.taxi_min, basis: got.basis },
@@ -261,14 +268,14 @@ describe("deriveWalk over the nine reference ports", () => {
       port_name: "Halifax",
     })
     assert.match(got.basis, /Pier 22, Halifax Seaport/)
-    assert.match(got.basis, /Grand Parade/)
-    assert.match(got.basis, /great-circle 1\.41 km/)
+    assert.match(got.basis, /Barrington Street at Spring Garden Road/)
+    assert.match(got.basis, /great-circle 0\.98 km/)
     assert.match(got.basis, /route factor 1\.3/)
-    assert.match(got.basis, /1\.83 km/)
+    assert.match(got.basis, /1\.27 km/)
     assert.match(got.basis, /4\.5 km\/h/)
-    assert.match(got.basis, /25 min/)
+    assert.match(got.basis, /17 min/)
     assert.match(got.basis, /25 km\/h/)
-    assert.match(got.basis, /9 min/)
+    assert.match(got.basis, /8 min/)
     assert.ok(
       got.basis.length >= METHOD.basis_min_chars,
       "basis is " + got.basis.length + " chars, floor is " + METHOD.basis_min_chars
@@ -552,9 +559,9 @@ describe("the geodesic provider", () => {
       seed: 1,
       params: { port_name: "Halifax", country: "Canada" },
     })
-    assert.equal(out.walk_min, 25)
-    assert.equal(out.taxi_min, 9)
-    assert.match(out.basis, /great-circle 1\.41 km/)
+    assert.equal(out.walk_min, 17)
+    assert.equal(out.taxi_min, 8)
+    assert.match(out.basis, /great-circle 0\.98 km/)
     assert.equal(out.model_id, "geodesic/pier-to-centre-geo-2026.08")
     assert.equal(modelIdOf(METHOD_NAME), out.model_id)
     assert.equal(typeof out.params, "object")
@@ -565,7 +572,7 @@ describe("the geodesic provider", () => {
     const a = await geoGenerate({ ...input, prompt: "how far?", seed: 1234 })
     const b = await geoGenerate({ ...input, prompt: "how far?", seed: 987654321 })
     assert.deepEqual(a, b)
-    assert.equal(a.walk_min, 47)
+    assert.equal(a.walk_min, 38)
     // The seed is not echoed either: a deterministic answer that recorded a
     // seed would suggest the seed had a part in it.
     assert.equal(a.params.seed, undefined)

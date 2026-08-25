@@ -153,6 +153,52 @@ function checkConstants(issues, name, constants) {
   }
 }
 
+/**
+ * Terms two methods must define with one shared sentence.
+ *
+ * A pack holds an ASKED method and a DERIVED one so their answers can be
+ * compared - a second opinion is only a second opinion if both are answering
+ * the same question. So a term that decides what is being measured is stated
+ * once, word for word, or the two methods are measuring different things and
+ * nothing downstream can tell.
+ *
+ * "town centre means" is here because it already failed. The deterministic
+ * method's line had been reworded to "the named civic square or street corner
+ * in the berths table", which does not constrain the table - it describes it,
+ * so no coordinate can ever contradict it. Three centres shipped as landmark
+ * squares under that wording (Halifax, Madeira, Palma), each inflating its
+ * walk by 4 to 9 minutes, and the 2026-08-24 audit found them by holding the
+ * table to the ASKED method's sentence instead. A prose instruction not to
+ * reword it is what was in place when it was reworded.
+ */
+const SHARED_TERMS = ["town centre means"]
+
+function checkSharedTerms(issues, methods) {
+  for (const term of SHARED_TERMS) {
+    const firstMethodOf = new Map()
+    for (const name of Object.keys(methods)) {
+      const method = methods[name]
+      const lines = method && Array.isArray(method.assumptions) ? method.assumptions : []
+      for (const line of lines) {
+        const text = String(line).trim()
+        if (text.indexOf(term) < 0) continue
+        if (!firstMethodOf.has(text)) firstMethodOf.set(text, name)
+      }
+    }
+    if (firstMethodOf.size > 1) {
+      issues.push(
+        'methods ' +
+          [...firstMethodOf.values()].join(" and ") +
+          ' state "' +
+          term +
+          '" ' +
+          firstMethodOf.size +
+          " different ways; they answer the same question, so the sentence is shared or one of them is measuring something else"
+      )
+    }
+  }
+}
+
 export function validatePack(pack) {
   const issues = []
   if (!pack || typeof pack !== "object") {
@@ -199,6 +245,7 @@ export function validatePack(pack) {
       checkBound(issues, name, "walk_min", method.bounds.walk_min)
       checkBound(issues, name, "taxi_min", method.bounds.taxi_min)
     }
+    checkSharedTerms(issues, methods)
   }
   // The trip-wide padding the client hard-codes today. A pack that dropped it
   // would leave those two numbers hand-typed, which is the whole defect.

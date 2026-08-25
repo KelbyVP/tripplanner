@@ -307,6 +307,83 @@ describe("walk method pack: the deterministic method", () => {
     assert.ok(pack.methods["pier-to-centre-2026.08"])
   })
 
+  it("both methods define the town centre with one shared sentence (expected)", () => {
+    // The audit of 2026-08-24 found three centres that were landmark squares
+    // rather than the first street a passenger would call the centre. They got
+    // in because THIS sentence had been reworded, in the deterministic method
+    // only, to "the named civic square or street corner in the berths table" -
+    // which turns the constraint into a description of whatever the table
+    // already held, so the table could never disagree with it. Two methods
+    // that answer the same question define its terms identically, or one of
+    // them is measuring something else and their answers cannot be compared.
+    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    const sentences = new Set()
+    for (const name of Object.keys(pack.methods)) {
+      for (const line of pack.methods[name].assumptions || []) {
+        if (String(line).indexOf("town centre means") === 0) sentences.add(String(line))
+      }
+    }
+    assert.equal(
+      sentences.size,
+      1,
+      "the methods state the town-centre assumption " + sentences.size + " different ways"
+    )
+    assert.equal(
+      [...sentences][0],
+      "town centre means the first street a visitor would call the centre, not a single landmark"
+    )
+  })
+
+  it("a method that rewords the shared town-centre sentence is refused (error)", () => {
+    const sentence =
+      "town centre means the first street a visitor would call the centre, not a single landmark"
+    const asked = {
+      ...validPack().methods["pier-to-centre-2026.08"],
+      assumptions: [sentence],
+    }
+    const agreed = validatePack(
+      validPack({
+        methods: { asked, geo: { ...geoMethod(), assumptions: [sentence] } },
+        berths: { ports: [berthRow()] },
+      })
+    )
+    assert.equal(agreed.ok, true, agreed.issues.join("; "))
+    const reworded = validatePack(
+      validPack({
+        methods: {
+          asked,
+          geo: {
+            ...geoMethod(),
+            assumptions: ["town centre means the named civic square in the berths table"],
+          },
+        },
+        berths: { ports: [berthRow()] },
+      })
+    )
+    assert.equal(reworded.ok, false, "a reworded shared assumption was accepted")
+    assert.ok(
+      reworded.issues.some((i) => /town centre means/.test(i) && /asked/.test(i) && /geo/.test(i)),
+      reworded.issues.join("; ")
+    )
+    // A method that stays silent on the term is not a disagreement: only the
+    // asked method carries the sentence, and there is nothing to compare.
+    assert.equal(
+      validatePack(
+        validPack({ methods: { asked, geo: geoMethod() }, berths: { ports: [berthRow()] } })
+      ).ok,
+      true
+    )
+    // Neither is one method repeating its own sentence.
+    assert.equal(
+      validatePack(
+        validPack({
+          methods: { asked: { ...asked, assumptions: [sentence, sentence] } },
+        })
+      ).ok,
+      true
+    )
+  })
+
   it("the berth table is hashed, so it cannot drift silently (expected)", () => {
     const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
     assert.ok(HASH_KEYS.includes("berths"), "berths is outside the content hash")
