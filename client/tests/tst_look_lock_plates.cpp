@@ -5,28 +5,44 @@
 // buffer" for weeks, silently.
 //
 // This is the seam that was missing. leaveby-fixture.json sits beside the
-// plates and records, verbatim, the leave-by strings the capture painted. This
-// test reads the same strings out of the live fixture and compares. Change
-// travelMeta and this test fails, naming the key, the recorded value and the
-// live one - so the fixture edit and the re-capture land together or not at all.
+// plates and records the leave-by day row of the fixture as it stood when the
+// PNGs were taken. capture-look-lock.ps1 reads those values out of the fixture
+// FILE, not off the window - the only thing it asserts about actual pixels is
+// the skin ground - so what the record pins is the DATA VERSION the plates were
+// captured beside. Change travelMeta and this test fails, naming the key, the
+// recorded value and the live one, so the fixture edit and the re-capture land
+// together or not at all.
+//
+// The record equals what the plates PAINTED only while look-lock keeps binding
+// each of these keys from the fixture, and that is a second, independent thing
+// to be wrong about: a one-line regression in applyLookLock would paint the
+// engine's string while this file went on agreeing with the fixture, and the
+// gate would stay green through exactly the plate-vs-record divergence it was
+// built to close. So the binding half is gated too, below, by driving
+// LeaveByViewModel under look-lock and reading the painted properties back.
 //
 // It deliberately does NOT compare pixels. A pixel gate would fail on a font
-// hint or a driver change and teach everyone to ignore it. What the plates owe
-// the tree is the DATA VERSION they were captured from, and that is a string
-// comparison.
+// hint or a driver change and teach everyone to ignore it.
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
 #include <QByteArray>
+#include <QChar>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
 #include <QStringList>
+
+#include "FixtureRepository.h"
+#include "FixtureTrip.h"
+#include "LeaveByViewModel.h"
+#include "SkinController.h"
 
 namespace {
 
@@ -95,6 +111,52 @@ QStringList paintedKeys()
     };
 }
 
+/// A recorded key the leave-by page does not paint, with the reason. Recorded
+/// so the plate names which port it is of; the leave-by screen itself shows the
+/// place through `locationTitle`, never through `portTitle` (LeaveByScreen.qml
+/// binds no such property). Anything else in paintedKeys() must be reachable
+/// from a painted property, or the binding case below fails.
+QStringList unpaintedKeys()
+{
+    return QStringList{QStringLiteral("portTitle")};
+}
+
+/// Every recorded key mapped to the string the look-locked page actually paints
+/// it into. Two keys share one property on purpose: `clockLabel` and
+/// `shipTimeLabel` are joined into the header line, and `allAboard` and
+/// `travelMeta` into the meta line under the numeral.
+QHash<QString, QString> paintedValues(const LeaveByViewModel &vm,
+                                      const QJsonObject &fixtureDay)
+{
+    const QString clockLabel = fixtureDay.value(QStringLiteral("clockLabel")).toString();
+    const QString shipLabel = fixtureDay.value(QStringLiteral("shipTimeLabel")).toString();
+    const QString allAboard = fixtureDay.value(QStringLiteral("allAboard")).toString();
+    const QString travelMeta = fixtureDay.value(QStringLiteral("travelMeta")).toString();
+    // The two composed lines are rebuilt from the RECORDED halves and compared
+    // whole, so a half that stopped being bound moves the composed string and
+    // is caught by the key it belongs to.
+    QHash<QString, QString> out;
+    out.insert(QStringLiteral("clockLabel"),
+               vm.clockLine() == clockLabel + QLatin1Char(' ') + shipLabel ? clockLabel
+                                                                          : vm.clockLine());
+    out.insert(QStringLiteral("shipTimeLabel"),
+               vm.clockLine() == clockLabel + QLatin1Char(' ') + shipLabel ? shipLabel
+                                                                          : vm.clockLine());
+    const QString meta = QStringLiteral("All aboard %1 %2 %3")
+                             .arg(allAboard, QString(QChar(0x00B7)), travelMeta);
+    out.insert(QStringLiteral("allAboard"),
+               vm.leaveByMeta() == meta ? allAboard : vm.leaveByMeta());
+    out.insert(QStringLiteral("travelMeta"),
+               vm.leaveByMeta() == meta ? travelMeta : vm.leaveByMeta());
+    out.insert(QStringLiteral("groupTitle"), vm.groupTitle());
+    out.insert(QStringLiteral("leaveBy"), vm.leaveBy());
+    out.insert(QStringLiteral("locationMeta"), vm.locationMeta());
+    out.insert(QStringLiteral("locationTitle"), vm.locationTitle());
+    out.insert(QStringLiteral("positionLabel"), vm.positionLabel());
+    out.insert(QStringLiteral("slackLine"), vm.slackLine());
+    return out;
+}
+
 /// The one comparison this guard is made of, factored out so the rejection
 /// case can run it against a planted stale value instead of asserting about
 /// the assertion.
@@ -120,8 +182,19 @@ private slots:
     void itRecordsExactlyThePaintedKeys();
     void everyRecordedValueMatchesTheLiveFixture();
     void itRecordsTheGroupRowsThePlatesPaint();
+    void everyRecordedKeyStillReachesThePaintedPage();
     void aChangedFixtureValueIsCaught();
+
+private slots:
+    void cleanup();
 };
+
+void TstLookLockPlates::cleanup()
+{
+    // Look-lock is a process static. A case that set it would otherwise decide
+    // what the next one measures.
+    SkinController::setLookLock(false);
+}
 
 void TstLookLockPlates::theFingerprintSitsBesideThePlates()
 {
@@ -199,6 +272,47 @@ void TstLookLockPlates::itRecordsTheGroupRowsThePlatesPaint()
                                        "captured [%1], fixture now [%2]")
                             .arg(recordedLines.join(QStringLiteral(" | ")),
                                  liveLines.join(QStringLiteral(" | ")))));
+}
+
+void TstLookLockPlates::everyRecordedKeyStillReachesThePaintedPage()
+{
+    // The binding half. The record only equals what the plates painted while
+    // look-lock keeps binding each of these keys from the fixture. Leave one
+    // key on the engine path - travelMeta is the one that already went stale
+    // once - and the plates would show "15 min taxi + buffer" while this file
+    // went on recording "17 min walk + buffer" and the gate stayed green.
+    FixtureTrip trip(nullptr);
+    QVERIFY(trip.load(QStringLiteral(TP_FIXTURE_JSON)));
+    FixtureRepository repo(&trip);
+
+    SkinController::setLookLock(true);
+    LeaveByViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    const QJsonObject fields =
+        readObject(fingerprintPath()).value(QStringLiteral("fields")).toObject();
+    const QJsonObject day = liveDay(readObject(QStringLiteral(TP_FIXTURE_JSON)));
+    QVERIFY2(!day.isEmpty(), "the fixture has no day on its own liveDate");
+
+    const QHash<QString, QString> painted = paintedValues(vm, day);
+    // Neither list may rot: every painted key is covered or cited, and a
+    // citation for a key that IS painted is itself a failure.
+    QStringList covered = painted.keys() + unpaintedKeys();
+    covered.sort();
+    QStringList expected = paintedKeys();
+    expected.sort();
+    QCOMPARE(covered, expected);
+
+    for (const QString &key : paintedKeys()) {
+        if (unpaintedKeys().contains(key))
+            continue;
+        QCOMPARE(painted.value(key), fields.value(key).toString());
+    }
+
+    // And the group card, which is a list rather than a field.
+    QVERIFY(vm.groupRows());
+    QCOMPARE(vm.groupRows()->rowCount(),
+             readObject(fingerprintPath()).value(QStringLiteral("groupRows")).toArray().size());
 }
 
 void TstLookLockPlates::aChangedFixtureValueIsCaught()

@@ -526,7 +526,8 @@ void AssetChannel::ensureOccasions()
         // holds the server's current answer, so the flip paints from it and
         // issues no second GET for a day already listed in this process.
         QJsonArray items;
-        if (m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(), &items)) {
+        if (m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(),
+                                             m_occasionDayId, &items)) {
             m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId, m_occasionAllAboard);
             // Those rows came off the wire, so the chip stays silent (K4): this
             // is not the stale last-good of a failed read.
@@ -542,13 +543,20 @@ void AssetChannel::ensureOccasions()
     loadOccasionLastGood(); // the cache paints before any request is made
     m_occasionState = kChecking;
     notifyChanged();
-    authenticateThen(false, [this](bool ok) {
+    // The day this request belongs to, captured at the moment it is issued.
+    // Nothing cancels a request when the day flips, so the pair travels with
+    // the callbacks and every leg checks it before it touches shared state.
+    const QString dateKey = occasionDateKey();
+    const QString dayId = m_occasionDayId;
+    authenticateThen(false, [this, dateKey, dayId](bool ok) {
+        if (occasionRequestIsStale(dateKey, dayId))
+            return;
         if (!ok) {
             // K4 case 1: the painted rows stay, and the chip says why.
             finishOccasions(m_authOutcome, QStringLiteral("login failed"));
             return;
         }
-        listOccasions();
+        listOccasions(dateKey, dayId);
     });
 }
 
@@ -558,7 +566,8 @@ void AssetChannel::loadOccasionLastGood()
     // listUrl, so the store is here too. Same all-or-nothing rule the identity
     // path follows.
     QJsonArray items;
-    if (!m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(), &items))
+    if (!m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(), m_occasionDayId,
+                                          &items))
         return;
     // K16: the store holds raw server rows, so every load remaps them.
     m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId, m_occasionAllAboard);
@@ -581,18 +590,45 @@ int AssetChannel::occasionRefreshMs() const
     return m_descriptor.refreshMs > 0 ? m_descriptor.refreshMs : 60000;
 }
 
-void AssetChannel::listOccasions()
+/// True when the day moved on while this request was in flight, in which case
+/// the caller must touch nothing.
+///
+/// setOccasionDay clears the painted rows and cancels nothing, and
+/// ensureOccasions for the NEW day early-returns on the in-flight flag - so an
+/// unguarded reply for the old day would be stored under the new day's date
+/// key, mapped with the new day's id stamped over every row, judged against the
+/// new day's all-aboard, and left in last-good.json as the new day's answer
+/// across restarts. Releasing the flag and re-driving ensure here is what
+/// actually fetches the day the user is now looking at: it was refused its own
+/// request, and nothing else would ask again until the K24 timer came round.
+bool AssetChannel::occasionRequestIsStale(const QString &dateKey, const QString &dayId)
 {
-    const QUrl url = m_descriptor.occasions.listUrl(QUrl(m_baseUrl), m_occasionDayId);
-    m_router.get(url, m_token, [this](const ArtworkReply &reply) {
+    if (dateKey == occasionDateKey() && dayId == m_occasionDayId)
+        return false;
+    m_occasionInFlight = false;
+    ensureOccasions();
+    return true;
+}
+
+void AssetChannel::listOccasions(const QString &dateKey, const QString &dayId)
+{
+    const QUrl url = m_descriptor.occasions.listUrl(QUrl(m_baseUrl), dayId);
+    m_router.get(url, m_token, [this, dateKey, dayId](const ArtworkReply &reply) {
         if (reply.status != 200) {
+            if (occasionRequestIsStale(dateKey, dayId))
+                return;
             // K4 case 1 again, on the list leg. Rows and source are untouched.
             finishOccasions(reply.status == 0 ? kOffline : kFailed,
                             QStringLiteral("occasion list failed"));
             return;
         }
         const QJsonArray items = itemsOf(reply);
-        storeOccasionList(occasionDateKey(), m_occasionDayId, items);
+        // Stored under the date that was ASKED for, whether or not the visible
+        // day has moved: these rows are that day's truth either way, so its
+        // next visit is a cache hit rather than a second GET.
+        storeOccasionList(dateKey, dayId, items);
+        if (occasionRequestIsStale(dateKey, dayId))
+            return;
         m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId, m_occasionAllAboard);
         // K4 case 2: a 200 with no items is the server saying "no rows". The
         // cached rows for that date go with it, so a cancelled excursion

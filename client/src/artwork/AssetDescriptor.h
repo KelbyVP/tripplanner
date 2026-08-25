@@ -73,7 +73,12 @@ struct AssetOccasionOps {
     /// K16 interim store: raw server items keyed by yyyy-MM-dd, remapped on
     /// every load. A hit carrying an empty array is an answered empty day, not
     /// a miss, so cacheRead reports the hit through its return value.
-    bool (*cacheRead)(const QString &root, const QString &dateKey, QJsonArray *out);
+    ///
+    /// The day id is part of the read, not only of the write: an entry filed
+    /// under this date but recorded against another day is not this day's
+    /// last-good, and serving it would paint one day's rows under another.
+    bool (*cacheRead)(const QString &root, const QString &dateKey, const QString &dayId,
+                      QJsonArray *out);
     bool (*cacheWrite)(const QString &root, const QString &dateKey,
                        const QString &dayId, const QJsonArray &items);
 };

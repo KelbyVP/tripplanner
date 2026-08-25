@@ -41,7 +41,8 @@ private slots:
 
     void theRefreshIntervalIsTheDescriptorSixtySeconds();
     void theRepositoryHandsTheDaysAllAboardToTheDiary();
-    void aDayWithNoAllAboardColumnPaintsNoRedRow();
+    void aDayWithNoAllAboardColumnStillPaintsOneRedRow();
+    void anAllAboardStoredWithWhitespaceAnswersTheSameToBothReaders();
     void theTimerDoesNotReListBeforeTheInterval();
     void theTimerReListsAfterTheIntervalAndTheRowsFollow();
     void aRefreshWhileOneIsInFlightDoesNotStackASecondList();
@@ -360,11 +361,12 @@ void TstOccasionRepository::theRepositoryHandsTheDaysAllAboardToTheDiary()
     QVERIFY(!rows.at(0).critical);
 }
 
-void TstOccasionRepository::aDayWithNoAllAboardColumnPaintsNoRedRow()
+void TstOccasionRepository::aDayWithNoAllAboardColumnStillPaintsOneRedRow()
 {
     // Migration 013 is not on :8091 yet, so every live day arrives with an
-    // empty all_aboard. Fail closed: no red row at all, rather than red on the
-    // 08:00 ashore leg that shares the `transit` kind.
+    // empty all_aboard - and the day still has a gangway to cross. The LAST
+    // transit row is red; never both, and never the 08:00 ashore leg that
+    // shares the `transit` kind.
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     FakeArtworkTransport fake;
@@ -381,8 +383,52 @@ void TstOccasionRepository::aDayWithNoAllAboardColumnPaintsNoRedRow()
     DayTripRepository repo(&fixture, &identity, &occasions);
 
     QTRY_COMPARE(repo.occasions().size(), 6);
-    for (const Occasion &row : repo.occasions())
-        QVERIFY2(!row.critical, qPrintable(row.name));
+    int red = 0;
+    for (const Occasion &row : repo.occasions()) {
+        if (row.critical)
+            ++red;
+    }
+    QCOMPARE(red, 1);
+    QCOMPARE(repo.occasions().at(3).name, QStringLiteral("Return to ship"));
+    QVERIFY(repo.occasions().at(3).critical);
+    QVERIFY(!repo.occasions().at(0).critical);
+}
+
+void TstOccasionRepository::anAllAboardStoredWithWhitespaceAnswersTheSameToBothReaders()
+{
+    // One stored value, two readers, and until this they disagreed. The server
+    // validates all_aboard through a parse that TRIMS and 013 puts no pattern
+    // on the column, so " 16:30" was a 200 and " 16:30" is what a pre-fix row
+    // still returns. The diary trimmed and painted the gangway-close row red;
+    // DayRow::allAboardMin went through the strict no-trim parse and stayed
+    // absent, so Brief 13's leave-by chip vanished on the very day the diary
+    // was warning about that deadline. Both now read one trimmed string.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QJsonArray days;
+    days.append(dayJson(kDayId, kHalifaxKey, QStringLiteral("port"),
+                        QStringLiteral("Halifax"), QStringLiteral("Canada"),
+                        QStringLiteral(" 16:30 ")));
+    FakeArtworkTransport fake;
+    scriptCalendar(fake, days);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200,
+                listBody(portTemplateItems()));
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel occasions(fake, kOccasionDescriptor);
+    configure(identity, daysRoot(dir));
+    identity.setLiveDateOverride(kHalifax);
+    configure(occasions, diaryRoot(dir));
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &identity, &occasions);
+
+    QTRY_COMPARE(repo.occasions().size(), 6);
+    const DayRow *day = repo.visibleDay();
+    QVERIFY(day);
+    QVERIFY2(day->allAboardMin.has_value(),
+             "the leave-by reader dropped a clock the diary reader accepted");
+    QCOMPARE(day->allAboardMin.value(), 16 * 60 + 30);
+    QVERIFY(repo.occasions().at(3).critical); // Return to ship, ends 16:30
 }
 
 void TstOccasionRepository::theTimerDoesNotReListBeforeTheInterval()

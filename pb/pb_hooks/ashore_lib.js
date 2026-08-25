@@ -71,9 +71,44 @@ function validateDayAshore(values) {
   return errors
 }
 
+/**
+ * The canonical STORED form of the three clock columns.
+ *
+ * Validation trims (parseShipTime, timeline_lib.js:33) and migration 013 puts
+ * no pattern on the columns, so a PATCH of `days.all_aboard = " 16:30"` - a
+ * paste with a leading space - is a 200, and " 16:30" is what the wire hands
+ * back for ever. The client then has two readers of one legal value and they
+ * disagree: the diary path trims and paints the gangway-close row red, while
+ * TimeDomain::parseShipHhmm is strict and no-trim, so the leave-by chip
+ * vanishes on the very day the diary is warning about that deadline.
+ *
+ * The root cause is here, not there: a value the server accepted after
+ * trimming must be the value the server stores. Trimming is not RESCUING -
+ * " 8:00 " normalizes to "8:00" and validateDayAshore still answers with the
+ * 400, so the padding rule is untouched.
+ *
+ * Pure: it names what must change and writes nothing. The wired half
+ * (after_write_lib.assertDayAshore) does the record.set.
+ *
+ * @param {object} values plain values bag, never a PocketBase record
+ * @returns {object} only the fields whose stored value must change
+ */
+function normalizeDayAshore(values) {
+  var v = values && typeof values === "object" ? values : {}
+  var out = {}
+  for (var i = 0; i < ASHORE_TIME_FIELDS.length; i++) {
+    var f = ASHORE_TIME_FIELDS[i]
+    if (isBlank(v[f])) continue // a blank column is a day nobody goes ashore on
+    var trimmed = String(v[f]).trim()
+    if (trimmed !== v[f]) out[f] = trimmed
+  }
+  return out
+}
+
 module.exports = {
   ASHORE_TIME_FIELDS: ASHORE_TIME_FIELDS,
   ASHORE_MINUTE_FIELDS: ASHORE_MINUTE_FIELDS,
   parseShipTime: timeline.parseShipTime,
+  normalizeDayAshore: normalizeDayAshore,
   validateDayAshore: validateDayAshore,
 }

@@ -215,7 +215,8 @@ private:
     bool occasionListIsFresh(const QString &dateKey) const;
     /// K24's interval, read off the descriptor rather than typed twice.
     int occasionRefreshMs() const;
-    void listOccasions();
+    void listOccasions(const QString &dateKey, const QString &dayId);
+    bool occasionRequestIsStale(const QString &dateKey, const QString &dayId);
     /// One place writes the store and stamps the date as freshly listed, so the
     /// visible list and the prefetch walk cannot record it differently.
     void storeOccasionList(const QString &dateKey, const QString &dayId,

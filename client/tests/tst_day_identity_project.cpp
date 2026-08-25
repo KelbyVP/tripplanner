@@ -136,6 +136,7 @@ private slots:
     void aStringTenderAndStringDurationCoerce();
     void anUnusableDurationIsZeroAndANegativeOnePassesThrough();
     void theClocksAreStoredVerbatimAndNeverNormalized();
+    void aStoredClockWithWhitespaceReachesEveryReaderTrimmed();
     void theCallWindowNeverRoutesThroughTheOffsetCoercion();
     void theDurationCoercionDoesNotCallTheOffsetCoercion();
 
@@ -431,6 +432,41 @@ void TstDayIdentityProject::theClocksAreStoredVerbatimAndNeverNormalized()
     QJsonObject day = halifaxJson();
     day.insert(QStringLiteral("arrival"), 800);
     QVERIFY(projectRow(escapeTrip(), day).arrival.isEmpty());
+}
+
+void TstDayIdentityProject::aStoredClockWithWhitespaceReachesEveryReaderTrimmed()
+{
+    // Two client readers, one legal stored value, two answers. The server
+    // validates all_aboard through a parse that TRIMS, and 013 puts no pattern
+    // on the column, so " 16:30" was a 200 and " 16:30" is what a pre-fix row
+    // still returns. The diary trims and paints the gangway-close row red;
+    // TimeDomain::parseShipHhmm is strict and no-trim, so the leave-by chip
+    // disappears on the same day. The projection is the client's one wire seam,
+    // so the whitespace dies here and both readers see one string.
+    //
+    // Padding is NOT rescued: " 8:00 " is still "8:00", still unusable, still
+    // hidden by K5. Trimming is not normalizing a format.
+    const DayIdentityRow row = projectRow(
+        escapeTrip(),
+        withCallWindow(halifaxJson(), QStringLiteral("\t08:00"),
+                       QStringLiteral("08:00 "), QStringLiteral(" 16:30 "),
+                       false, 0, 0, 0));
+    QCOMPARE(row.arrival, QStringLiteral("08:00"));
+    QCOMPARE(row.gangwayOpen, QStringLiteral("08:00"));
+    QCOMPARE(row.allAboardHhmm, QStringLiteral("16:30"));
+
+    const DayIdentityRow unpadded = projectRow(
+        escapeTrip(),
+        withCallWindow(halifaxJson(), QStringLiteral(" 8:00 "), QJsonValue(),
+                       QJsonValue(), false, 0, 0, 0));
+    QCOMPARE(unpadded.arrival, QStringLiteral("8:00"));
+
+    // A blank column stays blank rather than becoming a written empty string.
+    const DayIdentityRow blank = projectRow(
+        escapeTrip(),
+        withCallWindow(halifaxJson(), QStringLiteral("   "), QJsonValue(),
+                       QJsonValue(), false, 0, 0, 0));
+    QVERIFY(blank.arrival.isEmpty());
 }
 
 void TstDayIdentityProject::theCallWindowNeverRoutesThroughTheOffsetCoercion()
