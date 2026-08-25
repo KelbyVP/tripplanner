@@ -1,5 +1,7 @@
 ﻿# Phase A depth 3 - content manifest - 2026-08-23
 
+**Superseded by `docs/phase-a-depth4-2026-08-25.md`**, taken after migrations `013`/`014`/`015` were deployed to production on 2026-08-25; three collections moved between the two snapshots (`walks` is new from `015`; `captions` 0 -> 17 because the timeline seed's day writes fired the newly deployed `derive.pb.js` enqueue; `notice_log` 130 -> 154, append-only delivery), and nothing else did. Kept, not deleted, for its historical measurements.
+
 Dated production content snapshot taken immediately after the `012_autodate` migration.
 Supersedes `docs/phase-a-depth2-2026-08-21.md` as the manifest `tools/verify-prod.ps1` asserts against.
 Per collection: row count and sha256 of ids sorted (UTF-8, LF-joined, no trailing newline).

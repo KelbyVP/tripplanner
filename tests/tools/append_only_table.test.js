@@ -19,7 +19,12 @@ import {
 import { parseManifestMarkdown } from "../../tools/content-manifest-lib.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const MANIFEST = "docs/phase-a-depth3-2026-08-23.md"
+// The CURRENT manifest, not a historical one. A re-baseline mints the next
+// depth and this constant must follow it, or the manifest the probe actually
+// asserts against sits outside the growth cross-check - which is the whole
+// point of the check. `newestManifest()` below fails the gate if it lags.
+const MANIFEST = "docs/phase-a-depth4-2026-08-25.md"
+const MANIFEST_RE = /^phase-a-depth(\d+)-\d{4}-\d{2}-\d{2}\.md$/
 const SCAN_DIRS = ["tools", "pb/pb_hooks"]
 const SKIP_DIRS = new Set(["vendor", "node_modules"])
 
@@ -153,7 +158,47 @@ describe("append-only table", () => {
     }
   })
 
-  it("agrees with the depth-3 manifest in both directions (structural)", () => {
+  it("gates the newest manifest on disk, not a superseded one (structural)", () => {
+    // The filename is not the definition; the format is. `phase-a-depth1` is a
+    // dated `data.db` copy record with no Collections table, and it is not a
+    // content manifest. Anything that carries the table must parse.
+    const found = readdirSync(join(root, "docs"))
+      .map((name) => ({ name, m: MANIFEST_RE.exec(name) }))
+      .filter((e) => e.m)
+      .map((e) => ({ rel: "docs/" + e.name, depth: Number(e.m[1]) }))
+      .filter((e) => /## Collections/.test(readFileSync(join(root, e.rel), "utf8")))
+    assert.ok(found.length > 1, "expected several dated manifests")
+    const newest = found.sort((a, b) => b.depth - a.depth)[0]
+    assert.equal(
+      MANIFEST,
+      newest.rel,
+      "MANIFEST must name the current manifest; a re-baseline moves it"
+    )
+    // A script that defaults to a manifest defaults to the current one. The
+    // rehearsal's fallback is the only such default in the tree, and it went
+    // stale silently twice before this assertion existed.
+    const rehearsal = readFileSync(join(root, "tools/restore-rehearsal.ps1"), "utf8")
+    assert.ok(
+      rehearsal.includes(newest.rel.replace("docs/", "docs\\")),
+      "tools/restore-rehearsal.ps1 default manifest must be " + newest.rel
+    )
+    // Every superseded manifest must still parse. A three-column legacy file
+    // (no Growth cell) reads as all-pinned, the strict direction, so marking
+    // one superseded can never silence its own historical assertions.
+    for (const entry of found) {
+      const parsed = parseManifestMarkdown(readFileSync(join(root, entry.rel), "utf8"))
+      assert.equal(parsed.depth, entry.depth, entry.rel + " heading depth")
+      assert.ok(parsed.collections.length > 0, entry.rel + " has rows")
+      for (const c of parsed.collections) {
+        assert.ok(
+          c.growth === "pinned" || c.growth === growthClass(c.name),
+          entry.rel + " row " + c.name + " growth " + c.growth
+        )
+      }
+    }
+  })
+
+  it("agrees with the current manifest in both directions (structural)", () => {
     const parsed = parseManifestMarkdown(readFileSync(join(root, MANIFEST), "utf8"))
     const declared = new Set(
       parsed.collections.filter((c) => c.growth === "append-only").map((c) => c.name)

@@ -92,8 +92,9 @@ carrying `created`/`updated`, so `captions` there can republish. A native Pocket
 as the rollback point. The safety check passed: all 31 pre-existing collections identical in both
 row count and `ids_sha256` before and after — schema changed, data did not. The two collections
 `012` found missing (`packing_plans`, `captions`, from migrations `009` and `011`, never
-previously applied to production) arrived empty. The current content manifest is
-`docs/phase-a-depth3-2026-08-23.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
+previously applied to production) arrived empty. That run's content manifest was
+`docs/phase-a-depth3-2026-08-23.md`, now itself superseded by
+`docs/phase-a-depth4-2026-08-25.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
 live read-only probe against it passed on capture day: `PASS  rules 33/33  counts 33/33
 unique-index idx_tasks_concern`. That line has since gained a `growth 3 append-only` field — see
 "Production probe" below for why, and for the `notice_log` count drift that forced it.
@@ -384,14 +385,18 @@ fixture label; artwork and captions manifests; asset names in `client/CMakeLists
 ### Production probe
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth3-2026-08-23.md
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth4-2026-08-25.md
 ```
 
 Read-only superuser probe against live `:8091`. Asserts rules vs `RULES`, row counts and id hashes
-vs `docs/phase-a-depth3-2026-08-23.md` — the current manifest, taken immediately after the `012`
-migration and superseding `docs/phase-a-depth2-2026-08-21.md` (kept, marked superseded, for its
-historical measurements). No manifest-absent collections remain: `packing_plans` and `captions`
-are both present in the depth-3 manifest, empty. No canary write.
+vs `docs/phase-a-depth4-2026-08-25.md` — the current manifest, taken after `013`/`014`/`015`
+reached production, superseding `docs/phase-a-depth3-2026-08-23.md` and, before it,
+`docs/phase-a-depth2-2026-08-21.md` (both kept, both marked superseded, for their historical
+measurements). Depth 4 pins 34 collections, three of them `append-only` (`notice_log`,
+`artworks`, `captions`) — the Growth column, cross-checked against `tools/lib/append-only.mjs`,
+so a hand-edited manifest cannot silence its own gate. First live run 2026-08-25:
+`PASS  rules 34/34  counts 34/34  growth 3 append-only  unique-index idx_tasks_concern`.
+No canary write.
 
 **A collection carries a growth class, and it lives in code.** `tools/lib/append-only.mjs` is the
 one home: `notice_log`, `artworks` and `captions` are `append-only`, everything else is `pinned`.
@@ -467,7 +472,7 @@ Port 8090 is Health Tracker — do not touch it. Ops entry points are
 EXECUTED). 33 collections, all 33 carrying `created`/`updated`; `captions` can republish there.
 Rollback point is the native PocketBase backup `pre-012-autodate-2026-08-23.zip`
 (223,187,457 bytes) — restoring it is a `pb_data` restore, never `migrate down` (A.3). Current
-content manifest: `docs/phase-a-depth3-2026-08-23.md`.
+content manifest: `docs/phase-a-depth4-2026-08-25.md` (34 collections, after `013`/`014`/`015`).
 
 ## Server architecture
 
