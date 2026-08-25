@@ -45,6 +45,84 @@ function Clear-LocalPocketBasePort {
 
 <#
 .SYNOPSIS
+  Read a text file that another process is still writing to.
+.DESCRIPTION
+  The boot log is a redirected stdout stream the PocketBase process holds open,
+  so it must be opened with FileShare.ReadWrite. A missing or unreadable file
+  is an empty string, never a throw: the caller is in the middle of deciding
+  whether a boot is good, and a log it cannot read is not evidence of anything.
+#>
+function Read-SharedText {
+  param([string]$Path)
+
+  if (-not $Path) { return "" }
+  if (-not (Test-Path $Path)) { return "" }
+  try {
+    $fs = New-Object -TypeName System.IO.FileStream -ArgumentList `
+      $Path, ([System.IO.FileMode]::Open), ([System.IO.FileAccess]::Read),
+      ([System.IO.FileShare]::ReadWrite)
+    try {
+      $sr = New-Object -TypeName System.IO.StreamReader -ArgumentList $fs
+      try { return $sr.ReadToEnd() } finally { $sr.Dispose() }
+    } finally { $fs.Dispose() }
+  } catch {
+    return ""
+  }
+}
+
+<#
+.SYNOPSIS
+  Every "failed to execute <file>" complaint in a PocketBase boot log.
+.DESCRIPTION
+  A *.pb.js that fails to LOAD does not stop the boot. PocketBase 0.39 prints
+
+    failed to execute bad.pb.js:
+     - ReferenceError: cronAddd is not defined at pb.js:1:9(4)
+
+  and then serves anyway, so /api/health answers 200 while every registration
+  in that file is silently absent - the reminder cron never fires again and no
+  error surfaces anywhere but this log. Measured 2026-08-25 against the real
+  0.39.5 exe.
+
+  A static guard cannot close that class: tests/schema/hook_entry_shape.test.js
+  bans two token shapes, and a typo'd registration global, goja-rejected
+  syntax, a top-level throw or Object.assign(exports, ...) all evade it and all
+  raise at boot. The boot itself is the only place that sees them all, and the
+  gate already performs one. This function is how the gate reads it.
+
+  The continuation lines (" - ReferenceError: ...") are kept with their header:
+  the gate deletes _verify\ on success, so the thrown message is the only thing
+  the operator will ever see.
+.OUTPUTS
+  String[] - one entry per failing hook file. Empty when the boot was clean.
+#>
+function Get-HookLoadErrors {
+  param([string]$LogFile, [string]$ErrFile)
+
+  $hits = @()
+  foreach ($path in @($LogFile, $ErrFile)) {
+    $text = Read-SharedText -Path $path
+    if (-not $text) { continue }
+    $lines = $text -split "`r?`n"
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -notmatch 'failed to execute\s+\S+') { continue }
+      $msg = $lines[$i].Trim()
+      $j = $i + 1
+      while ($j -lt $lines.Count -and $lines[$j] -match '^\s*-\s') {
+        $msg += " " + $lines[$j].Trim()
+        $j++
+      }
+      $hits += $msg
+      $i = $j - 1
+    }
+  }
+  # Comma, deliberately: PowerShell unrolls a returned array, so an empty one
+  # would arrive at the caller as $null and @($null).Count is 1, not 0.
+  return ,$hits
+}
+
+<#
+.SYNOPSIS
   Start a local PocketBase and wait until it answers /api/health.
 .DESCRIPTION
   Throws on every failure path - port still held, exe missing, process exited
@@ -121,6 +199,18 @@ function Start-LocalPocketBase {
   if (-not $healthy) {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
     throw "pocketbase did not become healthy on $baseUrl"
+  }
+
+  # HEALTHY IS NOT THE SAME AS LOADED. The log above is read only when the
+  # process exits early; a hook that raises at load lets the process live, so
+  # that path never sees it and this one used to discard the log. Every caller
+  # then checked an instance whose hooks were partly missing. Read it here
+  # instead - the boot the gate already performs is the only check in the tree
+  # that executes a *.pb.js the way PocketBase does.
+  $hookErrors = Get-HookLoadErrors -LogFile $LogFile -ErrFile $ErrFile
+  if ($hookErrors.Count -gt 0) {
+    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    throw ("hook failed to load at boot: " + ($hookErrors -join " | "))
   }
 
   return @{

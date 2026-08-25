@@ -22,16 +22,26 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { DatabaseSync } from "node:sqlite"
 import {
   libsOnlyFiles,
   buildLibsOnlyDir,
   migrateArgs,
   mainArgs,
   runMigrateUp,
+  dataDirIsHeldOpen,
 } from "../../tools/migrate-up.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -218,3 +228,154 @@ describe("runMigrateUp", () => {
     }
   })
 })
+
+/**
+ * THE ACCIDENTAL-LIVE-TARGET HOLE.
+ *
+ * This tool takes no port and refuses no host, so "does it refuse to run
+ * against 8090/8091 by accident" has to be answered somewhere else: the thing
+ * it can be pointed at wrongly is a DATA DIR, and the wrong one is the one a
+ * running server holds open. SQLite in WAL mode admits a second writer, so
+ * `pocketbase migrate up --dir <live pb_data>` applies DDL underneath the
+ * serving instance. That instance's in-memory collections cache is then stale
+ * until it restarts - a write arriving in that window validates against the
+ * old schema - and lock contention from live traffic can fail the migrate
+ * part-way through.
+ *
+ * The tool's own charter is "an operator asked to do it by hand is the next
+ * outage", and the ordered sequence in CLAUDE.md reads copy, migrate, restart,
+ * with no stop step, which is exactly the sequence that lands here.
+ *
+ * WHAT WAS MEASURED (2026-08-25, real pocketbase.exe 0.39.5 serving a scratch
+ * pb_data on loopback): renaming data.db, data.db-shm or data.db-wal all fail
+ * with IOException while the server runs, and all three succeed a second after
+ * it stops. Windows SQLite opens the database without FILE_SHARE_DELETE, so a
+ * rename is a true liveness probe. Existence alone is NOT: a killed process
+ * leaves -shm and -wal behind, and both renamed fine once it was gone.
+ *
+ * The probe target is data.db-shm rather than data.db, deliberately. It is the
+ * file whose loss costs nothing - SQLite rebuilds it from the -wal - so a
+ * probe interrupted between the two renames cannot leave the database
+ * unopenable, which renaming data.db itself could.
+ */
+describe("migrating a data dir a live server holds open", () => {
+  /** A live SQLite WAL connection: the same VFS, the same share flags. */
+  function holdOpen(dataDir) {
+    const db = new DatabaseSync(join(dataDir, "data.db"))
+    db.exec("PRAGMA journal_mode=WAL")
+    db.exec("CREATE TABLE IF NOT EXISTS probe (a INTEGER)")
+    db.exec("INSERT INTO probe (a) VALUES (1)")
+    return db
+  }
+
+  it("refuses, and never spawns pocketbase at all (error)", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "tp-live-data-"))
+    const db = holdOpen(dataDir)
+    let spawned = 0
+    try {
+      assert.equal(existsSync(join(dataDir, "data.db-shm")), true, "no WAL index to probe")
+      assert.throws(
+        () =>
+          runMigrateUp({
+            pbExe,
+            dataDir,
+            migrationsDir: migDir,
+            hooksDir,
+            exec: () => {
+              spawned++
+              return { status: 0, stdout: "", stderr: "" }
+            },
+          }),
+        /server is running on this data dir/
+      )
+      // Refusing AFTER running the migrate would be a report, not a guard.
+      assert.equal(spawned, 0, "pocketbase was launched against the live data dir")
+    } finally {
+      db.close()
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it("sees the live holder through dataDirIsHeldOpen (expected)", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "tp-live-data-"))
+    const db = holdOpen(dataDir)
+    try {
+      assert.equal(dataDirIsHeldOpen(dataDir), true)
+    } finally {
+      db.close()
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it("a stale -shm from a killed server is not a live server (edge)", () => {
+    // Stop-Process leaves -shm and -wal on disk. Treating their existence as
+    // liveness would refuse every migrate after a hard restart - a guard that
+    // blocks the recovery is a worse outage than the one it prevents.
+    const dataDir = mkdtempSync(join(tmpdir(), "tp-stale-data-"))
+    try {
+      writeFileSync(join(dataDir, "data.db"), "")
+      writeFileSync(join(dataDir, "data.db-shm"), "")
+      writeFileSync(join(dataDir, "data.db-wal"), "")
+      assert.equal(dataDirIsHeldOpen(dataDir), false)
+      // The probe renames and renames back; it must leave the dir as it found it.
+      assert.equal(existsSync(join(dataDir, "data.db-shm")), true, "the probe ate the WAL index")
+      assert.equal(
+        readdirSync(dataDir).filter((n) => n.indexOf("probe") >= 0).length,
+        0,
+        "the probe left a scratch name behind: " + readdirSync(dataDir).join(", ")
+      )
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it("a dir with no WAL index, or no dir at all, is quiescent (boundary)", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "tp-cold-data-"))
+    try {
+      assert.equal(dataDirIsHeldOpen(dataDir), false)
+      writeFileSync(join(dataDir, "data.db"), "")
+      assert.equal(dataDirIsHeldOpen(dataDir), false)
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+    assert.equal(dataDirIsHeldOpen(join(tmpdir(), "tp-no-such-data-dir")), false)
+  })
+
+  it("a quiescent dir still migrates (expected)", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "tp-quiet-data-"))
+    try {
+      writeFileSync(join(dataDir, "data.db-shm"), "")
+      const result = runMigrateUp({
+        pbExe,
+        dataDir,
+        migrationsDir: migDir,
+        hooksDir,
+        exec: () => ({ status: 0, stdout: "Applied 015_walks.js\n", stderr: "" }),
+      })
+      assert.equal(result.code, 0)
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("the deploy sequence agents actually follow", () => {
+  it("CLAUDE.md's ordered sequence names the stop step (error)", () => {
+    // docs/SESSION-HANDOFF-2026-08-25.md step 3 says "stop the service, then
+    // apply the migrations". CLAUDE.md is the doc an agent reads, and its
+    // ordered sequence said copy, migrate, restart. Two docs disagreeing about
+    // whether the service is running during DDL is how the wrong one gets run.
+    const md = readFileSync(join(root, "CLAUDE.md"), "utf8")
+    const para = /\*\*Migrations apply before hooks ever boot\.\*\*[\s\S]*?\n\n/.exec(md)
+    assert.ok(para, "CLAUDE.md no longer carries the migrate-first paragraph")
+    // The doc is hard-wrapped and the step is bolded, so the phrase is read
+    // off the paragraph with its wrapping and emphasis normalized away.
+    const flat = para[0].replace(/[*`]/g, "").replace(/\s+/g, " ")
+    assert.match(
+      flat,
+      /stop the service/i,
+      "the ordered sequence does not tell the operator to stop the service first"
+    )
+  })
+})
+

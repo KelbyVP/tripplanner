@@ -758,12 +758,19 @@ the list cannot go stale and brick `:8091`.
 **Migrations apply before hooks ever boot.** The 2026-08-25 Walk deploy proved the old
 "hooks first, then migrations, then restart" order cannot work: `pipeline/contract.js` fails
 closed at boot when a descriptor names a collection the schema lacks, so serving new hooks ahead
-of their migration held `:8091` down for about two and a half minutes. The order is: copy
-migrations and hooks, run `node tools/migrate-up.mjs --data <pb_data> ...` (it migrates with a
-libs-only copy of `pb_hooks` it builds itself — migrations require `collection_rules.js`, but no
-`*.pb.js` loads, so nothing registers and no boot contract runs; it also fails closed on the
-output, because PocketBase 0.39 exits 0 on a failed migrate), then restart with the real
-hooksDir. `tests/tools/migrate_up.test.js` holds the tool to a real `pocketbase.exe` run.
+of their migration held `:8091` down for about two and a half minutes. The order is: **stop the
+service**, copy migrations and hooks, run `node tools/migrate-up.mjs --data <pb_data> ...` (it
+migrates with a libs-only copy of `pb_hooks` it builds itself — migrations require
+`collection_rules.js`, but no `*.pb.js` loads, so nothing registers and no boot contract runs; it
+also fails closed on the output, because PocketBase 0.39 exits 0 on a failed migrate), then
+restart with the real hooksDir. The stop step is the one this paragraph used to omit while
+`docs/SESSION-HANDOFF-2026-08-25.md` step 3 carried it: SQLite in WAL mode admits a second
+writer, so migrating a data dir the service still holds applies DDL under a running instance
+whose collections cache stays stale until the restart. `migrate-up.mjs` no longer trusts the
+order — `dataDirIsHeldOpen` renames `data.db-shm` and refuses when the rename is blocked, which
+is liveness rather than mere existence (a killed server leaves `-shm` and `-wal` behind).
+`tests/tools/migrate_up.test.js` holds the tool to a real `pocketbase.exe` run, to a live
+SQLite holder, and to this paragraph naming the stop step.
 
 **A `*.pb.js` never exports.** PocketBase executes each `*.pb.js` as a plain entry script with no
 `module` defined, so a `module.exports` line throws ReferenceError at boot — Node tests never see

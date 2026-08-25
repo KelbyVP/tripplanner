@@ -12,7 +12,12 @@
  *
  * The order that works, encoded here rather than in runbook prose:
  *
- *   1. Copy the new migrations and the new hooks to the destination.
+ *   1. STOP THE SERVICE, then copy the new migrations and the new hooks to
+ *      the destination. Stopping is not optional and not merely tidy: SQLite
+ *      in WAL mode admits a second writer, so migrating a data dir the server
+ *      still holds applies DDL under a running instance whose collections
+ *      cache then stays stale until it restarts. The tool refuses that case
+ *      itself (dataDirIsHeldOpen below) rather than trusting the order.
  *   2. THIS TOOL: `pocketbase migrate up` with hooksDir pointed at a scratch
  *      copy of pb_hooks from which every *.pb.js has been removed. Migrations
  *      legitimately require collection_rules.js and friends from hooksDir
@@ -37,6 +42,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   rmSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -94,6 +100,43 @@ export function buildLibsOnlyDir(hooksDir, destDir) {
   return { copied: files.length, excluded: pbScriptCount(hooksDir) }
 }
 
+/**
+ * True when a live SQLite connection - a serving PocketBase - holds dataDir
+ * open.
+ *
+ * This tool takes no port and refuses no host, so the way it gets pointed at
+ * something live is the DATA DIR. SQLite in WAL mode admits a second writer,
+ * so `pocketbase migrate up --dir <live pb_data>` happily applies DDL
+ * underneath the serving instance: that instance's collections cache is then
+ * stale until it restarts, a write arriving in the window validates against
+ * the old schema, and live lock contention can fail the migrate part-way.
+ *
+ * Measured 2026-08-25 against a real serving pocketbase.exe 0.39.5: renaming
+ * data.db, data.db-shm or data.db-wal all fail while it runs and all succeed
+ * once it stops - Windows SQLite opens the database without FILE_SHARE_DELETE,
+ * so a rename is a true liveness probe. Mere EXISTENCE is not: a killed
+ * process leaves -shm and -wal behind and both renamed fine afterwards, so a
+ * guard keyed on existence would block every recovery after a hard restart.
+ *
+ * The probe renames the -shm rather than data.db itself. A live connection
+ * always maps the -shm, so it is equally diagnostic, and it is the file whose
+ * loss costs nothing - SQLite rebuilds it from the -wal - so a probe
+ * interrupted between the two renames cannot leave a database that will not
+ * open.
+ */
+export function dataDirIsHeldOpen(dataDir) {
+  const shm = join(dataDir, "data.db-shm")
+  if (!existsSync(shm)) return false
+  const probe = shm + ".migrate-probe"
+  try {
+    renameSync(shm, probe)
+  } catch {
+    return true
+  }
+  renameSync(probe, shm)
+  return false
+}
+
 /** The exact argument list, one place, so the test and the run agree. */
 export function migrateArgs({ dataDir, migrationsDir, libsDir }) {
   return [
@@ -117,6 +160,13 @@ export function runMigrateUp({ pbExe, dataDir, migrationsDir, hooksDir, scratchB
   if (!existsSync(pbExe)) throw new Error("pocketbase exe missing at " + pbExe)
   if (!existsSync(migrationsDir)) throw new Error("migrations dir missing at " + migrationsDir)
   if (!existsSync(hooksDir)) throw new Error("hooks dir missing at " + hooksDir)
+  // BEFORE the spawn, never after: refusing once the DDL has already landed
+  // under a serving instance is a report, not a guard.
+  if (dataDirIsHeldOpen(dataDir)) {
+    throw new Error(
+      "a server is running on this data dir; stop it first: " + dataDir
+    )
+  }
   const run =
     exec || ((file, args) => spawnSync(file, args, { encoding: "utf8" }))
   const scratch = mkdtempSync(join(scratchBase || tmpdir(), "tp-libs-only-"))

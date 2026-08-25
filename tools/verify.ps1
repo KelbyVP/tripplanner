@@ -350,6 +350,7 @@ try {
     "tests/tools/provider_registry.test.js",
     "tests/tools/seed_report.test.js",
     "tests/tools/migrate_up.test.js",
+    "tests/tools/hook_boot_errors.test.js",
     "tests/schema/comparator_fields.test.js",
     "tests/schema/hook_entry_shape.test.js",
     "tests/pipeline/contract.test.js",
