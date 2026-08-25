@@ -14,7 +14,6 @@ Per collection: row count and sha256 of ids sorted (UTF-8, LF-joined, no trailin
 | Empty collection hash | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | Backup before migration | `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, PocketBase native backup) |
 | Health Tracker `:8090` | healthy 200 throughout |
-| Baseline cutoff | 2026-08-23 23:59:59.999Z |
 
 ## Why this supersedes the 2026-08-21 manifest
 
@@ -22,9 +21,11 @@ Three things moved, none of them from the migration touching data:
 
 1. `notice_log` grew 106 -> 130. It is append-only and production kept logging delivery
    notices for two days after the depth-2 snapshot. Unrelated to `012`. It now carries
-   Growth `append-only`, so the pinned pair above is its baseline prefix - the rows with
-   `created <=` the Baseline cutoff - and not its total. `artworks` and `captions` carry
-   the same class on the same evidence: a create site, no delete site.
+   Growth `append-only`, so the pinned pair above is its baseline prefix - the 130 oldest
+   rows by `(created, id)`, which are exactly the rows this capture saw - and not its
+   total. `artworks` and `captions` carry the same class on the same evidence: a create
+   site, no delete site. No capture instant is recorded because none is needed: the
+   prefix is this table's own row count, not a wall-clock cutoff.
 2. `packing_plans` and `captions` now exist, empty. Migrations `009` and `011` predate
    this deploy but had never been applied to production; the restart created them.
 3. Every collection gained `created`/`updated`. That is `012` itself, and it moves no

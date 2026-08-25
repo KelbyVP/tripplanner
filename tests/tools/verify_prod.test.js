@@ -924,11 +924,9 @@ describe("verify-prod live temp instance", { skip: !hasPb }, () => {
   })
 })
 
-const CUTOFF = "2026-08-23 23:59:59.999Z"
-
-// A fake whose getFullList honours the cutoff filter, so the probe's second
-// (filtered) read is exercised for real rather than assumed.
-function makeCutoffPb({ collections = [], records = {}, throwOnFilter } = {}) {
+// A fake whose getFullList honours `sort: "created,id"`, so the probe's
+// oldest-first baseline-prefix read is exercised for real rather than assumed.
+function makeGrowthPb({ collections = [], records = {}, throwOnSort } = {}) {
   const calls = []
   return {
     calls,
@@ -942,12 +940,17 @@ function makeCutoffPb({ collections = [], records = {}, throwOnFilter } = {}) {
         async getFullList(opts) {
           calls.push({ name, opts: opts || {} })
           const rows = (records[name] || []).slice()
-          const filter = opts && opts.filter
-          if (!filter) return rows
-          if (throwOnFilter) throw throwOnFilter
-          const m = /^created <= "(.*)"$/.exec(String(filter))
-          if (!m) throw new Error("unexpected filter " + filter)
-          return rows.filter((r) => String(r.created || "") <= m[1])
+          const sort = opts && opts.sort
+          if (!sort) return rows
+          if (throwOnSort) throw throwOnSort
+          if (sort !== "created,id") throw new Error("unexpected sort " + sort)
+          rows.sort((a, b) => {
+            const ac = String(a.created || "")
+            const bc = String(b.created || "")
+            if (ac !== bc) return ac < bc ? -1 : 1
+            return String(a.id) < String(b.id) ? -1 : 1
+          })
+          return rows
         },
       }
     },
@@ -966,7 +969,6 @@ describe("verify-prod append-only growth class", () => {
         },
       },
       {
-        cutoff: CUTOFF,
         collections: {
           notice_log: { count: 2, ids_sha256: baseHash, growth: "append-only" },
         },
@@ -985,7 +987,6 @@ describe("verify-prod append-only growth class", () => {
         },
       },
       {
-        cutoff: CUTOFF,
         collections: {
           notice_log: {
             count: 2,
@@ -1014,7 +1015,6 @@ describe("verify-prod append-only growth class", () => {
         },
       },
       {
-        cutoff: CUTOFF,
         collections: {
           notice_log: { count: 2, ids_sha256: baseHash, growth: "append-only" },
         },
@@ -1029,7 +1029,6 @@ describe("verify-prod append-only growth class", () => {
     const errors = compareCounts(
       { notice_log: { count: 5, ids_sha256: hashIds(["n1", "n2"]) } },
       {
-        cutoff: CUTOFF,
         collections: {
           notice_log: { count: 1, ids_sha256: baseHash, growth: "append-only" },
         },
@@ -1043,10 +1042,6 @@ describe("verify-prod append-only growth class", () => {
     const md = [
       "# Phase A depth 3 - content manifest - 2026-08-23",
       "",
-      "| Field | Value |",
-      "|---|---|",
-      "| Baseline cutoff | " + CUTOFF + " |",
-      "",
       "## Collections",
       "",
       "| Collection | Rows | ids sha256 | Growth |",
@@ -1058,7 +1053,6 @@ describe("verify-prod append-only growth class", () => {
     const parsed = parseManifest(md)
     assert.equal(parsed.collections.trips.growth, "pinned")
     assert.equal(parsed.collections.notice_log.growth, "append-only")
-    assert.equal(parsed.cutoff, CUTOFF)
 
     const legacy = [
       "# Phase A depth 2 - content manifest - 2026-08-21",
@@ -1074,14 +1068,12 @@ describe("verify-prod append-only growth class", () => {
     const old = parseManifest(legacy)
     assert.equal(old.collections.trips.growth, "pinned")
     assert.equal(old.collections.notice_log.growth, "pinned")
-    assert.equal(old.cutoff, "")
   })
 
   it("parseManifest refuses a growth class the shared table does not declare (error)", () => {
     assert.throws(
       () =>
         parseManifest({
-          cutoff: CUTOFF,
           collections: {
             trips: { count: 1, ids_sha256: emptyHash, growth: "append-only" },
           },
@@ -1091,7 +1083,6 @@ describe("verify-prod append-only growth class", () => {
     assert.throws(
       () =>
         parseManifest({
-          cutoff: CUTOFF,
           collections: {
             trips: { count: 1, ids_sha256: emptyHash, growth: "whenever" },
           },
@@ -1100,72 +1091,104 @@ describe("verify-prod append-only growth class", () => {
     )
   })
 
-  it("parseManifest refuses append-only rows with no Baseline cutoff (error)", () => {
-    assert.throws(
-      () =>
-        parseManifest({
-          collections: {
-            notice_log: { count: 1, ids_sha256: emptyHash, growth: "append-only" },
-          },
-        }),
-      /no Baseline cutoff/
-    )
-    assert.throws(
-      () =>
-        parseManifest(
-          [
-            "# Phase A depth 3 - content manifest - 2026-08-23",
-            "",
-            "## Collections",
-            "",
-            "| Collection | Rows | ids sha256 | Growth |",
-            "|---|---|---|---|",
-            "| notice_log | 0 | `" + emptyHash + "` | append-only |",
-            "",
-          ].join("\n")
-        ),
-      /no Baseline cutoff/
-    )
-  })
-
-  it("runProbe re-reads append-only collections filtered by the cutoff and passes when the table grew (expected)", async () => {
+  it("runProbe reads an append-only collection oldest-first and passes when the table grew (expected)", async () => {
     const world = matchingWorld()
     world.records.notice_log = [
-      { id: "n1", created: "2026-08-20 00:00:00.000Z" },
       { id: "n2", created: "2026-08-24 00:00:00.000Z" },
+      { id: "n1", created: "2026-08-20 00:00:00.000Z" },
     ]
-    world.manifest.cutoff = CUTOFF
     world.manifest.collections.notice_log = {
       count: 1,
       ids_sha256: hashIds(["n1"]),
       growth: "append-only",
     }
-    const pb = makeCutoffPb({
+    const pb = makeGrowthPb({
       collections: world.collections,
       records: world.records,
     })
     const result = await runProbe({ pb, manifest: world.manifest, root })
     assert.equal(result.ok, true, result.errors && result.errors.join("; "))
-    const filtered = pb.calls.filter((c) => c.opts && c.opts.filter)
-    assert.equal(filtered.length, 1)
-    assert.equal(filtered[0].name, "notice_log")
-    assert.equal(filtered[0].opts.filter, 'created <= "' + CUTOFF + '"')
+    const sorted = pb.calls.filter((c) => c.opts && c.opts.sort)
+    assert.equal(sorted.length, 1)
+    assert.equal(sorted[0].name, "notice_log")
+    assert.equal(sorted[0].opts.sort, "created,id")
     assert.match(result.line, /growth 1 append-only/)
   })
 
-  it("runProbe reports an unreadable append-only baseline read rather than passing (error)", async () => {
+  it("runProbe passes when an append-only row lands on the capture day after the capture (edge)", async () => {
     const world = matchingWorld()
-    world.records.notice_log = [{ id: "n1", created: "2026-08-20 00:00:00.000Z" }]
-    world.manifest.cutoff = CUTOFF
+    world.records.notice_log = [
+      { id: "n1", created: "2026-08-23 10:00:00.000Z" },
+      { id: "n2", created: "2026-08-23 18:00:00.000Z" },
+    ]
     world.manifest.collections.notice_log = {
       count: 1,
       ids_sha256: hashIds(["n1"]),
       growth: "append-only",
     }
-    const pb = makeCutoffPb({
+    const pb = makeGrowthPb({
       collections: world.collections,
       records: world.records,
-      throwOnFilter: new Error("filter unsupported"),
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, true, result.errors && result.errors.join("; "))
+  })
+
+  it("runProbe still fails when a baseline row is deleted and a newer one replaces it (error)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [
+      { id: "n2", created: "2026-08-23 18:00:00.000Z" },
+      { id: "n3", created: "2026-08-24 09:00:00.000Z" },
+    ]
+    world.manifest.collections.notice_log = {
+      count: 2,
+      ids_sha256: hashIds(["n1", "n2"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, false)
+    assert.ok(
+      result.errors.some(
+        (e) => /notice_log baseline ids_sha256 mismatch/.test(e) && /row deleted/.test(e)
+      )
+    )
+  })
+
+  it("runProbe orders the prefix on id when created ties (edge)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [
+      { id: "n2", created: "1970-01-01 00:00:00.000Z" },
+      { id: "n1", created: "1970-01-01 00:00:00.000Z" },
+    ]
+    world.manifest.collections.notice_log = {
+      count: 1,
+      ids_sha256: hashIds(["n1"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+    })
+    const result = await runProbe({ pb, manifest: world.manifest, root })
+    assert.equal(result.ok, true, result.errors && result.errors.join("; "))
+  })
+
+  it("runProbe reports an unreadable append-only baseline read rather than passing (error)", async () => {
+    const world = matchingWorld()
+    world.records.notice_log = [{ id: "n1", created: "2026-08-20 00:00:00.000Z" }]
+    world.manifest.collections.notice_log = {
+      count: 1,
+      ids_sha256: hashIds(["n1"]),
+      growth: "append-only",
+    }
+    const pb = makeGrowthPb({
+      collections: world.collections,
+      records: world.records,
+      throwOnSort: new Error("sort unsupported"),
     })
     const result = await runProbe({ pb, manifest: world.manifest, root })
     assert.equal(result.ok, false)

@@ -171,16 +171,6 @@ function readGrowth(name, growthRaw) {
   return growth
 }
 
-function requireCutoff(collections, cutoff) {
-  const relaxed = Object.values(collections).some(
-    (row) => row && row.growth === APPEND_ONLY_CLASS
-  )
-  if (relaxed && !String(cutoff || "").trim()) {
-    throw new Error("manifest declares append-only collections but no Baseline cutoff")
-  }
-  return String(cutoff || "").trim()
-}
-
 function collectionRow(name, count, hashRaw, growthRaw) {
   if (!name) throw new Error("manifest collection missing name")
   if (!Number.isInteger(count) || count < 0) {
@@ -227,7 +217,7 @@ function normalizeManifestCollections(data) {
     }
     collections[name] = collectionRow(name, row.count, row.ids_sha256, row.growth)
   }
-  return { collections, cutoff: requireCutoff(collections, data.cutoff) }
+  return { collections }
 }
 
 export function parseManifestMarkdown(text) {
@@ -266,8 +256,7 @@ export function parseManifestMarkdown(text) {
   if (!headerSeen || Object.keys(collections).length < 1) {
     throw new Error("Collections table missing")
   }
-  const cutoffCell = (/\|\s*Baseline cutoff\s*\|\s*([^|]+?)\s*\|/i.exec(src) || [])[1]
-  return { collections, cutoff: requireCutoff(collections, cutoffCell) }
+  return { collections }
 }
 
 export function parseManifest(input) {
@@ -432,10 +421,11 @@ export function compareCounts(liveByName, manifest) {
   return errors
 }
 
-// Not a skip. The manifest pair is the BASELINE PREFIX - the rows that existed
-// at the cutoff - and is still asserted exactly. Rows appended after the cutoff
-// are unconstrained; everything the equality check caught about the baseline
-// still fails here, with the same message shape.
+// Not a skip. The manifest pair is the BASELINE PREFIX - the `count` oldest
+// rows, which are exactly the rows the capture saw - and is still asserted
+// exactly. Rows appended after the capture are unconstrained; everything the
+// equality check caught about the baseline still fails here, with the same
+// message shape.
 function appendOnlyErrors(name, exp, got) {
   const errors = []
   const hist = got.historical
@@ -460,7 +450,12 @@ function appendOnlyErrors(name, exp, got) {
     )
   }
   if (String(hist.ids_sha256).toLowerCase() !== String(exp.ids_sha256).toLowerCase()) {
-    errors.push("collection " + name + " baseline ids_sha256 mismatch (row deleted)")
+    errors.push(
+      "collection " +
+        name +
+        " baseline ids_sha256 mismatch (a baseline row deleted, or a row" +
+        " inserted with an older created than the baseline)"
+    )
   }
   return errors
 }
@@ -480,9 +475,19 @@ async function listCollections(pb) {
   return pb.collections.getFullList()
 }
 
-async function listIds(pb, name, filter) {
+// The baseline prefix is the OLDEST `count` rows by `(created, id)` - the
+// capture's own cardinality - and never "the rows before a wall-clock cutoff".
+// A cutoff has to be measured at the instant of capture and cannot be recovered
+// afterwards; one that is even slightly late counts rows appended after the
+// capture as baseline rows and reports a deletion that never happened, and one
+// that is early drops captured rows out of the prefix and reports the same
+// phantom deletion from the other side. Cardinality has no such instant to get
+// wrong: every captured row is older than every row appended after it, so the
+// oldest N rows ARE the captured N unless one of them was deleted.
+// `(created, id)` is a total order because ids are unique.
+async function listIds(pb, name, sort) {
   const opts = { fields: "id", batch: 200 }
-  if (filter) opts.filter = filter
+  if (sort) opts.sort = sort
   const rows = await pb.collection(name).getFullList(opts)
   const ids = []
   for (const row of rows || []) {
@@ -586,15 +591,14 @@ export async function runProbe(opts = {}) {
   const liveByName = {}
   for (const col of app) {
     try {
-      const ids = await listIds(pb, col.name)
-      liveByName[col.name] = { count: ids.length, ids_sha256: hashIds(ids) }
       const exp = manifest.collections[col.name]
-      if (exp && exp.growth === APPEND_ONLY_CLASS) {
-        const hist = await listIds(
-          pb,
-          col.name,
-          'created <= "' + manifest.cutoff + '"'
-        )
+      const appendOnly = Boolean(exp) && exp.growth === APPEND_ONLY_CLASS
+      // One read serves both assertions for an append-only collection: the
+      // whole list gives the floor, its oldest-first prefix gives the baseline.
+      const ids = await listIds(pb, col.name, appendOnly ? "created,id" : "")
+      liveByName[col.name] = { count: ids.length, ids_sha256: hashIds(ids) }
+      if (appendOnly) {
+        const hist = ids.slice(0, exp.count)
         liveByName[col.name].historical = {
           count: hist.length,
           ids_sha256: hashIds(hist),

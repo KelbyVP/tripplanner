@@ -10,7 +10,12 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
-import { APPEND_ONLY, growthClass } from "../../tools/lib/append-only.mjs"
+import {
+  APPEND_ONLY,
+  DELETE_ALLOW,
+  deleteOffenders,
+  growthClass,
+} from "../../tools/lib/append-only.mjs"
 import { parseManifestMarkdown } from "../../tools/content-manifest-lib.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -44,24 +49,88 @@ function walk(dir, out) {
 }
 
 describe("append-only table", () => {
-  it("names no collection that has a delete call site under tools/ or pb/pb_hooks/ (structural)", () => {
-    const names = Object.keys(APPEND_ONLY)
-    assert.ok(names.length > 0)
-    const offenders = []
-    for (const file of sourceFiles()) {
-      const lines = readFileSync(file, "utf8").split(/\r?\n/)
-      lines.forEach((line, i) => {
-        if (!/\.delete\s*\(/.test(line)) return
-        for (const name of names) {
-          if (line.includes(name)) {
-            offenders.push(
-              relative(root, file).replace(/\\/g, "/") + ":" + (i + 1) + " " + line.trim()
-            )
-          }
-        }
-      })
+  it("flags a delete anywhere in a file that names an append-only collection (error)", () => {
+    // The shape that a line-scoped census misses: bind the collection to a
+    // variable first and the delete call never names it. This is a working
+    // notice_log purge tool.
+    const purge = [
+      'const log = pb.collection("notice_log")',
+      "for (const row of await log.getFullList()) {",
+      "  await log.delete(row.id)",
+      "}",
+    ].join("\n")
+    assert.deepEqual(
+      deleteOffenders([{ path: "tools/purge-notices.mjs", text: purge }]),
+      ["tools/purge-notices.mjs deletes and names notice_log"]
+    )
+    // The hook-side idiom, which never names a collection on the delete line.
+    const hook = [
+      'var col = app.findCollectionByNameOrId("captions")',
+      "app.delete(existingRec)",
+    ].join("\n")
+    assert.equal(deleteOffenders([{ path: "pb/pb_hooks/x.pb.js", text: hook }]).length, 1)
+  })
+
+  it("does not count a delete that only appears in prose (edge)", () => {
+    const doc = [
+      "/**",
+      " * notice_log is append-only: no log.delete(id) anywhere.",
+      " */",
+      "// artworks: app.delete(rec) is the shape we forbid",
+      'pb.collection("notice_log").create({})',
+    ].join("\n")
+    assert.deepEqual(deleteOffenders([{ path: "tools/doc.mjs", text: doc }]), [])
+    const trailing = [
+      'const log = pb.collection("captions") // see http://example/x',
+      "await log.delete(id)",
+    ].join("\n")
+    assert.equal(deleteOffenders([{ path: "tools/t.mjs", text: trailing }]).length, 1)
+  })
+
+  it("passes a file that deletes nothing and a file that names nothing (expected)", () => {
+    assert.deepEqual(
+      deleteOffenders([
+        { path: "tools/a.mjs", text: 'pb.collection("notice_log").create({})' },
+        { path: "tools/b.mjs", text: 'pb.collection("tasks").delete(id)' },
+      ]),
+      []
+    )
+  })
+
+  it("honours a cited allowlist entry and nothing else (edge)", () => {
+    const files = [{ path: "tools/c.mjs", text: 'x("artworks"); rec.delete(id)' }]
+    assert.equal(deleteOffenders(files).length, 1)
+    assert.deepEqual(
+      deleteOffenders(files, { "tools/c.mjs": "deletes tasks, not artworks" }),
+      []
+    )
+    assert.equal(deleteOffenders(files, { "tools/other.mjs": "unrelated" }).length, 1)
+  })
+
+  it("names no file under tools/ or pb/pb_hooks/ that both deletes and names an append-only collection (structural)", () => {
+    const files = sourceFiles().map((file) => ({
+      path: relative(root, file).replace(/\\/g, "/"),
+      text: readFileSync(file, "utf8"),
+    }))
+    assert.ok(files.length > 0)
+    assert.deepEqual(
+      deleteOffenders(files),
+      [],
+      "a file that deletes and names an append-only collection"
+    )
+  })
+
+  it("carries no allowlist entry that has stopped applying (structural)", () => {
+    for (const [path, reason] of Object.entries(DELETE_ALLOW)) {
+      assert.equal(typeof reason, "string")
+      assert.ok(reason.length > 10, path + " needs a cited reason")
+      const text = readFileSync(join(root, path), "utf8")
+      assert.equal(
+        deleteOffenders([{ path, text }]).length,
+        1,
+        path + " is allowlisted but no longer deletes near an append-only name"
+      )
     }
-    assert.deepEqual(offenders, [], "delete site for an append-only collection")
   })
 
   it("names only collections that are actually written (structural)", () => {
@@ -97,6 +166,5 @@ describe("append-only table", () => {
     for (const c of parsed.collections) {
       assert.equal(c.growth, growthClass(c.name), MANIFEST + " row " + c.name)
     }
-    assert.match(parsed.cutoff, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   })
 })

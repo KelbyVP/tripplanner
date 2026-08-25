@@ -1026,7 +1026,7 @@ describe("content-manifest CLI", () => {
 describe("manifest growth column", () => {
   const meta = { date: "2026-08-23", depth: 3 }
 
-  it("formatManifestMarkdown emits the Growth column and the Baseline cutoff row (expected)", () => {
+  it("formatManifestMarkdown emits the Growth column (expected)", () => {
     const manifest = buildManifest(meta, [
       { name: "trips", ids: ["t1"] },
       { name: "notice_log", ids: ["n1", "n2"] },
@@ -1036,19 +1036,12 @@ describe("manifest growth column", () => {
     assert.match(md, /\|---\|---\|---\|---\|/)
     assert.match(md, /\| trips \| 1 \| `[0-9a-f]{64}` \| pinned \|/)
     assert.match(md, /\| notice_log \| 2 \| `[0-9a-f]{64}` \| append-only \|/)
-    assert.match(md, /\| Baseline cutoff \| 2026-08-23 23:59:59\.999Z \|/)
+    // No Baseline cutoff row: the baseline prefix is the manifest's own row
+    // count, read oldest-first, so no capture instant has to be stamped.
+    assert.ok(!/Baseline cutoff/.test(md))
   })
 
-  it("formatManifestMarkdown honours an explicit cutoff (edge)", () => {
-    const manifest = buildManifest(meta, [{ name: "trips", ids: ["t1"] }])
-    manifest.cutoff = "2026-01-02 03:04:05.006Z"
-    assert.match(
-      formatManifestMarkdown(manifest),
-      /\| Baseline cutoff \| 2026-01-02 03:04:05\.006Z \|/
-    )
-  })
-
-  it("parseManifestMarkdown round-trips growth and cutoff (expected)", () => {
+  it("parseManifestMarkdown round-trips the growth class (expected)", () => {
     const manifest = buildManifest(meta, [
       { name: "trips", ids: ["t1"] },
       { name: "notice_log", ids: ["n1"] },
@@ -1062,7 +1055,7 @@ describe("manifest growth column", () => {
     assert.equal(byName.notice_log.growth, "append-only")
     assert.equal(byName.artworks.growth, "append-only")
     assert.equal(byName.captions.growth, "append-only")
-    assert.equal(parsed.cutoff, "2026-08-23 23:59:59.999Z")
+    assert.equal(parsed.cutoff, undefined)
   })
 
   it("parseManifestMarkdown defaults a legacy 3-column row to pinned (edge)", () => {
@@ -1079,6 +1072,5 @@ describe("manifest growth column", () => {
       ].join("\n")
     )
     assert.equal(parsed.collections[0].growth, "pinned")
-    assert.equal(parsed.cutoff, "")
   })
 })
