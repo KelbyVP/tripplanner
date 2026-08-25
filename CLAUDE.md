@@ -82,12 +82,13 @@ also carries a recovery from a 2026-08-22 working-tree discard that reverted the
 rewiring on tracked files — see the destructive-git guard below — re-done on top of the
 untracked files that survived, landing above the pre-incident count (1621).
 
-**The production instance is now migrated, as of 2026-08-23.** Claude Code executed it in
-session, **not** by following `docs/autodate-migration-runbook.md` step 1. The runbook prescribed
-stopping the service and `robocopy`-ing `pb_data` to a dated folder; the migration instead used
-PocketBase's native backup endpoint, which snapshots consistently with the service running.
-**There is no `pb_data-2026-08-23` folder** — do not go looking for one. `:8091` runs 33 collections, all 33
-carrying `created`/`updated`, so `captions` there can republish. A native PocketBase backup,
+**The production instance was migrated to `012` on 2026-08-23, and to `015` on 2026-08-25.**
+Claude Code executed the `012` run in session, **not** by following
+`docs/autodate-migration-runbook.md` step 1. The runbook prescribed stopping the service and
+`robocopy`-ing `pb_data` to a dated folder; the migration instead used PocketBase's native backup
+endpoint, which snapshots consistently with the service running. **There is no `pb_data-2026-08-23`
+folder** — do not go looking for one. After that run `:8091` held 33 collections, all 33 carrying
+`created`/`updated`, so `captions` there can republish. A native PocketBase backup,
 `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, no downtime, no file copy), was taken first
 as the rollback point. The safety check passed: all 31 pre-existing collections identical in both
 row count and `ids_sha256` before and after — schema changed, data did not. The two collections
@@ -97,7 +98,9 @@ previously applied to production) arrived empty. That run's content manifest was
 `docs/phase-a-depth4-2026-08-25.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
 live read-only probe against it passed on capture day: `PASS  rules 33/33  counts 33/33
 unique-index idx_tasks_concern`. That line has since gained a `growth 3 append-only` field — see
-"Production probe" below for why, and for the `notice_log` count drift that forced it.
+"Production probe" below for why, and for the `notice_log` count drift that forced it. The
+2026-08-25 run took `:8091` from `012` to `015` and from 33 collections to 34 — see "Production
+instance (SERVER-2019)" below and `docs/SESSION-HANDOFF-2026-08-25.md` §2 for what it cost.
 
 ## Working agreements
 
@@ -349,8 +352,8 @@ rehearsal's two real deltas are parameters with the existing callers' defaults: 
 (60; the rehearsal passes 80, a restored production copy being slower to open) and `-SkipSuperuser`.
 
 `-SkipSuperuser` is load-bearing and its absence fails **silently**: omit it and the upsert writes
-into `_superusers` in the served scratch copy, which is not one of the 33 collections in the
-depth-3 manifest, so every count and every `ids_sha256` still matches and the rehearsal prints PASS
+into `_superusers` in the served scratch copy, which is not one of the 34 collections in the
+depth-4 manifest, so every count and every `ids_sha256` still matches and the rehearsal prints PASS
 while asserting a database it had just written to. The guard is therefore a **positive** assertion
 that the script passes `-SkipSuperuser`.
 
@@ -402,7 +405,9 @@ No canary write.
 one home: `notice_log`, `artworks` and `captions` are `append-only`, everything else is `pinned`.
 The class comes from a write-site census — a create site and no delete site anywhere under
 `tools/` or `pb/pb_hooks/` — and `tests/tools/append_only_table.test.js` fails the gate if a delete
-site ever appears, or if the table and the depth-3 manifest disagree in either direction. That
+site ever appears, or if the table and the **newest** manifest on disk (depth 4 today) disagree in
+either direction; a further guard fails if that test or `tools/restore-rehearsal.ps1` still points
+at an older depth than the newest `docs/phase-a-depth*.md`, so neither pointer can lag. That
 census is **file-scoped**, because neither real delete idiom names its collection on the delete
 line: a tool binds the collection first (`const log = pb.collection("notice_log")` …
 `log.delete(id)`) and a hook deletes the record object (`app.delete(existingRec)`). The first cut
@@ -468,11 +473,37 @@ Path `Z:\Dad\Coding\TripPlanner\pb\`, port **8091** over Tailscale only (`100.10
 Port 8090 is Health Tracker — do not touch it. Ops entry points are
 `register-and-start.ps1` (add `-Restart` after a hook deploy) and `check-foundation.ps1`.
 
-**Migrated to `012_autodate.js` on 2026-08-23** (`docs/autodate-migration-runbook.md`, now
-EXECUTED). 33 collections, all 33 carrying `created`/`updated`; `captions` can republish there.
-Rollback point is the native PocketBase backup `pre-012-autodate-2026-08-23.zip`
-(223,187,457 bytes) — restoring it is a `pb_data` restore, never `migrate down` (A.3). Current
-content manifest: `docs/phase-a-depth4-2026-08-25.md` (34 collections, after `013`/`014`/`015`).
+**Fully deployed and at migration `015` as of 2026-08-25.** All 15 migrations in
+`pb/pb_migrations/` are applied and the wired hook set is live. Read off a live capture the same
+day, not from memory:
+
+- **34 user collections**, `walks` among them with template T1 rules (`015_walks.js`), holding 0 rows.
+- **`days` carries the seven Brief 12 ashore columns** — `arrival`, `gangway_open`, `all_aboard`,
+  `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min` (`013_day_ashore_window.js`) —
+  and all nine port days carry `arrival=08:00`, `gangway_open=08:00`, `all_aboard=16:30` after the
+  seed re-run. The eight non-port days (embark, disembark, six sea days) carry them empty, which is
+  correct: the columns are optional and only a port day has a call window.
+- **`occasions` carries `eyebrow` and `detail`** (`014_occasion_display_fields.js`).
+- Row counts: `days` 17, `occasions` 78, `tasks` 19, `notice_log` 154, `artworks` 88,
+  `captions` 17 (all 17 `requested`), `walks` 0.
+- `/api/health` returns `{"message":"API is healthy.","code":200}`. The only level-4 entries in
+  `/api/logs` are `[recordAuthResponse] Failed to send login alert` — no SMTP is configured, they
+  predate the deploy (2026-08-24 entries and earlier), and **no hook load error appears at all**.
+
+**Two rollback points, both native PocketBase backups**, listed live from `/api/backups`:
+
+| Key | Bytes | Taken |
+|---|---|---|
+| `pre-012-autodate-2026-08-23.zip` | 223,187,457 | 2026-08-23 09:40:28Z |
+| `pre-013-ashore-2026-08-25.zip` | 223,190,982 | 2026-08-25 10:32:01Z |
+
+Restoring either is a `pb_data` restore, never `migrate down` (A.3).
+
+Current content manifest: `docs/phase-a-depth4-2026-08-25.md` (34 collections, three of them
+`append-only`). **Deploy order is now in `docs/SESSION-HANDOFF-2026-08-25.md` §2 and it is not the
+2026-08-24 order** — hooks that assert their schema cannot serve before the migration that creates
+it, so migrations apply through `node tools/migrate-up.mjs` with a libs-only `pb_hooks`, and the
+restart is no longer the migration event.
 
 ## Server architecture
 
@@ -501,13 +532,14 @@ content manifest: `docs/phase-a-depth4-2026-08-25.md` (34 collections, after `01
   had the bug. `down()` is a deliberate documented no-op: rollback is a `pb_data` restore (A.3).
   The machine-named `1786677406_updated_artworks.js` is deleted (A.4, C25). **Applied to
   production 2026-08-23** — see "Production instance" below.
-- `013_day_ashore_window.js` — seven optional `days` call-window columns (Brief 12). **Not applied
-  to production.**
-- `014_occasion_display_fields.js` — `occasions.eyebrow` / `occasions.detail` (Brief 11). On
-  `master`, **not applied to production**.
+- `013_day_ashore_window.js` — seven optional `days` call-window columns (Brief 12). **Applied to
+  production 2026-08-25.**
+- `014_occasion_display_fields.js` — `occasions.eyebrow` / `occasions.detail` (Brief 11).
+  **Applied to production 2026-08-25.**
 - `015_walks.js` — the `walks` collection (T1), the 34th. Walk and taxi minutes, port details,
-  status, generation provenance, lease tracking, review notes. **Not applied to production**, and a
-  separate, later ops step from `013`.
+  status, generation provenance, lease tracking, review notes. **Applied to production 2026-08-25**
+  in the same run as `013` and `014`, not as a later ops step. The collection is live and **empty**;
+  populating it is a deliberate `tools/walk-request.mjs` pass that has not been run.
 
 `define()` in `collection_rules.js` owns the `TIMESTAMPS` pair for every template, appended in
 tail position by `timestampFields()`. `001_access_spine.js` appends the same pair to the
