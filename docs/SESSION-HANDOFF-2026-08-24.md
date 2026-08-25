@@ -81,6 +81,13 @@ for the deploy.
 
 ### The deploy sequence, when it is unblocked
 
+> **ORDER SUPERSEDED 2026-08-25.** Steps 2–4 below (hooks first, restart as the migration-apply
+> event) took `:8091` down on the Walk deploy: `pipeline/contract.js` fails closed at boot when a
+> descriptor names a collection the schema lacks, so the new hooks refused to serve until the
+> migration they were blocking had run. Apply migrations with `node tools/migrate-up.mjs` (a
+> libs-only hooks copy, no `*.pb.js` loads) **before** the first hooked start. See
+> `docs/SESSION-HANDOFF-2026-08-25.md` for the corrected sequence.
+
 It is **not** "apply 013". In order:
 
 1. `POST /api/backups` for a rollback point (the `012` precedent is

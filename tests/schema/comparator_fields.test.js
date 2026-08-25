@@ -237,6 +237,11 @@ const BINDINGS = {
     fields: [],
     why: "deleteOffenders sorts its own report lines, not rows",
   },
+  "tools/migrate-up.mjs#0": {
+    collection: null,
+    fields: [],
+    why: "libsOnlyFiles sorts the lib FILENAMES it will copy for a libs-only migrate, not rows",
+  },
   "tools/lib/ops-deploy-list.mjs#0": {
     collection: null,
     fields: [],

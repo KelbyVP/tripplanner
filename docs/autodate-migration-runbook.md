@@ -17,6 +17,16 @@ Substitute today's date for `2026-08-22` throughout — kept as written below fo
 runbook documents. A future run of this same procedure (a later migration, on another instance)
 substitutes its own date.
 
+> **ORDER CORRECTED 2026-08-25 — do not copy step 2's sequence.** Step 2 below deploys hooks,
+> copies migrations, and lets the restart apply them. That order worked for `012` only because
+> nothing in that hook set asserted the new schema at boot. The Walk deploy proved it cannot work
+> in general: `pipeline/contract.js` fails closed at boot when a descriptor names a collection the
+> schema lacks, so serving the new hooks before migration `015` had run held `:8091` down for
+> about two and a half minutes. The order for every future deploy is: copy migrations and hooks,
+> **apply migrations with `node tools/migrate-up.mjs --data <pb_data> ...`** (it migrates with a
+> libs-only hooks copy it builds itself, so no `*.pb.js` registers and no boot contract runs),
+> **then** restart with the real hooksDir. The restart is no longer the migration event.
+
 ## 1. Back up `pb_data` (SERVER-2019)
 
 **Corrected for the next operator.** This step originally prescribed stopping the service and
@@ -47,7 +57,7 @@ Get-FileHash "Z:\Dad\Coding\TripPlanner\pb_data-2026-08-22\data.db" -Algorithm S
 
 Record the sha256. Robocopy exit 9 on `data.db-wal` / `data.db-shm` / `auxiliary.db-wal` / `auxiliary.db-shm` is expected — SQLite checkpointed them away at the stop. Any other exit ≥ 8 is a stop condition.
 
-## 2. Deploy hooks + migration, then restart (the restart **is** the migration event)
+## 2. Deploy hooks + migration, then restart — **order superseded, see the 2026-08-25 correction above**
 
 From the dev box:
 

@@ -75,7 +75,7 @@ function stripComments(text) {
 
 // Files whose delete provably targets a collection other than the append-only
 // one they mention. Each entry must cite why. Empty today: the tree's only two
-// delete sites (tools/task-upsert-sdk.mjs, pb/pb_hooks/reminders_eval.pb.js)
+// delete sites (tools/task-upsert-sdk.mjs, pb/pb_hooks/reminders_eval_io.js)
 // delete `tasks` and name no append-only collection at all.
 export const DELETE_ALLOW = Object.freeze({})
 

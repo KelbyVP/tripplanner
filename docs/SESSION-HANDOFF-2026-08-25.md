@@ -84,18 +84,29 @@ agent writing permission rules into `.claude/settings.json` as well. Read-only a
 lists, and a scheduled-task query over SSH works. Unblocking needs `/permissions` rules for these
 shapes, the commands run behind a `!` prefix, or auto mode off for the deploy.
 
-### The deploy sequence, unchanged from 2026-08-24
+### The deploy sequence — CORRECTED 2026-08-25 after the Walk deploy outage
 
-It is **not** "apply 013". In order:
+The 2026-08-24 order ("deploy hooks first, then copy migrations, then restart, and the restart
+is the migration event") **cannot work** for a hook set that asserts its schema:
+`pipeline/contract.js` fails closed at boot when a descriptor names a collection the schema
+lacks, so serving the new hooks before their migration has run refuses to start — that circle
+held `:8091` down for about two and a half minutes on 2026-08-25
+(`pipeline contract: walk: collection 'walks' is missing`). The order is now:
 
 1. `POST /api/backups` for a rollback point (the `012` precedent is
    `pre-012-autodate-2026-08-23.zip`, 223,187,457 bytes, taken with the service running).
-2. Deploy Brief 12's hook files **first** - `tools/ops-occasions-artwork.ps1` ships the wired set.
-   `assertDayAshore` is a model hook, so a missing lib does not degrade; it throws on the first
-   `days` write.
-3. Copy `013_day_ashore_window.js` to `pb_migrations\`.
-4. `register-and-start.ps1 -Restart` - this is the migration-apply event.
-5. Re-run `tools/seed-escape-timeline.mjs` against `:8091` (idempotent, keyed by date).
+2. Copy the new migrations to `pb_migrations\`; deploy the hook files
+   (`tools/ops-occasions-artwork.ps1` ships the wired set).
+3. Stop the service, then **apply the migrations before any `*.pb.js` loads**:
+   `node tools/migrate-up.mjs --data <pb_data> --migrations <pb_migrations> --hooks <pb_hooks>
+   --pb-exe <pocketbase.exe>`. The tool migrates with a libs-only copy of `pb_hooks` it builds
+   itself (migrations require `collection_rules.js` and friends, so the libs must travel, but
+   with no `*.pb.js` nothing registers and no boot contract runs), and it fails closed on the
+   output — PocketBase 0.39 exits 0 even when a migration fails to apply.
+4. `register-and-start.ps1 -Restart` with the real hooksDir — the schema now satisfies the boot
+   contract. The restart is **not** the migration event any more.
+5. Re-run `tools/seed-escape-timeline.mjs` against `:8091` (idempotent, keyed by date; since
+   2026-08-25 it names every failed record and exits nonzero on any).
 6. Read the fields off a live capture to prove it landed. `verify-prod.ps1` reads only rules, row
    counts and `ids_sha256`, so adding fields moves nothing it can see and it **cannot** prove the
    migration applied.

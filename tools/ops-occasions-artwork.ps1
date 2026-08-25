@@ -43,13 +43,16 @@ $files = @(
   "cash_defaults_pack.js",
   "reminders_lib.js",
   # The reminder evaluator is a wired half too, and it was named by no ops
-  # script until now. The author-admission fix rewrote reminders_eval.pb.js to
+  # script until now. The author-admission fix rewrote the evaluator to
   # decide admission BEFORE app.delete(); the new kernel beside the old
   # evaluator deletes a cutover task and then fails its re-create, logged and
   # swallowed by runEvaluation's per-notice catch. Ship the evaluator, the cron
   # and delivery halves that load it, and its five transitive libraries.
+  # reminders_eval_io.js is the evaluator body: it held the .pb.js suffix
+  # until the 2026-08-25 boot showed a *.pb.js cannot export (no `module` in
+  # the entry-script JSVM), so it is a lib now and the old name is retired.
   "reminders.pb.js",
-  "reminders_eval.pb.js",
+  "reminders_eval_io.js",
   "reminders_eval_lib.js",
   "reminders_util.js",
   "reminders_deliver.pb.js",
@@ -90,6 +93,10 @@ $files = @(
 # destination they would be a SECOND wired half, and every subject would
 # enqueue twice, so the deploy deletes them rather than merely stopping.
 $retired = @(
+  # Renamed to reminders_eval_io.js (a lib): as a .pb.js its module.exports
+  # line raised ReferenceError at boot on 2026-08-25. Left in place it would
+  # print that error on every start.
+  "reminders_eval.pb.js",
   "days_artwork.pb.js",
   "days_artwork_lib.js",
   "days_caption.pb.js",

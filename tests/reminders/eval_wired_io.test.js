@@ -44,13 +44,13 @@ const notice = {
   created_by: "user1",
 }
 
-describe("reminders_eval.pb.js I/O", () => {
+describe("reminders_eval_io.js I/O", () => {
   let wired
 
   before(() => {
     globalThis.__hooks = hooksDir
     globalThis.Record = Rec
-    wired = require(join(hooksDir, "reminders_eval.pb.js"))
+    wired = require(join(hooksDir, "reminders_eval_io.js"))
   })
 
   it("resolves created_by from document, traveler, then scope owners (expected)", () => {

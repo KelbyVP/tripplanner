@@ -209,6 +209,9 @@ describe("the production deploy list reaches the whole hook graph", () => {
       "occasions_artwork.pb.js",
       "occasions_artwork_lib.js",
       "occasions_caption.pb.js",
+      // The evaluator body, renamed to reminders_eval_io.js: as a .pb.js its
+      // module.exports raised ReferenceError at boot (2026-08-25).
+      "reminders_eval.pb.js",
     ])
     for (const name of retired) {
       assert.equal(existsSync(join(hooksDir, name)), false, name + " is still in the tree")

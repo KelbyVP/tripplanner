@@ -1,27 +1,30 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Wired reminder evaluation: load records, upsert tasks.
- * Pure assembly lives in reminders_eval_lib.js.
+ * Wired reminder evaluation I/O: load records, upsert tasks.
+ * Pure assembly lives in reminders_eval_lib.js and stays app-free.
+ *
+ * This is a LIB, not an entry script. It held the `.pb.js` suffix until
+ * 2026-08-25, when the live boot showed why that shape cannot work:
+ * PocketBase executes every *.pb.js as a plain script with no `module`
+ * defined, so its `module.exports` line raised ReferenceError at boot.
+ * Only require() - Node's and the JSVM's - gives a file CommonJS exports,
+ * and only libs are loaded that way. The cron in reminders.pb.js requires
+ * this file; nothing executes it top-level.
+ *
+ * Libs are loaded lazily inside the functions that need them, matching the
+ * kernel's require-inside-the-callback rule and keeping load order acyclic.
  */
 
-/** PB JSVM: __hooks absolute. Node tests: relative next to this file. */
-function hookRequire(name) {
-  if (typeof __hooks !== "undefined" && __hooks) {
-    return require(__hooks + "/" + name)
-  }
-  return require("./" + name)
-}
-
 function loadUtil() {
-  return hookRequire("reminders_util.js")
+  return require("./reminders_util.js")
 }
 
 function loadEval() {
-  return hookRequire("reminders_eval_lib.js")
+  return require("./reminders_eval_lib.js")
 }
 
 function loadCutover() {
-  return hookRequire("task_cutover_lib.js")
+  return require("./task_cutover_lib.js")
 }
 
 function loadAll(app, name) {
@@ -153,7 +156,7 @@ function upsertTask(app, notice, u) {
   // owners[0] fallback in resolveCreatedBy can land here; that skip is the
   // correct fail-closed outcome.
   if (!existingRec || plan.action === "delete_then_create") {
-    var slib = hookRequire("scope_lib.js")
+    var slib = require("./scope_lib.js")
     if (!createdBy || !slib.userInMembers(app, workNotice.scope_id, createdBy)) {
       console.log(
         "reminders: skip " +
@@ -250,7 +253,7 @@ function upsertTask(app, notice, u) {
 function runEvaluation(app, today) {
   var u = loadUtil()
   var evalLib = loadEval()
-  var cash = hookRequire("cash_planner_lib.js")
+  var cash = require("./cash_planner_lib.js")
   var cashPack = cash.loadCashPack()
 
   var docs = loadAll(app, "documents")

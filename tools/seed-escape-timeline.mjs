@@ -5,7 +5,12 @@
  * Env: TP_URL, TP_ADMIN_EMAIL, TP_ADMIN_PASSWORD
  * Optional: ESCAPE_TIMELINE_SCOPE_ID (trip Scope A); else trip.scope.
  *
- * Partial failure: re-run is safe (idempotent natural keys). No multi-writer.
+ * Re-run is safe (idempotent natural keys). No multi-writer.
+ *
+ * Every record that fails or is skipped is NAMED in the summary (collection,
+ * natural key, reason), `ok` is false when any is, and the exit code follows
+ * `ok`. tools/lib/seed-report.mjs enforces the reconciliation: a record this
+ * script loses track of makes the report throw rather than print beside it.
  */
 import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
@@ -20,6 +25,7 @@ import {
   ESCAPE_ACTIVITY_SPECS,
 } from "./escape-timeline-drafts.mjs"
 import { upsertByKey, indexByKey } from "./pb-upsert.mjs"
+import { buildSeedReport } from "./lib/seed-report.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -71,20 +77,37 @@ const dayIndex = indexByKey(existingDays, (d) =>
   String(d.date).slice(0, 10)
 )
 
+/** Every record that failed or was skipped: {collection, key, reason}. */
+const failures = []
+
+function reasonOf(err) {
+  const data = err && err.response && err.response.data
+  const msg = err && err.message ? err.message : String(err)
+  return data ? msg + " " + JSON.stringify(data) : msg
+}
+
 let daysCreated = 0
 let daysUpdated = 0
 const dayByDate = {}
 for (const body of dayBodies) {
-  const { saved, created } = await upsertByKey(
-    pb,
-    "days",
-    dayIndex,
-    body.date,
-    body
-  )
-  if (created) daysCreated++
-  else daysUpdated++
-  dayByDate[body.date] = saved
+  try {
+    const { saved, created } = await upsertByKey(
+      pb,
+      "days",
+      dayIndex,
+      body.date,
+      body
+    )
+    if (created) daysCreated++
+    else daysUpdated++
+    dayByDate[body.date] = saved
+  } catch (err) {
+    failures.push({
+      collection: "days",
+      key: body.date,
+      reason: "upsert failed: " + reasonOf(err),
+    })
+  }
 }
 
 // --- occasions: key = dayId|kind|start (template uniqueness); load by escape day ids ---
@@ -105,7 +128,14 @@ let occUpdated = 0
 const occByTemplate = {}
 for (const draft of occasionDrafts) {
   const day = dayByDate[draft.date]
-  if (!day) continue
+  if (!day) {
+    failures.push({
+      collection: "occasions",
+      key: draft.date + "|" + draft.template_id,
+      reason: "day row missing for " + draft.date + " (its upsert failed above)",
+    })
+    continue
+  }
   const key = timeline.occasionDraftKey(day.id, draft)
   const body = {
     scope: scopeA,
@@ -119,16 +149,24 @@ for (const draft of occasionDrafts) {
     exposure: draft.exposure,
     activity_level: draft.activity_level,
   }
-  const { saved, created } = await upsertByKey(
-    pb,
-    "occasions",
-    occIndex,
-    key,
-    body
-  )
-  if (created) occCreated++
-  else occUpdated++
-  occByTemplate[draft.date + "|" + draft.template_id] = saved
+  try {
+    const { saved, created } = await upsertByKey(
+      pb,
+      "occasions",
+      occIndex,
+      key,
+      body
+    )
+    if (created) occCreated++
+    else occUpdated++
+    occByTemplate[draft.date + "|" + draft.template_id] = saved
+  } catch (err) {
+    failures.push({
+      collection: "occasions",
+      key: draft.date + "|" + draft.template_id,
+      reason: "upsert failed: " + reasonOf(err),
+    })
+  }
 }
 
 // --- activities: key = occasionId|name; resolve occasion via template_id ---
@@ -148,7 +186,17 @@ let actCreated = 0
 let actUpdated = 0
 for (const spec of ESCAPE_ACTIVITY_SPECS) {
   const occ = occByTemplate[spec.date + "|" + spec.template_id]
-  if (!occ) continue
+  if (!occ) {
+    failures.push({
+      collection: "activities",
+      key: spec.date + "|" + spec.template_id + "|" + spec.name,
+      reason:
+        "occasion row missing for template " +
+        spec.date + "|" + spec.template_id +
+        " (its upsert failed or was skipped above)",
+    })
+    continue
+  }
   const key = occ.id + "|" + spec.name
   const body = {
     scope: scopeA,
@@ -161,31 +209,38 @@ for (const spec of ESCAPE_ACTIVITY_SPECS) {
   }
   if (spec.booking_ref) body.booking_ref = spec.booking_ref
   // place links optional; production may not have place rows — skip if unknown
-  const { created } = await upsertByKey(pb, "activities", actIndex, key, body)
-  if (created) actCreated++
-  else actUpdated++
+  try {
+    const { created } = await upsertByKey(pb, "activities", actIndex, key, body)
+    if (created) actCreated++
+    else actUpdated++
+  } catch (err) {
+    failures.push({
+      collection: "activities",
+      key: spec.date + "|" + spec.template_id + "|" + spec.name,
+      reason: "upsert failed: " + reasonOf(err),
+    })
+  }
 }
 
-console.log(
-  JSON.stringify(
-    {
-      ok: true,
-      trip: trip.id,
-      scope: scopeA,
-      days: {
-        total: dayDrafts.length,
-        created: daysCreated,
-        updated: daysUpdated,
-      },
-      occasions: {
-        total: occasionDrafts.length,
-        created: occCreated,
-        updated: occUpdated,
-      },
-      activities: { created: actCreated, updated: actUpdated },
-      note: "partial failure: re-run is safe (idempotent natural keys)",
-    },
-    null,
-    2
-  )
-)
+const { report, exitCode } = buildSeedReport({
+  trip: trip.id,
+  scope: scopeA,
+  days: {
+    total: dayBodies.length,
+    created: daysCreated,
+    updated: daysUpdated,
+  },
+  occasions: {
+    total: occasionDrafts.length,
+    created: occCreated,
+    updated: occUpdated,
+  },
+  activities: {
+    total: ESCAPE_ACTIVITY_SPECS.length,
+    created: actCreated,
+    updated: actUpdated,
+  },
+  failures,
+})
+console.log(JSON.stringify(report, null, 2))
+process.exitCode = exitCode

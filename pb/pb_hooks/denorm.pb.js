@@ -7,8 +7,8 @@
  *
  * C1 / C24: enforcement used to sit entirely on onRecordCreateRequest and
  * onRecordUpdateRequest, which fire only for an HTTP request. A hook-side
- * app.save() (pipeline/enqueue.js, reminders_eval.pb.js) or app.delete()
- * (reminders_eval.pb.js) walked past scope stamping, scope immutability, the
+ * app.save() (pipeline/enqueue.js, reminders_eval_io.js) or app.delete()
+ * (reminders_eval_io.js) walked past scope stamping, scope immutability, the
  * created_by restore and every catalog AFTER_WRITE check. It is on the MODEL
  * hooks now, which fire for both paths. A delete is a write, so it gets one too.
  *

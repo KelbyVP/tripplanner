@@ -6,9 +6,9 @@
  * the catalog AFTER_WRITE integrity checks - is registered in denorm.pb.js on
  * onRecordCreateRequest and onRecordUpdateRequest. Those hooks fire only for an
  * HTTP request. A hook-side write through app.save() (pipeline/enqueue.js:216
- * and :229 for artworks and captions, reminders_eval.pb.js:186 and :230 for
- * tasks) and a hook-side delete through app.delete() (reminders_eval.pb.js:149
- * and :217) walk straight past all of it. Model-level onRecordCreate,
+ * and :229 for artworks and captions, reminders_eval_io.js:204 and :248 for
+ * tasks) and a hook-side delete through app.delete() (reminders_eval_io.js:174
+ * and :235) walk straight past all of it. Model-level onRecordCreate,
  * onRecordUpdate and onRecordDelete fire for both paths; TDD 01 section 6.1
  * moves the kernel there, and calls a delete a write.
  *
@@ -315,7 +315,7 @@ describe("the scope kernel runs on app.save() and app.delete() (C1, C24)", () =>
     const handlers = forCollection(registered.delete, "tasks")
     assert.ok(
       handlers.length > 0,
-      "reminders_eval.pb.js:149 and :217 delete tasks with app.delete(); no kernel handler exists on that path"
+      "reminders_eval_io.js:174 and :235 delete tasks with app.delete(); no kernel handler exists on that path"
     )
     const ctx = modelEvent("delete", "tasks", { id: "t1" }, {}, { unreadable: true })
     for (const h of handlers) {

@@ -1,5 +1,5 @@
 /**
- * Pure evaluator tests — Brief 02 edge cases.
+ * Pure evaluator tests â€” Brief 02 edge cases.
  * Expected, edge, and error paths.
  */
 import { describe, it } from "node:test"
@@ -540,7 +540,7 @@ describe("reminder cron rejects a failed evaluation", () => {
     globalThis.__hooks = hooksDir
     globalThis.$app = {}
 
-    const evalPath = require.resolve(join(hooksDir, "reminders_eval.pb.js"))
+    const evalPath = require.resolve(join(hooksDir, "reminders_eval_io.js"))
     const prevEval = require.cache[evalPath]
     require.cache[evalPath] = {
       id: evalPath,
@@ -598,7 +598,7 @@ describe("runEvaluation today", () => {
   }
 
   it("drives runEvaluation against a fixed date with no module patching", () => {
-    const wired = require(join(root, "pb/pb_hooks/reminders_eval.pb.js"))
+    const wired = require(join(root, "pb/pb_hooks/reminders_eval_io.js"))
     const app = watchDocApp()
     const before = wired.runEvaluation(app, "2026-08-10")
     assert.equal(before.notices, 0)
@@ -780,7 +780,7 @@ describe("reminders eval split", () => {
   })
 
   it("a failed record load raises rather than creating a duplicate task", () => {
-    const wired = require(join(root, "pb/pb_hooks/reminders_eval.pb.js"))
+    const wired = require(join(root, "pb/pb_hooks/reminders_eval_io.js"))
     const saved = []
     const prevRecord = globalThis.Record
     globalThis.Record = function Record() {
@@ -840,7 +840,7 @@ describe("reminders eval split", () => {
   })
 
   it("a failed collection load raises rather than evaluating an empty set", () => {
-    const wired = require(join(root, "pb/pb_hooks/reminders_eval.pb.js"))
+    const wired = require(join(root, "pb/pb_hooks/reminders_eval_io.js"))
     const saved = []
     const app = {
       findAllRecords() {

@@ -67,7 +67,7 @@ describe("upsertTask author membership (wired)", () => {
   before(() => {
     globalThis.__hooks = hooksDir
     globalThis.Record = Rec
-    wired = require(join(hooksDir, "reminders_eval.pb.js"))
+    wired = require(join(hooksDir, "reminders_eval_io.js"))
   })
 
   it("a resolved non-member author skips the create and writes no row (error)", () => {
