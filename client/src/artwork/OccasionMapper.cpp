@@ -14,33 +14,44 @@
 
 namespace {
 
-/// K10. The locked critical-kind set, read off the Brief 05 port template: the
-/// return-to-ship row carries kind `transit`. This is DATA, not copy - the row
-/// is red because the seed says what it is, so a curator who moves the return
-/// time moves the red row with it, and no mapper ever writes `false` over it.
+/// K10, first leg. The locked critical-kind set, read off the Brief 05 port
+/// template: the return-to-ship row carries kind `transit`. This is DATA, not
+/// copy - the row is red because the seed says what it is, so a curator who
+/// moves the return time moves the red row with it, and no mapper ever writes
+/// `false` over it.
 ///
 /// The set is deliberately keyed on `kind` rather than on a title, because
 /// matching a title would be matching authored copy, which K6 forbids.
+///
+/// Kind is NECESSARY but not SUFFICIENT. Brief 05 gives `port.transit.ashore`
+/// (08:00-09:00) and `port.transit.return` (15:00-16:30) the SAME kind, so a
+/// rule keyed on kind alone paints two red rows on every seeded port day and
+/// the traveler cannot tell which one is the gangway close.
 const QSet<QString> &criticalKinds()
 {
     static const QSet<QString> kinds{QStringLiteral("transit")};
     return kinds;
 }
 
-/// K10, second leg. True when the row starts at the day's all-aboard time.
+/// K10, second leg and the discriminator: true when the row ENDS at the day's
+/// all-aboard time. `port.transit.return` runs 15:00-16:30 against an
+/// `all_aboard` of 16:30, so the END is what identifies it; a rule keyed on
+/// start would fire on no seeded row at all. The ashore transit row shares the
+/// kind and ends at 09:00, so this is exactly what separates the two.
+///
 /// Both sides are compared as minutes when both parse; otherwise as text, so a
 /// curator who typed the same unpadded value in both places still gets the red
 /// row rather than silently losing it to a format mismatch.
-bool matchesAllAboard(const QString &start, const QString &allAboard)
+bool matchesAllAboard(const QString &edge, const QString &allAboard)
 {
     const QString aboard = allAboard.trimmed();
     if (aboard.isEmpty())
         return false;
-    const int startMinutes = OccasionMapper::shipTimeMinutes(start);
+    const int edgeMinutes = OccasionMapper::shipTimeMinutes(edge);
     const int aboardMinutes = OccasionMapper::shipTimeMinutes(aboard);
-    if (startMinutes >= 0 && aboardMinutes >= 0)
-        return startMinutes == aboardMinutes;
-    return start.trimmed() == aboard;
+    if (edgeMinutes >= 0 && aboardMinutes >= 0)
+        return edgeMinutes == aboardMinutes;
+    return edge.trimmed() == aboard;
 }
 
 /// Brief 05 K13, the same order timeline_lib.sortOccasions gives: start
@@ -86,8 +97,13 @@ Occasion paintedRow(const OccasionMapper::OccasionDraft &draft)
     row.note = draft.dressCode;
     row.eyebrow = draft.eyebrow;
     row.detail = draft.detail;
+    // K10: kind is necessary, the day's all-aboard is the discriminator. With
+    // no all_aboard - a sea day, or a port day the seed never filled - nothing
+    // says which transit row is the gangway close, so NO row is red. Painting
+    // every transit row red instead would put the warning on the 08:00 ashore
+    // row, and a wrong red row is worse than no red row.
     row.critical = criticalKinds().contains(draft.kind)
-        || matchesAllAboard(draft.start, draft.allAboard);
+        && matchesAllAboard(draft.end, draft.allAboard);
     return row;
 }
 
@@ -125,7 +141,8 @@ QVector<Occasion> mapOccasions(QVector<OccasionDraft> drafts)
     return rows;
 }
 
-QVector<Occasion> mapOccasionItems(const QJsonArray &items, const QString &visibleDayId)
+QVector<Occasion> mapOccasionItems(const QJsonArray &items, const QString &visibleDayId,
+                                   const QString &allAboard)
 {
     QVector<OccasionDraft> drafts;
     drafts.reserve(items.size());
@@ -146,6 +163,9 @@ QVector<Occasion> mapOccasionItems(const QJsonArray &items, const QString &visib
         draft.dressCode = stringAt(item, "dress_code");
         draft.eyebrow = stringAt(item, "eyebrow");
         draft.detail = stringAt(item, "detail");
+        // Day-level, so it is stamped on every row of the day rather than read
+        // off the item: `all_aboard` is a `days` column, never an occasion one.
+        draft.allAboard = allAboard;
         drafts.append(draft);
     }
     return mapOccasions(drafts);

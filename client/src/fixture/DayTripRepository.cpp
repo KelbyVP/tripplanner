@@ -356,8 +356,11 @@ void DayTripRepository::syncOccasions() const
         return;
     // K8: the day id comes from the repository's own visible day. There is no
     // by-date lookup to fall back to, so no id means no request.
+    // K10: the day's all_aboard travels with the day id, because the diary
+    // cannot tell the return-to-ship row from the ashore row without it.
     m_occasions->setOccasionDay(m_hasDay ? m_day.date : QDate(),
-                                m_hasDay ? m_day.id : QString());
+                                m_hasDay ? m_day.id : QString(),
+                                m_hasDay ? m_dayAllAboard : QString());
     m_occasions->ensureOccasions();
 }
 
@@ -375,6 +378,9 @@ void DayTripRepository::rebuild()
         m_hasDay = day != nullptr;
         if (m_hasDay)
             m_day = *day;
+        // The fixture has no identity row to read all_aboard from, and its own
+        // diary rows carry `critical` as JSON, so the live rule stays quiet.
+        m_dayAllAboard.clear();
         return;
     }
     int index = indexOfDate(rows, m_selected);
@@ -384,6 +390,7 @@ void DayTripRepository::rebuild()
         index = 0; // K8 last leg: the first day in the active list
     m_selected = rows.at(index).date;
     m_day = rowFrom(rows.at(index));
+    m_dayAllAboard = rows.at(index).allAboardHhmm;
     m_hasDay = true;
     m_snapshot.canGoPrev = index > 0;
     m_snapshot.canGoNext = index + 1 < rows.size();

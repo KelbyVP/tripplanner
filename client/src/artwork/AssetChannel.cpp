@@ -452,13 +452,20 @@ void AssetChannel::finishIdentity(const QString &state, const QString &error)
 // holds no knowledge of dress codes, sort order, or which row is red.
 // ---------------------------------------------------------------------------
 
-void AssetChannel::setOccasionDay(const QDate &date, const QString &dayId)
+void AssetChannel::setOccasionDay(const QDate &date, const QString &dayId,
+                                  const QString &allAboard)
 {
     const QString trimmed = dayId.trimmed();
-    if (m_occasionDate == date && m_occasionDayId == trimmed)
+    const QString aboard = allAboard.trimmed();
+    // all_aboard joins the identity of the painted day: a curator who corrects
+    // it moves the red row, and dropping that here would leave the diary
+    // pointing at the wrong transit row until the day changed (K10).
+    if (m_occasionDate == date && m_occasionDayId == trimmed
+        && m_occasionAllAboard == aboard)
         return;
     m_occasionDate = date;
     m_occasionDayId = trimmed;
+    m_occasionAllAboard = aboard;
     // K5 / Brief 10 K14: a new day starts from nothing painted. Yesterday's
     // rows must never be shown under today's date while the list is in flight.
     m_occasionRows.clear();
@@ -520,7 +527,7 @@ void AssetChannel::ensureOccasions()
         // issues no second GET for a day already listed in this process.
         QJsonArray items;
         if (m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(), &items)) {
-            m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
+            m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId, m_occasionAllAboard);
             // Those rows came off the wire, so the chip stays silent (K4): this
             // is not the stale last-good of a failed read.
             m_occasionSource = items.isEmpty() ? kEmpty : kLive;
@@ -554,7 +561,7 @@ void AssetChannel::loadOccasionLastGood()
     if (!m_descriptor.occasions.cacheRead(m_cacheRoot, occasionDateKey(), &items))
         return;
     // K16: the store holds raw server rows, so every load remaps them.
-    m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
+    m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId, m_occasionAllAboard);
     m_occasionSource = kLastGood;
     m_occasionLogSource = kLogCache;
 }
@@ -586,7 +593,7 @@ void AssetChannel::listOccasions()
         }
         const QJsonArray items = itemsOf(reply);
         storeOccasionList(occasionDateKey(), m_occasionDayId, items);
-        m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId);
+        m_occasionRows = m_descriptor.occasions.map(items, m_occasionDayId, m_occasionAllAboard);
         // K4 case 2: a 200 with no items is the server saying "no rows". The
         // cached rows for that date go with it, so a cancelled excursion
         // leaves the phone instead of painting for ever.

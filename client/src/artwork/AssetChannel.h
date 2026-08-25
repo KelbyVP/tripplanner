@@ -67,7 +67,10 @@ public:
     // Brief 11 occasion diary. Inert unless the descriptor carries diary ops.
     /// The day the diary paints. A new day drops the rows of the old one, so
     /// yesterday's excursion can never appear under today's date (K5).
-    void setOccasionDay(const QDate &date, const QString &dayId);
+    /// `allAboard` is that day's `days.all_aboard`, the K10 discriminator; a
+    /// change to it alone is a new day for this purpose, because it moves the
+    /// red row.
+    void setOccasionDay(const QDate &date, const QString &dayId, const QString &allAboard);
     /// K13: publish last-good, then start one list. Returns before the reply.
     /// One list per visible day; the K24 refresh timer owns the re-list.
     void ensureOccasions();
@@ -164,6 +167,7 @@ private:
     bool m_identityInFlight{false};
     QDate m_occasionDate;
     QString m_occasionDayId;
+    QString m_occasionAllAboard; // days.all_aboard, raw, for the K10 rule
     QVector<Occasion> m_occasionRows;
     QString m_occasionState;
     QString m_occasionSource;

@@ -12,7 +12,7 @@ class QJsonArray;
 ///
 /// Two rules this namespace exists to keep honest:
 ///   K10  no display field is a constant. `critical` is derived from the row's
-///        own kind or from the day's all-aboard time; `eyebrow` and `detail` are
+///        own kind AND the day's all-aboard time; `eyebrow` and `detail` are
 ///        copied from the curator's columns and are empty when she left them so.
 ///   K12  `time` is formatted from `start`, and the RAW `start` stays on the row
 ///        because the artwork subject key is built from it, not from "7:30 AM".
@@ -52,6 +52,12 @@ QVector<Occasion> mapOccasions(QVector<OccasionDraft> drafts);
 /// The same, from a list reply's `items`. A non-object item is skipped. When
 /// `visibleDayId` is non-empty it wins over each item's own `day`, so a row can
 /// never be painted under a day the caller did not ask for.
-QVector<Occasion> mapOccasionItems(const QJsonArray &items, const QString &visibleDayId);
+///
+/// `allAboard` is the day's `days.all_aboard`, stamped on every draft, and it
+/// carries NO default on purpose: it is the whole K10 discriminator, and a
+/// defaulted argument would let a future call site drop it silently and
+/// reproduce the two-red-rows defect with nothing failing to say so.
+QVector<Occasion> mapOccasionItems(const QJsonArray &items, const QString &visibleDayId,
+                                   const QString &allAboard);
 
 } // namespace OccasionMapper
