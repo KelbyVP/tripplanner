@@ -154,6 +154,40 @@ function assertAlbumMediaScope(app, record) {
 }
 
 /**
+ * tasks: tie the task to the document it reminds about.
+ *
+ * Document is scope-equality - a task must not surface a private document's
+ * existence in another scope. Traveler is existence-only, because
+ * reminders_lib legitimately emits trip-scoped notices naming a
+ * personal-scope traveler; trips are excluded for the same reason. Both
+ * relations are optional on tasks, so an unlinked task passes.
+ */
+function assertTaskSourceScope(app, record) {
+  var docId = asId(record.get("document"))
+  if (docId) {
+    var doc
+    try {
+      doc = app.findRecordById("documents", docId)
+    } catch (err) {
+      throw new BadRequestError("tasks.document not found")
+    }
+    if (asId(doc.get("scope")) !== asId(record.get("scope"))) {
+      throw new BadRequestError(
+        "task scope must equal its source document's scope"
+      )
+    }
+  }
+  var travId = asId(record.get("traveler"))
+  if (travId) {
+    try {
+      app.findRecordById("travelers", travId)
+    } catch (err) {
+      throw new BadRequestError("tasks.traveler not found")
+    }
+  }
+}
+
+/**
  * Fail-closed: parent exists; child and parent scopes both required and equal.
  * Brief 05 K18 occasion/activity path.
  */
@@ -426,6 +460,7 @@ module.exports = {
   assertCaptionSubjectScope: assertCaptionSubjectScope,
   assertWalkSubjectScope: assertWalkSubjectScope,
   assertAlbumMediaScope: assertAlbumMediaScope,
+  assertTaskSourceScope: assertTaskSourceScope,
   assertChildParentScopeEqual: assertChildParentScopeEqual,
   assertOccasionDayScope: assertOccasionDayScope,
   assertActivityOccasionScope: assertActivityOccasionScope,

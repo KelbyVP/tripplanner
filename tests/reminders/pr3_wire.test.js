@@ -145,6 +145,13 @@ describe("brief03 pr3 wire", () => {
       findCollectionByNameOrId() {
         return { name: "tasks" }
       },
+      // upsertTask pre-checks author membership before any I/O now.
+      findRecordById(col, id) {
+        if (col === "scopes") {
+          return { id, get: (k) => (k === "members" ? ["user1"] : undefined) }
+        }
+        throw new Error("missing " + col + "/" + id)
+      },
       findRecordsByFilter() {
         filterCalls++
         // First lookup: miss (create path). Second: race winner exists.

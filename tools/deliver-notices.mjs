@@ -15,6 +15,7 @@ import { createRequire } from "node:module"
 import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { sendFcm, FCM_GENERIC_COPY } from "./fcm-send.mjs"
+import { pickAdmissibleAuthor } from "./lib/scope-author.mjs"
 
 const require = createRequire(import.meta.url)
 const util = require(
@@ -74,6 +75,19 @@ export async function run(opts = {}) {
     return [...users]
   }
 
+  // The audit row's author is admitted against the TASK's scope, not copied off
+  // the task. Production holds tasks authored by Kelby in scopes that exclude
+  // him - legal under the old presence-only create rule - and
+  // scope_lib.assertCreateAuthor refuses an audit row that inherits such an
+  // author. On the no-tokens path that create is deliberately unguarded (C15:
+  // an unwritable audit row aborts the run rather than delivering unlogged), so
+  // the inherited author would take the whole run down and leave every later
+  // task undelivered.
+  async function auditAuthor(task, extra) {
+    const members = await memberIdsForScope(util.asId(task.scope))
+    return pickAdmissibleAuthor([util.asId(task.created_by), extra], members)
+  }
+
   async function tokensForUsers(userIds) {
     if (!userIds.length) return []
     // Batch: load enabled tokens and filter in process (PB filter OR lists get long).
@@ -106,7 +120,7 @@ export async function run(opts = {}) {
     if (!tokens.length) {
       await pb.collection("notice_log").create({
         scope: scopeId,
-        created_by: util.asId(task.created_by),
+        created_by: await auditAuthor(task),
         task: task.id,
         outcome: "skipped",
         detail: "no enabled push_tokens for task recipients",
@@ -128,7 +142,7 @@ export async function run(opts = {}) {
       try {
         await pb.collection("notice_log").create({
           scope: scopeId,
-          created_by: util.asId(task.created_by) || util.asId(tok.created_by),
+          created_by: await auditAuthor(task, util.asId(tok.created_by)),
           task: task.id,
           push_token: tok.id,
           outcome: result.outcome || "failed",
