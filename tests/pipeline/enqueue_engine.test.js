@@ -32,6 +32,10 @@ const HALIFAX = {
   country: "Canada",
   kind: "port",
   date: "2026-09-29",
+  // WALK_DESCRIPTOR.requiredValues reads this off the projected row; a day
+  // nobody goes ashore on carries "" and derives no walk. Neither the artwork
+  // nor the caption descriptor projects it.
+  all_aboard: "16:30",
   scope: "scope1",
   created_by: "user1",
 }

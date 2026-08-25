@@ -168,11 +168,18 @@ module.exports = {
       facts: ["port_name", "country", "kind", "date"],
       subjectKey: ["country", "port_name"],
       method: "pier-to-centre-2026.08",
-      project: ["port_name", "country", "date", "trip"],
+      // all_aboard is projected for the eligibility gate, not for the prompt:
+      // WALK_DESCRIPTOR.requiredValues reads it off this row, and hasRequiredValues
+      // only sees what project copied. It is deliberately not in `facts` - the
+      // walk method never reads a clock.
+      project: ["port_name", "country", "date", "trip", "all_aboard"],
       isoFields: ["date"],
       // A THIRD list, never defaulted to `facts`. Walk minutes are a property
       // of the place, so a Brief 12 ashore-time edit or a date fix must not
-      // re-enqueue a row whose port has not moved.
+      // re-enqueue a row whose port has not moved. all_aboard stays out of it
+      // for that reason even though it gates eligibility: a day that gains an
+      // all-aboard time with its port unmoved is picked up by a full pass of
+      // tools/walk-request.mjs, not by churning the day write.
       dirtyOn: ["country", "port_name"],
       context: { timeOfDay: null, place: false },
       parent: null,

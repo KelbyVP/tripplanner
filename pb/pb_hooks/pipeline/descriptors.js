@@ -197,11 +197,14 @@ var CAPTION_DESCRIPTOR = {
  *
  * Three slots carry the whole of what makes a walk different:
  *
- *   requiredValues   a day with no trip, no port name or no country is not a
- *                    shore stop. Every sea day carries country "", so the sea
- *                    days drop out on the truthiness gate that already exists
- *                    (enqueue.hasRequiredValues) rather than on a new engine
- *                    slot that tests `kind`.
+ *   requiredValues   a day with no trip, no port name, no country or no
+ *                    all-aboard time is not a shore stop. Every sea day carries
+ *                    country "", and every day nobody goes ashore on carries
+ *                    all_aboard "" (Brief 12's ASHORE_NONE), so New York
+ *                    (embark) and Barcelona (disembark) - which do carry a
+ *                    country - drop out on the same truthiness gate that
+ *                    already exists (enqueue.hasRequiredValues) rather than on
+ *                    a new engine slot that tests `kind`.
  *   rowFields        the trip, so coalesce.matches can read the partition off
  *                    the thin live row. Without it another trip's walk row
  *                    reads as this trip's duplicate.
@@ -240,10 +243,10 @@ var WALK_DESCRIPTOR = {
       "scope",
       "created_by",
     ],
-    subject: ["scope", "trip", "port_name", "country"],
+    subject: ["scope", "trip", "port_name", "country", "all_aboard"],
   },
   // A shore stop, and only a shore stop. Truthiness, not a kind test.
-  requiredValues: ["trip", "port_name", "country"],
+  requiredValues: ["trip", "port_name", "country", "all_aboard"],
   // A port key repeats across trips, so without the partition a second trip
   // would silently never enqueue.
   partitionField: "trip",

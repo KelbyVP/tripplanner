@@ -6,13 +6,19 @@
  * thing against a live PocketBase, where the scope kernel and the unique index
  * are real.
  *
- * The embark/disembark residual is asserted here rather than fixed. New York
- * (embark) and Barcelona (disembark) both carry a country, so both satisfy
- * `requiredValues` and both enqueue one walk row. dirtyOn keeps them from
- * re-enqueueing on every later day write, and the exporter publishes `approved`
- * only, so they sit in `requested` for ever and cost nothing. Filtering them
- * out belongs in the request TOOL, where a `kind` test belongs - not in the
- * engine, whose eligibility gate is truthiness by design.
+ * The embark/disembark residual is CLOSED, and closed on the truthiness gate
+ * rather than on a kind test. New York (embark) and Barcelona (disembark) carry
+ * a country, so `country` never separated them from the nine shore stops; what
+ * does separate them is `days.all_aboard`, which `ashoreDefFor` writes only for
+ * kind "port" (ASHORE_NONE leaves it ""). `all_aboard` is now the fourth name
+ * in `requiredValues`, so the engine and the request tool agree on the same
+ * nine days without the engine ever reading `kind`.
+ *
+ * The bound on that gate: `dirtyOn` stays ["country", "port_name"] on purpose,
+ * so a day that gains an all-aboard time later, with its port unmoved, is not
+ * re-enqueued by the day write itself. A full pass of tools/walk-request.mjs
+ * picks it up; walk minutes are a property of the place, and a Brief 12
+ * ashore-time edit must not churn a walk row.
  */
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
@@ -21,7 +27,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS, ashoreDefFor } from "../fixtures/reference-trip-data.js"
 import {
   hasPb,
   authAdmin,
@@ -69,6 +75,7 @@ function halifax(over) {
     kind: "port",
     port_name: "Halifax",
     country: "Canada",
+    all_aboard: "16:30",
     scope: "scopeA",
     created_by: "user1",
     ...(over || {}),
@@ -152,7 +159,7 @@ describe("a port day enqueues one walk row", () => {
     })
   })
 
-  it("the reference itinerary produces 11 rows, 9 of them ports (expected)", () => {
+  it("the reference itinerary produces 9 rows, one per shore stop (expected)", () => {
     withRecordType(() => {
       const app = fakeApp()
       assert.equal(DAY_DEFS.length, 17)
@@ -166,33 +173,38 @@ describe("a port day enqueues one walk row", () => {
           kind: def.kind,
           port_name: def.port_name,
           country: def.country,
+          // The seeded window, keyed on kind exactly as the seed keys it.
+          all_aboard: ashoreDefFor(def.kind).all_aboard,
         })
       })
       const ports = app.walks.map((w) => w.port_name).sort()
-      assert.equal(app.walks.length, 11)
+      assert.equal(app.walks.length, 9)
       assert.deepEqual(ports, [
-        "Barcelona",
         "Gibraltar",
         "Halifax",
         "Ibiza",
         "Madeira",
         "Melilla",
         "Motril",
-        "New York",
         "Palma de Mallorca",
         "Ponta Delgada",
         "Sydney NS",
       ])
-      // The two named residuals: embark and disembark carry a country, so they
-      // satisfy the truthiness gate. Nine of the eleven are the shore stops the
-      // leave-by screen needs.
-      assert.equal(ports.filter((p) => p !== "New York" && p !== "Barcelona").length, 9)
-      // Not one sea day. Every one of them carries country "".
+      // Embark and disembark carry a country, so `country` never excluded them.
+      // ASHORE_NONE leaves all_aboard "" on both, and that is the name the
+      // truthiness gate drops them on - no kind test in the engine.
+      for (const name of ["New York", "Barcelona"]) {
+        assert.equal(ports.includes(name), false, "a non-call day enqueued: " + name)
+      }
+      // Not one sea day. Every one of them carries country "" as well.
       const seaNames = DAY_DEFS.filter((d) => d.kind === "sea").map((d) => d.port_name)
       for (const name of seaNames) {
         assert.equal(ports.includes(name), false, "a sea day enqueued: " + name)
       }
       assert.equal(seaNames.length, 6)
+      // The engine's nine and the request tool's nine are the same nine.
+      const toolPorts = DAY_DEFS.filter((d) => d.kind === "port").map((d) => d.port_name)
+      assert.deepEqual(ports, toolPorts.slice().sort())
     })
   })
 
@@ -203,7 +215,7 @@ describe("a port day enqueues one walk row", () => {
       // dirtyOn is ["country", "port_name"]. A Brief 12 ashore-time edit and a
       // date fix both leave the walk row alone; defaulting dirtyOn to `facts`
       // would have re-enqueued on both.
-      const ashore = enqueueDay(app, halifax({ all_aboard: "16:30" }), previous)
+      const ashore = enqueueDay(app, halifax({ all_aboard: "17:00" }), previous)
       assert.equal(ashore.skipped, true)
       assert.equal(ashore.action, "noop")
       const dated = enqueueDay(app, halifax({ date: "2026-09-29" }), previous)
@@ -259,6 +271,42 @@ describe("a port day enqueues one walk row", () => {
       assert.equal(enqueueDay(app, halifax({ trip: "" })).skipped, true)
       assert.equal(enqueueDay(app, halifax({ id: "" })).skipped, true)
       assert.equal(app.saved.length, 0)
+    })
+  })
+
+  it("a day with no all_aboard is not eligible (boundary)", () => {
+    withRecordType(() => {
+      const app = fakeApp()
+      // The discriminator Brief 12 created. A day nobody goes ashore on has no
+      // all-aboard time, so there is no walk to request - and the row still
+      // says kind "port" here, so nothing but truthiness is doing the work.
+      assert.equal(enqueueDay(app, halifax({ all_aboard: "" })).skipped, true)
+      assert.equal(enqueueDay(app, halifax({ all_aboard: undefined })).skipped, true)
+      assert.equal(app.saved.length, 0)
+      // Embark and disembark, verbatim from the seed: a country and a port
+      // name, and no all-aboard time.
+      const none = ashoreDefFor("embark")
+      assert.equal(none.all_aboard, "")
+      const embark = enqueueDay(
+        app,
+        halifax({ id: "day0", kind: "embark", port_name: "New York", country: "USA", ...none })
+      )
+      assert.equal(embark.skipped, true)
+      assert.equal(app.saved.length, 0)
+      // And the same row with the seeded port window does enqueue, so the gate
+      // is all_aboard and not the port name.
+      const ashore = enqueueDay(
+        app,
+        halifax({
+          id: "day0",
+          kind: "embark",
+          port_name: "New York",
+          country: "USA",
+          ...ashoreDefFor("port"),
+        })
+      )
+      assert.equal(ashore.ok, true, ashore.error)
+      assert.equal(ashore.action, "create")
     })
   })
 
@@ -379,6 +427,9 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
       kind: "port",
       port_name: `Halifax ${stamp}`,
       country: "Canada",
+      // The fourth requiredValue. A day with no all-aboard time is not a shore
+      // stop, so the live path needs it too.
+      all_aboard: "16:30",
     })
     const rows = await walksFor(day.id)
     assert.equal(rows.length, 1, "a port day did not enqueue exactly one walk row")
@@ -415,6 +466,7 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
       kind: "port",
       port_name: `Madeira ${stamp}`,
       country: "Portugal",
+      all_aboard: "16:30",
     })
     const rows = await walksFor(day.id)
     assert.equal(rows.length, 1)
@@ -454,6 +506,7 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
       kind: "port",
       port_name: `Gibraltar ${stamp}`,
       country: "UK territory",
+      all_aboard: "16:30",
     })
     assert.equal(day.scope, otherScope.id, "the day did not land in the other scope")
     await assert.rejects(

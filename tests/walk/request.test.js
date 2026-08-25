@@ -25,7 +25,7 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
+import { DAY_DEFS, ashoreDefFor } from "../fixtures/reference-trip-data.js"
 import {
   parseWalkFlags,
   eligibleDays,
@@ -54,6 +54,9 @@ function referenceDays() {
     kind: d.kind,
     port_name: d.port_name,
     country: d.country,
+    // Keyed on kind, exactly as the seed keys it: "" on every day nobody goes
+    // ashore on, which is what WALK_DESCRIPTOR.requiredValues now reads.
+    all_aboard: ashoreDefFor(d.kind).all_aboard,
     trip: TRIP,
     scope: "scope1",
   }))
@@ -66,6 +69,7 @@ function halifax(extras = {}) {
     kind: "port",
     port_name: "Halifax",
     country: "Canada",
+    all_aboard: "16:30",
     trip: TRIP,
     scope: "scope1",
     ...extras,
@@ -204,7 +208,7 @@ describe("walkEligibility", () => {
   it("a port day with no trip quotes requiredValues (error)", () => {
     const got = walkEligibility(halifax({ trip: "" }))
     assert.equal(got.ok, false)
-    assert.match(got.error, /trip, port_name, country/)
+    assert.match(got.error, /trip, port_name, country, all_aboard/)
     assert.match(got.error, /missing trip/)
   })
 
@@ -222,7 +226,7 @@ describe("walkEligibility", () => {
   it("every missing required value is named, not just the first (edge)", () => {
     const got = walkEligibility({ id: "dayX", kind: "port" })
     assert.equal(got.ok, false)
-    assert.match(got.error, /missing trip, port_name, country/)
+    assert.match(got.error, /missing trip, port_name, country, all_aboard/)
   })
 })
 
