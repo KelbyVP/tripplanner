@@ -159,6 +159,51 @@ describe("deliver-notices run (S17, C15)", () => {
   })
 })
 
+describe("deliver-notices notice_log author admission", () => {
+  // notice_log.created_by was copied straight off the task. Production already
+  // holds tasks authored by Kelby in scopes that exclude him - legal under the
+  // old presence-only create rule - and scope_lib.assertCreateAuthor now
+  // refuses that audit row. On the no-tokens path the create is unguarded, so
+  // the throw aborts the whole delivery run and every later task goes
+  // undelivered. The author is admitted against the task's scope instead.
+  it("stamps a member of the task scope when the task author is not one (expected)", async () => {
+    const pb = makePb({
+      tasks: { list: [dueTask("t1", { created_by: "u_kelby" })] },
+      scopes: { byId: { s1: { id: "s1", members: ["u_jill"] } } },
+      push_tokens: {
+        list: [{ id: "tok1", user: "u_jill", token: "d1", enabled: true }],
+      },
+    })
+    const sendFcm = async () => ({ outcome: "sent", detail: "ok" })
+    await run({ pb, sendFcm, today: "2026-08-11" })
+    const logs = pb.calls.create.filter((c) => c.name === "notice_log")
+    assert.equal(logs.length, 1)
+    assert.equal(logs[0].row.created_by, "u_jill")
+  })
+
+  it("stamps an admissible author on the no-tokens audit row too (edge)", async () => {
+    const pb = makePb({
+      tasks: { list: [dueTask("t1", { created_by: "u_kelby" })] },
+      scopes: { byId: { s1: { id: "s1", members: ["u_jill"] } } },
+      push_tokens: { list: [] },
+    })
+    const summary = await run({ pb, today: "2026-08-11" })
+    assert.equal(skippedNoTokens(pb).length, 1)
+    assert.equal(skippedNoTokens(pb)[0].row.created_by, "u_jill")
+    assert.equal(summary.skipped, 1)
+  })
+
+  it("keeps the task author when the task author is a member (expected)", async () => {
+    const pb = makePb({
+      tasks: { list: [dueTask("t1", { created_by: "u1" })] },
+      scopes: { byId: { s1: { id: "s1", members: ["u1", "u_jill"] } } },
+      push_tokens: { list: [] },
+    })
+    await run({ pb, today: "2026-08-11" })
+    assert.equal(skippedNoTokens(pb)[0].row.created_by, "u1")
+  })
+})
+
 describe("deliver-notices run (C21)", () => {
   it("aborts when TP_URL is missing rather than defaulting to the gate port", async () => {
     await assert.rejects(

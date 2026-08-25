@@ -526,6 +526,8 @@ describe("download, upsert, seed helpers, twins", () => {
           getList: async () => ({
             items: [{ id: "t1", scope: "s1", state: "due" }],
           }),
+          // scopes.getOne: the author is admitted against the row's scope.
+          getOne: async (id) => ({ id, members: ["u1"] }),
           update: async (id, body) => ({ id, ...body }),
           create: async (body) => ({ id: "new", ...body }),
           delete: async () => {},
@@ -539,6 +541,8 @@ describe("download, upsert, seed helpers, twins", () => {
           getList: async () => ({
             items: [{ id: "t1", scope: "sOld", state: "due" }],
           }),
+          // scopes.getOne: the author is admitted against the row's scope.
+          getOne: async (id) => ({ id, members: ["u1"] }),
           update: async (id, body) => ({ id, ...body }),
           create: async (body) => ({ id: "new", ...body }),
           delete: async () => {},
@@ -1130,6 +1134,8 @@ describe("request, review, pack-twin, and Escape draft helpers", () => {
       collection() {
         return {
           getList: async () => ({ items: [] }),
+          // scopes.getOne: the author is admitted against the row's scope.
+          getOne: async (id) => ({ id, members: ["u1"] }),
           create: async (body) => {
             created.push(body)
             return { id: "new", ...body }

@@ -1,7 +1,35 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Shared helpers for scope membership + denormalization hooks.
- * Load via require(`${__hooks}/scope_lib.js`) inside each callback.
+ * Plane 1 - the access kernel (tdd-01-architecture 6.1, gap S3).
+ *
+ * Membership, peer visibility, scope stamping, scope immutability, the
+ * created_by restore, and delete admission. Load via
+ * require(`${__hooks}/scope_lib.js`) inside each callback.
+ *
+ * Two halves used to live here as well and no longer do:
+ *   - the AFTER_WRITE dispatch engine -> dispatch/after_write.js (Plane 2)
+ *   - the Brief 01-05 check bodies     -> after_write_lib.js
+ *
+ * The kernel is split by what a MODEL hook can see, not by taste.
+ * core.RecordEvent carries app, context, record and type - no auth, no
+ * hasSuperuserAuth(), no requestInfo(), no collection. So:
+ *
+ *   applyCreateScope / assertCreateAuthor / applyUpdateScope /
+ *   assertDeleteAdmission
+ *       auth-INDEPENDENT. Run on the model hook, which app.save() and
+ *       app.delete() cannot walk around (C1, C24). assertCreateAuthor is a
+ *       predicate over the record and its scope only - created_by non-empty
+ *       and in scope.members - so it needs no requester and admits the AUTHOR
+ *       the way applyCreateScope admits the row.
+ *
+ *   isSuperuser / requestBody / resolvedIdList
+ *       auth-DEPENDENT. There is no requester on a model hook, so the
+ *       created_by stamp and the caller-membership refusal stay on the
+ *       request hook. userInMembers itself is auth-independent (it reads only
+ *       the scopes table) and serves both planes.
+ *
+ * Each kernel function has exactly one call site, in denorm.pb.js's model
+ * hooks, so nothing runs twice on an HTTP write.
  */
 
 function asIdList(val) {
@@ -255,156 +283,172 @@ function collectionHasScopeField(collection) {
   }
 }
 
-function assertAlbumMediaScope(app, record) {
-  var albumId = asId(record.get("album"))
-  var memoryId = asId(record.get("memory"))
-  if (!albumId || !memoryId) return
-  var album = app.findRecordById("albums", albumId)
-  var memory = app.findRecordById("memories", memoryId)
-  var albumScope = asId(album.get("scope"))
-  var memoryScope = asId(memory.get("scope"))
-  if (albumScope && memoryScope && albumScope !== memoryScope) {
+/**
+ * Skip list shared by the request hooks and the model hooks.
+ *
+ * scopes has its own invariant hooks (scopes.pb.js), users is the identity
+ * spine, and a leading underscore is a PocketBase system collection. None of
+ * the three is scope-denormalized.
+ */
+function kernelSkips(collectionName) {
+  return (
+    collectionName === "scopes" ||
+    collectionName === "users" ||
+    collectionName.indexOf("_") === 0
+  )
+}
+
+/**
+ * Name of the collection this kernel owns for the given record, or "" when it
+ * owns none. The one entry point for all three model hooks.
+ *
+ * core.RecordEvent has no *collection* field; record.collection() is the only
+ * source. Reading e.collection.name in a model hook would raise on every
+ * app.save(), and PocketBase reports that raise as a 400 on whatever row was
+ * being written.
+ *
+ * This lives here rather than as a helper in denorm.pb.js because a PocketBase
+ * hook handler runs in its own isolated VM and cannot see the module scope of
+ * the .pb.js that registered it.
+ */
+function kernelCollection(record) {
+  var collection = record.collection()
+  var name = collection.name
+  if (kernelSkips(name)) return ""
+  if (!collectionHasScopeField(collection)) return ""
+  return name
+}
+
+/**
+ * Create kernel, auth-independent half: derive the scope, or refuse.
+ *
+ * PARENT_OF copies the parent scope down; a collection with no parent must
+ * carry its own. Membership of that scope is the request hook's job - a model
+ * hook has no requester to check it against.
+ *
+ * @returns {string} the effective scope id
+ */
+function applyCreateScope(app, collectionName, record) {
+  var parent = parentScope(app, collectionName, record)
+  if (parent) {
+    record.set("scope", parent)
+    return parent
+  }
+  var scopeId = asId(record.get("scope"))
+  if (!scopeId) {
+    throw new BadRequestError("scope is required")
+  }
+  return scopeId
+}
+
+/**
+ * Create kernel, author half: admit the author, not just the row.
+ *
+ * The row's admission (applyCreateScope) used to be the whole create kernel;
+ * nothing checked that created_by named a member of the scope the row landed
+ * in. A superuser HTTP create checked presence only, a PARENT_OF child
+ * checked nothing, and every hook-side app.save() checked nothing - so
+ * reminders_eval had to invent an author downstream. The predicate is
+ * auth-independent: created_by non-empty AND in members(effective scope).
+ * A missing scope row raises out of userInMembers's findRecordById, which is
+ * the fail-closed outcome.
+ *
+ * Create-only by design: created_by is server-owned after create
+ * (applyUpdateScope restores it), so update has nothing left to admit, and a
+ * legacy row authored by a non-member keeps updating.
+ */
+function assertCreateAuthor(app, collectionName, record, scopeId) {
+  var author = asId(record.get("created_by"))
+  if (!author) {
+    throw new BadRequestError("created_by is required on " + collectionName)
+  }
+  if (!userInMembers(app, scopeId, author)) {
     throw new BadRequestError(
-      "album_media memory must share the album scope (promote/copy first)"
+      "created_by must be a member of the row's scope on " + collectionName
     )
   }
 }
 
 /**
- * Fail-closed: parent exists; child and parent scopes both required and equal.
- * Brief 05 K18 occasion/activity path.
+ * Update kernel, auth-independent half: contract 6.2 and 6.3.
+ *
+ * Scope is immutable after create for everyone, superuser included, and
+ * created_by is server-owned. Both hold on every write path now, not only on
+ * an HTTP request.
+ *
+ * @returns {string} the stored scope id, which is also the committed one
  */
-function assertChildParentScopeEqual(
-  app,
-  record,
-  parentField,
-  parentCollection,
-  childLabel
-) {
-  var parentId = asId(record.get(parentField))
-  if (!parentId) {
-    throw new BadRequestError(childLabel + "." + parentField + " is required")
-  }
-  var parent
+function applyUpdateScope(app, collectionName, record) {
+  var existing
   try {
-    parent = app.findRecordById(parentCollection, parentId)
+    existing = app.findRecordById(collectionName, record.id)
   } catch (err) {
-    throw new BadRequestError(childLabel + "." + parentField + " not found")
+    // Fail closed. Swallowing this skipped the scope-immutability check, the
+    // created_by restore, and the integrity checks, for any lookup failure -
+    // a database error as much as a missing row.
+    //
+    // Log the real cause, then raise a typed API error so the caller gets a
+    // meaningful status instead of a raw internal error string. The lookup is
+    // by primary key, so a missing row is by far the likeliest cause; the log
+    // line carries the truth when it is not.
+    console.log(
+      "denorm: findRecordById failed for " +
+        collectionName +
+        "/" +
+        record.id +
+        ": " +
+        err
+    )
+    throw new NotFoundError("record not found")
   }
-  var parentScope = asId(parent.get("scope"))
-  var childScope = asId(record.get("scope"))
-  if (!parentScope || !childScope) {
+
+  var oldScope = asId(existing.get("scope"))
+  var newScope = asId(record.get("scope"))
+  if (!oldScope) {
+    // scope is a required relation, so an empty stored value means the row is
+    // corrupt. Refuse rather than accept whatever the client supplied: this
+    // path has no membership check, unlike create.
     throw new BadRequestError(
-      childLabel + " and parent must both have a non-empty scope"
+      "stored scope is empty on " + collectionName + "/" + record.id + "; refusing to update"
     )
   }
-  if (parentScope !== childScope) {
+  if (newScope && newScope !== oldScope) {
+    throw new BadRequestError("scope cannot be changed after create")
+  }
+  record.set("scope", oldScope)
+
+  // created_by is server-owned; never rewritable (superuser included).
+  var oldAuthor = asId(existing.get("created_by"))
+  if (oldAuthor) {
+    record.set("created_by", oldAuthor)
+  }
+  return oldScope
+}
+
+/**
+ * Delete kernel (C24). A delete is a write, so it needs a kernel handler that
+ * app.delete() cannot walk around.
+ *
+ * What step 1.1 owes this path is the seam plus fail-closed: read the row and
+ * refuse a scoped row whose scope cannot be established. Which parent relation
+ * cascades, blocks, or nulls is steps 1.3 and 1.15, and is deliberately not
+ * decided here - a guess would have to be unpicked when the outcome table
+ * lands.
+ *
+ * Reading the record is the point of the fail-closed half: if the row cannot
+ * be read, the raise propagates and e.next() is never reached, so the delete
+ * does not commit.
+ *
+ * @returns {string} the scope the delete was admitted against
+ */
+function assertDeleteAdmission(app, collectionName, record) {
+  var scopeId = asId(record.get("scope"))
+  if (!scopeId) {
     throw new BadRequestError(
-      childLabel + " scope must match parent scope (cannot re-parent across scopes)"
+      "stored scope is empty on " + collectionName + "/" + record.id + "; refusing to delete"
     )
   }
-}
-
-function assertOccasionDayScope(app, record) {
-  assertChildParentScopeEqual(app, record, "day", "days", "occasion")
-}
-
-function assertActivityOccasionScope(app, record) {
-  assertChildParentScopeEqual(app, record, "occasion", "occasions", "activity")
-}
-
-/**
- * Brief 05 K4/K18: outfit.occasion must exist; scopes may differ
- * (private wardrobe on shared trip occasion).
- */
-function assertOutfitOccasionExists(app, record) {
-  var occId = asId(record.get("occasion"))
-  if (!occId) {
-    throw new BadRequestError("outfit.occasion is required")
-  }
-  try {
-    app.findRecordById("occasions", occId)
-  } catch (err) {
-    throw new BadRequestError("outfit.occasion not found")
-  }
-}
-
-function assertPackingPlanRefsExist(app, record) {
-  return require(`${__hooks}/after_write_lib.js`).assertPackingPlanRefsExist(
-    app,
-    record
-  )
-}
-
-function assertArtworkSubjectScope(app, record) {
-  return require(`${__hooks}/after_write_lib.js`).assertArtworkSubjectScope(
-    app,
-    record
-  )
-}
-
-function assertCaptionSubjectScope(app, record) {
-  return require(`${__hooks}/after_write_lib.js`).assertCaptionSubjectScope(
-    app,
-    record
-  )
-}
-
-/**
- * Implementations of the catalog AFTER_WRITE checks, by name.
- * A name in catalog.js that is missing here is a bug, not a no-op.
- */
-var AFTER_WRITE_IMPL = {
-  assertAlbumMediaScope: assertAlbumMediaScope,
-  assertOccasionDayScope: assertOccasionDayScope,
-  assertActivityOccasionScope: assertActivityOccasionScope,
-  assertOutfitOccasionExists: assertOutfitOccasionExists,
-  assertPackingPlanRefsExist: assertPackingPlanRefsExist,
-  assertArtworkSubjectScope: assertArtworkSubjectScope,
-  assertCaptionSubjectScope: assertCaptionSubjectScope,
-}
-
-function resolveAfterWriteCheck(fnName) {
-  var fn = AFTER_WRITE_IMPL[fnName]
-  if (typeof fn !== "function") {
-    // Fail loudly. Skipping silently disables an integrity guard - a typo in
-    // catalog.js would let cross-scope media into an album with no error.
-    throw new Error(
-      "catalog AFTER_WRITE names unknown check '" +
-        fnName +
-        "'; known checks: " +
-        Object.keys(AFTER_WRITE_IMPL).join(", ")
-    )
-  }
-  return fn
-}
-
-/** Run catalog AFTER_WRITE check for this collection, if any. */
-function runAfterWriteChecks(app, collectionName, record) {
-  require(`${__hooks}/after_write_lib.js`).ensureCatalog(app)
-  var catalog = require(`${__hooks}/catalog.js`)
-  var map = catalog.AFTER_WRITE || {}
-  var fnName = map[collectionName]
-  if (!fnName) return
-  resolveAfterWriteCheck(fnName)(app, record)
-}
-
-/**
- * Verify every catalog AFTER_WRITE entry resolves. Called at boot so a typo
- * fails on startup rather than on the first write that needed the guard.
- * When app is passed, also checks PARENT_OF fields and ARTWORK_OF against
- * the live schema and style pack.
- */
-function validateAfterWriteCatalog(app) {
-  var catalog = require(`${__hooks}/catalog.js`)
-  var map = catalog.AFTER_WRITE || {}
-  for (var collectionName in map) {
-    if (!Object.prototype.hasOwnProperty.call(map, collectionName)) continue
-    resolveAfterWriteCheck(map[collectionName])
-  }
-  if (app) {
-    require(`${__hooks}/after_write_lib.js`).validateCatalog(app)
-  }
+  return scopeId
 }
 
 module.exports = {
@@ -421,15 +465,10 @@ module.exports = {
   userInMembers: userInMembers,
   parentScope: parentScope,
   collectionHasScopeField: collectionHasScopeField,
-  assertAlbumMediaScope: assertAlbumMediaScope,
-  assertChildParentScopeEqual: assertChildParentScopeEqual,
-  assertOccasionDayScope: assertOccasionDayScope,
-  assertActivityOccasionScope: assertActivityOccasionScope,
-  assertOutfitOccasionExists: assertOutfitOccasionExists,
-  assertPackingPlanRefsExist: assertPackingPlanRefsExist,
-  assertArtworkSubjectScope: assertArtworkSubjectScope,
-  assertCaptionSubjectScope: assertCaptionSubjectScope,
-  runAfterWriteChecks: runAfterWriteChecks,
-  validateAfterWriteCatalog: validateAfterWriteCatalog,
-  AFTER_WRITE_IMPL: AFTER_WRITE_IMPL,
+  kernelSkips: kernelSkips,
+  kernelCollection: kernelCollection,
+  applyCreateScope: applyCreateScope,
+  assertCreateAuthor: assertCreateAuthor,
+  applyUpdateScope: applyUpdateScope,
+  assertDeleteAdmission: assertDeleteAdmission,
 }

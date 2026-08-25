@@ -64,12 +64,21 @@ struct AssetOccasionOps {
     /// K8. Keyed by day id only - there is no by-date lookup to fall back to,
     /// because a date filter with no trip clause can select another trip's day.
     QUrl (*listUrl)(const QUrl &base, const QString &dayId);
-    /// Pure, and the same function the fixture path would use (K10 - K12).
-    QVector<Occasion> (*map)(const QJsonArray &items, const QString &dayId);
+    /// Pure, and the same function the fixture path would use (K10 - K12). The
+    /// third argument is the day's `all_aboard`, the K10 discriminator between
+    /// the two `transit` rows a port day carries; it is not defaulted, so a new
+    /// call site cannot drop the red row without failing to compile.
+    QVector<Occasion> (*map)(const QJsonArray &items, const QString &dayId,
+                             const QString &allAboard);
     /// K16 interim store: raw server items keyed by yyyy-MM-dd, remapped on
     /// every load. A hit carrying an empty array is an answered empty day, not
     /// a miss, so cacheRead reports the hit through its return value.
-    bool (*cacheRead)(const QString &root, const QString &dateKey, QJsonArray *out);
+    ///
+    /// The day id is part of the read, not only of the write: an entry filed
+    /// under this date but recorded against another day is not this day's
+    /// last-good, and serving it would paint one day's rows under another.
+    bool (*cacheRead)(const QString &root, const QString &dateKey, const QString &dayId,
+                      QJsonArray *out);
     bool (*cacheWrite)(const QString &root, const QString &dateKey,
                        const QString &dayId, const QJsonArray &items);
 };

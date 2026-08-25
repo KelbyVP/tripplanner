@@ -1,10 +1,16 @@
 #pragma once
 
+#include "LeaveByCache.h"
+#include "LeaveByEngine.h"
+#include "LeaveByNotifier.h"
+
 #include <QAbstractListModel>
 #include <QColor>
+#include <QDateTime>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 
 class ITripRepository;
@@ -40,7 +46,54 @@ private:
     QVector<GroupRowView> m_rows;
 };
 
+/// app-spec 6.2's subtraction column, as a list model.
+///
+/// Same shape as GroupRowModel above, and deliberately not the same class: the
+/// two role tables are genuinely different data, and merging them would mean a
+/// row of QVariantMaps that no compiler checks. The one part that was not
+/// different - the index guard both `data()` bodies open with - is a single
+/// shared free function, so there is no copied body here.
+class SubtractionRowModel : public QAbstractListModel
+{
+    Q_OBJECT
+
+public:
+    enum Role {
+        LabelRole = Qt::UserRole + 1,
+        MinutesRole,
+        TextRole
+    };
+
+    explicit SubtractionRowModel(QObject *parent = nullptr);
+
+    void setRows(const QVector<SubtractionRow> &rows);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+private:
+    QVector<SubtractionRow> m_rows;
+};
+
 /// What the Leave-by screen shows, including the ok / warn / alert ladder.
+///
+/// Brief 13 K2. This is a painter, not a second engine: it fills LeaveByInputs
+/// from ITripRepository and the shipped walk pack, calls computeLeaveBy once,
+/// and binds the snapshot. It holds no threshold of its own (the ladder is
+/// ladderOf, in the engine header), no channel, no cache, and no file - the pack
+/// is read once by LeaveByWalkPack::shipped(), in Domain.
+///
+/// It does own a one-second tick. tdd-01 6.4.7 permits that, as amended by this
+/// brief, because the clock behind it is injectable and is read in exactly one
+/// place: nowUtc() and nowLocal() below.
+///
+/// It also owns a LeaveByCache, which is the second amendment that same section
+/// carries (Brief 13 PR 5). The rule's file clause guards against a ViewModel
+/// that decides for itself what to open; this one decides nothing. The root is
+/// injected by setCacheRoot, an empty root does no I/O at all, and every write
+/// goes through one store with one shape. The environment clause is untouched:
+/// nothing here reads it, and no channel type is named in this header.
 class LeaveByViewModel : public QObject
 {
     Q_OBJECT
@@ -50,7 +103,6 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(QString leaveBy READ leaveBy NOTIFY fixtureChanged)
     Q_PROPERTY(bool hasLeaveBy READ hasLeaveBy NOTIFY fixtureChanged)
     Q_PROPERTY(QString leaveByMeta READ leaveByMeta NOTIFY fixtureChanged)
-    Q_PROPERTY(QString clockLine READ clockLine NOTIFY fixtureChanged)
     Q_PROPERTY(QString locationTitle READ locationTitle NOTIFY fixtureChanged)
     Q_PROPERTY(QString locationMeta READ locationMeta NOTIFY fixtureChanged)
     Q_PROPERTY(QString slackLine READ slackLine NOTIFY fixtureChanged)
@@ -59,6 +111,26 @@ class LeaveByViewModel : public QObject
     Q_PROPERTY(double journeyProgress READ journeyProgress NOTIFY fixtureChanged)
     Q_PROPERTY(QAbstractItemModel *groupRows READ groupRows NOTIFY fixtureChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
+
+    // PR 6. The working behind the numeral, why there is none, what to do about
+    // it, the agent to call, and app-spec 5.2's sync strip - one composition,
+    // shared with Today.
+    Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY fixtureChanged)
+    Q_PROPERTY(QString primaryAction READ primaryAction NOTIFY fixtureChanged)
+    Q_PROPERTY(QString portAgent READ portAgent NOTIFY fixtureChanged)
+    Q_PROPERTY(QString syncChip READ syncChip NOTIFY fixtureChanged)
+    Q_PROPERTY(QString subtractionLabel READ subtractionLabel CONSTANT)
+    // PR 7a, K18. Whether a local alarm is standing. A denied permission is a
+    // painted state, not a log line: a traveller who believes an alarm will
+    // fire, and gets none, is worse off than one who never expected it.
+    Q_PROPERTY(QString alarmState READ alarmState NOTIFY fixtureChanged)
+    Q_PROPERTY(QAbstractItemModel *subtractionRows READ subtractionRows NOTIFY fixtureChanged)
+
+    // K8. The clock moves once a second and the rest of the screen does not, so
+    // it carries its own signal: a tick must not repaint the page. The phone
+    // clock at the foot moves on the same beat, so it rides the same signal.
+    Q_PROPERTY(QString clockLine READ clockLine NOTIFY clockLineChanged)
+    Q_PROPERTY(QString deviceClockLine READ deviceClockLine NOTIFY clockLineChanged)
 
     Q_PROPERTY(QString liveLine READ liveLine CONSTANT)
     Q_PROPERTY(QString pageTitle READ pageTitle CONSTANT)
@@ -78,7 +150,28 @@ public:
     /// Builds the QML singleton and wires it to the process fixture repository.
     static LeaveByViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
+    /// Brief 14 K26. The one repository is owned elsewhere, so create() offers
+    /// itself to a hook the app sets and takes back whatever that hook decides.
+    /// A plain function pointer, deliberately: it names no channel and no
+    /// session, so this class stays off the network module.
+    using CreateAttach = void (*)(LeaveByViewModel *);
+    static void setCreateAttach(CreateAttach fn);
+
     void setTripRepository(ITripRepository *repo);
+
+    /// K4. Where last-good leave-by snapshots live. create() passes
+    /// AppDataLocation + "/leaveby"; tests pass a temp path; a ViewModel that
+    /// is never given one writes and reads nothing.
+    void setCacheRoot(const QString &root);
+
+    /// K18, K19, PR 7b. The operating system's alarm surface. Every ViewModel
+    /// starts on the desktop no-op, so a build with no Android platform is
+    /// silent rather than undefined; the Android implementation replaces it
+    /// here when it lands, and tests substitute a counting double.
+    void setNotifierPlatform(INotifierPlatform *platform);
+    /// C++ test API. The seam is a pointer identity, so the cross-attach cases
+    /// have to be able to read it.
+    ITripRepository *tripRepository() const { return m_repo; }
 
     QString leaveBy() const;
     bool hasLeaveBy() const;
@@ -102,14 +195,40 @@ public:
     int slackMinutes() const;
     QColor borderColor() const;
 
+    QString unavailableReason() const;
+    QString primaryAction() const;
+    QString deviceClockLine() const;
+    QString portAgent() const;
+    /// C4. Composed by SyncChip, exactly as Today composes it. This class holds
+    /// no glyph and no rule of its own.
+    QString syncChip() const;
+    /// The disclosure affordance. A getter rather than a QML literal because
+    /// CHROME_BUDGET measures 23 of 23: one `text: "..."` fails the gate at 24.
+    QString subtractionLabel() const;
+    QString alarmState() const;
+    QAbstractItemModel *subtractionRows() const;
+
+    /// K12, K13. Device-local terms of the formula. They default to the pack's
+    /// own default_buffer_min and to walking; persistence lands in the brief
+    /// that gives the user a control to set them.
+    void setBufferMinutes(int minutes);
+    void setMode(const QString &mode);
+
     /// C++ test API. Not QML.
     QString borderState() const;
     int demoOffsetMinutes() const { return m_demoOffsetMinutes; }
     void setDemoOffsetMinutes(int minutes);
     void setDemoState(const QString &state);
 
+    /// The clock seam. These two are the only wall-clock reads in this class,
+    /// which is what makes the tick injectable rather than ambient; Brief 14's
+    /// staleness rule drives this seam instead of adding a second one.
+    void setClocksForTest(const QDateTime &utc, const QDateTime &local);
+    void clearClocksForTest();
+
 signals:
     void fixtureChanged();
+    void clockLineChanged();
 
     void slackMinutesChanged();
     void borderStateChanged();
@@ -117,6 +236,25 @@ signals:
     void demoOffsetMinutesChanged();
 
 private:
+    QDateTime nowUtc() const;
+    QDateTime nowLocal() const;
+    /// One paint, and the cache traffic that goes with it: a good answer is
+    /// remembered, a day the repository cannot answer for is repainted from
+    /// what was remembered. Not const, because both of those write.
+    LeaveBySnapshot compute();
+    /// K4, K21, K29. Fixture rows are authored data, a demo shift is a lever,
+    /// and a look-locked frame is a mockup. None of the three is an observation
+    /// worth remembering, and none may come back later dressed as last-good.
+    bool cacheEligible() const;
+    /// K21, K29. A demo shift is a lever and a look-locked frame is a mockup;
+    /// neither may set an alarm on a traveller's phone. There is no source
+    /// clause here on purpose: the fixture path is already silent because its
+    /// slack is not live, and blocking it by source would make a real ship-day
+    /// run of --page leaveby untestable.
+    bool noticesEligible() const;
+    /// The tick's path: recompute and emit only what actually moved.
+    void recompute();
+    void updateTick();
     int effectiveSlack() const;
     void notifyAlertProperties();
     void notifyAll();
@@ -124,5 +262,23 @@ private:
 
     ITripRepository *m_repo{nullptr};
     GroupRowModel m_groupRows;
+    SubtractionRowModel m_subRows;
+    QTimer m_tick;
+    LeaveByCache m_cache;
+    /// K26. The alarms, and the record of which of them are already set. Its
+    /// root is the cache's, so the fired record sits beside the snapshot it
+    /// belongs to and one setter names one directory.
+    LeaveByNotifier m_notifier;
+    /// F3.2's reader. The tick recomputes once a second, so without this the
+    /// last-good file would be rewritten every second for an answer that did
+    /// not move. This is why the engine hashes its inputs at all.
+    QString m_lastWrittenHash;
+    LeaveBySnapshot m_snapshot;
+    int m_bufferMin{0};
+    QString m_mode{QStringLiteral("walk")};
     int m_demoOffsetMinutes{0};
+    bool m_demoActive{false};
+    QDateTime m_testUtc;
+    QDateTime m_testLocal;
+    bool m_clocksInjected{false};
 };

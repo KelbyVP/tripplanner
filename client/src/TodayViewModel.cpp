@@ -2,10 +2,12 @@
 #include "AssetChannel.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
+#include "AshoreWindow.h"
 #include "FixtureRepository.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
 #include "SkinController.h"
+#include "SyncChip.h"
 
 #include <QDebug>
 #include <QFile>
@@ -16,42 +18,11 @@
 
 namespace {
 
-// app-spec 5.2 glyphs and the journal separator, written as code points so this
-// file stays ASCII and no compiler codepage guess can change what is painted.
-const QChar kOfflineGlyph(0x26C5); // sun behind cloud
-const QChar kFailedGlyph(0x26A0);  // warning sign
+// The journal separator, written as a code point so this file stays ASCII and
+// no compiler codepage guess can change what is painted. The two sync glyphs
+// that used to sit beside it moved to SyncChip.cpp (Brief 13 C4) - one body for
+// both screens, so a second screen cannot grow a second glyph table.
 const QChar kMiddleDot(0x00B7);
-
-/// The one place a sync state becomes a glyph. Both channels answer through it,
-/// so the day list and the diary can never disagree about what a stale screen
-/// looks like.
-QString chipGlyph(SyncState state)
-{
-    switch (state) {
-    case SyncState::Offline:
-        return QString(kOfflineGlyph) + QLatin1String(" off");
-    case SyncState::Failed:
-        return QString(kFailedGlyph);
-    case SyncState::Idle:
-    case SyncState::Checking:
-    case SyncState::Ready:
-        break;
-    }
-    return QString(); // nothing to report; the strip stays absent
-}
-
-/// Brief 11 K4: the diary's own chip input. Only an answer the repository could
-/// not complete speaks. `empty` is an answered day with no rows, not a fault, and
-/// `checking` has not failed yet - reporting either would teach the traveler to
-/// ignore the chip on the day it matters.
-SyncState diaryState(const QString &name)
-{
-    if (name == QLatin1String("offline"))
-        return SyncState::Offline;
-    if (name == QLatin1String("failed"))
-        return SyncState::Failed;
-    return SyncState::Ready;
-}
 
 /// K14 first tier: a local cache file URL. Remote URLs never win.
 QString localPathFromCacheUrl(const QString &url)
@@ -543,22 +514,10 @@ QString TodayViewModel::syncChip() const
 {
     if (!m_repo)
         return QString();
-    // Brief 11 K4: one chip serves both channels. The day list speaks first
-    // because a calendar it could not refresh makes every row on screen stale;
-    // when it is happy, the diary still gets to say the itinerary is.
-    QString glyph = chipGlyph(m_repo->state());
-    if (glyph.isEmpty())
-        glyph = chipGlyph(diaryState(m_repo->occasionState()));
-    if (glyph.isEmpty())
-        return QString();
-    // app-spec 5.2 pairs the glyph with the queued-change count. This channel
-    // is read-only (K3), so there is usually nothing to count and the number
-    // is dropped rather than painted as a zero.
-    const int queued = m_repo->pending().size();
-    if (queued > 0)
-        glyph += QLatin1Char(' ') + QString(kMiddleDot) + QLatin1Char(' ')
-            + QString::number(queued);
-    return glyph;
+    // Brief 13 C4. The composition is SyncChip's, so Leave-by paints the same
+    // strip from the same repository state without a second copy of the rule.
+    return SyncChip::compose(m_repo->state(), m_repo->occasionState(),
+                             m_repo->pending().size());
 }
 
 QString TodayViewModel::journalLine() const
@@ -679,7 +638,19 @@ QString TodayViewModel::heroSource() const
 
 QString TodayViewModel::ashoreRange() const
 {
-    return m_repo ? m_repo->snapshot().visible.ashoreRange : QString();
+    if (!m_repo)
+        return QString();
+    // Brief 12 K7. The repository already chose the source (Brief 10 K5), so
+    // this getter branches on that one answer and does no I/O, no wait, and no
+    // parse. On a live or last-good day the sentence is composed from the
+    // domain row; the fixture's authored string is a design document and must
+    // not stand in for a day the server answered for.
+    if (m_repo->source() != Source::Fixture) {
+        const DayRow *day = m_repo->visibleDay();
+        return day ? AshoreWindow::format(day->gangwayOpenMin, day->allAboardMin)
+                   : QString();
+    }
+    return m_repo->snapshot().visible.ashoreRange;
 }
 
 bool TodayViewModel::hasAshoreRange() const

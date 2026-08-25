@@ -312,6 +312,16 @@ function fakeTaskPb(store) {
       return p && p.k ? p.k : ""
     },
     collection(name) {
+      // The task author is admitted against the task's own scope now
+      // (tools/lib/scope-author.mjs), so the upsert reads the scope roster.
+      if (name === "scopes") {
+        return {
+          getOne: async (id) => ({
+            id,
+            members: (store.members && store.members[id]) || ["user1"],
+          }),
+        }
+      }
       assert.equal(name, "tasks")
       return {
         getList: async (_page, _per, opts) => {

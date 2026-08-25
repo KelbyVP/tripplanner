@@ -22,8 +22,31 @@ function filesIn(dir, ext) {
     .sort()
 }
 
+/**
+ * Every .js under pb/pb_hooks, subdirectories included. A hook that moves into
+ * pipeline/ or dispatch/ is still production code; a scan that stops at the top
+ * level would let a split quietly drop it out of the measured set.
+ */
+function filesUnder(dir, ext, prefix) {
+  const out = []
+  for (const name of readdirSync(dir).sort()) {
+    const full = join(dir, name)
+    if (statSync(full).isDirectory()) {
+      if (name === "node_modules") continue
+      out.push(...filesUnder(full, ext, prefix + name + "/"))
+    } else if (name.endsWith(ext)) {
+      out.push(prefix + name)
+    }
+  }
+  return out
+}
+
 function productionHooks() {
-  return filesIn(join(root, "pb/pb_hooks"), ".js").map((n) => "pb/pb_hooks/" + n)
+  return filesUnder(join(root, "pb/pb_hooks"), ".js", "pb/pb_hooks/")
+}
+
+function nestedMeasuredHooks() {
+  return ["pb/pb_hooks/dispatch/after_write.js", "pb/pb_hooks/pipeline/enqueue.js"]
 }
 
 function productionToolsMjs() {
@@ -38,6 +61,10 @@ function nestedMeasuredTools() {
     "tools/caption-providers/index.mjs",
     "tools/caption-providers/fake.mjs",
     "tools/caption-providers/ollama-local.mjs",
+    "tools/walk-providers/index.mjs",
+    "tools/walk-providers/fake.mjs",
+    "tools/walk-providers/geodesic.mjs",
+    "tools/walk-providers/ollama-local.mjs",
     "tools/vendor/comfy-client.cjs",
   ]
 }
@@ -84,6 +111,16 @@ function globbedHooks(block) {
   )
 }
 
+/** The one Get-ChildItem statement that globs the hooks, on its own line. */
+function hookGlobStatement(block) {
+  const m = /Get-ChildItem[^\r\n]*(?:\$HookDir|pb[_\\/]hooks)[^\r\n]*/i.exec(block)
+  return m ? m[0] : ""
+}
+
+function globbedHooksRecursive(block) {
+  return globbedHooks(block) && /-Recurse\b/.test(hookGlobStatement(block))
+}
+
 function globbedTools(block) {
   return /Get-ChildItem[\s\S]{0,400}(?:\$PSScriptRoot|tools)[\s\S]{0,400}\*\.mjs/i.test(
     block
@@ -104,7 +141,8 @@ function isMeasured(rel, includesBlock, excludes) {
   if (excludes.has(rel)) return true
   if (quotedFiles(includesBlock).includes(rel)) return true
   if (rel.startsWith("pb/pb_hooks/") && rel.endsWith(".js") && globbedHooks(includesBlock)) {
-    return true
+    const nested = rel.slice("pb/pb_hooks/".length).includes("/")
+    return !nested || globbedHooksRecursive(includesBlock)
   }
   if (!rel.startsWith("tools/")) return false
   const nested = rel.slice("tools/".length).includes("/")
@@ -160,6 +198,30 @@ describe("coverage include list matches the production tree", () => {
     assert.doesNotMatch(includesBlock, /"tools\/[A-Za-z0-9_./-]+\.mjs"/)
   })
 
+  it("measures hooks that live in a pb_hooks subdirectory (edge)", () => {
+    // The S3 split moved the AFTER_WRITE engine out of scope_lib.js and into
+    // dispatch/. A top-level-only glob would have dropped those lines out of
+    // the coverage denominator without failing anything - the split would have
+    // raised the reported number by measuring less.
+    for (const f of nestedMeasuredHooks()) {
+      assert.equal(existsSync(join(root, f)), true, f + " is missing from the tree")
+      assert.equal(isMeasured(f, includesBlock, excludes), true, f + " dropped from the measured set")
+    }
+    assert.equal(
+      globbedHooksRecursive(includesBlock),
+      true,
+      "the pb_hooks glob does not recurse, so dispatch/ and pipeline/ are unmeasured"
+    )
+  })
+
+  it("reads a non-recursive hooks glob as leaving subdirectories unmeasured (boundary)", () => {
+    const flat = 'Get-ChildItem $HookDir -Filter "*.js" -File | ForEach-Object {'
+    assert.equal(globbedHooks(flat), true)
+    assert.equal(globbedHooksRecursive(flat), false)
+    assert.equal(isMeasured("pb/pb_hooks/catalog.js", flat, new Set()), true)
+    assert.equal(isMeasured("pb/pb_hooks/dispatch/after_write.js", flat, new Set()), false)
+  })
+
   it("keeps nested provider and vendor files in the measured set (edge)", () => {
     for (const f of nestedMeasuredTools()) {
       assert.equal(existsSync(join(root, f)), true, f + " is missing from the tree")
@@ -170,7 +232,10 @@ describe("coverage include list matches the production tree", () => {
   it("does not require HTTP fetch wrappers when they sit on the exclude list (edge)", () => {
     const wrappers = [
       "tools/artwork-providers/comfy-http.mjs",
-      "tools/caption-providers/ollama-http.mjs",
+      // Ollama's fetch wrapper was never caption's: the walk provider asks the
+      // same daemon the same way, so it sits at the tools/ root now and both
+      // providers import it.
+      "tools/provider-ollama-http.mjs",
       "tools/comfy-lifecycle.mjs",
     ]
     for (const f of wrappers) {

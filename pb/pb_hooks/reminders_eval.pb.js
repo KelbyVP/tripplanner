@@ -144,6 +144,28 @@ function upsertTask(app, notice, u) {
   var workNotice = plan.notice
   var createdBy = resolveCreatedBy(app, workNotice, u)
 
+  // Caller ordering, not a second enforcement site: the kernel
+  // (scope_lib.assertCreateAuthor, on the model create hook) refuses an empty
+  // or non-member author at app.save() - but on a cutover that rejection would
+  // arrive AFTER app.delete(existingRec) below, deleting the old task and
+  // failing the re-create: silent task loss. Decide admission BEFORE any I/O,
+  // and skip visibly. scopes.owners is not proven a subset of members, so the
+  // owners[0] fallback in resolveCreatedBy can land here; that skip is the
+  // correct fail-closed outcome.
+  if (!existingRec || plan.action === "delete_then_create") {
+    var slib = hookRequire("scope_lib.js")
+    if (!createdBy || !slib.userInMembers(app, workNotice.scope_id, createdBy)) {
+      console.log(
+        "reminders: skip " +
+          workNotice.concern_key +
+          " (created_by empty or not a member of scope " +
+          workNotice.scope_id +
+          ")"
+      )
+      return existingRec || null
+    }
+  }
+
   if (plan.action === "delete_then_create" && existingRec) {
     try {
       app.delete(existingRec)
@@ -161,13 +183,6 @@ function upsertTask(app, notice, u) {
       throw delErr
     }
     existingRec = null
-  }
-
-  if (!existingRec && !createdBy) {
-    console.log(
-      "reminders: skip " + workNotice.concern_key + " (no users id for created_by)"
-    )
-    return null
   }
 
   var col = app.findCollectionByNameOrId("tasks")

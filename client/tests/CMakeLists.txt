@@ -88,7 +88,17 @@ tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp)
 tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp)
 tp_add_cpp_test(tst_today_view_model tst_today_view_model.cpp)
 target_link_libraries(tst_today_view_model PRIVATE TripPlannerNetwork)
+# Brief 13 PR 3. The Leave-by painter over the engine. FakeTripRepository is how
+# a day row the fixture cannot express - an unknown port, a missing all-aboard,
+# a missing offset - reaches the ViewModel. No transport, no Network module.
 tp_add_cpp_test(tst_leave_by_view_model tst_leave_by_view_model.cpp)
+target_include_directories(tst_leave_by_view_model PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+# Brief 13 PR 4. ArtworkSession lives in TripPlannerNetwork, and the K26 cross
+# attach is asserted from the Leave-by side. This links that module and nothing
+# lower: Leave-by's own half of the seam is a plain function pointer, so the
+# ViewModel still names no transport.
+target_link_libraries(tst_leave_by_view_model PRIVATE TripPlannerNetwork)
 tp_add_cpp_test(tst_hero_chrome tst_hero_chrome.cpp)
 
 # Seam: last-good caption text. Fake transport. No Network module.
@@ -112,6 +122,47 @@ target_include_directories(tst_day_identity_descriptor PRIVATE
 # No Network module on this binary (K18).
 tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp)
 target_include_directories(tst_day_trip_repository PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+# TDD 01 6.4.3: the pure ship-time seam, plus the I3 guard that keeps the h12
+# wrap and the hand parse in exactly one file. No transport, no clock, no
+# Network module on this binary.
+tp_add_cpp_test(tst_time_domain tst_time_domain.cpp)
+
+# Brief 12 seam 1: the pure ashore sentence, plus the K22 guards that keep the
+# h12 wrap and the hand parse in exactly one file. No transport, no clock, no
+# Network module on this binary.
+tp_add_cpp_test(tst_ashore_window tst_ashore_window.cpp)
+
+# Brief 13 seam 1: the curated walk-minutes pack and its loader. Reads the pack
+# from the qml module's qrc and from the source tree; no transport, no clock,
+# and no Network module on this binary.
+tp_add_cpp_test(tst_leave_by_walk_pack tst_leave_by_walk_pack.cpp)
+
+# The look-lock plates and the fixture they were captured from. Nothing in the
+# build produces a PNG, so this is the only thing tying the six hand-captured
+# leave-by plates to the data they paint; without it a fixture edit leaves them
+# stale in silence, which is exactly how they came to say "18 min" for weeks.
+tp_add_cpp_test(tst_look_lock_plates tst_look_lock_plates.cpp)
+
+# Brief 13 seam 2: the pure leave-by engine. Both clocks arrive as arguments, so
+# there is no wall clock, no file and no transport on this binary, and no
+# Network module.
+tp_add_cpp_test(tst_leave_by_engine tst_leave_by_engine.cpp)
+
+# Brief 13 seam 5: the atomic JSON store and the per-date leave-by cache, plus
+# the ViewModel's use of both. Temp roots only; FakeTripRepository supplies the
+# live rows a fixture cannot express. No transport and no Network module.
+tp_add_cpp_test(tst_leave_by_cache tst_leave_by_cache.cpp)
+target_include_directories(tst_leave_by_cache PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+# Brief 13 seam 7a: the leave-by trigger arithmetic, the four locked bodies, the
+# fired record, and the production desktop no-op platform. FakeTripRepository
+# supplies the live day the painted alarm state is read over. No transport, no
+# Network module: a local alarm never touches a socket.
+tp_add_cpp_test(tst_leave_by_notifier tst_leave_by_notifier.cpp)
+target_include_directories(tst_leave_by_notifier PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/fake")
 
 # Brief 11 seam 1: the pure occasion mapper. No transport, no file, no clock,

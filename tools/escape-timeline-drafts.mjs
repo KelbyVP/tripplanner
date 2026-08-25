@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url"
 import {
   DAY_DEFS,
   ESCAPE_RESERVATION,
+  ashoreDefFor,
 } from "../tests/fixtures/reference-trip-data.js"
 
 const require = createRequire(import.meta.url)
@@ -109,11 +110,15 @@ export function escapeShipTimeOffsetMin(date) {
 
 /**
  * Full 17-day Escape calendar (port anchors from DAY_DEFS, sea gaps filled).
+ *
+ * Brief 12 K13: the seven call-time columns ride beside the offset, keyed on
+ * the day's kind, so a gap-filled sea day gets the empty window rather than
+ * inheriting whatever the last edit left there.
  */
 export function buildEscapeDayDrafts() {
   const days = timeline.expandCalendar(ESCAPE_START, ESCAPE_END, DAY_DEFS)
   return days.map((day) =>
-    Object.assign({}, day, {
+    Object.assign({}, day, ashoreDefFor(day.kind), {
       ship_time_offset_min: escapeShipTimeOffsetMin(day.date),
     })
   )
@@ -134,6 +139,15 @@ export function escapeDayBodies(owner) {
     country: day.country,
     currency: day.currency,
     ship_time_offset_min: day.ship_time_offset_min,
+    // Brief 12 K13: all seven, on every row, every upsert. Omitting the empty
+    // ones would leave a stale window on a day that became a sea day.
+    arrival: day.arrival,
+    gangway_open: day.gangway_open,
+    all_aboard: day.all_aboard,
+    tender: day.tender,
+    tender_out_min: day.tender_out_min,
+    tender_back_min: day.tender_back_min,
+    gangway_queue_min: day.gangway_queue_min,
   }))
 }
 

@@ -43,6 +43,10 @@ firebase-adminsdk*.json
 # Temp / verify scratch. pb_data is ignored at the top of this file.
 _tmp/
 _verify/
+# tools/run-local.ps1's instance: a seeded local database plus its seed ids and
+# logs. Kept between runs on purpose (rows wait there for a reviewer), never
+# committed.
+_local/
 *.log
 *.tmp
 *.bak

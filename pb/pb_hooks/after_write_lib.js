@@ -1,8 +1,15 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * ON_WRITE integrity checks named by catalog.AFTER_WRITE.
- * denorm.pb.js calls these on the create/update request, before e.next().
- * Checks must not need the new row id.
+ * ON_WRITE integrity check BODIES named by catalog.AFTER_WRITE.
+ *
+ * This is the one home for a check body (Brief 01-05 as much as 07-09). The
+ * 01-05 bodies used to sit in scope_lib.js, which made scope_lib both the
+ * Plane 1 access kernel and half the Plane 2 check table - gap S3. The engine
+ * that routes a collection to its check now lives in dispatch/after_write.js;
+ * this file only implements.
+ *
+ * dispatch/after_write.js calls these from denorm.pb.js's MODEL hooks, so a
+ * hook-side app.save() runs them too (C1). Checks must not need the new row id.
  */
 
 function asId(val) {
@@ -75,20 +82,29 @@ function assertPackingPlanRefsExist(app, record) {
  * that spec's roles, the subject row must exist, and artwork.scope
  * must equal subject.scope.
  */
-function assertArtworkSubjectScope(app, record) {
+/**
+ * One derived asset must not sit in a different scope from its subject.
+ *
+ * The same six failures for every asset type: the subject collection has to be
+ * a key of that asset's catalog table, the role has to be one that table allows,
+ * the subject id has to be given and has to resolve, and the two scopes have to
+ * be present and equal. Only the table name and the noun in the message differ,
+ * so `tableName` and `label` are arguments rather than a second and third copy
+ * of this body - CLAUDE.md's "do not add a third copy", applied where the third
+ * copy was about to be written.
+ */
+function assertSubjectScopeMatch(app, record, tableName, label) {
   var catalog = require(`${__hooks}/catalog.js`)
   var collection = String(record.get("subject_collection") || "")
-  var table = catalog.ARTWORK_OF
+  var table = catalog[tableName]
   if (!collection || !Object.prototype.hasOwnProperty.call(table, collection)) {
-    throw new BadRequestError(
-      "subject_collection is not a key of ARTWORK_OF"
-    )
+    throw new BadRequestError("subject_collection is not a key of " + tableName)
   }
   var spec = table[collection]
   var role = String(record.get("role") || "")
   var allowed = spec.roles
   if (!role || allowed.indexOf(role) < 0) {
-    throw new BadRequestError("role is not in ARTWORK_OF[" + collection + "].roles")
+    throw new BadRequestError("role is not in " + tableName + "[" + collection + "].roles")
   }
   var subjectId = String(record.get("subject_id") || "")
   if (!subjectId) {
@@ -100,52 +116,178 @@ function assertArtworkSubjectScope(app, record) {
   } catch (err) {
     throw new BadRequestError("subject_id not found")
   }
-  var artScope = asId(record.get("scope"))
+  var assetScope = asId(record.get("scope"))
   var subScope = asId(subject.get("scope"))
-  if (!artScope || !subScope) {
-    throw new BadRequestError(
-      "artwork and subject must both have a non-empty scope"
-    )
+  if (!assetScope || !subScope) {
+    throw new BadRequestError(label + " and subject must both have a non-empty scope")
   }
-  if (artScope !== subScope) {
-    throw new BadRequestError("artwork scope must match subject scope")
+  if (assetScope !== subScope) {
+    throw new BadRequestError(label + " scope must match subject scope")
   }
 }
 
+function assertArtworkSubjectScope(app, record) {
+  assertSubjectScopeMatch(app, record, "ARTWORK_OF", "artwork")
+}
+
 function assertCaptionSubjectScope(app, record) {
-  var catalog = require(`${__hooks}/catalog.js`)
-  var collection = String(record.get("subject_collection") || "")
-  var table = catalog.CAPTION_OF
-  if (!collection || !Object.prototype.hasOwnProperty.call(table, collection)) {
+  assertSubjectScopeMatch(app, record, "CAPTION_OF", "caption")
+}
+
+function assertWalkSubjectScope(app, record) {
+  assertSubjectScopeMatch(app, record, "WALK_OF", "walk")
+}
+
+function assertAlbumMediaScope(app, record) {
+  var albumId = asId(record.get("album"))
+  var memoryId = asId(record.get("memory"))
+  if (!albumId || !memoryId) return
+  var album = app.findRecordById("albums", albumId)
+  var memory = app.findRecordById("memories", memoryId)
+  var albumScope = asId(album.get("scope"))
+  var memoryScope = asId(memory.get("scope"))
+  if (albumScope && memoryScope && albumScope !== memoryScope) {
     throw new BadRequestError(
-      "subject_collection is not a key of CAPTION_OF"
+      "album_media memory must share the album scope (promote/copy first)"
     )
   }
-  var spec = table[collection]
-  var role = String(record.get("role") || "")
-  var allowed = spec.roles
-  if (!role || allowed.indexOf(role) < 0) {
-    throw new BadRequestError("role is not in CAPTION_OF[" + collection + "].roles")
+}
+
+/**
+ * tasks: tie the task to the document it reminds about.
+ *
+ * Document is scope-equality - a task must not surface a private document's
+ * existence in another scope. Traveler is existence-only, because
+ * reminders_lib legitimately emits trip-scoped notices naming a
+ * personal-scope traveler; trips are excluded for the same reason. Both
+ * relations are optional on tasks, so an unlinked task passes.
+ */
+function assertTaskSourceScope(app, record) {
+  var docId = asId(record.get("document"))
+  if (docId) {
+    var doc
+    try {
+      doc = app.findRecordById("documents", docId)
+    } catch (err) {
+      throw new BadRequestError("tasks.document not found")
+    }
+    if (asId(doc.get("scope")) !== asId(record.get("scope"))) {
+      throw new BadRequestError(
+        "task scope must equal its source document's scope"
+      )
+    }
   }
-  var subjectId = String(record.get("subject_id") || "")
-  if (!subjectId) {
-    throw new BadRequestError("subject_id is required")
+  var travId = asId(record.get("traveler"))
+  if (travId) {
+    try {
+      app.findRecordById("travelers", travId)
+    } catch (err) {
+      throw new BadRequestError("tasks.traveler not found")
+    }
   }
-  var subject
+}
+
+/**
+ * Fail-closed: parent exists; child and parent scopes both required and equal.
+ * Brief 05 K18 occasion/activity path.
+ */
+function assertChildParentScopeEqual(
+  app,
+  record,
+  parentField,
+  parentCollection,
+  childLabel
+) {
+  var parentId = asId(record.get(parentField))
+  if (!parentId) {
+    throw new BadRequestError(childLabel + "." + parentField + " is required")
+  }
+  var parent
   try {
-    subject = app.findRecordById(collection, subjectId)
+    parent = app.findRecordById(parentCollection, parentId)
   } catch (err) {
-    throw new BadRequestError("subject_id not found")
+    throw new BadRequestError(childLabel + "." + parentField + " not found")
   }
-  var capScope = asId(record.get("scope"))
-  var subScope = asId(subject.get("scope"))
-  if (!capScope || !subScope) {
+  var parentScope = asId(parent.get("scope"))
+  var childScope = asId(record.get("scope"))
+  if (!parentScope || !childScope) {
     throw new BadRequestError(
-      "caption and subject must both have a non-empty scope"
+      childLabel + " and parent must both have a non-empty scope"
     )
   }
-  if (capScope !== subScope) {
-    throw new BadRequestError("caption scope must match subject scope")
+  if (parentScope !== childScope) {
+    throw new BadRequestError(
+      childLabel + " scope must match parent scope (cannot re-parent across scopes)"
+    )
+  }
+}
+
+function assertOccasionDayScope(app, record) {
+  assertChildParentScopeEqual(app, record, "day", "days", "occasion")
+}
+
+function assertActivityOccasionScope(app, record) {
+  assertChildParentScopeEqual(app, record, "occasion", "occasions", "activity")
+}
+
+/**
+ * Brief 05 K4/K18: outfit.occasion must exist; scopes may differ
+ * (private wardrobe on shared trip occasion).
+ */
+function assertOutfitOccasionExists(app, record) {
+  var occId = asId(record.get("occasion"))
+  if (!occId) {
+    throw new BadRequestError("outfit.occasion is required")
+  }
+  try {
+    app.findRecordById("occasions", occId)
+  } catch (err) {
+    throw new BadRequestError("outfit.occasion not found")
+  }
+}
+
+/**
+ * Brief 12 K19: the seven `days` call-time columns must hold shapes the client
+ * can parse. A malformed clock is not a display bug - `parseShipHhmm` drops it
+ * and the window silently disappears (K5), so the write is where it has to
+ * fail. Never requires a pair on `kind=port`: an editor may save one bound.
+ *
+ * Field shape only. The rule lives once, in ashore_lib.validateDayAshore; this
+ * body reads the record and turns the message list into the 400. Migration 013
+ * deliberately declares no `min` and no format on the columns so this is the
+ * single enforcer, with a single message.
+ *
+ * It also NORMALIZES the three clocks before validating, because a value the
+ * server accepted after trimming must be the value the server stores. Without
+ * that, " 16:30" is a legal stored all_aboard and the client's two readers of
+ * it disagree - the diary trims and paints the row red, the strict leave-by
+ * parse drops it and hides the chip. The rule stays in ashore_lib
+ * (normalizeDayAshore); this body does the record.set, and it runs BEFORE
+ * validation so the 400 is judged on exactly what will be stored.
+ *
+ * Runs on the MODEL hook, so an app.save() from a tool or another hook is
+ * checked too (C1/C24), and the write happens before e.next() persists the
+ * row. It reads no other row: the new row has no id yet.
+ */
+function assertDayAshore(app, record) {
+  var ashore = require(`${__hooks}/ashore_lib.js`)
+  var names = ashore.ASHORE_TIME_FIELDS.concat(["tender"]).concat(
+    ashore.ASHORE_MINUTE_FIELDS
+  )
+  var values = {}
+  var i
+  for (i = 0; i < names.length; i++) {
+    values[names[i]] = record.get(names[i])
+  }
+  var fixes = ashore.normalizeDayAshore(values)
+  var fixed = Object.keys(fixes)
+  for (i = 0; i < fixed.length; i++) {
+    record.set(fixed[i], fixes[fixed[i]])
+    values[fixed[i]] = fixes[fixed[i]]
+  }
+  var errors = ashore.validateDayAshore(values)
+  if (errors.length) {
+    throw new BadRequestError(errors.join("; "))
   }
 }
 
@@ -329,8 +471,17 @@ function ensureCatalog(app) {
 
 module.exports = {
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
+  assertSubjectScopeMatch: assertSubjectScopeMatch,
   assertArtworkSubjectScope: assertArtworkSubjectScope,
   assertCaptionSubjectScope: assertCaptionSubjectScope,
+  assertWalkSubjectScope: assertWalkSubjectScope,
+  assertAlbumMediaScope: assertAlbumMediaScope,
+  assertTaskSourceScope: assertTaskSourceScope,
+  assertChildParentScopeEqual: assertChildParentScopeEqual,
+  assertOccasionDayScope: assertOccasionDayScope,
+  assertActivityOccasionScope: assertActivityOccasionScope,
+  assertOutfitOccasionExists: assertOutfitOccasionExists,
+  assertDayAshore: assertDayAshore,
   validateParentOf: validateParentOf,
   validateArtworkOfCatalog: validateArtworkOfCatalog,
   validateDescriptors: validateDescriptors,

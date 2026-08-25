@@ -93,9 +93,12 @@
         }
       ],
       "artworkKey": "day4-halifax",
+      "gangwayOpen": "08:00",
+      "allAboardHhmm": "16:30",
+      "shipTimeOffsetMin": -180,
       "ashoreRange": "ashore 8:00 – 4:30",
       "leaveBy": "3:05",
-      "travelMeta": "18 min walk + buffer",
+      "travelMeta": "17 min walk + buffer",
       "locationTitle": "You're near the Citadel",
       "locationMeta": "Suggested: walk to pier · taxi if rain picks up",
       "slackLine": "Plenty of time if you leave soon",

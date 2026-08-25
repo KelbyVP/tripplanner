@@ -4,19 +4,63 @@
 #include <QLatin1Char>
 
 #include <algorithm>
+#include <optional>
 
 namespace {
 
-/// days.ship_time_offset_min is a number field, but a hand-edited cache file or
-/// a text body may carry it as a string. Anything else is 0 (K26 keeps the
-/// value typed; a dropped offset is a missed ship in Brief 13).
-int offsetMinutesFrom(const QJsonValue &value)
+/// The JSON tolerance the two call-time coercions below share, and which
+/// neither of them owns: a `days` number column that a hand-edited cache file
+/// or a text body may spell as a string. It answers only "is there a number
+/// here" - nullopt for absent, null, a bool, or an unparseable string. What an
+/// absent value *means* is deliberately not decided here, because the two
+/// callers decide it differently.
+std::optional<int> numberFrom(const QJsonValue &value)
 {
     if (value.isDouble())
         return qRound(value.toDouble());
     bool ok = false;
     const int parsed = value.toString().trimmed().toInt(&ok);
-    return ok ? parsed : 0;
+    if (!ok)
+        return std::nullopt;
+    return parsed;
+}
+
+/// days.ship_time_offset_min. Absent is nullopt, never 0: 0 is the ship running
+/// on UTC, and C13 (tdd-01 6.4.3) forbids spending that value on "the server
+/// never said".
+std::optional<int> offsetMinutesFrom(const QJsonValue &value)
+{
+    return numberFrom(value);
+}
+
+/// Brief 12 K9. A duration's absent value genuinely is 0 - no tender ride, no
+/// queue - so this answers 0 where offsetMinutesFrom answers nullopt. It reads
+/// numberFrom directly and never offsetMinutesFrom: written the other way, a
+/// later tightening of the offset rule would silently become a duration rule,
+/// and the two would agree right up until the day one of them was meant not to.
+int durationMinutesFrom(const QJsonValue &value)
+{
+    return numberFrom(value).value_or(0);
+}
+
+/// days.tender is a bool column, but a hand-edited cache file may spell it as a
+/// string. A bool has no third answer, so anything that is not a bool and not
+/// "true" is no tender - never a dropped row.
+bool tenderFrom(const QJsonValue &value)
+{
+    if (value.isBool())
+        return value.toBool();
+    return value.toString().trimmed().compare(QStringLiteral("true"),
+                                              Qt::CaseInsensitive) == 0;
+}
+
+/// One stored clock, as every client reader must see it. A non-string is not a
+/// clock and reads as absent; a string keeps its FORMAT and loses only its
+/// surrounding whitespace, which the server's own validating parse ignored and
+/// so let into the column. See the call site for why the trim lives here.
+QString clockOf(const QJsonValue &value)
+{
+    return value.toString().trimmed();
 }
 
 bool earlierDay(const DayIdentityRow &a, const DayIdentityRow &b)
@@ -75,6 +119,28 @@ DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJso
     row.scope = dayJson.value(QStringLiteral("scope")).toString();
     row.shipTimeOffsetMin =
         offsetMinutesFrom(dayJson.value(QStringLiteral("ship_time_offset_min")));
+    // Brief 12 K9, the seven call-time columns, under the locked server names.
+    // The clock FORMAT is copied verbatim: normalizing "8:00" here would erase
+    // the K5 hide one layer down. Absent reads exactly like empty (K9 rule 2) -
+    // a Brief 10 cache file, or a server that has not run 013, is a day with no
+    // window, not a fault.
+    //
+    // Surrounding whitespace is the one thing that does not survive, and it is
+    // not a format: the server validates these columns through a parse that
+    // trims, so " 16:30" was a legal stored value, and the client has two
+    // readers of it that disagree - the diary trims and paints the
+    // gangway-close row red, TimeDomain::parseShipHhmm is strict and no-trim
+    // and hides the leave-by chip on that same day. This projection is the one
+    // wire seam every reader comes through, so the trim belongs here and
+    // nowhere else. Padding is untouched: " 8:00 " is still "8:00".
+    row.arrival = clockOf(dayJson.value(QStringLiteral("arrival")));
+    row.gangwayOpen = clockOf(dayJson.value(QStringLiteral("gangway_open")));
+    row.allAboardHhmm = clockOf(dayJson.value(QStringLiteral("all_aboard")));
+    row.tender = tenderFrom(dayJson.value(QStringLiteral("tender")));
+    row.tenderOutMin = durationMinutesFrom(dayJson.value(QStringLiteral("tender_out_min")));
+    row.tenderBackMin = durationMinutesFrom(dayJson.value(QStringLiteral("tender_back_min")));
+    row.gangwayQueueMin =
+        durationMinutesFrom(dayJson.value(QStringLiteral("gangway_queue_min")));
     row.portTitle = composePortTitle(row.portName, row.country);
     row.dayNumber = dayNumber(trip.start, row.date);
     return row;

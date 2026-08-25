@@ -25,6 +25,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# The PocketBase spin-up lives in ONE file, and this gate is one of its two
+# callers. tools/run-local.ps1 is the other. ASCII only, on both sides: 5.1
+# reads a BOM-less dot-sourced file as ANSI.
+. (Join-Path $PSScriptRoot "pb-local.ps1")
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $PbExe = Join-Path $Root "pb\pocketbase.exe"
 $MigDir = Join-Path $Root "pb\pb_migrations"
@@ -65,57 +69,28 @@ function Assert-PackTwin {
   }
 }
 
-if (-not (Test-Path $PbExe)) { Write-Fail "pocketbase.exe missing at $PbExe - download 0.39.5 into pb\" }
-if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
-
 Ensure-Dir $TmpRoot
 if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
 Ensure-Dir $DataDir
 
-Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
-  ForEach-Object {
-    try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
-  }
-
+if (-not (Test-Path $MigDir)) { Write-Fail "migrations missing at $MigDir" }
 $migFiles = @(Get-ChildItem $MigDir -Filter "*.js" | Sort-Object Name)
 $migCount = $migFiles.Count
 if ($migCount -lt 1) { Write-Fail "no migration files in $MigDir" }
 
-# Superuser BEFORE serve - prevents installer browser popup.
-& $PbExe superuser upsert $AdminEmail $AdminPassword --dir $DataDir | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Fail "superuser upsert failed (before serve)" }
-
-$pbArgs = @(
-  "serve",
-  "--dir", $DataDir,
-  "--hooksDir", $HookDir,
-  "--migrationsDir", $MigDir,
-  "--http", "127.0.0.1:$Port"
-)
-
-$pbProc = Start-Process -FilePath $PbExe -ArgumentList $pbArgs `
-  -RedirectStandardOutput $LogFile -RedirectStandardError $ErrFile `
-  -PassThru -WindowStyle Hidden
-
-$baseUrl = "http://127.0.0.1:$Port"
-$healthy = $false
-for ($i = 0; $i -lt 60; $i++) {
-  Start-Sleep -Milliseconds 250
-  if ($pbProc.HasExited) {
-    $err = ""
-    if (Test-Path $ErrFile) { $err = Get-Content $ErrFile -Raw }
-    if (Test-Path $LogFile) { $err += "`n" + (Get-Content $LogFile -Raw) }
-    Write-Fail "pocketbase exited early (code $($pbProc.ExitCode)): $err"
-  }
-  try {
-    $r = Invoke-WebRequest -Uri "$baseUrl/api/health" -UseBasicParsing -TimeoutSec 2
-    if ($r.StatusCode -eq 200) { $healthy = $true; break }
-  } catch {}
+# Fresh temp instance on the gate's own port. The spin-up itself - superuser
+# before serve, the health wait, the loopback bind - is pb-local.ps1's.
+$pbLocal = $null
+try {
+  $pbLocal = Start-LocalPocketBase `
+    -PbExe $PbExe -DataDir $DataDir -MigDir $MigDir -HookDir $HookDir `
+    -Port $Port -AdminEmail $AdminEmail -AdminPassword $AdminPassword `
+    -LogFile $LogFile -ErrFile $ErrFile
+} catch {
+  Write-Fail $_.Exception.Message
 }
-if (-not $healthy) {
-  try { Stop-Process -Id $pbProc.Id -Force } catch {}
-  Write-Fail "pocketbase did not become healthy on $baseUrl"
-}
+$pbProc = $pbLocal.Process
+$baseUrl = $pbLocal.BaseUrl
 
 $exitCode = 1
 Push-Location $Root
@@ -161,6 +136,7 @@ try {
     @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" },
     @{ Script = "tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
     @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
+    @{ Script = "tools/sync-walk-methods.mjs"; Fail = "walk method JSON/JS twin drift (sync-walk-methods failed)"; LogName = "sync-walk-methods" },
     @{ Script = "tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
@@ -248,15 +224,16 @@ try {
     "node_modules/**",
     "tools/artwork-providers/comfy-http.mjs",
     "tools/comfy-lifecycle.mjs",
-    "tools/caption-providers/ollama-http.mjs"
+    "tools/provider-ollama-http.mjs"
   )
   $excludeExact = @{}
   foreach ($e in $coverageExcludes) {
     if ($e -notmatch '\*') { $excludeExact[$e] = $true }
   }
   $coverageIncludes = @(
-    Get-ChildItem $HookDir -Filter "*.js" -File | ForEach-Object {
-      "pb/pb_hooks/" + $_.Name
+    Get-ChildItem $HookDir -Filter "*.js" -File -Recurse | ForEach-Object {
+      $rel = $_.FullName.Substring($HookDir.Length).TrimStart('\')
+      "pb/pb_hooks/" + ($rel -replace '\\', '/')
     }
     Get-ChildItem $PSScriptRoot -Filter "*.mjs" -File -Recurse | ForEach-Object {
       $rel = $_.FullName.Substring($PSScriptRoot.Length).TrimStart('\')
@@ -278,8 +255,14 @@ try {
     "tests/access/collection_rules.test.js",
     "tests/access/after_write.test.js",
     "tests/access/pack_twin.test.js",
+    "tests/access/scope_kernel_model_hook.test.js",
+    "tests/access/kernel_single_run.test.js",
+    "tests/access/create_author_membership.test.js",
+    "tests/access/tasks_after_write.test.js",
+    "tests/access/dispatch_split.test.js",
     "tests/reminders/evaluate.test.js",
     "tests/reminders/eval_wired_io.test.js",
+    "tests/reminders/upsert_membership.test.js",
     "tests/reminders/util_cutover.test.js",
     "tests/reminders/pr3_wire.test.js",
     "tests/reminders/task_status_model_hook.test.js",
@@ -350,6 +333,7 @@ try {
     "tests/tools/coverage_gaps.test.js",
     "tests/tools/generated_code.test.js",
     "tests/tools/deliver_notices.test.js",
+    "tests/tools/task_author_admission.test.js",
     "tests/tools/coverage_includes.test.js",
     "tests/tools/content_manifest.test.js",
     "tests/tools/append_only_table.test.js",
@@ -362,6 +346,8 @@ try {
     "tests/tools/ops_file_list.test.js",
     "tests/tools/test_list.test.js",
     "tests/tools/duplication_gate.test.js",
+    "tests/tools/local_instance.test.js",
+    "tests/tools/provider_registry.test.js",
     "tests/schema/comparator_fields.test.js",
     "tests/pipeline/contract.test.js",
     "tests/pipeline/resolve.test.js",
@@ -369,7 +355,25 @@ try {
     "tests/pipeline/coalesce.test.js",
     "tests/pipeline/enqueue_engine.test.js",
     "tests/pipeline/caption_engine.test.js",
-    "tests/occasions/display_fields.test.js"
+    "tests/walk/contract.test.js",
+    "tests/walk/catalog.test.js",
+    "tests/walk/method_pack.test.js",
+    "tests/walk/lib.test.js",
+    "tests/walk/preview.test.js",
+    "tests/walk/enqueue.test.js",
+    "tests/walk/after_write.test.js",
+    "tests/walk/request.test.js",
+    "tests/walk/worker_queue.test.js",
+    "tests/walk/worker_lease.test.js",
+    "tests/walk/review.test.js",
+    "tests/walk/provider.test.js",
+    "tests/walk/provider_ollama.test.js",
+    "tests/walk/geodesic.test.js",
+    "tests/walk/export.test.js",
+    "tests/occasions/display_fields.test.js",
+    "tests/ashore/lib.test.js",
+    "tests/ashore/hooks.test.js",
+    "tests/timeline/ashore_drafts.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")

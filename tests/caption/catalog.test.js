@@ -4,7 +4,6 @@
 import { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { hasPb, authAdmin } from "../support/index.js"
@@ -29,14 +28,12 @@ describe("CAPTION_OF vs ARTWORK_OF", () => {
 
   it("AFTER_WRITE names assertCaptionSubjectScope and every name is an IMPL key (expected)", () => {
     assert.equal(catalog.AFTER_WRITE.captions, "assertCaptionSubjectScope")
-    const src = readFileSync(join(root, "pb/pb_hooks/scope_lib.js"), "utf8")
-    const implBlock = src.slice(
-      src.indexOf("var AFTER_WRITE_IMPL"),
-      src.indexOf("function resolveAfterWriteCheck")
-    )
-    const implKeys = [...implBlock.matchAll(/^\s+([A-Za-z0-9_]+):/gm)].map((m) => m[1])
+    // Gap S3: the registry moved out of scope_lib.js into the dispatch module.
+    const dispatch = require(join(root, "pb/pb_hooks/dispatch/after_write.js"))
+    const implKeys = Object.keys(dispatch.AFTER_WRITE_IMPL)
     for (const [collection, fnName] of Object.entries(catalog.AFTER_WRITE)) {
       assert.ok(implKeys.includes(fnName), collection + " -> " + fnName)
+      assert.equal(typeof dispatch.AFTER_WRITE_IMPL[fnName], "function")
     }
     const named = new Set(Object.values(catalog.AFTER_WRITE))
     for (const fnName of implKeys) {
@@ -117,8 +114,8 @@ describe("assertCaptionSubjectScope", () => {
   function callAssert(fields, subjectScope) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
-    scopeLib.assertCaptionSubjectScope(
+    const checks = require(join(hooksDir, "after_write_lib.js"))
+    checks.assertCaptionSubjectScope(
       appWithSubject(subjectScope == null ? fields.scope : subjectScope),
       recordOf(fields)
     )
@@ -213,7 +210,6 @@ describe("assertCaptionSubjectScope", () => {
     )
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
     const afterWrite = require(join(hooksDir, "after_write_lib.js"))
     const missing = {
       findRecordById() {
@@ -246,6 +242,6 @@ describe("assertCaptionSubjectScope", () => {
         ),
       (err) => /non-empty scope/.test(String(err && err.message))
     )
-    assert.equal(typeof scopeLib.assertCaptionSubjectScope, "function")
+    assert.equal(typeof afterWrite.assertCaptionSubjectScope, "function")
   })
 })

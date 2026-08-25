@@ -16,13 +16,30 @@ if (-not (Test-Path $dst)) {
   exit 1
 }
 # Every file reachable by require from a wired half. Catalog AFTER_WRITE names
-# must exist in scope_lib / after_write_lib, and every pipeline module must
-# arrive, or PocketBase refuses to boot.
+# must exist in after_write_lib, the dispatch module must arrive with the
+# kernel that calls it, and every pipeline module must arrive, or PocketBase
+# refuses to boot.
+#
+# denorm.pb.js and dispatch/after_write.js travel together. The kernel moved to
+# model hooks (C1) and calls dispatch/after_write.js; scope_lib.js no longer
+# exports runAfterWriteChecks. A destination that got the new scope_lib.js but
+# kept the old denorm.pb.js would raise on the first scoped write.
 $files = @(
   "catalog.js",
   "collection_rules.js",
   "scope_lib.js",
   "after_write_lib.js",
+  "denorm.pb.js",
+  "dispatch/after_write.js",
+  # Brief 12: after_write_lib.js requires ashore_lib.js for assertDayAshore,
+  # and ashore_lib.js re-exports timeline_lib.js's parser, which drags in the
+  # cash planner and its two companions. Ship all five or the first days write
+  # on the destination throws at require time - the seed re-run included.
+  "ashore_lib.js",
+  "timeline_lib.js",
+  "cash_planner_lib.js",
+  "cash_defaults_pack.js",
+  "reminders_lib.js",
   "derive.pb.js",
   "artwork.pb.js",
   "artwork_prompt_lib.js",
@@ -30,7 +47,16 @@ $files = @(
   "caption.pb.js",
   "caption_lib.js",
   "caption_voice_pack.js",
+  # Walk minutes: the third asset type. There is no walk.pb.js on purpose - a
+  # walk row is written by derive.pb.js and by superuser tools, never by a
+  # per-asset request-path hook. WALK_DESCRIPTOR names both files below, and
+  # ops_file_list.test.js fails until both are here.
+  "walk_lib.js",
+  "walk_method_pack.js",
   "hash_lib.js",
+  # The subject key, seed and attempt primitives artwork_prompt_lib.js and
+  # walk_lib.js both answer from. Missing here, both raise at require time.
+  "ident_lib.js",
   "packing_climate_pack.js",
   "pipeline/coalesce.js",
   "pipeline/context.js",
@@ -52,10 +78,12 @@ $retired = @(
   "occasions_artwork_lib.js",
   "occasions_caption.pb.js"
 )
-$pipelineDst = Join-Path $dst "pipeline"
-if (-not (Test-Path $pipelineDst)) {
-  New-Item -ItemType Directory -Path $pipelineDst | Out-Null
-  Write-Host "created pipeline directory"
+foreach ($sub in @("pipeline", "dispatch")) {
+  $subDst = Join-Path $dst $sub
+  if (-not (Test-Path $subDst)) {
+    New-Item -ItemType Directory -Path $subDst | Out-Null
+    Write-Host ("created " + $sub + " directory")
+  }
 }
 foreach ($n in $files) {
   $from = Join-Path $src $n

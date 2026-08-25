@@ -57,6 +57,50 @@ export const DAY_DEFS = [
   { date: "2026-10-12", kind: "disembark", port_name: "Barcelona", country: "Spain", currency: "EUR" },
 ]
 
+/**
+ * Brief 12 K13: the seeded ashore window for a day that calls at a port.
+ * Occasion templates already run 08:00-16:30, so Halifax reads the same pair
+ * the design fixture pins. Official NCL call times replace these two values
+ * with no code change.
+ */
+export const ASHORE_PORT = Object.freeze({
+  arrival: "08:00",
+  gangway_open: "08:00",
+  all_aboard: "16:30",
+  tender: false,
+  tender_out_min: 0,
+  tender_back_min: 0,
+  gangway_queue_min: 0,
+})
+
+/** A day nobody goes ashore on. Written explicitly, never omitted. */
+export const ASHORE_NONE = Object.freeze({
+  arrival: "",
+  gangway_open: "",
+  all_aboard: "",
+  tender: false,
+  tender_out_min: 0,
+  tender_back_min: 0,
+  gangway_queue_min: 0,
+})
+
+/**
+ * The seeded window for one day, keyed on KIND rather than on a date list.
+ *
+ * A date table would leave a stale 16:30 on a day the itinerary turned into a
+ * sea day, because a re-seed that omits the empty keys never clears them. A
+ * kind key also survives an itinerary edit that moves a call to another date.
+ *
+ * The copy is deliberate: seventeen rows share these two tables, and a shared
+ * object would let one day's correction reach every other day.
+ *
+ * @param {string} kind days.kind
+ * @returns {object} the seven call-time columns
+ */
+export function ashoreDefFor(kind) {
+  return Object.assign({}, kind === "port" ? ASHORE_PORT : ASHORE_NONE)
+}
+
 export const USERS = [
   { key: "kelby", email: "kelby@tripplanner.test", display: "Kelby" },
   { key: "jill", email: "jill@tripplanner.test", display: "Jill" },

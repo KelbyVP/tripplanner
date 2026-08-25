@@ -256,7 +256,7 @@ across scopes. Do not build such an aggregate.
 |---|---|---|
 | `trips` | T1 | See §5.2 — a trip is multi-scope |
 | `segments` | T1 | |
-| `days` | T1 | |
+| `days` | T1 | Brief 12: seven optional call-time fields (`arrival`, `gangway_open`, `all_aboard`, `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min`). AFTER_WRITE: field shape only - no pair is required, so an editor may save one bound (K19). No rule and no template change |
 | `places` | T5 | Server-only. All five rules are null and they stay null. The client never syncs `places`. A device label comes from the activity text or the occasion text. Place detail reaches the client only through the §7.2 route |
 | `occasions` | T1 | Brief 05: optional `label`. AFTER_WRITE: day exists; scope matches day |
 | `activities` | T1 | Brief 05: optional `name`. AFTER_WRITE: occasion exists; scope matches occasion |
@@ -339,6 +339,7 @@ second scope. Invariant I5 makes the empty state the correct result, not a defec
 | `conflicts` | T1 | Visible to the scope whose row is contested. Migration 012 moves the row to T6 and narrows it to the participants and the scope owners. See §11 |
 | `artworks` | T1 | Brief 08: polymorphic subject (`subject_collection` + `subject_id`). Not in PARENT_OF. Client supplies `scope`. AFTER_WRITE `assertArtworkSubjectScope`: `subject_collection` must be an `ARTWORK_OF` key, `role` must be in that entry's `roles`, the subject row must exist, and scopes must be equal |
 | `captions` | T1 | Brief 09. Polymorphic subject (`subject_collection` + `subject_id`). Not in `PARENT_OF`. Client / tool supplies `scope`. `AFTER_WRITE` `assertCaptionSubjectScope`. Members read the sentence. Editors write. |
+| `walks` | T1 | Walk minutes as pipeline output. Polymorphic subject (`subject_collection` + `subject_id`), keyed `(trip, subject_key, role)`. Not in `PARENT_OF`; the engine supplies `scope` from the subject day. `AFTER_WRITE` `assertWalkSubjectScope`. T1, never T5: a derived artifact outside scope would break I6. Members read the minutes. Editors write. |
 | `device_clocks` | T4 | A device's offset is the owner's business |
 | `facts` | T5 | Enrichment output. See §7.2 |
 | `sources` | T5 | |

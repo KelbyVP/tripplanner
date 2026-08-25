@@ -4,6 +4,7 @@
 
 class AssetChannel;
 class ITripRepository;
+class LeaveByViewModel;
 class TodayViewModel;
 struct AssetDescriptor;
 
@@ -31,7 +32,11 @@ public:
     /// PR 3 owns it; PR 4 binds it to TodayViewModel.
     ITripRepository *tripRepository();
 
+    /// Today owns the one session. Brief 14 K26: the two ViewModels find each
+    /// other here, in either creation order, rather than through a process
+    /// singleton - a qApp-parented session would break Today's ownership.
     static void attachTo(TodayViewModel *viewModel);
+    static void attachTo(LeaveByViewModel *viewModel);
 
 private:
     class Impl;

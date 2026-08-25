@@ -12,6 +12,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include <optional>
+
 #include "DayIdentity.h"
 #include "DayIdentityCache.h"
 #include "DayIdentityProject.h"
@@ -104,7 +106,12 @@ private slots:
     void writeThenReadTheFullCalendarAndRecomputeDayThree();
     void diskCarriesServerFieldsOnlyAndNoExtraBag();
     void shipTimeOffsetSurvivesAWriteThenRead();
-    void dayWithoutShipTimeOffsetReadsZero();
+    // Brief 12 PR 6, seam 2: the seven call-time fields on the last-good file.
+    void callWindowSurvivesAWriteThenRead();
+    void aStoredDayWithoutTheCallWindowReadsBackAsDefaults();
+    void aCorruptCallWindowValueDoesNotFailTheRead();
+    void absentShipTimeOffsetWritesJsonNullUnderTheSameKey();
+    void dayWithoutShipTimeOffsetReadsAbsent();
     void missingFileIsAMiss();
     void everyStoredRowUnusableIsAMiss();
     void emptyDaysArrayIsAMiss();
@@ -188,7 +195,14 @@ void TstDayIdentityCache::diskCarriesServerFieldsOnlyAndNoExtraBag()
              QSet<QString>({QStringLiteral("id"), QStringLiteral("date"),
                             QStringLiteral("kind"), QStringLiteral("port_name"),
                             QStringLiteral("country"), QStringLiteral("scope"),
-                            QStringLiteral("ship_time_offset_min")}));
+                            QStringLiteral("ship_time_offset_min"),
+                            // Brief 12 K9: seven named, typed columns. No bag.
+                            QStringLiteral("arrival"), QStringLiteral("gangway_open"),
+                            QStringLiteral("all_aboard"), QStringLiteral("tender"),
+                            QStringLiteral("tender_out_min"),
+                            QStringLiteral("tender_back_min"),
+                            QStringLiteral("gangway_queue_min")}));
+    QCOMPARE(dayKeys.size(), 14);
     QCOMPARE(halifax.value(QStringLiteral("date")).toString(), QStringLiteral("2026-09-28"));
     QCOMPARE(halifax.value(QStringLiteral("port_name")).toString(), QStringLiteral("Halifax"));
     QCOMPARE(halifax.value(QStringLiteral("country")).toString(), QStringLiteral("Canada"));
@@ -198,6 +212,10 @@ void TstDayIdentityCache::diskCarriesServerFieldsOnlyAndNoExtraBag()
     QVERIFY(!raw.contains(QStringLiteral("portTitle")));
     QVERIFY(!raw.contains(QStringLiteral("dayNumber")));
     QVERIFY(!raw.contains(QStringLiteral("extra")));
+    // Brief 12 K10: the names are locked. all_aboard, never allAboard;
+    // gangway_queue_min is the only gangway-queue column.
+    QVERIFY(!raw.contains(QStringLiteral("allAboard")));
+    QVERIFY(!raw.contains(QStringLiteral("\"queue_min\"")));
 }
 
 void TstDayIdentityCache::shipTimeOffsetSurvivesAWriteThenRead()
@@ -218,12 +236,175 @@ void TstDayIdentityCache::shipTimeOffsetSurvivesAWriteThenRead()
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
-    QCOMPARE(back.days.at(2).shipTimeOffsetMin, 360);
-    QCOMPARE(back.days.at(16).shipTimeOffsetMin, -240);
-    QCOMPARE(back.days.at(3).shipTimeOffsetMin, 0);
+    QVERIFY(back.days.at(2).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(2).shipTimeOffsetMin.value(), 360);
+    QVERIFY(back.days.at(16).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(16).shipTimeOffsetMin.value(), -240);
+    // The seed gives every other day an engaged 0, and a written 0 round-trips
+    // as an engaged 0, not as an absence.
+    QVERIFY(back.days.at(3).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(3).shipTimeOffsetMin.value(), 0);
 }
 
-void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsZero()
+void TstDayIdentityCache::callWindowSurvivesAWriteThenRead()
+{
+    // Brief 12 K6/K7. The last-good file is the whole of the offline answer: a
+    // remembered call time beats no call time, and it can only be remembered if
+    // it was written. Nothing here parses - the strings round trip verbatim.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+
+    DayIdentitySnapshot snap = escapeSnapshot();
+    snap.days[2].arrival = QStringLiteral("08:00");
+    snap.days[2].gangwayOpen = QStringLiteral("08:00");
+    snap.days[2].allAboardHhmm = QStringLiteral("16:30");
+    snap.days[2].tender = true;
+    snap.days[2].tenderOutMin = 25;
+    snap.days[2].tenderBackMin = 30;
+    snap.days[2].gangwayQueueMin = 12;
+    QVERIFY(cache.write(snap));
+
+    const QJsonArray days = readDisk(cache.filePath()).value(QStringLiteral("days")).toArray();
+    const QJsonObject halifax = days.at(2).toObject();
+    QCOMPARE(halifax.value(QStringLiteral("arrival")).toString(), QStringLiteral("08:00"));
+    QCOMPARE(halifax.value(QStringLiteral("gangway_open")).toString(), QStringLiteral("08:00"));
+    QCOMPARE(halifax.value(QStringLiteral("all_aboard")).toString(), QStringLiteral("16:30"));
+    QCOMPARE(halifax.value(QStringLiteral("tender")).toBool(), true);
+    QCOMPARE(halifax.value(QStringLiteral("tender_out_min")).toInt(), 25);
+    QCOMPARE(halifax.value(QStringLiteral("tender_back_min")).toInt(), 30);
+    QCOMPARE(halifax.value(QStringLiteral("gangway_queue_min")).toInt(), 12);
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    const DayIdentityRow row = back.days.at(2);
+    QCOMPARE(row.arrival, QStringLiteral("08:00"));
+    QCOMPARE(row.gangwayOpen, QStringLiteral("08:00"));
+    QCOMPARE(row.allAboardHhmm, QStringLiteral("16:30"));
+    QVERIFY(row.tender);
+    QCOMPARE(row.tenderOutMin, 25);
+    QCOMPARE(row.tenderBackMin, 30);
+    QCOMPARE(row.gangwayQueueMin, 12);
+
+    // K26 is unchanged by the seven: portTitle, dayNumber and dayCount still
+    // come from re-projection, not from disk.
+    QCOMPARE(row.portTitle, QStringLiteral("Halifax, Canada"));
+    QCOMPARE(row.dayNumber, 3);
+    QCOMPARE(back.trip.dayCount, 17);
+
+    // A sea day round trips as the defaults, so the file never invents a window.
+    const DayIdentityRow sea = back.days.at(1);
+    QVERIFY(sea.arrival.isEmpty());
+    QVERIFY(sea.gangwayOpen.isEmpty());
+    QVERIFY(sea.allAboardHhmm.isEmpty());
+    QVERIFY(!sea.tender);
+    QCOMPARE(sea.gangwayQueueMin, 0);
+}
+
+void TstDayIdentityCache::aStoredDayWithoutTheCallWindowReadsBackAsDefaults()
+{
+    // A last-good file written by the Brief 10 client has none of the seven.
+    // It must still read, and the day it names must simply have no window.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+
+    QJsonObject day;
+    day.insert(QStringLiteral("id"), QStringLiteral("day_halifax"));
+    day.insert(QStringLiteral("date"), QStringLiteral("2026-09-28"));
+    day.insert(QStringLiteral("kind"), QStringLiteral("port"));
+    day.insert(QStringLiteral("port_name"), QStringLiteral("Halifax"));
+    day.insert(QStringLiteral("country"), QStringLiteral("Canada"));
+    day.insert(QStringLiteral("scope"), QStringLiteral("scope_escape"));
+    day.insert(QStringLiteral("ship_time_offset_min"), 0);
+    QJsonArray days;
+    days.append(day);
+    QJsonObject trip;
+    trip.insert(QStringLiteral("id"), QStringLiteral("trip_escape"));
+    trip.insert(QStringLiteral("start"), QStringLiteral("2026-09-26"));
+    trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
+    QJsonObject root;
+    root.insert(QStringLiteral("trip"), trip);
+    root.insert(QStringLiteral("liveDate"), QStringLiteral("2026-09-28"));
+    root.insert(QStringLiteral("days"), days);
+    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    QCOMPARE(back.days.size(), 1);
+    const DayIdentityRow row = back.days.at(0);
+    QVERIFY(row.arrival.isEmpty());
+    QVERIFY(row.gangwayOpen.isEmpty());
+    QVERIFY(row.allAboardHhmm.isEmpty());
+    QVERIFY(!row.tender);
+    QCOMPARE(row.tenderOutMin, 0);
+    QCOMPARE(row.tenderBackMin, 0);
+    QCOMPARE(row.gangwayQueueMin, 0);
+    QCOMPARE(row.dayNumber, 3);
+}
+
+void TstDayIdentityCache::aCorruptCallWindowValueDoesNotFailTheRead()
+{
+    // A hand-edited file with the wrong type in one cell is not a miss. The
+    // day still reads, with that one value at its default, because dropping the
+    // whole calendar over a bad duration would take the offline screen down.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+    QVERIFY(cache.write(escapeSnapshot()));
+
+    QJsonObject root = readDisk(cache.filePath());
+    QJsonArray days = root.value(QStringLiteral("days")).toArray();
+    QJsonObject halifax = days.at(2).toObject();
+    halifax.insert(QStringLiteral("tender"), 7);
+    halifax.insert(QStringLiteral("gangway_queue_min"), QStringLiteral("abc"));
+    halifax.insert(QStringLiteral("all_aboard"), QJsonArray());
+    days.replace(2, halifax);
+    root.insert(QStringLiteral("days"), days);
+    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    QCOMPARE(back.days.size(), 17);
+    QVERIFY(!back.days.at(2).tender);
+    QCOMPARE(back.days.at(2).gangwayQueueMin, 0);
+    QVERIFY(back.days.at(2).allAboardHhmm.isEmpty());
+    QCOMPARE(back.days.at(2).portName, QStringLiteral("Halifax"));
+}
+
+void TstDayIdentityCache::absentShipTimeOffsetWritesJsonNullUnderTheSameKey()
+{
+    // K26 pins the day object's key set as one literal list. An absent offset
+    // therefore writes JSON null under the same key rather than dropping it,
+    // so the key set never varies with the data, and null reads back as
+    // nullopt (C13) rather than as a UTC zero.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+
+    DayIdentitySnapshot snap = escapeSnapshot();
+    snap.days[2].shipTimeOffsetMin = 360;
+    snap.days[3].shipTimeOffsetMin = std::nullopt;
+    QVERIFY(cache.write(snap));
+
+    const QJsonArray days = readDisk(cache.filePath()).value(QStringLiteral("days")).toArray();
+    const QJsonObject sydney = days.at(3).toObject();
+    QVERIFY(sydney.contains(QStringLiteral("ship_time_offset_min")));
+    QVERIFY(sydney.value(QStringLiteral("ship_time_offset_min")).isNull());
+    const QStringList sydneyKeys = sydney.keys();
+    const QStringList halifaxKeys = days.at(2).toObject().keys();
+    QCOMPARE(QSet<QString>(sydneyKeys.begin(), sydneyKeys.end()),
+             QSet<QString>(halifaxKeys.begin(), halifaxKeys.end()));
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    QVERIFY(!back.days.at(3).shipTimeOffsetMin.has_value());
+    QVERIFY(back.days.at(2).shipTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(2).shipTimeOffsetMin.value(), 360);
+    QCOMPARE(back.days.at(3).portName, QStringLiteral("Sydney NS"));
+}
+
+void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsAbsent()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -251,7 +432,7 @@ void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsZero()
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
     QCOMPARE(back.days.size(), 1);
-    QCOMPARE(back.days.at(0).shipTimeOffsetMin, 0);
+    QVERIFY(!back.days.at(0).shipTimeOffsetMin.has_value());
     QCOMPARE(back.days.at(0).dayNumber, 3);
 }
 

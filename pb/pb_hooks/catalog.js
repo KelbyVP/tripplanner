@@ -3,8 +3,10 @@
  * Runtime catalog for hooks.
  *
  * PARENT_OF: when a row carries this relation, scope is copied from the parent.
- * AFTER_WRITE: per-collection integrity checks. denorm runs them on the
- * create/update request, before e.next(); they must not need the new row id.
+ * AFTER_WRITE: per-collection integrity checks. denorm runs them on the MODEL
+ * create/update hooks, before e.next(), so a hook-side app.save() is checked
+ * too (C1/C24) - not on the request, which fires for HTTP only. A check must
+ * not need the new row id.
  *
  * ARTWORK_OF and CAPTION_OF are the derivation-engine tables (invariant I3).
  * They stay SEPARATE tables on purpose - artwork is stop-keyed, captions are
@@ -146,6 +148,46 @@ module.exports = {
     },
   },
 
+  /**
+   * Subject types that may request walk minutes. A third table, not a second
+   * role on ARTWORK_OF: `assertCatalogTable` validates `spec[packField]`
+   * against `pack[packBucket]`, so a walk descriptor reading ARTWORK_OF would
+   * demand that every artwork row also name a walk method.
+   *
+   * The subject is `days`, keyed exactly as ARTWORK_OF.days is. `places` would
+   * be the tidier noun and is referenced by zero hooks and zero tools, so it
+   * would mean seeding a second entity before a single walk row could exist.
+   *
+   * Sea days drop out with no engine slot at all: `requiredValues` on the
+   * descriptor is a truthiness gate, and every sea day carries country "".
+   * That is why there is no `requiredMatch` slot and no `kind` test here.
+   */
+  WALK_OF: {
+    days: {
+      roles: ["ashore"],
+      facts: ["port_name", "country", "kind", "date"],
+      subjectKey: ["country", "port_name"],
+      method: "pier-to-centre-2026.08",
+      // all_aboard is projected for the eligibility gate, not for the prompt:
+      // WALK_DESCRIPTOR.requiredValues reads it off this row, and hasRequiredValues
+      // only sees what project copied. It is deliberately not in `facts` - the
+      // walk method never reads a clock.
+      project: ["port_name", "country", "date", "trip", "all_aboard"],
+      isoFields: ["date"],
+      // A THIRD list, never defaulted to `facts`. Walk minutes are a property
+      // of the place, so a Brief 12 ashore-time edit or a date fix must not
+      // re-enqueue a row whose port has not moved. all_aboard stays out of it
+      // for that reason even though it gates eligibility: a day that gains an
+      // all-aboard time with its port unmoved is picked up by a full pass of
+      // tools/walk-request.mjs, not by churning the day write.
+      dirtyOn: ["country", "port_name"],
+      context: { timeOfDay: null, place: false },
+      parent: null,
+      sources: [],
+      dirtySignals: [],
+    },
+  },
+
   PARENT_OF: {
     segments: { field: "trip", collection: "trips" },
     days: { field: "trip", collection: "trips" },
@@ -158,11 +200,15 @@ module.exports = {
   },
 
   /**
-   * Name of check functions. Bodies live in after_write_lib (packing,
-   * artwork) or scope_lib (01-05). Keeps feature checks out of denorm.
+   * Name of check functions. Every body lives in after_write_lib.js; the
+   * name is routed to it by dispatch/after_write.js. Keeps feature checks
+   * out of denorm, and out of the Plane 1 access kernel (gap S3).
    */
   AFTER_WRITE: {
     album_media: "assertAlbumMediaScope",
+    // Brief 12 K19: field shape of the seven call-time columns. No parent
+    // read, no pair requirement - one bound is a legal save.
+    days: "assertDayAshore",
     occasions: "assertOccasionDayScope",
     activities: "assertActivityOccasionScope",
     // Brief 05 K4: outfits are not in PARENT_OF. Occasion must exist.
@@ -170,5 +216,10 @@ module.exports = {
     packing_plans: "assertPackingPlanRefsExist",
     artworks: "assertArtworkSubjectScope",
     captions: "assertCaptionSubjectScope",
+    walks: "assertWalkSubjectScope",
+    // A task's scope must equal its source document's scope; traveler is
+    // existence-only (trip-scoped notices legitimately name a personal-scope
+    // traveler).
+    tasks: "assertTaskSourceScope",
   },
 }

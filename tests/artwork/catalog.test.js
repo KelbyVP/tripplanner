@@ -219,16 +219,18 @@ describe("validateArtworkOf errors", () => {
 })
 
 describe("AFTER_WRITE registry", () => {
-  const { readFileSync } = require("node:fs")
-  const src = readFileSync(join(root, "pb/pb_hooks/scope_lib.js"), "utf8")
-  const implBlock = src.slice(src.indexOf("var AFTER_WRITE_IMPL"), src.indexOf("function resolveAfterWriteCheck"))
-  const implKeys = [...implBlock.matchAll(/^\s+([A-Za-z0-9_]+):/gm)].map((m) => m[1])
+  // The registry is the dispatch module (gap S3), not a slice of scope_lib.js
+  // source. Reading the real table also proves each name resolves to a live
+  // function, which the old regex over a source block could not.
+  const dispatch = require(join(root, "pb/pb_hooks/dispatch/after_write.js"))
+  const implKeys = Object.keys(dispatch.AFTER_WRITE_IMPL)
 
   it("every AFTER_WRITE name is an IMPL key (expected)", () => {
     for (const [collection, fnName] of Object.entries(catalog.AFTER_WRITE)) {
       assert.ok(implKeys.includes(fnName), collection + " -> " + fnName)
-      assert.ok(
-        src.includes("function " + fnName + "("),
+      assert.equal(
+        typeof dispatch.AFTER_WRITE_IMPL[fnName],
+        "function",
         fnName + " has no function"
       )
     }
@@ -267,8 +269,8 @@ describe("assertArtworkSubjectScope role", () => {
   function callAssert(fields, subjectScope) {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
-    scopeLib.assertArtworkSubjectScope(
+    const checks = require(join(hooksDir, "after_write_lib.js"))
+    checks.assertArtworkSubjectScope(
       appWithSubject(subjectScope == null ? fields.scope : subjectScope),
       recordOf(fields)
     )
@@ -338,7 +340,7 @@ describe("assertArtworkSubjectScope role", () => {
   it("rejects a missing subject row (error)", () => {
     global.__hooks = hooksDir
     global.BadRequestError = BadRequestError
-    const scopeLib = require(join(hooksDir, "scope_lib.js"))
+    const checks = require(join(hooksDir, "after_write_lib.js"))
     const app = {
       findRecordById() {
         throw new Error("missing")
@@ -346,7 +348,7 @@ describe("assertArtworkSubjectScope role", () => {
     }
     assert.throws(
       () =>
-        scopeLib.assertArtworkSubjectScope(
+        checks.assertArtworkSubjectScope(
           app,
           recordOf({
             subject_collection: "days",
