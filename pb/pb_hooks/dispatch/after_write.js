@@ -34,6 +34,7 @@ var AFTER_WRITE_IMPL = {
   assertArtworkSubjectScope: checks.assertArtworkSubjectScope,
   assertCaptionSubjectScope: checks.assertCaptionSubjectScope,
   assertWalkSubjectScope: checks.assertWalkSubjectScope,
+  assertTaskSourceScope: checks.assertTaskSourceScope,
 }
 
 function resolveAfterWriteCheck(fnName) {

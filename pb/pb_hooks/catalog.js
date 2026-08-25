@@ -217,5 +217,9 @@ module.exports = {
     artworks: "assertArtworkSubjectScope",
     captions: "assertCaptionSubjectScope",
     walks: "assertWalkSubjectScope",
+    // A task's scope must equal its source document's scope; traveler is
+    // existence-only (trip-scoped notices legitimately name a personal-scope
+    // traveler).
+    tasks: "assertTaskSourceScope",
   },
 }

@@ -1,5 +1,8 @@
 # Session handoff - 2026-08-24
 
+> **SUPERSEDED by `docs/SESSION-HANDOFF-2026-08-25.md`.** Kept for its reasoning and for the record
+> of the LLM walk run that the deterministic provider replaced; its tree state is stale.
+
 Read `CLAUDE.md` first. This file is state and traps, not rules. Where this file and the tree
 disagree, trust the tree.
 
