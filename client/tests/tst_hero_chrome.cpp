@@ -121,7 +121,17 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
         + wordCount(leaveBy.subtractionLabel())
         // PR 7a's bind. At rest on a desktop build it is "not-scheduled", one
         // word, because that build raises no alarms at all.
-        + wordCount(leaveBy.alarmState());
+        + wordCount(leaveBy.alarmState())
+        // Brief 14 K17, K22. The four share slots, counted in the same at-rest
+        // sum for the same reason PR 6's binds are: a screen's chrome is what
+        // it paints. shareRefusalLine rides along at zero words - a refusal is
+        // absent until a tap is refused - so a rename fails this pin rather
+        // than painting an unknown bind.
+        + wordCount(leaveBy.shareHeadingBackLabel())
+        + wordCount(leaveBy.shareAtPierLabel())
+        + wordCount(leaveBy.shareStillOutLabel())
+        + wordCount(leaveBy.shareStopLabel())
+        + wordCount(leaveBy.shareRefusalLine());
     // Brief 13 K27, ruling C12b. 64 was the count before the engine; the engine
     // cut it to 54, and PR 6 spends six of those ten back on the working behind
     // the numeral ("Start back", "11:05 phone time", the "?" affordance; the
@@ -134,8 +144,15 @@ void TstHeroChrome::chromeWordCountPinsTheBoundStrings()
     // down as copy tightens and can never silently grow back past where the
     // brief found it.
     // PR 7a spends one more of them on the alarm state.
-    QCOMPARE(leaveByWords, 61);
-    QVERIFY2(leaveByWords < 64, "K27: the engine must cut chrome, never add");
+    // Brief 14 K22 spends nine more on the four share slots - "Heading back",
+    // "At the pier", "Still out", "Stop sharing" - which is the whole cost of
+    // the feature's chrome: the group card's own lines are content, not chrome,
+    // and the refusal line is silent until a tap is refused. 61 + 9 = 70,
+    // measured here rather than taken from the brief, whose absolute 73 was
+    // written against a count this file has moved twice since.
+    QCOMPARE(leaveByWords, 70);
+    QVERIFY2(leaveByWords <= 70,
+             "K22: the pin is the ceiling - chrome may ratchet down, never grow");
 
     QCOMPARE(wordCount(today.fixtureBanner()), 5);
     // K5: the idle path has nothing to report, so the chip adds no word.

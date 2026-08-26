@@ -36,6 +36,10 @@ set(TP_DOMAIN_SOURCES
     src/ashore/AshoreWindow.cpp
     src/leaveby/LeaveByWalkPack.cpp
     src/leaveby/LeaveByEngine.cpp
+    # Brief 14 K9. The group composer sits beside the engine so it can call
+    # ladderOf directly rather than carry a second copy of the ladder, and it is
+    # pure for the same reason the engine is: `now` arrives as an argument.
+    src/leaveby/GroupLine.cpp
 )
 qt_add_library(TripPlannerDomain STATIC ${TP_DOMAIN_SOURCES})
 # TripPlannerCore links Domain PUBLIC below, and tp_add_cpp_test links Core, so

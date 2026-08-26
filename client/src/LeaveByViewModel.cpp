@@ -357,18 +357,59 @@ void LeaveByViewModel::updateTick()
         m_tick.start();
 }
 
+bool LeaveByViewModel::configuredForAServer() const
+{
+    return !qEnvironmentVariable("TP_URL").trimmed().isEmpty();
+}
+
 void LeaveByViewModel::refreshGroupRows()
 {
+    // Brief 14 K11, top to bottom. Every rung is a reason to paint less, and
+    // the fixture rows sit on the one rung where an authored name is honest.
     QVector<GroupRowView> rows;
-    if (m_repo) {
-        const SkinTokens &tokens = SkinController::instance()->tokens();
-        for (const GroupRow &row : m_repo->snapshot().visible.groupRows) {
-            const bool behind = row.dot == QLatin1String("warn")
-                || row.dot == QLatin1String("alert");
-            rows.push_back({row.line, behind, behind ? tokens.warn : tokens.navy});
+    const SkinTokens &tokens = SkinController::instance()->tokens();
+    const auto push = [&rows, &tokens](const QString &line, const QString &dot) {
+        const bool behind = dot == QLatin1String("warn") || dot == QLatin1String("alert");
+        rows.push_back({line, behind, behind ? tokens.warn : tokens.navy});
+    };
+
+    // K19. No leave-by, no group. A card that ranked people against a deadline
+    // the ship does not have that day would be ranking them against nothing.
+    if (m_repo && hasLeaveBy()) {
+        if (m_hasFeed) {
+            // K11, rungs 3 and 5. `listed` unknown is not `listed` false: a
+            // channel that has not answered has said nothing, and nothing is
+            // what the card says back.
+            if (m_feed.listedKnown && m_feed.listed) {
+                for (const GroupLineRow &row :
+                     GroupLine::compose(m_feed.items, m_selfUserId, nowUtc()))
+                    push(row.line, row.dot);
+            }
+        } else if (!configuredForAServer()) {
+            // K11, rung 2. An unconfigured build is a design fixture, and the
+            // authored rows are what the look-lock plates are made of. Pointed
+            // at a server it is not a mockup, so they do not stand in for
+            // people who have not shared.
+            for (const GroupRow &row : m_repo->snapshot().visible.groupRows)
+                push(row.line, row.dot);
         }
     }
     m_groupRows.setRows(rows);
+}
+
+void LeaveByViewModel::setGroupFeed(const GroupFeed &feed)
+{
+    m_hasFeed = true;
+    m_feed = feed;
+    refreshGroupRows();
+    emit fixtureChanged();
+}
+
+void LeaveByViewModel::setSelfUserId(const QString &userId)
+{
+    m_selfUserId = userId;
+    refreshGroupRows();
+    emit fixtureChanged();
 }
 
 void LeaveByViewModel::notifyAlertProperties()
@@ -382,8 +423,10 @@ void LeaveByViewModel::notifyAll()
 {
     // A repository change moves the group rows and the banner too, and neither
     // is in the snapshot, so this path repaints wholesale rather than by delta.
-    refreshGroupRows();
+    // The snapshot goes first now: Brief 14 K19 makes the group rows depend on
+    // hasLeaveBy, and hasLeaveBy is the snapshot's answer.
     m_snapshot = compute();
+    refreshGroupRows();
     m_subRows.setRows(m_snapshot.rows);
     updateTick();
     emit fixtureChanged();
@@ -493,7 +536,72 @@ QAbstractItemModel *LeaveByViewModel::subtractionRows() const
 
 QString LeaveByViewModel::groupTitle() const
 {
+    // K17. No rows, no heading. A title over blank space reads as a card that
+    // failed to load rather than as a group nobody has joined.
+    if (!hasGroup())
+        return QString();
     return m_repo ? m_repo->snapshot().visible.groupTitle : QString();
+}
+
+bool LeaveByViewModel::hasGroup() const
+{
+    return m_groupRows.rowCount() > 0;
+}
+
+QString LeaveByViewModel::shareHeadingBackLabel() const
+{
+    return QStringLiteral("Heading back");
+}
+
+QString LeaveByViewModel::shareAtPierLabel() const
+{
+    return QStringLiteral("At the pier");
+}
+
+QString LeaveByViewModel::shareStillOutLabel() const
+{
+    return QStringLiteral("Still out");
+}
+
+QString LeaveByViewModel::shareStopLabel() const
+{
+    return QStringLiteral("Stop sharing");
+}
+
+QStringList LeaveByViewModel::shareRefusalLines()
+{
+    // K25, in K11's order: no channel here at all, a login that may not share,
+    // a day nothing can be filed against, a tap that is waiting for signal, and
+    // a server that said no. Five wordings, spelled once.
+    return QStringList{QStringLiteral("Sharing is off here."),
+                       QStringLiteral("This login cannot share."),
+                       QStringLiteral("No day to share yet."),
+                       QStringLiteral("Queued until you reconnect."),
+                       QStringLiteral("The server refused that.")};
+}
+
+QString LeaveByViewModel::shareRefusalLine() const
+{
+    return m_shareRefusal;
+}
+
+void LeaveByViewModel::setRefusal(const QString &line)
+{
+    if (m_shareRefusal == line)
+        return;
+    m_shareRefusal = line;
+    emit shareRefusalLineChanged();
+}
+
+void LeaveByViewModel::shareStatus(const QString &)
+{
+    // K25. There is no channel in this half of the brief, so every tap refuses,
+    // and it refuses out loud. A control that quietly did nothing would leave a
+    // traveler believing the rest of the party can see where they are.
+    //
+    // An unrecognised verb lands here too: there is nowhere legal to send it
+    // either, and inventing a sixth wording for it would be a second table.
+    setRefusal(shareRefusalLines().constFirst());
 }
 
 double LeaveByViewModel::journeyProgress() const

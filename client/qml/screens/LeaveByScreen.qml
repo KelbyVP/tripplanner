@@ -269,9 +269,13 @@ Item {
                     }
                 }
 
+                // Brief 14 K17. Nobody has shared, so there is no card - not a
+                // heading over blank space, which reads as a card that failed
+                // to load rather than as a group nobody has joined.
                 Rectangle {
                     width: parent.width
                     height: groupCol.implicitHeight + 20
+                    visible: LeaveBy.hasGroup
                     radius: Skin.radiusCard
                     color: Skin.card
                     Column {
@@ -315,6 +319,80 @@ Item {
                                 }
                             }
                         }
+                    }
+                }
+
+                // Brief 14 K17, K19, K25. Four share slots and the one line a
+                // refused tap paints. It follows the leave-by cue rather than
+                // the card above it: a sea day has nothing to be near or late
+                // for, so it offers no tap at all. The refusal is absent until
+                // something is refused, so the row costs no at-rest word.
+                Column {
+                    id: shareCol
+                    width: parent.width
+                    visible: LeaveBy.hasLeaveBy
+                    spacing: 6
+
+                    // One slot body, four slots. The label is a bind rather than
+                    // a literal for the same reason subtractionLabel is: the
+                    // word gate counts what a screen paints, and these four are
+                    // the nine words K22 spends.
+                    component ShareSlot: Rectangle {
+                        id: slot
+                        property alias label: caption.text
+                        property string verb
+
+                        width: (shareCol.width - 24) / 4
+                        height: 34
+                        radius: Skin.radiusCard
+                        color: Skin.card
+                        border.color: Skin.rule
+                        border.width: 1
+                        Text {
+                            id: caption
+                            anchors.centerIn: parent
+                            width: slot.width - 8
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            color: Skin.navy
+                            font.family: Skin.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: LeaveBy.shareStatus(slot.verb)
+                        }
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 8
+                        ShareSlot {
+                            label: LeaveBy.shareHeadingBackLabel
+                            verb: "heading_back"
+                        }
+                        ShareSlot {
+                            label: LeaveBy.shareAtPierLabel
+                            verb: "at_pier"
+                        }
+                        ShareSlot {
+                            label: LeaveBy.shareStillOutLabel
+                            verb: "still_out"
+                        }
+                        ShareSlot {
+                            label: LeaveBy.shareStopLabel
+                            verb: "stopped"
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        text: LeaveBy.shareRefusalLine
+                        visible: text.length > 0
+                        wrapMode: Text.WordWrap
+                        color: Skin.penRed
+                        font.family: Skin.fontSans
+                        font.pixelSize: 11
                     }
                 }
 
