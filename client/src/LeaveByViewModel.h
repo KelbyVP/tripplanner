@@ -227,15 +227,16 @@ public:
     /// all five and no caller can invent a sixth wording.
     static QStringList shareRefusalLines();
 
-    /// K17, K25. The tap. This PR has no channel to send through, so it can
-    /// only refuse - and refusing out loud is the behaviour, not a placeholder:
-    /// a control that appeared to have sent is worse than one that says it did
-    /// not. PR 3 gives it somewhere to go.
+    /// K17, K25. The tap. It goes to the repository - the one seam this class
+    /// depends on - which owns the actor gate, the ids and the pending create.
+    /// A repository with no channel behind it refuses, out loud: a control that
+    /// appeared to have sent is worse than one that says it did not.
     Q_INVOKABLE void shareStatus(const QString &status);
 
     /// Brief 14 K11, K23. The group feed, as a value. Whoever holds a channel
     /// hands the rows over; this class never asks for them, which is what keeps
-    /// the transport out of the painter.
+    /// the transport out of the painter. The repository pushes the live feed
+    /// through here too, so there is one way in and not two.
     void setGroupFeed(const GroupFeed &feed);
     /// K13. Which author is the reader. Empty means nobody, and the card names
     /// everyone it can name.
@@ -313,6 +314,13 @@ private:
     /// K11's one environment read, in one place. See the class comment.
     bool configuredForAServer() const;
     void setRefusal(const QString &line);
+    /// Brief 14 K15. Takes the live feed off the one seam, if the repository
+    /// has one. A repository with no group channel leaves whatever was handed
+    /// over directly alone, which is what keeps rung 2 testable without one.
+    void pullGroupFeed();
+    /// K25's table, read off the repository rather than decided here: this
+    /// class knows the wordings, and the repository knows what happened.
+    void applyShareOutcome(const QString &outcome);
 
     ITripRepository *m_repo{nullptr};
     GroupRowModel m_groupRows;

@@ -138,6 +138,27 @@ QVector<WriteReceipt> FixtureRepository::pending() const
     return {};
 }
 
+/// Brief 14 K11 rung 2. No group channel lives here, and "there is no feed" is
+/// a different answer from "nobody has shared": it is the one rung on which the
+/// authored group rows are honest, because an unconfigured build IS a mockup.
+std::optional<GroupFeed> FixtureRepository::groupFeed() const
+{
+    return std::nullopt;
+}
+
+/// K25. The design fixture has nowhere to send a check-in, so every tap is
+/// refused - out loud. A traveler who believed the rest of the party could see
+/// them is worse off than one who was told the control does nothing here.
+void FixtureRepository::shareCheckin(const QString &, std::optional<int>)
+{
+    m_shareOutcome = QStringLiteral("off");
+}
+
+QString FixtureRepository::shareOutcome() const
+{
+    return m_shareOutcome;
+}
+
 void FixtureRepository::rebuild()
 {
     m_snapshot = {};

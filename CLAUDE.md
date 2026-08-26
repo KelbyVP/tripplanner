@@ -28,7 +28,8 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 
 ### Current tree
 
-Branch `master`, HEAD `deacd61`. **Everything is merged.** Six pull requests landed on
+Branch `brief-14/group-positions` holds Brief 14 (three local commits plus the depth-5
+manifest). `master` is `38f86e6`. Production is at migration `016`. Six pull requests landed on
 2026-08-25 in dependency order, each gated on its merged content before its PR was merged:
 #58 `phase-1/model-hooks`, #60 `phase-1/author-admission`, #62 `brief-12/ashore-window`,
 #61 `brief-13/leave-by`, #63 `brief-11/critical-row`, #59 `fix/verify-prod-append-only`.
@@ -57,6 +58,7 @@ The client gate needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer`
 | 7 | **Done, not pushed, no PR opened.** Brief 12, ashore window (8 PRs on `brief-12/ashore-window`, branched from `phase-1/model-hooks` `640b066` — Phase 1 step 1.1 is a hard dependency, because `assertDayAshore` must register in `dispatch/` and must fire on `app.save()`). Server: `pb/pb_hooks/ashore_lib.js` (pure, `parseShipTime` re-exported from `timeline_lib`, never a copied regex); migration `013_day_ashore_window.js` adds **seven** optional `days` columns (`arrival`, `gangway_open`, `all_aboard`, `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min`) with `max: 32` on the text and no `min` on the numbers, so `ashore_lib.validateDayAshore` is the single author of the 400; `AFTER_WRITE.days = "assertDayAshore"`; `ashoreDefFor(kind)` seeds the Escape values beside the pre-existing `ship_time_offset_min`, which Brief 12 did **not** touch. Client: `client/src/time/TimeDomain.h`/`.cpp` (`parseShipHhmm`, `formatShip12` — only those two; §6.4.3's other three stay undeclared), `OccasionMapper` routed through it so the client holds one parse and one h12; `AshoreWindow::format(std::optional<int>, std::optional<int>)`, no `hasWindow`; the three long-dead `DayRow` optionals written plus three duration ints; `DayIdentityRow::shipTimeOffsetMin` made `std::optional<int>`, closing C13's client half. PR 8 closed the five findings of the adversarial review: the K22 body guard now sweeps every `.cpp`/`.h` under `client/src/` for ten clock shapes against a cited allowlist (it was two per-file checks, and a copy planted in `TodayViewModel.cpp` passed all of them); `ArtworkEnsure::startFromTime` is the one real second parse body the sweep found and is exempt with its reason — it builds an artwork subject key, not a clock, so a stricter parse would orphan cached plates; `ashore_lib.hasWindow` is deleted as the C46 shape (K19 leaves it no possible caller) and a new guard fails on any `ashore_lib` export nothing reads; `durationMinutesFrom` no longer routes through `offsetMinutesFrom`. Gates at branch tip: server `migrations 14/14 collections 33/33 ruled assertions 1801/1801 line 99.67 branch 95.52 clones 0` (1807 before PR 8; the −6 is the deleted `hasWindow` suite); client `tests 27/27 line 99.03 floor 99`. Two items **await Kelby**: the Brief 11 K10 critical-row rule (PR 2 created `days.all_aboard`, the discriminating column K10 always wanted — the change is `OccasionMapper.cpp:88-89`, `||` to `&&` plus an `end` comparison — deliberately not implemented here; fold into Brief 13 or not, his call), and the production rollout of `013` (copy migrations and hook files, apply migrations with `node tools/migrate-up.mjs` **before** any hooked start, then `register-and-start.ps1 -Restart`, then re-run `tools/seed-escape-timeline.mjs` — the 2026-08-25 outage proved hooks may never boot ahead of the migration they assert; adding fields moves no rule string and no `ids_sha256`, so `verify-prod.ps1` will **not** prove it landed — read the fields off a live capture, as the `012` run did). Of those two, K10 is now done (wave 9); the `013` rollout is still open. |
 | 8 | **Done, not pushed, no PR opened.** Brief 13, leave-by, plus the walk-minutes pipeline (24 commits on `brief-13/leave-by`, branched from `brief-12/ashore-window` `b30e621`). Client: `client/src/leaveby/` holds `LeaveByEngine` (pure, owns the pin derivation and `primaryActionFor`), `LeaveByCache`, `LeaveByWalkPack` and `LeaveByNotifier` (pure trigger arithmetic behind `INotifierPlatform`; the desktop implementation is a no-op); `client/src/data/JsonFileStore` writes tmp-then-rename and **both** caches are on it, which closed `DayIdentityCache`'s truncate-then-write defect (F2/K14); `TimeDomain::shipTime` joins the two Brief 12 functions; `SyncChip` is extracted so Today and Leave-by share one composition; `ArtworkSession::attachTo` overloads cross-attach the live repository in both create orders (Brief 14 K26). `docs/tdd-01-architecture.md` §6.4.7 carries two narrow amendments from this brief — a ViewModel may own a wall-clock tick if the clock is injectable and read in one place (PR 3), and may hold a cache by value if the root is injected, an empty root does no I/O, and every byte goes through `JsonFileStore` (PR 5). Server: walk minutes are a **third asset type on the existing pipeline** — migration `015_walks.js`, the `walks` collection (T1), `WALK_DESCRIPTOR`, `WALK_OF`, `pb/pb_hooks/walk_lib.js`, and tools that are adapters over `runQueue` / `makeReviewCommand` / `asset-export-lib`. There is deliberately **no `pb/pb_hooks/walk.pb.js`**: walk rows are written only by `derive.pb.js` and superuser tools, and a test asserts the file's absence. `tools/provider-registry.mjs` was extracted and artwork and caption were refactored onto it, so the third asset type made the existing two smaller. Gates: server `migrations 15/15 collections 34/34 ruled assertions 2186/2186 line 99.69 branch 95.46 clones 0` at `294258b`, the last commit that touched the server; the tip `ee8c92e` is client-only and records `verify-ui tests 32/32 line 99.2 floor 99`. |
 | 9 | **Done, not pushed, no PR opened.** Brief 11 K10, the critical-row rule (2 commits on `brief-11/critical-row`, cut from `brief-13/leave-by` `ee8c92e`). Both `port.transit.ashore` and `port.transit.return` carry kind `transit`, so a rule keyed on kind painted two red rows on every port day. The rule is now a decision over the **day**, taken once in `mapOccasions`: the day's `all_aboard` names a transit row by its `end` when it matches, and otherwise the **last** transit row is red; a day with no transit row is quiet. `all_aboard` reaches the mapper through `mapOccasionItems`, `AssetOccasionOps::map` and `AssetChannel::setOccasionDay`, none of them defaulted. The same branch carries a **server** fix: `013` puts no pattern on the clock columns and `parseShipTime` trims, so `" 16:30"` was a 200 and was what the wire returned; `ashore_lib.normalizeDayAshore` now names the clock columns and `assertDayAshore` writes them back before validating, and `DayIdentityProject::projectRow` trims at the one client wire seam. Gates at branch tip: server `migrations 15/15 collections 34/34 ruled assertions 2194/2194 line 99.69 branch 95.47 clones 0`; client `verify-ui tests 32/32 line 99.19 floor 99`. |
+| 10 | **Built locally. Production `016` applied.** Brief 14, group positions, three commits on `brief-14/group-positions` from `master` `38f86e6`. Migration `016_checkins.js` adds T2 `checkins`. Client is `GroupLine` plus `kCheckinDescriptor` on `AssetChannel`. Gates this session: server `migrations 16/16 collections 35/35 ruled assertions 2376/2376 line 99.65 branch 95.44 clones 0`; client `verify-ui tests 34/34 line 99.14 floor 99`. Manifest `docs/phase-a-depth5-2026-08-25.md`. |
 
 Two sibling branches sit outside the wave order, both unpushed. `phase-1/author-admission`
 (`eb3a74d`, cut from `phase-1/model-hooks` `640b066`) closes PR #58's own review finding: the create
@@ -95,12 +97,12 @@ row count and `ids_sha256` before and after — schema changed, data did not. Th
 `012` found missing (`packing_plans`, `captions`, from migrations `009` and `011`, never
 previously applied to production) arrived empty. That run's content manifest was
 `docs/phase-a-depth3-2026-08-23.md`, now itself superseded by
-`docs/phase-a-depth4-2026-08-25.md`, which supersedes `docs/phase-a-depth2-2026-08-21.md`; a
-live read-only probe against it passed on capture day: `PASS  rules 33/33  counts 33/33
-unique-index idx_tasks_concern`. That line has since gained a `growth 3 append-only` field — see
-"Production probe" below for why, and for the `notice_log` count drift that forced it. The
-2026-08-25 run took `:8091` from `012` to `015` and from 33 collections to 34 — see "Production
-instance (SERVER-2019)" below and `docs/SESSION-HANDOFF-2026-08-25.md` §2 for what it cost.
+`docs/phase-a-depth4-2026-08-25.md`, itself superseded by `docs/phase-a-depth5-2026-08-25.md`
+after `016` added `checkins`. A live read-only probe against depth 3 passed on capture day:
+`PASS  rules 33/33  counts 33/33 unique-index idx_tasks_concern`. That line has since gained a
+`growth 3 append-only` field. The 2026-08-25 run took `:8091` from `012` to `015` and from 33
+collections to 34. The same day's Brief 14 deploy took it to `016` and 35 collections. See
+"Production instance (SERVER-2019)" below and `docs/SESSION-HANDOFF-2026-08-25.md` §2.
 
 ## Working agreements
 
@@ -388,24 +390,22 @@ fixture label; artwork and captions manifests; asset names in `client/CMakeLists
 ### Production probe
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth4-2026-08-25.md
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth5-2026-08-25.md
 ```
 
 Read-only superuser probe against live `:8091`. Asserts rules vs `RULES`, row counts and id hashes
-vs `docs/phase-a-depth4-2026-08-25.md` — the current manifest, taken after `013`/`014`/`015`
-reached production, superseding `docs/phase-a-depth3-2026-08-23.md` and, before it,
-`docs/phase-a-depth2-2026-08-21.md` (both kept, both marked superseded, for their historical
-measurements). Depth 4 pins 34 collections, three of them `append-only` (`notice_log`,
-`artworks`, `captions`) — the Growth column, cross-checked against `tools/lib/append-only.mjs`,
-so a hand-edited manifest cannot silence its own gate. First live run 2026-08-25:
-`PASS  rules 34/34  counts 34/34  growth 3 append-only  unique-index idx_tasks_concern`.
+vs `docs/phase-a-depth5-2026-08-25.md` — the current manifest, taken after `016` reached
+production, superseding `docs/phase-a-depth4-2026-08-25.md` and the earlier depths (kept, marked
+superseded). Depth 5 pins 35 collections, three of them `append-only` (`notice_log`,
+`artworks`, `captions`). `checkins` is pinned and empty. The Growth column is cross-checked
+against `tools/lib/append-only.mjs`, so a hand-edited manifest cannot silence its own gate.
 No canary write.
 
 **A collection carries a growth class, and it lives in code.** `tools/lib/append-only.mjs` is the
 one home: `notice_log`, `artworks` and `captions` are `append-only`, everything else is `pinned`.
 The class comes from a write-site census — a create site and no delete site anywhere under
 `tools/` or `pb/pb_hooks/` — and `tests/tools/append_only_table.test.js` fails the gate if a delete
-site ever appears, or if the table and the **newest** manifest on disk (depth 4 today) disagree in
+site ever appears, or if the table and the **newest** manifest on disk (depth 5 today) disagree in
 either direction; a further guard fails if that test or `tools/restore-rehearsal.ps1` still points
 at an older depth than the newest `docs/phase-a-depth*.md`, so neither pointer can lag. That
 census is **file-scoped**, because neither real delete idiom names its collection on the delete
@@ -473,11 +473,11 @@ Path `Z:\Dad\Coding\TripPlanner\pb\`, port **8091** over Tailscale only (`100.10
 Port 8090 is Health Tracker — do not touch it. Ops entry points are
 `register-and-start.ps1` (add `-Restart` after a hook deploy) and `check-foundation.ps1`.
 
-**Fully deployed and at migration `015` as of 2026-08-25.** All 15 migrations in
+**Fully deployed and at migration `016` as of 2026-08-25.** All 16 migrations in
 `pb/pb_migrations/` are applied and the wired hook set is live. Read off a live capture the same
 day, not from memory:
 
-- **34 user collections**, `walks` among them with template T1 rules (`015_walks.js`), holding 0 rows.
+- **35 user collections**. `walks` is T1 and empty (`015_walks.js`). `checkins` is T2 and empty (`016_checkins.js`). No demo check-in rows were seeded.
 - **`days` carries the seven Brief 12 ashore columns** — `arrival`, `gangway_open`, `all_aboard`,
   `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min` (`013_day_ashore_window.js`) —
   and all nine port days carry `arrival=08:00`, `gangway_open=08:00`, `all_aboard=16:30` after the
@@ -485,7 +485,7 @@ day, not from memory:
   correct: the columns are optional and only a port day has a call window.
 - **`occasions` carries `eyebrow` and `detail`** (`014_occasion_display_fields.js`).
 - Row counts: `days` 17, `occasions` 78, `tasks` 19, `notice_log` 154, `artworks` 88,
-  `captions` 17 (all 17 `requested`), `walks` 0.
+  `captions` 17 (all 17 `requested`), `walks` 0, `checkins` 0.
 - `/api/health` returns `{"message":"API is healthy.","code":200}`. The only level-4 entries in
   `/api/logs` are `[recordAuthResponse] Failed to send login alert`. No SMTP is configured, so
   **every** superuser auth-with-password appends one — the deploy, the seed re-run, and each
@@ -501,10 +501,11 @@ day, not from memory:
 |---|---|---|
 | `pre-012-autodate-2026-08-23.zip` | 223,187,457 | 2026-08-23 09:40:28Z |
 | `pre-013-ashore-2026-08-25.zip` | 223,190,982 | 2026-08-25 10:32:01Z |
+| `pre-016-checkins-2026-08-25.zip` | 223,202,252 | 2026-08-26 03:07:10Z |
 
 Restoring either is a `pb_data` restore, never `migrate down` (A.3).
 
-Current content manifest: `docs/phase-a-depth4-2026-08-25.md` (34 collections, three of them
+Current content manifest: `docs/phase-a-depth5-2026-08-25.md` (35 collections, three of them
 `append-only`). **Deploy order is now in `docs/SESSION-HANDOFF-2026-08-25.md` §2 and it is not the
 2026-08-24 order** — hooks that assert their schema cannot serve before the migration that creates
 it, so migrations apply through `node tools/migrate-up.mjs` with a libs-only `pb_hooks`, and the
@@ -545,6 +546,8 @@ restart is no longer the migration event.
   status, generation provenance, lease tracking, review notes. **Applied to production 2026-08-25**
   in the same run as `013` and `014`, not as a later ops step. The collection is live and **empty**;
   populating it is a deliberate `tools/walk-request.mjs` pass that has not been run.
+- `016_checkins.js` — the `checkins` collection (T2), the 35th. Opt-in leave-by group state
+  (Brief 14). **Applied to production 2026-08-25.** Empty on purpose. No demo rows.
 
 `define()` in `collection_rules.js` owns the `TIMESTAMPS` pair for every template, appended in
 tail position by `timestampFields()`. `001_access_spine.js` appends the same pair to the

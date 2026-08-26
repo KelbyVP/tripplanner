@@ -23,7 +23,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 // depth and this constant must follow it, or the manifest the probe actually
 // asserts against sits outside the growth cross-check - which is the whole
 // point of the check. `newestManifest()` below fails the gate if it lags.
-const MANIFEST = "docs/phase-a-depth4-2026-08-25.md"
+const MANIFEST = "docs/phase-a-depth5-2026-08-25.md"
 const MANIFEST_RE = /^phase-a-depth(\d+)-\d{4}-\d{2}-\d{2}\.md$/
 const SCAN_DIRS = ["tools", "pb/pb_hooks"]
 const SKIP_DIRS = new Set(["vendor", "node_modules"])

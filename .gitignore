@@ -58,6 +58,8 @@ coverage/
 
 client/build/
 client/build-tests/
+# The inner-loop tree client/tools/dev-build-test.ps1 writes. Never a gate tree.
+client/build-dev/
 client/build-android-*/
 
 # Python bytecode from the client gate scripts

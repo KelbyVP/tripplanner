@@ -44,8 +44,8 @@ native backup endpoint, no downtime), is the rollback point — rollback is a `p
 never `migrate down`. The safety check passed: all 31 pre-existing collections identical in row
 count and `ids_sha256` before and after; the two new collections (`packing_plans`, `captions`)
 arrived empty. That run's content manifest was `docs/phase-a-depth3-2026-08-23.md`; the current
-one is `docs/phase-a-depth4-2026-08-25.md` (34 collections, taken after `013`/`014`/`015` reached
-production), and both supersede `docs/phase-a-depth2-2026-08-21.md`. The comparator fix (gap C46, already closed in
+one is `docs/phase-a-depth5-2026-08-25.md` (35 collections, taken after `016` reached
+production), and earlier depths are kept superseded. The comparator fix (gap C46, already closed in
 the tree) now also takes effect on production, since captions there finally have `created` to
 sort on.
 **Also landed, not yet merged:** `phase-1/model-hooks`, branched from `master` `2d8e6b6` (Brief 11
@@ -227,7 +227,7 @@ item 9 for the scope, ignores, and the 9-clones-found/8-fixed/1-fixed-differentl
 `formatManifestMarkdown` take a `depth` parameter (default 2, validated), so a depth-3 manifest
 mints its own filename and heading instead of always producing a depth-2-named file.
 `tools/restore-rehearsal.ps1:92`'s default `-ManifestPath` now points at
-`docs/phase-a-depth4-2026-08-25.md`, the manifest production actually re-baselined against.
+`docs/phase-a-depth5-2026-08-25.md`, the manifest production actually re-baselined against.
 `tests/tools/append_only_table.test.js` fails the gate if that default, or its own gated
 manifest, lags behind the newest depth on disk.
 

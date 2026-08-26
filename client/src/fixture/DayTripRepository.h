@@ -24,8 +24,13 @@ class DayTripRepository : public ITripRepository
 public:
     /// `occasions` is the Brief 11 diary channel. Null leaves the diary on the
     /// fixture, which is what a build without the descriptor wired wants.
+    ///
+    /// `group` is the Brief 14 check-in channel, and null there means something
+    /// stronger: groupFeed() answers "there is no feed", so Leave-by keeps
+    /// painting the authored rows rather than an empty card (K11 rung 2).
     DayTripRepository(FixtureRepository *fixture, AssetChannel *identity,
-                      AssetChannel *occasions = nullptr);
+                      AssetChannel *occasions = nullptr,
+                      AssetChannel *group = nullptr);
 
     /// The day-identity view of the active calendar: live rows, last-good
     /// rows, or empty while the fixture is serving. days() below is the
@@ -60,10 +65,32 @@ public:
     bool canEditChecklist() const override;
     QString enqueue(const FieldWrite &write) override;
     QVector<WriteReceipt> pending() const override;
+    std::optional<GroupFeed> groupFeed() const override;
+    void shareCheckin(const QString &status, std::optional<int> slackMinutes) override;
+    QString shareOutcome() const override;
+
+    /// Brief 14. The check-in tick, in milliseconds. It defaults to the checkin
+    /// descriptor's 15 s and lives here rather than in the ViewModel, so a
+    /// projection layer owns no timer and no I/O. Only tests shorten it.
+    int groupRefreshMs() const;
+    void setGroupRefreshMs(int ms);
+    /// K16. Whether the check-in clock is actually running. A test API, because
+    /// "no requests were made" and "no timer is running" are different claims
+    /// and only the second one survives somebody later giving the timer work.
+    bool groupTickIsRunning() const;
+    /// K15, K26. Whether a check-in channel is wired here at all - a different
+    /// question from whether it is pointed at a server, which groupFeed()
+    /// answers by being absent.
+    bool hasGroupChannel() const { return m_group != nullptr; }
 
 private:
     /// K25: the first configured read is the only implicit refresh.
     void ensureStarted() const;
+    /// Brief 14 K16, K25. Leave-by is the only reader of the feed, so the group
+    /// starts on the first groupFeed() read and never before - Today never wakes
+    /// it. The ids come from the Brief 10 snapshot the repository already holds.
+    void ensureGroupStarted() const;
+    void onGroupChanged();
     void onIdentityChanged();
     void syncFixture();
     /// Brief 11 K8 and K23: the repository, not the ViewModel, hands the diary
@@ -79,6 +106,7 @@ private:
     FixtureRepository *m_fixture{nullptr};
     AssetChannel *m_identity{nullptr};
     AssetChannel *m_occasions{nullptr};
+    AssetChannel *m_group{nullptr};
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
     DayRow m_day;
@@ -91,6 +119,16 @@ private:
     /// K24: the diary's own re-list clock. A ViewModel that owned it could not
     /// be tested without a network and would re-acquire it per consumer.
     QTimer m_occasionRefresh;
+    /// Brief 14. The check-in tick. It runs only once Leave-by has asked for a
+    /// feed, and it stops the moment the actor gate says this login may not
+    /// share, so a denied login costs one probe rather than four a minute.
+    /// Mutable for the same reason m_started is: the first READ is what starts
+    /// the group (K25), so the getter that starts it stays const to its caller.
+    mutable QTimer m_groupRefresh;
+    mutable bool m_groupStarted{false};
+    /// K25's first row, and the only share outcome this class authors itself:
+    /// with no channel wired there is nowhere to send, and the tap says so.
+    QString m_shareOutcome;
     bool m_hasDay{false};
     bool m_fixtureInSync{true};
     bool m_occasionsPrefetched{false};

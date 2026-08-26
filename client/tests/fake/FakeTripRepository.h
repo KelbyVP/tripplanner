@@ -130,6 +130,36 @@ public:
 
     QVector<WriteReceipt> pending() const override { return {}; }
 
+    /// Brief 14. The group seam, driven directly: a test says what the feed
+    /// holds and what a tap comes back as, and nothing here opens a socket.
+    std::optional<GroupFeed> groupFeed() const override { return m_groupFeed; }
+
+    void shareCheckin(const QString &status, std::optional<int> slackMinutes) override
+    {
+        lastShareStatus = status;
+        lastShareSlack = slackMinutes;
+        ++shareCalls;
+        m_shareOutcome = m_nextShareOutcome;
+    }
+
+    QString shareOutcome() const override { return m_shareOutcome; }
+
+    void setGroupFeed(const GroupFeed &feed) { m_groupFeed = feed; }
+    void clearGroupFeed() { m_groupFeed.reset(); }
+    /// What the next tap returns immediately.
+    void setNextShareOutcome(const QString &outcome) { m_nextShareOutcome = outcome; }
+    /// What the tap settles to a tick later, announced the way the live
+    /// repository announces it: on the one changed signal.
+    void settleShare(const QString &outcome)
+    {
+        m_shareOutcome = outcome;
+        emit m_notifier.changed();
+    }
+
+    QString lastShareStatus;
+    std::optional<int> lastShareSlack;
+    int shareCalls{0};
+
     void setVisible(const TripData &data)
     {
         m_snapshot.visible = data;
@@ -282,4 +312,7 @@ private:
     bool m_occasionsOverride{false};
     QString m_occasionState{QStringLiteral("idle")};
     QString m_occasionSource;
+    std::optional<GroupFeed> m_groupFeed;
+    QString m_shareOutcome;
+    QString m_nextShareOutcome{QStringLiteral("off")};
 };

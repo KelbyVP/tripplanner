@@ -295,8 +295,10 @@ done from the collection list.**
    live `derive.pb.js` and **no caption worker has run against `:8091`**. Zero are rendered, zero
    are approved, zero are exported. `tools/caption-worker.mjs` is the pass that moves them, and it
    needs a provider and a review before anything reaches a client bundle.
-3. **Brief 14** (group positions) has not started. K9, K22 and K26 were read and edited where Brief
-   13 invalidated them; K26's cross-attach is already implemented on `brief-13/leave-by`.
+3. **Brief 14** (group positions) is built on `brief-14/group-positions` (`d010b01` / `888ac98` /
+   `5acf426`). Production has migration `016` and an empty `checkins` collection. The GitHub PRs
+   were not open when this sentence was first true; check GitHub. K9, K22 and K26 were also
+   read into Brief 13. K26's cross-attach shipped there first.
 4. **Phase 1 steps 1.2-1.18** remain. Only step 1.1 (model hooks) and the author-admission finding
    are merged.
 
@@ -310,9 +312,9 @@ done from the collection list.**
 - **Whether a caption worker runs against `:8091` or the 17 requests are dropped.** They were not
   asked for - they are a side effect of the enqueue seam going live - and they cost nothing sitting
   in `requested`.
-- ~~Whether `docs/phase-a-depth3-2026-08-23.md` gets re-baselined~~ - **settled**. It is
-  re-baselined as `docs/phase-a-depth4-2026-08-25.md`; depth 3 is marked superseded and kept.
-  The 34th collection forced it, exactly as predicted.
+- ~~Whether `docs/phase-a-depth4-2026-08-25.md` gets re-baselined~~ - **settled**. It is
+  re-baselined as `docs/phase-a-depth5-2026-08-25.md`; depth 4 is marked superseded and kept.
+  The 35th collection (`checkins`, `016`) forced it.
 
 ---
 

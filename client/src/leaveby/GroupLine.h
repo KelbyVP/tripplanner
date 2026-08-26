@@ -31,10 +31,16 @@ struct GroupLineRow {
 /// `listedKnown` is the third state the flag really has. A channel that has not
 /// answered yet has not said "nobody has shared"; it has said nothing, and the
 /// two must not paint the same (K11).
+///
+/// `selfUserId` rides along because only whoever listed the feed knows which of
+/// these authors is the person holding the phone (K13). It is a fact ABOUT the
+/// feed, not a second painted value: the composer uses it to decide which row
+/// says You, and nothing else reads it.
 struct GroupFeed {
     bool listedKnown{false};
     bool listed{false};
     QVector<QJsonObject> items;
+    QString selfUserId;
 };
 
 /// The pure composer behind YOUR GROUP.

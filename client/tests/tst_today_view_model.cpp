@@ -23,7 +23,9 @@
 #include "AssetChannel.h"
 #include "ArtworkPipelineLog.h"
 #include "ArtworkSession.h"
+#include "CheckinDescriptor.h"
 #include "DayIdentityDescriptor.h"
+#include "LeaveByViewModel.h"
 #include "DayTripRepository.h"
 #include "OccasionDescriptor.h"
 #include "OccasionMapper.h"
@@ -117,6 +119,8 @@ private slots:
 
     void createAttachesIdleChannelWhenEnvUnset();
     void createWithoutAttachHasNoSession();
+    void theSessionRunsAFifthChannelOnTheOneTransport();
+    void bothCreateOrdersHandLeaveByTheOneRepositoryWithAFeed();
     void attachToNullIsNoOp();
     void envEmailOverrideStaysIdleWhenUrlAndPasswordUnset();
     void configureFromEnvironmentCopiesUrlAndPassword();
@@ -3840,6 +3844,64 @@ void TstTodayViewModel::aSeaDayHideDoesNotClearAnotherDaysWindow()
     repo.setVisibleRow(ashoreRow(480, 990));
     repo.emitChanged();
     QCOMPARE(vm.ashoreRange(), kHalifaxWindow);
+}
+
+void TstTodayViewModel::theSessionRunsAFifthChannelOnTheOneTransport()
+{
+    // Brief 14 K15. A fifth descriptor is a row in the session's own table, not
+    // a fifth Network stack: one transport, one login, one cache-root block.
+    qunsetenv("TP_URL");
+    ArtworkSession session;
+    session.configureFromEnvironment();
+
+    AssetChannel *group = session.channel(kCheckinDescriptor);
+    QVERIFY(group);
+    QCOMPARE(QString(group->descriptor().name), QStringLiteral("checkins"));
+    QCOMPARE(&group->transport(), &session.channel()->transport());
+    for (const AssetDescriptor *other :
+         {&kArtworkDescriptor, &kCaptionDescriptor, &kDayIdentityDescriptor,
+          &kOccasionDescriptor}) {
+        QVERIFY(session.channel(*other) != group);
+    }
+    // TP_URL is unset for every ctest process, so the fifth channel is idle in
+    // exactly the way the other four are: it opens nothing and asks nothing.
+    QCOMPARE(group->groupActorState(), QStringLiteral("unknown"));
+    QVERIFY(!group->groupFeed().listedKnown);
+}
+
+void TstTodayViewModel::bothCreateOrdersHandLeaveByTheOneRepositoryWithAFeed()
+{
+    // K26. QML gives no creation order, so both are the real one. Whichever
+    // half arrives second, Leave-by ends up on the session's repository - and
+    // that repository is the one carrying the group channel, so the card has
+    // somewhere to read a feed from and somewhere to send a tap.
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    QQmlEngine engine;
+
+    TodayViewModel *todayFirst = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBySecond = LeaveByViewModel::create(&engine, nullptr);
+    ArtworkSession *first = todayFirst->findChild<ArtworkSession *>();
+    QVERIFY(first);
+    QCOMPARE(leaveBySecond->tripRepository(), first->tripRepository());
+    QVERIFY(static_cast<DayTripRepository *>(first->tripRepository())->hasGroupChannel());
+    delete leaveBySecond;
+    delete todayFirst;
+
+    LeaveByViewModel *leaveByFirst = LeaveByViewModel::create(&engine, nullptr);
+    QCOMPARE(leaveByFirst->tripRepository(), FixtureRepository::instance());
+    QVERIFY(!FixtureRepository::instance()->groupFeed().has_value());
+
+    TodayViewModel *todaySecond = TodayViewModel::create(&engine, nullptr);
+    ArtworkSession *second = todaySecond->findChild<ArtworkSession *>();
+    QVERIFY(second);
+    QCOMPARE(leaveByFirst->tripRepository(), second->tripRepository());
+    QVERIFY(static_cast<DayTripRepository *>(second->tripRepository())->hasGroupChannel());
+    delete leaveByFirst;
+    delete todaySecond;
+
+    TodayViewModel::setCreateAttach(nullptr);
+    LeaveByViewModel::setCreateAttach(nullptr);
 }
 
 QTEST_MAIN(TstTodayViewModel)

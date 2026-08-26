@@ -11,6 +11,9 @@ namespace {
 /// Brief 11 K24. Only reached when a descriptor carries no interval of its own.
 const int kDefaultOccasionRefreshMs = 60000;
 
+/// Brief 14. Only reached when a descriptor carries no interval of its own.
+const int kDefaultGroupRefreshMs = 15000;
+
 /// Brief 11 K23. One Escape sailing is 17 days, so a calendar longer than that
 /// is a defect or another trip - either way it must not become a request storm
 /// behind one paint.
@@ -80,10 +83,11 @@ int indexOfDate(const QVector<DayIdentityRow> &rows, const QDate &date)
 } // namespace
 
 DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *identity,
-                                     AssetChannel *occasions)
+                                     AssetChannel *occasions, AssetChannel *group)
     : m_fixture(fixture)
     , m_identity(identity)
     , m_occasions(occasions)
+    , m_group(group)
 {
     QObject::connect(&m_fixture->notifier(), &TripRepositorySignals::changed,
                      &m_notifier, [this] {
@@ -105,6 +109,21 @@ DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *i
         QObject::connect(&m_occasionRefresh, &QTimer::timeout, &m_notifier,
                          [this] { m_occasions->refreshOccasions(); });
         m_occasionRefresh.start();
+    }
+    if (m_group) {
+        // Brief 14. Same shape as the diary above and for the same reason: the
+        // card repaints on one signal, and the interval is the descriptor's so
+        // the number is stated once. The timer does NOT start here - Leave-by
+        // asking for a feed is what starts it (K16).
+        QObject::connect(m_group->channelSignals(), &AssetChannelSignals::changed,
+                         &m_notifier, [this] { onGroupChanged(); });
+        m_groupRefresh.setInterval(m_group->descriptor().refreshMs > 0
+                                       ? m_group->descriptor().refreshMs
+                                       : kDefaultGroupRefreshMs);
+        QObject::connect(&m_groupRefresh, &QTimer::timeout, &m_notifier, [this] {
+            ensureGroupStarted();
+            m_group->refreshGroup();
+        });
     }
     rebuild();
 }
@@ -298,6 +317,99 @@ QString DayTripRepository::enqueue(const FieldWrite &)
 QVector<WriteReceipt> DayTripRepository::pending() const
 {
     return {};
+}
+
+int DayTripRepository::groupRefreshMs() const
+{
+    return m_groupRefresh.interval() > 0 ? m_groupRefresh.interval()
+                                         : kDefaultGroupRefreshMs;
+}
+
+bool DayTripRepository::groupTickIsRunning() const
+{
+    return m_groupRefresh.isActive();
+}
+
+void DayTripRepository::setGroupRefreshMs(int ms)
+{
+    if (ms <= 0)
+        return; // a zero interval is a busy loop, not a faster card
+    m_groupRefresh.setInterval(ms);
+    if (m_group && m_groupStarted)
+        m_groupRefresh.start();
+}
+
+/// Brief 14 K11, K15. Absent means there is no group channel at all, which is
+/// the rung on which Leave-by may still paint the authored rows. Present is a
+/// channel's own answer, including the honest "has not listed yet".
+std::optional<GroupFeed> DayTripRepository::groupFeed() const
+{
+    // A channel pointed at nothing is not a channel that has not answered: it
+    // is a build with no server, which is K11's fixture rung. Reporting it the
+    // other way would blank the group card on every look-lock plate.
+    if (!m_group || !m_group->groupIsConfigured())
+        return std::nullopt;
+    ensureGroupStarted();
+    return m_group->groupFeed();
+}
+
+/// K25. The tap goes straight through: the channel owns the actor gate, the id
+/// resolution and the pending file, and this class owns only the ids it already
+/// holds from Brief 10.
+void DayTripRepository::shareCheckin(const QString &status,
+                                     std::optional<int> slackMinutes)
+{
+    if (!m_group) {
+        m_shareOutcome = QStringLiteral("off");
+        return;
+    }
+    ensureGroupStarted();
+    m_shareOutcome = m_group->shareCheckin(status, slackMinutes.has_value(),
+                                           slackMinutes.value_or(0));
+    // K6. The tap recorded a pending create; the tick sends it. Waking the
+    // channel here would send the FIRST of three taps made with no signal, and
+    // the newest one is the one that is still true.
+}
+
+QString DayTripRepository::shareOutcome() const
+{
+    if (!m_group)
+        return m_shareOutcome;
+    const QString settled = m_group->shareOutcome();
+    return settled.isEmpty() ? m_shareOutcome : settled;
+}
+
+void DayTripRepository::ensureGroupStarted() const
+{
+    if (!m_group)
+        return;
+    // K25's first leg. The Brief 10 snapshot already holds the day, the trip
+    // and the scope, so the channel is handed them rather than looking them up
+    // through a date filter that carries no trip clause.
+    m_group->setGroupIds(m_identity->identitySnapshot().trip.id,
+                         m_hasDay ? m_day.id : QString(),
+                         m_hasDay ? m_day.scope : QString());
+    m_group->setGroupDate(m_hasDay ? m_day.date : QDate());
+    // K16. The clock starts only when a tick would actually do something: a
+    // look-lock box with no TP_URL, and a login the gate turned down, both
+    // leave it stopped rather than running against nothing.
+    if (!m_groupStarted && m_group->groupCanRun()) {
+        m_groupStarted = true;
+        m_groupRefresh.start();
+    }
+    m_group->ensureGroup();
+}
+
+/// K16. One signal reaches the ViewModel whatever moved the card - the first
+/// list, the 15 s re-list, or a tap settling. A login the gate turned down
+/// stops the clock here rather than probing again four times a minute.
+void DayTripRepository::onGroupChanged()
+{
+    if (!m_group->groupCanRun()) {
+        m_groupRefresh.stop();
+        m_groupStarted = false;
+    }
+    emit m_notifier.changed();
 }
 
 void DayTripRepository::ensureStarted() const

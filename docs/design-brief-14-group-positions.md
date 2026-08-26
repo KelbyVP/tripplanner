@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master. |
+| **Status** | Built on `brief-14/group-positions` (`d010b01`, `888ac98`, `5acf426`). Production has migration `016` and an empty `checkins` collection. Not merged to `master`. |
 | **Depends on** | Briefs 01–05, 06, 06b, 07–09 in tree. **Brief 13** Leave-by page and slack ladder (design in the same pass). Brief 10 snapshot ids if present; otherwise the live `days` list. Does not depend on Briefs 15–18. **TDD 01 Phase 1 step 1.2** is a hard dependency of PR 1; see the dependency note below. **TDD 01 Phase 3 steps 3.1 to 3.3** own the client seam this brief consumes. |
 | **Immediate use** | The Leave-by card titled `YOUR GROUP`. Fixture fields `groupTitle` and `groupRows[].dot` / `groupRows[].line`. |
 | **Generation host** | None. Agents do not author group lines. There is no writer and no image job. |
