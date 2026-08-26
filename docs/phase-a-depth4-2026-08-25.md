@@ -1,5 +1,9 @@
 # Phase A depth 4 — content manifest — 2026-08-25
 
+**Superseded by `docs/phase-a-depth5-2026-08-25.md`**, taken after migration `016` was deployed
+to production on 2026-08-25. `checkins` is the new empty collection. Kept for its historical
+measurements.
+
 Dated production content snapshot that gates Phase 1 (tdd-01-architecture.md §8 A.2 / A.5). Per collection: row count and sha256 of ids sorted (UTF-8, LF-joined, no trailing newline).
 
 | Field | Value |
