@@ -221,5 +221,30 @@ module.exports = {
     // existence-only (trip-scoped notices legitimately name a personal-scope
     // traveler).
     tasks: "assertTaskSourceScope",
+    // Brief 14 K3, security half: trip/scope/day agreement plus the author
+    // gate (scope member, real traveler, not the render service account).
+    // Deliberately NOT in PARENT_OF - a check-in names its own scope.
+    checkins: "assertCheckinRefs",
+  },
+
+  /**
+   * Collection -> name of the pure decision that judges the raw REQUEST BODY.
+   *
+   * A second table rather than a second use of AFTER_WRITE, because the two
+   * run on two different events and neither can do the other's job. AFTER_WRITE
+   * runs on the model hook, which sees a record and no request at all
+   * (core.RecordEvent carries app, context, record and type). This one runs on
+   * the request hook, which is the only place the body a client actually sent
+   * still exists - PocketBase has already dropped every key that matches no
+   * column by the time a record exists.
+   *
+   * Bodies live in the named pure lib; dispatch/request_body.js routes the name
+   * and denorm.pb.js calls the router, so denorm never learns a feature
+   * collection's name.
+   */
+  REQUEST_BODY: {
+    // Brief 14 K5 guard half. The defence is that migration 016 declares no
+    // column a coordinate could land in; this refuses the attempt out loud.
+    checkins: "decideCheckinBody",
   },
 }

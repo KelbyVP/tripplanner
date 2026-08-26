@@ -304,11 +304,27 @@ export function deriveCollectionFields() {
   }
 
   const collections = new Map()
+  // `specs` is the same replay read at full width: rules, indexes and field
+  // objects, not only field names. A suite that has to assert a rule string or
+  // an index shape against the migrations would otherwise replay them a second
+  // time in its own file, which is a second copy of this module.
+  const specs = new Map()
   for (const [name, col] of app.byName) {
     const declared = col.fields.names()
     const all = new Set(IMPLICIT_BASE_FIELDS)
     for (const f of declared) all.add(f)
     collections.set(name, [...all].sort())
+    specs.set(name, {
+      name,
+      type: col.type,
+      listRule: col.listRule,
+      viewRule: col.viewRule,
+      createRule: col.createRule,
+      updateRule: col.updateRule,
+      deleteRule: col.deleteRule,
+      indexes: (col.indexes || []).slice(),
+      fields: col.fields.items.map((f) => ({ ...f })),
+    })
   }
-  return { collections, migrationFiles: files }
+  return { collections, specs, migrationFiles: files }
 }

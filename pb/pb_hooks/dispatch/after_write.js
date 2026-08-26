@@ -35,6 +35,10 @@ var AFTER_WRITE_IMPL = {
   assertCaptionSubjectScope: checks.assertCaptionSubjectScope,
   assertWalkSubjectScope: checks.assertWalkSubjectScope,
   assertTaskSourceScope: checks.assertTaskSourceScope,
+  // Brief 14 K3: the security half of the check-in check. The body-key half is
+  // a REQUEST_BODY entry, routed by dispatch/request_body.js - a model hook has
+  // no request body to read.
+  assertCheckinRefs: checks.assertCheckinRefs,
 }
 
 function resolveAfterWriteCheck(fnName) {
