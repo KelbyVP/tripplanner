@@ -6,14 +6,14 @@ The earlier snapshot in this same filename (commit `ae245b3`) is superseded. Rem
 
 ## Where you are
 
-Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`. This paper commit sits on `ae245b3`. Do not push.
+Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin**. Do not push.
 
 | What | State |
 | --- | --- |
-| Work | Living-paper path rewrite (briefs 06b–18 + `CLAUDE.md`). This file's commit. Previous tip `ae245b3` stamp. |
+| Work | `67ab0c7` living-paper path rewrite (briefs 06b–18 + `CLAUDE.md`). |
 | Also local | `ae245b3` stamp. `4fd1e09` Layer 3 recipes. `27fa063` living paper + leftover `gone` prefixes. |
 | Origin tip | `ae245b3` Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes. |
-| This file | On the branch tip after the paper commit. Confirm with `git log -1 --oneline`. |
+| This file | On the branch tip. Confirm with `git log -1 --oneline`. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. |
 
 `master` is still `38f86e6`. No PR for this branch.
@@ -21,6 +21,7 @@ Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`. This paper co
 ## Commits since Brief 14
 
 ```
+67ab0c7 Retarget living briefs 06b-18 onto Keel homes.  local
 ae245b3 Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes.  origin
 4fd1e09 Name app wiring files and thicken verify recipes without gating Layer 3.  origin
 27fa063 Rewrite living paper onto host/ and kit/ homes and lock leftover gone prefixes.  origin
