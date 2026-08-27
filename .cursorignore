@@ -1,0 +1,7 @@
+# Build and IDE noise — keep Cursor agent + indexer off artifacts.
+_work/
+client/_work/
+client/build/
+client/build-*/
+client/build-tests/
+client/build-android-*/
