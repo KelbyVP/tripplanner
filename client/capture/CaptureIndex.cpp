@@ -1,0 +1,546 @@
+#include "capture/CaptureIndex.h"
+
+#include "JsonFileStore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonValue>
+#include <QUuid>
+
+namespace {
+
+const QString kVersion = QStringLiteral("version");
+const QString kDeviceLocalId = QStringLiteral("device_local_id");
+const QString kEntries = QStringLiteral("entries");
+const QString kClocks = QStringLiteral("clocks");
+const QString kKept = QStringLiteral("kept");
+const QString kTrash = QStringLiteral("trash");
+const QString kPersonal = QStringLiteral("personal");
+const QString kLocalOnly = QStringLiteral("local_only");
+const QString kAppCapture = QStringLiteral("app_capture");
+const QString kUnknown = QStringLiteral("unknown");
+
+const QString kStubDeviceId =
+    QStringLiteral("8f3c0a1e-4b2d-4c1a-9e0f-7a6b5c4d3e2f");
+
+class StubPlatformServices : public IPlatformServices
+{
+public:
+    QString deviceId() const override { return kStubDeviceId; }
+};
+
+QString newId()
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+QJsonObject recordToJson(const CaptureRecord &row)
+{
+    QJsonObject json;
+    json.insert(QStringLiteral("id"), row.id);
+    json.insert(QStringLiteral("kind"), row.kind);
+    json.insert(QStringLiteral("source"), row.source);
+    json.insert(QStringLiteral("import_filename"), row.importFilename);
+    json.insert(QStringLiteral("import_captured_at"), row.importCapturedAt);
+    json.insert(QStringLiteral("import_device"), row.importDevice);
+    json.insert(QStringLiteral("path"), row.path);
+    json.insert(QStringLiteral("poster"), row.poster);
+    json.insert(QStringLiteral("duration_ms"), row.durationMs);
+    json.insert(QStringLiteral("sha256"), row.sha256);
+    json.insert(QStringLiteral("bytes"), row.bytes);
+    json.insert(QStringLiteral("mime"), row.mime);
+    json.insert(QStringLiteral("wall_at"), row.wallAt);
+    json.insert(QStringLiteral("ship_at"), row.shipAt);
+    json.insert(QStringLiteral("port_at"), row.portAt);
+    json.insert(QStringLiteral("day_date"), row.dayDate);
+    json.insert(QStringLiteral("day_id"), row.dayId);
+    json.insert(QStringLiteral("occasion_id"), row.occasionId);
+    if (row.coords.has_value()) {
+        QJsonObject coords;
+        coords.insert(QStringLiteral("lat"), row.coords->lat);
+        coords.insert(QStringLiteral("lon"), row.coords->lon);
+        json.insert(QStringLiteral("coords"), coords);
+    } else {
+        json.insert(QStringLiteral("coords"), QJsonValue());
+    }
+    json.insert(QStringLiteral("fix_accuracy_m"), row.fixAccuracyM);
+    json.insert(QStringLiteral("place_name"), row.placeName);
+    json.insert(QStringLiteral("ship_offset_min"), row.shipOffsetMin);
+    json.insert(QStringLiteral("clock_confidence"), row.clockConfidence);
+    json.insert(QStringLiteral("offset_source"), row.offsetSource);
+    json.insert(QStringLiteral("device_local_id"), row.deviceLocalId);
+    json.insert(QStringLiteral("scope_kind"), row.scopeKind);
+    json.insert(QStringLiteral("scope_id"), row.scopeId);
+    json.insert(QStringLiteral("caption"), row.caption);
+    json.insert(QStringLiteral("transcript"), row.transcript);
+    json.insert(QStringLiteral("screened"), row.screened);
+    json.insert(QStringLiteral("screen_state"), row.screenState);
+    json.insert(QStringLiteral("import_route"), row.importRoute);
+    json.insert(QStringLiteral("review_state"), row.reviewState);
+    json.insert(QStringLiteral("trash_after"), row.trashAfter);
+    json.insert(QStringLiteral("backup"), row.backup);
+    json.insert(QStringLiteral("remote_id"), row.remoteId);
+    return json;
+}
+
+CaptureRecord recordFromJson(const QJsonObject &json)
+{
+    CaptureRecord row;
+    row.id = json.value(QStringLiteral("id")).toString();
+    row.kind = json.value(QStringLiteral("kind")).toString();
+    row.source = json.value(QStringLiteral("source")).toString();
+    row.importFilename = json.value(QStringLiteral("import_filename")).toString();
+    row.importCapturedAt = json.value(QStringLiteral("import_captured_at")).toString();
+    row.importDevice = json.value(QStringLiteral("import_device")).toString();
+    row.path = json.value(QStringLiteral("path")).toString();
+    row.poster = json.value(QStringLiteral("poster")).toString();
+    row.durationMs = json.value(QStringLiteral("duration_ms")).toInt();
+    row.sha256 = json.value(QStringLiteral("sha256")).toString();
+    row.bytes = static_cast<qint64>(json.value(QStringLiteral("bytes")).toDouble());
+    row.mime = json.value(QStringLiteral("mime")).toString();
+    row.wallAt = json.value(QStringLiteral("wall_at")).toString();
+    row.shipAt = json.value(QStringLiteral("ship_at")).toString();
+    row.portAt = json.value(QStringLiteral("port_at")).toString();
+    row.dayDate = json.value(QStringLiteral("day_date")).toString();
+    row.dayId = json.value(QStringLiteral("day_id")).toString();
+    row.occasionId = json.value(QStringLiteral("occasion_id")).toString();
+    const QJsonValue coords = json.value(QStringLiteral("coords"));
+    if (coords.isObject()) {
+        const QJsonObject obj = coords.toObject();
+        CaptureCoords cc;
+        cc.lat = obj.value(QStringLiteral("lat")).toDouble();
+        cc.lon = obj.value(QStringLiteral("lon")).toDouble();
+        row.coords = cc;
+    }
+    row.fixAccuracyM = json.value(QStringLiteral("fix_accuracy_m")).toDouble();
+    row.placeName = json.value(QStringLiteral("place_name")).toString();
+    row.shipOffsetMin = json.value(QStringLiteral("ship_offset_min")).toInt();
+    row.clockConfidence = json.value(QStringLiteral("clock_confidence")).toDouble();
+    row.offsetSource = json.value(QStringLiteral("offset_source")).toString();
+    row.deviceLocalId = json.value(QStringLiteral("device_local_id")).toString();
+    row.scopeKind = json.value(QStringLiteral("scope_kind")).toString();
+    row.scopeId = json.value(QStringLiteral("scope_id")).toString();
+    row.caption = json.value(QStringLiteral("caption")).toString();
+    row.transcript = json.value(QStringLiteral("transcript")).toString();
+    row.screened = json.value(QStringLiteral("screened")).toBool();
+    row.screenState = json.value(QStringLiteral("screen_state")).toString();
+    row.importRoute = json.value(QStringLiteral("import_route")).toString();
+    row.reviewState = json.value(QStringLiteral("review_state")).toString();
+    row.trashAfter = json.value(QStringLiteral("trash_after")).toString();
+    row.backup = json.value(QStringLiteral("backup")).toString();
+    row.remoteId = json.value(QStringLiteral("remote_id")).toString();
+    return row;
+}
+
+QJsonObject clockToJson(const ClockObservation &obs, const QString &deviceId)
+{
+    QJsonObject json;
+    json.insert(QStringLiteral("id"), obs.id);
+    json.insert(QStringLiteral("entry_id"), obs.entryId);
+    json.insert(QStringLiteral("device_local_id"),
+                obs.deviceLocalId.isEmpty() ? deviceId : obs.deviceLocalId);
+    json.insert(QStringLiteral("segment_id"), obs.segmentId);
+    json.insert(QStringLiteral("day_date"), obs.dayDate);
+    json.insert(QStringLiteral("detected_offset_min"), obs.detectedOffsetMin);
+    json.insert(QStringLiteral("confidence"), obs.confidence);
+    json.insert(QStringLiteral("source"), obs.source);
+    json.insert(QStringLiteral("observed_at"), obs.observedAt);
+    return json;
+}
+
+QByteArray ledgerBytes(const QString &deviceId, const QJsonArray &entries,
+                       const QJsonArray &clocks)
+{
+    QJsonObject rest;
+    rest.insert(kDeviceLocalId, deviceId);
+    rest.insert(kEntries, entries);
+    rest.insert(kClocks, clocks);
+    const QByteArray inner = QJsonDocument(rest).toJson(QJsonDocument::Indented);
+    QByteArray out("{\n    \"version\": 1,\n");
+    out += inner.mid(inner.indexOf('\n') + 1);
+    return out;
+}
+
+QString extFor(const QString &kind)
+{
+    if (kind == QLatin1String("voice"))
+        return QStringLiteral(".m4a");
+    if (kind == QLatin1String("video"))
+        return QStringLiteral(".mp4");
+    return QStringLiteral(".jpg");
+}
+
+int indexOfId(const QVector<CaptureRecord> &entries, const QString &id)
+{
+    for (int i = 0; i < entries.size(); ++i) {
+        if (entries.at(i).id == id)
+            return i;
+    }
+    return -1;
+}
+
+int indexOfRemote(const QVector<CaptureRecord> &entries, const QString &remoteId)
+{
+    if (remoteId.isEmpty())
+        return -1;
+    for (int i = 0; i < entries.size(); ++i) {
+        if (entries.at(i).remoteId == remoteId)
+            return i;
+    }
+    return -1;
+}
+
+bool arrayOrAbsent(const QJsonObject &body, const QString &key)
+{
+    return !body.contains(key) || body.value(key).isArray();
+}
+
+} // namespace
+
+IPlatformServices *stubPlatformServices()
+{
+    static StubPlatformServices stub;
+    return &stub;
+}
+
+FileCaptureIndex::FileCaptureIndex(const QString &root, IPlatformServices &platform)
+    : m_root(root)
+    , m_platform(platform)
+{
+}
+
+void FileCaptureIndex::setNowForTest(const QDateTime &now)
+{
+    m_nowOverride = now;
+}
+
+QString FileCaptureIndex::indexPath() const
+{
+    return QDir(m_root).filePath(QStringLiteral("index.json"));
+}
+
+QDateTime FileCaptureIndex::now() const
+{
+    return m_nowOverride.isValid() ? m_nowOverride : QDateTime::currentDateTimeUtc();
+}
+
+QString FileCaptureIndex::mediaAbsolute(const QString &relative) const
+{
+    return QDir(m_root).filePath(relative);
+}
+
+bool FileCaptureIndex::save() const
+{
+    if (m_root.isEmpty())
+        return false;
+    QJsonArray entries;
+    for (const CaptureRecord &row : m_entries)
+        entries.append(recordToJson(row));
+    QJsonArray clocks;
+    for (const QJsonObject &clock : m_clocks)
+        clocks.append(clock);
+    return JsonFileStore::write(indexPath(),
+                                ledgerBytes(m_platform.deviceId(), entries, clocks));
+}
+
+void FileCaptureIndex::recoverUnmatched() const
+{
+    QDir root(m_root);
+    if (!root.exists())
+        return;
+    const QFileInfoList days = root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo &day : days) {
+        const QString dateName = day.fileName();
+        QDir dir(day.absoluteFilePath());
+        const QFileInfoList files = dir.entryInfoList(QDir::Files);
+        for (const QFileInfo &file : files) {
+            const QString name = file.fileName();
+            if (name.endsWith(QStringLiteral(".poster.jpg"), Qt::CaseInsensitive))
+                continue;
+            const QString rel = dateName + QLatin1Char('/') + name;
+            const QString stem = file.completeBaseName();
+            bool matched = false;
+            for (const CaptureRecord &row : m_entries) {
+                if (row.path == rel || row.id == stem) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (matched)
+                continue;
+            const QString ext = file.suffix().toLower();
+            QString kind;
+            QString mime;
+            if (ext == QLatin1String("jpg")) {
+                kind = QStringLiteral("photo");
+                mime = QStringLiteral("image/jpeg");
+            } else if (ext == QLatin1String("m4a")) {
+                kind = QStringLiteral("voice");
+                mime = QStringLiteral("audio/mp4");
+            } else if (ext == QLatin1String("mp4")) {
+                kind = QStringLiteral("video");
+                mime = QStringLiteral("video/mp4");
+            } else {
+                continue;
+            }
+            CaptureRecord row;
+            const QUuid parsed = QUuid::fromString(stem);
+            row.id = parsed.isNull() ? newId() : stem;
+            row.kind = kind;
+            row.mime = mime;
+            row.source = kAppCapture;
+            row.path = rel;
+            row.scopeKind = kPersonal;
+            row.backup = kLocalOnly;
+            row.reviewState = kKept;
+            row.offsetSource = kUnknown;
+            row.clockConfidence = 0;
+            row.deviceLocalId = m_platform.deviceId();
+            row.dayDate = dateName;
+            row.bytes = file.size();
+            if (kind == QLatin1String("video")) {
+                const QString posterName = stem + QStringLiteral(".poster.jpg");
+                if (QFileInfo::exists(dir.filePath(posterName)))
+                    row.poster = dateName + QLatin1Char('/') + posterName;
+            }
+            m_entries.append(row);
+        }
+    }
+}
+
+void FileCaptureIndex::ensureLoaded() const
+{
+    if (m_loaded)
+        return;
+    m_loaded = true;
+    if (m_root.isEmpty())
+        return;
+
+    const QString path = indexPath();
+    if (!QFileInfo::exists(path)
+        && !QFileInfo::exists(JsonFileStore::tempPathFor(path))) {
+        recoverUnmatched();
+        if (!m_entries.isEmpty())
+            save();
+        return;
+    }
+
+    QJsonObject body;
+    if (!JsonFileStore::read(path, &body)) {
+        qWarning("index_corrupt");
+        m_blocked = true;
+        return;
+    }
+    if (body.value(kVersion).toInt() != 1) {
+        m_blocked = true;
+        return;
+    }
+    if (!arrayOrAbsent(body, kEntries) || !arrayOrAbsent(body, kClocks)) {
+        qWarning("index_corrupt");
+        m_blocked = true;
+        return;
+    }
+    for (const QJsonValue &value : body.value(kEntries).toArray()) {
+        if (value.isObject())
+            m_entries.append(recordFromJson(value.toObject()));
+    }
+    for (const QJsonValue &value : body.value(kClocks).toArray()) {
+        if (value.isObject())
+            m_clocks.append(value.toObject());
+    }
+    const int before = m_entries.size();
+    recoverUnmatched();
+    if (m_entries.size() != before)
+        save();
+}
+
+bool FileCaptureIndex::append(const CaptureRecord &row)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    CaptureRecord stored = row;
+    if (stored.id.isEmpty())
+        stored.id = newId();
+    stored.deviceLocalId = m_platform.deviceId();
+    stored.scopeKind = kPersonal;
+    stored.backup = kLocalOnly;
+    if (stored.reviewState.isEmpty())
+        stored.reviewState = kKept;
+    m_entries.append(stored);
+    return save();
+}
+
+bool FileCaptureIndex::appendClock(const ClockObservation &obs)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    ClockObservation stored = obs;
+    if (stored.id.isEmpty())
+        stored.id = newId();
+    if (stored.deviceLocalId.isEmpty())
+        stored.deviceLocalId = m_platform.deviceId();
+    m_clocks.append(clockToJson(stored, m_platform.deviceId()));
+    return save();
+}
+
+QVector<CaptureRecord> FileCaptureIndex::listVisible() const
+{
+    ensureLoaded();
+    QVector<CaptureRecord> out;
+    for (const CaptureRecord &row : m_entries) {
+        if (row.reviewState != kTrash)
+            out.append(row);
+    }
+    return out;
+}
+
+QVector<CaptureRecord> FileCaptureIndex::listTrash() const
+{
+    ensureLoaded();
+    QVector<CaptureRecord> out;
+    for (const CaptureRecord &row : m_entries) {
+        if (row.reviewState == kTrash)
+            out.append(row);
+    }
+    return out;
+}
+
+CaptureRecord FileCaptureIndex::get(const QString &id) const
+{
+    ensureLoaded();
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return {};
+    return m_entries.at(at);
+}
+
+bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const QString trimmed = text.trimmed();
+    if (trimmed.size() > 500)
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return false;
+    m_entries[at].caption = trimmed;
+    return save();
+}
+
+bool FileCaptureIndex::confirmTrash(const QString &id)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return false;
+    m_entries[at].reviewState = kTrash;
+    m_entries[at].trashAfter = now().addDays(7).toString(Qt::ISODate);
+    return save();
+}
+
+bool FileCaptureIndex::restore(const QString &id)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return false;
+    if (m_entries.at(at).reviewState != kTrash)
+        return false;
+    m_entries[at].reviewState = kKept;
+    m_entries[at].trashAfter.clear();
+    return save();
+}
+
+int FileCaptureIndex::purgeExpired()
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return 0;
+    const QDateTime t = now();
+    int removed = 0;
+    for (int i = m_entries.size() - 1; i >= 0; --i) {
+        if (m_entries.at(i).reviewState != kTrash)
+            continue;
+        const QDateTime after =
+            QDateTime::fromString(m_entries.at(i).trashAfter, Qt::ISODate);
+        if (!after.isValid() || after > t)
+            continue;
+        QFile::remove(mediaAbsolute(m_entries.at(i).path));
+        QFile::remove(mediaAbsolute(m_entries.at(i).poster));
+        m_entries.removeAt(i);
+        ++removed;
+    }
+    if (removed > 0)
+        save();
+    return removed;
+}
+
+bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &bytes)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+
+    int at = indexOfRemote(m_entries, row.remoteId);
+    if (at < 0)
+        at = indexOfId(m_entries, row.id);
+    if (at >= 0 && m_entries.at(at).reviewState == kTrash)
+        return false;
+
+    CaptureRecord stored = row;
+    stored.screened = false;
+    stored.screenState.clear();
+    stored.backup = kLocalOnly;
+    stored.scopeKind = kPersonal;
+    if (stored.id.isEmpty())
+        stored.id = newId();
+    if (at >= 0) {
+        const QString localCaption = m_entries.at(at).caption;
+        stored.id = m_entries.at(at).id;
+        if (!localCaption.isEmpty() && stored.caption.trimmed().isEmpty())
+            stored.caption = localCaption;
+    }
+    if (stored.reviewState.isEmpty())
+        stored.reviewState = kKept;
+    if (stored.deviceLocalId.isEmpty())
+        stored.deviceLocalId = m_platform.deviceId();
+
+    QString folder = stored.dayDate;
+    if (folder.isEmpty()) {
+        const QDateTime wall = QDateTime::fromString(stored.wallAt, Qt::ISODate);
+        if (wall.isValid())
+            folder = wall.date().toString(Qt::ISODate);
+        else
+            folder = now().date().toString(Qt::ISODate);
+    }
+    stored.path = folder + QLatin1Char('/') + stored.id + extFor(stored.kind);
+
+    const QString abs = mediaAbsolute(stored.path);
+    if (!QDir().mkpath(QFileInfo(abs).absolutePath()))
+        return false;
+    QFile media(abs);
+    if (!media.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const bool written = media.write(bytes) == bytes.size();
+    media.close();
+    if (!written)
+        return false;
+    stored.bytes = bytes.size();
+
+    if (at >= 0)
+        m_entries[at] = stored;
+    else
+        m_entries.append(stored);
+    return save();
+}

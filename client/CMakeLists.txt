@@ -9,6 +9,8 @@ qt_add_library(TripPlannerClient STATIC
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
     SkinController.cpp
+    capture/CaptureIndex.cpp
+    capture/CaptureClock.cpp
     TripRepositorySignals.h
 )
 target_include_directories(TripPlannerClient PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

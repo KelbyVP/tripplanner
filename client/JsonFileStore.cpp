@@ -42,7 +42,7 @@ QString JsonFileStore::tempPathFor(const QString &path)
     return path + QStringLiteral(".tmp");
 }
 
-bool JsonFileStore::write(const QString &path, const QJsonObject &body)
+bool JsonFileStore::write(const QString &path, const QByteArray &bytes)
 {
     const QString parent = QFileInfo(path).absolutePath();
     if (!QDir(parent).exists() && !QDir().mkpath(parent))
@@ -57,13 +57,17 @@ bool JsonFileStore::write(const QString &path, const QJsonObject &body)
     QFile out(scratch);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
-    const QByteArray json = QJsonDocument(body).toJson(QJsonDocument::Indented);
-    const bool written = out.write(json) == json.size();
+    const bool written = out.write(bytes) == bytes.size();
     out.close();
     // The whole point of the two steps: nothing touches the name a reader looks
     // under until the bytes are complete somewhere else. A short write returns
     // here, with the destination still holding the last good answer.
     return written && commit(scratch, path);
+}
+
+bool JsonFileStore::write(const QString &path, const QJsonObject &body)
+{
+    return write(path, QJsonDocument(body).toJson(QJsonDocument::Indented));
 }
 
 bool JsonFileStore::read(const QString &path, QJsonObject *out)

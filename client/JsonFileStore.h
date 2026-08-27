@@ -34,6 +34,10 @@ QString tempPathFor(const QString &path);
 /// is still there, byte for byte.
 bool write(const QString &path, const QJsonObject &body);
 
+/// Same atomic commit as the object write. Needed when the caller must keep
+/// a key order QJsonObject cannot (CaptureIndex "version" first).
+bool write(const QString &path, const QByteArray &bytes);
+
 /// True and fills *out on a hit. False - a miss, with *out untouched - on a
 /// missing file, on bytes that are not JSON, on JSON that is not an object, and
 /// on a null `out`.

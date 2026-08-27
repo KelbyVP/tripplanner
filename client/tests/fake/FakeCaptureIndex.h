@@ -1,0 +1,173 @@
+#pragma once
+
+#include "capture/CaptureIndex.h"
+
+#include <QHash>
+
+/// In-memory CaptureIndex. No disk, so later PRs can inject without a temp
+/// root. Same virtual surface as FileCaptureIndex.
+class FakeCaptureIndex : public CaptureIndex
+{
+public:
+    void setNowForTest(const QDateTime &now) { m_now = now; }
+
+    QByteArray storedBytes(const QString &id) const { return m_bytes.value(id); }
+
+    bool append(const CaptureRecord &row) override
+    {
+        CaptureRecord stored = row;
+        if (stored.reviewState.isEmpty())
+            stored.reviewState = QStringLiteral("kept");
+        if (stored.scopeKind.isEmpty())
+            stored.scopeKind = QStringLiteral("personal");
+        stored.backup = QStringLiteral("local_only");
+        m_entries.append(stored);
+        return true;
+    }
+
+    bool appendClock(const ClockObservation &obs) override
+    {
+        m_clocks.append(obs);
+        return true;
+    }
+
+    QVector<CaptureRecord> listVisible() const override
+    {
+        QVector<CaptureRecord> out;
+        for (const CaptureRecord &row : m_entries) {
+            if (row.reviewState != QStringLiteral("trash"))
+                out.append(row);
+        }
+        return out;
+    }
+
+    QVector<CaptureRecord> listTrash() const override
+    {
+        QVector<CaptureRecord> out;
+        for (const CaptureRecord &row : m_entries) {
+            if (row.reviewState == QStringLiteral("trash"))
+                out.append(row);
+        }
+        return out;
+    }
+
+    CaptureRecord get(const QString &id) const override
+    {
+        const int at = indexOf(id);
+        if (at < 0)
+            return {};
+        return m_entries.at(at);
+    }
+
+    bool setCaption(const QString &id, const QString &text) override
+    {
+        const int at = indexOf(id);
+        if (at < 0)
+            return false;
+        const QString trimmed = text.trimmed();
+        if (trimmed.size() > 500)
+            return false;
+        m_entries[at].caption = trimmed;
+        return true;
+    }
+
+    bool confirmTrash(const QString &id) override
+    {
+        const int at = indexOf(id);
+        if (at < 0)
+            return false;
+        m_entries[at].reviewState = QStringLiteral("trash");
+        m_entries[at].trashAfter = now().addDays(7).toString(Qt::ISODate);
+        return true;
+    }
+
+    bool restore(const QString &id) override
+    {
+        const int at = indexOf(id);
+        if (at < 0)
+            return false;
+        if (m_entries.at(at).reviewState != QStringLiteral("trash"))
+            return false;
+        m_entries[at].reviewState = QStringLiteral("kept");
+        m_entries[at].trashAfter.clear();
+        return true;
+    }
+
+    int purgeExpired() override
+    {
+        const QDateTime t = now();
+        int removed = 0;
+        for (int i = m_entries.size() - 1; i >= 0; --i) {
+            if (m_entries.at(i).reviewState != QStringLiteral("trash"))
+                continue;
+            const QDateTime after =
+                QDateTime::fromString(m_entries.at(i).trashAfter, Qt::ISODate);
+            if (!after.isValid() || after > t)
+                continue;
+            m_bytes.remove(m_entries.at(i).id);
+            m_entries.removeAt(i);
+            ++removed;
+        }
+        return removed;
+    }
+
+    bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override
+    {
+        int at = -1;
+        if (!row.remoteId.isEmpty()) {
+            for (int i = 0; i < m_entries.size(); ++i) {
+                if (m_entries.at(i).remoteId == row.remoteId) {
+                    at = i;
+                    break;
+                }
+            }
+        }
+        if (at < 0 && !row.id.isEmpty())
+            at = indexOf(row.id);
+        if (at >= 0 && m_entries.at(at).reviewState == QStringLiteral("trash"))
+            return false;
+
+        CaptureRecord stored = row;
+        stored.screened = false;
+        stored.screenState.clear();
+        stored.backup = QStringLiteral("local_only");
+        stored.scopeKind = QStringLiteral("personal");
+        if (at >= 0) {
+            const QString localCaption = m_entries.at(at).caption;
+            const QString keepId = m_entries.at(at).id;
+            if (!localCaption.isEmpty() && stored.caption.trimmed().isEmpty())
+                stored.caption = localCaption;
+            stored.id = keepId;
+            m_entries[at] = stored;
+            m_bytes.insert(keepId, bytes);
+            return true;
+        }
+        if (stored.reviewState.isEmpty())
+            stored.reviewState = QStringLiteral("kept");
+        m_entries.append(stored);
+        m_bytes.insert(stored.id, bytes);
+        return true;
+    }
+
+    QVector<ClockObservation> clocks() const { return m_clocks; }
+
+private:
+    int indexOf(const QString &id) const
+    {
+        for (int i = 0; i < m_entries.size(); ++i) {
+            if (m_entries.at(i).id == id)
+                return i;
+        }
+        return -1;
+    }
+
+    QDateTime now() const
+    {
+        return m_now.isValid() ? m_now : QDateTime::currentDateTimeUtc();
+    }
+
+    QVector<CaptureRecord> m_entries;
+    QVector<ClockObservation> m_clocks;
+    QHash<QString, QByteArray> m_bytes;
+    QDateTime m_now;
+};

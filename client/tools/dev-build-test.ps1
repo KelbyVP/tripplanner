@@ -20,9 +20,11 @@ if ($LASTEXITCODE -ne 0) { Write-Host "BUILD FAILED"; exit 1 }
 
 if ($Run -and $Target -ne "") {
     $exe = Join-Path $build ("tests\" + $Target + ".exe")
+    if (-not (Test-Path $exe)) { $exe = Join-Path $build ("client\tests\" + $Target + ".exe") }
     if (-not (Test-Path $exe)) { $exe = Join-Path $build ($Target + ".exe") }
     $env:QT_QPA_PLATFORM = "offscreen"
     $env:QT_ASSUME_STDERR_HAS_CONSOLE = "1"
+    $env:PATH = "C:\Qt\6.11.1\msvc2022_64\bin;" + $env:PATH
     Remove-Item Env:\TP_URL -ErrorAction SilentlyContinue
     Remove-Item Env:\TP_ARTWORK_PASSWORD -ErrorAction SilentlyContinue
     & $exe

@@ -20,6 +20,12 @@ tp_add_cpp_test(tst_artwork_cache tst_artwork_cache.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_skin_controller tst_skin_controller.cpp
     LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_capture_index tst_capture_index.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_capture_clock tst_capture_clock.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
