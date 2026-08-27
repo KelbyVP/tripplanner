@@ -1,19 +1,19 @@
-# Session handoff 2026-08-27 — living paper and Layer 3 recipes
+# Session handoff 2026-08-27 — living-paper path rewrite (briefs 06b–18)
 
 Give the next session this file. Do not deploy. Do not push. Do not open a PR unless Kelby says so.
 
-The earlier snapshot in this same filename (commit `f1b54f4`) is superseded. Remnants 1–4 from that file, remnant-3 living paper, and the Layer 3 paper slice are done.
+The earlier snapshot in this same filename (commit `ae245b3`) is superseded. Remnants 1–4, remnant-3 host/kit paper, the Layer 3 paper slice, and the briefs 06b / 08–18 path rewrite are done. Dated `SESSION-HANDOFF-2026-08-23` through `08-25` stay historical.
 
 ## Where you are
 
-Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin**. Do not push.
+Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`. This paper commit sits on `ae245b3`. Do not push.
 
 | What | State |
 | --- | --- |
-| Work | `4fd1e09` Layer 3 recipes. `27fa063` living paper + leftover `gone` prefixes. |
-| Also local | `f1b54f4` prior 27 Aug handoff (superseded). `d3578bc` owner tests. `91e129b` earlier handoff. |
-| Origin tip | `66d096a` Track `.cursorignore` so clones skip build trees. |
-| This file | On the branch tip. Confirm with `git log -1 --oneline`. |
+| Work | Living-paper path rewrite (briefs 06b–18 + `CLAUDE.md`). This file's commit. Previous tip `ae245b3` stamp. |
+| Also local | `ae245b3` stamp. `4fd1e09` Layer 3 recipes. `27fa063` living paper + leftover `gone` prefixes. |
+| Origin tip | `ae245b3` Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes. |
+| This file | On the branch tip after the paper commit. Confirm with `git log -1 --oneline`. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. |
 
 `master` is still `38f86e6`. No PR for this branch.
@@ -21,11 +21,12 @@ Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of or
 ## Commits since Brief 14
 
 ```
-4fd1e09 Name app wiring files and thicken verify recipes without gating Layer 3.  local
-27fa063 Rewrite living paper onto host/ and kit/ homes and lock leftover gone prefixes.  local
-f1b54f4 Record the 2026-08-27 handoff after owner tests and Layer 2 leftover.  local
-d3578bc Move Qt tests onto owner homes and fail leftover paths.   local
-91e129b Refresh 2026-08-27 handoff to the pushed Keel state.     local
+ae245b3 Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes.  origin
+4fd1e09 Name app wiring files and thicken verify recipes without gating Layer 3.  origin
+27fa063 Rewrite living paper onto host/ and kit/ homes and lock leftover gone prefixes.  origin
+f1b54f4 Record the 2026-08-27 handoff after owner tests and Layer 2 leftover.  origin
+d3578bc Move Qt tests onto owner homes and fail leftover paths.   origin
+91e129b Refresh 2026-08-27 handoff to the pushed Keel state.     origin
 66d096a Track .cursorignore so clones skip build trees.          origin
 c8b1f74 Make Import DAG a Layer 2 check and fix CLAUDE.md live homes.
 642f61f Finish leftover Keel cleanup onto owner CMake and Host homes.
@@ -33,7 +34,7 @@ c8b1f74 Make Import DAG a Layer 2 check and fix CLAUDE.md live homes.
 27d12ef docs: record Brief 14 as built and re-baseline production to depth 5
 ```
 
-This session: remnant 3 living paper (briefs 03–05, 07, plus 10/11/16 already dirty) onto `host/` and `kit/data/`. Leftover `gone` rows for `host/tests/shared/`, `host/tools/vendor/`, `app/tests/tst_link_boundary.cpp`, `app/tests/fake/`. Layer 3 paper: annex wiring list, thicker `verify.md` recipes, `docs/keel-layer3-review.md`. Not in the gate.
+This session: docs only. Living-paper path retarget on briefs 06b and 08–18. Feature homes (`features/today`, `features/leave-by`); `kit/TripData` / `SkinCatalogue` / `DayIdentity*`; flat `client/FixtureTrip` / `TripDataParser` / caches / Theme; `host/tests` Node and channel tests; `kit/data` + `host/tools` packs; app shell QML (`StubScreen`, `NavIcon`, `AppFrame`, `Destinations`). Brief 13 invented `leaveby_walk` → shipped `walk_methods` twin + `client/assets/leaveby/walk_manifest.json` (by_port minutes on the manifest; methods pack is methods/berths only). Halifax walk **18** in the brief is the original pin; live manifest is 17 — do not “fix” that here. Brief 14 checkins file is `host/pb_migrations/016_checkins.js` (autodate stays 012). Status headers: brief 10 shipped PR #56; brief 11 shipped PR #57; brief 13 built wave 8, no GitHub PR. CLAUDE.md: briefs 03–14 shipped/built vs 15–18 remaining; Host owns server work 01–05/07–09 and living brief files are 03–18 (no 01/02 files); `product_lock` boolean is unique homes + root `add_subdirectory` only, not the Product-lock milestone. Punch-list closed: brief 10/17 `tst_artwork_channel` + FakeArtworkTransport → `host/tests`; brief 13 by_port on walk_manifest; brief 12 dropped `src/ashore/`. Census `_work/stale-paths-census.md`. Audit `_work/paper-diff-review.md`. Proof `_work/live-path-proof.md`.
 
 ## Tree (Keel)
 
@@ -109,9 +110,9 @@ Qt: `C:/Qt/6.11.1/msvc2022_64`.
 Nothing is blocking. Tree follows Keel.
 
 1. **Not now:** Briefs 15–18 Feature folders (StubScreen / Destinations stay app). Live `:8091` folder rename.
-2. **Done (paper).** Annex wiring list, four `verify.md` recipes, `docs/keel-layer3-review.md`. Still not in the gate. Remaining Layer 3 is Plumb/Bugbot automation if Kelby wants it, still not a keel-check.
-3. **Done.** Living briefs 03–05 and 07 cite `host/pb_hooks`, `kit/data/*/packs`, `host/tests/`, `host/tools/`. Dated `SESSION-HANDOFF-2026-08-23` through `08-25`, autodate runbook, and `phase-a-depth*.md` stay historical. Briefs 08–09 and 12–15/17–18 may still name pre-refile `client/TodayViewModel` and `client/fixture/` paths.
-4. **New tracked root file** must gain an `allow` row in `docs/keel-leftover-map.json` or move into a home, or Layer 2 fails unmapped. `docs/keel-layer3-review.md` sits under `docs/` (already allowed).
+2. Layer 3 Plumb/Bugbot automation only if Kelby wants it. Paper checklist already in `docs/keel-layer3-review.md`. Not a keel-check.
+3. Living-paper Keel path rewrite for briefs 06b–18 is **done**. Dated handoffs 08-23–08-25, autodate runbook, `phase-a-depth*` stay historical.
+4. **New tracked root file** still needs leftover-map `allow` or a home.
 
 ## Traps
 
@@ -128,4 +129,4 @@ Nothing is blocking. Tree follows Keel.
 
 ## Progress files (gitignored `_work/`)
 
-`_work/qt-test-owner-map.md`, `_work/layer2-leftover-spec.md`, `_work/paper-stale-paths.md` — session notes. Canonical maps: `docs/keel-refile-map.md`, `docs/keel-leftover-map.json`.
+`_work/stale-paths-census.md`, `_work/paper-diff-review.md`, `_work/live-path-proof.md` — this session’s census, audit, and disk proof. Earlier notes: `_work/qt-test-owner-map.md`, `_work/layer2-leftover-spec.md`, `_work/paper-stale-paths.md`. Canonical maps: `docs/keel-refile-map.md`, `docs/keel-leftover-map.json`.

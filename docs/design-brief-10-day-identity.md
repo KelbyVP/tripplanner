@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Locked. Unbuilt. Wave 5 next. Waves 3–4 done; `ITripRepository` is on master. |
+| **Status** | Locked. **Shipped** — five PRs on `brief-10/day-identity`, wave 5, GitHub PR #56. |
 | **Depends on** | Briefs 01–09 shipped. **TDD 01 Phase 3, steps 3.1 to 3.4** (`ITripRepository`, async transport, `AssetChannel`). Server `trips` / `days` live on `:8091`. |
 | **Immediate use** | Today date, day number, day kind, stamp place/region, ship name, live-day pager, fixture banner. After the last PR, `ArtworkChannel` and `CaptionChannel` take `portTitle` / `date` from this channel, not from `D:\projects\tripplanner\client\fixtures\escape_day6.json`. |
 | **Generation host** | None. This channel is read-only. It does not call a model and it does not create `days` or `trips` rows. |
@@ -42,8 +42,8 @@ The channel does not register a device. It does not open SQLite. It does not syn
 
 | Piece | State |
 |---|---|
-| Visible day | `FixtureTrip` loads `D:\projects\tripplanner\client\fixtures\escape_day6.json`. `apply()` then `project()` copy the selected `TripData` into `data()`. Pager: `selectPrevDay` / `selectNextDay` / `selectLiveDay` at `D:\projects\tripplanner\client\fixture\FixtureTrip.cpp:105–147`. Live date is the fixture header field `liveDate` (`2026-09-28`, Halifax). No `selectDate`. |
-| Date chrome | `TodayViewModel::dateLabel()` at `D:\projects\tripplanner\client\TodayViewModel.cpp:356–362` formats `m_fixture->data().date` with `QLocale::c()` as `dddd, MMMM d`. Comment: voyage date, not the system clock. |
+| Visible day | `FixtureTrip` loads `D:\projects\tripplanner\client\fixtures\escape_day6.json`. `apply()` then `project()` copy the selected `TripData` into `data()`. Pager: `selectPrevDay` / `selectNextDay` / `selectLiveDay` at `D:\projects\tripplanner\client/FixtureTrip.cpp:105–147`. Live date is the fixture header field `liveDate` (`2026-09-28`, Halifax). No `selectDate`. |
+| Date chrome | `TodayViewModel::dateLabel()` at `D:\projects\tripplanner\features/today/TodayViewModel.cpp:356–362` formats `m_fixture->data().date` with `QLocale::c()` as `dddd, MMMM d`. Comment: voyage date, not the system clock. |
 | Journal line | `TodayViewModel::journalLine()` at `TodayViewModel.cpp:369–377` builds `"%1 · day %2 of %3"` from fixture `shipShortName`, `dayNumber`, `dayCount`. Halifax is `Escape · day 3 of 17`. |
 | Stamp | `stampPlace` / `stampRegion` split fixture `portTitle` on the **first** comma and uppercase. `stampDate` is `dd MMM yyyy` uppercase. Display only. |
 | Banner | `Today.fixtureBanner` and `LeaveBy.fixtureBanner` return fixture `label` (`design fixture - not sync`). QML: `D:\projects\tripplanner\app\qml\StubScreen.qml:41`, `LeaveByScreen.qml:268`. |
@@ -54,8 +54,8 @@ The channel does not register a device. It does not open SQLite. It does not syn
 | Server days | `days` T1 at `002_collections.js:66–80`. Fields: `trip` (required), `date`, `kind` (`port` / `sea` / `drive` / `rest` / `embark` / `disembark`), `port_name`, `country`, `currency`, `ship_time_offset_min`. No `dayNumber`. No `portTitle`. No `liveDate`. |
 | Seed calendar | `DAY_DEFS` in `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js:40–57`. Seventeen rows. **Known drift:** `2026-10-05` has empty `port_name` / `country`. Fixture that day has `portTitle: "Atlantic crossing"`. |
 | Transport | `ArtworkTransport` / `QNetworkArtworkTransport` / `ArtworkSession` under `D:\projects\tripplanner\host\`. `ArtworkSession::configureFromEnvironment()` already wires artwork and captions from `TP_URL` / `TP_ARTWORK_EMAIL` / `TP_ARTWORK_PASSWORD`. Token stays in memory. |
-| Chrome pin | `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp:48–78`. Today chrome without caption is **21** words on the fixture Halifax day. `fixtureBanner` is **5** words. `Today.dateLabel` and `Today.journalLine` sit in the CHROME allow list in `D:\projects\tripplanner\client\tools\word_budget_check.py:37–45`. |
-| Look-lock | Fixture `liveDate` pins Halifax. QML tests restore the live day so later suites still see Halifax (`D:\projects\tripplanner\client\tests\qml\tst_day_pager.qml:5–6`). |
+| Chrome pin | `D:\projects\tripplanner\features/today/tests/tst_hero_chrome.cpp:48–78`. Today chrome without caption is **21** words on the fixture Halifax day. `fixtureBanner` is **5** words. `Today.dateLabel` and `Today.journalLine` sit in the CHROME allow list in `D:\projects\tripplanner\client\tools\word_budget_check.py:37–45`. |
+| Look-lock | Fixture `liveDate` pins Halifax. QML tests restore the live day so later suites still see Halifax (`D:\projects\tripplanner\features/today/tests/qml/tst_day_pager.qml:5–6`). |
 
 ### Pain this brief closes
 
@@ -130,7 +130,7 @@ The channel does not register a device. It does not open SQLite. It does not syn
 | **K15** | **Do not persist the selected date.** On a successful fetch, keep the current selected date if it still exists; else select `liveDate`. Cache stores the **full** trip calendar (all `days` rows) plus trip header. Not one visible day. | Not a store. Restart returns to live (Halifax under default `liveDate`). Brief 12 may add time fields to the same row shape. |
 | **K16** | **Auth is the same smallest editor login as Brief 06b.** Same `TP_URL` / `TP_ARTWORK_EMAIL` / `TP_ARTWORK_PASSWORD`. Default email `artwork-client@tripplanner.local`. Token in memory. Each channel auths itself if its token is empty. Superuser is not the client. | Smallest change. Shared-token helper is Alternative A4, not this brief. |
 | **K17** | **No hardcoded production URL, trip id, or reservation in client source.** New env: `TP_TRIP_ID`, `TP_TRIP_RESERVATION`, `TP_LIVE_DATE`. Empty means unused. | **Brief 06b K17**. |
-| **K18** | **Channel logic tests use fake HTTP.** The production-transport loopback lives in `D:\projects\tripplanner\client\tests\tst_artwork_channel.cpp` (already on the `Qt6::Network` allow list). Do not add `tst_day_identity_transport`. If a later PR adds a new Network-linked binary, `D:\projects\tripplanner\tools\verify-ui.ps1` must name that binary in the CMake Network allow list (lines 67–84) and in the `:8091` grep. No test opens `:8091`. | **Brief 06b K11**. The gate allows Network only on `TripPlannerCore` and `tst_artwork_channel`. |
+| **K18** | **Channel logic tests use fake HTTP.** The production-transport loopback lives in `D:\projects\tripplanner\host/tests/tst_artwork_channel.cpp` (already on the `Qt6::Network` allow list). Do not add `tst_day_identity_transport`. If a later PR adds a new Network-linked binary, `D:\projects\tripplanner\tools\verify-ui.ps1` must name that binary in the CMake Network allow list (lines 67–84) and in the `:8091` grep. No test opens `:8091`. | **Brief 06b K11**. The gate allows Network only on `TripPlannerCore` and `tst_artwork_channel`. |
 | **K19** | **Test first.** Every new behavior starts as a failing test. Every seam has expected, edge, and error cases. | `D:\projects\tripplanner\CLAUDE.md`. |
 | **K20** | **Server gate does not change.** No new `host/pb_hooks`, `host/pb_migrations`, or `host/tools/` file. Client gate stays `D:\projects\tripplanner\tools\verify-ui.ps1`. Client line floor stays 99 percent. | Locked split. |
 | **K21** | **`LeaveBy` stays on the fixture in this brief.** Including `LeaveBy.fixtureBanner`. Brief 13 reads identity later. | Tracker order: 10 then 13. |
@@ -185,7 +185,7 @@ QML talks to no host. The worker and ComfyUI are not on this path.
 A **day identity** is the set of values Today needs to name the visible day. It is not the occasion list and it is not the postcard.
 
 ```cpp
-// D:\projects\tripplanner\host\DayIdentity.h  — new
+// D:\projects\tripplanner\kit/DayIdentity.h  — new
 struct DayIdentityRow {
     QString id;
     QDate date;
@@ -230,7 +230,7 @@ number of minutes; this brief does not derive the offset table and does not read
 
 ### Projection (pure)
 
-New file `D:\projects\tripplanner\host\DayIdentityProject.cpp`. No network. No clock. Tests call the functions directly.
+New file `D:\projects\tripplanner\kit/DayIdentityProject.cpp`. No network. No clock. Tests call the functions directly.
 
 | Export | Rule | Pin |
 |---|---|---|
@@ -600,8 +600,8 @@ substitute a fake `ITripRepository`; they do not build a channel to test a ViewM
 | File | Change |
 |---|---|
 | `D:\projects\tripplanner\host\ArtworkSession.h/.cpp` | Register the day-identity descriptor. Own `DayTripRepository`. Configure env. |
-| `D:\projects\tripplanner\client\fixture\FixtureTrip.h/.cpp` | Add `selectDate`. `FixtureRepository` wraps it. |
-| `D:\projects\tripplanner\client\TodayViewModel.h/.cpp` | `setTripRepository(ITripRepository *)`. Getters read `visibleDay()`. `notifyAll` order. Sync chip. Prefetch from `repository->days()` in the last PR. **Delete `m_notifying`.** |
+| `D:\projects\tripplanner\client/FixtureTrip.h/.cpp` | Add `selectDate`. `FixtureRepository` wraps it. |
+| `D:\projects\tripplanner\features/today/TodayViewModel.h/.cpp` | `setTripRepository(ITripRepository *)`. Getters read `visibleDay()`. `notifyAll` order. Sync chip. Prefetch from `repository->days()` in the last PR. **Delete `m_notifying`.** |
 | `D:\projects\tripplanner\client\CMakeLists.txt` | Add the new `.cpp` files to `TripPlannerCore`. No new `find_package`. Network stays on `TripPlannerNetwork` (TDD 01 Phase 3 step 3.4). |
 | `D:\projects\tripplanner\client\tests\CMakeLists.txt` | `tst_day_identity_project`, `tst_day_identity_cache`, `tst_day_identity_descriptor` (fake transport, no Network module), `tst_day_trip_repository`. Loopback case lands in `tst_artwork_channel` (**K18**). `tp_set_test_environment` unsets `TP_URL` and `TP_ARTWORK_PASSWORD`. |
 | `D:\projects\tripplanner\tools\verify-ui.ps1` | Banner line names Brief 10. Keep `tst_artwork_channel` on the CMake Network allow list and on the `:8091` grep. Do not add a new Network test binary. If one is added later, name it in both places. |
@@ -832,7 +832,7 @@ Every new test binary is added to `D:\projects\tripplanner\client\tests\CMakeLis
 
 ### Seam 4 — transport loopback (`tst_artwork_channel.cpp`)
 
-Add a case in `D:\projects\tripplanner\client\tests\tst_artwork_channel.cpp`. Construct the asynchronous network transport. Local `QTcpServer` on `127.0.0.1` ephemeral port. One auth + one days list (`page=1`). The case waits on the transport's signal; it does not spin an event loop inside the transport. No `:8091`. Do not add `tst_day_identity_transport`.
+Add a case in `D:\projects\tripplanner\host/tests/tst_artwork_channel.cpp`. Construct the asynchronous network transport. Local `QTcpServer` on `127.0.0.1` ephemeral port. One auth + one days list (`page=1`). The case waits on the transport's signal; it does not spin an event loop inside the transport. No `:8091`. Do not add `tst_day_identity_transport`.
 
 ### Seam 5 — ViewModel over a fake repository (`tst_today_view_model.cpp`)
 
@@ -912,10 +912,10 @@ Q1–Q3 do not block the draft. Review can flip Q1 without a second channel.
 - `D:\projects\tripplanner\docs\design-brief-05-trip-day-occasion.md` — `trips` / `days` graph
 - `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 — wave order; this PR Plan owns the steps
 - `D:\projects\tripplanner\docs\access-control-contract.md` — T1 on `trips` and `days`
-- `D:\projects\tripplanner\client\fixture\TripData.h`
+- `D:\projects\tripplanner\kit/TripData.h`
 - `D:\projects\tripplanner\client\FixtureRepository.cpp` — `setTrip` connects `tripChanged` → `rebuild()` + `TripRepositorySignals::changed`
-- `D:\projects\tripplanner\client\fixture\FixtureTrip.cpp`
-- `D:\projects\tripplanner\client\TodayViewModel.cpp`
+- `D:\projects\tripplanner\client/FixtureTrip.cpp`
+- `D:\projects\tripplanner\features/today/TodayViewModel.cpp`
 - `D:\projects\tripplanner\host\ArtworkChannel.cpp`
 - `D:\projects\tripplanner\host\CaptionChannel.cpp`
 - `D:\projects\tripplanner\host\ArtworkSession.cpp`
@@ -932,35 +932,35 @@ Each PR is independently reviewable and leaves the client gate green. Tests land
 ### PR 1 — Pure day-identity projection and last-good cache
 
 - **Title:** Add day-identity projection and last-good cache
-- **Files / components:** `D:\projects\tripplanner\host\DayIdentity.h`; `D:\projects\tripplanner\host\DayIdentityProject.h`; `D:\projects\tripplanner\host\DayIdentityProject.cpp`; `D:\projects\tripplanner\host\DayIdentityCache.h`; `D:\projects\tripplanner\host\DayIdentityCache.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_day_identity_project.cpp`; `D:\projects\tripplanner\client\tests\tst_day_identity_cache.cpp`
+- **Files / components:** `D:\projects\tripplanner\kit/DayIdentity.h`; `D:\projects\tripplanner\kit/DayIdentityProject.h`; `D:\projects\tripplanner\kit/DayIdentityProject.cpp`; `D:\projects\tripplanner\client/DayIdentityCache.h`; `D:\projects\tripplanner\client/DayIdentityCache.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\kit/tests/tst_day_identity_project.cpp`; `D:\projects\tripplanner\client\tests\tst_day_identity_cache.cpp`
 - **Depends on:** none
 - **Changes:** Pure parse of PocketBase dates, `composePortTitle` (**K11**: empty `port_name` → empty, no country fallback), `dayNumber`, `dayCount`, snapshot project. Cache stores server fields + `liveDate` only; every key is named and typed (**K26**). `read` runs `projectSnapshot`. **`ship_time_offset_min` is required in this PR:** project it, persist it, read it back, and pin a non-zero value end to end. Design brief 15 K9 and Brief 13 both fail without it, and today the seed writes literal `0` on a sailing that advances the clock eastbound. Pin: disk has no `portTitle` / `dayNumber`; Halifax recomputes as day 3. No `extra` object. Empty 2026-10-05 title. Corrupt cache miss. No HTTP. No ViewModel. No Network include. Header comment names the cache an interim store that Phase 3 step 3.5 retires.
 
 ### PR 2 — Day-identity descriptor and the trip repository
 
 - **Title:** Add the day-identity descriptor and DayTripRepository
-- **Files / components:** `D:\projects\tripplanner\host\DayIdentityDescriptor.h`; `D:\projects\tripplanner\host\DayIdentityDescriptor.cpp`; `D:\projects\tripplanner\host\DayTripRepository.h`; `D:\projects\tripplanner\host\DayTripRepository.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_day_identity_descriptor.cpp`; `D:\projects\tripplanner\client\tests\tst_day_trip_repository.cpp`; `D:\projects\tripplanner\client\tests\fake\FakeAssetTransport.h` (reuse)
+- **Files / components:** `D:\projects\tripplanner\host\DayIdentityDescriptor.h`; `D:\projects\tripplanner\host\DayIdentityDescriptor.cpp`; `D:\projects\tripplanner\host\DayTripRepository.h`; `D:\projects\tripplanner\host\DayTripRepository.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\host/tests/tst_day_identity_descriptor.cpp`; `D:\projects\tripplanner\host/tests/tst_day_trip_repository.cpp`; `D:\projects\tripplanner\host/tests/fake/FakeArtworkTransport.h` (reuse)
 - **Depends on:** PR 1. TDD 01 Phase 3 steps 3.1 to 3.3 (`ITripRepository`, the asynchronous transport, `AssetChannel`).
 - **Changes:** **No new channel class.** A descriptor value plus `AssetChannel` (**K2**). Auth, **K9** trip pick including `TP_TRIP_ID` miss (404/403/empty → `failed`, no days GET). Paginated days list with `page`, `perPage=50`, `sort=+date`; second GET is `page=2`. Every request returns at once and delivers by signal; pin that a read returns before the fake transport replies. `refresh()` forces a list and drops a duplicate while one is in flight. `DayTripRepository` owns source order (**K5**) and the source tag. Last-good load and save of the full calendar, `ship_time_offset_min` included. The pager walks the list and never refreshes. **K8** liveDate. States and the chip value. Fake transport only. Idle does not read the cache. Failed or offline keep last-good. Empty 200 does not overwrite. Today still paints the fixture. No Network module on these test binaries.
 
 ### PR 3 — Session, env, and loopback transport
 
 - **Title:** Wire the day-identity descriptor into ArtworkSession and env
-- **Files / components:** `D:\projects\tripplanner\host\ArtworkSession.h`; `D:\projects\tripplanner\host\ArtworkSession.cpp`; `D:\projects\tripplanner\client\tools\artwork-channel-env.ps1`; `D:\projects\tripplanner\client\tools\tst_artwork_channel_env.ps1`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_artwork_channel.cpp`; `D:\projects\tripplanner\tools\verify-ui.ps1`
+- **Files / components:** `D:\projects\tripplanner\host\ArtworkSession.h`; `D:\projects\tripplanner\host\ArtworkSession.cpp`; `D:\projects\tripplanner\client\tools\artwork-channel-env.ps1`; `D:\projects\tripplanner\client\tools\tst_artwork_channel_env.ps1`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\host/tests/tst_artwork_channel.cpp`; `D:\projects\tripplanner\tools\verify-ui.ps1`
 - **Depends on:** PR 2
 - **Changes:** `ArtworkSession` registers the descriptor, owns `DayTripRepository`, and configures `TP_URL`, email, password, cache root, `TP_TRIP_ID`, `TP_TRIP_RESERVATION`, `TP_LIVE_DATE`. The repository stays unbound until PR 4; `TodayViewModel::create` already builds `ArtworkSession` and needs no edit in this PR. Env loader tests. One loopback case in **existing** `tst_artwork_channel.cpp` (the asynchronous network transport + `QTcpServer` on `127.0.0.1`; the case waits on a signal, not on an event loop inside the transport). No new test binary. `verify-ui.ps1` banner names Brief 10 and keeps `tst_artwork_channel` on the Network allow list and the `:8091` grep. `tp_set_test_environment` unsets `TP_URL` and `TP_ARTWORK_PASSWORD`. Launch path still idle when env is empty.
 
 ### PR 4 — Today over the repository, pager, and `FixtureTrip::selectDate`
 
 - **Title:** Bind Today identity chrome to ITripRepository
-- **Files / components:** `D:\projects\tripplanner\client\fixture\FixtureTrip.h`; `D:\projects\tripplanner\client\fixture\FixtureTrip.cpp`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_fixture_trip.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_day_pager.qml` (restore live day still Halifax when idle); `D:\projects\tripplanner\client\tests\CMakeLists.txt` (`tp_set_test_environment` unset if not already in PR 3)
+- **Files / components:** `D:\projects\tripplanner\client/FixtureTrip.h`; `D:\projects\tripplanner\client/FixtureTrip.cpp`; `D:\projects\tripplanner\features/today/TodayViewModel.h`; `D:\projects\tripplanner\features/today/TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_fixture_trip.cpp`; `D:\projects\tripplanner\features/today/tests/tst_today_view_model.cpp`; `D:\projects\tripplanner\features/today/tests/tst_hero_chrome.cpp`; `D:\projects\tripplanner\features/today/tests/qml/tst_day_pager.qml` (restore live day still Halifax when idle); `D:\projects\tripplanner\client\tests\CMakeLists.txt` (`tp_set_test_environment` unset if not already in PR 3)
 - **Depends on:** PR 3
 - **Changes:** `TodayViewModel` takes `ITripRepository *` and drops every channel pointer. `selectDate` with no-op / no emit when the date already matches (**K25**). **Delete `m_notifying`** and its guarded branches; the ViewModel performs no I/O, so the flag has nothing to guard. Getters read `visibleDay()` and the source tag; no getter branches on "live else fixture". Bind the sync-state chip (**K5**, **K10**) and add it to the CHROME allow list. Fixture-source chrome pins unchanged (21 words, banner 5). New live-source chrome case pins **7** journal-line tokens and a silent chip; a `lastGood` case pins a visible chip. Occasion sync by date; miss clears occasions. Seam 5: swipe next → zero extra HTTP. Artwork and caption still receive fixture `portTitle` / `date`. QML gains the chip only.
 
 ### PR 5 — Artwork and caption keys from day identity
 
 - **Title:** Key artwork and captions from the trip repository
-- **Files / components:** `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\tools\verify-ui.ps1` (comment that keys no longer come from JSON when the repository serves live or last-good rows)
+- **Files / components:** `D:\projects\tripplanner\features/today/TodayViewModel.cpp`; `D:\projects\tripplanner\features/today/tests/tst_today_view_model.cpp`; `D:\projects\tripplanner\tools\verify-ui.ps1` (comment that keys no longer come from JSON when the repository serves live or last-good rows)
 - **Depends on:** PR 4
 - **Changes:** `maybeEnsurePostcard`, `prefetchOtherDays`, and `maybeEnsureCaption` read `repository->visibleDay()` and `repository->days()`. The repository has already chosen the source, so no getter branches. Empty 2026-10-05 title leaves artwork idle and still keys the caption by date. Live `heroSource` miss stays empty (**K27**); do not pass a live `kind` to `resolveHero` while `TP_URL` is set. `rememberVisibleHero` keys the day's `portName` on sources `live` and `lastGood`. This is the last PR: the fixture is the miss path only. The artwork and caption descriptors do not grow a new call (**K22**).
 

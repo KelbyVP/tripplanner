@@ -9,7 +9,9 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 
 - **Host** (`host/`) — PocketBase 0.39.5 (`pb_hooks`, `pb_migrations`), the Qt
   artwork/caption/walk/checkin channel, Host CLI (`host/tools/`), Node tests
-  (`host/tests/`). Briefs 01–05 and 07–09 are in-tree.
+  (`host/tests/`). Host owns the server work for Briefs 01–05 and 07–09;
+  living design-brief files on disk are `docs/design-brief-03` through `18`
+  (plus 06 / 06b). There are no `design-brief-01` / `02` files.
 - **Client** (`client/`) — durable device stores (fixtures, caches, `JsonFileStore`,
   Skin). Qt 6 / QML / C++ for **Windows and Android**. No iOS.
 - **Features** (`features/today`, `features/leave-by`) — Today and Leave-by screens
@@ -25,7 +27,8 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 | `docs/app-spec.md` | Client UI |
 | `docs/access-control-contract.md` | Who may read or write each row |
 | `docs/tdd-01-architecture.md` | Plan, waves, invariants |
-| Design briefs 03–18 | Remaining screen steps and PR Plans |
+| Design briefs 03–14 | Shipped / built screen steps and PR Plans |
+| Design briefs 15–18 | Remaining screen steps and PR Plans (Capture, Ports, Pack, Memories) |
 | `docs/HANDOFF.md` | Project state |
 | this file | Working agreements |
 
@@ -37,7 +40,9 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 Branch `brief-14/group-positions` holds Brief 14, the Keel refile (`173bae5`), leftover
 cleanup (`642f61f`), and the Import DAG Layer 2 check. Unique homes are `client/`,
 `host/`, `kit/`, `app/` plus Features `features/today` and `features/leave-by`.
-`product_lock` is on. `master` is `38f86e6`. Production is at migration `016`.
+`product_lock` is on. That boolean is only unique homes + root
+`add_subdirectory`. It is not the full Product-lock milestone in `docs/keel.md`.
+`master` is `38f86e6`. Production is at migration `016`.
 Six pull requests landed on 2026-08-25 in dependency order, each gated on its merged
 content before its PR was merged: #58 `phase-1/model-hooks`, #60 `phase-1/author-admission`,
 #62 `brief-12/ashore-window`, #61 `brief-13/leave-by`, #63 `brief-11/critical-row`,

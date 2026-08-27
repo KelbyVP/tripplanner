@@ -23,7 +23,7 @@ always use the full form, for example **Brief 05 K4**.
 ## Overview
 
 The Today page shows a taped photograph. Today that photograph is a fixed asset:
-`D:\projects\tripplanner\app\qml\components\JournalPhoto.qml` line 21 loads
+`D:\projects\tripplanner\features\today\qml\JournalPhoto.qml` line 21 loads
 `qrc:/qt/qml/TripPlanner/assets/hero-sea.jpg` for every day of the trip. Halifax, Ponta Delgada and
 a mid-Atlantic sea day all get the same picture. The page promises a postcard and delivers wallpaper.
 
@@ -45,13 +45,13 @@ never generates. Runtime GET is the shipped 06b channel. Store/sync is TDD Phase
 
 | Piece | State |
 |---|---|
-| Today hero | One static asset for every day (`D:\projects\tripplanner\app\qml\components\JournalPhoto.qml` line 21) |
+| Today hero | One static asset for every day (`D:\projects\tripplanner\features\today\qml\JournalPhoto.qml` line 21) |
 | Client assets | `D:\projects\tripplanner\client\assets\` holds `hero-sea.jpg`, `hero-cover.jpg`, and six plates under `placeholders\` |
 | Client data path | `D:\projects\tripplanner\client\fixtures\escape_day6.json` → `FixtureTrip` → `TodayViewModel` → QML. The fixture day is **day 4, Halifax, Canada**, and it carries no day kind |
 | Occasion images | The plates `occ_sete.png` and friends sit on disk. No fixture row names one, and the QRC holds none. Occasion artwork does not exist in the client today |
 | Client network | Forbidden outside `host/` (06b exception, shipped). `verify-ui.ps1` still greps for `QNetwork` / `:8091` elsewhere |
 | Server schema | 30 collections, all through `define()` in `D:\projects\tripplanner\host\pb_migrations\002_collections.js` |
-| Curated packs | `data\entry_rules\packs\` and `data\cash_defaults\packs\` twin into `host\pb_hooks\*_pack.js`; `tools\sync-*.mjs` gates the drift |
+| Curated packs | `kit/data/entry_rules/packs/` and `kit/data/cash_defaults/packs/` twin into `host/pb_hooks/*_pack.js`; `host/tools/sync-*.mjs` gates the drift |
 | Generation policy | `docs\product-spec.md` §14.3 puts every image job on dad2023 and keeps the P2000 out of it |
 
 ### Why the subsystem must be generic
@@ -111,7 +111,7 @@ paths. A subject abstraction gives one of each. The cost of the abstraction is o
 | **K3** | **`artworks` uses template T1** through the `define()` factory and the `RULES` map. No hand-written rules. `define()` and `RULES` live in `D:\projects\tripplanner\host\pb_hooks\collection_rules.js` (shipped name; not the 002 closure). Migration **010** requires that module. No rule string changes. | Members read, editors write. Packing owns 009. |
 | **K4** | **`artworks` is not in `PARENT_OF`.** The client supplies `scope`. A new `AFTER_WRITE` check `assertArtworkSubjectScope` resolves the subject and requires equal scope. | `PARENT_OF` maps one field to one collection, so it cannot express a polymorphic parent. This is the non-parent path already used by `outfits` (**Brief 05 K4**). |
 | **K5** | **A new declarative table `ARTWORK_OF` in `host\pb_hooks\catalog.js`** names, per subject collection, the fields the prompt reads, the artwork roles allowed, and the style key the subject uses. Aspect lives on the pack role, not in this table. | Same spirit as `PARENT_OF` and `AFTER_WRITE`. A new subject type is a table entry, never a new branch. |
-| **K6** | **Style lives in a curated pack**, twinned exactly like entry rules and cash defaults: `data\artwork_styles\packs\<version>.json` is the source of truth, `host\pb_hooks\artwork_style_pack.js` is the twin, `tools\sync-artwork-styles.mjs` gates the drift. **The pack holds several named postcard styles**, keyed by name, not one house style. **(Kelby's ruling, was Q2.)** Amended 2026-08-13: Kelby chose **Concept E**, so the four styles are journal-native paper-and-ink media — `journal-watercolour`, `journal-ink-wash`, `journal-gouache`, `journal-linocut` — not four unrelated print traditions. | The pattern already exists, already has a gate, and already carries a `pack_version`. Style version equals pack version, for every style the pack holds. Several named styles let the app vary its artwork while every image still reads as a postcard. |
+| **K6** | **Style lives in a curated pack**, twinned exactly like entry rules and cash defaults: `kit/data/artwork_styles/packs/<version>.json` is the source of truth, `host/pb_hooks/artwork_style_pack.js` is the twin, `host/tools/sync-artwork-styles.mjs` gates the drift. **The pack holds several named postcard styles**, keyed by name, not one house style. **(Kelby's ruling, was Q2.)** Amended 2026-08-13: Kelby chose **Concept E**, so the four styles are journal-native paper-and-ink media — `journal-watercolour`, `journal-ink-wash`, `journal-gouache`, `journal-linocut` — not four unrelated print traditions. | The pattern already exists, already has a gate, and already carries a `pack_version`. Style version equals pack version, for every style the pack holds. Several named styles let the app vary its artwork while every image still reads as a postcard. |
 | **K7** | **Prompt derivation is a pure function** in `host\pb_hooks\artwork_prompt_lib.js`. No database, no clock, no network, no randomness. | Same culture as `timeline_lib.js` and `cash_planner_lib.js`. A pure prompt is a testable prompt. |
 | **K8** | **Prompt precedence, highest first:** (1) `prompt_override` on the artwork row, (2) a curated prompt in the style pack keyed by subject key, (3) the derived prompt. | Kelby beats the curator. The curator beats the algorithm. Every level is recorded on the row. |
 | **K9** | **No words inside an image.** The style contract forbids rendered text, signs, captions and logos. Every caption is QML text. | Diffusion models write nonsense. Text in an image also bypasses the word-budget gate and the contrast gate. |
@@ -121,7 +121,7 @@ paths. A subject abstraction gives one of each. The cost of the abstraction is o
 | **K13** | **The provider is an interface, not a vendor.** `generate({ prompt, negative, seed, width, height, params })` returns bytes plus metadata. Two providers are named, both against ComfyUI on dad2023: `sdxl-comfyui` (default) and `flux-comfyui` (alternate, hero images). **Only `sdxl-comfyui` is implemented in this brief** (**Q4**); the registry answers `flux-comfyui` with a named error. The row records `provider_id`. | Kelby must be able to swap the backend without touching the prompt layer or the schema. |
 | **K14** | **Provenance is mandatory on publication:** `prompt`, `prompt_hash`, `prompt_version`, `style_version`, `provider_id`, `model_id`, `seed`, `params_json`. A row without all eight cannot reach `approved`. | Regeneration needs every one of them, including `params_json` to rebuild the graph. |
 | **K15** | **The claim is a reproducible request, not a bit-identical image.** The record regenerates the exact prompt and the exact seed. Driver and library versions may still move a pixel. | Say the true thing. A promise of bit-identical output across upgrades is a promise nobody can keep. |
-| **K16** | **Delivery in Brief 08 is a build-time bundle, for this fixture slice only.** `tools\export-artwork-bundle.mjs` writes approved images plus `artwork_manifest.json` into `D:\projects\tripplanner\client\assets\artwork\`. CMake compiles them into the QRC. **In the product, artwork is per-trip content that downloads to app data, not into the binary (Kelby's ruling, was Q8).** | The client cannot fetch. A build-time bundle is the only honest path that keeps Brief 06 rules intact, for the one trip this slice carries. A phone with several trips must not rebuild the app to add one. |
+| **K16** | **Delivery in Brief 08 is a build-time bundle, for this fixture slice only.** `host/tools/export-artwork-bundle.mjs` writes approved images plus `artwork_manifest.json` into `D:\projects\tripplanner\client\assets\artwork\`. CMake compiles them into the QRC. **In the product, artwork is per-trip content that downloads to app data, not into the binary (Kelby's ruling, was Q8).** | The client cannot fetch. A build-time bundle is the only honest path that keeps Brief 06 rules intact, for the one trip this slice carries. A phone with several trips must not rebuild the app to add one. |
 | **K17** | **The fixture names an artwork key, never a file path.** `FixtureTrip` reads `artworkKey` and `dayKind`; `TodayViewModel` exposes `heroSource`. QML binds to `heroSource` and computes nothing. The fixture carries neither key today, so the build brief adds both. | **Brief 06 K7**. The screen must not build a path or pick a fallback. `dayKind` is what tier 2 of **K19** selects on. |
 | **K18** | **File names carry a content hash:** `<key>.<hash8>.webp`. A changed image is a changed name. | Cache busting for free, on device and in the QRC. No cache logic to write or test. |
 | **K19** | **Three-tier fallback on Today:** approved artwork, then the bundled generic plate for `dayKind`, then a flat tinted plate behind the frame. Never a broken image and never a stretched image. | A missing file must not produce an empty frame under the tape. |
@@ -237,7 +237,7 @@ the named fields, so the prompt stays a pure function of a fixed field set, neve
 | `subjectKey(collection, row, spec)` | as above | slug, for example `days:portugal/ponta-delgada` | Lower case, ASCII, hyphen separated. Stable across runs. |
 | `derivePrompt(facts, style, context)` | facts, style recipe, context | `{ prompt, negative }` | Deterministic string build. Fact order fixed by the table. Role selects size only. |
 | `resolvePrompt(row, spec, style)` | artwork row | `{ prompt, negative, source }` | Applies K8 precedence. `source` is `override`, `curated`, or `derived`. |
-| `promptHash(prompt, negative)` | strings | sha256 hex | Same `stableStringify` discipline as `tools\sync-cash-defaults.mjs`. |
+| `promptHash(prompt, negative)` | strings | sha256 hex | Same `stableStringify` discipline as `host/tools/sync-cash-defaults.mjs`. |
 | `seedFor(subjectKey, role, promptHash, attempt)` | strings, integer | uint32 | Hash of the four inputs. Same inputs give the same seed. |
 | `validateRequest(row, spec, style)` | row | `{ ok, errors[] }` | Role in `spec.roles`; subject collection known; role has a pack recipe; prompt non-empty. |
 | `nextStatusAllowed(from, to)` | two status names | boolean | The lifecycle table below. Any other pair is false. |
@@ -300,7 +300,7 @@ Style is a curated pack, not a constant in code.
 
 - Source of truth: `D:\projects\tripplanner\kit\data\artwork_styles\packs\2026.08.1.json`
 - Twin: `D:\projects\tripplanner\host\pb_hooks\artwork_style_pack.js`
-- Gate: `D:\projects\tripplanner\host\tools\sync-artwork-styles.mjs`, called from `tools\verify.ps1`
+- Gate: `D:\projects\tripplanner\host\tools\sync-artwork-styles.mjs`, called from `tools/verify.ps1`
 
 Pack shape:
 
@@ -362,7 +362,7 @@ uses, so the app varies its artwork across ports and occasions without losing co
 **Concept E is the style authority (Kelby, 2026-08-13).** The look is the travel journal that
 shipped as `D:\projects\tripplanner\features\today\qml\TodayScreen.qml`, documented at
 `D:\projects\tripplanner\client\docs\concepts\README.md:165`, with its colours in
-`D:\projects\tripplanner\client\theme\SkinCatalogue.cpp`. The target is a postcard taped to
+`D:\projects\tripplanner\kit\SkinCatalogue.cpp`. The target is a postcard taped to
 the top of the Today page: the render is the picture face, and QML draws the card border, the
 tape and the stamp. `D:\projects\tripplanner\docs\brochure\` and
 `D:\projects\tripplanner\docs\jill-review\` are earlier explorations that Concept E superseded;
@@ -598,27 +598,27 @@ Down migration deletes the collection.
 
 | File | Role |
 |---|---|
-| `tools\sync-artwork-styles.mjs` | **New.** JSON versus twin, `pack_version` plus content hash, `--write` regenerates. Modelled on `tools\sync-cash-defaults.mjs`. |
-| `tools\artwork-request.mjs` | **New.** Create `requested` rows for a subject, a day range, or a whole trip. `--retry` supersedes a rejected row. |
-| `tools\artwork-worker.mjs` | **New.** Runs on dad2023. Polls, leases, calls a provider, uploads, moves the row to `review`. |
-| `tools\artwork-providers\index.mjs` | **New.** The provider registry. `getProvider(id)` returns a named error for an unknown id. |
-| `tools\artwork-providers\sdxl-comfyui.mjs` | **New.** Default provider. Posts the SDXL graph plus style LoRA to ComfyUI's `/prompt` endpoint on dad2023, polls `/history`. |
-| `tools\artwork-providers\flux-comfyui.mjs` | **Not built in this brief** (**Q4**). The registry names it and answers with "provider not built". |
-| `tools\artwork-review.mjs` | **New.** List rows in `review`, open an image, approve or reject with a note. |
-| `tools\export-artwork-bundle.mjs` | **New.** Writes approved images plus the manifest into `client\assets\artwork\`. Marks rows `published`. |
-| `tools\artwork-reproduce.mjs` | **New.** Rebuilds a stored prompt and compares the hash. |
+| `host/tools/sync-artwork-styles.mjs` | **New.** JSON versus twin, `pack_version` plus content hash, `--write` regenerates. Modelled on `host/tools/sync-cash-defaults.mjs`. |
+| `host/tools/artwork-request.mjs` | **New.** Create `requested` rows for a subject, a day range, or a whole trip. `--retry` supersedes a rejected row. |
+| `host/tools/artwork-worker.mjs` | **New.** Runs on dad2023. Polls, leases, calls a provider, uploads, moves the row to `review`. |
+| `host/tools/artwork-providers/index.mjs` | **New.** The provider registry. `getProvider(id)` returns a named error for an unknown id. |
+| `host/tools/artwork-providers/sdxl-comfyui.mjs` | **New.** Default provider. Posts the SDXL graph plus style LoRA to ComfyUI's `/prompt` endpoint on dad2023, polls `/history`. |
+| `host/tools/artwork-providers/flux-comfyui.mjs` | **Not built in this brief** (**Q4**). The registry names it and answers with "provider not built". |
+| `host/tools/artwork-review.mjs` | **New.** List rows in `review`, open an image, approve or reject with a note. |
+| `host/tools/export-artwork-bundle.mjs` | **New.** Writes approved images plus the manifest into `client/assets/artwork/`. Marks rows `published`. |
+| `host/tools/artwork-reproduce.mjs` | **New.** Rebuilds a stored prompt and compares the hash. |
 
 ### Client changes
 
 | File | Change |
 |---|---|
-| `client\fixtures\escape_day6.json` | Add `artworkKey` and `dayKind` on the day, and `artworkKey` on each occasion row. Keep the `design fixture - not sync` label. |
-| `client\fixture\TripData.h`, `client\fixture\TripDataParser.cpp` | Carry and read the two new keys. |
-| `client\fixture\FixtureTrip.h/.cpp` | Add `artworkKey` and `dayKind`. Add `artworkKey` to the occasion row model role list. Load `artwork_manifest.json` from the QRC. A missing or bad manifest returns false and leaves the table empty. |
-| `client\TodayViewModel.h/.cpp` | Add `Q_PROPERTY(QString heroSource …)`. It resolves the key through the manifest and applies the **K19** fallback. |
-| `app\qml\components\JournalPhoto.qml` | Line 21 binds `source: Today.heroSource`. Add a flat plate behind the image for tier 3. Add the **K20** scrim behind the passport stamp. |
-| `client\theme\SkinCatalogue.cpp` | Add a `scrim` token on all five skins, so the contrast gate can measure against it. |
-| `client\CMakeLists.txt` | Add `assets\artwork\` and the generic plates to the QRC. The network `FATAL_ERROR` guard is untouched. Qt supplies the WebP plugin; a test asserts it. |
+| `client/fixtures/escape_day6.json` | Add `artworkKey` and `dayKind` on the day, and `artworkKey` on each occasion row. Keep the `design fixture - not sync` label. |
+| `kit/TripData.h`, `client/TripDataParser.cpp` | Carry and read the two new keys. |
+| `client/FixtureTrip.h/.cpp` | Add `artworkKey` and `dayKind`. Add `artworkKey` to the occasion row model role list. Load `artwork_manifest.json` from the QRC. A missing or bad manifest returns false and leaves the table empty. |
+| `features/today/TodayViewModel.h/.cpp` | Add `Q_PROPERTY(QString heroSource …)`. It resolves the key through the manifest and applies the **K19** fallback. |
+| `features/today/qml/JournalPhoto.qml` | Line 21 binds `source: Today.heroSource`. Add a flat plate behind the image for tier 3. Add the **K20** scrim behind the passport stamp. |
+| `kit/SkinCatalogue.cpp` | Add a `scrim` token on all five skins, so the contrast gate can measure against it. |
+| `client/CMakeLists.txt` | Add `assets/artwork/` and the generic plates to the QRC. The network `FATAL_ERROR` guard is untouched. Qt supplies the WebP plugin; a test asserts it. |
 
 **No Qt Network module. No `http://`. No `:8091`. The client gate greps stay green.**
 
@@ -648,7 +648,7 @@ Down migration deletes the collection.
 Every seam gets expected cases, edge cases, and error or boundary cases. New test files go into the
 explicit `ArgumentList` in `D:\projects\tripplanner\tools\verify.ps1`. The gate does not glob.
 
-### Seam 1 — pack JSON to JS twin (`tests\artwork\style_pack.test.js`)
+### Seam 1 — pack JSON to JS twin (`host/tests/artwork/style_pack.test.js`)
 
 | Case | Expect |
 |---|---|
@@ -659,7 +659,7 @@ explicit `ArgumentList` in `D:\projects\tripplanner\tools\verify.ps1`. The gate 
 | Provider entry without a `license` | Fail |
 | Role missing `render` or `deliver` | Fail |
 
-### Seam 2 — `ARTWORK_OF` table to schema (`tests\artwork\catalog.test.js`)
+### Seam 2 — `ARTWORK_OF` table to schema (`host/tests/artwork/catalog.test.js`)
 
 | Case | Expect |
 |---|---|
@@ -669,7 +669,7 @@ explicit `ArgumentList` in `D:\projects\tripplanner\tools\verify.ps1`. The gate 
 | An unknown role in the table | Fail with the role name |
 | An empty `facts` list | Fail |
 
-### Seam 3 — pure prompt library (`tests\artwork\prompt.test.js`)
+### Seam 3 — pure prompt library (`host/tests/artwork/prompt.test.js`)
 
 | Case | Expect |
 |---|---|
@@ -690,7 +690,7 @@ explicit `ArgumentList` in `D:\projects\tripplanner\tools\verify.ps1`. The gate 
 | A row with one provenance field absent | `provenanceComplete` names it |
 | `reproduceCheck` before and after a pack version move | Ok, then not ok with both hashes |
 
-### Seam 4 — hook to PocketBase (`tests\artwork\integration_hooks.test.js`, `tests\artwork\integration_request.test.js`)
+### Seam 4 — hook to PocketBase (`host/tests/artwork/integration_hooks.test.js`, `host/tests/artwork/integration_request.test.js`)
 
 | Case | Expect |
 |---|---|
@@ -713,7 +713,7 @@ explicit `ArgumentList` in `D:\projects\tripplanner\tools\verify.ps1`. The gate 
 PocketBase, so their pure cores belong here. `artwork-reproduce.mjs` reduces to `reproduceCheck`,
 which seam 3 covers. The 99% floor applies to every one of them.
 
-### Seam 5 — worker to queue (`tests\artwork\worker_queue.test.js`, `tests\artwork\worker_lease.test.js`, `tests\artwork\worker_helpers.test.js`, fake provider)
+### Seam 5 — worker to queue (`host/tests/artwork/worker_queue.test.js`, `host/tests/artwork/worker_lease.test.js`, `host/tests/artwork/worker_helpers.test.js`, fake provider)
 
 | Case | Expect |
 |---|---|
@@ -727,7 +727,7 @@ which seam 3 covers. The 99% floor applies to every one of them.
 | `--max-images 1` with three rows | Exactly one row processed |
 | No rows | Clean exit zero |
 
-### Seam 6 — provider interface (`tests\artwork\provider.test.js`)
+### Seam 6 — provider interface (`host/tests/artwork/provider.test.js`)
 
 | Case | Expect |
 |---|---|
@@ -739,7 +739,7 @@ which seam 3 covers. The 99% floor applies to every one of them.
 The three ComfyUI network wrappers hold no logic and the gate cannot reach a ComfyUI instance.
 Their proof is the live run on dad2023. `buildGraph` and `parseHistory` are pure and covered.
 
-### Seam 7 — export tool to client assets (`tests\artwork\export.test.js`)
+### Seam 7 — export tool to client assets (`host/tests/artwork/export.test.js`)
 
 | Case | Expect |
 |---|---|
@@ -750,7 +750,7 @@ Their proof is the live run on dad2023. `buildGraph` and `parseHistory` are pure
 | A stale file with no manifest entry | Removed, and reported |
 | A manifest entry with no file | Fail, nonzero exit |
 
-### Seam 8 — fixture to ViewModel (`client\tests\`, CTest)
+### Seam 8 — fixture to ViewModel (`client/tests/`, `features/today/tests/`, CTest)
 
 | Case | Expect |
 |---|---|
@@ -776,7 +776,7 @@ Their proof is the live run on dad2023. `buildGraph` and `parseHistory` are pure
 
 ### `D:\projects\tripplanner\tools\verify.ps1`
 
-1. Add a `tools\sync-artwork-styles.mjs` call beside the entry and cash sync calls.
+1. Add a `host/tools/sync-artwork-styles.mjs` call beside the entry and cash sync calls.
 2. Append these to the explicit `ArgumentList`:
    - `host/tests/artwork/style_pack.test.js`
    - `host/tests/artwork/catalog.test.js`
@@ -810,7 +810,7 @@ Their proof is the live run on dad2023. `buildGraph` and `parseHistory` are pure
 | | |
 |---|---|
 | **Title** | Add the artwork style pack, the pure prompt library, and one Halifax postcard |
-| **Files** | `data\artwork_styles\packs\2026.08.1.json`, `host\pb_hooks\artwork_style_pack.js`, `host\pb_hooks\artwork_prompt_lib.js`, `tools\sync-artwork-styles.mjs`, `tests\artwork\style_pack.test.js`, `tests\artwork\prompt.test.js`, `tools\verify.ps1`, `client\assets\artwork\`, `client\fixtures\escape_day6.json`, `client\TodayViewModel.*`, `client\fixture\FixtureTrip.*`, `client\fixture\TripData.h`, `client\fixture\TripDataParser.cpp`, `client\theme\SkinCatalogue.*`, `app\qml\components\JournalPhoto.qml`, `client\CMakeLists.txt` |
+| **Files** | `kit/data/artwork_styles/packs/2026.08.1.json`, `host/pb_hooks/artwork_style_pack.js`, `host/pb_hooks/artwork_prompt_lib.js`, `host/tools/sync-artwork-styles.mjs`, `host/tests/artwork/style_pack.test.js`, `host/tests/artwork/prompt.test.js`, `tools/verify.ps1`, `client/assets/artwork/`, `client/fixtures/escape_day6.json`, `features/today/TodayViewModel.*`, `client/FixtureTrip.*`, `kit/TripData.h`, `client/TripDataParser.cpp`, `kit/SkinCatalogue.*`, `features/today/qml/JournalPhoto.qml`, `client/CMakeLists.txt` |
 | **Not in this stage** | The collection, the hook, the worker, the review command |
 | **Description** | Kelby runs one generation by hand on dad2023 with a prompt the library produced. The image lands in the bundle. Today shows Halifax. Both gates stay green. Migrations stay 8/8 and collections stay 30/30. |
 
@@ -820,13 +820,13 @@ and the delivery path before any schema moves.
 ### Stage 2 — the collection and the lifecycle
 
 `host\pb_hooks\collection_rules.js`, migration `010_artworks.js`, `artwork.pb.js`,
-`assertArtworkSubjectScope`, `ARTWORK_OF` for `days`, `tools\artwork-request.mjs`,
-`tools\artwork-review.mjs`, `tools\export-artwork-bundle.mjs`, `tools\artwork-reproduce.mjs`, and
+`assertArtworkSubjectScope`, `ARTWORK_OF` for `days`, `host/tools/artwork-request.mjs`,
+`host/tools/artwork-review.mjs`, `host/tools/export-artwork-bundle.mjs`, `host/tools/artwork-reproduce.mjs`, and
 seams 2, 4 and 7. Collections 31/31. Migrations 9/9.
 
 ### Stage 3 — the worker and the providers
 
-`tools\artwork-worker.mjs`, the provider registry, `sdxl-comfyui`, the lease, and seams 5 and 6.
+`host/tools/artwork-worker.mjs`, the provider registry, `sdxl-comfyui`, the lease, and seams 5 and 6.
 Runs on dad2023. `flux-comfyui` stays unbuilt (**Q4**).
 
 ### Stage 4 — generalise and batch
@@ -863,12 +863,12 @@ one growing binary. That store path is TDD Phase 3.
 
 | Signal | Where |
 |---|---|
-| Pack drift | `tools\sync-artwork-styles.mjs` PASS or FAIL line in the server gate |
-| Queue state | `tools\artwork-review.mjs --summary` prints a count per status |
+| Pack drift | `host/tools/sync-artwork-styles.mjs` PASS or FAIL line in the server gate |
+| Queue state | `host/tools/artwork-review.mjs --summary` prints a count per status |
 | Worker run | One line per row: id, subject key, provider, seconds, result |
 | Bundle | The export tool prints published, superseded, and removed counts |
 | Coverage | The server gate coverage row, at or above 99 lines and 95 branches |
-| Client | The manifest check and the contrast check in `tools\verify-ui.ps1` |
+| Client | The manifest check and the contrast check in `tools/verify-ui.ps1` |
 
 ---
 
@@ -904,8 +904,8 @@ No open question remains. Stage 1 used the defaults above.
 | `D:\projects\tripplanner\host\pb_migrations\002_collections.js` | The `define()` factory and the `RULES` map |
 | `D:\projects\tripplanner\host\pb_hooks\catalog.js` | `PARENT_OF` and `AFTER_WRITE`, the model for `ARTWORK_OF` |
 | `D:\projects\tripplanner\host\tools\sync-cash-defaults.mjs` | The pack-twin gate this brief copies |
-| `D:\projects\tripplanner\app\qml\components\JournalPhoto.qml` line 21 | The static hero this brief replaces |
-| `D:\projects\tripplanner\client\TodayViewModel.h` | Where `heroSource` lands |
+| `D:\projects\tripplanner\features\today\qml\JournalPhoto.qml` line 21 | The static hero this brief replaces |
+| `D:\projects\tripplanner\features\today\TodayViewModel.h` | Where `heroSource` lands |
 | `D:\projects\tripplanner\client\fixtures\escape_day6.json` | Where `artworkKey` and `dayKind` land |
 | `D:\projects\tripplanner\tools\verify.ps1` | Server gate; explicit test list, not a glob |
 | `D:\projects\tripplanner\tools\verify-ui.ps1` | Client gate; the no-network greps |
@@ -922,7 +922,7 @@ No open question remains. Stage 1 used the defaults above.
 
 Rev 1 corrections:
 
-- The hero moved to `D:\projects\tripplanner\app\qml\components\JournalPhoto.qml` line 21. Rev 0 named `TodayScreen.qml` line 110, which commit `1fba0d8` retired.
+- The hero moved to `D:\projects\tripplanner\features\today\qml\JournalPhoto.qml` line 21. Rev 0 named `TodayScreen.qml` line 110, which commit `1fba0d8` retired.
 - **K20** names the passport stamp, not the caption. The caption sits on the polaroid frame below the image.
 - The fixture day is day 4, Halifax. The first artwork key is `day4-halifax`, not `day6-halifax`.
 - The fixture gains `dayKind`. **K19** tier 2 had nothing to select on.

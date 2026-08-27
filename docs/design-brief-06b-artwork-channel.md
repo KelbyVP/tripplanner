@@ -55,7 +55,7 @@ No store. No installer. No device registration. No full collection sync.
 |---|---|
 | Today hero | Brief 08 `heroSource`: bundle key, then plate, then flat tint. Fixture day is Halifax. |
 | Client network | Forbidden today. `D:\projects\tripplanner\client\CMakeLists.txt` raises `FATAL_ERROR` on Network, Http, and WebSockets. `D:\projects\tripplanner\tools\verify-ui.ps1` lines 41–65 scan `src`, `qml`, and every `CMakeLists.txt`. The C++ pattern is `QNetwork\|QHttp\|PocketBase\|:8091\|http://\|https://`. The QML pattern is `XMLHttpRequest\|WebSocket\|http://\|https://`. The CMake pattern is `find_package(Qt6.*Network\|Qt6::Network\|Qt6::Http\|http://\|https://`. A CMake line that matches `FATAL_ERROR` is skipped. The pass line is `PASS no-network`. |
-| Client data | `D:\projects\tripplanner\client\fixtures\escape_day6.json` → `FixtureTrip` → ViewModels → QML. The day field is `portTitle` (example `"Halifax, Canada"`). `D:\projects\tripplanner\client\fixture\TripData.h` has no `country` and no `port_name`. |
+| Client data | `D:\projects\tripplanner\client\fixtures\escape_day6.json` → `FixtureTrip` → ViewModels → QML. The day field is `portTitle` (example `"Halifax, Canada"`). `D:\projects\tripplanner\kit\TripData.h` has no `country` and no `port_name`. |
 | Server `artworks` | Live. Migration `D:\projects\tripplanner\host\pb_migrations\010_artworks.js`. T1. Partial unique index on `(subject_key, role)` for live statuses. |
 | Prompt and style | `D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js` and the 2026.08.1 pack. `LEGAL_TRANSITIONS` already allows `generating → approved`. Do not reopen the table. |
 | Worker | `D:\projects\tripplanner\host\tools\artwork-worker.mjs` on dad2023. Success already writes `approved` (`D:\projects\tripplanner\host\tools\artwork-worker-lib.mjs`). Review is not required. Do not write `review`. |
@@ -384,7 +384,7 @@ QML: `D:\projects\tripplanner\features\today\qml\JournalPhoto.qml` still binds
 
 Channel logic tests set `TP_URL` to a fake origin such as `http://artwork-channel.test`
 and inject `FakeArtworkTransport`. They do not send packets.
-`D:\projects\tripplanner\client\tests\tst_artwork_channel.cpp` constructs
+`D:\projects\tripplanner\host\tests\tst_artwork_channel.cpp` constructs
 `QNetworkArtworkTransport` and talks to a local `QTcpServer` on `127.0.0.1`.
 It never opens `:8091`.
 
@@ -414,7 +414,7 @@ Every seam gets expected cases, edge cases, and error or boundary cases. Client 
 CTest. Server tests that change with **K6** join the explicit list in
 `D:\projects\tripplanner\tools\verify.ps1`.
 
-### Seam 1 — fake transport (`client\tests\tst_artwork_transport.cpp`)
+### Seam 1 — fake transport (`host/tests/tst_artwork_transport.cpp`)
 
 | Case | Expect |
 |---|---|
@@ -425,10 +425,10 @@ CTest. Server tests that change with **K6** join the explicit list in
 | Zero-length body on file GET | Download fails, cache unchanged |
 | This file does not include `QNetworkAccessManager` | Compile-time / type assert |
 
-### Seam 1b — production transport (`client\tests\tst_artwork_channel.cpp`)
+### Seam 1b — production transport (`host/tests/tst_artwork_channel.cpp`)
 
 Register `tst_artwork_channel` / `tst_artwork_channel.exe` in
-`D:\projects\tripplanner\client\tests\CMakeLists.txt`. Link `Qt6::Network` on that
+`D:\projects\tripplanner\host\tests\CMakeLists.txt`. Link `Qt6::Network` on that
 target. The test constructs the real `QNetworkArtworkTransport`. It talks to a local
 `QTcpServer` on `127.0.0.1` with an ephemeral port. It never opens `:8091`.
 
@@ -444,7 +444,7 @@ target. The test constructs the real `QNetworkArtworkTransport`. It talks to a l
 | No listener / timeout | error | `offline` or `failed`. No throw |
 | Server port is not 8091 | boundary | Bind `127.0.0.1` ephemeral only |
 
-### Seam 2 — editor login (`client\tests\tst_artwork_channel.cpp`)
+### Seam 2 — editor login (`host/tests/tst_artwork_channel.cpp`)
 
 | Case | Expect |
 |---|---|
@@ -488,7 +488,7 @@ target. The test constructs the real `QNetworkArtworkTransport`. It talks to a l
 | Empty bytes | Fail. No manifest entry |
 | Missing directory | Cache creates it |
 
-### Seam 6 — `heroSource` (**K14**) (`client\tests\tst_today_view_model.cpp`)
+### Seam 6 — `heroSource` (**K14**) (`features/today/tests/tst_today_view_model.cpp`)
 
 | Case | Expect |
 |---|---|
@@ -499,7 +499,7 @@ target. The test constructs the real `QNetworkArtworkTransport`. It talks to a l
 | In-flight, no cache | Plate or bundle, never empty `Image` error path |
 | Channel `failed` | Same fallback as idle |
 
-### Seam 7 — ViewModel to QML (`client\tests\qml\tst_journal_photo.qml`)
+### Seam 7 — ViewModel to QML (`features/today/tests/qml/tst_journal_photo.qml`)
 
 | Case | Expect |
 |---|---|
@@ -510,7 +510,7 @@ target. The test constructs the real `QNetworkArtworkTransport`. It talks to a l
 Do not assert `source === Today.heroSource` as a self-binding tautology without also
 pinning the resolved string.
 
-### Seam 8 — worker writes `approved` (`tests\artwork\worker_queue.test.js`)
+### Seam 8 — worker writes `approved` (`host/tests/artwork/worker_queue.test.js`)
 
 Already green. Do not reopen.
 
@@ -520,7 +520,7 @@ Already green. Do not reopen.
 | Provider throws | `failed` |
 | Zero bytes | `failed`, no file |
 
-### Seam 9 — status table (`tests\artwork\prompt_resolve.test.js`)
+### Seam 9 — status table (`host/tests/artwork/prompt_resolve.test.js`)
 
 Already green in `D:\projects\tripplanner\host\tests\artwork\prompt_resolve.test.js`.
 Do not add `prompt.test.js`. That file does not exist. The gate lists
@@ -533,14 +533,14 @@ Do not add `prompt.test.js`. That file does not exist. The gate lists
 | `requested` → `approved` | Still false |
 | Incomplete provenance on `approved` | Hook refuses. Worker only writes `approved` after it has the eight fields and the file |
 
-### Seam 10 — gate greps (`tools\verify-ui.ps1`)
+### Seam 10 — gate greps (`tools/verify-ui.ps1`)
 
 Align with the live script at lines 41–65. Do not drop `https://`.
 
 | Case | Expect |
 |---|---|
 | `QNetwork` / `QHttp` under `host\` | Allowed |
-| `QNetwork` in `client\tests\tst_artwork_channel.cpp` | Allowed |
+| `QNetwork` in `host/tests/tst_artwork_channel.cpp` | Allowed |
 | `QNetwork` under any other `client\` path | Gate fail |
 | QML: `XMLHttpRequest`, `WebSocket`, `http://`, `https://`, `QNetwork`, `:8091` | Gate fail |
 | C++ `src` and artwork: `:8091`, `100.102.12.105`, `http://`, `https://` | Gate fail |
@@ -564,7 +564,7 @@ Align with the live script at lines 41–65. Do not drop `https://`.
 
 1. Remove the `FATAL_ERROR` on the Network module only. Keep `FATAL_ERROR` on WebSockets.
 2. Link `Qt6::Network` to the target that compiles `host\`.
-3. `D:\projects\tripplanner\client\tests\CMakeLists.txt` registers `tst_artwork_channel`
+3. `D:\projects\tripplanner\host\tests\CMakeLists.txt` registers `tst_artwork_channel`
    and links `Qt6::Network` on that test only.
 4. Keep the rest of the QRC bundle.
 
@@ -579,7 +579,7 @@ block. Do not drop `https://`.
    keep the live pattern `QNetwork|QHttp|PocketBase|:8091|http://|https://`.
 3. **C++ inside artwork** (`host\`): allow `QNetwork` and `QHttp`.
    Still fail on `:8091`, `100.102.12.105`, `http://`, `https://`, `PocketBase`.
-4. **Production transport test** (`client\tests\tst_artwork_channel.cpp`): allow
+4. **Production transport test** (`host/tests/tst_artwork_channel.cpp`): allow
    `QNetwork`. Still fail on `:8091`.
 5. **CMake** (every `CMakeLists.txt`): keep the live pattern
    `find_package(Qt6.*Network|Qt6::Network|Qt6::Http|http://|https://`.

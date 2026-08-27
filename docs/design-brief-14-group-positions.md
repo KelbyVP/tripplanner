@@ -20,7 +20,7 @@ This document locks Leave-by group rows once they stop being two fixture lines. 
 
 ## Overview
 
-Leave-by paints a `YOUR GROUP` card from two fixture rows in `D:\projects\tripplanner\client\fixtures\escape_day6.json`: `Kelby · near you` (`dot: ok`) and `Clint & Dawnell · 25 min out` (`dot: warn`). `LeaveByViewModel::refreshGroupRows()` at `D:\projects\tripplanner\client\LeaveByViewModel.cpp:75` copies those rows and derives `behind` from `dot == warn|alert`. There is no live location, no check-in, and no server collection for party state.
+Leave-by paints a `YOUR GROUP` card from two fixture rows in `D:\projects\tripplanner\client\fixtures\escape_day6.json`: `Kelby · near you` (`dot: ok`) and `Clint & Dawnell · 25 min out` (`dot: warn`). `LeaveByViewModel::refreshGroupRows()` at `features/leave-by/LeaveByViewModel.cpp:75` copies those rows and derives `behind` from `dot == warn|alert`. There is no live location, no check-in, and no server collection for party state.
 
 This brief replaces that fake list with an honest v1: **opt-in check-in plus a copy of the tap-time slack number**. It does not stream GPS. It does not compute walk time (Brief 13 owns that). It does not invent people who have not shared, and it does not register devices. `TodayViewModel::create` still owns the one `ArtworkSession`. Leave-by attaches that session in both create orders. `GroupChannel` stays idle unless that session user has a `travelers` row and is not `artwork-client@tripplanner.local`. Fixture people paint only when `TP_URL` is empty. Listed-unknown and idle service user paint **zero** rows, so first paint never flashes `Kelby · near you`.
 
@@ -43,7 +43,7 @@ every historical tap at once. PR 1 lands after step 1.2, and a Seam 1 case asser
 
 **Migration number.** TDD 01 §8 gives migration 012 to the autodate fields of step 1.2. This
 brief renumbers its own migration to the next free number after that one. The file below is
-written as `012_checkins.js`; read it as the renumbered file.
+written as `016_checkins.js`; read it as the renumbered file.
 
 ---
 
@@ -56,7 +56,7 @@ written as `012_checkins.js`; read it as the renumbered file.
 | Fixture | `D:\projects\tripplanner\client\fixtures\escape_day6.json:107–117`. Halifax only. `groupTitle: "YOUR GROUP"`. Two rows, names typed by the fixture author. No `trip` / `day` / `scope` ids. |
 | ViewModel | `LeaveByViewModel::refreshGroupRows()`. `behind = (dot == "warn" \|\| dot == "alert")`. Dot colour is `Skin.warn` or `Skin.navy`. No live source. |
 | QML | `D:\projects\tripplanner\features\leave-by\qml\LeaveByScreen.qml:169–216`. Always paints the card. Title plus `Repeater` on `LeaveBy.groupRows`. QML computes nothing. |
-| Tests | `D:\projects\tripplanner\client\tests\tst_leave_by_view_model.cpp` pins two rows, `behind`, and empty-without-fixture. `tst_hero_chrome.cpp:61–76` pins Leave-by chrome at **64** words and already counts `groupTitle`. Row `line` is not chrome. |
+| Tests | `features/leave-by/tests/tst_leave_by_view_model.cpp` pins two rows, `behind`, and empty-without-fixture. `features/today/tests/tst_hero_chrome.cpp:61–76` pins Leave-by chrome at **64** words and already counts `groupTitle`. Row `line` is not chrome. |
 | Slack ladder | Brief 13. `LeaveByViewModel::borderState()` today: `>= 30` ok, `0..29` warn, `< 0` alert (`LeaveByViewModel.cpp:217–225`). Group `dot` must reuse that ladder. This brief does not change the thresholds. |
 | Clock / walk | Brief 13. `leaveBy`, `travelMeta`, `slackMinutes`, `journeyProgress`. Do not redesign. |
 | Day lookup already in tree | `ArtworkChannel::ensurePostcard()` lists `days` by `country` + `port_name` (`D:\projects\tripplanner\host\ArtworkChannel.cpp:279–308`). `CaptionChannel` lists `days` by `date ~ yyyy-MM-dd` (`D:\projects\tripplanner\host\CaptionChannel.cpp:237–264`). Both copy `id` and `scope`. Days carry `trip` (`D:\projects\tripplanner\host\pb_migrations\002_collections.js:66–67`). |
@@ -107,7 +107,7 @@ Brief 13: leave-by clock, walk math, slack ladder, `hasLeaveBy`, the Start-back 
 - A change to the leave-by clock, subtraction sheet, or slack thresholds.
 - Full A01 registration, join codes, key store, or a `devices` write path.
 - A second env identity (`TP_GROUP_EMAIL`) or a second login in one process.
-- `ArtworkSession::instance()` / a process singleton. That would break `today->findChild<ArtworkSession *>()` in `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp:1092`.
+- `ArtworkSession::instance()` / a process singleton. That would break `today->findChild<ArtworkSession *>()` in `features/today/tests/tst_today_view_model.cpp:1092`.
 - A SQLite store, general sync, or Windows installer.
 - Couple-collapse that reads Scope C from a Scope A member (Kelby cannot list Scope C).
 - Push bodies that contain a name, a slack number, or a position. Notices stay generic.
@@ -146,7 +146,7 @@ Brief 13: leave-by clock, walk math, slack ladder, `hasLeaveBy`, the Start-back 
 | **K23** | **Cache file is only** `AppData/group/<userId>.json` **=** `{ "listed": bool, "items": [ raw check-in objects ] }`. Raw keys: `id`, `created`, `created_by`, `status`, `slack_minutes`, `trip`, `day`, `scope`, and PocketBase `expand`. Never write `dot`, `line`, or fixture `groupRows`. Load after auth, then call `refreshGroupRows` again. First paint may already have been empty (**K11**). `listed: true` + `items: []` after that refresh is zero rows and must not keep fixture lines. Switching account uses a different file. | Last-good must not paint `Kelby · near you`. |
 | **K24** | **v2 GPS, if ever, publishes slack (or a coarse band), not coordinates, and still does not loosen `devices` T4.** A future coords field would need its own T4-plus-promotion design. | Named so a later brief cannot “just add lat/lon” to `checkins`. |
 | **K25** | **Resolve `day` / `trip` / `scope` before any `checkins` call. A refusal is visible, never silent.** Prefer Brief 10 snapshot ids when `dayId`, `tripId`, and `scopeId` are all non-empty on the visible day. Otherwise list `days` the same way `CaptionChannel` already does: `GET /api/collections/days/records?filter=date ~ "{yyyy-MM-dd}"&perPage=1` (`CaptionChannel.cpp:237–264`). Copy `id` → day, `trip` → trip, `scope` → scope (Scope A). Visible date is `FixtureTrip::data().date` (same source `TodayViewModel` passes to `CaptionChannel::setVisibleDate`). If the list is empty or `trip` / `scope` is missing: idle POST and GET, **and set `shareRefusalLine`**. `shareStatus` also sets that line when the actor gate of **K16** fails, when the status is unknown, or when the channel is absent. A tap must never do nothing without a reason on screen. See the refusal-line table below. | The fixture has no PocketBase ids. Artwork’s country+port_name key is stop-scoped (two Halifax days share it). Group is day-scoped, so reuse the caption date filter, not the artwork filter. A silent no-op reads as a broken button. TDD 01 §4 I5 requires a loud failure, and TDD 01 §5 requires a refusal to surface a visible message. |
-| **K26** | **`TodayViewModel::create` still owns `ArtworkSession`.** `D:\projects\tripplanner\client\TodayViewModel.cpp:148–155` keeps `new ArtworkSession(viewModel)` so `today->findChild<ArtworkSession *>()` stays valid. Do **not** add `ArtworkSession::instance()`. `LeaveByViewModel::create` calls `attachSession` if Today already exists. `TodayViewModel::create` also attaches `GroupChannel` if Leave-by already exists. Both directions. Leave-by must not `new ArtworkSession`. QML-singleton create() stores a process pointer to each ViewModel only (null on destroy). Tests that construct `LeaveByViewModel(nullptr)` do not register. Seam tests: Today-then-LeaveBy and LeaveBy-then-Today share the same `groupChannel()` pointer. **Built by Brief 13 PR 4 for the trip repository**: `LeaveByViewModel::setCreateAttach` (the `attachSession` named here) plus the `ArtworkSession::attachTo(LeaveByViewModel *)` overload already hand Leave-by the one `ITripRepository *` in both orders, so `groupChannel` rides a seam that exists rather than adding a second one. | Reviewer asked for a session singleton. That breaks `tst_today_view_model.cpp:1092`. Cross-attach keeps one session without moving ownership. |
+| **K26** | **`TodayViewModel::create` still owns `ArtworkSession`.** `features/today/TodayViewModel.cpp:148–155` keeps `new ArtworkSession(viewModel)` so `today->findChild<ArtworkSession *>()` stays valid. Do **not** add `ArtworkSession::instance()`. `LeaveByViewModel::create` calls `attachSession` if Today already exists. `TodayViewModel::create` also attaches `GroupChannel` if Leave-by already exists. Both directions. Leave-by must not `new ArtworkSession`. QML-singleton create() stores a process pointer to each ViewModel only (null on destroy). Tests that construct `LeaveByViewModel(nullptr)` do not register. Seam tests: Today-then-LeaveBy and LeaveBy-then-Today share the same `groupChannel()` pointer. **Built by Brief 13 PR 4 for the trip repository**: `LeaveByViewModel::setCreateAttach` (the `attachSession` named here) plus the `ArtworkSession::attachTo(LeaveByViewModel *)` overload already hand Leave-by the one `ITripRepository *` in both orders, so `groupChannel` rides a seam that exists rather than adding a second one. | Reviewer asked for a session singleton. That breaks `tst_today_view_model.cpp:1092`. Cross-attach keeps one session without moving ownership. |
 
 ### Naming note
 
@@ -388,7 +388,7 @@ Rules:
 
 ### Status → line → dot
 
-Templates live in `D:\projects\tripplanner\client\GroupLine.h` (new). No Network. Pure functions, unit-tested.
+Templates live in `features/leave-by/GroupLine.h` (new). No Network. Pure functions, unit-tested.
 
 | Condition | `line` | `dot` |
 |---|---|---|
@@ -563,7 +563,7 @@ Do not add Network includes to the ViewModel.
 
 ## Data model changes
 
-### Migration `D:\projects\tripplanner\host\pb_migrations\012_checkins.js`
+### Migration `host/pb_migrations/016_checkins.js`
 
 `define(app, users, scopes, "checkins", "T2", [...], { indexes: [...] })`.
 
@@ -725,7 +725,7 @@ A look-lock box could keep artwork-client for images and a traveler for group.
 
 Same shape as `FixtureTrip::instance()`. Both ViewModels would call it.
 
-**Trade-off:** Simple wiring. Breaks `TodayViewModel *today = TodayViewModel::create(...); today->findChild<ArtworkSession *>()` (`D:\projects\tripplanner\client\tests\tst_today_view_model.cpp:1092`), which requires the session to be a **child** of Today.
+**Trade-off:** Simple wiring. Breaks `TodayViewModel *today = TodayViewModel::create(...); today->findChild<ArtworkSession *>()` (`features/today/tests/tst_today_view_model.cpp:1092`), which requires the session to be a **child** of Today.
 
 **Rejected.** **K26** cross-attach keeps that parent pointer.
 
@@ -765,7 +765,7 @@ Media default-deny is unchanged. `memories.coords` stays on T4 memories and is n
 | Pending queue depth | 0 or 1 per user file. Test-pinned. |
 | Hook reject | PocketBase 400; `assertCheckinRefs` names the check (`trip`, `traveler`, `email`, `coords`, `status`). |
 | Isolation | `tools\verify.ps1` collection rule audit + isolation tests. New collection must not have open rules. |
-| Client | `tst_group_channel.cpp` with `FakeArtworkTransport`. `QNetworkArtworkTransport` already constructed by `tst_artwork_channel` (do not drop that). |
+| Client | `host/tests/tst_group_channel.cpp` with `FakeArtworkTransport`. `QNetworkArtworkTransport` already constructed by `tst_artwork_channel` (do not drop that). |
 | Coverage | Add check-in tests to the explicit `$testFiles` list. Coverage includes are generated from the tree. Client line floor unchanged. |
 
 Latency target: one GET < 500 ms on tailnet; paint from cache < 16 ms. Storage: tens of small JSON rows. Negligible against artwork files.
@@ -778,7 +778,7 @@ Do not log `slack_minutes` next to a display name at info on SERVER-2019. Log ch
 
 ### Stage 1 — server collection (PR 1)
 
-Migration 012, catalog `AFTER_WRITE`, `checkin_lib.js`, `runAfterWriteChecks` body argument, isolation. Collection count +1. No client change. No `checkin.pb.js`. Gate green. Production `:8091` deploy is a later ops step.
+Migration 016, catalog `AFTER_WRITE`, `checkin_lib.js`, `runAfterWriteChecks` body argument, isolation. Collection count +1. No client change. No `checkin.pb.js`. Gate green. Production `:8091` deploy is a later ops step.
 
 ### Stage 2 — compose, hide-empty, share chrome (PR 2)
 
@@ -804,7 +804,7 @@ No staged percentage rollout. Four users.
 
 ## Test plan by seam
 
-Every new server test file is added to the explicit list in `D:\projects\tripplanner\tools\verify.ps1`. Client tests register in `D:\projects\tripplanner\client\tests\CMakeLists.txt`.
+Every new server test file is added to the explicit list in `tools/verify.ps1`. Client tests register in `features/leave-by/tests/CMakeLists.txt`, `features/today/tests/CMakeLists.txt`, and `host/tests/CMakeLists.txt`.
 
 ### Seam 1 — schema and rules (`host/tests/checkin/catalog.test.js`, isolation)
 
@@ -841,7 +841,7 @@ Every new server test file is added to the explicit list in `D:\projects\trippla
 | Superuser scope change | error | 400 |
 | `DEFAULT_ARTWORK_EMAIL` equals hook banned email | expected | pin |
 
-### Seam 3 — `GroupLine` (`client/tests/tst_group_line.cpp`)
+### Seam 3 — `GroupLine` (`features/leave-by/tests/tst_group_line.cpp`)
 
 | Case | Kind | Expect |
 |---|---|---|
@@ -857,7 +857,7 @@ Every new server test file is added to the explicit list in `D:\projects\trippla
 | `near you` cannot be produced | expected | no template contains it |
 | Each template word count ≤ 6 | expected | pin |
 
-### Seam 4 — ViewModel refresh (`tst_leave_by_view_model.cpp` additions)
+### Seam 4 — ViewModel refresh (`features/leave-by/tests/tst_leave_by_view_model.cpp` additions)
 
 | Case | Kind | Expect |
 |---|---|---|
@@ -882,7 +882,7 @@ Every new server test file is added to the explicit list in `D:\projects\trippla
 | Today::create then LeaveBy::create | expected | same `groupChannel()` pointer; Today `findChild<ArtworkSession *>` still works |
 | LeaveBy::create then Today::create | expected | same `groupChannel()` pointer; Leave-by did not `new ArtworkSession` |
 
-### Seam 5 — `GroupChannel` (`client/tests/tst_group_channel.cpp`)
+### Seam 5 — `GroupChannel` (`host/tests/tst_group_channel.cpp`)
 
 Fake transport only. No `:8091`.
 
@@ -909,7 +909,7 @@ Fake transport only. No `:8091`.
 
 - `LeaveBy.hasGroup`, `LeaveBy.headingBackLabel`, `LeaveBy.atPierLabel`, `LeaveBy.stillOutLabel`, `LeaveBy.stopSharingLabel` in `CHROME`.
 - `model.line` stays out of chrome count.
-- `tst_hero_chrome.cpp` Leave-by total **73**.
+- `features/today/tests/tst_hero_chrome.cpp` Leave-by total **73**.
 - `verify-ui.ps1` still fails Network outside `host/` and still fails a literal `:8091`.
 - `tst_day_pager.qml` / Leave-by look-lock: card height 0 when `!hasGroup` (sea day already `!hasLeaveBy`).
 
@@ -935,14 +935,14 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 1 — `checkins` collection and hook
 
 - **Title:** Add T2 checkins for opt-in leave-by group state
-- **Files:** `D:\projects\tripplanner\host\pb_migrations\012_checkins.js`; `D:\projects\tripplanner\host\pb_hooks\catalog.js`; `D:\projects\tripplanner\host\pb_hooks\checkin_lib.js`; `D:\projects\tripplanner\host\pb_hooks\after_write_lib.js`; `D:\projects\tripplanner\host\pb_hooks\scope_lib.js`; `D:\projects\tripplanner\host\pb_hooks\denorm.pb.js`; `D:\projects\tripplanner\docs\access-control-contract.md`; `D:\projects\tripplanner\host\tests\checkin\catalog.test.js`; `D:\projects\tripplanner\host\tests\checkin\lib.test.js`; `D:\projects\tripplanner\host\tests\checkin\integration_hooks.test.js`; `D:\projects\tripplanner\host\tests\access\isolation.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `host/pb_migrations/016_checkins.js`; `host/pb_hooks/catalog.js`; `host/pb_hooks/checkin_lib.js`; `host/pb_hooks/after_write_lib.js`; `host/pb_hooks/scope_lib.js`; `host/pb_hooks/denorm.pb.js`; `docs/access-control-contract.md`; `host/tests/checkin/catalog.test.js`; `host/tests/checkin/lib.test.js`; `host/tests/checkin/integration_hooks.test.js`; `host/tests/access/isolation.test.js`; `tools/verify.ps1`
 - **Depends on:** **TDD 01 Phase 1 step 1.2** for `created`, and **step 1.1** for the model-level hooks Half A registers on. Brief 13 not required. Nothing else.
 - **Changes:** T2 `define()`. Indexes on `(trip, created)` and `(created_by, created)`, both of which need step 1.2. Half A on the model hooks; Half B on the request hook. `checkin_lib.js` is pure `decideCheckinRefs` / `decideCheckinBody` with no query. The wired half loads the rows. `AFTER_WRITE` `assertCheckinRefs` in `AFTER_WRITE_IMPL`. **No `checkin.pb.js`.** `runAfterWriteChecks` receives `requestBody(e)`. A Seam 1 case asserts a fresh row carries a non-empty `created`. A Seam 2 case writes a check-in through `app.save()` and asserts Half A still rejects a non-traveler. Isolation: Scope B row invisible to Clint; service email banned even after a self-made traveler; body `coords` → 400; `created_by` overwritten. Add check-in tests to `$testFiles`. Coverage includes are generated from the tree. Collection count +1. No client files.
 
 ### PR 2 — Compose, hide-empty, share chrome
 
 - **Title:** Compose leave-by group rows and hide an empty card
-- **Files:** `D:\projects\tripplanner\client\GroupLine.h`; `D:\projects\tripplanner\client\GroupLine.cpp`; `D:\projects\tripplanner\client\LeaveByViewModel.h`; `D:\projects\tripplanner\client\LeaveByViewModel.cpp`; `D:\projects\tripplanner\features\leave-by\qml\LeaveByScreen.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_group_line.cpp`; `D:\projects\tripplanner\client\tests\tst_leave_by_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`
+- **Files:** `features/leave-by/GroupLine.h`; `features/leave-by/GroupLine.cpp`; `features/leave-by/LeaveByViewModel.h`; `features/leave-by/LeaveByViewModel.cpp`; `features/leave-by/qml/LeaveByScreen.qml`; `client/tools/word_budget_check.py`; `features/leave-by/CMakeLists.txt`; `features/leave-by/tests/tst_group_line.cpp`; `features/leave-by/tests/tst_leave_by_view_model.cpp`; `features/today/tests/tst_hero_chrome.cpp`; `features/leave-by/tests/CMakeLists.txt`
 - **Depends on:** none. Does not need PR 1. Does not need a live Brief 13 channel — only the existing slack ladder.
 - **Changes:** `GroupLine` templates including `still_out` + missing slack. `hasGroup`. `groupTitle` empty when no rows. Four CONSTANT labels (**K22**). QML `visible: LeaveBy.hasGroup` and four share binds. Chrome pin **64 → 73** with `TP_URL` empty. `shareStatus` no-op without a channel. **K11** without a channel: `TP_URL` empty → fixture rows; `TP_URL` set → zero rows. No Network. No `:8091`.
 
@@ -950,7 +950,7 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 
 - **Title:** Bind leave-by group rows through the shared asset channel
 - **Depends also on:** **TDD 01 Phase 3 steps 3.1 to 3.3**. Step 3.2 makes the transport asynchronous. Step 3.3 lands `AssetChannel`. This PR registers a descriptor on it. If PR 3 must land first, it still ships a descriptor and an asynchronous call; it does not ship a fourth channel class.
-- **Files:** `D:\projects\tripplanner\host\CheckinDescriptor.cpp`; `D:\projects\tripplanner\host\ArtworkSession.h`; `D:\projects\tripplanner\host\ArtworkSession.cpp`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\LeaveByViewModel.cpp`; `D:\projects\tripplanner\client\LeaveByViewModel.h`; `D:\projects\tripplanner\client\tests\tst_group_channel.cpp`; `D:\projects\tripplanner\client\tests\tst_leave_by_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\tools\verify-ui.ps1`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`
+- **Files:** `host/CheckinDescriptor.cpp`; `host/ArtworkSession.h`; `host/ArtworkSession.cpp`; `features/today/TodayViewModel.cpp`; `features/today/TodayViewModel.h`; `features/leave-by/LeaveByViewModel.cpp`; `features/leave-by/LeaveByViewModel.h`; `host/tests/tst_group_channel.cpp`; `features/leave-by/tests/tst_leave_by_view_model.cpp`; `features/today/tests/tst_today_view_model.cpp`; `tools/verify-ui.ps1`; `host/tests/CMakeLists.txt`; `features/leave-by/tests/CMakeLists.txt`; `features/today/tests/CMakeLists.txt`
 - **Depends on:** PR 1 (collection to POST). PR 2 (compose / hide-empty). Reuses `ArtworkTransport` / `QNetworkArtworkTransport` / `ArtworkSession` env. No new `find_package` Network. No `patch` method. No `TP_GROUP_EMAIL`.
 - **Changes:** Actor gate (**K16**). **K26** cross-attach in both `create()` orders. Day list same as `CaptionChannel` (**K25**), or Brief 10 snapshot ids. `perPage=200`. Append POST. Pending file. Cache JSON **K23**. Fake tests: `days` GET; service-user GET does not set `listed`; POST as artwork-client is not sent; traveler empty 200 stays empty; Today-then-LeaveBy and LeaveBy-then-Today share one `groupChannel()`; `today->findChild<ArtworkSession *>()` still works. Idle when `TP_URL` empty. No `ArtworkSession::instance()`.
 
@@ -978,8 +978,8 @@ No content-only PR. There is no generated copy and no bundle to export.
 
 ## References
 
-- `D:\projects\tripplanner\client\LeaveByViewModel.cpp` — `refreshGroupRows`, slack ladder
-- `D:\projects\tripplanner\client\LeaveByViewModel.h` — `groupTitle`, `groupRows`, `GroupRowModel`
+- `features/leave-by/LeaveByViewModel.cpp` — `refreshGroupRows`, slack ladder
+- `features/leave-by/LeaveByViewModel.h` — `groupTitle`, `groupRows`, `GroupRowModel`
 - `D:\projects\tripplanner\features\leave-by\qml\LeaveByScreen.qml` — YOUR GROUP card
 - `D:\projects\tripplanner\client\fixtures\escape_day6.json` — fixture rows
 - `D:\projects\tripplanner\docs\access-control-contract.md` — T2/T4, `devices`, isolation, feature intake §10

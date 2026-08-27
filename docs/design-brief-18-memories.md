@@ -22,7 +22,7 @@ This document locks the v1 Memories tab. K table and PR Plan are the contract.
 
 ## Overview
 
-The Memories tab is a stub. `D:\projects\tripplanner\client\qml\Destinations.qml:11–12` paints "Captures arrive in a later slice." App-spec **A09+** puts albums, share, and retrospective after the sailing. Product-spec §10.7 locks default-deny. Brief 09 already named `memories.caption` as the user's photo note.
+The Memories tab is a stub. `D:\projects\tripplanner\app\qml\Destinations.qml:11–12` paints "Captures arrive in a later slice." App-spec **A09+** puts albums, share, and retrospective after the sailing. Product-spec §10.7 locks default-deny. Brief 09 already named `memories.caption` as the user's photo note.
 
 This brief destubs the tab. The screen lists and reviews **local** rows in Brief 15's `D:\projects\tripplanner\client\capture\CaptureIndex.h` and `QStandardPaths::AppDataLocation + "/captures/index.json"` (same parent as `ArtworkPipelineLog`). The user may type a caption. The user may confirm trash. The list is empty when Brief 15 wrote nothing. The fixture does not invent memories. Brief 15 does not upload. `backup` is `local_only`.
 
@@ -562,7 +562,7 @@ different from one it could, and the traveler can see which they are looking at.
 
 ### MemoriesViewModel
 
-Plain `QObject`. `QML_NAMED_ELEMENT(Memories)`. `QML_SINGLETON`. Same `create()` pattern as `TodayViewModel` (`D:\projects\tripplanner\client\TodayViewModel.h:85–91`).
+Plain `QObject`. `QML_NAMED_ELEMENT(Memories)`. `QML_SINGLETON`. Same `create()` pattern as `TodayViewModel` (`D:\projects\tripplanner\features\today\TodayViewModel.h:85–91`).
 
 | Property | Class | Text / role |
 |---|---|---|
@@ -861,7 +861,7 @@ There is no personal T4 backup in Brief 15. This tab lists the local index. Opti
 |---|---|
 | `D:\projects\tripplanner\client\capture\CaptureIndex.h` | Consume as written. Drop `markRejected`. `ingestRemote(row, bytes)` matches `remote_id` and `created_by` (**K22**). **Ask Brief 15 to carry two arrays in the one ledger:** `tombstones[]` (**K12**) and `conflicts[]` (**K22**). Both stay inside `index.json`; no sidecar, per Brief 15 K3 |
 | `D:\projects\tripplanner\client\main.cpp` | Glue: construct Brief 15 index, pass to `MemoriesViewModel` |
-| `D:\projects\tripplanner\client\qml\Destinations.qml` | **K23** |
+| `D:\projects\tripplanner\app\qml\Destinations.qml` | **K23** |
 | `D:\projects\tripplanner\app\qml\AppFrame.qml` | Load `MemoriesScreen` |
 | `D:\projects\tripplanner\host\ArtworkSession.h` | `memoriesChannel()` |
 | `D:\projects\tripplanner\host\ArtworkSession.cpp` | Traveler env only |
@@ -1203,7 +1203,7 @@ owns the plan, the waves, and the phases. This plan owns the step list for the M
 ### PR 1 — Destub Memories (honest empty)
 
 - **Title:** Destub the Memories tab with a nullable CaptureIndex
-- **Files:** `D:\projects\tripplanner\client\memories\MemoriesViewModel.h`; `D:\projects\tripplanner\client\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\tests\fake\FakeCaptureIndex.h`; `D:\projects\tripplanner\client\qml\MemoriesScreen.qml`; `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_memories_chrome.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\tools\verify-ui.ps1`
+- **Files:** `D:\projects\tripplanner\client\memories\MemoriesViewModel.h`; `D:\projects\tripplanner\client\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\tests\fake\FakeCaptureIndex.h`; `D:\projects\tripplanner\client\qml\MemoriesScreen.qml`; `D:\projects\tripplanner\app\qml\Destinations.qml`; `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_memories_chrome.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\tools\verify-ui.ps1`
 - **Depends on:** none
 - **Changes:** `page: "memories"`, empty `stubLine`. ViewModel accepts `CaptureIndex *` (null = empty). **Do not add** `client\memories\CaptureIndex.h`. Empty line **"Nothing captured."** All chrome on binds. Gate fails a `memories` key in `escape_day6.json`. Measure `CHROME_BUDGET`; do not raise it unless a literal remains. Ports and Pack stay stubs. No capture host on this tab.
 
@@ -1305,7 +1305,7 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 
 | Path | Why |
 |---|---|
-| `D:\projects\tripplanner\client\qml\Destinations.qml` | Memories stub to destub |
+| `D:\projects\tripplanner\app\qml\Destinations.qml` | Memories stub to destub |
 | `D:\projects\tripplanner\app\qml\AppFrame.qml` | Stub loader |
 | `D:\projects\tripplanner\client\capture\CaptureIndex.h` | Brief 15 store this brief consumes |
 | `docs/design-brief-15-capture.md` | Brief 15 capture design |

@@ -20,7 +20,7 @@ This document locks the Ports tab. K table and PR Plan are the contract.
 
 ## Overview
 
-Bottom-nav Ports is a stub. `D:\projects\tripplanner\client\qml\Destinations.qml` sets `page: "stub"` and `stubLine: "Port days arrive in a later slice."` `D:\projects\tripplanner\client\qml\AppFrame.qml:67–75` loads `StubScreen` for every non-Today tab. Product-spec §17.3 priority 6 is port plans and excursions. The fixture JSON has 17 days, but this tab has no fixture behind it.
+Bottom-nav Ports is a stub. `D:\projects\tripplanner\app\qml\Destinations.qml` sets `page: "stub"` and `stubLine: "Port days arrive in a later slice."` `D:\projects\tripplanner\app\qml\AppFrame.qml:67–75` loads `StubScreen` for every non-Today tab. Product-spec §17.3 priority 6 is port plans and excursions. The fixture JSON has 17 days, but this tab has no fixture behind it.
 
 This brief ships a **new screen**. It is not a swap of one JSON field. The screen lists land days: name, date, and (PR 5) the ashore window. The list is a filter of Brief 10’s full-trip snapshot. The miss path is an honest empty plate. The screen never paints fake ports from `D:\projects\tripplanner\client\fixtures\escape_day6.json`.
 
@@ -32,10 +32,10 @@ This brief ships a **new screen**. It is not a swap of one JSON field. The scree
 
 | Piece | State |
 |---|---|
-| Destinations | `D:\projects\tripplanner\client\qml\Destinations.qml:6–8`. `id: "ports"`, `label: "Ports"`, stub line of 7 words, `page: "stub"`. |
-| Shell | `D:\projects\tripplanner\client\qml\AppFrame.qml:67–75`. Loader is `today` or `stub`. `--page ports` opens the stub. |
-| Stub paint | `D:\projects\tripplanner\client\qml\screens\StubScreen.qml`. Title + line + `Today.fixtureBanner`. |
-| Nav icon | `D:\projects\tripplanner\client\qml\components\NavIcon.qml:32–45`. Three ruled lines. Keep it. |
+| Destinations | `D:\projects\tripplanner\app\qml\Destinations.qml:6–8`. `id: "ports"`, `label: "Ports"`, stub line of 7 words, `page: "stub"`. |
+| Shell | `D:\projects\tripplanner\app\qml\AppFrame.qml:67–75`. Loader is `today` or `stub`. `--page ports` opens the stub. |
+| Stub paint | `D:\projects\tripplanner\app\qml\StubScreen.qml`. Title + line + `Today.fixtureBanner`. |
+| Nav icon | `D:\projects\tripplanner\app\qml\components\NavIcon.qml:32–45`. Three ruled lines. Keep it. |
 | Fixture days | `D:\projects\tripplanner\client\fixtures\escape_day6.json` has 17 `days[]`. Halifax alone has `ashoreRange`. Today walks those rows. Ports does not. |
 | Server days | `D:\projects\tripplanner\host\pb_migrations\002_collections.js:66–80`. T1. No arrival / all-aboard until Brief 12. |
 | Server places | Same file `:82–93`. T5. `listRule` is `null`. Brief 05 **K15**. Seed names in `D:\projects\tripplanner\host\tests\fixtures\reference-trip.js:169–191` do not match `days.port_name`. |
@@ -374,13 +374,13 @@ return viewModel;
 
 ### Shell wiring
 
-`D:\projects\tripplanner\client\qml\Destinations.qml` Ports row:
+`D:\projects\tripplanner\app\qml\Destinations.qml` Ports row:
 
 ```
 { id: "ports", label: "Ports", stubLine: "", page: "ports" }
 ```
 
-`D:\projects\tripplanner\client\qml\AppFrame.qml` **extends** the live Loader. It does not replace `everVisited`.
+`D:\projects\tripplanner\app\qml\AppFrame.qml` **extends** the live Loader. It does not replace `everVisited`.
 
 Today is tab 0. The Repeater still does not load TodayScreen on `--page ports` (`active` is `current || everVisited`). AppFrame therefore binds the Today singleton at frame scope so `Today.create()` runs before any Ports `refresh()`:
 
@@ -671,7 +671,7 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 1 — Honest Ports destination
 
 - **Title:** Replace the Ports stub with an honest empty screen
-- **Files:** `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\PortsScreen.qml`; `D:\projects\tripplanner\client\PortsViewModel.h`; `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
+- **Files:** `D:\projects\tripplanner\app\qml\Destinations.qml`; `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\PortsScreen.qml`; `D:\projects\tripplanner\client\PortsViewModel.h`; `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
 - **Depends on:** none
 - **Changes:** `page: "ports"`, empty `stubLine`. Loader grows `portsPage` with `objectName: "portsScreen"`. ViewModel: `isEmpty` true, `emptyLine` three words. Rename `test_page_ports_is_stub` to `test_page_ports_opens_empty_screen` and find `portsScreen`. Extend `BIND_RE`. Add `Ports.emptyLine` to CHROME. `CHROME_BUDGET` stays 23. No channel. No fixture read.
 
@@ -685,14 +685,14 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 3 — Bind Brief 10 last-good
 
 - **Title:** Paint Ports from the trip repository snapshot
-- **Files:** `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\PortsViewModel.h`; `D:\projects\tripplanner\features\today\TodayViewModel.h/.cpp` (`instance()`, `tripRepository()`); `D:\projects\tripplanner\client\qml\AppFrame.qml` (`todayOwner: Today`; extend `onCurrentChanged`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`
+- **Files:** `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\PortsViewModel.h`; `D:\projects\tripplanner\features\today\TodayViewModel.h/.cpp` (`instance()`, `tripRepository()`); `D:\projects\tripplanner\app\qml\AppFrame.qml` (`todayOwner: Today`; extend `onCurrentChanged`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`
 - **Depends on:** PR 2, **TDD 01 Phase 3 step 3.1** for `ITripRepository`, **step 3.2** for the asynchronous transport, and Brief 10's full-trip last-good behind that interface
 - **Changes:** `setTripRepository` from `TodayViewModel::instance()`. `refresh()` paints `snapshot()` first, then calls `refresh()`; it re-applies on `snapshotChanged`. Fake repository: 17 → 11; status 0 after success keeps 11; idle → empty; empty `200` after 11 keeps 11; sea-only `200` → empty. A test asserts the first paint happens before any reply arrives. No `new ArtworkSession` and no `ArtworkSession::instance()` in Ports. No concrete channel type and no `QNetwork` in `PortsViewModel.h`. No `FixtureTrip` include. `--page ports` with `TP_URL` set: Today is constructed, the repository is configured, the list is not a fake empty. `everVisited` still set.
 
 ### PR 4 — Tap a port to open that Today
 
 - **Title:** Open Today on the tapped port date
-- **Files:** `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\PortsScreen.qml`; `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\features\today\TodayViewModel.h/.cpp` (`selectDate` wrapper); the `ITripRepository` header and its live implementation (`selectDate`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
+- **Files:** `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\PortsScreen.qml`; `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\features\today\TodayViewModel.h/.cpp` (`selectDate` wrapper); the `ITripRepository` header and its live implementation (`selectDate`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\features\today\tests\tst_today_view_model.cpp`
 - **Depends on:** PR 3 and Brief 10 `FixtureTrip::selectDate`
 - **Changes:** Locked tap sequence (**K15**). Tests pin overlay `visible().date` and fixture `data().date`.
 
@@ -718,7 +718,7 @@ PR 1 is the disabled-nav honesty ship. PR 2 is mergeable without a server. PR 3 
 - `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md`
 - `docs/design-brief-10-day-identity.md` Brief 10
 - `docs/design-brief-12-ashore-window.md` Brief 12
-- `D:\projects\tripplanner\client\qml\Destinations.qml`
+- `D:\projects\tripplanner\app\qml\Destinations.qml`
 - `D:\projects\tripplanner\features\today\TodayViewModel.cpp:147–155`
 - `D:\projects\tripplanner\client\SkinController.h`
 - `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` `DAY_DEFS`

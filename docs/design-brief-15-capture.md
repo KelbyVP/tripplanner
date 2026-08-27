@@ -42,9 +42,9 @@ files. One `CaptureIndex` records each file, the clock stamp, the visible day, a
 | Piece | State |
 |---|---|
 | CaptureBar | `D:\projects\tripplanner\features\today\qml\CaptureBar.qml`. Three icon buttons. `onPressed` / `onReleased` / `onClicked` call `flash(Today.toast*)`. No file, no clock, no index. |
-| Today toasts | `TodayViewModel::toastVoiceStart()` at `D:\projects\tripplanner\client\TodayViewModel.cpp:576–594` returns `"Recording voice (fixture)"`. Saved / photo / video are the same shape. `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp:674–681` pins the four strings. |
+| Today toasts | `TodayViewModel::toastVoiceStart()` at `D:\projects\tripplanner\features\today\TodayViewModel.cpp:576–594` returns `"Recording voice (fixture)"`. Saved / photo / video are the same shape. `D:\projects\tripplanner\features\today\tests\tst_today_view_model.cpp:674–681` pins the four strings. |
 | Today layout | `D:\projects\tripplanner\features\today\qml\TodayScreen.qml:20–27`. `Loader` is `active: Theme.phoneChrome`. Windows Today has no capture row. |
-| Theme predicate | `D:\projects\tripplanner\client\qml\theme\Theme.qml:37`. `phoneChrome` is `Qt.platform.os === "android"`. |
+| Theme predicate | `D:\projects\tripplanner\client\qml\Theme.qml:37`. `phoneChrome` is `Qt.platform.os === "android"`. |
 | Word budget | `D:\projects\tripplanner\client\tools\word_budget_check.py:12–13`. CaptureBar is icon-only at rest. Toast strings are not at-rest chrome. BIND_RE allows only `Today` and `LeaveBy`. |
 | Leave-by overlay | `D:\projects\tripplanner\app\qml\AppFrame.qml:14–15`, `81–85`. `leaveByOpen: initialPage === "leaveby"`. Not a Destinations tab. Unknown `--page` ids fall through to Today (`AppFrame.qml:12–14`). |
 | `memories` | `D:\projects\tripplanner\host\pb_migrations\002_collections.js:244–275`. T4. Kinds `photo`, `voice`, `note`, `video`. File field `media`, **max 52 428 800 bytes (50 MiB)**, `protected: true`. Seed already writes Scope A/B/C rows (`D:\projects\tripplanner\host\tests\fixtures\reference-trip.js:568–619`). |
@@ -2148,8 +2148,8 @@ Document defaults below. Reopen one only with a new argument.
 | `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` | Transport shape (unchanged) |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 | Wave order; Brief 15 → 18; shared locks |
 | `D:\projects\tripplanner\features\today\qml\CaptureBar.qml` | Fixture toasts to replace |
-| `D:\projects\tripplanner\client\TodayViewModel.cpp:576–594` | Toast getters |
-| `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp:674–681` | Toast pins |
+| `D:\projects\tripplanner\features\today\TodayViewModel.cpp:576–594` | Toast getters |
+| `D:\projects\tripplanner\features\today\tests\tst_today_view_model.cpp:674–681` | Toast pins |
 | `D:\projects\tripplanner\host\ArtworkTransport.h` | GET/POST only |
 | `D:\projects\tripplanner\host\ArtworkSession.cpp:33–48` | Artwork mailbox |
 | `D:\projects\tripplanner\app\qml\AppFrame.qml:12–15` | Leave-by overlay to copy |
@@ -2227,7 +2227,7 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
 ### PR 2 — CaptureController, two-button bar, overlay
 
 - **Title:** Replace fixture capture toasts with a controller and a leave-by-style overlay
-- **Files:** `D:\projects\tripplanner\client\capture\CaptureController.h`; `D:\projects\tripplanner\client\capture\CaptureController.cpp`; `D:\projects\tripplanner\client\capture\CaptureSources.h`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\features\today\qml\CaptureBar.qml`; `D:\projects\tripplanner\client\qml\CaptureScreen.qml`; `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_capture_controller.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
+- **Files:** `D:\projects\tripplanner\client\capture\CaptureController.h`; `D:\projects\tripplanner\client\capture\CaptureController.cpp`; `D:\projects\tripplanner\client\capture\CaptureSources.h`; `D:\projects\tripplanner\features\today\TodayViewModel.h`; `D:\projects\tripplanner\features\today\TodayViewModel.cpp`; `D:\projects\tripplanner\features\today\qml\CaptureBar.qml`; `D:\projects\tripplanner\client\qml\CaptureScreen.qml`; `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_capture_controller.cpp`; `D:\projects\tripplanner\features\today\tests\tst_today_view_model.cpp`
 - **Depends on:** PR 1
 - **Changes:** Fake sources write fixture bytes. Locked toasts. `Today.toast*` removed. `captureOpen` overlay. **Do not touch `Destinations.qml`.** `setDayStamp` uses the K9 order (`extra` → fixture → 0). `drain()` is a no-op. Gate: take with a live fake `ArtworkSession` records zero transport calls. First-use toast + `app_state.json` flag (**K21**). Level property 0 on fake.
 
