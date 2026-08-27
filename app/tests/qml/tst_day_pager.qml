@@ -2,6 +2,9 @@ import QtQuick
 import QtQuick.Window
 import QtTest
 import TripPlanner
+import TripPlanner.Today
+import TripPlanner.LeaveBy
+import TripPlanner.Skin
 
 // Today and FixtureTrip are process singletons. Every case restores
 // the live day so later suites still see Halifax.

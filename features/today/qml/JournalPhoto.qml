@@ -1,5 +1,5 @@
 import QtQuick
-import TripPlanner
+import TripPlanner.Skin
 
 Item {
     id: photoBlock

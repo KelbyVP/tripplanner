@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import TripPlanner
+import TripPlanner.Today
+import TripPlanner.Skin
 
 // The sheet must grow from the tapped row even when the page is not at
 // the window origin. Look-lock uses the desktop preview: AppFrame centres

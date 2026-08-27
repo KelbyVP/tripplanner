@@ -8,4 +8,4 @@ From Today, tap the red leave-by cue. Back returns to Today. No bottom-nav tab.
 
 ## Gotchas
 
-GroupLine.cpp must include kit `SlackLadder.h`, not `LeaveByEngine.h`. Group feed types live in kit `GroupFeed.h`. Walk minutes come from `walk_manifest.json` (`source: pipeline`).
+QML module is `TripPlanner.LeaveBy`. GroupLine.cpp must include kit `SlackLadder.h`, not `LeaveByEngine.h`. Group feed types live in kit `GroupFeed.h`. Walk minutes come from `walk_manifest.json` (`source: pipeline`).

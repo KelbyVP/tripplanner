@@ -2,25 +2,13 @@
 set(TP_ONNXRUNTIME_VERSION "1.21.0")
 set(TP_ONNXRUNTIME_WIN_X64_SHA256 "5c07bb2805cd666dda75fa9bfa60e75f2f90d478b952298dd9d55c00740d81bf")
 
-# QML_ELEMENT types and caches that straddle Feature/Client/Host compile here
-# so the one TripPlanner URI owns them.
+# Device-only arm64 probe. Linked on Android, never this list.
 set(TP_CORE_SOURCES
-    ${CMAKE_SOURCE_DIR}/features/today/TodayViewModel.cpp
-    ${CMAKE_SOURCE_DIR}/features/leave-by/LeaveByViewModel.cpp
-    ${CMAKE_SOURCE_DIR}/client/SkinController.cpp
-    ${CMAKE_SOURCE_DIR}/client/LeaveByCache.cpp
-    ${CMAKE_SOURCE_DIR}/client/LeaveByNotifier.cpp
     Fonts.cpp
 )
-# Device-only arm64 probe. Linked on Android, never this list.
 set(TP_SOURCES ${TP_CORE_SOURCES})
 qt_add_library(TripPlannerCore STATIC ${TP_CORE_SOURCES})
-target_include_directories(TripPlannerCore PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/features/today
-    ${CMAKE_SOURCE_DIR}/features/leave-by
-    ${CMAKE_SOURCE_DIR}/client
-    ${CMAKE_SOURCE_DIR}/host)
+target_include_directories(TripPlannerCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerCore PUBLIC
     TripPlannerToday
     TripPlannerLeaveBy
@@ -31,7 +19,6 @@ target_link_libraries(TripPlannerCore PUBLIC
 tp_forbid_network(TripPlannerCore)
 
 set_source_files_properties(
-    qml/theme/Theme.qml
     qml/Destinations.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
@@ -49,38 +36,22 @@ tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_port.webp" "ass
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_sea.webp" "assets/placeholders/plate_sea.webp")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_embark.webp" "assets/placeholders/plate_embark.webp")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_disembark.webp" "assets/placeholders/plate_disembark.webp")
-function(tp_feature_qml abs alias)
-    set_source_files_properties("${abs}" PROPERTIES
-        QT_RESOURCE_ALIAS "${alias}"
-        QT_QML_SKIP_CACHEGEN ON)
-endfunction()
-tp_feature_qml("${CMAKE_SOURCE_DIR}/features/today/qml/TodayScreen.qml" "qml/screens/TodayScreen.qml")
-tp_feature_qml("${CMAKE_SOURCE_DIR}/features/today/qml/DiaryEntry.qml" "qml/components/DiaryEntry.qml")
-tp_feature_qml("${CMAKE_SOURCE_DIR}/features/today/qml/OccasionSheet.qml" "qml/components/OccasionSheet.qml")
-tp_feature_qml("${CMAKE_SOURCE_DIR}/features/today/qml/JournalPhoto.qml" "qml/components/JournalPhoto.qml")
-tp_feature_qml("${CMAKE_SOURCE_DIR}/features/leave-by/qml/LeaveByScreen.qml" "qml/screens/LeaveByScreen.qml")
-
 qt_add_qml_module(TripPlannerCore
     URI TripPlanner
     VERSION 1.0
     DEPENDENCIES
         QtQuick
         QtQuick.Controls
+        TripPlanner.Today
+        TripPlanner.LeaveBy
+        TripPlanner.Skin
     QML_FILES
         qml/main.qml
         qml/AppFrame.qml
         qml/Destinations.qml
-        qml/theme/Theme.qml
         qml/StubScreen.qml
         qml/components/JillBottomNav.qml
-        qml/components/CaptureBar.qml
-        qml/components/JournalGrain.qml
         qml/components/NavIcon.qml
-        ${CMAKE_SOURCE_DIR}/features/today/qml/TodayScreen.qml
-        ${CMAKE_SOURCE_DIR}/features/today/qml/DiaryEntry.qml
-        ${CMAKE_SOURCE_DIR}/features/today/qml/OccasionSheet.qml
-        ${CMAKE_SOURCE_DIR}/features/today/qml/JournalPhoto.qml
-        ${CMAKE_SOURCE_DIR}/features/leave-by/qml/LeaveByScreen.qml
     RESOURCES
         ${TP_CLIENT_ASSETS}/fixtures/escape_day6.json
         ${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json
@@ -114,7 +85,9 @@ target_link_libraries(TripPlannerAttach PUBLIC TripPlannerNetwork TripPlannerCor
 
 qt_add_executable(TripPlannerApp main.cpp)
 target_link_libraries(TripPlannerApp PRIVATE
-    TripPlannerCore TripPlannerCoreplugin TripPlannerNetwork TripPlannerAttach)
+    TripPlannerCore TripPlannerCoreplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerClientplugin
+    TripPlannerNetwork TripPlannerAttach)
 
 if(WIN32)
     target_sources(TripPlannerApp PRIVATE

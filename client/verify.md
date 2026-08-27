@@ -8,4 +8,4 @@ Not a screen. Look-lock and idle Today paint the design fixture this home loads.
 
 ## Gotchas
 
-`DayTripRepository`, `LeaveByCache`, `LeaveByNotifier`, `DayIdentityCache`, and `SkinController` live in this folder but compile on Host or the QML module because they bind Host channels or QML_ELEMENT types. Do not add `Qt6::Network` here.
+Caches and the Skin singleton compile here. `DayTripRepository` is Host (it includes `AssetChannel`). Do not add `Qt6::Network` here. Theme.qml lives on the `TripPlanner.Skin` module so Feature QML can import it without a cycle against the app URI.

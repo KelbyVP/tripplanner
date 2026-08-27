@@ -25,11 +25,11 @@ Path: `.github/workflows/ci.yml`. One job. It runs `tools/keel-check.ps1`, then 
 
 ## App wiring
 
-`app/main.cpp`. QML singletons `Today`, `LeaveBy`, and `Skin`. Launch is `app/tools/launch.ps1`. App CMake owns the executable and the one `TripPlanner` QML module. Adding a Feature adds one link line in `app/CMakeLists.txt`.
+`app/main.cpp`. QML singletons `Today` (`TripPlanner.Today`), `LeaveBy` (`TripPlanner.LeaveBy`), and `Skin` (`TripPlanner.Skin`). Launch is `app/tools/launch.ps1`. App CMake owns the executable and the shell `TripPlanner` QML module. Adding a Feature adds one link line in `app/CMakeLists.txt`.
 
 ## Host
 
-This product has a Host. The other machine is PocketBase on SERVER-2019, Tailscale `100.102.12.105:8091`. Host owns migrations, hook rules, pipeline enqueue, the Qt artwork/caption/walk/checkin channel, and ops scripts under `host/`. Client still executes local caches (`JsonFileStore`, artwork and walk manifests).
+This product has a Host. The other machine is PocketBase on SERVER-2019, Tailscale `100.102.12.105:8091`. Host owns migrations, hook rules, pipeline enqueue, the Qt artwork/caption/walk/checkin channel, `DayTripRepository`, Host CLI under `host/tools/`, and Node tests under `host/tests/`. Client still executes local caches (`JsonFileStore`, artwork and walk manifests).
 
 Dad2023 also runs Ollama and ComfyUI for asset workers. Those workers are Host, not Features. They are Node. They are not the Qt app.
 
@@ -48,4 +48,4 @@ Headings in `keel-gate.json` `verify_headings` are required on every Feature `ve
 
 Not Features: `FixtureRepository` and `JsonFileStore` (Client), PocketBase and the artwork/caption/walk/checkin channel (Host), curated packs and TimeDomain / SlackLadder / GroupFeed / SkinCatalogue / SyncChip (kit), `main.cpp` and QML shell singletons (app wiring), caption and walk providers (Host workers), vendored `comfy-client` (kit, sourced from kvp-shared).
 
-Named exceptions (Rule 7): Node tests stay at repo `tests/` until a later split; Host CLI stays at repo `tools/` (keel-check and both product gates live there); Group is a leave-by sub-feature, not `features/group`; production destination `Z:\Dad\Coding\TripPlanner\pb\` is unchanged this session. `data/` packs stay at `data/` until kit CMake lists them.
+Named exceptions (Rule 7): Group is a leave-by sub-feature, not `features/group`; production destination `Z:\Dad\Coding\TripPlanner\pb\` is unchanged this session. No `features/group`.

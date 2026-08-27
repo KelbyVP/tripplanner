@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import TripPlanner
+import TripPlanner.Today
+import TripPlanner.LeaveBy
+import TripPlanner.Skin
 
 // The phone shell: one tab stack over one bottom nav. Leave-by is a stack
 // push from Today, not a tab.

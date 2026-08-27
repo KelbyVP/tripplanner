@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
 import TripPlanner
+import TripPlanner.Today
+import TripPlanner.Skin
 
 // Bindings, not tautologies: assert the resolved path string, never
 // source === Today.heroSource, and never stamp.color === Skin.stampFill.

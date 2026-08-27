@@ -2,20 +2,16 @@ set(TP_SOURCES
     AssetChannel.cpp
     AssetDescriptor.cpp
     ArtworkEnsure.cpp
-    DayIdentityProject.cpp
     DayIdentityDescriptor.cpp
     OccasionMapper.cpp
     OccasionDescriptor.cpp
     CheckinDescriptor.cpp
     AssetReplyRouter.cpp
     ArtworkPipelineLog.cpp
-    ${CMAKE_SOURCE_DIR}/client/DayTripRepository.cpp
-    ${CMAKE_SOURCE_DIR}/client/DayIdentityCache.cpp
+    DayTripRepository.cpp
 )
 qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
-target_include_directories(TripPlannerHost PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/client)
+target_include_directories(TripPlannerHost PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerHost PUBLIC TripPlannerClient TripPlannerKit Qt6::Core Qt6::Gui Qt6::Qml)
 tp_forbid_network(TripPlannerHost)
 

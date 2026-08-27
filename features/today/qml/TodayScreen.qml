@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import TripPlanner
+import TripPlanner.Skin
 
 // Every string arrives finished from the ViewModel.
 Item {

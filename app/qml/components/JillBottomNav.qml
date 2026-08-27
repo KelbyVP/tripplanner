@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import TripPlanner
+import TripPlanner.Skin
 
 // The icons are drawn from Rectangle primitives, not written as glyphs, so no
 // destination can ever fall back to a tofu box on a device that lacks a symbol.

@@ -17,16 +17,14 @@ Do not mkdir Features for briefs 15–18. StubScreen + Destinations stay **app**
 
 | Home | Owns |
 | --- | --- |
-| `kit/` | TimeDomain, TripData.h, GroupFeed+GroupLineRow (`GroupFeed.h`), `ladderOf` (`SlackLadder.h`/`.cpp` extracted from LeaveByEngine), SyncChip, SkinCatalogue |
-| `client/` | JsonFileStore, ITripRepository, FixtureRepository, FixtureTrip, TripDataParser, HeroResolve, DayTripRepository, DayIdentityCache, ArtworkCache, LeaveByCache, LeaveByNotifier, SkinController |
-| `host/` | C++ channel (AssetChannel, descriptors, ArtworkSession without ViewModel includes, QNetwork transport, BlockedQmlNetwork, OccasionMapper, DayIdentityProject, ArtworkEnsure, AssetReplyRouter, PipelineLog) AND PocketBase (`pb_hooks`, `pb_migrations`, `pocketbase.exe`, secrets, `pb_data`). Host CLI stays at repo `tools/` this session. |
-| `app/` | main.cpp, FaceProbe, Fonts, QML shell (main, AppFrame, Destinations, StubScreen, Theme.qml, JillBottomNav, CaptureBar, JournalGrain, NavIcon), Android, icons, DeployQtRuntime, launch scripts, the Qt executable and the one `qt_add_qml_module` URI `TripPlanner` |
+| `kit/` | TimeDomain, TripData.h, DayIdentity structs + DayIdentityProject, GroupFeed+GroupLineRow (`GroupFeed.h`), `ladderOf` (`SlackLadder.h`/`.cpp`), SyncChip, SkinCatalogue, curated packs (`kit/data/`), vendored `comfy-client` (`kit/vendor/`) |
+| `client/` | JsonFileStore, ITripRepository, FixtureRepository, FixtureTrip, TripDataParser, HeroResolve, DayIdentityCache, ArtworkCache, LeaveByCache, LeaveByNotifier, SkinController, Theme.qml (`TripPlanner.Skin`) |
+| `host/` | C++ channel (AssetChannel, descriptors, ArtworkSession without ViewModel includes, QNetwork transport, BlockedQmlNetwork, OccasionMapper, DayTripRepository, ArtworkEnsure, AssetReplyRouter, PipelineLog), Host CLI (`host/tools/`), Node tests (`host/tests/`), AND PocketBase (`pb_hooks`, `pb_migrations`, `pocketbase.exe`, secrets, `pb_data`) |
+| `app/` | main.cpp, FaceProbe, Fonts, QML shell (main, AppFrame, Destinations, StubScreen, JillBottomNav, NavIcon), Android, icons, DeployQtRuntime, launch scripts, the Qt executable and the shell `qt_add_qml_module` URI `TripPlanner` |
 
-Stay at repo `tools/`: keel-check, keel-gate.json, verify.ps1, Host CLI, and `verify-ui.ps1` (move from `client/tools/verify-ui.ps1`). Update `.github/workflows/ci.yml` Client step to `./tools/verify-ui.ps1`.
+Stay at repo `tools/`: keel-check, keel-gate.json, verify.ps1, verify-ui.ps1, hook-require-model-tier.mjs, hook-block-destructive-git.mjs.
 
-Node tests: keep `tests/` at repo root. Update `pb/` strings to `host/`. Per-owner test CMake is not this change.
-
-`data/` curated packs stay at `data/` this session.
+CaptureBar and JournalGrain compile with Today (they bind Today / only paint on Today).
 
 ## Illegal-edge fixes (must land with the moves)
 
@@ -66,4 +64,4 @@ Do not deploy. Ops scripts that copy to `Z:\Dad\Coding\TripPlanner\pb\` keep tha
 
 ## Out of this change
 
-Import DAG as a Layer 2 check. Per-class test inventory split. Host CLI move into `host/tools/`. `data/` → `kit/data/`. Briefs 15–18 Feature folders. Live `:8091` folder rename.
+Import DAG as a Layer 2 check. Per-class test inventory split. Briefs 15–18 Feature folders. Live `:8091` folder rename.

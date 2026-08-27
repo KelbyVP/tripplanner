@@ -721,7 +721,8 @@ void TstLeaveByEngine::theEngineSourcesStayAscii()
     // The middle dot and the minus are code points, never literal bytes, so no
     // compiler codepage guess can change what is painted.
     for (const QString &relative : {QStringLiteral("features/leave-by/LeaveByEngine.h"),
-                                    QStringLiteral("features/leave-by/LeaveByEngine.cpp")}) {
+                                    QStringLiteral("features/leave-by/LeaveByEngine.cpp"),
+                                    QStringLiteral("kit/LeaveByTypes.h")}) {
         const QString body = readSource(relative);
         QVERIFY(!body.isEmpty());
         for (const QChar ch : body)
@@ -738,7 +739,7 @@ void TstLeaveByEngine::theInputsCarryNoGangwayOpenAndNoTenderOut()
     // is display only, and tender_out_min is product 6.1's outbound leg. Neither
     // can be subtracted by accident if neither can be read.
     const QString header =
-        withoutComments(readSource(QStringLiteral("features/leave-by/LeaveByEngine.h")));
+        withoutComments(readSource(QStringLiteral("kit/LeaveByTypes.h")));
     QVERIFY(!header.isEmpty());
     QVERIFY(!header.contains(QStringLiteral("gangwayOpen")));
     QVERIFY(!header.contains(QStringLiteral("tenderOut")));
@@ -763,12 +764,16 @@ void TstLeaveByEngine::theEngineVersionLivesBesideTheRules()
 {
     // A formula edit and the constant that invalidates cached snapshots sit in
     // one file, so the bump cannot be forgotten in another.
-    const QString header =
+    const QString types =
+        withoutComments(readSource(QStringLiteral("kit/LeaveByTypes.h")));
+    QVERIFY(types.contains(QStringLiteral("kEngineVersion")));
+    const QString engine =
         withoutComments(readSource(QStringLiteral("features/leave-by/LeaveByEngine.h")));
-    QVERIFY(header.contains(QStringLiteral("kEngineVersion")));
+    QVERIFY2(engine.contains(QStringLiteral("LeaveByTypes.h")),
+             "the engine must include the types file that holds kEngineVersion");
     const QString cache = readSource(QStringLiteral("client/LeaveByCache.h"));
     QVERIFY2(!cache.contains(QStringLiteral("kEngineVersion")),
-             "the version constant belongs beside the rules it versions");
+             "the version constant belongs in kit with the snapshot types");
 }
 
 QTEST_MAIN(TstLeaveByEngine)

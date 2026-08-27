@@ -1,0 +1,422 @@
+/**
+ * Export approved artwork into client/assets/artwork (Brief 08).
+ *
+ *   node host/tools/export-artwork-bundle.mjs
+ *   node host/tools/export-artwork-bundle.mjs --dry-run
+ */
+import fs from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
+import { repoRoot } from "./lib/repo-root.mjs"
+import {
+  nextBundleVersion,
+  pickPublishSet as assetPickPublishSet,
+} from "./asset-export-lib.mjs"
+
+/** Bundle versioning is not artwork's; both exporters held the same body. */
+export { nextBundleVersion }
+
+export function sha256Bytes(buf) {
+  return promptLib.sha256Bytes(buf)
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const root = repoRoot()
+
+export function deliverName(key, sha256) {
+  return String(key) + "." + String(sha256).slice(0, 8) + ".webp"
+}
+
+/**
+ * Newest artwork row per `subject_key|role`.
+ *
+ * An ADAPTER over the one publish order in `asset-export-lib.mjs`. Artwork rows
+ * always carry a role from the style pack, so there is no role default to
+ * supply -- that, and only that, is what differs from the caption twin. The
+ * comparator itself is no longer held here: two copies of it are why the
+ * missing tiebreak (C46) survived the autodate fix.
+ */
+export function pickPublishSet(rows) {
+  return assetPickPublishSet(rows, "")
+}
+
+function rowKey(row) {
+  if (row && row.bundle_key) return String(row.bundle_key)
+  return promptLib.deriveBundleKey(row || {})
+}
+
+export function planExport({
+  approved,
+  published,
+  review,
+  existingFiles,
+  existingManifest,
+  fixtureKeys,
+  todayUtc,
+}) {
+  const issues = []
+  const live = [].concat(published || [], approved || [])
+  const { publish, supersede } = pickPublishSet(live)
+  const entries = {}
+  const writes = []
+  const named = new Set(["artwork_manifest.json"])
+  for (const row of publish) {
+    const key = rowKey(row)
+    if (row.status === "published") {
+      const prev =
+        existingManifest &&
+        existingManifest.entries &&
+        existingManifest.entries[key]
+      const fileOnDisk =
+        prev &&
+        prev.file &&
+        (!existingFiles || existingFiles.includes(prev.file))
+      if (fileOnDisk) {
+        entries[key] = prev
+        named.add(prev.file)
+        continue
+      }
+      issues.push("refusing to drop live key " + key)
+      continue
+    }
+    const sha = row.image_sha256 || ""
+    if (!sha) {
+      issues.push("approved row " + row.id + " missing image_sha256")
+      continue
+    }
+    let size
+    try {
+      size = deliverSizeFor(row.role)
+    } catch (err) {
+      issues.push(String(err && err.message ? err.message : err))
+      continue
+    }
+    entries[key] = {
+      w: size.width,
+      h: size.height,
+      sha256: sha,
+    }
+    writes.push({ key, row })
+  }
+  const remove = (existingFiles || []).filter((name) => !named.has(name))
+  const protectedKeys = new Set(fixtureKeys || [])
+  if (existingManifest && existingManifest.entries) {
+    for (const key of Object.keys(existingManifest.entries)) {
+      protectedKeys.add(key)
+    }
+  }
+  const liveKeys = new Set(publish.map(rowKey))
+  for (const key of protectedKeys) {
+    if (!entries[key] && liveKeys.has(key)) {
+      issues.push("refusing to drop live key " + key)
+    }
+  }
+  const reviewSkipped = (review || []).length
+  return {
+    ok: issues.length === 0,
+    issues,
+    writes,
+    remove,
+    publish: writes.map((w) => w.row),
+    supersede,
+    reviewSkipped,
+    manifest: {
+      bundle_version: nextBundleVersion(existingManifest, todayUtc),
+      style_version: pack.pack_version,
+      entries,
+    },
+  }
+}
+
+export function applyExport(plan, destDir, writer) {
+  if (!plan.ok) return { ok: false, issues: plan.issues }
+  if (plan.dryRun) return { ok: true, dryRun: true }
+  fs.mkdirSync(destDir, { recursive: true })
+  if (typeof writer === "function") {
+    for (const item of plan.writes) writer(destDir, item)
+  }
+  const dest = path.join(destDir, "artwork_manifest.json")
+  const tmp = dest + ".tmp"
+  fs.writeFileSync(tmp, JSON.stringify(plan.manifest, null, 2) + "\n", "utf8")
+  fs.renameSync(tmp, dest)
+  for (const name of plan.remove) {
+    const p = path.join(destDir, name)
+    if (fs.existsSync(p)) fs.unlinkSync(p)
+  }
+  return {
+    ok: true,
+    published: plan.writes.length,
+    superseded: (plan.supersede || []).length,
+    removed: plan.remove.length,
+  }
+}
+
+export function listDestFiles(destDir) {
+  if (!destDir || !fs.existsSync(destDir)) return []
+  return fs.readdirSync(destDir)
+}
+
+export function readExistingManifest(destDir) {
+  if (!destDir) return null
+  const p = path.join(destDir, "artwork_manifest.json")
+  if (!fs.existsSync(p)) return null
+  try {
+    return JSON.parse(fs.readFileSync(p, "utf8"))
+  } catch (err) {
+    return null
+  }
+}
+
+export function deliverSizeFor(role) {
+  const recipe = roleRecipe(role)
+  return { width: recipe.deliver[0], height: recipe.deliver[1] }
+}
+
+export function loadFixtureKeys(fixturePath) {
+  const p =
+    fixturePath ||
+    path.join(root, "client", "fixtures", "escape_day6.json")
+  if (!fs.existsSync(p)) return []
+  try {
+    const json = JSON.parse(fs.readFileSync(p, "utf8"))
+    const keys = []
+    if (json.artworkKey) keys.push(json.artworkKey)
+    for (const day of json.days || []) {
+      if (day && day.artworkKey) keys.push(day.artworkKey)
+    }
+    for (const occ of json.occasions || []) {
+      if (occ.artworkKey) keys.push(occ.artworkKey)
+    }
+    return keys
+  } catch (err) {
+    return []
+  }
+}
+
+export function dayDateKey(date) {
+  return String(date == null ? "" : date).slice(0, 10)
+}
+
+/**
+ * Map each PB day date to the published (or approved) bundle key for that stop.
+ * A stop is subjectKey(days, day, ARTWORK_OF.days): country + port_name.
+ * Days that share a stop share one key.
+ */
+export function dateToArtworkKeyMap(days, artworks) {
+  const spec = catalog.ARTWORK_OF.days
+  const bySubject = {}
+  for (const row of artworks || []) {
+    if (!row) continue
+    const status = row.status
+    if (status && status !== "published" && status !== "approved") continue
+    const subject = row.subject_key
+    if (!subject) continue
+    const key = row.bundle_key || promptLib.deriveBundleKey(row)
+    if (!bySubject[subject] || status === "published") {
+      bySubject[subject] = String(key)
+    }
+  }
+  const map = {}
+  for (const day of days || []) {
+    if (!day || !day.date) continue
+    const subject = promptLib.subjectKey("days", day, spec)
+    const dateKey = dayDateKey(day.date)
+    if (dateKey && bySubject[subject]) map[dateKey] = bySubject[subject]
+  }
+  return map
+}
+
+/**
+ * Copy a fixture and set day.artworkKey from date → key.
+ * Does not mutate the input. Days with no map entry keep their existing key.
+ */
+export function stampFixtureArtworkKeys(fixture, dateMap) {
+  const src = fixture && typeof fixture === "object" ? fixture : {}
+  const map = dateMap || {}
+  if (!Array.isArray(src.days)) return { ...src }
+  return {
+    ...src,
+    days: src.days.map((day) => {
+      if (!day || typeof day !== "object") return day
+      const stamped = day.date ? map[dayDateKey(day.date)] : undefined
+      if (stamped) return { ...day, artworkKey: String(stamped) }
+      return { ...day }
+    }),
+  }
+}
+
+/**
+ * Read a fixture, stamp stop keys, write atomically.
+ * Returns the stamped object, or { ok:false, error } if the file is missing.
+ */
+export function writeStampedFixture(fixturePath, days, artworks) {
+  try {
+    const raw = fs.readFileSync(fixturePath, "utf8")
+    const json = JSON.parse(raw)
+    const stamped = stampFixtureArtworkKeys(
+      json,
+      dateToArtworkKeyMap(days, artworks)
+    )
+    const tmp = String(fixturePath) + ".tmp"
+    fs.writeFileSync(tmp, JSON.stringify(stamped, null, 2) + "\n", "utf8")
+    fs.renameSync(tmp, fixturePath)
+    return stamped
+  } catch (err) {
+    return {
+      ok: false,
+      error: String(err && err.message ? err.message : err),
+    }
+  }
+}
+
+function defaultWriter(bytesByFile) {
+  return (dest, item) => {
+    const bytes = bytesByFile[item.file]
+    if (bytes) fs.writeFileSync(path.join(dest, item.file), bytes)
+  }
+}
+
+export async function downloadArtworkImage(pb, row, fetchFn) {
+  const name = row && row.image
+  if (!name) {
+    throw new Error("artwork " + (row && row.id) + " has no image")
+  }
+  let url = pb.files.getURL(row, name)
+  if (pb.files && typeof pb.files.getToken === "function") {
+    try {
+      const fileToken = await pb.files.getToken()
+      if (fileToken) {
+        const parsed = new URL(url)
+        parsed.searchParams.set("token", String(fileToken))
+        url = parsed.toString()
+      }
+    } catch {
+      // Protected token is optional. Fall back to the bare file URL.
+    }
+  }
+  const impl = fetchFn || fetch
+  const headers = {}
+  if (pb.authStore && pb.authStore.token) {
+    headers.Authorization = pb.authStore.token
+  }
+  const res = await impl(url, { headers })
+  if (!res.ok) throw new Error("download failed " + res.status)
+  const ab = await res.arrayBuffer()
+  return Buffer.from(ab)
+}
+
+function finalizeConverted(plan, files) {
+  const named = new Set(["artwork_manifest.json"])
+  for (const ent of Object.values(plan.manifest.entries)) {
+    if (ent && ent.file) named.add(ent.file)
+  }
+  plan.remove = (files || []).filter((name) => !named.has(name))
+}
+
+/**
+ * Plan, write, and mark published after the manifest write succeeds.
+ * convertImage is required whenever the plan would write a file.
+ */
+export async function runExport({
+  pb,
+  destDir,
+  dryRun,
+  todayUtc,
+  downloadImage,
+  convertImage,
+  writer,
+  existingFiles,
+  existingManifest,
+  fixtureKeys,
+}) {
+  const approved = await pb.collection("artworks").getFullList({
+    filter: 'status = "approved"',
+  })
+  const published = await pb.collection("artworks").getFullList({
+    filter: 'status = "published"',
+  })
+  const review = await pb.collection("artworks").getFullList({
+    filter: 'status = "review"',
+  })
+  const files =
+    existingFiles || listDestFiles(destDir)
+  const manifest =
+    existingManifest !== undefined
+      ? existingManifest
+      : readExistingManifest(destDir)
+  const plan = planExport({
+    approved,
+    published,
+    review,
+    existingFiles: files,
+    existingManifest: manifest,
+    fixtureKeys: fixtureKeys || loadFixtureKeys(),
+    todayUtc,
+  })
+  if (!plan.ok) {
+    return {
+      ok: false,
+      issues: plan.issues,
+      published: 0,
+      superseded: 0,
+      removed: 0,
+      plan,
+    }
+  }
+  if (dryRun) {
+    plan.dryRun = true
+    return {
+      ok: true,
+      dryRun: true,
+      published: plan.writes.length,
+      superseded: (plan.supersede || []).length,
+      removed: plan.remove.length,
+      plan,
+    }
+  }
+  if (plan.writes.length > 0 && typeof convertImage !== "function") {
+    return {
+      ok: false,
+      issues: ["convertImage required"],
+      published: 0,
+      superseded: 0,
+      removed: 0,
+      plan,
+    }
+  }
+  const bytesByFile = {}
+  const fetchImage =
+    typeof downloadImage === "function"
+      ? downloadImage
+      : (row) => downloadArtworkImage(pb, row)
+  for (const item of plan.writes) {
+    let bytes = await fetchImage(item.row)
+    bytes = await convertImage(bytes, deliverSizeFor(item.row.role))
+    const sha = sha256Bytes(bytes)
+    const size = deliverSizeFor(item.row.role)
+    const file = deliverName(item.key, sha)
+    item.file = file
+    plan.manifest.entries[item.key] = {
+      file,
+      w: size.width,
+      h: size.height,
+      sha256: sha,
+    }
+    bytesByFile[file] = bytes
+  }
+  finalizeConverted(plan, files)
+  const applied = applyExport(
+    plan,
+    destDir,
+    typeof writer === "function" ? writer : defaultWriter(bytesByFile)
+  )
+  if (!applied.ok) return { ...applied, plan }
+  for (const item of plan.writes) {
+    await pb.collection("artworks").update(item.row.id, { status: "published" })
+  }
+  for (const row of plan.supersede || []) {
+    await pb.collection("artworks").update(row.id, { status: "superseded" })
+  }
+  return { ...applied, plan }
+}

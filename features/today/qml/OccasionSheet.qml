@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import TripPlanner
+import TripPlanner.Skin
 
 // `expand` is the only animated number so no coordinate is assigned by hand.
 Popup {

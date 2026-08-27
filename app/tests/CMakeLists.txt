@@ -245,7 +245,10 @@ tp_install_qt_conf(tst_artwork_channel)
 qt_add_executable(tst_qml tst_qml_main.cpp)
 set_target_properties(tst_qml PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(tst_qml PRIVATE TripPlannerCore TripPlannerCoreplugin Qt6::QuickTest Qt6::Qml)
+target_link_libraries(tst_qml PRIVATE
+    TripPlannerCore TripPlannerCoreplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerClientplugin
+    Qt6::QuickTest Qt6::Qml)
 target_compile_definitions(tst_qml PRIVATE
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml COMMAND tst_qml)

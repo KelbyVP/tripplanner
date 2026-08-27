@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import TripPlanner
+import TripPlanner.Skin
 
 // Page ground is Skin.navy. Numbers come from LeaveBy.
 Item {

@@ -1,5 +1,5 @@
 import QtQuick
-import TripPlanner
+import TripPlanner.Skin
 
 // A destination that is not built yet. The caller supplies the copy, so this
 // screen borrows nothing from another screen's ViewModel.

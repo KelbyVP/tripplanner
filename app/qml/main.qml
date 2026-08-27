@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
-import TripPlanner
+import TripPlanner.Skin
 
 // ApplicationWindow, not Window: Popup and Button need the window overlay for
 // correct modal parenting.

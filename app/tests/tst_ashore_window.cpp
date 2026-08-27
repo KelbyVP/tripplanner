@@ -378,8 +378,8 @@ void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
     // live/last-good), plus the diary's sort. A fifth is an unnamed one and
     // this fails on it.
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::parseShipHhmm")),
-             QStringList({QStringLiteral("client/DayTripRepository.cpp"),
-                          QStringLiteral("client/ITripRepository.h"),
+             QStringList({QStringLiteral("client/ITripRepository.h"),
+                          QStringLiteral("host/DayTripRepository.cpp"),
                           QStringLiteral("host/OccasionMapper.cpp")}));
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::formatShip12")),
              QStringList({QStringLiteral("features/leave-by/LeaveByEngine.cpp"),
@@ -397,7 +397,7 @@ void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
     // fourth: the painter, and the two layers that carry the strings. None of
     // them parses or formats a clock - they copy, and the seam converts.
     for (const QString &relative : {QStringLiteral("features/today/TodayViewModel.cpp"),
-                                    QStringLiteral("host/DayIdentityProject.cpp"),
+                                    QStringLiteral("kit/DayIdentityProject.cpp"),
                                     QStringLiteral("client/DayIdentityCache.cpp")}) {
         const QString body = withoutComments(readSource(relative));
         QVERIFY2(!body.isEmpty(), qPrintable(relative));

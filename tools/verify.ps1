@@ -26,10 +26,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 # The PocketBase spin-up lives in ONE file, and this gate is one of its two
-# callers. tools/run-local.ps1 is the other. ASCII only, on both sides: 5.1
+# callers. host/tools/run-local.ps1 is the other. ASCII only, on both sides: 5.1
 # reads a BOM-less dot-sourced file as ANSI.
-. (Join-Path $PSScriptRoot "pb-local.ps1")
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
+. (Join-Path $Root "host\tools\pb-local.ps1")
 $PbExe = Join-Path $Root "host\pocketbase.exe"
 $MigDir = Join-Path $Root "host\pb_migrations"
 $HookDir = Join-Path $Root "host\pb_hooks"
@@ -115,7 +115,7 @@ try {
   $dryOut = Join-Path $TmpRoot "escape-dry-out.txt"
   $dryErr = Join-Path $TmpRoot "escape-dry-err.txt"
   $dryProc = Start-Process -FilePath "node" `
-    -ArgumentList @("tools/seed-escape-deadlines.mjs", "--dry-run") `
+    -ArgumentList @("host/tools/seed-escape-deadlines.mjs", "--dry-run") `
     -WorkingDirectory $Root `
     -RedirectStandardOutput $dryOut -RedirectStandardError $dryErr `
     -PassThru -NoNewWindow -Wait
@@ -130,14 +130,14 @@ try {
 
   # Pack JSON vs JS twins must match (fail closed).
   $twins = @(
-    @{ Script = "tools/sync-entry-pack.mjs"; Fail = "entry pack JSON/JS twin drift (sync-entry-pack failed)"; LogName = "sync-entry" },
-    @{ Script = "tools/sync-cash-defaults.mjs"; Fail = "cash pack JSON/JS twin drift (sync-cash-defaults failed)"; LogName = "sync-cash" },
-    @{ Script = "tools/sync-packing-climate.mjs"; Fail = "packing climate JSON/JS twin drift (sync-packing-climate failed)"; LogName = "sync-packing" },
-    @{ Script = "tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" },
-    @{ Script = "tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
-    @{ Script = "tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
-    @{ Script = "tools/sync-walk-methods.mjs"; Fail = "walk method JSON/JS twin drift (sync-walk-methods failed)"; LogName = "sync-walk-methods" },
-    @{ Script = "tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
+    @{ Script = "host/tools/sync-entry-pack.mjs"; Fail = "entry pack JSON/JS twin drift (sync-entry-pack failed)"; LogName = "sync-entry" },
+    @{ Script = "host/tools/sync-cash-defaults.mjs"; Fail = "cash pack JSON/JS twin drift (sync-cash-defaults failed)"; LogName = "sync-cash" },
+    @{ Script = "host/tools/sync-packing-climate.mjs"; Fail = "packing climate JSON/JS twin drift (sync-packing-climate failed)"; LogName = "sync-packing" },
+    @{ Script = "host/tools/sync-artwork-styles.mjs"; Fail = "artwork pack JSON/JS twin drift (sync-artwork-styles failed)"; LogName = "sync-artwork" },
+    @{ Script = "host/tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
+    @{ Script = "host/tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
+    @{ Script = "host/tools/sync-walk-methods.mjs"; Fail = "walk method JSON/JS twin drift (sync-walk-methods failed)"; LogName = "sync-walk-methods" },
+    @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
     Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName
@@ -155,18 +155,15 @@ try {
   # client/tools/verify-ui.ps1, which is a separate gate on purpose. tests/ is
   # out because the artwork and caption suites are deliberately parallel: each
   # twin needs its own coverage, and a shared test body would prove one side.
-  $jscpdPaths = @("host/pb_hooks", "tools")
+  $jscpdPaths = @("host/pb_hooks", "host/tools")
   # Ignored, each with the reason it is not code duplication. A glob that
-  # matches nothing on disk fails tests/tools/duplication_gate.test.js, so a
+  # matches nothing on disk fails host/tests/tools/duplication_gate.test.js, so a
   # stale entry cannot rot here quietly.
   $jscpdIgnore = @(
-    # Generated. sync-*.mjs --write emits these from data/*/packs/*.json and
+    # Generated. sync-*.mjs --write emits these from kit/data/*/packs/*.json and
     # Assert-PackTwin above already fails on a hand edit. A repeated shape
     # inside a curated pack is DATA, not copied code.
-    "**/pb_hooks/*_pack.js",
-    # Vendored. tools/sync-comfy-client.mjs keeps this byte-identical to its
-    # upstream on purpose, so it is not ours to de-duplicate.
-    "**/tools/vendor/**"
+    "**/pb_hooks/*_pack.js"
   )
   $jscpdMinLines = 20
   $jscpdThreshold = 0
@@ -220,28 +217,29 @@ try {
   # Includes come from the tree so a new production file is measured without
   # an editor adding it. HTTP fetch wrappers stay out (no logic to cover).
   $coverageExcludes = @(
-    "tests/**",
+    "host/tests/**",
     "node_modules/**",
-    "tools/artwork-providers/comfy-http.mjs",
-    "tools/comfy-lifecycle.mjs",
-    "tools/provider-ollama-http.mjs"
+    "host/tools/artwork-providers/comfy-http.mjs",
+    "host/tools/comfy-lifecycle.mjs",
+    "host/tools/provider-ollama-http.mjs"
   )
   $excludeExact = @{}
   foreach ($e in $coverageExcludes) {
     if ($e -notmatch '\*') { $excludeExact[$e] = $true }
   }
+  $HostTools = Join-Path $Root "host\tools"
   $coverageIncludes = @(
     Get-ChildItem $HookDir -Filter "*.js" -File -Recurse | ForEach-Object {
       $rel = $_.FullName.Substring($HookDir.Length).TrimStart('\')
       "host/pb_hooks/" + ($rel -replace '\\', '/')
     }
-    Get-ChildItem $PSScriptRoot -Filter "*.mjs" -File -Recurse | ForEach-Object {
-      $rel = $_.FullName.Substring($PSScriptRoot.Length).TrimStart('\')
-      "tools/" + ($rel -replace '\\', '/')
+    Get-ChildItem $HostTools -Filter "*.mjs" -File -Recurse | ForEach-Object {
+      $rel = $_.FullName.Substring($HostTools.Length).TrimStart('\')
+      "host/tools/" + ($rel -replace '\\', '/')
     }
-    Get-ChildItem $PSScriptRoot -Filter "*.cjs" -File -Recurse | ForEach-Object {
-      $rel = $_.FullName.Substring($PSScriptRoot.Length).TrimStart('\')
-      "tools/" + ($rel -replace '\\', '/')
+    Get-ChildItem $HostTools -Filter "*.cjs" -File -Recurse | ForEach-Object {
+      $rel = $_.FullName.Substring($HostTools.Length).TrimStart('\')
+      "host/tools/" + ($rel -replace '\\', '/')
     }
   ) | Where-Object { -not $excludeExact.ContainsKey($_) } | Sort-Object -Unique
   if ($coverageIncludes.Count -lt 1) {
@@ -249,138 +247,138 @@ try {
     Write-Fail "coverage include list is empty"
   }
   $testFiles = @(
-    "tests/support/support.test.js",
-    "tests/access/scope_lib.test.js",
-    "tests/access/isolation.test.js",
-    "tests/access/collection_rules.test.js",
-    "tests/access/after_write.test.js",
-    "tests/access/pack_twin.test.js",
-    "tests/access/scope_kernel_model_hook.test.js",
-    "tests/access/kernel_single_run.test.js",
-    "tests/access/create_author_membership.test.js",
-    "tests/access/tasks_after_write.test.js",
-    "tests/access/dispatch_split.test.js",
-    "tests/reminders/evaluate.test.js",
-    "tests/reminders/eval_wired_io.test.js",
-    "tests/reminders/upsert_membership.test.js",
-    "tests/reminders/util_cutover.test.js",
-    "tests/reminders/pr3_wire.test.js",
-    "tests/reminders/task_status_model_hook.test.js",
-    "tests/reminders/integration.test.js",
-    "tests/entry/entry_rules.test.js",
-    "tests/entry/lib_gaps.test.js",
-    "tests/entry/seed_bundle.test.js",
-    "tests/cash/cash_planner.test.js",
-    "tests/cash/planner_gaps.test.js",
-    "tests/cash/integration.test.js",
-    "tests/timeline/timeline.test.js",
-    "tests/timeline/lib_gaps.test.js",
-    "tests/timeline/ship_time_offset.test.js",
-    "tests/packing/covers_branches.test.js",
-    "tests/packing/climate.test.js",
-    "tests/packing/formality.test.js",
-    "tests/packing/recommend_toy.test.js",
-    "tests/packing/recommend_input.test.js",
-    "tests/packing/recommend_stages_cd.test.js",
-    "tests/packing/recommend_stages_ef.test.js",
-    "tests/packing/recommend_stages_ghi.test.js",
-    "tests/packing/merge.test.js",
-    "tests/packing/prompts.test.js",
-    "tests/packing/validate.test.js",
-    "tests/packing/integration.test.js",
-    "tests/packing/seed_tasks.test.js",
-    "tests/packing/sync_twin.test.js",
-    "tests/artwork/coverage_gaps.test.js",
-    "tests/artwork/style_pack.test.js",
-    "tests/artwork/catalog.test.js",
-    "tests/artwork/prompt_facts.test.js",
-    "tests/artwork/prompt_resolve.test.js",
-    "tests/artwork/prompt_fill.test.js",
-    "tests/artwork/convert.test.js",
-    "tests/artwork/integration_hooks.test.js",
-    "tests/artwork/integration_request.test.js",
-    "tests/artwork/worker_helpers.test.js",
-    "tests/artwork/comfy_lifecycle.test.js",
-    "tests/artwork/worker_lease.test.js",
-    "tests/artwork/worker_queue.test.js",
-    "tests/artwork/provider.test.js",
-    "tests/artwork/export.test.js",
-    "tests/artwork/worker_export.test.js",
-    "tests/artwork/seed_request.test.js",
-    "tests/artwork/days_request.test.js",
-    "tests/artwork/occasions_request.test.js",
-    "tests/artwork/enqueue_fail_closed.test.js",
-    "tests/artwork/seed_client.test.js",
-    "tests/caption/coverage_gaps.test.js",
-    "tests/caption/voice_pack.test.js",
-    "tests/caption/facts_pack.test.js",
-    "tests/caption/lib_punctuate.test.js",
-    "tests/caption/lib_unique.test.js",
-    "tests/caption/lib_prompt.test.js",
-    "tests/caption/lib_fill.test.js",
-    "tests/caption/lib_branches.test.js",
-    "tests/caption/catalog.test.js",
-    "tests/caption/integration_hooks.test.js",
-    "tests/caption/days_enqueue.test.js",
-    "tests/caption/enqueue_fail_closed.test.js",
-    "tests/caption/integration_request.test.js",
-    "tests/caption/worker_queue.test.js",
-    "tests/caption/worker_lease.test.js",
-    "tests/caption/provider.test.js",
-    "tests/caption/export.test.js",
-    "tests/caption/generate.test.js",
-    "tests/shared/comfy_client.test.js",
-    "tests/tools/coverage_gaps.test.js",
-    "tests/tools/generated_code.test.js",
-    "tests/tools/deliver_notices.test.js",
-    "tests/tools/task_author_admission.test.js",
-    "tests/tools/coverage_includes.test.js",
-    "tests/tools/content_manifest.test.js",
-    "tests/tools/append_only_table.test.js",
-    "tests/tools/verify_prod.test.js",
-    "tests/tools/restore_rehearsal.test.js",
-    "tests/caption/export_republish.test.js",
-    "tests/tools/legacy_tiebreak.test.js",
-    "tests/tools/asset_shared.test.js",
-    "tests/tools/twin_parity.test.js",
-    "tests/tools/ops_file_list.test.js",
-    "tests/tools/test_list.test.js",
-    "tests/tools/duplication_gate.test.js",
-    "tests/tools/local_instance.test.js",
-    "tests/tools/provider_registry.test.js",
-    "tests/tools/seed_report.test.js",
-    "tests/tools/migrate_up.test.js",
-    "tests/tools/hook_boot_errors.test.js",
-    "tests/schema/comparator_fields.test.js",
-    "tests/schema/hook_entry_shape.test.js",
-    "tests/pipeline/contract.test.js",
-    "tests/pipeline/resolve.test.js",
-    "tests/pipeline/load.test.js",
-    "tests/pipeline/coalesce.test.js",
-    "tests/pipeline/enqueue_engine.test.js",
-    "tests/pipeline/caption_engine.test.js",
-    "tests/walk/contract.test.js",
-    "tests/walk/catalog.test.js",
-    "tests/walk/method_pack.test.js",
-    "tests/walk/lib.test.js",
-    "tests/walk/preview.test.js",
-    "tests/walk/enqueue.test.js",
-    "tests/walk/after_write.test.js",
-    "tests/walk/request.test.js",
-    "tests/walk/worker_queue.test.js",
-    "tests/walk/worker_lease.test.js",
-    "tests/walk/review.test.js",
-    "tests/walk/provider.test.js",
-    "tests/walk/provider_ollama.test.js",
-    "tests/walk/geodesic.test.js",
-    "tests/walk/export.test.js",
-    "tests/occasions/display_fields.test.js",
-    "tests/ashore/lib.test.js",
-    "tests/ashore/hooks.test.js",
-    "tests/checkin/lib.test.js",
-    "tests/checkin/catalog.test.js",
-    "tests/checkin/integration_hooks.test.js",
-    "tests/timeline/ashore_drafts.test.js"
+    "host/tests/support/support.test.js",
+    "host/tests/access/scope_lib.test.js",
+    "host/tests/access/isolation.test.js",
+    "host/tests/access/collection_rules.test.js",
+    "host/tests/access/after_write.test.js",
+    "host/tests/access/pack_twin.test.js",
+    "host/tests/access/scope_kernel_model_hook.test.js",
+    "host/tests/access/kernel_single_run.test.js",
+    "host/tests/access/create_author_membership.test.js",
+    "host/tests/access/tasks_after_write.test.js",
+    "host/tests/access/dispatch_split.test.js",
+    "host/tests/reminders/evaluate.test.js",
+    "host/tests/reminders/eval_wired_io.test.js",
+    "host/tests/reminders/upsert_membership.test.js",
+    "host/tests/reminders/util_cutover.test.js",
+    "host/tests/reminders/pr3_wire.test.js",
+    "host/tests/reminders/task_status_model_hook.test.js",
+    "host/tests/reminders/integration.test.js",
+    "host/tests/entry/entry_rules.test.js",
+    "host/tests/entry/lib_gaps.test.js",
+    "host/tests/entry/seed_bundle.test.js",
+    "host/tests/cash/cash_planner.test.js",
+    "host/tests/cash/planner_gaps.test.js",
+    "host/tests/cash/integration.test.js",
+    "host/tests/timeline/timeline.test.js",
+    "host/tests/timeline/lib_gaps.test.js",
+    "host/tests/timeline/ship_time_offset.test.js",
+    "host/tests/packing/covers_branches.test.js",
+    "host/tests/packing/climate.test.js",
+    "host/tests/packing/formality.test.js",
+    "host/tests/packing/recommend_toy.test.js",
+    "host/tests/packing/recommend_input.test.js",
+    "host/tests/packing/recommend_stages_cd.test.js",
+    "host/tests/packing/recommend_stages_ef.test.js",
+    "host/tests/packing/recommend_stages_ghi.test.js",
+    "host/tests/packing/merge.test.js",
+    "host/tests/packing/prompts.test.js",
+    "host/tests/packing/validate.test.js",
+    "host/tests/packing/integration.test.js",
+    "host/tests/packing/seed_tasks.test.js",
+    "host/tests/packing/sync_twin.test.js",
+    "host/tests/artwork/coverage_gaps.test.js",
+    "host/tests/artwork/style_pack.test.js",
+    "host/tests/artwork/catalog.test.js",
+    "host/tests/artwork/prompt_facts.test.js",
+    "host/tests/artwork/prompt_resolve.test.js",
+    "host/tests/artwork/prompt_fill.test.js",
+    "host/tests/artwork/convert.test.js",
+    "host/tests/artwork/integration_hooks.test.js",
+    "host/tests/artwork/integration_request.test.js",
+    "host/tests/artwork/worker_helpers.test.js",
+    "host/tests/artwork/comfy_lifecycle.test.js",
+    "host/tests/artwork/worker_lease.test.js",
+    "host/tests/artwork/worker_queue.test.js",
+    "host/tests/artwork/provider.test.js",
+    "host/tests/artwork/export.test.js",
+    "host/tests/artwork/worker_export.test.js",
+    "host/tests/artwork/seed_request.test.js",
+    "host/tests/artwork/days_request.test.js",
+    "host/tests/artwork/occasions_request.test.js",
+    "host/tests/artwork/enqueue_fail_closed.test.js",
+    "host/tests/artwork/seed_client.test.js",
+    "host/tests/caption/coverage_gaps.test.js",
+    "host/tests/caption/voice_pack.test.js",
+    "host/tests/caption/facts_pack.test.js",
+    "host/tests/caption/lib_punctuate.test.js",
+    "host/tests/caption/lib_unique.test.js",
+    "host/tests/caption/lib_prompt.test.js",
+    "host/tests/caption/lib_fill.test.js",
+    "host/tests/caption/lib_branches.test.js",
+    "host/tests/caption/catalog.test.js",
+    "host/tests/caption/integration_hooks.test.js",
+    "host/tests/caption/days_enqueue.test.js",
+    "host/tests/caption/enqueue_fail_closed.test.js",
+    "host/tests/caption/integration_request.test.js",
+    "host/tests/caption/worker_queue.test.js",
+    "host/tests/caption/worker_lease.test.js",
+    "host/tests/caption/provider.test.js",
+    "host/tests/caption/export.test.js",
+    "host/tests/caption/generate.test.js",
+    "kit/tests/comfy_client.test.js",
+    "host/tests/tools/coverage_gaps.test.js",
+    "host/tests/tools/generated_code.test.js",
+    "host/tests/tools/deliver_notices.test.js",
+    "host/tests/tools/task_author_admission.test.js",
+    "host/tests/tools/coverage_includes.test.js",
+    "host/tests/tools/content_manifest.test.js",
+    "host/tests/tools/append_only_table.test.js",
+    "host/tests/tools/verify_prod.test.js",
+    "host/tests/tools/restore_rehearsal.test.js",
+    "host/tests/caption/export_republish.test.js",
+    "host/tests/tools/legacy_tiebreak.test.js",
+    "host/tests/tools/asset_shared.test.js",
+    "host/tests/tools/twin_parity.test.js",
+    "host/tests/tools/ops_file_list.test.js",
+    "host/tests/tools/test_list.test.js",
+    "host/tests/tools/duplication_gate.test.js",
+    "host/tests/tools/local_instance.test.js",
+    "host/tests/tools/provider_registry.test.js",
+    "host/tests/tools/seed_report.test.js",
+    "host/tests/tools/migrate_up.test.js",
+    "host/tests/tools/hook_boot_errors.test.js",
+    "host/tests/schema/comparator_fields.test.js",
+    "host/tests/schema/hook_entry_shape.test.js",
+    "host/tests/pipeline/contract.test.js",
+    "host/tests/pipeline/resolve.test.js",
+    "host/tests/pipeline/load.test.js",
+    "host/tests/pipeline/coalesce.test.js",
+    "host/tests/pipeline/enqueue_engine.test.js",
+    "host/tests/pipeline/caption_engine.test.js",
+    "host/tests/walk/contract.test.js",
+    "host/tests/walk/catalog.test.js",
+    "host/tests/walk/method_pack.test.js",
+    "host/tests/walk/lib.test.js",
+    "host/tests/walk/preview.test.js",
+    "host/tests/walk/enqueue.test.js",
+    "host/tests/walk/after_write.test.js",
+    "host/tests/walk/request.test.js",
+    "host/tests/walk/worker_queue.test.js",
+    "host/tests/walk/worker_lease.test.js",
+    "host/tests/walk/review.test.js",
+    "host/tests/walk/provider.test.js",
+    "host/tests/walk/provider_ollama.test.js",
+    "host/tests/walk/geodesic.test.js",
+    "host/tests/walk/export.test.js",
+    "host/tests/occasions/display_fields.test.js",
+    "host/tests/ashore/lib.test.js",
+    "host/tests/ashore/hooks.test.js",
+    "host/tests/checkin/lib.test.js",
+    "host/tests/checkin/catalog.test.js",
+    "host/tests/checkin/integration_hooks.test.js",
+    "host/tests/timeline/ashore_drafts.test.js"
   )
   # One PocketBase. Parallel files race on artworks unique (subject_key, role).
   $nodeArgs = @("--test", "--test-reporter=tap", "--test-concurrency=1", "--experimental-test-coverage")

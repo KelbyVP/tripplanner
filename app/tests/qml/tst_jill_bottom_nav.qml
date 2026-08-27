@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import TripPlanner
+import TripPlanner.Skin
 
 // Bottom nav: the only always-visible navigation control on the phone.
 TestCase {

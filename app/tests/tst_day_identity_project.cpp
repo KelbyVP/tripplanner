@@ -100,7 +100,7 @@ void verifyDefaults(const DayIdentityRow &row)
 QString projectSource()
 {
     QFile source(QStringLiteral(TP_REPO_ROOT)
-                 + QStringLiteral("/host/DayIdentityProject.cpp"));
+                 + QStringLiteral("/kit/DayIdentityProject.cpp"));
     if (!source.open(QIODevice::ReadOnly | QIODevice::Text))
         return QString();
     return QString::fromUtf8(source.readAll());

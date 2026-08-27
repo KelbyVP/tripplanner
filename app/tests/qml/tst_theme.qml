@@ -1,6 +1,9 @@
 import QtQuick
 import QtTest
 import TripPlanner
+import TripPlanner.Today
+import TripPlanner.LeaveBy
+import TripPlanner.Skin
 
 // Skin is the only colour source. Theme holds geometry, motion, and
 // derived alphas.

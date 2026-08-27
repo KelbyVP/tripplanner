@@ -1,0 +1,71 @@
+/**
+ * Artwork worker. Runs on dad2023 (Brief 08 K12).
+ *   node host/tools/artwork-worker.mjs --max-images 1
+ *   node host/tools/artwork-worker.mjs --lease-minutes 20 --provider sdxl-comfyui
+ *   node host/tools/artwork-worker.mjs --interval-seconds 30
+ * Default is one pass, then exit. --interval-seconds N>0 loops.
+ */
+import { getProvider } from "./artwork-providers/index.mjs"
+import {
+  processQueue,
+  parseWorkerFlags,
+  attachArtworkFile,
+  claimableFilter,
+  shouldContinueLoop,
+} from "./artwork-worker-lib.mjs"
+import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
+import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
+import { exportAfterQueue } from "./artwork-auto-export.mjs"
+import { usesComfyProvider } from "./comfy-lifecycle-lib.mjs"
+import { runEnsure, runStopWhenIdle } from "./comfy-lifecycle.mjs"
+
+async function runPass(flags, got, pb) {
+  const now = new Date()
+  const rows = await pb.collection("artworks").getFullList({
+    filter: claimableFilter(now),
+  })
+  const comfy = usesComfyProvider(got.id)
+  try {
+    if (comfy) await runEnsure({ hasWork: rows.length > 0 })
+    const result = await processQueue({
+      rows,
+      provider: { id: got.id, generate: got.generate },
+      now,
+      maxImages: flags.maxImages,
+      leaseMinutes: flags.leaseMinutes,
+      updateRow: async (id, patch) => {
+        await pb.collection("artworks").update(id, patch)
+      },
+      getRow: async (id) => pb.collection("artworks").getOne(id),
+      attachFile: async (id, bytes, fields) => {
+        await attachArtworkFile(pb, id, bytes, fields)
+      },
+    })
+    logQueueResult(result, got.id)
+    const exported = await exportAfterQueue({
+      processed: result.processed,
+      dryRun: process.argv.includes("--dry-run"),
+      pb,
+      convertImage: convertToDeliverWebp,
+    })
+    if (!exported.ok) {
+      console.error(
+        "FAIL artwork-worker export: " + (exported.issues || []).join("; ")
+      )
+      process.exit(1)
+    }
+  } finally {
+    if (comfy) await runStopWhenIdle()
+  }
+}
+
+runCli(import.meta.url, () =>
+  runWorkerMain({
+    argv: process.argv.slice(2),
+    label: "artwork-worker",
+    parseFlags: parseWorkerFlags,
+    getProvider,
+    shouldContinueLoop,
+    runPass,
+  })
+)

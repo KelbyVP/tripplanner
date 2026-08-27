@@ -3,6 +3,7 @@ qt_add_library(TripPlannerKit STATIC
     SlackLadder.cpp
     SyncChip.cpp
     SkinCatalogue.cpp
+    DayIdentityProject.cpp
 )
 target_include_directories(TripPlannerKit PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerKit PUBLIC Qt6::Core Qt6::Gui)

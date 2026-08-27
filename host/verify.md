@@ -1,6 +1,6 @@
 ## Sub-features
 
-Artwork, caption, day-identity, occasion, walk, and check-in channels on one `AssetChannel`. PocketBase hooks and migrations under `pb_hooks` / `pb_migrations`. Production copy destination stays `Z:\Dad\Coding\TripPlanner\pb\`.
+Artwork, caption, day-identity, occasion, walk, and check-in channels on one `AssetChannel`. `DayTripRepository` compiles here (it includes `AssetChannel`). PocketBase hooks and migrations under `pb_hooks` / `pb_migrations`. Host CLI under `host/tools/`. Production copy destination stays `Z:\Dad\Coding\TripPlanner\pb\`.
 
 ## How to get to it (user POV)
 
