@@ -91,7 +91,7 @@ Qt: `C:/Qt/6.11.1/msvc2022_64`. PATH must include `C:\Program Files (x86)\Micros
 
 1. `git add` the cleanup (not `_work/`, not secrets, not `pb_data`, not `pocketbase.exe`, not `.cursorignore` unless asked). Commit. Suggested subject: leftover cleanup onto owner CMake / `host/tools` / `host/tests` / `kit/data` / `LeaveByTypes`. Include this handoff file.
 3. Do not push. Do not deploy.
-4. Optional later (not blocking): CLAUDE.md still has historical `client/src/` paths in wave tables; live commands were updated to `cmake -S .`, `app/tools/launch.ps1`, `tools/verify-ui.ps1`. Import DAG is still not a Layer 2 check.
+4. CLAUDE.md live homes and Import DAG Layer 2: done in the follow-up commit.
 
 ## Traps
 

@@ -340,5 +340,276 @@ if ($productLock) {
     }
 }
 
+function Test-KeelSkipDir([string]$Name) {
+    $n = $Name.ToLowerInvariant()
+    if (@("_work", "node_modules", "cmakefiles", ".git", "pb_data", "build", "build-tests", "build-dev") -contains $n) {
+        return $true
+    }
+    return $n.StartsWith("build-android")
+}
+
+function Get-KeelHomeOf([string]$Rel) {
+    $n = $Rel -replace "\\", "/"
+    $prefix = "$featureRootName/"
+    if ($n.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -or $n.Equals($featureRootName, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $parts = $n -split "/"
+        if ($parts.Count -ge 2 -and $parts[1]) {
+            return "feature:$($parts[1])"
+        }
+        return $null
+    }
+    foreach ($keelHome in $uniqueHomes) {
+        if ($n.Equals($keelHome, [System.StringComparison]::OrdinalIgnoreCase) -or $n.StartsWith("$keelHome/", [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $keelHome
+        }
+    }
+    return $null
+}
+
+function Test-KeelDagAllowed([string]$From, [string]$To) {
+    if ($From -eq $To) { return $true }
+    if ($From -eq "app") { return $true }
+    if ($From.StartsWith("feature:")) {
+        return ($To -eq "client" -or $To -eq "host" -or $To -eq "kit")
+    }
+    if ($From -eq "client") { return ($To -eq "kit") }
+    if ($From -eq "host") { return ($To -eq "client" -or $To -eq "kit") }
+    return $false
+}
+
+function Get-KeelDagLegal([string]$From, [string]$To) {
+    if ($From -eq "client") {
+        return "Client may import kit only. Shared types belong in kit/. Host and Feature headers are not Client includes."
+    }
+    if ($From.StartsWith("feature:") -and $To.StartsWith("feature:")) {
+        return "Features must not import each other. App composes Features."
+    }
+    if ($From.StartsWith("feature:")) {
+        return "A Feature may import Client, Host, and kit. It must not import app or another Feature."
+    }
+    if ($From -eq "host") {
+        return "Host may import Client and kit. It must not import a Feature or app."
+    }
+    if ($From -eq "kit") {
+        return "kit has no product imports."
+    }
+    return "Allowed imports: app -> Feature, Client, Host, kit; Feature -> Client, Host, kit; Client -> kit; Host -> Client, kit"
+}
+
+function Collapse-KeelRel([string]$Rel) {
+    $kept = [System.Collections.Generic.List[string]]::new()
+    foreach ($part in @(($Rel -replace "\\", "/").Trim("/") -split "/")) {
+        if ($part -eq "" -or $part -eq ".") { continue }
+        if ($part -eq "..") {
+            if ($kept.Count -eq 0) { return $null }
+            $kept.RemoveAt($kept.Count - 1)
+            continue
+        }
+        $kept.Add($part)
+    }
+    if ($kept.Count -eq 0) { return $null }
+    return ($kept -join "/")
+}
+
+function Strip-CppComments([string]$Text) {
+    $noBlock = [regex]::Replace($Text, "(?s)/\*.*?\*/", " ")
+    return (($noBlock -split "`r?`n") | ForEach-Object {
+        $line = $_
+        $cut = $line.IndexOf("//")
+        if ($cut -ge 0) { $line = $line.Substring(0, $cut) }
+        $line
+    }) -join "`n"
+}
+
+function Get-KeelHomeFiles([string]$Abs) {
+    $out = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
+    $stack = [System.Collections.Generic.Stack[string]]::new()
+    $stack.Push($Abs)
+    $codeExt = @(".cpp", ".cc", ".cxx", ".c++", ".h", ".hpp", ".qml", ".cmake")
+    while ($stack.Count -gt 0) {
+        $cur = $stack.Pop()
+        try {
+            $entries = @(Get-ChildItem -LiteralPath $cur -Force)
+        } catch {
+            Fail (RepoRel $cur) "home sources must be readable so the import DAG can run"
+        }
+        foreach ($entry in $entries) {
+            if ($entry.PSIsContainer) {
+                if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+                if (Test-KeelSkipDir $entry.Name) { continue }
+                $stack.Push($entry.FullName)
+                continue
+            }
+            $ext = $entry.Extension.ToLowerInvariant()
+            if (($codeExt -contains $ext) -or ($entry.Name -eq "CMakeLists.txt")) {
+                $out.Add($entry)
+            }
+        }
+    }
+    return $out
+}
+
+function Emit-KeelDagEdge([string]$FromRel, [string]$FromHome, [string]$ToRel, [string]$Kind) {
+    $toHome = Get-KeelHomeOf $ToRel
+    if (-not $toHome) { return }
+    if (Test-KeelDagAllowed $FromHome $toHome) { return }
+    Fail "$FromRel $Kind $ToRel ($FromHome -> $toHome)" (Get-KeelDagLegal $FromHome $toHome)
+}
+
+$scanRoots = [System.Collections.Generic.List[object]]::new()
+if ($featureRootPresent -and $featureCount -gt 0) {
+    foreach ($dir in $featureDirs) {
+        $scanRoots.Add([pscustomobject]@{ Home = "feature:$($dir.Name)"; Path = $dir.FullName })
+    }
+}
+foreach ($keelHome in $uniqueHomes) {
+    $homePath = Join-Path $RepoRoot $keelHome
+    $homeExists = $false
+    try { $homeExists = Test-Path -LiteralPath $homePath -PathType Container } catch { $homeExists = $false }
+    if ($homeExists) {
+        $scanRoots.Add([pscustomobject]@{ Home = $keelHome; Path = $homePath })
+    }
+}
+
+$headerByName = @{}
+$targetHome = @{}
+$uriHome = @{}
+$homeFiles = [System.Collections.Generic.List[object]]::new()
+foreach ($root in $scanRoots) {
+    foreach ($file in @(Get-KeelHomeFiles $root.Path)) {
+        $rel = RepoRel $file.FullName
+        $homeFiles.Add([pscustomobject]@{ Home = $root.Home; Rel = $rel; Path = $file.FullName; Name = $file.Name })
+        $ext = $file.Extension.ToLowerInvariant()
+        if ($ext -eq ".h" -or $ext -eq ".hpp") {
+            $key = $file.Name.ToLowerInvariant()
+            if (-not $headerByName.ContainsKey($key)) {
+                $headerByName[$key] = [System.Collections.Generic.List[string]]::new()
+            }
+            $headerByName[$key].Add($rel)
+        }
+    }
+}
+
+foreach ($file in $homeFiles) {
+    if ($file.Name -ne "CMakeLists.txt" -and [IO.Path]::GetExtension($file.Name).ToLowerInvariant() -ne ".cmake") {
+        continue
+    }
+    try {
+        $cmakeText = Get-Content -LiteralPath $file.Path -Raw
+    } catch {
+        Fail "$($file.Rel) could not be read" "CMake files must be readable so the import DAG can run"
+    }
+    if (-not $cmakeText) { continue }
+    $cmakeLive = Strip-HashComments $cmakeText
+    foreach ($m in [regex]::Matches($cmakeLive, "(?im)(?:qt_add_library|add_library|qt_add_executable|add_executable)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)")) {
+        $targetHome[$m.Groups[1].Value] = $file.Home
+    }
+    foreach ($m in [regex]::Matches($cmakeLive, "(?is)qt_add_qml_module\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s+([^)]*)\)")) {
+        $inner = $m.Groups[2].Value
+        $uriMatch = [regex]::Match($inner, "(?im)\bURI\s+([A-Za-z_][A-Za-z0-9_.]*)")
+        if ($uriMatch.Success) {
+            $uriHome[$uriMatch.Groups[1].Value] = $file.Home
+        }
+    }
+}
+
+foreach ($file in ($homeFiles | Sort-Object Rel)) {
+    try {
+        $text = Get-Content -LiteralPath $file.Path -Raw
+    } catch {
+        Fail "$($file.Rel) could not be read" "home sources must be readable so the import DAG can run"
+    }
+    if (-not $text) { continue }
+    $ext = [IO.Path]::GetExtension($file.Name).ToLowerInvariant()
+    $isCmake = ($file.Name -eq "CMakeLists.txt" -or $ext -eq ".cmake")
+    $isQml = ($ext -eq ".qml")
+    $isCpp = (@(".cpp", ".cc", ".cxx", ".c++", ".h", ".hpp") -contains $ext)
+
+    if ($isCpp) {
+        $live = Strip-CppComments $text
+        foreach ($m in [regex]::Matches($live, '(?m)^\s*#include\s+"([^"]+)"')) {
+            $inc = $m.Groups[1].Value.Trim()
+            if (-not $inc) { continue }
+            $incNorm = ($inc -replace "\\", "/")
+            $fromDir = ""
+            $slash = $file.Rel.LastIndexOf("/")
+            if ($slash -ge 0) { $fromDir = $file.Rel.Substring(0, $slash) }
+            $relTry = if ($fromDir) { Collapse-KeelRel "$fromDir/$incNorm" } else { Collapse-KeelRel $incNorm }
+            $resolved = $null
+            if ($relTry) {
+                $absTry = Join-Path $RepoRoot ($relTry -replace "/", "\")
+                try {
+                    if (Test-Path -LiteralPath $absTry -PathType Leaf) {
+                        $resolved = RepoRel ((Get-Item -LiteralPath $absTry).FullName)
+                    }
+                } catch { }
+            }
+            if (-not $resolved) {
+                $base = [IO.Path]::GetFileName($incNorm)
+                $key = $base.ToLowerInvariant()
+                if ($headerByName.ContainsKey($key)) {
+                    $hits = @($headerByName[$key])
+                    if ($hits.Count -eq 1) {
+                        $resolved = $hits[0]
+                    } elseif ($hits.Count -gt 1) {
+                        Fail "$($file.Rel) include $inc is ambiguous ($($hits -join ', '))" "Each header basename must live in one home, or the include path must be relative"
+                    }
+                }
+            }
+            if ($resolved) {
+                Emit-KeelDagEdge $file.Rel $file.Home $resolved "imports"
+            }
+        }
+    }
+
+    if ($isQml) {
+        $live = Strip-CppComments $text
+        foreach ($m in [regex]::Matches($live, '(?m)^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*)')) {
+            $uri = $m.Groups[1].Value
+            if ($uriHome.ContainsKey($uri)) {
+                $toHome = $uriHome[$uri]
+                if (-not (Test-KeelDagAllowed $file.Home $toHome)) {
+                    Fail "$($file.Rel) imports $uri ($($file.Home) -> $toHome)" (Get-KeelDagLegal $file.Home $toHome)
+                }
+            }
+        }
+    }
+
+    if ($isCmake) {
+        $cmakeLive = Strip-HashComments $text
+        foreach ($m in [regex]::Matches($cmakeLive, "(?is)target_link_libraries\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s+([^)]*)\)")) {
+            $fromTarget = $m.Groups[1].Value
+            if (-not $targetHome.ContainsKey($fromTarget)) { continue }
+            $fromHome = $targetHome[$fromTarget]
+            foreach ($tok in [regex]::Matches($m.Groups[2].Value, "[A-Za-z_][A-Za-z0-9_]*")) {
+                $name = $tok.Value
+                if (@("PUBLIC", "PRIVATE", "INTERFACE", "NOT", "AND", "OR") -contains $name) { continue }
+                if (-not $targetHome.ContainsKey($name)) { continue }
+                $toHome = $targetHome[$name]
+                if (-not (Test-KeelDagAllowed $fromHome $toHome)) {
+                    Fail "$($file.Rel) links $name ($fromHome -> $toHome)" (Get-KeelDagLegal $fromHome $toHome)
+                }
+            }
+        }
+        foreach ($m in [regex]::Matches($cmakeLive, "(?is)qt_add_qml_module\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s+([^)]*)\)")) {
+            $fromTarget = $m.Groups[1].Value
+            $fromHome = $file.Home
+            if ($targetHome.ContainsKey($fromTarget)) { $fromHome = $targetHome[$fromTarget] }
+            $depMatch = [regex]::Match($m.Groups[2].Value, "(?is)\bDEPENDENCIES\s+(.+)$")
+            if (-not $depMatch.Success) { continue }
+            foreach ($tok in [regex]::Matches($depMatch.Groups[1].Value, "[A-Za-z_][A-Za-z0-9_.]*")) {
+                $name = $tok.Value
+                if (@("QML_FILES", "SOURCES", "RESOURCES", "NO_PLUGIN", "NO_RESOURCE_TARGET", "OUTPUT_DIRECTORY", "VERSION", "URI", "CLASS_NAME", "PLUGIN_TARGET", "DEPENDENCIES") -contains $name) { continue }
+                if ($uriHome.ContainsKey($name)) {
+                    $toHome = $uriHome[$name]
+                    if (-not (Test-KeelDagAllowed $fromHome $toHome)) {
+                        Fail "$($file.Rel) QML DEPENDENCIES $name ($fromHome -> $toHome)" (Get-KeelDagLegal $fromHome $toHome)
+                    }
+                }
+            }
+        }
+    }
+}
+
 Write-Host "keel-check: ok (product_lock=$productLock has_host=$hasHost features=$featureCount feature_root=$featureRootName/$featureRootState)"
 exit 0

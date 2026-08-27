@@ -64,4 +64,4 @@ Do not deploy. Ops scripts that copy to `Z:\Dad\Coding\TripPlanner\pb\` keep tha
 
 ## Out of this change
 
-Import DAG as a Layer 2 check. Per-class test inventory split. Briefs 15–18 Feature folders. Live `:8091` folder rename.
+Per-class test inventory split. Briefs 15–18 Feature folders. Live `:8091` folder rename.

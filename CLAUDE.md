@@ -5,13 +5,19 @@ Guidance for agents in this repository.
 ## What this is
 
 Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-12
-(New York → Barcelona). One repo, two halves:
+(New York → Barcelona). One repo, Keel homes:
 
-- **Server** (`pb/`, `tools/`, `tests/`, `data/`) — PocketBase 0.39.5. Schema and rules
-  as migrations; business logic as JS hooks. Briefs 01–05 and 07–09 are in-tree.
-- **Client** (`client/`) — Qt 6 / QML / C++ for **Windows and Android** from one
-  codebase. No iOS. Brief 06 is the fixture-only visual core. Brief 06b (shipped)
-  is the artwork and caption channel, the one place the client may use the network.
+- **Host** (`host/`) — PocketBase 0.39.5 (`pb_hooks`, `pb_migrations`), the Qt
+  artwork/caption/walk/checkin channel, Host CLI (`host/tools/`), Node tests
+  (`host/tests/`). Briefs 01–05 and 07–09 are in-tree.
+- **Client** (`client/`) — durable device stores (fixtures, caches, `JsonFileStore`,
+  Skin). Qt 6 / QML / C++ for **Windows and Android**. No iOS.
+- **Features** (`features/today`, `features/leave-by`) — Today and Leave-by screens
+  and ViewModels. YOUR GROUP is a leave-by sub-feature.
+- **kit** (`kit/`) — TimeDomain, SlackLadder, GroupFeed, packs, shared types.
+- **app** (`app/`) — startup, QML shell, Android, Qt tests, `app/tools/launch.ps1`.
+  Brief 06 is the fixture-only visual core. Brief 06b (shipped) is the artwork and
+  caption channel, the one place the Qt client may use the network (`host/`).
 
 | Doc | Owns |
 |---|---|
@@ -28,24 +34,33 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 
 ### Current tree
 
-Branch `brief-14/group-positions` holds Brief 14 (three local commits plus the depth-5
-manifest). `master` is `38f86e6`. Production is at migration `016`. Six pull requests landed on
-2026-08-25 in dependency order, each gated on its merged content before its PR was merged:
-#58 `phase-1/model-hooks`, #60 `phase-1/author-admission`, #62 `brief-12/ashore-window`,
-#61 `brief-13/leave-by`, #63 `brief-11/critical-row`, #59 `fix/verify-prod-append-only`.
-There is no open stack and no unpushed branch.
+Branch `brief-14/group-positions` holds Brief 14, the Keel refile (`173bae5`), leftover
+cleanup (`642f61f`), and the Import DAG Layer 2 check. Unique homes are `client/`,
+`host/`, `kit/`, `app/` plus Features `features/today` and `features/leave-by`.
+`product_lock` is on. `master` is `38f86e6`. Production is at migration `016`.
+Six pull requests landed on 2026-08-25 in dependency order, each gated on its merged
+content before its PR was merged: #58 `phase-1/model-hooks`, #60 `phase-1/author-admission`,
+#62 `brief-12/ashore-window`, #61 `brief-13/leave-by`, #63 `brief-11/critical-row`,
+#59 `fix/verify-prod-append-only`.
 
-Gate lines on `deacd61`, quoted from the runs that produced them:
+Gate lines on the leftover-cleanup tree, quoted from the runs that produced them:
 
 ```
-PASS  migrations 15/15  collections 34/34 ruled  assertions 2256/2256  coverage line 99.7 branch 95.43  clones 0
-PASS verify-ui  tests 32/32  coverage line 99.19 floor 99
+keel-check: ok (product_lock=True has_host=True features=2)
+PASS  migrations 16/16  collections 35/35 ruled  assertions 2377/2377  coverage line 99.63 branch 95.32  clones 0
+PASS verify-ui  tests 34/34  coverage line 99.14 floor 99
 ```
+
+Configure from the repo root (`cmake -S .`), not `-S client`. Launch is
+`app/tools/launch.ps1`. Server gate `tools/verify.ps1` dotsources `host/tools/pb-local.ps1`.
+Client gate `tools/verify-ui.ps1`. Production copy dest stays
+`Z:\Dad\Coding\TripPlanner\pb\`; git source is `host/`.
 
 The client gate needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer` prepended to
 `PATH` on this machine — `VsDevCmd.bat` cannot find `vswhere.exe` without it.
 
-`docs/SESSION-HANDOFF-2026-08-25.md` carries the current state, traps and open decisions.
+`docs/SESSION-HANDOFF-2026-08-27.md` carries the Keel refile state. Wave-table paths
+below that still say `client/src/` are pre-refile; live homes are the ones in this section.
 
 | Wave | State |
 |---|---|
@@ -55,10 +70,10 @@ The client gate needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer`
 | 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48–49, 51, 53). `ITripRepository` + `FixtureRepository`; async `IAssetTransport`; `AssetChannel`; `TripPlannerCore` does not link `Qt6::Network`. |
 | 5 | **Done.** Brief 10, day identity (5 PRs on `brief-10/day-identity`, PR #56). `DayIdentityRow` / `DayIdentityProject` / last-good cache; `kDayIdentityDescriptor` + `DayTripRepository` behind `ITripRepository`; the descriptor wired into `ArtworkSession` and env (`TP_TRIP_ID`, loopback); `TodayViewModel` identity chrome (`portName`, `portTitle`, `dayNumber`, `syncChip`) bound to the repository; artwork and captions keyed from the repository, `prefetchOtherDays` walking the live calendar. |
 | 6 | **Done, merged** as PR #57 (`master` `2d8e6b6`). Brief 11, occasion diary channel (4 PRs on `brief-11/occasion-diary`, branched from `master` `69b54c4`). Migration `014_occasion_display_fields.js` adds `occasions.eyebrow`/`occasions.detail`; `OccasionMapper` maps `Occasion.kind`/`Occasion.end`, ship-time format, derives `critical`, sorts per Brief 05 K13; `OccasionDescriptor` on `AssetChannel` (no new channel class) wired into `ArtworkSession` and `DayTripRepository`; `TodayViewModel::notifyAll()` paints the diary ahead of the Brief 10 chrome, adding no channel setter, `ensureDay()` call, timer, or request; `DayTripRepository` owns the K23 prefetch walk and the K24 60 s refresh with an `occasion-list` pipeline-log line. Gates at branch tip: server `migrations 13/13 collections 33/33 ruled assertions 1686/1686 line 99.75 branch 95.54 clones 0`; client `tests 25/25 line 99.02 floor 99`. Two K10 gaps named in the PR: the critical rule cannot single out the return-to-ship row alone (both `port.transit.ashore` and `port.transit.return` share kind `transit`), and the all-aboard leg of K10 is untested on the live path pending Brief 12's `days.all_aboard`. |
-| 7 | **Done, not pushed, no PR opened.** Brief 12, ashore window (8 PRs on `brief-12/ashore-window`, branched from `phase-1/model-hooks` `640b066` — Phase 1 step 1.1 is a hard dependency, because `assertDayAshore` must register in `dispatch/` and must fire on `app.save()`). Server: `pb/pb_hooks/ashore_lib.js` (pure, `parseShipTime` re-exported from `timeline_lib`, never a copied regex); migration `013_day_ashore_window.js` adds **seven** optional `days` columns (`arrival`, `gangway_open`, `all_aboard`, `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min`) with `max: 32` on the text and no `min` on the numbers, so `ashore_lib.validateDayAshore` is the single author of the 400; `AFTER_WRITE.days = "assertDayAshore"`; `ashoreDefFor(kind)` seeds the Escape values beside the pre-existing `ship_time_offset_min`, which Brief 12 did **not** touch. Client: `client/src/time/TimeDomain.h`/`.cpp` (`parseShipHhmm`, `formatShip12` — only those two; §6.4.3's other three stay undeclared), `OccasionMapper` routed through it so the client holds one parse and one h12; `AshoreWindow::format(std::optional<int>, std::optional<int>)`, no `hasWindow`; the three long-dead `DayRow` optionals written plus three duration ints; `DayIdentityRow::shipTimeOffsetMin` made `std::optional<int>`, closing C13's client half. PR 8 closed the five findings of the adversarial review: the K22 body guard now sweeps every `.cpp`/`.h` under `client/src/` for ten clock shapes against a cited allowlist (it was two per-file checks, and a copy planted in `TodayViewModel.cpp` passed all of them); `ArtworkEnsure::startFromTime` is the one real second parse body the sweep found and is exempt with its reason — it builds an artwork subject key, not a clock, so a stricter parse would orphan cached plates; `ashore_lib.hasWindow` is deleted as the C46 shape (K19 leaves it no possible caller) and a new guard fails on any `ashore_lib` export nothing reads; `durationMinutesFrom` no longer routes through `offsetMinutesFrom`. Gates at branch tip: server `migrations 14/14 collections 33/33 ruled assertions 1801/1801 line 99.67 branch 95.52 clones 0` (1807 before PR 8; the −6 is the deleted `hasWindow` suite); client `tests 27/27 line 99.03 floor 99`. Two items **await Kelby**: the Brief 11 K10 critical-row rule (PR 2 created `days.all_aboard`, the discriminating column K10 always wanted — the change is `OccasionMapper.cpp:88-89`, `||` to `&&` plus an `end` comparison — deliberately not implemented here; fold into Brief 13 or not, his call), and the production rollout of `013` (copy migrations and hook files, apply migrations with `node tools/migrate-up.mjs` **before** any hooked start, then `register-and-start.ps1 -Restart`, then re-run `tools/seed-escape-timeline.mjs` — the 2026-08-25 outage proved hooks may never boot ahead of the migration they assert; adding fields moves no rule string and no `ids_sha256`, so `verify-prod.ps1` will **not** prove it landed — read the fields off a live capture, as the `012` run did). Of those two, K10 is now done (wave 9); the `013` rollout is still open. |
-| 8 | **Done, not pushed, no PR opened.** Brief 13, leave-by, plus the walk-minutes pipeline (24 commits on `brief-13/leave-by`, branched from `brief-12/ashore-window` `b30e621`). Client: `client/src/leaveby/` holds `LeaveByEngine` (pure, owns the pin derivation and `primaryActionFor`), `LeaveByCache`, `LeaveByWalkPack` and `LeaveByNotifier` (pure trigger arithmetic behind `INotifierPlatform`; the desktop implementation is a no-op); `client/src/data/JsonFileStore` writes tmp-then-rename and **both** caches are on it, which closed `DayIdentityCache`'s truncate-then-write defect (F2/K14); `TimeDomain::shipTime` joins the two Brief 12 functions; `SyncChip` is extracted so Today and Leave-by share one composition; `ArtworkSession::attachTo` overloads cross-attach the live repository in both create orders (Brief 14 K26). `docs/tdd-01-architecture.md` §6.4.7 carries two narrow amendments from this brief — a ViewModel may own a wall-clock tick if the clock is injectable and read in one place (PR 3), and may hold a cache by value if the root is injected, an empty root does no I/O, and every byte goes through `JsonFileStore` (PR 5). Server: walk minutes are a **third asset type on the existing pipeline** — migration `015_walks.js`, the `walks` collection (T1), `WALK_DESCRIPTOR`, `WALK_OF`, `pb/pb_hooks/walk_lib.js`, and tools that are adapters over `runQueue` / `makeReviewCommand` / `asset-export-lib`. There is deliberately **no `pb/pb_hooks/walk.pb.js`**: walk rows are written only by `derive.pb.js` and superuser tools, and a test asserts the file's absence. `tools/provider-registry.mjs` was extracted and artwork and caption were refactored onto it, so the third asset type made the existing two smaller. Gates: server `migrations 15/15 collections 34/34 ruled assertions 2186/2186 line 99.69 branch 95.46 clones 0` at `294258b`, the last commit that touched the server; the tip `ee8c92e` is client-only and records `verify-ui tests 32/32 line 99.2 floor 99`. |
+| 7 | **Done, not pushed, no PR opened.** Brief 12, ashore window (8 PRs on `brief-12/ashore-window`, branched from `phase-1/model-hooks` `640b066` — Phase 1 step 1.1 is a hard dependency, because `assertDayAshore` must register in `dispatch/` and must fire on `app.save()`). Server: `pb/pb_hooks/ashore_lib.js` (pure, `parseShipTime` re-exported from `timeline_lib`, never a copied regex); migration `013_day_ashore_window.js` adds **seven** optional `days` columns (`arrival`, `gangway_open`, `all_aboard`, `tender`, `tender_out_min`, `tender_back_min`, `gangway_queue_min`) with `max: 32` on the text and no `min` on the numbers, so `ashore_lib.validateDayAshore` is the single author of the 400; `AFTER_WRITE.days = "assertDayAshore"`; `ashoreDefFor(kind)` seeds the Escape values beside the pre-existing `ship_time_offset_min`, which Brief 12 did **not** touch. Client: `kit/TimeDomain.h`/`.cpp` (`parseShipHhmm`, `formatShip12` — only those two; §6.4.3's other three stay undeclared), `OccasionMapper` routed through it so the client holds one parse and one h12; `AshoreWindow::format(std::optional<int>, std::optional<int>)`, no `hasWindow`; the three long-dead `DayRow` optionals written plus three duration ints; `DayIdentityRow::shipTimeOffsetMin` made `std::optional<int>`, closing C13's client half. PR 8 closed the five findings of the adversarial review: the K22 body guard now sweeps every `.cpp`/`.h` under the unique homes and Feature folders for ten clock shapes against a cited allowlist (it was two per-file checks, and a copy planted in `TodayViewModel.cpp` passed all of them); `ArtworkEnsure::startFromTime` is the one real second parse body the sweep found and is exempt with its reason — it builds an artwork subject key, not a clock, so a stricter parse would orphan cached plates; `ashore_lib.hasWindow` is deleted as the C46 shape (K19 leaves it no possible caller) and a new guard fails on any `ashore_lib` export nothing reads; `durationMinutesFrom` no longer routes through `offsetMinutesFrom`. Gates at branch tip: server `migrations 14/14 collections 33/33 ruled assertions 1801/1801 line 99.67 branch 95.52 clones 0` (1807 before PR 8; the −6 is the deleted `hasWindow` suite); client `tests 27/27 line 99.03 floor 99`. Two items **await Kelby**: the Brief 11 K10 critical-row rule (PR 2 created `days.all_aboard`, the discriminating column K10 always wanted — the change is `OccasionMapper.cpp:88-89`, `||` to `&&` plus an `end` comparison — deliberately not implemented here; fold into Brief 13 or not, his call), and the production rollout of `013` (copy migrations and hook files, apply migrations with `node tools/migrate-up.mjs` **before** any hooked start, then `register-and-start.ps1 -Restart`, then re-run `tools/seed-escape-timeline.mjs` — the 2026-08-25 outage proved hooks may never boot ahead of the migration they assert; adding fields moves no rule string and no `ids_sha256`, so `verify-prod.ps1` will **not** prove it landed — read the fields off a live capture, as the `012` run did). Of those two, K10 is now done (wave 9); the `013` rollout is still open. |
+| 8 | **Done, not pushed, no PR opened.** Brief 13, leave-by, plus the walk-minutes pipeline (24 commits on `brief-13/leave-by`, branched from `brief-12/ashore-window` `b30e621`). Client: `features/leave-by/` holds `LeaveByEngine` (pure, owns the pin derivation and `primaryActionFor`), `LeaveByWalkPack` and `GroupLine`; `client/` holds `LeaveByCache` and `LeaveByNotifier` (pure trigger arithmetic behind `INotifierPlatform`; the desktop implementation is a no-op); `client/JsonFileStore` writes tmp-then-rename and **both** caches are on it, which closed `DayIdentityCache`'s truncate-then-write defect (F2/K14); `TimeDomain::shipTime` joins the two Brief 12 functions; `SyncChip` is extracted so Today and Leave-by share one composition; `ArtworkSession::attachTo` overloads cross-attach the live repository in both create orders (Brief 14 K26). `docs/tdd-01-architecture.md` §6.4.7 carries two narrow amendments from this brief — a ViewModel may own a wall-clock tick if the clock is injectable and read in one place (PR 3), and may hold a cache by value if the root is injected, an empty root does no I/O, and every byte goes through `JsonFileStore` (PR 5). Server: walk minutes are a **third asset type on the existing pipeline** — migration `015_walks.js`, the `walks` collection (T1), `WALK_DESCRIPTOR`, `WALK_OF`, `pb/pb_hooks/walk_lib.js`, and tools that are adapters over `runQueue` / `makeReviewCommand` / `asset-export-lib`. There is deliberately **no `pb/pb_hooks/walk.pb.js`**: walk rows are written only by `derive.pb.js` and superuser tools, and a test asserts the file's absence. `tools/provider-registry.mjs` was extracted and artwork and caption were refactored onto it, so the third asset type made the existing two smaller. Gates: server `migrations 15/15 collections 34/34 ruled assertions 2186/2186 line 99.69 branch 95.46 clones 0` at `294258b`, the last commit that touched the server; the tip `ee8c92e` is client-only and records `verify-ui tests 32/32 line 99.2 floor 99`. |
 | 9 | **Done, not pushed, no PR opened.** Brief 11 K10, the critical-row rule (2 commits on `brief-11/critical-row`, cut from `brief-13/leave-by` `ee8c92e`). Both `port.transit.ashore` and `port.transit.return` carry kind `transit`, so a rule keyed on kind painted two red rows on every port day. The rule is now a decision over the **day**, taken once in `mapOccasions`: the day's `all_aboard` names a transit row by its `end` when it matches, and otherwise the **last** transit row is red; a day with no transit row is quiet. `all_aboard` reaches the mapper through `mapOccasionItems`, `AssetOccasionOps::map` and `AssetChannel::setOccasionDay`, none of them defaulted. The same branch carries a **server** fix: `013` puts no pattern on the clock columns and `parseShipTime` trims, so `" 16:30"` was a 200 and was what the wire returned; `ashore_lib.normalizeDayAshore` now names the clock columns and `assertDayAshore` writes them back before validating, and `DayIdentityProject::projectRow` trims at the one client wire seam. Gates at branch tip: server `migrations 15/15 collections 34/34 ruled assertions 2194/2194 line 99.69 branch 95.47 clones 0`; client `verify-ui tests 32/32 line 99.19 floor 99`. |
-| 10 | **Built locally. Production `016` applied.** Brief 14, group positions, three commits on `brief-14/group-positions` from `master` `38f86e6`. Migration `016_checkins.js` adds T2 `checkins`. Client is `GroupLine` plus `kCheckinDescriptor` on `AssetChannel`. Gates this session: server `migrations 16/16 collections 35/35 ruled assertions 2376/2376 line 99.65 branch 95.44 clones 0`; client `verify-ui tests 34/34 line 99.14 floor 99`. Manifest `docs/phase-a-depth5-2026-08-25.md`. |
+| 10 | **Built locally. Production `016` applied.** Brief 14, group positions, three commits on `brief-14/group-positions` from `master` `38f86e6`. Migration `016_checkins.js` adds T2 `checkins`. `features/leave-by` holds `GroupLine`; `kCheckinDescriptor` is on `AssetChannel` in `host/`. Gates this session: server `migrations 16/16 collections 35/35 ruled assertions 2376/2376 line 99.65 branch 95.44 clones 0`; client `verify-ui tests 34/34 line 99.14 floor 99`. Manifest `docs/phase-a-depth5-2026-08-25.md`. |
 
 Two sibling branches sit outside the wave order, both unpushed. `phase-1/author-admission`
 (`eb3a74d`, cut from `phase-1/model-hooks` `640b066`) closes PR #58's own review finding: the create
@@ -335,21 +350,21 @@ Logs stay in `_verify\` on failure; that directory is deleted on success.
 ### One test file
 
 ```powershell
-node --test tests/timeline/timeline.test.js
+node --test host/tests/timeline/timeline.test.js
 ```
 
 Integration tests need a live PocketBase and `TP_URL`, `TP_ADMIN_EMAIL`, `TP_ADMIN_PASSWORD`.
-Pure tests (`tests/reminders/evaluate.test.js`, `tests/entry/`, `tests/cash/cash_planner.test.js`)
+Pure tests (`host/tests/reminders/evaluate.test.js`, `host/tests/entry/`, `host/tests/cash/cash_planner.test.js`)
 run with no server.
 
 **When you add a test file, add it to the explicit list in `tools/verify.ps1`.** The gate does
-not glob `tests/**` on purpose.
+not glob `host/tests/**` on purpose.
 
 ### A local PocketBase, and the one spin-up
 
-`tools/pb-local.ps1` holds the PocketBase serve-and-wait block **once**, as
-`Start-LocalPocketBase`. `tools/verify.ps1`, `tools/run-local.ps1` and — since 2026-08-25 —
-`tools/restore-rehearsal.ps1` are all thin callers; there is **no third copy** any more. The
+`host/tools/pb-local.ps1` holds the PocketBase serve-and-wait block **once**, as
+`Start-LocalPocketBase`. `tools/verify.ps1`, `host/tools/run-local.ps1` and — since 2026-08-25 —
+`host/tools/restore-rehearsal.ps1` are all thin callers; there is **no third copy** any more. The
 rehearsal's two real deltas are parameters with the existing callers' defaults: `-HealthAttempts`
 (60; the rehearsal passes 80, a restored production copy being slower to open) and `-SkipSuperuser`.
 
@@ -359,8 +374,8 @@ depth-4 manifest, so every count and every `ids_sha256` still matches and the re
 while asserting a database it had just written to. The guard is therefore a **positive** assertion
 that the script passes `-SkipSuperuser`.
 
-`jscpd` does not read PowerShell, so `tests/tools/local_instance.test.js` is the whole gate against
-a fourth copy. It is a **recursive** sweep of every `.ps1` under `tools/` (it was non-recursive, so
+`jscpd` does not read PowerShell, so `host/tests/tools/local_instance.test.js` is the whole gate against
+a fourth copy. It is a **recursive** sweep of every `.ps1` under `host/tools/` (it was non-recursive, so
 a copy in any of the five subdirectories — exactly where a walk provider or lib helper lands — was
 invisible to the guard it exists for), matched on markers a copy cannot evade (`--hooksDir`
 unquoted, `HasExited`), with a cited allowlist that must still name a file on disk.
@@ -368,10 +383,10 @@ unquoted, `HasExited`), with a cited allowlist that must still name a file on di
 Run a pipeline tool against the local instance:
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\run-local.ps1 -Command 'node tools/walk-review.mjs --list'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\host\tools\run-local.ps1 -Command 'node host/tools/walk-review.mjs --list'
 ```
 
-`tools/seed-local-trip.mjs` bootstraps the Escape trip; `seed-escape-timeline.mjs` alone cannot,
+`host/tools/seed-local-trip.mjs` bootstraps the Escape trip; `seed-escape-timeline.mjs` alone cannot,
 because it resolves the trip by reservation and exits when none exists. The data directory is
 `_local/`, gitignored and disposable; deleting it changes every row id on the next seed.
 
@@ -390,7 +405,7 @@ fixture label; artwork and captions manifests; asset names in `client/CMakeLists
 ### Production probe
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth5-2026-08-25.md
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\host\tools\verify-prod.ps1 -Url http://100.102.12.105:8091 -ManifestPath docs/phase-a-depth5-2026-08-25.md
 ```
 
 Read-only superuser probe against live `:8091`. Asserts rules vs `RULES`, row counts and id hashes
@@ -401,12 +416,12 @@ superseded). Depth 5 pins 35 collections, three of them `append-only` (`notice_l
 against `tools/lib/append-only.mjs`, so a hand-edited manifest cannot silence its own gate.
 No canary write.
 
-**A collection carries a growth class, and it lives in code.** `tools/lib/append-only.mjs` is the
+**A collection carries a growth class, and it lives in code.** `host/tools/lib/append-only.mjs` is the
 one home: `notice_log`, `artworks` and `captions` are `append-only`, everything else is `pinned`.
 The class comes from a write-site census — a create site and no delete site anywhere under
-`tools/` or `pb/pb_hooks/` — and `tests/tools/append_only_table.test.js` fails the gate if a delete
+`host/tools/` or `host/pb_hooks/` — and `host/tests/tools/append_only_table.test.js` fails the gate if a delete
 site ever appears, or if the table and the **newest** manifest on disk (depth 5 today) disagree in
-either direction; a further guard fails if that test or `tools/restore-rehearsal.ps1` still points
+either direction; a further guard fails if that test or `host/tools/restore-rehearsal.ps1` still points
 at an older depth than the newest `docs/phase-a-depth*.md`, so neither pointer can lag. That
 census is **file-scoped**, because neither real delete idiom names its collection on the delete
 line: a tool binds the collection first (`const log = pb.collection("notice_log")` …
@@ -456,7 +471,7 @@ that produced the depth-3 manifest.
 ```bat
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
 cmake -S . -B _work/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/msvc2022_64
-cmake --build client/build --config Release
+cmake --build _work/build --config Release
 app\tools\launch.ps1
 ```
 
@@ -465,7 +480,7 @@ so the two apps can share static C++ libraries). Note a kit switch in `client/RE
 `TripPlannerApp.exe --page leaveby` opens the look-lock page. **Ctrl+T** cycles skins.
 Do not double-click the exe; use `app/tools/launch.ps1`.
 
-Android package proof: `client/tools/build-android.ps1` (Phase P, wave 1 done).
+Android package proof: `app/tools/build-android.ps1` (Phase P, wave 1 done).
 
 ### Production instance (SERVER-2019)
 
@@ -513,7 +528,11 @@ restart is no longer the migration event.
 
 ## Server architecture
 
-**Schema is code.** `pb/pb_migrations/` is the only place collections and API rules are defined.
+Git source is `host/` (`host/pb_migrations/`, `host/pb_hooks/`, `host/tools/`). Inner `pb_*`
+names stay. Production copy dest remains `Z:\Dad\Coding\TripPlanner\pb\`. Paths below that
+say `pb/` or `tools/` mean those Host paths unless they are the production dest.
+
+**Schema is code.** `host/pb_migrations/` is the only place collections and API rules are defined.
 
 - `001_access_spine.js` — `users` (with `visible_peers`) and `scopes` only.
 - `pb/pb_hooks/collection_rules.js` — `RULES` and `define()`. Templates T1–T5 map to
@@ -834,12 +853,12 @@ both "Something needs your attention" — because push content is not private.
 trip data comes from `client/fixtures/escape_day6.json`, loaded by `FixtureTrip` through
 `FixtureRepository` / `ITripRepository`. Syncing the trip from the server is a defect (3.5/3.6).
 
-**One exception: the artwork and caption channel.** `client/src/artwork/` may use `QNetwork`.
-`client/CMakeLists.txt` requires the `Network` component. `TripPlannerNetwork` links
-`Qt6::Network`; `TripPlannerCore` and `TripPlannerDomain` must not. The `FATAL_ERROR` at
-`client/CMakeLists.txt:216-221` fires on `Http`, `WebSockets`, `RemoteObjects`, and a direct
-Network link on Core/Domain. `verify-ui.ps1` allows `QNetwork` under `client/src/artwork/`
-and in `tests/tst_artwork_channel.cpp`. Everywhere else it still fails `QNetwork`,
+**One exception: the artwork and caption channel.** `host/` may use `QNetwork`.
+Root `CMakeLists.txt` requires the `Network` component. `TripPlannerNetwork` (Host) links
+`Qt6::Network`; Feature, Client, kit, and app Core must not (`tp_forbid_network`). The
+`FATAL_ERROR` in `host/CMakeLists.txt` fires on `Http`, `WebSockets`, `RemoteObjects`, and a
+direct Network link on `TripPlannerHost`. `verify-ui.ps1` allows `QNetwork` under `host/`
+and in `app/tests/tst_artwork_channel.cpp`. Everywhere else it still fails `QNetwork`,
 `XMLHttpRequest`, `WebSocket`, `http://`, `https://`, `PocketBase`, and `:8091`.
 Inside the channel it still fails a literal `:8091`, `100.102.12.105`, or `PocketBase`.
 
@@ -850,7 +869,7 @@ Rendered art and captions reach the app as `client/assets/artwork/artwork_manife
 `client/assets/captions/captions_manifest.json`, both gated on sha256.
 
 Walk minutes reach the app the same way: `client/assets/leaveby/walk_manifest.json`, written by
-`tools/export-walk-bundle.mjs` through the shared `writeJsonAtomic`, read by `LeaveByWalkPack`.
+`host/tools/export-walk-bundle.mjs` through the shared `writeJsonAtomic`, read by `LeaveByWalkPack`.
 It carries `source: "pipeline"`, nine approved ports, a per-port `sha256` and a `basis` sentence
 that states the arithmetic that actually ran — both labels, the great-circle km, the route factor,
 the route km, the pace and both minute counts — so a reviewer can redo it from the sentence alone.
@@ -864,15 +883,16 @@ in it says nine, so a tenth port call fails on its missing row. Port names are m
 `-contains` is not, so a row stamped `HALIFAX` would once have passed the gate and painted no
 leave-by at all. Two itineraries, two gates: the fixture half reads `client/fixtures/escape_day6.json`
 (what the look-lock screen paints), the live half keys on the server's `days.port_name` and is
-covered in `tests/walk/export.test.js`.
+covered in `host/tests/walk/export.test.js`.
 
 Layering: `ITripRepository` (`FixtureRepository` implements it; `FixtureTrip` is the JSON
-loader, not a QML type) → ViewModels (`TodayViewModel`, `LeaveByViewModel`, plain `QObject`
-with `Q_PROPERTY`, no Qt UI types) → QML singletons `Today`, `LeaveBy`, and `Skin` in
-`client/qml/`. QML reads properties; it does not compute.
+loader, not a QML type) → ViewModels (`TodayViewModel` in `features/today`, `LeaveByViewModel`
+in `features/leave-by`, plain `QObject` with `Q_PROPERTY`, no Qt UI types) → QML singletons
+`Today` (`TripPlanner.Today`), `LeaveBy` (`TripPlanner.LeaveBy`), and `Skin`
+(`TripPlanner.Skin` in `client/qml/Theme.qml`). QML reads properties; it does not compute.
 
-Skins come from `SkinCatalogue.cpp` and are applied through the `Skin` singleton.
-`qml/theme/Theme.qml` holds geometry, motion, and derived alphas only.
+Skins come from `kit/SkinCatalogue.cpp` and are applied through the `Skin` singleton.
+`client/qml/Theme.qml` holds geometry, motion, and derived alphas only.
 Five skins: Programme (Journal default), Port, Deck, Night ashore, Plain.
 `SkinController` persists the choice on the device. Look-lock launches force Programme.
 
@@ -897,11 +917,11 @@ produces a PNG. All six painted "18 min walk + buffer" after the pipeline moved 
 `leaveby-port` was a byte copy of it, `leaveby-deck` held Programme — one dropped Ctrl+T during a
 hand capture, absorbed silently.
 
-Phase P (done): YuNet, SFace, OCEC, and `probe_face.jpg` under `client/assets/models/`.
+Phase P (done): YuNet, SFace, OCEC, and `probe_face.jpg` under `app/assets/models/`.
 `FaceProbe.cpp` is Android-only, not in `TripPlannerCore`. ONNX Runtime zip does not enter
 the tree; CMake pin is `1.21.0`.
 
-Client tests are Qt Test binaries under `client/tests/`, built into `client/build-tests/` and
+Client tests are Qt Test binaries under `app/tests/`, built into `_work/build-tests/` and
 run by `ctest`. `TpPropertySweep.h` and `TpNoModalDialogs.h` are shared harness headers.
 
 ## Conventions
@@ -911,4 +931,4 @@ run by `ctest`. `TpPropertySweep.h` and `TpNoModalDialogs.h` are shared harness 
 - Word budget and contrast are enforced gates for client text and color, not style advice. Read
   `client/tools/word_budget_check.py` and `contrast_check.py` before you write UI strings or palettes.
 - Node tests use the built-in `node:test` runner. There is no other test framework.
-- The FCM service account sits at `pb/firebase-service-account.json` and is gitignored.
+- The FCM service account sits at `host/firebase-service-account.json` and is gitignored.

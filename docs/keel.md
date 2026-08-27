@@ -49,7 +49,7 @@ App wiring files are named in the annex. Adding a Feature may add at most one or
    - Client → kit
    - Host → Client, kit
 
-   Every other edge is illegal, including Feature → Feature and Feature → app. Layer 2 does not implement this DAG.
+   Every other edge is illegal, including Feature → Feature and Feature → app. Layer 2 fails an illegal edge: quoted `#include`, QML `import` of a product URI, and live `target_link_libraries` / QML `DEPENDENCIES`.
 
 7. Exceptions are narrow and explicit. They land as named architecture changes. A comment in a Feature PR is not an exception. Unnamed exceptions are Layer 3. Layer 3 is not in the gate, so they do not fail the build.
 
@@ -64,12 +64,12 @@ App wiring files are named in the annex. Adding a Feature may add at most one or
 | Feature sources matching `secret_pattern` or `storage_pattern` in `keel-gate.json` | yes, if that folder exists. Scan is `*.cpp` `*.cc` `*.cxx` `*.c++` `*.h` `*.hpp` `*.ps1` `*.cmake` `CMakeLists.txt`. Comments are not stripped. |
 | Unique homes present and non-empty, `add_subdirectory` as its own live line from root, client/host verify.md | only when `product_lock` is true. Live line means after dropping `#[[ ]]` / `#[=[ ]=]` and `#` to end of line. `message("add_subdirectory(...)")` does not count. |
 | Per-Feature jobs listed in the gate file | no |
-| Import DAG | no |
+| Import DAG | yes. Quoted `#include` resolving to another home, QML `import` of a product URI, and live `target_link_libraries` / QML `DEPENDENCIES` after dropping `#` comments. |
 | Leftover file mapping | no |
 | Feature CMake joined from root | no |
 | Composition line, product switches, writer origin, unnamed exceptions, verify recipe quality | no. Layer 3, not in the gate |
 
-`product_lock` in `keel-gate.json` is a boolean. Flip it when unique homes exist on disk and root CMake includes them with a live `add_subdirectory` line each. It does not mean leftover mapping or Feature-lock. It does not turn on the import DAG. Layer 2 does not parse CMake.
+`product_lock` in `keel-gate.json` is a boolean. Flip it when unique homes exist on disk and root CMake includes them with a live `add_subdirectory` line each. It does not mean leftover mapping or Feature-lock. The import DAG is a separate check and does not wait on `product_lock`. Layer 2 reads quoted includes, QML product URIs, and live `target_link_libraries` / QML `DEPENDENCIES`. It does not evaluate CMake generator expressions.
 
 `unique_homes` is a JSON array compared as a set, case-insensitive: `client`, `kit`, `app`, and `host` only when `has_host` is true. A single comma-joined string is illegal. `feature_root` and `gate_file` are relative paths under the repo (`..` and NUL are illegal; `.` segments are dropped). `gate_must_contain` and `verify_headings` are JSON arrays, not a lone string. Optional `secret_pattern` / `storage_pattern`: omit the key, or a regex string (including `""`). JSON `null` is illegal. A pattern that does not finish a match in one second fails. `verify.md` headings are ATX-shaped lines (`## ` with up to three leading spaces and an optional closing run of `#`), matched in order and case. That is not a CommonMark parse: fenced blocks still count. Hidden Feature folders are still Features. `feature_root` and Feature folders may not be reparse points.
 

@@ -348,6 +348,7 @@ try {
     "host/tests/tools/provider_registry.test.js",
     "host/tests/tools/seed_report.test.js",
     "host/tests/tools/migrate_up.test.js",
+    "host/tests/tools/keel_dag.test.js",
     "host/tests/tools/hook_boot_errors.test.js",
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
