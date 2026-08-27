@@ -23,15 +23,6 @@ const QString kLocalOnly = QStringLiteral("local_only");
 const QString kAppCapture = QStringLiteral("app_capture");
 const QString kUnknown = QStringLiteral("unknown");
 
-const QString kStubDeviceId =
-    QStringLiteral("8f3c0a1e-4b2d-4c1a-9e0f-7a6b5c4d3e2f");
-
-class StubPlatformServices : public IPlatformServices
-{
-public:
-    QString deviceId() const override { return kStubDeviceId; }
-};
-
 QString newId()
 {
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -148,19 +139,33 @@ QJsonObject clockToJson(const ClockObservation &obs, const QString &deviceId)
     json.insert(QStringLiteral("confidence"), obs.confidence);
     json.insert(QStringLiteral("source"), obs.source);
     json.insert(QStringLiteral("observed_at"), obs.observedAt);
+    if (!obs.rowKind.isEmpty())
+        json.insert(QStringLiteral("row_kind"), obs.rowKind);
     return json;
 }
 
-QByteArray ledgerBytes(const QString &deviceId, const QJsonArray &entries,
-                       const QJsonArray &clocks)
+QByteArray jsonValue(const QJsonValue &value)
 {
-    QJsonObject rest;
-    rest.insert(kDeviceLocalId, deviceId);
-    rest.insert(kEntries, entries);
-    rest.insert(kClocks, clocks);
-    const QByteArray inner = QJsonDocument(rest).toJson(QJsonDocument::Indented);
-    QByteArray out("{\n    \"version\": 1,\n");
-    out += inner.mid(inner.indexOf('\n') + 1);
+    if (value.isArray())
+        return QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact);
+    const QByteArray wrapped =
+        QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    return wrapped.mid(1, wrapped.size() - 2);
+}
+
+/// QJsonObject::toJson is not insertion-ordered under this Qt, so the ledger
+/// names its keys in source order instead of splicing after the first newline.
+QByteArray ledgerDocument(const QString &deviceId, const QJsonArray &entries,
+                          const QJsonArray &clocks)
+{
+    QByteArray out;
+    out += QByteArrayLiteral("{\n    \"version\": 1,\n    \"device_local_id\": ");
+    out += jsonValue(deviceId);
+    out += QByteArrayLiteral(",\n    \"entries\": ");
+    out += jsonValue(entries);
+    out += QByteArrayLiteral(",\n    \"clocks\": ");
+    out += jsonValue(clocks);
+    out += QByteArrayLiteral("\n}\n");
     return out;
 }
 
@@ -200,12 +205,6 @@ bool arrayOrAbsent(const QJsonObject &body, const QString &key)
 
 } // namespace
 
-IPlatformServices *stubPlatformServices()
-{
-    static StubPlatformServices stub;
-    return &stub;
-}
-
 FileCaptureIndex::FileCaptureIndex(const QString &root, IPlatformServices &platform)
     : m_root(root)
     , m_platform(platform)
@@ -242,8 +241,8 @@ bool FileCaptureIndex::save() const
     QJsonArray clocks;
     for (const QJsonObject &clock : m_clocks)
         clocks.append(clock);
-    return JsonFileStore::write(indexPath(),
-                                ledgerBytes(m_platform.deviceId(), entries, clocks));
+    return JsonFileStore::writeBytes(
+        indexPath(), ledgerDocument(m_platform.deviceId(), entries, clocks));
 }
 
 void FileCaptureIndex::recoverUnmatched() const
@@ -526,15 +525,7 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
     }
     stored.path = folder + QLatin1Char('/') + stored.id + extFor(stored.kind);
 
-    const QString abs = mediaAbsolute(stored.path);
-    if (!QDir().mkpath(QFileInfo(abs).absolutePath()))
-        return false;
-    QFile media(abs);
-    if (!media.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    const bool written = media.write(bytes) == bytes.size();
-    media.close();
-    if (!written)
+    if (!JsonFileStore::writeBytes(mediaAbsolute(stored.path), bytes))
         return false;
     stored.bytes = bytes.size();
 

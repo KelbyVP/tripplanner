@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QDateTime>
 #include <QTimeZone>
 #include <QUuid>
 
@@ -27,6 +28,21 @@ namespace {
 
 const QString kPhotoId = QStringLiteral("c0ffee00-0000-4000-8000-000000000001");
 const QString kDevice = QStringLiteral("8f3c0a1e-4b2d-4c1a-9e0f-7a6b5c4d3e2f");
+
+QStringList observationKeys()
+{
+    return {
+        QStringLiteral("id"),
+        QStringLiteral("entry_id"),
+        QStringLiteral("device_local_id"),
+        QStringLiteral("segment_id"),
+        QStringLiteral("day_date"),
+        QStringLiteral("detected_offset_min"),
+        QStringLiteral("confidence"),
+        QStringLiteral("source"),
+        QStringLiteral("observed_at"),
+    };
+}
 
 QStringList entryKeys()
 {
@@ -169,6 +185,7 @@ private slots:
     void idIsUuidAndStable();
     void clocksCountSurvivesRoundTrip();
     void loadKeepsObservationAndAnchorRows();
+    void appendClockRowKindRoundTrips();
     void higherVersionRefusesLoad();
     void corruptIndexLeavesStateAndMedia();
     void nonArrayEntriesAreCorrupt();
@@ -181,6 +198,9 @@ private slots:
     void confirmTrashMissingIdIsFalse();
     void purgeExpiredDeletesOnlyExpiredTrash();
     void ingestWritesBytesAndSetsPath();
+    void ingestDoesNotTruncateLiveFileWhenScratchIsBlocked();
+    void ingestFailureLeavesNoDestination();
+    void ingestEmptyBytesDoesNotWrite();
     void ingestMatchesRemoteIdThenId();
     void ingestSkipsTrash();
     void ingestKeepsLocalCaption();
@@ -334,6 +354,15 @@ void TstCaptureIndex::clocksCountSurvivesRoundTrip()
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(samplePhoto()));
     QVERIFY(idx.appendClock(sampleClock()));
+    const QJsonObject obsJson = readJson(indexPath(tmp.path()))
+                                    .value(QStringLiteral("clocks"))
+                                    .toArray()
+                                    .at(0)
+                                    .toObject();
+    const QStringList keys = obsJson.keys();
+    const QStringList expected = observationKeys();
+    QCOMPARE(QSet<QString>(keys.begin(), keys.end()),
+             QSet<QString>(expected.begin(), expected.end()));
     ClockObservation second = sampleClock();
     second.id = QStringLiteral("d1000000-0000-4000-8000-000000000002");
     QVERIFY(idx.appendClock(second));
@@ -360,6 +389,12 @@ void TstCaptureIndex::loadKeepsObservationAndAnchorRows()
     anchor.insert(QStringLiteral("row_kind"), QStringLiteral("anchor"));
     anchor.insert(QStringLiteral("boot_id"), QStringLiteral("b7f2c1d0-0000-4000-8000-000000000001"));
     anchor.insert(QStringLiteral("mono_ms"), 51240000);
+    anchor.insert(QStringLiteral("wall_ms"), 1791668400000.0);
+    anchor.insert(QStringLiteral("trusted_ms"), 1791668399820.0);
+    anchor.insert(QStringLiteral("trusted_source"), QStringLiteral("gnss"));
+    anchor.insert(QStringLiteral("uncertainty_ms"), 250);
+    anchor.insert(QStringLiteral("tz_offset_min"), -180);
+    anchor.insert(QStringLiteral("ship_offset_min"), -180);
     clocks.append(anchor);
     root.insert(QStringLiteral("clocks"), clocks);
     QVERIFY(writeRaw(indexPath(tmp.path()), QJsonDocument(root).toJson()));
@@ -369,8 +404,45 @@ void TstCaptureIndex::loadKeepsObservationAndAnchorRows()
     const QJsonArray back =
         readJson(indexPath(tmp.path())).value(QStringLiteral("clocks")).toArray();
     QCOMPARE(back.size(), 2);
-    QCOMPARE(back.at(1).toObject().value(QStringLiteral("row_kind")).toString(),
-             QStringLiteral("anchor"));
+    const QJsonObject a = back.at(1).toObject();
+    QCOMPARE(a.value(QStringLiteral("row_kind")).toString(), QStringLiteral("anchor"));
+    QCOMPARE(a.value(QStringLiteral("boot_id")).toString(),
+             QStringLiteral("b7f2c1d0-0000-4000-8000-000000000001"));
+    QCOMPARE(a.value(QStringLiteral("mono_ms")).toDouble(), 51240000);
+    QCOMPARE(a.value(QStringLiteral("wall_ms")).toDouble(), 1791668400000.0);
+    QCOMPARE(a.value(QStringLiteral("trusted_ms")).toDouble(), 1791668399820.0);
+    QCOMPARE(a.value(QStringLiteral("trusted_source")).toString(), QStringLiteral("gnss"));
+    QCOMPARE(a.value(QStringLiteral("uncertainty_ms")).toInt(), 250);
+    QCOMPARE(a.value(QStringLiteral("tz_offset_min")).toInt(), -180);
+    QCOMPARE(a.value(QStringLiteral("ship_offset_min")).toInt(), -180);
+}
+
+void TstCaptureIndex::appendClockRowKindRoundTrips()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+    ClockObservation obs = sampleClock();
+    obs.rowKind = QStringLiteral("observation");
+    QVERIFY(idx.appendClock(obs));
+    const QJsonObject json = readJson(indexPath(tmp.path()))
+                                 .value(QStringLiteral("clocks"))
+                                 .toArray()
+                                 .at(0)
+                                 .toObject();
+    QCOMPARE(json.value(QStringLiteral("row_kind")).toString(),
+             QStringLiteral("observation"));
+    FileCaptureIndex loaded(tmp.path(), platform);
+    QVERIFY(loaded.setCaption(kPhotoId, QStringLiteral("x")));
+    const QJsonObject back = readJson(indexPath(tmp.path()))
+                                 .value(QStringLiteral("clocks"))
+                                 .toArray()
+                                 .at(0)
+                                 .toObject();
+    QCOMPARE(back.value(QStringLiteral("row_kind")).toString(),
+             QStringLiteral("observation"));
 }
 
 void TstCaptureIndex::higherVersionRefusesLoad()
@@ -571,6 +643,47 @@ void TstCaptureIndex::ingestWritesBytesAndSetsPath()
     QCOMPARE(readRaw(QDir(tmp.path()).filePath(back.path)), bytes);
 }
 
+void TstCaptureIndex::ingestDoesNotTruncateLiveFileWhenScratchIsBlocked()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    const QByteArray first = QByteArrayLiteral("first-bytes");
+    QVERIFY(idx.ingestRemote(row, first));
+    const QString abs = QDir(tmp.path()).filePath(idx.get(kPhotoId).path);
+    QCOMPARE(readRaw(abs), first);
+    QVERIFY(QDir().mkpath(JsonFileStore::tempPathFor(abs)));
+    QVERIFY(!idx.ingestRemote(row, QByteArrayLiteral("second-bytes")));
+    QCOMPARE(readRaw(abs), first);
+}
+
+void TstCaptureIndex::ingestFailureLeavesNoDestination()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    const QString abs = QDir(tmp.path()).filePath(row.path);
+    QVERIFY(QDir().mkpath(JsonFileStore::tempPathFor(abs)));
+    QVERIFY(!idx.ingestRemote(row, QByteArrayLiteral("jpeg-bytes")));
+    QVERIFY(!QFile::exists(abs));
+}
+
+void TstCaptureIndex::ingestEmptyBytesDoesNotWrite()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    QVERIFY(!idx.ingestRemote(row, QByteArray()));
+    QVERIFY(idx.get(kPhotoId).id.isEmpty());
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.path)));
+}
+
 void TstCaptureIndex::ingestMatchesRemoteIdThenId()
 {
     QTemporaryDir tmp;
@@ -745,6 +858,12 @@ void TstCaptureIndex::noDeviceLocalJsonAfterWrites()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
+    const QString sibling =
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+            .filePath(QStringLiteral("device_local.json"));
+    const bool existed = QFileInfo::exists(sibling);
+    const QDateTime beforeStamp = QFileInfo(sibling).lastModified();
+
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
     QVERIFY(idx.append(samplePhoto()));
@@ -754,14 +873,9 @@ void TstCaptureIndex::noDeviceLocalJsonAfterWrites()
     QVERIFY(idx.restore(kPhotoId));
 
     QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(QStringLiteral("device_local.json"))));
-    const QString sibling =
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-            .filePath(QStringLiteral("device_local.json"));
-    const QString beforeStamp = QFileInfo(sibling).lastModified().toString(Qt::ISODate);
-    Q_UNUSED(beforeStamp);
-    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(QStringLiteral("device_local.json"))));
-    if (!QFileInfo::exists(sibling))
-        QVERIFY(!QFile::exists(sibling));
+    QCOMPARE(QFileInfo::exists(sibling), existed);
+    if (existed)
+        QCOMPARE(QFileInfo(sibling).lastModified(), beforeStamp);
 }
 
 void TstCaptureIndex::sourceTreeDoesNotNameDeviceLocalJson()

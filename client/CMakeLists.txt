@@ -11,6 +11,7 @@ qt_add_library(TripPlannerClient STATIC
     SkinController.cpp
     capture/CaptureIndex.cpp
     capture/CaptureClock.cpp
+    platform/PlatformServices.cpp
     TripRepositorySignals.h
 )
 target_include_directories(TripPlannerClient PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

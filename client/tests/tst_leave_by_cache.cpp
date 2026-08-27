@@ -213,6 +213,8 @@ private slots:
     void readOfAJsonArrayIsAMiss();
     void readRecoversTheScratchFileWhenTheDestinationIsGone();
     void readWithNoOutputPointerIsAMiss();
+    void writeBytesOfEmptyPayloadDoesNotTouchTheDestination();
+    void writeBytesRoundTripsRawBytes();
 
     // ------------------------------------------------------- LeaveByCache ----
     void writeThenReadRoundTripsEverySnapshotFieldAndEveryInput();
@@ -391,6 +393,35 @@ void TstLeaveByCache::readWithNoOutputPointerIsAMiss()
     const QString path = QDir(tmp.path()).filePath(QStringLiteral("body.json"));
     QVERIFY(JsonFileStore::write(path, sampleBody()));
     QVERIFY(!JsonFileStore::read(path, nullptr));
+}
+
+void TstLeaveByCache::writeBytesOfEmptyPayloadDoesNotTouchTheDestination()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = QDir(tmp.path()).filePath(QStringLiteral("body.json"));
+    QVERIFY(JsonFileStore::write(path, sampleBody()));
+    QVERIFY(!JsonFileStore::writeBytes(path, QByteArray()));
+    QJsonObject back;
+    QVERIFY(JsonFileStore::read(path, &back));
+    QCOMPARE(back, sampleBody());
+    QVERIFY(!QFileInfo::exists(JsonFileStore::tempPathFor(path)));
+    const QString missing = QDir(tmp.path()).filePath(QStringLiteral("absent.bin"));
+    QVERIFY(!JsonFileStore::writeBytes(missing, QByteArray()));
+    QVERIFY(!QFileInfo::exists(missing));
+}
+
+void TstLeaveByCache::writeBytesRoundTripsRawBytes()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = QDir(tmp.path()).filePath(QStringLiteral("blob.bin"));
+    const QByteArray payload = QByteArrayLiteral("jpeg-bytes");
+    QVERIFY(JsonFileStore::writeBytes(path, payload));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), payload);
+    QVERIFY(!QFileInfo::exists(JsonFileStore::tempPathFor(path)));
 }
 
 // --------------------------------------------------------- LeaveByCache ----
