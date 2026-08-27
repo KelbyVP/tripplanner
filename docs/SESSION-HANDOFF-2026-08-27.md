@@ -10,7 +10,7 @@ Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of or
 
 | What | State |
 | --- | --- |
-| Work | This file's commit. Living-paper Keel paths + leftover `gone` prefixes + Layer 3 recipes. |
+| Work | `4fd1e09` Layer 3 recipes. `27fa063` living paper + leftover `gone` prefixes. |
 | Also local | `f1b54f4` prior 27 Aug handoff (superseded). `d3578bc` owner tests. `91e129b` earlier handoff. |
 | Origin tip | `66d096a` Track `.cursorignore` so clones skip build trees. |
 | This file | On the branch tip. Confirm with `git log -1 --oneline`. |
@@ -21,7 +21,8 @@ Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of or
 ## Commits since Brief 14
 
 ```
-(this file) living paper onto Keel homes, leftover gone prefixes, Layer 3 recipes
+4fd1e09 Name app wiring files and thicken verify recipes without gating Layer 3.  local
+27fa063 Rewrite living paper onto host/ and kit/ homes and lock leftover gone prefixes.  local
 f1b54f4 Record the 2026-08-27 handoff after owner tests and Layer 2 leftover.  local
 d3578bc Move Qt tests onto owner homes and fail leftover paths.   local
 91e129b Refresh 2026-08-27 handoff to the pushed Keel state.     local
