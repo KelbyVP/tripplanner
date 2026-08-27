@@ -1,19 +1,31 @@
-# Session handoff 2026-08-27 — living-paper path rewrite (briefs 06b–18)
+# Session handoff 2026-08-27 — Brief 15 PR 1 (CaptureIndex)
 
 Give the next session this file. Do not deploy. Do not push. Do not open a PR unless Kelby says so.
 
-The earlier snapshot in this same filename (commit `ae245b3`) is superseded. Remnants 1–4, remnant-3 host/kit paper, the Layer 3 paper slice, and the briefs 06b / 08–18 path rewrite are done. Dated `SESSION-HANDOFF-2026-08-23` through `08-25` stay historical.
+The earlier snapshots in this same filename (living-paper path rewrite, leftover cleanup stamps) are superseded for "where next". Dated `SESSION-HANDOFF-2026-08-23` through `08-25` stay historical.
 
 ## Where you are
 
 Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin**. Do not push.
 
+Quoted before this docs commit (`git status -sb` / `git log -6 --oneline`):
+
+```
+## brief-14/group-positions...origin/brief-14/group-positions [ahead 4]
+dd66ace Harden CaptureIndex atomic writes and IPlatformServices stub home.
+673b10d Add CaptureIndex and CaptureClock for Brief 15 PR 1.
+20e4893 Stamp the 2026-08-27 handoff with the living-paper commit hash.
+67ab0c7 Retarget living briefs 06b-18 onto Keel homes.
+ae245b3 Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes.
+4fd1e09 Name app wiring files and thicken verify recipes without gating Layer 3.
+```
+
 | What | State |
 | --- | --- |
-| Work | `67ab0c7` living-paper path rewrite (briefs 06b–18 + `CLAUDE.md`). |
-| Also local | `ae245b3` stamp. `4fd1e09` Layer 3 recipes. `27fa063` living paper + leftover `gone` prefixes. |
+| Work | Brief 15 PR 1 product commits `673b10d`, `dd66ace` (client-only). |
+| Also local | `20e4893` living-paper stamp. `67ab0c7` living-paper path rewrite. This docs commit on top. |
 | Origin tip | `ae245b3` Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes. |
-| This file | On the branch tip. Confirm with `git log -1 --oneline`. |
+| This file | On the branch tip after the docs commit. Confirm with `git log -1 --oneline`. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. |
 
 `master` is still `38f86e6`. No PR for this branch.
@@ -21,8 +33,11 @@ Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of or
 ## Commits since Brief 14
 
 ```
-67ab0c7 Retarget living briefs 06b-18 onto Keel homes.  local
-ae245b3 Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes.  origin
+dd66ace Harden CaptureIndex atomic writes and IPlatformServices stub home.  local
+673b10d Add CaptureIndex and CaptureClock for Brief 15 PR 1.               local
+20e4893 Stamp the 2026-08-27 handoff with the living-paper commit hash.   local
+67ab0c7 Retarget living briefs 06b-18 onto Keel homes.                    local
+ae245b3 Stamp the 2026-08-27 handoff with leftover-cleanup commit hashes. origin
 4fd1e09 Name app wiring files and thicken verify recipes without gating Layer 3.  origin
 27fa063 Rewrite living paper onto host/ and kit/ homes and lock leftover gone prefixes.  origin
 f1b54f4 Record the 2026-08-27 handoff after owner tests and Layer 2 leftover.  origin
@@ -35,17 +50,28 @@ c8b1f74 Make Import DAG a Layer 2 check and fix CLAUDE.md live homes.
 27d12ef docs: record Brief 14 as built and re-baseline production to depth 5
 ```
 
-This session: docs only. Living-paper path retarget on briefs 06b and 08–18. Feature homes (`features/today`, `features/leave-by`); `kit/TripData` / `SkinCatalogue` / `DayIdentity*`; flat `client/FixtureTrip` / `TripDataParser` / caches / Theme; `host/tests` Node and channel tests; `kit/data` + `host/tools` packs; app shell QML (`StubScreen`, `NavIcon`, `AppFrame`, `Destinations`). Brief 13 invented `leaveby_walk` → shipped `walk_methods` twin + `client/assets/leaveby/walk_manifest.json` (by_port minutes on the manifest; methods pack is methods/berths only). Halifax walk **18** in the brief is the original pin; live manifest is 17 — do not “fix” that here. Brief 14 checkins file is `host/pb_migrations/016_checkins.js` (autodate stays 012). Status headers: brief 10 shipped PR #56; brief 11 shipped PR #57; brief 13 built wave 8, no GitHub PR. CLAUDE.md: briefs 03–14 shipped/built vs 15–18 remaining; Host owns server work 01–05/07–09 and living brief files are 03–18 (no 01/02 files); `product_lock` boolean is unique homes + root `add_subdirectory` only, not the Product-lock milestone. Punch-list closed: brief 10/17 `tst_artwork_channel` + FakeArtworkTransport → `host/tests`; brief 13 by_port on walk_manifest; brief 12 dropped `src/ashore/`. Census `_work/stale-paths-census.md`. Audit `_work/paper-diff-review.md`. Proof `_work/live-path-proof.md`.
+This session: **Brief 15 PR 1** (CaptureIndex / CaptureClock / IPlatformServices stub). Not paper. Capture stays under `client/capture/` and `client/platform/`. No `features/capture`. No Network. No Multimedia. No QML. No Destinations tab.
+
+Shipped:
+
+- `client/capture/CaptureIndex.*` — `FileCaptureIndex` ledger at injected `<root>/index.json` via `JsonFileStore::writeBytes` (tmp-then-rename). Empty root does no I/O.
+- `client/capture/CaptureClock.*` — `dayStampFrom` / `stamp`. K9 reads typed `DayIdentityRow::shipTimeOffsetMin` (no untyped extra bag). Present including `0` → `offsetSource = "day_field"`, confidence `0.4`; `nullopt` → `"unknown"`, confidence `0`, `shipOffsetMin = 0`.
+- `client/platform/IPlatformServices.h` + `PlatformServices.cpp` — stub `deviceId()` returns one compile-time constant UUID. Never `device_local.json`. Never `QUuid::createUuid()` per launch.
+- Tests: `client/tests/tst_capture_index.cpp` (54), `tst_capture_clock.cpp` (11). Fakes under `client/tests/fake/`.
+- `JsonFileStore::writeBytes` for non-empty payloads (ledger key order + media). Empty refused.
+- Review `_work/brief-15-pr1-review.md` — 0 bugs; 6 suggestions/nits all Status: fixed in `dd66ace`.
+
+Halifax walk **18** in Brief 13 is the original pin; live manifest is **17** — do not “fix” that here. Living-paper Keel path rewrite for briefs 06b–18 is already done (`67ab0c7`). Unique homes unchanged. `product_lock` boolean is unique homes + root `add_subdirectory` only, not the Product-lock milestone in `docs/keel.md`. Ignore draft GitHub PRs 25–33.
 
 ## Tree (Keel)
 
-Unique homes: `client/`, `host/`, `kit/`, `app/`. Features: `features/today`, `features/leave-by`. **No `features/group`.** Old piles are gone (`pb/`, `data/`, `tests/`, `client/src/`).
+Unique homes: `client/`, `host/`, `kit/`, `app/`. Features: `features/today`, `features/leave-by`. **No `features/group`.** **No Feature folders for briefs 15–18.** Old piles are gone (`pb/`, `data/`, `tests/`, `client/src/`).
 
 | Path | Owns |
 | --- | --- |
 | `features/today` | TodayViewModel, ashore, TodayScreen, diary QML, CaptureBar, JournalGrain. URI `TripPlanner.Today`. Tests: `features/today/tests/`. |
 | `features/leave-by` | LeaveByViewModel, engine, walk pack, GroupLine, LeaveByScreen. URI `TripPlanner.LeaveBy`. Tests: `features/leave-by/tests/`. |
-| `client/` | JsonFileStore, fixtures, caches, SkinController. URI `TripPlanner.Skin` (`client/qml/Theme.qml`). Tests: `client/tests/` (incl. `fake/FakeTripRepository.h`, `qml/tst_theme.qml`). |
+| `client/` | JsonFileStore, fixtures, caches, SkinController, **`capture/`** (CaptureIndex, CaptureClock), **`platform/`** (IPlatformServices stub). URI `TripPlanner.Skin` (`client/qml/Theme.qml`). Tests: `client/tests/` (incl. `fake/`, capture tests). |
 | `host/` | PocketBase (`pb_hooks` / `pb_migrations` names kept), Qt channel, `DayTripRepository`, `host/tools/`. Node tests and Qt tests both under `host/tests/` (CMake lists the `.cpp` only). Fake: `host/tests/fake/FakeArtworkTransport.h`. |
 | `kit/` | TimeDomain, SlackLadder, GroupFeed, SyncChip, SkinCatalogue, TripData, DayIdentity*, `LeaveByTypes.h`, `kit/data/` packs, `kit/vendor/comfy-client.cjs`. Test helper `kit/cmake/TpAddTest.cmake` (included from root when `TP_BUILD_TESTS`). Harness `kit/tests/` (`TpNoModalDialogs.h`, `TpPropertySweep.h`, `TpWriteFile.h`, shared `tst_qml_main.cpp`). |
 | `app/` | main, SessionAttach, Fonts, shell QML, Android, **app-owned** Qt tests, `app/tools/launch.ps1`. |
@@ -77,22 +103,20 @@ Composition-line / product-switch / writer-origin stay Layer 3. Not in the gate.
 
 ## Gates (quoted from the runs)
 
-This session (leftover tests + keel-check; full `verify.ps1` / `verify-ui.ps1` not re-run):
-
-```
-keel leftover tests 28/28
-keel-check: ok (product_lock=True has_host=True features=2 feature_root=features/present)
-```
-
-Last full gates, after `d3578bc`:
+This session (Brief 15 PR 1; client-only; server `tools/verify.ps1` **not** re-run):
 
 ```
 keel-check: ok (product_lock=True has_host=True features=2 feature_root=features/present)
+PASS verify-ui  tests 42/42  coverage line 99.07 floor 99  branch n/a (MSVC reports no branch number)
+```
+
+Last full server gate remains the leftover-cleanup quote:
+
+```
 PASS  migrations 16/16  collections 35/35 ruled  assertions 2410/2410  coverage line 99.63 branch 95.36  clones 0
-PASS verify-ui  tests 40/40  coverage line 99.14 floor 99
 ```
 
-(`+27` leftover suite vs Import DAG `2383`; verify-ui `40` binaries, not `34` — per-home QML runners plus split suites. Coverage floor walk skips `[\\/]tests[\\/]`. OpenCppCoverage `--excluded_sources` lists every owner `tests/` dir.)
+Earlier leftover-cleanup client quote was `verify-ui tests 40/40 line 99.14`; PR 1 added capture test binaries → **42/42**. Coverage floor walk skips `[\\/]tests[\\/]`. OpenCppCoverage `--excluded_sources` lists every owner `tests/` dir.
 
 keel-check needs **pwsh** (PowerShell 7). Windows PowerShell 5.1 refuses `#requires -Version 7`. Wrapper if you re-run verify-ui: `_work/run-verify-ui.cmd`. PATH must include `C:\Program Files (x86)\Microsoft Visual Studio\Installer`. Never `foreach ($home in …)` in PS 5.1. Coverage walk must skip `_work` and `CMakeFiles`.
 
@@ -102,23 +126,24 @@ keel-check needs **pwsh** (PowerShell 7). Windows PowerShell 5.1 refuses `#requi
 pwsh -File tools/keel-check.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify.ps1
 cmd.exe /c D:\projects\tripplanner\_work\run-verify-ui.cmd
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\dev-build-test.ps1 -Target tst_capture_index -Run
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\dev-build-test.ps1 -Target tst_capture_clock -Run
 ```
 
 Qt: `C:/Qt/6.11.1/msvc2022_64`.
 
-## Next session (optional remnants)
+## Next session
 
-Nothing is blocking. Tree follows Keel.
-
-1. **Not now:** Briefs 15–18 Feature folders (StubScreen / Destinations stay app). Live `:8091` folder rename.
-2. Layer 3 Plumb/Bugbot automation only if Kelby wants it. Paper checklist already in `docs/keel-layer3-review.md`. Not a keel-check.
-3. Living-paper Keel path rewrite for briefs 06b–18 is **done**. Dated handoffs 08-23–08-25, autodate runbook, `phase-a-depth*` stay historical.
-4. **New tracked root file** still needs leftover-map `allow` or a home.
+1. **Brief 15 PR 2** — CaptureController, two-button bar, overlay. Code under `client/capture/` plus `client/qml/CaptureScreen.qml`. **Still no Feature folder.** **Do not touch `Destinations.qml`.** Still no Network / Multimedia until a later PR that owns them.
+2. **Not now:** Briefs 15–18 Feature folders (StubScreen / Destinations stay app). Live `:8091` folder rename. Do not mkdir `features/group`.
+3. Layer 3 Plumb/Bugbot automation only if Kelby wants it. Paper checklist already in `docs/keel-layer3-review.md`. Not a keel-check.
+4. Do not deploy. Do not push. Production dest stays `Z:\Dad\Coding\TripPlanner\pb\`.
+5. **New tracked root file** still needs leftover-map `allow` or a home.
 
 ## Traps
 
 - `git restore` / `checkout` of paths / `clean` / `reset --hard` are blocked (destructive-git hook). Rewrite files deliberately.
-- Do not mkdir `features/group`. Do not mkdir Features for briefs 15–18.
+- Do not mkdir `features/group`. Do not mkdir Features for briefs 15–18. Capture is `client/capture/`, not a Feature.
 - Only `TripPlannerNetwork` may list `Qt6::Network`. Feature/Client/kit/app Core must `tp_forbid_network`. Host `tst_artwork_channel` may link Network; verify-ui path is `host/tests/tst_artwork_channel.cpp`.
 - Host → Client is legal. Client → Host is not. Client → Feature is not. Feature → Feature is not. Feature/Client/Host/kit tests must not link `TripPlannerCore` or `TripPlannerAttach` (app).
 - Production copy scripts still target `Z:\Dad\Coding\TripPlanner\pb\`. Git source is `host/`.
@@ -127,7 +152,9 @@ Nothing is blocking. Tree follows Keel.
 - Layer 2 Feature folders need `CMakeLists.txt` + `verify.md` with headings in order: Sub-features, How to get to it (user POV), Gotchas.
 - Feature test sources matching `secret_pattern` / `storage_pattern` fail CI. `TpWriteFile.h` exists because of that, not as a storage executor.
 - `host/CMakeLists.txt` `add_subdirectory(tests)` is the Qt tests. Node tests already lived in `host/tests/`; do not glob `*.js` into CMake.
+- K9 offset is typed `DayIdentityRow::shipTimeOffsetMin` only — no `extra` bag. K21 never writes `device_local.json`.
+- Halifax walk brief pin 18 vs live manifest 17: do not “fix”.
 
 ## Progress files (gitignored `_work/`)
 
-`_work/stale-paths-census.md`, `_work/paper-diff-review.md`, `_work/live-path-proof.md` — this session’s census, audit, and disk proof. Earlier notes: `_work/qt-test-owner-map.md`, `_work/layer2-leftover-spec.md`, `_work/paper-stale-paths.md`. Canonical maps: `docs/keel-refile-map.md`, `docs/keel-leftover-map.json`.
+`_work/brief-15-pr1-review.md` — adversarial review (0 bugs; 6 nits fixed in `dd66ace`). Earlier notes: `_work/stale-paths-census.md`, `_work/paper-diff-review.md`, `_work/live-path-proof.md`, `_work/qt-test-owner-map.md`, `_work/layer2-leftover-spec.md`, `_work/paper-stale-paths.md`. Canonical maps: `docs/keel-refile-map.md`, `docs/keel-leftover-map.json`.
