@@ -212,7 +212,7 @@ function Test-WalkPackFile([string]$path, [string]$cmakeText) {
 $SHIPPED_MANIFEST = "walk_manifest.json"
 
 # Every port call the itinerary has, named the way the client names it.
-# dayRowFrom (client/src/data/ITripRepository.h) splits portTitle at the first
+# dayRowFrom (client/ITripRepository.h) splits portTitle at the first
 # comma and keys the pack on the left half, so this does the same - a second
 # derivation here would let the gate look for names the app never asks for.
 function Get-TripPortNames([string]$path) {

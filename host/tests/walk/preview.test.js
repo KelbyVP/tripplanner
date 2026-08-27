@@ -4,11 +4,11 @@
  * The review CLI's table prints the derived leave-by time, which is the reason
  * the review step beats reading a git diff: a reviewer sees "so you leave the
  * Born at 16:50", not two bare numbers. That arithmetic already exists in C++
- * (client/src/leaveby/LeaveByEngine.cpp) and now also in JS.
+ * (features/leave-by/LeaveByEngine.cpp) and now also in JS.
  *
- * NO GATE CROSSES THAT LANGUAGE BOUNDARY. tests/tools/twin_parity.test.js reads
- * .mjs exports, jscpd's scope is host/pb_hooks and tools, and the Brief 12 K22
- * clock-body guard (client/tests/tst_leave_by_engine.cpp:683-706) reads only
+ * NO GATE CROSSES THAT LANGUAGE BOUNDARY. host/tests/tools/twin_parity.test.js reads
+ * .mjs exports, jscpd's scope is host/pb_hooks and host/tools, and the Brief 12 K22
+ * clock-body guard (features/leave-by/tests/tst_leave_by_engine.cpp:694-709) reads only
  * LeaveByEngine.cpp. So this file pins VALUES, not code: it asserts the same
  * triples the C++ test asserts, with the C++ file:line beside each one. A
  * change to LeaveByEngine.cpp still has to be mirrored by hand - what this

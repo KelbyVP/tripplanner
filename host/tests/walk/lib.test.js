@@ -193,7 +193,7 @@ describe("minutesPresent", () => {
 
   it("fractional, negative, null, and a numeric string each fail on their own reason (error)", () => {
     // LeaveByWalkPack::duration already applies this rule client-side
-    // (client/src/leaveby/LeaveByWalkPack.cpp:22-30): absent, non-numeric,
+    // (features/leave-by/LeaveByWalkPack.cpp:24-35): absent, non-numeric,
     // fractional and negative all answer -1, and none of them is rounded into a
     // zero-minute walk. The server must not accept what the client refuses.
     const fractional = walk.minutesPresent(row({ walk_min: 18.5 }), METHOD)

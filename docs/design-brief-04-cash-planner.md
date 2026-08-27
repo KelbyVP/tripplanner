@@ -10,7 +10,7 @@
 | **Status** | Shipped. Work order retired. |
 | **Depends on** | Briefs 01–03 shipped (access, reminders/FCM, entry) |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate** | `tools/verify.ps1` (cash pack twin + `tests/cash/**`) |
+| **Gate** | `tools/verify.ps1` (cash pack twin + `host/tests/cash/**`) |
 | **Production** | SERVER-2019 `:8091` |
 
 This document locks data model, pure planner shape, Escape defaults, FX stance, bank-order task integration, scope ownership, reconciliation, offline contract, and Brief 04 boundaries. K table and PR Plan are the contract.
@@ -35,15 +35,15 @@ Brief 04 ships a **pure cash planner library**, expands the existing `cash_plans
 
 | Piece | Path / behavior |
 |---|---|
-| `cash_plans` collection | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` — T1; fields: `trip`, `country`, `currency`, `amount`, `denominations` (json), `reasons` (json); plus `scope`, `created_by` |
+| `cash_plans` collection | `D:\projects\tripplanner\host\pb_migrations\002_collections.js` — T1; fields: `trip`, `country`, `currency`, `amount`, `denominations` (json), `reasons` (json); plus `scope`, `created_by` |
 | `expenses` collection | Same migration — T2; fields: `trip`, `day`, `amount`, `currency`, `payer`, `split_rule`, `note` |
 | `days.currency` | Already on each day row; Escape fixture fills USD/CAD/EUR/GBP |
 | `activities.cash_required` | Bool exists; occasions/activities are thin for Escape production |
-| Relative `cash_order` prompt | `D:\projects\tripplanner\pb\pb_hooks\reminders_lib.js` → `buildRelativeTripPrompts`: `concern_key` `trip:{id}:cash_order`, deadline = trip start, remediation **14**, buffer **3**, title **"Order foreign cash"**, module `"budget"`, **today `scope_id` = trip scope** |
-| Task ACL / delivery | `tasks` T1 — any scope member lists/views; `tools/deliver-notices.mjs` fans out to `task.scope` members; FCM body generic |
-| Fixture seed | `D:\projects\tripplanner\tests\fixtures\reference-trip.js` inserts sample `cash_plans` (Canada/Portugal Scope A, Spain Scope B) — placeholders; Scope B `enabled_modules` lacks `budget` |
-| Escape days | `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` → `DAY_DEFS` |
-| Entry `normalizeCountry` | `D:\projects\tripplanner\pb\pb_hooks\entry_rules_lib.js` — returns **regime ids** (`canada`, `schengen`, `gibraltar`), not DAY_DEFS country keys |
+| Relative `cash_order` prompt | `D:\projects\tripplanner\host\pb_hooks\reminders_lib.js` → `buildRelativeTripPrompts`: `concern_key` `trip:{id}:cash_order`, deadline = trip start, remediation **14**, buffer **3**, title **"Order foreign cash"**, module `"budget"`, **today `scope_id` = trip scope** |
+| Task ACL / delivery | `tasks` T1 — any scope member lists/views; `host/tools/deliver-notices.mjs` fans out to `task.scope` members; FCM body generic |
+| Fixture seed | `D:\projects\tripplanner\host\tests\fixtures\reference-trip.js` inserts sample `cash_plans` (Canada/Portugal Scope A, Spain Scope B) — placeholders; Scope B `enabled_modules` lacks `budget` |
+| Escape days | `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` → `DAY_DEFS` |
+| Entry `normalizeCountry` | `D:\projects\tripplanner\host\pb_hooks\entry_rules_lib.js` — returns **regime ids** (`canada`, `schengen`, `gibraltar`), not DAY_DEFS country keys |
 | Bundle today | `buildTripPromptBundle(tripPlain, days, partyTravelers, partyDocuments, pack)` = relative ∥ passport ∥ entry |
 | Pure + cron pattern | `reminders_lib.js` / `reminders_eval_lib.js` / `entry_rules_lib.js` — no DB/network/clock inside pure functions |
 | Access | `D:\projects\tripplanner\docs\access-control-contract.md` §5 Money: `expenses` T2, `cash_plans` T1 |
@@ -219,9 +219,9 @@ flowchart LR
 
 ### Pure planner surface
 
-File (new): `D:\projects\tripplanner\pb\pb_hooks\cash_planner_lib.js`  
-Pack twin (new): `D:\projects\tripplanner\data\cash_defaults\packs\{version}.json` + `D:\projects\tripplanner\pb\pb_hooks\cash_defaults_pack.js`  
-Sync script (required, same discipline as entry): `D:\projects\tripplanner\tools\sync-cash-defaults.mjs`
+File (new): `D:\projects\tripplanner\host\pb_hooks\cash_planner_lib.js`  
+Pack twin (new): `D:\projects\tripplanner\kit\data\cash_defaults\packs\{version}.json` + `D:\projects\tripplanner\host\pb_hooks\cash_defaults_pack.js`  
+Sync script (required, same discipline as entry): `D:\projects\tripplanner\host\tools\sync-cash-defaults.mjs`
 
 ```js
 /**
@@ -417,7 +417,7 @@ If activities array is empty (Escape production today), pack heuristics alone pr
 **Location:**
 
 ```
-D:\projects\tripplanner\data\cash_defaults\
+D:\projects\tripplanner\kit\data\cash_defaults\
   packs\
     2026.08.1.json
   README.md
@@ -488,7 +488,7 @@ D:\projects\tripplanner\data\cash_defaults\
 
 **Existing prompt today (Brief 02 — will change in PR3):**
 
-```270:277:D:\projects\tripplanner\pb\pb_hooks\reminders_lib.js
+```270:277:D:\projects\tripplanner\host\pb_hooks\reminders_lib.js
     {
       concern_key: "trip:" + id + ":cash_order",
       deadline: start,
@@ -527,7 +527,7 @@ pack 2026.08.1
 
 ### cash_order scope cutover (K21 — required for production)
 
-**Verified today** (`D:\projects\tripplanner\pb\pb_hooks\reminders_eval_lib.js` `upsertTask`):
+**Verified today** (`D:\projects\tripplanner\host\pb_hooks\reminders_eval_lib.js` `upsertTask`):
 
 ```js
 // scope set ONLY when !existing
@@ -813,7 +813,7 @@ When `bank_order_scope_id` is null: `buildTripPromptBundle` emits **zero** cash_
 5. Else pass `cashOpts = { cashPlans, bank_order_scope_ids: [id], bank_order_scope_id: id, trip_primary_scope_id }`.
 6. `evaluate` + **upsert with K21 cutover** for cash_order notices.
 
-**`tools/seed-escape-deadlines.mjs` (and/or combined cash seed):**
+**`host/tools/seed-escape-deadlines.mjs` (and/or combined cash seed):**
 
 1. Upsert Scope B cash_plans via `buildCashPlans` + merge.
 2. Enable `budget` on Scope B modules.
@@ -827,14 +827,14 @@ When `bank_order_scope_id` is null: `buildTripPromptBundle` emits **zero** cash_
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\pb\pb_hooks\reminders_lib.js` | Remove cash_order from `buildRelativeTripPrompts`; keep 14+3 constants exportable if needed |
-| `D:\projects\tripplanner\pb\pb_hooks\entry_rules_lib.js` | Extend `buildTripPromptBundle` signature; no trip-scope cash_order fallback; call cash planner |
-| `D:\projects\tripplanner\pb\pb_hooks\reminders_eval_lib.js` | Load cash_plans; `resolveBankOrderScope`; **K21 scope-mismatch delete-then-create** in upsert path for cash_order |
-| `D:\projects\tripplanner\tools\seed-escape-deadlines.mjs` | Pass cashOpts; use same cutover; plans before eval |
-| `D:\projects\tripplanner\tests\reminders\**` | Relative without cash_order; bundle order; **A→B cutover integration** |
-| `D:\projects\tripplanner\tests\entry\**` | Bundle arity / order; seed ⊆ eval; missing cashOpts → no cash_order |
-| `D:\projects\tripplanner\tests\cash\**` | Pure planner (PR1) |
-| `D:\projects\tripplanner\tests\access\**` | Scope C cannot read B cash_order after cutover |
+| `D:\projects\tripplanner\host\pb_hooks\reminders_lib.js` | Remove cash_order from `buildRelativeTripPrompts`; keep 14+3 constants exportable if needed |
+| `D:\projects\tripplanner\host\pb_hooks\entry_rules_lib.js` | Extend `buildTripPromptBundle` signature; no trip-scope cash_order fallback; call cash planner |
+| `D:\projects\tripplanner\host\pb_hooks\reminders_eval_lib.js` | Load cash_plans; `resolveBankOrderScope`; **K21 scope-mismatch delete-then-create** in upsert path for cash_order |
+| `D:\projects\tripplanner\host\tools\seed-escape-deadlines.mjs` | Pass cashOpts; use same cutover; plans before eval |
+| `D:\projects\tripplanner\host\tests\reminders\**` | Relative without cash_order; bundle order; **A→B cutover integration** |
+| `D:\projects\tripplanner\host\tests\entry\**` | Bundle arity / order; seed ⊆ eval; missing cashOpts → no cash_order |
+| `D:\projects\tripplanner\host\tests\cash\**` | Pure planner (PR1) |
+| `D:\projects\tripplanner\host\tests\access\**` | Scope C cannot read B cash_order after cutover |
 
 ### Client (future)
 
@@ -925,7 +925,7 @@ Existing fields stay: `trip`, `country`, `currency`, `amount`, `denominations`, 
 | `reference-trip-data.js` | Keep `DAY_DEFS` stable |
 | `reference-trip.js` | Scope B cash_plans for Escape countries; add `budget` to Scope B modules; remove conflicting Scope A Escape cash placeholders or isolate them off reservation path |
 | Seed tools | **Plans before eval** in one entrypoint |
-| `data/cash_defaults/...` | Pack |
+| `kit/data/cash_defaults/...` | Pack |
 
 ---
 
@@ -1025,7 +1025,7 @@ Existing fields stay: `trip`, `country`, `currency`, `amount`, `denominations`, 
 
 ## Test Plan
 
-### Pure — `D:\projects\tripplanner\tests\cash\cash_planner.test.js`
+### Pure — `D:\projects\tripplanner\host\tests\cash\cash_planner.test.js`
 
 | Case | Expect |
 |---|---|
@@ -1079,7 +1079,7 @@ Existing fields stay: `trip`, `country`, `currency`, `amount`, `denominations`, 
 ### Access / gate
 
 - Isolation suite extended for cash privacy.
-- `verify.ps1` runs `tests/cash/**` + `sync-cash-defaults.mjs` (fail on drift), same pattern as entry pack.
+- `verify.ps1` runs `host/tests/cash/**` + `sync-cash-defaults.mjs` (fail on drift), same pattern as entry pack.
 
 ---
 
@@ -1110,7 +1110,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Add cash defaults pack and pure cash planner library |
-| **Files** | `data/cash_defaults/packs/2026.08.1.json`, `data/cash_defaults/README.md`, `pb/pb_hooks/cash_defaults_pack.js`, `pb/pb_hooks/cash_planner_lib.js`, `tests/cash/cash_planner.test.js`, `tools/sync-cash-defaults.mjs`, **`tools/verify.ps1` (add cash tests + sync-cash-defaults gate, mirror entry pack)** |
+| **Files** | `kit/data/cash_defaults/packs/2026.08.1.json`, `kit/data/cash_defaults/README.md`, `host/pb_hooks/cash_defaults_pack.js`, `host/pb_hooks/cash_planner_lib.js`, `host/tests/cash/cash_planner.test.js`, `host/tools/sync-cash-defaults.mjs`, **`tools/verify.ps1` (add cash tests + sync-cash-defaults gate, mirror entry pack)** |
 | **Depends on** | None |
 | **Description** | Implement build/summarize/filter/reconcile/normalize/allocate/merge/port-day/`buildCashOrderPrompt`. Pure tests for K15–K20 math and privacy-safe prompt scope. Migrations still 6/6. Pack is sole normative unit_amounts. |
 
@@ -1119,7 +1119,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Migration 007 fields on cash_plans and expenses |
-| **Files** | `pb/pb_migrations/007_cash_planner.js`, `docs/access-control-contract.md` |
+| **Files** | `host/pb_migrations/007_cash_planner.js`, `docs/access-control-contract.md` |
 | **Depends on** | Prefer after PR1 |
 | **Description** | party_size, lines, guidance, pack_version, status, **user_edited**, actual_amount, notes; expenses payment_method + country. Gate migrations **7/7**. |
 
@@ -1128,7 +1128,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Wire cash_order on bank-order scope; extend buildTripPromptBundle |
-| **Files** | `reminders_lib.js`, `entry_rules_lib.js`, `reminders_eval_lib.js`, `tools/seed-escape-deadlines.mjs`, `tests/reminders/**`, `tests/entry/**`, `tests/access/**` (privacy) |
+| **Files** | `reminders_lib.js`, `entry_rules_lib.js`, `reminders_eval_lib.js`, `host/tools/seed-escape-deadlines.mjs`, `host/tests/reminders/**`, `host/tests/entry/**`, `host/tests/access/**` (privacy) |
 | **Depends on** | PR1, PR2 (soft: enrichment can use amount/currency/country without lines; lines still migrate in PR2) |
 | **Description** | Remove cash_order from relative; bundle cashOpts; `resolveBankOrderScope`; **K21 upsert cutover** (delete A then create B); missing bank_order_scope_id → zero cash_order; **integration: pre-seed A → post-eval B with amounts**; assert no amount strings on trip-scope tasks; FCM unchanged. |
 
@@ -1137,7 +1137,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Seed Escape Scope B cash plans; single ops path plans→cutover→eval |
-| **Files** | `tests/fixtures/reference-trip.js`, helpers, seed scripts, integration tests, optional `tools/seed-escape-cash.mjs` folded into one entrypoint |
+| **Files** | `host/tests/fixtures/reference-trip.js`, helpers, seed scripts, integration tests, optional `host/tools/seed-escape-cash.mjs` folded into one entrypoint |
 | **Depends on** | PR1–PR3 |
 | **Description** | Upsert CA/PT/UK territory/ES on Scope B; enable `budget` module on B; remove conflicting A plan placeholders; **one command** plans → K21 cutover → re-eval; assert detail on B + isolation. |
 
@@ -1146,7 +1146,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Document Brief 04 cash planner work order and ops |
-| **Files** | optional `tools/ops-brief04-cash.ps1` |
+| **Files** | optional `host/tools/ops-brief04-cash.ps1` |
 | **Depends on** | PR4 preferred |
 | **Description** | Transcribe locked decisions incl. **K21 production cutover checklist**; pack-only normative amounts; privacy checklist; verify.ps1 expectation migrations 7/7. |
 
@@ -1162,15 +1162,15 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | `D:\projects\tripplanner\docs\HANDOFF.md` | Build order |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §4–5 | T1/T2 |
 | `D:\projects\tripplanner\docs\design-brief-03-entry-requirements.md` | Predecessor design |
-| `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` | cash_plans, expenses, days |
-| `D:\projects\tripplanner\pb\pb_hooks\reminders_lib.js` | relative cash_order today |
-| `D:\projects\tripplanner\pb\pb_hooks\entry_rules_lib.js` | normalizeCountry regime ids; buildTripPromptBundle |
-| `D:\projects\tripplanner\pb\pb_hooks\reminders_eval_lib.js` | Cron load path; upsertTask scope only on create (K21 hazard) |
-| `D:\projects\tripplanner\pb\pb_migrations\006_unique_concern_key.js` | concern_key unique → A/B cannot both exist |
+| `D:\projects\tripplanner\host\pb_migrations\002_collections.js` | cash_plans, expenses, days |
+| `D:\projects\tripplanner\host\pb_hooks\reminders_lib.js` | relative cash_order today |
+| `D:\projects\tripplanner\host\pb_hooks\entry_rules_lib.js` | normalizeCountry regime ids; buildTripPromptBundle |
+| `D:\projects\tripplanner\host\pb_hooks\reminders_eval_lib.js` | Cron load path; upsertTask scope only on create (K21 hazard) |
+| `D:\projects\tripplanner\host\pb_migrations\006_unique_concern_key.js` | concern_key unique → A/B cannot both exist |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §6.2 | scope immutable after create |
-| `D:\projects\tripplanner\tools\deliver-notices.mjs` | Fan-out by task.scope |
-| `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` | DAY_DEFS |
-| `D:\projects\tripplanner\tests\fixtures\reference-trip.js` | mixed cash_plans; Scope B modules |
+| `D:\projects\tripplanner\host\tools\deliver-notices.mjs` | Fan-out by task.scope |
+| `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` | DAY_DEFS |
+| `D:\projects\tripplanner\host\tests\fixtures\reference-trip.js` | mixed cash_plans; Scope B modules |
 | `D:\projects\tripplanner\docs\jill-review\mockups\screens.html` | UI sketch non-authoritative |
 | `D:\projects\tripplanner\tools\verify.ps1` | Gate |
 

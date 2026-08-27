@@ -23,7 +23,7 @@ This document locks the occasion diary channel. K table and PR Plan are the cont
 
 Today paints 47 fixture rows from `D:\projects\tripplanner\client\fixtures\escape_day6.json`. Each row has `time`, `name`, `note`, `eyebrow`, `detail`, and `critical`. Only Halifax (`2026-09-28`) is fully authored. Other days repeat thin templates. `TodayViewModel` owns `OccasionModel`. The sheet body is `detail` else `note`.
 
-Server Brief 05 already stores Escape occasions on `:8091`: `label`, `kind`, `start`, `end`, `dress_code`, `exposure`, `activity_level`, `day`, `scope`. Seed expands `defaultOccasionsForDayKind` in `D:\projects\tripplanner\pb\pb_hooks\timeline_lib.js`. Production upsert is `D:\projects\tripplanner\tools\seed-escape-timeline.mjs`.
+Server Brief 05 already stores Escape occasions on `:8091`: `label`, `kind`, `start`, `end`, `dress_code`, `exposure`, `activity_level`, `day`, `scope`. Seed expands `defaultOccasionsForDayKind` in `D:\projects\tripplanner\host\pb_hooks\timeline_lib.js`. Production upsert is `D:\projects\tripplanner\host\tools\seed-escape-timeline.mjs`.
 
 This brief adds a thin **read descriptor**, not a channel class. The visible day comes from `ITripRepository::visibleDay()`. `AssetChannel` lists that day's `occasions` over the asynchronous transport seam. Last-good cache never blanks the list. Idle (`TP_URL` empty) ignores last-good. The fixture stays the miss path when the visible date matches the fixture page. QML does not change. Agents do not write titles or detail copy.
 
@@ -37,19 +37,19 @@ This brief adds a thin **read descriptor**, not a channel class. The visible day
 |---|---|
 | Today list | `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml` `Repeater` → `DiaryEntry`. Model is `Today.occasions`. |
 | Detail sheet | `D:\projects\tripplanner\client\qml\components\OccasionSheet.qml` binds `Today.detailTime`, `Today.detailName`, `Today.detailBody`. |
-| ViewModel | `D:\projects\tripplanner\client\src\TodayViewModel.h` `OccasionModel`. `notifyAll()` copies `m_fixture->data().occasions` and resets `selectedOccasion` to `-1`. |
-| Detail body | `TodayViewModel::detailBody()` at `D:\projects\tripplanner\client\src\TodayViewModel.cpp:517–523` returns `detail` if set, else `note`. |
+| ViewModel | `D:\projects\tripplanner\features\today\TodayViewModel.h` `OccasionModel`. `notifyAll()` copies `m_fixture->data().occasions` and resets `selectedOccasion` to `-1`. |
+| Detail body | `TodayViewModel::detailBody()` at `D:\projects\tripplanner\features\today\TodayViewModel.cpp:517–523` returns `detail` if set, else `note`. |
 | Occasion-card art | `detailHeroSource()` and `maybeEnsureSelectedOccasion()` at `TodayViewModel.cpp:525–568` need `Occasion.id`, `dayId`, raw `start`, and `name`. `ArtworkChannel::occasionSubjectKey` is `occasions:<dayId>/<start>/<label>`. |
-| Fixture struct | `D:\projects\tripplanner\client\src\fixture\TripData.h` `Occasion` already has `id`, `start`, `dayId`, and `artworkKey` (lines 38–41). Parser reads them at `TripDataParser.cpp:133–136`. Tests already author them (`tst_today_view_model.cpp:286`). The struct has no `kind` and no `end`. |
+| Fixture struct | `D:\projects\tripplanner\client\fixture\TripData.h` `Occasion` already has `id`, `start`, `dayId`, and `artworkKey` (lines 38–41). Parser reads them at `TripDataParser.cpp:133–136`. Tests already author them (`tst_today_view_model.cpp:286`). The struct has no `kind` and no `end`. |
 | Halifax | Five authored rows (Breakfast, Off the ship, Old Town walk, Back aboard `critical`, Dinner). |
 | Other days | Thin templates: "Breakfast" / "Ashore" / "Dinner onboard" or sea "Pool / open deck" / "Dinner onboard". **47 rows** across 17 days. |
-| Server schema | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:95–121` plus `008_timeline_fields.js` `label`. No `note`, `eyebrow`, `detail`, or `critical`. |
+| Server schema | `D:\projects\tripplanner\host\pb_migrations\002_collections.js:95–121` plus `008_timeline_fields.js` `label`. No `note`, `eyebrow`, `detail`, or `critical`. |
 | Server seed | Port day = 6 templates (Ashore / tender, Port time / excursion, Lunch ashore, Return to ship, Dinner onboard, Evening entertainment). Sea day = 3. Embark = 2. Disembark = 1. About **75** Escape rows. |
-| Access | `occasions` is T1. Members list and view. Editors write. `D:\projects\tripplanner\pb\pb_hooks\collection_rules.js`. |
+| Access | `occasions` is T1. Members list and view. Editors write. `D:\projects\tripplanner\host\pb_hooks\collection_rules.js`. |
 | Sort | **Brief 05 K13**: start minutes ascending, empty start last, then `label`, then id. `timeline_lib.js` `sortOccasions`. |
-| Live channels | Artwork and captions run as descriptors on `AssetChannel` under `D:\projects\tripplanner\client\src\artwork\` after Phase 3 step 3.3, over the asynchronous transport seam and the shared `ArtworkSession`. |
+| Live channels | Artwork and captions run as descriptors on `AssetChannel` under `D:\projects\tripplanner\host\` after Phase 3 step 3.3, over the asynchronous transport seam and the shared `ArtworkSession`. |
 | Artwork occasion GET | `ArtworkChannel::prefetchDayOccasions()` at `ArtworkChannel.cpp:711–740` already `GET /api/collections/occasions/records?filter=day = "<id>"&perPage=50`. That proves the PocketBase 0.39 `day =` filter. It then calls `ensureOccasion` for **postcard art**. That is Brief 08 Stage 4. It is not this diary and it does not persist last-good rows. |
-| Caption dirty | An occasion write already restamps the hero caption (**Brief 09 K23–K27**). Since 2026-08-22 that is `pb\pb_hooks\derive.pb.js` reading `CAPTION_OF.days.dirtySignals`, not `occasions_caption.pb.js`, which is deleted. |
+| Caption dirty | An occasion write already restamps the hero caption (**Brief 09 K23–K27**). Since 2026-08-22 that is `host\pb_hooks\derive.pb.js` reading `CAPTION_OF.days.dirtySignals`, not `occasions_caption.pb.js`, which is deleted. |
 | Brief 10 | `ITripRepository` exposes `visibleDay()` (`id` + `date`), `trip().id`, `days()` (the full calendar), and `visibleSource()`. An idle process never reads the cache file (**Brief 10 K6**). |
 
 ### Pain this brief closes
@@ -289,7 +289,7 @@ return-to-ship row. It is data, not copy. Pin one live day where the return row 
 
 #### `OccasionMapper` (pure)
 
-Paths: `D:\projects\tripplanner\client\src\artwork\OccasionMapper.h`, `OccasionMapper.cpp`.
+Paths: `D:\projects\tripplanner\host\OccasionMapper.h`, `OccasionMapper.cpp`.
 
 ```cpp
 struct OccasionDraft {
@@ -314,11 +314,11 @@ QVector<Occasion> mapOccasionItems(const QJsonArray &items,
 
 `mapOccasions` sorts with **Brief 05 K13** (**K11**), then fills each `Occasion` with **K10 / K12**. No I/O. No Qt Network. `shipTimeMinutes` accepts only `^\d{2}:\d{2}$` with hour 00–23 and minute 00–59. Same rule as `timeline_lib.parseShipTime`.
 
-Add only `QString kind` and `QString end` to `D:\projects\tripplanner\client\src\fixture\TripData.h` `Occasion`. Do not add a second `id`, `start`, or `dayId`. Parser still leaves omitted JSON fields empty. `OccasionModel` does not add roles for `kind` or `end`.
+Add only `QString kind` and `QString end` to `D:\projects\tripplanner\client\fixture\TripData.h` `Occasion`. Do not add a second `id`, `start`, or `dayId`. Parser still leaves omitted JSON fields empty. `OccasionModel` does not add roles for `kind` or `end`.
 
 #### The occasion descriptor
 
-Path: `D:\projects\tripplanner\client\src\artwork\OccasionDescriptor.h`, `OccasionDescriptor.cpp`.
+Path: `D:\projects\tripplanner\host\OccasionDescriptor.h`, `OccasionDescriptor.cpp`.
 It is a value that `AssetChannel` runs (**K2**). There is no new channel class.
 
 ```cpp
@@ -441,19 +441,19 @@ The `day =` filter is already live in `ArtworkChannel.cpp:711–740`. Risk of `d
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\client\src\artwork\OccasionMapper.h` | New. Pure. |
-| `D:\projects\tripplanner\client\src\artwork\OccasionMapper.cpp` | New. |
-| `D:\projects\tripplanner\client\src\artwork\OccasionDescriptor.h` | New. A descriptor value, not a class (**K2**). |
-| `D:\projects\tripplanner\client\src\artwork\OccasionDescriptor.cpp` | New. |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkSession.h` | Register the occasion descriptor. |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkSession.cpp` | Env + cache root. No new channel type. |
-| `D:\projects\tripplanner\client\src\fixture\DayTripRepository.cpp` | Serve `occasions()`, own the refresh timer and the prefetch walk (**K23**, **K24**). |
-| `D:\projects\tripplanner\client\src\fixture\TripData.h` | Add `Occasion.kind` and `Occasion.end` only. |
-| `D:\projects\tripplanner\client\src\TodayViewModel.h` | `paintDiary`. No channel setter. |
-| `D:\projects\tripplanner\client\src\TodayViewModel.cpp` | **K13** / **K22** paint only. No timer, no request. |
+| `D:\projects\tripplanner\host\OccasionMapper.h` | New. Pure. |
+| `D:\projects\tripplanner\host\OccasionMapper.cpp` | New. |
+| `D:\projects\tripplanner\host\OccasionDescriptor.h` | New. A descriptor value, not a class (**K2**). |
+| `D:\projects\tripplanner\host\OccasionDescriptor.cpp` | New. |
+| `D:\projects\tripplanner\host\ArtworkSession.h` | Register the occasion descriptor. |
+| `D:\projects\tripplanner\host\ArtworkSession.cpp` | Env + cache root. No new channel type. |
+| `D:\projects\tripplanner\host\DayTripRepository.cpp` | Serve `occasions()`, own the refresh timer and the prefetch walk (**K23**, **K24**). |
+| `D:\projects\tripplanner\client\fixture\TripData.h` | Add `Occasion.kind` and `Occasion.end` only. |
+| `D:\projects\tripplanner\features\today\TodayViewModel.h` | `paintDiary`. No channel setter. |
+| `D:\projects\tripplanner\features\today\TodayViewModel.cpp` | **K13** / **K22** paint only. No timer, no request. |
 | `D:\projects\tripplanner\client\CMakeLists.txt` | Compile the new `.cpp` into `TripPlannerCore`. No new `find_package`. |
 | `D:\projects\tripplanner\client\tests\CMakeLists.txt` | `tst_occasion_mapper`, `tst_occasion_descriptor`, `tst_occasion_repository`. Fake include dir. No `Qt6::Network` on those binaries. |
-| `D:\projects\tripplanner\client\tools\verify-ui.ps1` | Comment only if needed. New tests use fake HTTP. Still fail `:8091` / `PocketBase` / `https://` under `src/artwork/`. |
+| `D:\projects\tripplanner\tools\verify-ui.ps1` | Comment only if needed. New tests use fake HTTP. Still fail `:8091` / `PocketBase` / `https://` under `host/`. |
 
 QML: no file change.
 
@@ -670,28 +670,28 @@ gates stay green. PR 1 adds one server migration (**K9**), so the server gate ru
 ### PR 1 — Pure occasion mapper and the two display columns
 
 - **Title:** Add OccasionMapper, ship-time format, and the occasion display columns
-- **Files:** `D:\projects\tripplanner\pb\pb_migrations\014_occasion_display_fields.js`; `D:\projects\tripplanner\tests\occasions\display_fields.test.js`; `D:\projects\tripplanner\tools\verify.ps1`; `D:\projects\tripplanner\client\src\artwork\OccasionMapper.h`; `D:\projects\tripplanner\client\src\artwork\OccasionMapper.cpp`; `D:\projects\tripplanner\client\src\fixture\TripData.h`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_occasion_mapper.cpp`
+- **Files:** `D:\projects\tripplanner\host\pb_migrations\014_occasion_display_fields.js`; `D:\projects\tripplanner\host\tests\occasions\display_fields.test.js`; `D:\projects\tripplanner\tools\verify.ps1`; `D:\projects\tripplanner\host\OccasionMapper.h`; `D:\projects\tripplanner\host\OccasionMapper.cpp`; `D:\projects\tripplanner\client\fixture\TripData.h`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_occasion_mapper.cpp`
 - **Depends on:** none. Migration number 014; Phase 1 step 1.2 holds 012 and Brief 12 holds 013.
 - **Changes:** **K9** adds optional `eyebrow` and `detail` to `occasions`; the curator fills them and the seed writes them empty. **K10–K12** map and Brief 05 K13 sort. `critical` is derived from `CRITICAL_KINDS` or the day's `all_aboard`; the mapper writes no constant into `critical`, `eyebrow`, or `detail`. Add `Occasion.kind` and `Occasion.end` only. Keep existing `id` / `start` / `dayId`. No HTTP. No `TodayViewModel` paint change. Seam 1 cases, including the red return row. Name the new server test in `verify.ps1`.
 
 ### PR 2 — Occasion descriptor and repository hookup
 
 - **Title:** Add the occasion descriptor on AssetChannel
-- **Files:** `D:\projects\tripplanner\client\src\artwork\OccasionDescriptor.h`; `D:\projects\tripplanner\client\src\artwork\OccasionDescriptor.cpp`; `D:\projects\tripplanner\client\src\artwork\ArtworkSession.h`; `D:\projects\tripplanner\client\src\artwork\ArtworkSession.cpp`; `D:\projects\tripplanner\client\src\fixture\DayTripRepository.h`; `D:\projects\tripplanner\client\src\fixture\DayTripRepository.cpp`; `D:\projects\tripplanner\client\tests\tst_occasion_descriptor.cpp`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\CMakeLists.txt`
+- **Files:** `D:\projects\tripplanner\host\OccasionDescriptor.h`; `D:\projects\tripplanner\host\OccasionDescriptor.cpp`; `D:\projects\tripplanner\host\ArtworkSession.h`; `D:\projects\tripplanner\host\ArtworkSession.cpp`; `D:\projects\tripplanner\host\DayTripRepository.h`; `D:\projects\tripplanner\host\DayTripRepository.cpp`; `D:\projects\tripplanner\client\tests\tst_occasion_descriptor.cpp`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\CMakeLists.txt`
 - **Depends on:** PR 1. Brief 10 PR 2 (`ITripRepository`, `AssetChannel`, the asynchronous transport).
 - **Changes:** **No new channel class** (**K2**). A descriptor value plus the repository's `occasions()`, `occasionState()`, and `occasionSource()`. **K13** cache-first, request-second, never blocking. **K4** separates a transport failure from a 200 with zero items. **K8**: no day lookup by date, and no request without a day id. Today still paints the fixture. Seam 2 cases with the fake transport. No `Qt6::Network` on the new test binary. No `:8091` literal.
 
 ### PR 3 — Today paints from the repository
 
 - **Title:** Bind the Today diary to ITripRepository
-- **Files:** `D:\projects\tripplanner\client\src\TodayViewModel.h`; `D:\projects\tripplanner\client\src\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
+- **Files:** `D:\projects\tripplanner\features\today\TodayViewModel.h`; `D:\projects\tripplanner\features\today\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
 - **Depends on:** PR 2. Brief 10 PR 4 already set the repository on `TodayViewModel`.
 - **Changes:** `paintDiary()` on `changed()`. No channel setter, no `ensureDay()` call, no timer, no request. **K5** date-matched miss. **K13**, **K21**, **K22**. QML unchanged apart from the shared sync chip. Pins: fixture-source Halifax 5 + Garden Cafe; leftover cache + empty URL still 5; date mismatch → 0 rows; `lastGood` 6 + `Ashore / tender` + raw `start` + a red return row; source `empty` → 0 rows.
 
 ### PR 4 — Prefetch other days and 60 s refresh
 
 - **Title:** Prefetch trip occasions and refresh the visible day
-- **Files:** `D:\projects\tripplanner\client\src\fixture\DayTripRepository.cpp`; `D:\projects\tripplanner\client\tests\tst_occasion_repository.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
+- **Files:** `D:\projects\tripplanner\host\DayTripRepository.cpp`; `D:\projects\tripplanner\client\tests\tst_occasion_repository.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
 - **Depends on:** PR 3
 - **Changes:** The repository owns the prefetch walk (**K23**) and the 60 s refresh (**K24**). `TodayViewModel` gains no timer and no request; it repaints on `changed()`. Pipeline log `occasion-list`. Pin: a refresh changes the model row count through the signal. Day-flip test: a sea date with prefetched cache paints seed sea rows with no new GET on the flip stack.
 
@@ -707,17 +707,17 @@ PRs 1–3 are useful alone. PR 4 still leaves the fixture miss path in place.
 - `docs/design-brief-10-day-identity.md` — Brief 10 `visibleDay()` / snapshot / **Brief 10 K6**
 - `docs/design-brief-10-day-identity.md` — Brief 10 trip id / visible day; TDD §8 wave order
 - `D:\projects\tripplanner\docs\access-control-contract.md` — `occasions` T1
-- `D:\projects\tripplanner\client\src\TodayViewModel.h` — `OccasionModel`
-- `D:\projects\tripplanner\client\src\TodayViewModel.cpp:517–568` — `detailBody`, `detailHeroSource`, `maybeEnsureSelectedOccasion`
-- `D:\projects\tripplanner\client\src\fixture\TripData.h` — `Occasion.id` / `start` / `dayId`
+- `D:\projects\tripplanner\features\today\TodayViewModel.h` — `OccasionModel`
+- `D:\projects\tripplanner\features\today\TodayViewModel.cpp:517–568` — `detailBody`, `detailHeroSource`, `maybeEnsureSelectedOccasion`
+- `D:\projects\tripplanner\client\fixture\TripData.h` — `Occasion.id` / `start` / `dayId`
 - `D:\projects\tripplanner\client\qml\components\OccasionSheet.qml`
 - `D:\projects\tripplanner\client\qml\components\DiaryEntry.qml`
-- `D:\projects\tripplanner\client\src\artwork\CaptionChannel.h` — sibling to copy
-- `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp:711–740` — proven `day =` filter
-- `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` — occasions fields
-- `D:\projects\tripplanner\pb\pb_migrations\008_timeline_fields.js` — `label`
-- `D:\projects\tripplanner\pb\pb_hooks\timeline_lib.js` — templates and sort
-- `D:\projects\tripplanner\tools\seed-escape-timeline.mjs` — production upsert
+- `D:\projects\tripplanner\host\CaptionChannel.h` — sibling to copy
+- `D:\projects\tripplanner\host\ArtworkChannel.cpp:711–740` — proven `day =` filter
+- `D:\projects\tripplanner\host\pb_migrations\002_collections.js` — occasions fields
+- `D:\projects\tripplanner\host\pb_migrations\008_timeline_fields.js` — `label`
+- `D:\projects\tripplanner\host\pb_hooks\timeline_lib.js` — templates and sort
+- `D:\projects\tripplanner\host\tools\seed-escape-timeline.mjs` — production upsert
 - `D:\projects\tripplanner\client\fixtures\escape_day6.json` — 47 miss-path rows
 
 ---

@@ -91,7 +91,7 @@ The channel does not register a device. It does not open SQLite. It does not syn
 5. **Pager over the live list** when the overlay is active. Sync `FixtureTrip` to the same date so occasions stay on the same calendar day.
 6. **Artwork and caption keys from this channel** after the last PR. `setPortTitle` and `setVisibleDate` take the overlay values. No second parse in QML.
 7. **Fake HTTP for channel logic.** Production transport tests use a local `QTcpServer` on `127.0.0.1`. No unit test opens `:8091`.
-8. **Gate coverage.** Every new seam gets expected, edge, and error cases. Client `D:\projects\tripplanner\tools\verify-ui.ps1` stays separate. Server `D:\projects\tripplanner\tools\verify.ps1` does not change unless a file under `pb/` or `tools/` does (it should not).
+8. **Gate coverage.** Every new seam gets expected, edge, and error cases. Client `D:\projects\tripplanner\tools\verify-ui.ps1` stays separate. Server `D:\projects\tripplanner\tools\verify.ps1` does not change unless a file under `host/` does (it should not).
 
 ### Non-goals
 
@@ -132,7 +132,7 @@ The channel does not register a device. It does not open SQLite. It does not syn
 | **K17** | **No hardcoded production URL, trip id, or reservation in client source.** New env: `TP_TRIP_ID`, `TP_TRIP_RESERVATION`, `TP_LIVE_DATE`. Empty means unused. | **Brief 06b K17**. |
 | **K18** | **Channel logic tests use fake HTTP.** The production-transport loopback lives in `D:\projects\tripplanner\client\tests\tst_artwork_channel.cpp` (already on the `Qt6::Network` allow list). Do not add `tst_day_identity_transport`. If a later PR adds a new Network-linked binary, `D:\projects\tripplanner\tools\verify-ui.ps1` must name that binary in the CMake Network allow list (lines 67–84) and in the `:8091` grep. No test opens `:8091`. | **Brief 06b K11**. The gate allows Network only on `TripPlannerCore` and `tst_artwork_channel`. |
 | **K19** | **Test first.** Every new behavior starts as a failing test. Every seam has expected, edge, and error cases. | `D:\projects\tripplanner\CLAUDE.md`. |
-| **K20** | **Server gate does not change.** No new `pb/` or `tools/` file. Client gate stays `D:\projects\tripplanner\tools\verify-ui.ps1`. Client line floor stays 99 percent. | Locked split. |
+| **K20** | **Server gate does not change.** No new `host/pb_hooks`, `host/pb_migrations`, or `host/tools/` file. Client gate stays `D:\projects\tripplanner\tools\verify-ui.ps1`. Client line floor stays 99 percent. | Locked split. |
 | **K21** | **`LeaveBy` stays on the fixture in this brief.** Including `LeaveBy.fixtureBanner`. Brief 13 reads identity later. | Tracker order: 10 then 13. |
 | **K22** | **Artwork and caption still do their own day GET.** This brief only changes the key they receive (`portTitle` / `date`). It does not delete `ArtworkChannel` country filter or `CaptionChannel` `date ~` lookup. | Thin. Dedup of those GETs is later. |
 | **K23** | **WebSockets stay forbidden.** Unlock stays `Qt6::Network` only. | **Brief 06b K20**. |

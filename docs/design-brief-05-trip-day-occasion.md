@@ -10,7 +10,7 @@
 | **Status** | Shipped. Work order retired. |
 | **Depends on** | Briefs 01–04 shipped (access, reminders/FCM, entry, cash). |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate** | `tools/verify.ps1` (`tests/timeline/**`) |
+| **Gate** | `tools/verify.ps1` (`host/tests/timeline/**`) |
 | **Production** | SERVER-2019 `:8091` |
 
 This document locks seed completeness, pure helpers, the Escape occasion graph, validation, and denorm invariants. K table and PR Plan are the contract.
@@ -25,7 +25,7 @@ This document locks seed completeness, pure helpers, the Escape occasion graph, 
 
 Briefs 01–04 shipped access control, reminders, entry requirements, and the cash planner. Product-spec §17.3 ranks **trip / day / occasion model (§3)** next: packing, ports, wardrobe, and outfits all hang off a thick occasion graph. HANDOFF correction #4 is explicit: **a day holds several occasions**, each with its own dress code, exposure, and activity level — not one outfit per day.
 
-The collections already exist (`trips`, `segments`, `days`, `occasions`, `activities`, `places`, `outfits` in `D:\projects\tripplanner\pb\pb_migrations\002_collections.js`). Escape **days** are sparse (12 of 17 calendar days). Occasions/activities in the fixture are **three sample rows**, not a product graph. Cash planner already accepts optional `cash_required` activities (`cash_planner_lib.js`) but production seed has almost none.
+The collections already exist (`trips`, `segments`, `days`, `occasions`, `activities`, `places`, `outfits` in `D:\projects\tripplanner\host\pb_migrations\002_collections.js`). Escape **days** are sparse (12 of 17 calendar days). Occasions/activities in the fixture are **three sample rows**, not a product graph. Cash planner already accepts optional `cash_required` activities (`cash_planner_lib.js`) but production seed has almost none.
 
 **Default stance (locked):** complete Escape day calendar + curated occasion/activity seed + pure timeline helpers + thin validation/denorm fixes on **existing** collections. **No new collections.** Trip timeline stays on **Scope A**. Outfit rows stay private (Scope B / D / E) and must **not** inherit occasion scope. Leave outfit generation and packing recommender to later briefs; leave a clean hook for cash recompute from `activities.cash_required`.
 
@@ -37,11 +37,11 @@ The collections already exist (`trips`, `segments`, `days`, `occasions`, `activi
 
 | Piece | Path / behavior |
 |---|---|
-| Schema | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` — trips T1, segments T1, days T1, places T5 (unscoped), occasions T1, activities T1, outfits T1 |
-| Parent denorm | `D:\projects\tripplanner\pb\pb_hooks\catalog.js` `PARENT_OF`: segments←trip, days←trip, occasions←day, activities←occasion, **outfits←occasion** |
-| Denorm hooks | `D:\projects\tripplanner\pb\pb_hooks\denorm.pb.js` — on create, copy parent scope; scope immutable after create |
-| Escape days | `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` → `DAY_DEFS` — **12 rows**, ports + embark/disembark + **one** sea sample |
-| Escape occasions | `D:\projects\tripplanner\tests\fixtures\reference-trip.js` — **3** occasions (PD excursion + dinner, one sea show), **2** activities |
+| Schema | `D:\projects\tripplanner\host\pb_migrations\002_collections.js` — trips T1, segments T1, days T1, places T5 (unscoped), occasions T1, activities T1, outfits T1 |
+| Parent denorm | `D:\projects\tripplanner\host\pb_hooks\catalog.js` `PARENT_OF`: segments←trip, days←trip, occasions←day, activities←occasion, **outfits←occasion** |
+| Denorm hooks | `D:\projects\tripplanner\host\pb_hooks\denorm.pb.js` — on create, copy parent scope; scope immutable after create |
+| Escape days | `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` → `DAY_DEFS` — **12 rows**, ports + embark/disembark + **one** sea sample |
+| Escape occasions | `D:\projects\tripplanner\host\tests\fixtures\reference-trip.js` — **3** occasions (PD excursion + dinner, one sea show), **2** activities |
 | Segments | Fixture seeds sail `2026-09-26`→`2026-10-12` + flight home TBD |
 | Cash activity hook | `cash_planner_lib.js` `buildCashPlans` optional `opts.activities` with `cash_required`, `country`, `cost`, `name` — **`activities` schema has no `name` field today** |
 | Entry / cash consumers | `entry_rules_lib.js`, `cash_planner_lib.js` walk **days**, not occasions |
@@ -93,7 +93,7 @@ From product-spec §9.7 and published Escape itinerary (16 nights NY→BCN):
 1. **Complete Escape calendar** — one `days` row per calendar date from trip.start through trip.end (17 rows for Escape).
 2. **Curated Escape occasion graph** — realistic multi-occasion days (port / sea / embark / disembark templates) as seed data, Scope A.
 3. **Activities where useful** — booked/planned activities with optional `cash_required` + place links; expand Escape `places`.
-4. **Pure timeline library** — query/order/validate helpers with no DB/network/clock; tests under `tests/timeline/`.
+4. **Pure timeline library** — query/order/validate helpers with no DB/network/clock; tests under `host/tests/timeline/`.
 5. **Minimal schema fields** only as needed for labels and cash/packing contracts — **no new collections** (count stays **30**).
 6. **Lock outfit scope contract** — outfits hang off occasions by relation; scope stays private (not parent-copied from occasion).
 7. **Thin cash bridge** — seed enough `cash_required` activities that `buildCashPlans({ activities })` is exercised; optional ops re-seed does not force auto-overwrite of `user_edited` plans.
@@ -333,9 +333,9 @@ No additional segments in Brief 05. Flight sandbox remains non-goal.
 
 ### Pure library API (`timeline_lib.js`)
 
-Path: `D:\projects\tripplanner\pb\pb_hooks\timeline_lib.js`  
-Tests: `D:\projects\tripplanner\tests\timeline\timeline.test.js`  
-**Gate:** `tools/verify.ps1` must pass this file **by explicit path** (see PR1) — the gate does **not** glob `tests/timeline/**`.
+Path: `D:\projects\tripplanner\host\pb_hooks\timeline_lib.js`  
+Tests: `D:\projects\tripplanner\host\tests\timeline\timeline.test.js`  
+**Gate:** `tools/verify.ps1` must pass this file **by explicit path** (see PR1) — the gate does **not** glob `host/tests/timeline/**`.
 
 | Export | Inputs | Output | Rules |
 |---|---|---|---|
@@ -515,11 +515,11 @@ See table above. Re-export nothing into reminder bundle unless a future prompt n
 
 | File | Role |
 |---|---|
-| `tests/fixtures/reference-trip-data.js` | Full `DAY_DEFS` (17 rows); optional `OCCASION_DEFS` / export templates |
-| `tests/fixtures/reference-trip.js` | Seed occasions/activities/places for all days; outfits Scope B (non-parent path) |
-| `tools/seed-escape-timeline.mjs` (or extend helpers) | Production `:8091` idempotent upsert: days → places (admin) → occasions → activities |
-| `tools/ops-brief05-timeline.ps1` | Optional single ops entrypoint |
-| `tools/verify.ps1` | **Explicit** ArgumentList entry: `tests/timeline/timeline.test.js` (and integration file if added). Update synopsis comment Briefs 01–05. **No** rely on glob. |
+| `host/tests/fixtures/reference-trip-data.js` | Full `DAY_DEFS` (17 rows); optional `OCCASION_DEFS` / export templates |
+| `host/tests/fixtures/reference-trip.js` | Seed occasions/activities/places for all days; outfits Scope B (non-parent path) |
+| `host/tools/seed-escape-timeline.mjs` (or extend helpers) | Production `:8091` idempotent upsert: days → places (admin) → occasions → activities |
+| `host/tools/ops-brief05-timeline.ps1` | Optional single ops entrypoint |
+| `tools/verify.ps1` | **Explicit** ArgumentList entry: `host/tests/timeline/timeline.test.js` (and integration file if added). Update synopsis comment Briefs 01–05. **No** rely on glob. |
 
 **Upsert algorithm (production) — single-threaded ops (K21):**
 
@@ -647,14 +647,14 @@ See table above. Re-export nothing into reminder bundle unless a future prompt n
 | Duplicate occasions on re-seed | Medium | Natural-key upsert; single-threaded ops; no unique index v1 |
 | Over-template port days (noise) | Low | Curate long/short ports; editors delete |
 | `activities.name` missing breaks cash labels | Medium | Migration + seed names |
-| Gate skips timeline tests | **High** | PR1 explicit `tests/timeline/timeline.test.js` in ArgumentList |
+| Gate skips timeline tests | **High** | PR1 explicit `host/tests/timeline/timeline.test.js` in ArgumentList |
 | Gate assertion count drift | Low | verify.ps1 honest counts |
 
 ---
 
 ## Test Plan
 
-### Pure — `tests/timeline/timeline.test.js` (explicit in `verify.ps1`)
+### Pure — `host/tests/timeline/timeline.test.js` (explicit in `verify.ps1`)
 
 | Case | Expect |
 |---|---|
@@ -697,7 +697,7 @@ See table above. Re-export nothing into reminder bundle unless a future prompt n
 ### Access / gate
 
 - Isolation cases (1)(2)(3) above are **acceptance** for PR2 — fixture seed is superuser and skips parent stamp; (2) **must** use real user session.
-- `verify.ps1` ArgumentList **must include** `tests/timeline/timeline.test.js` (and any second explicit file). Fail-closed pass/fail parse unchanged. Synopsis: Briefs 01–05.
+- `verify.ps1` ArgumentList **must include** `host/tests/timeline/timeline.test.js` (and any second explicit file). Fail-closed pass/fail parse unchanged. Synopsis: Briefs 01–05.
 
 ---
 
@@ -727,16 +727,16 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Add pure timeline library and Escape calendar helpers |
-| **Files** | `pb/pb_hooks/timeline_lib.js`, `tests/timeline/timeline.test.js`, **`tools/verify.ps1`** |
+| **Files** | `host/pb_hooks/timeline_lib.js`, `host/tests/timeline/timeline.test.js`, **`tools/verify.ps1`** |
 | **Depends on** | None |
-| **Description** | Implement expandCalendar, templates (padded times), parseShipTime, sort, buildTripTimeline, validate*, activitiesForCash using **cash_planner_lib.normalizeCashCountry**. **Edit verify.ps1 ArgumentList** to append `"tests/timeline/timeline.test.js"` next to existing cash/entry paths; update header comment to Briefs 01–05. Pin Escape 17-day expand + **bit-identical** `portDaysByCountry` vs sparse DAY_DEFS (Brief 04 K18). Migrations still 7/7. |
+| **Description** | Implement expandCalendar, templates (padded times), parseShipTime, sort, buildTripTimeline, validate*, activitiesForCash using **cash_planner_lib.normalizeCashCountry**. **Edit verify.ps1 ArgumentList** to append `"host/tests/timeline/timeline.test.js"` next to existing cash/entry paths; update header comment to Briefs 01–05. Pin Escape 17-day expand + **bit-identical** `portDaysByCountry` vs sparse DAY_DEFS (Brief 04 K18). Migrations still 7/7. |
 
 ### PR2 — Migration 008 + denorm/catalog outfit fix + AFTER_WRITE
 
 | | |
 |---|---|
 | **Title** | Timeline field migration; fix outfit scope denorm; parent integrity checks |
-| **Files** | `pb/pb_migrations/008_timeline_fields.js`, `pb/pb_hooks/catalog.js`, `pb/pb_hooks/scope_lib.js`, `docs/access-control-contract.md` (§5 fields; §6.1 parent vs non-parent; outfits non-parent), `tests/access/isolation.test.js` |
+| **Files** | `host/pb_migrations/008_timeline_fields.js`, `host/pb_hooks/catalog.js`, `host/pb_hooks/scope_lib.js`, `docs/access-control-contract.md` (§5 fields; §6.1 parent vs non-parent; outfits non-parent), `host/tests/access/isolation.test.js` |
 | **Depends on** | Prefer after PR1 |
 | **Description** | Add `occasions.label`, `activities.name` only. Remove outfits from PARENT_OF. Register assertOccasionDayScope, assertActivityOccasionScope, assertOutfitOccasionExists. **Acceptance tests:** (1) re-parent occasion to other-scope day → 400; (2) Kelby non-superuser creates outfit B on A occasion → scope B; (3) Clint cannot list those B outfits. Gate migrations **8/8**. |
 
@@ -745,7 +745,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Complete Escape day calendar and occasion/activity seed graph |
-| **Files** | `tests/fixtures/reference-trip-data.js`, `tests/fixtures/reference-trip.js`, fixture assertions in `tests/timeline/timeline.test.js` or access/integration, entry/cash tests if brittle on `days[i]` |
+| **Files** | `host/tests/fixtures/reference-trip-data.js`, `host/tests/fixtures/reference-trip.js`, fixture assertions in `host/tests/timeline/timeline.test.js` or access/integration, entry/cash tests if brittle on `days[i]` |
 | **Depends on** | PR1–PR2 |
 | **Description** | 17 DAY_DEFS rows; materialize templates; expand places (admin seed); cash_required shells; keep port dates stable (K7). **Grep/fix all `days[n]`** — prefer date-based lookup (Appendix B). |
 
@@ -754,7 +754,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Production Escape timeline upsert; optional cash activity input |
-| **Files** | `tools/seed-escape-timeline.mjs`, `tools/seed-escape-helpers.mjs` (shared), optional wire in cash seed to pass activitiesForCash when rebuilding, bridge test, `tools/ops-brief05-timeline.ps1` |
+| **Files** | `host/tools/seed-escape-timeline.mjs`, `host/tools/seed-escape-helpers.mjs` (shared), optional wire in cash seed to pass activitiesForCash when rebuilding, bridge test, `host/tools/ops-brief05-timeline.ps1` |
 | **Depends on** | PR1–PR3 |
 | **Description** | Idempotent single-threaded upsert on `:8091`; log created/updated/skipped; do not prune user rows; do not force cash overwrite. Confirm Brief 04 production state before any cash rebuild. |
 
@@ -780,14 +780,14 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | `D:\projects\tripplanner\docs\HANDOFF.md` | Correction #4 occasions; build order |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §1, §4–6 | T1, denorm, re-parenting |
 | `D:\projects\tripplanner\docs\design-brief-04-cash-planner.md` | Cash activity hook; K15–K21; pure-lib culture |
-| `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` | Existing schema |
-| `D:\projects\tripplanner\pb\pb_hooks\catalog.js` | PARENT_OF |
-| `D:\projects\tripplanner\pb\pb_hooks\denorm.pb.js` | Scope stamp / immutability |
-| `D:\projects\tripplanner\pb\pb_hooks\cash_planner_lib.js` | activities cash_required consumer |
-| `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` | DAY_DEFS |
-| `D:\projects\tripplanner\tests\fixtures\reference-trip.js` | Thin occasions seed |
+| `D:\projects\tripplanner\host\pb_migrations\002_collections.js` | Existing schema |
+| `D:\projects\tripplanner\host\pb_hooks\catalog.js` | PARENT_OF |
+| `D:\projects\tripplanner\host\pb_hooks\denorm.pb.js` | Scope stamp / immutability |
+| `D:\projects\tripplanner\host\pb_hooks\cash_planner_lib.js` | activities cash_required consumer |
+| `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` | DAY_DEFS |
+| `D:\projects\tripplanner\host\tests\fixtures\reference-trip.js` | Thin occasions seed |
 | `D:\projects\tripplanner\tools\verify.ps1` | Gate — **explicit** test file list (not glob) |
-| `D:\projects\tripplanner\pb\pb_hooks\cash_planner_lib.js` | `normalizeCashCountry`, `portDaysByCountry` — sole cash geography |
+| `D:\projects\tripplanner\host\pb_hooks\cash_planner_lib.js` | `normalizeCashCountry`, `portDaysByCountry` — sole cash geography |
 
 Architecture claims verified against the tree on 2026-08-12 (migrations 001–007, hooks, fixtures, cash activity loop, outfit PARENT_OF hazard, T5 places server-only, verify.ps1 explicit ArgumentList).
 
@@ -810,7 +810,7 @@ Acceptable variance ±15 after curator trim.
 Today consumers use `days[4]` as Ponta Delgada (0-based index into sparse DAY_DEFS). After expansion, **indices change**. PR3 must:
 
 1. Prefer `days.find(d => d.date === "2026-10-04")` in fixture and tests.
-2. Grep for `days[\d]` and `DAY_DEFS[` assumptions in `tests/**` and fix.
+2. Grep for `days[\d]` and `DAY_DEFS[` assumptions in `host/tests/**` and fix.
 
 Known sparse indices today (for implementers):
 
@@ -832,11 +832,11 @@ Known sparse indices today (for implementers):
 ## Appendix C — Ops checklist (`:8091`)
 
 1. Deploy migration 008 + hooks.
-2. Run **one** seed job only (single-threaded): `node tools/seed-escape-timeline.mjs` (or ops ps1).
+2. Run **one** seed job only (single-threaded): `node host/tools/seed-escape-timeline.mjs` (or ops ps1).
 3. Assert: 17 days; occasions present on PD and one sea day; activities with `cash_required` ≥ 1.
 4. Assert: sample outfit (if any) still Scope B; Clint cannot list it.
 5. Do **not** run cash force rebuild unless Kelby asks. If rebuilding cash, confirm Brief 04 Scope B plans + K21 cutover already on `:8091`.
-6. Leave gate green locally after PR merge (`verify.ps1` includes `tests/timeline/timeline.test.js`).
+6. Leave gate green locally after PR merge (`verify.ps1` includes `host/tests/timeline/timeline.test.js`).
 
 ---
 
@@ -844,7 +844,7 @@ Known sparse indices today (for implementers):
 
 **2026-08-12 review round 1** (all open issues addressed):
 
-1. **Issue 1 (major) — verify.ps1:** PR1 must append explicit `tests/timeline/timeline.test.js` to ArgumentList; synopsis Briefs 01–05; no glob discovery.
+1. **Issue 1 (major) — verify.ps1:** PR1 must append explicit `host/tests/timeline/timeline.test.js` to ArgumentList; synopsis Briefs 01–05; no glob discovery.
 2. **Issue 2 (major) — cash K17/K18:** `timeline_lib` reuses `cash_planner_lib.normalizeCashCountry` and `portDaysByCountry` only; no parallel country/port helpers; pure test bit-identical port maps; never entry regime ids.
 3. **Issue 3 (major) — HH:MM:** `parseShipTime` requires zero-padded `HH:MM`; compare minutes; reject unpadded; seed/templates padded (K12).
 4. **Issue 4 (major) — T5 places offline:** places remain server-only; offline labels from `activities.name` / occasion `label`; no member list claim.

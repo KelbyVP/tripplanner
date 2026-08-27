@@ -10,7 +10,7 @@
 | **Status** | Shipped. Work order retired. |
 | **Depends on** | Brief 01 (access foundation), Brief 02 (documents + reminder engine + FCM) — both shipped |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate** | `tools/verify.ps1` (entry pack twin + `tests/entry/**`) |
+| **Gate** | `tools/verify.ps1` (entry pack twin + `host/tests/entry/**`) |
 
 This document locks authority, sources, offline contract, Escape coverage, update path, money, and how entry plugs into the reminder task engine. K table and PR Plan are the contract.
 
@@ -34,18 +34,18 @@ Brief 03 finishes product-spec §4 for this sailing: entry prompts driven by **i
 
 | Piece | Path / behavior |
 |---|---|
-| Pure evaluator | `pb/pb_hooks/reminders_lib.js` — `evaluate({ travelers, documents, trips, today })` |
+| Pure evaluator | `host/pb_hooks/reminders_lib.js` — `evaluate({ travelers, documents, trips, today })` |
 | Concern collapse | Dedup on `concern_key`; earliest `fire_date` wins |
 | Standing watches | `watch:{documentId}:{offset}` via `watchConcernKey` |
 | Trip relative prompts | `buildRelativeTripPrompts` — check-in, card notice, cash order from `start`/`end` only |
 | Passport trip prompts | `buildPassportTripPrompts` — reuses watch keys so trip + standing collapse; **notice `source` is `"trip"`** after evaluate (concern_key stays `watch:…`) |
 | Cron | `reminders.pb.js` — `15 6 * * *` UTC → `reminders_eval_lib.runEvaluation` |
-| Delivery | `tools/deliver-notices.mjs` — generic FCM text only (also hard-coded in `fcm-send.mjs`, `finish-fcm.mjs`, `README.md`) |
-| Escape absolute dates | `tools/seed-escape-deadlines.mjs` — data, not hook constants |
+| Delivery | `host/tools/deliver-notices.mjs` — generic FCM text only (also hard-coded in `host/tools/fcm-send.mjs`, `host/tools/finish-fcm.mjs`, `README.md`) |
+| Escape absolute dates | `host/tools/seed-escape-deadlines.mjs` — data, not hook constants |
 | Gate | `tools/verify.ps1` — one PASS/FAIL line, fail-closed parse |
 | Scope on trip prompts | Today: `scope_id: asId(trip.scope_id \|\| trip.scope \|\| pr.scope_id)` — trip wins when set |
 
-`days` already carry `country` (`pb_migrations/002_collections.js`). Escape ports live in `tests/fixtures/reference-trip-data.js` (`DAY_DEFS`). Travelers have no nationality field. Documents have kinds `passport | visa | boarding_pass | insurance | other` but no issuance date. Tasks `source` is `trip | watch` only. `tasks.concern_key` max length **200** (migration 003). Index `idx_tasks_concern` is a **partial UNIQUE** index (`WHERE concern_key != ''`) from migration `006_unique_concern_key.js` (empty keys may repeat). Dedup remains find-then-save in `upsertTask`, with unique-conflict retry on create race.
+`days` already carry `country` (`host/pb_migrations/002_collections.js`). Escape ports live in `host/tests/fixtures/reference-trip-data.js` (`DAY_DEFS`). Travelers have no nationality field. Documents have kinds `passport | visa | boarding_pass | insurance | other` but no issuance date. Tasks `source` is `trip | watch` only. `tasks.concern_key` max length **200** (migration 003). Index `idx_tasks_concern` is a **partial UNIQUE** index (`WHERE concern_key != ''`) from migration `006_unique_concern_key.js` (empty keys may repeat). Dedup remains find-then-save in `upsertTask`, with unique-conflict retry on create race.
 
 ### Pain points Brief 03 must close
 
@@ -189,7 +189,7 @@ Every rule and every emitted notice carries an **authority level**. Enum is clos
 **Location (repo):**
 
 ```
-data/entry_rules/
+kit/data/entry_rules/
   packs/
     2026.08.1.json          # immutable version snapshot
   README.md                 # curator notes: how to bump, official links to re-check
@@ -197,10 +197,10 @@ data/entry_rules/
 
 **Locked load approach:**
 
-1. Canonical human-editable JSON under `data/entry_rules/packs/{version}.json`.
-2. Checked-in twin `pb/pb_hooks/entry_rules_pack.js` that `module.exports = { ... }` the same content.
-3. **Required:** `tools/sync-entry-pack.mjs` is checked in with PR1 and wired into `tools/verify.ps1`. The gate **fails** if JSON and JS diverge on `pack_version` + content hash. A pure-test-only equality check is acceptable only as a temporary stand-in if the sync script is not yet runnable in CI, but PR1 must still land the script file and a failing gate path — drift must never be silent.
-4. Pure code: `pb/pb_hooks/entry_rules_lib.js`.
+1. Canonical human-editable JSON under `kit/data/entry_rules/packs/{version}.json`.
+2. Checked-in twin `host/pb_hooks/entry_rules_pack.js` that `module.exports = { ... }` the same content.
+3. **Required:** `host/tools/sync-entry-pack.mjs` is checked in with PR1 and wired into `tools/verify.ps1`. The gate **fails** if JSON and JS diverge on `pack_version` + content hash. A pure-test-only equality check is acceptable only as a temporary stand-in if the sync script is not yet runnable in CI, but PR1 must still land the script file and a failing gate path — drift must never be silent.
+4. Pure code: `host/pb_hooks/entry_rules_lib.js`.
 
 **Canada eTA facts (locked for Escape pack content):**
 
@@ -783,7 +783,7 @@ if (state === "confirmed" && docId) {
 
 #### Escape entry seed
 
-One entrypoint: extend `tools/seed-escape-deadlines.mjs` to:
+One entrypoint: extend `host/tools/seed-escape-deadlines.mjs` to:
 
 1. Load pack; load trip `65851725`, days, party travelers, documents.
 2. `absolutePrompts.concat(buildTripPromptBundle(...))`.
@@ -847,7 +847,7 @@ No automated scraper.
 
 ### Pure library surface — contracts (required)
 
-File: `pb/pb_hooks/entry_rules_lib.js`
+File: `host/pb_hooks/entry_rules_lib.js`
 
 | Export | Inputs | Output | Throws |
 |---|---|---|---|
@@ -889,9 +889,9 @@ File: `pb/pb_hooks/entry_rules_lib.js`
 
 Set generic body to `"Something needs your attention"` in:
 
-- `tools/deliver-notices.mjs`
-- `tools/fcm-send.mjs`
-- `tools/finish-fcm.mjs`
+- `host/tools/deliver-notices.mjs`
+- `host/tools/fcm-send.mjs`
+- `host/tools/finish-fcm.mjs`
 - `README.md` (any documented example body)
 
 Privacy tests: payload must not contain nationality codes, country names from tasks, or ISO dates from passport fields.
@@ -943,10 +943,10 @@ erDiagram
 
 | File | Change |
 |---|---|
-| `tests/fixtures/reference-trip-data.js` | Nationality constants; stable `DAY_DEFS` |
-| `tests/fixtures/reference-trip.js` | Write `nationality`; party membership unchanged |
-| `tools/seed-escape-deadlines.mjs` | Shared bundle + party allowlist Kelby/Jill |
-| `data/entry_rules/...` | Pack |
+| `host/tests/fixtures/reference-trip-data.js` | Nationality constants; stable `DAY_DEFS` |
+| `host/tests/fixtures/reference-trip.js` | Write `nationality`; party membership unchanged |
+| `host/tools/seed-escape-deadlines.mjs` | Shared bundle + party allowlist Kelby/Jill |
+| `kit/data/entry_rules/...` | Pack |
 | `docs/access-control-contract.md` | Inventory |
 
 ---
@@ -1026,7 +1026,7 @@ erDiagram
 
 ## Test Plan
 
-### Pure — `tests/entry/entry_rules.test.js`
+### Pure — `host/tests/entry/entry_rules.test.js`
 
 | Case | Expect |
 |---|---|
@@ -1075,7 +1075,7 @@ erDiagram
 
 - Isolation suite still passes.
 - Migrations **5/5**; collections fully ruled (still 30 if no new collections).
-- `verify.ps1` includes `tests/entry/**` and pack equality check.
+- `verify.ps1` includes `host/tests/entry/**` and pack equality check.
 
 ---
 
@@ -1101,15 +1101,15 @@ No open product questions remain for Brief 03 transcription.
 | `docs/product-spec.md` §4, §9.3–9.7, §17.3 | Product requirements; Escape fixture |
 | `docs/access-control-contract.md` §4–7 | T1–T5; §7.2 facts T5 |
 | `docs/HANDOFF.md` | Build order; Escape ports |
-| `pb/pb_hooks/reminders_lib.js` | evaluate; watch keys; scope/source today |
-| `pb/pb_hooks/reminders_eval_lib.js` | Cron; applyNoticeToRecord; upsert |
-| `pb/pb_hooks/reminders_deliver.pb.js` | Confirm stamp path |
-| `pb/pb_hooks/reminders.pb.js` | Cron `15 6 * * *` |
-| `pb/pb_migrations/003_reminders.js` | source select; concern_key max 200; non-unique index |
-| `tools/seed-escape-deadlines.mjs` | Absolute dates as data |
-| `tools/deliver-notices.mjs`, `fcm-send.mjs`, `finish-fcm.mjs` | FCM body strings |
+| `host/pb_hooks/reminders_lib.js` | evaluate; watch keys; scope/source today |
+| `host/pb_hooks/reminders_eval_lib.js` | Cron; applyNoticeToRecord; upsert |
+| `host/pb_hooks/reminders_deliver.pb.js` | Confirm stamp path |
+| `host/pb_hooks/reminders.pb.js` | Cron `15 6 * * *` |
+| `host/pb_migrations/003_reminders.js` | source select; concern_key max 200; non-unique index |
+| `host/tools/seed-escape-deadlines.mjs` | Absolute dates as data |
+| `host/tools/deliver-notices.mjs`, `host/tools/fcm-send.mjs`, `host/tools/finish-fcm.mjs` | FCM body strings |
 | `tools/verify.ps1` | Gate |
-| `tests/fixtures/reference-trip-data.js` | `DAY_DEFS` |
+| `host/tests/fixtures/reference-trip-data.js` | `DAY_DEFS` |
 | IRCC eTA eligibility | US exempt; land/sea eTA rules |
 
 Architecture claims in Background were re-verified against the tree for this revision.
@@ -1123,7 +1123,7 @@ Architecture claims in Background were re-verified against the tree for this rev
 | | |
 |---|---|
 | **Title** | Add curated entry-rule pack and pure `entry_rules_lib` |
-| **Files** | `data/entry_rules/packs/2026.08.1.json`, `data/entry_rules/README.md`, `pb/pb_hooks/entry_rules_pack.js`, `pb/pb_hooks/entry_rules_lib.js`, `tests/entry/entry_rules.test.js`, `tools/verify.ps1`, **`tools/sync-entry-pack.mjs` (required)** |
+| **Files** | `kit/data/entry_rules/packs/2026.08.1.json`, `kit/data/entry_rules/README.md`, `host/pb_hooks/entry_rules_pack.js`, `host/pb_hooks/entry_rules_lib.js`, `host/tests/entry/entry_rules.test.js`, `tools/verify.ps1`, **`host/tools/sync-entry-pack.mjs` (required)** |
 | **Depends on** | None |
 | **Description** | Escape regimes with **corrected Canada rules** (no US eTA-required). Implement party-aware `buildEntryPrompts`, pinned `selectTripParty` algorithm, regime visits, BNF helpers, `passportMeetsRule` (tests only for always-emit checks — emit ignores `ok` in v1). Pure tests use `DAY_DEFS` only (no live PB), including DAY_DEFS country-coverage and detail-length smoke. Assert US+cruise does not emit eTA-required. **Gate must fail on JSON/JS pack drift.** Migrations still 4/4. |
 
@@ -1132,7 +1132,7 @@ Architecture claims in Background were re-verified against the tree for this rev
 | | |
 |---|---|
 | **Title** | Migration 005 entry fields on travelers, documents, tasks |
-| **Files** | `pb/pb_migrations/005_entry_requirements.js`, `docs/access-control-contract.md` |
+| **Files** | `host/pb_migrations/005_entry_requirements.js`, `docs/access-control-contract.md` |
 | **Depends on** | Prefer after PR1 |
 | **Description** | Mutate `source` SelectField values to include `entry`; add authority/pack_version/detail; nationality; issued_on. Down refuses if entry rows exist. Gate 5/5 migrations. |
 
@@ -1141,7 +1141,7 @@ Architecture claims in Background were re-verified against the tree for this rev
 | | |
 |---|---|
 | **Title** | Wire entry prompts into evaluate/cron; fix stamp and FCM copy |
-| **Files** | `reminders_lib.js`, `reminders_eval_lib.js`, `reminders_deliver.pb.js`, `reminders_util.js` as needed, `tools/deliver-notices.mjs`, `tools/fcm-send.mjs`, `tools/finish-fcm.mjs`, `README.md`, tests |
+| **Files** | `reminders_lib.js`, `reminders_eval_lib.js`, `reminders_deliver.pb.js`, `reminders_util.js` as needed, `host/tools/deliver-notices.mjs`, `host/tools/fcm-send.mjs`, `host/tools/finish-fcm.mjs`, `README.md`, tests |
 | **Depends on** | PR1, PR2 |
 | **Description** | `buildTripPromptBundle`; party filter; `pr.scope_id` precedence; required metadata pass-through; stamp gate on `watch:` only; passport expand uses party docs; meta `pre_departure_verify` uses trip scope. **Cross-cutting UX:** FCM body/title becomes `"Something needs your attention"` for **every** source (trip/watch/entry), not entry-only — call this out in the PR description; it rewrites Brief 02 lock-screen copy. Assert relative/passport prompts that omit `pr.scope_id` still resolve to the same scopes as Brief 02. Full regression tests for Issues 3–6. |
 
@@ -1150,7 +1150,7 @@ Architecture claims in Background were re-verified against the tree for this rev
 | | |
 |---|---|
 | **Title** | Seed Escape entry tasks; fixture nationality; party allowlist |
-| **Files** | `tests/fixtures/reference-trip-data.js`, `reference-trip.js`, `tools/seed-escape-deadlines.mjs` |
+| **Files** | `host/tests/fixtures/reference-trip-data.js`, `reference-trip.js`, `host/tools/seed-escape-deadlines.mjs` |
 | **Depends on** | PR3 |
 | **Description** | Production party Kelby+Jill with `nationality: "US"` for both; shared bundle with cron; meta `pre_departure_verify` with trip `scope_id` and subject `system`; seed ⊆ eval for non-absolute keys. |
 

@@ -1,7 +1,7 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
  * Brief 02: daily reminder evaluation + task upsert.
- * Delivery is tools/deliver-notices.mjs (Node + FCM). This file only evaluates.
+ * Delivery is host/tools/deliver-notices.mjs (Node + FCM). This file only evaluates.
  */
 
 /**

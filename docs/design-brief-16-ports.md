@@ -37,13 +37,13 @@ This brief ships a **new screen**. It is not a swap of one JSON field. The scree
 | Stub paint | `D:\projects\tripplanner\client\qml\screens\StubScreen.qml`. Title + line + `Today.fixtureBanner`. |
 | Nav icon | `D:\projects\tripplanner\client\qml\components\NavIcon.qml:32–45`. Three ruled lines. Keep it. |
 | Fixture days | `D:\projects\tripplanner\client\fixtures\escape_day6.json` has 17 `days[]`. Halifax alone has `ashoreRange`. Today walks those rows. Ports does not. |
-| Server days | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:66–80`. T1. No arrival / all-aboard until Brief 12. |
-| Server places | Same file `:82–93`. T5. `listRule` is `null`. Brief 05 **K15**. Seed names in `D:\projects\tripplanner\tests\fixtures\reference-trip.js:169–191` do not match `days.port_name`. |
-| Escape land days | `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` `DAY_DEFS`. 9 `port` + 1 `embark` + 1 `disembark` = **11**. |
+| Server days | `D:\projects\tripplanner\host\pb_migrations\002_collections.js:66–80`. T1. No arrival / all-aboard until Brief 12. |
+| Server places | Same file `:82–93`. T5. `listRule` is `null`. Brief 05 **K15**. Seed names in `D:\projects\tripplanner\host\tests\fixtures\reference-trip.js:169–191` do not match `days.port_name`. |
+| Escape land days | `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` `DAY_DEFS`. 9 `port` + 1 `embark` + 1 `disembark` = **11**. |
 | Brief 10 | `docs/design-brief-10-day-identity.md`. Descriptor on `AssetChannel` (not a new class). Cache `<AppData>/TripPlanner/days/last-good.json`. Full trip: `GET days?filter=trip="<id>"&sort=+date&perPage=50`. `DayIdentityRow` / `DayIdentitySnapshot`. States `idle \| checking \| ready \| offline \| failed`. Idle with empty `TP_URL` does **not** read last-good (**Brief 10 K6**). |
-| Session | `TodayViewModel::create()` at `D:\projects\tripplanner\client\src\TodayViewModel.cpp:147–155` builds its **own** `ArtworkSession`. A second `new ArtworkSession` is a second login. |
+| Session | `TodayViewModel::create()` at `D:\projects\tripplanner\features\today\TodayViewModel.cpp:147–155` builds its **own** `ArtworkSession`. A second `new ArtworkSession` is a second login. |
 | Pager | Today: `selectPrevDay` / `selectNextDay` / `selectLiveDay` only (`TodayViewModel.h:129–131`). Brief 10 adds `FixtureTrip::selectDate` and walks `DayIdentityChannel`. It does **not** add `Today.selectDate` or `DayIdentityChannel::selectDate`. |
-| Skin | `D:\projects\tripplanner\client\src\theme\SkinController.h`. Tokens: kraft, card, frame, ink, muted, penRed, stampFill, navy, rule, tape, grain*, ok, warn, alert. **No `gold`.** |
+| Skin | `D:\projects\tripplanner\client\SkinController.h`. Tokens: kraft, card, frame, ink, muted, penRed, stampFill, navy, rule, tape, grain*, ok, warn, alert. **No `gold`.** |
 | Word budget | `D:\projects\tripplanner\client\tools\word_budget_check.py`. `CHROME_BUDGET = 23`. Ports stub is 7 stub words. `tst_theme.qml:129` is `test_page_ports_is_stub`. |
 | App-spec honesty | `D:\projects\tripplanner\docs\app-spec.md:1554–1555`. A screen with no server behind it does not ship a fake. |
 
@@ -84,7 +84,7 @@ This brief ships a **new screen**. It is not a swap of one JSON field. The scree
 - Device registration, SQLite store, full sync, or Windows installer.
 - Sea-day rows on this tab.
 - The `[ Build the trip ]` empty action from app-spec §5.5.
-- A second `ArtworkSession`, `ArtworkSession::instance()` as Ports’ owner, `DayChannel`, `ensureCalendar()`, `calendar.json`, or `client\src\days\`.
+- A second `ArtworkSession`, `ArtworkSession::instance()` as Ports’ owner, `DayChannel`, `ensureCalendar()`, `calendar.json`, or `client\days\`.
 
 ---
 
@@ -101,7 +101,7 @@ This brief ships a **new screen**. It is not a swap of one JSON field. The scree
 | **K7** | **Window text is `AshoreWindow::format(gangway_open, all_aboard)` (Brief 12).** Omit the third line when the format is empty. Do not fork a formatter. Do not store `ashoreRange` on `DayIdentityRow`. PR 5 needs Brief 10 last-good to pass through `gangway_open` and `all_aboard` (**Brief 12 K9**). | Brief 10 rows have no `currency` and no `ashoreRange`. Brief 12 owns the sentence. |
 | **K8** | **Never paint fixture port titles.** Tests fail if `PortsViewModel` reads `FixtureTrip::days()` or `portTitle` for the list. Idle Brief 10 (`TP_URL` empty) does not read last-good (**Brief 10 K6**). Ports then stays empty. That is honest. | App-spec §12. Fixture is Today’s miss path, not this tab’s. |
 | **K9** | **Last-good vs live, four cases.** (1) First empty `200`, no cache → empty plate. (2) Later empty `200` after 11 rows → Brief 10 does **not** overwrite last-good (`failed`); Ports keeps 11. (3) Successful non-empty calendar that filters to 0 land days (sea-only) → replace last-good, then honest empty. (4) Status `0` / 401 / 403 after 11 → keep 11. | Matches Brief 10 step 5: empty `200` is `failed`, keep file. A real sea-only itinerary must not keep old ports. |
-| **K10** | **Nothing blocks a visible screen.** The transport is asynchronous: a refresh returns at once and delivers by signal (TDD 01 Phase 3 step 3.2). `Ports.refresh()` **paints last-good first, then refreshes.** It never waits on a reply, and it never spins a nested `QEventLoop`. Reuse `ArtworkTransport` / `ArtworkSession`. No Network in QML. `PortsViewModel` has no `QNetwork` include and no repository implementation include. Network stays under `D:\projects\tripplanner\client\src\artwork\` only. Do not add `client\src\days\`. | TDD 01 §4 invariant I2: the interface never waits on a network. `QNetworkArtworkTransport.cpp:42-44` spins a nested `QEventLoop` today, and TDD 01 §5 names that as a direct contradiction of I2. Ports refreshes on tab activation, so a blocking call would freeze the tap that opened the tab. app-spec §5.2 forbids a blocking spinner. **Brief 06b K7**. |
+| **K10** | **Nothing blocks a visible screen.** The transport is asynchronous: a refresh returns at once and delivers by signal (TDD 01 Phase 3 step 3.2). `Ports.refresh()` **paints last-good first, then refreshes.** It never waits on a reply, and it never spins a nested `QEventLoop`. Reuse `ArtworkTransport` / `ArtworkSession`. No Network in QML. `PortsViewModel` has no `QNetwork` include and no repository implementation include. Network stays under `D:\projects\tripplanner\host\` only. Do not add `client\days\`. | TDD 01 §4 invariant I2: the interface never waits on a network. `QNetworkArtworkTransport.cpp:42-44` spins a nested `QEventLoop` today, and TDD 01 §5 names that as a direct contradiction of I2. Ports refreshes on tab activation, so a blocking call would freeze the tap that opened the tab. app-spec §5.2 forbids a blocking spinner. **Brief 06b K7**. |
 | **K11** | **No new collection. No store. No sync. No registration.** | Shared lock for Briefs 10–18. |
 | **K12** | **Agents do not author port copy.** Display `portName` and `country` as stored. Date format is `QLocale::c()` `d MMM` (example `28 Sep`). No blurb. | Product ruling. |
 | **K13** | **Disabled-nav honesty.** After PR 1: `stubLine: ""`, `page: "ports"`. Pack and Memories stay stubs. | A live tab must not keep the later-slice line. |
@@ -206,7 +206,7 @@ sequenceDiagram
 
 ### Brief 10 consume API (locked)
 
-Do not fork these types. Read them from `D:\projects\tripplanner\client\src\artwork\DayIdentity.h`.
+Do not fork these types. Read them from `D:\projects\tripplanner\kit\DayIdentity.h`.
 
 ```cpp
 // Brief 10. Ports reads these fields only.
@@ -328,7 +328,7 @@ QML does not paint `listState`. Tests do.
 
 ### PortsViewModel
 
-Path: `D:\projects\tripplanner\client\src\PortsViewModel.h` and `.cpp`.
+Path: `D:\projects\tripplanner\client\PortsViewModel.h` and `.cpp`.
 
 Plain `QObject`, `Q_PROPERTY`, `QML_NAMED_ELEMENT(Ports)`, `QML_SINGLETON`, `create()`. No Qt UI types.
 
@@ -346,7 +346,7 @@ signals:
 
 `emptyLine()` returns `QStringLiteral("No ports yet")`.
 
-`PortRowModel` roles: `name`, `dateLine`, `window`, `isLive`, `date`. Same pattern as `OccasionModel` in `D:\projects\tripplanner\client\src\TodayViewModel.h:18`.
+`PortRowModel` roles: `name`, `dateLine`, `window`, `isLive`, `date`. Same pattern as `OccasionModel` in `D:\projects\tripplanner\features\today\TodayViewModel.h:18`.
 
 `setTripRepository(ITripRepository *)` is a non-owning seam. It is the **only** data seam on this
 ViewModel. `PortsViewModel.h` includes the interface header and no implementation header, so it
@@ -425,7 +425,7 @@ PR 4 tests pin the repository's `visible().date` **and** `FixtureTrip::data().da
 
 ### QML layout
 
-`D:\projects\tripplanner\client\qml\screens\PortsScreen.qml`.
+`D:\projects\tripplanner\client\qml\PortsScreen.qml`.
 
 - Ground: `Skin.kraft`. `JournalGrain` like Today.
 - Empty: centered plate, `Ports.emptyLine`, `Skin.muted`, 14 px sans. No fixture banner.
@@ -441,7 +441,7 @@ QML stays off `http`, `XMLHttpRequest`, `WebSocket`, and `:8091`.
 ### CMake and gate
 
 - Add `src/PortsViewModel.cpp` to `TP_SOURCES`.
-- Add `qml/screens/PortsScreen.qml` to `QML_FILES`.
+- Add `qml/PortsScreen.qml` to `QML_FILES`.
 - `tst_ports_view_model.cpp` via `tp_add_cpp_test`.
 - Add `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`.
 - `word_budget_check.py`: add `Ports.emptyLine` to `CHROME`. Extend `BIND_RE`. Prefer model roles for rows.
@@ -671,35 +671,35 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 1 — Honest Ports destination
 
 - **Title:** Replace the Ports stub with an honest empty screen
-- **Files:** `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\screens\PortsScreen.qml`; `D:\projects\tripplanner\client\src\PortsViewModel.h`; `D:\projects\tripplanner\client\src\PortsViewModel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
+- **Files:** `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\PortsScreen.qml`; `D:\projects\tripplanner\client\PortsViewModel.h`; `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
 - **Depends on:** none
 - **Changes:** `page: "ports"`, empty `stubLine`. Loader grows `portsPage` with `objectName: "portsScreen"`. ViewModel: `isEmpty` true, `emptyLine` three words. Rename `test_page_ports_is_stub` to `test_page_ports_opens_empty_screen` and find `portsScreen`. Extend `BIND_RE`. Add `Ports.emptyLine` to CHROME. `CHROME_BUDGET` stays 23. No channel. No fixture read.
 
 ### PR 2 — Land-day filter and row format
 
 - **Title:** Filter land days and format Ports rows
-- **Files:** `D:\projects\tripplanner\client\src\PortsViewModel.h`; `D:\projects\tripplanner\client\src\PortsViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`
+- **Files:** `D:\projects\tripplanner\client\PortsViewModel.h`; `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`
 - **Depends on:** PR 1
 - **Changes:** Pure `isLandDay` + `formatDateLine` + `setRows`. Inject 17 `DayIdentityRow` values (or a local twin of that struct if Brief 10 headers are not in tree). Pin 11 rows. Production path still empty.
 
 ### PR 3 — Bind Brief 10 last-good
 
 - **Title:** Paint Ports from the trip repository snapshot
-- **Files:** `D:\projects\tripplanner\client\src\PortsViewModel.cpp`; `D:\projects\tripplanner\client\src\PortsViewModel.h`; `D:\projects\tripplanner\client\src\TodayViewModel.h/.cpp` (`instance()`, `tripRepository()`); `D:\projects\tripplanner\client\qml\AppFrame.qml` (`todayOwner: Today`; extend `onCurrentChanged`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`
+- **Files:** `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\PortsViewModel.h`; `D:\projects\tripplanner\features\today\TodayViewModel.h/.cpp` (`instance()`, `tripRepository()`); `D:\projects\tripplanner\client\qml\AppFrame.qml` (`todayOwner: Today`; extend `onCurrentChanged`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`
 - **Depends on:** PR 2, **TDD 01 Phase 3 step 3.1** for `ITripRepository`, **step 3.2** for the asynchronous transport, and Brief 10's full-trip last-good behind that interface
 - **Changes:** `setTripRepository` from `TodayViewModel::instance()`. `refresh()` paints `snapshot()` first, then calls `refresh()`; it re-applies on `snapshotChanged`. Fake repository: 17 → 11; status 0 after success keeps 11; idle → empty; empty `200` after 11 keeps 11; sea-only `200` → empty. A test asserts the first paint happens before any reply arrives. No `new ArtworkSession` and no `ArtworkSession::instance()` in Ports. No concrete channel type and no `QNetwork` in `PortsViewModel.h`. No `FixtureTrip` include. `--page ports` with `TP_URL` set: Today is constructed, the repository is configured, the list is not a fake empty. `everVisited` still set.
 
 ### PR 4 — Tap a port to open that Today
 
 - **Title:** Open Today on the tapped port date
-- **Files:** `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\screens\PortsScreen.qml`; `D:\projects\tripplanner\client\src\PortsViewModel.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.h/.cpp` (`selectDate` wrapper); the `ITripRepository` header and its live implementation (`selectDate`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
+- **Files:** `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\qml\PortsScreen.qml`; `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\features\today\TodayViewModel.h/.cpp` (`selectDate` wrapper); the `ITripRepository` header and its live implementation (`selectDate`); `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
 - **Depends on:** PR 3 and Brief 10 `FixtureTrip::selectDate`
 - **Changes:** Locked tap sequence (**K15**). Tests pin overlay `visible().date` and fixture `data().date`.
 
 ### PR 5 — Ashore window third line
 
 - **Title:** Show Brief 12 ashore windows on Ports rows
-- **Files:** `D:\projects\tripplanner\client\src\PortsViewModel.cpp`; `D:\projects\tripplanner\client\qml\screens\PortsScreen.qml`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`
+- **Files:** `D:\projects\tripplanner\client\PortsViewModel.cpp`; `D:\projects\tripplanner\client\qml\PortsScreen.qml`; `D:\projects\tripplanner\client\tests\tst_ports_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_ports_screen.qml`
 - **Depends on:** PR 2, Brief 12 `AshoreWindow::format`, Brief 10 last-good pass-through of `gangway_open` / `all_aboard`
 - **Changes:** Call `AshoreWindow::format`. Hide when empty. Do not invent a Ports formatter.
 
@@ -719,9 +719,9 @@ PR 1 is the disabled-nav honesty ship. PR 2 is mergeable without a server. PR 3 
 - `docs/design-brief-10-day-identity.md` Brief 10
 - `docs/design-brief-12-ashore-window.md` Brief 12
 - `D:\projects\tripplanner\client\qml\Destinations.qml`
-- `D:\projects\tripplanner\client\src\TodayViewModel.cpp:147–155`
-- `D:\projects\tripplanner\client\src\theme\SkinController.h`
-- `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` `DAY_DEFS`
+- `D:\projects\tripplanner\features\today\TodayViewModel.cpp:147–155`
+- `D:\projects\tripplanner\client\SkinController.h`
+- `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` `DAY_DEFS`
 
 ---
 

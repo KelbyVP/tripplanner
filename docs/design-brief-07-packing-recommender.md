@@ -10,7 +10,7 @@
 | **Status** | Shipped in-tree (migration 009, `packing_lib.js`, climate twin, Escape fixture plans). Work order retired. |
 | **Depends on** | Briefs **01–05** shipped on `:8091`. Independent of UI Brief 06. |
 | **Reference trip** | Norwegian Escape, 2026-09-26 → 2026-10-12, reservation `65851725` |
-| **Gate** | `tools/verify.ps1` (packing climate twin + `tests/packing/**`) |
+| **Gate** | `tools/verify.ps1` (packing climate twin + `host/tests/packing/**`) |
 | **Production** | SERVER-2019 `:8091` |
 | **Numbering** | **Brief 06** = A01 visual core. **Brief 06b** = artwork/caption channel. **This slice = Brief 07** packing. |
 
@@ -30,7 +30,7 @@ Briefs 01–05 shipped access control, reminders/FCM, entry requirements, cash p
 
 HANDOFF correction #3 is explicit: **packing comes before outfits**. The hard problem is what goes in the suitcase. Outfits per occasion, visual try-on, private neckline module, and quota assignment loops are later.
 
-**Default stance (locked):** pure packing library + **one new** T1 collection `packing_plans` (plan header + structured JSON lines) + Escape **item library seed** for Kelby and Jill on **Scope B** + curated **climate pack** with **JSON + JS twin + verify fail-closed sync** (entry/cash pattern) + pack-by **task** on Scope B + pure tests under `tests/packing/`. **Do not** write outfit generation. **Do not** implement private neckline rules. **Do not** scrape NCL catalogs. Collection count moves **30 → 31** with explicit justification (K1).
+**Default stance (locked):** pure packing library + **one new** T1 collection `packing_plans` (plan header + structured JSON lines) + Escape **item library seed** for Kelby and Jill on **Scope B** + curated **climate pack** with **JSON + JS twin + verify fail-closed sync** (entry/cash pattern) + pack-by **task** on Scope B + pure tests under `host/tests/packing/`. **Do not** write outfit generation. **Do not** implement private neckline rules. **Do not** scrape NCL catalogs. Collection count moves **30 → 31** with explicit justification (K1).
 
 ---
 
@@ -40,13 +40,13 @@ HANDOFF correction #3 is explicit: **packing comes before outfits**. The hard pr
 
 | Piece | Path / behavior |
 |---|---|
-| Schema `items` | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` — T1; fields: `traveler`, `category`, `name`, `attributes` (json), `state` ∈ `owned \| to_buy \| packed \| worn` + `scope`, `created_by` |
+| Schema `items` | `D:\projects\tripplanner\host\pb_migrations\002_collections.js` — T1; fields: `traveler`, `category`, `name`, `attributes` (json), `state` ∈ `owned \| to_buy \| packed \| worn` + `scope`, `created_by` |
 | Schema `outfits` | Same migration — T1; `occasion`, `traveler`, `items` (multi-rel), `score`; **not** in `PARENT_OF` after Brief 05 K4 |
 | Timeline inputs | 17 Escape days + ~75 Scope A occasions with `label`, `kind`, `dress_code`, `exposure`, `activity_level`, zero-padded `start`/`end` (`timeline_lib.js`, migration 008) |
-| Fixture wardrobe | `tests/fixtures/reference-trip.js` — **two** Scope B items with **legacy attrs** `{ color, formal }` (not yet `color_family`/`formality`); thin Scope C isolation items; Clint/Dawnell Scope C rows for isolation only |
+| Fixture wardrobe | `host/tests/fixtures/reference-trip.js` — **two** Scope B items with **legacy attrs** `{ color, formal }` (not yet `color_family`/`formality`); thin Scope C isolation items; Clint/Dawnell Scope C rows for isolation only |
 | Fixture outfits | Scope B outfits → Scope A occasions (cross-scope pointer OK; outfits not in `PARENT_OF`) |
 | Tasks | Fixture task `"Pack formal night outfits"` on Scope B, module `wardrobe` — **empty `concern_key`** (cosmetic); not engine-managed. Engine tasks use `tasks.detail` (migration **005**, max 1000) + `concern_key` / `remediation_days` / `buffer_days` / `source` from 003–005 |
-| Pure + pack twins | `entry_rules_lib.js` + `entry_rules_pack.js`; `cash_planner_lib.js` + `cash_defaults_pack.js`; `timeline_lib.js`; `tools/sync-entry-pack.mjs` / `tools/sync-cash-defaults.mjs` fail-closed in `verify.ps1` before tests |
+| Pure + pack twins | `entry_rules_lib.js` + `entry_rules_pack.js`; `cash_planner_lib.js` + `cash_defaults_pack.js`; `timeline_lib.js`; `host/tools/sync-entry-pack.mjs` / `host/tools/sync-cash-defaults.mjs` fail-closed in `verify.ps1` before tests |
 | Cash merge precedent | `cash_planner_lib.mergePlan`: `forcePack` rebuild; `user_edited===true` → preserve body; else rebuild — **K10 mirrors this** |
 | Brief 05 occasion keys | Production seed upsert: `timeline.occasionDraftKey(dayId, {kind,start})` = `dayId\|kind\|start`. Seed template map: `date\|template_id` (**not** persisted on occasion rows). **Packing uses a different pure key** (see K4) built only from fields that exist on stored day+occasion rows |
 | New-collection precedent | Migration **003** adds collections via `new Collection({…})` + inline RULES (e.g. `push_tokens`). Migration **007** only *extends* existing `cash_plans`. **009 must follow 003 style**, not 007 |
@@ -56,7 +56,7 @@ HANDOFF correction #3 is explicit: **packing comes before outfits**. The hard pr
 | Numbering | Brief 06 = UI A01; **Brief 07 = packing** |
 | Client | Fixture UI (Today / Leave-by / stubs). Pack tab is Brief 17, unbuilt |
 | Production | Timeline live on `:8091`. Packing in-tree; production seed is not this brief's next step |
-| Packing code | Shipped: `packing_lib.js`, `data/packing_climate/`, `tests/packing/`, migration 009 |
+| Packing code | Shipped: `packing_lib.js`, `kit/data/packing_climate/`, `host/tests/packing/`, migration 009 |
 
 ### Product requirement (authoritative)
 
@@ -141,7 +141,7 @@ Recommender must:
 | **K2** | **Items remain the wardrobe library; plans reference item ids.** Engine never invents durable garments without a gap line (and optional `to_buy` item). | Product §3 `Item` is source of truth for owned clothing. |
 | **K3** | **Plan grain = one row per `(trip, scope, traveler)`.** Escape production: two rows (Kelby, Jill) on **Scope B**. Kelby reading Jill’s plan on B is **intentional** couple T1, not a leak. | Couple can read both lists; wardrobe module is B (HANDOFF). Avoid Scope A (would leak wardrobe to Scope C). |
 | **K4** | **Occasion binding is required for coverage math** (engine + seed invariant, **not** a DB foreign key). Every include line must have non-empty `covers_occasion_ids` after seed maps pure natural keys → PB ids. Bare-day packing rejected. Integration test asserts every Escape plan line’s occasion ids resolve under Scope A for that trip. | Brief 05 contract + product §7.1–7.4; HANDOFF #4. JSON cannot enforce FK; seed+tests enforce. |
-| **K5** | **Weather v1 = curated climate pack** with **JSON authority + JS twin + `tools/sync-packing-climate.mjs` + fail-closed step in `verify.ps1`**. Path: `data/packing_climate/packs/<version>.json` + `pb/pb_hooks/packing_climate_pack.js`. Pure lib **loads JS twin only** (no filesystem in pure path). | Parallel entry/cash; Escape deadline; no paid API. PocketBase hooks cannot reliably require arbitrary repo JSON. |
+| **K5** | **Weather v1 = curated climate pack** with **JSON authority + JS twin + `host/tools/sync-packing-climate.mjs` + fail-closed step in `verify.ps1`**. Path: `kit/data/packing_climate/packs/<version>.json` + `host/pb_hooks/packing_climate_pack.js`. Pure lib **loads JS twin only** (no filesystem in pure path). | Parallel entry/cash; Escape deadline; no paid API. PocketBase hooks cannot reliably require arbitrary repo JSON. |
 | **K6** | **No new weather columns on `days` in Brief 07.** Climate resolved in pure lib from pack + date, then kind, then `default_band`. Every fixture Escape day must resolve without throw (test). | Avoid migration churn; days already dense from Brief 05. |
 | **K7** | **Item recommender attributes live in `items.attributes` JSON** (convention). Seed upsert **replaces** `attributes` with seed document when natural key matches (seed wins). Legacy `{ color, formal }` accepted only via pure **adapter** during transition tests; production seed always writes canonical keys. | Schema already has `attributes`; prevents stale shape after re-seed. |
 | **K8** | **Formality scale 0–4 locked** (see table in Proposed Design). Escape max demand from dress codes = **3** (`evening`). `formalityOfDressCode` never emits 0 or 4; items may use full range. | Clear endpoints; no engineer guess. |
@@ -182,9 +182,9 @@ flowchart TB
   end
 
   subgraph curated [Repo curated — twin gate]
-    ClimateJSON[data/packing_climate/packs JSON]
-    ClimateJS[pb_hooks/packing_climate_pack.js]
-    Sync[tools/sync-packing-climate.mjs]
+    ClimateJSON[kit/data/packing_climate/packs JSON]
+    ClimateJS[host/pb_hooks/packing_climate_pack.js]
+    Sync[host/tools/sync-packing-climate.mjs]
   end
 
   subgraph pure [Pure — no DB / no FS]
@@ -279,11 +279,11 @@ var FORMALITY_MAP = {
 
 ### Pure library API (`packing_lib.js`)
 
-**Path:** `D:\projects\tripplanner\pb\pb_hooks\packing_lib.js`  
-**Climate twin:** `D:\projects\tripplanner\pb\pb_hooks\packing_climate_pack.js`  
-**JSON authority:** `D:\projects\tripplanner\data\packing_climate\packs\2026.08.1.json`  
-**Sync:** `D:\projects\tripplanner\tools\sync-packing-climate.mjs` (mirror cash: compare pack_version + content hash; `--write` regenerates twin)  
-**Tests:** `D:\projects\tripplanner\tests\packing\` (split files OK — all must be **explicit** in verify.ps1 ArgumentList)  
+**Path:** `D:\projects\tripplanner\host\pb_hooks\packing_lib.js`  
+**Climate twin:** `D:\projects\tripplanner\host\pb_hooks\packing_climate_pack.js`  
+**JSON authority:** `D:\projects\tripplanner\kit\data\packing_climate\packs\2026.08.1.json`  
+**Sync:** `D:\projects\tripplanner\host\tools\sync-packing-climate.mjs` (mirror cash: compare pack_version + content hash; `--write` regenerates twin)  
+**Tests:** `D:\projects\tripplanner\host\tests\packing\` (split files OK — all must be **explicit** in verify.ps1 ArgumentList)  
 **Gate:** fail-closed twin sync **before** tests; coverage floors **99% line / 95% branch** over pure surface.
 
 | Export | Inputs | Output | Rules |
@@ -575,7 +575,7 @@ Staples use the spare reason template in F3/F4 instead.
 #### Toy golden (pure acceptance — PR1b)
 
 **Trip:** 3 days, 5 occasions (keys via `occasionNaturalKey`).  
-**Library:** 12 items including **≥1 underwear and ≥1 sleep** (documented in `tests/packing/toy_fixture.js`).  
+**Library:** 12 items including **≥1 underwear and ≥1 sleep** (documented in `host/tests/packing/toy_fixture.js`).  
 **Expect (locked in test file, not only prose):**
 
 | Traveler | include names (sorted) | leave_out count ≥ | gaps |
@@ -646,18 +646,18 @@ function mergePackingPlan(existing, built, opts) {
 **Locations:**
 
 ```
-D:\projects\tripplanner\data\packing_climate\
+D:\projects\tripplanner\kit\data\packing_climate\
   packs\
     2026.08.1.json          # authority
   README.md
-D:\projects\tripplanner\pb\pb_hooks\packing_climate_pack.js   # twin module.exports = {…}
-D:\projects\tripplanner\tools\sync-packing-climate.mjs        # compare / --write
+D:\projects\tripplanner\host\pb_hooks\packing_climate_pack.js   # twin module.exports = {…}
+D:\projects\tripplanner\host\tools\sync-packing-climate.mjs        # compare / --write
 ```
 
 **verify.ps1 (required):** after cash twin check, run:
 
 ```
-node tools/sync-packing-climate.mjs
+node host/tools/sync-packing-climate.mjs
 ```
 
 Fail closed on pack_version or content-hash drift. Hash exactly these pack keys, in this order:
@@ -789,14 +789,14 @@ function mapOccasionKeysToIds(plan, keyToIdMap) {
 **AFTER_WRITE (mirror outfits) — A3: one check, not two.**
 
 `catalog.AFTER_WRITE` maps a collection to a **single** function name, and `runAfterWriteChecks`
-resolves that one name (`pb/pb_hooks/catalog.js:27`, `pb/pb_hooks/scope_lib.js:359`). Two entries
+resolves that one name (`host/pb_hooks/catalog.js:27`, `host/pb_hooks/scope_lib.js:359`). Two entries
 cannot coexist for one collection.
 
 | Check | Rule |
 |---|---|
 | `assertPackingPlanRefsExist` | `trip` relation resolves **and** `traveler` relation resolves |
 
-Register the name in `catalog.js` **and** in `AFTER_WRITE_IMPL` (`pb/pb_hooks/scope_lib.js:336`).
+Register the name in `catalog.js` **and** in `AFTER_WRITE_IMPL` (`host/pb_hooks/scope_lib.js:336`).
 A name in one and not the other throws at bootstrap.
 
 Do **not** assert “member-writable” in AFTER_WRITE (no request actor pattern like outfits’ existence-only check). Scope membership = denorm create path + T1 createRule.
@@ -874,12 +874,12 @@ Create `packing_plans` as a **new** base collection with T1 rules (AUTH + scope 
 
 | File | Change |
 |---|---|
-| `pb/pb_hooks/packing_lib.js` | **New** pure engine |
-| `pb/pb_hooks/packing_climate_pack.js` | **New** twin |
-| `data/packing_climate/packs/2026.08.1.json` | Authority |
-| `tools/sync-packing-climate.mjs` | Twin sync |
+| `host/pb_hooks/packing_lib.js` | **New** pure engine |
+| `host/pb_hooks/packing_climate_pack.js` | **New** twin |
+| `kit/data/packing_climate/packs/2026.08.1.json` | Authority |
+| `host/tools/sync-packing-climate.mjs` | Twin sync |
 | `tools/verify.ps1` | Twin step + explicit packing tests; synopsis Briefs 01–05 server + 07 packing (UI 06 separate) |
-| `pb/pb_hooks/catalog.js` / `scope_lib.js` | One AFTER_WRITE check, `assertPackingPlanRefsExist` (**A3**) |
+| `host/pb_hooks/catalog.js` / `scope_lib.js` | One AFTER_WRITE check, `assertPackingPlanRefsExist` (**A3**) |
 | Reminders cron | **No** plan recompute required |
 
 ### Seed natural keys
@@ -1000,22 +1000,22 @@ Create `packing_plans` as a **new** base collection with T1 rules (AUTH + scope 
 
 - `tools/verify.ps1` fail-closed; synopsis includes packing.
 - **Coverage floors:** 99% lines / 95% branches (defaults) on measured pure files, **and** on the
-  `pb/pb_hooks/packing_lib.js` row alone. The gate reads the aggregate `all files` row and names
+  `host/pb_hooks/packing_lib.js` row alone. The gate reads the aggregate `all files` row and names
   per-file offenders only after that row fails (`tools/verify.ps1:216`), so the largest file in the
   repo can hide under the floor. PR1a adds the per-file assertion.
 - **Every pure export** in the API table: ≥1 expected, ≥1 edge, ≥1 error/boundary case across the packing test files.
 - Climate twin sync step green before tests.
 
-### Pure — `tests/packing/` (explicit paths in verify.ps1)
+### Pure — `host/tests/packing/` (explicit paths in verify.ps1)
 
 Suggested split (all listed explicitly):
 
-- `tests/packing/climate.test.js` — resolve every DAY_DEFS date; loadClimatePack throws; twin version
-- `tests/packing/formality.test.js` — map, adapter, category defaults
-- `tests/packing/recommend_toy.test.js` — toy golden determinism
-- `tests/packing/merge.test.js` — forcePack / user_edited preserve / fresh
-- `tests/packing/prompts.test.js` — pack_scope_id required; detail length; gaps omit
-- `tests/packing/validate.test.js` — empty covers fail; private leak throws
+- `host/tests/packing/climate.test.js` — resolve every DAY_DEFS date; loadClimatePack throws; twin version
+- `host/tests/packing/formality.test.js` — map, adapter, category defaults
+- `host/tests/packing/recommend_toy.test.js` — toy golden determinism
+- `host/tests/packing/merge.test.js` — forcePack / user_edited preserve / fresh
+- `host/tests/packing/prompts.test.js` — pack_scope_id required; detail length; gaps omit
+- `host/tests/packing/validate.test.js` — empty covers fail; private leak throws
 
 | Case | Expect |
 |---|---|
@@ -1061,7 +1061,7 @@ Suggested split (all listed explicitly):
 | Item upsert replaces attributes | legacy keys gone after seed |
 | Unknown occasion key in `keyToIdMap` | seed fails closed, writes nothing |
 | Two plan rows for one natural key | ops stops and reports both ids (K20) |
-| Superuser create without `created_by` | refused (`pb/pb_hooks/denorm.pb.js:33`) |
+| Superuser create without `created_by` | refused (`host/pb_hooks/denorm.pb.js:33`) |
 
 ---
 
@@ -1102,7 +1102,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Add packing climate pack twin and formality helpers |
-| **Files** | `data/packing_climate/packs/2026.08.1.json`, `data/packing_climate/README.md`, `pb/pb_hooks/packing_climate_pack.js`, `tools/sync-packing-climate.mjs`, `pb/pb_hooks/packing_lib.js` (helpers: loadClimatePack, formality*, normalizeItemAttributes, validateItemAttributes, CATEGORY_DEFAULTS, resolveClimateForDay, occasionNaturalKey), `tests/packing/climate.test.js`, `tests/packing/formality.test.js`, **`tools/verify.ps1`** (twin step + test paths) |
+| **Files** | `kit/data/packing_climate/packs/2026.08.1.json`, `kit/data/packing_climate/README.md`, `host/pb_hooks/packing_climate_pack.js`, `host/tools/sync-packing-climate.mjs`, `host/pb_hooks/packing_lib.js` (helpers: loadClimatePack, formality*, normalizeItemAttributes, validateItemAttributes, CATEGORY_DEFAULTS, resolveClimateForDay, occasionNaturalKey), `host/tests/packing/climate.test.js`, `host/tests/packing/formality.test.js`, **`tools/verify.ps1`** (twin step + test paths) |
 | **Depends on** | None |
 | **Description** | Cash/entry twin pattern. Fail-closed sync. Resolve climate for every Escape DAY_DEFS date. Formality scale + legacy adapter. No full recommend yet. Migrations still 8/8. |
 
@@ -1111,7 +1111,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Implement deterministic packing recommend with toy golden |
-| **Files** | `pb/pb_hooks/packing_lib.js` (stages A–J incl. F3/F4 underwear/sleep, constants, validatePlanDraft, assertNoPrivateLeak, mapOccasionKeysToIds), `tests/packing/recommend_toy.test.js`, `tests/packing/toy_fixture.js` |
+| **Files** | `host/pb_hooks/packing_lib.js` (stages A–J incl. F3/F4 underwear/sleep, constants, validatePlanDraft, assertNoPrivateLeak, mapOccasionKeysToIds), `host/tests/packing/recommend_toy.test.js`, `host/tests/packing/toy_fixture.js` |
 | **Depends on** | PR1a |
 | **Description** | K9 ordered stages + facet table + scores + staple spares. Toy ≤8 occasions / ≤15 items golden frozen (includes underwear+sleep). Gappy + empty items + empty occasions cases. Determinism test. Full Escape zero-gap **not** required here. |
 
@@ -1120,7 +1120,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Packing plan merge (cash-identical) and pack task prompts |
-| **Files** | `packing_lib.js` (mergePackingPlan, summarize*, build*Prompt), `tests/packing/merge.test.js`, `tests/packing/prompts.test.js`, `tests/packing/validate.test.js` |
+| **Files** | `packing_lib.js` (mergePackingPlan, summarize*, build*Prompt), `host/tests/packing/merge.test.js`, `host/tests/packing/prompts.test.js`, `host/tests/packing/validate.test.js` |
 | **Depends on** | PR1b |
 | **Description** | K10 preserve-all. Prompts require pack_scope_id. Private leak + empty covers validation. |
 
@@ -1131,7 +1131,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Add packing_plans collection (T1) and access coverage |
-| **Files** | `pb/pb_migrations/009_packing_plans.js`, `docs/access-control-contract.md`, catalog/scope_lib AFTER_WRITE (trip+traveler exists), `tests/access/isolation.test.js` |
+| **Files** | `host/pb_migrations/009_packing_plans.js`, `docs/access-control-contract.md`, catalog/scope_lib AFTER_WRITE (trip+traveler exists), `host/tests/access/isolation.test.js` |
 | **Depends on** | Prefer after PR1c |
 | **Description** | Collections **31/31**, migrations **9/9**. Clint blocked; Kelby both plans. |
 
@@ -1140,7 +1140,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Seed Escape Kelby/Jill libraries and packing plans |
-| **Files** | `tests/fixtures/reference-trip-data.js` (ITEM_DEFS canonical attrs), `tests/fixtures/reference-trip.js`, packing integration tests, occasion key→id mapping in seed path |
+| **Files** | `host/tests/fixtures/reference-trip-data.js` (ITEM_DEFS canonical attrs), `host/tests/fixtures/reference-trip.js`, packing integration tests, occasion key→id mapping in seed path |
 | **Depends on** | PR1a–c, PR2 |
 | **Description** | Replace legacy formal attrs; complete libraries; recommend + map ids + insert 2 plans; assert covers_occasion_ids resolve; zero gaps; cosmetic fixture task documented. |
 
@@ -1149,7 +1149,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | | |
 |---|---|
 | **Title** | Production Escape packing upsert and pack-by tasks |
-| **Files** | `tools/seed-escape-packing.mjs`, helpers, `tools/ops-brief07-packing.ps1` |
+| **Files** | `host/tools/seed-escape-packing.mjs`, helpers, `host/tools/ops-brief07-packing.ps1` |
 | **Depends on** | PR1–PR3 |
 | **Description** | Idempotent ops on `:8091`; respect user_edited; pack_suitcase; packing_gaps only if needed. No outfit writes. No A→B cutover. |
 
@@ -1170,7 +1170,7 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 ## Ops checklist (`:8091`)
 
 1. Deploy migration 009 + packing hooks (twin loads under pb_hooks).
-2. Confirm `node tools/sync-packing-climate.mjs` clean on deploy host checkout.
+2. Confirm `node host/tools/sync-packing-climate.mjs` clean on deploy host checkout.
 3. Run **one** seed: `ops-brief07-packing.ps1`.
 4. Assert: 2 packing_plans; lines non-empty; covers ids resolve.
 5. Assert: pack_suitcase on Scope B; Clint cannot list.
@@ -1189,12 +1189,12 @@ Ordered, mergeable. Each PR leaves `D:\projects\tripplanner\tools\verify.ps1` gr
 | `docs/design-brief-04-cash-planner.md` | mergePlan preserve-all; pack twin culture |
 | `docs/design-brief-05-trip-day-occasion.md` | Occasion contract (forward packing note was pre-UI renumber) |
 | `docs/access-control-contract.md` | T1 wardrobe |
-| `pb/pb_hooks/cash_planner_lib.js` | mergePlan reference |
-| `pb/pb_hooks/cash_defaults_pack.js` + `tools/sync-cash-defaults.mjs` | Twin pattern |
+| `host/pb_hooks/cash_planner_lib.js` | mergePlan reference |
+| `host/pb_hooks/cash_defaults_pack.js` + `host/tools/sync-cash-defaults.mjs` | Twin pattern |
 | `tools/verify.ps1` | Twin steps; coverage floors; explicit tests |
-| `pb/pb_migrations/002_collections.js` | items/outfits schema |
-| `pb/pb_hooks/catalog.js` | outfits non-parent |
-| `tests/fixtures/reference-trip.js` | Legacy item attrs to replace |
+| `host/pb_migrations/002_collections.js` | items/outfits schema |
+| `host/pb_hooks/catalog.js` | outfits non-parent |
+| `host/tests/fixtures/reference-trip.js` | Legacy item attrs to replace |
 
 Architecture claims verified against the tree on 2026-08-12/13 (migrations 001–008, UI Brief 06 files, HANDOFF Brief 07 packing, cash merge preserve-all, entry/cash twin in verify.ps1, fixture legacy attrs, collection count 30).
 
@@ -1202,7 +1202,7 @@ Architecture claims verified against the tree on 2026-08-12/13 (migrations 001�
 
 ## Appendix A — Escape climate narrative (non-normative)
 
-Normative numbers live in `data/packing_climate/packs/2026.08.1.json`. Tests assert every DAY_DEFS day resolves.
+Normative numbers live in `kit/data/packing_climate/packs/2026.08.1.json`. Tests assert every DAY_DEFS day resolves.
 
 ## Appendix B — Reason string examples
 

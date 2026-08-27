@@ -57,8 +57,8 @@ function readBytes(rel) {
 /**
  * Every .ps1 under a directory, at any depth, as paths relative to it.
  *
- * RECURSIVE, and that is the whole point. host/tools/ already has five
- * subdirectories - artwork-providers, caption-providers, lib, vendor,
+ * RECURSIVE, and that is the whole point. host/tools/ already has four
+ * subdirectories - artwork-providers, caption-providers, lib,
  * walk-providers - and a new pipeline helper script lands in one of them. A
  * top-level-only sweep answers "no second copy exists" without having looked
  * where the next copy would be written.
@@ -159,7 +159,7 @@ describe("local run mechanism: the PocketBase spin-up lives once", () => {
 
   it("the sweep reaches a script in a subdirectory (error)", () => {
     // The regression this guard names is "a second file grows its own copy".
-    // host/tools/ has five subdirectories and a new pipeline helper lands in one of
+    // host/tools/ has four subdirectories and a new pipeline helper lands in one of
     // them, so a sweep that stops at the top level answers the question
     // without having looked where the answer would be.
     const tmp = mkdtempSync(join(tmpdir(), "tp-sweep-"))

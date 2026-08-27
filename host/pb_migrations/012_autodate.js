@@ -4,13 +4,13 @@
  *
  * WHY
  * ---
- * `define()` (pb/pb_hooks/collection_rules.js) never appended an autodate pair,
+ * `define()` (host/pb_hooks/collection_rules.js) never appended an autodate pair,
  * and `001_access_spine.js` hand-built `scopes` without one. The only autodate
  * in the tree came from `1786677406_updated_artworks.js`, an Admin-UI file that
  * patched exactly one collection by its generated id. So 31 of 33 collections
  * had neither field while four comparators sorted on them
- * (`tools/export-caption-bundle-lib.mjs`, `tools/export-artwork-bundle-lib.mjs`,
- * `tools/caption-worker-lib.mjs`, `tools/artwork-worker-lib.mjs`). Every
+ * (`host/tools/export-caption-bundle-lib.mjs`, `host/tools/export-artwork-bundle-lib.mjs`,
+ * `host/tools/caption-worker-lib.mjs`, `host/tools/artwork-worker-lib.mjs`). Every
  * comparison returned 0, so a stale published caption kept the
  * `subject_key|role` slot and the regenerated one was marked superseded.
  *

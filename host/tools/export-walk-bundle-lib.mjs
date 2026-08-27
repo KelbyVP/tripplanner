@@ -22,7 +22,7 @@
  *
  * What is walk's own is the bundle CONTENTS: a `by_port` table keyed on
  * `port_name` verbatim, because LeaveByWalkPack::lookup keys on exactly that
- * (client/src/leaveby/LeaveByWalkPack.cpp), and a per-port `sha256` over the
+ * (features/leave-by/LeaveByWalkPack.cpp), and a per-port `sha256` over the
  * canonical payload.
  *
  * REFUSING TO WRITE

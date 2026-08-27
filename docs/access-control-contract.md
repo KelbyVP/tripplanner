@@ -210,7 +210,7 @@ Every collection in spec §3, plus the ones the rules themselves need. **Any col
 absent from this table must not ship.**
 
 **Section 5 records the shipped schema, and only the shipped schema.** Each row names the
-collection a migration in `D:\projects\tripplanner\pb\pb_migrations\` creates, and the template
+collection a migration in `D:\projects\tripplanner\host\pb_migrations\` creates, and the template
 that migration applies. Assertion 1 of §9 compares this table to the live server on every
 schema change, so a row that names a collection nobody built fails the gate.
 
@@ -281,7 +281,7 @@ viewRule = @request.auth.id != "" && scope.members.id ?= @request.auth.id
 
 Three facts settle it. `product-spec.md` §2.1 puts all four travelers in Scope A. §2.2 states
 that a user's view of a trip is the union of the scopes they belong to. The reference-trip
-fixture at `D:\projects\tripplanner\tests\fixtures\reference-trip.js:75-78` gives Scope A all
+fixture at `D:\projects\tripplanner\host\tests\fixtures\reference-trip.js:75-78` gives Scope A all
 four members, all four editors, and Kelby as the owner.
 
 **The owner grants Scope A at invite mint.** Section 7.5 puts membership on the `scopes` record
@@ -392,7 +392,7 @@ updateRule = id = @request.auth.id
 deleteRule = null
 ```
 
-These are the live rules in `D:\projects\tripplanner\pb\pb_migrations\001_access_spine.js:26-32`.
+These are the live rules in `D:\projects\tripplanner\host\pb_migrations\001_access_spine.js:26-32`.
 
 **Rejected draft rule.** An earlier draft tested two `?=` conditions on `@collection.scopes`:
 
@@ -502,7 +502,7 @@ the row answers a direct request.
 0.39.5 evaluates the owning record's `viewRule` against the identity inside the file token, so a
 T4 file answers the author alone. The verdict is measured, not assumed. Assertion 9 of the
 isolation suite proves all three cases against a live server, at
-`D:\projects\tripplanner\tests\access\isolation.test.js:268-297`:
+`D:\projects\tripplanner\host\tests\access\isolation.test.js:268-297`:
 
 - An anonymous request for the file URL returns 401, 403, or 404.
 - Kelby's valid file token on Jill's T4 memory returns 401, 403, or 404.
@@ -565,7 +565,7 @@ DELETE /api/collections/users/records/<id>
 ```
 
 The mechanism is the schema. `created_by` is a required relation to `users`, built by `rel()` in
-`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js:53-62`, and no field anywhere sets
+`D:\projects\tripplanner\host\pb_hooks\collection_rules.js:53-62`, and no field anywhere sets
 `cascadeDelete`. PocketBase strips a deleted id from every relation that references it. A
 required single relation cannot become empty, so the delete fails and the authored rows stay
 whole. A user who holds only membership deletes cleanly, because `members`, `editors`, and
@@ -595,14 +595,14 @@ credential. This section rules where each credential lives.
 Three properties follow, and each one is already true in the tree.
 
 1. **The pipeline worker holds no admin credential.** `connectWorker` in
-   `D:\projects\tripplanner\tools\artwork-cli-bootstrap.mjs:54-73` authenticates against the
+   `D:\projects\tripplanner\host\tools\artwork-cli-bootstrap.mjs:54-73` authenticates against the
    `users` collection. The worker is an editor in the scopes it serves, and the T1 rules bind
    it. A stolen worker password reaches exactly the scopes that user already reads.
 2. **The admin credential is a password, and the token is short-lived and in memory.** Each tool
    run calls `authWithPassword` and discards the token when the process exits. No token file
    exists, so no token file leaks and no token file needs rotation.
 3. **The password lives in a gitignored file, not in the repository.**
-   `D:\projects\tripplanner\tools\secrets.ps1:4-35` reads `TP_ADMIN_EMAIL` and
+   `D:\projects\tripplanner\host\tools\secrets.ps1:4-35` reads `TP_ADMIN_EMAIL` and
    `TP_ADMIN_PASSWORD` from the environment first, then from `pb-superuser.secrets.json`.
    `.gitignore` blocks `**/pb-superuser.secrets.json`, `*.secrets.json`, `.env`, and
    `client/tools/artwork.env.ps1`. A tool that cannot find a credential exits with an error. It
@@ -689,7 +689,7 @@ A collection added without a rule then fails the suite on the day it appears, wh
 only mechanism that survives contact with new features.
 
 **The numbers in this table are requirement ids, not test names.**
-`D:\projects\tripplanner\tests\access\isolation.test.js` numbers its own cases in the order they
+`D:\projects\tripplanner\host\tests\access\isolation.test.js` numbers its own cases in the order they
 were written, and the two sequences diverged when the 2026-08-15 amendment added assertions 16
 and 17 for `invites`, a collection that has not shipped. The gate owes the contract the
 assertion, never the number. Every row of this table must map to at least one live case, and the
@@ -767,7 +767,7 @@ migration must fill it before any T6 rule can evaluate. Rule of thumb from §6: 
 the field, because the rule references it.
 
 **Ruling, 2026-08-15. T6 and T7 land with their fields, in one migration, or not at all.**
-`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js` holds T1 to T5 today, and the live
+`D:\projects\tripplanner\host\pb_hooks\collection_rules.js` holds T1 to T5 today, and the live
 schema puts `devices` on T4 and `conflicts` on T1. A rule that names a field the schema lacks
 evaluates to no match, so it fails closed and hides live rows. Four steps run together in
 migration 012:

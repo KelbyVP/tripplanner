@@ -220,8 +220,8 @@ function legMinutes(value) {
  * really judging - "so you leave the Born at 16:50" - rather than two bare
  * numbers whose consequence nobody has worked out.
  *
- * Pinned against client/src/leaveby/LeaveByEngine.cpp's own triples by
- * tests/walk/preview.test.js. Nothing structural ties the two, so the JS side
+ * Pinned against features/leave-by/LeaveByEngine.cpp's own triples by
+ * host/tests/walk/preview.test.js. Nothing structural ties the two, so the JS side
  * is a mirror that breaks loudly, not a shared implementation.
  */
 function leaveByPreview(input) {

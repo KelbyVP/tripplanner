@@ -130,7 +130,7 @@ QByteArray TstFaceProbe::stage2Half(const QByteArray &script)
 void TstFaceProbe::probeSourceExists()
 {
     QVERIFY2(QFileInfo(probePath()).isFile(),
-             "FaceProbe.cpp is missing under client/src/");
+             "FaceProbe.cpp is missing under app/");
 }
 
 void TstFaceProbe::cmakeLinksProbeOnlyOnAndroidApp()

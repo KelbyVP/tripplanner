@@ -5,16 +5,16 @@ Curated climate bands for TripPlanner Brief 07 packing estimates.
 | Path | Role |
 |---|---|
 | `packs/{version}.json` | Source of truth (normative bands) |
-| `D:\projects\tripplanner\pb\pb_hooks\packing_climate_pack.js` | JS twin loaded by PocketBase hooks |
-| `D:\projects\tripplanner\tools\sync-packing-climate.mjs` | Fail closed on JSON/JS drift; `--write` regenerates twin |
+| `D:\projects\tripplanner\host\pb_hooks\packing_climate_pack.js` | JS twin loaded by PocketBase hooks |
+| `D:\projects\tripplanner\host\tools\sync-packing-climate.mjs` | Fail closed on JSON/JS drift; `--write` regenerates twin |
 
 Active version is `pack_version` on the twin
-`D:\projects\tripplanner\pb\pb_hooks\packing_climate_pack.js`.
+`D:\projects\tripplanner\host\pb_hooks\packing_climate_pack.js`.
 `packing_lib.js` re-exports that string as `ACTIVE_CLIMATE_PACK_VERSION`.
 
 ```powershell
-node D:\projects\tripplanner\tools\sync-packing-climate.mjs
-node D:\projects\tripplanner\tools\sync-packing-climate.mjs --write
+node D:\projects\tripplanner\host\tools\sync-packing-climate.mjs
+node D:\projects\tripplanner\host\tools\sync-packing-climate.mjs --write
 ```
 
 Climate bands for packing estimates only. Not a forecast.

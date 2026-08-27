@@ -283,8 +283,31 @@ describe("keel-check leftover mapping", () => {
       "app/tests/tst_artwork_channel.cpp",
       "app/tests/qml/tst_theme.qml",
       "client/qml/theme/",
+      "host/tests/shared/",
+      "host/tools/vendor/",
+      "app/tests/tst_link_boundary.cpp",
+      "app/tests/fake/",
     ]) {
       assert.ok(map.gone.includes(rel), rel)
+    }
+  })
+
+  it("fails an empty leftover directory app/tests/fake/ (expected)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tp-keel-left-fake-"))
+    try {
+      seedKernel(dir, {
+        map: leftoverMap({ gone: ["app/tests/fake/"] }),
+      })
+      seedFeature(dir, "today")
+      mkdirSync(join(dir, "app/tests/fake"), { recursive: true })
+      const proc = runCheck(dir)
+      assert.notEqual(proc.status, 0, combined(proc))
+      const text = combined(proc)
+      assert.match(text, /Illegal structure/)
+      assert.match(text, /app\/tests\/fake/)
+      assert.match(text, /Legal path:/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 

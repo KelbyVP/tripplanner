@@ -5,7 +5,7 @@ Versioned curated entry-requirement rule packs for TripPlanner Brief 03.
 ## Layout
 
 - `packs/{version}.json` - canonical human-editable snapshot
-- Twin for PocketBase hooks: `pb/pb_hooks/entry_rules_pack.js` (CommonJS `module.exports`)
+- Twin for PocketBase hooks: `host/pb_hooks/entry_rules_pack.js` (CommonJS `module.exports`)
 
 ## Active pack
 
@@ -18,7 +18,7 @@ Checklist data for planning. **Not legal advice.** Verify official sources befor
 Edit the JSON, then keep the JS twin aligned:
 
 ```
-node tools/sync-entry-pack.mjs --write
+node host/tools/sync-entry-pack.mjs --write
 ```
 
 `tools/verify.ps1` runs the sync checker (no `--write`) and fails closed on pack_version or content-hash drift.

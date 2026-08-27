@@ -17,8 +17,8 @@
 //   gate the RESOURCES entry in client/CMakeLists.txt is mirrored here, so a
 //        dropped entry fails this binary as well as verify-ui's asset sweep.
 //
-// There is deliberately no pack twin under data/*/packs/ and no
-// pb/pb_hooks/*_pack.js: a JS twin exists so a server-side hook can require()
+// There is deliberately no pack twin under kit/data/*/packs/ and no
+// host/pb_hooks/*_pack.js: a JS twin exists so a server-side hook can require()
 // it, and no hook reads walk minutes. A twin would have a reader on neither
 // side, which is the shape the server's C46 sweep exists to remove.
 #include "TpNoModalDialogs.h"

@@ -52,8 +52,8 @@ export const canApprove = makeCanApprove({
  * `leaveByPreview` is one subtraction and returns minutes: no twelve-hour wrap,
  * no AM/PM, no zero pad, no ':' assembly, so this is not a second clock body in
  * the Brief 12 K22 sense. It is a mirror of the arithmetic in
- * client/src/leaveby/LeaveByEngine.cpp, pinned against that test's own triples
- * by tests/walk/preview.test.js - nothing structural ties the two, so a change
+ * features/leave-by/LeaveByEngine.cpp, pinned against that test's own triples
+ * by host/tests/walk/preview.test.js - nothing structural ties the two, so a change
  * on the C++ side has to be mirrored by hand and the JS test then fails loudly.
  */
 export function leaveByFor(row, allAboardMin, pack) {

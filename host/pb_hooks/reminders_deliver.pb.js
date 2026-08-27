@@ -1,7 +1,7 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
  * Tasks: derive status from state; stamp document on confirm.
- * Push delivery is tools/deliver-notices.mjs (Node + FCM), not this hook.
+ * Push delivery is host/tools/deliver-notices.mjs (Node + FCM), not this hook.
  *
  * State is the engine of record. status is derived here only.
  *
