@@ -1,0 +1,302 @@
+// SessionAttach.cpp: the two attachTo overloads live in app so Host never
+// includes a ViewModel header. Cross-attach cases belong here, not in host.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QFile>
+#include <QQmlEngine>
+
+#include "ArtworkSession.h"
+#include "AssetChannel.h"
+#include "DayTripRepository.h"
+#include "FixtureRepository.h"
+#include "ITripRepository.h"
+#include "LeaveByViewModel.h"
+#include "SkinController.h"
+#include "TodayViewModel.h"
+
+class TstSessionAttach : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init();
+    void sessionBindsRepositoryToToday();
+    void bothAttachOrdersHandOutTheOneRepository();
+    void destroyingTheSessionLeavesNoDanglingRepositoryInLeaveBy();
+    void destroyingLeaveByLeavesNoDanglingViewModelInTheSession();
+    void attachingANullViewModelOfEitherKindIsANoOp();
+    void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
+    void createAttachesIdleChannelWhenEnvUnset();
+    void attachToNullIsNoOp();
+    void bothCreateOrdersHandLeaveByTheOneRepositoryWithAFeed();
+    void bothOrdersLeaveExactlyOneSessionOwnedByToday();
+    void anIdleSessionKeepsTheLookLockStrings();
+};
+
+namespace {
+
+void clearIdentityEnv()
+{
+    qunsetenv("TP_URL");
+    qunsetenv("TP_ARTWORK_EMAIL");
+    qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_TRIP_ID");
+    qunsetenv("TP_TRIP_RESERVATION");
+    qunsetenv("TP_LIVE_DATE");
+}
+
+void createLeaveByLike(LeaveByViewModel *leaveBy)
+{
+    leaveBy->setTripRepository(FixtureRepository::instance());
+    ArtworkSession::attachTo(leaveBy);
+}
+
+} // namespace
+
+void TstSessionAttach::init()
+{
+    clearIdentityEnv();
+    TodayViewModel::setCreateAttach(nullptr);
+    LeaveByViewModel::setCreateAttach(nullptr);
+}
+
+void TstSessionAttach::sessionBindsRepositoryToToday()
+{
+    ArtworkSession session;
+    ITripRepository *repo = session.tripRepository();
+    QVERIFY(repo);
+
+    QFile src(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/app/SessionAttach.cpp"));
+    QVERIFY(src.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString text = QString::fromUtf8(src.readAll());
+    QVERIFY(text.contains(QStringLiteral("setTripRepository")));
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    QCOMPARE(today.fixtureBanner(), QStringLiteral("design fixture - not sync"));
+    QVERIFY(today.syncChip().isEmpty());
+}
+
+void TstSessionAttach::bothAttachOrdersHandOutTheOneRepository()
+{
+    {
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+
+        LeaveByViewModel leaveBy(nullptr);
+        createLeaveByLike(&leaveBy);
+        QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+        QVERIFY(leaveBy.tripRepository() != FixtureRepository::instance());
+        QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
+    }
+
+    {
+        LeaveByViewModel leaveBy(nullptr);
+        createLeaveByLike(&leaveBy);
+        QCOMPARE(leaveBy.tripRepository(), FixtureRepository::instance());
+
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        ITripRepository *const repo = session->tripRepository();
+        QCOMPARE(session->tripRepository(), repo);
+        QCOMPARE(leaveBy.tripRepository(), repo);
+        QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
+    }
+}
+
+void TstSessionAttach::destroyingTheSessionLeavesNoDanglingRepositoryInLeaveBy()
+{
+    LeaveByViewModel leaveBy(nullptr);
+
+    auto *today = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+    createLeaveByLike(&leaveBy);
+    QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+
+    delete today;
+    QCOMPARE(leaveBy.tripRepository(), FixtureRepository::instance());
+
+    leaveBy.setBufferMinutes(15);
+    LeaveByViewModel control(nullptr);
+    control.setTripRepository(FixtureRepository::instance());
+    control.setBufferMinutes(15);
+    QCOMPARE(leaveBy.hasLeaveBy(), control.hasLeaveBy());
+    QCOMPARE(leaveBy.leaveBy(), control.leaveBy());
+}
+
+void TstSessionAttach::destroyingLeaveByLeavesNoDanglingViewModelInTheSession()
+{
+    auto *early = new LeaveByViewModel(nullptr);
+    createLeaveByLike(early);
+    delete early;
+
+    auto *today = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+
+    auto *late = new LeaveByViewModel(nullptr);
+    createLeaveByLike(late);
+    QCOMPARE(late->tripRepository(), session->tripRepository());
+    delete late;
+
+    delete today;
+
+    LeaveByViewModel after(nullptr);
+    createLeaveByLike(&after);
+    QCOMPARE(after.tripRepository(), FixtureRepository::instance());
+}
+
+void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
+{
+    ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
+
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    auto *session = today.findChild<ArtworkSession *>();
+    QVERIFY(session);
+
+    LeaveByViewModel leaveBy(nullptr);
+    createLeaveByLike(&leaveBy);
+    QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+
+    ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
+    QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
+    QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+}
+
+void TstSessionAttach::aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack()
+{
+    LeaveByViewModel leaveBy(nullptr);
+
+    auto *first = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(first);
+    auto *firstSession = first->findChild<ArtworkSession *>();
+    QVERIFY(firstSession);
+    createLeaveByLike(&leaveBy);
+    QCOMPARE(leaveBy.tripRepository(), firstSession->tripRepository());
+
+    auto *second = new TodayViewModel(nullptr);
+    ArtworkSession::attachTo(second);
+    auto *secondSession = second->findChild<ArtworkSession *>();
+    QVERIFY(secondSession);
+    QVERIFY(secondSession != firstSession);
+    QCOMPARE(leaveBy.tripRepository(), secondSession->tripRepository());
+    QVERIFY(leaveBy.tripRepository() != firstSession->tripRepository());
+
+    delete first;
+    QCOMPARE(leaveBy.tripRepository(), secondSession->tripRepository());
+
+    delete second;
+    QCOMPARE(leaveBy.tripRepository(), FixtureRepository::instance());
+}
+
+void TstSessionAttach::createAttachesIdleChannelWhenEnvUnset()
+{
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    QQmlEngine engine;
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(today);
+    auto *session = today->findChild<ArtworkSession *>();
+    QVERIFY(session);
+    QVERIFY(session->channel());
+    QCOMPARE(session->channel()->pollIntervalMs(), 5000);
+    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
+    today->setArtworkState(QStringLiteral("failed"));
+    QCOMPARE(today->artworkState(), QStringLiteral("idle"));
+    QVERIFY(today->heroSource().startsWith(QStringLiteral("qrc:")));
+    QVERIFY(!today->heroSource().contains(QStringLiteral("http://")));
+    QVERIFY(!today->heroSource().contains(QStringLiteral("https://")));
+    QVERIFY(!today->heroSource().contains(QStringLiteral(":8091")));
+    delete today;
+}
+
+void TstSessionAttach::attachToNullIsNoOp()
+{
+    ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
+}
+
+void TstSessionAttach::bothCreateOrdersHandLeaveByTheOneRepositoryWithAFeed()
+{
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    QQmlEngine engine;
+
+    TodayViewModel *todayFirst = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBySecond = LeaveByViewModel::create(&engine, nullptr);
+    ArtworkSession *first = todayFirst->findChild<ArtworkSession *>();
+    QVERIFY(first);
+    QCOMPARE(leaveBySecond->tripRepository(), first->tripRepository());
+    QVERIFY(static_cast<DayTripRepository *>(first->tripRepository())->hasGroupChannel());
+    delete leaveBySecond;
+    delete todayFirst;
+
+    LeaveByViewModel *leaveByFirst = LeaveByViewModel::create(&engine, nullptr);
+    QCOMPARE(leaveByFirst->tripRepository(), FixtureRepository::instance());
+    QVERIFY(!FixtureRepository::instance()->groupFeed().has_value());
+
+    TodayViewModel *todaySecond = TodayViewModel::create(&engine, nullptr);
+    ArtworkSession *second = todaySecond->findChild<ArtworkSession *>();
+    QVERIFY(second);
+    QCOMPARE(leaveByFirst->tripRepository(), second->tripRepository());
+    QVERIFY(static_cast<DayTripRepository *>(second->tripRepository())->hasGroupChannel());
+    delete leaveByFirst;
+    delete todaySecond;
+}
+
+void TstSessionAttach::bothOrdersLeaveExactlyOneSessionOwnedByToday()
+{
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    QQmlEngine engine;
+
+    TodayViewModel *todayFirst = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBySecond = LeaveByViewModel::create(&engine, nullptr);
+    QVERIFY(todayFirst->findChild<ArtworkSession *>());
+    QCOMPARE(todayFirst->findChildren<ArtworkSession *>().size(), qsizetype(1));
+    QCOMPARE(leaveBySecond->findChildren<ArtworkSession *>().size(), qsizetype(0));
+    delete leaveBySecond;
+    delete todayFirst;
+
+    LeaveByViewModel *leaveByFirst = LeaveByViewModel::create(&engine, nullptr);
+    TodayViewModel *todaySecond = TodayViewModel::create(&engine, nullptr);
+    QVERIFY(todaySecond->findChild<ArtworkSession *>());
+    QCOMPARE(todaySecond->findChildren<ArtworkSession *>().size(), qsizetype(1));
+    QCOMPARE(leaveByFirst->findChildren<ArtworkSession *>().size(), qsizetype(0));
+    delete leaveByFirst;
+    delete todaySecond;
+}
+
+void TstSessionAttach::anIdleSessionKeepsTheLookLockStrings()
+{
+    qunsetenv("TP_URL");
+    SkinController::setLookLock(true);
+    TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    QQmlEngine engine;
+
+    TodayViewModel *today = TodayViewModel::create(&engine, nullptr);
+    LeaveByViewModel *leaveBy = LeaveByViewModel::create(&engine, nullptr);
+    QCOMPARE(leaveBy->tripRepository(),
+             today->findChild<ArtworkSession *>()->tripRepository());
+    QCOMPARE(leaveBy->leaveBy(), QStringLiteral("3:05"));
+    QCOMPARE(leaveBy->clockLine(), QStringLiteral("2:47 ship time"));
+    QCOMPARE(leaveBy->groupRows()->rowCount(), 2);
+    QVERIFY(leaveBy->hasGroup());
+
+    delete leaveBy;
+    delete today;
+    SkinController::setLookLock(false);
+}
+
+QTEST_MAIN(TstSessionAttach)
+#include "tst_session_attach.moc"

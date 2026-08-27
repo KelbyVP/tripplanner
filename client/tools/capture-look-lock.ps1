@@ -196,7 +196,7 @@ if (-not $day) {
 }
 
 # Every day-row string the leave-by screen paints. Mirrored by paintedKeys() in
-# client/tests/tst_look_lock_plates.cpp; the test fails if the two lists differ.
+# features/leave-by/tests/tst_look_lock_plates.cpp; the test fails if the two lists differ.
 $keys = @(
     "allAboard", "clockLabel", "groupTitle", "leaveBy", "locationMeta",
     "locationTitle", "portTitle", "positionLabel", "shipTimeLabel",

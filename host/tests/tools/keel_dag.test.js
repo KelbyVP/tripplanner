@@ -58,6 +58,18 @@ function seedKernel(dir) {
     ".github/workflows/ci.yml",
     "keel-check.ps1\nverify.ps1\nverify-ui.ps1\n"
   )
+  write(
+    dir,
+    "CMakeLists.txt",
+    [
+      'file(GLOB _tp_feature_lists CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/features/*/CMakeLists.txt")',
+      "foreach(_tp_list IN LISTS _tp_feature_lists)",
+      '    get_filename_component(_tp_dir "${_tp_list}" DIRECTORY)',
+      '    add_subdirectory("${_tp_dir}")',
+      "endforeach()",
+      "",
+    ].join("\n")
+  )
 }
 
 function seedFeature(dir, name) {

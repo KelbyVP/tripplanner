@@ -44,7 +44,7 @@ correction the brief review found.** Nothing else in this document changes becau
 screen, the check-off, the honest-empty behaviour, and the five PRs all stay as written. Only the
 type the ViewModel holds changes.
 
-The phone reads `packing_plans` only when the packing identity is a wardrobe-scope member (Escape Scope B for Kelby and Jill). It reuses the Brief 06b **transport**, not the artwork-client login. Check-off writes `items.state` (`owned` ↔ `packed`). That field already exists in `D:\projects\tripplanner\pb\pb_migrations\002_collections.js`. The client does not invent item names or reason strings. If the server has no visible plan, the screen is honest and empty. `artwork-client@tripplanner.local` stays on trip Scope A and never lists or PATCHes Scope B wardrobe.
+The phone reads `packing_plans` only when the packing identity is a wardrobe-scope member (Escape Scope B for Kelby and Jill). It reuses the Brief 06b **transport**, not the artwork-client login. Check-off writes `items.state` (`owned` ↔ `packed`). That field already exists in `D:\projects\tripplanner\host\pb_migrations\002_collections.js`. The client does not invent item names or reason strings. If the server has no visible plan, the screen is honest and empty. `artwork-client@tripplanner.local` stays on trip Scope A and never lists or PATCHes Scope B wardrobe.
 
 ---
 
@@ -55,15 +55,15 @@ The phone reads `packing_plans` only when the packing identity is a wardrobe-sco
 | Piece | State |
 |---|---|
 | Pack tab | `D:\projects\tripplanner\client\qml\Destinations.qml:9–10`. `id: "pack"`, `page: "stub"`, `stubLine: "Packing list arrives in Brief 07."` `AppFrame.qml:67–75` loads `StubScreen`. |
-| Server engine | `D:\projects\tripplanner\pb\pb_hooks\packing_lib.js`, `packing_stages.js`, `packing_helpers.js`. `recommendPacking` emits `lines[]`, `leave_out[]`, `gaps[]`, each with `reason`. |
-| Schema | `D:\projects\tripplanner\pb\pb_migrations\009_packing_plans.js`. T1. Grain `(trip, scope, traveler)`. Fields: `status`, `user_edited`, versions, `prefs`, `lines`, `leave_out`, `gaps`, `stats`, `notes`. **No packed flag on a line.** |
-| Item state | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:218–221`. `state` ∈ `owned \| to_buy \| packed \| worn`. Brief 07 overview names later `packed` → `worn`. This brief owns `owned` ↔ `packed`. |
-| Access | `D:\projects\tripplanner\docs\access-control-contract.md` §5 Wardrobe. `packing_plans` T1, Escape Scope B, not in `PARENT_OF`. Isolation tests 24–26 in `D:\projects\tripplanner\tests\access\isolation.test.js`. Clint cannot list or `getOne` a B plan. Kelby lists both travelers. |
+| Server engine | `D:\projects\tripplanner\host\pb_hooks\packing_lib.js`, `packing_stages.js`, `packing_helpers.js`. `recommendPacking` emits `lines[]`, `leave_out[]`, `gaps[]`, each with `reason`. |
+| Schema | `D:\projects\tripplanner\host\pb_migrations\009_packing_plans.js`. T1. Grain `(trip, scope, traveler)`. Fields: `status`, `user_edited`, versions, `prefs`, `lines`, `leave_out`, `gaps`, `stats`, `notes`. **No packed flag on a line.** |
+| Item state | `D:\projects\tripplanner\host\pb_migrations\002_collections.js:218–221`. `state` ∈ `owned \| to_buy \| packed \| worn`. Brief 07 overview names later `packed` → `worn`. This brief owns `owned` ↔ `packed`. |
+| Access | `D:\projects\tripplanner\docs\access-control-contract.md` §5 Wardrobe. `packing_plans` T1, Escape Scope B, not in `PARENT_OF`. Isolation tests 24–26 in `D:\projects\tripplanner\host\tests\access\isolation.test.js`. Clint cannot list or `getOne` a B plan. Kelby lists both travelers. |
 | Merge | **Brief 07 K10.** Any edit of the plan body sets `user_edited=true` and freezes the plan. Check-off must not do that. |
-| Production seed | `D:\projects\tripplanner\tools\seed-escape-packing.mjs` and `ops-brief07-packing.ps1` exist. Deploy to `:8091` is deferred (`D:\projects\tripplanner\docs\HANDOFF.md`, `README.md`). Fixture `reference-trip.js` plants two Scope B plans with **empty `lines`**. |
-| Item library | `ITEM_DEFS` in `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` (~28 Kelby, ~28 Jill including 10 underwear each). Names are seed data, not agent copy. Items have **no file field**. |
-| Client network | Allowed only under `D:\projects\tripplanner\client\src\artwork\` and `tst_artwork_channel`. `ArtworkTransport` is GET + POST only (`ArtworkTransport.h:20–22`). `ArtworkSession` is a **child of Today** (`TodayViewModel.cpp:150–153`). `createAttachesIdleChannelWhenEnvUnset` finds it with `findChild` (`tst_today_view_model.cpp:1087–1104`). |
-| Artwork-client | `D:\projects\tripplanner\tools\seed-artwork-client.mjs` adds `artwork-client@tripplanner.local` to **trip.scope only**. Escape trip scope is **A** (`reference-trip.js:73–90`). Scope B holds `wardrobe` (`reference-trip.js:98–104`). |
+| Production seed | `D:\projects\tripplanner\host\tools\seed-escape-packing.mjs` and `ops-brief07-packing.ps1` exist. Deploy to `:8091` is deferred (`D:\projects\tripplanner\docs\HANDOFF.md`, `README.md`). Fixture `reference-trip.js` plants two Scope B plans with **empty `lines`**. |
+| Item library | `ITEM_DEFS` in `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` (~28 Kelby, ~28 Jill including 10 underwear each). Names are seed data, not agent copy. Items have **no file field**. |
+| Client network | Allowed only under `D:\projects\tripplanner\host\` and `tst_artwork_channel`. `ArtworkTransport` is GET + POST only (`ArtworkTransport.h:20–22`). `ArtworkSession` is a **child of Today** (`TodayViewModel.cpp:150–153`). `createAttachesIdleChannelWhenEnvUnset` finds it with `findChild` (`tst_today_view_model.cpp:1087–1104`). |
+| Artwork-client | `D:\projects\tripplanner\host\tools\seed-artwork-client.mjs` adds `artwork-client@tripplanner.local` to **trip.scope only**. Escape trip scope is **A** (`reference-trip.js:73–90`). Scope B holds `wardrobe` (`reference-trip.js:98–104`). |
 | Word budget | `D:\projects\tripplanner\client\tools\word_budget_check.py`. `BIND_RE` is `text:\s*(Today\|LeaveBy)\.` (line 73). `CHROME_BUDGET` is **23** (literal + nav + stub). App-spec §8.5 packing at rest is **~14** ViewModel chrome words. |
 | Order | TDD §8. Needs trip id from Brief 10. Shared lock: reuse transport. No store. Last-good never blanks a painted line. |
 
@@ -118,7 +118,7 @@ App-spec §8.5 full vision (photo grid, bag bar, laundry toggle, lock-and-regene
 
 | # | Decision | Rationale |
 |---|---|---|
-| **K1** | **Reuse `ArtworkTransport` / `QNetworkArtworkTransport` / `ArtworkSession`. Packing is a descriptor, not a third channel class.** Do not write a `PackingChannel` class. Register a `packing_plans` descriptor on the one `AssetChannel` of TDD 01 §6.4, in a file under `D:\projects\tripplanner\client\src\artwork\`. `PackViewModel` never holds that type; it holds `ITripRepository` (see the overview). **Every call on that transport is asynchronous:** it returns at once and delivers by signal (TDD 01 Phase 3 step 3.2). Nothing on the Pack screen waits on a reply. See "First paint never waits" below. No second Network stack. QML has no Network. | TDD 01 §4 invariant I3 binds the client: a new client subject type is a descriptor, never a new class. TDD 01 §5 records the same copy defect three times on the server, and TDD 01 Phase 3 step 3.3 merges `ArtworkChannel` and `CaptionChannel` into `AssetChannel`. A third hand-written class would be merged out by that step. Tracker shared lock. **Brief 06b K7** and **Brief 09 K16**. |
+| **K1** | **Reuse `ArtworkTransport` / `QNetworkArtworkTransport` / `ArtworkSession`. Packing is a descriptor, not a third channel class.** Do not write a `PackingChannel` class. Register a `packing_plans` descriptor on the one `AssetChannel` of TDD 01 §6.4, in a file under `D:\projects\tripplanner\host\`. `PackViewModel` never holds that type; it holds `ITripRepository` (see the overview). **Every call on that transport is asynchronous:** it returns at once and delivers by signal (TDD 01 Phase 3 step 3.2). Nothing on the Pack screen waits on a reply. See "First paint never waits" below. No second Network stack. QML has no Network. | TDD 01 §4 invariant I3 binds the client: a new client subject type is a descriptor, never a new class. TDD 01 §5 records the same copy defect three times on the server, and TDD 01 Phase 3 step 3.3 merges `ArtworkChannel` and `CaptionChannel` into `AssetChannel`. A third hand-written class would be merged out by that step. Tracker shared lock. **Brief 06b K7** and **Brief 09 K16**. |
 | **K2** | **No store, no installer, no device registration, no full sync.** Last-good is one JSON file under app data. | Same cut as **Brief 06b K1**. |
 | **K3** | **Keep the existing `ArtworkSession` child of `TodayViewModel`.** Attach is **both directions and idempotent.** `TodayViewModel::create` attaches if Pack already exists. `PackViewModel::create` attaches to Today's session child when Today exists. Production order is Today then Pack (`AppFrame.qml:64–68`). No process singleton. `findChild<ArtworkSession *>()` stays (`tst_today_view_model.cpp:1092`). | A `qApp` singleton breaks `createAttachesIdleChannelWhenEnvUnset`. Attach only from Today::create misses the live tab order: Pack is created on first visit. |
 | **K4** | **Packing login is not the artwork editor.** Shared `TP_URL`. Packing uses `TP_PACKING_EMAIL` / `TP_PACKING_PASSWORD` only. Never default to `artwork-client@tripplanner.local`. Never copy `TP_ARTWORK_EMAIL`. Same `QNetworkArtworkTransport`, **separate bearer**. Empty packing email or password → idle. | Artwork-client is Scope A only (`seed-artwork-client.mjs`). Adding that user to B would leak couple wardrobe to every device that holds `TP_ARTWORK_PASSWORD`. **Do not put artwork-client on B.** |
@@ -131,7 +131,7 @@ App-spec §8.5 full vision (photo grid, bag bar, laundry toggle, lock-and-regene
 | **K11** | **Last-good is keyed by `TP_PACKING_EMAIL` (known before auth) and trip.** File: `{AppData}/packing/last-good-{sanitizedEmail}.json`. Sanitize: trim, lower-case, replace every character that is not `[a-z0-9]` with `_`. Paint only when the file email matches the current packing email **and** `tripId` matches. Empty email or `artwork-client@tripplanner.local` → idle, **do not open** any last-good file. Mid-Atlantic restart: auth POST status 0 still opens that email's file and paints the list. Eligible 200 `[]` clears **that email's** file only. | Auth user id is missing when the first POST is status 0. Email is already on the channel. A trip-only file would leak Scope B to another identity. |
 | **K12** | **Honest empty chrome is locked:** `No plan on the server.` (5 words) when zero rows. `No items in this plan.` (5 words) when a row exists with empty `lines` and empty `gaps`. Do not keep the Brief 07 stub. | Production seed is deferred. |
 | **K13** | **The client does not generate packing copy.** Display stored `name` / `reason`. Split a reason at 12 words for the popover lead. Remainder is "the numbers". Item names, include/leave reasons, and standing `gap.reason` are **content**, not chrome. | `app-spec.md` §5.1. Engine Stage I (`packing_stages.js:203–219`). |
-| **K14** | **Why-coverage is a server invariant, enforced on the server.** A non-empty `reason` on every include line, leave-out, and gap is a property of the plan the engine writes. **Assert it in `validatePlanDraft` at `D:\projects\tripplanner\pb\pb_hooks\packing_validate.js:29-49`**, beside the `covers_occasion_ids` check that already lives there. A plan with an empty `reason` is invalid at the source, and the server refuses it. The client keeps one job: if a stored `reason` is empty anyway, hide `?` and paint nothing. The client never invents a sentence, and a client test is not the gate. | `app-spec.md` §5.1 rule 6. A client test guards one reader. The invariant belongs to the row, and other readers follow: the brochure, a later share book, and the ops seed. `validatePlanDraft` already walks `lines` and already collects an error list, so the assertion is four lines beside an identical one. TDD 01 §4 invariant I4 puts business rules in pure functions; `packing_validate.js` is exactly that file. |
+| **K14** | **Why-coverage is a server invariant, enforced on the server.** A non-empty `reason` on every include line, leave-out, and gap is a property of the plan the engine writes. **Assert it in `validatePlanDraft` at `D:\projects\tripplanner\host\pb_hooks\packing_validate.js:29-49`**, beside the `covers_occasion_ids` check that already lives there. A plan with an empty `reason` is invalid at the source, and the server refuses it. The client keeps one job: if a stored `reason` is empty anyway, hide `?` and paint nothing. The client never invents a sentence, and a client test is not the gate. | `app-spec.md` §5.1 rule 6. A client test guards one reader. The invariant belongs to the row, and other readers follow: the brochure, a later share book, and the ops seed. `validatePlanDraft` already walks `lines` and already collects an error list, so the assertion is four lines beside an identical one. TDD 01 §4 invariant I4 puts business rules in pure functions; `packing_validate.js` is exactly that file. |
 | **K15** | **QML computes nothing.** `PackViewModel` is `QML_NAMED_ELEMENT(Pack)` + `QML_SINGLETON` with `create()`, no default ctor (Today pattern). `PackScreen.qml` binds. Windows hover (`app-spec.md` §5.1 rule 5) is **out of v1**. | **Brief 06 K7.** |
 | **K16** | **Photo grid, bag bar, laundry, lock, outfits, try-on, private module are out.** Phone v1 is a checklist. | Items have no file. HANDOFF #3. |
 | **K17** | **Leave is a count at rest.** Tap expands leave-out rows. Gaps are standing **content** rows. `tst_pack_chrome` measures ≤14 chrome words on a **zero-gap** plan. `CHROME_BUDGET` stays **23**. | App-spec §8.5 vs Python chrome budget are different meters. |
@@ -142,7 +142,7 @@ App-spec §8.5 full vision (photo grid, bag bar, laundry toggle, lock-and-regene
 | **K22** | **Notification text stays generic.** | Existing product law. |
 | **K23** | **No new migration and no new hook.** `items` is not in `AFTER_WRITE` (`catalog.js:61–69`). | Smallest write. |
 | **K24** | **`--page pack` opens the Pack screen** after PR 5. Look-lock Programme skin. `AppFrame.qml:12–13` already selects the tab when `page === "pack"`. | Same look-lock rule as Today. |
-| **K25** | **Two different gates, and neither one is a security claim.** (1) **Read gate:** the descriptor stays idle unless the packing user is a wardrobe-scope **member**. Deny `artwork-client@tripplanner.local` before any packing collection call. Then `GET /scopes/records`. Eligible to read if any **membership** has `wardrobe` in `enabled_modules`. Else idle: no `packing_plans` GET, no items GET/PATCH. Clint (Scope C wardrobe) may list and receive `[]` - honest empty, not a B leak. (2) **Write gate:** the checkbox is interactive only when the packing user is a wardrobe-scope **editor**. Template T1's `updateRule` is `AUTH && scope.editors.id ?= @request.auth.id` at `D:\projects\tripplanner\pb\pb_hooks\collection_rules.js:16-22`. **Membership is not enough to write.** A member who is not an editor sees the checklist read-only, and the row paints a locked check rather than a tappable one. (3) **A client permission check is a user-interface affordance and never a security claim.** The server decides. Every 403 surfaces a visible message (**K18**) and never reverts in silence. | The old wording gated the checklist on membership and then wrote through an editor-only rule. A wardrobe member who is not an editor passed the gate, saw the checklist, tapped, and got 403; `pendingPatches` then reverted the row with no message. The traveler sees a checkbox that will not stay checked. The reference fixture hides this, because members and editors are the same people on Scope B (`D:\projects\tripplanner\tests\fixtures\reference-trip.js:98-104`). TDD 01 §5 records the defect and the rule. |
+| **K25** | **Two different gates, and neither one is a security claim.** (1) **Read gate:** the descriptor stays idle unless the packing user is a wardrobe-scope **member**. Deny `artwork-client@tripplanner.local` before any packing collection call. Then `GET /scopes/records`. Eligible to read if any **membership** has `wardrobe` in `enabled_modules`. Else idle: no `packing_plans` GET, no items GET/PATCH. Clint (Scope C wardrobe) may list and receive `[]` - honest empty, not a B leak. (2) **Write gate:** the checkbox is interactive only when the packing user is a wardrobe-scope **editor**. Template T1's `updateRule` is `AUTH && scope.editors.id ?= @request.auth.id` at `D:\projects\tripplanner\host\pb_hooks\collection_rules.js:16-22`. **Membership is not enough to write.** A member who is not an editor sees the checklist read-only, and the row paints a locked check rather than a tappable one. (3) **A client permission check is a user-interface affordance and never a security claim.** The server decides. Every 403 surfaces a visible message (**K18**) and never reverts in silence. | The old wording gated the checklist on membership and then wrote through an editor-only rule. A wardrobe member who is not an editor passed the gate, saw the checklist, tapped, and got 403; `pendingPatches` then reverted the row with no message. The traveler sees a checkbox that will not stay checked. The reference fixture hides this, because members and editors are the same people on Scope B (`D:\projects\tripplanner\host\tests\fixtures\reference-trip.js:98-104`). TDD 01 §5 records the defect and the rule. |
 | **K26** | **`word_budget_check.py` `BIND_RE` becomes `text:\s*(Today\|LeaveBy\|Pack)\.`** CHROME: `emptyLine`, `takeLabel`, `leaveLabel`, `gapBanner`, `travelerLabel`, `fixtureBanner`, `writeMessage`. CONTENT: `whyLead`, `whyRest`. `CHROME_BUDGET` stays 23 after stub removal. `writeMessage` is empty at rest, so it does not move the `tst_pack_chrome` count of **K17**. | Line 73 today does not see `Pack.*`. Names without a regex change are not scanned. A bind the gate cannot see is a bind nobody measures. |
 
 ---
@@ -245,7 +245,7 @@ sequenceDiagram
 The sequence above runs four calls in a row: auth, `GET /scopes/records`,
 `GET /packing_plans/records`, and `GET /items/records`. On the blocking transport that ships
 today, each one spins a nested `QEventLoop` at
-`D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp:42-44` with a 5000 ms
+`D:\projects\tripplanner\host\QNetworkArtworkTransport.cpp:42-44` with a 5000 ms
 timeout. Four in a row is **up to 20 seconds of frozen interface**, and the trigger is the tap
 that opens the tab.
 
@@ -356,7 +356,7 @@ client must then say so rather than swallow the refusal.
 ### Transport change
 
 ```cpp
-// D:\projects\tripplanner\client\src\artwork\ArtworkTransport.h
+// D:\projects\tripplanner\host\ArtworkTransport.h
 class ArtworkTransport
 {
 public:
@@ -406,7 +406,7 @@ signals:
 ```
 
 **The implementation behind it** is a `packing_plans` descriptor on the one `AssetChannel`
-(**K1**), in a file under `D:\projects\tripplanner\client\src\artwork\`. The descriptor names the
+(**K1**), in a file under `D:\projects\tripplanner\host\`. The descriptor names the
 collections, the eligibility gates of **K25**, the last-good file, the item filter, and the
 `pendingPatches` queue of **K18**. It is data, not a class hierarchy.
 
@@ -484,7 +484,7 @@ On process restart at sea: same `TP_PACKING_EMAIL`, auth POST status 0 → open 
 
 ### PackViewModel (QML singleton `Pack`)
 
-Path: `D:\projects\tripplanner\client\src\PackViewModel.h`  
+Path: `D:\projects\tripplanner\client\PackViewModel.h`  
 No Qt Network. No `QWidget`. Same layer as `TodayViewModel`.
 
 ```cpp
@@ -540,7 +540,7 @@ Item names and reasons are content, not chrome.
 
 ### Pack screen
 
-New `D:\projects\tripplanner\client\qml\screens\PackScreen.qml`.
+New `D:\projects\tripplanner\client\qml\PackScreen.qml`.
 
 `Destinations.qml` after PR 5:
 
@@ -601,7 +601,7 @@ if (auto *today = TodayViewModel::instanceIfCreated()) {
 
 ### Production seed
 
-Out of this brief. The screen must be correct when `:8091` has no `packing_plans` collection or only empty fixture rows. Ops remains `D:\projects\tripplanner\tools\ops-brief07-packing.ps1`.
+Out of this brief. The screen must be correct when `:8091` has no `packing_plans` collection or only empty fixture rows. Ops remains `D:\projects\tripplanner\host\tools\ops-brief07-packing.ps1`.
 
 ---
 
@@ -611,14 +611,14 @@ Out of this brief. The screen must be correct when `:8091` has no `packing_plans
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\client\src\artwork\ArtworkTransport.h` | Add `patch` |
-| `D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp` | Implement PATCH |
+| `D:\projects\tripplanner\host\ArtworkTransport.h` | Add `patch` |
+| `D:\projects\tripplanner\host\QNetworkArtworkTransport.cpp` | Implement PATCH |
 | `D:\projects\tripplanner\client\tests\fake\FakeArtworkTransport.h` | Record PATCH |
 | `ITripRepository` header (TDD 01 Phase 3 step 3.1) | New interface. The only data seam `PackViewModel` sees |
-| `D:\projects\tripplanner\client\src\artwork\` packing descriptor | New **descriptor**, not a class (**K1**) |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkSession.h` / `.cpp` | Expose `tripRepository()` on the same transport. Configure `TP_PACKING_*`. No singleton. |
-| `D:\projects\tripplanner\client\src\TodayViewModel.cpp` | Static `instanceIfCreated`. Hand Pack the repository if it exists. Keep `new ArtworkSession(viewModel)`. |
-| `D:\projects\tripplanner\client\src\PackViewModel.h` / `.cpp` | New QML singleton `Pack` |
+| `D:\projects\tripplanner\host\` packing descriptor | New **descriptor**, not a class (**K1**) |
+| `D:\projects\tripplanner\host\ArtworkSession.h` / `.cpp` | Expose `tripRepository()` on the same transport. Configure `TP_PACKING_*`. No singleton. |
+| `D:\projects\tripplanner\client\TodayViewModel.cpp` | Static `instanceIfCreated`. Hand Pack the repository if it exists. Keep `new ArtworkSession(viewModel)`. |
+| `D:\projects\tripplanner\client\PackViewModel.h` / `.cpp` | New QML singleton `Pack` |
 | `D:\projects\tripplanner\client\CMakeLists.txt` | Add sources + `PackScreen.qml` |
 
 ### QML
@@ -626,8 +626,8 @@ Out of this brief. The screen must be correct when `:8091` has no `packing_plans
 | File | Change |
 |---|---|
 | `D:\projects\tripplanner\client\qml\Destinations.qml` | `page: "pack"`, `stubLine: ""` |
-| `D:\projects\tripplanner\client\qml\AppFrame.qml` | Load `PackScreen` |
-| `D:\projects\tripplanner\client\qml\screens\PackScreen.qml` | New |
+| `D:\projects\tripplanner\app\qml\AppFrame.qml` | Load `PackScreen` |
+| `D:\projects\tripplanner\client\qml\PackScreen.qml` | New |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | `BIND_RE` adds `Pack`. CHROME / CONTENT names per **K26**. `CHROME_BUDGET` stays 23. |
 
 ### Server
@@ -636,11 +636,11 @@ One pure-function change. No migration. No new hook. No pack twin change.
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\pb\pb_hooks\packing_validate.js:29-49` | `validatePlanDraft` gains the why-coverage assertion (**K14**): every include line, every `leave_out` entry, and every `gap` carries a non-empty `reason`. It pushes one error per offender, beside the existing `covers_occasion_ids` error. |
-| `D:\projects\tripplanner\tests\packing\validate.test.js` | **The file already exists.** Add cases, written first: empty `reason` on an include line, on a leave-out, and on a gap; whitespace-only `reason`; a valid plan stays valid. |
+| `D:\projects\tripplanner\host\pb_hooks\packing_validate.js:29-49` | `validatePlanDraft` gains the why-coverage assertion (**K14**): every include line, every `leave_out` entry, and every `gap` carries a non-empty `reason`. It pushes one error per offender, beside the existing `covers_occasion_ids` error. |
+| `D:\projects\tripplanner\host\tests\packing\validate.test.js` | **The file already exists.** Add cases, written first: empty `reason` on an include line, on a leave-out, and on a gap; whitespace-only `reason`; a valid plan stays valid. |
 
-No `verify.ps1` include-list edit. `pb/pb_hooks/packing_validate.js` is already measured
-(generated include list). `tests/packing/validate.test.js` is already in the explicit
+No `verify.ps1` include-list edit. `host/pb_hooks/packing_validate.js` is already measured
+(generated include list). `host/tests/packing/validate.test.js` is already in the explicit
 `$testFiles` list. Server floors stay 99% line and 95% branch. Collection count is
 unchanged.
 
@@ -708,7 +708,7 @@ Write:
 | | |
 |---|---|
 | **Claim** | Packing is not art. |
-| **Cost** | `verify-ui.ps1` fails `QNetwork` outside `src/artwork`. Two logins. |
+| **Cost** | `verify-ui.ps1` fails `QNetwork` outside `host/`. Two logins. |
 | **Verdict** | **Reject (K1).** |
 
 ### A6. Put `artwork-client` on Scope B
@@ -748,7 +748,7 @@ Write:
 Threat model in one line: a **wardrobe-scope member** may read visible traveler plans, a **wardrobe-scope editor** may toggle `items.state` on include lines, artwork-client and Scope A-only users stay idle, and Clint does not see B rows.
 
 The client gates are affordances. The server is the authority on both halves: T1 `listRule` is
-members, and T1 `updateRule` is editors (`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js:16-22`).
+members, and T1 `updateRule` is editors (`D:\projects\tripplanner\host\pb_hooks\collection_rules.js:16-22`).
 A client check that disagrees with the server is a user-interface defect, never a hole.
 
 ---
@@ -761,7 +761,7 @@ A client check that disagrees with the server is a user-interface defect, never 
 | Isolation | Existing server tests 24–26. New client tests with empty / 403 scripts |
 | Why-coverage | `tst_pack_view_model.cpp` fails on empty `reason` |
 | Word budget | `word_budget_check.py` + `tst_pack_chrome.cpp` |
-| No-network | `verify-ui.ps1` unchanged allow list (`src/artwork` + `tst_artwork_channel`) |
+| No-network | `verify-ui.ps1` unchanged allow list (`host/` + `tst_artwork_channel`) |
 | Last-good | One file per sanitized packing email. One trip, two plans, ~30 lines. A few tens of KB |
 
 Latency target: list + item GET < 2 s on tailnet. PATCH < 1 s. Offline path is disk only.
@@ -881,7 +881,7 @@ Every new C++ test joins `D:\projects\tripplanner\client\tests\CMakeLists.txt`. 
 | Standing gaps | expected | `gap.reason` is CONTENT. Does not move the 23 budget |
 | QML has no `http://` / `:8091` | expected | `verify-ui.ps1` |
 
-### Seam 0 — server why-coverage (`tests/packing/validate.test.js`, existing file)
+### Seam 0 — server why-coverage (`host/tests/packing/validate.test.js`, existing file)
 
 Written first. `validatePlanDraft` is pure, so these cases need no server.
 
@@ -914,11 +914,11 @@ Written first. `validatePlanDraft` is pure, so these cases need no server.
 
 ### `D:\projects\tripplanner\tools\verify.ps1`
 
-No change. `tests/packing/validate.test.js` is already in the explicit `$testFiles` list
-and `pb/pb_hooks/packing_validate.js` is already measured (generated include list).
+No change. `host/tests/packing/validate.test.js` is already in the explicit `$testFiles` list
+and `host/pb_hooks/packing_validate.js` is already measured (generated include list).
 **K14** adds cases to that file, not a new file. Collection count unchanged. No migration.
 
-### `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+### `D:\projects\tripplanner\tools\verify-ui.ps1`
 
 1. Keep the live no-network greps. `PackingChannel` sits under `src\artwork\`. `PackViewModel.cpp` must not match `QNetwork`.
 2. Allow `PackScreen.qml` in the QML module (CMake `QML_FILES`).
@@ -975,7 +975,7 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 1 — Transport PATCH
 
 - **Title:** Add PATCH to ArtworkTransport
-- **Files:** `D:\projects\tripplanner\client\src\artwork\ArtworkTransport.h`; `D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.h`; `D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp`; `D:\projects\tripplanner\client\tests\fake\FakeArtworkTransport.h`; `D:\projects\tripplanner\client\tests\tst_artwork_channel.cpp`
+- **Files:** `D:\projects\tripplanner\host\ArtworkTransport.h`; `D:\projects\tripplanner\host\QNetworkArtworkTransport.h`; `D:\projects\tripplanner\host\QNetworkArtworkTransport.cpp`; `D:\projects\tripplanner\client\tests\fake\FakeArtworkTransport.h`; `D:\projects\tripplanner\client\tests\tst_artwork_channel.cpp`
 - **Depends on:** none
 - **Changes:** New `patch` virtual. Fake records it. Loopback PATCH 200 / 401 / 403 / 500 / 0. PATCH sends `Content-Type: application/json`. Artwork GET/POST cases stay green. No packing types. No QML.
 
@@ -983,28 +983,28 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 
 - **Title:** Add the packing descriptor, its list, and the last-good cache
 - **Depends also on:** **TDD 01 Phase 3 step 3.2** for the asynchronous transport, and **step 3.3** for `AssetChannel`. If PR 2 must land first, it still ships a descriptor and asynchronous calls; it does not ship a third channel class.
-- **Files:** the packing descriptor under `D:\projects\tripplanner\client\src\artwork\`; the `ITripRepository` header; `D:\projects\tripplanner\client\src\artwork\ArtworkSession.h`; `D:\projects\tripplanner\client\src\artwork\ArtworkSession.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_packing_channel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`
+- **Files:** the packing descriptor under `D:\projects\tripplanner\host\`; the `ITripRepository` header; `D:\projects\tripplanner\host\ArtworkSession.h`; `D:\projects\tripplanner\host\ArtworkSession.cpp`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_packing_channel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`
 - **Depends on:** PR 1 (links). Does not need PATCH behavior.
 - **Changes:** `PackingChannel` on the existing Today-owned session. `configureFromEnvironment` reads `TP_PACKING_*`. **K25** eligibility. `setTripId`, `ensurePack`, last-good **per sanitized `TP_PACKING_EMAIL`** (Seam 3, including restart + status 0). Isolation cases including artwork-client idle (no last-good read). Both-direction attach lands with the ViewModel factories in PR 4; this PR tests the channel cache only. Header has **no** `setPacked`. No QML. No item PATCH.
 
 ### PR 3 — Check-off write
 
 - **Title:** Check off packing lines via items.state
-- **Files:** `D:\projects\tripplanner\client\src\artwork\PackingChannel.h`; `D:\projects\tripplanner\client\src\artwork\PackingChannel.cpp`; `D:\projects\tripplanner\client\tests\tst_packing_channel.cpp`
+- **Files:** `D:\projects\tripplanner\host\PackingChannel.h`; `D:\projects\tripplanner\host\PackingChannel.cpp`; `D:\projects\tripplanner\client\tests\tst_packing_channel.cpp`
 - **Depends on:** PR 2
 - **Changes:** Declare and implement `setPacked` (not in the PR 2 header). Seam 4. Optimistic + `pendingPatches`. 401/403/404/0 revert. 5xx retry. Worn / to_buy / foreign id / artwork-client are no-ops. Assert zero `packing_plans` PATCH.
 
 ### PR 4 — PackViewModel and why-coverage
 
 - **Title:** Add PackViewModel on ITripRepository, and enforce why-coverage on the server
-- **Files:** `D:\projects\tripplanner\client\src\PackViewModel.h`; `D:\projects\tripplanner\client\src\PackViewModel.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.h`; `D:\projects\tripplanner\client\src\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_pack_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_pack_chrome.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\pb\pb_hooks\packing_validate.js`; `D:\projects\tripplanner\tests\packing\validate.test.js` (existing file, new cases)
+- **Files:** `D:\projects\tripplanner\client\PackViewModel.h`; `D:\projects\tripplanner\client\PackViewModel.cpp`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\tests\tst_pack_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_pack_chrome.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\host\pb_hooks\packing_validate.js`; `D:\projects\tripplanner\host\tests\packing\validate.test.js` (existing file, new cases)
 - **Depends on:** PR 2 (reads). PR 3 for `setPacked` bind. **TDD 01 Phase 3 step 3.1** for `ITripRepository`.
 - **Changes:** `QML_NAMED_ELEMENT(Pack)` + `QML_SINGLETON` + `create()` / `instanceIfCreated()`. `setTripRepository` is the only data seam; `PackViewModel.h` names no channel type. **K3** both-direction hand-off. Seam 7 Today-then-Pack. Models for lines / leave / gaps. 12-word split. `canEdit` and `writeMessage` (**K25**, **K18**). **K26** `BIND_RE` + CHROME/CONTENT names. `CHROME_BUDGET` 23. `tst_pack_chrome` ≤14 on a zero-gap plan. `gap.reason` is content. **Server half (Seam 0):** `validatePlanDraft` rejects an empty `reason`; tests written first; the file joins the `verify.ps1` list. Both gates green. No `PackScreen.qml` yet. `PackViewModel.cpp` has no `QNetwork`. No Windows hover.
 
 ### PR 5 — Pack screen and Destinations
 
 - **Title:** Replace the Pack stub with PackScreen
-- **Files:** `D:\projects\tripplanner\client\qml\screens\PackScreen.qml`; `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
+- **Files:** `D:\projects\tripplanner\client\qml\PackScreen.qml`; `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
 - **Depends on:** PR 4. Live trip id from Brief 10 when that setter is wired; until then `--page pack` shows last-good or honest empty.
 - **Changes:** Bind-only QML. Clear stubLine. Nav label `Pack` stays. No Network in QML. Look-lock `--page pack`.
 
@@ -1022,17 +1022,17 @@ PRs 1–4 do not need Brief 10. PR 5 is usable without it (empty / last-good). W
 | `D:\projects\tripplanner\docs\access-control-contract.md` | `packing_plans` T1 |
 | `D:\projects\tripplanner\docs\app-spec.md` §5.1, §8.5, A07 | Why, word budget, phone checklist |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 | Wave order; trip id from Brief 10; shared locks |
-| `D:\projects\tripplanner\pb\pb_hooks\packing_lib.js` | Pure engine |
-| `D:\projects\tripplanner\pb\pb_hooks\packing_stages.js` | Line + reason shape |
-| `D:\projects\tripplanner\pb\pb_migrations\009_packing_plans.js` | Schema |
-| `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` | `items.state` |
+| `D:\projects\tripplanner\host\pb_hooks\packing_lib.js` | Pure engine |
+| `D:\projects\tripplanner\host\pb_hooks\packing_stages.js` | Line + reason shape |
+| `D:\projects\tripplanner\host\pb_migrations\009_packing_plans.js` | Schema |
+| `D:\projects\tripplanner\host\pb_migrations\002_collections.js` | `items.state` |
 | `D:\projects\tripplanner\client\qml\Destinations.qml` | Stale stub |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkTransport.h` | GET/POST to extend |
-| `D:\projects\tripplanner\client\src\artwork\CaptionChannel.h` | Channel shape to copy |
+| `D:\projects\tripplanner\host\ArtworkTransport.h` | GET/POST to extend |
+| `D:\projects\tripplanner\host\CaptionChannel.h` | Channel shape to copy |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | Chrome allow list |
-| `D:\projects\tripplanner\tests\access\isolation.test.js` | Tests 24–26 |
-| `D:\projects\tripplanner\tools\seed-escape-packing.mjs` | Ops seed, not this brief |
-| `D:\projects\tripplanner\tools\seed-artwork-client.mjs` | Artwork-client is trip Scope A only |
+| `D:\projects\tripplanner\host\tests\access\isolation.test.js` | Tests 24–26 |
+| `D:\projects\tripplanner\host\tools\seed-escape-packing.mjs` | Ops seed, not this brief |
+| `D:\projects\tripplanner\host\tools\seed-artwork-client.mjs` | Artwork-client is trip Scope A only |
 
 ---
 

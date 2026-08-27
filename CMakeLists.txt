@@ -16,6 +16,7 @@ set(TP_ONNXRUNTIME_WIN_X64_SHA256 "5c07bb2805cd666dda75fa9bfa60e75f2f90d478b9522
 find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick Network)
 if(TP_BUILD_TESTS)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test QuickTest)
+    include("${CMAKE_SOURCE_DIR}/kit/cmake/TpAddTest.cmake")
 endif()
 
 qt_standard_project_setup(REQUIRES 6.11)

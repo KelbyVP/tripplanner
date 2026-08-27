@@ -34,9 +34,9 @@ This brief builds the first engine the phone can run before 2026-09-26: a ship-t
 
 | Piece | State |
 |---|---|
-| Today chip | `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml:65–96`. `leaveByCue` binds `LeaveBy.hasLeaveBy`, `leaveByLabel`, `leaveBy`. Hidden when the string is empty. |
-| Leave-by page | `D:\projects\tripplanner\client\qml\screens\LeaveByScreen.qml`. Bridge surface. Giant numeral, location card, progress bar, fixture group rows, standby card. No `?` subtraction. No map pane. No Start-back / Take-a-taxi control. |
-| ViewModel | `D:\projects\tripplanner\client\src\LeaveByViewModel.h` / `.cpp`. Pass-through of fixture fields. `clockLine()` concatenates `clockLabel` + `shipTimeLabel`. `effectiveSlack()` is `slackMinutes - demoOffset`. Ladder already exists: `< 0` alert, `< 30` warn, else ok. |
+| Today chip | `D:\projects\tripplanner\features\today\qml\TodayScreen.qml:65–96`. `leaveByCue` binds `LeaveBy.hasLeaveBy`, `leaveByLabel`, `leaveBy`. Hidden when the string is empty. |
+| Leave-by page | `D:\projects\tripplanner\features\leave-by\qml\LeaveByScreen.qml`. Bridge surface. Giant numeral, location card, progress bar, fixture group rows, standby card. No `?` subtraction. No map pane. No Start-back / Take-a-taxi control. |
+| ViewModel | `D:\projects\tripplanner\client\LeaveByViewModel.h` / `.cpp`. Pass-through of fixture fields. `clockLine()` concatenates `clockLabel` + `shipTimeLabel`. `effectiveSlack()` is `slackMinutes - demoOffset`. Ladder already exists: `< 0` alert, `< 30` warn, else ok. |
 | Fixture | Halifax only (`escape_day6.json:97–116`). Display `leaveBy` `3:05`, display `allAboard` `4:30`, `clockLabel` `2:47`, `slackMinutes` `80`, `travelMeta` `18 min walk + buffer`, authored `locationTitle` / `locationMeta` / `slackLine`. Sydney is `port` with no leave-by keys. Tests pin that (`tst_leave_by_view_model.cpp:480–498`). Brief 12 **K12** adds structured `allAboardHhmm` `"16:30"` and `gangwayOpen` `"08:00"`. Display `allAboard` stays `"4:30"`. |
 | Day kind | Fixture `dayKind`. Brief 10 replaces `date` / `kind` / `portTitle` with a live day channel. `ship_time_offset_min` is on `days` today (`002_collections.js:79`) and must pass through Brief 10 last-good (**Brief 12 K9**). Brief 10 does not invent the offset table. |
 | Ashore / all-aboard | Brief 12 owns `days.arrival`, `days.gangway_open`, `days.all_aboard`, `days.tender`, `days.tender_out_min`, `days.tender_back_min`, `days.gangway_queue_min`. Those columns are not in tree yet (`002_collections.js:67–80`, `008_timeline_fields.js`). This brief does not add them. |
@@ -108,8 +108,8 @@ This brief builds the first engine the phone can run before 2026-09-26: a ship-t
 | # | Decision | Rationale |
 |---|---|---|
 | **K1** | **Offline map tiles and a routing SDK are out of this brief.** They are not a later PR inside Brief 13. The shipped location card and bar stay. Do not add a gray-grid pane. This brief does **not** close A06 or product §6.4 maps. Leave app-spec §6.2 map acceptance on a later maps brief. TDD §8 owns wave order. | App-spec §17 Q4 still needs tile-pack size per port. Product §14.4 wants self-hosted tiles. Sailing is 2026-09-26. Brief 06 **K15** already deferred tiles. Landing 13 does not close maps. |
-| **K2** | **Thin reader + pure engine, over the repository.** Domain in `D:\projects\tripplanner\client\src\leaveby\`. `LeaveByViewModel` holds `ITripRepository *` and nothing else. It does not hold a channel, a transport, or a cache pointer, and it performs no I/O. Inputs come from `repository->visibleDay()` (the full `days` row) plus the walk pack. The ViewModel formats and ticks. QML binds. | App-spec §13. Brief 06 **K7**. TDD 01 **I4**: rules are pure, I/O sits at the edge. A ViewModel that reaches a channel cannot be tested without one. |
-| **K3** | **Asynchronous transport, one channel, no request of its own.** This brief issues no HTTP. It reads the day row the day-identity descriptor already fetched over the **asynchronous** seam `IAssetTransport`. Do not cite `QNetworkArtworkTransport`; TDD 01 Phase 3 step 3.2 deletes its nested `QEventLoop` at `D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp:42–44`. **A channel call never blocks a visible screen.** The cache paints first. The network repaints later. No second Network stack. No Network in QML. No `LeaveByInputsChannel`. | Shared lock plus TDD 01 **I2**. A ticking countdown that stalls for a round trip is the worst possible place for a blocking call. |
+| **K2** | **Thin reader + pure engine, over the repository.** Domain in `D:\projects\tripplanner\features/leave-by\`. `LeaveByViewModel` holds `ITripRepository *` and nothing else. It does not hold a channel, a transport, or a cache pointer, and it performs no I/O. Inputs come from `repository->visibleDay()` (the full `days` row) plus the walk pack. The ViewModel formats and ticks. QML binds. | App-spec §13. Brief 06 **K7**. TDD 01 **I4**: rules are pure, I/O sits at the edge. A ViewModel that reaches a channel cannot be tested without one. |
+| **K3** | **Asynchronous transport, one channel, no request of its own.** This brief issues no HTTP. It reads the day row the day-identity descriptor already fetched over the **asynchronous** seam `IAssetTransport`. Do not cite `QNetworkArtworkTransport`; TDD 01 Phase 3 step 3.2 deletes its nested `QEventLoop` at `D:\projects\tripplanner\host\QNetworkArtworkTransport.cpp:42–44`. **A channel call never blocks a visible screen.** The cache paints first. The network repaints later. No second Network stack. No Network in QML. No `LeaveByInputsChannel`. | Shared lock plus TDD 01 **I2**. A ticking countdown that stalls for a round trip is the worst possible place for a blocking call. |
 | **K4** | **No store, no sync, no device registration. The snapshot file is an interim store.** Last-good is a per-date JSON file in the **caption last-good shape** (a small JSON object), not `ArtworkCache::write` (bytes + sha256 + pending queue). **`leaveby/{date}.json` is a stopgap.** TDD 01 Phase 3 step 3.5 folds it, `days/last-good.json` (**Brief 10 K26**), and `occasions/last-good.json` (**Brief 11 K16**) into `LocalStoreRepository`. Keep every read and write behind the repository so that step swaps the implementation and the ViewModel does not change. | Shared lock. Three ad-hoc stores with three shapes is the debt Phase 3 pays off. Naming it now stops a fourth. |
 | **K5** | **No new collection. Consume Brief 12 names only.** Engine reads `days.all_aboard`, `days.gangway_open` (display only; do not subtract), `days.tender`, `days.tender_back_min`, `days.gangway_queue_min`, `days.arrival`. Do not add `queue_min`, `allAboardAt`, or a second all-aboard. Walk / taxi / agent live in the walk pack, not as competing Brief 12 columns. | **Brief 12 K10**. Live walk is GPS (later maps brief). Curated walk is pack data. That honors Brief 12’s “must not” table without editing it. |
 | **K6** | **`hasLeaveBy` is `(kind == "port")` AND a usable canonical all-aboard exists** (`days.all_aboard` or fixture `allAboardHhmm`, both `HH:MM`). It is not `!leaveBy().isEmpty()`. Sea, embark, disembark, drive, rest hide the chip. Display `allAboard` `"4:30"` does not count. | Product §6.4 is port-day first. Fixture Sydney is `port` with no keys until Brief 12 seeds `16:30`. |
@@ -117,7 +117,7 @@ This brief builds the first engine the phone can run before 2026-09-26: a ship-t
 | **K8** | **The ViewModel owns a 1 s `QTimer` when not look-locked.** Tests inject the `TimeDomain` clock seam. QML has no timer and no `Date()`. `--look-lock` does not start the timer (**K29**). A timer that reads a pure clock is not I/O; a timer that starts a request is (**K2**). | App-spec §14 ± 1 s. |
 | **K9** | **Formula (minutes from ship midnight, same calendar day):** `leave_by = all_aboard − (tender ? tender_back_min : 0) − gangway_queue_min − walk_or_taxi − buffer − contingency`. `slack = leave_by − now_ship` only when `slackLive`. Do not subtract `gangway_open`. | **Brief 12 K10**. `tender_back_min` applies only when `tender` is true. `gangway_queue_min` is the gangway / security line. |
 | **K10** | **Ladder stays 30 / 0 when `slackLive`.** `slack >= 30` → `ok`. `0 <= slack < 30` → `warn`. `slack < 0` → `alert`. When `slackLive` is false, `ladder` is `ok`, `slackLine` is empty, `slackMinutes` is 0, and `borderColor` / `borderState` follow `ladder`, **not** `slackMinutes`. Do not feed 0 into today’s `borderColor()` path (`LeaveByViewModel.cpp:227–236`). | App-spec §6.2. A paged future port or August Halifax must not paint warn. |
-| **K11** | **Walk and taxi minutes are curated per port in the pack, not routed, and not `days` columns. An unknown port suppresses the chip; it never resolves to zero walk.** JSON source: `D:\projects\tripplanner\data\leaveby_walk\packs\`. Phone load is a **qrc of that JSON**, parsed once at `create()` (**K31 note in the walk-pack section**). The ViewModel looks up the day's `port_name` and fills `LeaveByInputs`. `computeLeaveBy` does not open a file and does not `require()` JS. **Unknown or empty port: `hasLeaveBy` is false, the Today chip is hidden, and the page names the missing pack entry.** Do not compute a leave-by from buffer alone. Last-good stores the resolved minutes after the first successful lookup. | The APK cannot `require()` `leaveby_walk_pack.js` and cannot see `D:\projects\tripplanner\data\` at runtime. Brief 12 forbids live walk on `days`. Zero walk minutes is not a conservative default: it tells a traveler to leave at the all-aboard time, from a town, on foot. A hidden chip sends them to the printed schedule. A wrong chip sends them to the pier late. |
+| **K11** | **Walk and taxi minutes are curated per port in the pack, not routed, and not `days` columns. An unknown port suppresses the chip; it never resolves to zero walk.** JSON source: `D:\projects\tripplanner\kit\data\leaveby_walk\packs\`. Phone load is a **qrc of that JSON**, parsed once at `create()` (**K31 note in the walk-pack section**). The ViewModel looks up the day's `port_name` and fills `LeaveByInputs`. `computeLeaveBy` does not open a file and does not `require()` JS. **Unknown or empty port: `hasLeaveBy` is false, the Today chip is hidden, and the page names the missing pack entry.** Do not compute a leave-by from buffer alone. Last-good stores the resolved minutes after the first successful lookup. | The APK cannot `require()` `leaveby_walk_pack.js` and cannot see `D:\projects\tripplanner\kit\data\` at runtime. Brief 12 forbids live walk on `days`. Zero walk minutes is not a conservative default: it tells a traveler to leave at the all-aboard time, from a town, on foot. A hidden chip sends them to the printed schedule. A wrong chip sends them to the pier late. |
 | **K12** | **Personal buffer is device-local `QSettings`, default 15.** It is not a field on the shared `days` row. Contingency is a pack constant per mode (`walk` 0, `taxi` 5). | Four travelers may disagree. |
 | **K13** | **Mode is device-local.** Default `walk`. Alert raises **Take a taxi** as the primary control; that tap sets mode `taxi` and recomputes. It does not call a cab. | Product §6.4 mode-aware, without a routing SDK. |
 | **K14** | **Last-good never blanks, and stale inputs are visible.** Paint order, first hit: (1) engine over the repository's day row + Brief 12 fields + pack walk, (2) last-good snapshot for **that date**, (3) engine over fixture `allAboardHhmm` + pack walk, (4) fixture **display** `leaveBy` / `clockLabel` only when no `allAboardHhmm` exists, (5) empty. **On step (2), the sync-state chip of `D:\projects\tripplanner\docs\app-spec.md` §5.2 paints `Offline` or `Sync failed`.** A leave-by computed from a stale all-aboard must never look live. An in-flight refresh does not clear (1) or (2). A sea day does not inherit Halifax last-good. `--look-lock` uses **K29**, not this order. | Brief 09 **K26**. Step (3) must not parse display `allAboard`. A countdown is the one number a traveler acts on without re-reading, so its provenance must be on screen. |
@@ -213,9 +213,9 @@ sequenceDiagram
 
 New files, no `QObject`, no QML, no Network:
 
-- `D:\projects\tripplanner\client\src\leaveby\LeaveByEngine.h`
-- `D:\projects\tripplanner\client\src\leaveby\LeaveByEngine.cpp`
-- `D:\projects\tripplanner\client\src\leaveby\LeaveByWalkPack.h` / `LeaveByWalkPack.cpp` (qrc loader; ViewModel lookup)
+- `D:\projects\tripplanner\features/leave-by\LeaveByEngine.h`
+- `D:\projects\tripplanner\features/leave-by\LeaveByEngine.cpp`
+- `D:\projects\tripplanner\features/leave-by\LeaveByWalkPack.h` / `LeaveByWalkPack.cpp` (qrc loader; ViewModel lookup)
 
 **Time lives in `TimeDomain`, the Plane 4 module of TDD 01 §6.4.** It owns ship-time offset
 resolution, `HH:MM` parsing, 12-hour formatting, the `DeviceClock` model, and offset propagation.
@@ -295,7 +295,7 @@ QString ladderOf(int slackMin);
 | fixture `allAboardHhmm` `"16:30"` | 990 |
 
 One parser serves both briefs. Do not grow a second parser that accepts 12-hour paint, and do not
-copy the rule into `client/src/leaveby/`.
+copy the rule into `features/leave-by/`.
 
 Rules for `computeLeaveBy`:
 
@@ -347,7 +347,7 @@ Replace `LeaveByViewModel.cpp:108–111`. QML at `TodayScreen.qml:72` does not c
 
 ### Last-good cache
 
-`D:\projects\tripplanner\client\src\leaveby\LeaveByCache.h` copies the **caption** last-good file shape (`CaptionChannel` persist/load of a small JSON object), not `ArtworkCache::write`.
+`D:\projects\tripplanner\features/leave-by\LeaveByCache.h` copies the **caption** last-good file shape (`CaptionChannel` persist/load of a small JSON object), not `ArtworkCache::write`.
 
 - Root injected; production `AppDataLocation/leaveby`.
 - One JSON file per date: `{yyyy-MM-dd}.json`. **Interim store** (**K4**): TDD 01 Phase 3 step 3.5 folds it into `LocalStoreRepository`.
@@ -366,7 +366,7 @@ would be the fourth `days` fetch and the fifth hand-written channel.
 
 ### Walk pack
 
-`D:\projects\tripplanner\data\leaveby_walk\packs\2026.08.1.json`
+`D:\projects\tripplanner\kit\data\leaveby_walk\packs\2026.08.1.json`
 
 ```json
 {
@@ -381,13 +381,13 @@ would be the fourth `days` fetch and the fifth hand-written channel.
 ```
 
 - One object per `DAY_DEFS` port (`reference-trip-data.js:40–58`).
-- JS twin `D:\projects\tripplanner\pb\pb_hooks\leaveby_walk_pack.js`.
-- Sync `D:\projects\tripplanner\tools\sync-leaveby-walk.mjs` via `tools\sync-pack-twin.mjs`.
+- JS twin `D:\projects\tripplanner\host\pb_hooks\leaveby_walk_pack.js`.
+- Sync `D:\projects\tripplanner\host\tools\sync-leaveby-walk.mjs` via `tools\sync-pack-twin.mjs`.
 - No sentences. A non-number `walk_min` / `taxi_min` fails the sync test.
 - **Phone load (K11): the qrc, not a generated source file.** `tools\sync-leaveby-walk.mjs --write` copies the pack JSON to `D:\projects\tripplanner\client\assets\leaveby\2026.08.1.json`, and `client/CMakeLists.txt` names it as a resource. `LeaveByWalkPack` parses `qrc:/qt/qml/TripPlanner/assets/leaveby/2026.08.1.json` once at `create()`.
-  - **No generated `.cpp` lands in `client\src\leaveby\`.** TDD 01 Phase 0 step 0.5 forbids generated code in a source directory, and its test enforces that. This brief takes its own qrc alternative rather than fight that step. The collision is named in TDD 01 §8, Phase 0.
+  - **No generated `.cpp` lands in `features/leave-by\`.** TDD 01 Phase 0 step 0.5 forbids generated code in a source directory, and its test enforces that. This brief takes its own qrc alternative rather than fight that step. The collision is named in TDD 01 §8, Phase 0.
   - Tests read the same qrc, so no test touches the filesystem.
-  - The phone does **not** `require()` `leaveby_walk_pack.js` and does **not** read `D:\projects\tripplanner\data\` at runtime.
+  - The phone does **not** `require()` `leaveby_walk_pack.js` and does **not** read `D:\projects\tripplanner\kit\data\` at runtime.
   - Gate: the twin hash and the qrc asset hash both match the JSON. Drift fails `verify.ps1`.
 - **ViewModel lookup:** `LeaveByWalkPack::lookup(portName)` → `{hit, walkMin, taxiMin, portAgent, contingencyWalk, contingencyTaxi}`. The day's `port_name` is the key (`Halifax`, `Sydney NS`). Unknown or empty → `hit == false` (**K11**). `computeLeaveBy` only sees integers and `packHit` already on `LeaveByInputs`.
 - Unknown port: `hasLeaveBy` is **false** even when all-aboard exists. The chip hides and the page names the missing entry. Pin that, and pin that no leave-by time is painted from buffer alone.
@@ -404,7 +404,7 @@ PR 5 sets the Leave-by chrome cap to ≤ 40. App-spec ~8 is a later cut after Br
 
 ### Notifications
 
-`D:\projects\tripplanner\client\src\leaveby\LeaveByNotifier.h`
+`D:\projects\tripplanner\features/leave-by\LeaveByNotifier.h`
 
 | Trigger | Title and body |
 |---|---|
@@ -499,9 +499,9 @@ Exactly the locked table in Brief 12 “Brief 13 contract”. Client fixture key
 
 ### CMake / gate
 
-- New sources under `client\src\leaveby\` in `TripPlannerCore`. **No generated file lands there** (**K11**); the pack ships as a qrc asset under `client\assets\leaveby\`.
+- New sources under `features/leave-by\` in `TripPlannerCore`. **No generated file lands there** (**K11**); the pack ships as a qrc asset under `client\assets\leaveby\`.
 - New tests: `tst_leave_by_engine`, `tst_leave_by_walk_pack`, `tst_leave_by_cache`, `tst_leave_by_notifier`. **No** `tst_leave_by_inputs_channel`. Every ViewModel test drives a fake `ITripRepository`.
-- `verify-ui.ps1`: fail Network in `leaveby\`. Fail `:8091` everywhere. Require the qrc asset in `client\CMakeLists.txt`. Fail a generated `.cpp` under `client\src\`.
+- `verify-ui.ps1`: fail Network in `leaveby\`. Fail `:8091` everywhere. Require the qrc asset in `client\CMakeLists.txt`. Fail a generated `.cpp` under `client\`.
 - `verify.ps1`: add the pack twin hash and the qrc asset hash plus the pack tests. Collection count unchanged (PR 2 adds no columns).
 
 ---
@@ -648,42 +648,42 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 1 — Pure engine, formatters, and walk pack files
 
 - **Title:** Add the leave-by engine and the walk-minutes pack
-- **Files:** `D:\projects\tripplanner\client\src\leaveby\LeaveByEngine.h`; `LeaveByEngine.cpp`; `D:\projects\tripplanner\client\src\leaveby\LeaveByWalkPack.h`; `LeaveByWalkPack.cpp`; `D:\projects\tripplanner\client\assets\leaveby\2026.08.1.json` (qrc asset); `D:\projects\tripplanner\client\tests\tst_leave_by_engine.cpp`; `D:\projects\tripplanner\client\tests\tst_leave_by_walk_pack.cpp`; `D:\projects\tripplanner\data\leaveby_walk\packs\2026.08.1.json`; `D:\projects\tripplanner\pb\pb_hooks\leaveby_walk_pack.js`; `D:\projects\tripplanner\tools\sync-leaveby-walk.mjs`; `D:\projects\tripplanner\tests\leaveby\walk_pack.test.js`; `D:\projects\tripplanner\tools\verify.ps1`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Files:** `D:\projects\tripplanner\features/leave-by\LeaveByEngine.h`; `LeaveByEngine.cpp`; `D:\projects\tripplanner\features/leave-by\LeaveByWalkPack.h`; `LeaveByWalkPack.cpp`; `D:\projects\tripplanner\client\assets\leaveby\2026.08.1.json` (qrc asset); `D:\projects\tripplanner\client\tests\tst_leave_by_engine.cpp`; `D:\projects\tripplanner\client\tests\tst_leave_by_walk_pack.cpp`; `D:\projects\tripplanner\kit\data\leaveby_walk\packs\2026.08.1.json`; `D:\projects\tripplanner\host\pb_hooks\leaveby_walk_pack.js`; `D:\projects\tripplanner\host\tools\sync-leaveby-walk.mjs`; `D:\projects\tripplanner\host\tests\leaveby\walk_pack.test.js`; `D:\projects\tripplanner\tools\verify.ps1`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\tools\verify-ui.ps1`
 - **Depends on:** none (injects structs). Uses `TimeDomain` from TDD 01 Plane 4.
-- **Changes:** Formula **K9**, `slackLive` **K30**, `TimeDomain::parseShipHhmm("4:30") == -1`, Halifax `16:30` / walk 18 / buffer 15 → `3:57`, negative leave-by invalid, non-port, `journeyProgress` **K17**. Blocked states **K7** and **K11**, each with a painted `unavailableReason`. Twin hash and qrc asset hash gate. `LeaveByWalkPack::lookup("Halifax")` is 18; unknown returns `hit == false` and no minutes. **The pack ships as a qrc asset; no generated `.cpp` lands under `client\src\` (TDD 01 Phase 0 step 0.5).** No time function is declared here (**Brief 12 K22**). **No ViewModel bind. No QML. No schema. No `days` columns. No `require()` of the JS twin.**
+- **Changes:** Formula **K9**, `slackLive` **K30**, `TimeDomain::parseShipHhmm("4:30") == -1`, Halifax `16:30` / walk 18 / buffer 15 → `3:57`, negative leave-by invalid, non-port, `journeyProgress` **K17**. Blocked states **K7** and **K11**, each with a painted `unavailableReason`. Twin hash and qrc asset hash gate. `LeaveByWalkPack::lookup("Halifax")` is 18; unknown returns `hit == false` and no minutes. **The pack ships as a qrc asset; no generated `.cpp` lands under `client\` (TDD 01 Phase 0 step 0.5).** No time function is declared here (**Brief 12 K22**). **No ViewModel bind. No QML. No schema. No `days` columns. No `require()` of the JS twin.**
 
 ### PR 2 — Bind pack after Brief 12 columns
 
 - **Title:** Resolve walk, taxi, and port-agent from the pack
-- **Files:** pack + twin if not already in PR 1; seed/docs note that pack keys follow `DAY_DEFS` `port_name`; `D:\projects\tripplanner\tests\leaveby\` lookup tests
+- **Files:** pack + twin if not already in PR 1; seed/docs note that pack keys follow `DAY_DEFS` `port_name`; `D:\projects\tripplanner\host\tests\leaveby\` lookup tests
 - **Depends on:** Brief 12 `013_day_ashore_window.js` in tree. PR 1.
 - **Changes:** **Pack only.** No `days` columns. Confirm the qrc asset keys match Brief 12 `port_name`. Unknown port → `hit == false`, chip hidden (**K11**).
 
 ### PR 3 — ViewModel, ship clock, `hasLeaveBy`, pin update
 
 - **Title:** Drive Leave-by from the engine and a ship-time clock
-- **Files:** `D:\projects\tripplanner\client\src\LeaveByViewModel.h`; `LeaveByViewModel.cpp`; `D:\projects\tripplanner\client\src\theme\SkinController.h` (read `lookLock()` only); `D:\projects\tripplanner\client\tests\tst_leave_by_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_day_pager.qml`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`
+- **Files:** `D:\projects\tripplanner\client\LeaveByViewModel.h`; `LeaveByViewModel.cpp`; `D:\projects\tripplanner\client\theme\SkinController.h` (read `lookLock()` only); `D:\projects\tripplanner\client\tests\tst_leave_by_view_model.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_day_pager.qml`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`
 - **Depends on:** PR 1. TDD 01 Phase 3 step 3.1 (`ITripRepository`). Reads fixture `allAboardHhmm` (Brief 12 **K12**) or the repository's `all_aboard`. Does not parse display `allAboard`. Does not require PR 2 if tests inject walk 18.
 - **Changes:** Replace pass-through getters. `LeaveByViewModel` takes `ITripRepository *` and holds no channel; every test drives a fake repository. `hasLeaveBy` **K6**, plus the blocked states **K7** and **K11** with a painted `unavailableReason`. Timer unless **K29**. The ViewModel calls `LeaveByWalkPack::lookup(port_name)` before `computeLeaveBy`. When `!slackLive`, `ladder`/`borderColor` stay `ok` even if `slackMinutes` is 0. Bind the sync chip on paint order step (2) (**K14**). **Same PR updates `3:05` → `3:57` in non-look-lock tests** (`tst_theme.qml:244`, `tst_day_pager.qml:119`, `tst_leave_by_view_model.cpp` Halifax cases). The look-lock and fixture-display path still expects `3:05`. **No notifications. No cache. No GET.**
 
 ### PR 4 — Last-good cache only
 
 - **Title:** Persist last-good leave-by snapshots
-- **Files:** `D:\projects\tripplanner\client\src\leaveby\LeaveByCache.h`; `LeaveByCache.cpp`; `D:\projects\tripplanner\client\tests\tst_leave_by_cache.cpp`; `LeaveByViewModel.*`
+- **Files:** `D:\projects\tripplanner\features/leave-by\LeaveByCache.h`; `LeaveByCache.cpp`; `D:\projects\tripplanner\client\tests\tst_leave_by_cache.cpp`; `LeaveByViewModel.*`
 - **Depends on:** PR 3. Brief 10 + Brief 12 for live fields.
 - **Changes:** Caption-shaped JSON **K4** / **K14**, read and written behind the repository so Phase 3 step 3.5 can retire it. Header comment names it an interim store. Pin that a last-good paint raises the sync chip. No `LeaveByInputsChannel`. No new `ArtworkSession` type.
 
 ### PR 5 — Subtraction sheet, primary action, chrome cap
 
 - **Title:** Open the leave-by subtraction and cap chrome at 40
-- **Files:** `D:\projects\tripplanner\client\qml\screens\LeaveByScreen.qml`; `LeaveByViewModel.*`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`; QML tests under `D:\projects\tripplanner\client\tests\qml\`
+- **Files:** `D:\projects\tripplanner\features\leave-by\qml\LeaveByScreen.qml`; `LeaveByViewModel.*`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`; QML tests under `D:\projects\tripplanner\client\tests\qml\`
 - **Depends on:** PR 3. May land with or after PR 4.
 - **Changes:** `?` column, `primaryAction`, `deviceClockLine`, `unavailableReason`, and the sync chip. Cap ≤ 40. Record ~8 as later (group block). Every new bind joins the CHROME allow list before QML paints it.
 
 ### PR 6 — Android local notifications
 
 - **Title:** Schedule time-only leave-by notices on ship-today
-- **Files:** `D:\projects\tripplanner\client\src\leaveby\LeaveByNotifier.h`; `LeaveByNotifier.cpp`; the `IPlatformServices` alarm implementation (Android API named after the spike); Windows stub; `D:\projects\tripplanner\client\qml\screens\LeaveByScreen.qml`; `D:\projects\tripplanner\client\tests\tst_leave_by_notifier.cpp`
+- **Files:** `D:\projects\tripplanner\features/leave-by\LeaveByNotifier.h`; `LeaveByNotifier.cpp`; the `IPlatformServices` alarm implementation (Android API named after the spike); Windows stub; `D:\projects\tripplanner\features\leave-by\qml\LeaveByScreen.qml`; `D:\projects\tripplanner\client\tests\tst_leave_by_notifier.cpp`
 - **Depends on:** PR 3 and PR 5. May land after PR 4. Uses `IPlatformServices` from TDD 01 Plane 4.
 - **Changes:** Four bodies **K26**. Schedule only when `slackLive` (**K30**). No schedule on look-lock, demo, or August wall clock vs `2026-09-28`. Windows no-op. Fail bodies that contain `Citadel`, `Halifax`, or a traveler. **A denied or revoked notification permission paints an `alarms off` state:** `alarmState == "off-no-permission"`, zero schedule calls, the countdown still paints, and the state is visible in the same frame. Pin the denial case, the revoked-after-grant case, and that no code path leaves `alarmState` `on` without a confirmed alarm. Inbox mirror not implemented (A02).
 
@@ -741,14 +741,14 @@ Field names are **not** an open question. Brief 12 locked them.
 | `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` | Transport |
 | `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md` **K26** | Last-good never blanks |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 | Wave order; maps stay deferred (A06 / product §6.4) |
-| `D:\projects\tripplanner\client\src\LeaveByViewModel.cpp` | `hasLeaveBy`, `clockLine`, `effectiveSlack` |
-| `D:\projects\tripplanner\client\src\main.cpp:36` | `--look-lock` today |
-| `D:\projects\tripplanner\client\qml\screens\LeaveByScreen.qml` | Location card, no map |
+| `D:\projects\tripplanner\client\LeaveByViewModel.cpp` | `hasLeaveBy`, `clockLine`, `effectiveSlack` |
+| `D:\projects\tripplanner\client\main.cpp:36` | `--look-lock` today |
+| `D:\projects\tripplanner\features\leave-by\qml\LeaveByScreen.qml` | Location card, no map |
 | `D:\projects\tripplanner\client\fixtures\escape_day6.json` | Display `4:30` / `3:05` |
-| `D:\projects\tripplanner\client\src\artwork\CaptionChannel.h` | Last-good text twin |
+| `D:\projects\tripplanner\host\CaptionChannel.h` | Last-good text twin |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | CHROME allow list |
 | `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp` | 64-word pin |
-| `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` | `days` today |
+| `D:\projects\tripplanner\host\pb_migrations\002_collections.js` | `days` today |
 
 ---
 
@@ -759,7 +759,7 @@ Field names are **not** an open question. Brief 12 locked them.
 | 0 | 2026-08-14 | Initial draft. |
 | 1 | 2026-08-14 | Review. Consume Brief 12 names only. Drop `queue_min` and `LeaveByInputsChannel`. PR 2 is pack only. `parseShipHhmm("4:30") == -1`. Halifax engine numeral `3:57`. `--look-lock` freezes clock. `slackLive` is ship-today, not `liveDate`. Time-only notice bodies; inbox mirror named A02. Maps remain a later brief; A06 not closed. Caption-shaped cache. Chrome cap 40; ~8 later. |
 | 2 | 2026-08-14 | Phone pack load: generated `LeaveByWalkPack` (or qrc), ViewModel lookup by `port_name`, no JS `require()`, minutes stay off `days`. `journeyProgress = 0` if `arrivalMin < 0` or `leaveByMin <= arrivalMin`. `!slackLive` keeps ladder/`borderColor` `ok` (do not drive warn from `slackMinutes` 0). |
-| 3 | 2026-08-14 | TDD 01. Asynchronous transport, no `QNetworkArtworkTransport` citation (**K3**). `LeaveByViewModel` takes `ITripRepository` (**K2**, **K24**). `TimeDomain` owns `parseShipHhmm` and `formatShip12`; `LeaveByFormat` and `LeaveByClock` are deleted from the plan. An unknown ship-time offset on a port day blocks the engine and paints `ship clock unknown` (**K7**, **Q3**). An unknown port hides the chip instead of walking zero minutes (**K11**). The walk pack ships as a qrc asset; no generated `.cpp` under `client\src\` (Phase 0 step 0.5). A denied notification permission paints `alarms off` (PR 6). `leaveby/{date}.json` is an interim store that Phase 3 step 3.5 retires (**K4**). Brief 12's migration is 013. |
+| 3 | 2026-08-14 | TDD 01. Asynchronous transport, no `QNetworkArtworkTransport` citation (**K3**). `LeaveByViewModel` takes `ITripRepository` (**K2**, **K24**). `TimeDomain` owns `parseShipHhmm` and `formatShip12`; `LeaveByFormat` and `LeaveByClock` are deleted from the plan. An unknown ship-time offset on a port day blocks the engine and paints `ship clock unknown` (**K7**, **Q3**). An unknown port hides the chip instead of walking zero minutes (**K11**). The walk pack ships as a qrc asset; no generated `.cpp` under `client\` (Phase 0 step 0.5). A denied notification permission paints `alarms off` (PR 6). `leaveby/{date}.json` is an interim store that Phase 3 step 3.5 retires (**K4**). Brief 12's migration is 013. |
 
 ---
 

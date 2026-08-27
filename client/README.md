@@ -13,7 +13,7 @@ Trip data is `fixtures/escape_day6.json`. Layering: `ITripRepository`
 → ViewModels (`TodayViewModel`, `LeaveByViewModel`) → the QML singletons `Today`,
 `LeaveBy`, and `Skin`. QML reads properties; it does not compute.
 
-**Exception (Brief 06b, shipped):** `src/artwork/` may use `QNetwork` for artwork and
+**Exception (Brief 06b, shipped):** `host/` may use `QNetwork` for artwork and
 captions. Everywhere else, network is a defect. The channel still must not hardcode
 `:8091`, `100.102.12.105`, or `PocketBase`.
 
@@ -29,6 +29,8 @@ captions. Everywhere else, network is a defect. The channel still must not hardc
 
 ## Build (Windows)
 
+Configure from the **repo root** (`cmake -S .`), not `-S client`.
+
 ```bat
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
 cmake -S . -B _work/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/msvc2022_64
@@ -36,7 +38,7 @@ cmake --build _work/build --config Release
 app\tools\launch.ps1
 ```
 
-Look-lock: `client\tools\launch.ps1 --page leaveby`. Add `--look-lock` to start on
+Look-lock: `app\tools\launch.ps1 --page leaveby`. Add `--look-lock` to start on
 Programme and ignore the saved skin.
 
 ## Launch
@@ -55,12 +57,12 @@ client\tools\repair-start-menu-shortcut.ps1
 That writes `%APPDATA%\Microsoft\Windows\Start Menu\Programs\TripPlanner.lnk` the same
 way KVP Health Tracker points at `KVPHealthTracker.exe` in Programs.
 
-**Terminal dev** (extra args, look-lock flags): `client\tools\launch.ps1`.
+**Terminal dev** (extra args, look-lock flags): `app\tools\launch.ps1`.
 
 ## Android (Phase P, done)
 
-`client\tools\build-android.ps1` — stage 1 (no device) is the wave-1 exit.
-Models: `client/assets/models/` (`yunet.onnx`, `sface.onnx`, `ocec.onnx`, `probe_face.jpg`).
+`app\tools\build-android.ps1` — stage 1 (no device) is the wave-1 exit.
+Models: `app/assets/models/` (`yunet.onnx`, `sface.onnx`, `ocec.onnx`, `probe_face.jpg`).
 `FaceProbe.cpp` is Android-only.
 
 ## Skins
@@ -71,7 +73,7 @@ persists. `--look-lock` ignores it and starts on Programme.
 ## Verify
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\verify-ui.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\tools\verify-ui.ps1
 ```
 
 Needs `C:\Program Files\CMake\bin\ctest.exe` (`-CTestExe`) and OpenCppCoverage

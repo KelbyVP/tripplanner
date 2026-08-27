@@ -24,7 +24,7 @@ This document locks the v1 Memories tab. K table and PR Plan are the contract.
 
 The Memories tab is a stub. `D:\projects\tripplanner\client\qml\Destinations.qml:11–12` paints "Captures arrive in a later slice." App-spec **A09+** puts albums, share, and retrospective after the sailing. Product-spec §10.7 locks default-deny. Brief 09 already named `memories.caption` as the user's photo note.
 
-This brief destubs the tab. The screen lists and reviews **local** rows in Brief 15's `D:\projects\tripplanner\client\src\capture\CaptureIndex.h` and `QStandardPaths::AppDataLocation + "/captures/index.json"` (same parent as `ArtworkPipelineLog`). The user may type a caption. The user may confirm trash. The list is empty when Brief 15 wrote nothing. The fixture does not invent memories. Brief 15 does not upload. `backup` is `local_only`.
+This brief destubs the tab. The screen lists and reviews **local** rows in Brief 15's `D:\projects\tripplanner\client\capture\CaptureIndex.h` and `QStandardPaths::AppDataLocation + "/captures/index.json"` (same parent as `ArtworkPipelineLog`). The user may type a caption. The user may confirm trash. The list is empty when Brief 15 wrote nothing. The fixture does not invent memories. Brief 15 does not upload. `backup` is `local_only`.
 
 Albums, share links, the drafted journal, the retrospective, tier-1 screening, and the DeviceClock solver stay later. This tab does not promote a row. This tab does not host capture.
 
@@ -40,14 +40,14 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | Page | `AppFrame.qml:67–75` loads `StubScreen` for every non-Today tab. |
 | Stub copy | `Destinations.qml` stubLine `"Captures arrive in a later slice."` (6 words). That line is in the chrome word count. |
 | Capture chrome | `CaptureBar.qml` is icon-only today. Brief 15 replaces the toast with writes. |
-| Brief 15 store (in-flight, rev 1) | Concrete `D:\projects\tripplanner\client\src\capture\CaptureIndex.h`. Ledger `AppDataLocation + "/captures/index.json"`. Writes `poster`, `duration_ms`, `review_state`, `trash_after`. `backup = local_only`. No sidecar (Brief 15 K3). |
+| Brief 15 store (in-flight, rev 1) | Concrete `D:\projects\tripplanner\client\capture\CaptureIndex.h`. Ledger `AppDataLocation + "/captures/index.json"`. Writes `poster`, `duration_ms`, `review_state`, `trash_after`. `backup = local_only`. No sidecar (Brief 15 K3). |
 | Brief 15 network | **None.** No `MemoryChannel` POST. No `postParts`. No `patch`. No `AFTER_WRITE`. No `assertMemoryPersonalScope`. `drain()` is idle (Brief 15 K13–K15, K29). |
-| Server `memories` | Live. `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:244–283`. Template **T4**. Fields: `day`, `kind` (`photo` / `voice` / `note` / `video`), `media` (protected, 50 MiB), `coords`, `captured_at`, `device`, `ship_time`, `caption` (text, max 500), `source_memory`. |
-| T4 rules | `collection_rules.js:37–43`. List and view: `created_by = @request.auth.id`. Create: scope member. Update and delete: author. Isolation tests 8–9 (`D:\projects\tripplanner\tests\access\isolation.test.js:251–280`). |
+| Server `memories` | Live. `D:\projects\tripplanner\host\pb_migrations\002_collections.js:244–283`. Template **T4**. Fields: `day`, `kind` (`photo` / `voice` / `note` / `video`), `media` (protected, 50 MiB), `coords`, `captured_at`, `device`, `ship_time`, `caption` (text, max 500), `source_memory`. |
+| T4 rules | `collection_rules.js:37–43`. List and view: `created_by = @request.auth.id`. Create: scope member. Update and delete: author. Isolation tests 8–9 (`D:\projects\tripplanner\host\tests\access\isolation.test.js:251–280`). |
 | PARENT_OF | `memories` is **not** in `catalog.js` PARENT_OF. |
 | Access §7.4 | Promotion **copies**. Live rules stay T4. Split collections are a later brief. |
 | Hero caption | Brief 09. Different collection. Non-goal: do not change `memories.caption` semantics. |
-| Client network | Allowed only under `client\src\artwork\` and `tst_artwork_channel`. Transport stays GET + POST (`ArtworkTransport.h:20–22`). This brief uses `get` plus the existing `post` for auth and `/api/files/token`. No new verbs. |
+| Client network | Allowed only under `host\` and `tst_artwork_channel`. Transport stays GET + POST (`ArtworkTransport.h:20–22`). This brief uses `get` plus the existing `post` for auth and `/api/files/token`. No new verbs. |
 | Artwork session | `ArtworkSession.cpp:35–37` defaults to `artwork-client@tripplanner.local`. That T1 editor must never touch T4. |
 | Fixture | `client\fixtures\escape_day6.json` has no `memories` key. Keep it that way. |
 | Word budget | `CHROME_BUDGET = 23` in `client\tools\word_budget_check.py`. The script counts QML literals + nav + `stubLine` only. `BIND_RE` is `Today\|LeaveBy`. Bound chrome is a C++ pin. |
@@ -119,7 +119,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 - Face detection, face embedding, the signature, and the face index itself. Brief 15 PR 6 owns all
   four. This brief paints the enrollment sheet, reads matches, and writes the local gallery
   (**K27**). Face detection is not screening; **K5** still stands.
-- A second `CaptureIndex.h` under `client\src\memories\`.
+- A second `CaptureIndex.h` under `client\memories\`.
 - A per-file sidecar.
 - Agent-authored captions in fixtures, look-lock, or seed.
 - A change to Brief 09 hero captions.
@@ -137,7 +137,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | **K3** | **Default-deny on this tab's writes.** The tab does not set `scope`, does not write `source_memory`, and does not POST create. Brief 15 write path stays `scope_kind = "personal"`. | Product-spec §10.7. Access §7.4. |
 | **K4** | **`memories.caption` is the user's photo note.** Not Brief 09 `captions.text`. Agents never author it. Tests use empty string or a token such as `x`. | Brief 09 non-goal. Schema max 500. |
 | **K5** | **Screening labels never sync.** Do not add a screening field on PocketBase. List ingest drops keys `screen`, `screening`, `held_back`, `reason`, `screenFlags`, **`screened`**, and **`screen_state`** (**Brief 15 K38** section 11). Brief 15 `screened: false` and `screen_state: "unscreened"` both mean "not classified," never clean. Tier-1 classifiers are **not** this brief (A09+ before promotion). | App-spec §10.2. Product §10.7 rule 2. Brief 15 K10 deferred screening; this brief does not take the hand-off. |
-| **K6** | **No Network in QML, and no new channel class.** Do not write a `MemoriesChannel` class. Register a `memories` **descriptor** on the one `AssetChannel` of TDD 01 §6.4, in a file under `D:\projects\tripplanner\client\src\artwork\`. The descriptor names the collection, the traveler-credential gate (**K8**), the paging, the file-token dance, and the ingest rule (**K22**). Every call on that transport is asynchronous: it returns at once and delivers by signal. `MemoriesViewModel` lives under `client\src\memories\`, reads the local index, and must not include Qt Network or name the descriptor's type. | TDD 01 §4 invariant I3 binds the client: a new client subject type is a descriptor, never a new class. TDD 01 §6.4 lists this brief's channel among the four queued classes and rules them out. Phase 3 step 3.3 merges `ArtworkChannel` and `CaptionChannel` into `AssetChannel`, so a new class would be merged out again. Brief 06b K7 / K20. `verify-ui.ps1` allows Network only in `artwork\`. |
+| **K6** | **No Network in QML, and no new channel class.** Do not write a `MemoriesChannel` class. Register a `memories` **descriptor** on the one `AssetChannel` of TDD 01 §6.4, in a file under `D:\projects\tripplanner\host\`. The descriptor names the collection, the traveler-credential gate (**K8**), the paging, the file-token dance, and the ingest rule (**K22**). Every call on that transport is asynchronous: it returns at once and delivers by signal. `MemoriesViewModel` lives under `client\memories\`, reads the local index, and must not include Qt Network or name the descriptor's type. | TDD 01 §4 invariant I3 binds the client: a new client subject type is a descriptor, never a new class. TDD 01 §6.4 lists this brief's channel among the four queued classes and rules them out. Phase 3 step 3.3 merges `ArtworkChannel` and `CaptionChannel` into `AssetChannel`, so a new class would be merged out again. Brief 06b K7 / K20. `verify-ui.ps1` allows Network only in `artwork\`. |
 | **K7** | **Optional list channel is GET only.** GET records + file-token GET. No POST create. No PATCH. No DELETE. No new transport verbs. Brief 15 does not upload and does not add verbs. | Brief 15 K13–K15. Shared lock: no full sync. |
 | **K8** | **Channel idle without traveler credentials.** Never send `artwork-client@tripplanner.local` to T4. There is no Brief 15 `MemoryChannel`. `MemoriesChannel` is this brief's optional list only. A T1 editor token that lists memories must ingest **zero** rows. | T4 list is `created_by = auth`. Artwork mailbox must not author T4 (Brief 15 K13). |
 | **K9** | **Tests first.** A new behavior starts as a failing test. Every seam has expected, edge, and error cases. | `D:\projects\tripplanner\CLAUDE.md`. |
@@ -145,7 +145,7 @@ Albums, share links, the drafted journal, the retrospective, tier-1 screening, a
 | **K11** | **Purge is confirm-trash.** No `rejected` state in v1. Keep closes the sheet. Trash asks once (`confirmLabel`). No near-duplicate recommender. | Product §10.6 "purge of rejects" in v1 is confirm-trash. A `markRejected` with no control is dead API. |
 | **K12** | **Device trash retention is 7 days, and a purge leaves a tombstone.** Restore until then. After expiry, delete the local files. Paint `trashAfter` as a ViewModel string on the trash row (app-spec §10.1 leave date). **`purgeExpired` does not delete the row from `index.json`. It replaces the row with a tombstone** and it never calls PocketBase. See the deletion contract below. The tombstone is the deletion; the file removal is the effect. | Product names a retention period. A purge that deletes only local files is not a deletion: once TDD 01 Phase 5 step 5.5 lands `sync` with a collection registry, the next pull restores exactly what the traveler removed, and it does so silently. TDD 01 gap C6 records this and requires tombstones beside the `created` and `updated` fields of gap C3. A deletion that does not stick is worse than no deletion, because the traveler believes the photograph is gone. |
 | **K13** | **Neither brief adds an `AFTER_WRITE` on `memories`.** No `assertMemoryPersonalScope`. Keep T4. Keep `caption` max 500. Do not add `memories` to PARENT_OF. Seed Scope A/B/C rows stay legal on the server. They must never appear on this personal tab. | Brief 15 K14. A personal-scope hook would 400 seed and §7.4 promotion. |
-| **K14** | **One `CaptureIndex`.** Consume `D:\projects\tripplanner\client\src\capture\CaptureIndex.h`. Do **not** add `client\src\memories\CaptureIndex.h`. One ledger: `QStandardPaths::AppDataLocation + "/captures/"`. No sidecar. Brief 15 already stores `review_state` / `trash_after` / `poster` / `duration_ms`. Tell Brief 15 to drop `markRejected`. Tests use `D:\projects\tripplanner\client\tests\fake\FakeCaptureIndex.h`. Null index is empty. Glue PR wires `main.cpp`. | Brief 15 K3 / K33. Same parent as `ArtworkPipelineLog`. |
+| **K14** | **One `CaptureIndex`.** Consume `D:\projects\tripplanner\client\capture\CaptureIndex.h`. Do **not** add `client\memories\CaptureIndex.h`. One ledger: `QStandardPaths::AppDataLocation + "/captures/"`. No sidecar. Brief 15 already stores `review_state` / `trash_after` / `poster` / `duration_ms`. Tell Brief 15 to drop `markRejected`. Tests use `D:\projects\tripplanner\client\tests\fake\FakeCaptureIndex.h`. Null index is empty. Glue PR wires `main.cpp`. | Brief 15 K3 / K33. Same parent as `ArtworkPipelineLog`. |
 | **K15** | **QML computes nothing.** Grouping, sort, empty line, caption cap, trash expiry, kind labels, leave-date string, and file-URL checks live in C++. | Brief 06 K7. |
 | **K16** | **Look-lock Memories is empty.** `--page memories` is a legal destination (`Destinations.has`). | Today look-lock must not gain fake photos. |
 | **K17** | **No Qt Multimedia in this brief.** Consume Brief 15 `poster` and `duration_ms`. Photo binds `Image` to derived `fileUrl`. Video binds `Image` to derived `posterUrl` when `poster` is non-empty; else `videoLabel`. Voice / video paint `durationLine` from `duration_ms` when > 0; else the kind word. | Brief 15 K8 writes poster + duration so this tab can paint without Multimedia. |
@@ -189,7 +189,7 @@ flowchart TB
     Detail[MemoryDetail sheet]
   end
 
-  subgraph artworkDir [client/src/artwork]
+  subgraph artworkDir [host]
     MC["AssetChannel + memories descriptor"]
     T[ArtworkTransport]
     Sess[ArtworkSession]
@@ -279,7 +279,7 @@ removed row (**K12**). It never calls PocketBase.
 ### CaptureIndex — consume Brief 15
 
 ```cpp
-// D:\projects\tripplanner\client\src\capture\CaptureIndex.h
+// D:\projects\tripplanner\client\capture\CaptureIndex.h
 // Brief 15 owns this type, CaptureRecord, and the disk layout.
 class CaptureIndex
 {
@@ -311,7 +311,7 @@ Rules:
 
 The earlier rule read: never ingest a row whose server scope is not the traveler's personal
 scope. **The channel could not evaluate that rule.** No personal scope exists in the data, and
-`scopes` has no `kind` field: `D:\projects\tripplanner\pb\pb_migrations\001_access_spine.js`
+`scopes` has no `kind` field: `D:\projects\tripplanner\host\pb_migrations\001_access_spine.js`
 gives `scopes` a `label`, an `enabled_modules` list, and the three relation lists `members`,
 `editors`, and `owners`. Nothing marks a scope personal. A rule the code cannot evaluate is not a
 rule; it is a comment that reads like one.
@@ -326,7 +326,7 @@ Two repairs were possible. **This brief takes the second, and here is why.**
 The replacement gate is **strictly narrower** than the rule it replaces, so nothing is loosened:
 
 1. T4's `listRule` is `created_by = @request.auth.id`
-   (`D:\projects\tripplanner\pb\pb_hooks\collection_rules.js:37-43`), so the server already hands
+   (`D:\projects\tripplanner\host\pb_hooks\collection_rules.js:37-43`), so the server already hands
    back only the traveler's own rows. The client re-checks `created_by` rather than trusting the
    filter.
 2. `remote_id` must already match a local row. Every local row came from this device's own
@@ -382,7 +382,7 @@ A caption divergence writes a record; it never picks a winner.
 | `resolution` | empty until a traveler resolves it |
 
 Those field names are the `conflicts` collection of
-`D:\projects\tripplanner\pb\pb_migrations\002_collections.js:307-314`, so the local record and the
+`D:\projects\tripplanner\host\pb_migrations\002_collections.js:307-314`, so the local record and the
 server row share one shape. This brief writes the record **locally, in a `conflicts[]` array
 inside `index.json`**, because it adds no server write and no new transport verb (**K7**). It is
 one ledger and no sidecar, the same rule Brief 15 K3 sets. TDD 01 Phase 5 step 5.5
@@ -562,7 +562,7 @@ different from one it could, and the traveler can see which they are looking at.
 
 ### MemoriesViewModel
 
-Plain `QObject`. `QML_NAMED_ELEMENT(Memories)`. `QML_SINGLETON`. Same `create()` pattern as `TodayViewModel` (`D:\projects\tripplanner\client\src\TodayViewModel.h:85–91`).
+Plain `QObject`. `QML_NAMED_ELEMENT(Memories)`. `QML_SINGLETON`. Same `create()` pattern as `TodayViewModel` (`D:\projects\tripplanner\client\TodayViewModel.h:85–91`).
 
 | Property | Class | Text / role |
 |---|---|---|
@@ -633,10 +633,10 @@ Roles: `id`, `kind`, `source`, `poster`, `caption`, `dayDate`, `shipTime`, `kind
 ### The `memories` descriptor
 
 No new class (**K6**). Register a descriptor on the one `AssetChannel`, in a file under
-`D:\projects\tripplanner\client\src\artwork\`:
+`D:\projects\tripplanner\host\`:
 
 ```cpp
-// D:\projects\tripplanner\client\src\artwork\MemoriesDescriptor.cpp
+// D:\projects\tripplanner\host\MemoriesDescriptor.cpp
 const AssetDescriptor kMemories = {
     /* collection   */ "memories",
     /* actorGate    */ &travelerCredentialsOnly,  // K8: never artwork-client
@@ -702,7 +702,7 @@ Rules:
 
 - `ArtworkSession::configureFromEnvironment` sets list credentials from `TP_MEMORIES_EMAIL` / `TP_MEMORIES_PASSWORD` only. It does **not** copy `TP_ARTWORK_EMAIL` or the artwork-client default.
 - Mailbox `artwork-client@tripplanner.local` (case fold) → no-op.
-- Filter uses the **authed user id**. PocketBase has no `me` token. Do not copy `ArtworkChannel::listArtworks` (no paging, `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp:394–404`).
+- Filter uses the **authed user id**. PocketBase has no `me` token. Do not copy `ArtworkChannel::listArtworks` (no paging, `D:\projects\tripplanner\host\ArtworkChannel.cpp:394–404`).
 - `perPage=50`. Follow `totalPages`. Tests pin 31 rows (two pages if `perPage` were 30) **and** 50 rows on one page plus a 51st on page 2.
 - Protected file: same dance as `ArtworkChannel.cpp:439–452` (`POST /api/files/token`, then GET with `token=`). Session bearer alone is not enough (isolation test 9).
 - Token fail or GET status 0: skip that row. Do not write a remote URL into the index. Local list unchanged for that id.
@@ -712,7 +712,7 @@ Rules:
 
 ### QML surfaces
 
-**`D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml`**
+**`D:\projects\tripplanner\client\qml\MemoriesScreen.qml`**
 
 - Kraft ground. `Theme.pageMargin`.
 - Empty list: `Text` bound to `Memories.emptyLine`. No stocked-album illustration.
@@ -720,13 +720,13 @@ Rules:
 - Tap → `Memories.select(id)`.
 - Footer: `trashLabel` when trash is non-empty.
 
-**`D:\projects\tripplanner\client\qml\components\MemoryDetail.qml`**
+**`D:\projects\tripplanner\app\qml\components\MemoryDetail.qml`**
 
 - Photo `Image`. Video `Image` on `selectedPoster` when set. Else kind label plus `durationLine`.
 - Caption field. Commit on Accepted / lost focus → `setSelectedCaption`.
 - `keepLabel` closes. `trashAction` reveals `confirmLabel`. No Reject control.
 
-**`D:\projects\tripplanner\client\qml\components\PersonSearch.qml`** (**K27**)
+**`D:\projects\tripplanner\app\qml\components\PersonSearch.qml`** (**K27**)
 
 - Scope picker bound to `scopeLabel` and `scopeName`. One scope answers.
 - Person list bound to `people`. Result grid bound to `matches`. The matches come from the open
@@ -738,7 +738,7 @@ Rules:
   `confirmMatch(faceId, userId)`. It writes the local gallery only.
 - No literal strings. No Network. No detector call.
 
-**`D:\projects\tripplanner\client\qml\components\ReviewTray.qml`** (**K29**)
+**`D:\projects\tripplanner\app\qml\components\ReviewTray.qml`** (**K29**)
 
 - `ListView` of day headers plus item tiles. Header bound to the day string the ViewModel made.
 - Header controls: `approveDayLabel` and `shareDayLabel`. `shareDayLabel` renders disabled while
@@ -750,7 +750,7 @@ Rules:
 - `pickerFallbackLine` shows once when access is partial or denied. It never re-prompts.
 - No literal strings. No Network. No scan call. No day arithmetic.
 
-**`D:\projects\tripplanner\client\qml\components\ReviewBanner.qml`** (**K29**)
+**`D:\projects\tripplanner\app\qml\components\ReviewBanner.qml`** (**K29**)
 
 - Hosted on `TodayScreen.qml`. One line bound to `bannerLine`. `visible: Memories.bannerVisible`.
 - **Non-modal.** No overlay, no focus grab, no dim. It never covers the day.
@@ -836,22 +836,22 @@ There is no personal T4 backup in Brief 15. This tab lists the local index. Opti
 
 | Symbol | Path |
 |---|---|
-| `MemoriesViewModel` | `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.h` |
+| `MemoriesViewModel` | `D:\projects\tripplanner\client\memories\MemoriesViewModel.h` |
 | `MemoryListModel` | same folder, or nested as `OccasionModel` is today |
-| `memories` descriptor (not a class, **K6**) | `D:\projects\tripplanner\client\src\artwork\MemoriesDescriptor.cpp` |
+| `memories` descriptor (not a class, **K6**) | `D:\projects\tripplanner\host\MemoriesDescriptor.cpp` |
 | `FakeCaptureIndex` | `D:\projects\tripplanner\client\tests\fake\FakeCaptureIndex.h` |
-| `MemoriesScreen.qml` | `D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml` |
-| `MemoryDetail.qml` | `D:\projects\tripplanner\client\qml\components\MemoryDetail.qml` |
-| `PersonSearch.qml` (**K27**) | `D:\projects\tripplanner\client\qml\components\PersonSearch.qml` |
+| `MemoriesScreen.qml` | `D:\projects\tripplanner\client\qml\MemoriesScreen.qml` |
+| `MemoryDetail.qml` | `D:\projects\tripplanner\app\qml\components\MemoryDetail.qml` |
+| `PersonSearch.qml` (**K27**) | `D:\projects\tripplanner\app\qml\components\PersonSearch.qml` |
 | `FakeFaceIndex` (**K27**) | `D:\projects\tripplanner\client\tests\fake\FakeFaceIndex.h` |
 
 ### Client (do not add)
 
 | Symbol | Why |
 |---|---|
-| `client\src\memories\CaptureIndex.h` | Brief 15 owns `client\src\capture\CaptureIndex.h` |
-| `client\src\memories\EmptyCaptureIndex.*` | Null index + fake. No colliding type name |
-| `client\src\memories\FaceIndex.*` | Brief 15 PR 6 owns the face index and `faces/index.json` (**K27**) |
+| `client\memories\CaptureIndex.h` | Brief 15 owns `client\capture\CaptureIndex.h` |
+| `client\memories\EmptyCaptureIndex.*` | Null index + fake. No colliding type name |
+| `client\memories\FaceIndex.*` | Brief 15 PR 6 owns the face index and `faces/index.json` (**K27**) |
 | A merged or cross-scope face index | Brief 15 **K36** and invariant **I6**. One index per scope |
 | An ONNX Runtime call, a detector, or a model file | Brief 15 PR 6 owns detection and embedding |
 
@@ -859,15 +859,15 @@ There is no personal T4 backup in Brief 15. This tab lists the local index. Opti
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\client\src\capture\CaptureIndex.h` | Consume as written. Drop `markRejected`. `ingestRemote(row, bytes)` matches `remote_id` and `created_by` (**K22**). **Ask Brief 15 to carry two arrays in the one ledger:** `tombstones[]` (**K12**) and `conflicts[]` (**K22**). Both stay inside `index.json`; no sidecar, per Brief 15 K3 |
-| `D:\projects\tripplanner\client\src\main.cpp` | Glue: construct Brief 15 index, pass to `MemoriesViewModel` |
+| `D:\projects\tripplanner\client\capture\CaptureIndex.h` | Consume as written. Drop `markRejected`. `ingestRemote(row, bytes)` matches `remote_id` and `created_by` (**K22**). **Ask Brief 15 to carry two arrays in the one ledger:** `tombstones[]` (**K12**) and `conflicts[]` (**K22**). Both stay inside `index.json`; no sidecar, per Brief 15 K3 |
+| `D:\projects\tripplanner\client\main.cpp` | Glue: construct Brief 15 index, pass to `MemoriesViewModel` |
 | `D:\projects\tripplanner\client\qml\Destinations.qml` | **K23** |
-| `D:\projects\tripplanner\client\qml\AppFrame.qml` | Load `MemoriesScreen` |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkSession.h` | `memoriesChannel()` |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkSession.cpp` | Traveler env only |
-| `D:\projects\tripplanner\client\CMakeLists.txt` | ViewModel + QML; include `src/memories` and `src/capture` |
+| `D:\projects\tripplanner\app\qml\AppFrame.qml` | Load `MemoriesScreen` |
+| `D:\projects\tripplanner\host\ArtworkSession.h` | `memoriesChannel()` |
+| `D:\projects\tripplanner\host\ArtworkSession.cpp` | Traveler env only |
+| `D:\projects\tripplanner\client\CMakeLists.txt` | ViewModel + QML; include `client/memories` and `client/capture` (unbuilt; no Feature folder yet) |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | BIND_RE + CHROME + CONTENT; measure; do not raise unless needed |
-| `D:\projects\tripplanner\client\tools\verify-ui.ps1` | Fail fixture `memories` key |
+| `D:\projects\tripplanner\tools\verify-ui.ps1` | Fail fixture `memories` key |
 | `D:\projects\tripplanner\client\tests\CMakeLists.txt` | New test binaries. Do not steal Brief 15 `tst_capture_index.cpp` name for a second suite unless extending that file |
 | `D:\projects\tripplanner\client\tests\qml\tst_theme.qml` | `tabs[3].page === "memories"`, empty `stubLine` |
 
@@ -918,7 +918,7 @@ and no transport verb.
 
 **Rejected.** A09+ is after the sailing. Share is the highest-risk screen. Promotion cannot work on a single T4 collection. Tier-1 classifiers bounce to the later share brief.
 
-### 3. A second `CaptureIndex` under `client\src\memories\`
+### 3. A second `CaptureIndex` under `client\memories\`
 
 **Rejected.** Same C++ name, two folders, two ledgers. Brief 15 K3 is the store.
 
@@ -1016,7 +1016,7 @@ No question blocks PR 1. Q2 blocks only the production path of PR 4.
 
 ## Gate changes
 
-### `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+### `D:\projects\tripplanner\tools\verify-ui.ps1`
 
 1. Keep QML no-network greps.
 2. Fail if `client\fixtures\escape_day6.json` matches `"memories"`.
@@ -1203,14 +1203,14 @@ owns the plan, the waves, and the phases. This plan owns the step list for the M
 ### PR 1 — Destub Memories (honest empty)
 
 - **Title:** Destub the Memories tab with a nullable CaptureIndex
-- **Files:** `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.h`; `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\tests\fake\FakeCaptureIndex.h`; `D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml`; `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\client\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_memories_chrome.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Files:** `D:\projects\tripplanner\client\memories\MemoriesViewModel.h`; `D:\projects\tripplanner\client\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\tests\fake\FakeCaptureIndex.h`; `D:\projects\tripplanner\client\qml\MemoriesScreen.qml`; `D:\projects\tripplanner\client\qml\Destinations.qml`; `D:\projects\tripplanner\app\qml\AppFrame.qml`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_memories_chrome.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml`; `D:\projects\tripplanner\client\tools\word_budget_check.py`; `D:\projects\tripplanner\tools\verify-ui.ps1`
 - **Depends on:** none
-- **Changes:** `page: "memories"`, empty `stubLine`. ViewModel accepts `CaptureIndex *` (null = empty). **Do not add** `client\src\memories\CaptureIndex.h`. Empty line **"Nothing captured."** All chrome on binds. Gate fails a `memories` key in `escape_day6.json`. Measure `CHROME_BUDGET`; do not raise it unless a literal remains. Ports and Pack stay stubs. No capture host on this tab.
+- **Changes:** `page: "memories"`, empty `stubLine`. ViewModel accepts `CaptureIndex *` (null = empty). **Do not add** `client\memories\CaptureIndex.h`. Empty line **"Nothing captured."** All chrome on binds. Gate fails a `memories` key in `escape_day6.json`. Measure `CHROME_BUDGET`; do not raise it unless a literal remains. Ports and Pack stay stubs. No capture host on this tab.
 
 ### PR 2 — Detail sheet and user caption
 
 - **Title:** Let the user caption a local capture
-- **Files:** `D:\projects\tripplanner\client\qml\components\MemoryDetail.qml`; `D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml`; `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\src\capture\CaptureIndex.h` (add `setCaption` if Brief 15 has landed); `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_memories_review.cpp`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
+- **Files:** `D:\projects\tripplanner\app\qml\components\MemoryDetail.qml`; `D:\projects\tripplanner\client\qml\MemoriesScreen.qml`; `D:\projects\tripplanner\client\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\capture\CaptureIndex.h` (add `setCaption` if Brief 15 has landed); `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_memories_review.cpp`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
 - **Depends on:** PR 1
 - **Changes:** Select a row. Bind caption onto Brief 15 `caption`. Cap 500. Refuse 501. Photo `fileUrl`. Video `posterUrl`. `durationLine` from `duration_ms`. No agent copy.
 
@@ -1224,21 +1224,21 @@ owns the plan, the waves, and the phases. This plan owns the step list for the M
 ### PR 4 — Optional traveler list, as a descriptor
 
 - **Title:** List live T4 memories through a memories descriptor on the shared asset channel
-- **Files:** `D:\projects\tripplanner\client\src\artwork\MemoriesDescriptor.cpp`; `D:\projects\tripplanner\client\src\artwork\ArtworkSession.h`; `D:\projects\tripplanner\client\src\artwork\ArtworkSession.cpp`; `D:\projects\tripplanner\client\src\capture\CaptureIndex.h` (`ingestRemote`, tombstones, conflict record); `D:\projects\tripplanner\client\tests\tst_memories_channel.cpp`; fake transport; `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Files:** `D:\projects\tripplanner\host\MemoriesDescriptor.cpp`; `D:\projects\tripplanner\host\ArtworkSession.h`; `D:\projects\tripplanner\host\ArtworkSession.cpp`; `D:\projects\tripplanner\client\capture\CaptureIndex.h` (`ingestRemote`, tombstones, conflict record); `D:\projects\tripplanner\client\tests\tst_memories_channel.cpp`; fake transport; `D:\projects\tripplanner\tools\verify-ui.ps1`
 - **Depends on:** PR 1 and PR 3 (tombstones). **TDD 01 §6.4** for `AssetChannel` and the asynchronous transport. Production list is the local index. The optional GET stays idle without traveler env.
 - **Changes:** A descriptor, not a class (**K6**). GET list + file-token GET only. Traveler env. Artwork-client → idle. `ingestRemote(row, bytes)` matches `remote_id` **and** `created_by` (**K22**). Seed A/B/C, unknown ids, and tombstoned ids → ingested 0. Divergent captions write a `conflicts` record and keep the local text. No append. No POST create. No new verbs. Pin: seed-shaped T4 row with a new id → ingested 0. Default useful path is local index only.
 
 ### PR 5 — Glue Brief 15 index into Memories
 
 - **Title:** Wire CaptureIndex into MemoriesViewModel
-- **Files:** `D:\projects\tripplanner\client\src\main.cpp`; `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`
-- **Depends on:** PR 1 and Brief 15 PR that ships `D:\projects\tripplanner\client\src\capture\CaptureIndex.h`
+- **Files:** `D:\projects\tripplanner\client\main.cpp`; `D:\projects\tripplanner\client\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_memories_view_model.cpp`
+- **Depends on:** PR 1 and Brief 15 PR that ships `D:\projects\tripplanner\client\capture\CaptureIndex.h`
 - **Changes:** Production `create()` uses `FileCaptureIndex` on `QStandardPaths::AppDataLocation + "/captures/"`. One `index.json`. No second tree.
 
 ### PR 6 — Enrollment sheet and person search
 
 - **Title:** Enroll a person once and find that person in one scope
-- **Files:** `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.h`; `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\client\qml\components\PersonSearch.qml`; `D:\projects\tripplanner\client\qml\components\MemoryDetail.qml`; `D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml`; `D:\projects\tripplanner\client\tests\fake\FakeFaceIndex.h`; `D:\projects\tripplanner\client\tests\tst_memories_person_search.cpp`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
+- **Files:** `D:\projects\tripplanner\client\memories\MemoriesViewModel.h`; `D:\projects\tripplanner\client\memories\MemoriesViewModel.cpp`; `D:\projects\tripplanner\app\qml\components\PersonSearch.qml`; `D:\projects\tripplanner\app\qml\components\MemoryDetail.qml`; `D:\projects\tripplanner\client\qml\MemoriesScreen.qml`; `D:\projects\tripplanner\client\tests\fake\FakeFaceIndex.h`; `D:\projects\tripplanner\client\tests\tst_memories_person_search.cpp`; `D:\projects\tripplanner\client\tools\word_budget_check.py`
 - **Depends on:** PR 2 and **Brief 15 PR 6**, which owns migration `015_face_enrollment.js`, the signature, `faces/index.json`, the detector, and the models.
 - **Changes:** The enrollment sheet takes up to five photographs of one person and calls
   `enrollPerson(userId, photos)`. Enrollment happens **once, globally** (**K27**, Brief 15
@@ -1254,17 +1254,17 @@ owns the plan, the waves, and the phases. This plan owns the step list for the M
 ### PR 7 — The review tray, the badge, and the Today banner
 
 - **Title:** Review and approve scanned items by trip day, in two taps
-- **Files:** `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.h`;
-  `D:\projects\tripplanner\client\src\memories\MemoriesViewModel.cpp`;
-  `D:\projects\tripplanner\client\src\memories\ReviewTrayModel.h`;
-  `D:\projects\tripplanner\client\src\memories\ReviewTrayModel.cpp`;
-  `D:\projects\tripplanner\client\src\memories\BannerPolicy.h`;
-  `D:\projects\tripplanner\client\src\memories\BannerPolicy.cpp`;
-  `D:\projects\tripplanner\client\qml\components\ReviewTray.qml`;
-  `D:\projects\tripplanner\client\qml\components\ReviewBanner.qml`;
-  `D:\projects\tripplanner\client\qml\components\JillBottomNav.qml`;
-  `D:\projects\tripplanner\client\qml\screens\MemoriesScreen.qml`;
-  `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml`;
+- **Files:** `D:\projects\tripplanner\client\memories\MemoriesViewModel.h`;
+  `D:\projects\tripplanner\client\memories\MemoriesViewModel.cpp`;
+  `D:\projects\tripplanner\client\memories\ReviewTrayModel.h`;
+  `D:\projects\tripplanner\client\memories\ReviewTrayModel.cpp`;
+  `D:\projects\tripplanner\client\memories\BannerPolicy.h`;
+  `D:\projects\tripplanner\client\memories\BannerPolicy.cpp`;
+  `D:\projects\tripplanner\app\qml\components\ReviewTray.qml`;
+  `D:\projects\tripplanner\app\qml\components\ReviewBanner.qml`;
+  `D:\projects\tripplanner\app\qml\components\JillBottomNav.qml`;
+  `D:\projects\tripplanner\client\qml\MemoriesScreen.qml`;
+  `D:\projects\tripplanner\features\today\qml\TodayScreen.qml`;
   `D:\projects\tripplanner\client\CMakeLists.txt`;
   `D:\projects\tripplanner\client\tests\tst_review_tray.cpp`;
   `D:\projects\tripplanner\client\tests\tst_banner_policy.cpp`;
@@ -1306,20 +1306,20 @@ PR 1 is independently mergeable as "Nothing captured." PR 4 does not destub. PR 
 | Path | Why |
 |---|---|
 | `D:\projects\tripplanner\client\qml\Destinations.qml` | Memories stub to destub |
-| `D:\projects\tripplanner\client\qml\AppFrame.qml` | Stub loader |
-| `D:\projects\tripplanner\client\src\capture\CaptureIndex.h` | Brief 15 store this brief consumes |
+| `D:\projects\tripplanner\app\qml\AppFrame.qml` | Stub loader |
+| `D:\projects\tripplanner\client\capture\CaptureIndex.h` | Brief 15 store this brief consumes |
 | `docs/design-brief-15-capture.md` | Brief 15 capture design |
 | `D:\projects\tripplanner\docs\app-spec.md` §4.1, §6.3, §10, §12, §15 A09+ | Tab meaning, capture, review, no-fake |
 | `D:\projects\tripplanner\docs\product-spec.md` §10 | Filing, purge, default-deny, screening |
 | `D:\projects\tripplanner\docs\access-control-contract.md` §5, §7.4 | T4, promotion copy, file URL trap |
-| `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:244` | `memories` fields; `caption` max 500 |
-| `D:\projects\tripplanner\pb\pb_hooks\collection_rules.js:37` | T4 |
-| `D:\projects\tripplanner\tests\access\isolation.test.js:251` | T4 isolation + file deny |
+| `D:\projects\tripplanner\host\pb_migrations\002_collections.js:244` | `memories` fields; `caption` max 500 |
+| `D:\projects\tripplanner\host\pb_hooks\collection_rules.js:37` | T4 |
+| `D:\projects\tripplanner\host\tests\access\isolation.test.js:251` | T4 isolation + file deny |
 | `D:\projects\tripplanner\docs\design-brief-09-hero-captions.md` | `memories.caption` is not the hero line |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkTransport.h` | GET / POST today |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkSession.cpp:35` | artwork-client default |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp:394` | list helper has no paging |
-| `D:\projects\tripplanner\client\src\artwork\ArtworkChannel.cpp:439` | file-token dance to reuse |
+| `D:\projects\tripplanner\host\ArtworkTransport.h` | GET / POST today |
+| `D:\projects\tripplanner\host\ArtworkSession.cpp:35` | artwork-client default |
+| `D:\projects\tripplanner\host\ArtworkChannel.cpp:394` | list helper has no paging |
+| `D:\projects\tripplanner\host\ArtworkChannel.cpp:439` | file-token dance to reuse |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | Literal + nav + stub count |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 | Wave order; Brief 15 → 18; shared locks |
 | `D:\projects\tripplanner\docs\design-brief-15-capture.md` **K34** | One `media-capture` library, one `MediaCapture` API |

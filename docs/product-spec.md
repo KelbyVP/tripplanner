@@ -1597,15 +1597,15 @@ and costs idle power at home. §14.3 holds the worker design.
 **Settled — push delivery for standing document watches (§4.3).** The channel exists. The
 parts are in the tree today:
 
-- `pb/pb_migrations/003_reminders.js` creates the `watch_rule` field on `documents`, plus the
+- `host/pb_migrations/003_reminders.js` creates the `watch_rule` field on `documents`, plus the
   `push_tokens` and `notice_log` collections.
-- `pb/pb_hooks/reminders.pb.js` registers the daily `reminder-eval-daily` cron. It evaluates
+- `host/pb_hooks/reminders.pb.js` registers the daily `reminder-eval-daily` cron. It evaluates
   standing watches on the server, with no trip and no open app.
-- `tools/deliver-notices.mjs` sends through FCM and writes one `notice_log` row per attempt.
-- `tools/register-deliver-task.ps1` registers that worker as a Windows scheduled task on
-  SERVER-2019, and `pb/firebase-service-account.json` holds the credential.
+- `host/tools/deliver-notices.mjs` sends through FCM and writes one `notice_log` row per attempt.
+- `host/tools/register-deliver-task.ps1` registers that worker as a Windows scheduled task on
+  SERVER-2019, and `host/firebase-service-account.json` holds the credential.
 
-**One part remains: the client registers no device token.** No file under `client/src/` or
+**One part remains: the client registers no device token.** No file under `client/`, Features, or
 `client/qml/` writes a `push_tokens` row. Trip data is fixture-first; the artwork and caption
 channel is the one network exception. Until an Android build registers a token, the worker
 finds none and logs `no enabled push_tokens for task recipients`. Token registration belongs

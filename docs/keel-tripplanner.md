@@ -14,7 +14,7 @@ TripPlanner adds these. They do not fork the seven rules. They do not fail Layer
 - The artwork and caption channel is the only network in the Qt client. `TripPlannerCore` and `TripPlannerDomain` do not link `Qt6::Network`. A literal `:8091`, `100.102.12.105`, or `PocketBase` in that channel is also illegal.
 - I3. One engine, N descriptors. Artwork, caption, and walk enqueue share `host/pb_hooks/pipeline/`. A new subject is a catalog row. A new asset type is a descriptor.
 - Apps must not grow one-off Ollama or Grok clients. Shared `complete(prompt)` text lives in `D:\Projects\kvp-shared` when that library exists. It is not in this tree.
-- Layout. Rule 7 map: `docs/keel-refile-map.md`. Homes are `features/`, `client/`, `host/`, `kit/`, `app/`.
+- Layout. Rule 7 map: `docs/keel-refile-map.md`. Leftover mapping: `docs/keel-leftover-map.json`. Homes are `features/`, `client/`, `host/`, `kit/`, `app/`.
 - Host credentials stay on Host. `host/firebase-service-account.json` and live admin passwords do not belong in Feature sources.
 
 ## Gate

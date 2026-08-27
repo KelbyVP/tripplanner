@@ -38,3 +38,7 @@ foreach(_tp_target TripPlannerHost TripPlannerNetwork)
         endif()
     endforeach()
 endforeach()
+
+if(TP_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()

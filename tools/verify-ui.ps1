@@ -76,7 +76,9 @@ $qmlRoots = @(
 )
 foreach ($qmlRoot in $qmlRoots) {
     if (-not (Test-Path $qmlRoot)) { continue }
-    Get-ChildItem -Path $qmlRoot -Recurse -Include *.qml -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-ChildItem -Path $qmlRoot -Recurse -Include *.qml -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notmatch '[\\/]tests[\\/]'
+    } | ForEach-Object {
         $hits = Select-String -Path $_.FullName -Pattern "XMLHttpRequest|WebSocket|http://|https://|QNetwork|:8091"
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
     }
@@ -94,12 +96,14 @@ foreach ($keelHome in $cppHomes) {
 }
 $hostRoot = Join-Path $RepoRoot "host"
 if (Test-Path $hostRoot) {
-    Get-ChildItem -Path $hostRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-ChildItem -Path $hostRoot -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notmatch '[\\/]tests[\\/]'
+    } | ForEach-Object {
         $hits = Select-String -Path $_.FullName -Pattern ":8091|100\.102\.12\.105|http://|https://|PocketBase|QWebSocket"
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
     }
 }
-$channelTest = Join-Path $RepoRoot "app\tests\tst_artwork_channel.cpp"
+$channelTest = Join-Path $RepoRoot "host\tests\tst_artwork_channel.cpp"
 if (Test-Path $channelTest) {
     $hits = Select-String -Path $channelTest -Pattern ":8091"
     foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
@@ -471,6 +475,11 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "_work"),
     "--excluded_sources", (Join-Path $ClientRoot "_work"),
     "--excluded_sources", (Join-Path $RepoRoot "app\tests"),
+    "--excluded_sources", (Join-Path $RepoRoot "kit\tests"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\tests"),
+    "--excluded_sources", (Join-Path $RepoRoot "host\tests"),
+    "--excluded_sources", (Join-Path $RepoRoot "features\today\tests"),
+    "--excluded_sources", (Join-Path $RepoRoot "features\leave-by\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),
     "--excluded_sources", $QtPrefix,

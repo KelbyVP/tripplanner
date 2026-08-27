@@ -64,4 +64,4 @@ Do not deploy. Ops scripts that copy to `Z:\Dad\Coding\TripPlanner\pb\` keep tha
 
 ## Out of this change
 
-Per-class test inventory split. Briefs 15–18 Feature folders. Live `:8091` folder rename.
+Briefs 15–18 Feature folders. Live `:8091` folder rename.

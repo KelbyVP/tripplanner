@@ -37,14 +37,14 @@ Kelby locks (2026-08-12, still the visual-core contract):
 
 `app-spec.md` §15 lists **A01** as frame + navigation + design system + **all five skins** + scope chip + device registration + store + sync + Windows installer. This brief shipped the skin engine and frame. Registration, store, sync, and installer wait on Phase 3.
 
-**Shipped stance:** a Qt/QML app that shows **Today** and **Leave-by** under the persistent frame, five skins, design-fixture Escape day content, word-budget and contrast gates, look-lock screenshots. **No network outside Brief 06b `client/src/artwork/`.** Other nav destinations are **disabled chrome** with a one-line pointer to the brief that fills them.
+**Shipped stance:** a Qt/QML app that shows **Today** and **Leave-by** under the persistent frame, five skins, design-fixture Escape day content, word-budget and contrast gates, look-lock screenshots. **No network outside Brief 06b `host/`.** Other nav destinations are **disabled chrome** with a one-line pointer to the brief that fills them.
 
 ### Brief map (06 vs 06b vs 07)
 
 | Slice | Owns | Does not own |
 |---|---|---|
 | **Brief 06** (this, shipped) | Frame, five-destination nav chrome, design tokens, **five skins**, scope chip + sync/offline chip as **chrome**, Today + Leave-by **design-fixture paint**, contrast + word-budget gates, look-lock screenshots | Store, full sync, registration, installer, packing, live engines |
-| **Brief 06b** (shipped) | Artwork/caption channel (`QNetwork` only under `client/src/artwork/`) | Replacing the skin/frame work of 06; store/sync (those are TDD Phase 3) |
+| **Brief 06b** (shipped) | Artwork/caption channel (`QNetwork` only under `host/`) | Replacing the skin/frame work of 06; store/sync (those are TDD Phase 3) |
 | **Brief 07** (server shipped) | Packing recommender | A01 remainder |
 
 ---
@@ -56,7 +56,7 @@ Kelby locks (2026-08-12, still the visual-core contract):
 | Piece | State |
 |---|---|
 | Server | Briefs 01–05 on `:8091`; Escape 17 days + ~75 occasions Scope A |
-| Client code | **Shipped** in `client/` (fixture visual core). 06b channel under `client/src/artwork/` |
+| Client code | **Shipped** in `client/` (fixture visual core). 06b channel under `host/` |
 | Spec | `docs\app-spec.md` — navigation, skins, screens, word budget, A01–A09, **§12 screen-to-collection map** |
 | Visual direction | Brochure look in `docs\brochure` — deep navy / cream / gold |
 | Next | TDD 01 Wave 5 / brief 10. Waves 3–4 done (`ITripRepository` on master) |
@@ -145,7 +145,7 @@ Do not invent a half-sync “to show real occasions.” Brief 06 owns paint. Liv
 | **K2** | **Two screens only: Today (§6.1) + Leave-by (§6.2).** Shared frame + theme/skins required. | Chrome + Bridge contrast unlock look-and-feel faster than two Programme screens. |
 | **K3** | **All five skins ship in the theme engine** even though only two screens exist. | `app-spec.md` §15 A01 / §2.7: skins retrofitted later = repaint tax. Contrast gate needs the full set. |
 | **K4** | **Surfaces follow app-spec:** Today = Programme (leave-by **panel** may be Bridge inside the scroll); Leave-by screen = Bridge end-to-end. Skin paints both; layout unchanged across skins. | §2.2, §2.7 — skin changes paint/knobs only. |
-| **K5** | **Client root:** `D:\projects\tripplanner\client\` (Qt/QML/C++). QML screens under `client/qml/screens/`; tokens under `client/qml/theme/`; components under `client/qml/components/`; C++ under `client/src/`. | One place for A01+. Shipped. |
+| **K5** | **Keel homes:** Features hold screens (`features/today`, `features/leave-by`); shell under `app/`; tokens in `client/qml/Theme.qml`; shell components under `app/qml/components/`; durable client stores under `client/`. | One place for A01+. Shipped. |
 | **K6** | **Stack remains Qt/QML/C++ for Android + Windows.** Not Flutter/Dart. CMake or qmake — prefer **CMake** if both work on dad2023; Ask Kelby (Q3) if an existing Qt kit path is mandatory. | `app-spec.md` §0.1; HANDOFF settled decisions. |
 | **K7** | **View / ViewModel / Domain layering from day one, but Domain engines are stubs.** TodayViewModel / LeaveByViewModel expose fixture properties; no PocketBase types in QML. | `app-spec.md` §13. Prevents “just bind the network in QML” debt. Store/sync arrive in TDD Phase 3. |
 | **K8** | **Fixture = Escape Day 6 (Ponta Delgada) shape** with four occasion cards matching §6.1 wireframe times/names; leave-by **14:35**, slack **2h 41m**, all-aboard **17:00**, distance **1.4 km**. Times are **design fixtures**, not live Brief 05 seed truth and not a sync claim. | Wireframe in app-spec is the visual brief; exact seed labels may differ — UI may use wireframe copy for this slice. |
@@ -157,7 +157,7 @@ Do not invent a half-sync “to show real occasions.” Brief 06 owns paint. Liv
 | **K14** | **Automatic skin proposals deferred.** Manual swatches + (Windows) Ctrl+T cycle only. | Sensors/place logic is later A01/A06 territory; not needed to lock look. |
 | **K15** | **Leave-by map = gray grid placeholder.** No tile download, no routing SDK. Numerals from fixture OK; label as fixture. | §12 Leave-by not built; appearance only; offline-map brief later (**A06**). |
 | **K16** | **Capture pair on Today = visible chrome, non-functional** (disabled or toast “later”). Windows: hide capture pair per §6.1. | Avoids media-permission rabbit hole during look lock. |
-| **K17** | **Server `verify.ps1` gate unchanged.** Add a **client** verify path (e.g. `client/tools/verify-ui.ps1` or CTest) for contrast + word-count + smoke launch — do not break PocketBase PASS line. | Fail-closed server gate stays sacred (HANDOFF). |
+| **K17** | **Server `verify.ps1` gate unchanged.** Add a **client** verify path (e.g. `tools/verify-ui.ps1` or CTest) for contrast + word-count + smoke launch — do not break PocketBase PASS line. | Fail-closed server gate stays sacred (HANDOFF). |
 | **K18** | **Numbering locked:** this slice is **Brief 06** (A01 visual core). Packing recommender is **Brief 07**. HANDOFF already reflects this. | Kelby confirm 2026-08-12 (was Q6). |
 | **K19** | **A01 split locked:** Brief **06** = visual core (this document). Registration, store, sync, and installer (rest of §15 A01) are TDD Phase 3. Brief **06b** shipped as the artwork/caption channel, not that remainder. | Kelby confirm 2026-08-12 (was Q1). Do not absorb Phase 3 store/sync into 06. |
 | **K20** | **Today/Leave-by data policy:** design-fixture (or optional local export file) for look lock only. Document in README/fixture header: “design fixture — not sync.” Prefer fixture over half-wired HTTP. **Calling the network is a Brief 06 defect.** | §12 Today is live on server, Leave-by is not — neither fact authorizes a Brief 06 PocketBase client. |
@@ -485,7 +485,7 @@ Ordered. Each PR leaves **server** `tools\verify.ps1` green (untouched logic). C
 | | |
 |---|---|
 | **Title** | Add Qt client shell, design tokens, and Today design-fixture screen |
-| **Files** | `client/**` skeleton, `TodayScreen.qml`, `AppFrame.qml`, theme tokens, fixture JSON (labeled), fonts, `client/tools/verify-ui.ps1` (smoke + wordcount stub), disabled-nav stub |
+| **Files** | `client/**` skeleton, `TodayScreen.qml`, `AppFrame.qml`, theme tokens, fixture JSON (labeled), fonts, `tools/verify-ui.ps1` (smoke + wordcount stub), disabled-nav stub |
 | **Depends on** | None |
 | **Description** | App launches to Today / Programme with frame + design-fixture Day 6. No Leave-by yet. No network. Plan/Prepare/Money/Memories disabled with brief pointers. |
 

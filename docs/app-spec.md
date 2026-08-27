@@ -40,7 +40,7 @@ requirement fields added by `005_entry_requirements.js`), documents, cash plans,
 **`packing_plans` and `captions` are not yet seeded on `:8091`.** Their migrations
 (`009_packing_plans.js`, `011_captions.js`) define the collections, but the dated content
 manifest `docs/phase-a-depth2-2026-08-21.md` records no rows for either, and
-`tools/verify-prod.ps1` treats both as expected-missing. Section 12 maps each screen
+`host/tools/verify-prod.ps1` treats both as expected-missing. Section 12 maps each screen
 to its collection. The client still reads trip data from the fixture through
 `FixtureRepository` / `ITripRepository`. Store and sync are 3.5 / 3.6.
 
@@ -1854,7 +1854,7 @@ The client obeys that and makes it work:
 | Artworks | `artworks` | **Live** on server (88 rows). Client channel reads approved media. |
 | Captions | `captions` | **Not yet seeded on `:8091`** (migration only). Client channel reads the exported manifest. |
 | Leave-by | `days` ashore fields, `segments`, `places` | Fixture leave-by screen in tree. Offline tiles and routing not built. |
-| Capture, journal, purge | `memories` (photo, **video**, audio), `device_clocks` | Not built. Phase P face models are in `client/assets/models/`. |
+| Capture, journal, purge | `memories` (photo, **video**, audio), `device_clocks` | Not built. Phase P face models are in `app/assets/models/`. |
 | Import review (§10.6) | `memories` with `source=imported`, `days`, `occasions`, `device_clocks` | Not built |
 | Albums and sharing | `albums` | Not built |
 | Invite, device registration, revoke | `devices` | `devices` is **Live**. Invite route waits on migration 012. |
@@ -1894,7 +1894,7 @@ manifest. The server owns the queue, the lease, and the provenance.
 
 The reason is rule 2 above and design principle 3 in section 1: the interface never waits on a
 network. A live violation sits at
-`D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp:42-44`, which blocks
+`D:\projects\tripplanner\host\QNetworkArtworkTransport.cpp:42-44`, which blocks
 the caller on a synchronous nested event loop.
 
 **The occasion defect.** The server derives the occasion subject key from the record id, so the

@@ -23,7 +23,7 @@ This document locks the ashore window. K table and PR Plan are the contract.
 **Rev 4 correction — seven, and a pre-existing eighth.** This sentence, **K13** below, and the
 "eight small fields" count under Observability read inconsistently as written. What is true:
 migration `013_day_ashore_window.js` adds **seven** columns. `ship_time_offset_min` is a
-**pre-existing eighth** column on `days` (`pb/pb_migrations/002_collections.js:79`), created long
+**pre-existing eighth** column on `days` (`host/pb_migrations/002_collections.js:79`), created long
 before either brief, persisted by Brief 10 and **seeded** by Brief 12 (**K13**). Migration 013
 does not touch it, and says so in its own header. "Seven" is the migration count; "eight" is the
 number of ashore-relevant columns the seed writes and the row carries.
@@ -37,8 +37,8 @@ that the seed path never reaches is not a validator. Phase 1 moves enforcement t
 **Rev 4:** that happened. Phase 1 step 1.1 landed on `phase-1/model-hooks` (commit `ffa8d6c`)
 before Brief 12 PR 1, so "runs on `*Request` hooks today" is no longer true of the tree:
 `denorm.pb.js` registers `onRecordCreate` / `onRecordUpdate` / `onRecordDelete`, and the
-`AFTER_WRITE` engine lives in `pb/pb_hooks/dispatch/after_write.js`. `assertDayAshore` is
-registered there, never in `scope_lib.js`, and `tests/ashore/hooks.test.js` drives a malformed
+`AFTER_WRITE` engine lives in `host/pb_hooks/dispatch/after_write.js`. `assertDayAshore` is
+registered there, never in `scope_lib.js`, and `host/tests/ashore/hooks.test.js` drives a malformed
 day through `app.save()` and asserts the 400 — the case that would have been unreachable before
 step 1.1.
 
@@ -46,7 +46,7 @@ step 1.1.
 
 ## Overview
 
-Today paints `Today.ashoreRange` under the date in `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml`. The string is a pass-through of fixture `ashoreRange`. Only Halifax in `D:\projects\tripplanner\client\fixtures\escape_day6.json` has `"ashoreRange": "ashore 8:00 – 4:30"`. Other days hide the line. This is the day’s ashore / all-aboard window. It is not the leave-by countdown.
+Today paints `Today.ashoreRange` under the date in `D:\projects\tripplanner\features\today\qml\TodayScreen.qml`. The string is a pass-through of fixture `ashoreRange`. Only Halifax in `D:\projects\tripplanner\client\fixtures\escape_day6.json` has `"ashoreRange": "ashore 8:00 – 4:30"`. Other days hide the line. This is the day’s ashore / all-aboard window. It is not the leave-by countdown.
 
 This brief puts the window on the **Brief 10 day identity row**. The server `days` row gains structured ship-local times. The same Brief 10 GET already lists the trip calendar. Brief 12 extends `DayIdentityRow` so last-good carries those times. The client formats the pair with one helper. The helper reproduces the existing Halifax sentence. Agents do not type a new line.
 
@@ -62,20 +62,20 @@ Brief 13 will consume the same field names. The only gangway-queue column is `ga
 
 | Piece | State |
 |---|---|
-| Diary head | `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml:176–187`. `text: Today.ashoreRange`. `visible: Today.hasAshoreRange`. Height swaps `Theme.diaryHeadWithAshore` (52) vs `Theme.diaryHeadDateOnly` (34). |
+| Diary head | `D:\projects\tripplanner\features\today\qml\TodayScreen.qml:176–187`. `text: Today.ashoreRange`. `visible: Today.hasAshoreRange`. Height swaps `Theme.diaryHeadWithAshore` (52) vs `Theme.diaryHeadDateOnly` (34). |
 | ViewModel | ~~`TodayViewModel::ashoreRange()` at `TodayViewModel.cpp:480–487` returns `m_fixture->data().ashoreRange`.~~ **Stale cite, corrected Rev 4.** `:480–511` is `paintDiary()` (Brief 11). Brief 10 had already moved the getter onto the repository before this brief started, so the "returns `m_fixture->data()`" half was wrong too. The getter pair is `TodayViewModel.cpp:681` / `:698` after Brief 12. `hasAshoreRange()` is still `!ashoreRange().isEmpty()`. |
 | Fixture | `D:\projects\tripplanner\client\fixtures\escape_day6.json:98` (`:96` before Brief 12 added the structured pair above it). One day (Halifax, `2026-09-28`) has the string. That day also has display `allAboard: "4:30"` (`:105`) for Leave-by chrome. Other days omit `ashoreRange`. |
-| Parser | `D:\projects\tripplanner\client\src\fixture\TripDataParser.cpp:91` copies `ashoreRange` as text. `TripData.h:63` holds one `QString`. No structured open/close. |
+| Parser | `D:\projects\tripplanner\client\fixture\TripDataParser.cpp:91` copies `ashoreRange` as text. `TripData.h:63` holds one `QString`. No structured open/close. |
 | Word budget | `Today.ashoreRange` is in the CHROME allow list in `D:\projects\tripplanner\client\tools\word_budget_check.py:40`. `tst_hero_chrome.cpp:48–57` pins Today chrome without the caption at **21** words. Halifax `ashoreRange` is **4** words (`ashore`, `8:00`, `–`, `4:30`). |
 | QML tests | `D:\projects\tripplanner\client\tests\qml\tst_day_pager.qml` pins overlap, visibility, and head height. `tst_theme.qml:215` pins the Halifax string. |
 | Halifax string pins | **Added Rev 4**, because **K3**'s rationale named two files that do not hold it. The real pins are `client/fixtures/escape_day6.json:98`, `client/tests/tst_fixture_trip.cpp:667` (and `:683`, added by Brief 12 PR 4), `client/tests/qml/tst_theme.qml:215`, and `client/tests/qml/tst_day_pager.qml:186`. `tst_today_view_model.cpp` contains no such string at any line. |
-| Server `days` | `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:66–80`. Fields: `trip`, `date`, `kind`, `port_name`, `country`, `currency`, `ship_time_offset_min`. **No arrival. No gangway. No all-aboard.** |
+| Server `days` | `D:\projects\tripplanner\host\pb_migrations\002_collections.js:66–80`. Fields: `trip`, `date`, `kind`, `port_name`, `country`, `currency`, `ship_time_offset_min`. **No arrival. No gangway. No all-aboard.** |
 | Segments | `002_collections.js:52–64`. Kinds `sail` / `flight` / `drive` / `stay`. One sail row covers the whole Escape. **Brief 05 K16** left `days.segment` out. Segments are not port calls. |
-| Occasion templates | `D:\projects\tripplanner\pb\pb_hooks\timeline_lib.js:87–128`. Port template: ashore transit `08:00–09:00`, return `15:00–16:30`. These are occasion shells, not the published call window. |
-| Seed | `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` `DAY_DEFS` and `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs`. No call times. **Brief 05 Q1** left official NCL times open. `seed-escape-timeline.mjs:72–82` allow-lists day fields and would drop new keys unless PR 2 writes them. |
+| Occasion templates | `D:\projects\tripplanner\host\pb_hooks\timeline_lib.js:87–128`. Port template: ashore transit `08:00–09:00`, return `15:00–16:30`. These are occasion shells, not the published call window. |
+| Seed | `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` `DAY_DEFS` and `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs`. No call times. **Brief 05 Q1** left official NCL times open. `seed-escape-timeline.mjs:72–82` allow-lists day fields and would drop new keys unless PR 2 writes them. |
 | Product | `D:\projects\tripplanner\docs\product-spec.md` §6.1 effective time ashore. §6.4 leave-by uses `all_aboard` as the hard departure. §9.2 / §10.2: ship time is the itinerary clock. |
 | Brief 10 | `D:\projects\tripplanner\docs\design-brief-10-day-identity.md`. `ITripRepository` plus the day-identity descriptor on `AssetChannel`; row type `DayIdentityRow`. GET is `days?filter=trip="<id>"&sort=+date&perPage=50`, asynchronous. Last-good is one file `<AppData>/TripPlanner/days/last-good.json`, an interim store. Fields today: `id`, `date`, `kind`, `port_name`, `country`, `scope`, `ship_time_offset_min`. States: `idle` / `checking` / `ready` / `offline` / `failed`. No `fetchOk`. No per-date GET. The channel does not write ashore into `TripData`. **Brief 10 K22** keeps artwork and caption on their own day GET. |
-| Leave-by chrome | `LeaveByViewModel::leaveByMeta()` at `D:\projects\tripplanner\client\src\LeaveByViewModel.cpp:113–118` composes `"All aboard %1 · %2"` from fixture display `allAboard` (`"4:30"`). **Brief 13** replaces that engine. This brief must not rewrite that string. |
+| Leave-by chrome | `LeaveByViewModel::leaveByMeta()` at `D:\projects\tripplanner\client\LeaveByViewModel.cpp:113–118` composes `"All aboard %1 · %2"` from fixture display `allAboard` (`"4:30"`). **Brief 13** replaces that engine. This brief must not rewrite that string. |
 
 ### Pain this brief closes
 
@@ -130,25 +130,25 @@ Brief 13 will consume the same field names. The only gangway-queue column is `ga
 | **K1** | **Put the window on the Brief 10 `DayIdentityRow`.** Add optional time fields to `days`. Do **not** add an `ashore_windows` collection. Do **not** add `AshoreChannel`. Do **not** GET by date. | Times are itinerary facts, not generated artifacts. Brief 10 already lists `days?filter=trip="<id>"&sort=+date&perPage=50`. A second poll would duplicate that GET and invite a second schema. See Alternatives A1. |
 | **K2** | **Agents do not author the display sentence.** The painted line is `AshoreWindow::format(gangway_open, all_aboard)`. | Product ruling. The only existing chrome is the Halifax fixture string. The helper must reproduce that string. |
 | **K3** | **Locked format:** `"ashore " + h12(open) + " – " + h12(close)`. The dash is U+2013 with one space on each side. `h12` is 12-hour clock **without** AM/PM and **without** a leading hour zero. Midnight is `12:00`. Noon is `12:00`. | Pins `08:00`/`16:30` → `ashore 8:00 – 4:30`. ~~That is the string in `escape_day6.json:96`, `tst_today_view_model.cpp:206`, `tst_theme.qml:215`, and `tst_day_pager.qml:175`.~~ **Two of those four cites were wrong (Rev 4):** the pins are `escape_day6.json:98`, `tst_fixture_trip.cpp:667`/`:683`, `tst_theme.qml:215`, `tst_day_pager.qml:186`; `tst_today_view_model.cpp` never held the string. The decision itself is unchanged and holds in the tree. Do not invent “ashore 08:00-16:30”, “8am–4:30pm”, or “all aboard 4:30”. |
-| **K4** | **Canonical stored times are zero-padded 24h `HH:MM` ship-local.** Reuse `timeline_lib.parseShipTime` (`D:\projects\tripplanner\pb\pb_hooks\timeline_lib.js:31–40`). **Brief 05 K12** already locked this for occasions. | One parse. Unpadded `"8:00"` is invalid on the server. Display padding is the format helper’s job. |
+| **K4** | **Canonical stored times are zero-padded 24h `HH:MM` ship-local.** Reuse `timeline_lib.parseShipTime` (`D:\projects\tripplanner\host\pb_hooks\timeline_lib.js:31–40`). **Brief 05 K12** already locked this for occasions. | One parse. Unpadded `"8:00"` is invalid on the server. Display padding is the format helper’s job. |
 | **K5** | **A window exists only when both `gangway_open` and `all_aboard` parse.** `hasAshoreRange` stays `!ashoreRange().isEmpty()`. | One missing bound is incomplete. Do not paint “ashore 8:00 –”. |
 | **K6** | **A successful calendar list is truth for every date in that list.** Last-good is Brief 10’s one file `<AppData>/TripPlanner/days/last-good.json`, an interim store that TDD 01 Phase 3 step 3.5 folds into `LocalStoreRepository` (**Brief 10 K26**). Failed or offline fetch keeps the snapshot (**Brief 10 K5**) and the visible row still paints if `hasWindow`. **The sync-state chip then shows `Offline` or `Sync failed`** (`D:\projects\tripplanner\docs\app-spec.md` §5.2), so a week-old window never reads as today's. A successful list replaces the snapshot. If the visible row has no pair, hide. Do not restore a stale pair for that date. A sea-day hide does not clear another date’s row. | Shared lock: last-good never blanks on transport fail. A stale all-aboard with no staleness signal is the one number a traveler must not trust silently. Live incomplete port must not keep yesterday’s Halifax window. Paging must not leak. |
 | **K7** | **Paint order:** (1) source `live` or `lastGood` and that day `hasWindow` → format. (2) source `fixture` → fixture `ashoreRange`. (3) Else empty (hide). In-flight `checking` still uses (1) when last-good already has a pair. `offline` / `failed` still uses (1) from the kept snapshot, with the sync chip visible (**K6**). | Same last-good / fixture shape as **Brief 09 K26**, with no bundle. Fixture is the miss path. After a successful empty or incomplete live row, fixture must not come back. |
-| **K8** | **No second Network stack, and no blocking call.** Brief 12 issues no request of its own. It reads the day row that the day-identity descriptor already fetched over the **asynchronous** transport seam `IAssetTransport`. Do not cite `QNetworkArtworkTransport`; TDD 01 Phase 3 step 3.2 deletes its nested `QEventLoop` at `D:\projects\tripplanner\client\src\artwork\QNetworkArtworkTransport.cpp:42–44`. **A channel call never blocks a visible screen.** The cache paints first. The network repaints later. Brief 12 adds no `find_package` Network, no new channel class, and no new type on `ArtworkSession`. | Shared lock plus TDD 01 **I2**. A diary-head line that waits on a round trip is the blocking spinner app-spec §5.2 forbids. |
+| **K8** | **No second Network stack, and no blocking call.** Brief 12 issues no request of its own. It reads the day row that the day-identity descriptor already fetched over the **asynchronous** transport seam `IAssetTransport`. Do not cite `QNetworkArtworkTransport`; TDD 01 Phase 3 step 3.2 deletes its nested `QEventLoop` at `D:\projects\tripplanner\host\QNetworkArtworkTransport.cpp:42–44`. **A channel call never blocks a visible screen.** The cache paints first. The network repaints later. Brief 12 adds no `find_package` Network, no new channel class, and no new type on `ArtworkSession`. | Shared lock plus TDD 01 **I2**. A diary-head line that waits on a round trip is the blocking spinner app-spec §5.2 forbids. |
 | **K9** | **PR 4 extends Brief 10 projection.** Add the seven time fields to `DayIdentityRow`, `DayIdentityProject`, and `DayIdentityCache`. Each field is **named and typed**; there is no untyped `extra` object (**Brief 10 K26**). `ship_time_offset_min` is already there: Brief 10 PR 1 persists it. Persist the seven on each object in `days/last-good.json`. Sync state stays `idle` / `checking` / `ready` / `offline` / `failed`. Do **not** add `fetchOk`. Do **not** invent `DayRecord` or a per-date GET. Artwork and caption keep their own day GET (**Brief 10 K22**). | `TodayViewModel` cannot paint a field the cache drops. The GET already returns the new columns once migration 013 lands. A named field fails a test when it goes missing; a bag of unknown keys does not. |
 | **K10** | **Brief 13 consumes the field table in “Brief 13 contract” below.** It must not invent `allAboardAt`, `gangwayOpenAt`, `queue_min`, or a sibling collection. `days.all_aboard` is `departure_time` in product-spec §6.4. `days.gangway_open` is **not** a leave-by input. **`gangway_queue_min` is the only gangway-queue column.** Brief 13 maps any draft `queue_min` to this name. | The two briefs share one schema. A second queue column would fork leave-by math. |
 | **K11** | **Do not build the leave-by engine or group dots.** Fixture `leaveBy`, `slackMinutes`, `groupRows`, and `LeaveByViewModel` stay as they are. | Tracker order: 12 → 13 → 14. |
 | **K12** | **Fixture `allAboard: "4:30"` is Leave-by display miss-path.** It is not the canonical 24h field. Add fixture keys `gangwayOpen` and `allAboardHhmm` (`"08:00"` / `"16:30"`). Do not rename `allAboard` in this brief. | `LeaveByViewModel::leaveByMeta()` reads the 12h string. A silent type change would break Leave-by chrome and `tst_hero_chrome.cpp`. |
-| **K13** | **Seed is curator data, and it carries a per-day `ship_time_offset_min`.** Default every Escape **port** day to `arrival=08:00`, `gangway_open=08:00`, `all_aboard=16:30`, `tender=false`, minute fields `0`. Halifax is that same pair so the format pin holds. Sea, embark, and disembark write empty string / `false` / `0` on every upsert. **Every day of the trip, of every kind, also gets one `ship_time_offset_min` value from the curator offset table.** The seed writes that column per day; it never writes literal `0` for all seventeen rows. ~~This brief owns the `days` time columns, so the offset table lands here.~~ **Rev 4: the offset table did not land here — it was already in the tree, and Brief 12 changed none of it.** Official NCL call times remain **Brief 05 Q1**. | Occasion templates already use 08:00 / 16:30. A re-seed that omits empty keys would leave a stale window on a day that became sea. ~~The offset is the harder defect: `tools/seed-escape-timeline.mjs:81` writes literal `0` today.~~ **This rationale was factually wrong when written and is wrong now (Rev 4).** `seed-escape-timeline.mjs:81` is `dayIndex`, not an offset write. `ESCAPE_SHIP_TIME_OFFSET_MIN` has covered all 17 sailing dates plus a closing `2026-10-13` row since 2026-08-14 (`tools/escape-timeline-drafts.mjs:70–95`), `escapeShipTimeOffsetMin()` (`:102`) **throws** on an unknown date rather than defaulting, `buildEscapeDayDrafts()` and `escapeDayBodies()` already wrote it per day, and `tests/timeline/ship_time_offset.test.js` has pinned the value for every one of the 17 bodies inside the gate's `$testFiles` the whole time. The in-tree comment at `escape-timeline-drafts.mjs:25–31` records that Kelby overrode the "seed 0" ruling on **2026-08-14** and asked for the brief to be updated. This is that update. Brief 12 PR 2 therefore added the seven call-time keys **beside** the existing offset and re-derived nothing. |
+| **K13** | **Seed is curator data, and it carries a per-day `ship_time_offset_min`.** Default every Escape **port** day to `arrival=08:00`, `gangway_open=08:00`, `all_aboard=16:30`, `tender=false`, minute fields `0`. Halifax is that same pair so the format pin holds. Sea, embark, and disembark write empty string / `false` / `0` on every upsert. **Every day of the trip, of every kind, also gets one `ship_time_offset_min` value from the curator offset table.** The seed writes that column per day; it never writes literal `0` for all seventeen rows. ~~This brief owns the `days` time columns, so the offset table lands here.~~ **Rev 4: the offset table did not land here — it was already in the tree, and Brief 12 changed none of it.** Official NCL call times remain **Brief 05 Q1**. | Occasion templates already use 08:00 / 16:30. A re-seed that omits empty keys would leave a stale window on a day that became sea. ~~The offset is the harder defect: `host/tools/seed-escape-timeline.mjs:81` writes literal `0` today.~~ **This rationale was factually wrong when written and is wrong now (Rev 4).** `seed-escape-timeline.mjs:81` is `dayIndex`, not an offset write. `ESCAPE_SHIP_TIME_OFFSET_MIN` has covered all 17 sailing dates plus a closing `2026-10-13` row since 2026-08-14 (`host/tools/escape-timeline-drafts.mjs:70–95`), `escapeShipTimeOffsetMin()` (`:102`) **throws** on an unknown date rather than defaulting, `buildEscapeDayDrafts()` and `escapeDayBodies()` already wrote it per day, and `host/tests/timeline/ship_time_offset.test.js` has pinned the value for every one of the 17 bodies inside the gate's `$testFiles` the whole time. The in-tree comment at `escape-timeline-drafts.mjs:25–31` records that Kelby overrode the "seed 0" ruling on **2026-08-14** and asked for the brief to be updated. This is that update. Brief 12 PR 2 therefore added the seven call-time keys **beside** the existing offset and re-derived nothing. |
 | **K14** | **Test first.** Every new behavior starts as a failing test. Every seam has expected, edge, and error cases. | `D:\projects\tripplanner\CLAUDE.md`. |
 | **K15** | **`Today.ashoreRange` stays a CHROME bind.** The Halifax formatted line stays 4 words so the Today chrome pin of **21** holds. A longer legal pair (example `ashore 12:00 – 11:59`) is still 4 words. Do not add a wrap. | Word-budget gate. Contrast stays `Skin.muted` on `Skin.card`. No new literal. |
 | **K16** | **No new collection. No new access template.** Fields land on existing T1 `days`. Scope A. Superuser is break-glass for seed. | **Brief 05 K3**. Call times are trip-shared itinerary, not private. |
-| **K17** | **No worker, no request tool, no pack twin, no `CAPTION_OF`-style table.** Validation is pure `ashore_lib.js` plus an `AFTER_WRITE` check on `days`. The check registers in the **dispatch** module, not in `scope_lib.js`. ~~TDD 01 Phase 1 splits that 435-line file into `pb/pb_hooks/access/` and `pb/pb_hooks/dispatch/`~~ — **Rev 4: the `access/` half was deliberately never created.** `docs/tdd-01-architecture.md:161` records why: `scope_lib.js` and `denorm.pb.js` already *were* those two files, and renaming them would have been churn with no reader. Only `pb/pb_hooks/dispatch/after_write.js` exists. The operative half of K17 is unaffected and is satisfied: the engine did move out of `scope_lib.js`, and `assertDayAshore` is registered in `dispatch/after_write.js` with its body in `after_write_lib.js`. Land this brief after that split and register `assertDayAshore` in its new home. | Nothing is generated. A pack would twin numbers the seed already holds. `scope_lib.js` is the churn hotspot (12 of 54 commits); adding one more entry to the half that is about to move guarantees a merge conflict and a second edit. |
+| **K17** | **No worker, no request tool, no pack twin, no `CAPTION_OF`-style table.** Validation is pure `ashore_lib.js` plus an `AFTER_WRITE` check on `days`. The check registers in the **dispatch** module, not in `scope_lib.js`. ~~TDD 01 Phase 1 splits that 435-line file into `host/pb_hooks/access/` and `host/pb_hooks/dispatch/`~~ — **Rev 4: the `access/` half was deliberately never created.** `docs/tdd-01-architecture.md:161` records why: `scope_lib.js` and `denorm.pb.js` already *were* those two files, and renaming them would have been churn with no reader. Only `host/pb_hooks/dispatch/after_write.js` exists. The operative half of K17 is unaffected and is satisfied: the engine did move out of `scope_lib.js`, and `assertDayAshore` is registered in `dispatch/after_write.js` with its body in `after_write_lib.js`. Land this brief after that split and register `assertDayAshore` in its new home. | Nothing is generated. A pack would twin numbers the seed already holds. `scope_lib.js` is the churn hotspot (12 of 54 commits); adding one more entry to the half that is about to move guarantees a merge conflict and a second edit. |
 | **K18** | **Same-calendar-day paint.** If `all_aboard` minutes are less than `gangway_open` minutes, the pair is still valid (overnight call). Format still prints two clocks and no date. Brief 13 owns wrap arithmetic. Escape has no overnight port in `DAY_DEFS`. | Do not reject a legal wrap. Do not invent “ashore 8:00 – 1:00 next day”. |
 | **K19** | **Editors may correct times.** `AFTER_WRITE` rejects malformed `HH:MM` and negative minute fields. It does not require a pair on `kind=port`. Incomplete port rows stay legal so a curator can save one bound. The client hides that row (**K5**, **K6**). | A required pair would block seed of a new port before times are known. |
 | **K20** | **Notification text stays generic.** All-aboard never enters a push title or body. | Existing product law. **Brief 13** may later fire a local leave-by notice; that notice still uses the generic lock-screen text until a later ruling. |
 | **K21** | **QML is unchanged.** Binds stay `Today.ashoreRange` and `Today.hasAshoreRange`. Diary-head geometry stays in `Theme.qml`. | **Brief 06 K7**. QML computes nothing. |
-| **K22** | **`HH:MM` parsing and 12-hour formatting live in `TimeDomain`, not in this brief.** `TimeDomain` is the Plane 4 module of TDD 01 §6.4. It owns ship-time offset resolution, `HH:MM` parsing, 12-hour formatting, the `DeviceClock` model, and offset propagation. `AshoreWindow` keeps one function, `format(open, close)`, and calls `TimeDomain` for both halves. **Do not declare a local parse or a local `h12`.** Brief 13 makes the same call for `parseShipHhmm` and `formatShip12`; one module answers both. **Rev 4, three changes as built:** (a) `TimeDomain` did not exist when this was written and nothing in the brief said who would land it — Brief 12 PR 3 created `client/src/time/TimeDomain.h`/`.cpp` with exactly the two free functions this K names, because K22 forbids `AshoreWindow` from parsing and a brief cannot both forbid the parse and assume the module. `offsetFor`, `shipTime` and `solve` from TDD 01 §6.4.3 are deliberately **not** declared: an unbuilt declaration is the C46 shape. (b) `AshoreWindow::format` takes `std::optional<int>` **minutes**, not `HH:MM` strings — see the format section below. (c) `AshoreWindow::hasWindow` was **not built at all**; it would have had zero production callers, and `hasAshoreRange()` must also answer on the fixture arm, where there are no minutes. `!ashoreRange().isEmpty()` is the one spelling that works for all three sources, exactly as **K5** already required. `AshoreWindow` stays pure C++ under `D:\projects\tripplanner\client\src\ashore\`: no `QObject`, no Qt Network, no Qt UI types. Server twin `ashore_lib.js` parses and validates only. It does not format. | Briefs 12 and 13 each declared the same two functions. That is the copy defect of TDD 01 **I3**, one layer down, and it is how two clocks drift apart. product-spec §10.2 makes ship time canonical, so one module owns it. Format tests live in `tst_ashore_window.cpp` so they do not need QML. **Rev 4 — the copy this K forbids already existed one file over, and PR 3 removed it.** Brief 11's `OccasionMapper` carried its own `HH:MM` parse and its own `((hours + 11) % 12) + 1` wrap. Landing a second h12 beside the anti-duplication module is the same defect this K was written to stop, so `OccasionMapper.cpp:103` now calls `TimeDomain::parseShipHhmm` and `:115` composes `TimeDomain::formatShip12(total) + ' ' + suffix`. Only the AM/PM decision — which the diary needs and the ashore sentence forbids (**K3**) — stays local. The client now holds **one** ship-time parse and **one** h12 wrap, not two of each. Two source greps in `tst_ashore_window.cpp` hold that: see "Structural guards" below. |
+| **K22** | **`HH:MM` parsing and 12-hour formatting live in `TimeDomain`, not in this brief.** `TimeDomain` is the Plane 4 module of TDD 01 §6.4. It owns ship-time offset resolution, `HH:MM` parsing, 12-hour formatting, the `DeviceClock` model, and offset propagation. `AshoreWindow` keeps one function, `format(open, close)`, and calls `TimeDomain` for both halves. **Do not declare a local parse or a local `h12`.** Brief 13 makes the same call for `parseShipHhmm` and `formatShip12`; one module answers both. **Rev 4, three changes as built:** (a) `TimeDomain` did not exist when this was written and nothing in the brief said who would land it — Brief 12 PR 3 created `kit/TimeDomain.h`/`.cpp` with exactly the two free functions this K names, because K22 forbids `AshoreWindow` from parsing and a brief cannot both forbid the parse and assume the module. `offsetFor`, `shipTime` and `solve` from TDD 01 §6.4.3 are deliberately **not** declared: an unbuilt declaration is the C46 shape. (b) `AshoreWindow::format` takes `std::optional<int>` **minutes**, not `HH:MM` strings — see the format section below. (c) `AshoreWindow::hasWindow` was **not built at all**; it would have had zero production callers, and `hasAshoreRange()` must also answer on the fixture arm, where there are no minutes. `!ashoreRange().isEmpty()` is the one spelling that works for all three sources, exactly as **K5** already required. `AshoreWindow` stays pure C++ under `D:\projects\tripplanner\features/today\`: no `QObject`, no Qt Network, no Qt UI types. Server twin `ashore_lib.js` parses and validates only. It does not format. | Briefs 12 and 13 each declared the same two functions. That is the copy defect of TDD 01 **I3**, one layer down, and it is how two clocks drift apart. product-spec §10.2 makes ship time canonical, so one module owns it. Format tests live in `tst_ashore_window.cpp` so they do not need QML. **Rev 4 — the copy this K forbids already existed one file over, and PR 3 removed it.** Brief 11's `OccasionMapper` carried its own `HH:MM` parse and its own `((hours + 11) % 12) + 1` wrap. Landing a second h12 beside the anti-duplication module is the same defect this K was written to stop, so `OccasionMapper.cpp:103` now calls `TimeDomain::parseShipHhmm` and `:115` composes `TimeDomain::formatShip12(total) + ' ' + suffix`. Only the AM/PM decision — which the diary needs and the ashore sentence forbids (**K3**) — stays local. The client now holds **one** ship-time parse and **one** h12 wrap, not two of each. Two source greps in `tst_ashore_window.cpp` hold that: see "Structural guards" below. |
 
 ---
 
@@ -276,8 +276,8 @@ Two call sites, one per path, both calling `TimeDomain::parseShipHhmm` and nothi
 
 | Path | Parse site |
 |---|---|
-| fixture | `dayRowFrom(const TripData &)`, `client/src/data/ITripRepository.h` |
-| live / last-good | `rowFrom(const DayIdentityRow &)`, `client/src/fixture/DayTripRepository.cpp:44–50` |
+| fixture | `dayRowFrom(const TripData &)`, `client/ITripRepository.h` |
+| live / last-good | `rowFrom(const DayIdentityRow &)`, `host/DayTripRepository.cpp:44–50` |
 
 `AshoreWindow` does not parse. `TodayViewModel` does not parse. `DayIdentityProject` and
 `DayIdentityCache` do not parse — they copy strings.
@@ -288,25 +288,25 @@ Two source greps in `client/tests/tst_ashore_window.cpp`, reading the tree throu
 `TP_CLIENT_ROOT` compile definition:
 
 - **Guard A — named call sites** (`parseCallSitesAreTheNamedOnes`). The sorted list of files under
-  `client/src/` containing `TimeDomain::parseShipHhmm` must equal exactly
-  `artwork/OccasionMapper.cpp`, `data/ITripRepository.h`, `fixture/DayTripRepository.cpp`; the
-  list for `TimeDomain::formatShip12` must equal exactly `artwork/OccasionMapper.cpp`,
-  `ashore/AshoreWindow.cpp`. It is an equality, not a containment, so a fourth call site fails it.
+  `client/` containing `TimeDomain::parseShipHhmm` must equal exactly
+  `host/OccasionMapper.cpp`, `client/ITripRepository.h`, `host/DayTripRepository.cpp`; the
+  list for `TimeDomain::formatShip12` must equal exactly `host/OccasionMapper.cpp`,
+  `features/today AshoreWindow`. It is an equality, not a containment, so a fourth call site fails it.
   The same test then names the three tempting places for that fourth — `TodayViewModel.cpp`,
   `artwork/DayIdentityProject.cpp`, `artwork/DayIdentityCache.cpp` — and requires `TimeDomain::`
   to appear in none of them outside comments.
 - **Guard B — no second body** (`noSecondClockBodyAnywhereUnderSrc`, **widened in Rev 5, PR 8**).
-  Every `.cpp` and `.h` under `client/src/`, comments stripped, is swept for the shapes a clock is
+  Every `.cpp` and `.h` under `client/`, comments stripped, is swept for the shapes a clock is
   built out of: `% 12` and `+ 11` (the h12 wrap), `.at(2)` (the index-2 colon test), `left(2)` and
   `mid(3, 2)` (the padded slices), `":"` and `':'` (a colon a clock could be split on),
   `QRegularExpression`, `"AM"` and `"PM"`. Each shape carries the complete list of files allowed to
   hold it, compared by **equality**, so a stale entry fails as loudly as a new copy. Each allowed
-  file other than `time/TimeDomain.cpp` carries a `why` string, and an empty `why` fails the test —
+  file other than `kit/TimeDomain.cpp` carries a `why` string, and an empty `why` fails the test —
   an uncited exemption is unwritable rather than merely discouraged. Four exemptions exist:
   `artwork/ArtworkCache.cpp` (`section(':', -1)` takes the tail of a subject key),
   `artwork/ArtworkPipelineLog.cpp` (`QRegularExpression` redacts secrets from a log line),
-  `artwork/OccasionMapper.cpp` (`"AM"`/`"PM"`, the one meridiem decision), and
-  `artwork/ArtworkEnsure.cpp` (`':'` and the meridiem) — see below.
+  `host/OccasionMapper.cpp` (`"AM"`/`"PM"`, the one meridiem decision), and
+  `host/ArtworkEnsure.cpp` (`':'` and the meridiem) — see below.
   The two per-file checks that shipped in Rev 4, `ashoreWindowKeepsNoSecondBody` and
   `occasionMapperKeepsNoSecondBody` (`tst_time_domain.cpp`), stay as they are; they are now the
   narrow case of the sweep, not the whole of it.
@@ -319,7 +319,7 @@ passed too — Guard A matches the token `TimeDomain::`, which a hand-rolled bod
 by construction. The widened sweep fails on that plant, naming both shapes and the file.
 
 **`ArtworkEnsure::startFromTime` is exempt, and why (Rev 5).** The widened sweep immediately found
-a second colon parse at `client/src/artwork/ArtworkEnsure.cpp:170-200`: `clock.split(':')`,
+a second colon parse at `host/ArtworkEnsure.cpp:170-200`: `clock.split(':')`,
 `parts.at(0).toInt()`, and its own AM/PM arithmetic, called from `TodayViewModel.cpp:750,789`. It
 is pre-existing and it does **not** route through `TimeDomain`, deliberately:
 
@@ -345,7 +345,7 @@ Last-good is Brief 10’s one calendar file. Brief 12 does not write a second ca
 **Rev 4 — neither name exists.** The brief invented them; Wave 4 had already shipped the real
 ones. `ITripRepository::state()` returns `SyncState { Idle, Checking, Ready, Offline, Failed }`
 and `ITripRepository::source()` returns `Source { Fixture, LastGood, Live }`
-(`client/src/data/ITripRepository.h`). The visible day is `const DayRow *visibleDay()`. The K6 and
+(`client/ITripRepository.h`). The visible day is `const DayRow *visibleDay()`. The K6 and
 K7 semantics are exactly as this brief describes them; only the spellings were wrong. There is no
 per-row `fetchOk`.
 
@@ -392,7 +392,7 @@ Last-good path (unchanged):
 `DayIdentityRow` after PR 4 (Brief 10 fields plus Brief 12 fields):
 
 ```cpp
-// D:\projects\tripplanner\client\src\artwork\DayIdentity.h
+// D:\projects\tripplanner\host\DayIdentity.h
 struct DayIdentityRow {
     QString id;
     QDate date;
@@ -515,9 +515,9 @@ Fixture display `allAboard` (`"4:30"`) stays a Leave-by miss-path string until B
 
 ### Seed (Escape)
 
-Extend `DAY_DEFS` in `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` (or a sibling `ASHORE_DEFS` keyed by date). `buildEscapeDayDrafts()` in `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` copies the fields. `expandCalendar` already copies extra keys (`timeline_lib.js:435–460`).
+Extend `DAY_DEFS` in `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` (or a sibling `ASHORE_DEFS` keyed by date). `buildEscapeDayDrafts()` in `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs` copies the fields. `expandCalendar` already copies extra keys (`timeline_lib.js:435–460`).
 
-`D:\projects\tripplanner\tools\seed-escape-timeline.mjs` must write **all seven call-time keys plus
+`D:\projects\tripplanner\host\tools\seed-escape-timeline.mjs` must write **all seven call-time keys plus
 `ship_time_offset_min` on every day**, including sea, embark, and disembark. Empty rows write
 `""`, `false`, `0` for the call times. A re-seed that omits a key must not leave a stale window.
 
@@ -546,12 +546,12 @@ gap in **Q4**, and fail the draft test rather than write `0` on all seventeen ro
 
 **Rev 4 — struck. The table landed on 2026-08-14, nine days before this brief was implemented, and
 Brief 12 wrote none of it.** It is `ESCAPE_SHIP_TIME_OFFSET_MIN` at
-`tools/escape-timeline-drafts.mjs:70–95`: 17 sailing dates plus one closing `2026-10-13` row the
+`host/tools/escape-timeline-drafts.mjs:70–95`: 17 sailing dates plus one closing `2026-10-13` row the
 capture ladder needs, each value derived and justified in the 45-line comment above it (port days
 carry the port's real offset; the 360-minute eastbound advance steps on the last sea nights before
 each arrival; Ponta Delgada reads `0`, not `-60`, because Azores **summer** time runs to
 2026-10-25). `escapeShipTimeOffsetMin()` throws on an unknown date instead of defaulting, so a
-missing row is a loud failure. `tests/timeline/ship_time_offset.test.js` is in the gate's
+missing row is a loud failure. `host/tests/timeline/ship_time_offset.test.js` is in the gate's
 `$testFiles` and already asserts the value for every one of the seventeen bodies.
 
 Two consequences for **PR 2**, both taken: it re-derived, re-spread and re-seeded **nothing**, and
@@ -617,12 +617,12 @@ Fixture Halifax after PR 3:
 `ashore_lib.js` (pure, spec-injected):
 
 - `parseShipTime` — call `timeline_lib.parseShipTime`. Do not copy the regex. The C++ side calls `TimeDomain` for the same rule (**K22**).
-- ~~`hasWindow(open, close)`~~ — **not built (Rev 5, PR 8).** It shipped in PR 1 and was deleted: K19 forbids any server path from requiring a pair, so nothing could ever call it, and an export with no reader is the C46 shape the whole engine work exists to end. Whether both bounds parse is the client's question, answered by `AshoreWindow::format` returning `""` — which for the same reason has no `hasWindow` either. `tests/ashore/lib.test.js` now fails on any `ashore_lib` export that no requiring file reads, unless it carries a cited reason in `EXPORTED_FOR_STRUCTURE` (`parseShipTime` does: the K4 identity re-export *is* the assertion).
+- ~~`hasWindow(open, close)`~~ — **not built (Rev 5, PR 8).** It shipped in PR 1 and was deleted: K19 forbids any server path from requiring a pair, so nothing could ever call it, and an export with no reader is the C46 shape the whole engine work exists to end. Whether both bounds parse is the client's question, answered by `AshoreWindow::format` returning `""` — which for the same reason has no `hasWindow` either. `host/tests/ashore/lib.test.js` now fails on any `ashore_lib` export that no requiring file reads, unless it carries a cited reason in `EXPORTED_FOR_STRUCTURE` (`parseShipTime` does: the K4 identity re-export *is* the assertion).
 - `validateDayAshore(day)` — each present time field is empty or valid `HH:MM`; each present minute field is a number `>= 0`; `tender` is bool or absent. Return an error list. Do not require a pair.
 
-`AFTER_WRITE.days = "assertDayAshore"` in `D:\projects\tripplanner\pb\pb_hooks\catalog.js`. Body in
+`AFTER_WRITE.days = "assertDayAshore"` in `D:\projects\tripplanner\host\pb_hooks\catalog.js`. Body in
 `after_write_lib.js`. The `AFTER_WRITE_IMPL` wrapper lives in the **dispatch** module
-(`pb/pb_hooks/dispatch/`), not in `scope_lib.js`. TDD 01 Phase 1 splits `scope_lib.js` and moves
+(`host/pb_hooks/dispatch/`), not in `scope_lib.js`. TDD 01 Phase 1 splits `scope_lib.js` and moves
 the engine at `:230–408` there. `days` stay in `PARENT_OF` (trip). Do not add a new parent.
 
 Malformed create or update is 400. After Phase 1 the check runs on the model hooks
@@ -649,11 +649,11 @@ Caption and artwork still do their own day GET (**Brief 10 K22**). They may igno
 
 | Symbol | Path | Role |
 |---|---|---|
-| `TimeDomain::parseShipHhmm` | `client/src/time/TimeDomain.h` — **created by Brief 12 PR 3**; the brief assumed it existed | `HH:MM` → minutes, or −1. **Not re-declared here** (**K22**). |
+| `TimeDomain::parseShipHhmm` | `kit/TimeDomain.h` — **created by Brief 12 PR 3**; the brief assumed it existed | `HH:MM` → minutes, or −1. **Not re-declared here** (**K22**). |
 | `TimeDomain::formatShip12` | same | 12-hour, no leading zero. **Not re-declared here.** |
 | ~~`AshoreWindow::hasWindow`~~ | — | **Not built (Rev 4).** Zero production callers, and `hasAshoreRange()` must also answer on the fixture arm where there are no minutes. `format` returning `""` is the same rule with no second entry point. The server twin `ashore_lib.hasWindow` *was* built in PR 1 and is deleted in PR 8 for the same reason. |
-| `AshoreWindow::format` | `client/src/ashore/AshoreWindow.h` | locked sentence or empty. Takes `std::optional<int>` minutes (Rev 4), not `HH:MM`; calls `TimeDomain::formatShip12` for each clock |
-| `DayIdentityRow` extra fields | `D:\projects\tripplanner\client\src\artwork\DayIdentity.h` | last-good times (**K9**) |
+| `AshoreWindow::format` | `features/today/AshoreWindow.h` | locked sentence or empty. Takes `std::optional<int>` minutes (Rev 4), not `HH:MM`; calls `TimeDomain::formatShip12` for each clock |
+| `DayIdentityRow` extra fields | `D:\projects\tripplanner\host\DayIdentity.h` | last-good times (**K9**) |
 | `TodayViewModel::ashoreRange` | `TodayViewModel.cpp` | paint order **K7** |
 | `TripData::gangwayOpen` / `allAboardHhmm` | `TripData.h` | fixture structured times |
 | `TripDataParser` | `TripDataParser.cpp` | read the new keys; keep `ashoreRange` and display `allAboard` |
@@ -669,10 +669,10 @@ wired by Brief 10, so Brief 12 added nothing to `ArtworkSession` at all.
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs` | Copy ashore fields from `DAY_DEFS` / `ASHORE_DEFS`. **Rev 4:** built as `ashoreDefFor(kind)`, keyed on the day's **kind**, not as a table keyed by date. A date table that a re-seed edited would leave a stale window on a day that became a sea day; a kind key survives an itinerary edit. The offset half of this file was already there and was not touched. |
-| `D:\projects\tripplanner\tools\seed-escape-timeline.mjs` | Write all seven keys on every day upsert. Empty = `""` / `false` / `0`. |
-| `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` | Per-date times. |
-| `D:\projects\tripplanner\tools\verify.ps1` | Add `tests/ashore/lib.test.js` (and hook tests) to the explicit `$testFiles` list. Coverage includes are generated from the tree. |
+| `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs` | Copy ashore fields from `DAY_DEFS` / `ASHORE_DEFS`. **Rev 4:** built as `ashoreDefFor(kind)`, keyed on the day's **kind**, not as a table keyed by date. A date table that a re-seed edited would leave a stale window on a day that became a sea day; a kind key survives an itinerary edit. The offset half of this file was already there and was not touched. |
+| `D:\projects\tripplanner\host\tools\seed-escape-timeline.mjs` | Write all seven keys on every day upsert. Empty = `""` / `false` / `0`. |
+| `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` | Per-date times. |
+| `D:\projects\tripplanner\tools\verify.ps1` | Add `host/tests/ashore/lib.test.js` (and hook tests) to the explicit `$testFiles` list. Coverage includes are generated from the tree. |
 
 No `ashore-request.mjs`. No worker.
 
@@ -720,10 +720,10 @@ No unique index. No select enum. Down migration removes these seven fields only.
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\pb\pb_hooks\catalog.js` | `AFTER_WRITE.days = "assertDayAshore"`. Do not add `days` to `ARTWORK_OF` or `CAPTION_OF` facts unless a later brief wants times in a prompt. This brief does not. |
-| `D:\projects\tripplanner\pb\pb_hooks\after_write_lib.js` | `assertDayAshore` body. |
-| `D:\projects\tripplanner\pb\pb_hooks\dispatch\` | Wrapper + `AFTER_WRITE_IMPL` entry, in the module Phase 1 creates. Not `scope_lib.js`. |
-| `D:\projects\tripplanner\pb\pb_hooks\ashore_lib.js` | New. Pure. |
+| `D:\projects\tripplanner\host\pb_hooks\catalog.js` | `AFTER_WRITE.days = "assertDayAshore"`. Do not add `days` to `ARTWORK_OF` or `CAPTION_OF` facts unless a later brief wants times in a prompt. This brief does not. |
+| `D:\projects\tripplanner\host\pb_hooks\after_write_lib.js` | `assertDayAshore` body. |
+| `D:\projects\tripplanner\host\pb_hooks\dispatch\` | Wrapper + `AFTER_WRITE_IMPL` entry, in the module Phase 1 creates. Not `scope_lib.js`. |
+| `D:\projects\tripplanner\host\pb_hooks\ashore_lib.js` | New. Pure. |
 
 ### Access contract
 
@@ -731,7 +731,7 @@ No new §5 row. `days` is already T1 in `D:\projects\tripplanner\docs\access-con
 
 **Rev 4 — done in PR 2, and deliberately inside the existing cell.** The `days` row's Notes cell now
 names the seven columns and records the K19 rule. It is not a free-standing line:
-`tests/access/collection_rules.test.js` parses §5 into a collection→template map, and a new line
+`host/tests/access/collection_rules.test.js` parses §5 into a collection→template map, and a new line
 there could shift it. Brief 12 changes no rule and no template.
 
 ---
@@ -801,8 +801,8 @@ Rejected as a merge of briefs. Brief 10 still **carries** the fields after PR 4 
 
 | Signal | Where |
 |---|---|
-| Seed upsert counts | `seed-escape-timeline.mjs` already logs created/updated/skipped. Add a line for rows with `hasWindow`. **Rev 4: NOT BUILT.** The seed's existing counts are unchanged. Skipped deliberately — the value it would report is already asserted per row by `tests/timeline/ashore_drafts.test.js`, so the log line would be a second, weaker copy of a gated fact. Add it if an operator ever needs it at run time on `:8091`. |
-| Hook 400 | PocketBase error body from `assertDayAshore`. Tests pin the message. **Built** — `tests/ashore/hooks.test.js`, including one malformed day driven through `app.save()`. |
+| Seed upsert counts | `seed-escape-timeline.mjs` already logs created/updated/skipped. Add a line for rows with `hasWindow`. **Rev 4: NOT BUILT.** The seed's existing counts are unchanged. Skipped deliberately — the value it would report is already asserted per row by `host/tests/timeline/ashore_drafts.test.js`, so the log line would be a second, weaker copy of a gated fact. Add it if an operator ever needs it at run time on `:8091`. |
+| Hook 400 | PocketBase error body from `assertDayAshore`. Tests pin the message. **Built** — `host/tests/ashore/hooks.test.js`, including one malformed day driven through `app.save()`. |
 | Client source | Brief 10 day log records `ashore source=live\|lastGood\|fixture\|none`, the sync state, and the two `HH:MM` values. Do not log the formatted sentence as a new literal. **Rev 4: NOT BUILT.** No ashore line was added to the pipeline log. Skipped deliberately: the paint decision is a pure function of `source()` and two optionals, and every arm of it is pinned in `tst_today_view_model.cpp` against a fake repository, so the log would carry no information a test does not already hold. Brief 13, whose leave-by arithmetic is not a pure two-input function, is where a run-time trace starts to earn its place. |
 | Metrics | None. Seventeen days. One GET already paid by Brief 10. |
 | Alert | None. A missing window on a sea day is success. |
@@ -816,7 +816,7 @@ Latency: no extra RTT when Brief 10 last-good is warm. Format is microseconds. S
 1. **PR 1–2 (server)** land first. Old clients ignore unknown `days` keys. Brief 10’s identity allow-list still drops them until PR 4. Artwork and caption day GETs keep working.
 2. **PR 3 (client format)** paints from fixture structured times. Look-lock Halifax string does not move. Empty `TP_URL` is unchanged.
 3. **PR 4** extends Brief 10 projection and binds Today. Requires Brief 10 `ITripRepository` and the day-identity descriptor in tree.
-4. **Ops:** re-run `D:\projects\tripplanner\tools\seed-escape-timeline.mjs` on SERVER-2019 after migrate. Idempotent. Writes all seven keys. No hook restart beyond the usual `register-and-start.ps1 -Restart` for the new `AFTER_WRITE` name.
+4. **Ops:** re-run `D:\projects\tripplanner\host\tools\seed-escape-timeline.mjs` on SERVER-2019 after migrate. Idempotent. Writes all seven keys. No hook restart beyond the usual `register-and-start.ps1 -Restart` for the new `AFTER_WRITE` name.
 5. **Flag:** none. Idle channel (`TP_URL` empty) is the off switch.
 6. **Rollback:** down-migrate 013. Client format then sees empty live fields. Overlay hide (**K7** step 3). Idle look-lock still uses fixture `ashoreRange`.
 
@@ -830,7 +830,7 @@ Latency: no extra RTT when Brief 10 last-good is warm. Format is microseconds. S
 | `assertDayAshore` never runs on the seed path | **High** | The check sits on `AFTER_WRITE`, and `app.save()` skips request hooks today (TDD 01 I1). Land after Phase 1 and pin one `app.save()` test (**K17**). |
 | Every day seeds `ship_time_offset_min` `0` | **High** | **K13** and **Q5**. Two seed tests: no unexplained `0`, and the offset changes at least once across the trip. Brief 13's whole ladder reads this column. |
 | A stale window reads as today's | High | **K6**. The sync-state chip paints `Offline` or `Sync failed` beside a kept last-good window. |
-| JS parse and C++ parse drift | Medium | Both call the same `HH:MM` rules. Pin `"08:00"` ok, `"8:00"` fail, `"24:00"` fail in `tests/ashore/lib.test.js` and `tst_ashore_window.cpp`. |
+| JS parse and C++ parse drift | Medium | Both call the same `HH:MM` rules. Pin `"08:00"` ok, `"8:00"` fail, `"24:00"` fail in `host/tests/ashore/lib.test.js` and `tst_ashore_window.cpp`. |
 | Fixture `allAboard` confused with `days.all_aboard` | High | **K12**. C++ last-good field is `allAboardHhmm`. Tests fail if format reads `"4:30"`. |
 | Brief 13 adds `queue_min` | High | **K10**. Only `gangway_queue_min`. |
 | Official NCL times differ from 08:00 / 16:30 | Low | Seed is curator (**K13**). Display still formats whatever pair is stored. |
@@ -848,7 +848,7 @@ Latency: no extra RTT when Brief 10 last-good is warm. Format is microseconds. S
 | **Q1** | Official NCL arrival / gangway / all-aboard per Escape port? | Keep **Brief 05 Q1**. Seed **K13** defaults. Not a merge blocker. |
 | **Q2** | Does embark New York have a guest-ashore window before sail? | No. Empty times. Hide. |
 | **Q3** | Does any Escape port tender? | `tender=false` on every seed row. Brief 13 then subtracts zero. |
-| ~~**Q5**~~ | ~~The per-day `ship_time_offset_min` table for the seventeen Escape days.~~ | **CLOSED 2026-08-14, before this brief was implemented.** `ESCAPE_SHIP_TIME_OFFSET_MIN` (`tools/escape-timeline-drafts.mjs:70–95`) holds all seventeen dates plus the closing `2026-10-13` row, with the derivation written out above it; `escapeShipTimeOffsetMin()` throws on an unknown date; `tests/timeline/ship_time_offset.test.js` gates it. Kelby overrode the "seed 0" ruling on 2026-08-14 and asked for this brief to be updated — this is that update. Nothing reads the device zone. |
+| ~~**Q5**~~ | ~~The per-day `ship_time_offset_min` table for the seventeen Escape days.~~ | **CLOSED 2026-08-14, before this brief was implemented.** `ESCAPE_SHIP_TIME_OFFSET_MIN` (`host/tools/escape-timeline-drafts.mjs:70–95`) holds all seventeen dates plus the closing `2026-10-13` row, with the derivation written out above it; `escapeShipTimeOffsetMin()` throws on an unknown date; `host/tests/timeline/ship_time_offset.test.js` gates it. Kelby overrode the "seed 0" ruling on 2026-08-14 and asked for this brief to be updated — this is that update. Nothing reads the device zone. |
 
 Q4 (Brief 10 C++ names) is closed. The type is `DayIdentityRow`. Field names are locked in **K9**.
 Q5 is closed as above, so **no open question remains for Brief 12** other than Q1–Q3, which are
@@ -876,16 +876,16 @@ Brief 10.
 
 | Shipped PR | Covers | Why it split |
 |---|---|---|
-| 1 | `pb/pb_hooks/ashore_lib.js` + `tests/ashore/lib.test.js` | as PR 1 |
+| 1 | `host/pb_hooks/ashore_lib.js` + `host/tests/ashore/lib.test.js` | as PR 1 |
 | 2 | migration `013`, `assertDayAshore`, catalog row, Escape seed values | as PR 2 |
-| 3 | **`client/src/time/TimeDomain.h`/`.cpp`** and routing `OccasionMapper`'s parse and h12 through it | New. **K22** forbids a local parse, and `TimeDomain` did not exist; the brief never said who would land it. Doing it first, alone, keeps the anti-duplication module separable from the feature that needed it. |
+| 3 | **`kit/TimeDomain.h`/`.cpp`** and routing `OccasionMapper`'s parse and h12 through it | New. **K22** forbids a local parse, and `TimeDomain` did not exist; the brief never said who would land it. Doing it first, alone, keeps the anti-duplication module separable from the feature that needed it. |
 | 4 | `AshoreWindow`, fixture structured times, `dayRowFrom` parse, the ViewModel paint order | the brief's PR 3 |
 | 5 | `DayIdentityRow::shipTimeOffsetMin` → `std::optional<int>` (C13) | New. A live C13 violation found while extending the row (see the `DayIdentityRow` note above). Split out so a red client gate is attributable to **one** change, not to two projection changes at once. It touches ~15 existing assertions and changes what `last-good.json` writes for an absent offset, which is more than an ashore PR should carry silently. |
 | 6 | the seven fields on `DayIdentityRow` / `DayIdentityProject` / `DayIdentityCache`, and `rowFrom` | the brief's PR 4 |
 | 7 | this revision | New. The corrections below are their own reviewable unit; folding them into a code PR hides them. |
 
-`client/tools/verify-ui.ps1` needed **no** edit for `src/ashore/` (the brief's PR 3 file list asked
-for one). Its no-network sweep at `:75–81` already walks `client/src/` recursively and applies the
+`tools/verify-ui.ps1` needed **no** edit for `features/today/` ashore (the brief's PR 3 file list asked
+for one). Its no-network sweep at `:75–81` already walks `client/` recursively and applies the
 strict pattern to everything outside `artwork/`, so a new directory is covered the moment it
 exists. Adding a redundant rule was considered and rejected: a second rule that duplicates the
 first is what rots.
@@ -897,28 +897,28 @@ enforcement and the `scope_lib.js` split are in tree.
 ### PR 1 — Pure ashore library
 
 - **Title:** Add ashore_lib parse and window checks
-- **Files:** `D:\projects\tripplanner\pb\pb_hooks\ashore_lib.js`; `D:\projects\tripplanner\tests\ashore\lib.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\host\pb_hooks\ashore_lib.js`; `D:\projects\tripplanner\host\tests\ashore\lib.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** none
 - **Changes:** `parseShipTime` via `timeline_lib` (no copied regex). `validateDayAshore`. (`hasWindow` shipped here and was deleted in PR 8 — see "Server validation" above.) Expected / edge / error: empty, both bounds, one bound, unpadded, `24:00`, `08:60`, negative minutes, wrap `22:00`/`01:00` (valid pair). Collection count unchanged. Add the lib tests to `$testFiles`. Coverage includes are generated from the tree.
 
 ### PR 2 — `days` fields, dispatch check, Escape seed
 
 - **Title:** Add day call-window fields and seed Escape port times and offsets
-- **Files:** `D:\projects\tripplanner\pb\pb_migrations\013_day_ashore_window.js`; `D:\projects\tripplanner\pb\pb_hooks\catalog.js`; `D:\projects\tripplanner\pb\pb_hooks\after_write_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\dispatch\` (the `AFTER_WRITE` engine's new home after the Phase 1 split); `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js`; `D:\projects\tripplanner\tools\escape-timeline-drafts.mjs`; `D:\projects\tripplanner\tools\seed-escape-timeline.mjs`; `D:\projects\tripplanner\tests\ashore\hooks.test.js`; `D:\projects\tripplanner\tests\timeline\` (draft assertions); `D:\projects\tripplanner\docs\access-control-contract.md` (`days` note); `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\host\pb_migrations\013_day_ashore_window.js`; `D:\projects\tripplanner\host\pb_hooks\catalog.js`; `D:\projects\tripplanner\host\pb_hooks\after_write_lib.js`; `D:\projects\tripplanner\host\pb_hooks\dispatch\` (the `AFTER_WRITE` engine's new home after the Phase 1 split); `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js`; `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs`; `D:\projects\tripplanner\host\tools\seed-escape-timeline.mjs`; `D:\projects\tripplanner\host\tests\ashore\hooks.test.js`; `D:\projects\tripplanner\host\tests\timeline\` (draft assertions); `D:\projects\tripplanner\docs\access-control-contract.md` (`days` note); `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 1. **TDD 01 Phase 1** (model-level enforcement, and the `dispatch/` module the check registers in).
 - **Changes:** Seven optional fields, migration **013** (Phase 1 step 1.2 holds 012). `AFTER_WRITE.days = "assertDayAshore"`, registered in `dispatch/`, never in `scope_lib.js`. Malformed `HH:MM` is 400, and one test drives that through `app.save()` so the request-hook bypass cannot return. A missing pair on a port day is allowed. Seed table **K13**: Halifax `08:00`/`16:30`, all seven call-time keys on every day (`""` / `false` / `0` on sea / embark / disembark), **plus one `ship_time_offset_min` per day from the offset table**. Draft tests: a sea-day draft has empty times; no day carries an unexplained `0` offset; the offset changes at least once across the seventeen rows. Collection count unchanged. Superuser seed path only. `catalog.js` / `after_write_lib.js` already on coverage.
 
 ### PR 3 — Client format helper and fixture structured times
 
 - **Title:** Format Today.ashoreRange from structured times
-- **Files:** `D:\projects\tripplanner\client\src\ashore\AshoreWindow.h`; `D:\projects\tripplanner\client\src\ashore\AshoreWindow.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.h`; `D:\projects\tripplanner\client\src\fixture\TripData.h`; `D:\projects\tripplanner\client\src\fixture\TripDataParser.cpp`; `D:\projects\tripplanner\client\fixtures\escape_day6.json` (add `gangwayOpen` / `allAboardHhmm` on Halifax only; keep `ashoreRange` and display `allAboard`); `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_ashore_window.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_fixture_trip.cpp`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp` (pin stays 21); `D:\projects\tripplanner\client\tests\qml\tst_theme.qml` (string unchanged); `D:\projects\tripplanner\client\tests\qml\tst_day_pager.qml`; `D:\projects\tripplanner\client\tools\verify-ui.ps1` (no Network under `src/ashore/`)
+- **Files:** `D:\projects\tripplanner\features/today/AshoreWindow.h`; `D:\projects\tripplanner\features/today/AshoreWindow.cpp`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\fixture\TripData.h`; `D:\projects\tripplanner\client\fixture\TripDataParser.cpp`; `D:\projects\tripplanner\client\fixtures\escape_day6.json` (add `gangwayOpen` / `allAboardHhmm` on Halifax only; keep `ashoreRange` and display `allAboard`); `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\CMakeLists.txt`; `D:\projects\tripplanner\client\tests\tst_ashore_window.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_fixture_trip.cpp`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp` (pin stays 21); `D:\projects\tripplanner\client\tests\qml\tst_theme.qml` (string unchanged); `D:\projects\tripplanner\client\tests\qml\tst_day_pager.qml`; `D:\projects\tripplanner\tools\verify-ui.ps1` (no Network under `src/ashore/`)
 - **Depends on:** none (can land in parallel with PR 1–2)
 - **Changes:** Pure helper. `AshoreWindow::format` calls `TimeDomain` for parsing and 12-hour formatting; it declares neither (**K22**). Register `tst_ashore_window` with `tp_add_cpp_test` in `D:\projects\tripplanner\client\tests\CMakeLists.txt`. Link no `Qt6::Network`. The ViewModel prefers fixture `gangwayOpen`/`allAboardHhmm` then `ashoreRange`. Halifax format pin equals the fixture sentence. Sea-day hide still holds. No Qt Network. QML file not logically changed.
 
 ### PR 4 — Extend DayIdentityRow and bind the window
 
 - **Title:** Persist day call times on DayIdentity last-good
-- **Files:** `D:\projects\tripplanner\client\src\artwork\DayIdentity.h`; `D:\projects\tripplanner\client\src\artwork\DayIdentityProject.cpp`; `D:\projects\tripplanner\client\src\artwork\DayIdentityCache.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.h`; `D:\projects\tripplanner\client\tests\tst_day_identity_project.cpp`; `D:\projects\tripplanner\client\tests\tst_day_identity_cache.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
+- **Files:** `D:\projects\tripplanner\host\DayIdentity.h`; `D:\projects\tripplanner\host\DayIdentityProject.cpp`; `D:\projects\tripplanner\host\DayIdentityCache.cpp`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\tests\tst_day_identity_project.cpp`; `D:\projects\tripplanner\client\tests\tst_day_identity_cache.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`
 - **Depends on:** PR 3. **Brief 10** `ITripRepository`, the day-identity descriptor, and `days/last-good.json`.
 - **Changes:** Extend the Brief 10 row and cache with seven named fields (**K9**). Paint order **K7**, read through the repository and its source tag. Fake-repository tests: `live` pair → format; `lastGood` pair → format **and** a visible sync chip; `fixture` → fixture string; live sea day → hide without wiping the Halifax row; live incomplete port → hide, the last-good row has no pair, and the fixture does not return. Still no `AshoreChannel`, no request of its own, no GET-by-date, no Network in QML, and no blocking call.
 
@@ -935,11 +935,11 @@ PR 4 is the only PR that waits on Brief 10. The diary already formats from the f
 - `D:\projects\tripplanner\docs\product-spec.md` §3 day model, §6.1 effective time ashore, §6.4 leave-by, §10.2 ship time
 - `D:\projects\tripplanner\docs\app-spec.md` §6.1 Today, §7.1 sea day has no call window, §7.3 port-plan hours
 - `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 — wave order; Brief 10 → 12 → 13; shared lock: reuse transport, no store
-- `D:\projects\tripplanner\client\src\TodayViewModel.cpp` — `ashoreRange()` / `hasAshoreRange()`
-- `D:\projects\tripplanner\client\qml\screens\TodayScreen.qml` — diary head
+- `D:\projects\tripplanner\client\TodayViewModel.cpp` — `ashoreRange()` / `hasAshoreRange()`
+- `D:\projects\tripplanner\features\today\qml\TodayScreen.qml` — diary head
 - `D:\projects\tripplanner\docs\tdd-01-architecture.md` §6.4 — `TimeDomain`, `ITripRepository`, the asynchronous transport; §8 Phase 1 for the migration number and the dispatch split
-- `D:\projects\tripplanner\pb\pb_hooks\timeline_lib.js` — `parseShipTime`, port templates, `expandCalendar`
-- `D:\projects\tripplanner\pb\pb_migrations\002_collections.js` — `days` / `segments`
+- `D:\projects\tripplanner\host\pb_hooks\timeline_lib.js` — `parseShipTime`, port templates, `expandCalendar`
+- `D:\projects\tripplanner\host\pb_migrations\002_collections.js` — `days` / `segments`
 - `D:\projects\tripplanner\client\fixtures\escape_day6.json` — Halifax window and display `allAboard`
 
 ---
@@ -972,7 +972,7 @@ quietly rewritten.
    declaring a parse or an `h12` and routes both to the Plane 4 module of
    `docs/tdd-01-architecture.md` §6.4.3 — but that module did not exist, and no brief said who
    would create it. A brief cannot both forbid the parse and assume the parser. PR 3 created
-   `client/src/time/TimeDomain.h`/`.cpp` with exactly the two free functions Briefs 12 and 13 both
+   `kit/TimeDomain.h`/`.cpp` with exactly the two free functions Briefs 12 and 13 both
    need, `parseShipHhmm` and `formatShip12`. `offsetFor`, `shipTime` and `solve` from §6.4.3 are
    **deliberately absent**: an unbuilt declaration sitting beside a live duplicate is the shape
    that let gap C46 survive its own fix. The same PR deleted `OccasionMapper`'s local parse and
@@ -1006,7 +1006,7 @@ quietly rewritten.
    C13 violation found while extending the row — and was split so a red client gate would be
    attributable to one change.
 5. **Corrected against the tree:** Q5 is closed and its rationale was factually wrong (the offset
-   table shipped 2026-08-14 and is gated); K17's `pb/pb_hooks/access/` was deliberately never
+   table shipped 2026-08-14 and is gated); K17's `host/pb_hooks/access/` was deliberately never
    created; `visibleSource()` / `syncState()` are `source()` / `state()`;
    `ArtworkSession::dayIdentityChannel()` does not exist and `tripRepository()` is the seam;
    `TodayViewModel.cpp:480–487` and the `tst_today_view_model.cpp` Halifax pin were both wrong

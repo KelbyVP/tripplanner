@@ -88,6 +88,75 @@ function Strip-HashComments([string]$Text) {
     }) -join "`n"
 }
 
+function Test-KeelFeatureGlobJoin([string]$Live, [string]$FeatureRoot) {
+    $fr = [regex]::Escape($FeatureRoot)
+    $handRe = '(?im)^\s*add_subdirectory\s*\(\s*["'']?(?:\$\{CMAKE_SOURCE_DIR\}/)?' + $fr + '[/\\]'
+    if ([regex]::IsMatch($Live, $handRe)) {
+        return $false
+    }
+    $needle = [regex]::Escape("$FeatureRoot/*/CMakeLists.txt")
+    $globVar = $null
+    foreach ($glob in [regex]::Matches($Live, "(?im)^\s*file\s*\(\s*GLOB\b([^)]*)\)")) {
+        $inside = $glob.Groups[1].Value
+        if ($inside -notmatch $needle) { continue }
+        foreach ($tok in [regex]::Matches($inside, "[A-Za-z_][A-Za-z0-9_]*")) {
+            $name = $tok.Value
+            if (@("GLOB", "CONFIGURE_DEPENDS", "LIST_DIRECTORIES", "RELATIVE", "TRUE", "FALSE") -contains $name.ToUpperInvariant()) {
+                continue
+            }
+            $globVar = $name
+            break
+        }
+        if ($globVar) { break }
+    }
+    if (-not $globVar) { return $false }
+    $varEsc = [regex]::Escape($globVar)
+    $foreach = [regex]::Match($Live, "(?is)foreach\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s+IN\s+LISTS\s+$varEsc\s*\)(.*?)endforeach\s*\(")
+    if (-not $foreach.Success) { return $false }
+    return [regex]::IsMatch($foreach.Groups[1].Value, "(?im)add_subdirectory\s*\(")
+}
+
+function Get-KeelMapStringList($Value, [string]$Kind, [bool]$AllowEmpty) {
+    $legal = "docs/keel-leftover-map.json $Kind must be a JSON array of repo-relative strings"
+    if ($null -eq $Value) {
+        if ($AllowEmpty) { return @() }
+        Fail "$Kind is not a string list" $legal
+    }
+    if ($Value -is [string]) {
+        Fail "$Kind is not a string list" $legal
+    }
+    if ($Value -is [bool] -or ($Value -is [ValueType] -and -not ($Value -is [System.Array]))) {
+        Fail "$Kind is not a string list" $legal
+    }
+    $arr = @($Value)
+    if ($arr.Count -eq 0) {
+        if ($AllowEmpty) { return @() }
+        Fail "$Kind is empty" $legal
+    }
+    $bad = @($arr | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) })
+    if ($bad.Count -gt 0) {
+        Fail "$Kind is not a string list" $legal
+    }
+    return @($arr | ForEach-Object { [string]$_ })
+}
+
+function Normalize-KeelMapEntry([string]$Rel, [string]$Kind) {
+    $raw = $Rel.Trim()
+    $isDir = $raw.EndsWith("/") -or $raw.EndsWith("\")
+    $norm = Normalize-RepoRel $raw $Kind "docs/keel-leftover-map.json $Kind (repo-relative prefix or exact file)"
+    if ($isDir) { return "$norm/" }
+    return $norm
+}
+
+function Test-KeelMapHit([string]$Entry, [string]$Rel) {
+    $n = ($Rel -replace "\\", "/").Trim("/")
+    if ($Entry.EndsWith("/")) {
+        $prefix = $Entry.TrimEnd("/")
+        return $n.Equals($prefix, [System.StringComparison]::OrdinalIgnoreCase) -or $n.StartsWith("$prefix/", [System.StringComparison]::OrdinalIgnoreCase)
+    }
+    return $n.Equals($Entry, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 function Test-JsonStringArray($Value) {
     if ($null -eq $Value) { return $false }
     if ($Value -is [string]) { return $false }
@@ -222,6 +291,51 @@ if ($storagePattern) {
         Fail "storage_pattern is not a valid regex" "tools/keel-gate.json storage_pattern as a .NET regex, or omit the key"
     }
 }
+$leftoverEnabled = $false
+$leftoverGone = @()
+$leftoverAllow = @()
+$leftoverMapRel = ""
+if ($gateNames -contains "leftover_map") {
+    if ($null -eq $gate.leftover_map -or $gate.leftover_map -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$gate.leftover_map)) {
+        Fail "leftover_map is not a string" "tools/keel-gate.json leftover_map must be a relative path, or omit the key"
+    }
+    $leftoverMapRel = Normalize-RepoRel ([string]$gate.leftover_map) "leftover_map" "tools/keel-gate.json leftover_map (same path rules as gate_file)"
+    $mapPath = Join-Path $RepoRoot ($leftoverMapRel -replace "/", "\")
+    $mapText = RequireNonEmptyLeaf $mapPath $leftoverMapRel "$leftoverMapRel JSON object with gone and allow"
+    $map = $null
+    try {
+        $map = $mapText | ConvertFrom-Json
+    } catch {
+        Fail "$leftoverMapRel is not valid JSON" "$leftoverMapRel JSON object with gone and allow"
+    }
+    if ($mapText.TrimStart().StartsWith("[")) {
+        Fail "$leftoverMapRel is not an object" "$leftoverMapRel JSON object with gone and allow"
+    }
+    if (-not (Test-KeelJsonObject $map)) {
+        Fail "$leftoverMapRel is not an object" "$leftoverMapRel JSON object with gone and allow"
+    }
+    $mapNames = @($map.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($mapNames -notcontains "gone") {
+        Fail "$leftoverMapRel missing gone" "$leftoverMapRel JSON object with gone and allow"
+    }
+    if ($mapNames -notcontains "allow") {
+        Fail "$leftoverMapRel missing allow" "$leftoverMapRel JSON object with gone and allow"
+    }
+    $goneRaw = Get-KeelMapStringList $map.gone "gone" $true
+    $allowRaw = Get-KeelMapStringList $map.allow "allow" $false
+    $leftoverGone = @($goneRaw | ForEach-Object { Normalize-KeelMapEntry $_ "gone" })
+    $leftoverAllow = @($allowRaw | ForEach-Object { Normalize-KeelMapEntry $_ "allow" })
+    foreach ($g in $leftoverGone) {
+        $gRel = $g.TrimEnd("/")
+        foreach ($a in $leftoverAllow) {
+            $aRel = $a.TrimEnd("/")
+            if ((Test-KeelMapHit $g $aRel) -or (Test-KeelMapHit $a $gRel)) {
+                Fail "$leftoverMapRel gone overlaps allow" "$leftoverMapRel gone and allow must be disjoint"
+            }
+        }
+    }
+    $leftoverEnabled = $true
+}
 $expectedHomes = @("client", "kit", "app")
 if ($hasHost) { $expectedHomes += "host" }
 if ($uniqueHomes.Count -ne $expectedHomes.Count) {
@@ -252,6 +366,7 @@ $featureRoot = Join-Path $RepoRoot $featureRootName
 $featureCount = 0
 $featureRootState = "absent"
 $featureRootPresent = $false
+$featureDirs = @()
 try {
     $featureRootPresent = Test-Path -LiteralPath $featureRoot
 } catch {
@@ -320,10 +435,21 @@ if ($featureRootPresent) {
     }
 }
 
-if ($productLock) {
+$rootLive = $null
+$globLegal = "CMakeLists.txt file(GLOB ... $featureRootName/*/CMakeLists.txt) and add_subdirectory each. Do not list Feature folders by hand."
+if ($featureRootPresent -or $productLock) {
     $rootCmake = Join-Path $RepoRoot "CMakeLists.txt"
-    $rootText = RequireNonEmptyLeaf $rootCmake "CMakeLists.txt" "CMakeLists.txt that add_subdirectory the unique homes"
+    $rootCmakeLegal = if ($featureRootPresent) { $globLegal } else { "CMakeLists.txt that add_subdirectory the unique homes" }
+    $rootText = RequireNonEmptyLeaf $rootCmake "CMakeLists.txt" $rootCmakeLegal
     $rootLive = Strip-HashComments $rootText
+}
+if ($featureRootPresent) {
+    if (-not $rootLive -or -not (Test-KeelFeatureGlobJoin $rootLive $featureRootName)) {
+        Fail "root CMakeLists.txt does not glob Feature CMakeLists" $globLegal
+    }
+}
+
+if ($productLock) {
     foreach ($keelHome in $uniqueHomes) {
         $homeCmake = Join-Path $RepoRoot "$keelHome\CMakeLists.txt"
         [void](RequireNonEmptyLeaf $homeCmake "$keelHome/CMakeLists.txt" "$keelHome/CMakeLists.txt included from root with add_subdirectory($keelHome)")
@@ -364,6 +490,89 @@ function Get-KeelHomeOf([string]$Rel) {
         }
     }
     return $null
+}
+
+function Test-KeelLeftoverSkipDir([string]$Name) {
+    if (Test-KeelSkipDir $Name) { return $true }
+    $n = $Name.ToLowerInvariant()
+    return @("_local", "_verify", "_tmp", "coverage", ".nyc_output") -contains $n
+}
+
+function Test-KeelLeftoverHome([string]$Rel) {
+    $n = ($Rel -replace "\\", "/").Trim("/")
+    if ($n.Equals($featureRootName, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $true
+    }
+    $owner = Get-KeelHomeOf $n
+    if (-not $owner) { return $false }
+    if ($owner.StartsWith("feature:")) {
+        $fname = $owner.Substring("feature:".Length)
+        foreach ($dir in $featureDirs) {
+            if ($dir.Name.Equals($fname, [System.StringComparison]::OrdinalIgnoreCase)) {
+                return $true
+            }
+        }
+        return $false
+    }
+    return $true
+}
+
+function Test-KeelAllowHit([string]$Rel) {
+    $n = ($Rel -replace "\\", "/").Trim("/")
+    foreach ($a in $leftoverAllow) {
+        if (Test-KeelMapHit $a $n) { return $true }
+        if (-not $a.EndsWith("/")) {
+            if ($a.StartsWith("$n/", [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+    }
+    return $false
+}
+
+function Test-KeelGitIgnored([string]$Rel) {
+    $gitDir = Join-Path $RepoRoot ".git"
+    $gitPresent = $false
+    try { $gitPresent = Test-Path -LiteralPath $gitDir } catch { $gitPresent = $false }
+    if (-not $gitPresent) { return $false }
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & git -C $RepoRoot check-ignore -q -- $Rel 2>$null | Out-Null
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prev
+    return $code -eq 0
+}
+
+if ($leftoverEnabled) {
+    $stack = [System.Collections.Generic.Stack[string]]::new()
+    $stack.Push($RepoRoot)
+    while ($stack.Count -gt 0) {
+        $cur = $stack.Pop()
+        try {
+            $entries = @(Get-ChildItem -LiteralPath $cur -Force)
+        } catch {
+            Fail (RepoRel $cur) "$leftoverMapRel leftover mapping must be able to list the repo"
+        }
+        foreach ($entry in $entries) {
+            if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+            $rel = RepoRel $entry.FullName
+            $display = $rel
+            if ($entry.PSIsContainer) { $display = "$rel/" }
+            $isGone = $false
+            foreach ($g in $leftoverGone) {
+                if (Test-KeelMapHit $g $rel) { $isGone = $true; break }
+            }
+            if ($isGone) {
+                Fail "$display is a leftover path" "client/, host/, kit/, app/, or features/<name>/"
+            }
+            if ($entry.PSIsContainer) {
+                if (Test-KeelLeftoverSkipDir $entry.Name) { continue }
+                $stack.Push($entry.FullName)
+            }
+            if (Test-KeelLeftoverHome $rel) { continue }
+            if (Test-KeelAllowHit $rel) { continue }
+            if (Test-KeelGitIgnored $rel) { continue }
+            Fail "$display is not mapped" "$leftoverMapRel allow, or a unique home / Feature folder"
+        }
+    }
 }
 
 function Test-KeelDagAllowed([string]$From, [string]$To) {

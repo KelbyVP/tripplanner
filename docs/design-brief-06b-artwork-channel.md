@@ -21,7 +21,7 @@ references always use the full form, for example **Brief 06 K1** or **Brief 08 K
 channel only.** Two supersessions are explicit:
 
 - **Brief 06 K1 and Brief 06 K20** (no network) do not apply to C++ under
-  `D:\projects\tripplanner\client\src\artwork\`.
+  `D:\projects\tripplanner\host\`.
 - **Brief 08 K11** (a human approves every image) does not apply to this channel.
 
 ---
@@ -54,13 +54,13 @@ No store. No installer. No device registration. No full collection sync.
 | Piece | State |
 |---|---|
 | Today hero | Brief 08 `heroSource`: bundle key, then plate, then flat tint. Fixture day is Halifax. |
-| Client network | Forbidden today. `D:\projects\tripplanner\client\CMakeLists.txt` raises `FATAL_ERROR` on Network, Http, and WebSockets. `D:\projects\tripplanner\client\tools\verify-ui.ps1` lines 41–65 scan `src`, `qml`, and every `CMakeLists.txt`. The C++ pattern is `QNetwork\|QHttp\|PocketBase\|:8091\|http://\|https://`. The QML pattern is `XMLHttpRequest\|WebSocket\|http://\|https://`. The CMake pattern is `find_package(Qt6.*Network\|Qt6::Network\|Qt6::Http\|http://\|https://`. A CMake line that matches `FATAL_ERROR` is skipped. The pass line is `PASS no-network`. |
-| Client data | `D:\projects\tripplanner\client\fixtures\escape_day6.json` → `FixtureTrip` → ViewModels → QML. The day field is `portTitle` (example `"Halifax, Canada"`). `D:\projects\tripplanner\client\src\fixture\TripData.h` has no `country` and no `port_name`. |
-| Server `artworks` | Live. Migration `D:\projects\tripplanner\pb\pb_migrations\010_artworks.js`. T1. Partial unique index on `(subject_key, role)` for live statuses. |
-| Prompt and style | `D:\projects\tripplanner\pb\pb_hooks\artwork_prompt_lib.js` and the 2026.08.1 pack. `LEGAL_TRANSITIONS` already allows `generating → approved`. Do not reopen the table. |
-| Worker | `D:\projects\tripplanner\tools\artwork-worker.mjs` on dad2023. Success already writes `approved` (`D:\projects\tripplanner\tools\artwork-worker-lib.mjs`). Review is not required. Do not write `review`. |
-| Review CLI | `D:\projects\tripplanner\tools\artwork-review.mjs`. Brief 08 leftover. Not the happy path here. |
-| Export bundle | `D:\projects\tripplanner\tools\export-artwork-bundle.mjs` still feeds the QRC fallback. This brief does not remove it. |
+| Client network | Forbidden today. `D:\projects\tripplanner\client\CMakeLists.txt` raises `FATAL_ERROR` on Network, Http, and WebSockets. `D:\projects\tripplanner\tools\verify-ui.ps1` lines 41–65 scan `src`, `qml`, and every `CMakeLists.txt`. The C++ pattern is `QNetwork\|QHttp\|PocketBase\|:8091\|http://\|https://`. The QML pattern is `XMLHttpRequest\|WebSocket\|http://\|https://`. The CMake pattern is `find_package(Qt6.*Network\|Qt6::Network\|Qt6::Http\|http://\|https://`. A CMake line that matches `FATAL_ERROR` is skipped. The pass line is `PASS no-network`. |
+| Client data | `D:\projects\tripplanner\client\fixtures\escape_day6.json` → `FixtureTrip` → ViewModels → QML. The day field is `portTitle` (example `"Halifax, Canada"`). `D:\projects\tripplanner\client\fixture\TripData.h` has no `country` and no `port_name`. |
+| Server `artworks` | Live. Migration `D:\projects\tripplanner\host\pb_migrations\010_artworks.js`. T1. Partial unique index on `(subject_key, role)` for live statuses. |
+| Prompt and style | `D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js` and the 2026.08.1 pack. `LEGAL_TRANSITIONS` already allows `generating → approved`. Do not reopen the table. |
+| Worker | `D:\projects\tripplanner\host\tools\artwork-worker.mjs` on dad2023. Success already writes `approved` (`D:\projects\tripplanner\host\tools\artwork-worker-lib.mjs`). Review is not required. Do not write `review`. |
+| Review CLI | `D:\projects\tripplanner\host\tools\artwork-review.mjs`. Brief 08 leftover. Not the happy path here. |
+| Export bundle | `D:\projects\tripplanner\host\tools\export-artwork-bundle.mjs` still feeds the QRC fallback. This brief does not remove it. |
 
 ### Pain this brief closes
 
@@ -118,7 +118,7 @@ name. Do not build them here.
 | **K4** | **One image per stop.** A stop is `country` + `port_name` after **K21** parses `portTitle`. The subject key is the existing `days` key from **Brief 08 K5**. The fixture has no `country` or `port_name` keys. | Two days in one port share one postcard. |
 | **K5** | **Skip generate when live art exists.** Live art is a row in `approved` or `published` with an image file, for that `subject_key` and `role`. | A cache hit. No second generate. |
 | **K6** | **Worker success is approval.** The worker writes `approved` and attaches the file. There is no human step on the happy path. This **supersedes Brief 08 K11** for this channel. Reject stays later. | Kelby 2026-08-13. A successful render is done. |
-| **K7** | **Unlock Qt Network for `D:\projects\tripplanner\client\src\artwork\` and `tst_artwork_channel` only.** This **supersedes Brief 06 K1 and Brief 06 K20** for that directory and that test. QML stays off the network. Other C++ stays off the network. | The channel cannot exist without HTTP. The rest of the visual core stays fixture-honest. |
+| **K7** | **Unlock Qt Network for `D:\projects\tripplanner\host\` and `tst_artwork_channel` only.** This **supersedes Brief 06 K1 and Brief 06 K20** for that directory and that test. QML stays off the network. Other C++ stays off the network. | The channel cannot exist without HTTP. The rest of the visual core stays fixture-honest. |
 | **K8** | **QML computes nothing.** QML binds `Today.heroSource` and `Today.artworkState`. It does not build a URL, pick a fallback, or call HTTP. | **Brief 06 K7** still holds. |
 | **K9** | **Offline uses Brief 08 K19.** Plate plus stamp. Never a broken image. Never a stretched image. In-flight request also shows the plate. | A missing file must not produce an empty frame. |
 | **K10** | **Auth is the smallest editor login.** Email and password against `users`. Token stays in memory for the process. No keychain and no disk store in this brief. | T1 create needs an editor. File download needs a member. |
@@ -195,7 +195,7 @@ The client parses `portTitle` with **K21**, then filters `days` on the parsed pa
 The stamp in `TodayViewModel` splits on the first comma and uppercases the parts.
 That is display only. The channel does not send `HALIFAX`.
 
-`subjectKey()` in `D:\projects\tripplanner\pb\pb_hooks\artwork_prompt_lib.js` already builds
+`subjectKey()` in `D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js` already builds
 the slug from `country` and `port_name`. The client does not invent a second key format.
 It reads `subject_key` from the row it finds, or it asks the server create hook to stamp it.
 
@@ -294,7 +294,7 @@ when online.
 | Email override | Environment `TP_ARTWORK_EMAIL`. Default is the address above. |
 | Rights | Editor and member on the trip scope that owns the Escape days |
 | Token | In-memory on `ArtworkChannel`. Dropped on process exit. |
-| Seed | `D:\projects\tripplanner\tools\seed-artwork-client.mjs` creates the user and adds it to `scope.editors` and `scope.members`. It uses `TP_ADMIN_EMAIL` and `TP_ADMIN_PASSWORD`. It is idempotent. |
+| Seed | `D:\projects\tripplanner\host\tools\seed-artwork-client.mjs` creates the user and adds it to `scope.editors` and `scope.members`. It uses `TP_ADMIN_EMAIL` and `TP_ADMIN_PASSWORD`. It is idempotent. |
 
 This is the smallest login that can create an `artworks` row and download a protected file.
 A member-only user cannot create. A superuser is break-glass and is not the client identity.
@@ -315,8 +315,8 @@ published  -> superseded
 ```
 
 `generating → approved` is already true in
-`D:\projects\tripplanner\pb\pb_hooks\artwork_prompt_lib.js` (`LEGAL_TRANSITIONS`).
-`D:\projects\tripplanner\tests\artwork\prompt_resolve.test.js` already pins it.
+`D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js` (`LEGAL_TRANSITIONS`).
+`D:\projects\tripplanner\host\tests\artwork\prompt_resolve.test.js` already pins it.
 The worker already writes `approved`. Provenance must still be complete
 (**Brief 08 K14**). The image file must be present.
 
@@ -342,18 +342,18 @@ The worker does not write `review`.
 
 Collection count stays at the Brief 08 number. No new migration.
 `generating → approved` is already legal. Do not edit
-`D:\projects\tripplanner\pb\pb_hooks\artwork_prompt_lib.js` for this edge.
+`D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js` for this edge.
 No schema field is added.
 
 ### Worker
 
-`D:\projects\tripplanner\tools\artwork-worker-lib.mjs` already writes `status = "approved"`
+`D:\projects\tripplanner\host\tools\artwork-worker-lib.mjs` already writes `status = "approved"`
 on bytes. Do not reopen that write. Do not write `review`. Still upload the file. Still
 write the provenance fields. A zero-byte or wrong-size result still writes `failed`.
 
 ### Client types
 
-New directory: `D:\projects\tripplanner\client\src\artwork\`.
+New directory: `D:\projects\tripplanner\host\`.
 
 | Type | Role |
 |---|---|
@@ -371,7 +371,7 @@ Q_PROPERTY(QString artworkState READ artworkState NOTIFY artworkStateChanged)
 `heroSource` already exists from Brief 08. This brief changes its resolution to **K14**.
 `artworkState` is new.
 
-QML: `D:\projects\tripplanner\client\qml\components\JournalPhoto.qml` still binds
+QML: `D:\projects\tripplanner\features\today\qml\JournalPhoto.qml` still binds
 `source: Today.heroSource`. It gains no URL logic.
 
 ### Environment
@@ -522,7 +522,7 @@ Already green. Do not reopen.
 
 ### Seam 9 — status table (`tests\artwork\prompt_resolve.test.js`)
 
-Already green in `D:\projects\tripplanner\tests\artwork\prompt_resolve.test.js`.
+Already green in `D:\projects\tripplanner\host\tests\artwork\prompt_resolve.test.js`.
 Do not add `prompt.test.js`. That file does not exist. The gate lists
 `prompt_facts.test.js`, `prompt_resolve.test.js`, and `prompt_fill.test.js`.
 
@@ -533,21 +533,21 @@ Do not add `prompt.test.js`. That file does not exist. The gate lists
 | `requested` → `approved` | Still false |
 | Incomplete provenance on `approved` | Hook refuses. Worker only writes `approved` after it has the eight fields and the file |
 
-### Seam 10 — gate greps (`client\tools\verify-ui.ps1`)
+### Seam 10 — gate greps (`tools\verify-ui.ps1`)
 
 Align with the live script at lines 41–65. Do not drop `https://`.
 
 | Case | Expect |
 |---|---|
-| `QNetwork` / `QHttp` under `client\src\artwork\` | Allowed |
+| `QNetwork` / `QHttp` under `host\` | Allowed |
 | `QNetwork` in `client\tests\tst_artwork_channel.cpp` | Allowed |
-| `QNetwork` under any other `client\src\` path | Gate fail |
+| `QNetwork` under any other `client\` path | Gate fail |
 | QML: `XMLHttpRequest`, `WebSocket`, `http://`, `https://`, `QNetwork`, `:8091` | Gate fail |
 | C++ `src` and artwork: `:8091`, `100.102.12.105`, `http://`, `https://` | Gate fail |
 | CMake: `Qt6::Network` / `find_package(Qt6.*Network` on the artwork-linked target | Allowed |
 | CMake: `https://` outside a `FATAL_ERROR` line | Gate fail (keep the live CMake grep) |
 | CMake: `Qt6::WebSockets` or `Qt6::Http` without `FATAL_ERROR` | Gate fail |
-| `QNetworkArtworkTransport.cpp` never constructed | Gate fail (coverage: every `client\src\*.cpp` except `main.cpp` must load) |
+| `QNetworkArtworkTransport.cpp` never constructed | Gate fail (coverage: every `client\*.cpp` except `main.cpp` must load) |
 
 ---
 
@@ -556,28 +556,28 @@ Align with the live script at lines 41–65. Do not drop `https://`.
 ### `D:\projects\tripplanner\tools\verify.ps1`
 
 1. Keep the artwork test files from Brief 08.
-2. Do not remove `tests/artwork/worker_queue.test.js`. That file now pins `approved`.
+2. Do not remove `host/tests/artwork/worker_queue.test.js`. That file now pins `approved`.
 3. Collection count does not move.
 4. File stays ASCII only.
 
 ### `D:\projects\tripplanner\client\CMakeLists.txt`
 
 1. Remove the `FATAL_ERROR` on the Network module only. Keep `FATAL_ERROR` on WebSockets.
-2. Link `Qt6::Network` to the target that compiles `client\src\artwork\`.
+2. Link `Qt6::Network` to the target that compiles `host\`.
 3. `D:\projects\tripplanner\client\tests\CMakeLists.txt` registers `tst_artwork_channel`
    and links `Qt6::Network` on that test only.
 4. Keep the rest of the QRC bundle.
 
-### `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+### `D:\projects\tripplanner\tools\verify-ui.ps1`
 
 The live script greps three trees (lines 41–65) and prints `PASS no-network`. Change that
 block. Do not drop `https://`.
 
 1. **QML** (`client\qml\**\*.qml`): keep the live forbid list
    `XMLHttpRequest|WebSocket|http://|https://`. Also fail on `QNetwork` and `:8091`.
-2. **C++ outside artwork** (`client\src\**\*.{h,cpp}` except `client\src\artwork\`):
+2. **C++ outside artwork** (`client\**\*.{h,cpp}` except `host\`):
    keep the live pattern `QNetwork|QHttp|PocketBase|:8091|http://|https://`.
-3. **C++ inside artwork** (`client\src\artwork\`): allow `QNetwork` and `QHttp`.
+3. **C++ inside artwork** (`host\`): allow `QNetwork` and `QHttp`.
    Still fail on `:8091`, `100.102.12.105`, `http://`, `https://`, `PocketBase`.
 4. **Production transport test** (`client\tests\tst_artwork_channel.cpp`): allow
    `QNetwork`. Still fail on `:8091`.
@@ -642,8 +642,8 @@ No open question remains.
 | `D:\projects\tripplanner\docs\design-brief-06-ui-appearance.md` | Brief 06 K1, K7, K20 |
 | `D:\projects\tripplanner\docs\design-brief-08-artwork.md` | Brief 08 K5, K11, K12, K16, K19; worker; unique index; `heroSource` |
 | `D:\projects\tripplanner\docs\access-control-contract.md` | T1 create and view |
-| `D:\projects\tripplanner\client\CMakeLists.txt` | Network allow-list for `client/src/artwork/` |
-| `D:\projects\tripplanner\client\tools\verify-ui.ps1` | Greps to split |
+| `D:\projects\tripplanner\client\CMakeLists.txt` | Network allow-list for `host/` |
+| `D:\projects\tripplanner\tools\verify-ui.ps1` | Greps to split |
 
 ---
 

@@ -15,8 +15,8 @@
 > **File attribution changed on 2026-08-22. Every K constraint below still holds.**
 > The three enqueue files this brief named — `days_caption_lib.js`, `days_caption.pb.js`,
 > `occasions_caption.pb.js` — are **deleted**. Caption enqueue now runs on the shared derivation
-> engine in `pb/pb_hooks/pipeline/`, driven by `CAPTION_DESCRIPTOR` and the `CAPTION_OF` catalog
-> rows, through one wired half, `pb/pb_hooks/derive.pb.js`. The artwork files this brief points at
+> engine in `host/pb_hooks/pipeline/`, driven by `CAPTION_DESCRIPTOR` and the `CAPTION_OF` catalog
+> rows, through one wired half, `host/pb_hooks/derive.pb.js`. The artwork files this brief points at
 > for shape (`days_artwork_lib.js`, `days_artwork.pb.js`) are deleted for the same reason.
 > Read every filename below as the behaviour it names, not as a file that exists. The behaviours
 > map: skip-if-live vs restamp-and-supersede is `coalescePolicy`; pending-only (K25) is
@@ -46,19 +46,19 @@ This brief builds a pipeline that mirrors artwork for **text**: a request row, a
 | Piece | State |
 |---|---|
 | Polaroid picture | Brief 08 / 06b. Request → `artworks` → dad2023 ComfyUI → `file://` or QRC bundle. |
-| Polaroid caption | `TodayViewModel::postcardCaption()` at `D:\projects\tripplanner\client\src\TodayViewModel.cpp:354` returns `m_fixture->data().postcardNote`. No pipeline. |
-| QML paint | `D:\projects\tripplanner\client\qml\components\JournalPhoto.qml:42–52`. One `Text` on the polaroid foot. Dancing Script, 20 px, `Skin.muted`. `elide: Text.ElideRight`. **No wrap.** |
+| Polaroid caption | `TodayViewModel::postcardCaption()` at `D:\projects\tripplanner\client\TodayViewModel.cpp:354` returns `m_fixture->data().postcardNote`. No pipeline. |
+| QML paint | `D:\projects\tripplanner\features\today\qml\JournalPhoto.qml:42–52`. One `Text` on the polaroid foot. Dancing Script, 20 px, `Skin.muted`. `elide: Text.ElideRight`. **No wrap.** |
 | Fixture notes | `D:\projects\tripplanner\client\fixtures\escape_day6.json`. 17 `postcardNote` values. **Six** sea days say "a day at sea" (27 Sep; 30 Sep–3 Oct; 5 Oct). Port notes often start with the place ("ashore in Madeira"). None use sentence case or a terminal period. |
 | Stamp | `Today.stampPlace` / `stampRegion` already name the place in uppercase. A caption that repeats the place wastes the only line. |
 | Word budget | `Today.postcardCaption` is in the CHROME allow list in `D:\projects\tripplanner\client\tools\word_budget_check.py:41`. `tst_hero_chrome.cpp:58` pins the Halifax-day Today total at **26 words**, of which the current note is 5. |
-| Memories caption | `memories.caption` in `D:\projects\tripplanner\pb\pb_migrations\002_collections.js:274`. User capture. T4. Not this pipeline. |
-| Artwork facts | `ARTWORK_OF.days` in `D:\projects\tripplanner\pb\pb_hooks\catalog.js:18` reads `port_name`, `country`, `kind`, `date`. Subject key is `country` + `port_name`. **One image per stop.** |
-| Day schema | `days` has `date`, `kind`, `port_name`, `country`, `currency`, `ship_time_offset_min`. No weather field. Climate bands already exist per date in `D:\projects\tripplanner\data\packing_climate\packs\2026.08.1.json`. |
+| Memories caption | `memories.caption` in `D:\projects\tripplanner\host\pb_migrations\002_collections.js:274`. User capture. T4. Not this pipeline. |
+| Artwork facts | `ARTWORK_OF.days` in `D:\projects\tripplanner\host\pb_hooks\catalog.js:18` reads `port_name`, `country`, `kind`, `date`. Subject key is `country` + `port_name`. **One image per stop.** |
+| Day schema | `days` has `date`, `kind`, `port_name`, `country`, `currency`, `ship_time_offset_min`. No weather field. Climate bands already exist per date in `D:\projects\tripplanner\kit\data\packing_climate\packs\2026.08.1.json`. |
 | K9 | No words inside a generated image. Captions are QML text. |
 
 ### Why the image pipeline cannot carry this
 
-Artwork keys a stop as `country` + `port_name`. Two Halifax days share one postcard. The artwork day hook **does** enqueue sea days (`D:\projects\tripplanner\tests\artwork\days_request.test.js:97–117`): empty-country rows become `days:/atlantic` and `days:/atlantic-crossing`. Four crossing days share that second key, so a second request is skipped. If captions used the same key they would collapse those four days to one sentence. The product needs **17 distinct sentences**. The writer is also a different machine: a language model, not a diffusion graph. `artworks` carries `image`, `width`, `height`, `image_sha256`, and a ComfyUI worker. Putting text jobs in that table mixes two providers, two subject keys, and two uniqueness domains.
+Artwork keys a stop as `country` + `port_name`. Two Halifax days share one postcard. The artwork day hook **does** enqueue sea days (`D:\projects\tripplanner\host\tests\artwork\days_request.test.js:97–117`): empty-country rows become `days:/atlantic` and `days:/atlantic-crossing`. Four crossing days share that second key, so a second request is skipped. If captions used the same key they would collapse those four days to one sentence. The product needs **17 distinct sentences**. The writer is also a different machine: a language model, not a diffusion graph. `artworks` carries `image`, `width`, `height`, `image_sha256`, and a ComfyUI worker. Putting text jobs in that table mixes two providers, two subject keys, and two uniqueness domains.
 
 ### Pain this brief closes
 
@@ -96,7 +96,7 @@ Artwork keys a stop as `country` + `port_name`. Two Halifax days share one postc
 - ComfyUI as the caption writer.
 - A cloud LLM.
 - A change to `memories.caption`.
-- A Qt Network caption channel (that is a later brief, in the 06b shape). Brief 06b already links `Qt6::Network` under `D:\projects\tripplanner\client\src\artwork\`. This slice adds no Network outside that exception, and no `:8091` in QML.
+- A Qt Network caption channel (that is a later brief, in the 06b shape). Brief 06b already links `Qt6::Network` under `D:\projects\tripplanner\host\`. This slice adds no Network outside that exception, and no `:8091` in QML.
 - Occasion-card captions (a different surface). Occasion **titles** are hero-caption facts (**K23**). The whole detail sheet is not.
 - The §10.5 drafted journal entry.
 - The book-pack `captions.txt`.
@@ -116,18 +116,18 @@ Artwork keys a stop as `country` + `port_name`. Two Halifax days share one postc
 | **K3** | **ComfyUI vision / CLIP / BLIP is not a v1 input.** The writer does not look at the postcard. | The traveler already sees the picture. A describe-this-image pass restates the landmark and tends to open with the place name — the exact fault we must kill. It also couples caption jobs to image jobs, so a sea day with only a plate cannot get a caption. Distinctive facts come from the itinerary and a curated facts pack, not from pixels. |
 | **K4** | **Hybrid writer: facts + voice pack + local model + uniqueness gate + punctuation post-process.** Facts include the day's occasion titles, not only port/kind/climate/token. Not pure templates. Not a free chat call. | Pure templates collide on six sea days. A free chat call drifts and duplicates. Event edits must change the sentence (**K23**). The pack locks voice and bans. The model fills one short sentence. The gate enforces uniqueness. Punctuation is code. |
 | **K5** | **New sibling collection `captions`. Do not add a `caption` role to `artworks`.** | Artwork is one image per stop. A caption is one sentence per day. The image worker talks to ComfyUI and writes a file. The caption worker talks to Ollama and writes text. A shared table would overload `ARTWORK_OF`, the live unique index, and the provider interface. See Alternatives. |
-| **K6** | **Subject key is the day date, not `country` + `port_name`.** `CAPTION_OF.days.subjectKey = ["date"]`. Role is `hero`. Example: `days:2026-09-30`. **`trip` is required.** The live unique index is `(trip, subject_key, role)`. | Four Atlantic-crossing days share artwork key `days:/atlantic-crossing`. They must not share a caption key. Date is unique per trip calendar, not across trips. The hook stamps `trip` from the day. `days.trip` is required (`D:\projects\tripplanner\pb\pb_migrations\002_collections.js:67`). If PocketBase 0.39 rejects a relation column in the unique index, add required text `trip_id` (the day trip id) and index `(trip_id, subject_key, role)` instead. |
-| **K7** | **`captions` uses template T1** through `define()` in `D:\projects\tripplanner\pb\pb_hooks\collection_rules.js`. Superuser is break-glass for seed, not a second access model. | Same as `artworks`. Members read. Editors write. |
+| **K6** | **Subject key is the day date, not `country` + `port_name`.** `CAPTION_OF.days.subjectKey = ["date"]`. Role is `hero`. Example: `days:2026-09-30`. **`trip` is required.** The live unique index is `(trip, subject_key, role)`. | Four Atlantic-crossing days share artwork key `days:/atlantic-crossing`. They must not share a caption key. Date is unique per trip calendar, not across trips. The hook stamps `trip` from the day. `days.trip` is required (`D:\projects\tripplanner\host\pb_migrations\002_collections.js:67`). If PocketBase 0.39 rejects a relation column in the unique index, add required text `trip_id` (the day trip id) and index `(trip_id, subject_key, role)` instead. |
+| **K7** | **`captions` uses template T1** through `define()` in `D:\projects\tripplanner\host\pb_hooks\collection_rules.js`. Superuser is break-glass for seed, not a second access model. | Same as `artworks`. Members read. Editors write. |
 | **K8** | **`captions` is not in `PARENT_OF`.** The client (or request tool) supplies `scope`. `AFTER_WRITE` check `assertCaptionSubjectScope` requires equal scope with the day. | Same non-parent path as **Brief 08 K4** / outfits. |
-| **K9** | **A new catalog table `CAPTION_OF`** in `D:\projects\tripplanner\pb\pb_hooks\catalog.js`. Do not reuse `ARTWORK_OF` and do not add `captions` to `PARENT_OF`. | A new subject type is a table entry. Caption facts, key, and voice are not artwork style. |
-| **K10** | **Voice and day facts live in twinned packs**, gated like artwork styles. | Source of truth under `D:\projects\tripplanner\data\caption_voice\packs\` and `D:\projects\tripplanner\data\caption_facts\packs\`. JS twins under `pb\pb_hooks\`. `tools\sync-caption-voice.mjs` and `tools\sync-caption-facts.mjs` fail the server gate on drift. |
+| **K9** | **A new catalog table `CAPTION_OF`** in `D:\projects\tripplanner\host\pb_hooks\catalog.js`. Do not reuse `ARTWORK_OF` and do not add `captions` to `PARENT_OF`. | A new subject type is a table entry. Caption facts, key, and voice are not artwork style. |
+| **K10** | **Voice and day facts live in twinned packs**, gated like artwork styles. | Source of truth under `D:\projects\tripplanner\kit\data\caption_voice\packs\` and `D:\projects\tripplanner\kit\data\caption_facts\packs\`. JS twins under `host\pb_hooks\`. `tools\sync-caption-voice.mjs` and `tools\sync-caption-facts.mjs` fail the server gate on drift. |
 | **K11** | **Uniqueness is a reject/retry loop**, not a hope. Ledger is other rows on the same `trip` with non-empty `text` and a **different** `subject_key`. Skip empty `text`. Exclude `superseded` / `rejected` / `failed`. Word 3-gram Jaccard > 0.34 or char 4-gram Jaccard > 0.55 fails. Jaccard is 0 when either side has fewer than `n` grams. Also reject a shared opening bigram, a place-name opener, a banned stem, and a length miss. **`uniqueness_score` is the max of the two Jaccards** against the worst peer. Max **5 uniqueness** attempts (each persists `attempt` + `seed` on the generating row). Max **3 provider** failures (`provider_fails`, same seed). Then `failed`. | 17 short sentences will collide without a ledger. A `--retry` of Halifax must not be compared to the published Halifax line. A crash must not lose the attempt count. Provider timeouts must not burn uniqueness seeds. |
 | **K12** | **Punctuation is a pure post-process** in `caption_lib.js`. The stored `text` is display-ready. The ViewModel does not re-punctuate. | QML computes nothing (**Brief 06 K7**). Sentence case + terminal `.` is format, not authorship. Doing it at write time keeps the bundle and the screen identical. |
 | **K13** | **Hard cap: 4–6 words and 28 characters**, including the period. Target 4–6 words and 18–27 characters. One sentence. No wrap. | Polaroid foot is one line, ~296 px. Eight English words almost never fit 28 characters (eight 3-letter words + spaces + period = 32). Six words of length 3 plus five spaces plus a period is 24 and fits. Punctuated Halifax is 5 words and 27 characters. Elide stays a defect, proven by a look-lock crop of the longest approved line (PR 7). |
 | **K14** | **Never start with the stamp place, the country, or a prefix stem.** After `normalize`, strip a leading `the` / `a` / `an`, then test the opener. Prefix stems (`a day at`, `a day in`, `ashore in`, `another day`) are start-of-string. Marketing words (`beautiful`, `stunning`, `unforgettable`, `breathtaking`) are whole-word hits **anywhere**. | `The Halifax dawn.` must fail. `New morning light.` must pass (trip-wide splits are not banned). `The stunning rock.` must fail. `A day at sea.` must fail. |
-| **K15** | **Worker success that passes every gate writes `approved`.** The first Escape batch is auto-approve (**Q4**). `--hold` remains an optional worker and request flag for later batches; default is off. It is not the first-batch path. `caption-review.mjs` can still reject after the fact. **`--hold` is caption-only.** Artwork `parseWorkerFlags` has no such flag (`D:\projects\tripplanner\tools\artwork-worker-lib.mjs:45–61`). Do not copy that parser blindly. | Kelby 2026-08-14: first 17 do not wait on a scan. There is no path that skips the uniqueness gate. |
+| **K15** | **Worker success that passes every gate writes `approved`.** The first Escape batch is auto-approve (**Q4**). `--hold` remains an optional worker and request flag for later batches; default is off. It is not the first-batch path. `caption-review.mjs` can still reject after the fact. **`--hold` is caption-only.** Artwork `parseWorkerFlags` has no such flag (`D:\projects\tripplanner\host\tools\artwork-worker-lib.mjs:45–61`). Do not copy that parser blindly. | Kelby 2026-08-14: first 17 do not wait on a scan. There is no path that skips the uniqueness gate. |
 | **K16** | **PR 1–5 and PR 6 deliver the server pipeline and a look-lock bundle.** `export-caption-bundle.mjs` still writes `D:\projects\tripplanner\client\assets\captions\captions_manifest.json`. `postcardCaption()` prefers last-good live text, then the bundle, then `postcardNote`. **PR 6b** adds a live caption channel that reuses Brief 06b `ArtworkTransport` / `QNetworkArtworkTransport`. No second Network stack. | The fixture client cannot edit events yet. Look-lock still needs a bundle. Event-driven refresh cannot wait for a later brief: server coalesce must exist before the first live editor. |
-| **K17** | **Agents must not author `text` or `postcardNote`.** The only writers are the worker and Kelby `--override`. **`--override` is the finished sentence, not a prompt.** A passing override stamps `text` / `text_raw` / `text_hash`, sets `prompt_source = override`, and lands at `approved` (or `review` if the request tool is passed `--hold`). The worker never calls `generate()` on that row. A failing override is a 400. **Do not copy** `D:\projects\tripplanner\tools\artwork-request-lib.mjs` override semantics (that flag is an image prompt; the image worker still renders). | Product ruling. Artwork override and caption override are different types. |
+| **K17** | **Agents must not author `text` or `postcardNote`.** The only writers are the worker and Kelby `--override`. **`--override` is the finished sentence, not a prompt.** A passing override stamps `text` / `text_raw` / `text_hash`, sets `prompt_source = override`, and lands at `approved` (or `review` if the request tool is passed `--hold`). The worker never calls `generate()` on that row. A failing override is a 400. **Do not copy** `D:\projects\tripplanner\host\tools\artwork-request-lib.mjs` override semantics (that flag is an image prompt; the image worker still renders). | Product ruling. Artwork override and caption override are different types. |
 | **K18** | **Climate bands are readable facts. No new `days.weather` field.** The caption hook may read the packing climate pack by date (`t_low_c`, `t_high_c`, `precip_likely`, `port_tags`). | Climate already exists and is gated. A new weather column is a live schema change we do not need. Climate is climatology, not a forecast; the voice pack must not claim a live sky. |
 | **K19** | **The caption model runs on CPU on dad2023.** It must not take the 4070 from ComfyUI. | 128 GB system RAM. A 3B model is fine on CPU. Image jobs keep VRAM. |
 | **K20** | **Notification text stays generic.** A caption never enters a push title or body. | Existing product law. Captions are itinerary colour, not secrets, but push is not a caption surface. |
@@ -137,7 +137,7 @@ Artwork keys a stop as `country` + `port_name`. Two Halifax days share one postc
 | **K24** | **The worker re-reads `days` + that day's `occasions` at generate time.** It does not trust a snapshot frozen on the first dirty signal. Before each `generate` call and again before writing `approved`, it rebuilds the snapshot and `facts_hash`. If the hash moved, it restamps prompt/seed and continues `generateLoop` (not a uniqueness miss). Offline edit A then edit B then online → one generate that sees A+B. | A hook that queued on edit A would otherwise miss edit B. |
 | **K25** | **At most one pending hero row** (`requested` / `generating` / `review`) per `(trip, subject_key, role)`. A later dirty signal restamps that row's `facts_json`, `facts_hash`, prompt, and seed. It does not enqueue a second job. An `approved` or `published` row with a different `facts_hash` causes a **new** `requested` row with `supersedes` set (same as `--retry`). Last-good `text` stays on the old row. The pending unique index **excludes** `approved` and `published` so last-good and refresh can coexist. No `stale` field. | Artwork skips when any live row exists, including `approved`. Captions cannot: a finished sentence must refresh. (2026-08-22: that comparison was `days_artwork_lib.js`, now deleted. The two behaviours are `coalescePolicy: "skip-if-live"` and `"restamp-and-supersede"` in `pipeline/descriptors.js`, with `liveStatuses` / `lastGoodStatuses` carrying the pending-only rule. `coalesce.decide` raises on any third policy, so neither side can inherit the other's default.) PocketBase 0.39 rejects `WHERE IN`; the index uses `status !=` for terminal **and** `approved` / `published`. |
 | **K26** | **Last-good caption stays on screen** until a newer `approved` text arrives. Generate fail, poll timeout, or forever-offline does not blank the polaroid foot. `postcardCaption()` order: channel last-good, then bundle, then `postcardNote`, then empty. | A missing line under the stamp is worse than a slightly old line. |
-| **K27** | **Server coalesce is in this brief. Client dirty-queue is not, until the first event-edit surface.** `days_caption.pb.js` and `occasions_caption.pb.js` run after successful writes (same after-success shape as `D:\projects\tripplanner\pb\pb_hooks\days_artwork.pb.js`). Occasion delete loads the parent `day` and dirties that day. The Brief 06 client cannot edit events today; hooks still land so the first live editor cannot flood jobs. PR 6b reuses `ArtworkTransport` for a `CaptionChannel` when that editor exists. Offline event edits stay local until sync; one request per dirty day after a successful event sync. **[2026-08-22, attribution only: those three files are deleted. The same after-success shape now runs from `pb\pb_hooks\derive.pb.js`, and the occasion-write-dirties-its-day rule is `CAPTION_OF.days.dirtySignals`. Occasion delete is still registered and still dirties the parent day. The constraint is unchanged.]** | Kelby: multiple offline changes → one online generate from the latest day state. |
+| **K27** | **Server coalesce is in this brief. Client dirty-queue is not, until the first event-edit surface.** `days_caption.pb.js` and `occasions_caption.pb.js` run after successful writes (same after-success shape as `D:\projects\tripplanner\host\pb_hooks\days_artwork.pb.js`). Occasion delete loads the parent `day` and dirties that day. The Brief 06 client cannot edit events today; hooks still land so the first live editor cannot flood jobs. PR 6b reuses `ArtworkTransport` for a `CaptionChannel` when that editor exists. Offline event edits stay local until sync; one request per dirty day after a successful event sync. **[2026-08-22, attribution only: those three files are deleted. The same after-success shape now runs from `host\pb_hooks\derive.pb.js`, and the occasion-write-dirties-its-day rule is `CAPTION_OF.days.dirtySignals`. Occasion delete is still registered and still dirties the parent day. The constraint is unchanged.]** | Kelby: multiple offline changes → one online generate from the latest day state. |
 
 ---
 
@@ -208,7 +208,7 @@ PR 1–5 and PR 6 stay fixture-honest for look-lock: the bundle is still a build
 A caption subject is a `days` row. `CAPTION_OF` declares what the writer may read.
 
 ```js
-// D:\projects\tripplanner\pb\pb_hooks\catalog.js  — new export
+// D:\projects\tripplanner\host\pb_hooks\catalog.js  — new export
 CAPTION_OF: {
   days: {
     roles: ["hero"],
@@ -220,9 +220,9 @@ CAPTION_OF: {
 }
 ```
 
-`occasionFacts` is not a `days` column. The hook and the worker load `occasions` where `day` equals the subject id (`PARENT_OF.occasions` is `day` → `days`, `D:\projects\tripplanner\pb\pb_hooks\catalog.js:29`). Title for the snapshot and the prompt is `label` if non-empty, else `kind`. `start` is sort only. `002_collections.js:95–121` plus `008_timeline_fields.js` are the live occasion fields. Do not read `activities`.
+`occasionFacts` is not a `days` column. The hook and the worker load `occasions` where `day` equals the subject id (`PARENT_OF.occasions` is `day` → `days`, `D:\projects\tripplanner\host\pb_hooks\catalog.js:29`). Title for the snapshot and the prompt is `label` if non-empty, else `kind`. `start` is sort only. `002_collections.js:95–121` plus `008_timeline_fields.js` are the live occasion fields. Do not read `activities`.
 
-`AFTER_WRITE` gains `captions: "assertCaptionSubjectScope"`. That name must also land in `AFTER_WRITE_IMPL` in `D:\projects\tripplanner\pb\pb_hooks\scope_lib.js`. `resolveAfterWriteCheck` throws `"catalog AFTER_WRITE names unknown check"` if the catalog names a function that is not in the impl map (`D:\projects\tripplanner\tests\artwork\catalog.test.js` pins the 1:1 match). The body stays in `after_write_lib.js`. `scope_lib.js` exports a thin wrapper, same as `assertArtworkSubjectScope` at `scope_lib.js:339–344`.
+`AFTER_WRITE` gains `captions: "assertCaptionSubjectScope"`. That name must also land in `AFTER_WRITE_IMPL` in `D:\projects\tripplanner\host\pb_hooks\scope_lib.js`. `resolveAfterWriteCheck` throws `"catalog AFTER_WRITE names unknown check"` if the catalog names a function that is not in the impl map (`D:\projects\tripplanner\host\tests\artwork\catalog.test.js` pins the 1:1 match). The body stays in `after_write_lib.js`. `scope_lib.js` exports a thin wrapper, same as `assertArtworkSubjectScope` at `scope_lib.js:339–344`.
 
 Derived context is resolved by the hook and passed into the pure lib. The lib reads no clock and no database.
 
@@ -268,7 +268,7 @@ If `facts_hash` on the live pending or last-good row equals the new hash, enqueu
 
 **`slotOf(kind)`.** `embark`, `sea`, `port`, `disembark` map to themselves. `drive`, `rest`, and any other `days.kind` (`002_collections.js:74`) map to `port`. Unknown kinds are not a create error. A rest day still wants a caption.
 
-**`placeTokens(day, siblingDays)`.** Build a unique list, lower-cased, accents stripped with the same NFD + strip combining-marks path as `slugPart` in `D:\projects\tripplanner\pb\pb_hooks\artwork_prompt_lib.js:150–156`:
+**`placeTokens(day, siblingDays)`.** Build a unique list, lower-cased, accents stripped with the same NFD + strip combining-marks path as `slugPart` in `D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js:150–156`:
 
 1. Full `port_name`, full `country`, and `sea_name` of **this** day.
 2. Whitespace or comma splits of **this day's** strings only. Drop a split shorter than 4 letters (`de`, `NS`, `UK`, `New`). Keep `York`, `Sydney`, `Halifax`, `Atlantic`, `crossing`.
@@ -280,7 +280,7 @@ The `facts` list is an allow list and a privacy control. A booking reference, a 
 
 ### Why per-day, with numbers
 
-Escape days from `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` `DAY_DEFS`:
+Escape days from `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` `DAY_DEFS`:
 
 | Day | Date | Kind | Port | Artwork key (stop) | Caption key (day) | Current note |
 |---|---|---|---|---|---|---|
@@ -300,9 +300,9 @@ Artwork still enqueues those sea days. Days 5–8 share one live artwork row. Da
 
 ### Voice pack
 
-Source: `D:\projects\tripplanner\data\caption_voice\packs\2026.08.1.json`  
-Twin: `D:\projects\tripplanner\pb\pb_hooks\caption_voice_pack.js`  
-Gate: `D:\projects\tripplanner\tools\sync-caption-voice.mjs`
+Source: `D:\projects\tripplanner\kit\data\caption_voice\packs\2026.08.1.json`  
+Twin: `D:\projects\tripplanner\host\pb_hooks\caption_voice_pack.js`  
+Gate: `D:\projects\tripplanner\host\tools\sync-caption-voice.mjs`
 
 ```json
 {
@@ -354,9 +354,9 @@ The locked default model is **`llama3.2:3b` on CPU** (**Q1**). `model_id` in the
 
 ### Facts pack
 
-Source: `D:\projects\tripplanner\data\caption_facts\packs\2026.08.1.json`  
-Twin: `D:\projects\tripplanner\pb\pb_hooks\caption_facts_pack.js`  
-Gate: `D:\projects\tripplanner\tools\sync-caption-facts.mjs`
+Source: `D:\projects\tripplanner\kit\data\caption_facts\packs\2026.08.1.json`  
+Twin: `D:\projects\tripplanner\host\pb_hooks\caption_facts_pack.js`  
+Gate: `D:\projects\tripplanner\host\tools\sync-caption-facts.mjs`
 
 This pack is leftover shape from PR 1 (date → slot, empty unsigned tokens). It is **not** writer fuel. Distinctive facts come from `deriveDistinctive` on the day's occasions, slot, sea-run, and climate. Do not paste tokens here. Do not mark `signed: true`.
 
@@ -403,7 +403,7 @@ Halifax (`t_high_c` 15, `precip_likely` true) → `["wet", "cool"]`. Pin that.
 
 ### Pure caption library
 
-`D:\projects\tripplanner\pb\pb_hooks\caption_lib.js`. Pure. Requires the voice pack, the facts pack, and the climate pack. **PR 1 does not import `catalog.js`.** Every function that needs `CAPTION_OF` takes `spec` as an argument. PR 2's hook loads `CAPTION_OF` and injects it. No database, no clock, no network, no randomness.
+`D:\projects\tripplanner\host\pb_hooks\caption_lib.js`. Pure. Requires the voice pack, the facts pack, and the climate pack. **PR 1 does not import `catalog.js`.** Every function that needs `CAPTION_OF` takes `spec` as an argument. PR 2's hook loads `CAPTION_OF` and injects it. No database, no clock, no network, no randomness.
 
 | Export | Input | Output |
 |---|---|---|
@@ -434,7 +434,7 @@ Halifax (`t_high_c` 15, `precip_likely` true) → `["wet", "cool"]`. Pin that.
 | `acceptGeneration(raw, row, ledger, voice)` | model output | `{ ok, text, reasons[], uniqueness_score }` |
 | `ledgerRows(rows, selfKey)` | all trip captions, this subject key | rows with non-empty `text` and a different `subject_key` |
 
-`LEGAL_TRANSITIONS` copy the artwork table in `D:\projects\tripplanner\pb\pb_hooks\artwork_prompt_lib.js:33–39`, including `generating → approved`, plus two caption-only pairs: `review → requested` (dirty coalesce) and `approved → superseded` (newer approved wins).
+`LEGAL_TRANSITIONS` copy the artwork table in `D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js:33–39`, including `generating → approved`, plus two caption-only pairs: `review → requested` (dirty coalesce) and `approved → superseded` (newer approved wins).
 
 Provenance fields (eight, parallel to **Brief 08 K14**):
 
@@ -622,7 +622,7 @@ A script capital is wide. 296 / 12 ≈ 25 characters is comfortable. The current
 
 ### Client binding (this slice)
 
-Do **not** reuse `FixtureTrip::loadManifest`. That function clears `m_manifest` and fills `ArtworkEntry` from `file` / `w` / `h` / `sha256` (`D:\projects\tripplanner\client\src\fixture\FixtureTrip.cpp:145–169`). Reuse would destroy the artwork map.
+Do **not** reuse `FixtureTrip::loadManifest`. That function clears `m_manifest` and fills `ArtworkEntry` from `file` / `w` / `h` / `sha256` (`D:\projects\tripplanner\client\fixture\FixtureTrip.cpp:145–169`). Reuse would destroy the artwork map.
 
 Add:
 
@@ -640,7 +640,7 @@ Add:
 3. Else `postcardNote`.
 4. Else empty.
 
-PR 6 implements steps 2–4 only. PR 6b inserts step 1 using the same `ArtworkTransport` as postcards (`D:\projects\tripplanner\client\src\artwork\ArtworkTransport.h`). New type `CaptionChannel` beside `ArtworkChannel`. Same `TP_URL` / editor login. It lists `captions` for the visible day's `subject_key`, prefers `approved` then `published` with non-empty `text`, caches that string under app data (mirror `ArtworkCache` names, not files of pixels). Failed or pending rows do not replace last-good. QML is unchanged: `text: Today.postcardCaption`. No new string literal. No second Network stack.
+PR 6 implements steps 2–4 only. PR 6b inserts step 1 using the same `ArtworkTransport` as postcards (`D:\projects\tripplanner\host\ArtworkTransport.h`). New type `CaptionChannel` beside `ArtworkChannel`. Same `TP_URL` / editor login. It lists `captions` for the visible day's `subject_key`, prefers `approved` then `published` with non-empty `text`, caches that string under app data (mirror `ArtworkCache` names, not files of pixels). Failed or pending rows do not replace last-good. QML is unchanged: `text: Today.postcardCaption`. No new string literal. No second Network stack.
 
 The Brief 06 client cannot add, edit, or delete occasions today. A client dirty-queue (batch offline event edits, then one `ensureHeroCaption` after sync) lands with the first event-edit surface. Server hooks still coalesce those writes when they reach `:8091`.
 
@@ -673,25 +673,25 @@ Look-lock and `tst_theme.qml` pin the exported Halifax bundle string (`Three wet
 
 ### No client HTTP in this slice
 
-No new type under `D:\projects\tripplanner\client\src\artwork\` in this slice's first PRs. Brief 06b already links `Qt6::Network` for artwork and captions. This slice adds no Network outside that exception and no `:8091` in QML. `CLAUDE.md` records the 06b exception. `CaptionChannel` landed in PR 6b.
+No new type under `D:\projects\tripplanner\host\` in this slice's first PRs. Brief 06b already links `Qt6::Network` for artwork and captions. This slice adds no Network outside that exception and no `:8091` in QML. `CLAUDE.md` records the 06b exception. `CaptionChannel` landed in PR 6b.
 
 ### Tools
 
 | File | Role |
 |---|---|
-| `D:\projects\tripplanner\tools\sync-caption-voice.mjs` | Pack twin gate. Copy `sync-artwork-styles.mjs`. |
-| `D:\projects\tripplanner\tools\sync-caption-facts.mjs` | Facts twin gate. |
-| `D:\projects\tripplanner\tools\caption-request.mjs` | Create rows. `--subject days:<id>`, `--trip <id>`, `--retry`, `--override "…"`, `--hold`. Override is the finished sentence (K17), not an artwork-style prompt. |
-| `D:\projects\tripplanner\tools\caption-request-lib.mjs` | Pure cores. Tests call functions, not a shell. |
-| `D:\projects\tripplanner\tools\caption-worker.mjs` | dad2023. Poll, lease, generate, gate, approve or fail. Skips override rows. `--hold` is caption-only. |
-| `D:\projects\tripplanner\tools\caption-worker-lib.mjs` | Pure lease / attempt / accept helpers. |
-| `D:\projects\tripplanner\tools\caption-providers\index.mjs` | `getProvider(id)`. Unknown id → named error. |
-| `D:\projects\tripplanner\tools\caption-providers\ollama-local.mjs` | Default writer. |
-| `D:\projects\tripplanner\tools\caption-providers\ollama-http.mjs` | Thin `fetch` wrappers. **Exclude from coverage** the same way `comfy-http.mjs` is excluded. |
-| `D:\projects\tripplanner\tools\caption-providers\fake.mjs` | Tests. Returns scripted text. |
-| `D:\projects\tripplanner\tools\caption-review.mjs` | `--summary`, `--list`, `--approve`, `--reject --note`. |
-| `D:\projects\tripplanner\tools\export-caption-bundle.mjs` | Approved → manifest. Marks `published`. Supersedes older live rows. |
-| `D:\projects\tripplanner\tools\caption-reproduce.mjs` | Rebuild prompt hash. No claim of bit-identical model output. |
+| `D:\projects\tripplanner\host\tools\sync-caption-voice.mjs` | Pack twin gate. Copy `sync-artwork-styles.mjs`. |
+| `D:\projects\tripplanner\host\tools\sync-caption-facts.mjs` | Facts twin gate. |
+| `D:\projects\tripplanner\host\tools\caption-request.mjs` | Create rows. `--subject days:<id>`, `--trip <id>`, `--retry`, `--override "…"`, `--hold`. Override is the finished sentence (K17), not an artwork-style prompt. |
+| `D:\projects\tripplanner\host\tools\caption-request-lib.mjs` | Pure cores. Tests call functions, not a shell. |
+| `D:\projects\tripplanner\host\tools\caption-worker.mjs` | dad2023. Poll, lease, generate, gate, approve or fail. Skips override rows. `--hold` is caption-only. |
+| `D:\projects\tripplanner\host\tools\caption-worker-lib.mjs` | Pure lease / attempt / accept helpers. |
+| `D:\projects\tripplanner\host\tools\caption-providers\index.mjs` | `getProvider(id)`. Unknown id → named error. |
+| `D:\projects\tripplanner\host\tools\caption-providers\ollama-local.mjs` | Default writer. |
+| `D:\projects\tripplanner\host\tools\caption-providers\ollama-http.mjs` | Thin `fetch` wrappers. **Exclude from coverage** the same way `comfy-http.mjs` is excluded. |
+| `D:\projects\tripplanner\host\tools\caption-providers\fake.mjs` | Tests. Returns scripted text. |
+| `D:\projects\tripplanner\host\tools\caption-review.mjs` | `--summary`, `--list`, `--approve`, `--reject --note`. |
+| `D:\projects\tripplanner\host\tools\export-caption-bundle.mjs` | Approved → manifest. Marks `published`. Supersedes older live rows. |
+| `D:\projects\tripplanner\host\tools\caption-reproduce.mjs` | Rebuild prompt hash. No claim of bit-identical model output. |
 
 Flags on the worker: `--max-captions`, `--lease-minutes` (default 10), `--provider ollama-local`, `--hold`, `--interval-seconds`. `--hold` default is off. First Escape batch does not pass it (**Q4**). `--hold` does not exist on the artwork worker. Parse it in `caption-worker-lib.mjs`, not by copying `parseWorkerFlags`.
 
@@ -729,7 +729,7 @@ No image bytes. No ComfyUI graph.
 
 `params_json` on the row includes `timeout_ms: 15000` (default). The HTTP wrapper must fail the attempt when the call exceeds that budget. Named error `provider timed out`. No hang. Artwork ComfyUI uses 600000 ms (`sdxl-comfyui.mjs:188`); captions do not copy that number.
 
-HTTP wrappers live alone in `ollama-http.mjs`. Decisions (`buildGenerateBody`, `classifyGenerateResult`, `nextProviderRetry`) live in pure helpers in `ollama-local.mjs` or `caption-worker-lib.mjs`. The server gate adds `--test-coverage-exclude=tools/caption-providers/ollama-http.mjs` only.
+HTTP wrappers live alone in `ollama-http.mjs`. Decisions (`buildGenerateBody`, `classifyGenerateResult`, `nextProviderRetry`) live in pure helpers in `ollama-local.mjs` or `caption-worker-lib.mjs`. The server gate adds `--test-coverage-exclude=host/tools/caption-providers/ollama-http.mjs` only.
 
 PR 4 adds a mocked-HTTP test of `ollama-local.mjs`: `stop` is on the body, `timeout_ms` fires, `seed` is forwarded. Live Ollama is not required to merge.
 
@@ -739,7 +739,7 @@ PR 4 adds a mocked-HTTP test of `ollama-local.mjs`: `stop` is on the body, `time
 
 ### Migration `011_captions.js`
 
-`define("captions", "T1", [ … ])` from `D:\projects\tripplanner\pb\pb_hooks\collection_rules.js`. Collection count +1. Migration count +1.
+`define("captions", "T1", [ … ])` from `D:\projects\tripplanner\host\pb_hooks\collection_rules.js`. Collection count +1. Migration count +1.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -782,16 +782,16 @@ No `file` field. Down migration deletes `captions` only.
 
 | File | Change |
 |---|---|
-| `D:\projects\tripplanner\pb\pb_hooks\catalog.js` | Add `CAPTION_OF`. Add `captions: "assertCaptionSubjectScope"` to `AFTER_WRITE`. Do not add `captions` to `PARENT_OF`. Do not add `hero` to `ARTWORK_OF.days.roles`. |
-| `D:\projects\tripplanner\pb\pb_hooks\after_write_lib.js` | `assertCaptionSubjectScope` — clone of `assertArtworkSubjectScope` against `CAPTION_OF`. |
-| `D:\projects\tripplanner\pb\pb_hooks\scope_lib.js` | Thin wrapper `assertCaptionSubjectScope` that requires the after-write body. Add the name to `AFTER_WRITE_IMPL`. Without this, every captions write throws `"catalog AFTER_WRITE names unknown check"`. |
-| `D:\projects\tripplanner\pb\pb_hooks\caption_lib.js` | New. Pure. Spec-injected. |
-| `D:\projects\tripplanner\pb\pb_hooks\caption_voice_pack.js` | Generated twin. |
-| `D:\projects\tripplanner\pb\pb_hooks\caption_facts_pack.js` | Generated twin. |
-| `D:\projects\tripplanner\pb\pb_hooks\caption.pb.js` | New. Thin. On create, resolve snapshot/hash/prompt (or the override path) and stamp versions. On update, `nextStatusAllowed` + `provenanceComplete`. Allow `attempt` / `seed` / `error` / `uniqueness_score` / `provider_fails` / `facts_json` / `facts_hash` / `prompt` restamp while `requested` or `generating`. Freeze provenance at `approved`. `review → requested` is legal only for a dirty coalesce. `approved → superseded` is legal when a newer approved row wins. Load the lib inside the callback. |
-| ~~`pb\pb_hooks\days_caption_lib.js`~~ → `pb\pb_hooks\pipeline\` | Superseded 2026-08-22. Pure enqueue/coalesce — `canonical` compare, find pending, restamp or create retry — is now `coalesce.decide` under `coalescePolicy: "restamp-and-supersede"`. It still **does not** treat `approved` as a skip; artwork's opposite policy is `skip-if-live`. |
-| ~~`pb\pb_hooks\days_caption.pb.js`~~ → `pb\pb_hooks\derive.pb.js` | Superseded 2026-08-22. `onRecordAfterCreateSuccess` / `AfterUpdateSuccess` on `days` still fire, from the one wired half. After-success so the day has an id. |
-| ~~`pb\pb_hooks\occasions_caption.pb.js`~~ → `CAPTION_OF.days.dirtySignals` | Superseded 2026-08-22. After create/update/**delete** success on `occasions`, the engine resolves the dirty signal to the parent `day` and enqueues for that day. Delete still dirties the parent day; `derive.pb.js` registers delete for exactly this reason. |
+| `D:\projects\tripplanner\host\pb_hooks\catalog.js` | Add `CAPTION_OF`. Add `captions: "assertCaptionSubjectScope"` to `AFTER_WRITE`. Do not add `captions` to `PARENT_OF`. Do not add `hero` to `ARTWORK_OF.days.roles`. |
+| `D:\projects\tripplanner\host\pb_hooks\after_write_lib.js` | `assertCaptionSubjectScope` — clone of `assertArtworkSubjectScope` against `CAPTION_OF`. |
+| `D:\projects\tripplanner\host\pb_hooks\scope_lib.js` | Thin wrapper `assertCaptionSubjectScope` that requires the after-write body. Add the name to `AFTER_WRITE_IMPL`. Without this, every captions write throws `"catalog AFTER_WRITE names unknown check"`. |
+| `D:\projects\tripplanner\host\pb_hooks\caption_lib.js` | New. Pure. Spec-injected. |
+| `D:\projects\tripplanner\host\pb_hooks\caption_voice_pack.js` | Generated twin. |
+| `D:\projects\tripplanner\host\pb_hooks\caption_facts_pack.js` | Generated twin. |
+| `D:\projects\tripplanner\host\pb_hooks\caption.pb.js` | New. Thin. On create, resolve snapshot/hash/prompt (or the override path) and stamp versions. On update, `nextStatusAllowed` + `provenanceComplete`. Allow `attempt` / `seed` / `error` / `uniqueness_score` / `provider_fails` / `facts_json` / `facts_hash` / `prompt` restamp while `requested` or `generating`. Freeze provenance at `approved`. `review → requested` is legal only for a dirty coalesce. `approved → superseded` is legal when a newer approved row wins. Load the lib inside the callback. |
+| ~~`host\pb_hooks\days_caption_lib.js`~~ → `host\pb_hooks\pipeline\` | Superseded 2026-08-22. Pure enqueue/coalesce — `canonical` compare, find pending, restamp or create retry — is now `coalesce.decide` under `coalescePolicy: "restamp-and-supersede"`. It still **does not** treat `approved` as a skip; artwork's opposite policy is `skip-if-live`. |
+| ~~`host\pb_hooks\days_caption.pb.js`~~ → `host\pb_hooks\derive.pb.js` | Superseded 2026-08-22. `onRecordAfterCreateSuccess` / `AfterUpdateSuccess` on `days` still fire, from the one wired half. After-success so the day has an id. |
+| ~~`host\pb_hooks\occasions_caption.pb.js`~~ → `CAPTION_OF.days.dirtySignals` | Superseded 2026-08-22. After create/update/**delete** success on `occasions`, the engine resolves the dirty signal to the parent `day` and enqueues for that day. Delete still dirties the parent day; `derive.pb.js` registers delete for exactly this reason. |
 
 These hooks are in this brief (PR 3b), not later work. Artwork still enqueues sea days (`days_request.test.js:97–117`). Caption hooks must too. A burst of three occasion writes restamps one pending row. The request tool uses the same coalesce helper: a second `--subject` for a pending key restamps; it does not refuse as a live duplicate.
 
@@ -1011,7 +1011,7 @@ Fake provider returns a good line → `approved` (or `review` with `--hold`). `-
 
 ### Seam 7 — export (`tests\caption\export.test.js`)
 
-One approved row → one manifest entry, sha256 matches. One `published` plus one newer `approved` for the same date → newer publishes, older `published` becomes `superseded` (the live index allows this pair). Two `approved` rows cannot exist. `review` is skipped. Stale manifest key removed and reported. Concatenate `published` + `approved` the way `D:\projects\tripplanner\tools\export-artwork-bundle-lib.mjs:70–71` does.
+One approved row → one manifest entry, sha256 matches. One `published` plus one newer `approved` for the same date → newer publishes, older `published` becomes `superseded` (the live index allows this pair). Two `approved` rows cannot exist. `review` is skipped. Stale manifest key removed and reported. Concatenate `published` + `approved` the way `D:\projects\tripplanner\host\tools\export-artwork-bundle-lib.mjs:70–71` does.
 
 ### Seam 8 — client (`tst_fixture_trip.cpp`, `tst_today_view_model.cpp`, `tst_hero_chrome.cpp`)
 
@@ -1025,15 +1025,15 @@ One approved row → one manifest entry, sha256 matches. One `published` plus on
 
 1. Call `sync-caption-voice.mjs` and `sync-caption-facts.mjs` after the artwork sync.
 2. Append the `tests/caption/*.test.js` files named above. The gate does not glob.
-3. Coverage includes are generated from `pb/pb_hooks/*.js` and `tools/**/*.mjs|cjs` (Phase 0 step 0.11). Do not hand-maintain that list. Add new tests to the explicit `$testFiles` list.
-4. Exclude only `tools/caption-providers/ollama-http.mjs` (add to `$coverageExcludes` beside `comfy-http.mjs`).
+3. Coverage includes are generated from `host/pb_hooks/*.js` and `tools/**/*.mjs|cjs` (Phase 0 step 0.11). Do not hand-maintain that list. Add new tests to the explicit `$testFiles` list.
+4. Exclude only `host/tools/caption-providers/ollama-http.mjs` (add to `$coverageExcludes` beside `comfy-http.mjs`).
 5. Collection count +1. Migration count +1.
 6. File stays ASCII only.
 7. Synopsis becomes Briefs 01–09.
 
-### `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+### `D:\projects\tripplanner\tools\verify-ui.ps1`
 
-1. Keep the live no-network greps. Brief 06b already allows `Qt6::Network` under `client\src\artwork\` and `tst_artwork_channel`. Caption sources must not add Network outside that exception. Caption tools live outside `client\`.
+1. Keep the live no-network greps. Brief 06b already allows `Qt6::Network` under `host\` and `tst_artwork_channel`. Caption sources must not add Network outside that exception. Caption tools live outside `client\`.
 2. Add a captions-manifest check: every entry has `text`, `sha256`, `subject_key`; sha256 matches `text`; word count in 4..6; char count ≤ 28; no place-name opener against that day's `portTitle` (article strip + accent strip; trip-wide full names only).
 3. Do not require every fixture day to have an entry in v1. Missing keys use `postcardNote`.
 4. Word-budget bind list unchanged. Chrome numeric pin moves per **K22**.
@@ -1087,25 +1087,25 @@ No undecided question remains. **Q9** does not gate PR 7. The writer distinctive
 | `D:\projects\tripplanner\CLAUDE.md` | TDD, coverage floor, two gates, PowerShell wrapper |
 | `D:\projects\tripplanner\docs\design-brief-08-artwork.md` | Subject table, provenance, K9, pack twin, worker |
 | `D:\projects\tripplanner\docs\design-brief-06b-artwork-channel.md` | Transport and channel shape PR 6b reuses |
-| `D:\projects\tripplanner\pb\pb_hooks\derive.pb.js` | After-success enqueue. Was `days_artwork.pb.js`, deleted 2026-08-22. |
-| `D:\projects\tripplanner\pb\pb_hooks\pipeline\coalesce.js` | Skip-if-live vs restamp-and-supersede — captions must **not** skip `approved`. Was `days_artwork_lib.js`, deleted 2026-08-22. |
-| `D:\projects\tripplanner\pb\pb_hooks\pipeline\descriptors.js` | `CAPTION_DESCRIPTOR` — every caption-only behaviour this brief names, as slots |
+| `D:\projects\tripplanner\host\pb_hooks\derive.pb.js` | After-success enqueue. Was `days_artwork.pb.js`, deleted 2026-08-22. |
+| `D:\projects\tripplanner\host\pb_hooks\pipeline\coalesce.js` | Skip-if-live vs restamp-and-supersede — captions must **not** skip `approved`. Was `days_artwork_lib.js`, deleted 2026-08-22. |
+| `D:\projects\tripplanner\host\pb_hooks\pipeline\descriptors.js` | `CAPTION_DESCRIPTOR` — every caption-only behaviour this brief names, as slots |
 | `D:\projects\tripplanner\docs\access-control-contract.md` | T1; who reads a row |
 | `D:\projects\tripplanner\docs\product-spec.md` §10, §14.3 | Journal vs this line; dad2023 generates |
 | `D:\projects\tripplanner\docs\app-spec.md` (captions.txt) | Later book pack may reuse `text` |
-| `D:\projects\tripplanner\pb\pb_hooks\artwork_prompt_lib.js` | Pure lib to twin |
-| `D:\projects\tripplanner\pb\pb_hooks\catalog.js` | `ARTWORK_OF` / `AFTER_WRITE` model |
-| `D:\projects\tripplanner\pb\pb_migrations\010_artworks.js` | `define()` + partial unique index |
-| `D:\projects\tripplanner\tools\artwork-request-lib.mjs` | Request shape to copy. **Do not copy override semantics.** |
-| `D:\projects\tripplanner\tools\artwork-worker-lib.mjs` | Lease / worker to copy. **Do not copy `parseWorkerFlags` for `--hold`.** |
-| `D:\projects\tripplanner\pb\pb_hooks\scope_lib.js` | `AFTER_WRITE_IMPL` registry PR 2 must extend |
+| `D:\projects\tripplanner\host\pb_hooks\artwork_prompt_lib.js` | Pure lib to twin |
+| `D:\projects\tripplanner\host\pb_hooks\catalog.js` | `ARTWORK_OF` / `AFTER_WRITE` model |
+| `D:\projects\tripplanner\host\pb_migrations\010_artworks.js` | `define()` + partial unique index |
+| `D:\projects\tripplanner\host\tools\artwork-request-lib.mjs` | Request shape to copy. **Do not copy override semantics.** |
+| `D:\projects\tripplanner\host\tools\artwork-worker-lib.mjs` | Lease / worker to copy. **Do not copy `parseWorkerFlags` for `--hold`.** |
+| `D:\projects\tripplanner\host\pb_hooks\scope_lib.js` | `AFTER_WRITE_IMPL` registry PR 2 must extend |
 | `D:\projects\tripplanner\tools\verify.ps1` | Coverage includes generated from the tree; explicit `$testFiles` list |
-| `D:\projects\tripplanner\client\src\TodayViewModel.cpp:354` | Pass-through to replace |
-| `D:\projects\tripplanner\client\qml\components\JournalPhoto.qml:42` | Polaroid foot |
+| `D:\projects\tripplanner\client\TodayViewModel.cpp:354` | Pass-through to replace |
+| `D:\projects\tripplanner\features\today\qml\JournalPhoto.qml:42` | Polaroid foot |
 | `D:\projects\tripplanner\client\tools\word_budget_check.py` | CHROME allow list |
 | `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp` | Word pin to split |
-| `D:\projects\tripplanner\data\packing_climate\packs\2026.08.1.json` | Climate facts, no new weather column |
-| `D:\projects\tripplanner\tests\fixtures\reference-trip-data.js` | 17-day calendar |
+| `D:\projects\tripplanner\kit\data\packing_climate\packs\2026.08.1.json` | Climate facts, no new weather column |
+| `D:\projects\tripplanner\host\tests\fixtures\reference-trip-data.js` | 17-day calendar |
 
 ---
 
@@ -1129,56 +1129,56 @@ Each PR is independently reviewable and leaves both gates green. Tests land in t
 ### PR 1 — Voice pack, facts pack, and pure caption library
 
 - **Title:** Add caption voice/facts packs and the pure caption library
-- **Files:** `D:\projects\tripplanner\data\caption_voice\packs\2026.08.1.json`; `D:\projects\tripplanner\data\caption_facts\packs\2026.08.1.json`; `D:\projects\tripplanner\pb\pb_hooks\caption_voice_pack.js`; `D:\projects\tripplanner\pb\pb_hooks\caption_facts_pack.js`; `D:\projects\tripplanner\pb\pb_hooks\caption_lib.js`; `D:\projects\tripplanner\tools\sync-caption-voice.mjs`; `D:\projects\tripplanner\tools\sync-caption-facts.mjs`; `D:\projects\tripplanner\tests\caption\voice_pack.test.js`; `D:\projects\tripplanner\tests\caption\facts_pack.test.js`; `D:\projects\tripplanner\tests\caption\lib_punctuate.test.js`; `D:\projects\tripplanner\tests\caption\lib_unique.test.js`; `D:\projects\tripplanner\tests\caption\lib_prompt.test.js`; `D:\projects\tripplanner\tests\caption\lib_fill.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\kit\data\caption_voice\packs\2026.08.1.json`; `D:\projects\tripplanner\kit\data\caption_facts\packs\2026.08.1.json`; `D:\projects\tripplanner\host\pb_hooks\caption_voice_pack.js`; `D:\projects\tripplanner\host\pb_hooks\caption_facts_pack.js`; `D:\projects\tripplanner\host\pb_hooks\caption_lib.js`; `D:\projects\tripplanner\host\tools\sync-caption-voice.mjs`; `D:\projects\tripplanner\host\tools\sync-caption-facts.mjs`; `D:\projects\tripplanner\host\tests\caption\voice_pack.test.js`; `D:\projects\tripplanner\host\tests\caption\facts_pack.test.js`; `D:\projects\tripplanner\host\tests\caption\lib_punctuate.test.js`; `D:\projects\tripplanner\host\tests\caption\lib_unique.test.js`; `D:\projects\tripplanner\host\tests\caption\lib_prompt.test.js`; `D:\projects\tripplanner\host\tests\caption\lib_fill.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** none
 - **Changes:** Twin gates. Spec-injected lib (no `catalog.js`). Punctuation, uniqueness, writer-prompt, override fill, and `fillCaptionCreate` with no PocketBase. Facts pack is 17 `signed: false` empty tokens. Collection count unchanged. Pins the 17 current fixture notes through `punctuate`. Pins a colliding sea-day pair as a uniqueness fail. Add the named tests to `$testFiles`. Coverage includes are generated from the tree.
 
 ### PR 2 — `captions` collection, catalog, and hook
 
 - **Title:** Add the captions collection and create/update hook
-- **Files:** `D:\projects\tripplanner\pb\pb_migrations\011_captions.js`; `D:\projects\tripplanner\pb\pb_hooks\catalog.js`; `D:\projects\tripplanner\pb\pb_hooks\after_write_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\scope_lib.js`; `D:\projects\tripplanner\pb\pb_hooks\caption.pb.js`; `D:\projects\tripplanner\tests\caption\catalog.test.js`; `D:\projects\tripplanner\tests\caption\integration_hooks.test.js`; `D:\projects\tripplanner\docs\access-control-contract.md` (§5 Machinery, after `artworks`); `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\host\pb_migrations\011_captions.js`; `D:\projects\tripplanner\host\pb_hooks\catalog.js`; `D:\projects\tripplanner\host\pb_hooks\after_write_lib.js`; `D:\projects\tripplanner\host\pb_hooks\scope_lib.js`; `D:\projects\tripplanner\host\pb_hooks\caption.pb.js`; `D:\projects\tripplanner\host\tests\caption\catalog.test.js`; `D:\projects\tripplanner\host\tests\caption\integration_hooks.test.js`; `D:\projects\tripplanner\docs\access-control-contract.md` (§5 Machinery, after `artworks`); `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 1
 - **Changes:** T1 `define()`. Required `trip`. Required `facts_hash`. **Pending-only** unique index `(trip, subject_key, role)` excluding `approved` and `published`. `CAPTION_OF` for `days` plus `occasionFacts`. `assertCaptionSubjectScope` body + `scope_lib.js` wrapper + `AFTER_WRITE_IMPL` entry. Hook stamps snapshot, hash, prompt, and seed; override create may start `approved`; generating updates may persist `attempt`/`seed`/`facts_hash`. Superuser cannot change scope after create. Pin that `ARTWORK_OF` subject keys did not move. `catalog.js` and `after_write_lib.js` are already measured.
 
 ### PR 3 — Request tool
 
 - **Title:** Add caption-request for thin hero rows
-- **Files:** `D:\projects\tripplanner\tools\caption-request.mjs`; `D:\projects\tripplanner\tools\caption-request-lib.mjs`; `D:\projects\tripplanner\tests\caption\integration_request.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\host\tools\caption-request.mjs`; `D:\projects\tripplanner\host\tools\caption-request-lib.mjs`; `D:\projects\tripplanner\host\tests\caption\integration_request.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 2
 - **Changes:** `--subject`, `--trip`, `--retry`, `--override`, `--hold`. Pending key restamps; it does not create a second job. Hash-mismatch on `approved` is a `--retry`-shaped new row. Override that fails the gate is refused. Override that passes writes `text` and skips the worker. **Do not copy artwork override semantics.** Add the request tests to `$testFiles`.
 
 ### PR 3b — Day and occasion enqueue hooks
 
 - **Title:** Coalesce hero-caption requests on day and occasion writes
-- **Files:** as shipped in PR 3b — `days_caption_lib.js`, `days_caption.pb.js`, `occasions_caption.pb.js`. All three were deleted on 2026-08-22 and replaced by `D:\projects\tripplanner\pb\pb_hooks\pipeline\` + `derive.pb.js` + `CAPTION_DESCRIPTOR`. `D:\projects\tripplanner\tests\caption\days_enqueue.test.js` survives with every assertion body unchanged, answered through `tests\caption\engine_adapter.js`. `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** as shipped in PR 3b — `days_caption_lib.js`, `days_caption.pb.js`, `occasions_caption.pb.js`. All three were deleted on 2026-08-22 and replaced by `D:\projects\tripplanner\host\pb_hooks\pipeline\` + `derive.pb.js` + `CAPTION_DESCRIPTOR`. `D:\projects\tripplanner\host\tests\caption\days_enqueue.test.js` survives with every assertion body unchanged, answered through `tests\caption\engine_adapter.js`. `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 2 (collection). May land with or after PR 3.
 - **Changes:** After-success hooks on `days` and `occasions` (including occasion delete). `enqueueHeroCaption` no-ops on unchanged `facts_hash`, restamps one pending row, or creates a superseding `requested` when last-good hash differs. Seam 9 cases. Add enqueue tests to `$testFiles`. This PR is what stops a live editor from flooding jobs. The Brief 06 client still cannot edit events.
 
 ### PR 4 — Worker, fake provider, uniqueness retry
 
 - **Title:** Add caption worker with a fake local provider
-- **Files:** `D:\projects\tripplanner\tools\caption-worker.mjs`; `D:\projects\tripplanner\tools\caption-worker-lib.mjs`; `D:\projects\tripplanner\tools\caption-providers\index.mjs`; `D:\projects\tripplanner\tools\caption-providers\fake.mjs`; `D:\projects\tripplanner\tools\caption-providers\ollama-local.mjs`; `D:\projects\tripplanner\tools\caption-providers\ollama-http.mjs`; `D:\projects\tripplanner\tests\caption\worker_queue.test.js`; `D:\projects\tripplanner\tests\caption\worker_lease.test.js`; `D:\projects\tripplanner\tests\caption\provider.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\host\tools\caption-worker.mjs`; `D:\projects\tripplanner\host\tools\caption-worker-lib.mjs`; `D:\projects\tripplanner\host\tools\caption-providers\index.mjs`; `D:\projects\tripplanner\host\tools\caption-providers\fake.mjs`; `D:\projects\tripplanner\host\tools\caption-providers\ollama-local.mjs`; `D:\projects\tripplanner\host\tools\caption-providers\ollama-http.mjs`; `D:\projects\tripplanner\host\tests\caption\worker_queue.test.js`; `D:\projects\tripplanner\host\tests\caption\worker_lease.test.js`; `D:\projects\tripplanner\host\tests\caption\provider.test.js`; `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 3
 - **Changes:** Lease, **reread snapshot**, generate, punctuate, uniqueness retry with persisted `attempt`/`seed`, split `provider_fails`, default success → `approved` and supersede older same-key approved. Mid-loop hash change restamps and does not burn `attempt`. Optional caption-only `--hold` → `review` (not the first-batch path). Fake provider covers the queue. Mocked HTTP test: `stop` on the Ollama body, `timeout_ms` 15000, seed forwarded. `ollama-http.mjs` excluded from coverage. Add worker tests to `$testFiles`. Unknown provider id is a named error. Live Ollama is not required for merge.
 
 ### PR 5 — Review, export, reproduce
 
 - **Title:** Add caption review, bundle export, and reproduce
-- **Files:** `D:\projects\tripplanner\tools\caption-review.mjs`; `D:\projects\tripplanner\tools\caption-review-lib.mjs`; `D:\projects\tripplanner\tools\export-caption-bundle.mjs`; `D:\projects\tripplanner\tools\export-caption-bundle-lib.mjs`; `D:\projects\tripplanner\tools\caption-reproduce.mjs`; `D:\projects\tripplanner\tests\caption\export.test.js`; `D:\projects\tripplanner\client\assets\captions\captions_manifest.json` (empty `entries` object is legal); `D:\projects\tripplanner\tools\verify.ps1`
+- **Files:** `D:\projects\tripplanner\host\tools\caption-review.mjs`; `D:\projects\tripplanner\host\tools\caption-review-lib.mjs`; `D:\projects\tripplanner\host\tools\export-caption-bundle.mjs`; `D:\projects\tripplanner\host\tools\export-caption-bundle-lib.mjs`; `D:\projects\tripplanner\host\tools\caption-reproduce.mjs`; `D:\projects\tripplanner\host\tests\caption\export.test.js`; `D:\projects\tripplanner\client\assets\captions\captions_manifest.json` (empty `entries` object is legal); `D:\projects\tripplanner\tools\verify.ps1`
 - **Depends on:** PR 4
 - **Changes:** Approve refuses incomplete provenance. Export concatenates `published` + `approved` and supersedes the older published row. Reproduce checks `prompt_hash` only. Empty manifest file is fine; CMake/QRC add stays in PR 6. Add export tests to `$testFiles`.
 
 ### PR 6 — Client reads the captions bundle
 
 - **Title:** Bind Today.postcardCaption to the captions manifest
-- **Files:** `D:\projects\tripplanner\client\src\fixture\TripData.h`; `D:\projects\tripplanner\client\src\fixture\FixtureTrip.h`; `D:\projects\tripplanner\client\src\fixture\FixtureTrip.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.h`; `D:\projects\tripplanner\client\tests\tst_fixture_trip.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml` (only if the Halifax pin moves); `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Files:** `D:\projects\tripplanner\client\fixture\TripData.h`; `D:\projects\tripplanner\client\fixture\FixtureTrip.h`; `D:\projects\tripplanner\client\fixture\FixtureTrip.cpp`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\tests\tst_fixture_trip.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tests\tst_hero_chrome.cpp`; `D:\projects\tripplanner\client\tests\qml\tst_theme.qml` (only if the Halifax pin moves); `D:\projects\tripplanner\client\CMakeLists.txt`; `D:\projects\tripplanner\tools\verify-ui.ps1`
 - **Depends on:** PR 5
 - **Changes:** `loadCaptionsManifest` + `CaptionEntry` + QRC path. `instance()` loads it beside artwork. Keys `yyyy-MM-dd`. Chrome pin becomes a cap (**K22**). QML file not logically changed. No new Qt Network in this PR. `postcardNote` remains the miss path. Do not rewrite `escape_day6.json` notes. Do not reuse `loadManifest`.
 
 ### PR 6b — Caption channel and last-good text
 
 - **Title:** Bind last-good hero captions through the artwork transport
-- **Files:** `D:\projects\tripplanner\client\src\artwork\CaptionChannel.h`; `D:\projects\tripplanner\client\src\artwork\CaptionChannel.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.cpp`; `D:\projects\tripplanner\client\src\TodayViewModel.h`; `D:\projects\tripplanner\client\tests\tst_caption_channel.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\client\tools\verify-ui.ps1`
+- **Files:** `D:\projects\tripplanner\host\CaptionChannel.h`; `D:\projects\tripplanner\host\CaptionChannel.cpp`; `D:\projects\tripplanner\client\TodayViewModel.cpp`; `D:\projects\tripplanner\client\TodayViewModel.h`; `D:\projects\tripplanner\client\tests\tst_caption_channel.cpp`; `D:\projects\tripplanner\client\tests\tst_today_view_model.cpp`; `D:\projects\tripplanner\tools\verify-ui.ps1`
 - **Depends on:** PR 6. Reuses `ArtworkTransport` / `QNetworkArtworkTransport` / `ArtworkSession` env. No new `find_package` Network.
 - **Changes:** `CaptionChannel::ensureHeroCaption()` lists live text for the visible date. Last-good cache on disk. In-flight or `failed` does not clear the painted line. Fake transport tests: one add → poll new text; three scripted occasion writes then one list → one create POST; transport down → previous cache string. Client dirty-queue (offline edits) is specified here and implemented only when the first event-edit surface exists; until then server hooks (PR 3b) are the coalesce path.
 

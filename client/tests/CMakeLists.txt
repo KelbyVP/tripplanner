@@ -1,0 +1,26 @@
+set(TP_CLIENT_FAKES
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fake")
+
+tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp
+    RESOURCES
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp
+    RESOURCES
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp
+    LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_leave_by_cache tst_leave_by_cache.cpp
+    LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_leave_by_notifier tst_leave_by_notifier.cpp
+    LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_artwork_cache tst_artwork_cache.cpp
+    LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_skin_controller tst_skin_controller.cpp
+    LIBRARIES TripPlannerClient)
+
+tp_add_qml_test(tst_qml_client
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+    LIBRARIES TripPlannerClientplugin)

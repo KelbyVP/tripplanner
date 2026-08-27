@@ -28,17 +28,17 @@ App wiring files are named in the annex. Adding a Feature may add at most one or
 
 **App wiring.** Process start, main window, packaging. Unique `app/CMakeLists.txt` included from root.
 
-**Tests.** Live with their owner. That owner's `CMakeLists.txt` lists them. No shared per-class inventory. A hand-written test class list is leftover. Leftover mapping is not a Layer 2 check today.
+**Tests.** Live with their owner. That owner's `CMakeLists.txt` lists them. No shared per-class inventory. A hand-written test class list is leftover. Leftover mapping is a Layer 2 check when `leftover_map` is set.
 
 ## Rules
 
-1. Illegal structure that Layer 2 can see fails CI, and the error names the legal path. A Feature folder that exists without `CMakeLists.txt`, Feature `verify.md`, or the `verify_headings` from `keel-gate.json` is incomplete and red immediately. Local scripts that are not the CI gate are not this rule. Leftover source mapping is not implemented. Until a mapping manifest exists, leftover files do not fail Layer 2.
+1. Illegal structure that Layer 2 can see fails CI, and the error names the legal path. A Feature folder that exists without `CMakeLists.txt`, Feature `verify.md`, or the `verify_headings` from `keel-gate.json` is incomplete and red immediately. Local scripts that are not the CI gate are not this rule. Leftover files fail Layer 2 when `keel-gate.json` `leftover_map` names a mapping manifest.
 
 2. Each durable device value has one executor (Client) and one originating Feature or Host command. Features do not write storage themselves. Host executes remote publication, not Client.
 
 3. A Feature is a folder. Client, Host, kit, and app wiring are legal homes for what they own. Shared files do not grow product switches.
 
-4. Hookup: Feature `CMakeLists.txt` always, discovered by glob. Feature `verify.md` required as soon as the Feature folder exists. Unique home `CMakeLists.txt` files are included from root. `client/verify.md` and host verify when `has_host` are required at product-lock. One product CI gate file. App wiring: at most one ordered composition line per wiring file per Feature. Layer 2 does not yet assert that root CMake glob-includes Feature folders.
+4. Hookup: Feature `CMakeLists.txt` always, discovered by glob. Feature `verify.md` required as soon as the Feature folder exists. Unique home `CMakeLists.txt` files are included from root. `client/verify.md` and host verify when `has_host` are required at product-lock. One product CI gate file. App wiring: at most one ordered composition line per wiring file per Feature. Layer 2 fails root CMakeLists that does not glob Feature CMakeLists.
 
 5. Device state has a Client. Another machine has a Host. Features talk to those only through those contracts. Features may import kit. Credentials and eligibility for the other machine are Host.
 
@@ -65,15 +65,15 @@ App wiring files are named in the annex. Adding a Feature may add at most one or
 | Unique homes present and non-empty, `add_subdirectory` as its own live line from root, client/host verify.md | only when `product_lock` is true. Live line means after dropping `#[[ ]]` / `#[=[ ]=]` and `#` to end of line. `message("add_subdirectory(...)")` does not count. |
 | Per-Feature jobs listed in the gate file | no |
 | Import DAG | yes. Quoted `#include` resolving to another home, QML `import` of a product URI, and live `target_link_libraries` / QML `DEPENDENCIES` after dropping `#` comments. |
-| Leftover file mapping | no |
-| Feature CMake joined from root | no |
+| Leftover file mapping | yes. `leftover_map` when present. Walk files and directories against gone and allow. |
+| Feature CMake joined from root | yes |
 | Composition line, product switches, writer origin, unnamed exceptions, verify recipe quality | no. Layer 3, not in the gate |
 
-`product_lock` in `keel-gate.json` is a boolean. Flip it when unique homes exist on disk and root CMake includes them with a live `add_subdirectory` line each. It does not mean leftover mapping or Feature-lock. The import DAG is a separate check and does not wait on `product_lock`. Layer 2 reads quoted includes, QML product URIs, and live `target_link_libraries` / QML `DEPENDENCIES`. It does not evaluate CMake generator expressions.
+`product_lock` in `keel-gate.json` is a boolean. Flip it when unique homes exist on disk and root CMake includes them with a live `add_subdirectory` line each. It does not mean leftover mapping or Feature-lock. The import DAG, leftover mapping, and Feature CMake glob are separate checks and do not wait on `product_lock`. Layer 2 reads quoted includes, QML product URIs, and live `target_link_libraries` / QML `DEPENDENCIES`. It does not evaluate CMake generator expressions. `leftover_map`, when present, enables leftover mapping.
 
-`unique_homes` is a JSON array compared as a set, case-insensitive: `client`, `kit`, `app`, and `host` only when `has_host` is true. A single comma-joined string is illegal. `feature_root` and `gate_file` are relative paths under the repo (`..` and NUL are illegal; `.` segments are dropped). `gate_must_contain` and `verify_headings` are JSON arrays, not a lone string. Optional `secret_pattern` / `storage_pattern`: omit the key, or a regex string (including `""`). JSON `null` is illegal. A pattern that does not finish a match in one second fails. `verify.md` headings are ATX-shaped lines (`## ` with up to three leading spaces and an optional closing run of `#`), matched in order and case. That is not a CommonMark parse: fenced blocks still count. Hidden Feature folders are still Features. `feature_root` and Feature folders may not be reparse points.
+`unique_homes` is a JSON array compared as a set, case-insensitive: `client`, `kit`, `app`, and `host` only when `has_host` is true. A single comma-joined string is illegal. `feature_root`, `gate_file`, and `leftover_map` are relative paths under the repo (`..` and NUL are illegal; `.` segments are dropped). `gate_must_contain` and `verify_headings` are JSON arrays, not a lone string. Optional `secret_pattern` / `storage_pattern`: omit the key, or a regex string (including `""`). Optional `leftover_map`: omit the key, or a relative path to a JSON object with `gone` and `allow`. JSON `null` is illegal. A pattern that does not finish a match in one second fails. `verify.md` headings are ATX-shaped lines (`## ` with up to three leading spaces and an optional closing run of `#`), matched in order and case. That is not a CommonMark parse: fenced blocks still count. Hidden Feature folders are still Features. `feature_root` and Feature folders may not be reparse points.
 
-Required `keel-gate.json` keys: `product_lock`, `has_host`, `feature_root`, `unique_homes`, `gate_file`, `gate_must_contain`, `verify_headings`. Optional: `secret_pattern`, `storage_pattern`.
+Required `keel-gate.json` keys: `product_lock`, `has_host`, `feature_root`, `unique_homes`, `gate_file`, `gate_must_contain`, `verify_headings`. Optional: `secret_pattern`, `storage_pattern`, `leftover_map`.
 
 The gate runs when the VCS runs it (push, pull request). Making that check required to merge is a VCS setting. This kernel does not assume branch protection exists.
 
@@ -101,7 +101,7 @@ The shared baseline and heading list live in the product verify skill named by t
 
 **Feature-lock.** That Feature's files are mapped. Annex blockers for that Feature are empty. `CMakeLists.txt` and `verify.md` are present. Folder-local Rule 1 is already red if those files are missing.
 
-**Product-lock** (the milestone). Every product source, test, resource, and packaging file maps to Feature, Client, Host, kit, or app wiring. Every Feature is Feature-locked. Unique CMakeLists are present and included from root. Client verify, and host verify when `has_host`, are present and non-empty. The product CI gate is green. Mapping of leftover files is part of this definition and is not a Layer 2 check until the annex names a mapping manifest and Layer 2 reads it.
+**Product-lock** (the milestone). Every product source, test, resource, and packaging file maps to Feature, Client, Host, kit, or app wiring. Every Feature is Feature-locked. Unique CMakeLists are present and included from root. Client verify, and host verify when `has_host`, are present and non-empty. The product CI gate is green. Mapping of leftover files is part of this definition. Layer 2 reads the annex-named manifest when `leftover_map` is present.
 
 The `product_lock` boolean in `keel-gate.json` is only the unique-home subset of that milestone. A green run with `product_lock=true` does not mean the product is Product-locked.
 

@@ -9,5 +9,8 @@
     "Sub-features",
     "How to get to it (user POV)",
     "Gotchas"
-  ]
+  ],
+  "leftover_map": "docs/keel-leftover-map.json",
+  "secret_pattern": "firebase(?:-service-account|-adminsdk)?|TP_ADMIN(?:_EMAIL|_PASSWORD)?|pb-superuser|PocketBase",
+  "storage_pattern": "JsonFileStore|QSaveFile|QSettings|\\bsqlite3?\\b|\\bofstream\\b|\\bfopen\\s*\\(|QIODevice::\\s*(?:WriteOnly|ReadWrite|Append)"
 }
