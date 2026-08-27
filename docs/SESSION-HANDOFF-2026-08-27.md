@@ -1,81 +1,83 @@
-# Session handoff 2026-08-27 — Keel refile
+# Session handoff 2026-08-27 — Keel on origin
 
-Next session: finish leftover cleanup (uncommitted), confirm `verify-ui` on this tree, commit. Do not deploy. Do not push unless Kelby says so.
+Give the next session this file. Do not deploy. Do not open a PR unless Kelby says so. Branch is already pushed.
 
 ## Where you are
 
-Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`.
+Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **in sync with origin**.
 
 | What | State |
 | --- | --- |
-| HEAD | `173bae5` Refile the tree onto Keel unique homes and two Features. **Not pushed.** |
-| Working tree | Large uncommitted leftover-cleanup (git mv + CMake/QML/path rewrites + `kit/LeaveByTypes.h`). |
+| HEAD | `66d096a` Track `.cursorignore` so clones skip build trees. **Pushed.** |
+| Working tree | Clean. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. |
 
-Kelby: refile to Keel, then “clean up everything.” Context full; this session stops here.
+`master` is still `38f86e6`. No PR for this branch.
 
-## Tree now (Keel)
+## Commits on origin since Brief 14
 
-Unique homes at repo root: `client/`, `host/`, `kit/`, `app/`. Features: `features/today`, `features/leave-by`. **No `features/group`** (YOUR GROUP is a leave-by sub-feature).
+```
+66d096a Track .cursorignore so clones skip build trees.
+c8b1f74 Make Import DAG a Layer 2 check and fix CLAUDE.md live homes.
+642f61f Finish leftover Keel cleanup onto owner CMake and Host homes.
+173bae5 Refile the tree onto Keel unique homes and two Features.
+27d12ef docs: record Brief 14 as built and re-baseline production to depth 5
+```
+
+This session (after the leftover-cleanup commit): Import DAG Layer 2, CLAUDE.md live homes, `.cursorignore` tracked, then push of the three Keel commits plus `.cursorignore`.
+
+## Tree (Keel)
+
+Unique homes: `client/`, `host/`, `kit/`, `app/`. Features: `features/today`, `features/leave-by`. **No `features/group`.** Old piles are gone (`pb/`, `data/`, `tests/`, `client/src/`).
 
 | Path | Owns |
 | --- | --- |
-| `features/today` | TodayViewModel, ashore, TodayScreen, diary QML, CaptureBar, JournalGrain. QML URI `TripPlanner.Today`. |
+| `features/today` | TodayViewModel, ashore, TodayScreen, diary QML, CaptureBar, JournalGrain. URI `TripPlanner.Today`. |
 | `features/leave-by` | LeaveByViewModel, engine, walk pack, GroupLine, LeaveByScreen. URI `TripPlanner.LeaveBy`. |
-| `client/` | JsonFileStore, fixtures, caches, SkinController. URI `TripPlanner.Skin` (`Theme.qml`). |
-| `host/` | PocketBase `pb_hooks`/`pb_migrations`, Qt channel C++, `DayTripRepository`, `host/tools/` (CLI), `host/tests/` (Node). |
-| `kit/` | TimeDomain, SlackLadder, GroupFeed, SyncChip, SkinCatalogue, TripData, DayIdentity*, **LeaveByTypes.h** (untracked until commit), `kit/data/` packs, `kit/vendor/comfy-client.cjs`, `kit/tests/comfy_client.test.js`. |
-| `app/` | main, SessionAttach, Fonts, shell QML, Android, `app/tests` (Qt), `app/tools/launch.ps1`. |
-| `tools/` | **Only** `keel-check.ps1`, `keel-gate.json`, `verify.ps1`, `verify-ui.ps1`, `hook-require-model-tier.mjs`, `hook-block-destructive-git.mjs`. |
+| `client/` | JsonFileStore, fixtures, caches, SkinController. URI `TripPlanner.Skin` (`client/qml/Theme.qml`). |
+| `host/` | PocketBase (`pb_hooks` / `pb_migrations` names kept), Qt channel, `DayTripRepository`, `host/tools/`, `host/tests/`. |
+| `kit/` | TimeDomain, SlackLadder, GroupFeed, SyncChip, SkinCatalogue, TripData, DayIdentity*, `LeaveByTypes.h`, `kit/data/` packs, `kit/vendor/comfy-client.cjs`. |
+| `app/` | main, SessionAttach, Fonts, shell QML, Android, **all Qt tests** (`app/tests`), `app/tools/launch.ps1`. |
+| `tools/` | Only `keel-check.ps1`, `keel-gate.json`, `verify.ps1`, `verify-ui.ps1`, `hook-require-model-tier.mjs`, `hook-block-destructive-git.mjs`. |
 
 Configure: `cmake -S .` (not `-S client`). Launch: `app/tools/launch.ps1`. Client gate: `tools/verify-ui.ps1`. Server gate: `tools/verify.ps1` (dotsources `host/tools/pb-local.ps1`).
 
-`product_lock` is `true`. Kernel `docs/keel.md`. Annex `docs/keel-tripplanner.md`. Map `docs/keel-refile-map.md`.
+`product_lock` is `true`. That boolean is **only** unique homes + root `add_subdirectory`. It is not the full Product-lock milestone in `docs/keel.md`.
 
-Rule 7 still named: Group is not its own Feature; production dest stays `Z:\Dad\Coding\TripPlanner\pb\`.
+Kernel `docs/keel.md`. Annex `docs/keel-tripplanner.md`. Map `docs/keel-refile-map.md`.
 
-## What landed in `173bae5`
+Rule 7 named exceptions (still in force): Group is a leave-by sub-feature; production dest stays `Z:\Dad\Coding\TripPlanner\pb\`.
 
-First refile: Feature folders, unique homes, `pb/` → `host/` (inner `pb_hooks` names kept), attach in `app/SessionAttach.cpp`, TodayScreen does not bind `LeaveBy.*` (AppFrame passes properties). `QT_QML_SKIP_CACHEGEN` existed then; **deleted in the uncommitted cleanup**.
+## Import DAG (Layer 2, on)
 
-Gates on that commit (and again after cleanup, see below):
+`tools/keel-check.ps1` fails illegal home edges:
+
+- quoted `#include` resolving to another home
+- QML `import` of a product URI
+- live `target_link_libraries` / QML `DEPENDENCIES`
+
+Allowed: app → Feature/Client/Host/kit; Feature → Client/Host/kit; Client → kit; Host → Client/kit. Feature → Feature and Client → Feature/Host are illegal. `kit/LeaveByTypes.h` is the Client/Feature break. Tests: `host/tests/tools/keel_dag.test.js`.
+
+Legal on this tree: Today includes Host (`AssetChannel`). Host includes Client caches.
+
+## Gates (quoted from the runs)
+
+After leftover cleanup (`642f61f`):
 
 ```
 keel-check: ok (product_lock=True has_host=True features=2)
-PASS  migrations 16/16  collections 35/35 ruled  assertions 2376/2376  coverage line 99.65 branch 95.4  clones 0
+PASS  migrations 16/16  collections 35/35 ruled  assertions 2377/2377  coverage line 99.63 branch 95.32  clones 0
 PASS verify-ui  tests 34/34  coverage line 99.14 floor 99
 ```
 
-Cleanup server gate (this tree, after Host CLI/tests/packs move):
+After Import DAG (`c8b1f74`):
 
 ```
-PASS  migrations 16/16  collections 35/35 ruled  assertions 2377/2377  coverage line 99.63 branch 95.32  clones 0
+keel-check: ok (product_lock=True has_host=True features=2 feature_root=features/present)
+PASS  migrations 16/16  collections 35/35 ruled  assertions 2383/2383  coverage line 99.63 branch 95.35  clones 0
 ```
 
-(`+1` assertion is the leftover-cleanup test delta, not a product behavior change.)
-
-## Uncommitted work (do this first)
-
-All leftover cleanup is **unstaged/uncommitted**. Includes:
-
-- Compile homes: ViewModels in Feature CMake + Feature QML modules; Client compiles caches/Skin; Host compiles `DayTripRepository`; app Core is Fonts + shell only.
-- `data/` → `kit/data/`. Host CLI → `host/tools/`. Node tests → `host/tests/` except kit comfy test.
-- Repo-root walkers: `host/tests/support/repo-root.js`, `host/tools/lib/repo-root.mjs` (walk up until `CMakeLists.txt` **and** `docs/keel.md`).
-- **BLUE after the cleanup agent:** Client was still including Feature (`LeaveByCache.h` → `LeaveByEngine.h`). Types + `kEngineVersion` extracted to `kit/LeaveByTypes.h`. Client no longer lists `features/leave-by` in CMake. `tst_leave_by_engine` pins the constant on `kit/LeaveByTypes.h` and requires the engine header to include that file. `ctest -R tst_leave_by_` **5/5** on `_work/build-tests` after that extract.
-
-Untracked also: `.cursorignore` (unrelated; do not fold into the Keel commit unless Kelby wants it).
-
-### verify-ui after LeaveByTypes
-
-Finished green (started after `LeaveByTypes.h`):
-
-```
-PASS verify-ui  tests 34/34  coverage line 99.14 floor 99  branch n/a (MSVC reports no branch number)
-```
-
-NativeStyle “Cannot open input file Default*.qml” warnings on configure are ambient Qt 6.11; they did not fail the gate.
-
-Next session may commit. Re-run only if the tree moved again. Wrapper: `_work/run-verify-ui.cmd`. Never `foreach ($home in …)` in PS 5.1 (`$HOME` is read-only). Coverage walk must skip `_work` and `CMakeFiles`.
+(`+6` is the DAG suite.) verify-ui was **not** re-run after `c8b1f74`; no Qt/QML change. Wrapper if you re-run: `_work/run-verify-ui.cmd`. PATH must include `C:\Program Files (x86)\Microsoft Visual Studio\Installer`. Never `foreach ($home in …)` in PS 5.1. Coverage walk must skip `_work` and `CMakeFiles`.
 
 ## Commands
 
@@ -85,24 +87,29 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\
 cmd.exe /c D:\projects\tripplanner\_work\run-verify-ui.cmd
 ```
 
-Qt: `C:/Qt/6.11.1/msvc2022_64`. PATH must include `C:\Program Files (x86)\Microsoft Visual Studio\Installer` before cmake/ctest.
+Qt: `C:/Qt/6.11.1/msvc2022_64`.
 
-## Next session job list
+## Next session (optional remnants)
 
-1. `git add` the cleanup (not `_work/`, not secrets, not `pb_data`, not `pocketbase.exe`, not `.cursorignore` unless asked). Commit. Suggested subject: leftover cleanup onto owner CMake / `host/tools` / `host/tests` / `kit/data` / `LeaveByTypes`. Include this handoff file.
-3. Do not push. Do not deploy.
-4. CLAUDE.md live homes and Import DAG Layer 2: done in the follow-up commit.
+Nothing is blocking. Tree follows Keel; these are leftovers, not unfinished refile.
+
+1. **Qt tests live in `app/tests/`** as a handwritten `tp_add_cpp_test(...)` list. Keel wants tests with their owner (`features/today`, `features/leave-by`, `client/`, `host/`, `kit/`). Host Node tests are already in `host/tests/`. Named in the refile map as “per-class test inventory split.”
+2. **Empty dirs:** `client/qml/components/`, `client/qml/screens/`, `client/qml/theme/` (Theme is `client/qml/Theme.qml`).
+3. **Layer 2 still does not assert:** leftover-file mapping manifest; that root CMake globs Feature folders (it already does: `CMakeLists.txt` `file(GLOB … features/*/CMakeLists.txt)`); `secret_pattern` / `storage_pattern` (omitted from `keel-gate.json`, so those Feature scans never run). Composition-line / product-switch / writer-origin stay Layer 3.
+4. **Paper:** `docs/HANDOFF.md` still says `client/src/`. Design briefs 06–18 do too. `CLAUDE.md` live commands and wave 7/8/10 paths were updated; the long server-architecture narrative still says `pb/` in places, with a pointer that git source is `host/`.
+5. **Not now:** Briefs 15–18 Feature folders (StubScreen / Destinations stay app). Live `:8091` folder rename.
 
 ## Traps
 
 - `git restore` / `checkout` of paths / `clean` / `reset --hard` are blocked (destructive-git hook). Rewrite files deliberately.
-- Layer 2 Feature folders need `CMakeLists.txt` + `verify.md` with headings in order: Sub-features, How to get to it (user POV), Gotchas. Do not mkdir `features/group`.
+- Do not mkdir `features/group`. Do not mkdir Features for briefs 15–18.
 - Only `TripPlannerNetwork` may list `Qt6::Network`. Feature/Client/kit/app Core must `tp_forbid_network`.
-- Host → Client is legal. Client → Host is not (`DayTripRepository` is Host because it includes `AssetChannel`). Client → Feature is not (`LeaveByTypes.h` is the break).
+- Host → Client is legal. Client → Host is not. Client → Feature is not.
 - Production copy scripts still target `Z:\Dad\Coding\TripPlanner\pb\`. Git source is `host/`.
-- `tools/verify-ui.ps1` `$RepoRoot = Split-Path -Parent $PSScriptRoot` (script now lives in repo `tools/`).
-- Old `client/_work` build trees fail coverage if the never-loaded walk does not skip `_work`.
+- `tools/verify-ui.ps1` `$RepoRoot = Split-Path -Parent $PSScriptRoot`.
+- Old `client/_work` build trees: gitignored; `.cursorignore` keeps Cursor off them. Coverage walk must skip `_work`.
+- Layer 2 Feature folders need `CMakeLists.txt` + `verify.md` with headings in order: Sub-features, How to get to it (user POV), Gotchas.
 
 ## Progress files (gitignored `_work/`)
 
-`_work/keel-cleanup-progress.md` — leftover cleanup log. `_work/keel-refile-map.md` is a copy; canonical map is `docs/keel-refile-map.md`.
+`_work/keel-cleanup-progress.md` — leftover cleanup log. Canonical map is `docs/keel-refile-map.md`.
