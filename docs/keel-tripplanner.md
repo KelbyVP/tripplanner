@@ -25,7 +25,14 @@ Path: `.github/workflows/ci.yml`. One job. It runs `tools/keel-check.ps1`, then 
 
 ## App wiring
 
-`app/main.cpp`. QML singletons `Today` (`TripPlanner.Today`), `LeaveBy` (`TripPlanner.LeaveBy`), and `Skin` (`TripPlanner.Skin`). Launch is `app/tools/launch.ps1`. App CMake owns the executable and the shell `TripPlanner` QML module. Adding a Feature adds one link line in `app/CMakeLists.txt`.
+Wiring files. Adding a Feature may add at most one ordered composition line in each. That is composition, not a product switch. A new `if` on product behavior in Client, Host, or kit is a product switch.
+
+- `app/main.cpp` — one `setCreateAttach(&ArtworkSession::attachTo)` on that Feature's ViewModel. Today and Leave-by each have that line. QML singletons: `Today` (`TripPlanner.Today`), `LeaveBy` (`TripPlanner.LeaveBy`), `Skin` (`TripPlanner.Skin`). Launch is `app/tools/launch.ps1`.
+- `app/SessionAttach.cpp` — one `ArtworkSession::attachTo(<FeatureViewModel> *)` overload. Today creates the session and points Leave-by at its repository. Leave-by records itself and re-points if the session already exists. Host `ArtworkSession.cpp` does not include ViewModel headers.
+- `app/qml/AppFrame.qml` — one composition site per Feature. Today is the tab page (`TodayScreen`). Leave-by is a stack `Loader` (`LeaveByScreen`), not a tab. AppFrame passes `hasLeaveBy`, `leaveByLabel`, and `leaveBy` into `TodayScreen`. `TodayScreen.qml` does not import `TripPlanner.LeaveBy`. Destinations and StubScreen stay app.
+- `app/CMakeLists.txt` — one Feature target on `TripPlannerCore` `target_link_libraries` and one Feature URI on the shell QML module `DEPENDENCIES`. Today is `TripPlannerToday` / `TripPlanner.Today`. Leave-by is `TripPlannerLeaveBy` / `TripPlanner.LeaveBy`. `TripPlannerApp` plugin links follow those names.
+
+App CMake owns the executable and the shell `TripPlanner` QML module.
 
 ## Host
 
@@ -37,7 +44,7 @@ Production copy destination remains `Z:\Dad\Coding\TripPlanner\pb\` this session
 
 ## Verify
 
-Headings in `keel-gate.json` `verify_headings` are required on every Feature `verify.md` and on `client/verify.md` / `host/verify.md`. `tools/verify.ps1` and `tools/verify-ui.ps1` are the product gates. They stay in CI. They are not Feature recipe files.
+Headings in `keel-gate.json` `verify_headings` are required on every Feature `verify.md` and on `client/verify.md` / `host/verify.md`. `tools/verify.ps1` and `tools/verify-ui.ps1` are the product gates. They stay in CI. They are not Feature recipe files. Composition, product-switch, writer-origin, and recipe-quality review is `docs/keel-layer3-review.md`. It is not in the gate.
 
 ## Feature list
 

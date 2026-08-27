@@ -4,8 +4,10 @@ Durable device state: fixture trip, JSON last-good stores, artwork cache files. 
 
 ## How to get to it (user POV)
 
-Not a screen. Look-lock and idle Today paint the design fixture this home loads. Last-good files sit under the app-data directory the session configures.
+Not a screen. `app/tools/launch.ps1 --look-lock` and idle Today paint the design fixture this home loads (`client/fixtures/escape_day6.json`). Last-good files sit under AppDataLocation: `days/last-good.json`, `leaveby/yyyy-MM-dd.json`, artwork under `artwork/`. Ctrl+T cycles skins when not look-lock.
+
+Good: look-lock stays Programme; last-good still paints after a restart; a missed walk or day file is a miss, not a blank.
 
 ## Gotchas
 
-Caches and the Skin singleton compile here. `DayTripRepository` is Host (it includes `AssetChannel`). Do not add `Qt6::Network` here. Theme.qml lives on the `TripPlanner.Skin` module so Feature QML can import it without a cycle against the app URI.
+Caches and the Skin singleton compile here. `DayTripRepository` is Host (it includes `AssetChannel`). `tp_forbid_network(TripPlannerClient)` is FATAL_ERROR on a direct `Qt6::Network` link. Theme.qml lives on the `TripPlanner.Skin` module so Feature QML can import it without a cycle against the app URI. Feature sources that name `JsonFileStore`, `QSaveFile`, or `QSettings` fail keel-check `storage_pattern`.
