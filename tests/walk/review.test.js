@@ -38,7 +38,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const methodPack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+const methodPack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
 
 /** Everything walk_lib.PROVENANCE_FIELDS names, so the gate reaches content. */
 function provenance(extras = {}) {

@@ -10,8 +10,8 @@ import { hasPb, authAdmin } from "../support/index.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
+const catalog = require(join(root, "host/pb_hooks/catalog.js"))
+const { RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
 
 function fieldNames(col) {
   return (col.fields || []).map((f) => f.name)
@@ -29,7 +29,7 @@ describe("CAPTION_OF vs ARTWORK_OF", () => {
   it("AFTER_WRITE names assertCaptionSubjectScope and every name is an IMPL key (expected)", () => {
     assert.equal(catalog.AFTER_WRITE.captions, "assertCaptionSubjectScope")
     // Gap S3: the registry moved out of scope_lib.js into the dispatch module.
-    const dispatch = require(join(root, "pb/pb_hooks/dispatch/after_write.js"))
+    const dispatch = require(join(root, "host/pb_hooks/dispatch/after_write.js"))
     const implKeys = Object.keys(dispatch.AFTER_WRITE_IMPL)
     for (const [collection, fnName] of Object.entries(catalog.AFTER_WRITE)) {
       assert.ok(implKeys.includes(fnName), collection + " -> " + fnName)
@@ -90,7 +90,7 @@ describe("CAPTION_OF live schema", { skip: !hasPb }, () => {
 })
 
 describe("assertCaptionSubjectScope", () => {
-  const hooksDir = join(root, "pb/pb_hooks")
+  const hooksDir = join(root, "host/pb_hooks")
   class BadRequestError extends Error {
     constructor(msg) {
       super(msg)

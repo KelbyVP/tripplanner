@@ -126,7 +126,7 @@ const twin = makeTwin({
   paths() {
     const require = createRequire(import.meta.url)
     const { ACTIVE_ARTWORK_PACK_VERSION } = require(
-      path.join(root, "pb", "pb_hooks", "artwork_prompt_lib.js")
+      path.join(root, "host", "pb_hooks", "artwork_prompt_lib.js")
     )
     return {
       jsonPath:
@@ -140,7 +140,7 @@ const twin = makeTwin({
         ),
       jsPath:
         process.env.ARTWORK_PACK_JS ||
-        path.join(root, "pb", "pb_hooks", "artwork_style_pack.js"),
+        path.join(root, "host", "pb_hooks", "artwork_style_pack.js"),
       packVersion: ACTIVE_ARTWORK_PACK_VERSION,
     }
   },

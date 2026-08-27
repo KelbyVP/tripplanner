@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 
-export const methodPack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+export const methodPack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
 export const METHOD = methodPack.methods["pier-to-centre-2026.08"]
 
 export function store(rows) {

@@ -11,7 +11,7 @@
 # them. A root set that omits a wired half made that walk read as covered while
 # covering nothing, which is how reminders_eval.pb.js stayed unlisted.
 $ErrorActionPreference = "Stop"
-$src = "D:\Projects\TripPlanner\pb\pb_hooks"
+$src = "D:\Projects\TripPlanner\host\pb_hooks"
 $dst = "Z:\Dad\Coding\TripPlanner\pb\pb_hooks"
 if (-not (Test-Path $dst)) {
   Write-Host "FAIL missing $dst"

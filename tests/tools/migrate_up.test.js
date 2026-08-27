@@ -45,9 +45,9 @@ import {
 } from "../../tools/migrate-up.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const pbExe = join(root, "pb/pocketbase.exe")
-const migDir = join(root, "pb/pb_migrations")
-const hooksDir = join(root, "pb/pb_hooks")
+const pbExe = join(root, "host/pocketbase.exe")
+const migDir = join(root, "host/pb_migrations")
+const hooksDir = join(root, "host/pb_hooks")
 
 function fixtureHooks() {
   const dir = mkdtempSync(join(tmpdir(), "tp-hooks-"))
@@ -104,9 +104,9 @@ describe("mainArgs", () => {
   it("defaults to the repo pb tree and requires only --data (expected)", () => {
     const opts = mainArgs(["--data", "Z:\\pb_data"])
     assert.equal(opts.dataDir, "Z:\\pb_data")
-    assert.equal(opts.pbExe, join(root, "pb", "pocketbase.exe"))
-    assert.equal(opts.migrationsDir, join(root, "pb", "pb_migrations"))
-    assert.equal(opts.hooksDir, join(root, "pb", "pb_hooks"))
+    assert.equal(opts.pbExe, join(root, "host", "pocketbase.exe"))
+    assert.equal(opts.migrationsDir, join(root, "host", "pb_migrations"))
+    assert.equal(opts.hooksDir, join(root, "host", "pb_hooks"))
     const explicit = mainArgs([
       "--data", "d", "--pb-exe", "e", "--migrations", "m", "--hooks", "h",
     ])

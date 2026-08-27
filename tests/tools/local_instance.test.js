@@ -11,7 +11,7 @@
  *
  * A copy is the defect this whole branch has been unwinding, and the general
  * duplication gate cannot see this one: tools/verify.ps1 runs jscpd over
- * pb/pb_hooks and tools, and jscpd does not read PowerShell. So the block lives
+ * host/pb_hooks and tools, and jscpd does not read PowerShell. So the block lives
  * once in tools/pb-local.ps1 and this file is the guard - it counts the spin-up
  * markers across every .ps1 under tools/ and fails when a second file grows its
  * own copy.

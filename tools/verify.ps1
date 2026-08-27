@@ -30,9 +30,9 @@ $ErrorActionPreference = "Stop"
 # reads a BOM-less dot-sourced file as ANSI.
 . (Join-Path $PSScriptRoot "pb-local.ps1")
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
-$PbExe = Join-Path $Root "pb\pocketbase.exe"
-$MigDir = Join-Path $Root "pb\pb_migrations"
-$HookDir = Join-Path $Root "pb\pb_hooks"
+$PbExe = Join-Path $Root "host\pocketbase.exe"
+$MigDir = Join-Path $Root "host\pb_migrations"
+$HookDir = Join-Path $Root "host\pb_hooks"
 $TmpRoot = Join-Path $Root "_verify"
 $DataDir = Join-Path $TmpRoot ("pb_data_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $LogFile = Join-Path $TmpRoot "pocketbase.log"
@@ -155,7 +155,7 @@ try {
   # client/tools/verify-ui.ps1, which is a separate gate on purpose. tests/ is
   # out because the artwork and caption suites are deliberately parallel: each
   # twin needs its own coverage, and a shared test body would prove one side.
-  $jscpdPaths = @("pb/pb_hooks", "tools")
+  $jscpdPaths = @("host/pb_hooks", "tools")
   # Ignored, each with the reason it is not code duplication. A glob that
   # matches nothing on disk fails tests/tools/duplication_gate.test.js, so a
   # stale entry cannot rot here quietly.
@@ -233,7 +233,7 @@ try {
   $coverageIncludes = @(
     Get-ChildItem $HookDir -Filter "*.js" -File -Recurse | ForEach-Object {
       $rel = $_.FullName.Substring($HookDir.Length).TrimStart('\')
-      "pb/pb_hooks/" + ($rel -replace '\\', '/')
+      "host/pb_hooks/" + ($rel -replace '\\', '/')
     }
     Get-ChildItem $PSScriptRoot -Filter "*.mjs" -File -Recurse | ForEach-Object {
       $rel = $_.FullName.Substring($PSScriptRoot.Length).TrimStart('\')

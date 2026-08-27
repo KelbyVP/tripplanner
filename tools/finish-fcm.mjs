@@ -5,7 +5,7 @@
  * Then verifies FCM API with the service account and prints deliver readiness.
  *
  * Env:
- *   FCM_SERVICE_ACCOUNT_PATH  default: pb/firebase-service-account.json
+ *   FCM_SERVICE_ACCOUNT_PATH  default: host/firebase-service-account.json
  *   FIREBASE_PROJECT_ID       default: tripplanner-kelby
  *   POLL_SECONDS              default: 15
  *   POLL_MAX                  default: 40  (~10 min)
@@ -24,7 +24,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const projectId = process.env.FIREBASE_PROJECT_ID || "tripplanner-kelby"
 const saPath =
   process.env.FCM_SERVICE_ACCOUNT_PATH ||
-  join(root, "pb", "firebase-service-account.json")
+  join(root, "host", "firebase-service-account.json")
 const pollSec = Number(process.env.POLL_SECONDS || 15)
 const pollMax = Number(process.env.POLL_MAX || 40)
 

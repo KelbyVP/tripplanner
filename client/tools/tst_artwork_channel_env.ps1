@@ -18,7 +18,7 @@ if (-not (Test-Path -LiteralPath $Loader)) {
     exit 1
 }
 
-$Launch = Join-Path $PSScriptRoot "launch.ps1"
+$Launch = Join-Path $PSScriptRoot "..\..\app\tools\launch.ps1"
 $loaderSrc = Get-Content -LiteralPath $Loader -Raw
 $launchSrc = ""
 if (Test-Path -LiteralPath $Launch) {

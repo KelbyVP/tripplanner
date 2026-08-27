@@ -6,7 +6,7 @@
  * tests/tools/ops_file_list.test.js can hold one to the other. It lives under
  * tools/ rather than inside the test so its own parsing is measured by the
  * coverage floor, and so a regression fixture can drive it against a directory
- * that is not pb/pb_hooks.
+ * that is not host/pb_hooks.
  *
  * Read-only. Nothing here touches production.
  */

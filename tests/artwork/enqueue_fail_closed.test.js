@@ -16,7 +16,7 @@ import { libFor } from "./engine_adapter.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 
 const catalog = require(join(hooksDir, "catalog.js"))
 const promptLib = require(join(hooksDir, "artwork_prompt_lib.js"))

@@ -10,7 +10,7 @@ import { DAYS_SPEC, HALIFAX_ROW } from "./caption_fixture.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))
+const lib = require(join(root, "host/pb_hooks/caption_lib.js"))
 
 describe("fallback branches", () => {
   it("null and empty inputs take the default path (error)", () => {

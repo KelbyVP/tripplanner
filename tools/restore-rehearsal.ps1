@@ -104,7 +104,7 @@ if (-not (Test-Path -LiteralPath $ManifestPath)) {
 if (-not (Test-Path -LiteralPath $Mjs)) { Write-Fail ("missing " + $Mjs) }
 if (-not (Test-Path -LiteralPath $Foundation)) { Write-Fail ("missing " + $Foundation) }
 
-if (-not $PbRoot) { $PbRoot = Join-Path $Root "pb" }
+if (-not $PbRoot) { $PbRoot = Join-Path $Root "host" }
 $PbExe = Join-Path $PbRoot "pocketbase.exe"
 $HookDir = Join-Path $PbRoot "pb_hooks"
 if (-not (Test-Path -LiteralPath $PbExe)) { Write-Fail ("missing " + $PbExe) }

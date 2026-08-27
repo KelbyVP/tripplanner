@@ -32,9 +32,9 @@ const {
   passportMeetsRule,
   ACTIVE_PACK_VERSION,
   assertCountryMapsConsistent,
-} = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
+} = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
 const { buildTripPromptBundle } = require(
-  join(root, "pb/pb_hooks/prompt_bundle_lib.js")
+  join(root, "host/pb_hooks/prompt_bundle_lib.js")
 )
 
 const pack = loadPack()
@@ -559,7 +559,7 @@ describe("entry rules pack + library", () => {
   it("pack twin sync fails on drift and passes on repo twins", () => {
     const { jsonPath } = defaultPaths()
     const jsonPack = loadJsonPack(jsonPath)
-    const jsPack = require(join(root, "pb/pb_hooks/entry_rules_pack.js"))
+    const jsPack = require(join(root, "host/pb_hooks/entry_rules_pack.js"))
     const ok = comparePacks(jsonPack, jsPack)
     assert.equal(ok.ok, true, ok.issues.join("; "))
 

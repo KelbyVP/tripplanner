@@ -4,6 +4,7 @@ pb_data/
 
 # PocketBase binary (download 0.39.5; do not commit)
 pb/pocketbase.exe
+host/pocketbase.exe
 **/pocketbase.exe
 
 # Nested git repos / local agent state
@@ -47,6 +48,7 @@ _verify/
 # logs. Kept between runs on purpose (rows wait there for a reviewer), never
 # committed.
 _local/
+_work/
 *.log
 *.tmp
 *.bak

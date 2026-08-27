@@ -42,7 +42,7 @@
  * every implementation the tree still has.
  *
  * Fixtures fabricate nothing: assertRowShape holds every key to the field set
- * derived by replaying pb/pb_migrations, so a field can only appear here because
+ * derived by replaying host/pb_migrations, so a field can only appear here because
  * a migration writes it.
  */
 import { describe, it } from "node:test"

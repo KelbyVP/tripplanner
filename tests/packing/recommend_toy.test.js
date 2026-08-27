@@ -20,7 +20,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const packing = require(join(root, "pb/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
 
 function planA(result) {
   assert.ok(result && Array.isArray(result.plans))

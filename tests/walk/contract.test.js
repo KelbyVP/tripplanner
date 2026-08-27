@@ -1,6 +1,6 @@
 /**
  * Seam: WALK_DESCRIPTOR -> pipeline/contract.js, against the schema
- * `pb/pb_migrations/` actually builds.
+ * `host/pb_migrations/` actually builds.
  *
  * Walk minutes are the THIRD asset type on the derivation engine, so the whole
  * cost of adding one is a descriptor plus a catalog row (invariant I3). The
@@ -24,7 +24,7 @@ import { assertRowShape } from "../schema/row_shape.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 
 const contract = require(join(hooksDir, "pipeline/contract.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))
@@ -32,7 +32,7 @@ const rules = require(join(hooksDir, "collection_rules.js"))
 
 const { collections, migrationFiles } = deriveCollectionFields()
 const WALK_FIELDS = collections.get("walks")
-const MIGRATION = readFileSync(join(root, "pb/pb_migrations/015_walks.js"), "utf8")
+const MIGRATION = readFileSync(join(root, "host/pb_migrations/015_walks.js"), "utf8")
 
 function schemaOf(name) {
   return collections.get(name) || null

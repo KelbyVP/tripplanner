@@ -19,7 +19,7 @@ import { pickAdmissibleAuthor } from "./lib/scope-author.mjs"
 
 const require = createRequire(import.meta.url)
 const util = require(
-  join(dirname(fileURLToPath(import.meta.url)), "../pb/pb_hooks/reminders_util.js")
+  join(dirname(fileURLToPath(import.meta.url)), "../host/pb_hooks/reminders_util.js")
 )
 
 export async function run(opts = {}) {

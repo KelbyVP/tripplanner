@@ -11,8 +11,8 @@ import { DAYS_SPEC, HALIFAX_ROW, HALIFAX_CONTEXT } from "./halifax_fixture.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
-const pack = require(join(root, "pb/pb_hooks/artwork_style_pack.js"))
+const lib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const pack = require(join(root, "host/pb_hooks/artwork_style_pack.js"))
 
 function styleOf(name) {
   return pack.styles[name]

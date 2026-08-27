@@ -74,7 +74,7 @@ export function parseSpineRules(text) {
 }
 
 export const SPECIAL_RULES = parseSpineRules(
-  readFileSync(join(defaultRoot, "pb/pb_migrations/001_access_spine.js"), "utf8")
+  readFileSync(join(defaultRoot, "host/pb_migrations/001_access_spine.js"), "utf8")
 )
 
 export function hashIds(ids) {
@@ -286,9 +286,9 @@ function parseManifestFile(path, readFile) {
 
 export function loadExpectedRules(root, io) {
   const fs = io || { readdirSync, readFileSync }
-  const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
+  const { RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
   const expected = {}
-  const dir = join(root, "pb/pb_migrations")
+  const dir = join(root, "host/pb_migrations")
   let files
   try {
     files = fs.readdirSync(dir)

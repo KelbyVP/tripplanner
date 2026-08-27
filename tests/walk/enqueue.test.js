@@ -43,7 +43,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 
 const engine = require(join(hooksDir, "pipeline/enqueue.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))

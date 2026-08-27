@@ -55,7 +55,7 @@ public class TpLookLockWin {
 
 $outDir = Join-Path $ClientRoot "docs\look-lock"
 $fixturePath = Join-Path $ClientRoot "fixtures\escape_day6.json"
-$exeDir = Join-Path $ClientRoot "build"
+$exeDir = Join-Path $ClientRoot "_work/build"
 $exe = Join-Path $exeDir "TripPlannerApp.exe"
 if (-not (Test-Path $exe)) { $exe = Join-Path $exeDir "Release\TripPlannerApp.exe" }
 if (-not (Test-Path $exe)) {

@@ -6,9 +6,9 @@
  * `tools/export-caption-bundle-lib.mjs` picks the winning caption per
  * `subject_key|role` by sorting on `updated || created`, newest first. The
  * `captions` collection has neither field. `define()`
- * (pb/pb_hooks/collection_rules.js:78-84) never adds autodate, and the only
+ * (host/pb_hooks/collection_rules.js:78-84) never adds autodate, and the only
  * autodate in the whole repo comes from the stray
- * `pb/pb_migrations/1786677406_updated_artworks.js`, which patches exactly one
+ * `host/pb_migrations/1786677406_updated_artworks.js`, which patches exactly one
  * collection. So every comparison returned 0, V8's stable sort preserved
  * `[].concat(published, approved)`, a stale published row took the slot, and
  * the regenerated caption was marked superseded.
@@ -29,7 +29,7 @@
  *      actually has. Nobody maintains a schema list; a migration change is
  *      picked up the moment it lands. Pure -- no server, no port, no pb_data.
  *
- *   2. `comparator_scan.js` finds every `.sort(` site under `pb/pb_hooks/` and
+ *   2. `comparator_scan.js` finds every `.sort(` site under `host/pb_hooks/` and
  *      `tools/` and extracts the property names each comparator reads off its
  *      two parameters. Nobody maintains a comparator list either.
  *
@@ -85,82 +85,82 @@ import {
  * is exactly where a field that does not exist gets invented.
  */
 const BINDINGS = {
-  // ---- pb/pb_hooks ----
+  // ---- host/pb_hooks ----
   // stableStringify moved to hash_lib.js: artwork_prompt_lib.js and
   // caption_lib.js held a byte-identical copy of it, and a prompt_hash that
   // drifts between the twins is the autodate class again. One site now.
-  "pb/pb_hooks/hash_lib.js#0": {
+  "host/pb_hooks/hash_lib.js#0": {
     collection: null,
     fields: [],
     why: "stableStringify sorts an object's own key names, not rows",
   },
-  "pb/pb_hooks/caption_lib.js#0": {
+  "host/pb_hooks/caption_lib.js#0": {
     collection: "days",
     fields: ["date", "id"],
     why: "seaRun orders the trip's sibling days",
   },
-  "pb/pb_hooks/caption_lib.js#1": {
+  "host/pb_hooks/caption_lib.js#1": {
     collection: "occasions",
     fields: ["id", "start"],
     why: "sortOccasions orders a day's occasions for the caption facts snapshot",
   },
-  "pb/pb_hooks/cash_planner_lib.js#0": {
+  "host/pb_hooks/cash_planner_lib.js#0": {
     collection: null,
     fields: [],
     why: "sorts banknote denominations, which are numbers",
   },
-  "pb/pb_hooks/cash_planner_lib.js#1": {
+  "host/pb_hooks/cash_planner_lib.js#1": {
     collection: null,
     fields: [],
     why: "sorts country codes, which are strings",
   },
-  "pb/pb_hooks/cash_planner_lib.js#2": {
+  "host/pb_hooks/cash_planner_lib.js#2": {
     collection: null,
     fields: [],
     why: "sorts currency codes, which are strings",
   },
-  "pb/pb_hooks/cash_planner_lib.js#3": {
+  "host/pb_hooks/cash_planner_lib.js#3": {
     collection: null,
     fields: [],
     why: "sorts scope ids, which are strings",
   },
-  "pb/pb_hooks/entry_rules_lib.js#0": {
+  "host/pb_hooks/entry_rules_lib.js#0": {
     collection: "days",
     fields: ["date", "id"],
     why: "resolveRegimeVisits orders the trip's days before walking the calendar",
   },
-  "pb/pb_hooks/entry_rules_lib.js#1": {
+  "host/pb_hooks/entry_rules_lib.js#1": {
     collection: null,
     fields: ["firstEntryDate", "regimeId"],
     why: "sorts derived regime-visit summaries; firstEntryDate and regimeId are computed, not stored",
   },
-  "pb/pb_hooks/packing_helpers.js#0": {
+  "host/pb_hooks/packing_helpers.js#0": {
     collection: null,
     fields: [],
     why: "sorts colour-base names by tally, which are strings",
   },
-  "pb/pb_hooks/packing_helpers.js#1": {
+  "host/pb_hooks/packing_helpers.js#1": {
     collection: null,
     fields: ["date", "key", "label", "start"],
     why: "sorts occasion VIEWS that fold in the parent day's date and a derived natural key, so it is not a faithful projection of any one collection",
   },
-  "pb/pb_hooks/packing_stages.js#0": {
+  "host/pb_hooks/packing_stages.js#0": {
     collection: "items",
     fields: ["category", "id", "name"],
     comparator: "cmpItem",
     why: "pickBest receives lib.cmpItem at every call site; it orders wrapped item rows",
   },
-  "pb/pb_hooks/packing_stages.js#1": {
+  "host/pb_hooks/packing_stages.js#1": {
     collection: "items",
     fields: ["id", "name"],
     why: "orders wrapItem projections of item rows when choosing a formality candidate",
   },
-  "pb/pb_hooks/reminders_lib.js#0": {
+  "host/pb_hooks/reminders_lib.js#0": {
     collection: null,
     fields: [],
     why: "sorts lead-day offsets, which are numbers",
   },
-  "pb/pb_hooks/reminders_lib.js#1": {
+  "host/pb_hooks/reminders_lib.js#1": {
     collection: "tasks",
     fields: ["concern_key", "fire_date"],
     why: "orders the notices the reminder engine upserts as task rows",
@@ -170,17 +170,17 @@ const BINDINGS = {
       "equal. These rows are also built by the engine and have no id yet -- " +
       "they are upserted after this sort, not read back.",
   },
-  "pb/pb_hooks/scope_lib.js#0": {
+  "host/pb_hooks/scope_lib.js#0": {
     collection: null,
     fields: [],
     why: "sorts visible_peers user ids, which are strings",
   },
-  "pb/pb_hooks/timeline_lib.js#0": {
+  "host/pb_hooks/timeline_lib.js#0": {
     collection: "occasions",
     fields: ["id", "label", "start"],
     why: "sortOccasions orders a day's occasions for the timeline",
   },
-  "pb/pb_hooks/timeline_lib.js#1": {
+  "host/pb_hooks/timeline_lib.js#1": {
     collection: "days",
     fields: ["date", "id"],
     why: "buildTripTimeline orders the trip's days",

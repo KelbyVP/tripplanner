@@ -58,9 +58,9 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "pb-local.ps1")
 
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
-$PbExe = Join-Path $Root "pb\pocketbase.exe"
-$MigDir = Join-Path $Root "pb\pb_migrations"
-$HookDir = Join-Path $Root "pb\pb_hooks"
+$PbExe = Join-Path $Root "host\pocketbase.exe"
+$MigDir = Join-Path $Root "host\pb_migrations"
+$HookDir = Join-Path $Root "host\pb_hooks"
 # Kept, never deleted. _local/ is gitignored; the database in it is the record
 # of what a provider answered until a person approves or rejects it.
 $LocalRoot = Join-Path $Root "_local"

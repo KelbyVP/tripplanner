@@ -25,7 +25,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 // point of the check. `newestManifest()` below fails the gate if it lags.
 const MANIFEST = "docs/phase-a-depth5-2026-08-25.md"
 const MANIFEST_RE = /^phase-a-depth(\d+)-\d{4}-\d{2}-\d{2}\.md$/
-const SCAN_DIRS = ["tools", "pb/pb_hooks"]
+const SCAN_DIRS = ["tools", "host/pb_hooks"]
 const SKIP_DIRS = new Set(["vendor", "node_modules"])
 
 function sourceFiles() {
@@ -73,7 +73,7 @@ describe("append-only table", () => {
       'var col = app.findCollectionByNameOrId("captions")',
       "app.delete(existingRec)",
     ].join("\n")
-    assert.equal(deleteOffenders([{ path: "pb/pb_hooks/x.pb.js", text: hook }]).length, 1)
+    assert.equal(deleteOffenders([{ path: "host/pb_hooks/x.pb.js", text: hook }]).length, 1)
   })
 
   it("does not count a delete that only appears in prose (edge)", () => {
@@ -112,7 +112,7 @@ describe("append-only table", () => {
     assert.equal(deleteOffenders(files, { "tools/other.mjs": "unrelated" }).length, 1)
   })
 
-  it("names no file under tools/ or pb/pb_hooks/ that both deletes and names an append-only collection (structural)", () => {
+  it("names no file under tools/ or host/pb_hooks/ that both deletes and names an append-only collection (structural)", () => {
     const files = sourceFiles().map((file) => ({
       path: relative(root, file).replace(/\\/g, "/"),
       text: readFileSync(file, "utf8"),

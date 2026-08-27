@@ -31,7 +31,7 @@ import {
 } from "../../tools/caption-review-lib.mjs"
 
 const require = createRequire(import.meta.url)
-const captionLib = require("../../pb/pb_hooks/caption_lib.js")
+const captionLib = require("../../host/pb_hooks/caption_lib.js")
 
 function provenance(extras = {}) {
   return {

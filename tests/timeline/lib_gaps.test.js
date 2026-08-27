@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const timeline = require(join(root, "pb/pb_hooks/timeline_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
 
 describe("timeline validators", () => {
   it("validateOccasion rejects a missing body and invalid fields (error)", () => {

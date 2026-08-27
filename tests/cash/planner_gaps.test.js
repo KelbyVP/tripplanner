@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const cash = require(join(root, "pb/pb_hooks/cash_planner_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
 
 const pack = cash.loadCashPack()
 

@@ -23,7 +23,7 @@ function filesIn(dir, ext) {
 }
 
 /**
- * Every .js under pb/pb_hooks, subdirectories included. A hook that moves into
+ * Every .js under host/pb_hooks, subdirectories included. A hook that moves into
  * pipeline/ or dispatch/ is still production code; a scan that stops at the top
  * level would let a split quietly drop it out of the measured set.
  */
@@ -42,11 +42,11 @@ function filesUnder(dir, ext, prefix) {
 }
 
 function productionHooks() {
-  return filesUnder(join(root, "pb/pb_hooks"), ".js", "pb/pb_hooks/")
+  return filesUnder(join(root, "host/pb_hooks"), ".js", "host/pb_hooks/")
 }
 
 function nestedMeasuredHooks() {
-  return ["pb/pb_hooks/dispatch/after_write.js", "pb/pb_hooks/pipeline/enqueue.js"]
+  return ["host/pb_hooks/dispatch/after_write.js", "host/pb_hooks/pipeline/enqueue.js"]
 }
 
 function productionToolsMjs() {
@@ -88,7 +88,7 @@ function arrayBlock(src, name) {
 
 function quotedFiles(block) {
   const out = []
-  const re = /"((?:pb\/pb_hooks|tools)\/[^"]+\.(?:js|mjs|cjs))"/g
+  const re = /"((?:host\/pb_hooks|tools)\/[^"]+\.(?:js|mjs|cjs))"/g
   let m
   while ((m = re.exec(block)) !== null) out.push(m[1])
   return out
@@ -140,8 +140,8 @@ function globbedToolsCjs(block) {
 function isMeasured(rel, includesBlock, excludes) {
   if (excludes.has(rel)) return true
   if (quotedFiles(includesBlock).includes(rel)) return true
-  if (rel.startsWith("pb/pb_hooks/") && rel.endsWith(".js") && globbedHooks(includesBlock)) {
-    const nested = rel.slice("pb/pb_hooks/".length).includes("/")
+  if (rel.startsWith("host/pb_hooks/") && rel.endsWith(".js") && globbedHooks(includesBlock)) {
+    const nested = rel.slice("host/pb_hooks/".length).includes("/")
     return !nested || globbedHooksRecursive(includesBlock)
   }
   if (!rel.startsWith("tools/")) return false
@@ -166,9 +166,9 @@ describe("coverage include list matches the production tree", () => {
   const includesBlock = arrayBlock(src, "coverageIncludes")
   const excludes = exactExcludes(src)
 
-  it("every production pb/pb_hooks/*.js file appears in the measured set (expected)", () => {
+  it("every production host/pb_hooks/*.js file appears in the measured set (expected)", () => {
     const hooks = productionHooks()
-    assert.ok(hooks.length >= 1, "pb/pb_hooks holds no .js files")
+    assert.ok(hooks.length >= 1, "host/pb_hooks holds no .js files")
     const missing = missingFrom(hooks, includesBlock, excludes)
     assert.equal(
       missing.length,
@@ -191,7 +191,7 @@ describe("coverage include list matches the production tree", () => {
   it("builds $coverageIncludes from the tree, not a hand-written file list (expected)", () => {
     assert.ok(includesBlock.length > 0, "could not parse $coverageIncludes")
     assert.match(includesBlock, /Get-ChildItem/)
-    assert.equal(globbedHooks(includesBlock), true, "hooks are not globbed from pb/pb_hooks")
+    assert.equal(globbedHooks(includesBlock), true, "hooks are not globbed from host/pb_hooks")
     assert.equal(globbedTools(includesBlock), true, "tools are not globbed from tools/")
     assert.match(includesBlock, /\*\.cjs/)
     assert.doesNotMatch(includesBlock, /"pb\/pb_hooks\/[A-Za-z0-9_.-]+\.js"/)
@@ -218,8 +218,8 @@ describe("coverage include list matches the production tree", () => {
     const flat = 'Get-ChildItem $HookDir -Filter "*.js" -File | ForEach-Object {'
     assert.equal(globbedHooks(flat), true)
     assert.equal(globbedHooksRecursive(flat), false)
-    assert.equal(isMeasured("pb/pb_hooks/catalog.js", flat, new Set()), true)
-    assert.equal(isMeasured("pb/pb_hooks/dispatch/after_write.js", flat, new Set()), false)
+    assert.equal(isMeasured("host/pb_hooks/catalog.js", flat, new Set()), true)
+    assert.equal(isMeasured("host/pb_hooks/dispatch/after_write.js", flat, new Set()), false)
   })
 
   it("keeps nested provider and vendor files in the measured set (edge)", () => {
@@ -254,17 +254,17 @@ describe("coverage include list matches the production tree", () => {
       "the tree holds no .pb.js files; the scan is not doing its job"
     )
     assert.ok(!hooks.some((f) => f.endsWith("package.json")))
-    assert.equal(posix("pb\\pb_hooks\\catalog.js"), "pb/pb_hooks/catalog.js")
+    assert.equal(posix("host\\pb_hooks\\catalog.js"), "host/pb_hooks/catalog.js")
   })
 
   it("names a missing production file instead of skipping it (error)", () => {
-    const fakeBlock = '"pb/pb_hooks/catalog.js"'
+    const fakeBlock = '"host/pb_hooks/catalog.js"'
     const missing = missingFrom(
-      ["pb/pb_hooks/catalog.js", "pb/pb_hooks/scope_lib.js"],
+      ["host/pb_hooks/catalog.js", "host/pb_hooks/scope_lib.js"],
       fakeBlock,
       new Set()
     )
-    assert.deepEqual(missing, ["pb/pb_hooks/scope_lib.js"])
+    assert.deepEqual(missing, ["host/pb_hooks/scope_lib.js"])
   })
 
   it("leaves the coverage floor defaults at 99 line / 95 branch (expected)", () => {

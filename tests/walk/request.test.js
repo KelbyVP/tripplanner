@@ -38,9 +38,9 @@ import { methodFor, walkLib as loadedLib, methodPack as loadedPack } from "../..
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const walkLib = require(join(root, "pb/pb_hooks/walk_lib.js"))
-const methodPack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+const catalog = require(join(root, "host/pb_hooks/catalog.js"))
+const walkLib = require(join(root, "host/pb_hooks/walk_lib.js"))
+const methodPack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
 
 const SPEC = catalog.WALK_OF.days
 const TRIP = "trip1"

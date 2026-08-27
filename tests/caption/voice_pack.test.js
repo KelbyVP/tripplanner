@@ -115,7 +115,7 @@ describe("caption voice pack twin", () => {
   })
 
   it("missing twin fails with the file path (error)", () => {
-    const missing = join(root, "pb", "pb_hooks", "no-such-caption-voice-twin.js")
+    const missing = join(root, "host", "pb_hooks", "no-such-caption-voice-twin.js")
     assert.equal(existsSync(missing), false)
     const r = spawnSync(
       process.execPath,

@@ -23,10 +23,10 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const cash = require(join(root, "pb/pb_hooks/cash_planner_lib.js"))
-const entry = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
+const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
 const { buildTripPromptBundle } = require(
-  join(root, "pb/pb_hooks/prompt_bundle_lib.js")
+  join(root, "host/pb_hooks/prompt_bundle_lib.js")
 )
 
 describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
@@ -246,7 +246,7 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
   })
 
   it("relative prompts exclude cash_order; bundle without cashOpts has none", () => {
-    const rel = require(join(root, "pb/pb_hooks/reminders_lib.js")).buildRelativeTripPrompts({
+    const rel = require(join(root, "host/pb_hooks/reminders_lib.js")).buildRelativeTripPrompts({
       id: trip.id,
       start: "2026-09-26",
       end: "2026-10-12",

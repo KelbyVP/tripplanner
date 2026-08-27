@@ -19,15 +19,21 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 # Measured after stubLine joined the count.
 CHROME_BUDGET = 23
 LITERAL_WORD_CAP = 12
 
+_qml_dirs = [
+    ROOT / "app" / "qml",
+    ROOT / "features" / "today" / "qml",
+    ROOT / "features" / "leave-by" / "qml",
+]
 SCAN = sorted(
     p.relative_to(ROOT).as_posix()
-    for p in (ROOT / "qml").rglob("*.qml")
+    for d in _qml_dirs if d.is_dir()
+    for p in d.rglob("*.qml")
 )
 
 # Names a screen may bind. Unknown bind name fails the gate.
@@ -120,7 +126,7 @@ def bound_names(qml_text: str) -> list[str]:
     return [f"{singleton}.{prop}" for singleton, prop in BIND_RE.findall(qml_text)]
 
 
-destinations = (ROOT / "qml" / "Destinations.qml").read_text(encoding="utf-8")
+destinations = (ROOT / "app" / "qml" / "Destinations.qml").read_text(encoding="utf-8")
 nav_labels = NAV_RE.findall(destinations)
 if not nav_labels:
     print("FAIL word-budget: Destinations.qml named no nav label")

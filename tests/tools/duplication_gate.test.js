@@ -95,7 +95,7 @@ function walk(dir, out) {
   return out
 }
 
-const treeFiles = walk(join(root, "pb", "pb_hooks"), walk(join(root, "tools"), []))
+const treeFiles = walk(join(root, "host", "pb_hooks"), walk(join(root, "tools"), []))
 
 const scanPaths = quoted(arrayBlock(src, "jscpdPaths"))
 const ignoreBlock = arrayBlock(src, "jscpdIgnore")
@@ -112,7 +112,7 @@ describe("the gate refuses duplicated bodies", () => {
   it("scans the source trees the server gate owns (expected)", () => {
     assert.deepEqual(
       [...scanPaths].sort(),
-      ["pb/pb_hooks", "tools"],
+      ["host/pb_hooks", "tools"],
       "unexpected jscpd scan scope: " + scanPaths.join(", ")
     )
   })
@@ -175,8 +175,8 @@ describe("the gate refuses duplicated bodies", () => {
       "tools/caption-worker-lib.mjs",
       "tools/artwork-review-lib.mjs",
       "tools/caption-review-lib.mjs",
-      "pb/pb_hooks/artwork_prompt_lib.js",
-      "pb/pb_hooks/caption_lib.js",
+      "host/pb_hooks/artwork_prompt_lib.js",
+      "host/pb_hooks/caption_lib.js",
     ]
     for (const f of twins) {
       assert.ok(treeFiles.includes(f), f + " is missing from the tree")

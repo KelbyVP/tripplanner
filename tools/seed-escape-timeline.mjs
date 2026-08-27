@@ -29,8 +29,8 @@ import { buildSeedReport } from "./lib/seed-report.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
-const timeline = require(join(root, "pb/pb_hooks/timeline_lib.js"))
+const util = require(join(root, "host/pb_hooks/reminders_util.js"))
+const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
 
 const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL

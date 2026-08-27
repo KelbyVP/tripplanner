@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 
 const load = require(join(hooksDir, "pipeline/load.js"))
 const catalog = require(join(hooksDir, "catalog.js"))

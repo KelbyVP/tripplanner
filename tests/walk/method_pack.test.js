@@ -117,7 +117,7 @@ describe("walk method pack twin", () => {
   })
 
   it("the shipped pack carries the padding the client hard-codes today (expected)", () => {
-    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    const pack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
     assert.deepEqual(pack.contingency, { walk: 0, taxi: 5 })
     assert.equal(pack.default_buffer_min, 15)
     const method = pack.methods["pier-to-centre-2026.08"]
@@ -197,7 +197,7 @@ describe("walk method pack twin", () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        WALK_METHODS_JS: join(root, "pb", "pb_hooks", "no-such-walk-twin.js"),
+        WALK_METHODS_JS: join(root, "host", "pb_hooks", "no-such-walk-twin.js"),
       },
     })
     assert.notEqual(noTwin.status, 0)
@@ -291,7 +291,7 @@ describe("walk method pack twin", () => {
  */
 describe("walk method pack: the deterministic method", () => {
   it("the shipped pack carries the geodesic method and its constants (expected)", () => {
-    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    const pack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
     const method = pack.methods["pier-to-centre-geo-2026.08"]
     assert.ok(method, "the pack has no deterministic method")
     assert.equal(method.rounding, "ceil")
@@ -321,7 +321,7 @@ describe("walk method pack: the deterministic method", () => {
     // already held, so the table could never disagree with it. Two methods
     // that answer the same question define its terms identically, or one of
     // them is measuring something else and their answers cannot be compared.
-    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    const pack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
     const sentences = new Set()
     for (const name of Object.keys(pack.methods)) {
       for (const line of pack.methods[name].assumptions || []) {
@@ -390,7 +390,7 @@ describe("walk method pack: the deterministic method", () => {
   })
 
   it("the berth table is hashed, so it cannot drift silently (expected)", () => {
-    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    const pack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
     assert.ok(HASH_KEYS.includes("berths"), "berths is outside the content hash")
     // Every top-level key except the version itself, which comparePacks reads
     // on its own. An unhashed key is a key a hand-edited twin could change.
@@ -530,7 +530,7 @@ describe("walk method pack: the deterministic method", () => {
   })
 
   it("every shipped berth row declares tender explicitly (expected)", () => {
-    const pack = require(join(root, "pb/pb_hooks/walk_method_pack.js"))
+    const pack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
     for (const row of pack.berths.ports) {
       assert.equal(typeof row.tender, "boolean", row.port_name + " does not declare tender")
     }

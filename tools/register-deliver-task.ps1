@@ -18,7 +18,7 @@ if (-not (Test-Path $runRoot)) {
 }
 $script = Join-Path $runRoot "run-deliver-notices.ps1"
 
-if (-not (Test-Path (Join-Path $root "pb\firebase-service-account.json"))) {
+if (-not (Test-Path (Join-Path $root "host\firebase-service-account.json"))) {
   throw "missing firebase-service-account.json under $root\pb"
 }
 if (-not (Test-Path (Join-Path $root "tools\deliver-notices.mjs"))) {
@@ -30,11 +30,11 @@ if (-not (Test-Path (Join-Path $root "tools\deliver-notices.mjs"))) {
 $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner"
 . (Join-Path $root "pb\secrets.ps1")
-$creds = Get-TripPlannerAdminCreds -Root (Join-Path $root "pb")
+$creds = Get-TripPlannerAdminCreds -Root (Join-Path $root "host")
 if (-not $env:TP_URL) { $env:TP_URL = "http://100.102.12.105:8091" }
 $env:TP_ADMIN_EMAIL = $creds.Email
 $env:TP_ADMIN_PASSWORD = $creds.Password
-$env:FCM_SERVICE_ACCOUNT_PATH = Join-Path $root "pb\firebase-service-account.json"
+$env:FCM_SERVICE_ACCOUNT_PATH = Join-Path $root "host\firebase-service-account.json"
 Set-Location $root
 # Prefer system node
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source

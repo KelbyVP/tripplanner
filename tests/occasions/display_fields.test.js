@@ -16,7 +16,7 @@
  *   error     text past the declared max is refused, and the migration adds no
  *             collection, no autodate pair, and resolves nothing by generated id
  *
- * The schema half is derived by replaying pb/pb_migrations (tests/schema), so it
+ * The schema half is derived by replaying host/pb_migrations (tests/schema), so it
  * fails the moment the migration stops declaring the fields - not when someone
  * remembers to update a hand-kept list.
  */
@@ -39,7 +39,7 @@ import {
 } from "../support/index.js"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const migrationPath = join(root, "pb/pb_migrations/014_occasion_display_fields.js")
+const migrationPath = join(root, "host/pb_migrations/014_occasion_display_fields.js")
 
 /** Read here, not in a test body: a missing migration must fail loudly. */
 const migrationSrc = readFileSync(migrationPath, "utf8")
@@ -90,7 +90,7 @@ describe("014_occasion_display_fields declares the two K9 columns", () => {
   it("is the fourteenth migration and adds no collection (edge)", () => {
     assert.ok(
       migrationFiles.includes("014_occasion_display_fields.js"),
-      "the migration is not in pb/pb_migrations"
+      "the migration is not in host/pb_migrations"
     )
     // K9: collection count unchanged. 012 is Phase 1 step 1.2 and 013 is Brief 12.
     assert.equal(migrationFiles.includes("013_ashore_window.js"), false)

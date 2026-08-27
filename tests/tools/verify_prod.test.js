@@ -40,7 +40,7 @@ import { APPEND_ONLY, growthClass } from "../../tools/lib/append-only.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const require = createRequire(import.meta.url)
-const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
+const { RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
 const mjsPath = join(root, "tools/verify-prod.mjs")
 const ps1Path = join(root, "tools/verify-prod.ps1")
 const emptyHash = createHash("sha256").update("", "utf8").digest("hex")
@@ -346,7 +346,7 @@ describe("verify-prod pure helpers", () => {
     assert.equal(expected.devices.createRule, RULES.T4.createRule)
     assert.equal(expected.places.listRule, null)
     assert.equal(expected.tasks.listRule, RULES.T1.listRule)
-    const spine = readFileSync(join(root, "pb/pb_migrations/001_access_spine.js"), "utf8")
+    const spine = readFileSync(join(root, "host/pb_migrations/001_access_spine.js"), "utf8")
     const from001 = parseSpineRules(spine)
     assert.deepEqual(expected.users, from001.users)
     assert.deepEqual(expected.scopes, from001.scopes)

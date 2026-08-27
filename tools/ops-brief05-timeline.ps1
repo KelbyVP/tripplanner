@@ -1,7 +1,7 @@
 # Brief 05 timeline ops on SERVER-2019. ASCII only.
 $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner"
-$pbRoot = Join-Path $root "pb"
+$pbRoot = Join-Path $root "host"
 $tools = Join-Path $root "tools"
 $base = "http://100.102.12.105:8091"
 

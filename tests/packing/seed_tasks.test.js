@@ -24,7 +24,7 @@ import { toyInput, TOY_DAYS, TOY_OCCASIONS, TOY_ITEMS } from "./toy_fixture.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const packing = require(join(root, "pb/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
 
 const trip = { id: "escape1", start: "2026-09-26" }
 const packOpts = { pack_scope_id: "scope-B" }

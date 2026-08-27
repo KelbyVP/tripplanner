@@ -3,7 +3,7 @@
  *
  * The collection is read out of the REPLAYED migrations, never out of a live
  * server and never out of a hand-kept list, so what is asserted here is what
- * `pb/pb_migrations/` actually declares.
+ * `host/pb_migrations/` actually declares.
  *
  * The load-bearing assertion is the negative one. K5's defence against a
  * position ever being stored is that no column exists to store it in: no
@@ -22,7 +22,7 @@ import { stripJsComments } from "../../tools/lib/ops-deploy-list.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 
 const { RULES } = require(join(hooksDir, "collection_rules.js"))
 const catalog = require(join(hooksDir, "catalog.js"))
@@ -52,7 +52,7 @@ const BANNED_COLUMNS = [
 
 describe("migration 016 declares checkins as T2", () => {
   it("the collection exists in the replayed migrations (expected)", () => {
-    assert.ok(spec, "no `checkins` collection after replaying pb/pb_migrations")
+    assert.ok(spec, "no `checkins` collection after replaying host/pb_migrations")
     assert.equal(spec.type, "base")
   })
 
@@ -115,7 +115,7 @@ describe("migration 016 declares checkins as T2", () => {
     // K5: age comes from PocketBase `created`, so a hand-written autodate pair
     // here would be the caption republish defect again.
     const src = stripJsComments(
-      readFileSync(join(root, "pb/pb_migrations/016_checkins.js"), "utf8")
+      readFileSync(join(root, "host/pb_migrations/016_checkins.js"), "utf8")
     )
     assert.doesNotMatch(src, /autodate/)
   })

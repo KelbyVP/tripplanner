@@ -16,7 +16,7 @@
  * check would fire for an HTTP write only, and every hook-side app.save() -
  * the seed re-run included - would write an unvalidated day.
  *
- * The schema half is DERIVED by replaying pb/pb_migrations (tests/schema), so
+ * The schema half is DERIVED by replaying host/pb_migrations (tests/schema), so
  * it fails the moment the migration stops declaring a field, not when someone
  * remembers to update a hand-kept list.
  */
@@ -44,8 +44,8 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
-const migrationPath = join(root, "pb/pb_migrations/013_day_ashore_window.js")
+const hooksDir = join(root, "host/pb_hooks")
+const migrationPath = join(root, "host/pb_migrations/013_day_ashore_window.js")
 
 /** Read at module load: a missing migration must fail loudly, not skip. */
 const migrationSrc = readFileSync(migrationPath, "utf8")
@@ -224,7 +224,7 @@ describe("013_day_ashore_window declares the seven call-time columns", () => {
   it("is the thirteenth migration and adds no collection (edge)", () => {
     assert.ok(
       migrationFiles.includes("013_day_ashore_window.js"),
-      "the migration is not in pb/pb_migrations"
+      "the migration is not in host/pb_migrations"
     )
     assert.doesNotMatch(migrationCode, /new Collection\(/)
     assert.doesNotMatch(migrationCode, /\bdefine\(/)

@@ -1,0 +1,44 @@
+set(TP_SOURCES
+    AssetChannel.cpp
+    AssetDescriptor.cpp
+    ArtworkEnsure.cpp
+    DayIdentityProject.cpp
+    DayIdentityDescriptor.cpp
+    OccasionMapper.cpp
+    OccasionDescriptor.cpp
+    CheckinDescriptor.cpp
+    AssetReplyRouter.cpp
+    ArtworkPipelineLog.cpp
+    ${CMAKE_SOURCE_DIR}/client/DayTripRepository.cpp
+    ${CMAKE_SOURCE_DIR}/client/DayIdentityCache.cpp
+)
+qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
+target_include_directories(TripPlannerHost PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/client)
+target_link_libraries(TripPlannerHost PUBLIC TripPlannerClient TripPlannerKit Qt6::Core Qt6::Gui Qt6::Qml)
+tp_forbid_network(TripPlannerHost)
+
+set(TP_NETWORK_SOURCES
+    ArtworkSession.cpp
+    QNetworkArtworkTransport.cpp
+    BlockedQmlNetwork.cpp
+)
+qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
+target_include_directories(TripPlannerNetwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(TripPlannerNetwork PUBLIC TripPlannerHost Qt6::Network)
+
+foreach(_tp_target TripPlannerHost TripPlannerNetwork)
+    get_target_property(_tp_libs ${_tp_target} LINK_LIBRARIES)
+    if(NOT _tp_libs)
+        get_target_property(_tp_libs ${_tp_target} INTERFACE_LINK_LIBRARIES)
+    endif()
+    foreach(_lib IN LISTS _tp_libs)
+        if(_lib MATCHES "Http|WebSockets|RemoteObjects")
+            message(FATAL_ERROR "Brief 06b forbids ${_lib}")
+        endif()
+        if((_tp_target STREQUAL "TripPlannerHost") AND _lib MATCHES "(Qt6|Qt)::Network")
+            message(FATAL_ERROR "${_tp_target} must not link ${_lib} directly")
+        endif()
+    endforeach()
+endforeach()

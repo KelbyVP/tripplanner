@@ -203,10 +203,10 @@ export function mainArgs(argv) {
     throw new Error("usage: node tools/migrate-up.mjs --data <pb_data> [--pb-exe ...] [--migrations ...] [--hooks ...]")
   }
   return {
-    pbExe: flags["--pb-exe"] || join(root, "pb", "pocketbase.exe"),
+    pbExe: flags["--pb-exe"] || join(root, "host", "pocketbase.exe"),
     dataDir: flags["--data"],
-    migrationsDir: flags["--migrations"] || join(root, "pb", "pb_migrations"),
-    hooksDir: flags["--hooks"] || join(root, "pb", "pb_hooks"),
+    migrationsDir: flags["--migrations"] || join(root, "host", "pb_migrations"),
+    hooksDir: flags["--hooks"] || join(root, "host", "pb_hooks"),
   }
 }
 

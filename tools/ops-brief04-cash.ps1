@@ -2,7 +2,7 @@
 # ASCII only. Full paths. Seeds Escape cash plans + K21 cutover.
 $ErrorActionPreference = "Stop"
 $root = "Z:\Dad\Coding\TripPlanner"
-$pbRoot = Join-Path $root "pb"
+$pbRoot = Join-Path $root "host"
 $tools = Join-Path $root "tools"
 $base = "http://100.102.12.105:8091"
 

@@ -17,7 +17,7 @@ import { lib } from "./engine_adapter.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const caption = require(join(root, "pb/pb_hooks/caption_lib.js"))
+const caption = require(join(root, "host/pb_hooks/caption_lib.js"))
 
 const KEY = "days:2026-09-28"
 const TRIP = "trip1"
@@ -579,7 +579,7 @@ describe("field helpers", () => {
       },
       rec(dayFields),
       badLib,
-      require(join(root, "pb/pb_hooks/catalog.js"))
+      require(join(root, "host/pb_hooks/catalog.js"))
     )
     assert.equal(fillFail.ok, false)
     const noErrors = lib.enqueueHeroCaption(
@@ -601,7 +601,7 @@ describe("field helpers", () => {
         subjectKey: caption.subjectKey,
         fillCaptionCreate: () => ({ ok: false }),
       },
-      require(join(root, "pb/pb_hooks/catalog.js"))
+      require(join(root, "host/pb_hooks/catalog.js"))
     )
     assert.equal(noErrors.ok, false)
     const noCaptionOf = lib.enqueueHeroCaption(
@@ -749,7 +749,7 @@ describe("field helpers", () => {
     globalThis.Record = function () {
       this.set = () => {}
     }
-    const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
+    const catalog = require(join(root, "host/pb_hooks/catalog.js"))
     const injected = lib.enqueueHeroCaption(
       {
         findAllRecords() {

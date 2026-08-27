@@ -9,8 +9,8 @@ import { ITEM_DEFS, ISOLATION_ITEM_DEFS } from "../tests/fixtures/reference-trip
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const packing = require(join(root, "pb/pb_hooks/packing_lib.js"))
-const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
+const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 export { ITEM_DEFS, ISOLATION_ITEM_DEFS, packing }
 

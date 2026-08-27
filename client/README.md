@@ -31,9 +31,9 @@ captions. Everywhere else, network is a defect. The channel still must not hardc
 
 ```bat
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
-cmake -S client -B client/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/msvc2022_64
-cmake --build client/build --config Release
-client\tools\launch.ps1
+cmake -S . -B _work/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/msvc2022_64
+cmake --build _work/build --config Release
+app\tools\launch.ps1
 ```
 
 Look-lock: `client\tools\launch.ps1 --page leaveby`. Add `--look-lock` to start on
@@ -41,13 +41,21 @@ Programme and ignore the saved skin.
 
 ## Launch
 
-Do not double-click `client\build\TripPlannerApp.exe`. Windows can load Qt from another
-folder on PATH. `C:\Program Files\Perforce` ships Qt 6.5.3, which does not match this build.
+The build deploys the compile-kit Qt runtime beside `TripPlannerApp.exe` (`qt.conf` +
+local DLLs). `verify-ui.ps1` proves a hostile PATH still loads the right kit
+(`check-qt-runtime.ps1`).
 
-Use `client\tools\launch.ps1`, `client\tools\launch.cmd`, or the pinned shortcut (it
-points at `launch.cmd`). The build writes `qt.conf` beside the exe and copies that kit's
-Qt DLLs. `verify-ui.ps1` starts the exe with a wrong kit first on PATH and requires
-`--smoke` to exit 0.
+**Start Menu / taskbar:** must target the **exe**, not `launch.cmd`. Windows will not
+pin a batch shortcut. After a build, refresh the entry:
+
+```powershell
+client\tools\repair-start-menu-shortcut.ps1
+```
+
+That writes `%APPDATA%\Microsoft\Windows\Start Menu\Programs\TripPlanner.lnk` the same
+way KVP Health Tracker points at `KVPHealthTracker.exe` in Programs.
+
+**Terminal dev** (extra args, look-lock flags): `client\tools\launch.ps1`.
 
 ## Android (Phase P, done)
 

@@ -9,7 +9,7 @@
  *
  * The parsers live in tools/lib/ops-deploy-list.mjs so the coverage floor
  * measures them and so the regression cases below can drive the walk against
- * tests/fixtures/ops-walk instead of pb/pb_hooks.
+ * tests/fixtures/ops-walk instead of host/pb_hooks.
  *
  * Read-only. It never contacts production and never runs the script.
  */
@@ -30,7 +30,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 const opsPath = join(root, "tools/ops-occasions-artwork.ps1")
 const fixtureDir = join(root, "tests/fixtures/ops-walk")
 

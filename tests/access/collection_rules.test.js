@@ -19,7 +19,7 @@ const {
   RULES,
   rel,
   define,
-} = require(join(root, "pb/pb_hooks/collection_rules.js"))
+} = require(join(root, "host/pb_hooks/collection_rules.js"))
 
 const contractPath = join(root, "docs/access-control-contract.md")
 const contractText = readFileSync(contractPath, "utf8")
@@ -40,9 +40,9 @@ function contractInventory() {
   return rows
 }
 
-/** Collection name to template, read from every define() call in pb/pb_migrations. */
+/** Collection name to template, read from every define() call in host/pb_migrations. */
 function migrationInventory() {
-  const dir = join(root, "pb/pb_migrations")
+  const dir = join(root, "host/pb_migrations")
   const rows = new Map()
   for (const file of readdirSync(dir).sort()) {
     if (!file.endsWith(".js")) continue

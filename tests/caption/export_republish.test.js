@@ -1,7 +1,7 @@
 /**
  * Caption republish, against the REAL captions row shape (Brief 09 K25).
  *
- * `captions` is born through define() (pb/pb_hooks/collection_rules.js). That
+ * `captions` is born through define() (host/pb_hooks/collection_rules.js). That
  * factory appended no autodate pair and 011_captions.js added none either, so a
  * caption row had NO `created` and NO `updated` while
  * tools/export-caption-bundle-lib.mjs sorted on exactly those two fields. Every
@@ -11,7 +11,7 @@
  * define() now appends the pair and 012_autodate.js brings an existing data dir
  * into line, so a caption row carries both. The fixtures below still fabricate
  * nothing: assertRowShape holds every key to the field set derived by replaying
- * pb/pb_migrations, so a field can only appear here because a migration writes
+ * host/pb_migrations, so a field can only appear here because a migration writes
  * it.
  *
  * The old row carries the 012 backfill sentinel, because it was written before
@@ -37,7 +37,7 @@ import {
 import { assertRowShape, schemaFields } from "../schema/row_shape.js"
 
 const require = createRequire(import.meta.url)
-const captionLib = require("../../pb/pb_hooks/caption_lib.js")
+const captionLib = require("../../host/pb_hooks/caption_lib.js")
 
 const SUBJECT_KEY = "days:2026-09-30"
 const OLD_ID = "cap0000000000old"

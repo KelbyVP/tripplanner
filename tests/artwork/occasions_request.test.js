@@ -17,8 +17,8 @@ import { libFor } from "./engine_adapter.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const promptLib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
+const catalog = require(join(root, "host/pb_hooks/catalog.js"))
+const promptLib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
 const lib = libFor("occasions")
 
 const spec = catalog.ARTWORK_OF.occasions
@@ -214,7 +214,7 @@ describe("the occasions-only pieces are ARTWORK_OF data (I3)", () => {
   it("the per-subject hook files are gone, not merely unused (expected)", () => {
     for (const name of ["occasions_artwork.pb.js", "occasions_artwork_lib.js"]) {
       assert.equal(
-        existsSync(join(root, "pb/pb_hooks", name)),
+        existsSync(join(root, "host/pb_hooks", name)),
         false,
         name + " is back beside the engine that replaced it"
       )

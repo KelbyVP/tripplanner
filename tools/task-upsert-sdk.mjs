@@ -9,9 +9,9 @@ import { admissibleAuthor } from "./lib/scope-author.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const cutover = require(join(root, "pb/pb_hooks/task_cutover_lib.js"))
-const { noticeToTaskFields } = require(join(root, "pb/pb_hooks/reminders_lib.js"))
-const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
+const cutover = require(join(root, "host/pb_hooks/task_cutover_lib.js"))
+const { noticeToTaskFields } = require(join(root, "host/pb_hooks/reminders_lib.js"))
+const util = require(join(root, "host/pb_hooks/reminders_util.js"))
 
 /**
  * @param {import("pocketbase").default} pb

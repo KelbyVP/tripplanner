@@ -54,9 +54,9 @@ import { fileURLToPath } from "node:url"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const pbLocal = join(root, "tools", "pb-local.ps1")
-const pbExe = join(root, "pb", "pocketbase.exe")
-const migDir = join(root, "pb", "pb_migrations")
-const hooksDir = join(root, "pb", "pb_hooks")
+const pbExe = join(root, "host", "pocketbase.exe")
+const migDir = join(root, "host", "pb_migrations")
+const hooksDir = join(root, "host", "pb_hooks")
 
 /** The gate runs on 18091 and run-local.ps1 on its own; this is neither. */
 const REPRO_PORT = 18097

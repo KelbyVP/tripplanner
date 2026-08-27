@@ -1,6 +1,7 @@
 build/
 build-tests/
 build-android-*/
+_work/
 .qt/
 CMakeFiles/
 CMakeCache.txt

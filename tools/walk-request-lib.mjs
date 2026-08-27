@@ -42,9 +42,9 @@ import { walkLib, catalog, methodFor } from "./walk-hooks.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const coalesce = require(join(root, "pb/pb_hooks/pipeline/coalesce.js"))
-const load = require(join(root, "pb/pb_hooks/pipeline/load.js"))
-const descriptors = require(join(root, "pb/pb_hooks/pipeline/descriptors.js"))
+const coalesce = require(join(root, "host/pb_hooks/pipeline/coalesce.js"))
+const load = require(join(root, "host/pb_hooks/pipeline/load.js"))
+const descriptors = require(join(root, "host/pb_hooks/pipeline/descriptors.js"))
 
 const DESCRIPTOR = descriptors.WALK_DESCRIPTOR
 const SPEC = catalog.WALK_OF.days

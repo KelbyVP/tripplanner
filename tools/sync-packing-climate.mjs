@@ -35,7 +35,7 @@ const twin = makeTwin({
   paths() {
     const require = createRequire(import.meta.url)
     const twinPack = require(
-      path.join(root, "pb", "pb_hooks", "packing_climate_pack.js")
+      path.join(root, "host", "pb_hooks", "packing_climate_pack.js")
     )
     const packVersion = String(twinPack.pack_version || "")
     return {
@@ -44,7 +44,7 @@ const twin = makeTwin({
         path.join(root, "data", "packing_climate", "packs", packVersion + ".json"),
       jsPath:
         process.env.PACKING_CLIMATE_JS ||
-        path.join(root, "pb", "pb_hooks", "packing_climate_pack.js"),
+        path.join(root, "host", "pb_hooks", "packing_climate_pack.js"),
       packVersion: packVersion,
     }
   },

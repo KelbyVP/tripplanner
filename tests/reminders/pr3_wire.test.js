@@ -11,9 +11,9 @@ import { FCM_GENERIC_COPY } from "../../tools/fcm-send.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
-const evalLib = require(join(root, "pb/pb_hooks/reminders_eval_lib.js"))
-const evalWired = require(join(root, "pb/pb_hooks/reminders_eval_io.js"))
+const util = require(join(root, "host/pb_hooks/reminders_util.js"))
+const evalLib = require(join(root, "host/pb_hooks/reminders_eval_lib.js"))
+const evalWired = require(join(root, "host/pb_hooks/reminders_eval_io.js"))
 
 describe("brief03 pr3 wire", () => {
   it("FCM helpers default to generic privacy string", () => {

@@ -13,7 +13,7 @@
  *
  * A fixture that invents a field is a test asserting behaviour the product can
  * never have. This turns that into a loud failure at the moment the fixture is
- * built, against the schema derived from `pb/pb_migrations/` - so a fixture gets
+ * built, against the schema derived from `host/pb_migrations/` - so a fixture gets
  * a field because the schema provides it, never by invention.
  *
  * The check is one-directional on purpose: a fixture may omit fields (most rows
@@ -36,7 +36,7 @@ export function schemaFields(collection) {
   const fields = cache.get(collection)
   if (!fields) {
     throw new Error(
-      "row_shape: no migration in pb/pb_migrations creates a collection named '" +
+      "row_shape: no migration in host/pb_migrations creates a collection named '" +
         collection +
         "'"
     )

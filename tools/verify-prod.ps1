@@ -35,7 +35,7 @@ if (-not $AdminEmail -or -not $AdminPassword) {
   if (Test-Path $secretsHelper) {
     . $secretsHelper
     try {
-      $creds = Get-TripPlannerAdminCreds -Root (Join-Path $Root "pb")
+      $creds = Get-TripPlannerAdminCreds -Root (Join-Path $Root "host")
       if (-not $AdminEmail) { $AdminEmail = [string]$creds.Email }
       if (-not $AdminPassword) { $AdminPassword = [string]$creds.Password }
     } catch {}

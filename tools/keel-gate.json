@@ -1,0 +1,13 @@
+{
+  "product_lock": true,
+  "has_host": true,
+  "feature_root": "features",
+  "unique_homes": ["client", "host", "kit", "app"],
+  "gate_file": ".github/workflows/ci.yml",
+  "gate_must_contain": ["keel-check.ps1", "verify.ps1", "verify-ui.ps1"],
+  "verify_headings": [
+    "Sub-features",
+    "How to get to it (user POV)",
+    "Gotchas"
+  ]
+}

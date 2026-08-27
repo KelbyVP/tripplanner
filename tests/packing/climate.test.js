@@ -22,8 +22,8 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const packing = require(join(root, "pb/pb_hooks/packing_lib.js"))
-const helpers = require(join(root, "pb/pb_hooks/packing_helpers.js"))
+const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+const helpers = require(join(root, "host/pb_hooks/packing_helpers.js"))
 
 describe("packing climate twin", () => {
   it("JSON and JS twin match and versions agree", () => {

@@ -44,7 +44,7 @@ export const REPO_ROOT = path.resolve(HERE, "..", "..")
 /** Trees whose comparators must be classified. */
 export function comparatorSourceRoots() {
   return [
-    path.join(REPO_ROOT, "pb", "pb_hooks"),
+    path.join(REPO_ROOT, "host", "pb_hooks"),
     path.join(REPO_ROOT, "tools"),
   ]
 }

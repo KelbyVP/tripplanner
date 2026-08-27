@@ -18,7 +18,7 @@
  * Every constant - the earth's radius, the walking pace, the route factor, the
  * taxi speed, the rank overhead, the tender policy - and every coordinate lives
  * in data/walk_methods/packs/<version>.json, twinned into
- * pb/pb_hooks/walk_method_pack.js and gated by Assert-PackTwin. A number in a
+ * host/pb_hooks/walk_method_pack.js and gated by Assert-PackTwin. A number in a
  * provider body is a number nobody reviewed; a number in the pack is versioned,
  * hashed, and stamped onto the row as `method_version`.
  *

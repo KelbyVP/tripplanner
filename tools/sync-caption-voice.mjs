@@ -63,7 +63,7 @@ const twin = makeTwin({
         path.join(root, "data", "caption_voice", "packs", PACK_VERSION + ".json"),
       jsPath:
         process.env.CAPTION_VOICE_JS ||
-        path.join(root, "pb", "pb_hooks", "caption_voice_pack.js"),
+        path.join(root, "host", "pb_hooks", "caption_voice_pack.js"),
       packVersion: PACK_VERSION,
     }
   },

@@ -18,9 +18,9 @@ import { libFor } from "./engine_adapter.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
-const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const promptLib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
+const hooksDir = join(root, "host/pb_hooks")
+const catalog = require(join(root, "host/pb_hooks/catalog.js"))
+const promptLib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
 const lib = libFor("days")
 
 const spec = catalog.ARTWORK_OF.days

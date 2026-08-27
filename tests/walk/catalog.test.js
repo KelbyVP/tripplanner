@@ -21,7 +21,7 @@ import { deriveCollectionFields } from "../schema/derive_fields.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 
 const contract = require(join(hooksDir, "pipeline/contract.js"))
 const descriptors = require(join(hooksDir, "pipeline/descriptors.js"))

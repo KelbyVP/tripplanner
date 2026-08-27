@@ -32,7 +32,7 @@ const twin = makeTwin({
   paths() {
     const require = createRequire(import.meta.url)
     const { ACTIVE_CASH_PACK_VERSION } = require(
-      path.join(root, "pb", "pb_hooks", "cash_planner_lib.js")
+      path.join(root, "host", "pb_hooks", "cash_planner_lib.js")
     )
     return {
       jsonPath:
@@ -46,7 +46,7 @@ const twin = makeTwin({
         ),
       jsPath:
         process.env.CASH_PACK_JS ||
-        path.join(root, "pb", "pb_hooks", "cash_defaults_pack.js"),
+        path.join(root, "host", "pb_hooks", "cash_defaults_pack.js"),
       packVersion: ACTIVE_CASH_PACK_VERSION,
     }
   },

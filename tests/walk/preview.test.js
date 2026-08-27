@@ -7,7 +7,7 @@
  * (client/src/leaveby/LeaveByEngine.cpp) and now also in JS.
  *
  * NO GATE CROSSES THAT LANGUAGE BOUNDARY. tests/tools/twin_parity.test.js reads
- * .mjs exports, jscpd's scope is pb/pb_hooks and tools, and the Brief 12 K22
+ * .mjs exports, jscpd's scope is host/pb_hooks and tools, and the Brief 12 K22
  * clock-body guard (client/tests/tst_leave_by_engine.cpp:683-706) reads only
  * LeaveByEngine.cpp. So this file pins VALUES, not code: it asserts the same
  * triples the C++ test asserts, with the C++ file:line beside each one. A
@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const walk = require(join(root, "pb/pb_hooks/walk_lib.js"))
+const walk = require(join(root, "host/pb_hooks/walk_lib.js"))
 
 /** tst_leave_by_engine.cpp:40-53, the halifax() fixture, field for field. */
 const HALIFAX = {
@@ -88,7 +88,7 @@ describe("leaveByPreview answers the same minutes the C++ engine does", () => {
   it("is one subtraction, with no clock formatting anywhere in the file (expected)", () => {
     // The Brief 12 K22 shape sweep, applied to the JS side by hand because no
     // gate crosses the language boundary.
-    const source = readFileSync(join(root, "pb/pb_hooks/walk_lib.js"), "utf8")
+    const source = readFileSync(join(root, "host/pb_hooks/walk_lib.js"), "utf8")
       // Both comment forms, so a doc comment that NAMES a banned shape - this
       // file's own "no AM/PM" note - does not read as the shape.
       .replace(/\/\*[\s\S]*?\*\//g, "")

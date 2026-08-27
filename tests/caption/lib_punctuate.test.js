@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))
+const lib = require(join(root, "host/pb_hooks/caption_lib.js"))
 
 describe("punctuate", () => {
   it("does not rewrite the model line (expected)", () => {
@@ -53,7 +53,7 @@ describe("punctuate", () => {
 })
 
 describe("lengthOk", () => {
-  const voice = require(join(root, "pb/pb_hooks/caption_voice_pack.js"))
+  const voice = require(join(root, "host/pb_hooks/caption_voice_pack.js"))
 
   it("accepts five words under 28 chars (expected)", () => {
     assert.equal(lib.lengthOk("We sat on the rail.", voice), true)
@@ -135,7 +135,7 @@ describe("captionDayIndex", () => {
   })
 
   it("does not import artwork_prompt_lib (expected)", () => {
-    const src = readFileSync(join(root, "pb/pb_hooks/caption_lib.js"), "utf8")
+    const src = readFileSync(join(root, "host/pb_hooks/caption_lib.js"), "utf8")
     assert.equal(/require\(\s*["'].*artwork_prompt/.test(src), false)
     assert.equal(/require\(\s*["'].*catalog/.test(src), false)
   })

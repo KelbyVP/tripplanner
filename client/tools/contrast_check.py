@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 BODY_FLOOR = 4.5
 
@@ -36,7 +36,7 @@ def contrast(a: str, b: str) -> float:
 
 def read_skins() -> dict[str, dict[str, str]]:
     """Every skin in the normative table, with the hex values it ships."""
-    src = (ROOT / "src" / "theme" / "SkinCatalogue.cpp").read_text(encoding="utf-8")
+    src = (ROOT / "kit" / "SkinCatalogue.cpp").read_text(encoding="utf-8")
     ids = dict(re.findall(r'(\w+)\.id = QStringLiteral\("([^"]+)"\);', src))
     skins: dict[str, dict[str, str]] = {}
     for var, field, value in re.findall(

@@ -8,9 +8,9 @@ import { toyInput, TOY_DAYS } from "./toy_fixture.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-export const packing = require(join(root, "pb/pb_hooks/packing_lib.js"))
-export const stages = require(join(root, "pb/pb_hooks/packing_stages.js"))
-export const helpers = require(join(root, "pb/pb_hooks/packing_helpers.js"))
+export const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
+export const stages = require(join(root, "host/pb_hooks/packing_stages.js"))
+export const helpers = require(join(root, "host/pb_hooks/packing_helpers.js"))
 
 export function planA(input) {
   return packing.recommendPacking(input).plans[0]

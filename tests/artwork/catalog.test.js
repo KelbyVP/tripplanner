@@ -11,10 +11,10 @@ import { hasPb, authAdmin } from "../support/index.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
-const pack = require(join(root, "pb/pb_hooks/artwork_style_pack.js"))
-const { RULES } = require(join(root, "pb/pb_hooks/collection_rules.js"))
+const catalog = require(join(root, "host/pb_hooks/catalog.js"))
+const lib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const pack = require(join(root, "host/pb_hooks/artwork_style_pack.js"))
+const { RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
 
 const T1 = RULES.T1
 
@@ -222,7 +222,7 @@ describe("AFTER_WRITE registry", () => {
   // The registry is the dispatch module (gap S3), not a slice of scope_lib.js
   // source. Reading the real table also proves each name resolves to a live
   // function, which the old regex over a source block could not.
-  const dispatch = require(join(root, "pb/pb_hooks/dispatch/after_write.js"))
+  const dispatch = require(join(root, "host/pb_hooks/dispatch/after_write.js"))
   const implKeys = Object.keys(dispatch.AFTER_WRITE_IMPL)
 
   it("every AFTER_WRITE name is an IMPL key (expected)", () => {
@@ -245,7 +245,7 @@ describe("AFTER_WRITE registry", () => {
 })
 
 describe("assertArtworkSubjectScope role", () => {
-  const hooksDir = join(root, "pb/pb_hooks")
+  const hooksDir = join(root, "host/pb_hooks")
   class BadRequestError extends Error {
     constructor(msg) {
       super(msg)

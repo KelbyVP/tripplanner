@@ -11,7 +11,7 @@ import { deriveCollectionFields } from "../schema/derive_fields.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 
 /** One PocketBase collection stand-in, in every field-list shape hooks read. */
 function collectionOf(name, fieldNames) {
@@ -35,7 +35,7 @@ function collectionOf(name, fieldNames) {
 
 let DERIVED = null
 
-/** Field names of one collection, as pb/pb_migrations actually declares them. */
+/** Field names of one collection, as host/pb_migrations actually declares them. */
 function migratedFields(name) {
   if (!DERIVED) DERIVED = deriveCollectionFields().collections
   const fields = DERIVED.get(name)
@@ -409,7 +409,7 @@ describe("validateCatalog boot check", () => {
   }
 
   it("accepts the live PARENT_OF and ARTWORK_OF tables (expected)", () => {
-    // The schema comes from replaying pb/pb_migrations, not from a list kept
+    // The schema comes from replaying host/pb_migrations, not from a list kept
     // by hand here: validateCatalog now also checks the descriptors, and a
     // hand-written schema would only prove the fixture agrees with itself.
     assert.doesNotThrow(() => lib.validateCatalog(migratedApp()))

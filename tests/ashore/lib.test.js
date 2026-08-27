@@ -17,8 +17,8 @@ import { dirname, join } from "node:path"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const ashore = require(join(root, "pb/pb_hooks/ashore_lib.js"))
-const timeline = require(join(root, "pb/pb_hooks/timeline_lib.js"))
+const ashore = require(join(root, "host/pb_hooks/ashore_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
 
 /**
  * An export that nothing reads is the C46 shape: authored, gated by its own
@@ -34,7 +34,7 @@ const EXPORTED_FOR_STRUCTURE = {
     "timeline_lib directly.",
 }
 
-/** Every .js/.mjs under pb/pb_hooks and tools, recursively. */
+/** Every .js/.mjs under host/pb_hooks and tools, recursively. */
 function sourceFiles(dir) {
   const out = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -80,7 +80,7 @@ describe("ashore_lib module shape", () => {
   })
 
   it("exports nothing that no production file reads (the C46 shape)", () => {
-    const requirers = sourceFiles(join(root, "pb/pb_hooks"))
+    const requirers = sourceFiles(join(root, "host/pb_hooks"))
       .concat(sourceFiles(join(root, "tools")))
       .filter((f) => !f.endsWith("ashore_lib.js"))
       .map((f) => ({ file: f, text: readFileSync(f, "utf8") }))

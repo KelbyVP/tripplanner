@@ -34,7 +34,7 @@ const twin = makeTwin({
   paths() {
     const require = createRequire(import.meta.url)
     const { ACTIVE_PACK_VERSION } = require(
-      path.join(root, "pb", "pb_hooks", "entry_rules_lib.js")
+      path.join(root, "host", "pb_hooks", "entry_rules_lib.js")
     )
     return {
       jsonPath:
@@ -48,7 +48,7 @@ const twin = makeTwin({
         ),
       jsPath:
         process.env.ENTRY_PACK_JS ||
-        path.join(root, "pb", "pb_hooks", "entry_rules_pack.js"),
+        path.join(root, "host", "pb_hooks", "entry_rules_pack.js"),
       packVersion: ACTIVE_PACK_VERSION,
     }
   },

@@ -406,7 +406,7 @@ describe("tools load hook modules through one loader per asset type", () => {
       for (const [name, mod] of Object.entries(row.exports)) {
         assert.equal(
           hooks[name],
-          require(join(root, "pb/pb_hooks/" + mod)),
+          require(join(root, "host/pb_hooks/" + mod)),
           row.loader +
             "." +
             name +
@@ -752,7 +752,7 @@ describe("the n-way parity scan itself", () => {
     const row = { exports: { captionLib: "caption_lib.js", catalog: "catalog.js" } }
     const read = (name) =>
       name === "caption-worker.mjs"
-        ? 'const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))\n'
+        ? 'const lib = require(join(root, "host/pb_hooks/caption_lib.js"))\n'
         : 'import { captionLib } from "./caption-hooks.mjs"\n'
     assert.deepEqual(
       loaderOffenders(row, ["caption-worker.mjs", "caption-review.mjs"], read),

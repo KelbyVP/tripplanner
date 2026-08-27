@@ -12,7 +12,7 @@
   directory on the way out. Running a pipeline by hand needs the same block and
   needs the data to survive, and the obvious move was to copy the block into a
   second script. A copy is the defect this branch has been unwinding, and the
-  duplication gate cannot see this one: jscpd reads pb/pb_hooks and tools but
+  duplication gate cannot see this one: jscpd reads host/pb_hooks and tools but
   not PowerShell. tests/tools/local_instance.test.js counts the spin-up markers
   across every tools/*.ps1 instead.
 

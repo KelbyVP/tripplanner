@@ -28,7 +28,7 @@ import { store, hashOf, requested, resultOrStatus } from "./worker_support.js"
 
 const require = createRequire(import.meta.url)
 const promptLib = require(
-  join(dirname(fileURLToPath(import.meta.url)), "../../pb/pb_hooks/artwork_prompt_lib.js")
+  join(dirname(fileURLToPath(import.meta.url)), "../../host/pb_hooks/artwork_prompt_lib.js")
 )
 
 describe("helpers", () => {

@@ -24,7 +24,7 @@
  *
  * Membership is a claim about the tree, enforced by
  * `tests/tools/append_only_table.test.js`: a name here must have a create site
- * and no delete site under `tools/` or `pb/pb_hooks/`. Write a purge tool and
+ * and no delete site under `tools/` or `host/pb_hooks/`. Write a purge tool and
  * the gate fails, which puts the decision back in the open.
  *
  * The census is FILE-scoped, not line-scoped, because neither real delete idiom
@@ -75,7 +75,7 @@ function stripComments(text) {
 
 // Files whose delete provably targets a collection other than the append-only
 // one they mention. Each entry must cite why. Empty today: the tree's only two
-// delete sites (tools/task-upsert-sdk.mjs, pb/pb_hooks/reminders_eval_io.js)
+// delete sites (tools/task-upsert-sdk.mjs, host/pb_hooks/reminders_eval_io.js)
 // delete `tasks` and name no append-only collection at all.
 export const DELETE_ALLOW = Object.freeze({})
 

@@ -18,8 +18,8 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/caption_lib.js"))
-const voice = require(join(root, "pb/pb_hooks/caption_voice_pack.js"))
+const lib = require(join(root, "host/pb_hooks/caption_lib.js"))
+const voice = require(join(root, "host/pb_hooks/caption_voice_pack.js"))
 
 describe("slotOf", () => {
   it("maps known kinds and folds the rest to port (expected)", () => {

@@ -20,11 +20,11 @@ const require = createRequire(import.meta.url)
 const ESCAPE_DATES = DAY_DEFS.map((d) => d.date)
 
 function loadCaptionLib() {
-  return require(path.join(root, "pb", "pb_hooks", "caption_lib.js"))
+  return require(path.join(root, "host", "pb_hooks", "caption_lib.js"))
 }
 
 function loadVoicePack() {
-  return require(path.join(root, "pb", "pb_hooks", "caption_voice_pack.js"))
+  return require(path.join(root, "host", "pb_hooks", "caption_voice_pack.js"))
 }
 
 export function validatePack(pack) {
@@ -93,7 +93,7 @@ const twin = makeTwin({
         path.join(root, "data", "caption_facts", "packs", PACK_VERSION + ".json"),
       jsPath:
         process.env.CAPTION_FACTS_JS ||
-        path.join(root, "pb", "pb_hooks", "caption_facts_pack.js"),
+        path.join(root, "host", "pb_hooks", "caption_facts_pack.js"),
       packVersion: PACK_VERSION,
     }
   },

@@ -34,8 +34,8 @@ import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const catalog = require(join(root, "pb/pb_hooks/catalog.js"))
-const lib = require(join(root, "pb/pb_hooks/artwork_prompt_lib.js"))
+const catalog = require(join(root, "host/pb_hooks/catalog.js"))
+const lib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
 
 const URL = process.env.TP_URL
 const EMAIL = process.env.TP_ADMIN_EMAIL
@@ -829,7 +829,7 @@ describe("request/review pure cores", () => {
   })
 
   it("reproduceCheck matches a filled request with empty context (expected)", () => {
-    const pack = require(join(root, "pb/pb_hooks/artwork_style_pack.js"))
+    const pack = require(join(root, "host/pb_hooks/artwork_style_pack.js"))
     const filled = lib.fillArtworkCreate(
       { ...subject, subject_collection: "days", subject_id: subject.id, role: "postcard" },
       spec,

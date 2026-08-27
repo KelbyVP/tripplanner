@@ -61,10 +61,10 @@ if (dryRun) {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const util = require(join(root, "pb/pb_hooks/reminders_util.js"))
-const { evaluate } = require(join(root, "pb/pb_hooks/reminders_lib.js"))
-const entry = require(join(root, "pb/pb_hooks/entry_rules_lib.js"))
-const bundle = require(join(root, "pb/pb_hooks/prompt_bundle_lib.js"))
+const util = require(join(root, "host/pb_hooks/reminders_util.js"))
+const { evaluate } = require(join(root, "host/pb_hooks/reminders_lib.js"))
+const entry = require(join(root, "host/pb_hooks/entry_rules_lib.js"))
+const bundle = require(join(root, "host/pb_hooks/prompt_bundle_lib.js"))
 
 const forcePack =
   process.argv.includes("--force-pack") ||

@@ -15,7 +15,7 @@ import {
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const timeline = require(join(root, "pb/pb_hooks/timeline_lib.js"))
+const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
 
 export const ESCAPE_START = "2026-09-26"
 export const ESCAPE_END = "2026-10-12"

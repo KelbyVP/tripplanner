@@ -1,0 +1,31 @@
+# The one product CI gate. Features join through CMakeLists.txt, not this file.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Layer 2
+        shell: pwsh
+        run: ./tools/keel-check.ps1
+
+      - name: Server
+        shell: powershell
+        run: ./tools/verify.ps1
+
+      - name: Client
+        shell: powershell
+        run: ./tools/verify-ui.ps1

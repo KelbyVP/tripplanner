@@ -4,13 +4,13 @@
  * TDD 01 section 6.1 gives Plane 1 (access) membership, visibility, stamping,
  * immutability and delete admission. Section 6.2 gives Plane 2 (dispatch) the
  * job of routing a write to its checks from a table, and says that engine -
- * "now buried in scope_lib.js" - moves to pb/pb_hooks/dispatch/.
+ * "now buried in scope_lib.js" - moves to host/pb_hooks/dispatch/.
  *
  * Brief 12 K17 depends on the move having happened: assertDayAshore "registers
  * in the dispatch module, not in scope_lib.js", and names scope_lib.js as the
  * churn hotspot that a new entry would collide in.
  *
- * Today pb/pb_hooks/dispatch/ does not exist and scope_lib.js is 435 lines
+ * Today host/pb_hooks/dispatch/ does not exist and scope_lib.js is 435 lines
  * holding both halves. These tests fail until the split lands.
  */
 import { describe, it } from "node:test"
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const hooksDir = join(root, "pb/pb_hooks")
+const hooksDir = join(root, "host/pb_hooks")
 const dispatchDir = join(hooksDir, "dispatch")
 
 /** The four names that make up the AFTER_WRITE dispatch engine. */
@@ -61,17 +61,17 @@ function installGlobals() {
 }
 
 /**
- * The module under pb/pb_hooks/dispatch/ that exports the engine, whatever it
+ * The module under host/pb_hooks/dispatch/ that exports the engine, whatever it
  * is called. The filename is the implementer's call; the home directory is not.
  */
 function loadDispatchEngine() {
   installGlobals()
   assert.ok(
     existsSync(dispatchDir),
-    "pb/pb_hooks/dispatch/ does not exist; the AFTER_WRITE engine is still buried in scope_lib.js (S3)"
+    "host/pb_hooks/dispatch/ does not exist; the AFTER_WRITE engine is still buried in scope_lib.js (S3)"
   )
   const files = readdirSync(dispatchDir).filter((f) => f.endsWith(".js"))
-  assert.ok(files.length > 0, "pb/pb_hooks/dispatch/ holds no module")
+  assert.ok(files.length > 0, "host/pb_hooks/dispatch/ holds no module")
   for (const f of files) {
     let mod
     try {
@@ -82,15 +82,15 @@ function loadDispatchEngine() {
     if (mod && ENGINE.every((n) => mod[n] !== undefined)) return mod
   }
   assert.fail(
-    "no module under pb/pb_hooks/dispatch/ exports the AFTER_WRITE engine (" +
+    "no module under host/pb_hooks/dispatch/ exports the AFTER_WRITE engine (" +
       ENGINE.join(", ") +
       "); found: " +
       files.join(", ")
   )
 }
 
-describe("the dispatch engine lives under pb/pb_hooks/dispatch/ (S3)", () => {
-  it("pb/pb_hooks/dispatch/ exists (expected)", () => {
+describe("the dispatch engine lives under host/pb_hooks/dispatch/ (S3)", () => {
+  it("host/pb_hooks/dispatch/ exists (expected)", () => {
     assert.ok(
       existsSync(dispatchDir),
       "TDD 01 section 6.2 moves the dispatch engine here; Brief 12 K17 registers into it"

@@ -5,9 +5,9 @@ param(
     [switch]$Run
 )
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $vsDev = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"
-$build = Join-Path $root "build-dev"
+$build = Join-Path $root "_work/build-dev"
 
 $cmd = "call `"$vsDev`" -arch=amd64 >NUL && cmake -S `"$root`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/msvc2022_64"
 if ($Target -ne "") {

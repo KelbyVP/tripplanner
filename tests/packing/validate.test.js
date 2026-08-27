@@ -10,7 +10,7 @@ import { toyInput } from "./toy_fixture.js"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const packing = require(join(root, "pb/pb_hooks/packing_lib.js"))
+const packing = require(join(root, "host/pb_hooks/packing_lib.js"))
 
 describe("validatePlanDraft", () => {
   it("accepts a complete toy plan", () => {
@@ -115,7 +115,7 @@ describe("validatePlanDraft extra branches", () => {
 })
 
 describe("assertPackingPlanRefsExist", () => {
-  const hooksDir = join(root, "pb/pb_hooks")
+  const hooksDir = join(root, "host/pb_hooks")
   class BadRequestError extends Error {
     constructor(msg) {
       super(msg)
@@ -192,7 +192,7 @@ describe("assertPackingPlanRefsExist", () => {
 })
 
 describe("ncl prohibited stub", () => {
-  const ncl = require(join(root, "pb/pb_hooks/packing_ncl_stub.js"))
+  const ncl = require(join(root, "host/pb_hooks/packing_ncl_stub.js"))
 
   it("returns no warnings for a missing list or a clear name", () => {
     assert.deepEqual(ncl.nclProhibitedWarnings(null), [])

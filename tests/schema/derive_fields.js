@@ -3,7 +3,7 @@
  *
  * Support module for tests/schema/comparator_fields.test.js. Not a test file.
  *
- * `pb/pb_migrations/` is the only place collections are defined (CLAUDE.md,
+ * `host/pb_migrations/` is the only place collections are defined (CLAUDE.md,
  * "Schema is code"). This module replays every migration's UP step, in the same
  * filename order PocketBase applies them, against an in-memory stand-in for the
  * PocketBase app. What comes out is the field set each collection actually has
@@ -27,8 +27,8 @@ import { fileURLToPath } from "node:url"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const REPO_ROOT = path.resolve(HERE, "..", "..")
-const MIGRATIONS_DIR = path.join(REPO_ROOT, "pb", "pb_migrations")
-const HOOKS_DIR = path.join(REPO_ROOT, "pb", "pb_hooks")
+const MIGRATIONS_DIR = path.join(REPO_ROOT, "host", "pb_migrations")
+const HOOKS_DIR = path.join(REPO_ROOT, "host", "pb_hooks")
 
 /**
  * Fields PocketBase gives every base collection without anyone declaring them.

@@ -25,7 +25,7 @@ import { DEFAULT_ARTWORK_EMAIL } from "../../tools/seed-artwork-client-lib.mjs"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const lib = require(join(root, "pb/pb_hooks/checkin_lib.js"))
+const lib = require(join(root, "host/pb_hooks/checkin_lib.js"))
 
 /** A fact bag that passes every rule; each case below breaks exactly one. */
 function goodFacts(over) {

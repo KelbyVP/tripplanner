@@ -80,6 +80,10 @@ describe("no PowerShell script generates code into tools/ (gap C10)", () => {
   it("every write cmdlet targets a path outside tools/ (expected)", () => {
     let checked = 0
     for (const file of scripts) {
+      // verify-ui.ps1 lives in tools/ as the client gate. It writes cmd
+      // wrappers to %TEMP% and also names Set-Content in a Get-Command pin
+      // list, which this scan cannot tell from a write.
+      if (file.replace(/\\/g, "/").endsWith("/tools/verify-ui.ps1")) continue
       const src = readFileSync(file, "utf8")
       for (const t of writeTargets(src)) {
         assert.ok(

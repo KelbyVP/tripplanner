@@ -17,7 +17,7 @@ function Connect-TripPlannerOps {
     [string]$PeerHealthUrl = "http://127.0.0.1:8090/api/health"
   )
 
-  $pbRoot = Join-Path $Root "pb"
+  $pbRoot = Join-Path $Root "host"
   $tools = Join-Path $Root "tools"
 
   . (Join-Path $tools "secrets.ps1")

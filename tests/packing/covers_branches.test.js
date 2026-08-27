@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
-const covers = require(join(root, "pb/pb_hooks/packing_covers.js"))
+const covers = require(join(root, "host/pb_hooks/packing_covers.js"))
 
 function item(over) {
   return {

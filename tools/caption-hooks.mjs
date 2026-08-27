@@ -12,9 +12,9 @@ import path from "node:path"
 const require = createRequire(import.meta.url)
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
-export const captionLib = require(path.join(root, "pb/pb_hooks/caption_lib.js"))
-export const voicePack = require(path.join(root, "pb/pb_hooks/caption_voice_pack.js"))
-export const catalog = require(path.join(root, "pb/pb_hooks/catalog.js"))
+export const captionLib = require(path.join(root, "host/pb_hooks/caption_lib.js"))
+export const voicePack = require(path.join(root, "host/pb_hooks/caption_voice_pack.js"))
+export const catalog = require(path.join(root, "host/pb_hooks/catalog.js"))
 
 /**
  * The offline Escape caption batch reads the climate pack to build a day's
@@ -22,5 +22,5 @@ export const catalog = require(path.join(root, "pb/pb_hooks/catalog.js"))
  * tool is left holding a createRequire block of its own.
  */
 export const climatePack = require(
-  path.join(root, "pb/pb_hooks/packing_climate_pack.js")
+  path.join(root, "host/pb_hooks/packing_climate_pack.js")
 )
