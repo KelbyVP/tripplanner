@@ -100,6 +100,7 @@ private slots:
     void todayPushesCaptureDayStampFromVisibleDay();
     void todayPushesEmptyDayStampWithoutADay();
     void takeDoesNotCallArtworkTransport();
+    void takeAfterUnwireUsesStubDeviceId();
     void singletonFactoryWiresTheFixture();
     void pagingThroughFixtureUpdatesThePage();
     void pagerPropertiesFollowFixtureTrip();
@@ -1116,6 +1117,9 @@ void unwireCapture(CaptureController *cap)
 {
     cap->setIndex(nullptr);
     cap->setSources(nullptr, nullptr, nullptr, nullptr);
+    cap->setPlatform(nullptr);
+    cap->setAppStatePath(QString());
+    cap->setMediaRoot(QString());
 }
 
 } // namespace
@@ -1193,6 +1197,38 @@ void TstTodayViewModel::takeDoesNotCallArtworkTransport()
     cap->stopVoice();
     QCOMPARE(fake.calls().size(), before);
     QCOMPARE(index.listVisible().size(), 1);
+    unwireCapture(cap);
+}
+
+void TstTodayViewModel::takeAfterUnwireUsesStubDeviceId()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    FakePlatformServices platform(
+        QStringLiteral("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
+    CaptureController *cap = CaptureController::instance();
+    wireCaptureForTake(cap, tmp.path(), &index, &media, &clock, &location,
+                       &storage, &platform);
+    cap->startVoice();
+    cap->stopVoice();
+    QCOMPARE(index.listVisible().last().deviceLocalId, platform.deviceId());
+    unwireCapture(cap);
+
+    FakeCaptureIndex after;
+    cap->setIndex(&after);
+    cap->setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+    cap->setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+    cap->setSources(&media, &clock, &location, &storage);
+    cap->startVoice();
+    cap->stopVoice();
+    QCOMPARE(after.listVisible().size(), 1);
+    QCOMPARE(after.listVisible().at(0).deviceLocalId,
+             stubPlatformServices()->deviceId());
     unwireCapture(cap);
 }
 
