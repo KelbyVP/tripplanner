@@ -1,0 +1,166 @@
+#pragma once
+
+#include "capture/CaptureIndex.h"
+
+#include <QByteArray>
+#include <QDate>
+#include <QDateTime>
+#include <QString>
+#include <QTime>
+#include <QTimeZone>
+
+#include <optional>
+
+/// Brief 15 PR 2 sensor / clock / location / storage seams. Qt Multimedia
+/// is PR 3; the fake writes fixture bytes.
+
+enum class MediaKind { Voice, Photo, Video };
+
+class MediaSource
+{
+public:
+    virtual ~MediaSource() = default;
+    virtual bool permitted(MediaKind kind) const = 0;
+    virtual bool start(MediaKind kind) = 0;
+    virtual bool stop(QByteArray *bytes) = 0;
+    virtual bool captureStill(QByteArray *bytes) = 0;
+    virtual double level() const = 0;
+    virtual bool clipCapped() const = 0;
+};
+
+class ClockSource
+{
+public:
+    virtual ~ClockSource() = default;
+    virtual QDateTime utcNow() const = 0;
+    virtual QDateTime wallNow() const = 0;
+};
+
+class LocationSource
+{
+public:
+    virtual ~LocationSource() = default;
+    virtual std::optional<CaptureCoords> coords() const = 0;
+    virtual double accuracyM() const = 0;
+    virtual QString placeName() const = 0;
+};
+
+class StorageSource
+{
+public:
+    virtual ~StorageSource() = default;
+    virtual bool canAccept(qint64 bytes) const = 0;
+};
+
+/// In-memory fixture source. Level is 0. Production uses this until PR 3.
+class FakeMediaSource : public MediaSource
+{
+public:
+    QByteArray voiceBytes{QByteArrayLiteral("VOICE")};
+    QByteArray photoBytes{QByteArrayLiteral("PHOTO")};
+    QByteArray videoBytes{QByteArrayLiteral("VIDEO")};
+
+    void setMicDenied(bool denied) { m_micDenied = denied; }
+    void setCameraDenied(bool denied) { m_cameraDenied = denied; }
+    void setClipCapped(bool capped) { m_clipCapped = capped; }
+    void setCaptureStillFails(bool fails) { m_stillFails = fails; }
+    int startCount() const { return m_startCount; }
+
+    bool permitted(MediaKind kind) const override
+    {
+        if (kind == MediaKind::Voice)
+            return !m_micDenied;
+        return !m_cameraDenied;
+    }
+
+    bool start(MediaKind kind) override
+    {
+        ++m_startCount;
+        if (!permitted(kind))
+            return false;
+        m_active = kind;
+        m_recording = kind == MediaKind::Voice || kind == MediaKind::Video;
+        return true;
+    }
+
+    bool stop(QByteArray *bytes) override
+    {
+        if (!m_recording)
+            return false;
+        m_recording = false;
+        if (bytes) {
+            if (m_active == MediaKind::Voice)
+                *bytes = voiceBytes;
+            else
+                *bytes = videoBytes;
+        }
+        return true;
+    }
+
+    bool captureStill(QByteArray *bytes) override
+    {
+        ++m_startCount;
+        if (m_stillFails || !permitted(MediaKind::Photo))
+            return false;
+        if (bytes)
+            *bytes = photoBytes;
+        return true;
+    }
+
+    double level() const override { return 0; }
+    bool clipCapped() const override { return m_clipCapped; }
+
+private:
+    bool m_micDenied{false};
+    bool m_cameraDenied{false};
+    bool m_clipCapped{false};
+    bool m_stillFails{false};
+    bool m_recording{false};
+    MediaKind m_active{MediaKind::Voice};
+    int m_startCount{0};
+};
+
+class FakeClockSource : public ClockSource
+{
+public:
+    QDateTime utc{QDateTime(QDate(2026, 9, 28), QTime(17, 3, 11), QTimeZone::UTC)};
+    QDateTime wall{QDateTime(QDate(2026, 9, 28), QTime(14, 3, 11),
+                             QTimeZone::fromSecondsAheadOfUtc(-3 * 3600))};
+
+    QDateTime utcNow() const override { return utc; }
+    QDateTime wallNow() const override { return wall; }
+};
+
+class SystemClockSource : public ClockSource
+{
+public:
+    QDateTime utcNow() const override { return QDateTime::currentDateTimeUtc(); }
+    QDateTime wallNow() const override { return QDateTime::currentDateTime(); }
+};
+
+class FakeLocationSource : public LocationSource
+{
+public:
+    std::optional<CaptureCoords> coords() const override { return m_coords; }
+    double accuracyM() const override { return m_accuracyM; }
+    QString placeName() const override { return m_placeName; }
+
+    void setCoords(std::optional<CaptureCoords> coords) { m_coords = coords; }
+    void setAccuracyM(double m) { m_accuracyM = m; }
+    void setPlaceName(QString name) { m_placeName = std::move(name); }
+
+private:
+    std::optional<CaptureCoords> m_coords;
+    double m_accuracyM{0};
+    QString m_placeName;
+};
+
+class FakeStorageSource : public StorageSource
+{
+public:
+    void setFull(bool full) { m_full = full; }
+    bool canAccept(qint64) const override { return !m_full; }
+
+private:
+    bool m_full{false};
+};

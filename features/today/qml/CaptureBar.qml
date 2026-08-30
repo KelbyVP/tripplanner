@@ -2,14 +2,14 @@ import QtQuick
 import QtQuick.Controls
 import TripPlanner.Skin
 
-// Phone capture row: voice, photo, video. Fixture only - nothing is stored.
+// Phone capture row: hold-to-talk mic and camera. Two buttons (K18).
 Item {
     id: capture
     implicitHeight: 48
     height: implicitHeight
 
-    // One button shape, three icons. `enabled` propagates from this Item, so
-    // no button declares it again.
+    // One button shape. `enabled` propagates from this Item, so no button
+    // declares it again.
     component CaptureButton: Button {
         id: button
         property alias iconSource: icon.source
@@ -42,22 +42,59 @@ Item {
         hideTimer.restart()
     }
 
+    Connections {
+        target: Capture
+        function onToastChanged() {
+            if (Capture.toast.length > 0)
+                capture.flash(Capture.toast)
+        }
+    }
+
     Row {
         anchors.centerIn: parent
         spacing: 12
 
-        CaptureButton {
-            iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_mic.png"
-            onPressed: capture.flash(Today.toastVoiceStart)
-            onReleased: capture.flash(Today.toastVoiceSaved)
+        Item {
+            width: 48
+            height: 48
+
+            CaptureButton {
+                anchors.fill: parent
+                iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_mic.png"
+            }
+            MouseArea {
+                anchors.fill: parent
+                property real pressY: 0
+                onPressed: function(mouse) {
+                    pressY = mouse.y
+                    if (Capture.state === "recording" && Capture.voiceLocked)
+                        Capture.stopVoice()
+                    else
+                        Capture.startVoice()
+                }
+                onPositionChanged: function(mouse) {
+                    if (pressed && mouse.y < pressY - 24)
+                        Capture.lockVoice()
+                }
+                onReleased: {
+                    if (!Capture.voiceLocked)
+                        Capture.stopVoice()
+                }
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.top
+                anchors.bottomMargin: 2
+                width: Math.max(0, 40 * Capture.level)
+                height: 3
+                radius: 1
+                color: Skin.penRed
+                visible: Capture.state === "recording"
+            }
         }
         CaptureButton {
             iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_camera.png"
-            onClicked: capture.flash(Today.toastPhoto)
-        }
-        CaptureButton {
-            iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_video.png"
-            onClicked: capture.flash(Today.toastVideo)
+            onClicked: Capture.openCamera()
         }
     }
 

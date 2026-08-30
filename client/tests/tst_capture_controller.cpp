@@ -1,0 +1,574 @@
+// Brief 15 PR 2. CaptureController fakes, locked toasts, first-use, drain,
+// K9 stamp, K21 no device_local.json, K29 no transport.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QAbstractItemModel>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQmlEngine>
+#include <QTemporaryDir>
+#include <QUuid>
+
+#include "JsonFileStore.h"
+#include "capture/CaptureController.h"
+#include "capture/CaptureClock.h"
+#include "fake/FakeCaptureIndex.h"
+#include "fake/FakePlatformServices.h"
+
+namespace {
+
+const QByteArray kVoice = QByteArrayLiteral("VOICE");
+const QByteArray kPhoto = QByteArrayLiteral("PHOTO");
+const QByteArray kVideo = QByteArrayLiteral("VIDEO");
+
+QByteArray readRaw(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+QJsonObject readJson(const QString &path)
+{
+    return QJsonDocument::fromJson(readRaw(path)).object();
+}
+
+bool treeNamesDeviceLocal(const QString &root)
+{
+    QDirIterator it(root, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        if (QFileInfo(it.next()).fileName() == QLatin1String("device_local.json"))
+            return true;
+    }
+    return false;
+}
+
+QString sourceBlob(const QString &relative)
+{
+    QFile file(QDir(QStringLiteral(TP_CLIENT_ROOT)).filePath(relative));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return QString::fromUtf8(file.readAll());
+}
+
+struct TransportSpy {
+    int calls{0};
+    void fetch() { ++calls; }
+};
+
+struct Harness {
+    QTemporaryDir tmp;
+    FakePlatformServices platform;
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    CaptureController cap{nullptr};
+
+    Harness()
+    {
+        cap.setIndex(&index);
+        cap.setPlatform(&platform);
+        cap.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+        cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+        cap.setSources(&media, &clock, &location, &storage);
+        DayIdentityRow day;
+        day.date = QDate(2026, 9, 28);
+        day.id = QStringLiteral("day_02");
+        day.portName = QStringLiteral("Halifax");
+        day.shipTimeOffsetMin = 0;
+        cap.setDayStamp(dayStampFrom(&day));
+    }
+
+    QString mediaFileFor(const CaptureRecord &row) const
+    {
+        return QDir(QDir(tmp.path()).filePath(QStringLiteral("captures")))
+            .filePath(row.path);
+    }
+};
+
+} // namespace
+
+class TstCaptureController : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void firstVoiceTakeToastsFirstUseAndWritesBytes();
+    void secondVoiceTakeToastsRecordingAndVoiceSaved();
+    void photoTakeToastsPhotoSavedAfterFirstUse();
+    void levelIsZeroOnFakeWhileRecording();
+    void setDayStampZeroIsDayFieldAbsentUnknownNullEmptyDate();
+    void drainIsNoOp();
+    void takeDoesNotInvokeTransportAndSourcesOmitArtworkSession();
+    void openCameraMovesToPreview();
+    void deniedFakeSetsDeniedAndNeedToasts();
+    void storageFullSetsFullAndStorageIsLow();
+    void videoTakeToastsVideoSaved();
+    void lockVoiceKeepsRecording();
+    void recentModelIsReverseChronological();
+    void clipCapToastsLimit();
+    void createReturnsIdleSingleton();
+    void modeAndQualityRejectUnknown();
+    void emptyBytesAndEmptyRootDoNotToastSaved();
+    void idleNoOpsAndNullSources();
+    void locationCopiedOntoRow();
+    void recentModelGuardsAndRoles();
+    void emptyAppStateKeepsFirstUseToast();
+    void noPlatformUsesStubDeviceId();
+    void fakeSourceEdgesAndWriteFailures();
+};
+
+void TstCaptureController::firstVoiceTakeToastsFirstUseAndWritesBytes()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.kind, QStringLiteral("voice"));
+    QCOMPARE(row.source, QStringLiteral("app_capture"));
+    QCOMPARE(row.backup, QStringLiteral("local_only"));
+    QCOMPARE(row.screened, false);
+    QCOMPARE(row.deviceLocalId, h.platform.deviceId());
+    QCOMPARE(row.offsetSource, QStringLiteral("day_field"));
+    QCOMPARE(row.shipOffsetMin, 0);
+    QCOMPARE(row.dayDate, QStringLiteral("2026-09-28"));
+    QVERIFY(QFileInfo::exists(h.mediaFileFor(row)));
+    QCOMPARE(readRaw(h.mediaFileFor(row)), kVoice);
+
+    const QJsonObject app = readJson(
+        QDir(h.tmp.path()).filePath(QStringLiteral("app_state.json")));
+    QCOMPARE(app.value(QStringLiteral("first_use_done")).toBool(), true);
+    QVERIFY(!app.contains(QStringLiteral("device_id")));
+    QVERIFY(!app.contains(QStringLiteral("device_local_id")));
+    QCOMPARE(app.keys().size(), 1);
+    QVERIFY(!treeNamesDeviceLocal(h.tmp.path()));
+}
+
+void TstCaptureController::secondVoiceTakeToastsRecordingAndVoiceSaved()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+
+    h.cap.startVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Recording"));
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Voice saved"));
+    QCOMPARE(h.index.listVisible().size(), 2);
+}
+
+void TstCaptureController::photoTakeToastsPhotoSavedAfterFirstUse()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    h.cap.openCamera();
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("photo"));
+    QCOMPARE(readRaw(h.mediaFileFor(h.index.listVisible().last())), kPhoto);
+}
+
+void TstCaptureController::levelIsZeroOnFakeWhileRecording()
+{
+    Harness h;
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QCOMPARE(h.cap.level(), 0.0);
+    h.cap.stopVoice();
+}
+
+void TstCaptureController::setDayStampZeroIsDayFieldAbsentUnknownNullEmptyDate()
+{
+    Harness h;
+    DayIdentityRow zero;
+    zero.date = QDate(2026, 9, 28);
+    zero.shipTimeOffsetMin = 0;
+    h.cap.setDayStamp(dayStampFrom(&zero));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("day_field"));
+    QCOMPARE(h.index.listVisible().last().shipOffsetMin, 0);
+
+    DayIdentityRow absent;
+    absent.date = QDate(2026, 9, 30);
+    absent.shipTimeOffsetMin = std::nullopt;
+    h.cap.setDayStamp(dayStampFrom(&absent));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("unknown"));
+    QCOMPARE(h.index.listVisible().last().dayDate, QStringLiteral("2026-09-30"));
+
+    h.cap.setDayStamp(dayStampFrom(nullptr));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QVERIFY(h.index.listVisible().last().dayDate.isEmpty());
+}
+
+void TstCaptureController::drainIsNoOp()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    const int starts = h.media.startCount();
+    const int rows = h.index.listVisible().size();
+
+    qunsetenv("TP_MEMORIES_EMAIL");
+    h.cap.drain();
+    qputenv("TP_MEMORIES_EMAIL", "artwork-client@tripplanner.local");
+    h.cap.drain();
+    qputenv("TP_MEMORIES_EMAIL", "traveler@example.com");
+    qputenv("TP_ARTWORK_EMAIL", "artwork-client@tripplanner.local");
+    h.cap.drain();
+    qunsetenv("TP_ARTWORK_EMAIL");
+    qputenv("TP_MEMORIES_EMAIL", "traveler@example.com");
+    h.cap.drain();
+    qunsetenv("TP_MEMORIES_EMAIL");
+
+    QCOMPARE(h.media.startCount(), starts);
+    QCOMPARE(h.index.listVisible().size(), rows);
+}
+
+void TstCaptureController::takeDoesNotInvokeTransportAndSourcesOmitArtworkSession()
+{
+    Harness h;
+    TransportSpy spy;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(spy.calls, 0);
+    QCOMPARE(h.index.listVisible().size(), 1);
+
+    const QString controller = sourceBlob(QStringLiteral("capture/CaptureController.cpp"))
+        + sourceBlob(QStringLiteral("capture/CaptureController.h"))
+        + sourceBlob(QStringLiteral("capture/CaptureSources.h"));
+    QVERIFY(!controller.contains(QLatin1String("ArtworkSession")));
+    QVERIFY(!controller.contains(QLatin1String("QNetwork")));
+    QVERIFY(!controller.contains(QLatin1String("TP_URL")));
+    QVERIFY(!controller.contains(QLatin1String(":8091")));
+    QVERIFY(!controller.contains(QLatin1String("->drain(")));
+}
+
+void TstCaptureController::openCameraMovesToPreview()
+{
+    Harness h;
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+}
+
+void TstCaptureController::deniedFakeSetsDeniedAndNeedToasts()
+{
+    Harness h;
+    h.media.setMicDenied(true);
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(h.index.listVisible().isEmpty());
+
+    h.media.setMicDenied(false);
+    h.media.setCameraDenied(true);
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    h.cap.startVideo();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+
+    Harness still;
+    still.media.setCaptureStillFails(true);
+    still.cap.takePhoto();
+    QCOMPARE(still.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(still.cap.toast(), QStringLiteral("Need the camera"));
+}
+
+void TstCaptureController::storageFullSetsFullAndStorageIsLow()
+{
+    Harness h;
+    h.storage.setFull(true);
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("full"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Storage is low"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("full"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Storage is low"));
+    h.cap.startVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("full"));
+}
+
+void TstCaptureController::videoTakeToastsVideoSaved()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    h.cap.startVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QCOMPARE(h.cap.clipRemainS(), 180);
+    h.cap.stopVideo();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Video saved"));
+    QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("video"));
+    QCOMPARE(readRaw(h.mediaFileFor(h.index.listVisible().last())), kVideo);
+}
+
+void TstCaptureController::lockVoiceKeepsRecording()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.lockVoice();
+    QVERIFY(h.cap.voiceLocked());
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.stopVoice();
+    QVERIFY(!h.cap.voiceLocked());
+}
+
+void TstCaptureController::recentModelIsReverseChronological()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    h.cap.takePhoto();
+    QAbstractItemModel *model = h.cap.recentModel();
+    QVERIFY(model);
+    QCOMPARE(model->rowCount(), 2);
+    QCOMPARE(model->index(0, 0).data(CaptureRecentModel::KindRole).toString(),
+             QStringLiteral("photo"));
+    QCOMPARE(model->index(1, 0).data(CaptureRecentModel::KindRole).toString(),
+             QStringLiteral("voice"));
+}
+
+void TstCaptureController::clipCapToastsLimit()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    h.media.setClipCapped(true);
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Clip limit 3 min"));
+    QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("video"));
+}
+
+void TstCaptureController::createReturnsIdleSingleton()
+{
+    QQmlEngine engine;
+    CaptureController *created = CaptureController::create(&engine, nullptr);
+    QVERIFY(created);
+    QCOMPARE(created, CaptureController::instance());
+    QCOMPARE(created->state(), QStringLiteral("idle"));
+    CaptureController *again = CaptureController::create(&engine, nullptr);
+    QCOMPARE(again, created);
+}
+
+void TstCaptureController::modeAndQualityRejectUnknown()
+{
+    Harness h;
+    h.cap.setMode(QStringLiteral("photo"));
+    h.cap.setMode(QStringLiteral("video"));
+    QCOMPARE(h.cap.mode(), QStringLiteral("video"));
+    h.cap.setMode(QStringLiteral("video"));
+    h.cap.setMode(QStringLiteral("nope"));
+    QCOMPARE(h.cap.mode(), QStringLiteral("video"));
+    h.cap.setQuality(QStringLiteral("smooth"));
+    h.cap.setQuality(QStringLiteral("standard"));
+    QCOMPARE(h.cap.quality(), QStringLiteral("standard"));
+    h.cap.setQuality(QStringLiteral("standard"));
+    h.cap.setQuality(QStringLiteral("nope"));
+    QCOMPARE(h.cap.quality(), QStringLiteral("standard"));
+}
+
+void TstCaptureController::emptyBytesAndEmptyRootDoNotToastSaved()
+{
+    Harness h;
+    h.media.voiceBytes.clear();
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(h.cap.toast() != QStringLiteral("Saved to you only."));
+
+    Harness h2;
+    FileCaptureIndex empty(QString(), h2.platform);
+    h2.cap.setIndex(&empty);
+    h2.cap.startVoice();
+    h2.cap.stopVoice();
+    QVERIFY(h2.cap.toast() != QStringLiteral("Saved to you only."));
+
+    Harness h3;
+    h3.cap.setMediaRoot(QString());
+    h3.cap.startVoice();
+    h3.cap.stopVoice();
+    QVERIFY(h3.index.listVisible().isEmpty());
+
+    Harness h4;
+    h4.cap.setIndex(nullptr);
+    h4.cap.startVoice();
+    h4.cap.stopVoice();
+    QVERIFY(h4.cap.toast() != QStringLiteral("Saved to you only."));
+
+    Harness h5;
+    h5.cap.setSources(&h5.media, nullptr, &h5.location, &h5.storage);
+    h5.cap.startVoice();
+    h5.cap.stopVoice();
+    QCOMPARE(h5.index.listVisible().size(), 1);
+
+    SystemClockSource sys;
+    QVERIFY(sys.utcNow().isValid());
+    QVERIFY(sys.wallNow().isValid());
+}
+
+void TstCaptureController::idleNoOpsAndNullSources()
+{
+    Harness h;
+    h.cap.stopVoice();
+    h.cap.stopVideo();
+    h.cap.lockVoice();
+    QVERIFY(!h.cap.voiceLocked());
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+
+    h.cap.startVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.startVoice();
+    h.cap.lockVoice();
+    h.cap.lockVoice();
+    QVERIFY(h.cap.voiceLocked());
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.startVideo();
+    h.cap.stopVoice();
+
+    CaptureController bare(nullptr);
+    QCOMPARE(bare.level(), 0.0);
+    bare.setSources(nullptr, nullptr, nullptr, nullptr);
+    bare.startVoice();
+    QCOMPARE(bare.state(), QStringLiteral("denied"));
+    QCOMPARE(bare.toast(), QStringLiteral("Need the mic"));
+    bare.takePhoto();
+    QCOMPARE(bare.toast(), QStringLiteral("Need the camera"));
+    bare.startVideo();
+    QCOMPARE(bare.toast(), QStringLiteral("Need the camera"));
+    bare.openCamera();
+    QCOMPARE(bare.state(), QStringLiteral("preview"));
+}
+
+void TstCaptureController::locationCopiedOntoRow()
+{
+    Harness h;
+    h.location.setCoords(CaptureCoords{44.65, -63.57});
+    h.location.setAccuracyM(12.0);
+    h.location.setPlaceName(QStringLiteral("Halifax"));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QVERIFY(row.coords.has_value());
+    QCOMPARE(row.coords->lat, 44.65);
+    QCOMPARE(row.placeName, QStringLiteral("Halifax"));
+    QCOMPARE(row.fixAccuracyM, 12.0);
+}
+
+void TstCaptureController::recentModelGuardsAndRoles()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QAbstractItemModel *model = h.cap.recentModel();
+    QVERIFY(model->roleNames().contains(CaptureRecentModel::KindRole));
+    QCOMPARE(model->rowCount(model->index(0, 0)), 0);
+    QVERIFY(!model->data(QModelIndex()).isValid());
+    QVERIFY(!model->index(0, 0).data(Qt::DisplayRole).isValid());
+    QCOMPARE(model->index(0, 0).data(CaptureRecentModel::PathRole).toString().isEmpty(),
+             false);
+    QVERIFY(!model->index(0, 0).data(CaptureRecentModel::WallAtRole).toString().isEmpty());
+    QVERIFY(!model->index(0, 0).data(CaptureRecentModel::IdRole).toString().isEmpty());
+    QCOMPARE(model->index(0, 0).data(CaptureRecentModel::DayDateRole).toString(),
+             QStringLiteral("2026-09-28"));
+}
+
+void TstCaptureController::emptyAppStateKeepsFirstUseToast()
+{
+    Harness h;
+    h.cap.setAppStatePath(QString());
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+}
+
+void TstCaptureController::noPlatformUsesStubDeviceId()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    CaptureController cap(nullptr);
+    cap.setIndex(&index);
+    cap.setSources(&media, &clock, &location, &storage);
+    cap.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+    cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+    cap.startVoice();
+    cap.stopVoice();
+    QCOMPARE(index.listVisible().at(0).deviceLocalId,
+             stubPlatformServices()->deviceId());
+}
+
+void TstCaptureController::fakeSourceEdgesAndWriteFailures()
+{
+    Harness h;
+    h.media.setMicDenied(true);
+    QVERIFY(!h.media.permitted(MediaKind::Voice));
+    QVERIFY(!h.media.start(MediaKind::Voice));
+    QByteArray bytes;
+    QVERIFY(!h.media.stop(&bytes));
+    h.media.setMicDenied(false);
+    h.media.setCameraDenied(true);
+    QVERIFY(!h.media.captureStill(&bytes));
+    h.media.setCameraDenied(false);
+    QVERIFY(h.media.start(MediaKind::Voice));
+    QVERIFY(h.media.stop(nullptr));
+
+    h.cap.openCamera();
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+
+    FakeClockSource badClock;
+    badClock.wall = QDateTime();
+    h.cap.setSources(&h.media, &badClock, &h.location, &h.storage);
+    h.cap.setDayStamp(dayStampFrom(nullptr));
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.index.listVisible().last().path.left(7), QStringLiteral("undated"));
+
+    const QString blocker = QDir(h.tmp.path()).filePath(QStringLiteral("blocker"));
+    QFile file(blocker);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(file.write("x") == 1);
+    file.close();
+    const int before = h.index.listVisible().size();
+    h.cap.setMediaRoot(blocker);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.index.listVisible().size(), before);
+}
+
+QTEST_MAIN(TstCaptureController)
+#include "tst_capture_controller.moc"

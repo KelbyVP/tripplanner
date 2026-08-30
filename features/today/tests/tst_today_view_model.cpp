@@ -93,7 +93,6 @@ private slots:
     void setFixtureDisconnectsTheOldFixture();
     void fixtureBannerReadsTheLabel();
     void todayCloseLabelIsComposed();
-    void toastStringsAreComposed();
     void singletonFactoryWiresTheFixture();
     void pagingThroughFixtureUpdatesThePage();
     void pagerPropertiesFollowFixtureTrip();
@@ -1090,15 +1089,6 @@ void TstTodayViewModel::todayCloseLabelIsComposed()
 {
     TodayViewModel vm(nullptr);
     QCOMPARE(vm.closeLabel(), QStringLiteral("Close"));
-}
-
-void TstTodayViewModel::toastStringsAreComposed()
-{
-    TodayViewModel vm(nullptr);
-    QCOMPARE(vm.toastVoiceStart(), QStringLiteral("Recording voice (fixture)"));
-    QCOMPARE(vm.toastVoiceSaved(), QStringLiteral("Voice note saved (fixture)"));
-    QCOMPARE(vm.toastPhoto(), QStringLiteral("Photo (fixture)"));
-    QCOMPARE(vm.toastVideo(), QStringLiteral("Video (fixture)"));
 }
 
 void TstTodayViewModel::singletonFactoryWiresTheFixture()

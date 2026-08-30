@@ -9,8 +9,8 @@ in CHROME or CONTENT fails the gate, so a screen cannot paint an
 unknown name.
 
 Content is not chrome. Occasion-sheet detail binds stay out of the count.
-CaptureBar is icon-only at rest. Toast strings live on Today as constant
-properties; they are not at-rest chrome.
+CaptureBar is icon-only at rest. Toast strings live on Capture; they are
+not at-rest chrome. BIND_RE stays Today|LeaveBy.
 
 CHROME_BUDGET is the measured literal + nav + stub total. Do not cut
 shipping copy to fit a number.

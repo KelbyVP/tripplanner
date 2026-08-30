@@ -1,5 +1,7 @@
 #include "TodayViewModel.h"
 #include "AssetChannel.h"
+#include "capture/CaptureClock.h"
+#include "capture/CaptureController.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
 #include "AshoreWindow.h"
@@ -488,6 +490,15 @@ void TodayViewModel::notifyAll()
     paintDiary();
     maybeEnsurePostcard();
     maybeEnsureCaption();
+    const DayRow *day = visibleDayRow();
+    DayIdentityRow ident;
+    if (day) {
+        ident.id = day->id;
+        ident.date = day->date;
+        ident.portName = day->portName;
+        ident.shipTimeOffsetMin = day->shipTimeOffsetMin;
+    }
+    CaptureController::instance()->setDayStamp(dayStampFrom(day ? &ident : nullptr));
     emit fixtureChanged();
     emit dateLabelChanged();
     emit journalChanged();
@@ -758,26 +769,6 @@ void TodayViewModel::maybeEnsureSelectedOccasion()
 QString TodayViewModel::closeLabel() const
 {
     return QStringLiteral("Close");
-}
-
-QString TodayViewModel::toastVoiceStart() const
-{
-    return QStringLiteral("Recording voice (fixture)");
-}
-
-QString TodayViewModel::toastVoiceSaved() const
-{
-    return QStringLiteral("Voice note saved (fixture)");
-}
-
-QString TodayViewModel::toastPhoto() const
-{
-    return QStringLiteral("Photo (fixture)");
-}
-
-QString TodayViewModel::toastVideo() const
-{
-    return QStringLiteral("Video (fixture)");
 }
 
 void TodayViewModel::selectPrevDay()

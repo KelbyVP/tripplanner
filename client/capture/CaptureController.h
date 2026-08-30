@@ -1,0 +1,127 @@
+#pragma once
+
+#include "capture/CaptureClock.h"
+#include "capture/CaptureIndex.h"
+#include "capture/CaptureSources.h"
+#include "platform/IPlatformServices.h"
+
+#include <QAbstractListModel>
+#include <QObject>
+#include <QQmlEngine>
+#include <QString>
+#include <QVector>
+
+/// Reverse-chronological visible capture rows for CaptureScreen.
+class CaptureRecentModel : public QAbstractListModel
+{
+    Q_OBJECT
+
+public:
+    enum Role {
+        KindRole = Qt::UserRole + 1,
+        PathRole,
+        WallAtRole,
+        IdRole,
+        DayDateRole
+    };
+
+    explicit CaptureRecentModel(QObject *parent = nullptr);
+
+    void setRows(const QVector<CaptureRecord> &rows);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+private:
+    QVector<CaptureRecord> m_rows;
+};
+
+class CaptureController : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Capture)
+    QML_SINGLETON
+
+    Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
+    Q_PROPERTY(bool voiceLocked READ voiceLocked NOTIFY stateChanged)
+    Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
+    Q_PROPERTY(double level READ level NOTIFY levelChanged)
+    Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
+
+public:
+    // No default argument: Qt would pick it over create() for the singleton.
+    explicit CaptureController(QObject *parent);
+
+    static CaptureController *instance();
+    static CaptureController *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    QString toast() const;
+    QString state() const;
+    QString mode() const;
+    void setMode(const QString &mode);
+    QString quality() const;
+    void setQuality(const QString &quality);
+    bool voiceLocked() const;
+    int clipRemainS() const;
+    double level() const;
+    QAbstractItemModel *recentModel() const;
+
+    Q_INVOKABLE void startVoice();
+    Q_INVOKABLE void stopVoice();
+    Q_INVOKABLE void lockVoice();
+    Q_INVOKABLE void openCamera();
+    Q_INVOKABLE void closeCamera();
+    Q_INVOKABLE void takePhoto();
+    Q_INVOKABLE void startVideo();
+    Q_INVOKABLE void stopVideo();
+    void drain(); // no-op unless traveler session; never from save
+    void setDayStamp(const DayStamp &stamp);
+    void setSources(MediaSource *, ClockSource *,
+                    LocationSource *, StorageSource *);
+    void setIndex(CaptureIndex *); // not owned
+
+    void setAppStatePath(const QString &path);
+    void setMediaRoot(const QString &root);
+    void setPlatform(IPlatformServices *platform);
+
+signals:
+    void toastChanged();
+    void stateChanged();
+    void modeChanged();
+    void qualityChanged();
+    void clipRemainSChanged();
+    void levelChanged();
+
+private:
+    void wireProduction();
+    void setToast(const QString &text);
+    void setState(const QString &state);
+    bool storageRefused(qint64 bytes);
+    bool firstUseDone() const;
+    void persistFirstUse();
+    bool commitTake(const QString &kind, const QByteArray &bytes);
+    void refreshRecent();
+    QString deviceId() const;
+
+    CaptureRecentModel m_recent;
+    CaptureIndex *m_index{nullptr};
+    MediaSource *m_media{nullptr};
+    ClockSource *m_clock{nullptr};
+    LocationSource *m_location{nullptr};
+    StorageSource *m_storage{nullptr};
+    IPlatformServices *m_platform{nullptr};
+    DayStamp m_stamp;
+    QString m_appStatePath;
+    QString m_mediaRoot;
+    QString m_toast;
+    QString m_state{QStringLiteral("idle")};
+    QString m_mode{QStringLiteral("photo")};
+    QString m_quality{QStringLiteral("smooth")};
+    bool m_voiceLocked{false};
+    int m_clipRemainS{0};
+    bool m_wired{false};
+};

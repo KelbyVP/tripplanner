@@ -11,10 +11,14 @@ qt_add_library(TripPlannerClient STATIC
     SkinController.cpp
     capture/CaptureIndex.cpp
     capture/CaptureClock.cpp
+    capture/CaptureController.cpp
     platform/PlatformServices.cpp
     TripRepositorySignals.h
 )
-target_include_directories(TripPlannerClient PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(TripPlannerClient PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/capture
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit Qt6::Core Qt6::Gui Qt6::Qml)
 tp_forbid_network(TripPlannerClient)
 
@@ -28,4 +32,5 @@ qt_add_qml_module(TripPlannerClient
     VERSION 1.0
     QML_FILES
         qml/Theme.qml
+        qml/CaptureScreen.qml
 )
