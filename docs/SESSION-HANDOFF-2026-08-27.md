@@ -1,8 +1,8 @@
 # Session handoff 2026-08-27 — Brief 15 PR 1 (CaptureIndex)
 
-Give the next session this file. Do not deploy. Do not push. Do not open a PR unless Kelby says so.
+Superseded for "where next" by `docs/SESSION-HANDOFF-2026-08-30.md` (Brief 15 PR 2). Keep this file for the PR 1 stamp.
 
-The earlier snapshots in this same filename (living-paper path rewrite, leftover cleanup stamps) are superseded for "where next". Dated `SESSION-HANDOFF-2026-08-23` through `08-25` stay historical.
+The earlier snapshots in this same filename (living-paper path rewrite, leftover cleanup stamps) are superseded. Dated `SESSION-HANDOFF-2026-08-23` through `08-25` stay historical.
 
 ## Where you are
 
