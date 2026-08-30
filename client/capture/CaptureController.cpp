@@ -13,6 +13,8 @@
 
 namespace {
 
+QString g_productionRoot;
+
 const QString kIdle = QStringLiteral("idle");
 const QString kRecording = QStringLiteral("recording");
 const QString kPreview = QStringLiteral("preview");
@@ -113,6 +115,16 @@ CaptureController *CaptureController::create(QQmlEngine *, QJSEngine *)
     return cap;
 }
 
+void CaptureController::setProductionRootForTest(const QString &root)
+{
+    g_productionRoot = root;
+}
+
+QString CaptureController::backLabel() const
+{
+    return QStringLiteral("Back");
+}
+
 QString CaptureController::toast() const { return m_toast; }
 QString CaptureController::state() const { return m_state; }
 QString CaptureController::mode() const { return m_mode; }
@@ -187,8 +199,6 @@ void CaptureController::setPlatform(IPlatformServices *platform)
 
 void CaptureController::setToast(const QString &text)
 {
-    if (m_toast == text)
-        return;
     m_toast = text;
     emit toastChanged();
 }
@@ -251,8 +261,9 @@ void CaptureController::wireProduction()
     if (m_wired)
         return;
     m_wired = true;
-    const QString root =
+    const QString fallback =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString root = g_productionRoot.isEmpty() ? fallback : g_productionRoot;
     setAppStatePath(QDir(root).filePath(QStringLiteral("app_state.json")));
     const QString captures = QDir(root).filePath(QStringLiteral("captures"));
     setMediaRoot(captures);
@@ -340,14 +351,14 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     persistFirstUse();
     if (first)
         setToast(QStringLiteral("Saved to you only."));
+    else if (kind == kVideo && m_media && m_media->clipCapped())
+        setToast(QStringLiteral("Clip limit 3 min"));
     else if (kind == kVoice)
         setToast(QStringLiteral("Voice saved"));
     else if (kind == kPhoto)
         setToast(QStringLiteral("Photo saved"));
     else
         setToast(QStringLiteral("Video saved"));
-    if (kind == kVideo && m_media && m_media->clipCapped())
-        setToast(QStringLiteral("Clip limit 3 min"));
 
     refreshRecent();
     return true;
@@ -401,6 +412,8 @@ void CaptureController::lockVoice()
 
 void CaptureController::openCamera()
 {
+    if (m_state == kRecording)
+        return;
     if (m_media && !m_media->permitted(MediaKind::Photo)) {
         setState(kDenied);
         setToast(QStringLiteral("Need the camera"));
@@ -418,6 +431,8 @@ void CaptureController::closeCamera()
 
 void CaptureController::takePhoto()
 {
+    if (m_state == kRecording)
+        return;
     if (storageRefused(1))
         return;
     if (!m_media || !m_media->permitted(MediaKind::Photo)) {

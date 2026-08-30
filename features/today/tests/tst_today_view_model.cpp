@@ -33,7 +33,11 @@
 #include "FixtureTrip.h"
 #include "TodayViewModel.h"
 #include "SkinController.h"
+#include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
 #include "fake/FakeArtworkTransport.h"
+#include "fake/FakeCaptureIndex.h"
+#include "fake/FakePlatformServices.h"
 #include "fake/FakeTripRepository.h"
 
 #include <memory>
@@ -93,6 +97,9 @@ private slots:
     void setFixtureDisconnectsTheOldFixture();
     void fixtureBannerReadsTheLabel();
     void todayCloseLabelIsComposed();
+    void todayPushesCaptureDayStampFromVisibleDay();
+    void todayPushesEmptyDayStampWithoutADay();
+    void takeDoesNotCallArtworkTransport();
     void singletonFactoryWiresTheFixture();
     void pagingThroughFixtureUpdatesThePage();
     void pagerPropertiesFollowFixtureTrip();
@@ -1089,6 +1096,104 @@ void TstTodayViewModel::todayCloseLabelIsComposed()
 {
     TodayViewModel vm(nullptr);
     QCOMPARE(vm.closeLabel(), QStringLiteral("Close"));
+}
+
+namespace {
+
+void wireCaptureForTake(CaptureController *cap, const QString &tmp,
+                        FakeCaptureIndex *index, FakeMediaSource *media,
+                        FakeClockSource *clock, FakeLocationSource *location,
+                        FakeStorageSource *storage, FakePlatformServices *platform)
+{
+    cap->setIndex(index);
+    cap->setPlatform(platform);
+    cap->setMediaRoot(QDir(tmp).filePath(QStringLiteral("captures")));
+    cap->setAppStatePath(QDir(tmp).filePath(QStringLiteral("app_state.json")));
+    cap->setSources(media, clock, location, storage);
+}
+
+void unwireCapture(CaptureController *cap)
+{
+    cap->setIndex(nullptr);
+    cap->setSources(nullptr, nullptr, nullptr, nullptr);
+}
+
+} // namespace
+
+void TstTodayViewModel::todayPushesCaptureDayStampFromVisibleDay()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    FakePlatformServices platform;
+    CaptureController *cap = CaptureController::instance();
+    wireCaptureForTake(cap, tmp.path(), &index, &media, &clock, &location,
+                       &storage, &platform);
+    cap->startVoice();
+    cap->stopVoice();
+    QCOMPARE(index.listVisible().size(), 1);
+    QCOMPARE(index.listVisible().at(0).offsetSource, QStringLiteral("day_field"));
+    QCOMPARE(index.listVisible().at(0).shipOffsetMin, -180);
+    QCOMPARE(index.listVisible().at(0).dayDate, QStringLiteral("2026-09-28"));
+    unwireCapture(cap);
+}
+
+void TstTodayViewModel::todayPushesEmptyDayStampWithoutADay()
+{
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(nullptr);
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    FakePlatformServices platform;
+    CaptureController *cap = CaptureController::instance();
+    wireCaptureForTake(cap, tmp.path(), &index, &media, &clock, &location,
+                       &storage, &platform);
+    cap->startVoice();
+    cap->stopVoice();
+    QCOMPARE(index.listVisible().size(), 1);
+    QVERIFY(index.listVisible().at(0).dayDate.isEmpty());
+    QCOMPARE(index.listVisible().at(0).offsetSource, QStringLiteral("unknown"));
+    unwireCapture(cap);
+}
+
+void TstTodayViewModel::takeDoesNotCallArtworkTransport()
+{
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kArtworkDescriptor);
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(wrap(&m_fixture));
+    vm.setArtworkChannel(&channel);
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    FakePlatformServices platform;
+    CaptureController *cap = CaptureController::instance();
+    wireCaptureForTake(cap, tmp.path(), &index, &media, &clock, &location,
+                       &storage, &platform);
+    const int before = fake.calls().size();
+    cap->startVoice();
+    cap->stopVoice();
+    QCOMPARE(fake.calls().size(), before);
+    QCOMPARE(index.listVisible().size(), 1);
+    unwireCapture(cap);
 }
 
 void TstTodayViewModel::singletonFactoryWiresTheFixture()

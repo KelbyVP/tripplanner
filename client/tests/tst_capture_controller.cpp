@@ -5,6 +5,8 @@
 #include <QtTest>
 #include <QAbstractItemModel>
 #include <QDir>
+#include <QRegularExpression>
+#include <QSignalSpy>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -56,11 +58,6 @@ QString sourceBlob(const QString &relative)
         return {};
     return QString::fromUtf8(file.readAll());
 }
-
-struct TransportSpy {
-    int calls{0};
-    void fetch() { ++calls; }
-};
 
 struct Harness {
     QTemporaryDir tmp;
@@ -124,6 +121,9 @@ private slots:
     void emptyAppStateKeepsFirstUseToast();
     void noPlatformUsesStubDeviceId();
     void fakeSourceEdgesAndWriteFailures();
+    void consecutiveSameToastsStillNotify();
+    void openCameraDoesNotAbandonLockedVoice();
+    void firstUseCappedVideoKeepsPrivacyToast();
 };
 
 void TstCaptureController::firstVoiceTakeToastsFirstUseAndWritesBytes()
@@ -245,10 +245,8 @@ void TstCaptureController::drainIsNoOp()
 void TstCaptureController::takeDoesNotInvokeTransportAndSourcesOmitArtworkSession()
 {
     Harness h;
-    TransportSpy spy;
     h.cap.startVoice();
     h.cap.stopVoice();
-    QCOMPARE(spy.calls, 0);
     QCOMPARE(h.index.listVisible().size(), 1);
 
     const QString controller = sourceBlob(QStringLiteral("capture/CaptureController.cpp"))
@@ -258,7 +256,16 @@ void TstCaptureController::takeDoesNotInvokeTransportAndSourcesOmitArtworkSessio
     QVERIFY(!controller.contains(QLatin1String("QNetwork")));
     QVERIFY(!controller.contains(QLatin1String("TP_URL")));
     QVERIFY(!controller.contains(QLatin1String(":8091")));
-    QVERIFY(!controller.contains(QLatin1String("->drain(")));
+
+    const QString cpp = sourceBlob(QStringLiteral("capture/CaptureController.cpp"));
+    QRegularExpression drainRe(QStringLiteral("\\bdrain\\s*\\("));
+    int drainHits = 0;
+    auto it = drainRe.globalMatch(cpp);
+    while (it.hasNext()) {
+        it.next();
+        ++drainHits;
+    }
+    QCOMPARE(drainHits, 1);
 }
 
 void TstCaptureController::openCameraMovesToPreview()
@@ -366,6 +373,9 @@ void TstCaptureController::clipCapToastsLimit()
 
 void TstCaptureController::createReturnsIdleSingleton()
 {
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
     QQmlEngine engine;
     CaptureController *created = CaptureController::create(&engine, nullptr);
     QVERIFY(created);
@@ -373,6 +383,10 @@ void TstCaptureController::createReturnsIdleSingleton()
     QCOMPARE(created->state(), QStringLiteral("idle"));
     CaptureController *again = CaptureController::create(&engine, nullptr);
     QCOMPARE(again, created);
+    QVERIFY(!treeNamesDeviceLocal(tmp.path()));
+    created->setIndex(nullptr);
+    created->setSources(nullptr, nullptr, nullptr, nullptr);
+    CaptureController::setProductionRootForTest(QString());
 }
 
 void TstCaptureController::modeAndQualityRejectUnknown()
@@ -390,6 +404,7 @@ void TstCaptureController::modeAndQualityRejectUnknown()
     h.cap.setQuality(QStringLiteral("standard"));
     h.cap.setQuality(QStringLiteral("nope"));
     QCOMPARE(h.cap.quality(), QStringLiteral("standard"));
+    QCOMPARE(h.cap.backLabel(), QStringLiteral("Back"));
 }
 
 void TstCaptureController::emptyBytesAndEmptyRootDoNotToastSaved()
@@ -568,6 +583,48 @@ void TstCaptureController::fakeSourceEdgesAndWriteFailures()
     h.cap.startVoice();
     h.cap.stopVoice();
     QCOMPARE(h.index.listVisible().size(), before);
+}
+
+void TstCaptureController::consecutiveSameToastsStillNotify()
+{
+    Harness h;
+    QSignalSpy spy(&h.cap, &CaptureController::toastChanged);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    const int afterFirstPhoto = spy.count();
+    QVERIFY(afterFirstPhoto > 0);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    QVERIFY(spy.count() > afterFirstPhoto);
+}
+
+void TstCaptureController::openCameraDoesNotAbandonLockedVoice()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.lockVoice();
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QVERIFY(h.cap.voiceLocked());
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.stopVoice();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("voice"));
+    QVERIFY(QFileInfo::exists(h.mediaFileFor(h.index.listVisible().at(0))));
+}
+
+void TstCaptureController::firstUseCappedVideoKeepsPrivacyToast()
+{
+    Harness h;
+    h.media.setClipCapped(true);
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("video"));
 }
 
 QTEST_MAIN(TstCaptureController)

@@ -13,6 +13,7 @@ Item {
     component CaptureButton: Button {
         id: button
         property alias iconSource: icon.source
+        property bool forceDown: false
 
         implicitWidth: 48
         implicitHeight: 48
@@ -23,7 +24,7 @@ Item {
             implicitWidth: 48
             implicitHeight: 48
             radius: 8
-            color: button.down ? Skin.rule : Skin.card
+            color: (button.down || button.forceDown) ? Skin.rule : Skin.card
             border.width: 1
             border.color: Skin.navy
         }
@@ -61,8 +62,10 @@ Item {
             CaptureButton {
                 anchors.fill: parent
                 iconSource: "qrc:/qt/qml/TripPlanner/assets/icons/capture_mic.png"
+                forceDown: micArea.pressed
             }
             MouseArea {
+                id: micArea
                 anchors.fill: parent
                 property real pressY: 0
                 onPressed: function(mouse) {

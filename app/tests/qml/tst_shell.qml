@@ -54,6 +54,7 @@ TestCase {
         compare(Destinations.has("pack"), true)
         compare(Destinations.has("memories"), true)
         compare(Destinations.has("leaveby"), false)
+        compare(Destinations.has("capture"), false)
         compare(Destinations.has("nowhere"), false)
     }
 
@@ -127,6 +128,36 @@ TestCase {
         verify(nav)
         nav.tabClicked("ports")
         compare(f.leaveByOpen, false)
+        compare(f.destination, "ports")
+    }
+
+    function test_page_capture_opens_overlay_not_a_tab() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "capture" })
+        verify(f)
+        compare(f.captureOpen, true)
+        compare(f.destination, "today")
+        compare(f.onDarkPage, false)
+        verify(findNamed(f, "captureScreen"))
+    }
+
+    function test_back_closes_capture() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "capture" })
+        verify(f)
+        compare(f.captureOpen, true)
+        var screen = findNamed(f, "captureScreen")
+        verify(screen)
+        screen.backRequested()
+        compare(f.captureOpen, false)
+    }
+
+    function test_tab_click_closes_capture() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "capture" })
+        verify(f)
+        compare(f.captureOpen, true)
+        var nav = findNamed(f, "bottomNav")
+        verify(nav)
+        nav.tabClicked("ports")
+        compare(f.captureOpen, false)
         compare(f.destination, "ports")
     }
 

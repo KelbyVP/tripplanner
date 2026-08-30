@@ -13,12 +13,20 @@ Item {
         color: Skin.kraft
     }
 
-    Item {
+    Text {
+        id: back
         objectName: "captureBack"
-        width: 48
-        height: 36
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.pageInset
+        y: 8
+        text: Capture.backLabel
+        color: Skin.ink
+        font.family: Skin.fontSans
+        font.pixelSize: 14
+        font.weight: Font.DemiBold
         MouseArea {
             anchors.fill: parent
+            anchors.margins: -8
             onClicked: capture.backRequested()
         }
     }

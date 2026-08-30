@@ -51,6 +51,7 @@ class CaptureController : public QObject
     Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
+    Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -58,6 +59,9 @@ public:
 
     static CaptureController *instance();
     static CaptureController *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+    /// Tests inject a temp AppData stand-in so create() does not load the
+    /// developer capture store. Empty restores AppDataLocation.
+    static void setProductionRootForTest(const QString &root);
 
     QString toast() const;
     QString state() const;
@@ -69,6 +73,7 @@ public:
     int clipRemainS() const;
     double level() const;
     QAbstractItemModel *recentModel() const;
+    QString backLabel() const;
 
     Q_INVOKABLE void startVoice();
     Q_INVOKABLE void stopVoice();
