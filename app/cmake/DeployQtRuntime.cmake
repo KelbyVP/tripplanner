@@ -51,6 +51,9 @@ if(NOT _tp_qtpaths)
 endif()
 
 get_filename_component(_tp_qml_src "${CMAKE_CURRENT_LIST_DIR}/../qml" ABSOLUTE)
+# CameraView.qml imports QtMultimedia; app/qml does not, so windeployqt
+# would skip Qt6MultimediaQuick.dll and the smoke load would fail.
+get_filename_component(_tp_client_qml "${CMAKE_CURRENT_LIST_DIR}/../../client/qml" ABSOLUTE)
 
 # windeployqt writes Prefix=.; overwrite with the compile-kit Prefix after.
 # Local DLLs still win the Windows loader (app dir before PATH).
@@ -62,6 +65,7 @@ add_custom_command(TARGET TripPlannerApp POST_BUILD
         --include-plugins qoffscreen
         --qtpaths "${_tp_qtpaths}"
         --qmldir "${_tp_qml_src}"
+        --qmldir "${_tp_client_qml}"
         "$<TARGET_FILE:TripPlannerApp>"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${_tp_app_qt_conf}"

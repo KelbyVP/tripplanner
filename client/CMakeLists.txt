@@ -26,11 +26,17 @@ if(TP_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
+
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(TripPlannerClient
     URI TripPlanner.Skin
     VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        QtMultimedia
     QML_FILES
         qml/Theme.qml
         qml/CaptureScreen.qml
+        qml/capture/CameraView.qml
 )

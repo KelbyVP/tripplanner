@@ -4,9 +4,14 @@
 #include <QAudioFormat>
 #include <QAudioInput>
 #include <QAudioSource>
+#include <QBuffer>
+#include <QCamera>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImage>
+#include <QImageCapture>
+#include <QImageWriter>
 #include <QIODevice>
 #include <QMediaCaptureSession>
 #include <QMediaFormat>
@@ -68,43 +73,166 @@ private:
     QAudioFormat m_format;
 };
 
+QByteArray appendExifOrientation(const QByteArray &jpeg)
+{
+    if (jpeg.size() < 2 || quint8(jpeg.at(0)) != 0xFF || quint8(jpeg.at(1)) != 0xD8)
+        return jpeg;
+
+    QByteArray tiff;
+    tiff.append("II");
+    tiff.append(char(0x2a));
+    tiff.append(char(0x00));
+    tiff.append(char(0x08));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x01));
+    tiff.append(char(0x00));
+    tiff.append(char(0x12));
+    tiff.append(char(0x01));
+    tiff.append(char(0x03));
+    tiff.append(char(0x00));
+    tiff.append(char(0x01));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x01));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+    tiff.append(char(0x00));
+
+    QByteArray payload;
+    payload.append("Exif");
+    payload.append(char(0));
+    payload.append(char(0));
+    payload.append(tiff);
+
+    QByteArray app1;
+    app1.append(char(0xFF));
+    app1.append(char(0xE1));
+    const int len = payload.size() + 2;
+    app1.append(char((len >> 8) & 0xFF));
+    app1.append(char(len & 0xFF));
+    app1.append(payload);
+
+    QByteArray out;
+    out.append(char(0xFF));
+    out.append(char(0xD8));
+    out.append(app1);
+    out.append(jpeg.constData() + 2, jpeg.size() - 2);
+    return out;
+}
+
+QByteArray encodeJpeg92(const QImage &image)
+{
+    if (image.isNull())
+        return {};
+    QByteArray jpeg;
+    QBuffer buf(&jpeg);
+    if (!buf.open(QIODevice::WriteOnly))
+        return {};
+    QImageWriter writer(&buf, "jpeg");
+    writer.setQuality(92);
+    if (!writer.write(image))
+        return {};
+    buf.close();
+    return appendExifOrientation(jpeg);
+}
+
 } // namespace
 
 struct QtMediaSource::Impl : QObject {
     QMediaCaptureSession session;
-    QAudioInput input;
-    QMediaRecorder recorder;
+    std::unique_ptr<QAudioInput> input;
+    std::unique_ptr<QMediaRecorder> recorder;
     std::unique_ptr<QAudioSource> probe;
     std::unique_ptr<LevelSink> sink;
+    std::unique_ptr<QCamera> camera;
+    std::unique_ptr<QImageCapture> imageCapture;
     QString path;
     QByteArray result;
     bool recording{false};
     bool pendingStop{false};
     bool harvested{false};
     bool failed{false};
+    bool previewing{false};
+    MediaKind kind{MediaKind::Voice};
     double level{0};
 
-    Impl()
+    ~Impl()
     {
-        session.setAudioInput(&input);
-        session.setRecorder(&recorder);
-        connect(&recorder, &QMediaRecorder::errorOccurred, this,
+        session.setVideoOutput(nullptr);
+        session.setCamera(nullptr);
+        session.setImageCapture(nullptr);
+        session.setRecorder(nullptr);
+        session.setAudioInput(nullptr);
+        if (camera)
+            camera->stop();
+        if (probe) {
+            probe->stop();
+            probe.reset();
+        }
+        sink.reset();
+        if (!path.isEmpty())
+            QFile::remove(path);
+    }
+
+    void setupVoice()
+    {
+        kind = MediaKind::Voice;
+        input = std::make_unique<QAudioInput>();
+        recorder = std::make_unique<QMediaRecorder>();
+        session.setAudioInput(input.get());
+        session.setRecorder(recorder.get());
+        connect(recorder.get(), &QMediaRecorder::errorOccurred, this,
                 [this](QMediaRecorder::Error, const QString &) {
                     failed = true;
                     recording = false;
                     if (pendingStop)
                         harvest();
                 });
-        connect(&recorder, &QMediaRecorder::recorderStateChanged, this,
+        connect(recorder.get(), &QMediaRecorder::recorderStateChanged, this,
                 [this](QMediaRecorder::RecorderState state) {
                     if (state == QMediaRecorder::StoppedState)
                         harvest();
                 });
-        connect(&recorder, &QMediaRecorder::actualLocationChanged, this,
+        connect(recorder.get(), &QMediaRecorder::actualLocationChanged, this,
                 [this](const QUrl &) {
-                    if (recorder.recorderState() == QMediaRecorder::StoppedState)
+                    if (recorder->recorderState() == QMediaRecorder::StoppedState)
                         harvest();
                 });
+    }
+
+    void setupPhoto()
+    {
+        kind = MediaKind::Photo;
+        camera = std::make_unique<QCamera>();
+        imageCapture = std::make_unique<QImageCapture>();
+        session.setCamera(camera.get());
+        session.setImageCapture(imageCapture.get());
+        connect(imageCapture.get(), &QImageCapture::imageCaptured, this,
+                [this](int, const QImage &image) { finishStill(image); });
+        connect(imageCapture.get(), &QImageCapture::errorOccurred, this,
+                [this](int, QImageCapture::Error, const QString &) {
+                    failed = true;
+                    if (pendingStop)
+                        harvestStill({});
+                });
+        connect(camera.get(), &QCamera::errorOccurred, this,
+                [this](QCamera::Error, const QString &) {
+                    failed = true;
+                    recording = false;
+                    if (pendingStop)
+                        harvestStill({});
+                });
+        connect(camera.get(), &QCamera::activeChanged, this, [this](bool active) {
+            if (active && pendingStop && !harvested && imageCapture)
+                imageCapture->capture();
+        });
     }
 
     void harvest()
@@ -121,9 +249,11 @@ struct QtMediaSource::Impl : QObject {
         }
         sink.reset();
         QString p = path;
-        const QUrl actual = recorder.actualLocation();
-        if (actual.isLocalFile())
-            p = actual.toLocalFile();
+        if (recorder) {
+            const QUrl actual = recorder->actualLocation();
+            if (actual.isLocalFile())
+                p = actual.toLocalFile();
+        }
         QFile file(p);
         if (file.open(QIODevice::ReadOnly))
             result = file.readAll();
@@ -131,6 +261,20 @@ struct QtMediaSource::Impl : QObject {
         if (p != path && !path.isEmpty())
             QFile::remove(path);
         path.clear();
+    }
+
+    void harvestStill(const QByteArray &jpeg)
+    {
+        if (harvested)
+            return;
+        harvested = true;
+        pendingStop = false;
+        result = jpeg;
+    }
+
+    void finishStill(const QImage &image)
+    {
+        harvestStill(encodeJpeg92(image));
     }
 };
 
@@ -144,13 +288,19 @@ QtMediaSource::~QtMediaSource()
         m_impl->probe->stop();
         m_impl->probe.reset();
     }
-    if (m_impl->recording || m_impl->pendingStop)
-        m_impl->recorder.stop();
+    if (m_impl->recording || m_impl->pendingStop) {
+        if (m_impl->recorder)
+            m_impl->recorder->stop();
+        if (m_impl->camera)
+            m_impl->camera->stop();
+    }
     if (!m_impl->path.isEmpty()) {
         QFile::remove(m_impl->path);
-        const QUrl actual = m_impl->recorder.actualLocation();
-        if (actual.isLocalFile())
-            QFile::remove(actual.toLocalFile());
+        if (m_impl->recorder) {
+            const QUrl actual = m_impl->recorder->actualLocation();
+            if (actual.isLocalFile())
+                QFile::remove(actual.toLocalFile());
+        }
     }
     m_impl.reset();
 }
@@ -164,12 +314,17 @@ bool QtMediaSource::probe() const
 
 bool QtMediaSource::permitted(MediaKind kind) const
 {
-    if (kind != MediaKind::Voice)
-        return false;
     if (offscreen())
         return false;
-    QAudioInput input;
-    return !input.device().isNull();
+    if (kind == MediaKind::Voice) {
+        QAudioInput input;
+        return !input.device().isNull();
+    }
+    if (kind == MediaKind::Photo) {
+        QCamera camera;
+        return !camera.cameraDevice().isNull();
+    }
+    return false;
 }
 
 bool QtMediaSource::abortStart()
@@ -182,22 +337,38 @@ bool QtMediaSource::abortStart()
     return false;
 }
 
+void QtMediaSource::setVideoOutput(QObject *output)
+{
+    m_videoOutput = output;
+    if (m_impl)
+        m_impl->session.setVideoOutput(output);
+}
+
 bool QtMediaSource::start(MediaKind kind)
 {
     if (!permitted(kind))
         return false;
+    if (kind == MediaKind::Voice)
+        return startVoice();
+    if (kind == MediaKind::Photo)
+        return startPhoto();
+    return false;
+}
+
+bool QtMediaSource::startVoice()
+{
     if (m_impl && (m_impl->recording || m_impl->pendingStop))
         return false;
-
     m_impl = std::make_unique<Impl>();
-    if (!m_impl->recorder.isAvailable() || m_impl->input.device().isNull())
+    m_impl->setupVoice();
+    if (!m_impl->recorder->isAvailable() || m_impl->input->device().isNull())
         return abortStart();
 
     QMediaFormat fmt;
     fmt.setFileFormat(QMediaFormat::Mpeg4Audio);
     fmt.setAudioCodec(QMediaFormat::AudioCodec::AAC);
-    m_impl->recorder.setMediaFormat(fmt);
-    m_impl->recorder.setQuality(QMediaRecorder::HighQuality);
+    m_impl->recorder->setMediaFormat(fmt);
+    m_impl->recorder->setQuality(QMediaRecorder::HighQuality);
 
     QTemporaryFile tmp(QDir::temp().filePath(QStringLiteral("tp-voice-XXXXXX.m4a")));
     tmp.setAutoRemove(false);
@@ -205,15 +376,15 @@ bool QtMediaSource::start(MediaKind kind)
         return abortStart();
     m_impl->path = tmp.fileName();
     tmp.close();
-    m_impl->recorder.setOutputLocation(QUrl::fromLocalFile(m_impl->path));
-    m_impl->recorder.record();
+    m_impl->recorder->setOutputLocation(QUrl::fromLocalFile(m_impl->path));
+    m_impl->recorder->record();
     if (m_impl->failed
-        || m_impl->recorder.recorderState() != QMediaRecorder::RecordingState
-        || m_impl->recorder.error() != QMediaRecorder::NoError)
+        || m_impl->recorder->recorderState() != QMediaRecorder::RecordingState
+        || m_impl->recorder->error() != QMediaRecorder::NoError)
         return abortStart();
 
     m_impl->recording = true;
-    const QAudioDevice dev = m_impl->input.device();
+    const QAudioDevice dev = m_impl->input->device();
     if (!dev.isNull()) {
         const QAudioFormat probeFmt = dev.preferredFormat();
         m_impl->sink = std::make_unique<LevelSink>(&m_impl->level, probeFmt);
@@ -228,9 +399,46 @@ bool QtMediaSource::start(MediaKind kind)
     return true;
 }
 
+bool QtMediaSource::startPhoto()
+{
+    if (m_impl && m_impl->kind == MediaKind::Photo && m_impl->previewing)
+        return true;
+    if (m_impl && (m_impl->recording || m_impl->pendingStop))
+        return false;
+    m_impl = std::make_unique<Impl>();
+    m_impl->setupPhoto();
+    if (m_impl->camera->cameraDevice().isNull())
+        return abortStart();
+    if (m_videoOutput)
+        m_impl->session.setVideoOutput(m_videoOutput);
+    m_impl->camera->start();
+    if (m_impl->failed)
+        return abortStart();
+    m_impl->previewing = true;
+    return true;
+}
+
+bool QtMediaSource::ensurePhoto()
+{
+    if (m_impl && m_impl->kind == MediaKind::Photo && m_impl->camera)
+        return true;
+    return startPhoto();
+}
+
 bool QtMediaSource::stop(QByteArray *bytes)
 {
-    if (!m_impl || (!m_impl->recording && !m_impl->pendingStop && !m_impl->harvested))
+    if (!m_impl)
+        return false;
+    if (m_impl->kind == MediaKind::Photo) {
+        if (m_impl->camera)
+            m_impl->camera->stop();
+        if (bytes)
+            *bytes = m_impl->result;
+        const bool ok = !m_impl->result.isEmpty();
+        m_impl.reset();
+        return ok;
+    }
+    if (!m_impl->recording && !m_impl->pendingStop && !m_impl->harvested)
         return false;
     if (m_impl->probe) {
         m_impl->probe->stop();
@@ -238,7 +446,7 @@ bool QtMediaSource::stop(QByteArray *bytes)
     }
     m_impl->sink.reset();
     m_impl->level = 0;
-    if (m_impl->recorder.recorderState() == QMediaRecorder::StoppedState) {
+    if (m_impl->recorder->recorderState() == QMediaRecorder::StoppedState) {
         m_impl->harvest();
         if (bytes)
             *bytes = m_impl->result;
@@ -248,7 +456,7 @@ bool QtMediaSource::stop(QByteArray *bytes)
     }
     m_impl->pendingStop = true;
     m_impl->recording = false;
-    m_impl->recorder.stop();
+    m_impl->recorder->stop();
     if (!m_impl->pendingStop) {
         if (bytes)
             *bytes = m_impl->result;
@@ -271,12 +479,29 @@ bool QtMediaSource::takePending(QByteArray *bytes)
     if (bytes)
         *bytes = m_impl->result;
     const bool ok = !m_impl->result.isEmpty();
+    if (m_impl->kind == MediaKind::Photo && m_impl->previewing) {
+        m_impl->result.clear();
+        m_impl->harvested = false;
+        return ok;
+    }
     m_impl.reset();
     return ok;
 }
 
 bool QtMediaSource::captureStill(QByteArray *)
 {
+    if (!permitted(MediaKind::Photo))
+        return false;
+    if (!ensurePhoto())
+        return false;
+    if (m_impl->pendingStop)
+        return false;
+    m_impl->pendingStop = true;
+    m_impl->harvested = false;
+    m_impl->failed = false;
+    m_impl->result.clear();
+    if (m_impl->camera->isActive())
+        m_impl->imageCapture->capture();
     return false;
 }
 

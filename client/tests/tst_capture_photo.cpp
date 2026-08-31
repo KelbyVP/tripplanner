@@ -1,0 +1,267 @@
+// Brief 15 PR 4. FakeMediaSource photo path: toast, stamp, location, deny, CameraView.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+
+#include "capture/CaptureController.h"
+#include "capture/CaptureClock.h"
+#include "fake/FakeCaptureIndex.h"
+#include "fake/FakePlatformServices.h"
+
+namespace {
+
+QByteArray readRaw(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+QByteArray readRepo(const QString &relative)
+{
+    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return file.readAll();
+}
+
+struct Harness {
+    QTemporaryDir tmp;
+    FakePlatformServices platform;
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    CaptureController cap{nullptr};
+
+    Harness()
+    {
+        cap.setIndex(&index);
+        cap.setPlatform(&platform);
+        cap.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+        cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+        cap.setSources(&media, &clock, &location, &storage);
+        DayIdentityRow day;
+        day.date = QDate(2026, 9, 28);
+        day.id = QStringLiteral("day_02");
+        day.portName = QStringLiteral("Halifax");
+        day.shipTimeOffsetMin = 0;
+        cap.setDayStamp(dayStampFrom(&day));
+    }
+
+    QString mediaFileFor(const CaptureRecord &row) const
+    {
+        return QDir(QDir(tmp.path()).filePath(QStringLiteral("captures")))
+            .filePath(row.path);
+    }
+};
+
+} // namespace
+
+class TstCapturePhoto : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void cameraViewExistsAndPinsSource();
+    void cmakeNamesCameraViewAndQtMultimedia();
+    void noPhotoCaptureLibraryTarget();
+    void clientDoesNotCompileQtMediaSource();
+    void firstPhotoToastsSavedToYouOnly();
+    void laterPhotoToastsPhotoSaved();
+    void offsetSourceNeverExif();
+    void locationCopiedWhenSetAndAbsentWhenUnset();
+    void cameraDenyToastsNeedTheCamera();
+    void captureStillFailToastsNeedTheCamera();
+    void pendingStillHarvestKeepsSaving();
+    void harvestHangToastsNeedTheCamera();
+    void verifyUiAllowsClientCmakeMultimedia();
+};
+
+void TstCapturePhoto::cameraViewExistsAndPinsSource()
+{
+    const QString path = QDir(QStringLiteral(TP_REPO_ROOT))
+                             .filePath(QStringLiteral("client/qml/capture/CameraView.qml"));
+    QVERIFY2(QFileInfo::exists(path), "client/qml/capture/CameraView.qml is missing");
+    const QByteArray qml = readRepo(QStringLiteral("client/qml/capture/CameraView.qml"));
+    QVERIFY2(!qml.isEmpty(), "CameraView.qml is empty");
+    QVERIFY2(qml.contains("import QtMultimedia"), "CameraView must import QtMultimedia");
+    QVERIFY2(qml.contains("VideoOutput"), "VideoOutput is paint only");
+    QVERIFY2(qml.contains("takePhoto()"), "shutter tap calls Capture.takePhoto()");
+    QVERIFY2(qml.contains("closeCamera()"), "close calls Capture.closeCamera()");
+    QVERIFY2(!qml.contains("http://"), "no http:// under qml/capture");
+    QVERIFY2(!qml.contains("https://"), "no https:// under qml/capture");
+    QVERIFY2(!qml.contains("QNetwork"), "no QNetwork under qml/capture");
+    QVERIFY2(!qml.contains("WebSocket"), "no WebSocket under qml/capture");
+    QVERIFY2(!qml.contains("PocketBase"), "no PocketBase under qml/capture");
+    QVERIFY2(!qml.contains(":8091"), "no :8091 under qml/capture");
+    QVERIFY2(!qml.contains("Need the camera"), "no toast literals in QML");
+    QVERIFY2(!qml.contains("Photo saved"), "no toast literals in QML");
+    QVERIFY2(!qml.contains("Saved to you only."), "no toast literals in QML");
+}
+
+void TstCapturePhoto::cmakeNamesCameraViewAndQtMultimedia()
+{
+    const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    QVERIFY2(!client.isEmpty(), "client/CMakeLists.txt is missing");
+    QVERIFY2(client.contains("qml/capture/CameraView.qml"),
+             "QML_FILES must name qml/capture/CameraView.qml");
+    QVERIFY2(client.contains("QtMultimedia"),
+             "DEPENDENCIES must name QtMultimedia");
+}
+
+void TstCapturePhoto::noPhotoCaptureLibraryTarget()
+{
+    const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    const QByteArray tests = readRepo(QStringLiteral("client/tests/CMakeLists.txt"));
+    const QByteArray app = readRepo(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY2(!client.contains("photo-capture"), "K34: no photo-capture target");
+    QVERIFY2(!client.contains("voice-capture"), "K34: no voice-capture target");
+    QVERIFY2(!tests.contains("photo-capture"), "K34: no photo-capture test target");
+    QVERIFY2(!tests.contains("voice-capture"), "K34: no voice-capture test target");
+    QVERIFY2(!app.contains("photo-capture"), "K34: no photo-capture app target");
+    QVERIFY2(!app.contains("voice-capture"), "K34: no voice-capture app target");
+}
+
+void TstCapturePhoto::clientDoesNotCompileQtMediaSource()
+{
+    const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    QVERIFY2(!client.contains("QtMediaSource.cpp"),
+             "TripPlannerClient must not compile QtMediaSource.cpp");
+}
+
+void TstCapturePhoto::firstPhotoToastsSavedToYouOnly()
+{
+    CaptureController bare(nullptr);
+    bare.setVideoOutput(nullptr);
+    Harness h;
+    h.cap.setVideoOutput(nullptr);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.kind, QStringLiteral("photo"));
+    QCOMPARE(row.mime, QStringLiteral("image/jpeg"));
+    QVERIFY(row.path.endsWith(QStringLiteral(".jpg")));
+    QCOMPARE(row.source, QStringLiteral("app_capture"));
+    QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("PHOTO"));
+}
+
+void TstCapturePhoto::laterPhotoToastsPhotoSaved()
+{
+    Harness h;
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    QCOMPARE(h.index.listVisible().size(), 2);
+    QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("photo"));
+    QCOMPARE(h.index.listVisible().last().mime, QStringLiteral("image/jpeg"));
+}
+
+void TstCapturePhoto::offsetSourceNeverExif()
+{
+    Harness h;
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().at(0).offsetSource, QStringLiteral("day_field"));
+    QVERIFY(h.index.listVisible().at(0).offsetSource != QStringLiteral("exif"));
+
+    DayIdentityRow absent;
+    absent.date = QDate(2026, 9, 30);
+    absent.shipTimeOffsetMin = std::nullopt;
+    h.cap.setDayStamp(dayStampFrom(&absent));
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("unknown"));
+    QVERIFY(h.index.listVisible().last().offsetSource != QStringLiteral("exif"));
+
+    DayStamp stuffed;
+    stuffed.date = QStringLiteral("2026-09-28");
+    stuffed.offsetSource = QStringLiteral("exif");
+    h.cap.setDayStamp(stuffed);
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("unknown"));
+    QVERIFY(h.index.listVisible().last().offsetSource != QStringLiteral("exif"));
+}
+
+void TstCapturePhoto::locationCopiedWhenSetAndAbsentWhenUnset()
+{
+    Harness h;
+    h.location.setCoords(CaptureCoords{44.65, -63.57});
+    h.cap.takePhoto();
+    QVERIFY(h.index.listVisible().at(0).coords.has_value());
+    QCOMPARE(h.index.listVisible().at(0).coords->lat, 44.65);
+    QCOMPARE(h.index.listVisible().at(0).coords->lon, -63.57);
+
+    Harness unset;
+    unset.cap.takePhoto();
+    QVERIFY(!unset.index.listVisible().at(0).coords.has_value());
+}
+
+void TstCapturePhoto::cameraDenyToastsNeedTheCamera()
+{
+    Harness h;
+    h.media.setCameraDenied(true);
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCapturePhoto::captureStillFailToastsNeedTheCamera()
+{
+    Harness h;
+    h.media.setCaptureStillFails(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCapturePhoto::pendingStillHarvestKeepsSaving()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.cap.openCamera();
+    h.cap.takePhoto();
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.media.setPendingStop(false);
+    QTRY_COMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("photo"));
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+}
+
+void TstCapturePhoto::harvestHangToastsNeedTheCamera()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QTRY_COMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCapturePhoto::verifyUiAllowsClientCmakeMultimedia()
+{
+    const QByteArray text = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    QVERIFY2(!text.isEmpty(), "verify-ui.ps1 is missing");
+    QVERIFY2(text.contains("-ieq \"client/CMakeLists.txt\""),
+             "multimedia-scope allow must name client/CMakeLists.txt exactly");
+}
+
+QTEST_MAIN(TstCapturePhoto)
+#include "tst_capture_photo.moc"

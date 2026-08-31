@@ -163,6 +163,7 @@ foreach ($keelHome in @("kit", "client", "features", "app", "host")) {
         if ($relFwd -match '(?i)^client/capture/') { $allow = $true }
         if ($relFwd -match '(?i)^client/qml/capture/') { $allow = $true }
         if ($relFwd -ieq "app/CMakeLists.txt") { $allow = $true }
+        if ($relFwd -ieq "client/CMakeLists.txt") { $allow = $true }
         if ($relFwd -ieq "client/tests/CMakeLists.txt") { $allow = $true }
         if ($allow) { return }
         $hits = Select-String -Path $_.FullName -Pattern $mediaPattern

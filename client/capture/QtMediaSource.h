@@ -2,6 +2,7 @@
 
 #include "capture/CaptureSources.h"
 
+#include <QObject>
 #include <memory>
 
 class QtMediaSource : public MediaSource
@@ -24,10 +25,15 @@ public:
     bool clipCapped() const override;
     bool pendingStop() const override;
     bool takePending(QByteArray *bytes) override;
+    void setVideoOutput(QObject *output) override;
 
 private:
     bool abortStart();
+    bool startVoice();
+    bool startPhoto();
+    bool ensurePhoto();
 
     struct Impl;
     std::unique_ptr<Impl> m_impl;
+    QObject *m_videoOutput{nullptr};
 };

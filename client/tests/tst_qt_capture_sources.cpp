@@ -35,11 +35,13 @@ class TstQtCaptureSources : public QObject
 private slots:
     void probeIsFalseOffscreen();
     void startVoiceOffscreenIsFalse();
+    void photoOffscreenIsFalse();
     void verifyUiExemptsExactMediaSourceFile();
     void exemptionIsNotAWildcard();
     void doesNotFinalizeOnApplicationState();
     void sourceLivesUnderClientCaptureWithoutNetwork();
     void hardwarePinsDoNotFakeLevelOrPumpEvents();
+    void photoSourcePinsJpegOrientationNoClockExif();
 };
 
 void TstQtCaptureSources::probeIsFalseOffscreen()
@@ -57,6 +59,17 @@ void TstQtCaptureSources::startVoiceOffscreenIsFalse()
     QCOMPARE(src.stop(&bytes), false);
     QCOMPARE(src.captureStill(&bytes), false);
     QCOMPARE(src.clipCapped(), false);
+}
+
+void TstQtCaptureSources::photoOffscreenIsFalse()
+{
+    QCOMPARE(QGuiApplication::platformName(), QStringLiteral("offscreen"));
+    QtMediaSource src;
+    QCOMPARE(src.probe(), false);
+    QCOMPARE(src.permitted(MediaKind::Photo), false);
+    QCOMPARE(src.start(MediaKind::Photo), false);
+    QByteArray bytes;
+    QCOMPARE(src.captureStill(&bytes), false);
 }
 
 void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()
@@ -119,6 +132,8 @@ void TstQtCaptureSources::sourceLivesUnderClientCaptureWithoutNetwork()
     QVERIFY(!hdr.contains(":8091"));
     QVERIFY(!hdr.contains("QMediaRecorder"));
     QVERIFY(!hdr.contains("QAudioInput"));
+    QVERIFY(!hdr.contains("QCamera"));
+    QVERIFY(!hdr.contains("QImageCapture"));
 }
 
 void TstQtCaptureSources::hardwarePinsDoNotFakeLevelOrPumpEvents()
@@ -146,6 +161,25 @@ void TstQtCaptureSources::hardwarePinsDoNotFakeLevelOrPumpEvents()
                        "recorderState\\(\\)\\s*!=\\s*QMediaRecorder::RecordingState"));
     QVERIFY2(!orSuccess.match(QString::fromUtf8(cpp)).hasMatch(),
              "start success must not be NoError || RecordingState");
+}
+
+void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture/QtMediaSource.h"));
+    QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY2(cpp.contains("92"), "JPEG quality must be 92");
+    QVERIFY2(cpp.contains("Orientation"), "must write orientation EXIF");
+    QVERIFY2(!cpp.contains("OffsetTimeOriginal"),
+             "must not write OffsetTimeOriginal");
+    QVERIFY2(!cpp.contains("processEvents"), "captureStill must not pump events");
+    QVERIFY2(!cpp.contains("QEventLoop"), "QEventLoop is a verify-ui FAIL");
+    QVERIFY2(!cpp.contains("videoInputs"),
+             "probe must not key on videoInputs()");
+    QVERIFY2(!hdr.contains("QCamera"), "header must not name QCamera");
+    QVERIFY2(!hdr.contains("QImageCapture"), "header must not name QImageCapture");
+    QVERIFY2(!hdr.contains("QMediaRecorder"), "header must not name QMediaRecorder");
+    QVERIFY2(!hdr.contains("QAudioInput"), "header must not name QAudioInput");
 }
 
 QTEST_MAIN(TstQtCaptureSources)

@@ -402,11 +402,13 @@ void CaptureController::stopVoice()
     QByteArray bytes;
     const bool done = m_media && m_media->stop(&bytes);
     m_voiceLocked = false;
+    m_saveKind = kVoice;
+    m_afterSave = kIdle;
     setState(kSaving);
     m_saveTicks = 0;
     if (!done && m_media && m_media->pendingStop())
         return;
-    finishStoppedVoice(bytes);
+    finishHarvest(bytes);
 }
 
 void CaptureController::onCaptureTick()
@@ -425,29 +427,32 @@ void CaptureController::onCaptureTick()
         ++m_saveTicks;
         if (m_saveTicks < 20)
             return;
-        finishStoppedVoice(QByteArray());
+        finishHarvest(QByteArray());
         return;
     }
     QByteArray bytes;
     if (m_media)
         m_media->takePending(&bytes);
-    finishStoppedVoice(bytes);
+    finishHarvest(bytes);
 }
 
-void CaptureController::finishStoppedVoice(const QByteArray &bytes)
+void CaptureController::finishHarvest(const QByteArray &bytes)
 {
     m_tick.stop();
+    const QString kind = m_saveKind.isEmpty() ? kVoice : m_saveKind;
+    const QString back = kind == kPhoto ? m_afterSave : kIdle;
     if (bytes.isEmpty()) {
         setState(kDenied);
-        setToast(QStringLiteral("Need the mic"));
+        setToast(kind == kPhoto ? QStringLiteral("Need the camera")
+                                : QStringLiteral("Need the mic"));
         return;
     }
-    if (!commitTake(kVoice, bytes)) {
+    if (!commitTake(kind, bytes)) {
         if (m_state == kSaving)
-            setState(kIdle);
+            setState(back.isEmpty() ? kIdle : back);
         return;
     }
-    setState(kIdle);
+    setState(back.isEmpty() ? kIdle : back);
 }
 
 void CaptureController::lockVoice()
@@ -469,6 +474,8 @@ void CaptureController::openCamera()
         setToast(QStringLiteral("Need the camera"));
         return;
     }
+    if (m_media)
+        m_media->start(MediaKind::Photo);
     setState(kPreview);
 }
 
@@ -476,7 +483,15 @@ void CaptureController::closeCamera()
 {
     if (m_state == kRecording || m_state == kSaving)
         return;
+    if (m_media)
+        m_media->stop(nullptr);
     setState(kIdle);
+}
+
+void CaptureController::setVideoOutput(QObject *output)
+{
+    if (m_media)
+        m_media->setVideoOutput(output);
 }
 
 void CaptureController::takePhoto()
@@ -490,20 +505,27 @@ void CaptureController::takePhoto()
         setToast(QStringLiteral("Need the camera"));
         return;
     }
+    m_saveKind = kPhoto;
+    m_afterSave = m_state == kPreview ? kPreview : kIdle;
     QByteArray bytes;
     if (!m_media->captureStill(&bytes)) {
+        if (m_media->pendingStop()) {
+            setState(kSaving);
+            m_saveTicks = 0;
+            m_tick.start();
+            return;
+        }
         setState(kDenied);
         setToast(QStringLiteral("Need the camera"));
         return;
     }
-    const QString back = m_state == kPreview ? kPreview : kIdle;
     setState(kSaving);
     if (!commitTake(kPhoto, bytes)) {
         if (m_state == kSaving)
-            setState(back);
+            setState(m_afterSave.isEmpty() ? kIdle : m_afterSave);
         return;
     }
-    setState(back);
+    setState(m_afterSave.isEmpty() ? kIdle : m_afterSave);
 }
 
 void CaptureController::startVideo()

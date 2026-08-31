@@ -84,6 +84,7 @@ public:
     Q_INVOKABLE void takePhoto();
     Q_INVOKABLE void startVideo();
     Q_INVOKABLE void stopVideo();
+    Q_INVOKABLE void setVideoOutput(QObject *output);
     void drain(); // no-op unless traveler session; never from save
     void setDayStamp(const DayStamp &stamp);
     void setSources(MediaSource *, ClockSource *,
@@ -114,7 +115,7 @@ private:
     void refreshRecent();
     QString deviceId() const;
     void onCaptureTick();
-    void finishStoppedVoice(const QByteArray &bytes);
+    void finishHarvest(const QByteArray &bytes);
 
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
@@ -137,4 +138,6 @@ private:
     QTimer m_tick;
     double m_emittedLevel{0};
     int m_saveTicks{0};
+    QString m_saveKind;
+    QString m_afterSave;
 };

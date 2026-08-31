@@ -32,6 +32,9 @@ tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp
 tp_add_cpp_test(tst_capture_voice tst_capture_voice.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_capture_photo tst_capture_photo.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp

@@ -5,6 +5,7 @@
 #include <QByteArray>
 #include <QDate>
 #include <QDateTime>
+#include <QObject>
 #include <QString>
 #include <QTime>
 #include <QTimeZone>
@@ -27,6 +28,7 @@ public:
     virtual bool clipCapped() const = 0;
     virtual bool pendingStop() const = 0;
     virtual bool takePending(QByteArray *bytes) = 0;
+    virtual void setVideoOutput(QObject *) {}
 };
 
 class ClockSource
@@ -105,7 +107,10 @@ public:
     bool captureStill(QByteArray *bytes) override
     {
         ++m_startCount;
+        m_active = MediaKind::Photo;
         if (m_stillFails || !permitted(MediaKind::Photo))
+            return false;
+        if (m_pendingStop)
             return false;
         if (bytes)
             *bytes = photoBytes;
@@ -122,6 +127,8 @@ public:
         if (bytes) {
             if (m_active == MediaKind::Voice)
                 *bytes = voiceBytes;
+            else if (m_active == MediaKind::Photo)
+                *bytes = photoBytes;
             else
                 *bytes = videoBytes;
         }

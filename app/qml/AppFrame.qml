@@ -38,6 +38,13 @@ Item {
             border.color: frame.onPhone ? "transparent" : Skin.ink
             border.width: frame.onPhone ? 0 : 1
 
+            Loader {
+                anchors.fill: parent
+                z: 2
+                active: Capture.state === "preview"
+                sourceComponent: cameraViewPage
+            }
+
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
@@ -132,5 +139,10 @@ Item {
         CaptureScreen {
             onBackRequested: frame.captureOpen = false
         }
+    }
+
+    Component {
+        id: cameraViewPage
+        CameraView {}
     }
 }
