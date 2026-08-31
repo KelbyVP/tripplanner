@@ -11,8 +11,8 @@
 
 #include <optional>
 
-/// Brief 15 PR 2 sensor / clock / location / storage seams. Qt Multimedia
-/// is PR 3; the fake writes fixture bytes.
+/// Brief 15 sensor / clock / location / storage seams. Fake writes fixture
+/// bytes; QtMediaSource is the app wrapper.
 
 enum class MediaKind { Voice, Photo, Video };
 
@@ -52,7 +52,7 @@ public:
     virtual bool canAccept(qint64 bytes) const = 0;
 };
 
-/// In-memory fixture source. Level is 0. Production uses this until PR 3.
+/// In-memory fixture source. Tests keep this; the app injects QtMediaSource.
 class FakeMediaSource : public MediaSource
 {
 public:
@@ -64,6 +64,7 @@ public:
     void setCameraDenied(bool denied) { m_cameraDenied = denied; }
     void setClipCapped(bool capped) { m_clipCapped = capped; }
     void setCaptureStillFails(bool fails) { m_stillFails = fails; }
+    void setLevel(double level) { m_level = level; }
     int startCount() const { return m_startCount; }
 
     bool permitted(MediaKind kind) const override
@@ -107,7 +108,7 @@ public:
         return true;
     }
 
-    double level() const override { return 0; }
+    double level() const override { return m_level; }
     bool clipCapped() const override { return m_clipCapped; }
 
 private:
@@ -118,6 +119,7 @@ private:
     bool m_recording{false};
     MediaKind m_active{MediaKind::Voice};
     int m_startCount{0};
+    double m_level{0};
 };
 
 class FakeClockSource : public ClockSource

@@ -29,6 +29,17 @@ tp_add_cpp_test(tst_capture_clock tst_capture_clock.cpp
 tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_capture_voice tst_capture_voice.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+
+find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
+tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+target_sources(tst_qt_capture_sources PRIVATE
+    "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp")
+target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::Multimedia)
 
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"

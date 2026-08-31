@@ -1,0 +1,30 @@
+#pragma once
+
+#include "capture/CaptureSources.h"
+
+#include <memory>
+
+/// Thin MediaSource over Qt Multimedia. Header stays free of Multimedia types.
+class QtMediaSource : public MediaSource
+{
+public:
+    QtMediaSource();
+    ~QtMediaSource() override;
+    QtMediaSource(const QtMediaSource &) = delete;
+    QtMediaSource &operator=(const QtMediaSource &) = delete;
+
+    bool probe() const;
+    /// Screen-off / hidden / suspended must not finalize. Documented no-op.
+    void applicationStateChanged();
+
+    bool permitted(MediaKind kind) const override;
+    bool start(MediaKind kind) override;
+    bool stop(QByteArray *bytes) override;
+    bool captureStill(QByteArray *bytes) override;
+    double level() const override;
+    bool clipCapped() const override;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};

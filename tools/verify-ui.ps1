@@ -143,6 +143,39 @@ if ($netHits.Count -gt 0) {
 }
 Write-Host "PASS no-network"
 
+# 1d) Qt Multimedia is allowed only under client/capture (K27) and the two
+# CMake files that link Qt6::Multimedia onto TripPlannerApp and
+# tst_qt_capture_sources. Network stays forbidden there.
+$mediaHits = @()
+$mediaPattern = "QtMultimedia|QMediaRecorder|QAudioInput|Qt6::Multimedia"
+foreach ($keelHome in @("kit", "client", "features", "app", "host")) {
+    $homePath = Join-Path $RepoRoot $keelHome
+    if (-not (Test-Path $homePath)) { continue }
+    Get-ChildItem -Path $homePath -Recurse -Include *.cpp,*.h,*.qml,CMakeLists.txt -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notmatch '[\\/]tests[\\/]' -or $_.Name -eq "CMakeLists.txt"
+    } | ForEach-Object {
+        $rel = $_.FullName
+        if ($rel.StartsWith($RepoRoot)) {
+            $rel = $rel.Substring($RepoRoot.Length).TrimStart("\")
+        }
+        $relFwd = $rel -replace '\\', '/'
+        $allow = $false
+        if ($relFwd -match '(?i)^client/capture/') { $allow = $true }
+        if ($relFwd -match '(?i)^client/qml/capture/') { $allow = $true }
+        if ($relFwd -ieq "app/CMakeLists.txt") { $allow = $true }
+        if ($relFwd -ieq "client/tests/CMakeLists.txt") { $allow = $true }
+        if ($allow) { return }
+        $hits = Select-String -Path $_.FullName -Pattern $mediaPattern
+        foreach ($h in $hits) { $mediaHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+    }
+}
+if ($mediaHits.Count -gt 0) {
+    Write-Host "FAIL multimedia-scope assert"
+    $mediaHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS multimedia-scope"
+
 # 1c) Nested event loop is gone (TDD-01 Phase 3 item 15 / C7).
 $loopHits = @()
 foreach ($keelHome in @("kit", "client", "host", "features", "app")) {
@@ -480,6 +513,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "host\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "features\today\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "features\leave-by\tests"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtMediaSource.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),
     "--excluded_sources", $QtPrefix,
@@ -556,12 +590,14 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # zero, not as an absent row, or a wholly untested file would raise the average.
 # main.cpp defines main(), so no test binary can link it.
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
+# QtMediaSource.cpp is the Multimedia wrapper; hardware lines are not a ctest path.
 $missing = @()
 $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
     Get-ChildItem -Path $d -Recurse -Include *.cpp -ErrorAction SilentlyContinue | ForEach-Object {
         if ($_.Name -ieq "main.cpp") { return }
         if ($_.Name -ieq "FaceProbe.cpp") { return }
+        if ($_.Name -ieq "QtMediaSource.cpp") { return }
         if ($_.FullName -match '[\\/]tests[\\/]') { return }
         if ($_.FullName -match '[\\/]pb_hooks[\\/]') { return }
         if ($_.FullName -match '[\\/]_work[\\/]') { return }

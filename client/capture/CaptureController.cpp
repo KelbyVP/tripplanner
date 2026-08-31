@@ -176,6 +176,13 @@ void CaptureController::setSources(MediaSource *media, ClockSource *clock,
     m_storage = storage;
 }
 
+void CaptureController::setProductionMedia(MediaSource *media)
+{
+    m_productionMedia = media;
+    if (m_wired && media)
+        m_media = media;
+}
+
 void CaptureController::setIndex(CaptureIndex *index)
 {
     m_index = index;
@@ -274,7 +281,8 @@ void CaptureController::wireProduction()
     static SystemClockSource clock;
     static FakeLocationSource location;
     static FakeStorageSource storage;
-    setSources(&media, &clock, &location, &storage);
+    MediaSource *chosen = m_productionMedia ? m_productionMedia : &media;
+    setSources(chosen, &clock, &location, &storage);
 }
 
 bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)

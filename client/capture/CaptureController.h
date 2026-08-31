@@ -87,6 +87,8 @@ public:
     void setDayStamp(const DayStamp &stamp);
     void setSources(MediaSource *, ClockSource *,
                     LocationSource *, StorageSource *);
+    /// App injects QtMediaSource before engine.load. Null keeps the fake.
+    void setProductionMedia(MediaSource *media);
     void setIndex(CaptureIndex *); // not owned
 
     void setAppStatePath(const QString &path);
@@ -114,6 +116,7 @@ private:
 
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
+    MediaSource *m_productionMedia{nullptr};
     MediaSource *m_media{nullptr};
     ClockSource *m_clock{nullptr};
     LocationSource *m_location{nullptr};

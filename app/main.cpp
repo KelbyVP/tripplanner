@@ -8,6 +8,8 @@
 #include "LeaveByViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
+#include "capture/CaptureController.h"
+#include "capture/QtMediaSource.h"
 
 #ifdef Q_OS_ANDROID
 void tpRunFaceProbe();
@@ -29,6 +31,9 @@ int main(int argc, char *argv[])
         for (const QString &path : failedFonts)
             qWarning("Font load failed: %s", qUtf8Printable(path));
     }
+
+    QtMediaSource productionMedia;
+    CaptureController::instance()->setProductionMedia(&productionMedia);
 
     // Brief 14 K26. Both singletons offer themselves to the same cross-attach,
     // so whichever QML builds first, one session and one repository serve both.

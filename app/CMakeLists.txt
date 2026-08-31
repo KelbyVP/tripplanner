@@ -83,11 +83,15 @@ qt_add_library(TripPlannerAttach STATIC SessionAttach.cpp)
 target_include_directories(TripPlannerAttach PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerAttach PUBLIC TripPlannerNetwork TripPlannerCore)
 
+find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 qt_add_executable(TripPlannerApp main.cpp)
+target_sources(TripPlannerApp PRIVATE
+    "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp")
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
     TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerClientplugin
-    TripPlannerNetwork TripPlannerAttach)
+    TripPlannerNetwork TripPlannerAttach
+    Qt6::Multimedia)
 
 if(WIN32)
     target_sources(TripPlannerApp PRIVATE
