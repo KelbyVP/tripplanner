@@ -51,6 +51,8 @@ public:
     virtual QString mediaStoreVersion() const = 0;
     virtual int apiLevel() const = 0;
     virtual QVector<LibraryItem> enumerate() const = 0;
+    /// Full file bytes for one key. Enumerate may leave bytes empty (K38).
+    virtual QByteArray loadBytes(const QString &key) const;
 };
 
 enum class ScanOutcome { Scanned, FallbackPicker };

@@ -118,6 +118,7 @@ private slots:
     void photoAndVideoDoNotCallRecognizer();
     void indexJsonRoundTripKeepsTranscript();
     void noNetworkLiteralsUnderClientSpeech();
+    void takePathIsAbsoluteNotPrompt();
     void acquireConflictLeavesTranscriptEmpty();
     void emptyRootSetTranscriptFails();
     void staleRecognizedDoesNotWriteTranscript();
@@ -145,7 +146,9 @@ void TstCaptureTranscript::successfulFakeTranscriptKeepsAudio()
     QCOMPARE(h.speech.startedAtId, row.id);
     QCOMPARE(h.speech.startedAtClockCount, h.index.clocks().size());
     QVERIFY(h.speech.startedAtClockCount >= 1);
-    QCOMPARE(h.speech.lastPath, row.path);
+    QVERIFY(QFileInfo(h.speech.lastPath).isAbsolute());
+    QCOMPARE(h.speech.lastPath, QFileInfo(h.mediaFileFor(row)).absoluteFilePath());
+    QVERIFY(h.speech.lastPath != row.path);
 }
 
 void TstCaptureTranscript::nullRecognizerKeepsAudioEmptyTranscript()
@@ -201,7 +204,8 @@ void TstCaptureTranscript::watchdogTimeoutKeepsAudioEmptyTranscript()
     QCOMPARE(h.index.listVisible().size(), 2);
     const CaptureRecord row = h.index.listVisible().last();
     QVERIFY(QFileInfo::exists(h.mediaFileFor(row)));
-    QCOMPARE(hang.lastPath, row.path);
+    QVERIFY(QFileInfo(hang.lastPath).isAbsolute());
+    QCOMPARE(hang.lastPath, QFileInfo(h.mediaFileFor(row)).absoluteFilePath());
     QTRY_COMPARE(speech.listening(), false);
     QCOMPARE(h.index.get(row.id).transcript, QString());
     QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("VOICE"));
@@ -272,6 +276,19 @@ void TstCaptureTranscript::indexJsonRoundTripKeepsTranscript()
     QVERIFY(!idx.setTranscript(QStringLiteral("missing"), QStringLiteral("x")));
 }
 
+void TstCaptureTranscript::takePathIsAbsoluteNotPrompt()
+{
+    const QByteArray session = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
+    QVERIFY2(session.contains("startListeningFile"),
+             "CaptureSession must call startListeningFile");
+    const int req = session.indexOf("requestTranscript");
+    QVERIFY(req >= 0);
+    const int nextFn = session.indexOf("\nvoid CaptureSession::", req + 10);
+    const QByteArray body = session.mid(req, nextFn > req ? nextFn - req : 400);
+    QVERIFY2(!body.contains("startListeningWithPrompt"),
+             "requestTranscript must not stuff a relative path into the prompt API");
+}
+
 void TstCaptureTranscript::noNetworkLiteralsUnderClientSpeech()
 {
     const QStringList files = {
@@ -331,7 +348,8 @@ void TstCaptureTranscript::secondVoiceTakeWhileListeningDoesNotRetarget()
     const CaptureRecord a = h.index.listVisible().last();
     QVERIFY(speech.listening());
     QCOMPARE(hang.startCount, 1);
-    QCOMPARE(hang.lastPath, a.path);
+    QVERIFY(QFileInfo(hang.lastPath).isAbsolute());
+    QCOMPARE(hang.lastPath, QFileInfo(h.mediaFileFor(a)).absoluteFilePath());
 
     h.cap.startVoice();
     h.cap.stopVoice();

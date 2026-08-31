@@ -167,6 +167,9 @@ bool ScanState::windowsIsNew(const QString &root, const QString &rel, qint64 byt
         if (it == folder.seen.cend())
             return true;
         // Identity is path + size + sha. mtime is recorded, not a newness key.
+        // Enumerate may omit sha (hollow metadata). Then size+path decide.
+        if (sha.isEmpty())
+            return it->bytes != bytes;
         return it->bytes != bytes || it->sha256 != sha;
     }
     return true;

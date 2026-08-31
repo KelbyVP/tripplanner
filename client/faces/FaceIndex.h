@@ -33,6 +33,7 @@ class FaceIndex
 {
 public:
     FaceIndex(const QString &appDataRoot, const QString &scopeId);
+    virtual ~FaceIndex() = default;
 
     QString path() const;
     QString refuseReason() const;
@@ -53,6 +54,11 @@ public:
 
     float bestCosine(const QVector<float> &probe, const FaceSignature &signature,
                      const QString &userId, const QString &probeModel) const;
+
+    bool knowsCapture(const QString &captureId) const;
+
+protected:
+    virtual QByteArray openBytes(const QString &absolutePath) const;
 
 private:
     QString indexPath() const;

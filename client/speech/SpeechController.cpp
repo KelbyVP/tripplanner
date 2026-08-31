@@ -1,5 +1,7 @@
 #include "speech/SpeechController.h"
 
+#include <QFileInfo>
+
 SpeechController::SpeechController(QObject *parent)
     : SpeechController(nullptr, parent)
 {
@@ -118,6 +120,7 @@ void SpeechController::startListening()
 
 void SpeechController::startListeningWithPrompt(const QString &prompt)
 {
+    Q_UNUSED(prompt);
     if (m_ownerId.isEmpty()) {
         emit error(QStringLiteral("Voice input has no active session owner."));
         return;
@@ -130,8 +133,33 @@ void SpeechController::startListeningWithPrompt(const QString &prompt)
         return;
     }
     setListening(true);
-    // Prompt slot carries the take path from Capture; Diet callers pass an advisory prompt.
-    m_backend->start(prompt);
+    // Live mic: prompt is advisory only. File takes use startListeningFile.
+    m_backend->start(QString());
+}
+
+void SpeechController::startListeningFile(const QString &absolutePath)
+{
+    if (m_ownerId.isEmpty()) {
+        emit error(QStringLiteral("Voice input has no active session owner."));
+        return;
+    }
+    if (m_listening)
+        return;
+    if (!m_backend || !m_backend->available()) {
+        emit error(QStringLiteral("Voice input is not available on this device."));
+        return;
+    }
+    const QFileInfo info(absolutePath);
+    if (absolutePath.isEmpty() || !info.isAbsolute()) {
+        emit error(QStringLiteral("Voice file path must be absolute."));
+        return;
+    }
+    if (!info.exists() || !info.isFile()) {
+        emit error(QStringLiteral("Voice file is missing."));
+        return;
+    }
+    setListening(true);
+    m_backend->start(info.absoluteFilePath());
 }
 
 void SpeechController::cancelListening()

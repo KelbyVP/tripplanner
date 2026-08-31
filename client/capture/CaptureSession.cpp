@@ -452,7 +452,10 @@ void CaptureSession::requestTranscript(const QString &id, const QString &path)
     if (!m_speech->tryAcquire(QStringLiteral("capture")))
         return;
     m_pendingTranscriptId = id;
-    m_speech->startListeningWithPrompt(path);
+    const QString abs = QFileInfo(path).isAbsolute()
+        ? path
+        : QDir(m_mediaRoot).absoluteFilePath(path);
+    m_speech->startListeningFile(abs);
 }
 
 void CaptureSession::onSpeechRecognized(const QString &text)

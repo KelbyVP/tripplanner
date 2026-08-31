@@ -48,39 +48,13 @@ public:
 
     void startListeningWithPrompt(const QString &prompt) override
     {
-        if (m_ownerId.isEmpty()) {
-            emit error(QStringLiteral("Voice input has no active session owner."));
-            return;
-        }
-        if (m_listening)
-            return;
-        if (rowGate) {
-            const QVector<CaptureRecord> rows = rowGate->listVisible();
-            if (rows.isEmpty())
-                startedBeforeRow = true;
-            else
-                startedAtId = rows.last().id;
-            startedAtClockCount = rowGate->clocks().size();
-            if (startedAtClockCount < 1)
-                startedBeforeRow = true;
-        }
-        ++startCount;
         lastPrompt = prompt;
-        lastPath = prompt;
-        setListeningState(true);
-        if (!m_nextError.isEmpty()) {
-            const QString message = m_nextError;
-            m_nextError.clear();
-            setListeningState(false);
-            emit error(message);
-            return;
-        }
-        if (m_hasNext) {
-            const QString text = m_nextText;
-            m_hasNext = false;
-            setListeningState(false);
-            emit recognized(text);
-        }
+        beginListen(QString());
+    }
+
+    void startListeningFile(const QString &absolutePath) override
+    {
+        beginListen(absolutePath);
     }
 
     void cancelListening() override
@@ -131,6 +105,42 @@ public:
     QString lastPath;
 
 private:
+    void beginListen(const QString &path)
+    {
+        if (m_ownerId.isEmpty()) {
+            emit error(QStringLiteral("Voice input has no active session owner."));
+            return;
+        }
+        if (m_listening)
+            return;
+        if (rowGate) {
+            const QVector<CaptureRecord> rows = rowGate->listVisible();
+            if (rows.isEmpty())
+                startedBeforeRow = true;
+            else
+                startedAtId = rows.last().id;
+            startedAtClockCount = rowGate->clocks().size();
+            if (startedAtClockCount < 1)
+                startedBeforeRow = true;
+        }
+        ++startCount;
+        lastPath = path;
+        setListeningState(true);
+        if (!m_nextError.isEmpty()) {
+            const QString message = m_nextError;
+            m_nextError.clear();
+            setListeningState(false);
+            emit error(message);
+            return;
+        }
+        if (m_hasNext) {
+            const QString text = m_nextText;
+            m_hasNext = false;
+            setListeningState(false);
+            emit recognized(text);
+        }
+    }
+
     void setListeningState(bool value)
     {
         if (m_listening == value)

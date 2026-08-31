@@ -214,6 +214,24 @@ bool FaceIndex::save() const
     return JsonFileStore::writeBytes(file, ledgerDocument(faces, matches, gallery));
 }
 
+QByteArray FaceIndex::openBytes(const QString &absolutePath) const
+{
+    QFile file(absolutePath);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+bool FaceIndex::knowsCapture(const QString &captureId) const
+{
+    ensureLoaded();
+    for (const FaceRow &row : m_faces) {
+        if (row.captureId == captureId)
+            return true;
+    }
+    return false;
+}
+
 int FaceIndex::indexVisible(CaptureIndex *index, const QString &mediaRoot)
 {
     if (!index)
@@ -228,10 +246,9 @@ int FaceIndex::indexVisible(CaptureIndex *index, const QString &mediaRoot)
             continue;
         if (row.kind != QLatin1String("photo") && row.kind != QLatin1String("video"))
             continue;
-        QFile file(QDir(mediaRoot).filePath(rel));
-        if (!file.open(QIODevice::ReadOnly))
+        if (knowsCapture(row.id))
             continue;
-        added += indexIdle(file.readAll(), row.id);
+        added += indexIdle(openBytes(QDir(mediaRoot).filePath(rel)), row.id);
     }
     return added;
 }

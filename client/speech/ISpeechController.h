@@ -49,8 +49,12 @@ public:
     Q_INVOKABLE virtual void startListening() = 0;
 
     /// Same as startListening() with an advisory prompt string (kept for API
-    /// stability; the in-app recognizer shows no prompt UI).
+    /// stability; the in-app recognizer shows no prompt UI). Not a file path.
     Q_INVOKABLE virtual void startListeningWithPrompt(const QString &prompt) = 0;
+
+    /// Transcribe a take already on disk. `absolutePath` must be absolute.
+    /// Relative or empty paths refuse + error() and do not start the backend.
+    Q_INVOKABLE virtual void startListeningFile(const QString &absolutePath) = 0;
 
     /// Cancels any in-flight session: listening() becomes false and neither
     /// recognized() nor error() fires for the cancelled session. Owner is

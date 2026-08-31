@@ -1,6 +1,7 @@
 #include "capture/FolderLibraryScanner.h"
 
 #include <QBuffer>
+#include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -28,6 +29,22 @@ QByteArray thumbnailOf(const QString &path)
     buf.open(QIODevice::WriteOnly);
     img.save(&buf, "JPEG", 70);
     return out;
+}
+
+QString mimeFor(const QFileInfo &info, bool isVideo)
+{
+    if (isVideo)
+        return QStringLiteral("video/mp4");
+    const QString s = info.suffix().toLower();
+    if (s == QLatin1String("png"))
+        return QStringLiteral("image/png");
+    if (s == QLatin1String("heic") || s == QLatin1String("heif"))
+        return QStringLiteral("image/heic");
+    if (s == QLatin1String("webp"))
+        return QStringLiteral("image/webp");
+    if (s == QLatin1String("jpg") || s == QLatin1String("jpeg"))
+        return QStringLiteral("image/jpeg");
+    return {};
 }
 
 } // namespace
@@ -75,25 +92,33 @@ QVector<LibraryItem> FolderLibraryScanner::enumerate() const
                     QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString path = it.next();
-        QFile file(path);
-        const QByteArray bytes = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        if (bytes.isEmpty())
-            continue;
         const QFileInfo info(path);
+        if (info.size() <= 0)
+            continue;
         LibraryItem item;
         item.relativePath = QDir(m_folder).relativeFilePath(path);
         item.key = item.relativePath;
         item.filename = info.fileName();
-        item.bytes = bytes;
-        item.bytesSize = bytes.size();
+        item.bytesSize = info.size();
         const QDateTime modified = info.lastModified();
         item.mtime = QDateTime(modified.date(), modified.time(), QTimeZone::UTC);
         item.dateAddedMs = item.mtime.toMSecsSinceEpoch();
         item.isVideo = info.suffix().compare(QLatin1String("mp4"), Qt::CaseInsensitive) == 0;
         item.kind = item.isVideo ? QStringLiteral("video") : QStringLiteral("photo");
-        item.mime = item.isVideo ? QStringLiteral("video/mp4") : QStringLiteral("image/jpeg");
+        item.mime = mimeFor(info, item.isVideo);
         item.thumbnail = item.isVideo ? QByteArray() : thumbnailOf(path);
         out.append(item);
     }
     return out;
+}
+
+QByteArray FolderLibraryScanner::loadBytes(const QString &key) const
+{
+    if (m_folder.isEmpty() || key.isEmpty())
+        return {};
+    const QString path = QDir(m_folder).filePath(key);
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
 }

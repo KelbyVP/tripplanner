@@ -29,7 +29,21 @@ public:
     int apiLevel() const override { return api; }
     QVector<LibraryItem> enumerate() const override { return all; }
 
+    QByteArray loadBytes(const QString &key) const override
+    {
+        ++loadCount;
+        lastLoadKey = key;
+        for (const LibraryItem &item : all) {
+            if (item.key == key)
+                return item.bytes;
+        }
+        return {};
+    }
+
     void resetPrompts() { m_prompts = 0; }
+
+    mutable int loadCount{0};
+    mutable QString lastLoadKey;
 
 private:
     int m_prompts{0};

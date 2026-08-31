@@ -15,6 +15,7 @@ public:
     QString mediaStoreVersion() const override;
     int apiLevel() const override;
     QVector<LibraryItem> enumerate() const override;
+    QByteArray loadBytes(const QString &key) const override;
 
 private:
     QString m_folder;

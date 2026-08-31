@@ -80,16 +80,16 @@ QStringList sourcesContaining(const QString &token)
                         QDirIterator::Subdirectories);
         while (it.hasNext()) {
             const QString path = it.next();
-            if (path.contains(QLatin1String("/tests/"))
-                || path.contains(QLatin1String("\\tests\\"))
-                || path.contains(QLatin1String("/_work/"))
-                || path.contains(QLatin1String("\\_work\\"))
-                || path.contains(QLatin1String("/CMakeFiles/"))
-                || path.contains(QLatin1String("\\CMakeFiles\\"))
-                || path.contains(QLatin1String("/pb_hooks/"))
-                || path.contains(QLatin1String("\\pb_hooks\\"))
-                || path.contains(QLatin1String("/pb_migrations/"))
-                || path.contains(QLatin1String("\\pb_migrations\\")))
+            const QString rel = base.relativeFilePath(path).replace(QLatin1Char('\\'),
+                                                                    QLatin1Char('/'));
+            if (rel.contains(QLatin1String("/tests/"))
+                || rel.startsWith(QLatin1String("tests/"))
+                || rel.contains(QLatin1String("/_work/"))
+                || rel.startsWith(QLatin1String("_work/"))
+                || rel.contains(QLatin1String("/CMakeFiles/"))
+                || rel.startsWith(QLatin1String("CMakeFiles/"))
+                || rel.contains(QLatin1String("/pb_hooks/"))
+                || rel.contains(QLatin1String("/pb_migrations/")))
                 continue;
             QFile file(path);
             if (!file.open(QIODevice::ReadOnly | QIODevice::Text))

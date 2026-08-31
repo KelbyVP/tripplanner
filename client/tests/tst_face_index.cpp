@@ -98,6 +98,9 @@ private slots:
     void atomicWriteUsesJsonFileStore();
     void takeDoesNotCallDetectorThenIdleDoes();
     void secondIdlePassDoesNotDuplicateCapture();
+    void indexVisibleSkipsKnownIdBeforeOpen();
+    void indexVisibleOpensBytesForNewId();
+    void indexIdleKnownIdDoesNotDetect();
 };
 
 void TstFaceIndex::versionOneDocumentHigherVersionRefuses()
@@ -429,6 +432,91 @@ void TstFaceIndex::secondIdlePassDoesNotDuplicateCapture()
     QCOMPARE(idx.indexIdle(QByteArrayLiteral("img"), QStringLiteral("cap-1")), 0);
     QCOMPARE(idx.faces().size(), 1);
     QCOMPARE(idx.faces().at(0).id, id);
+    QCOMPARE(det.calls, 1);
+}
+
+class CountingFaceIndex : public FaceIndex
+{
+public:
+    using FaceIndex::FaceIndex;
+    mutable int opens{0};
+    mutable QStringList opened;
+
+protected:
+    QByteArray openBytes(const QString &absolutePath) const override
+    {
+        ++opens;
+        opened.append(absolutePath);
+        return FaceIndex::openBytes(absolutePath);
+    }
+};
+
+void TstFaceIndex::indexVisibleSkipsKnownIdBeforeOpen()
+{
+    Harness h;
+    CountingFaceIndex idx(h.tmp.path(), QStringLiteral("scope-a"));
+    FakeFaceDetector det;
+    DetectedFace box;
+    box.w = 8;
+    box.h = 8;
+    det.next = {box};
+    idx.setDetector(&det);
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(det.calls, 0);
+
+    const QString root = QDir(h.tmp.path()).filePath(QStringLiteral("captures"));
+    QCOMPARE(idx.indexVisible(&h.index, root), 1);
+    QCOMPARE(idx.opens, 1);
+    QCOMPARE(det.calls, 1);
+
+    idx.opens = 0;
+    idx.opened.clear();
+    QCOMPARE(idx.indexVisible(&h.index, root), 0);
+    QCOMPARE(idx.opens, 0);
+    QCOMPARE(det.calls, 1);
+    QVERIFY(idx.knowsCapture(h.index.listVisible().at(0).id));
+}
+
+void TstFaceIndex::indexVisibleOpensBytesForNewId()
+{
+    Harness h;
+    CountingFaceIndex idx(h.tmp.path(), QStringLiteral("scope-a"));
+    FakeFaceDetector det;
+    DetectedFace box;
+    box.w = 8;
+    box.h = 8;
+    det.next = {box};
+    idx.setDetector(&det);
+    h.cap.takePhoto();
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().size(), 2);
+    const QString root = QDir(h.tmp.path()).filePath(QStringLiteral("captures"));
+    QCOMPARE(idx.indexVisible(&h.index, root), 2);
+    QCOMPARE(idx.opens, 2);
+    QCOMPARE(det.calls, 2);
+
+    idx.opens = 0;
+    h.cap.takePhoto();
+    QCOMPARE(idx.indexVisible(&h.index, root), 1);
+    QCOMPARE(idx.opens, 1);
+    QCOMPARE(det.calls, 3);
+}
+
+void TstFaceIndex::indexIdleKnownIdDoesNotDetect()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FaceIndex idx(tmp.path(), QStringLiteral("scope-a"));
+    FakeFaceDetector det;
+    DetectedFace box;
+    box.w = 4;
+    box.h = 4;
+    det.next = {box};
+    idx.setDetector(&det);
+    QCOMPARE(idx.indexIdle(QByteArrayLiteral("img"), QStringLiteral("cap-1")), 1);
+    QCOMPARE(det.calls, 1);
+    QCOMPARE(idx.indexIdle(QByteArrayLiteral("should-not-open"), QStringLiteral("cap-1")), 0);
     QCOMPARE(det.calls, 1);
 }
 

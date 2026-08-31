@@ -45,8 +45,9 @@ bool indexHasSha(CaptureIndex *index, const QString &sha)
 bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState &state)
 {
     if (scanner.apiLevel() == 0 || scanner.mediaStoreVersion().isEmpty()) {
-        const QString sha = sha256Hex(item.bytes);
-        return state.windowsIsNew(QString(), item.relativePath, item.bytesSize,
+        const QString sha = item.bytes.isEmpty() ? QString() : sha256Hex(item.bytes);
+        const qint64 size = item.bytesSize > 0 ? item.bytesSize : qint64(item.bytes.size());
+        return state.windowsIsNew(QString(), item.relativePath, size,
                                   item.mtime.isValid() ? item.mtime.toMSecsSinceEpoch() : 0, sha);
     }
     const QString live = scanner.mediaStoreVersion();
@@ -82,6 +83,15 @@ LibraryAccess resolveLibraryAccess(bool readMediaImages, bool readMediaVideo,
     if (readExternalStorage)
         return LibraryAccess::Legacy;
     return LibraryAccess::Denied;
+}
+
+QByteArray LibraryScanner::loadBytes(const QString &key) const
+{
+    for (const LibraryItem &item : enumerate()) {
+        if (item.key == key)
+            return item.bytes;
+    }
+    return {};
 }
 
 void LibraryScan::setScanner(LibraryScanner *scanner)
@@ -171,10 +181,10 @@ ScanGateResult LibraryScan::open()
     const QVector<LibraryItem> raw = m_scanner->enumerate();
     QVector<LibraryItem> kept;
     for (const LibraryItem &item : raw) {
-        const QString sha = sha256Hex(item.bytes);
         const bool windows = m_scanner->apiLevel() == 0
             || m_scanner->mediaStoreVersion().isEmpty();
-        if (!windows && indexHasSha(m_index, sha))
+        if (!windows && !item.bytes.isEmpty()
+            && indexHasSha(m_index, sha256Hex(item.bytes)))
             continue;
         if (!watermarkKeeps(item, *m_scanner, *m_state))
             continue;
@@ -199,7 +209,8 @@ ScanGateResult LibraryScan::open()
         if (!bind.inWindow)
             continue;
         LibraryItem copy = item;
-        copy.bytesSize = item.bytes.size();
+        if (!item.bytes.isEmpty())
+            copy.bytesSize = item.bytes.size();
         kept.append(copy);
         ScanOffer offer;
         offer.key = item.key;
@@ -275,12 +286,21 @@ ImportResult LibraryScan::approve(const QString &key)
         }
     }
     if (chosen.item.bytes.isEmpty() && m_scanner) {
-        for (const LibraryItem &item : m_scanner->enumerate()) {
-            if (item.key == key) {
-                chosen.item = item;
-                chosen.key = key;
-                break;
+        QByteArray loaded = m_scanner->loadBytes(key);
+        if (loaded.isEmpty()) {
+            for (const LibraryItem &item : m_scanner->enumerate()) {
+                if (item.key == key) {
+                    loaded = item.bytes;
+                    chosen.item = item;
+                    chosen.key = key;
+                    break;
+                }
             }
+        }
+        if (!loaded.isEmpty()) {
+            chosen.item.bytes = loaded;
+            chosen.item.bytesSize = loaded.size();
+            chosen.key = key;
         }
     }
     if (chosen.item.bytes.isEmpty())

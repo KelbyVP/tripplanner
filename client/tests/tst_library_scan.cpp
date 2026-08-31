@@ -5,6 +5,8 @@
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QHash>
+#include <QFileInfo>
 #include <QFile>
 #include <QImage>
 #include <QJsonDocument>
@@ -163,6 +165,13 @@ private slots:
     void api29MarginReoffersAbsorbedBySha();
     void api29DateAddedMarkAdvancesOnApprove();
     void folderThumbnailNotFullDecode();
+    void folderEnumerateMetadataNotFullBytes();
+    void folderMimeNotHardcodedJpeg();
+    void approveHollowFolderItemLoadsBytes();
+    void approveHollowFakeStillEmpty();
+    void folderLoadBytesErrorsAndHits();
+    void defaultLoadBytesReadsEnumerate();
+    void emptyShaWatermarkComparesSizeOnly();
     void approvedVideoIsKindVideo();
     void needsADayDoesNotStoreOffsetZero();
     void grepFailsGroupId();
@@ -352,22 +361,159 @@ void TstLibraryScan::folderThumbnailNotFullDecode()
     folder.setFolder(dir.path());
     const QVector<LibraryItem> items = folder.enumerate();
     QCOMPARE(items.size(), 1);
-    QVERIFY(items.at(0).thumbnail.size() < items.at(0).bytes.size());
+    QVERIFY(items.at(0).bytes.isEmpty());
+    QVERIFY(!items.at(0).thumbnail.isEmpty());
+    QCOMPARE(items.at(0).bytesSize, qint64(bytes.size()));
     const QImage thumb = QImage::fromData(items.at(0).thumbnail);
-    const QImage full = QImage::fromData(items.at(0).bytes);
     QVERIFY(!thumb.isNull());
-    QVERIFY(!full.isNull());
-    QVERIFY(thumb.width() < full.width() || thumb.height() < full.height());
+    QVERIFY(thumb.width() < 400 || thumb.height() < 400);
     HashFrame frame;
     frame.id = QStringLiteral("big");
     frame.filename = QStringLiteral("big.jpg");
     frame.instant = utc(9, 28);
     frame.thumbnail = items.at(0).thumbnail;
-    frame.fullBytes = items.at(0).bytes;
+    frame.fullBytes = bytes;
     GroupDecodeStats stats;
     QCOMPARE(groupDuplicates({frame}, &stats).size(), 1);
     QCOMPARE(stats.fullDecodes, 0);
     QCOMPARE(stats.fullBytesReads, 0);
+}
+
+void TstLibraryScan::folderEnumerateMetadataNotFullBytes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = jpegFill(Qt::blue, 64, 64, "meta");
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("shot.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    QVERIFY(stampFile(path, utc(9, 28)));
+    FolderLibraryScanner folder;
+    folder.setFolder(dir.path());
+    const QVector<LibraryItem> items = folder.enumerate();
+    QCOMPARE(items.size(), 1);
+    QVERIFY(items.at(0).bytes.isEmpty());
+    QVERIFY(!items.at(0).thumbnail.isEmpty());
+    QCOMPARE(items.at(0).bytesSize, qint64(QFileInfo(path).size()));
+    QCOMPARE(items.at(0).mime, QStringLiteral("image/jpeg"));
+    QCOMPARE(items.at(0).kind, QStringLiteral("photo"));
+    QVERIFY(items.at(0).mtime.isValid());
+    const QByteArray src = readRepo(QStringLiteral("client/capture/FolderLibraryScanner.cpp"));
+    const int enumAt = src.indexOf("FolderLibraryScanner::enumerate");
+    QVERIFY(enumAt >= 0);
+    const int loadAt = src.indexOf("FolderLibraryScanner::loadBytes");
+    QVERIFY(loadAt > enumAt);
+    const QByteArray body = src.mid(enumAt, loadAt - enumAt);
+    QVERIFY2(!body.contains("readAll"),
+             "enumerate must not readAll every matching file");
+}
+
+void TstLibraryScan::folderMimeNotHardcodedJpeg()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QImage img(16, 16, QImage::Format_RGB32);
+    img.fill(Qt::green);
+    const QString png = QDir(dir.path()).filePath(QStringLiteral("a.png"));
+    QVERIFY(img.save(png, "PNG"));
+    QVERIFY(stampFile(png, utc(9, 28)));
+    QVERIFY(JsonFileStore::writeBytes(QDir(dir.path()).filePath(QStringLiteral("b.heic")),
+                                      QByteArrayLiteral("heic-bytes")));
+    QVERIFY(JsonFileStore::writeBytes(QDir(dir.path()).filePath(QStringLiteral("c.webp")),
+                                      QByteArrayLiteral("RIFF....WEBP")));
+    QVERIFY(JsonFileStore::writeBytes(QDir(dir.path()).filePath(QStringLiteral("d.jpg")),
+                                      jpegFill(Qt::red, 16, 16, "jpg")));
+    FolderLibraryScanner folder;
+    folder.setFolder(dir.path());
+    const QVector<LibraryItem> items = folder.enumerate();
+    QHash<QString, QString> mimeByName;
+    for (const LibraryItem &item : items) {
+        QVERIFY(item.bytes.isEmpty());
+        mimeByName.insert(item.filename.toLower(), item.mime);
+    }
+    QCOMPARE(mimeByName.value(QStringLiteral("a.png")), QStringLiteral("image/png"));
+    QCOMPARE(mimeByName.value(QStringLiteral("b.heic")), QStringLiteral("image/heic"));
+    QCOMPARE(mimeByName.value(QStringLiteral("c.webp")), QStringLiteral("image/webp"));
+    QCOMPARE(mimeByName.value(QStringLiteral("d.jpg")), QStringLiteral("image/jpeg"));
+}
+
+void TstLibraryScan::approveHollowFolderItemLoadsBytes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = jpegFill(Qt::red, 24, 24, "approve-me");
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("port.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    QVERIFY(stampFile(path, utc(9, 28)));
+    Harness h;
+    FolderLibraryScanner folder;
+    folder.setFolder(dir.path());
+    h.scan.setScanner(&folder);
+    const QVector<LibraryItem> listed = folder.enumerate();
+    QCOMPARE(listed.size(), 1);
+    QVERIFY(listed.at(0).bytes.isEmpty());
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QVERIFY(h.scan.offers().at(0).item.bytes.isEmpty());
+    const ImportResult result = h.scan.approve(h.scan.offers().at(0).key);
+    QCOMPARE(result.added, 1);
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.bytes, bytes.size());
+    const QString stored = QDir(h.scan.mediaRoot()).filePath(row.path);
+    QCOMPARE(readRaw(stored), bytes);
+}
+
+void TstLibraryScan::approveHollowFakeStillEmpty()
+{
+    Harness h;
+    LibraryItem hollow = photoItem(QStringLiteral("hollow"), 3, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "hollow"));
+    hollow.bytes = QByteArray();
+    hollow.thumbnail = jpegFill(Qt::red, 16, 16, "hollow-t");
+    hollow.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    h.scanner.all.append(hollow);
+    h.scan.open();
+    if (!h.scan.offers().isEmpty()) {
+        QCOMPARE(h.scan.approve(QStringLiteral("hollow")).added, 0);
+        QVERIFY(h.scanner.loadCount >= 1);
+        QCOMPARE(h.scanner.lastLoadKey, QStringLiteral("hollow"));
+    }
+}
+
+
+void TstLibraryScan::folderLoadBytesErrorsAndHits()
+{
+    FolderLibraryScanner empty;
+    QVERIFY(empty.loadBytes(QStringLiteral("x")).isEmpty());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    empty.setFolder(dir.path());
+    QVERIFY(empty.loadBytes(QString()).isEmpty());
+    QVERIFY(empty.loadBytes(QStringLiteral("missing.jpg")).isEmpty());
+    const QByteArray bytes = jpegFill(Qt::red, 16, 16, "load");
+    QVERIFY(JsonFileStore::writeBytes(QDir(dir.path()).filePath(QStringLiteral("hit.jpg")), bytes));
+    QCOMPARE(empty.loadBytes(QStringLiteral("hit.jpg")), bytes);
+}
+
+void TstLibraryScan::defaultLoadBytesReadsEnumerate()
+{
+    FakeLibraryScanner scanner;
+    scanner.all.append(photoItem(QStringLiteral("p"), 1, utc(9, 28), jpegFill(Qt::red, 8, 8, "d")));
+    QCOMPARE(static_cast<LibraryScanner *>(&scanner)->LibraryScanner::loadBytes(
+                 QStringLiteral("p")).size(),
+             scanner.all.at(0).bytes.size());
+    QVERIFY(static_cast<LibraryScanner *>(&scanner)->LibraryScanner::loadBytes(
+                QStringLiteral("nope")).isEmpty());
+}
+
+void TstLibraryScan::emptyShaWatermarkComparesSizeOnly()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    ScanState state(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+    state.markWindowsSeen(QString(), QStringLiteral("a.jpg"), 10, 1, QStringLiteral("realsha"));
+    QVERIFY(!state.windowsIsNew(QString(), QStringLiteral("a.jpg"), 10, 1, QString()));
+    QVERIFY(state.windowsIsNew(QString(), QStringLiteral("a.jpg"), 11, 1, QString()));
 }
 
 void TstLibraryScan::approvedVideoIsKindVideo()

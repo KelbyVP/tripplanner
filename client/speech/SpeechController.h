@@ -29,6 +29,7 @@ public:
 
     void startListening() override;
     void startListeningWithPrompt(const QString &prompt) override;
+    void startListeningFile(const QString &absolutePath) override;
     void cancelListening() override;
 
     /// Current owner token, empty when Free. Test / debug only.

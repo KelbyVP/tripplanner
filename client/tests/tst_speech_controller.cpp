@@ -93,6 +93,16 @@ private slots:
     void backendErrorWhileListening();
     void recognizedWhileNotListeningIsIgnored();
     void nullBackendStartAndCancelAreNoOps();
+    void startListeningFilePassesAbsolutePathToBackend();
+    void startListeningFileRejectsRelativePath();
+    void startListeningFileRejectsEmptyPath();
+    void startListeningFileMissingFileErrors();
+    void startListeningWithPromptDoesNotStuffPath();
+    void startListeningFileWithoutOwnerErrors();
+    void startListeningFileReentryWhileListeningIsSilent();
+    void startListeningFileBackendUnavailable();
+    void startListeningFileRejectsDirectory();
+    void speechLibDoesNotLinkMultimedia();
 };
 
 void TstSpeechController::nullBackendUnavailable()
@@ -158,13 +168,20 @@ void TstSpeechController::fakeBackendRecognizedNotError()
     QSignalSpy recognizedSpy(&controller, &SpeechController::recognized);
     QSignalSpy errorSpy(&controller, &SpeechController::error);
 
-    controller.startListeningWithPrompt(QStringLiteral("voice take"));
+    const QString abs = QDir::temp().absoluteFilePath(QStringLiteral("tp-voice.m4a"));
+    QFile f(abs);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(QByteArrayLiteral("VOICE"));
+    f.close();
+    controller.startListeningFile(abs);
 
     QCOMPARE(recognizedSpy.count(), 1);
     QCOMPARE(recognizedSpy.first().at(0).toString(), QStringLiteral("harbour tour"));
     QCOMPARE(errorSpy.count(), 0);
     QCOMPARE(controller.listening(), false);
-    QCOMPARE(backend.lastPrompt, QStringLiteral("voice take"));
+    QCOMPARE(backend.lastPrompt, abs);
+    QVERIFY(QFileInfo(backend.lastPrompt).isAbsolute());
+    QVERIFY(QFile::remove(abs));
 }
 
 void TstSpeechController::structuralSpeechLibNotVoiceCapture()
@@ -294,6 +311,163 @@ void TstSpeechController::nullBackendStartAndCancelAreNoOps()
     QCOMPARE(backend.available(), false);
     backend.start(QStringLiteral("ignored"));
     backend.cancel();
+}
+
+void TstSpeechController::startListeningFilePassesAbsolutePathToBackend()
+{
+    FakeSpeechBackend backend;
+    SpeechController controller(&backend);
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    const QString abs = QDir::temp().absoluteFilePath(QStringLiteral("tp-abs-voice.m4a"));
+    QFile f(abs);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(QByteArrayLiteral("x"));
+    f.close();
+    QVERIFY(QFileInfo(abs).isAbsolute());
+    QSignalSpy recognizedSpy(&controller, &SpeechController::recognized);
+    controller.startListeningFile(abs);
+    QCOMPARE(backend.startCount, 1);
+    QCOMPARE(backend.lastPrompt, abs);
+    QVERIFY(QFileInfo(backend.lastPrompt).isAbsolute());
+    QCOMPARE(recognizedSpy.count(), 1);
+    QVERIFY(QFile::remove(abs));
+}
+
+void TstSpeechController::startListeningFileRejectsRelativePath()
+{
+    FakeSpeechBackend backend;
+    SpeechController controller(&backend);
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    QSignalSpy errorSpy(&controller, &SpeechController::error);
+    controller.startListeningFile(QStringLiteral("2026-09-28/take.m4a"));
+    QCOMPARE(backend.startCount, 0);
+    QCOMPARE(errorSpy.count(), 1);
+    QVERIFY(errorSpy.first().at(0).toString().contains(QStringLiteral("absolute"),
+                                                       Qt::CaseInsensitive));
+    QCOMPARE(controller.listening(), false);
+}
+
+void TstSpeechController::startListeningFileRejectsEmptyPath()
+{
+    FakeSpeechBackend backend;
+    SpeechController controller(&backend);
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    QSignalSpy errorSpy(&controller, &SpeechController::error);
+    controller.startListeningFile(QString());
+    QCOMPARE(backend.startCount, 0);
+    QCOMPARE(errorSpy.count(), 1);
+    QCOMPARE(controller.listening(), false);
+}
+
+void TstSpeechController::startListeningFileMissingFileErrors()
+{
+    FakeSpeechBackend backend;
+    SpeechController controller(&backend);
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    QSignalSpy errorSpy(&controller, &SpeechController::error);
+    const QString abs = QDir::temp().absoluteFilePath(
+        QStringLiteral("tp-missing-voice-zzzz.m4a"));
+    QVERIFY(!QFileInfo::exists(abs));
+    QVERIFY(QFileInfo(abs).isAbsolute());
+    controller.startListeningFile(abs);
+    QCOMPARE(backend.startCount, 0);
+    QCOMPARE(errorSpy.count(), 1);
+    QCOMPARE(controller.listening(), false);
+}
+
+void TstSpeechController::startListeningWithPromptDoesNotStuffPath()
+{
+    FakeSpeechBackend backend;
+    SpeechController controller(&backend);
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    controller.startListeningWithPrompt(QStringLiteral("2026-09-28/take.m4a"));
+    QCOMPARE(backend.startCount, 1);
+    QVERIFY(backend.lastPrompt.isEmpty());
+}
+
+
+void TstSpeechController::startListeningFileWithoutOwnerErrors()
+{
+    FakeSpeechBackend backend;
+    SpeechController controller(&backend);
+    QSignalSpy errorSpy(&controller, &SpeechController::error);
+    const QString abs = QDir::temp().absoluteFilePath(QStringLiteral("tp-no-owner.m4a"));
+    QFile f(abs);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(QByteArrayLiteral("x"));
+    f.close();
+    controller.startListeningFile(abs);
+    QCOMPARE(backend.startCount, 0);
+    QCOMPARE(errorSpy.count(), 1);
+    QVERIFY(QFile::remove(abs));
+}
+
+void TstSpeechController::startListeningFileReentryWhileListeningIsSilent()
+{
+    FakeSpeechBackend backend;
+    backend.setHang(true);
+    SpeechController controller(&backend);
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    const QString abs = QDir::temp().absoluteFilePath(QStringLiteral("tp-reentry.m4a"));
+    QFile f(abs);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(QByteArrayLiteral("x"));
+    f.close();
+    controller.startListeningFile(abs);
+    QCOMPARE(backend.startCount, 1);
+    QSignalSpy errorSpy(&controller, &SpeechController::error);
+    controller.startListeningFile(abs);
+    QCOMPARE(backend.startCount, 1);
+    QCOMPARE(errorSpy.count(), 0);
+    controller.cancelListening();
+    QVERIFY(QFile::remove(abs));
+}
+
+void TstSpeechController::startListeningFileBackendUnavailable()
+{
+    SpeechController controller;
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    QSignalSpy errorSpy(&controller, &SpeechController::error);
+    const QString abs = QDir::temp().absoluteFilePath(QStringLiteral("tp-null-be.m4a"));
+    QFile f(abs);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(QByteArrayLiteral("x"));
+    f.close();
+    controller.startListeningFile(abs);
+    QCOMPARE(errorSpy.count(), 1);
+    QCOMPARE(controller.listening(), false);
+    QVERIFY(QFile::remove(abs));
+}
+
+void TstSpeechController::startListeningFileRejectsDirectory()
+{
+    FakeSpeechBackend backend;
+    SpeechController controller(&backend);
+    QVERIFY(controller.tryAcquire(QStringLiteral("capture")));
+    QSignalSpy errorSpy(&controller, &SpeechController::error);
+    const QString abs = QDir::temp().absolutePath();
+    QVERIFY(QFileInfo(abs).isAbsolute());
+    QVERIFY(QFileInfo(abs).isDir());
+    controller.startListeningFile(abs);
+    QCOMPARE(backend.startCount, 0);
+    QCOMPARE(errorSpy.count(), 1);
+    QCOMPARE(controller.listening(), false);
+}
+
+void TstSpeechController::speechLibDoesNotLinkMultimedia()
+{
+    const QByteArray speechCmake =
+        readRepo(QStringLiteral("client/speech/CMakeLists.txt"));
+    QVERIFY2(!speechCmake.contains("Multimedia"),
+             "K20: TripPlannerSpeech must not link Qt6::Multimedia");
+    const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    QVERIFY2(!client.contains("target_link_libraries(TripPlannerClient")
+                 || !QByteArray(client).contains(
+                     "target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit "
+                     "TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml Qt6::Multimedia"),
+             "K20: Client must not link Qt6::Multimedia");
+    QVERIFY2(!client.contains("QtMediaSource.cpp"),
+             "K20: QtMediaSource.cpp stays off Client");
 }
 
 QTEST_MAIN(TstSpeechController)
