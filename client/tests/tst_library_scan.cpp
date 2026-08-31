@@ -183,6 +183,7 @@ private slots:
     void scanDoesNotInvokeTransport();
     void folderAndAndroidScannersExist();
     void scanOnOpenToastsOnCapture();
+    void rankFillsShortlistOnEveryNeedsDayOffer();
     void coverageEdges();
 };
 
@@ -703,6 +704,46 @@ void TstLibraryScan::scanOnOpenToastsOnCapture()
     QCOMPARE(h.cap.toast(), QStringLiteral("Pick photos yourself."));
     h.cap.scanOnOpen();
     QCOMPARE(h.scanner.promptCount(), 0);
+}
+
+void TstLibraryScan::rankFillsShortlistOnEveryNeedsDayOffer()
+{
+    Harness h;
+    h.scanner.live = LibraryAccess::Full;
+    LibraryItem a;
+    a.key = QStringLiteral("v4a");
+    a.filename = QStringLiteral("v4a.mp4");
+    a.mime = QStringLiteral("video/mp4");
+    a.kind = QStringLiteral("video");
+    a.isVideo = true;
+    a.bytes = QByteArrayLiteral("notmp4a");
+    a.thumbnail = jpegFill(Qt::red, 16, 16, "v4a");
+    a.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    a.generationAdded = 4;
+    LibraryItem b = a;
+    b.key = QStringLiteral("v4b");
+    b.filename = QStringLiteral("v4b.mp4");
+    b.bytes = QByteArrayLiteral("notmp4b");
+    b.thumbnail = jpegFill(Qt::blue, 16, 16, "v4b");
+    b.dateTakenMs = utc(10, 8).toMSecsSinceEpoch();
+    b.generationAdded = 5;
+    h.scanner.all << a << b;
+    h.cap.setScanner(&h.scanner);
+    h.cap.setScanState(&h.state);
+    h.cap.setTripWindow(trip());
+    h.cap.scanOnOpen();
+    int needs = 0;
+    for (const ScanOffer &o : h.cap.rankedOffers()) {
+        if (!o.bind.needsDay)
+            continue;
+        QVERIFY(!o.shortlist.rung.isEmpty());
+        ++needs;
+    }
+    QCOMPARE(needs, 2);
+    QVERIFY(!h.cap.property("shortlistChips").isValid());
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture/CaptureController.h"));
+    QVERIFY(!hdr.contains("shortlistChips"));
+    QVERIFY(!hdr.contains("applyShortlist"));
 }
 
 void TstLibraryScan::coverageEdges()

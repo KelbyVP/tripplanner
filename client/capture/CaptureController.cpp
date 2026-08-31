@@ -164,39 +164,9 @@ bool CaptureController::importOpen() const
     return m_importOpen;
 }
 
-QString CaptureController::shortlistConfidence() const
+QVector<ScanOffer> CaptureController::rankedOffers() const
 {
-    return m_shortlistConfidence;
-}
-
-QString CaptureController::shortlistReason() const
-{
-    return m_shortlistReason;
-}
-
-QString CaptureController::useForNext7() const
-{
-    return QStringLiteral("Use for the next 7 items");
-}
-
-QStringList CaptureController::shortlistChips() const
-{
-    return m_shortlistChips;
-}
-
-int CaptureController::shortlistChipCount() const
-{
-    return m_shortlistChips.size();
-}
-
-QStringList CaptureController::shortlistPlainDays() const
-{
-    return m_shortlistPlainDays;
-}
-
-bool CaptureController::shortlistPreselected() const
-{
-    return m_shortlistPreselected;
+    return m_rankedOffers;
 }
 
 void CaptureController::writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
@@ -212,26 +182,15 @@ void CaptureController::writeClockAnchor(const QString &trustedSource, qint64 tr
     m_index->appendClock(clockFromAnchor(a));
 }
 
-void CaptureController::applyShortlist(const DayShortlist &sl)
+void CaptureController::rankScanOffers(QVector<ScanOffer> offers)
 {
-    m_shortlistConfidence = sl.confidenceWord;
-    m_shortlistReason = sl.reasonLine;
-    m_shortlistChips.clear();
-    for (const ShortlistChip &c : sl.chips)
-        m_shortlistChips.append(c.dayDate);
-    m_shortlistPlainDays = sl.plainDays;
-    m_shortlistPreselected = sl.preselected;
-    emit shortlistChanged();
-}
-
-void CaptureController::rankScanOffers(const QVector<ScanOffer> &offers)
-{
+    m_rankedOffers = std::move(offers);
     if (!m_index)
         return;
     QVector<NeighbourDay> placed;
     QVector<NeedsDayItem> session;
     const QString device = deviceId();
-    for (const ScanOffer &o : offers) {
+    for (const ScanOffer &o : m_rankedOffers) {
         session.append(offerToNeedsItem(o, device));
         if (o.bind.needsDay || o.bind.dayDate.isEmpty())
             continue;
@@ -246,8 +205,7 @@ void CaptureController::rankScanOffers(const QVector<ScanOffer> &offers)
         placed.append(n);
     }
     const QVector<ClockAnchor> ancs = anchorsFromClocks(m_index->listClocks());
-    bool first = true;
-    for (const ScanOffer &o : offers) {
+    for (ScanOffer &o : m_rankedOffers) {
         if (!o.bind.needsDay)
             continue;
         ShortlistInput in;
@@ -256,12 +214,8 @@ void CaptureController::rankScanOffers(const QVector<ScanOffer> &offers)
         in.trip = m_trip;
         in.neighbours = placed;
         in.sessionItems = session;
-        in.scheduledJumpNights = escapeScheduledJumpNights();
-        const DayShortlist sl = rankNeedsDay(in);
-        if (first) {
-            applyShortlist(sl);
-            first = false;
-        }
+        in.scheduledJumpNights = scheduledJumpNights(m_trip);
+        o.shortlist = rankNeedsDay(in);
     }
 }
 

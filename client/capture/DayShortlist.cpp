@@ -142,7 +142,7 @@ QVector<ShortlistChip> collapse(QVector<Combo> combos)
     return chips;
 }
 
-QVector<int> uniqueOffsets(const ClockAnchor &left, const ClockAnchor &right)
+QVector<int> uniqueTzOffsets(const ClockAnchor &left, const ClockAnchor &right)
 {
     QVector<int> out;
     auto add = [&](int v) {
@@ -151,10 +151,6 @@ QVector<int> uniqueOffsets(const ClockAnchor &left, const ClockAnchor &right)
     };
     add(left.tzOffsetMin);
     add(right.tzOffsetMin);
-    if (left.shipOffsetMin.has_value())
-        add(*left.shipOffsetMin);
-    if (right.shipOffsetMin.has_value())
-        add(*right.shipOffsetMin);
     return out;
 }
 
@@ -301,17 +297,19 @@ qint64 gpsSessionWallMs(qint64 gpsUtcMs, qint64 dateTakenMs, qint64 altMs, bool 
     return gpsUtcMs;
 }
 
-QSet<QDate> escapeScheduledJumpNights()
+QSet<QDate> scheduledJumpNights(const TripWindow &trip)
 {
-    // Corroboration only. Never a source of candidate offsets.
-    return {
-        QDate(2026, 9, 27),
-        QDate(2026, 10, 1),
-        QDate(2026, 10, 2),
-        QDate(2026, 10, 3),
-        QDate(2026, 10, 5),
-        QDate(2026, 10, 7),
-    };
+    QSet<QDate> out;
+    QVector<BinderDay> days = trip.days;
+    std::sort(days.begin(), days.end(),
+              [](const BinderDay &a, const BinderDay &b) { return a.date < b.date; });
+    for (int i = 1; i < days.size(); ++i) {
+        if (!days[i - 1].shipOffsetMin.has_value() || !days[i].shipOffsetMin.has_value())
+            continue;
+        if (*days[i - 1].shipOffsetMin != *days[i].shipOffsetMin)
+            out.insert(days[i].date);
+    }
+    return out;
 }
 
 DayShortlist rankNeedsDay(const ShortlistInput &in)
@@ -364,7 +362,7 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
 
     const ClockAnchor left = in.anchors.at(li);
     const ClockAnchor right = in.anchors.at(ri);
-    const QVector<int> offsets = uniqueOffsets(left, right);
+    const QVector<int> offsets = uniqueTzOffsets(left, right);
     const QDate d0 = utcMs(left.wallMs).date();
     const QDate d1 = utcMs(right.wallMs).date();
     const QStringList spanDays = plainSpan(d0, d1, in.trip);
@@ -423,8 +421,11 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
         }
         sortChips(&chips);
     }
-    if (chips.size() > 3)
-        chips = chips.mid(0, 3);
+    if (chips.size() > 3) {
+        DayShortlist o = failClosed(kWideSpan, spanDays, true);
+        o.candidateOffsetsMin = offsets;
+        return o;
+    }
 
     QSet<QDate> nights = in.scheduledJumpNights;
     QString reason = kNoZone;

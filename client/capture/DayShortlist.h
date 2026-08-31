@@ -73,7 +73,7 @@ struct ShortlistInput {
     QSet<QDate> scheduledJumpNights;
 };
 
-QSet<QDate> escapeScheduledJumpNights();
+QSet<QDate> scheduledJumpNights(const TripWindow &trip);
 DayShortlist rankNeedsDay(const ShortlistInput &in);
 /// Camera wall for a GPS (A2) photo. Distinct from gpsUtcMs so 5b can
 /// solve skew. Prefers DateTimeOriginal (alt), then DATE_TAKEN.

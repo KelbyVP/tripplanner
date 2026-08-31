@@ -3,6 +3,7 @@
 
 #include <QtTest>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QTimeZone>
 
@@ -89,7 +90,7 @@ DayShortlist rank(const NeedsDayItem &item, const QVector<ClockAnchor> &anchors,
     in.anchors = anchors;
     in.trip = trip;
     in.jumpRungsOverride = jumpOn;
-    in.scheduledJumpNights = escapeScheduledJumpNights();
+    in.scheduledJumpNights = scheduledJumpNights(trip);
     return rankNeedsDay(in);
 }
 
@@ -103,7 +104,10 @@ private slots:
     void equalSkewsOneCandidate();
     void jumpInsideTwoCandidates();
     void duplicateDaysCollapse();
-    void fourCandidatesKeepTopThreeStable();
+    void shipOffsetIsNotATimezone();
+    void fourTzDaysInsideTightSpanFailClosed();
+    void threeCandidatesStayUntrimmed();
+    void scheduledJumpNightsFromTripOffsets();
     void noInterpolationAcrossJump();
     void sixHourSpanAtMostTwoDays();
     void handSetClockWidensUntrimmed();
@@ -180,21 +184,59 @@ void TstDayShortlist::duplicateDaysCollapse()
     QCOMPARE(sl.chips.size(), 1);
 }
 
-void TstDayShortlist::fourCandidatesKeepTopThreeStable()
+void TstDayShortlist::shipOffsetIsNotATimezone()
+{
+    const qint64 wall = QDateTime(QDate(2026, 10, 8), QTime(21, 30), QTimeZone::UTC)
+                            .toMSecsSinceEpoch();
+    const auto sl = rank(itemAt(wall),
+                         {anc(1'000, wall - 1'000, -60, -60),
+                          anc(3'000, wall + 1'000, -60, -180)});
+    QVERIFY2(!sl.candidateOffsetsMin.contains(-180),
+             "ship_offset_min is not a device timezone");
+    QCOMPARE(sl.candidateOffsetsMin.size(), 1);
+    QCOMPARE(sl.candidateOffsetsMin.at(0), -60);
+    QCOMPARE(sl.chips.size(), 1);
+    QCOMPARE(sl.chips.at(0).dayDate, QStringLiteral("2026-10-08"));
+}
+
+void TstDayShortlist::fourTzDaysInsideTightSpanFailClosed()
+{
+    const qint64 wall = QDateTime(QDate(2026, 10, 4), QTime(12, 0), QTimeZone::UTC)
+                            .toMSecsSinceEpoch();
+    const QVector<ClockAnchor> a{
+        anc(1'000, wall - 1'000, 0, 0),
+        anc(1'000 + 2 * 86'400'000, wall + 1'000, 1440, 1440),
+    };
+    const auto sl = rank(itemAt(wall), a);
+    QCOMPARE(sl.chips.size(), 0);
+    QCOMPARE(sl.confidenceWord, QStringLiteral("Cannot tell"));
+    QVERIFY(!sl.plainDays.isEmpty());
+}
+
+void TstDayShortlist::threeCandidatesStayUntrimmed()
 {
     const qint64 wall = QDateTime(QDate(2026, 10, 3), QTime(0, 30), QTimeZone::UTC)
                             .toMSecsSinceEpoch();
-    const QVector<ClockAnchor> a{
-        anc(1'000, wall - 1'000, 0, 1440),
-        anc(2'000, wall + 1'000, -1440, 2880),
+    const auto sl = rank(itemAt(wall),
+                         {anc(1'000, wall - 1'000, 0, 0),
+                          anc(1'000 + 3'600'000, wall + 1'000, 1440, 1440)});
+    QCOMPARE(sl.chips.size(), 3);
+    QCOMPARE(sl.confidenceWord, QStringLiteral("Maybe"));
+}
+
+void TstDayShortlist::scheduledJumpNightsFromTripOffsets()
+{
+    const QSet<QDate> nights = scheduledJumpNights(escapeTrip());
+    const QSet<QDate> expected{
+        QDate(2026, 9, 27),
+        QDate(2026, 10, 1),
+        QDate(2026, 10, 2),
+        QDate(2026, 10, 3),
+        QDate(2026, 10, 5),
+        QDate(2026, 10, 7),
     };
-    const auto sl1 = rank(itemAt(wall), a);
-    const auto sl2 = rank(itemAt(wall), a);
-    QCOMPARE(sl1.chips.size(), 3);
-    QCOMPARE(sl2.chips.size(), 3);
-    QCOMPARE(sl1.chips.at(0).dayDate, sl2.chips.at(0).dayDate);
-    QCOMPARE(sl1.chips.at(1).dayDate, sl2.chips.at(1).dayDate);
-    QCOMPARE(sl1.chips.at(2).dayDate, sl2.chips.at(2).dayDate);
+    QCOMPARE(nights, expected);
+    QVERIFY(scheduledJumpNights(TripWindow{}).isEmpty());
 }
 
 void TstDayShortlist::noInterpolationAcrossJump()
@@ -417,7 +459,7 @@ void TstDayShortlist::confirmationReranks()
                   anc(2'000, wall + 3'600'000, 0, 0)};
     in.trip = escapeTrip();
     in.jumpRungsOverride = true;
-    in.scheduledJumpNights = escapeScheduledJumpNights();
+    in.scheduledJumpNights = scheduledJumpNights(escapeTrip());
     const DayShortlist before = rankNeedsDay(in);
     QVERIFY(before.chips.size() >= 2);
     in.confirmedDay = before.chips.at(1).dayDate;
@@ -523,7 +565,7 @@ void TstDayShortlist::itineraryNeverChangesDisplayedTime()
     in.jumpRungsOverride = true;
     in.scheduledJumpNights.clear();
     const DayShortlist noItin = rankNeedsDay(in);
-    in.scheduledJumpNights = escapeScheduledJumpNights();
+    in.scheduledJumpNights = scheduledJumpNights(escapeTrip());
     const DayShortlist withItin = rankNeedsDay(in);
     QCOMPARE(noItin.chips.size(), withItin.chips.size());
     QCOMPARE(noItin.candidateOffsetsMin, withItin.candidateOffsetsMin);
@@ -601,8 +643,11 @@ void TstDayShortlist::c45MissingOct13CannotTellZeroChips()
 
 void TstDayShortlist::surfaceThreeWordsNoPercent()
 {
-    CaptureController cap(nullptr);
-    QCOMPARE(cap.useForNext7(), QStringLiteral("Use for the next 7 items"));
+    const qint64 wall = 1'791'668'400'000 + 3'600'000;
+    const auto sl = rank(itemAt(wall),
+                         {anc(51'240'000, 1'791'668'400'000, -60, -60),
+                          anc(60'000'000, 1'791'677'160'000, -60, -60)});
+    QCOMPARE(sl.useForNext7, QStringLiteral("Use for the next 7 items"));
     const QByteArray vm = readRepo(QStringLiteral("client/capture/DayShortlist.cpp"))
         + readRepo(QStringLiteral("client/capture/CaptureController.cpp"))
         + readRepo(QStringLiteral("client/capture/CaptureController.h"));
@@ -659,15 +704,28 @@ void TstDayShortlist::grepItineraryNotCandidateSource()
     QVERIFY(!blob.contains("ESCAPE_SHIP"));
     QVERIFY(!blob.contains("FixtureTrip"));
     QVERIFY(!blob.contains("escape-timeline"));
+    QVERIFY(!blob.contains("uniqueOffsets("));
+    QVERIFY(!blob.contains("chips.mid(0, 3)"));
+    QVERIFY(!blob.contains("escapeScheduledJumpNights"));
+    const QString root =
+        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("client/capture"));
+    QDirIterator it(root, QStringList() << QStringLiteral("*.cpp") << QStringLiteral("*.h"),
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QByteArray body = file.readAll();
+        QVERIFY2(!body.contains("QDate(2026,"), qPrintable(path));
+    }
 }
 
 void TstDayShortlist::controllerExposesSurfaceStrings()
 {
     CaptureController cap(nullptr);
-    QVERIFY(cap.shortlistConfidence().isEmpty()
-            || cap.shortlistConfidence() == QStringLiteral("Probably")
-            || cap.shortlistConfidence() == QStringLiteral("Maybe")
-            || cap.shortlistConfidence() == QStringLiteral("Cannot tell"));
+    QVERIFY(!cap.property("shortlistChips").isValid());
+    QVERIFY(!cap.property("shortlistConfidence").isValid());
+    QVERIFY(!cap.property("useForNext7").isValid());
     const QByteArray qml = readRepo(QStringLiteral("client/qml/CaptureScreen.qml"));
     QVERIFY(!qml.contains("The clock moved one hour that night."));
     QVERIFY(!qml.contains("Probably"));
@@ -713,10 +771,7 @@ void TstDayShortlist::coverageEdges()
     CaptureController cap(nullptr);
     cap.notePositionFix();
     cap.scanOnOpen();
-    QCOMPARE(cap.shortlistChipCount(), 0);
-    QVERIFY(cap.shortlistChips().isEmpty());
-    QVERIFY(cap.shortlistPlainDays().isEmpty());
-    QCOMPARE(cap.shortlistPreselected(), false);
+    QCOMPARE(cap.rankedOffers().size(), 0);
 
     const qint64 midnight = QDateTime(QDate(2026, 10, 3), QTime(0, 30), QTimeZone::UTC)
                                 .toMSecsSinceEpoch();
@@ -804,7 +859,8 @@ void TstDayShortlist::coverageEdges()
     oneShip.anchors = {leftOnly, rightShip};
     oneShip.trip = escapeTrip();
     oneShip.jumpRungsOverride = true;
-    QVERIFY(rankNeedsDay(oneShip).candidateOffsetsMin.contains(-60));
+    QVERIFY(rankNeedsDay(oneShip).candidateOffsetsMin.contains(0));
+    QVERIFY(!rankNeedsDay(oneShip).candidateOffsetsMin.contains(-60));
 
     ShortlistInput oddJump;
     oddJump.item = itemAt(midnight);
