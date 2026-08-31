@@ -13,6 +13,8 @@ public:
     virtual ~IPlatformServices() = default;
     virtual QString deviceId() const = 0;
     virtual qint64 monotonicMs() const = 0;
+    /// OS boot session, not a process UUID. Changes on reboot, survives
+    /// process death on the same boot (Windows BootIdentifier / Android boot_id).
     virtual QString bootId() const = 0;
 };
 

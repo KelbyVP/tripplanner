@@ -1,5 +1,6 @@
 #include "platform/IPlatformServices.h"
 
+#include <QFile>
 #include <QUuid>
 
 #ifdef Q_OS_WIN
@@ -43,9 +44,27 @@ public:
 
     QString bootId() const override
     {
-        static const QString id =
-            QUuid::createUuid().toString(QUuid::WithoutBraces);
-        return id;
+#ifdef Q_OS_WIN
+        struct BootEnv {
+            GUID BootIdentifier;
+            ULONG FirmwareType;
+            ULONGLONG BootFlags;
+        };
+        using NtQuery = LONG(WINAPI *)(ULONG, void *, ULONG, ULONG *);
+        auto ntq = reinterpret_cast<NtQuery>(GetProcAddress(
+            GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation"));
+        BootEnv info{};
+        ULONG got = 0;
+        ntq(90, &info, sizeof(info), &got);
+        return QUuid(info.BootIdentifier).toString(QUuid::WithoutBraces);
+#elif defined(Q_OS_ANDROID)
+        QFile f(QStringLiteral("/proc/sys/kernel/random/boot_id"));
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text))
+            return QString::fromUtf8(f.readAll()).trimmed();
+        return QStringLiteral("android-boot");
+#else
+        return QStringLiteral("boot");
+#endif
     }
 };
 

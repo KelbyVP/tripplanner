@@ -136,6 +136,14 @@ private slots:
     void grepItineraryNotCandidateSource();
     void controllerExposesSurfaceStrings();
     void coverageEdges();
+    void scheduledJumpDoesNotPreselect();
+    void gpsSkewPinsSiblingWrongNaiveUtc();
+    void lowerUncertaintyBeatsEqualSpan();
+    void oneSidedTrustedBracketIsNotR1();
+    void nineDayReasonIsNotNoZone();
+    void libraryDifferentDirectoriesDoNotSettle();
+    void librarySameDayIsNotR0();
+    void coverageReviewHoles();
 };
 
 void TstDayShortlist::equalSkewsOneCandidate()
@@ -605,6 +613,9 @@ void TstDayShortlist::surfaceThreeWordsNoPercent()
     QCOMPARE(QStringLiteral("The clock moved one hour that night.").split(' ').size(), 7);
     QCOMPARE(QStringLiteral("The photo has no time zone.").split(' ').size(), 6);
     QCOMPARE(QStringLiteral("The phone restarted in between.").split(' ').size(), 5);
+    QCOMPARE(QStringLiteral("The clock span is too wide.").split(' ').size(), 6);
+    QCOMPARE(QStringLiteral("The next day's offset is missing.").split(' ').size(), 6);
+    QCOMPARE(QStringLiteral("The clock ledger is empty.").split(' ').size(), 5);
     QCOMPARE(QStringLiteral("Use for the next 7 items").split(' ').size(), 6);
 }
 
@@ -830,6 +841,203 @@ void TstDayShortlist::coverageEdges()
     swapped.trip = escapeTrip();
     QCOMPARE(rankNeedsDay(swapped).confidenceWord, QStringLiteral("Cannot tell"));
     QVERIFY(rankNeedsDay(swapped).plainDays.size() > 3);
+}
+
+void TstDayShortlist::scheduledJumpDoesNotPreselect()
+{
+    const qint64 wall = QDateTime(QDate(2026, 10, 3), QTime(0, 30), QTimeZone::UTC)
+                            .toMSecsSinceEpoch();
+    const auto sl = rank(itemAt(wall),
+                         {anc(1'000, wall - 1'000, 0, 0),
+                          anc(2'000, wall + 3'600'000, 0, 0)});
+    QCOMPARE(sl.chips.size(), 2);
+    QCOMPARE(sl.confidenceWord, QStringLiteral("Maybe"));
+    QCOMPARE(sl.preselected, false);
+    QCOMPARE(sl.reasonLine, QStringLiteral("The clock moved one hour that night."));
+}
+
+void TstDayShortlist::gpsSkewPinsSiblingWrongNaiveUtc()
+{
+    const qint64 naive = QDateTime(QDate(2026, 10, 2), QTime(23, 30), QTimeZone::UTC)
+                             .toMSecsSinceEpoch();
+    const qint64 gpsUtc = QDateTime(QDate(2026, 10, 3), QTime(0, 30), QTimeZone::UTC)
+                              .toMSecsSinceEpoch();
+    NeedsDayItem gps = itemAt(naive);
+    gps.hasGps = true;
+    gps.gpsUtcMs = gpsUtc;
+    gps.wallMs = naive;
+    gps.utcMs = naive;
+    gps.id = QStringLiteral("gps");
+    NeedsDayItem sibling = itemAt(naive);
+    sibling.id = QStringLiteral("sib");
+    sibling.selfDating = true;
+    ShortlistInput naiveOnly;
+    naiveOnly.item = sibling;
+    naiveOnly.trip = escapeTrip();
+    naiveOnly.jumpRungsOverride = true;
+    QCOMPARE(rankNeedsDay(naiveOnly).chips.at(0).dayDate, QStringLiteral("2026-10-02"));
+    ShortlistInput in;
+    in.item = sibling;
+    in.sessionItems = {gps};
+    in.trip = escapeTrip();
+    in.jumpRungsOverride = true;
+    const DayShortlist sl = rankNeedsDay(in);
+    QCOMPARE(sl.chips.size(), 1);
+    QCOMPARE(sl.chips.at(0).dayDate, QStringLiteral("2026-10-03"));
+}
+
+void TstDayShortlist::lowerUncertaintyBeatsEqualSpan()
+{
+    const qint64 wall = QDateTime(QDate(2026, 10, 3), QTime(0, 30), QTimeZone::UTC)
+                            .toMSecsSinceEpoch();
+    const auto sl = rank(itemAt(wall),
+                         {anc(1'000, wall - 1'000, 0, 0, QStringLiteral("boot-a"),
+                              QStringLiteral("gnss"), 10),
+                          anc(2'000, wall + 3'600'000, 0, 0, QStringLiteral("boot-a"),
+                              QStringLiteral("none"), 500)});
+    QCOMPARE(sl.chips.size(), 2);
+    QCOMPARE(sl.chips.at(0).dayDate, QStringLiteral("2026-10-03"));
+}
+
+void TstDayShortlist::oneSidedTrustedBracketIsNotR1()
+{
+    const qint64 morning = QDateTime(QDate(2026, 10, 8), QTime(8, 0), QTimeZone::UTC)
+                               .toMSecsSinceEpoch();
+    const qint64 afternoon = QDateTime(QDate(2026, 10, 8), QTime(15, 0), QTimeZone::UTC)
+                                 .toMSecsSinceEpoch();
+    const auto sl = rank(itemAt(afternoon),
+                         {anc(1'000, morning, 0, 0, QStringLiteral("boot-a"),
+                              QStringLiteral("gnss"), 250)});
+    QVERIFY(sl.rung != QStringLiteral("R1"));
+    QVERIFY(sl.rung != QStringLiteral("R2"));
+}
+
+void TstDayShortlist::nineDayReasonIsNotNoZone()
+{
+    const qint64 wall = QDateTime(QDate(2026, 10, 4), QTime(12, 0), QTimeZone::UTC)
+                            .toMSecsSinceEpoch();
+    const auto sl = rank(itemAt(wall),
+                         {anc(1'000, wall - 5LL * 86400'000, -240, -240),
+                          anc(2'000, wall + 5LL * 86400'000, 120, 120)});
+    QCOMPARE(sl.chips.size(), 0);
+    QVERIFY(sl.plainDays.size() >= 9);
+    QVERIFY(sl.reasonLine != QStringLiteral("The photo has no time zone."));
+}
+
+void TstDayShortlist::libraryDifferentDirectoriesDoNotSettle()
+{
+    NeedsDayItem item = itemAt(1);
+    item.generationAdded = 50;
+    item.directory = QStringLiteral("Camera");
+    ShortlistInput in;
+    in.item = item;
+    in.trip = escapeTrip();
+    in.jumpRungsOverride = true;
+    NeighbourDay left;
+    left.generationAdded = 10;
+    left.dayDate = QStringLiteral("2026-09-28");
+    left.deviceLocalId = item.deviceLocalId;
+    left.cameraWritten = true;
+    left.placed = true;
+    left.directory = QStringLiteral("Downloads");
+    NeighbourDay right = left;
+    right.generationAdded = 90;
+    in.neighbours = {left, right};
+    const DayShortlist sl = rankNeedsDay(in);
+    QCOMPARE(sl.anchorsRead, false);
+    QCOMPARE(sl.chips.size(), 0);
+}
+
+void TstDayShortlist::librarySameDayIsNotR0()
+{
+    NeedsDayItem item = itemAt(1);
+    item.generationAdded = 50;
+    item.directory = QStringLiteral("Camera");
+    ShortlistInput in;
+    in.item = item;
+    in.trip = escapeTrip();
+    NeighbourDay left;
+    left.generationAdded = 10;
+    left.dayDate = QStringLiteral("2026-09-28");
+    left.deviceLocalId = item.deviceLocalId;
+    left.cameraWritten = true;
+    left.placed = true;
+    left.directory = QStringLiteral("Camera");
+    NeighbourDay right = left;
+    right.generationAdded = 90;
+    in.neighbours = {left, right};
+    const DayShortlist sl = rankNeedsDay(in);
+    QCOMPARE(sl.chips.size(), 1);
+    QVERIFY(sl.rung != QStringLiteral("R0"));
+    QCOMPARE(sl.estimateMarker, false);
+    QCOMPARE(sl.anchorsRead, false);
+}
+
+void TstDayShortlist::coverageReviewHoles()
+{
+    const qint64 wall = QDateTime(QDate(2026, 10, 8), QTime(12, 0), QTimeZone::UTC)
+                            .toMSecsSinceEpoch();
+    ShortlistInput twoOff;
+    twoOff.item = itemAt(wall);
+    twoOff.anchors = {anc(1'000, wall - 1'000, 0, 0),
+                      anc(2'000, wall + 1'000, 180, 0)};
+    twoOff.trip = escapeTrip();
+    twoOff.jumpRungsOverride = true;
+    QVERIFY(rankNeedsDay(twoOff).chips.size() >= 1);
+
+    ShortlistInput trust;
+    trust.item = itemAt(wall);
+    trust.anchors = {anc(1'000, wall - 1'000, 0, 0, QStringLiteral("boot-a"),
+                         QStringLiteral("gnss"), 10),
+                     anc(2'000, wall + 1'000, 180, 0, QStringLiteral("boot-a"),
+                         QStringLiteral("network_time"), 10)};
+    trust.trip = escapeTrip();
+    trust.jumpRungsOverride = true;
+    QVERIFY(rankNeedsDay(trust).chips.size() >= 1);
+
+    NeedsDayItem item = itemAt(1);
+    item.generationAdded = 50;
+    item.directory = QStringLiteral("Camera");
+    NeighbourDay laterLeft;
+    laterLeft.generationAdded = 10;
+    laterLeft.dayDate = QStringLiteral("2026-09-29");
+    laterLeft.deviceLocalId = item.deviceLocalId;
+    laterLeft.cameraWritten = true;
+    laterLeft.placed = true;
+    laterLeft.directory = QStringLiteral("Camera");
+    NeighbourDay earlierRight = laterLeft;
+    earlierRight.generationAdded = 90;
+    earlierRight.dayDate = QStringLiteral("2026-09-28");
+    ShortlistInput swappedLib;
+    swappedLib.item = item;
+    swappedLib.trip = escapeTrip();
+    swappedLib.neighbours = {laterLeft, earlierRight};
+    QCOMPARE(rankNeedsDay(swappedLib).chips.size(), 2);
+    QCOMPARE(rankNeedsDay(swappedLib).chips.at(0).dayDate, QStringLiteral("2026-09-28"));
+
+    NeedsDayItem gps = itemAt(
+        QDateTime(QDate(2026, 10, 12), QTime(10, 0), QTimeZone::UTC).toMSecsSinceEpoch());
+    gps.hasGps = true;
+    gps.gpsUtcMs = 0;
+    gps.utcMs.reset();
+    gps.wallMs = gps.wallMs;
+    ShortlistInput g;
+    g.item = gps;
+    g.sessionItems = {gps};
+    g.trip = escapeTrip(false);
+    g.jumpRungsOverride = true;
+    QCOMPARE(rankNeedsDay(g).chips.size(), 0);
+
+    NeedsDayItem gps2 = itemAt(
+        QDateTime(QDate(2020, 1, 1), QTime(12, 0), QTimeZone::UTC).toMSecsSinceEpoch());
+    gps2.hasGps = true;
+    gps2.gpsUtcMs = gps2.wallMs;
+    ShortlistInput g2;
+    g2.item = gps2;
+    g2.sessionItems = {gps2};
+    g2.trip = escapeTrip();
+    QVERIFY(rankNeedsDay(g2).chips.isEmpty() || rankNeedsDay(g2).rung == QStringLiteral("5b")
+            || rankNeedsDay(g2).confidenceWord == QStringLiteral("Cannot tell"));
 }
 
 QTEST_MAIN(TstDayShortlist)

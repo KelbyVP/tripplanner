@@ -17,6 +17,9 @@ const QString kMovedNight = QStringLiteral("The clock moved one hour that night.
 const QString kJumped = QStringLiteral("The clock jumped one hour.");
 const QString kRestart = QStringLiteral("The phone restarted in between.");
 const QString kNoZone = QStringLiteral("The photo has no time zone.");
+const QString kWideSpan = QStringLiteral("The clock span is too wide.");
+const QString kMissingOffset = QStringLiteral("The next day's offset is missing.");
+const QString kEmptyLedger = QStringLiteral("The clock ledger is empty.");
 
 QDateTime utcMs(qint64 ms)
 {
@@ -59,23 +62,42 @@ void sortChips(QVector<ShortlistChip> *chips)
     });
 }
 
-void finishSurface(DayShortlist *o)
+void finishSurface(DayShortlist *o, bool jumpSplit)
 {
     o->useForNext7 = kUse7;
     o->confidenceWord = kCannot;
-    if (o->chips.isEmpty())
-        return;
     double rest = 0;
     for (int i = 1; i < o->chips.size(); ++i)
         rest += o->chips.at(i).weight;
     const bool leader = o->chips.size() == 1 || o->chips.at(0).weight > rest;
+    // A two-sided jump must not preselect: corroboration never names when
+    // inside the bracket the step happened.
+    if (jumpSplit && o->chips.size() >= 2) {
+        o->confidenceWord = kMaybe;
+        o->preselected = false;
+        return;
+    }
     o->confidenceWord = leader ? kProbably : kMaybe;
     o->preselected = leader;
+}
+
+int trustRank(const QString &src)
+{
+    if (src == QLatin1String("gnss"))
+        return 0;
+    if (src == QLatin1String("network_time"))
+        return 1;
+    if (src == QLatin1String("user_confirmed"))
+        return 2;
+    return 3;
 }
 
 struct Combo {
     QString dayDate;
     QString dayId;
+    double spanShare{1};
+    qint64 uncertainty{0};
+    int trust{3};
 };
 
 QVector<ShortlistChip> collapse(QVector<Combo> combos)
@@ -83,16 +105,20 @@ QVector<ShortlistChip> collapse(QVector<Combo> combos)
     QVector<ShortlistChip> chips;
     if (combos.isEmpty())
         return chips;
-    const double n = double(combos.size());
     QHash<QString, ShortlistChip> byDay;
     QHash<QString, double> weight;
+    QHash<QString, qint64> unc;
+    QHash<QString, int> trust;
     for (const Combo &c : combos) {
-        weight[c.dayDate] += 1.0 / n;
-        if (!byDay.contains(c.dayDate)) {
+        weight[c.dayDate] += c.spanShare;
+        if (!byDay.contains(c.dayDate) || c.uncertainty < unc.value(c.dayDate)
+            || (c.uncertainty == unc.value(c.dayDate) && c.trust < trust.value(c.dayDate))) {
             ShortlistChip chip;
             chip.dayDate = c.dayDate;
             chip.dayId = c.dayId;
             byDay.insert(c.dayDate, chip);
+            unc.insert(c.dayDate, c.uncertainty);
+            trust.insert(c.dayDate, c.trust);
         }
     }
     for (auto it = byDay.begin(); it != byDay.end(); ++it) {
@@ -100,7 +126,19 @@ QVector<ShortlistChip> collapse(QVector<Combo> combos)
         chip.weight = weight.value(chip.dayDate);
         chips.append(chip);
     }
-    sortChips(&chips);
+    std::sort(chips.begin(), chips.end(), [&](const ShortlistChip &a, const ShortlistChip &b) {
+        if (a.weight != b.weight)
+            return a.weight > b.weight;
+        const qint64 ua = unc.value(a.dayDate);
+        const qint64 ub = unc.value(b.dayDate);
+        if (ua != ub)
+            return ua < ub;
+        const int ta = trust.value(a.dayDate);
+        const int tb = trust.value(b.dayDate);
+        if (ta != tb)
+            return ta < tb;
+        return a.dayDate < b.dayDate;
+    });
     return chips;
 }
 
@@ -142,7 +180,8 @@ bool missingBoundary(const BindResult &b)
 }
 
 DayShortlist fromChips(QVector<ShortlistChip> chips, const QString &rung, bool estimate,
-                       bool anchors, const QString &reason, const QVector<int> &offsets)
+                       bool anchors, const QString &reason, const QVector<int> &offsets,
+                       bool jumpSplit = false)
 {
     DayShortlist o;
     o.chips = chips;
@@ -154,7 +193,7 @@ DayShortlist fromChips(QVector<ShortlistChip> chips, const QString &rung, bool e
     o.useForNext7 = kUse7;
     if (rung == QLatin1String("R3"))
         o.shipClockHour.clear();
-    finishSurface(&o);
+    finishSurface(&o, jumpSplit);
     return o;
 }
 
@@ -167,6 +206,8 @@ std::optional<DayShortlist> libraryOrder(const ShortlistInput &in)
         if (!n.placed || !n.cameraWritten)
             continue;
         if (n.deviceLocalId != in.item.deviceLocalId)
+            continue;
+        if (n.directory != in.item.directory)
             continue;
         same.append(n);
     }
@@ -200,8 +241,8 @@ std::optional<DayShortlist> libraryOrder(const ShortlistInput &in)
         o.chips.append(a);
         o.confidenceWord = kProbably;
         o.preselected = true;
-        o.rung = QStringLiteral("R0");
-        finishSurface(&o);
+        o.rung = QStringLiteral("5a");
+        finishSurface(&o, false);
         return o;
     }
     ShortlistChip b;
@@ -215,35 +256,38 @@ std::optional<DayShortlist> libraryOrder(const ShortlistInput &in)
     o.chips.append(a);
     o.chips.append(b);
     o.confidenceWord = kMaybe;
-    o.rung = QStringLiteral("R4");
-    finishSurface(&o);
+    o.rung = QStringLiteral("5a");
+    finishSurface(&o, false);
     return o;
 }
 
 std::optional<DayShortlist> gpsSession(const ShortlistInput &in)
 {
-    qint64 gps = 0;
+    qint64 gpsUtc = 0;
+    qint64 gpsWall = 0;
     bool found = false;
     for (const NeedsDayItem &it : in.sessionItems) {
         if (!it.hasGps)
             continue;
-        gps = it.gpsUtcMs != 0 ? it.gpsUtcMs : it.utcMs.value_or(it.wallMs);
+        gpsUtc = it.gpsUtcMs != 0 ? it.gpsUtcMs : it.utcMs.value_or(it.wallMs);
+        gpsWall = it.wallMs != 0 ? it.wallMs : it.utcMs.value_or(gpsUtc);
         found = true;
         break;
     }
     if (!found)
         return std::nullopt;
-    const qint64 inst = in.item.utcMs.value_or(gps);
+    const qint64 skew = gpsWall - gpsUtc;
+    const qint64 inst = in.item.wallMs - skew;
     const BindResult b = mapUtc(inst, in.trip);
     if (missingBoundary(b))
-        return failClosed(kNoZone, {}, true);
+        return failClosed(kMissingOffset, {}, true);
     if (b.dayDate.isEmpty())
         return std::nullopt;
     ShortlistChip chip;
     chip.dayDate = b.dayDate;
     chip.dayId = b.dayId;
     chip.weight = 1;
-    return fromChips({chip}, QStringLiteral("R1"), true, true, {}, {});
+    return fromChips({chip}, QStringLiteral("5b"), true, true, {}, {});
 }
 
 } // namespace
@@ -271,7 +315,7 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
     if (in.item.selfDating && in.item.utcMs.has_value()) {
         const BindResult b = mapUtc(*in.item.utcMs, in.trip);
         if (missingBoundary(b))
-            return failClosed(kNoZone, {}, false);
+            return failClosed(kMissingOffset, {}, false);
         if (!b.dayDate.isEmpty() && !b.needsDay) {
             ShortlistChip chip;
             chip.dayDate = b.dayDate;
@@ -301,12 +345,13 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
             bestR = w;
         }
     }
+    const bool bothSides = li >= 0 && ri >= 0;
     if (li < 0)
         li = ri;
     if (ri < 0)
         ri = li;
     if (li < 0)
-        return failClosed(kNoZone, {}, false);
+        return failClosed(kEmptyLedger, {}, false);
 
     const ClockAnchor left = in.anchors.at(li);
     const ClockAnchor right = in.anchors.at(ri);
@@ -322,7 +367,7 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
         return o;
     }
     if (span > 3 || spanDays.size() > 3) {
-        DayShortlist o = failClosed(kNoZone, spanDays, true);
+        DayShortlist o = failClosed(kWideSpan, spanDays, true);
         o.candidateOffsetsMin = offsets;
         return o;
     }
@@ -341,17 +386,22 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
         || right.trustedSource == QLatin1String("user_confirmed");
 
     QVector<Combo> combos;
+    const double share = 1.0 / double(skews.size());
     for (qint64 skew : skews) {
+        const ClockAnchor &src = (skew == bootWallMs(left)) ? left : right;
         for (int tz : offsets) {
             const qint64 utc = instant - (skew - refSkew) - qint64(tz - refTz) * 60000;
             const BindResult b = mapUtc(utc, in.trip);
             if (missingBoundary(b))
-                return failClosed(kNoZone, spanDays, true);
+                return failClosed(kMissingOffset, spanDays, true);
             if (b.dayDate.isEmpty() || b.needsDay)
                 continue;
             Combo c;
             c.dayDate = b.dayDate;
             c.dayId = b.dayId;
+            c.spanShare = share / double(offsets.size());
+            c.uncertainty = src.uncertaintyMs;
+            c.trust = trustRank(src.trustedSource);
             combos.append(c);
         }
     }
@@ -379,12 +429,13 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
     }
 
     auto emitRung = [&](const QString &rung) {
-        return fromChips(chips, rung, true, true, reason, offsets);
+        return fromChips(chips, rung, true, true, reason, offsets,
+                         jumped && in.confirmedDay.isEmpty());
     };
 
-    if (jumpOn && !jumped && trusted && !chips.isEmpty())
+    if (jumpOn && bothSides && !jumped && trusted && !chips.isEmpty())
         return emitRung(QStringLiteral("R1"));
-    if (jumpOn && !jumped && !chips.isEmpty())
+    if (jumpOn && bothSides && !jumped && !chips.isEmpty())
         return emitRung(QStringLiteral("R2"));
 
     QSet<QString> days;

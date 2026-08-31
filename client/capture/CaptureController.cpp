@@ -11,6 +11,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QQmlEngine>
 #include <QStandardPaths>
@@ -48,6 +49,27 @@ QString mimeFor(const QString &kind)
     if (kind == kVideo)
         return QStringLiteral("video/mp4");
     return QStringLiteral("image/jpeg");
+}
+
+NeedsDayItem offerToNeedsItem(const ScanOffer &o, const QString &device)
+{
+    NeedsDayItem item;
+    item.id = o.key;
+    const qint64 utc = o.instant.utc.toMSecsSinceEpoch();
+    item.wallMs = utc;
+    item.utcMs = utc;
+    item.offsetSource = o.instant.offsetSource;
+    item.mediaRung = o.instant.rung;
+    item.selfDating = o.instant.rung.startsWith(QLatin1Char('A'))
+        && o.instant.rung != QLatin1String("A3")
+        && o.instant.rung != QLatin1String("A4");
+    item.generationAdded = o.item.generationAdded;
+    item.deviceLocalId = device;
+    item.cameraWritten = true;
+    item.directory = QFileInfo(o.item.relativePath).path();
+    item.hasGps = o.instant.rung == QLatin1String("A2");
+    item.gpsUtcMs = utc;
+    return item;
 }
 
 } // namespace
@@ -204,16 +226,20 @@ void CaptureController::rankScanOffers(const QVector<ScanOffer> &offers)
     if (!m_index)
         return;
     QVector<NeighbourDay> placed;
+    QVector<NeedsDayItem> session;
+    const QString device = deviceId();
     for (const ScanOffer &o : offers) {
+        session.append(offerToNeedsItem(o, device));
         if (o.bind.needsDay || o.bind.dayDate.isEmpty())
             continue;
         NeighbourDay n;
         n.generationAdded = o.item.generationAdded;
         n.dayDate = o.bind.dayDate;
         n.dayId = o.bind.dayId;
-        n.deviceLocalId = deviceId();
+        n.deviceLocalId = device;
         n.cameraWritten = true;
         n.placed = true;
+        n.directory = QFileInfo(o.item.relativePath).path();
         placed.append(n);
     }
     const QVector<ClockAnchor> ancs = anchorsFromClocks(m_index->listClocks());
@@ -221,20 +247,12 @@ void CaptureController::rankScanOffers(const QVector<ScanOffer> &offers)
     for (const ScanOffer &o : offers) {
         if (!o.bind.needsDay)
             continue;
-        NeedsDayItem item;
-        item.id = o.key;
-        item.wallMs = o.instant.utc.toMSecsSinceEpoch();
-        item.utcMs = item.wallMs;
-        item.offsetSource = o.instant.offsetSource;
-        item.mediaRung = o.instant.rung;
-        item.generationAdded = o.item.generationAdded;
-        item.deviceLocalId = deviceId();
-        item.cameraWritten = true;
         ShortlistInput in;
-        in.item = item;
+        in.item = offerToNeedsItem(o, device);
         in.anchors = ancs;
         in.trip = m_trip;
         in.neighbours = placed;
+        in.sessionItems = session;
         in.scheduledJumpNights = escapeScheduledJumpNights();
         const DayShortlist sl = rankNeedsDay(in);
         if (first) {

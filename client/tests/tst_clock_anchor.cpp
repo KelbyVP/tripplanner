@@ -107,6 +107,7 @@ private slots:
     void stubMonotonicUsesInterruptTime();
     void fileIndexRoundTripsAnchor();
     void coverageControllerAndIndex();
+    void processRestartKeepsOsBootId();
 };
 
 void TstClockAnchor::grepFailsSleepStoppingClocks()
@@ -375,6 +376,19 @@ void TstClockAnchor::coverageControllerAndIndex()
     orphan.setScanState(&st);
     orphan.scanOnOpen();
     QCOMPARE(orphan.shortlistChipCount(), 0);
+}
+
+void TstClockAnchor::processRestartKeepsOsBootId()
+{
+    const QByteArray plat = readRepo(QStringLiteral("client/platform/PlatformServices.cpp"));
+    QVERIFY2(plat.contains("BootIdentifier") || plat.contains("boot_id"),
+             "production boot_id is an OS boot session, not a process UUID");
+    QVERIFY2(!plat.contains("createUuid"), "process UUID is not production boot_id");
+    IPlatformServices *p = stubPlatformServices();
+    const ClockAnchor a = sampleAnchor(*p, 1'000, 0, 0);
+    const ClockAnchor b = sampleAnchor(*p, 2'000, 0, 0);
+    QCOMPARE(a.bootId, b.bootId);
+    QVERIFY(!a.bootId.isEmpty());
 }
 
 QTEST_MAIN(TstClockAnchor)
