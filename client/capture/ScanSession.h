@@ -35,6 +35,7 @@ public:
     void setStorage(StorageSource *storage);
     void setClock(ClockSource *clock);
     void setTripWindow(const TripWindow &trip);
+    TripWindow tripWindow() const;
     void setEye(EyeState *eye);
     void setDayStamp(const DayStamp &stamp);
 

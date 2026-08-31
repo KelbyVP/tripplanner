@@ -705,8 +705,17 @@ void TstLibraryScan::androidScannerDeniedOnDesktopAndEnumeratesMediaStore()
     QVERIFY(android.enumerate().isEmpty());
 #endif
     const QByteArray src = readRepo(QStringLiteral("client/capture/AndroidLibraryScanner.cpp"));
-    QVERIFY2(src.contains("Q_OS_ANDROID"), "MediaStore enumerate is Android-only");
-    QVERIFY2(src.contains("MediaStore"), "AndroidLibraryScanner enumerates MediaStore");
+    const int elseAt = src.lastIndexOf("#else");
+    const int endifAt = src.lastIndexOf("#endif");
+    const int ifAt = src.lastIndexOf("#ifdef Q_OS_ANDROID", elseAt);
+    QVERIFY2(ifAt >= 0 && elseAt > ifAt && endifAt > elseAt,
+             "AndroidLibraryScanner splits enumerate on Q_OS_ANDROID");
+    const QByteArray androidBody = src.mid(ifAt, elseAt - ifAt);
+    const QByteArray desktopBody = src.mid(elseAt, endifAt - elseAt);
+    QVERIFY2(androidBody.contains("android/provider/MediaStore"),
+             "MediaStore query sits inside Q_OS_ANDROID");
+    QVERIFY2(!desktopBody.contains("MediaStore"),
+             "desktop enumerate must not compile a MediaStore query");
     const QByteArray scan = readRepo(QStringLiteral("client/capture/LibraryScanner.cpp"));
     QVERIFY2(scan.contains("Pick photos yourself."),
              "picker remains fallback on Partial/Denied");

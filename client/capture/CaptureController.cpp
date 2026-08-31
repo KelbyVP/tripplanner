@@ -183,7 +183,10 @@ void CaptureController::setScanState(ScanState *state)
 
 void CaptureController::setTripWindow(const TripWindow &trip)
 {
+    const bool becameReady = m_scan->tripWindow().days.isEmpty() && !trip.days.isEmpty();
     m_scan->setTripWindow(trip);
+    if (becameReady)
+        scanOnOpen();
 }
 
 void CaptureController::setEye(EyeState *eye)

@@ -165,6 +165,8 @@ ScanGateResult LibraryScan::open()
     }
 
     gate.outcome = ScanOutcome::Scanned;
+    if (m_trip.days.isEmpty())
+        return gate;
     m_state->setAccessLevel(accessName(live));
     const QVector<LibraryItem> raw = m_scanner->enumerate();
     QVector<LibraryItem> kept;

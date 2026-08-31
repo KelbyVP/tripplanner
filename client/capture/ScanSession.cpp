@@ -107,6 +107,11 @@ void ScanSession::setTripWindow(const TripWindow &trip)
     m_scan.setTrip(trip);
 }
 
+TripWindow ScanSession::tripWindow() const
+{
+    return m_trip;
+}
+
 void ScanSession::setEye(EyeState *eye)
 {
     m_scan.setEye(eye);

@@ -36,7 +36,9 @@
 #include "SkinController.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSources.h"
+#include "capture/DayBinder.h"
 #include "capture/LibraryScanner.h"
+#include "capture/ScanSession.h"
 #include "capture/ScanState.h"
 #include "fake/FakeArtworkTransport.h"
 #include "fake/FakeCaptureIndex.h"
@@ -215,6 +217,7 @@ private slots:
     void todayPagesThroughFakeRepository();
     void todayNotifiesWhenFakeEmitsChanged();
     void todayCreateWiresFixtureRepository();
+    void notifyAllPlantsFixtureTripWindowOnScanSession();
     void todayStillPaintsTheFixtureInThisPr();
 
 private:
@@ -4093,6 +4096,46 @@ void TstTodayViewModel::todayCreateWiresFixtureRepository()
     QVERIFY(today);
     QCOMPARE(today->dateLabel(), QStringLiteral("Monday, September 28"));
     delete today;
+}
+
+void TstTodayViewModel::notifyAllPlantsFixtureTripWindowOnScanSession()
+{
+    FixtureRepository repo(&m_fixture);
+    QCOMPARE(repo.days().size(), 17);
+    for (const DayRow &row : repo.days())
+        QVERIFY(row.date != QDate(2026, 10, 13));
+
+    const TripWindow expected = tripWindowFrom(repo.days());
+    QCOMPARE(expected.days.size(), 18);
+    QCOMPARE(expected.days.last().date, QDate(2026, 10, 13));
+
+    ScanSession::instance()->setTripWindow(TripWindow{});
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&repo);
+
+    const TripWindow planted = ScanSession::instance()->tripWindow();
+    QCOMPARE(planted.start, expected.start);
+    QCOMPARE(planted.end, expected.end);
+    QCOMPARE(planted.days.size(), expected.days.size());
+    for (int i = 0; i < expected.days.size(); ++i) {
+        QCOMPARE(planted.days.at(i).date, expected.days.at(i).date);
+        QCOMPARE(planted.days.at(i).id, expected.days.at(i).id);
+        QCOMPARE(planted.days.at(i).shipOffsetMin, expected.days.at(i).shipOffsetMin);
+    }
+
+    QCOMPARE(repo.days().size(), 17);
+    while (vm.canGoPrev())
+        vm.selectPrevDay();
+    int pages = 0;
+    while (true) {
+        QVERIFY(!vm.dateLabel().contains(QStringLiteral("October 13")));
+        ++pages;
+        if (!vm.canGoNext())
+            break;
+        vm.selectNextDay();
+    }
+    QCOMPARE(pages, 17);
+    QCOMPARE(repo.days().size(), 17);
 }
 
 void TstTodayViewModel::todayStillPaintsTheFixtureInThisPr()

@@ -20,7 +20,9 @@
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
 #include "capture/QtLocationSource.h"
+#include "capture/ScanSession.h"
 #include "fake/FakeCaptureIndex.h"
+#include "fake/FakeLibraryScanner.h"
 #include "fake/FakePhotoPicker.h"
 #include "fake/FakePlatformServices.h"
 
@@ -126,6 +128,7 @@ private slots:
     void createReturnsIdleSingleton();
     void createWithoutProductionMediaDoesNotSaveFixtureBytes();
     void wireProductionPlantsNoFakeAndMainConstructsGraph();
+    void createOpensScanAfterTripWindow();
     void modeAndQualityRejectUnknown();
     void emptyBytesAndEmptyRootDoNotToastSaved();
     void idleNoOpsAndNullSources();
@@ -445,12 +448,6 @@ void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
     const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
     QVERIFY2(!ctrl.contains("FakeMediaSource"), "wireProduction plants no FakeMediaSource");
     QVERIFY2(!ctrl.contains("FakeLocationSource"), "wireProduction plants no FakeLocationSource");
-    const int createAt = ctrl.indexOf("CaptureController::create");
-    const int nextFn = ctrl.indexOf("void CaptureController::", createAt + 1);
-    QVERIFY(createAt >= 0);
-    QVERIFY(nextFn > createAt);
-    const QByteArray createBody = ctrl.mid(createAt, nextFn - createAt);
-    QVERIFY2(createBody.contains("scanOnOpen"), "ScanSession::open from create()");
     const int wireAt = ctrl.indexOf("CaptureController::wireProduction");
     QVERIFY(wireAt >= 0);
     const QByteArray wireBody = ctrl.mid(wireAt);
@@ -476,8 +473,8 @@ void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
     const QByteArray today = readRepo(QStringLiteral("features/today/TodayViewModel.cpp"));
     QVERIFY2(today.contains("tripWindowFrom(m_repo->days())"),
              "notifyAll calls tripWindowFrom(m_repo->days())");
-    QVERIFY2(today.contains("ScanSession::instance()->setTripWindow"),
-             "notifyAll calls ScanSession::setTripWindow");
+    QVERIFY2(today.contains("CaptureController::instance()->setTripWindow"),
+             "notifyAll calls CaptureController::setTripWindow");
 
     QtLocationSource gnss;
     QVERIFY(!gnss.coords().has_value());
@@ -489,6 +486,52 @@ void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
     CaptureController bare(nullptr);
     FakeLocationSource stored;
     bare.setLocationSource(&stored);
+}
+
+void TstCaptureController::createOpensScanAfterTripWindow()
+{
+    struct RecordingLibraryScanner : FakeLibraryScanner {
+        mutable int enumerateCalls{0};
+        mutable int daysAtEnumerate{-1};
+        QVector<LibraryItem> enumerate() const override
+        {
+            ++enumerateCalls;
+            daysAtEnumerate = ScanSession::instance()->tripWindow().days.size();
+            return FakeLibraryScanner::enumerate();
+        }
+    };
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+
+    RecordingLibraryScanner rec;
+    rec.live = LibraryAccess::Full;
+    ScanSession::instance()->setTripWindow(TripWindow{});
+    CaptureController::instance()->setScanner(&rec);
+
+    QQmlEngine engine;
+    CaptureController *cap = CaptureController::create(&engine, nullptr);
+    QVERIFY(cap);
+    QCOMPARE(rec.enumerateCalls, 0);
+    QCOMPARE(ScanSession::instance()->tripWindow().days.size(), 0);
+
+    TripWindow window;
+    window.start = QDate(2026, 9, 26);
+    window.end = QDate(2026, 10, 12);
+    BinderDay day;
+    day.date = QDate(2026, 9, 28);
+    day.id = QStringLiteral("day_02");
+    window.days.append(day);
+    cap->setTripWindow(window);
+
+    QCOMPARE(rec.enumerateCalls, 1);
+    QCOMPARE(rec.daysAtEnumerate, window.days.size());
+    QCOMPARE(ScanSession::instance()->tripWindow().days.size(), window.days.size());
+    QCOMPARE(ScanSession::instance()->tripWindow().days.at(0).date, day.date);
+    QVERIFY(rec.daysAtEnumerate > 0);
+
+    CaptureController::setProductionRootForTest(QString());
 }
 
 void TstCaptureController::modeAndQualityRejectUnknown()

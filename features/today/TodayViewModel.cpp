@@ -3,7 +3,6 @@
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "capture/DayBinder.h"
-#include "capture/ScanSession.h"
 #include "ArtworkEnsure.h"
 #include "ArtworkPipelineLog.h"
 #include "AshoreWindow.h"
@@ -501,7 +500,7 @@ void TodayViewModel::notifyAll()
         ident.shipTimeOffsetMin = day->shipTimeOffsetMin;
     }
     CaptureController::instance()->setDayStamp(dayStampFrom(day ? &ident : nullptr));
-    ScanSession::instance()->setTripWindow(
+    CaptureController::instance()->setTripWindow(
         m_repo ? tripWindowFrom(m_repo->days()) : TripWindow{});
     emit fixtureChanged();
     emit dateLabelChanged();

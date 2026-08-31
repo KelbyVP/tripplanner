@@ -282,8 +282,8 @@ void TstDayBinder::tripWindowFromAppendsC45ClosingDay()
     const QByteArray today = readRepo(QStringLiteral("features/today/TodayViewModel.cpp"));
     QVERIFY2(today.contains("tripWindowFrom(m_repo->days())"),
              "notifyAll calls tripWindowFrom(m_repo->days())");
-    QVERIFY2(today.contains("ScanSession::instance()->setTripWindow"),
-             "notifyAll calls ScanSession::setTripWindow");
+    QVERIFY2(today.contains("CaptureController::instance()->setTripWindow"),
+             "notifyAll calls CaptureController::setTripWindow");
 }
 
 void TstDayBinder::coverageEdges()
