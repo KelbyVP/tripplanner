@@ -3,6 +3,7 @@
 #include "faces/FaceDetector.h"
 #include "faces/FaceSignature.h"
 
+#include <QSet>
 #include <QString>
 #include <QVector>
 
@@ -72,6 +73,7 @@ private:
     mutable bool m_loaded{false};
     mutable bool m_blocked{false};
     mutable QString m_refuse;
+    mutable QSet<QString> m_seenCaptures;
     mutable QVector<FaceRow> m_faces;
     mutable QVector<FaceMatchRow> m_matches;
     mutable QVector<GalleryRow> m_gallery;

@@ -47,6 +47,33 @@ QString mimeFor(const QFileInfo &info, bool isVideo)
     return {};
 }
 
+const qint64 kMetaPrefix = 256 * 1024;
+
+void stampInstantFromPrefix(LibraryItem *item, const QString &path)
+{
+    if (!item)
+        return;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QByteArray prefix = file.read(kMetaPrefix);
+    if (item->isVideo) {
+        MediaInstantInput in;
+        in.kind = QStringLiteral("video");
+        in.bytes = prefix;
+        in.mtime = item->mtime;
+        const MediaInstant instant = resolveMediaInstant(in);
+        if (instant.valid && instant.utc.isValid())
+            item->dateTakenMs = instant.utc.toMSecsSinceEpoch();
+        return;
+    }
+    const JpegExif exif = parseJpegExif(prefix);
+    if ((exif.hasA1 || exif.hasA2) && exif.utc.isValid())
+        item->dateTakenMs = exif.utc.toMSecsSinceEpoch();
+    else if (exif.naiveWall.isValid())
+        item->dateTakenMs = exif.naiveWall.toMSecsSinceEpoch();
+}
+
 } // namespace
 
 void FolderLibraryScanner::setFolder(const QString &folder)
@@ -107,6 +134,7 @@ QVector<LibraryItem> FolderLibraryScanner::enumerate() const
         item.kind = item.isVideo ? QStringLiteral("video") : QStringLiteral("photo");
         item.mime = mimeFor(info, item.isVideo);
         item.thumbnail = item.isVideo ? QByteArray() : thumbnailOf(path);
+        stampInstantFromPrefix(&item, path);
         out.append(item);
     }
     return out;

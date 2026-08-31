@@ -20,6 +20,7 @@
 #include "capture/CaptureSources.h"
 #include "capture/FolderLibraryScanner.h"
 #include "capture/LibraryScanner.h"
+#include "capture/MediaInstant.h"
 #include "capture/MediaImport.h"
 #include "capture/ScanState.h"
 #include "fake/FakeCaptureIndex.h"
@@ -41,6 +42,91 @@ QByteArray jpegFill(const QColor &color, int w, int h, const QByteArray &salt = 
     buf.open(QIODevice::WriteOnly);
     img.save(&buf, "JPEG", 92);
     return bytes;
+}
+
+void put16le(QByteArray &out, quint16 v)
+{
+    out.append(char(v & 0xFF));
+    out.append(char((v >> 8) & 0xFF));
+}
+
+void put32le(QByteArray &out, quint32 v)
+{
+    out.append(char(v & 0xFF));
+    out.append(char((v >> 8) & 0xFF));
+    out.append(char((v >> 16) & 0xFF));
+    out.append(char((v >> 24) & 0xFF));
+}
+
+void put16be(QByteArray &out, quint16 v)
+{
+    out.append(char((v >> 8) & 0xFF));
+    out.append(char(v & 0xFF));
+}
+
+QByteArray jpegExif(const QString &dateTimeOriginal, const QString &offset)
+{
+    QByteArray dtBytes = dateTimeOriginal.toUtf8();
+    if (!dtBytes.isEmpty() && dtBytes.size() < 20)
+        dtBytes.append('\0');
+    QByteArray offBytes = offset.toUtf8();
+    if (!offBytes.isEmpty())
+        offBytes.append('\0');
+    const quint32 ifd0 = 8;
+    const quint32 ifd0Size = 2 + 12 + 4;
+    const quint32 exifIfd = ifd0 + ifd0Size;
+    int exifCount = 0;
+    if (!dtBytes.isEmpty())
+        ++exifCount;
+    if (!offBytes.isEmpty())
+        ++exifCount;
+    const quint32 exifIfdSize = 2 + quint32(exifCount) * 12 + 4;
+    const quint32 dtOff = exifIfd + exifIfdSize;
+    const quint32 offOff = dtOff + quint32(dtBytes.size());
+
+    QByteArray tiff;
+    tiff.append("II");
+    put16le(tiff, 42);
+    put32le(tiff, ifd0);
+    put16le(tiff, 1);
+    put16le(tiff, 0x8769);
+    put16le(tiff, 4);
+    put32le(tiff, 1);
+    put32le(tiff, exifIfd);
+    put32le(tiff, 0);
+    put16le(tiff, quint16(exifCount));
+    if (!dtBytes.isEmpty()) {
+        put16le(tiff, 0x9003);
+        put16le(tiff, 2);
+        put32le(tiff, quint32(dtBytes.size()));
+        put32le(tiff, dtOff);
+    }
+    if (!offBytes.isEmpty()) {
+        put16le(tiff, 0x9011);
+        put16le(tiff, 2);
+        put32le(tiff, quint32(offBytes.size()));
+        put32le(tiff, offOff);
+    }
+    put32le(tiff, 0);
+    tiff.append(dtBytes);
+    tiff.append(offBytes);
+
+    QByteArray payload;
+    payload.append("Exif");
+    payload.append(char(0));
+    payload.append(char(0));
+    payload.append(tiff);
+
+    QByteArray jpeg;
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xD8));
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xE1));
+    put16be(jpeg, quint16(payload.size() + 2));
+    jpeg.append(payload);
+    jpeg.append(char(0xFF));
+    jpeg.append(char(0xD9));
+    return jpeg;
 }
 
 QString shaHex(const QByteArray &bytes)
@@ -166,9 +252,11 @@ private slots:
     void api29DateAddedMarkAdvancesOnApprove();
     void folderThumbnailNotFullDecode();
     void folderEnumerateMetadataNotFullBytes();
+    void folderExifDateTakenBeatsLyingMtime();
     void folderMimeNotHardcodedJpeg();
     void approveHollowFolderItemLoadsBytes();
     void approveHollowFakeStillEmpty();
+    void hollowEnumerateDoesNotLoadBytesUntilApprove();
     void folderLoadBytesErrorsAndHits();
     void defaultLoadBytesReadsEnumerate();
     void emptyShaWatermarkComparesSizeOnly();
@@ -407,6 +495,34 @@ void TstLibraryScan::folderEnumerateMetadataNotFullBytes()
              "enumerate must not readAll every matching file");
 }
 
+void TstLibraryScan::folderExifDateTakenBeatsLyingMtime()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = jpegExif(QStringLiteral("2026:09:28 15:00:00"),
+                                      QStringLiteral("+00:00"));
+    const JpegExif exif = parseJpegExif(bytes);
+    QVERIFY(exif.hasA1);
+    QCOMPARE(exif.utc, utc(9, 28));
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("lying.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    QVERIFY(stampFile(path, QDateTime(QDate(2020, 1, 1), QTime(0, 0, 0), QTimeZone::UTC)));
+    FolderLibraryScanner folder;
+    folder.setFolder(dir.path());
+    const QVector<LibraryItem> listed = folder.enumerate();
+    QCOMPARE(listed.size(), 1);
+    QVERIFY(listed.at(0).bytes.isEmpty());
+    QVERIFY(listed.at(0).dateTakenMs > 0);
+    QCOMPARE(QDateTime::fromMSecsSinceEpoch(listed.at(0).dateTakenMs, QTimeZone::UTC).date(),
+             QDate(2026, 9, 28));
+    Harness h;
+    h.scan.setScanner(&folder);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.offers().at(0).bind.dayDate, QStringLiteral("2026-09-28"));
+    QVERIFY(h.scan.offers().at(0).item.bytes.isEmpty());
+}
+
 void TstLibraryScan::folderMimeNotHardcodedJpeg()
 {
     QTemporaryDir dir;
@@ -473,11 +589,29 @@ void TstLibraryScan::approveHollowFakeStillEmpty()
     hollow.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
     h.scanner.all.append(hollow);
     h.scan.open();
-    if (!h.scan.offers().isEmpty()) {
-        QCOMPARE(h.scan.approve(QStringLiteral("hollow")).added, 0);
-        QVERIFY(h.scanner.loadCount >= 1);
-        QCOMPARE(h.scanner.lastLoadKey, QStringLiteral("hollow"));
-    }
+    QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.approve(QStringLiteral("hollow")).added, 0);
+    QVERIFY(h.scanner.loadCount >= 1);
+    QCOMPARE(h.scanner.lastLoadKey, QStringLiteral("hollow"));
+}
+
+void TstLibraryScan::hollowEnumerateDoesNotLoadBytesUntilApprove()
+{
+    Harness h;
+    LibraryItem hollow = photoItem(QStringLiteral("hollow"), 3, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "count"));
+    hollow.bytes = QByteArray();
+    hollow.thumbnail = jpegFill(Qt::red, 16, 16, "count-t");
+    hollow.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    h.scanner.all.append(hollow);
+    QCOMPARE(h.scanner.enumerate().size(), 1);
+    QCOMPARE(h.scanner.loadCount, 0);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scanner.loadCount, 0);
+    QCOMPARE(h.scan.approve(QStringLiteral("hollow")).added, 0);
+    QCOMPARE(h.scanner.loadCount, 1);
+    QCOMPARE(h.scanner.lastLoadKey, QStringLiteral("hollow"));
 }
 
 
@@ -862,6 +996,12 @@ void TstLibraryScan::androidScannerDeniedOnDesktopAndEnumeratesMediaStore()
              "MediaStore query sits inside Q_OS_ANDROID");
     QVERIFY2(!desktopBody.contains("MediaStore"),
              "desktop enumerate must not compile a MediaStore query");
+    const int appendAt = androidBody.indexOf("appendCollection");
+    QVERIFY(appendAt >= 0);
+    const int loadAt = androidBody.indexOf("::loadBytes");
+    QVERIFY2(loadAt > appendAt, "Android loadBytes opens one URI on approve");
+    QVERIFY2(!androidBody.mid(appendAt, loadAt - appendAt).contains("readAll"),
+             "Q_OS_ANDROID enumerate must not readAll the whole file");
     const QByteArray scan = readRepo(QStringLiteral("client/capture/LibraryScanner.cpp"));
     QVERIFY2(scan.contains("Pick photos yourself."),
              "picker remains fallback on Partial/Denied");

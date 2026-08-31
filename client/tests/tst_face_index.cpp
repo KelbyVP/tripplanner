@@ -100,6 +100,7 @@ private slots:
     void secondIdlePassDoesNotDuplicateCapture();
     void indexVisibleSkipsKnownIdBeforeOpen();
     void indexVisibleOpensBytesForNewId();
+    void indexVisibleZeroFaceSkipsSecondOpen();
     void indexIdleKnownIdDoesNotDetect();
 };
 
@@ -501,6 +502,27 @@ void TstFaceIndex::indexVisibleOpensBytesForNewId()
     QCOMPARE(idx.indexVisible(&h.index, root), 1);
     QCOMPARE(idx.opens, 1);
     QCOMPARE(det.calls, 3);
+}
+
+void TstFaceIndex::indexVisibleZeroFaceSkipsSecondOpen()
+{
+    Harness h;
+    CountingFaceIndex idx(h.tmp.path(), QStringLiteral("scope-a"));
+    FakeFaceDetector det;
+    idx.setDetector(&det);
+    h.cap.takePhoto();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const QString root = QDir(h.tmp.path()).filePath(QStringLiteral("captures"));
+    QCOMPARE(idx.indexVisible(&h.index, root), 0);
+    QCOMPARE(idx.opens, 1);
+    QCOMPARE(det.calls, 1);
+    QVERIFY(idx.faces().isEmpty());
+    QVERIFY(idx.knowsCapture(h.index.listVisible().at(0).id));
+
+    idx.opens = 0;
+    QCOMPARE(idx.indexVisible(&h.index, root), 0);
+    QCOMPARE(idx.opens, 0);
+    QCOMPARE(det.calls, 1);
 }
 
 void TstFaceIndex::indexIdleKnownIdDoesNotDetect()

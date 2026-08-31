@@ -225,6 +225,8 @@ QByteArray FaceIndex::openBytes(const QString &absolutePath) const
 bool FaceIndex::knowsCapture(const QString &captureId) const
 {
     ensureLoaded();
+    if (m_seenCaptures.contains(captureId))
+        return true;
     for (const FaceRow &row : m_faces) {
         if (row.captureId == captureId)
             return true;
@@ -258,11 +260,10 @@ int FaceIndex::indexIdle(const QByteArray &image, const QString &captureId)
     ensureLoaded();
     if (m_blocked || indexPath().isEmpty() || !m_detector)
         return 0;
-    for (const FaceRow &row : m_faces) {
-        if (row.captureId == captureId)
-            return 0;
-    }
+    if (knowsCapture(captureId))
+        return 0;
     const QVector<DetectedFace> boxes = m_detector->detect(image);
+    m_seenCaptures.insert(captureId);
     int added = 0;
     for (const DetectedFace &box : boxes) {
         FaceRow row;

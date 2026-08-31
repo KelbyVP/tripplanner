@@ -1,10 +1,8 @@
 #include "capture/AndroidLibraryScanner.h"
 
 #ifdef Q_OS_ANDROID
-#include <QBuffer>
 #include <QDateTime>
 #include <QFile>
-#include <QImage>
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QStringList>
@@ -25,17 +23,48 @@ bool permissionGranted(const QString &perm)
     return future.result() == QtAndroidPrivate::Authorized;
 }
 
-QByteArray thumbnailJpeg(const QByteArray &bytes)
+QByteArray thumbnailFromUri(const QJniObject &resolver, const QJniObject &uri)
 {
-    QImage img = QImage::fromData(bytes);
-    if (img.isNull())
+    if (!resolver.isValid() || !uri.isValid())
         return {};
-    if (img.width() > 64 || img.height() > 64)
-        img = img.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    QByteArray out;
-    QBuffer buf(&out);
-    buf.open(QIODevice::WriteOnly);
-    img.save(&buf, "JPEG", 70);
+    QJniObject size("android/util/Size", "(II)V", jint(64), jint(64));
+    if (!size.isValid())
+        return {};
+    QJniObject bitmap = resolver.callObjectMethod(
+        "loadThumbnail",
+        "(Landroid/net/Uri;Landroid/util/Size;Landroid/os/CancellationSignal;)Landroid/graphics/Bitmap;",
+        uri.object(),
+        size.object(),
+        nullptr);
+    QJniEnvironment env;
+    if (env.checkAndClearExceptions() || !bitmap.isValid())
+        return {};
+    QJniObject stream("java/io/ByteArrayOutputStream", "()V");
+    if (!stream.isValid())
+        return {};
+    QJniObject jpeg = QJniObject::getStaticObjectField(
+        "android/graphics/Bitmap$CompressFormat",
+        "JPEG",
+        "Landroid/graphics/Bitmap$CompressFormat;");
+    if (!jpeg.isValid())
+        return {};
+    bitmap.callMethod<jboolean>(
+        "compress",
+        "(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z",
+        jpeg.object(),
+        jint(70),
+        stream.object());
+    if (env.checkAndClearExceptions())
+        return {};
+    QJniObject bytesObj = stream.callObjectMethod("toByteArray", "()[B");
+    if (env.checkAndClearExceptions() || !bytesObj.isValid())
+        return {};
+    const auto array = bytesObj.object<jbyteArray>();
+    if (!array)
+        return {};
+    const jsize n = env->GetArrayLength(array);
+    QByteArray out(int(n), 0);
+    env->GetByteArrayRegion(array, 0, n, reinterpret_cast<jbyte *>(out.data()));
     return out;
 }
 
@@ -138,11 +167,8 @@ void appendCollection(QVector<LibraryItem> *out, const QJniObject &resolver,
         item.relativePath = cursorString(cursor, QStringLiteral("relative_path"));
         if (item.relativePath.isEmpty())
             item.relativePath = item.filename;
-        QFile file(item.key);
-        if (file.open(QIODevice::ReadOnly))
-            item.bytes = file.readAll();
         if (!video)
-            item.thumbnail = thumbnailJpeg(item.bytes);
+            item.thumbnail = thumbnailFromUri(resolver, itemUri);
         out->append(item);
     }
     cursor.callMethod<void>("close", "()V");
@@ -222,6 +248,16 @@ QVector<LibraryItem> AndroidLibraryScanner::enumerate() const
     return out;
 }
 
+QByteArray AndroidLibraryScanner::loadBytes(const QString &key) const
+{
+    if (key.isEmpty())
+        return {};
+    QFile file(key);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
 #else
 
 LibraryAccess AndroidLibraryScanner::access() const
@@ -251,6 +287,12 @@ int AndroidLibraryScanner::apiLevel() const
 
 QVector<LibraryItem> AndroidLibraryScanner::enumerate() const
 {
+    return {};
+}
+
+QByteArray AndroidLibraryScanner::loadBytes(const QString &key) const
+{
+    Q_UNUSED(key);
     return {};
 }
 

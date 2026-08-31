@@ -461,13 +461,36 @@ void TstSpeechController::speechLibDoesNotLinkMultimedia()
     QVERIFY2(!speechCmake.contains("Multimedia"),
              "K20: TripPlannerSpeech must not link Qt6::Multimedia");
     const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
-    QVERIFY2(!client.contains("target_link_libraries(TripPlannerClient")
-                 || !QByteArray(client).contains(
-                     "target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit "
-                     "TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml Qt6::Multimedia"),
-             "K20: Client must not link Qt6::Multimedia");
     QVERIFY2(!client.contains("QtMediaSource.cpp"),
              "K20: QtMediaSource.cpp stays off Client");
+    QByteArray stripped;
+    stripped.reserve(client.size());
+    for (int i = 0; i < client.size(); ++i) {
+        if (client.at(i) == '#') {
+            while (i < client.size() && client.at(i) != '\n')
+                ++i;
+            if (i < client.size())
+                stripped += client.at(i);
+            continue;
+        }
+        stripped += client.at(i);
+    }
+    int search = 0;
+    const QByteArray needle = QByteArrayLiteral("target_link_libraries(TripPlannerClient");
+    int found = 0;
+    while (true) {
+        const int at = stripped.indexOf(needle, search);
+        if (at < 0)
+            break;
+        const int close = stripped.indexOf(')', at);
+        QVERIFY(close > at);
+        const QByteArray args = stripped.mid(at, close - at);
+        QVERIFY2(!args.contains("Multimedia"),
+                 "K20: TripPlannerClient must not link Qt6::Multimedia");
+        ++found;
+        search = close + 1;
+    }
+    QVERIFY2(found >= 1, "TripPlannerClient target_link_libraries must exist");
 }
 
 QTEST_MAIN(TstSpeechController)
