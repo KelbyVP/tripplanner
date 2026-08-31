@@ -515,6 +515,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "features\today\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "features\leave-by\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtMediaSource.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OnnxFaceBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),
     "--excluded_sources", $QtPrefix,
@@ -592,6 +593,7 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # main.cpp defines main(), so no test binary can link it.
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
 # QtMediaSource.cpp is the Multimedia wrapper; hardware lines are not a ctest path.
+# OnnxFaceBackend.cpp is the ONNX wrapper; ctest never loads yunet/sface.
 $missing = @()
 $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
@@ -599,6 +601,7 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "main.cpp") { return }
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
+        if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
         if ($_.FullName -match '[\\/]tests[\\/]') { return }
         if ($_.FullName -match '[\\/]pb_hooks[\\/]') { return }
         if ($_.FullName -match '[\\/]_work[\\/]') { return }

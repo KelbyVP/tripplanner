@@ -13,6 +13,7 @@ qt_add_library(TripPlannerClient STATIC
     capture/CaptureClock.cpp
     capture/CaptureController.cpp
     capture/CaptureStorage.cpp
+    faces/FaceIndex.cpp
     platform/PlatformServices.cpp
     TripRepositorySignals.h
 )

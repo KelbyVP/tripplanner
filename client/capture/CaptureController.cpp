@@ -2,9 +2,11 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureStorage.h"
+#include "faces/FaceIndex.h"
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QJsonObject>
 #include <QQmlEngine>
 #include <QStandardPaths>
@@ -193,6 +195,31 @@ void CaptureController::setIndex(CaptureIndex *index)
 {
     m_index = index;
     refreshRecent();
+}
+
+void CaptureController::setFaceIndex(FaceIndex *index)
+{
+    m_faceIndex = index;
+}
+
+void CaptureController::indexIdle()
+{
+    if (!m_faceIndex || !m_index)
+        return;
+    const QVector<CaptureRecord> rows = m_index->listVisible();
+    for (const CaptureRecord &row : rows) {
+        QString rel = row.path;
+        if (row.kind == kVideo)
+            rel = row.poster;
+        if (rel.isEmpty())
+            continue;
+        if (row.kind != kPhoto && row.kind != kVideo)
+            continue;
+        QFile file(QDir(m_mediaRoot).filePath(rel));
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        m_faceIndex->indexIdle(file.readAll(), row.id);
+    }
 }
 
 void CaptureController::setAppStatePath(const QString &path)

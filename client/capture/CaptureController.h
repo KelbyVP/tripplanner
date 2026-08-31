@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QVector>
 
+class FaceIndex;
+
 /// Reverse-chronological visible capture rows for CaptureScreen.
 class CaptureRecentModel : public QAbstractListModel
 {
@@ -93,6 +95,8 @@ public:
                     LocationSource *, StorageSource *);
     void setProductionMedia(MediaSource *media);
     void setIndex(CaptureIndex *); // not owned
+    void setFaceIndex(FaceIndex *); // not owned
+    void indexIdle();
 
     void setAppStatePath(const QString &path);
     void setMediaRoot(const QString &root);
@@ -123,6 +127,7 @@ private:
 
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
+    FaceIndex *m_faceIndex{nullptr};
     MediaSource *m_productionMedia{nullptr};
     MediaSource *m_media{nullptr};
     ClockSource *m_clock{nullptr};

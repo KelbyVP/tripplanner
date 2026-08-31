@@ -41,6 +41,15 @@ tp_add_cpp_test(tst_capture_video tst_capture_video.cpp
 tp_add_cpp_test(tst_capture_storage tst_capture_storage.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_face_signature tst_face_signature.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_face_index tst_face_index.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_face_backend tst_face_backend.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp

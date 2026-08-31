@@ -1,0 +1,68 @@
+#pragma once
+
+#include "faces/FaceDetector.h"
+#include "faces/FaceSignature.h"
+
+#include <QString>
+#include <QVector>
+
+class FaceEmbedder;
+
+struct FaceRow {
+    QString id;
+    QString captureId;
+    DetectedFace box;
+    QVector<float> embedding;
+};
+
+struct FaceMatchRow {
+    QString id;
+    QString faceId;
+    QString userId;
+};
+
+struct GalleryRow {
+    QString id;
+    QString userId;
+    QVector<float> embedding;
+};
+
+/// One faces/<scopeId>/index.json. Never holds face_signature. Idle only (K36).
+class FaceIndex
+{
+public:
+    FaceIndex(const QString &appDataRoot, const QString &scopeId);
+
+    QString path() const;
+    QString refuseReason() const;
+
+    void setDetector(FaceDetector *detector);
+    void setEmbedder(FaceEmbedder *embedder);
+
+    int indexIdle(const QByteArray &image, const QString &captureId);
+
+    QVector<FaceRow> faces() const;
+    QVector<FaceMatchRow> matches() const;
+    QVector<GalleryRow> gallery() const;
+
+    void addMatch(const QString &faceId, const QString &userId);
+    void addGallery(const QString &userId, const QVector<float> &embedding);
+
+    float bestCosine(const QVector<float> &probe, const FaceSignature &signature) const;
+
+private:
+    QString indexPath() const;
+    void ensureLoaded() const;
+    bool save() const;
+
+    QString m_root;
+    QString m_scopeId;
+    FaceDetector *m_detector{nullptr};
+    FaceEmbedder *m_embedder{nullptr};
+    mutable bool m_loaded{false};
+    mutable bool m_blocked{false};
+    mutable QString m_refuse;
+    mutable QVector<FaceRow> m_faces;
+    mutable QVector<FaceMatchRow> m_matches;
+    mutable QVector<GalleryRow> m_gallery;
+};

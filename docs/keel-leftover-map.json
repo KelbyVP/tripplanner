@@ -59,6 +59,7 @@
     "CMakeLists.txt",
     "CLAUDE.md",
     "README.md",
+    "handoff.md",
     "package.json",
     "package-lock.json",
     ".gitignore",
