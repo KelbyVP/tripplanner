@@ -19,6 +19,7 @@
 #include "JsonFileStore.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
+#include "capture/QtLocationSource.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePhotoPicker.h"
 #include "fake/FakePlatformServices.h"
@@ -58,6 +59,14 @@ QString sourceBlob(const QString &relative)
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return {};
     return QString::fromUtf8(file.readAll());
+}
+
+QByteArray readRepo(const QString &relative)
+{
+    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return file.readAll();
 }
 
 struct Harness {
@@ -115,6 +124,8 @@ private slots:
     void recentModelIsReverseChronological();
     void clipCapToastsLimit();
     void createReturnsIdleSingleton();
+    void createWithoutProductionMediaDoesNotSaveFixtureBytes();
+    void wireProductionPlantsNoFakeAndMainConstructsGraph();
     void modeAndQualityRejectUnknown();
     void emptyBytesAndEmptyRootDoNotToastSaved();
     void idleNoOpsAndNullSources();
@@ -395,6 +406,89 @@ void TstCaptureController::createReturnsIdleSingleton()
     created->setIndex(nullptr);
     created->setSources(nullptr, nullptr, nullptr, nullptr);
     CaptureController::setProductionRootForTest(QString());
+}
+
+void TstCaptureController::createWithoutProductionMediaDoesNotSaveFixtureBytes()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    CaptureController::instance()->setProductionMedia(nullptr);
+    QQmlEngine engine;
+    CaptureController *cap = CaptureController::create(&engine, nullptr);
+    QVERIFY(cap);
+    cap->startVoice();
+    cap->stopVoice();
+    QCOMPARE(cap->toast(), QStringLiteral("Need the mic"));
+    QCOMPARE(cap->state(), QStringLiteral("denied"));
+    cap->takePhoto();
+    QCOMPARE(cap->toast(), QStringLiteral("Need the camera"));
+    cap->startVideo();
+    QCOMPARE(cap->toast(), QStringLiteral("Need the camera"));
+    FakeLocationSource loc;
+    cap->setLocationSource(&loc);
+    cap->setLocationSource(nullptr);
+    QDirIterator it(tmp.path(), QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QByteArray bytes = readRaw(it.next());
+        QVERIFY(bytes != kPhoto);
+        QVERIFY(bytes != kVoice);
+        QVERIFY(bytes != kVideo);
+    }
+    cap->setIndex(nullptr);
+    cap->setSources(nullptr, nullptr, nullptr, nullptr);
+    CaptureController::setProductionRootForTest(QString());
+}
+
+void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
+{
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY2(!ctrl.contains("FakeMediaSource"), "wireProduction plants no FakeMediaSource");
+    QVERIFY2(!ctrl.contains("FakeLocationSource"), "wireProduction plants no FakeLocationSource");
+    const int createAt = ctrl.indexOf("CaptureController::create");
+    const int nextFn = ctrl.indexOf("void CaptureController::", createAt + 1);
+    QVERIFY(createAt >= 0);
+    QVERIFY(nextFn > createAt);
+    const QByteArray createBody = ctrl.mid(createAt, nextFn - createAt);
+    QVERIFY2(createBody.contains("scanOnOpen"), "ScanSession::open from create()");
+    const int wireAt = ctrl.indexOf("CaptureController::wireProduction");
+    QVERIFY(wireAt >= 0);
+    const QByteArray wireBody = ctrl.mid(wireAt);
+    QVERIFY2(wireBody.contains("QTimer::timeout"), "face idle timer armed");
+    QVERIFY2(wireBody.contains("&CaptureController::indexIdle"),
+             "face idle timer calls indexIdle");
+    QVERIFY2(wireBody.contains("m_faceIdle.start()"), "face idle timer started");
+
+    const QByteArray main = readRepo(QStringLiteral("app/main.cpp"));
+    QVERIFY2(main.contains("setScanner"), "main.cpp constructs the scanner");
+    QVERIFY2(main.contains("setFaceIndex"), "main.cpp constructs FaceIndex");
+    QVERIFY2(main.contains("QtLocationSource"), "main.cpp constructs QtLocationSource");
+    QVERIFY2(main.contains("OnnxFaceBackend"), "main.cpp constructs OnnxFaceBackend");
+    QVERIFY2(main.contains("OcecEyeBackend"), "main.cpp constructs OcecEyeBackend");
+    QVERIFY2(main.contains("setLocationSource"), "main.cpp binds last-known GNSS");
+
+    const QByteArray loc = readRepo(QStringLiteral("client/capture/QtLocationSource.cpp"));
+    QVERIFY2(loc.contains("getLastKnownLocation") || loc.contains("lastKnown"),
+             "QtLocationSource is last-known only");
+    QVERIFY2(!loc.contains("requestLocationUpdates"), "no live GNSS updates");
+    QVERIFY2(!loc.contains("startUpdates"), "no live GNSS updates");
+
+    const QByteArray today = readRepo(QStringLiteral("features/today/TodayViewModel.cpp"));
+    QVERIFY2(today.contains("tripWindowFrom(m_repo->days())"),
+             "notifyAll calls tripWindowFrom(m_repo->days())");
+    QVERIFY2(today.contains("ScanSession::instance()->setTripWindow"),
+             "notifyAll calls ScanSession::setTripWindow");
+
+    QtLocationSource gnss;
+    QVERIFY(!gnss.coords().has_value());
+    QVERIFY(!gnss.coords().has_value());
+    QCOMPARE(gnss.accuracyM(), 0.0);
+    QVERIFY(gnss.placeName().isEmpty());
+    QCOMPARE(gnss.fixTimestampMs(), 0);
+
+    CaptureController bare(nullptr);
+    FakeLocationSource stored;
+    bare.setLocationSource(&stored);
 }
 
 void TstCaptureController::modeAndQualityRejectUnknown()

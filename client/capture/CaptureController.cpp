@@ -1,6 +1,7 @@
 #include "capture/CaptureController.h"
 
 #include "capture/CaptureStorage.h"
+#include "capture/ScanState.h"
 
 #include <QDir>
 #include <QQmlEngine>
@@ -45,6 +46,8 @@ CaptureController *CaptureController::create(QQmlEngine *, QJSEngine *)
 {
     CaptureController *cap = instance();
     cap->wireProduction();
+    cap->notePositionFix();
+    cap->scanOnOpen();
     QQmlEngine::setObjectOwnership(cap, QQmlEngine::CppOwnership);
     return cap;
 }
@@ -112,6 +115,13 @@ void CaptureController::setProductionMedia(MediaSource *media)
     m_productionMedia = media;
     if (m_wired && media)
         m_session.setMedia(media);
+}
+
+void CaptureController::setLocationSource(LocationSource *location)
+{
+    m_productionLocation = location;
+    if (m_wired)
+        m_session.setLocation(location);
 }
 
 void CaptureController::setIndex(CaptureIndex *index)
@@ -220,13 +230,15 @@ void CaptureController::wireProduction()
     setPlatform(stubPlatformServices());
     static FileCaptureIndex idx(captures, *stubPlatformServices());
     setIndex(&idx);
-    static FakeMediaSource media;
     static SystemClockSource clock;
-    static FakeLocationSource location;
     static CaptureStorage storage;
     storage.setRoot(captures);
-    MediaSource *chosen = m_productionMedia ? m_productionMedia : &media;
-    setSources(chosen, &clock, &location, &storage);
+    setSources(m_productionMedia, &clock, m_productionLocation, &storage);
+    static ScanState scanState(captures);
+    setScanState(&scanState);
+    m_faceIdle.setInterval(15000);
+    connect(&m_faceIdle, &QTimer::timeout, this, &CaptureController::indexIdle);
+    m_faceIdle.start();
 }
 
 void CaptureController::drain()

@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "HeroResolve.h"
 #include "ITripRepository.h"
@@ -21,6 +22,7 @@ class TstFixtureTrip : public QObject
 private slots:
     void loadsRealFixture();
     void instanceDaysMatchBundledFixture();
+    void fixtureDaysStaySeventeenWithoutC45ClosingPage();
     void loadNotifiesEveryReader();
 
     void daysArrayLoadsNDays();
@@ -147,6 +149,18 @@ void TstFixtureTrip::instanceDaysMatchBundledFixture()
     QVERIFY(trip);
     QCOMPARE(trip->days().size(), 17);
     QCOMPARE(trip->data().portTitle, QStringLiteral("Halifax, Canada"));
+}
+
+void TstFixtureTrip::fixtureDaysStaySeventeenWithoutC45ClosingPage()
+{
+    FixtureTrip *trip = FixtureTrip::instance();
+    QVERIFY(trip);
+    QCOMPARE(trip->days().size(), 17);
+    FixtureRepository repo(trip);
+    QCOMPARE(repo.days().size(), 17);
+    for (const DayRow &row : repo.days())
+        QVERIFY(row.date != QDate(2026, 10, 13));
+    QCOMPARE(repo.days().last().date, QDate(2026, 10, 12));
 }
 
 void TstFixtureTrip::loadNotifiesEveryReader()

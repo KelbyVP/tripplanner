@@ -171,6 +171,11 @@ void CaptureSession::setMedia(MediaSource *media)
         m_media = media;
 }
 
+void CaptureSession::setLocation(LocationSource *location)
+{
+    m_location = location;
+}
+
 void CaptureSession::setIndex(CaptureIndex *index)
 {
     m_index = index;

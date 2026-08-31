@@ -8,6 +8,7 @@
 
 #include <optional>
 
+#include "ITripRepository.h"
 #include "capture/DayBinder.h"
 
 namespace {
@@ -62,6 +63,7 @@ private slots:
     void oneDayOutsideEachSideKept();
     void noLocationStillKept();
     void outOfTripLocationStillKept();
+    void tripWindowFromAppendsC45ClosingDay();
     void coverageEdges();
 };
 
@@ -227,6 +229,61 @@ void TstDayBinder::outOfTripLocationStillKept()
     const BindResult r =
         bindDay(utc(QDate(2026, 9, 28), QTime(15, 0, 0)), escapeWindow(), home);
     QVERIFY(r.inWindow);
+}
+
+void TstDayBinder::tripWindowFromAppendsC45ClosingDay()
+{
+    QVERIFY(tripWindowFrom({}).days.isEmpty());
+
+    QVector<DayRow> days;
+    for (QDate d(2026, 9, 26); d <= QDate(2026, 10, 12); d = d.addDays(1)) {
+        DayRow row;
+        row.date = d;
+        row.id = QStringLiteral("day_") + d.toString(Qt::ISODate);
+        row.shipTimeOffsetMin = 120;
+        days.append(row);
+    }
+    QCOMPARE(days.size(), 17);
+    for (const DayRow &row : days)
+        QVERIFY(row.date != QDate(2026, 10, 13));
+
+    const TripWindow window = tripWindowFrom(days);
+    QCOMPARE(window.start, QDate(2026, 9, 26));
+    QCOMPARE(window.end, QDate(2026, 10, 12));
+    QCOMPARE(window.days.size(), 18);
+    QCOMPARE(window.days.last().date, QDate(2026, 10, 13));
+    QCOMPARE(window.days.last().shipOffsetMin, std::optional<int>{120});
+    QCOMPARE(window.days.last().id, QString());
+
+    const BindResult r = bindDay(utc(QDate(2026, 10, 12), QTime(10, 0, 0)), window);
+    QCOMPARE(r.dayDate, QStringLiteral("2026-10-12"));
+    QVERIFY(!r.needsDay);
+    QVERIFY(r.inWindow);
+
+    DayRow already;
+    already.date = QDate(2026, 10, 13);
+    already.id = QStringLiteral("kept");
+    already.shipTimeOffsetMin = 90;
+    QVector<DayRow> withClose = days;
+    withClose.insert(0, already);
+    const TripWindow present = tripWindowFrom(withClose);
+    QCOMPARE(present.days.size(), 18);
+    int closes = 0;
+    QString closeId;
+    for (const BinderDay &day : present.days) {
+        if (day.date != QDate(2026, 10, 13))
+            continue;
+        ++closes;
+        closeId = day.id;
+    }
+    QCOMPARE(closes, 1);
+    QCOMPARE(closeId, QStringLiteral("kept"));
+
+    const QByteArray today = readRepo(QStringLiteral("features/today/TodayViewModel.cpp"));
+    QVERIFY2(today.contains("tripWindowFrom(m_repo->days())"),
+             "notifyAll calls tripWindowFrom(m_repo->days())");
+    QVERIFY2(today.contains("ScanSession::instance()->setTripWindow"),
+             "notifyAll calls ScanSession::setTripWindow");
 }
 
 void TstDayBinder::coverageEdges()

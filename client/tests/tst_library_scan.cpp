@@ -182,7 +182,9 @@ private slots:
     void scanDoesNotScreenOrOfferSecondScope();
     void scanDoesNotInvokeTransport();
     void folderAndAndroidScannersExist();
+    void androidScannerDeniedOnDesktopAndEnumeratesMediaStore();
     void scanOnOpenToastsOnCapture();
+    void androidDeniedFallsBackToPicker();
     void rankFillsShortlistOnEveryNeedsDayOffer();
     void coverageEdges();
 };
@@ -695,6 +697,23 @@ void TstLibraryScan::folderAndAndroidScannersExist()
     QVERIFY(folder.enumerate().isEmpty());
 }
 
+void TstLibraryScan::androidScannerDeniedOnDesktopAndEnumeratesMediaStore()
+{
+#ifndef Q_OS_ANDROID
+    AndroidLibraryScanner android;
+    QCOMPARE(android.access(), LibraryAccess::Denied);
+    QVERIFY(android.enumerate().isEmpty());
+#endif
+    const QByteArray src = readRepo(QStringLiteral("client/capture/AndroidLibraryScanner.cpp"));
+    QVERIFY2(src.contains("Q_OS_ANDROID"), "MediaStore enumerate is Android-only");
+    QVERIFY2(src.contains("MediaStore"), "AndroidLibraryScanner enumerates MediaStore");
+    const QByteArray scan = readRepo(QStringLiteral("client/capture/LibraryScanner.cpp"));
+    QVERIFY2(scan.contains("Pick photos yourself."),
+             "picker remains fallback on Partial/Denied");
+    QVERIFY2(scan.contains("FallbackPicker"),
+             "picker remains fallback on Partial/Denied");
+}
+
 void TstLibraryScan::scanOnOpenToastsOnCapture()
 {
     Harness h;
@@ -706,6 +725,17 @@ void TstLibraryScan::scanOnOpenToastsOnCapture()
     QCOMPARE(h.cap.toast(), QStringLiteral("Pick photos yourself."));
     h.cap.scanOnOpen();
     QCOMPARE(h.scanner.promptCount(), 0);
+}
+
+void TstLibraryScan::androidDeniedFallsBackToPicker()
+{
+    Harness h;
+    AndroidLibraryScanner android;
+    h.cap.setScanner(&android);
+    h.cap.setScanState(&h.state);
+    h.cap.scanOnOpen();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Pick photos yourself."));
+    QVERIFY(h.cap.rankedOffers().isEmpty());
 }
 
 void TstLibraryScan::rankFillsShortlistOnEveryNeedsDayOffer()

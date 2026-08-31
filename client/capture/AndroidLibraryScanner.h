@@ -2,7 +2,7 @@
 
 #include "capture/LibraryScanner.h"
 
-/// Android MediaStore enumerator. On desktop this is a denied stub.
+/// Android MediaStore enumerator. Desktop is Denied; picker is the fallback.
 class AndroidLibraryScanner : public LibraryScanner
 {
 public:

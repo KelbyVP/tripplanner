@@ -34,6 +34,7 @@ qt_add_library(TripPlannerClient STATIC
     capture/EyeState.cpp
     capture/MediaInstant.cpp
     capture/DayBinder.cpp
+    capture/QtLocationSource.cpp
     capture/blockhash.c
     faces/FaceIndex.cpp
     platform/PlatformServices.cpp

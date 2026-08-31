@@ -162,6 +162,10 @@ void TstCaptureStorage::productionWiresCaptureStorageOnClient()
              "QtMediaSource.cpp stays off Client");
     QVERIFY2(ctrl.contains("CaptureStorage"),
              "wireProduction uses CaptureStorage");
+    QVERIFY2(!ctrl.contains("FakeMediaSource"),
+             "wireProduction plants no FakeMediaSource");
+    QVERIFY2(!ctrl.contains("FakeLocationSource"),
+             "wireProduction plants no FakeLocationSource");
 }
 
 QTEST_MAIN(TstCaptureStorage)

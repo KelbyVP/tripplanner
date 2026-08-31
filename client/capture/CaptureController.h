@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 
 class FaceIndex;
@@ -73,6 +74,7 @@ public:
     void setSources(MediaSource *, ClockSource *,
                     LocationSource *, StorageSource *);
     void setProductionMedia(MediaSource *media);
+    void setLocationSource(LocationSource *location); // not owned
     void setIndex(CaptureIndex *); // not owned
     void setFaceIndex(FaceIndex *); // not owned
     void setSpeech(ISpeechController *); // not owned
@@ -107,6 +109,8 @@ private:
     ScanSession *m_scan{nullptr};
     PhotoPicker *m_picker{nullptr};
     MediaSource *m_productionMedia{nullptr};
+    LocationSource *m_productionLocation{nullptr};
+    QTimer m_faceIdle;
     bool m_importOpen{false};
     bool m_wired{false};
 };

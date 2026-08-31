@@ -8,10 +8,18 @@
 #include "LeaveByViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
+#include "capture/AndroidLibraryScanner.h"
 #include "capture/CaptureController.h"
+#include "capture/EyeState.h"
 #include "capture/FolderPhotoPicker.h"
+#include "capture/OcecEyeBackend.h"
+#include "capture/QtLocationSource.h"
 #include "capture/QtMediaSource.h"
+#include "faces/FaceIndex.h"
+#include "faces/OnnxFaceBackend.h"
 #include "speech/SpeechController.h"
+
+#include <QStandardPaths>
 
 #ifdef Q_OS_ANDROID
 #include "capture/AndroidPhotoPicker.h"
@@ -82,6 +90,22 @@ int main(int argc, char *argv[])
     CaptureController::instance()->setProductionMedia(&productionMedia);
     SpeechController speech;
     CaptureController::instance()->setSpeech(&speech);
+    QtLocationSource productionLocation;
+    CaptureController::instance()->setLocationSource(&productionLocation);
+    static AndroidLibraryScanner libraryScanner;
+    CaptureController::instance()->setScanner(&libraryScanner);
+    const QString appData =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    static FaceIndex faces(appData, QStringLiteral("personal"));
+    static OnnxFaceBackend onnx;
+    faces.setDetector(&onnx);
+    faces.setEmbedder(&onnx);
+    CaptureController::instance()->setFaceIndex(&faces);
+    static OcecEyeBackend ocec;
+    static EyeState eye;
+    eye.setDetector(&onnx);
+    eye.setClassifier(&ocec);
+    CaptureController::instance()->setEye(&eye);
 #ifdef Q_OS_ANDROID
     static AndroidPhotoPicker androidPicker;
     CaptureController::instance()->setPicker(&androidPicker);

@@ -73,6 +73,7 @@ public:
     void setSources(MediaSource *media, ClockSource *clock,
                     LocationSource *location, StorageSource *storage);
     void setMedia(MediaSource *media);
+    void setLocation(LocationSource *location);
     void setIndex(CaptureIndex *index);
     void setFaceIndex(FaceIndex *index);
     void setSpeech(ISpeechController *speech);

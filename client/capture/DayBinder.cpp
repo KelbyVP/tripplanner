@@ -92,6 +92,33 @@ void fillOccasionChips(BindResult *out, const QDateTime &utc, int offsetMin,
 
 } // namespace
 
+TripWindow tripWindowFrom(const QVector<DayRow> &days)
+{
+    TripWindow trip;
+    if (days.isEmpty())
+        return trip;
+    trip.start = days.first().date;
+    trip.end = days.last().date;
+    trip.days.reserve(days.size() + 1);
+    for (const DayRow &row : days) {
+        BinderDay day;
+        day.date = row.date;
+        day.id = row.id;
+        day.shipOffsetMin = row.shipTimeOffsetMin;
+        trip.days.append(day);
+    }
+    const QDate close = days.last().date.addDays(1);
+    for (const BinderDay &day : trip.days) {
+        if (day.date == close)
+            return trip;
+    }
+    BinderDay closing;
+    closing.date = close;
+    closing.shipOffsetMin = days.last().shipTimeOffsetMin;
+    trip.days.append(closing);
+    return trip;
+}
+
 BindResult bindDay(const QDateTime &utc, const TripWindow &trip,
                    std::optional<CaptureCoords> fix)
 {
