@@ -14,6 +14,7 @@
 #include "capture/CaptureController.h"
 #include "capture/ClockAnchor.h"
 #include "capture/LibraryScanner.h"
+#include "platform/IPlatformServices.h"
 #include "capture/ScanState.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeLibraryScanner.h"
@@ -108,6 +109,7 @@ private slots:
     void fileIndexRoundTripsAnchor();
     void coverageControllerAndIndex();
     void processRestartKeepsOsBootId();
+    void failedOsBootQueryIsNotZeroGuid();
 };
 
 void TstClockAnchor::grepFailsSleepStoppingClocks()
@@ -383,12 +385,28 @@ void TstClockAnchor::processRestartKeepsOsBootId()
     const QByteArray plat = readRepo(QStringLiteral("client/platform/PlatformServices.cpp"));
     QVERIFY2(plat.contains("BootIdentifier") || plat.contains("boot_id"),
              "production boot_id is an OS boot session, not a process UUID");
-    QVERIFY2(!plat.contains("createUuid"), "process UUID is not production boot_id");
+    QVERIFY2(plat.contains("bootIdFromOsQuery"), "failed OS query is fail-closed, not a static UUID");
     IPlatformServices *p = stubPlatformServices();
     const ClockAnchor a = sampleAnchor(*p, 1'000, 0, 0);
     const ClockAnchor b = sampleAnchor(*p, 2'000, 0, 0);
     QCOMPARE(a.bootId, b.bootId);
     QVERIFY(!a.bootId.isEmpty());
+}
+
+void TstClockAnchor::failedOsBootQueryIsNotZeroGuid()
+{
+    const QByteArray plat = readRepo(QStringLiteral("client/platform/PlatformServices.cpp"));
+    QVERIFY2(!plat.contains("android-boot"), "constant collides across reboots");
+    QVERIFY2(plat.contains("bootIdFromOsQuery"), "NTSTATUS/null must go through fail-closed helper");
+    const QString a = bootIdFromOsQuery(false, QUuid());
+    const QString b = bootIdFromOsQuery(false, QUuid());
+    QVERIFY(a != QStringLiteral("00000000-0000-0000-0000-000000000000"));
+    QVERIFY(b != QStringLiteral("00000000-0000-0000-0000-000000000000"));
+    QVERIFY(a != QStringLiteral("android-boot"));
+    QVERIFY(a != b);
+    const QUuid known(QStringLiteral("12345678-1234-4234-8234-1234567890ab"));
+    QCOMPARE(bootIdFromOsQuery(true, known),
+             known.toString(QUuid::WithoutBraces));
 }
 
 QTEST_MAIN(TstClockAnchor)

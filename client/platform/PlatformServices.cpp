@@ -53,17 +53,22 @@ public:
         using NtQuery = LONG(WINAPI *)(ULONG, void *, ULONG, ULONG *);
         auto ntq = reinterpret_cast<NtQuery>(GetProcAddress(
             GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation"));
+        if (!ntq)
+            return bootIdFromOsQuery(false, QUuid());
         BootEnv info{};
         ULONG got = 0;
-        ntq(90, &info, sizeof(info), &got);
-        return QUuid(info.BootIdentifier).toString(QUuid::WithoutBraces);
+        const LONG st = ntq(90, &info, sizeof(info), &got);
+        return bootIdFromOsQuery(st >= 0, QUuid(info.BootIdentifier));
 #elif defined(Q_OS_ANDROID)
         QFile f(QStringLiteral("/proc/sys/kernel/random/boot_id"));
-        if (f.open(QIODevice::ReadOnly | QIODevice::Text))
-            return QString::fromUtf8(f.readAll()).trimmed();
-        return QStringLiteral("android-boot");
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            const QString id = QString::fromUtf8(f.readAll()).trimmed();
+            if (!id.isEmpty())
+                return id;
+        }
+        return bootIdFromOsQuery(false, QUuid());
 #else
-        return QStringLiteral("boot");
+        return bootIdFromOsQuery(false, QUuid());
 #endif
     }
 };
@@ -74,4 +79,11 @@ IPlatformServices *stubPlatformServices()
 {
     static StubPlatformServices stub;
     return &stub;
+}
+
+QString bootIdFromOsQuery(bool ok, const QUuid &id)
+{
+    if (ok && !id.isNull())
+        return id.toString(QUuid::WithoutBraces);
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }

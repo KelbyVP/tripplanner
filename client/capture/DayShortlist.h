@@ -75,3 +75,6 @@ struct ShortlistInput {
 
 QSet<QDate> escapeScheduledJumpNights();
 DayShortlist rankNeedsDay(const ShortlistInput &in);
+/// Camera wall for a GPS (A2) photo. Distinct from gpsUtcMs so 5b can
+/// solve skew. Prefers DateTimeOriginal (alt), then DATE_TAKEN.
+qint64 gpsSessionWallMs(qint64 gpsUtcMs, qint64 dateTakenMs, qint64 altMs, bool hasAlt);

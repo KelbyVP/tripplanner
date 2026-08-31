@@ -65,6 +65,7 @@ QDateTime parseExifDate(const QString &text)
 
 struct ExifInstant {
     QDateTime utc;
+    QDateTime naiveWall;
     bool hasA1{false};
     bool hasA2{false};
 };
@@ -191,6 +192,8 @@ ExifInstant parseJpegExif(const QByteArray &jpeg)
                         out.hasA1 = true;
                         out.utc = instant.toUTC();
                     }
+                } else if (parsed.isValid()) {
+                    out.naiveWall = QDateTime(parsed.date(), parsed.time(), QTimeZone::UTC);
                 }
                 if (gpsOff) {
                     const QDateTime gps = parseGpsIfd(base, size, le, gpsOff);
@@ -370,9 +373,15 @@ MediaInstant resolveMediaInstant(const MediaInstantInput &in)
     if (exif.hasA1)
         return fromUtc(exif.utc, QStringLiteral("A1"), QStringLiteral("exif"),
                        InstantConfidence::High);
-    if (exif.hasA2)
-        return fromUtc(exif.utc, QStringLiteral("A2"), QStringLiteral("exif"),
-                       InstantConfidence::High);
+    if (exif.hasA2) {
+        MediaInstant out = fromUtc(exif.utc, QStringLiteral("A2"), QStringLiteral("exif"),
+                                   InstantConfidence::High);
+        if (exif.naiveWall.isValid() && exif.naiveWall != exif.utc) {
+            out.hasAlt = true;
+            out.altUtc = exif.naiveWall;
+        }
+        return out;
+    }
     if (in.dateTakenMs > 0)
         return fromUtc(QDateTime::fromMSecsSinceEpoch(in.dateTakenMs, QTimeZone::UTC),
                        QStringLiteral("A3"), QStringLiteral("mtime_derived"),

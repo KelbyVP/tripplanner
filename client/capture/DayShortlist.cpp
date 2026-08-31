@@ -292,6 +292,15 @@ std::optional<DayShortlist> gpsSession(const ShortlistInput &in)
 
 } // namespace
 
+qint64 gpsSessionWallMs(qint64 gpsUtcMs, qint64 dateTakenMs, qint64 altMs, bool hasAlt)
+{
+    if (hasAlt && altMs != gpsUtcMs)
+        return altMs;
+    if (dateTakenMs > 0 && dateTakenMs != gpsUtcMs)
+        return dateTakenMs;
+    return gpsUtcMs;
+}
+
 QSet<QDate> escapeScheduledJumpNights()
 {
     // Corroboration only. Never a source of candidate offsets.
@@ -307,11 +316,6 @@ QSet<QDate> escapeScheduledJumpNights()
 
 DayShortlist rankNeedsDay(const ShortlistInput &in)
 {
-    if (const auto lib = libraryOrder(in))
-        return *lib;
-    if (const auto gps = gpsSession(in))
-        return *gps;
-
     if (in.item.selfDating && in.item.utcMs.has_value()) {
         const BindResult b = mapUtc(*in.item.utcMs, in.trip);
         if (missingBoundary(b))
@@ -328,6 +332,11 @@ DayShortlist rankNeedsDay(const ShortlistInput &in)
         }
         return failClosed(kNoZone, {}, false);
     }
+
+    if (const auto lib = libraryOrder(in))
+        return *lib;
+    if (const auto gps = gpsSession(in))
+        return *gps;
 
     const qint64 instant = in.item.utcMs.value_or(in.item.wallMs);
     int li = -1;

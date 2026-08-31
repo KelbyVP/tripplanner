@@ -56,7 +56,6 @@ NeedsDayItem offerToNeedsItem(const ScanOffer &o, const QString &device)
     NeedsDayItem item;
     item.id = o.key;
     const qint64 utc = o.instant.utc.toMSecsSinceEpoch();
-    item.wallMs = utc;
     item.utcMs = utc;
     item.offsetSource = o.instant.offsetSource;
     item.mediaRung = o.instant.rung;
@@ -68,7 +67,11 @@ NeedsDayItem offerToNeedsItem(const ScanOffer &o, const QString &device)
     item.cameraWritten = true;
     item.directory = QFileInfo(o.item.relativePath).path();
     item.hasGps = o.instant.rung == QLatin1String("A2");
-    item.gpsUtcMs = utc;
+    item.gpsUtcMs = item.hasGps ? utc : 0;
+    const qint64 altMs = o.instant.hasAlt ? o.instant.altUtc.toMSecsSinceEpoch() : 0;
+    item.wallMs = item.hasGps
+        ? gpsSessionWallMs(utc, o.item.dateTakenMs, altMs, o.instant.hasAlt)
+        : (o.item.dateTakenMs > 0 ? o.item.dateTakenMs : utc);
     return item;
 }
 

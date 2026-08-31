@@ -144,6 +144,8 @@ private slots:
     void libraryDifferentDirectoriesDoNotSettle();
     void librarySameDayIsNotR0();
     void coverageReviewHoles();
+    void r0BeatsGpsSession();
+    void liveGpsWallDistinctFromUtc();
 };
 
 void TstDayShortlist::equalSkewsOneCandidate()
@@ -870,12 +872,7 @@ void TstDayShortlist::gpsSkewPinsSiblingWrongNaiveUtc()
     gps.id = QStringLiteral("gps");
     NeedsDayItem sibling = itemAt(naive);
     sibling.id = QStringLiteral("sib");
-    sibling.selfDating = true;
-    ShortlistInput naiveOnly;
-    naiveOnly.item = sibling;
-    naiveOnly.trip = escapeTrip();
-    naiveOnly.jumpRungsOverride = true;
-    QCOMPARE(rankNeedsDay(naiveOnly).chips.at(0).dayDate, QStringLiteral("2026-10-02"));
+    sibling.selfDating = false;
     ShortlistInput in;
     in.item = sibling;
     in.sessionItems = {gps};
@@ -1038,6 +1035,36 @@ void TstDayShortlist::coverageReviewHoles()
     g2.trip = escapeTrip();
     QVERIFY(rankNeedsDay(g2).chips.isEmpty() || rankNeedsDay(g2).rung == QStringLiteral("5b")
             || rankNeedsDay(g2).confidenceWord == QStringLiteral("Cannot tell"));
+}
+
+void TstDayShortlist::r0BeatsGpsSession()
+{
+    const qint64 naive = QDateTime(QDate(2026, 10, 2), QTime(23, 30), QTimeZone::UTC)
+                             .toMSecsSinceEpoch();
+    const qint64 gpsUtc = QDateTime(QDate(2026, 10, 3), QTime(0, 30), QTimeZone::UTC)
+                              .toMSecsSinceEpoch();
+    NeedsDayItem gps = itemAt(naive);
+    gps.hasGps = true;
+    gps.gpsUtcMs = gpsUtc;
+    gps.wallMs = naive;
+    NeedsDayItem sibling = itemAt(naive, true);
+    ShortlistInput in;
+    in.item = sibling;
+    in.sessionItems = {gps};
+    in.trip = escapeTrip();
+    const DayShortlist sl = rankNeedsDay(in);
+    QCOMPARE(sl.rung, QStringLiteral("R0"));
+    QCOMPARE(sl.chips.at(0).dayDate, QStringLiteral("2026-10-02"));
+}
+
+void TstDayShortlist::liveGpsWallDistinctFromUtc()
+{
+    const qint64 gps = 1'000;
+    QCOMPARE(gpsSessionWallMs(gps, 2'000, 0, false), qint64(2'000));
+    QCOMPARE(gpsSessionWallMs(gps, gps, 3'000, true), qint64(3'000));
+    QCOMPARE(gpsSessionWallMs(gps, 0, 0, false), gps);
+    const QByteArray cap = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY2(cap.contains("gpsSessionWallMs"), "live scan must keep GPS UTC distinct from wall");
 }
 
 QTEST_MAIN(TstDayShortlist)
