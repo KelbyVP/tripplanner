@@ -96,9 +96,9 @@ void TstCapturePhoto::cameraViewExistsAndPinsSource()
     QVERIFY2(qml.contains("import QtMultimedia"), "CameraView must import QtMultimedia");
     QVERIFY2(qml.contains("VideoOutput"), "VideoOutput is paint only");
     QVERIFY2(qml.contains("takePhoto()"), "shutter tap calls Capture.takePhoto()");
+    QVERIFY2(qml.contains("startVideo()"), "shutter hold calls Capture.startVideo()");
+    QVERIFY2(qml.contains("stopVideo()"), "shutter release calls Capture.stopVideo()");
     QVERIFY2(qml.contains("closeCamera()"), "close calls Capture.closeCamera()");
-    QVERIFY2(!qml.contains("startVideo()"),
-             "PR 5 owns video; shutter must not call startVideo");
 
     const QByteArray frame = readRepo(QStringLiteral("app/qml/AppFrame.qml"));
     QVERIFY2(frame.contains("Capture.cameraOpen"),

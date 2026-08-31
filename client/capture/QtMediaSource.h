@@ -26,14 +26,22 @@ public:
     bool pendingStop() const override;
     bool takePending(QByteArray *bytes) override;
     void setVideoOutput(QObject *output) override;
+    void setQuality(const QString &quality) override;
+    QByteArray posterBytes() const override;
+    int durationMs() const override;
 
 private:
     bool abortStart();
     bool startVoice();
     bool startPhoto();
+    bool startVideo();
     bool ensurePhoto();
 
     struct Impl;
     std::unique_ptr<Impl> m_impl;
     QObject *m_videoOutput{nullptr};
+    QString m_quality{QStringLiteral("smooth")};
+    QByteArray m_poster;
+    int m_durationMs{0};
+    bool m_clipCapped{false};
 };

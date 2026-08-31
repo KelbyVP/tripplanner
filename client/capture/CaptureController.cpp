@@ -1,6 +1,7 @@
 #include "capture/CaptureController.h"
 
 #include "JsonFileStore.h"
+#include "capture/CaptureStorage.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -162,6 +163,8 @@ void CaptureController::setQuality(const QString &quality)
     if (m_quality == quality)
         return;
     m_quality = quality;
+    if (m_media)
+        m_media->setQuality(m_quality);
     emit qualityChanged();
 }
 
@@ -257,6 +260,22 @@ bool CaptureController::storageRefused(qint64 bytes)
     return false;
 }
 
+bool CaptureController::storageRefusedVideo()
+{
+    if (m_storage && !m_storage->canAcceptVideo(m_quality)) {
+        setState(kFull);
+        setToast(QStringLiteral("Storage is low"));
+        return true;
+    }
+    return false;
+}
+
+void CaptureController::warnStorageIfNeeded()
+{
+    if (m_storage && m_storage->shouldWarn())
+        setToast(QStringLiteral("Storage is low"));
+}
+
 void CaptureController::refreshRecent()
 {
     QVector<CaptureRecord> rows;
@@ -283,7 +302,8 @@ void CaptureController::wireProduction()
     static FakeMediaSource media;
     static SystemClockSource clock;
     static FakeLocationSource location;
-    static FakeStorageSource storage;
+    static CaptureStorage storage;
+    storage.setRoot(captures);
     MediaSource *chosen = m_productionMedia ? m_productionMedia : &media;
     setSources(chosen, &clock, &location, &storage);
 }
@@ -340,6 +360,21 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
                                 : QStringLiteral("undated");
     }
     row.path = folder + QLatin1Char('/') + row.id + extFor(kind);
+    if (kind == kVideo && m_media) {
+        row.durationMs = m_media->durationMs();
+        if (row.durationMs > 180000)
+            row.durationMs = 180000;
+        if (row.durationMs < 0)
+            row.durationMs = 0;
+        const QByteArray poster = m_media->posterBytes();
+        if (!poster.isEmpty()) {
+            row.poster = folder + QLatin1Char('/') + row.id
+                + QStringLiteral(".poster.jpg");
+            if (!JsonFileStore::writeBytes(QDir(m_mediaRoot).filePath(row.poster),
+                                           poster))
+                row.poster.clear();
+        }
+    }
 
     const QString abs = QDir(m_mediaRoot).filePath(row.path);
     if (!JsonFileStore::writeBytes(abs, bytes))
@@ -362,7 +397,8 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     persistFirstUse();
     if (first)
         setToast(QStringLiteral("Saved to you only."));
-    else if (kind == kVideo && m_media && m_media->clipCapped())
+    else if (kind == kVideo
+             && ((m_media && m_media->clipCapped()) || m_clipAutoStopped))
         setToast(QStringLiteral("Clip limit 3 min"));
     else if (kind == kVoice)
         setToast(QStringLiteral("Voice saved"));
@@ -381,6 +417,7 @@ void CaptureController::startVoice()
         return;
     if (storageRefused(1))
         return;
+    warnStorageIfNeeded();
     if (!m_media || !m_media->permitted(MediaKind::Voice)
         || !m_media->start(MediaKind::Voice)) {
         setState(kDenied);
@@ -420,6 +457,26 @@ void CaptureController::onCaptureTick()
             m_emittedLevel = now;
             emit levelChanged();
         }
+        if (m_clipRemainS > 0) {
+            const QDateTime wall =
+                m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
+            int remain = 180;
+            if (m_clipStart.isValid() && wall.isValid()) {
+                int elapsed = int(m_clipStart.secsTo(wall));
+                if (elapsed < 0)
+                    elapsed = 0;
+                remain = qMax(0, 180 - elapsed);
+            }
+            if (remain != m_clipRemainS) {
+                m_clipRemainS = remain;
+                emit clipRemainSChanged();
+            }
+            if (remain <= 0) {
+                m_clipAutoStopped = true;
+                stopVideo();
+                return;
+            }
+        }
         return;
     }
     if (m_state != kSaving)
@@ -441,11 +498,12 @@ void CaptureController::finishHarvest(const QByteArray &bytes)
 {
     m_tick.stop();
     const QString kind = m_saveKind.isEmpty() ? kVoice : m_saveKind;
-    const QString back = kind == kPhoto ? m_afterSave : kIdle;
+    const bool cameraKind = kind == kPhoto || kind == kVideo;
+    const QString back = cameraKind ? m_afterSave : kIdle;
     if (bytes.isEmpty()) {
         setState(kDenied);
-        setToast(kind == kPhoto ? QStringLiteral("Need the camera")
-                                : QStringLiteral("Need the mic"));
+        setToast(cameraKind ? QStringLiteral("Need the camera")
+                            : QStringLiteral("Need the mic"));
         return;
     }
     if (!commitTake(kind, bytes)) {
@@ -505,6 +563,7 @@ void CaptureController::takePhoto()
         return;
     if (storageRefused(1))
         return;
+    warnStorageIfNeeded();
     if (!m_media || !m_media->permitted(MediaKind::Photo)) {
         setState(kDenied);
         setToast(QStringLiteral("Need the camera"));
@@ -537,8 +596,11 @@ void CaptureController::startVideo()
 {
     if (m_state == kRecording || m_state == kSaving)
         return;
-    if (storageRefused(1))
+    if (storageRefusedVideo())
         return;
+    warnStorageIfNeeded();
+    if (m_media)
+        m_media->setQuality(m_quality);
     if (!m_media || !m_media->permitted(MediaKind::Video)
         || !m_media->start(MediaKind::Video)) {
         setToast(QStringLiteral("Need the camera"));
@@ -547,8 +609,11 @@ void CaptureController::startVideo()
         return;
     }
     m_clipRemainS = 180;
+    m_clipAutoStopped = false;
+    m_clipStart = m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
     emit clipRemainSChanged();
     setState(kRecording);
+    m_tick.start();
 }
 
 void CaptureController::stopVideo()
@@ -556,15 +621,16 @@ void CaptureController::stopVideo()
     if (m_state != kRecording)
         return;
     QByteArray bytes;
-    if (m_media)
-        m_media->stop(&bytes);
-    const QString back = kPreview;
+    const bool done = m_media && m_media->stop(&bytes);
+    m_saveKind = kVideo;
+    m_afterSave = m_cameraOpen ? kPreview : kIdle;
     setState(kSaving);
-    commitTake(kVideo, bytes);
+    m_saveTicks = 0;
     m_clipRemainS = 0;
     emit clipRemainSChanged();
-    if (m_state == kSaving)
-        setState(back);
+    if (!done && m_media && m_media->pendingStop())
+        return;
+    finishHarvest(bytes);
 }
 
 void CaptureController::drain()

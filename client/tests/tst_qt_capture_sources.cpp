@@ -36,6 +36,8 @@ private slots:
     void probeIsFalseOffscreen();
     void startVoiceOffscreenIsFalse();
     void photoOffscreenIsFalse();
+    void videoOffscreenIsFalse();
+    void videoSourcePinsEncodeAndFailClosed();
     void verifyUiExemptsExactMediaSourceFile();
     void exemptionIsNotAWildcard();
     void doesNotFinalizeOnApplicationState();
@@ -70,6 +72,44 @@ void TstQtCaptureSources::photoOffscreenIsFalse()
     QCOMPARE(src.start(MediaKind::Photo), false);
     QByteArray bytes;
     QCOMPARE(src.captureStill(&bytes), false);
+}
+
+void TstQtCaptureSources::videoOffscreenIsFalse()
+{
+    QCOMPARE(QGuiApplication::platformName(), QStringLiteral("offscreen"));
+    QtMediaSource src;
+    QCOMPARE(src.probe(), false);
+    QCOMPARE(src.permitted(MediaKind::Video), false);
+    QCOMPARE(src.start(MediaKind::Video), false);
+    QByteArray bytes;
+    QCOMPARE(src.stop(&bytes), false);
+}
+
+void TstQtCaptureSources::videoSourcePinsEncodeAndFailClosed()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY2(cpp.contains("1920"), "default request is 1920 wide");
+    QVERIFY2(cpp.contains("1080"), "default request is 1080 high");
+    QVERIFY2(cpp.contains("60"), "default request is 60 fps");
+    QVERIFY2(cpp.contains("hvc1"), "HEVC fourcc is hvc1");
+    QVERIFY2(cpp.contains("avc1"), "H.264 fallback fourcc is avc1");
+    QVERIFY2(cpp.contains("HEVC") || cpp.contains("H265"),
+             "must request HEVC when QMediaFormat supports it");
+    QVERIFY2(cpp.contains("H.264") || cpp.contains("H264"),
+             "must fall back to H.264");
+    QVERIFY2(cpp.contains("AAC"), "audio codec is AAC");
+    QVERIFY2(cpp.contains("180"), "180 s clip cap");
+    QVERIFY2(cpp.contains("mode_effective"),
+             "1080p60 fallback logs mode_effective");
+    QVERIFY2(!cpp.contains("3840"), "must not request 4K");
+    QVERIFY2(!cpp.contains("2160"), "must not request 4K");
+    QVERIFY2(!cpp.contains("QEventLoop"), "QEventLoop is a verify-ui FAIL");
+    QVERIFY2(!cpp.contains("processEvents"), "stop must not pump events");
+    QVERIFY2(!cpp.contains("OffsetTimeOriginal"),
+             "must not write OffsetTimeOriginal");
+    QVERIFY2(!cpp.contains("videoInputs"),
+             "probe must not key on videoInputs()");
 }
 
 void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()

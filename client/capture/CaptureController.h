@@ -118,6 +118,8 @@ private:
     QString deviceId() const;
     void onCaptureTick();
     void finishHarvest(const QByteArray &bytes);
+    void warnStorageIfNeeded();
+    bool storageRefusedVideo();
 
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
@@ -137,6 +139,8 @@ private:
     bool m_voiceLocked{false};
     bool m_cameraOpen{false};
     int m_clipRemainS{0};
+    QDateTime m_clipStart;
+    bool m_clipAutoStopped{false};
     bool m_wired{false};
     QTimer m_tick;
     double m_emittedLevel{0};

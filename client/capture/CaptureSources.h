@@ -29,6 +29,9 @@ public:
     virtual bool pendingStop() const = 0;
     virtual bool takePending(QByteArray *bytes) = 0;
     virtual void setVideoOutput(QObject *) {}
+    virtual void setQuality(const QString &) {}
+    virtual QByteArray posterBytes() const { return {}; }
+    virtual int durationMs() const { return 0; }
 };
 
 class ClockSource
@@ -53,6 +56,14 @@ class StorageSource
 public:
     virtual ~StorageSource() = default;
     virtual bool canAccept(qint64 bytes) const = 0;
+    /// Video start at quality "smooth" | "standard". Default: same as canAccept(1).
+    virtual bool canAcceptVideo(const QString &quality) const
+    {
+        Q_UNUSED(quality);
+        return canAccept(1);
+    }
+    /// used/(used+free) >= 0.80 on the capture volume. Warn, do not refuse.
+    virtual bool shouldWarn() const { return false; }
 };
 
 /// In-memory fixture source.
@@ -62,6 +73,13 @@ public:
     QByteArray voiceBytes{QByteArrayLiteral("VOICE")};
     QByteArray photoBytes{QByteArrayLiteral("PHOTO")};
     QByteArray videoBytes{QByteArrayLiteral("VIDEO")};
+    QByteArray posterJpeg{QByteArrayLiteral("POSTER")};
+    int encodedDurationMs{1000};
+    int requestedWidth{0};
+    int requestedHeight{0};
+    int requestedFps{0};
+    bool audioTrack{false};
+    QString lastQuality;
 
     void setMicDenied(bool denied) { m_micDenied = denied; }
     void setCameraDenied(bool denied) { m_cameraDenied = denied; }
@@ -70,6 +88,9 @@ public:
     void setLevel(double level) { m_level = level; }
     void setPendingStop(bool pending) { m_pendingStop = pending; }
     int startCount() const { return m_startCount; }
+    void setQuality(const QString &quality) override { lastQuality = quality; }
+    QByteArray posterBytes() const override { return posterJpeg; }
+    int durationMs() const override { return encodedDurationMs; }
 
     bool permitted(MediaKind kind) const override
     {
@@ -85,6 +106,12 @@ public:
             return false;
         m_active = kind;
         m_recording = kind == MediaKind::Voice || kind == MediaKind::Video;
+        if (kind == MediaKind::Video) {
+            requestedWidth = 1920;
+            requestedHeight = 1080;
+            requestedFps = lastQuality == QLatin1String("standard") ? 30 : 60;
+            audioTrack = true;
+        }
         return true;
     }
 
@@ -186,8 +213,11 @@ class FakeStorageSource : public StorageSource
 {
 public:
     void setFull(bool full) { m_full = full; }
+    void setWarn(bool warn) { m_warn = warn; }
     bool canAccept(qint64) const override { return !m_full; }
+    bool shouldWarn() const override { return m_warn; }
 
 private:
     bool m_full{false};
+    bool m_warn{false};
 };

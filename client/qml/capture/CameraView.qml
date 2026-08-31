@@ -114,8 +114,22 @@ Item {
         border.color: Skin.navy
         border.width: 2
         MouseArea {
+            property bool held: false
             anchors.fill: parent
-            onClicked: Capture.takePhoto()
+            onPressed: held = false
+            onClicked: {
+                if (held)
+                    return
+                Capture.takePhoto()
+            }
+            onPressAndHold: {
+                held = true
+                Capture.startVideo()
+            }
+            onReleased: {
+                if (held)
+                    Capture.stopVideo()
+            }
         }
     }
 }
