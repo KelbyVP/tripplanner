@@ -169,7 +169,8 @@ void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
     const QByteArray hdr = readRepo(QStringLiteral("client/capture/QtMediaSource.h"));
     QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
     QVERIFY2(cpp.contains("92"), "JPEG quality must be 92");
-    QVERIFY2(cpp.contains("Orientation"), "must write orientation EXIF");
+    QVERIFY2(cpp.contains("0x0112"), "must write EXIF Orientation tag 0x0112");
+    QVERIFY2(cpp.contains("0xE1"), "must write JPEG APP1 marker");
     QVERIFY2(!cpp.contains("OffsetTimeOriginal"),
              "must not write OffsetTimeOriginal");
     QVERIFY2(!cpp.contains("processEvents"), "captureStill must not pump events");

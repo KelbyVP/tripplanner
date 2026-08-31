@@ -115,18 +115,7 @@ Item {
         border.width: 2
         MouseArea {
             anchors.fill: parent
-            property bool held: false
-            onPressed: held = false
-            onPressAndHold: {
-                held = true
-                Capture.startVideo()
-            }
-            onReleased: {
-                if (held || Capture.state === "recording")
-                    Capture.stopVideo()
-                else
-                    Capture.takePhoto()
-            }
+            onClicked: Capture.takePhoto()
         }
     }
 }

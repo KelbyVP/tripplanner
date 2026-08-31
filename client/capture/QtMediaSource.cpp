@@ -78,6 +78,7 @@ QByteArray appendExifOrientation(const QByteArray &jpeg)
     if (jpeg.size() < 2 || quint8(jpeg.at(0)) != 0xFF || quint8(jpeg.at(1)) != 0xD8)
         return jpeg;
 
+    constexpr quint16 kExifOrientationTag = 0x0112;
     QByteArray tiff;
     tiff.append("II");
     tiff.append(char(0x2a));
@@ -88,8 +89,8 @@ QByteArray appendExifOrientation(const QByteArray &jpeg)
     tiff.append(char(0x00));
     tiff.append(char(0x01));
     tiff.append(char(0x00));
-    tiff.append(char(0x12));
-    tiff.append(char(0x01));
+    tiff.append(char(kExifOrientationTag & 0xFF));
+    tiff.append(char((kExifOrientationTag >> 8) & 0xFF));
     tiff.append(char(0x03));
     tiff.append(char(0x00));
     tiff.append(char(0x01));

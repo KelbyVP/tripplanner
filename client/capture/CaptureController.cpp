@@ -132,6 +132,7 @@ QString CaptureController::state() const { return m_state; }
 QString CaptureController::mode() const { return m_mode; }
 QString CaptureController::quality() const { return m_quality; }
 bool CaptureController::voiceLocked() const { return m_voiceLocked; }
+bool CaptureController::cameraOpen() const { return m_cameraOpen; }
 int CaptureController::clipRemainS() const { return m_clipRemainS; }
 
 double CaptureController::level() const
@@ -476,6 +477,7 @@ void CaptureController::openCamera()
     }
     if (m_media)
         m_media->start(MediaKind::Photo);
+    m_cameraOpen = true;
     setState(kPreview);
 }
 
@@ -483,8 +485,11 @@ void CaptureController::closeCamera()
 {
     if (m_state == kRecording || m_state == kSaving)
         return;
-    if (m_media)
+    if (m_media) {
+        m_media->setVideoOutput(nullptr);
         m_media->stop(nullptr);
+    }
+    m_cameraOpen = false;
     setState(kIdle);
 }
 
@@ -536,8 +541,9 @@ void CaptureController::startVideo()
         return;
     if (!m_media || !m_media->permitted(MediaKind::Video)
         || !m_media->start(MediaKind::Video)) {
-        setState(kDenied);
         setToast(QStringLiteral("Need the camera"));
+        if (m_state != kPreview)
+            setState(kDenied);
         return;
     }
     m_clipRemainS = 180;

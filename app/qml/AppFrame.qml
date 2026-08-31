@@ -41,7 +41,7 @@ Item {
             Loader {
                 anchors.fill: parent
                 z: 2
-                active: Capture.state === "preview"
+                active: Capture.cameraOpen
                 sourceComponent: cameraViewPage
             }
 

@@ -80,7 +80,9 @@ private slots:
     void cameraDenyToastsNeedTheCamera();
     void captureStillFailToastsNeedTheCamera();
     void pendingStillHarvestKeepsSaving();
+    void pendingStillFromPreviewReturnsToPreview();
     void harvestHangToastsNeedTheCamera();
+    void startVideoFailFromPreviewStaysPreview();
     void verifyUiAllowsClientCmakeMultimedia();
 };
 
@@ -95,6 +97,14 @@ void TstCapturePhoto::cameraViewExistsAndPinsSource()
     QVERIFY2(qml.contains("VideoOutput"), "VideoOutput is paint only");
     QVERIFY2(qml.contains("takePhoto()"), "shutter tap calls Capture.takePhoto()");
     QVERIFY2(qml.contains("closeCamera()"), "close calls Capture.closeCamera()");
+    QVERIFY2(!qml.contains("startVideo()"),
+             "PR 5 owns video; shutter must not call startVideo");
+
+    const QByteArray frame = readRepo(QStringLiteral("app/qml/AppFrame.qml"));
+    QVERIFY2(frame.contains("Capture.cameraOpen"),
+             "CameraView Loader must follow cameraOpen so saving does not unmount it");
+    QVERIFY2(!frame.contains("Capture.state === \"preview\""),
+             "Loader must not key only on preview");
     QVERIFY2(!qml.contains("http://"), "no http:// under qml/capture");
     QVERIFY2(!qml.contains("https://"), "no https:// under qml/capture");
     QVERIFY2(!qml.contains("QNetwork"), "no QNetwork under qml/capture");
@@ -209,6 +219,7 @@ void TstCapturePhoto::cameraDenyToastsNeedTheCamera()
     h.media.setCameraDenied(true);
     h.cap.openCamera();
     QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QVERIFY(!h.cap.cameraOpen());
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
     QVERIFY(h.index.listVisible().isEmpty());
     h.cap.takePhoto();
@@ -232,6 +243,7 @@ void TstCapturePhoto::pendingStillHarvestKeepsSaving()
     h.media.setPendingStop(true);
     h.cap.takePhoto();
     QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QVERIFY(!h.cap.cameraOpen());
     QVERIFY(h.index.listVisible().isEmpty());
     h.cap.openCamera();
     h.cap.takePhoto();
@@ -244,6 +256,28 @@ void TstCapturePhoto::pendingStillHarvestKeepsSaving()
     QCOMPARE(h.cap.state(), QStringLiteral("idle"));
 }
 
+void TstCapturePhoto::pendingStillFromPreviewReturnsToPreview()
+{
+    Harness h;
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    QVERIFY(h.cap.cameraOpen());
+    h.media.setPendingStop(true);
+    h.cap.takePhoto();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QVERIFY(h.cap.cameraOpen());
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.cap.openCamera();
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QVERIFY(h.cap.cameraOpen());
+    h.media.setPendingStop(false);
+    QTRY_COMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("photo"));
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    QVERIFY(h.cap.cameraOpen());
+}
+
 void TstCapturePhoto::harvestHangToastsNeedTheCamera()
 {
     Harness h;
@@ -253,6 +287,31 @@ void TstCapturePhoto::harvestHangToastsNeedTheCamera()
     QTRY_COMPARE(h.cap.state(), QStringLiteral("denied"));
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
     QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCapturePhoto::startVideoFailFromPreviewStaysPreview()
+{
+    struct FailVideo : FakeMediaSource {
+        bool permitted(MediaKind kind) const override
+        {
+            if (kind == MediaKind::Video)
+                return false;
+            return FakeMediaSource::permitted(kind);
+        }
+    } videoBlind;
+
+    Harness h;
+    h.cap.setSources(&videoBlind, &h.clock, &h.location, &h.storage);
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    QVERIFY(h.cap.cameraOpen());
+    h.cap.startVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.cap.cameraOpen());
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QVERIFY(!h.cap.cameraOpen());
 }
 
 void TstCapturePhoto::verifyUiAllowsClientCmakeMultimedia()

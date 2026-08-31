@@ -49,6 +49,7 @@ class CaptureController : public QObject
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
     Q_PROPERTY(bool voiceLocked READ voiceLocked NOTIFY stateChanged)
+    Q_PROPERTY(bool cameraOpen READ cameraOpen NOTIFY stateChanged)
     Q_PROPERTY(int clipRemainS READ clipRemainS NOTIFY clipRemainSChanged)
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
@@ -71,6 +72,7 @@ public:
     QString quality() const;
     void setQuality(const QString &quality);
     bool voiceLocked() const;
+    bool cameraOpen() const;
     int clipRemainS() const;
     double level() const;
     QAbstractItemModel *recentModel() const;
@@ -133,6 +135,7 @@ private:
     QString m_mode{QStringLiteral("photo")};
     QString m_quality{QStringLiteral("smooth")};
     bool m_voiceLocked{false};
+    bool m_cameraOpen{false};
     int m_clipRemainS{0};
     bool m_wired{false};
     QTimer m_tick;
