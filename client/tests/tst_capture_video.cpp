@@ -9,8 +9,11 @@
 
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
+#include "capture/CaptureHash.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
+
+#include <QDirIterator>
 
 namespace {
 
@@ -89,7 +92,13 @@ private slots:
     void storageWarnToastsWithoutRefusing();
     void defaultMediaAndStorageSeams();
     void durationCappedAndFloored();
-    void clipClockEdges();
+    void clipRemainFromSampleDuration();
+    void videoCommitHashesTempBeforeRename();
+    void emptyVideoTempRefusesCommit();
+    void videoStorageRefuseRemovesTemp();
+    void photoCommitFailRestoresAfterSave();
+    void sampleDoesNotConsumeTake();
+    void noWallClockOrVideoSource();
     void emptyPosterSkipped();
     void posterWriteFailClearsPath();
     void inFlightPosterDoesNotReplaceVideoBytes();
@@ -195,6 +204,9 @@ void TstCaptureVideo::clipCapAutoStopsAndKeepsRow()
     QCOMPARE(h.cap.state(), QStringLiteral("recording"));
     QCOMPARE(h.cap.clipRemainS(), 180);
     h.clock.wall = h.clock.wall.addSecs(180);
+    QTest::qWait(120);
+    QCOMPARE(h.cap.clipRemainS(), 180);
+    h.media.sampleDurationMs = 180000;
     QTRY_COMPARE(h.cap.clipRemainS(), 0);
     QCOMPARE(h.cap.toast(), QStringLiteral("Clip limit 3 min"));
     QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("video"));
@@ -240,11 +252,17 @@ void TstCaptureVideo::pendingStopHarvestThenHangToastsNeedTheCamera()
     Harness hang;
     hang.media.setPendingStop(true);
     hang.cap.startVideo();
+    QCOMPARE(hang.media.startCount(), 1);
     hang.cap.stopVideo();
     QCOMPARE(hang.cap.state(), QStringLiteral("saving"));
-    QTRY_COMPARE(hang.cap.state(), QStringLiteral("denied"));
+    QTRY_COMPARE_WITH_TIMEOUT(hang.cap.state(), QStringLiteral("denied"), 20000);
     QCOMPARE(hang.cap.toast(), QStringLiteral("Need the camera"));
     QVERIFY(hang.index.listVisible().isEmpty());
+    hang.cap.startVideo();
+    QCOMPARE(hang.media.startCount(), 2);
+    QCOMPARE(hang.cap.state(), QStringLiteral("recording"));
+    hang.cap.stopVideo();
+    QCOMPARE(hang.index.listVisible().size(), 1);
 }
 
 void TstCaptureVideo::startVideoFailFromPreviewStaysPreview()
@@ -312,21 +330,22 @@ void TstCaptureVideo::defaultMediaAndStorageSeams()
     struct BareMedia : MediaSource {
         bool permitted(MediaKind) const override { return true; }
         bool start(MediaKind) override { return true; }
-        bool stop(QByteArray *bytes) override
+        bool stop(MediaTake *take) override
         {
-            if (bytes)
-                *bytes = QByteArrayLiteral("VIDEO");
+            if (take)
+                take->bytes = QByteArrayLiteral("VIDEO");
             return true;
         }
-        bool captureStill(QByteArray *) override { return false; }
+        bool captureStill(MediaTake *) override { return false; }
         double level() const override { return 0; }
-        bool clipCapped() const override { return false; }
         bool pendingStop() const override { return false; }
-        bool takePending(QByteArray *) override { return false; }
+        bool takePending(MediaTake *) override { return false; }
     } bare;
     bare.setQuality(QStringLiteral("smooth"));
-    QCOMPARE(bare.posterBytes(), QByteArray());
-    QCOMPARE(bare.durationMs(), 0);
+    const MediaTake sampled = bare.sample();
+    QCOMPARE(sampled.poster, QByteArray());
+    QCOMPARE(sampled.durationMs, 0);
+    QCOMPARE(sampled.clipCapped, false);
 
     struct BareStorage : StorageSource {
         bool canAccept(qint64) const override { return true; }
@@ -337,6 +356,17 @@ void TstCaptureVideo::defaultMediaAndStorageSeams()
     CaptureController cap(nullptr);
     cap.setQuality(QStringLiteral("standard"));
     QCOMPARE(cap.quality(), QStringLiteral("standard"));
+
+    Harness h;
+    h.cap.setSources(&bare, &h.clock, &h.location, &h.storage);
+    h.cap.startVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QTest::qWait(120);
+    QCOMPARE(h.cap.clipRemainS(), 180);
+    h.cap.stopVideo();
+    MediaSource *base = &bare;
+    base->abort();
+    QCOMPARE(base->sample().durationMs, 0);
 }
 
 void TstCaptureVideo::durationCappedAndFloored()
@@ -354,23 +384,19 @@ void TstCaptureVideo::durationCappedAndFloored()
     QCOMPARE(h2.index.listVisible().last().durationMs, 0);
 }
 
-void TstCaptureVideo::clipClockEdges()
+void TstCaptureVideo::clipRemainFromSampleDuration()
 {
-    Harness back;
-    back.cap.startVideo();
-    QCOMPARE(back.cap.clipRemainS(), 180);
-    back.clock.wall = back.clock.wall.addSecs(-10);
+    Harness h;
+    h.cap.startVideo();
+    QCOMPARE(h.cap.clipRemainS(), 180);
+    h.media.sampleDurationMs = 5000;
+    QTRY_COMPARE(h.cap.clipRemainS(), 175);
+    h.clock.wall = h.clock.wall.addSecs(180);
     QTest::qWait(120);
-    QCOMPARE(back.cap.clipRemainS(), 180);
-    back.cap.stopVideo();
-
-    Harness invalid;
-    invalid.clock.wall = QDateTime();
-    invalid.cap.startVideo();
-    QCOMPARE(invalid.cap.state(), QStringLiteral("recording"));
-    QTest::qWait(120);
-    QCOMPARE(invalid.cap.clipRemainS(), 180);
-    invalid.cap.stopVideo();
+    QCOMPARE(h.cap.clipRemainS(), 175);
+    h.media.sampleDurationMs = -5;
+    QTRY_COMPARE(h.cap.clipRemainS(), 180);
+    h.cap.stopVideo();
 
     Harness noClock;
     noClock.cap.setSources(&noClock.media, nullptr, &noClock.location, &noClock.storage);
@@ -378,6 +404,117 @@ void TstCaptureVideo::clipClockEdges()
     QCOMPARE(noClock.cap.state(), QStringLiteral("recording"));
     QCOMPARE(noClock.cap.clipRemainS(), 180);
     noClock.cap.stopVideo();
+}
+
+void TstCaptureVideo::videoCommitHashesTempBeforeRename()
+{
+    Harness h;
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().last();
+    QCOMPARE(row.kind, QStringLiteral("video"));
+    QCOMPARE(row.sha256, sha256Hex(QByteArrayLiteral("VIDEO")));
+    QCOMPARE(row.bytes, qint64(QByteArrayLiteral("VIDEO").size()));
+    QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("VIDEO"));
+    QVERIFY(!h.index.lastCommitSrcPath.isEmpty());
+    QVERIFY2(!QFileInfo::exists(h.index.lastCommitSrcPath),
+             "commitFile must rename the temp away");
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY2(ctrl.contains("sha256File(take.tempPath)"),
+             "video hashes the temp before commitFile");
+    QVERIFY2(ctrl.contains("srcPath"),
+             "video commitFile must pass srcPath");
+}
+
+void TstCaptureVideo::emptyVideoTempRefusesCommit()
+{
+    Harness h;
+    h.media.videoBytes.clear();
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(h.cap.state() != QStringLiteral("recording"));
+}
+
+void TstCaptureVideo::videoStorageRefuseRemovesTemp()
+{
+    Harness h;
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    h.storage.setMaxBytes(1);
+    h.cap.startVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    h.cap.stopVideo();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("voice"));
+}
+
+void TstCaptureVideo::photoCommitFailRestoresAfterSave()
+{
+    Harness h;
+    h.index.failNextAppend = true;
+    h.cap.takePhoto();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+    QCOMPARE(h.cap.shortlistReason(), QString());
+    h.cap.setEye(nullptr);
+    struct BareLoc : LocationSource {
+        std::optional<CaptureCoords> coords() const override
+        {
+            return CaptureCoords{1.0, 2.0};
+        }
+        double accuracyM() const override { return 1; }
+        QString placeName() const override { return {}; }
+    } loc;
+    h.cap.setSources(&h.media, &h.clock, &loc, &h.storage);
+    h.cap.notePositionFix();
+}
+
+void TstCaptureVideo::sampleDoesNotConsumeTake()
+{
+    Harness h;
+    h.cap.startVideo();
+    h.media.sampleDurationMs = 2000;
+    const MediaTake live = h.media.sample();
+    QCOMPARE(live.durationMs, 2000);
+    QVERIFY(live.tempPath.isEmpty());
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.cap.stopVideo();
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(readRaw(h.mediaFileFor(h.index.listVisible().last())),
+             QByteArrayLiteral("VIDEO"));
+}
+
+void TstCaptureVideo::noWallClockOrVideoSource()
+{
+    const QString root =
+        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("client/capture"));
+    QByteArray blob;
+    QDirIterator it(root, QStringList() << QStringLiteral("*.cpp")
+                                       << QStringLiteral("*.h"),
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        QFile file(it.next());
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+            blob += file.readAll();
+    }
+    QVERIFY2(!blob.contains("QElapsedTimer"), "K39: no QElapsedTimer under client/capture");
+    QVERIFY2(!blob.contains("uptimeMillis"), "K39: no uptimeMillis under client/capture");
+    QVERIFY2(!blob.contains("GetTickCount64"), "K39: no GetTickCount64 under client/capture");
+    QVERIFY2(!blob.contains("class VideoSource"), "K34: no VideoSource");
+    QVERIFY2(!blob.contains("completeInFlightStill"), "in-flight still helper is gone");
+    QVERIFY2(!blob.contains("m_clipStart"), "clip remaining is not a wall start");
+    QVERIFY2(!blob.contains("posterBytes"), "poster lives on MediaTake");
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY2(ctrl.contains("m_saveTicks < 300"), "harvest wait is 15 s (300 x 50 ms)");
+    QVERIFY2(!ctrl.contains("m_saveTicks < 20"), "1 s harvest hang is gone");
+    QVERIFY2(ctrl.contains("sample()"), "clip remaining reads sample()");
+    QVERIFY2(!ctrl.contains("secsTo"), "clip remaining is not wall secsTo");
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture/CaptureSources.h"));
+    QVERIFY2(hdr.contains("struct MediaTake"), "D10 MediaTake");
+    QVERIFY2(!hdr.contains("clipCapped() const"), "clipCapped moved onto MediaTake");
 }
 
 void TstCaptureVideo::emptyPosterSkipped()
@@ -410,14 +547,12 @@ void TstCaptureVideo::inFlightPosterDoesNotReplaceVideoBytes()
              "finishStill must not treat Video+pendingStop as a photo harvest");
 
     Harness h;
-    h.media.completeInFlightStill();
     h.media.posterJpeg = QByteArrayLiteral("POSTERJPEG");
     h.media.videoBytes = QByteArrayLiteral("VIDEO");
     h.media.setPendingStop(true);
     h.cap.startVideo();
     h.cap.stopVideo();
     QCOMPARE(h.cap.state(), QStringLiteral("saving"));
-    h.media.completeInFlightStill();
     h.media.setPendingStop(false);
     QTRY_COMPARE(h.index.listVisible().size(), 1);
     const CaptureRecord row = h.index.listVisible().at(0);

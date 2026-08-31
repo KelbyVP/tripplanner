@@ -556,11 +556,11 @@ void TstCaptureController::fakeSourceEdgesAndWriteFailures()
     h.media.setMicDenied(true);
     QVERIFY(!h.media.permitted(MediaKind::Voice));
     QVERIFY(!h.media.start(MediaKind::Voice));
-    QByteArray bytes;
-    QVERIFY(!h.media.stop(&bytes));
+    MediaTake take;
+    QVERIFY(!h.media.stop(&take));
     h.media.setMicDenied(false);
     h.media.setCameraDenied(true);
-    QVERIFY(!h.media.captureStill(&bytes));
+    QVERIFY(!h.media.captureStill(&take));
     h.media.setCameraDenied(false);
     QVERIFY(h.media.start(MediaKind::Voice));
     QVERIFY(h.media.stop(nullptr));

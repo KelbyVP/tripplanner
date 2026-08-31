@@ -545,12 +545,34 @@ void CaptureController::wireProduction()
     setSources(chosen, &clock, &location, &storage);
 }
 
-bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
+bool CaptureController::commitTake(const QString &kind, const MediaTake &take)
 {
-    if (bytes.isEmpty() || !m_index || m_mediaRoot.isEmpty())
+    const bool videoPath = kind == kVideo && !take.tempPath.isEmpty();
+    if ((!videoPath && take.bytes.isEmpty()) || !m_index || m_mediaRoot.isEmpty())
         return false;
-    if (storageRefused(bytes.size()))
+
+    qint64 size = take.bytes.size();
+    QString sha;
+    QString srcPath;
+    QByteArray bytes = take.bytes;
+    if (videoPath) {
+        const QFileInfo info(take.tempPath);
+        size = info.size();
+        sha = sha256File(take.tempPath);
+        if (!info.exists() || size <= 0 || sha.isEmpty()) {
+            QFile::remove(take.tempPath);
+            return false;
+        }
+        srcPath = take.tempPath;
+        bytes.clear();
+    } else {
+        sha = sha256Hex(take.bytes);
+    }
+    if (storageRefused(size)) {
+        if (!srcPath.isEmpty())
+            QFile::remove(srcPath);
         return false;
+    }
 
     const QDateTime utc =
         m_clock ? m_clock->utcNow() : QDateTime::currentDateTimeUtc();
@@ -568,8 +590,8 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     row.kind = kind;
     row.source = QStringLiteral("app_capture");
     row.mime = mimeFor(kind);
-    row.bytes = bytes.size();
-    row.sha256 = sha256Hex(bytes);
+    row.bytes = size;
+    row.sha256 = sha;
     row.wallAt = wall.toString(Qt::ISODate);
     row.shipAt = stamped.shipAt.toUTC().toString(Qt::ISODate);
     row.dayDate = m_stamp.date;
@@ -597,13 +619,13 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     }
     row.path = folder + QLatin1Char('/') + row.id + extFor(kind);
     QByteArray poster;
-    if (kind == kVideo && m_media) {
-        row.durationMs = m_media->durationMs();
+    if (kind == kVideo) {
+        row.durationMs = take.durationMs;
         if (row.durationMs > 180000)
             row.durationMs = 180000;
         if (row.durationMs < 0)
             row.durationMs = 0;
-        poster = m_media->posterBytes();
+        poster = take.poster;
         if (!poster.isEmpty()) {
             row.poster = folder + QLatin1Char('/') + row.id
                 + QStringLiteral(".poster.jpg");
@@ -619,16 +641,18 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     obs.confidence = stamped.confidence;
     obs.source = stamped.source;
     obs.observedAt = row.wallAt;
-    if (!m_index->commitFile(row, bytes, poster, QString(), obs))
+    if (!m_index->commitFile(row, bytes, poster, srcPath, obs)) {
+        if (!srcPath.isEmpty())
+            QFile::remove(srcPath);
         return false;
+    }
     writeClockAnchor(QStringLiteral("none"), 0, 0);
 
     const bool first = !firstUseDone();
     persistFirstUse();
     if (first)
         setToast(QStringLiteral("Saved to you only."));
-    else if (kind == kVideo
-             && ((m_media && m_media->clipCapped()) || m_clipAutoStopped))
+    else if (kind == kVideo && (take.clipCapped || m_clipAutoStopped))
         setToast(QStringLiteral("Clip limit 3 min"));
     else if (kind == kVoice)
         setToast(QStringLiteral("Voice saved"));
@@ -700,8 +724,8 @@ void CaptureController::stopVoice()
 {
     if (m_state != kRecording)
         return;
-    QByteArray bytes;
-    const bool done = m_media && m_media->stop(&bytes);
+    MediaTake take;
+    const bool done = m_media && m_media->stop(&take);
     m_voiceLocked = false;
     m_saveKind = kVoice;
     m_afterSave = kIdle;
@@ -709,7 +733,7 @@ void CaptureController::stopVoice()
     m_saveTicks = 0;
     if (!done && m_media && m_media->pendingStop())
         return;
-    finishHarvest(bytes);
+    finishHarvest(take);
 }
 
 void CaptureController::onCaptureTick()
@@ -720,16 +744,9 @@ void CaptureController::onCaptureTick()
             m_emittedLevel = now;
             emit levelChanged();
         }
-        if (m_clipRemainS > 0) {
-            const QDateTime wall =
-                m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
-            int remain = 180;
-            if (m_clipStart.isValid() && wall.isValid()) {
-                int elapsed = int(m_clipStart.secsTo(wall));
-                if (elapsed < 0)
-                    elapsed = 0;
-                remain = qMax(0, 180 - elapsed);
-            }
+        if (m_clipRemainS > 0 && m_media) {
+            const MediaTake s = m_media->sample();
+            const int remain = qMax(0, 180 - s.durationMs / 1000);
             if (remain != m_clipRemainS) {
                 m_clipRemainS = remain;
                 emit clipRemainSChanged();
@@ -746,30 +763,32 @@ void CaptureController::onCaptureTick()
         return;
     if (m_media && m_media->pendingStop()) {
         ++m_saveTicks;
-        if (m_saveTicks < 20)
+        if (m_saveTicks < 300)
             return;
-        finishHarvest(QByteArray());
+        m_media->abort();
+        finishHarvest({});
         return;
     }
-    QByteArray bytes;
+    MediaTake take;
     if (m_media)
-        m_media->takePending(&bytes);
-    finishHarvest(bytes);
+        m_media->takePending(&take);
+    finishHarvest(take);
 }
 
-void CaptureController::finishHarvest(const QByteArray &bytes)
+void CaptureController::finishHarvest(const MediaTake &take)
 {
     m_tick.stop();
     const QString kind = m_saveKind.isEmpty() ? kVoice : m_saveKind;
     const bool cameraKind = kind == kPhoto || kind == kVideo;
     const QString back = cameraKind ? m_afterSave : kIdle;
-    if (bytes.isEmpty()) {
+    const bool empty = take.bytes.isEmpty() && take.tempPath.isEmpty();
+    if (empty) {
         setState(kDenied);
         setToast(cameraKind ? QStringLiteral("Need the camera")
                             : QStringLiteral("Need the mic"));
         return;
     }
-    if (!commitTake(kind, bytes)) {
+    if (!commitTake(kind, take)) {
         if (m_state == kSaving)
             setState(back.isEmpty() ? kIdle : back);
         return;
@@ -834,8 +853,8 @@ void CaptureController::takePhoto()
     }
     m_saveKind = kPhoto;
     m_afterSave = m_state == kPreview ? kPreview : kIdle;
-    QByteArray bytes;
-    if (!m_media->captureStill(&bytes)) {
+    MediaTake take;
+    if (!m_media->captureStill(&take)) {
         if (m_media->pendingStop()) {
             setState(kSaving);
             m_saveTicks = 0;
@@ -847,7 +866,7 @@ void CaptureController::takePhoto()
         return;
     }
     setState(kSaving);
-    if (!commitTake(kPhoto, bytes)) {
+    if (!commitTake(kPhoto, take)) {
         if (m_state == kSaving)
             setState(m_afterSave.isEmpty() ? kIdle : m_afterSave);
         return;
@@ -873,7 +892,6 @@ void CaptureController::startVideo()
     }
     m_clipRemainS = 180;
     m_clipAutoStopped = false;
-    m_clipStart = m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
     emit clipRemainSChanged();
     setState(kRecording);
     m_tick.start();
@@ -883,8 +901,8 @@ void CaptureController::stopVideo()
 {
     if (m_state != kRecording)
         return;
-    QByteArray bytes;
-    const bool done = m_media && m_media->stop(&bytes);
+    MediaTake take;
+    const bool done = m_media && m_media->stop(&take);
     m_saveKind = kVideo;
     m_afterSave = m_cameraOpen ? kPreview : kIdle;
     setState(kSaving);
@@ -893,7 +911,7 @@ void CaptureController::stopVideo()
     emit clipRemainSChanged();
     if (!done && m_media && m_media->pendingStop())
         return;
-    finishHarvest(bytes);
+    finishHarvest(take);
 }
 
 void CaptureController::drain()

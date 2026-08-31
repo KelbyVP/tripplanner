@@ -151,14 +151,14 @@ private:
     bool storageRefused(qint64 bytes);
     bool firstUseDone() const;
     void persistFirstUse();
-    bool commitTake(const QString &kind, const QByteArray &bytes);
+    bool commitTake(const QString &kind, const MediaTake &take);
     void requestTranscript(const QString &id, const QString &path);
     void onSpeechRecognized(const QString &text);
     void onSpeechError(const QString &message);
     void refreshRecent();
     QString deviceId() const;
     void onCaptureTick();
-    void finishHarvest(const QByteArray &bytes);
+    void finishHarvest(const MediaTake &take);
     void warnStorageIfNeeded();
     bool storageRefusedVideo();
     void applyImport(const QVector<PickedPhoto> &photos);
@@ -194,7 +194,6 @@ private:
     EyeState *m_eye{nullptr};
     TripWindow m_trip;
     int m_clipRemainS{0};
-    QDateTime m_clipStart;
     bool m_clipAutoStopped{false};
     bool m_wired{false};
     QTimer m_tick;

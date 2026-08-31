@@ -224,12 +224,17 @@ void TstCaptureVoice::takePendingCoversFakeEdges()
 {
     FakeMediaSource media;
     media.setPendingStop(true);
-    QByteArray bytes;
-    QVERIFY(!media.takePending(&bytes));
+    MediaTake take;
+    QVERIFY(!media.takePending(&take));
     media.setPendingStop(false);
     QVERIFY(media.start(MediaKind::Video));
-    QVERIFY(media.takePending(&bytes));
-    QCOMPARE(bytes, QByteArrayLiteral("VIDEO"));
+    QVERIFY(media.takePending(&take));
+    QVERIFY(!take.tempPath.isEmpty());
+    QFile clip(take.tempPath);
+    QVERIFY(clip.open(QIODevice::ReadOnly));
+    QCOMPARE(clip.readAll(), QByteArrayLiteral("VIDEO"));
+    clip.close();
+    QVERIFY(QFile::remove(take.tempPath));
     QVERIFY(media.takePending(nullptr));
 }
 
@@ -260,7 +265,7 @@ void TstCaptureVoice::harvestHangToastsNeedTheMic()
     h.cap.startVoice();
     h.cap.stopVoice();
     QCOMPARE(h.cap.state(), QStringLiteral("saving"));
-    QTRY_COMPARE(h.cap.state(), QStringLiteral("denied"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 20000);
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
     QVERIFY(h.index.listVisible().isEmpty());
 }

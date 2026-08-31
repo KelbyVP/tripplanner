@@ -5,10 +5,13 @@
 #include <QByteArray>
 #include <QDate>
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
 #include <QObject>
 #include <QString>
 #include <QTime>
 #include <QTimeZone>
+#include <QUuid>
 
 #include <optional>
 
@@ -16,22 +19,31 @@
 
 enum class MediaKind { Voice, Photo, Video };
 
+/// One harvested take. Video fills tempPath and leaves the recorder file
+/// on disk; voice/photo fill bytes. sample() is non-consuming.
+struct MediaTake {
+    QByteArray bytes;
+    QByteArray poster;
+    int durationMs{0};
+    bool clipCapped{false};
+    QString tempPath;
+};
+
 class MediaSource
 {
 public:
     virtual ~MediaSource() = default;
     virtual bool permitted(MediaKind kind) const = 0;
     virtual bool start(MediaKind kind) = 0;
-    virtual bool stop(QByteArray *bytes) = 0;
-    virtual bool captureStill(QByteArray *bytes) = 0;
+    virtual bool stop(MediaTake *take) = 0;
+    virtual bool captureStill(MediaTake *take) = 0;
     virtual double level() const = 0;
-    virtual bool clipCapped() const = 0;
     virtual bool pendingStop() const = 0;
-    virtual bool takePending(QByteArray *bytes) = 0;
+    virtual bool takePending(MediaTake *take) = 0;
     virtual void setVideoOutput(QObject *) {}
     virtual void setQuality(const QString &) {}
-    virtual QByteArray posterBytes() const { return {}; }
-    virtual int durationMs() const { return 0; }
+    virtual MediaTake sample() const { return {}; }
+    virtual void abort() {}
 };
 
 class ClockSource
@@ -78,6 +90,7 @@ public:
     QByteArray videoBytes{QByteArrayLiteral("VIDEO")};
     QByteArray posterJpeg{QByteArrayLiteral("POSTER")};
     int encodedDurationMs{1000};
+    int sampleDurationMs{0};
     int requestedWidth{0};
     int requestedHeight{0};
     int requestedFps{0};
@@ -90,16 +103,8 @@ public:
     void setCaptureStillFails(bool fails) { m_stillFails = fails; }
     void setLevel(double level) { m_level = level; }
     void setPendingStop(bool pending) { m_pendingStop = pending; }
-    /// In-flight poster still during video pendingStop. Poster only; never the clip.
-    void completeInFlightStill()
-    {
-        if (m_active != MediaKind::Video)
-            return;
-    }
     int startCount() const { return m_startCount; }
     void setQuality(const QString &quality) override { lastQuality = quality; }
-    QByteArray posterBytes() const override { return posterJpeg; }
-    int durationMs() const override { return encodedDurationMs; }
 
     bool permitted(MediaKind kind) const override
     {
@@ -120,27 +125,23 @@ public:
             requestedHeight = 1080;
             requestedFps = lastQuality == QLatin1String("standard") ? 30 : 60;
             audioTrack = true;
+            sampleDurationMs = 0;
         }
         return true;
     }
 
-    bool stop(QByteArray *bytes) override
+    bool stop(MediaTake *take) override
     {
         if (!m_recording)
             return false;
         m_recording = false;
         if (m_pendingStop)
             return false;
-        if (bytes) {
-            if (m_active == MediaKind::Voice)
-                *bytes = voiceBytes;
-            else
-                *bytes = videoBytes;
-        }
+        fillTake(take);
         return true;
     }
 
-    bool captureStill(QByteArray *bytes) override
+    bool captureStill(MediaTake *take) override
     {
         ++m_startCount;
         m_active = MediaKind::Photo;
@@ -148,30 +149,67 @@ public:
             return false;
         if (m_pendingStop)
             return false;
-        if (bytes)
-            *bytes = photoBytes;
+        fillTake(take);
         return true;
     }
 
     double level() const override { return m_level; }
-    bool clipCapped() const override { return m_clipCapped; }
     bool pendingStop() const override { return m_pendingStop; }
-    bool takePending(QByteArray *bytes) override
+    bool takePending(MediaTake *take) override
     {
         if (m_pendingStop)
             return false;
-        if (bytes) {
-            if (m_active == MediaKind::Voice)
-                *bytes = voiceBytes;
-            else if (m_active == MediaKind::Photo)
-                *bytes = photoBytes;
-            else
-                *bytes = videoBytes;
-        }
+        fillTake(take);
         return true;
     }
 
+    MediaTake sample() const override
+    {
+        MediaTake t;
+        t.poster = posterJpeg;
+        t.durationMs = sampleDurationMs < 0 ? 0 : sampleDurationMs;
+        t.clipCapped = m_clipCapped || t.durationMs >= 180000;
+        return t;
+    }
+
+    void abort() override
+    {
+        m_pendingStop = false;
+        m_recording = false;
+    }
+
 private:
+    QString writeClipTemp(const QByteArray &bytes) const
+    {
+        const QString path = QDir::temp().filePath(
+            QLatin1String("tp-fake-")
+            + QUuid::createUuid().toString(QUuid::WithoutBraces)
+            + QLatin1String(".mp4"));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return {};
+        file.write(bytes);
+        return path;
+    }
+
+    void fillTake(MediaTake *take) const
+    {
+        if (!take)
+            return;
+        *take = {};
+        take->poster = posterJpeg;
+        take->durationMs = encodedDurationMs;
+        take->clipCapped = m_clipCapped;
+        if (m_active == MediaKind::Voice)
+            take->bytes = voiceBytes;
+        else if (m_active == MediaKind::Photo)
+            take->bytes = photoBytes;
+        else {
+            take->tempPath = writeClipTemp(videoBytes);
+            take->clipCapped = m_clipCapped || encodedDurationMs >= 180000;
+        }
+    }
+
     bool m_micDenied{false};
     bool m_cameraDenied{false};
     bool m_clipCapped{false};

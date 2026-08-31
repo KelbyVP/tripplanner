@@ -45,6 +45,7 @@ private slots:
     void sourceLivesUnderClientCaptureWithoutNetwork();
     void hardwarePinsDoNotFakeLevelOrPumpEvents();
     void photoSourcePinsJpegOrientationNoClockExif();
+    void videoHarvestLeavesTempAndDoesNotReadAll();
 };
 
 void TstQtCaptureSources::probeIsFalseOffscreen()
@@ -58,10 +59,12 @@ void TstQtCaptureSources::startVoiceOffscreenIsFalse()
 {
     QtMediaSource src;
     QCOMPARE(src.start(MediaKind::Voice), false);
-    QByteArray bytes;
-    QCOMPARE(src.stop(&bytes), false);
-    QCOMPARE(src.captureStill(&bytes), false);
-    QCOMPARE(src.clipCapped(), false);
+    MediaTake take;
+    QCOMPARE(src.stop(&take), false);
+    QCOMPARE(src.captureStill(&take), false);
+    QCOMPARE(src.sample().clipCapped, false);
+    src.abort();
+    QCOMPARE(src.sample().durationMs, 0);
 }
 
 void TstQtCaptureSources::photoOffscreenIsFalse()
@@ -71,8 +74,8 @@ void TstQtCaptureSources::photoOffscreenIsFalse()
     QCOMPARE(src.probe(), false);
     QCOMPARE(src.permitted(MediaKind::Photo), false);
     QCOMPARE(src.start(MediaKind::Photo), false);
-    QByteArray bytes;
-    QCOMPARE(src.captureStill(&bytes), false);
+    MediaTake take;
+    QCOMPARE(src.captureStill(&take), false);
 }
 
 void TstQtCaptureSources::videoOffscreenIsFalse()
@@ -82,8 +85,8 @@ void TstQtCaptureSources::videoOffscreenIsFalse()
     QCOMPARE(src.probe(), false);
     QCOMPARE(src.permitted(MediaKind::Video), false);
     QCOMPARE(src.start(MediaKind::Video), false);
-    QByteArray bytes;
-    QCOMPARE(src.stop(&bytes), false);
+    MediaTake take;
+    QCOMPARE(src.stop(&take), false);
 }
 
 void TstQtCaptureSources::videoSourcePinsEncodeAndFailClosed()
@@ -246,6 +249,27 @@ void TstQtCaptureSources::photoSourcePinsJpegOrientationNoClockExif()
     QVERIFY2(!hdr.contains("QImageCapture"), "header must not name QImageCapture");
     QVERIFY2(!hdr.contains("QMediaRecorder"), "header must not name QMediaRecorder");
     QVERIFY2(!hdr.contains("QAudioInput"), "header must not name QAudioInput");
+}
+
+void TstQtCaptureSources::videoHarvestLeavesTempAndDoesNotReadAll()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture/QtMediaSource.h"));
+    QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY2(cpp.contains("tempPath = p"), "video harvest fills tempPath");
+    const QString text = QString::fromUtf8(cpp);
+    QRegularExpression videoBeforeReadAll(
+        QStringLiteral("if \\(kind == MediaKind::Video\\)\\s*\\{"
+                       "[\\s\\S]{0,160}tempPath[\\s\\S]{0,80}return"));
+    QVERIFY2(videoBeforeReadAll.match(text).hasMatch(),
+             "video harvest must return before readAll");
+    QVERIFY2(!hdr.contains("posterBytes"), "poster lives on MediaTake");
+    QVERIFY2(!hdr.contains("clipCapped()"), "clipCapped lives on MediaTake");
+    QVERIFY2(!hdr.contains("durationMs()"), "duration lives on MediaTake");
+    QVERIFY2(hdr.contains("sample()"), "sample is the live clip UI");
+    QVERIFY2(hdr.contains("abort()"), "hang abort must reset impl");
+    QVERIFY2(!cpp.contains("QElapsedTimer"), "K39");
+    QVERIFY2(!cpp.contains("class VideoSource"), "K34");
 }
 
 QTEST_MAIN(TstQtCaptureSources)

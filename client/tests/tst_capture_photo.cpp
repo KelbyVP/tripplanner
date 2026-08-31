@@ -285,7 +285,7 @@ void TstCapturePhoto::harvestHangToastsNeedTheCamera()
     h.media.setPendingStop(true);
     h.cap.takePhoto();
     QCOMPARE(h.cap.state(), QStringLiteral("saving"));
-    QTRY_COMPARE(h.cap.state(), QStringLiteral("denied"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("denied"), 20000);
     QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
     QVERIFY(h.index.listVisible().isEmpty());
 }

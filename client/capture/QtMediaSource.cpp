@@ -157,6 +157,7 @@ struct QtMediaSource::Impl : QObject {
     std::unique_ptr<QCamera> camera;
     std::unique_ptr<QImageCapture> imageCapture;
     QString path;
+    QString tempPath;
     QByteArray result;
     bool recording{false};
     bool pendingStop{false};
@@ -293,6 +294,24 @@ struct QtMediaSource::Impl : QObject {
         }
     }
 
+    void fillTake(MediaTake *take) const
+    {
+        if (!take)
+            return;
+        take->bytes = result;
+        take->poster = poster;
+        take->durationMs = durationMs;
+        take->clipCapped = clipCapped;
+        take->tempPath = tempPath;
+    }
+
+    bool takeReady() const
+    {
+        if (kind == MediaKind::Video)
+            return !tempPath.isEmpty();
+        return !result.isEmpty();
+    }
+
     void harvest()
     {
         if (harvested)
@@ -314,6 +333,11 @@ struct QtMediaSource::Impl : QObject {
             durationMs = int(qBound(qint64(0), recorder->duration(), qint64(180000)));
             if (durationMs >= 180000)
                 clipCapped = true;
+        }
+        if (kind == MediaKind::Video) {
+            tempPath = p;
+            path.clear();
+            return;
         }
         QFile file(p);
         if (file.open(QIODevice::ReadOnly))
@@ -368,6 +392,8 @@ QtMediaSource::~QtMediaSource()
                 QFile::remove(actual.toLocalFile());
         }
     }
+    if (!m_impl->tempPath.isEmpty())
+        QFile::remove(m_impl->tempPath);
     m_impl.reset();
 }
 
@@ -398,9 +424,16 @@ bool QtMediaSource::abortStart()
     if (m_impl) {
         if (!m_impl->path.isEmpty())
             QFile::remove(m_impl->path);
+        if (!m_impl->tempPath.isEmpty())
+            QFile::remove(m_impl->tempPath);
         m_impl.reset();
     }
     return false;
+}
+
+void QtMediaSource::abort()
+{
+    abortStart();
 }
 
 void QtMediaSource::setVideoOutput(QObject *output)
@@ -522,11 +555,9 @@ bool QtMediaSource::startVideo()
         m_impl->poster.clear();
         m_impl->durationMs = 0;
         m_impl->clipCapped = false;
+        m_impl->tempPath.clear();
     }
     m_impl->kind = MediaKind::Video;
-    m_clipCapped = false;
-    m_poster.clear();
-    m_durationMs = 0;
     m_impl->setupVideoRecorder();
     if (!m_impl->recorder->isAvailable()) {
         if (keep) {
@@ -609,7 +640,7 @@ bool QtMediaSource::startVideo()
     return true;
 }
 
-bool QtMediaSource::stop(QByteArray *bytes)
+bool QtMediaSource::stop(MediaTake *take)
 {
     if (!m_impl)
         return false;
@@ -623,17 +654,12 @@ bool QtMediaSource::stop(QByteArray *bytes)
         }
         m_impl->sink.reset();
         m_impl->level = 0;
-        auto copyMeta = [&]() {
-            m_poster = m_impl->poster;
-            m_durationMs = m_impl->durationMs;
-            m_clipCapped = m_impl->clipCapped;
-            if (bytes)
-                *bytes = m_impl->result;
-            return !m_impl->result.isEmpty();
-        };
         auto finishRecorder = [&]() {
             m_impl->harvest();
-            const bool ok = copyMeta();
+            m_impl->fillTake(take);
+            const bool ok = m_impl->takeReady();
+            if (ok && take)
+                m_impl->tempPath.clear();
             if (m_impl->kind == MediaKind::Video && m_impl->previewing
                 && m_impl->camera) {
                 m_impl->recording = false;
@@ -654,12 +680,10 @@ bool QtMediaSource::stop(QByteArray *bytes)
     }
     if (m_impl->camera)
         m_impl->camera->stop();
-    if (bytes)
-        *bytes = m_impl->result;
-    m_poster = m_impl->poster;
-    m_durationMs = m_impl->durationMs;
-    m_clipCapped = m_impl->clipCapped;
-    const bool ok = !m_impl->result.isEmpty();
+    m_impl->fillTake(take);
+    const bool ok = m_impl->takeReady();
+    if (ok && take)
+        m_impl->tempPath.clear();
     m_impl.reset();
     return ok;
 }
@@ -669,16 +693,14 @@ bool QtMediaSource::pendingStop() const
     return m_impl && m_impl->pendingStop;
 }
 
-bool QtMediaSource::takePending(QByteArray *bytes)
+bool QtMediaSource::takePending(MediaTake *take)
 {
     if (!m_impl || m_impl->pendingStop)
         return false;
-    if (bytes)
-        *bytes = m_impl->result;
-    m_poster = m_impl->poster;
-    m_durationMs = m_impl->durationMs;
-    m_clipCapped = m_impl->clipCapped;
-    const bool ok = !m_impl->result.isEmpty();
+    m_impl->fillTake(take);
+    const bool ok = m_impl->takeReady();
+    if (ok && take)
+        m_impl->tempPath.clear();
     if ((m_impl->kind == MediaKind::Photo || m_impl->kind == MediaKind::Video)
         && m_impl->previewing) {
         m_impl->result.clear();
@@ -689,7 +711,7 @@ bool QtMediaSource::takePending(QByteArray *bytes)
     return ok;
 }
 
-bool QtMediaSource::captureStill(QByteArray *)
+bool QtMediaSource::captureStill(MediaTake *)
 {
     if (!permitted(MediaKind::Photo))
         return false;
@@ -712,27 +734,21 @@ double QtMediaSource::level() const
     return m_impl ? m_impl->level : 0;
 }
 
-bool QtMediaSource::clipCapped() const
-{
-    return m_clipCapped || (m_impl && m_impl->clipCapped);
-}
-
 void QtMediaSource::setQuality(const QString &quality)
 {
     if (quality == QLatin1String("smooth") || quality == QLatin1String("standard"))
         m_quality = quality;
 }
 
-QByteArray QtMediaSource::posterBytes() const
+MediaTake QtMediaSource::sample() const
 {
-    if (m_impl && !m_impl->poster.isEmpty())
-        return m_impl->poster;
-    return m_poster;
-}
-
-int QtMediaSource::durationMs() const
-{
-    if (m_impl && m_impl->durationMs > 0)
-        return m_impl->durationMs;
-    return m_durationMs;
+    MediaTake t;
+    if (!m_impl)
+        return t;
+    t.poster = m_impl->poster;
+    t.durationMs = m_impl->durationMs;
+    t.clipCapped = m_impl->clipCapped;
+    t.tempPath = m_impl->tempPath;
+    t.bytes = m_impl->result;
+    return t;
 }

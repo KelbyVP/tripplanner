@@ -15,6 +15,7 @@ class FakeCaptureIndex : public CaptureIndex
 public:
     bool failNextAppend{false};
     QString root;
+    QString lastCommitSrcPath;
 
     void setNowForTest(const QDateTime &now) { m_now = now; }
 
@@ -42,6 +43,7 @@ public:
                     const QString &srcPath,
                     const ClockObservation &clock) override
     {
+        lastCommitSrcPath = srcPath;
         if (bytes.isEmpty() && srcPath.isEmpty())
             return false;
 

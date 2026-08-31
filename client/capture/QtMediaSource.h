@@ -19,16 +19,15 @@ public:
 
     bool permitted(MediaKind kind) const override;
     bool start(MediaKind kind) override;
-    bool stop(QByteArray *bytes) override;
-    bool captureStill(QByteArray *bytes) override;
+    bool stop(MediaTake *take) override;
+    bool captureStill(MediaTake *take) override;
     double level() const override;
-    bool clipCapped() const override;
     bool pendingStop() const override;
-    bool takePending(QByteArray *bytes) override;
+    bool takePending(MediaTake *take) override;
     void setVideoOutput(QObject *output) override;
     void setQuality(const QString &quality) override;
-    QByteArray posterBytes() const override;
-    int durationMs() const override;
+    MediaTake sample() const override;
+    void abort() override;
 
 private:
     bool abortStart();
@@ -41,7 +40,4 @@ private:
     std::unique_ptr<Impl> m_impl;
     QObject *m_videoOutput{nullptr};
     QString m_quality{QStringLiteral("smooth")};
-    QByteArray m_poster;
-    int m_durationMs{0};
-    bool m_clipCapped{false};
 };
