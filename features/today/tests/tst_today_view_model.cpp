@@ -15,6 +15,7 @@
 #include <QSet>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QRegularExpression>
@@ -35,8 +36,11 @@
 #include "SkinController.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSources.h"
+#include "capture/LibraryScanner.h"
+#include "capture/ScanState.h"
 #include "fake/FakeArtworkTransport.h"
 #include "fake/FakeCaptureIndex.h"
+#include "fake/FakeLibraryScanner.h"
 #include "fake/FakePhotoPicker.h"
 #include "fake/FakePlatformServices.h"
 #include "fake/FakeTripRepository.h"
@@ -1120,6 +1124,8 @@ void unwireCapture(CaptureController *cap)
     cap->setSources(nullptr, nullptr, nullptr, nullptr);
     cap->setPlatform(nullptr);
     cap->setPicker(nullptr);
+    cap->setScanner(nullptr);
+    cap->setScanState(nullptr);
     cap->setAppStatePath(QString());
     cap->setMediaRoot(QString());
 }
@@ -1146,7 +1152,7 @@ void TstTodayViewModel::todayPushesCaptureDayStampFromVisibleDay()
     cap->stopVoice();
     QCOMPARE(index.listVisible().size(), 1);
     QCOMPARE(index.listVisible().at(0).offsetSource, QStringLiteral("day_field"));
-    QCOMPARE(index.listVisible().at(0).shipOffsetMin, -180);
+    QCOMPARE(index.listVisible().at(0).shipOffsetMin, std::optional<int>{-180});
     QCOMPARE(index.listVisible().at(0).dayDate, QStringLiteral("2026-09-28"));
     unwireCapture(cap);
 }
@@ -1209,6 +1215,49 @@ void TstTodayViewModel::takeDoesNotCallArtworkTransport()
     cap->importPhotos();
     QCOMPARE(fake.calls().size(), before);
     QCOMPARE(index.listVisible().size(), 2);
+
+    FakeLibraryScanner scanner;
+    LibraryItem item;
+    item.key = QStringLiteral("scan");
+    item.filename = QStringLiteral("scan.jpg");
+    item.mime = QStringLiteral("image/jpeg");
+    item.kind = QStringLiteral("photo");
+    item.bytes = QByteArray::fromHex("ffd8ffe000104a46494600010100000100010000ffd9");
+    item.thumbnail = item.bytes;
+    item.mtime = QDateTime(QDate(2026, 9, 28), QTime(15, 0, 0), QTimeZone::UTC);
+    item.dateTakenMs = item.mtime.toMSecsSinceEpoch();
+    item.generationAdded = 3;
+    scanner.all.append(item);
+    ScanState scanState(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+    TripWindow window;
+    window.start = QDate(2026, 9, 26);
+    window.end = QDate(2026, 10, 12);
+    for (QDate d = window.start.addDays(-1); d <= window.end.addDays(2); d = d.addDays(1)) {
+        BinderDay day;
+        day.date = d;
+        day.id = d.toString(Qt::ISODate);
+        day.shipOffsetMin = 0;
+        window.days.append(day);
+    }
+    cap->setScanner(&scanner);
+    cap->setScanState(&scanState);
+    cap->setTripWindow(window);
+    cap->scanOnOpen();
+    QCOMPARE(fake.calls().size(), before);
+
+    LibraryScan scan;
+    scan.setScanner(&scanner);
+    scan.setState(&scanState);
+    scan.setIndex(&index);
+    scan.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+    scan.setPlatform(&platform);
+    scan.setStorage(&storage);
+    scan.setClock(&clock);
+    scan.setTrip(window);
+    scan.open();
+    QVERIFY(!scan.offers().isEmpty());
+    QCOMPARE(scan.approve(scan.offers().at(0).key).added, 1);
+    QCOMPARE(fake.calls().size(), before);
     unwireCapture(cap);
 }
 

@@ -23,21 +23,12 @@ quint32 readU32(const char *p, bool le)
 
 QByteArray asciiFromIfd(const char *base, int size, bool le, int entryOff)
 {
-    if (entryOff < 0 || entryOff + 12 > size)
-        return {};
-    const quint16 type = readU16(base + entryOff + 2, le);
     const quint32 count = readU32(base + entryOff + 4, le);
-    if (type != 2 || count == 0 || count > 256)
+    const quint32 off = count > 4 ? readU32(base + entryOff + 8, le) : quint32(entryOff + 8);
+    if (readU16(base + entryOff + 2, le) != 2 || count == 0 || count > 256
+        || off > quint32(size) || off + count > quint32(size))
         return {};
-    QByteArray raw;
-    if (count <= 4) {
-        raw = QByteArray(base + entryOff + 8, int(count));
-    } else {
-        const quint32 off = readU32(base + entryOff + 8, le);
-        if (off > quint32(size) || off + count > quint32(size))
-            return {};
-        raw = QByteArray(base + int(off), int(count));
-    }
+    QByteArray raw(base + int(off), int(count));
     while (raw.endsWith('\0'))
         raw.chop(1);
     return raw;
@@ -86,10 +77,8 @@ void walkIfd(const char *base, int size, bool le, quint32 ifdOff,
     const int count = readU16(base + int(ifdOff), le);
     if (count > 64)
         return;
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; i < count && int(ifdOff) + 2 + (i + 1) * 12 <= size; ++i) {
         const int entry = int(ifdOff) + 2 + i * 12;
-        if (entry + 12 > size)
-            return;
         const quint16 tag = readU16(base + entry, le);
         if (tag == 0x9003 && dateTime)
             *dateTime = QString::fromLatin1(asciiFromIfd(base, size, le, entry));
@@ -111,13 +100,9 @@ void walkIfd(const char *base, int size, bool le, quint32 ifdOff,
 
 double readRational(const char *base, int size, bool le, quint32 off)
 {
-    if (off + 8 > quint32(size))
+    if (off + 8 > quint32(size) || readU32(base + int(off) + 4, le) == 0)
         return 0;
-    const quint32 n = readU32(base + int(off), le);
-    const quint32 d = readU32(base + int(off) + 4, le);
-    if (d == 0)
-        return 0;
-    return double(n) / double(d);
+    return double(readU32(base + int(off), le)) / double(readU32(base + int(off) + 4, le));
 }
 
 QDateTime parseGpsIfd(const char *base, int size, bool le, quint32 gpsOff)
@@ -128,10 +113,8 @@ QDateTime parseGpsIfd(const char *base, int size, bool le, quint32 gpsOff)
     QString dateStamp;
     quint32 timeOff = 0;
     bool haveTime = false;
-    for (int i = 0; i < count && i < 32; ++i) {
+    for (int i = 0; i < count && i < 32 && int(gpsOff) + 2 + (i + 1) * 12 <= size; ++i) {
         const int entry = int(gpsOff) + 2 + i * 12;
-        if (entry + 12 > size)
-            break;
         const quint16 tag = readU16(base + entry, le);
         if (tag == 0x001D)
             dateStamp = QString::fromLatin1(asciiFromIfd(base, size, le, entry));
@@ -165,9 +148,7 @@ ExifInstant parseJpegExif(const QByteArray &jpeg)
     if (jpeg.size() < 4 || quint8(jpeg.at(0)) != 0xFF || quint8(jpeg.at(1)) != 0xD8)
         return out;
     int i = 2;
-    while (i + 4 <= jpeg.size()) {
-        if (quint8(jpeg.at(i)) != 0xFF)
-            break;
+    while (i + 4 <= jpeg.size() && quint8(jpeg.at(i)) == 0xFF) {
         const quint8 marker = quint8(jpeg.at(i + 1));
         if (marker == 0xDA || marker == 0xD9)
             break;
@@ -189,9 +170,7 @@ ExifInstant parseJpegExif(const QByteArray &jpeg)
                 bool le = false;
                 if (base[0] == 'I' && base[1] == 'I')
                     le = true;
-                else if (base[0] == 'M' && base[1] == 'M')
-                    le = false;
-                else
+                else if (base[0] != 'M' || base[1] != 'M')
                     break;
                 if (readU16(base + 2, le) != 42)
                     break;
@@ -233,9 +212,7 @@ QDateTime parseIsoInstant(const QString &text)
 {
     QString t = text.trimmed();
     t.replace(QLatin1Char(' '), QLatin1Char('T'));
-    QDateTime dt = QDateTime::fromString(t, Qt::ISODate);
-    if (!dt.isValid())
-        dt = QDateTime::fromString(t, QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
+    const QDateTime dt = QDateTime::fromString(t, Qt::ISODate);
     return dt.isValid() ? dt.toUTC() : QDateTime();
 }
 
@@ -275,8 +252,6 @@ QDateTime findIsoIn(const QByteArray &bytes, bool requireOffset)
 
 quint32 be32(const QByteArray &b, int off)
 {
-    if (off + 4 > b.size())
-        return 0;
     const auto *u = reinterpret_cast<const unsigned char *>(b.constData() + off);
     return quint32((u[0] << 24) | (u[1] << 16) | (u[2] << 8) | u[3]);
 }
@@ -304,8 +279,6 @@ QDateTime parseMvhd(const QByteArray &bytes)
                 return inner;
         }
         i += int(size);
-        if (size == 0)
-            break;
     }
     return {};
 }
@@ -313,12 +286,15 @@ QDateTime parseMvhd(const QByteArray &bytes)
 bool zoneShaped(qint64 deltaMs)
 {
     const qint64 absMs = qAbs(deltaMs);
-    if (absMs < 60000)
-        return false;
     if (absMs % 60000 != 0)
         return false;
     const qint64 minutes = absMs / 60000;
     return minutes >= 15 && minutes <= 14 * 60 && (minutes % 15 == 0);
+}
+
+QDateTime unzonedUtc(const QDateTime &dt)
+{
+    return QDateTime(dt.date(), dt.time(), QTimeZone::UTC);
 }
 
 MediaInstant fromUtc(const QDateTime &utc, const QString &rung, const QString &source,
@@ -361,8 +337,14 @@ MediaInstant resolveMediaInstant(const MediaInstantInput &in)
                     out.confidence = InstantConfidence::Low;
                     out.hasAlt = true;
                     out.altUtc = v4;
-                    if (in.tripStart.isValid() && v3.date() != v4.date())
+                    if (!in.trip.days.isEmpty()) {
+                        const BindResult a = bindDay(v3, in.trip);
+                        const BindResult b = bindDay(v4, in.trip);
+                        if (a.dayId != b.dayId || a.needsDay || b.needsDay)
+                            out.forceNeedsDay = true;
+                    } else if (in.tripStart.isValid() && v3.date() != v4.date()) {
                         out.forceNeedsDay = true;
+                    }
                 } else {
                     out.confidence = InstantConfidence::Low;
                 }
@@ -379,7 +361,7 @@ MediaInstant resolveMediaInstant(const MediaInstantInput &in)
             return out;
         }
         if (in.mtime.isValid())
-            return fromUtc(in.mtime.toUTC(), QStringLiteral("V5"), QStringLiteral("mtime"),
+            return fromUtc(unzonedUtc(in.mtime), QStringLiteral("V5"), QStringLiteral("mtime"),
                            InstantConfidence::Low);
         return {};
     }
@@ -396,7 +378,7 @@ MediaInstant resolveMediaInstant(const MediaInstantInput &in)
                        QStringLiteral("A3"), QStringLiteral("mtime_derived"),
                        InstantConfidence::Low);
     if (in.mtime.isValid())
-        return fromUtc(in.mtime.toUTC(), QStringLiteral("A4"), QStringLiteral("mtime"),
+        return fromUtc(unzonedUtc(in.mtime), QStringLiteral("A4"), QStringLiteral("mtime"),
                        InstantConfidence::Low);
     return {};
 }

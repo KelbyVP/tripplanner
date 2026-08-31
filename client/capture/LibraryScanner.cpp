@@ -189,6 +189,7 @@ ScanGateResult LibraryScan::open()
         in.mtime = item.mtime;
         in.tripStart = m_trip.start;
         in.tripEnd = m_trip.end;
+        in.trip = m_trip;
         const MediaInstant instant = resolveMediaInstant(in);
         if (!instant.valid)
             continue;
@@ -245,7 +246,7 @@ ScanGateResult LibraryScan::open()
         const FrameSuggestion sug = suggestFrames(scores);
         ScanOffer winner = byKey.value(sug.suggestedId);
         if (winner.key.isEmpty())
-            winner = byKey.value(g.ids.isEmpty() ? QString() : g.ids.at(0));
+            winner = byKey.value(g.ids.at(0));
         winner.group = g;
         winner.suggestion = sug;
         winner.key = winner.item.key;
@@ -254,6 +255,7 @@ ScanGateResult LibraryScan::open()
     m_offers = grouped;
     if (!m_scanner->mediaStoreVersion().isEmpty())
         m_state->setMediaStoreVersion(m_scanner->mediaStoreVersion());
+    m_state->save();
     return gate;
 }
 
@@ -300,6 +302,9 @@ ImportResult LibraryScan::approve(const QString &key)
     photo.bytes = chosen.item.bytes;
     photo.filename = chosen.item.filename;
     photo.mime = chosen.item.mime;
+    photo.kind = chosen.item.kind.isEmpty()
+        ? (chosen.item.isVideo ? QStringLiteral("video") : QStringLiteral("photo"))
+        : chosen.item.kind;
     result = importer.ingest({photo});
     if (result.added < 1)
         return result;
@@ -315,6 +320,11 @@ ImportResult LibraryScan::approve(const QString &key)
         }
         if (m_scanner && !m_scanner->mediaStoreVersion().isEmpty())
             m_state->setMediaStoreVersion(m_scanner->mediaStoreVersion());
+        if (m_scanner && m_scanner->apiLevel() > 0 && m_scanner->apiLevel() < 30) {
+            if (chosen.item.dateAddedMs > m_state->dateAddedMark())
+                m_state->setDateAddedMark(chosen.item.dateAddedMs);
+            m_state->setWatermarkKind(QStringLiteral("date_added"));
+        }
         m_state->save();
     }
     return result;

@@ -144,7 +144,7 @@ void TstCaptureController::firstVoiceTakeToastsFirstUseAndWritesBytes()
     QCOMPARE(row.screened, false);
     QCOMPARE(row.deviceLocalId, h.platform.deviceId());
     QCOMPARE(row.offsetSource, QStringLiteral("day_field"));
-    QCOMPARE(row.shipOffsetMin, 0);
+    QCOMPARE(row.shipOffsetMin, std::optional<int>{0});
     QCOMPARE(row.dayDate, QStringLiteral("2026-09-28"));
     QVERIFY(QFileInfo::exists(h.mediaFileFor(row)));
     QCOMPARE(readRaw(h.mediaFileFor(row)), kVoice);
@@ -204,7 +204,7 @@ void TstCaptureController::setDayStampZeroIsDayFieldAbsentUnknownNullEmptyDate()
     h.cap.startVoice();
     h.cap.stopVoice();
     QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("day_field"));
-    QCOMPARE(h.index.listVisible().last().shipOffsetMin, 0);
+    QCOMPARE(h.index.listVisible().last().shipOffsetMin, std::optional<int>{0});
 
     DayIdentityRow absent;
     absent.date = QDate(2026, 9, 30);

@@ -135,6 +135,16 @@ struct Harness {
     FakeLocationSource location;
 };
 
+bool stampFile(const QString &path, const QDateTime &when)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadWrite))
+        return false;
+    const bool ok = file.setFileTime(when, QFileDevice::FileModificationTime);
+    file.close();
+    return ok;
+}
+
 } // namespace
 
 class TstLibraryScan : public QObject
@@ -147,8 +157,13 @@ private slots:
     void secondOpenAfterRefusalPromptsZero();
     void watermarkAboveOfferedBelowNot();
     void versionChangeFullPass();
+    void versionChangePersistsWithoutApprove();
     void backdatedNewGenerationOffered();
     void api29MarginReoffersAbsorbedBySha();
+    void api29DateAddedMarkAdvancesOnApprove();
+    void folderThumbnailNotFullDecode();
+    void approvedVideoIsKindVideo();
+    void needsADayDoesNotStoreOffsetZero();
     void grepFailsGroupId();
     void relevanceWindow();
     void noLocationKept();
@@ -231,6 +246,23 @@ void TstLibraryScan::versionChangeFullPass()
     QCOMPARE(h.scan.offers().size(), 1);
 }
 
+void TstLibraryScan::versionChangePersistsWithoutApprove()
+{
+    Harness h;
+    h.state.setGenerationAdded(50);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.version = QStringLiteral("v2");
+    h.scanner.all.append(photoItem(QStringLiteral("old"), 1, utc(9, 28), jpegFill(Qt::red, 16, 16, "old")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    QCOMPARE(h.state.generationAdded(), 50);
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.mediaStoreVersion(), QStringLiteral("v2"));
+    QCOMPARE(disk.generationAdded(), 50);
+}
+
 void TstLibraryScan::backdatedNewGenerationOffered()
 {
     Harness h;
@@ -261,6 +293,120 @@ void TstLibraryScan::api29MarginReoffersAbsorbedBySha()
     h.scan.open();
     QCOMPARE(h.scan.offers().size(), 0);
     QCOMPARE(h.scan.approve(QStringLiteral("m")).duplicates, 1);
+}
+
+void TstLibraryScan::api29DateAddedMarkAdvancesOnApprove()
+{
+    Harness h;
+    h.scanner.api = 29;
+    h.scanner.version = QStringLiteral("v1");
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    h.state.setDateAddedMark(0);
+    QVERIFY(h.state.save());
+    const qint64 added = utc(9, 28).toMSecsSinceEpoch();
+    LibraryItem item = photoItem(QStringLiteral("m"), 1, utc(9, 28), jpegFill(Qt::red, 16, 16, "mark"));
+    item.dateAddedMs = added;
+    h.scanner.all.append(item);
+    h.scan.open();
+    QCOMPARE(h.scan.approve(QStringLiteral("m")).added, 1);
+    QCOMPARE(h.state.dateAddedMark(), added);
+    QCOMPARE(h.state.watermarkKind(), QStringLiteral("date_added"));
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.dateAddedMark(), added);
+
+    const qint64 k48hMs = 48LL * 3600LL * 1000LL;
+    LibraryItem older = photoItem(QStringLiteral("old"), 2, utc(9, 28), jpegFill(Qt::blue, 16, 16, "old"));
+    older.dateAddedMs = added - k48hMs - 1;
+    h.scanner.all = {older};
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 0);
+
+    LibraryItem inside = photoItem(QStringLiteral("in"), 3, utc(9, 28), jpegFill(Qt::green, 16, 16, "in"));
+    inside.dateAddedMs = added - k48hMs + 1000;
+    h.scanner.all = {inside};
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+
+    LibraryItem sameMark = photoItem(QStringLiteral("same"), 4, utc(9, 28), jpegFill(Qt::yellow, 16, 16, "same2"));
+    sameMark.dateAddedMs = added;
+    h.scanner.all = {sameMark};
+    h.scan.open();
+    QCOMPARE(h.scan.approve(QStringLiteral("same")).added, 1);
+    QCOMPARE(h.state.dateAddedMark(), added);
+}
+
+void TstLibraryScan::folderThumbnailNotFullDecode()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = jpegFill(Qt::red, 400, 400, "big");
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("big.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    QVERIFY(stampFile(path, utc(9, 28)));
+    FolderLibraryScanner folder;
+    folder.setFolder(dir.path());
+    const QVector<LibraryItem> items = folder.enumerate();
+    QCOMPARE(items.size(), 1);
+    QVERIFY(items.at(0).thumbnail.size() < items.at(0).bytes.size());
+    const QImage thumb = QImage::fromData(items.at(0).thumbnail);
+    const QImage full = QImage::fromData(items.at(0).bytes);
+    QVERIFY(!thumb.isNull());
+    QVERIFY(!full.isNull());
+    QVERIFY(thumb.width() < full.width() || thumb.height() < full.height());
+    HashFrame frame;
+    frame.id = QStringLiteral("big");
+    frame.filename = QStringLiteral("big.jpg");
+    frame.instant = utc(9, 28);
+    frame.thumbnail = items.at(0).thumbnail;
+    frame.fullBytes = items.at(0).bytes;
+    GroupDecodeStats stats;
+    QCOMPARE(groupDuplicates({frame}, &stats).size(), 1);
+    QCOMPARE(stats.fullDecodes, 0);
+    QCOMPARE(stats.fullBytesReads, 0);
+}
+
+void TstLibraryScan::approvedVideoIsKindVideo()
+{
+    Harness h;
+    LibraryItem vid;
+    vid.key = QStringLiteral("clip");
+    vid.filename = QStringLiteral("clip.mp4");
+    vid.mime = QStringLiteral("video/mp4");
+    vid.kind = QStringLiteral("video");
+    vid.isVideo = true;
+    vid.bytes = QByteArrayLiteral("ftypisom");
+    vid.thumbnail = jpegFill(Qt::red, 16, 16, "clip");
+    vid.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    vid.generationAdded = 4;
+    vid.mtime = utc(9, 28);
+    h.scanner.all.append(vid);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.approve(QStringLiteral("clip")).added, 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("video"));
+}
+
+void TstLibraryScan::needsADayDoesNotStoreOffsetZero()
+{
+    Harness h;
+    LibraryItem vid;
+    vid.key = QStringLiteral("v4");
+    vid.filename = QStringLiteral("v4.mp4");
+    vid.mime = QStringLiteral("video/mp4");
+    vid.kind = QStringLiteral("video");
+    vid.isVideo = true;
+    vid.bytes = QByteArrayLiteral("notmp4");
+    vid.thumbnail = jpegFill(Qt::red, 16, 16, "v4");
+    vid.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    vid.generationAdded = 4;
+    h.scanner.all.append(vid);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QVERIFY(h.scan.offers().at(0).bind.needsDay);
+    QCOMPARE(h.scan.approve(QStringLiteral("v4")).added, 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QVERIFY2(!row.shipOffsetMin.has_value(), "Needs-a-day must not store ship_offset_min 0");
 }
 
 void TstLibraryScan::grepFailsGroupId()
@@ -390,16 +536,6 @@ TripWindow identityTrip()
     w.days.append(a);
     w.days.append(b);
     return w;
-}
-
-bool stampFile(const QString &path, const QDateTime &when)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadWrite))
-        return false;
-    const bool ok = file.setFileTime(when, QFileDevice::FileModificationTime);
-    file.close();
-    return ok;
 }
 
 void TstLibraryScan::windowsUnseenTupleIsNew()
@@ -727,6 +863,46 @@ void TstLibraryScan::coverageEdges()
         photoItem(QStringLiteral("ni"), 3, utc(9, 28), jpegFill(Qt::green, 16, 16, "ni")));
     noIdx.scan.open();
     QVERIFY(!noIdx.scan.offers().isEmpty());
+
+    QTemporaryDir mix;
+    QVERIFY(mix.isValid());
+    QVERIFY(JsonFileStore::writeBytes(QDir(mix.path()).filePath(QStringLiteral("tiny.jpg")),
+                                      jpegFill(Qt::red, 8, 8, "tiny")));
+    QVERIFY(JsonFileStore::writeBytes(QDir(mix.path()).filePath(QStringLiteral("junk.jpg")),
+                                      QByteArrayLiteral("not-a-jpeg-payload-xxxx")));
+    QFile locked(QDir(mix.path()).filePath(QStringLiteral("lock.jpg")));
+    QVERIFY(locked.open(QIODevice::WriteOnly));
+    locked.write(jpegFill(Qt::blue, 16, 16, "lock"));
+    locked.close();
+    FolderLibraryScanner mixScan;
+    mixScan.setFolder(mix.path());
+    QVERIFY(mixScan.enumerate().size() >= 2);
+
+    LibraryScan bareScan;
+    QCOMPARE(bareScan.open().outcome, ScanOutcome::FallbackPicker);
+
+    Harness invalidInstant;
+    LibraryItem blank = photoItem(QStringLiteral("blank"), 3, utc(9, 28), QByteArrayLiteral("xxxx"));
+    blank.mtime = QDateTime();
+    blank.dateTakenMs = 0;
+    invalidInstant.scanner.all.append(blank);
+    invalidInstant.scan.open();
+    QCOMPARE(invalidInstant.scan.offers().size(), 0);
+
+    Harness fallback;
+    LibraryItem hollow = photoItem(QStringLiteral("hollow"), 3, utc(9, 28), jpegFill(Qt::red, 16, 16, "hollow"));
+    hollow.bytes = QByteArray();
+    hollow.thumbnail = jpegFill(Qt::red, 16, 16, "hollow-t");
+    hollow.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    fallback.scanner.all.append(hollow);
+    fallback.scan.open();
+    if (!fallback.scan.offers().isEmpty())
+        QCOMPARE(fallback.scan.approve(QStringLiteral("hollow")).added, 0);
+
+    emptyLoad.markWindowsSeen(QStringLiteral("r"), QStringLiteral("c.jpg"), 12, 3,
+                              QStringLiteral("cc"));
+    QVERIFY(!emptyLoad.windowsIsNew(QStringLiteral("r"), QStringLiteral("c.jpg"), 12, 3,
+                                    QStringLiteral("cc")));
 }
 
 QTEST_MAIN(TstLibraryScan)

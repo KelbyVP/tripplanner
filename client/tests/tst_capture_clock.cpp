@@ -40,7 +40,7 @@ void TstCaptureClock::presentZeroIsDayField()
     QCOMPARE(day.date, QStringLiteral("2026-09-28"));
     QCOMPARE(day.dayId, QStringLiteral("day_02"));
     QCOMPARE(day.portName, QStringLiteral("Halifax"));
-    QCOMPARE(day.shipOffsetMin, 0);
+    QCOMPARE(day.shipOffsetMin, std::optional<int>{0});
     QCOMPARE(day.offsetSource, QStringLiteral("day_field"));
     QVERIFY(day.occasionId.isEmpty());
 
@@ -48,7 +48,7 @@ void TstCaptureClock::presentZeroIsDayField()
     in.utc = QDateTime(QDate(2026, 9, 28), QTime(17, 3, 11), QTimeZone::UTC);
     in.wall = QDateTime(QDate(2026, 9, 28), QTime(14, 3, 11),
                         QTimeZone::fromSecondsAheadOfUtc(-3 * 3600));
-    in.dayOffsetMin = day.shipOffsetMin;
+    in.dayOffsetMin = day.shipOffsetMin.value_or(0);
     in.offsetSource = day.offsetSource;
     const ClockStamp out = stamp(in);
     QCOMPARE(out.confidence, 0.4);
@@ -65,13 +65,13 @@ void TstCaptureClock::presentNonzeroIsDayField()
     row.shipTimeOffsetMin = 360;
 
     const DayStamp day = dayStampFrom(&row);
-    QCOMPARE(day.shipOffsetMin, 360);
+    QCOMPARE(day.shipOffsetMin, std::optional<int>{360});
     QCOMPARE(day.offsetSource, QStringLiteral("day_field"));
 
     ClockInput in;
     in.utc = QDateTime(QDate(2026, 10, 12), QTime(10, 0, 0), QTimeZone::UTC);
     in.wall = in.utc;
-    in.dayOffsetMin = day.shipOffsetMin;
+    in.dayOffsetMin = day.shipOffsetMin.value_or(0);
     in.offsetSource = day.offsetSource;
     const ClockStamp out = stamp(in);
     QCOMPARE(out.confidence, 0.4);
@@ -87,14 +87,14 @@ void TstCaptureClock::absentIsUnknown()
     row.shipTimeOffsetMin = std::nullopt;
 
     const DayStamp day = dayStampFrom(&row);
-    QCOMPARE(day.shipOffsetMin, 0);
+    QVERIFY(!day.shipOffsetMin.has_value());
     QCOMPARE(day.offsetSource, QStringLiteral("unknown"));
 
     ClockInput in;
     in.utc = QDateTime(QDate(2026, 9, 30), QTime(12, 0, 0), QTimeZone::UTC);
     in.wall = QDateTime(QDate(2026, 9, 30), QTime(9, 0, 0),
                         QTimeZone::fromSecondsAheadOfUtc(-3 * 3600));
-    in.dayOffsetMin = day.shipOffsetMin;
+    in.dayOffsetMin = day.shipOffsetMin.value_or(0);
     in.offsetSource = day.offsetSource;
     const ClockStamp out = stamp(in);
     QCOMPARE(out.confidence, 0.0);
@@ -109,7 +109,7 @@ void TstCaptureClock::nullDayIsUnknownWithEmptyDate()
     QVERIFY(day.date.isEmpty());
     QVERIFY(day.dayId.isEmpty());
     QVERIFY(day.portName.isEmpty());
-    QCOMPARE(day.shipOffsetMin, 0);
+    QVERIFY(!day.shipOffsetMin.has_value());
     QCOMPARE(day.offsetSource, QStringLiteral("unknown"));
     QVERIFY(day.occasionId.isEmpty());
 }

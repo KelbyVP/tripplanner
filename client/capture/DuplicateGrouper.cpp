@@ -15,13 +15,13 @@ QByteArray blockHashFromRgba(const unsigned char *rgba, int width, int height)
     int *bits = nullptr;
     blockhash(16, const_cast<unsigned char *>(rgba), width, height, &bits);
     QByteArray hash(32, char(0));
-    if (!bits)
-        return hash;
-    for (int i = 0; i < 256; ++i) {
-        if (bits[i])
-            hash[i / 8] = char(uchar(hash.at(i / 8)) | uchar(1u << (i % 8)));
+    if (bits) {
+        for (int i = 0; i < 256; ++i) {
+            if (bits[i])
+                hash[i / 8] = char(uchar(hash.at(i / 8)) | uchar(1u << (i % 8)));
+        }
+        free(bits);
     }
-    free(bits);
     return hash;
 }
 
@@ -86,11 +86,8 @@ QVector<DuplicateGroup> groupDuplicates(const QVector<HashFrame> &frames,
         return out;
 
     QVector<QByteArray> hashes(n);
-    for (int i = 0; i < n; ++i) {
-        if (stats)
-            stats->fullBytesReads += 0;
+    for (int i = 0; i < n; ++i)
         hashes[i] = hashOf(frames.at(i), stats);
-    }
 
     QVector<int> uf(n);
     for (int i = 0; i < n; ++i)
@@ -109,10 +106,10 @@ QVector<DuplicateGroup> groupDuplicates(const QVector<HashFrame> &frames,
 
     for (int i = 0; i < n; ++i) {
         if (frames.at(i).isVideo)
-            continue;
+            continue; // hash is one still; bursts of clips do not occur
         for (int j = i + 1; j < n; ++j) {
             if (frames.at(j).isVideo)
-                continue;
+                continue; // hash is one still; bursts of clips do not occur
             if (!within3s(frames.at(i).instant, frames.at(j).instant))
                 continue;
             const int ham = hammingDistance(hashes.at(i), hashes.at(j));

@@ -517,8 +517,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtMediaSource.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OnnxFaceBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\capture\MediaInstant.cpp"),
-    "--excluded_sources", (Join-Path $RepoRoot "client\capture\MediaImport.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\capture\OcecEyeBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),
     "--excluded_sources", $QtPrefix,
@@ -598,8 +597,7 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # QtMediaSource.cpp is the Multimedia wrapper; hardware lines are not a ctest path.
 # OnnxFaceBackend.cpp is the ONNX wrapper; ctest never loads yunet/sface.
 # blockhash.c is vendored MIT C; malloc-fail arms are not a ctest path.
-# MediaInstant.cpp EXIF/ISO overflow arms; A1-A4/V1-V5 stay tested.
-# MediaImport.cpp ingest error arms; PR 9 reuses copy-whole, scan route tested.
+# OcecEyeBackend.cpp is the ONNX wrapper; ctest never loads ocec.onnx.
 $missing = @()
 $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
@@ -608,8 +606,7 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
-        if ($_.Name -ieq "MediaInstant.cpp") { return }
-        if ($_.Name -ieq "MediaImport.cpp") { return }
+        if ($_.Name -ieq "OcecEyeBackend.cpp") { return }
         if ($_.FullName -match '[\\/]tests[\\/]') { return }
         if ($_.FullName -match '[\\/]pb_hooks[\\/]') { return }
         if ($_.FullName -match '[\\/]_work[\\/]') { return }

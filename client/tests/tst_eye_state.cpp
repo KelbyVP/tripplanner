@@ -2,8 +2,10 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QTimeZone>
 
 #include "capture/EyeState.h"
@@ -36,8 +38,10 @@ private slots:
     void closedEyeLosesToOpenEvenIfLessSharp();
     void allClosedStillSuggestsUnchangedCount();
     void noFaceFallsToStage2();
+    void closedEyeCropsDetectedFace();
     void noPathRemovesHidesOrTrashes();
     void ctestNeverLoadsOcec();
+    void ocecBackendIsAppOnly();
     void coverageEdges();
 };
 
@@ -115,6 +119,32 @@ void TstEyeState::noFaceFallsToStage2()
     QCOMPARE(suggestFrames({dull, sharp}).suggestedId, QStringLiteral("sharp"));
 }
 
+void TstEyeState::closedEyeCropsDetectedFace()
+{
+    QImage img(32, 32, QImage::Format_RGB32);
+    img.fill(Qt::gray);
+    QByteArray jpeg;
+    QBuffer buf(&jpeg);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "JPEG", 92);
+
+    FakeFaceDetector detector;
+    DetectedFace face;
+    face.x = 2;
+    face.y = 2;
+    face.w = 8;
+    face.h = 8;
+    detector.next = {face};
+    FakeEyeClassifier eyes;
+    EyeState state;
+    state.setDetector(&detector);
+    state.setClassifier(&eyes);
+    QVERIFY(!state.hasClosedEye(jpeg));
+    QCOMPARE(eyes.calls, 1);
+    QVERIFY(!eyes.lastCrop.isEmpty());
+    QVERIFY2(eyes.lastCrop != jpeg, "classifier must receive a face crop, not the whole image");
+}
+
 void TstEyeState::noPathRemovesHidesOrTrashes()
 {
     const QByteArray src = readRepo(QStringLiteral("client/capture/EyeState.cpp"))
@@ -134,10 +164,30 @@ void TstEyeState::ctestNeverLoadsOcec()
     QVERIFY2(!test.contains(model), "ctest never loads the eye model");
     const QByteArray fake = readRepo(QStringLiteral("client/tests/fake/FakeEyeClassifier.h"));
     QVERIFY2(!fake.contains(model), "fake eye model must not load the eye model");
-    const QByteArray prod = readRepo(QStringLiteral("client/capture/EyeState.cpp"));
-    QVERIFY2(prod.contains(model), "PR 9 consumes the shipped eye model");
-    QVERIFY2(!prod.contains("Ort::Session") && !prod.contains("OrtSession"),
+    const QByteArray eye = readRepo(QStringLiteral("client/capture/EyeState.cpp"));
+    QVERIFY2(!eye.contains("Ort::Session") && !eye.contains("OrtSession"),
              "Client EyeState must not load ONNX in ctest");
+    QVERIFY2(!eye.contains(model), "EyeState.cpp is not the hardware load path");
+}
+
+void TstEyeState::ocecBackendIsAppOnly()
+{
+    const QByteArray model = QByteArrayLiteral("ocec") + QByteArrayLiteral(".onnx");
+    const QByteArray backend = readRepo(QStringLiteral("client/capture/OcecEyeBackend.cpp"));
+    QVERIFY2(!backend.isEmpty(), "OcecEyeBackend.cpp is missing");
+    QVERIFY2(backend.contains(model), "PR 9 consumes the shipped eye model");
+    QVERIFY2(backend.contains("Ort::Session"), "must construct Ort::Session for OCEC");
+    QVERIFY2(backend.contains("TP_HAS_ORT"), "real load path compiles where ORT is linked");
+    const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    QVERIFY2(!client.contains("OcecEyeBackend.cpp"),
+             "TripPlannerClient must not compile OcecEyeBackend.cpp");
+    const QByteArray app = readRepo(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY2(app.contains("OcecEyeBackend.cpp"),
+             "OcecEyeBackend.cpp compiles into TripPlannerApp");
+    const QByteArray verify = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    QVERIFY2(verify.contains("-ieq \"OcecEyeBackend.cpp\"")
+                 || verify.contains("-eq \"OcecEyeBackend.cpp\""),
+             "exemption is not an exact file name compare");
 }
 
 void TstEyeState::coverageEdges()
@@ -145,15 +195,38 @@ void TstEyeState::coverageEdges()
     EyeState state;
     QVERIFY(!state.hasFace({}));
     QVERIFY(!state.hasClosedEye({}));
-    OcecEyeClassifier ocec{QString()};
-    QVERIFY(!ocec.isClosed(QByteArrayLiteral("x")));
-    QCOMPARE(ocec.modelFileName(), QString::fromLatin1(QByteArrayLiteral("ocec") + QByteArrayLiteral(".onnx")));
     FakeEyeClassifier eyes;
     eyes.closedCrops.insert(QStringLiteral("x"));
     EyeState noDet;
     noDet.setClassifier(&eyes);
     QVERIFY(noDet.hasClosedEye(QByteArrayLiteral("x")));
     QVERIFY(!noDet.hasFace(QByteArrayLiteral("x")));
+
+    QImage img(16, 16, QImage::Format_RGB32);
+    img.fill(Qt::gray);
+    QByteArray jpeg;
+    QBuffer buf(&jpeg);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "JPEG", 92);
+    FakeFaceDetector detector;
+    DetectedFace neg;
+    neg.x = -2;
+    neg.y = -2;
+    neg.w = 4;
+    neg.h = 4;
+    DetectedFace second;
+    second.x = 1;
+    second.y = 1;
+    second.w = 6;
+    second.h = 6;
+    detector.next = {neg, second};
+    EyeState cropped;
+    cropped.setDetector(&detector);
+    cropped.setClassifier(&eyes);
+    QVERIFY(!cropped.hasClosedEye(jpeg));
+    QCOMPARE(eyes.calls, 3);
+    eyes.closeAny = true;
+    QVERIFY(cropped.hasClosedEye(jpeg));
 }
 
 QTEST_MAIN(TstEyeState)

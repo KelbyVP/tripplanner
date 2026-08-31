@@ -113,6 +113,7 @@ public:
     void setPicker(PhotoPicker *picker); // not owned
     void setScanner(LibraryScanner *scanner); // not owned
     void setScanState(ScanState *state); // not owned
+    void setEye(EyeState *eye); // not owned
     void setTripWindow(const TripWindow &trip);
     void scanOnOpen();
 
@@ -168,6 +169,7 @@ private:
     PhotoPicker *m_picker{nullptr};
     LibraryScanner *m_scanner{nullptr};
     ScanState *m_scanState{nullptr};
+    EyeState *m_eye{nullptr};
     TripWindow m_trip;
     int m_clipRemainS{0};
     QDateTime m_clipStart;

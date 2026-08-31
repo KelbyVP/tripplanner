@@ -12,20 +12,6 @@ public:
     virtual bool isClosed(const QByteArray &crop) const = 0;
 };
 
-/// Production classifier. Consumes ocec.onnx; ctest injects FakeEyeClassifier
-/// and never constructs this with a model file on disk.
-class OcecEyeClassifier : public EyeClassifier
-{
-public:
-    explicit OcecEyeClassifier(const QString &modelDir = {});
-    bool isClosed(const QByteArray &crop) const override;
-    QString modelFileName() const;
-    static QString modelFileNameStatic();
-
-private:
-    QString m_path;
-};
-
 class EyeState
 {
 public:

@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QTimeZone>
 
+#include "capture/DayBinder.h"
 #include "capture/MediaInstant.h"
 
 namespace {
@@ -219,12 +220,14 @@ private slots:
     void a2WinsGpsUtc();
     void a3IsMtimeDerived();
     void a4IsMtime();
+    void a4LocalTimeMtimeKeepsWallNumbers();
     void grepFailsZoneReads();
     void v1WinsQuicktimeCreationDate();
     void v2WinsUdtaOffsetOrZ();
     void v3MediumWhenAgreesWithV4();
     void v3ZoneShapedDropsLow();
     void v3DayBoundaryNeedsADay();
+    void v3SameUtcDateDifferentShipDayNeedsADay();
     void v4LowPermanently();
     void v5IsMtime();
     void coverageEdges();
@@ -283,17 +286,36 @@ void TstMediaInstant::a4IsMtime()
     QCOMPARE(r.rung, QStringLiteral("A4"));
     QCOMPARE(r.offsetSource, QStringLiteral("mtime"));
     QCOMPARE(r.confidence, InstantConfidence::Low);
-    QCOMPARE(r.utc, in.mtime.toUTC());
+    QCOMPARE(r.utc, QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC));
+}
+
+void TstMediaInstant::a4LocalTimeMtimeKeepsWallNumbers()
+{
+    MediaInstantInput in;
+    in.kind = QStringLiteral("photo");
+    in.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), Qt::LocalTime);
+    const MediaInstant r = resolveMediaInstant(in);
+    QVERIFY(r.valid);
+    QCOMPARE(r.rung, QStringLiteral("A4"));
+    QCOMPARE(r.utc.date(), QDate(2026, 9, 28));
+    QCOMPARE(r.utc.time(), QTime(12, 0, 0));
+    QCOMPARE(r.utc.timeSpec(), Qt::UTC);
 }
 
 void TstMediaInstant::grepFailsZoneReads()
 {
     const QByteArray blob = readRepo(QStringLiteral("client/capture/MediaInstant.cpp"))
-        + readRepo(QStringLiteral("client/capture/MediaInstant.h"));
+        + readRepo(QStringLiteral("client/capture/MediaInstant.h"))
+        + readRepo(QStringLiteral("client/capture/DayBinder.cpp"))
+        + readRepo(QStringLiteral("client/capture/DayBinder.h"))
+        + readRepo(QStringLiteral("client/capture/FolderLibraryScanner.cpp"));
     QVERIFY(!blob.contains("systemTimeZone"));
     QVERIFY(!blob.contains("currentTimeZone"));
     QVERIFY(!blob.contains("QTimeZone::system"));
     QVERIFY(!blob.contains("QDateTime::currentDateTime()"));
+    QVERIFY2(!blob.contains("mtime.toUTC()"), "A4/V5 must not convert LocalTime mtime");
+    QVERIFY2(!blob.contains("lastModified().toUTC()"), "enumerator must not convert LocalTime");
+    QVERIFY2(!blob.contains("Qt::LocalTime"), "must not stamp LocalTime into resolve");
 }
 
 void TstMediaInstant::v1WinsQuicktimeCreationDate()
@@ -362,6 +384,33 @@ void TstMediaInstant::v3DayBoundaryNeedsADay()
     const MediaInstant r = resolveMediaInstant(in);
     QVERIFY(r.forceNeedsDay);
     QCOMPARE(r.confidence, InstantConfidence::Low);
+}
+
+void TstMediaInstant::v3SameUtcDateDifferentShipDayNeedsADay()
+{
+    TripWindow trip;
+    trip.start = QDate(2026, 9, 26);
+    trip.end = QDate(2026, 10, 12);
+    for (QDate d = trip.start.addDays(-1); d <= trip.end.addDays(2); d = d.addDays(1)) {
+        BinderDay day;
+        day.date = d;
+        day.id = d.toString(Qt::ISODate);
+        day.shipOffsetMin = -180;
+        trip.days.append(day);
+    }
+    const QDateTime v3(QDate(2026, 9, 28), QTime(4, 0, 0), QTimeZone::UTC);
+    const QDateTime v4(QDate(2026, 9, 28), QTime(1, 0, 0), QTimeZone::UTC);
+    MediaInstantInput in;
+    in.kind = QStringLiteral("video");
+    in.bytes = mp4WithMvhd(v3);
+    in.dateTakenMs = v4.toMSecsSinceEpoch();
+    in.trip = trip;
+    in.tripStart = trip.start;
+    in.tripEnd = trip.end;
+    const MediaInstant r = resolveMediaInstant(in);
+    QVERIFY(r.valid);
+    QCOMPARE(r.rung, QStringLiteral("V3"));
+    QVERIFY2(r.forceNeedsDay, "same UTC date, different ship days, must fail closed");
 }
 
 void TstMediaInstant::v4LowPermanently()
@@ -552,6 +601,239 @@ void TstMediaInstant::coverageEdges()
     magicIn.bytes = badMagic;
     magicIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
     QCOMPARE(resolveMediaInstant(magicIn).rung, QStringLiteral("A4"));
+
+    MediaInstantInput inlineOff;
+    inlineOff.kind = QStringLiteral("photo");
+    inlineOff.bytes = jpegExif(QStringLiteral("2026:09:28 12:00:00"), QStringLiteral("+00"));
+    inlineOff.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(inlineOff).rung, QStringLiteral("A4"));
+
+    MediaInstantInput colonOff;
+    colonOff.kind = QStringLiteral("photo");
+    colonOff.bytes = jpegExif(QStringLiteral("2026:09:28 12:00:00"), QStringLiteral("+0000"));
+    colonOff.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(colonOff).rung, QStringLiteral("A4"));
+
+    MediaInstantInput signOff;
+    signOff.kind = QStringLiteral("photo");
+    signOff.bytes = jpegExif(QStringLiteral("2026:09:28 12:00:00"), QStringLiteral("x00:00"));
+    signOff.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(signOff).rung, QStringLiteral("A4"));
+
+    MediaInstantInput minsOff;
+    minsOff.kind = QStringLiteral("photo");
+    minsOff.bytes = jpegExif(QStringLiteral("2026:09:28 12:00:00"), QStringLiteral("+00:99"));
+    minsOff.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(minsOff).rung, QStringLiteral("A4"));
+
+    MediaInstantInput digitOff;
+    digitOff.kind = QStringLiteral("photo");
+    digitOff.bytes = jpegExif(QStringLiteral("2026:09:28 12:00:00"), QStringLiteral("+0a:00"));
+    digitOff.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(digitOff).rung, QStringLiteral("A4"));
+
+    QByteArray many;
+    many.append(char(0xFF));
+    many.append(char(0xD8));
+    many.append(char(0xFF));
+    many.append(char(0xE1));
+    QByteArray tiffMany;
+    tiffMany.append("II");
+    put16le(tiffMany, 42);
+    put32le(tiffMany, 8);
+    put16le(tiffMany, 100);
+    QByteArray payMany;
+    payMany.append("Exif");
+    payMany.append(char(0));
+    payMany.append(char(0));
+    payMany.append(tiffMany);
+    put16be(many, quint16(payMany.size() + 2));
+    many.append(payMany);
+    many.append(char(0xFF));
+    many.append(char(0xD9));
+    MediaInstantInput manyIn;
+    manyIn.kind = QStringLiteral("photo");
+    manyIn.bytes = many;
+    manyIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(manyIn).rung, QStringLiteral("A4"));
+
+    QByteArray gpsZero = jpegGps(QStringLiteral("2026:09:28"), 1, 2, 3);
+    gpsZero.replace(gpsZero.lastIndexOf(char(1)), 1, QByteArray(1, char(0)));
+    MediaInstantInput gpsZeroIn;
+    gpsZeroIn.kind = QStringLiteral("photo");
+    gpsZeroIn.bytes = gpsZero;
+    gpsZeroIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QVERIFY(resolveMediaInstant(gpsZeroIn).valid);
+
+    QByteArray farIfd;
+    farIfd.append(char(0xFF));
+    farIfd.append(char(0xD8));
+    farIfd.append(char(0xFF));
+    farIfd.append(char(0xE1));
+    QByteArray tiffFar;
+    tiffFar.append("II");
+    put16le(tiffFar, 42);
+    put32le(tiffFar, 0xFFFFFF00);
+    QByteArray payFar;
+    payFar.append("Exif");
+    payFar.append(char(0));
+    payFar.append(char(0));
+    payFar.append(tiffFar);
+    put16be(farIfd, quint16(payFar.size() + 2));
+    farIfd.append(payFar);
+    farIfd.append(char(0xFF));
+    farIfd.append(char(0xD9));
+    MediaInstantInput farIn;
+    farIn.kind = QStringLiteral("photo");
+    farIn.bytes = farIfd;
+    farIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(farIn).rung, QStringLiteral("A4"));
+
+    TripWindow oneDay;
+    oneDay.start = QDate(2026, 9, 26);
+    oneDay.end = QDate(2026, 10, 12);
+    BinderDay only;
+    only.date = QDate(2026, 9, 28);
+    only.id = QStringLiteral("only");
+    only.shipOffsetMin = -180;
+    oneDay.days.append(only);
+    const QDateTime v3u(QDate(2026, 9, 28), QTime(4, 0, 0), QTimeZone::UTC);
+    MediaInstantInput oneIn;
+    oneIn.kind = QStringLiteral("video");
+    oneIn.bytes = mp4WithMvhd(v3u);
+    oneIn.dateTakenMs =
+        QDateTime(QDate(2026, 9, 28), QTime(1, 0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+    oneIn.trip = oneDay;
+    QVERIFY(resolveMediaInstant(oneIn).forceNeedsDay);
+
+    QByteArray typeWrong;
+    typeWrong.append(char(0xFF));
+    typeWrong.append(char(0xD8));
+    typeWrong.append(char(0xFF));
+    typeWrong.append(char(0xE1));
+    QByteArray tiffType;
+    tiffType.append("II");
+    put16le(tiffType, 42);
+    put32le(tiffType, 8);
+    put16le(tiffType, 1);
+    appendIfdEntry(tiffType, 0x8769, 3, 1, 8);
+    put32le(tiffType, 0);
+    QByteArray payType;
+    payType.append("Exif");
+    payType.append(char(0));
+    payType.append(char(0));
+    payType.append(tiffType);
+    put16be(typeWrong, quint16(payType.size() + 2));
+    typeWrong.append(payType);
+    typeWrong.append(char(0xFF));
+    typeWrong.append(char(0xD9));
+    MediaInstantInput typeIn;
+    typeIn.kind = QStringLiteral("photo");
+    typeIn.bytes = typeWrong;
+    typeIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(typeIn).rung, QStringLiteral("A4"));
+
+    QByteArray bigCount;
+    bigCount.append(char(0xFF));
+    bigCount.append(char(0xD8));
+    bigCount.append(char(0xFF));
+    bigCount.append(char(0xE1));
+    QByteArray tiffBig;
+    tiffBig.append("II");
+    put16le(tiffBig, 42);
+    put32le(tiffBig, 8);
+    put16le(tiffBig, 1);
+    appendIfdEntry(tiffBig, 0x9003, 2, 400, 20);
+    put32le(tiffBig, 0);
+    QByteArray payBig;
+    payBig.append("Exif");
+    payBig.append(char(0));
+    payBig.append(char(0));
+    payBig.append(tiffBig);
+    put16be(bigCount, quint16(payBig.size() + 2));
+    bigCount.append(payBig);
+    bigCount.append(char(0xFF));
+    bigCount.append(char(0xD9));
+    MediaInstantInput bigIn;
+    bigIn.kind = QStringLiteral("photo");
+    bigIn.bytes = bigCount;
+    bigIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(bigIn).rung, QStringLiteral("A4"));
+
+    MediaInstantInput colonMid;
+    colonMid.kind = QStringLiteral("photo");
+    colonMid.bytes = jpegExif(QStringLiteral("2026:09:28 12:00:00"), QStringLiteral("+00x00"));
+    colonMid.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(colonMid).rung, QStringLiteral("A4"));
+
+    QByteArray stray;
+    stray.append(char(0xFF));
+    stray.append(char(0xD8));
+    stray.append(char(0x00));
+    stray.append(char(0x10));
+    stray.append(char(0xFF));
+    stray.append(char(0xD9));
+    MediaInstantInput strayIn;
+    strayIn.kind = QStringLiteral("photo");
+    strayIn.bytes = stray;
+    strayIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(strayIn).rung, QStringLiteral("A4"));
+
+    MediaInstantInput gpsHour;
+    gpsHour.kind = QStringLiteral("photo");
+    gpsHour.bytes = jpegGps(QStringLiteral("2026:09:28"), 25, 0, 0);
+    gpsHour.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(gpsHour).rung, QStringLiteral("A4"));
+
+    MediaInstantInput badIso;
+    badIso.kind = QStringLiteral("video");
+    badIso.bytes = QByteArray("udta 2026-13-40T99:99:99Z");
+    badIso.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(badIso).rung, QStringLiteral("V5"));
+
+    MediaInstantInput videoNone;
+    videoNone.kind = QStringLiteral("video");
+    QVERIFY(!resolveMediaInstant(videoNone).valid);
+
+    QByteArray tinyExif;
+    tinyExif.append(char(0xFF));
+    tinyExif.append(char(0xD8));
+    tinyExif.append(char(0xFF));
+    tinyExif.append(char(0xE1));
+    QByteArray tinyPay;
+    tinyPay.append("Exif");
+    tinyPay.append(char(0));
+    tinyPay.append(char(0));
+    tinyPay.append("I");
+    put16be(tinyExif, quint16(tinyPay.size() + 2));
+    tinyExif.append(tinyPay);
+    tinyExif.append(char(0xFF));
+    tinyExif.append(char(0xD9));
+    MediaInstantInput tinyIn;
+    tinyIn.kind = QStringLiteral("photo");
+    tinyIn.bytes = tinyExif;
+    tinyIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(tinyIn).rung, QStringLiteral("A4"));
+
+    QByteArray xx;
+    xx.append(char(0xFF));
+    xx.append(char(0xD8));
+    xx.append(char(0xFF));
+    xx.append(char(0xE1));
+    QByteArray payXx;
+    payXx.append("Exif");
+    payXx.append(char(0));
+    payXx.append(char(0));
+    payXx.append("XXXXXXXX");
+    put16be(xx, quint16(payXx.size() + 2));
+    xx.append(payXx);
+    xx.append(char(0xFF));
+    xx.append(char(0xD9));
+    MediaInstantInput xxIn;
+    xxIn.kind = QStringLiteral("photo");
+    xxIn.bytes = xx;
+    xxIn.mtime = QDateTime(QDate(2026, 9, 28), QTime(12, 0, 0), QTimeZone::UTC);
+    QCOMPARE(resolveMediaInstant(xxIn).rung, QStringLiteral("A4"));
 }
 
 QTEST_MAIN(TstMediaInstant)

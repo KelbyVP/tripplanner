@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QString>
 
+#include <optional>
+
 /// Brief 15 K9 / K22. Pure stamp math. No EXIF field: the in-app path cannot
 /// treat a self-written tag as a source.
 
@@ -12,7 +14,7 @@ struct DayStamp {
     QString date;
     QString dayId;
     QString portName;
-    int shipOffsetMin{0};
+    std::optional<int> shipOffsetMin;
     QString offsetSource;
     QString occasionId;
 };

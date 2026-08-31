@@ -280,6 +280,11 @@ void CaptureController::setTripWindow(const TripWindow &trip)
     m_trip = trip;
 }
 
+void CaptureController::setEye(EyeState *eye)
+{
+    m_eye = eye;
+}
+
 void CaptureController::scanOnOpen()
 {
     if (!m_scanner || !m_scanState)
@@ -293,6 +298,7 @@ void CaptureController::scanOnOpen()
     scan.setStorage(m_storage);
     scan.setClock(m_clock);
     scan.setTrip(m_trip);
+    scan.setEye(m_eye);
     const ScanGateResult gate = scan.open();
     if (gate.toast)
         setToast(QStringLiteral("Pick photos yourself."));
@@ -410,7 +416,7 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     ClockInput in;
     in.utc = utc;
     in.wall = wall;
-    in.dayOffsetMin = m_stamp.shipOffsetMin;
+    in.dayOffsetMin = m_stamp.shipOffsetMin.value_or(0);
     in.offsetSource = m_stamp.offsetSource;
     const ClockStamp stamped = stamp(in);
 
@@ -427,7 +433,7 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     row.dayDate = m_stamp.date;
     row.dayId = m_stamp.dayId;
     row.occasionId = m_stamp.occasionId;
-    row.shipOffsetMin = m_stamp.shipOffsetMin;
+    row.shipOffsetMin = m_stamp.shipOffsetMin.value_or(0);
     row.clockConfidence = stamped.confidence;
     row.offsetSource = stamped.source;
     row.deviceLocalId = deviceId();

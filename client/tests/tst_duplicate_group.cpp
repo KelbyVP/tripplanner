@@ -262,6 +262,10 @@ void TstDuplicateGroup::grepFailsGroupId()
         + readRepo(QStringLiteral("client/capture/FolderLibraryScanner.cpp"))
         + readRepo(QStringLiteral("client/capture/ScanState.cpp"));
     QVERIFY2(!blob.contains("GROUP_ID"), "GROUP_ID is not public API");
+    const QByteArray grouper = readRepo(QStringLiteral("client/capture/DuplicateGrouper.cpp"));
+    QVERIFY2(grouper.contains("hash is one still")
+                 || grouper.contains("bursts of clips do not occur"),
+             "video skip must state why video never groups");
 }
 
 void TstDuplicateGroup::coverageEdges()
@@ -310,6 +314,22 @@ void TstDuplicateGroup::coverageEdges()
     QCOMPARE(blockHashFromRgba(nullptr, 16, 16).size(), 32);
     unsigned char px[4] = {};
     QCOMPARE(blockHashFromRgba(px, 8, 8).size(), 32);
+    HashFrame photo;
+    photo.id = QStringLiteral("p");
+    photo.filename = QStringLiteral("p.jpg");
+    photo.instant = utcAt(14, 3, 11);
+    photo.hash = hashWithOnes(0);
+    HashFrame clip;
+    clip.id = QStringLiteral("c");
+    clip.filename = QStringLiteral("c.mp4");
+    clip.instant = utcAt(14, 3, 12);
+    clip.hash = hashWithOnes(0);
+    clip.isVideo = true;
+    QCOMPARE(groupDuplicates({photo, clip}).size(), 2);
+    HashFrame dead;
+    dead.id = QStringLiteral("d");
+    dead.hash = hashWithOnes(0);
+    QCOMPARE(groupDuplicates({dead, photo}).size(), 2);
 }
 
 QTEST_MAIN(TstDuplicateGroup)

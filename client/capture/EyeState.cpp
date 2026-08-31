@@ -2,28 +2,11 @@
 
 #include "faces/FaceDetector.h"
 
-#include <QDir>
+#include <QBuffer>
+#include <QImage>
+#include <QRect>
 
-OcecEyeClassifier::OcecEyeClassifier(const QString &modelDir)
-    : m_path(QDir(modelDir).filePath(QStringLiteral("ocec.onnx")))
-{
-    // ctest injects FakeEyeClassifier. This type never opens the ONNX session.
-}
-
-bool OcecEyeClassifier::isClosed(const QByteArray &) const
-{
-    return false;
-}
-
-QString OcecEyeClassifier::modelFileName() const
-{
-    return modelFileNameStatic();
-}
-
-QString OcecEyeClassifier::modelFileNameStatic()
-{
-    return QStringLiteral("ocec.onnx");
-}
+#include <algorithm>
 
 void EyeState::setDetector(FaceDetector *detector)
 {
@@ -46,9 +29,26 @@ bool EyeState::hasClosedEye(const QByteArray &image) const
 {
     if (image.isEmpty() || !m_classifier)
         return false;
-    if (m_detector && m_detector->detect(image).isEmpty())
-        return false;
-    if (m_detector && !m_detector->detect(image).isEmpty())
+    if (!m_detector)
         return m_classifier->isClosed(image);
-    return m_classifier->isClosed(image);
+    const QVector<DetectedFace> faces = m_detector->detect(image);
+    if (faces.isEmpty())
+        return false;
+    const QImage img = QImage::fromData(image);
+    if (img.isNull())
+        return m_classifier->isClosed(image);
+    for (const DetectedFace &face : faces) {
+        const int x = std::max(0, int(face.x));
+        const int y = std::max(0, int(face.y));
+        const int w = std::max(1, int(face.w));
+        const int h = std::max(1, int(face.h));
+        const QImage crop = img.copy(QRect(x, y, w, h));
+        QByteArray bytes;
+        QBuffer buf(&bytes);
+        buf.open(QIODevice::WriteOnly);
+        crop.save(&buf, "JPEG", 92);
+        if (m_classifier->isClosed(bytes))
+            return true;
+    }
+    return false;
 }

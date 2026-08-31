@@ -16,6 +16,7 @@ struct PickedPhoto {
     QByteArray bytes;
     QString filename;
     QString mime;
+    QString kind;
 };
 
 class PhotoPicker

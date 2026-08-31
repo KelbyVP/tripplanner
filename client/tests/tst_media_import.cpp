@@ -324,7 +324,7 @@ void TstMediaImport::pickOneCopiesWholeAndStampsImported()
     QCOMPARE(row.scopeKind, QStringLiteral("personal"));
     QCOMPARE(row.importRoute, QStringLiteral("picker"));
     QCOMPARE(row.offsetSource, QStringLiteral("day_field"));
-    QCOMPARE(row.shipOffsetMin, 0);
+    QCOMPARE(row.shipOffsetMin, std::optional<int>{0});
     QCOMPARE(row.importCapturedAt, QStringLiteral("2026-03-04T20:36:12-08:00"));
     QCOMPARE(row.wallAt, QStringLiteral("2026-03-04T20:36:12-08:00"));
     QVERIFY(row.path.endsWith(QStringLiteral(".jpg")));
@@ -373,7 +373,7 @@ void TstMediaImport::missingExifInstantUsesImportWallAndK9()
     QVERIFY(row.importCapturedAt.isEmpty());
     QCOMPARE(row.wallAt, h.clock.wall.toString(Qt::ISODate));
     QCOMPARE(row.offsetSource, QStringLiteral("day_field"));
-    QCOMPARE(row.shipOffsetMin, 0);
+    QCOMPARE(row.shipOffsetMin, std::optional<int>{0});
 
     DayIdentityRow absent;
     absent.date = QDate(2026, 9, 30);
@@ -685,15 +685,51 @@ void TstMediaImport::coverageEdges()
              QStringLiteral("2026-03-04T20:36:12"));
     QCOMPARE(h.index.listVisible().last().wallAt, QStringLiteral("2026-03-04T20:36:12"));
     QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("unknown"));
-    QCOMPARE(h.index.listVisible().last().shipOffsetMin, 0);
+    QCOMPARE(h.index.listVisible().last().shipOffsetMin, std::optional<int>{0});
+
+    PickedPhoto clip;
+    clip.bytes = QByteArrayLiteral("ftypisomxxxx");
+    clip.filename = QStringLiteral("clip.mp4");
+    clip.mime = QStringLiteral("video/mp4");
+    clip.kind = QStringLiteral("video");
+    h.picker.photos = {clip};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("video"));
+    QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".mp4")));
+
+    PickedPhoto namedMp4;
+    namedMp4.bytes = QByteArrayLiteral("mp4body-unique");
+    namedMp4.filename = QStringLiteral("walk.mp4");
+    h.picker.photos = {namedMp4};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("video"));
 
     PickedPhoto named;
     named.bytes = QByteArrayLiteral("not-an-image");
     named.filename = QStringLiteral("x.png");
-    named.mime = QStringLiteral("image/png");
+    named.mime = QStringLiteral("application/octet-stream");
     h.picker.photos = {named};
     QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-    QCOMPARE(h.index.listVisible().last().mime, QStringLiteral("image/png"));
+    QCOMPARE(h.index.listVisible().last().mime, QStringLiteral("application/octet-stream"));
+    QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".png")));
+
+    PickedPhoto byExt;
+    byExt.bytes = QByteArrayLiteral("plain-bytes-1");
+    byExt.filename = QStringLiteral("a.webp");
+    byExt.mime = QStringLiteral("application/octet-stream");
+    h.picker.photos = {byExt};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".webp")));
+    byExt.bytes = QByteArrayLiteral("plain-bytes-2");
+    byExt.filename = QStringLiteral("a.heif");
+    h.picker.photos = {byExt};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".heic")));
+    byExt.bytes = QByteArrayLiteral("plain-bytes-3");
+    byExt.filename = QStringLiteral("a.mp4");
+    h.picker.photos = {byExt};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".mp4")));
 
     PickedPhoto webp;
     webp.bytes = QByteArrayLiteral("RIFF") + QByteArray(4, char(0))

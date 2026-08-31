@@ -59,7 +59,8 @@ QJsonObject recordToJson(const CaptureRecord &row)
     }
     json.insert(QStringLiteral("fix_accuracy_m"), row.fixAccuracyM);
     json.insert(QStringLiteral("place_name"), row.placeName);
-    json.insert(QStringLiteral("ship_offset_min"), row.shipOffsetMin);
+    if (row.shipOffsetMin.has_value())
+        json.insert(QStringLiteral("ship_offset_min"), *row.shipOffsetMin);
     json.insert(QStringLiteral("clock_confidence"), row.clockConfidence);
     json.insert(QStringLiteral("offset_source"), row.offsetSource);
     json.insert(QStringLiteral("device_local_id"), row.deviceLocalId);
@@ -108,7 +109,8 @@ CaptureRecord recordFromJson(const QJsonObject &json)
     }
     row.fixAccuracyM = json.value(QStringLiteral("fix_accuracy_m")).toDouble();
     row.placeName = json.value(QStringLiteral("place_name")).toString();
-    row.shipOffsetMin = json.value(QStringLiteral("ship_offset_min")).toInt();
+    if (json.contains(QStringLiteral("ship_offset_min")))
+        row.shipOffsetMin = json.value(QStringLiteral("ship_offset_min")).toInt();
     row.clockConfidence = json.value(QStringLiteral("clock_confidence")).toDouble();
     row.offsetSource = json.value(QStringLiteral("offset_source")).toString();
     row.deviceLocalId = json.value(QStringLiteral("device_local_id")).toString();

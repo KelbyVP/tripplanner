@@ -38,21 +38,12 @@ quint32 readU32(const char *p, bool le)
 
 QByteArray asciiFromIfd(const char *base, int size, bool le, int entryOff)
 {
-    if (entryOff < 0 || entryOff + 12 > size)
-        return {};
-    const quint16 type = readU16(base + entryOff + 2, le);
     const quint32 count = readU32(base + entryOff + 4, le);
-    if (type != 2 || count == 0 || count > 256)
+    const quint32 off = count > 4 ? readU32(base + entryOff + 8, le) : quint32(entryOff + 8);
+    if (readU16(base + entryOff + 2, le) != 2 || count == 0 || count > 256
+        || off > quint32(size) || off + count > quint32(size))
         return {};
-    QByteArray raw;
-    if (count <= 4) {
-        raw = QByteArray(base + entryOff + 8, int(count));
-    } else {
-        const quint32 off = readU32(base + entryOff + 8, le);
-        if (off > quint32(size) || off + count > quint32(size))
-            return {};
-        raw = QByteArray(base + int(off), int(count));
-    }
+    QByteArray raw(base + int(off), int(count));
     while (raw.endsWith('\0'))
         raw.chop(1);
     return raw;
@@ -96,10 +87,8 @@ void walkIfd(const char *base, int size, bool le, quint32 ifdOff,
     const int count = readU16(base + int(ifdOff), le);
     if (count > 64)
         return;
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; i < count && int(ifdOff) + 2 + (i + 1) * 12 <= size; ++i) {
         const int entry = int(ifdOff) + 2 + i * 12;
-        if (entry + 12 > size)
-            return;
         const quint16 tag = readU16(base + entry, le);
         if (tag == 0x010F && make)
             *make = QString::fromUtf8(asciiFromIfd(base, size, le, entry));
@@ -126,9 +115,7 @@ ExifFacts parseTiff(const char *base, int size)
     bool le = false;
     if (base[0] == 'I' && base[1] == 'I')
         le = true;
-    else if (base[0] == 'M' && base[1] == 'M')
-        le = false;
-    else
+    else if (base[0] != 'M' || base[1] != 'M')
         return out;
     if (readU16(base + 2, le) != 42)
         return out;
@@ -159,8 +146,6 @@ ExifFacts parseTiff(const char *base, int size)
     if (secs != INT_MIN) {
         QDateTime instant = parsed;
         instant.setTimeZone(QTimeZone::fromSecondsAheadOfUtc(secs));
-        if (!instant.isValid())
-            return out;
         out.hasOffset = true;
         out.instant = instant;
         out.capturedAt = instant.toString(Qt::ISODate);
@@ -178,9 +163,7 @@ ExifFacts parseJpegExif(const QByteArray &jpeg)
         || quint8(jpeg.at(1)) != 0xD8)
         return {};
     int i = 2;
-    while (i + 4 <= jpeg.size()) {
-        if (quint8(jpeg.at(i)) != 0xFF)
-            break;
+    while (i + 4 <= jpeg.size() && quint8(jpeg.at(i)) == 0xFF) {
         const quint8 marker = quint8(jpeg.at(i + 1));
         if (marker == 0xDA || marker == 0xD9)
             break;
@@ -225,6 +208,8 @@ QString mimeOf(const QByteArray &bytes, const QString &filename)
         return QStringLiteral("image/webp");
     if (ext == QLatin1String("heic") || ext == QLatin1String("heif"))
         return QStringLiteral("image/heic");
+    if (ext == QLatin1String("mp4"))
+        return QStringLiteral("video/mp4");
     return QStringLiteral("image/jpeg");
 }
 
@@ -236,6 +221,8 @@ QString extOf(const QString &mime, const QString &filename)
         return QStringLiteral(".webp");
     if (mime == QLatin1String("image/heic"))
         return QStringLiteral(".heic");
+    if (mime == QLatin1String("video/mp4"))
+        return QStringLiteral(".mp4");
     const QString ext = QFileInfo(filename).suffix().toLower();
     if (ext == QLatin1String("png"))
         return QStringLiteral(".png");
@@ -243,6 +230,8 @@ QString extOf(const QString &mime, const QString &filename)
         return QStringLiteral(".webp");
     if (ext == QLatin1String("heic") || ext == QLatin1String("heif"))
         return QStringLiteral(".heic");
+    if (ext == QLatin1String("mp4"))
+        return QStringLiteral(".mp4");
     return QStringLiteral(".jpg");
 }
 
@@ -340,7 +329,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         const ExifFacts exif = parseJpegExif(photo.bytes);
 
         ClockInput in;
-        in.dayOffsetMin = m_stamp.shipOffsetMin;
+        in.dayOffsetMin = m_stamp.shipOffsetMin.value_or(0);
         in.offsetSource = m_stamp.offsetSource;
         QDateTime wall = wallNow;
         if (exif.hasOriginal && exif.hasOffset) {
@@ -358,9 +347,20 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         }
         const ClockStamp stamped = stamp(in);
 
+        QString kind = photo.kind;
+        if (kind.isEmpty()) {
+            if (mime.startsWith(QLatin1String("video/"))
+                || QFileInfo(photo.filename).suffix().compare(QLatin1String("mp4"),
+                                                              Qt::CaseInsensitive)
+                    == 0)
+                kind = QStringLiteral("video");
+            else
+                kind = QStringLiteral("photo");
+        }
+
         CaptureRecord row;
         row.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        row.kind = QStringLiteral("photo");
+        row.kind = kind;
         row.source = QStringLiteral("imported");
         row.importFilename = photo.filename;
         row.importCapturedAt = exif.capturedAt;
@@ -373,7 +373,8 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         row.dayDate = m_stamp.date;
         row.dayId = m_stamp.dayId;
         row.occasionId = m_stamp.occasionId;
-        row.shipOffsetMin = m_stamp.shipOffsetMin;
+        if (m_stamp.shipOffsetMin.has_value())
+            row.shipOffsetMin = m_stamp.shipOffsetMin;
         row.clockConfidence = stamped.confidence;
         row.offsetSource = stamped.source;
         row.deviceLocalId = m_platform ? m_platform->deviceId() : QString();

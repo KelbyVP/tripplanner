@@ -40,7 +40,7 @@ struct CaptureRecord {
     std::optional<CaptureCoords> coords;
     double fixAccuracyM{0};
     QString placeName;
-    int shipOffsetMin{0};
+    std::optional<int> shipOffsetMin;
     double clockConfidence{0};
     QString offsetSource;
     QString deviceLocalId;

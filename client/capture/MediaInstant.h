@@ -1,5 +1,7 @@
 #pragma once
 
+#include "capture/DayBinder.h"
+
 #include <QByteArray>
 #include <QDate>
 #include <QDateTime>
@@ -14,6 +16,7 @@ struct MediaInstantInput {
     QDateTime mtime;
     QDate tripStart;
     QDate tripEnd;
+    TripWindow trip;
 };
 
 struct MediaInstant {
