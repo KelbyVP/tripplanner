@@ -225,6 +225,8 @@ struct QtMediaSource::Impl : QObject {
         connect(imageCapture.get(), &QImageCapture::errorOccurred, this,
                 [this](int, QImageCapture::Error, const QString &) {
                     failed = true;
+                    if (kind == MediaKind::Video)
+                        return;
                     if (pendingStop)
                         harvestStill({});
                 });
@@ -232,11 +234,14 @@ struct QtMediaSource::Impl : QObject {
                 [this](QCamera::Error, const QString &) {
                     failed = true;
                     recording = false;
+                    if (kind == MediaKind::Video)
+                        return;
                     if (pendingStop)
                         harvestStill({});
                 });
         connect(camera.get(), &QCamera::activeChanged, this, [this](bool active) {
-            if (active && pendingStop && !harvested && imageCapture)
+            if (active && pendingStop && !harvested && imageCapture
+                && kind == MediaKind::Photo)
                 imageCapture->capture();
         });
     }
@@ -331,7 +336,7 @@ struct QtMediaSource::Impl : QObject {
     void finishStill(const QImage &image)
     {
         const QByteArray jpeg = encodeJpeg92(image);
-        if (kind == MediaKind::Video && !pendingStop) {
+        if (kind == MediaKind::Video) {
             poster = jpeg;
             return;
         }

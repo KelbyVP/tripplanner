@@ -38,6 +38,7 @@ private slots:
     void photoOffscreenIsFalse();
     void videoOffscreenIsFalse();
     void videoSourcePinsEncodeAndFailClosed();
+    void videoStillDoesNotStealRecorderPayload();
     void verifyUiExemptsExactMediaSourceFile();
     void exemptionIsNotAWildcard();
     void doesNotFinalizeOnApplicationState();
@@ -110,6 +111,30 @@ void TstQtCaptureSources::videoSourcePinsEncodeAndFailClosed()
              "must not write OffsetTimeOriginal");
     QVERIFY2(!cpp.contains("videoInputs"),
              "probe must not key on videoInputs()");
+}
+
+void TstQtCaptureSources::videoStillDoesNotStealRecorderPayload()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY2(!cpp.contains("MediaKind::Video && !pendingStop"),
+             "finishStill must fill poster for Video even when pendingStop");
+    const QString text = QString::fromUtf8(cpp);
+    QRegularExpression photoRecapture(
+        QStringLiteral("activeChanged[\\s\\S]{0,400}kind == MediaKind::Photo"
+                       "[\\s\\S]{0,160}capture\\("));
+    QVERIFY2(photoRecapture.match(text).hasMatch(),
+             "activeChanged recapture must be Photo only");
+    QRegularExpression imageErr(
+        QStringLiteral("QImageCapture::errorOccurred[\\s\\S]{0,500}"
+                       "kind == MediaKind::Video"));
+    QVERIFY2(imageErr.match(text).hasMatch(),
+             "imageCapture errors must not harvestStill for Video");
+    QRegularExpression cameraErr(
+        QStringLiteral("QCamera::errorOccurred[\\s\\S]{0,500}"
+                       "kind == MediaKind::Video"));
+    QVERIFY2(cameraErr.match(text).hasMatch(),
+             "camera errors must not harvestStill for Video");
 }
 
 void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()

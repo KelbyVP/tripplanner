@@ -91,6 +91,7 @@ private slots:
     void clipClockEdges();
     void emptyPosterSkipped();
     void posterWriteFailClearsPath();
+    void inFlightPosterDoesNotReplaceVideoBytes();
 };
 
 void TstCaptureVideo::cameraViewExistsAndPinsHoldToVideo()
@@ -399,6 +400,32 @@ void TstCaptureVideo::posterWriteFailClearsPath()
     h.cap.startVideo();
     h.cap.stopVideo();
     QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCaptureVideo::inFlightPosterDoesNotReplaceVideoBytes()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    QVERIFY2(!cpp.contains("MediaKind::Video && !pendingStop"),
+             "finishStill must not treat Video+pendingStop as a photo harvest");
+
+    Harness h;
+    h.media.completeInFlightStill();
+    h.media.posterJpeg = QByteArrayLiteral("POSTERJPEG");
+    h.media.videoBytes = QByteArrayLiteral("VIDEO");
+    h.media.setPendingStop(true);
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    h.media.completeInFlightStill();
+    h.media.setPendingStop(false);
+    QTRY_COMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.kind, QStringLiteral("video"));
+    QCOMPARE(row.mime, QStringLiteral("video/mp4"));
+    QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("VIDEO"));
+    QVERIFY(readRaw(h.mediaFileFor(row)) != QByteArrayLiteral("POSTERJPEG"));
+    QVERIFY2(!row.poster.isEmpty(), "in-flight still fills poster");
+    QCOMPARE(readRaw(h.posterFileFor(row)), QByteArrayLiteral("POSTERJPEG"));
 }
 
 QTEST_MAIN(TstCaptureVideo)

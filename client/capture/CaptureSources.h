@@ -87,6 +87,12 @@ public:
     void setCaptureStillFails(bool fails) { m_stillFails = fails; }
     void setLevel(double level) { m_level = level; }
     void setPendingStop(bool pending) { m_pendingStop = pending; }
+    /// In-flight poster still during video pendingStop. Poster only; never the clip.
+    void completeInFlightStill()
+    {
+        if (m_active != MediaKind::Video)
+            return;
+    }
     int startCount() const { return m_startCount; }
     void setQuality(const QString &quality) override { lastQuality = quality; }
     QByteArray posterBytes() const override { return posterJpeg; }
