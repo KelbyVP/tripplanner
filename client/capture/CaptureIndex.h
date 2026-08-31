@@ -57,8 +57,8 @@ struct CaptureRecord {
     QString remoteId;
 };
 
-/// One clocks[] observation (K7). Anchors (K39) are not written here; they
-/// survive a load because the ledger keeps the raw clocks array.
+/// One clocks[] row. Observation (K7) or anchor (K39). Same array, no
+/// second store. Anchor fields stay empty on an observation.
 struct ClockObservation {
     QString id;
     QString entryId;
@@ -70,6 +70,14 @@ struct ClockObservation {
     QString source;
     QString observedAt;
     QString rowKind;
+    QString bootId;
+    qint64 monoMs{0};
+    qint64 wallMs{0};
+    qint64 trustedMs{0};
+    QString trustedSource;
+    qint64 uncertaintyMs{0};
+    int tzOffsetMin{0};
+    std::optional<int> shipOffsetMin;
 };
 
 class CaptureIndex
@@ -78,6 +86,7 @@ public:
     virtual ~CaptureIndex() = default;
     virtual bool append(const CaptureRecord &row) = 0;
     virtual bool appendClock(const ClockObservation &obs) = 0;
+    virtual QVector<ClockObservation> listClocks() const = 0;
     virtual QVector<CaptureRecord> listVisible() const = 0;
     virtual QVector<CaptureRecord> listTrash() const = 0;
     virtual CaptureRecord get(const QString &id) const = 0;
@@ -103,6 +112,7 @@ public:
 
     bool append(const CaptureRecord &row) override;
     bool appendClock(const ClockObservation &obs) override;
+    QVector<ClockObservation> listClocks() const override;
     QVector<CaptureRecord> listVisible() const override;
     QVector<CaptureRecord> listTrash() const override;
     CaptureRecord get(const QString &id) const override;

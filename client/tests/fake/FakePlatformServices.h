@@ -17,6 +17,14 @@ public:
     QString deviceId() const override { return m_id; }
     void setDeviceId(QString id) { m_id = std::move(id); }
 
+    qint64 monotonicMs() const override { return m_monoMs; }
+    void setMonotonicMs(qint64 ms) { m_monoMs = ms; }
+
+    QString bootId() const override { return m_bootId; }
+    void setBootId(QString id) { m_bootId = std::move(id); }
+
 private:
     QString m_id;
+    qint64 m_monoMs{0};
+    QString m_bootId{QStringLiteral("boot-test")};
 };

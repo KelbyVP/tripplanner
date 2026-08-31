@@ -26,6 +26,12 @@ tp_add_cpp_test(tst_capture_index tst_capture_index.cpp
 tp_add_cpp_test(tst_capture_clock tst_capture_clock.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_clock_anchor tst_clock_anchor.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_day_shortlist tst_day_shortlist.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})

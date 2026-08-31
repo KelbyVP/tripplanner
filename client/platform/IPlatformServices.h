@@ -1,15 +1,19 @@
 #pragma once
 
 #include <QString>
+#include <QtGlobal>
 
-/// TDD 01 6.4.6, Brief 15 K21. Device identity lives here so capture cannot
-/// mint a rival id. PR 1 declares deviceId only: registerDevice, alarms, mic,
-/// and metered have no caller yet, and an unused stub is the C46 shape.
+/// TDD 01 6.4.6, Brief 15 K21 / K39. Device identity lives here so capture
+/// cannot mint a rival id. monotonicMs counts sleep: elapsedRealtimeNanos
+/// on Android, QueryInterruptTime on Windows. QElapsedTimer, uptimeMillis,
+/// and GetTickCount64 stop during sleep and are forbidden for this reading.
 class IPlatformServices
 {
 public:
     virtual ~IPlatformServices() = default;
     virtual QString deviceId() const = 0;
+    virtual qint64 monotonicMs() const = 0;
+    virtual QString bootId() const = 0;
 };
 
 /// Compile-time constant UUID. Same pointer and same id every call; no file.

@@ -132,6 +132,19 @@ QJsonObject clockToJson(const ClockObservation &obs, const QString &deviceId)
 {
     QJsonObject json;
     json.insert(QStringLiteral("id"), obs.id);
+    if (obs.rowKind == QLatin1String("anchor")) {
+        json.insert(QStringLiteral("row_kind"), obs.rowKind);
+        json.insert(QStringLiteral("boot_id"), obs.bootId);
+        json.insert(QStringLiteral("mono_ms"), obs.monoMs);
+        json.insert(QStringLiteral("wall_ms"), double(obs.wallMs));
+        json.insert(QStringLiteral("trusted_ms"), double(obs.trustedMs));
+        json.insert(QStringLiteral("trusted_source"), obs.trustedSource);
+        json.insert(QStringLiteral("uncertainty_ms"), obs.uncertaintyMs);
+        json.insert(QStringLiteral("tz_offset_min"), obs.tzOffsetMin);
+        if (obs.shipOffsetMin.has_value())
+            json.insert(QStringLiteral("ship_offset_min"), *obs.shipOffsetMin);
+        return json;
+    }
     json.insert(QStringLiteral("entry_id"), obs.entryId);
     json.insert(QStringLiteral("device_local_id"),
                 obs.deviceLocalId.isEmpty() ? deviceId : obs.deviceLocalId);
@@ -144,6 +157,31 @@ QJsonObject clockToJson(const ClockObservation &obs, const QString &deviceId)
     if (!obs.rowKind.isEmpty())
         json.insert(QStringLiteral("row_kind"), obs.rowKind);
     return json;
+}
+
+ClockObservation clockFromJson(const QJsonObject &json)
+{
+    ClockObservation obs;
+    obs.id = json.value(QStringLiteral("id")).toString();
+    obs.rowKind = json.value(QStringLiteral("row_kind")).toString();
+    obs.entryId = json.value(QStringLiteral("entry_id")).toString();
+    obs.deviceLocalId = json.value(QStringLiteral("device_local_id")).toString();
+    obs.segmentId = json.value(QStringLiteral("segment_id")).toString();
+    obs.dayDate = json.value(QStringLiteral("day_date")).toString();
+    obs.detectedOffsetMin = json.value(QStringLiteral("detected_offset_min")).toInt();
+    obs.confidence = json.value(QStringLiteral("confidence")).toDouble();
+    obs.source = json.value(QStringLiteral("source")).toString();
+    obs.observedAt = json.value(QStringLiteral("observed_at")).toString();
+    obs.bootId = json.value(QStringLiteral("boot_id")).toString();
+    obs.monoMs = qint64(json.value(QStringLiteral("mono_ms")).toDouble());
+    obs.wallMs = qint64(json.value(QStringLiteral("wall_ms")).toDouble());
+    obs.trustedMs = qint64(json.value(QStringLiteral("trusted_ms")).toDouble());
+    obs.trustedSource = json.value(QStringLiteral("trusted_source")).toString();
+    obs.uncertaintyMs = qint64(json.value(QStringLiteral("uncertainty_ms")).toDouble());
+    obs.tzOffsetMin = json.value(QStringLiteral("tz_offset_min")).toInt();
+    if (json.contains(QStringLiteral("ship_offset_min")))
+        obs.shipOffsetMin = json.value(QStringLiteral("ship_offset_min")).toInt();
+    return obs;
 }
 
 QByteArray jsonValue(const QJsonValue &value)
@@ -387,6 +425,16 @@ bool FileCaptureIndex::appendClock(const ClockObservation &obs)
         stored.deviceLocalId = m_platform.deviceId();
     m_clocks.append(clockToJson(stored, m_platform.deviceId()));
     return save();
+}
+
+QVector<ClockObservation> FileCaptureIndex::listClocks() const
+{
+    ensureLoaded();
+    QVector<ClockObservation> out;
+    out.reserve(m_clocks.size());
+    for (const QJsonObject &json : m_clocks)
+        out.append(clockFromJson(json));
+    return out;
 }
 
 QVector<CaptureRecord> FileCaptureIndex::listVisible() const

@@ -3,6 +3,7 @@
 #include "capture/CaptureClock.h"
 #include "capture/CaptureIndex.h"
 #include "capture/CaptureSources.h"
+#include "capture/DayShortlist.h"
 #include "capture/LibraryScanner.h"
 #include "capture/MediaImport.h"
 #include "platform/IPlatformServices.h"
@@ -11,6 +12,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVector>
 
@@ -60,6 +62,13 @@ class CaptureController : public QObject
     Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
     Q_PROPERTY(bool importOpen READ importOpen NOTIFY importOpenChanged)
+    Q_PROPERTY(QString shortlistConfidence READ shortlistConfidence NOTIFY shortlistChanged)
+    Q_PROPERTY(QString shortlistReason READ shortlistReason NOTIFY shortlistChanged)
+    Q_PROPERTY(QString useForNext7 READ useForNext7 CONSTANT)
+    Q_PROPERTY(QStringList shortlistChips READ shortlistChips NOTIFY shortlistChanged)
+    Q_PROPERTY(int shortlistChipCount READ shortlistChipCount NOTIFY shortlistChanged)
+    Q_PROPERTY(QStringList shortlistPlainDays READ shortlistPlainDays NOTIFY shortlistChanged)
+    Q_PROPERTY(bool shortlistPreselected READ shortlistPreselected NOTIFY shortlistChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -84,6 +93,13 @@ public:
     QAbstractItemModel *recentModel() const;
     QString backLabel() const;
     bool importOpen() const;
+    QString shortlistConfidence() const;
+    QString shortlistReason() const;
+    QString useForNext7() const;
+    QStringList shortlistChips() const;
+    int shortlistChipCount() const;
+    QStringList shortlistPlainDays() const;
+    bool shortlistPreselected() const;
 
     Q_INVOKABLE void startVoice();
     Q_INVOKABLE void stopVoice();
@@ -116,6 +132,7 @@ public:
     void setEye(EyeState *eye); // not owned
     void setTripWindow(const TripWindow &trip);
     void scanOnOpen();
+    void notePositionFix();
 
 signals:
     void toastChanged();
@@ -125,6 +142,7 @@ signals:
     void clipRemainSChanged();
     void levelChanged();
     void importOpenChanged();
+    void shortlistChanged();
 
 private:
     void wireProduction();
@@ -144,6 +162,10 @@ private:
     void warnStorageIfNeeded();
     bool storageRefusedVideo();
     void applyImport(const QVector<PickedPhoto> &photos);
+    void writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
+                          qint64 uncertaintyMs);
+    void applyShortlist(const DayShortlist &sl);
+    void rankScanOffers(const QVector<ScanOffer> &offers);
 
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
@@ -180,4 +202,9 @@ private:
     int m_saveTicks{0};
     QString m_saveKind;
     QString m_afterSave;
+    QString m_shortlistConfidence;
+    QString m_shortlistReason;
+    QStringList m_shortlistChips;
+    QStringList m_shortlistPlainDays;
+    bool m_shortlistPreselected{false};
 };

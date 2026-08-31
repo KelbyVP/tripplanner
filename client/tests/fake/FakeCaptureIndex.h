@@ -37,6 +37,8 @@ public:
         return true;
     }
 
+    QVector<ClockObservation> listClocks() const override { return m_clocks; }
+
     QVector<CaptureRecord> listVisible() const override
     {
         QVector<CaptureRecord> out;

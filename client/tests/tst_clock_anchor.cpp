@@ -1,0 +1,381 @@
+// Brief 15 PR 10. Clock anchors on clocks[], sleep-counting mono_ms, GNSS echo.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTimeZone>
+
+#include "capture/CaptureController.h"
+#include "capture/ClockAnchor.h"
+#include "capture/LibraryScanner.h"
+#include "capture/ScanState.h"
+#include "fake/FakeCaptureIndex.h"
+#include "fake/FakeLibraryScanner.h"
+#include "fake/FakeMonotonicClock.h"
+
+#include <QBuffer>
+#include <QImage>
+
+namespace {
+
+QByteArray readRepo(const QString &relative)
+{
+    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return file.readAll();
+}
+
+QByteArray captureTreeBlob()
+{
+    const QString root =
+        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("client/capture"));
+    QByteArray blob;
+    QDirIterator it(root, QStringList() << QStringLiteral("*.cpp")
+                                       << QStringLiteral("*.h"),
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        QFile file(it.next());
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+            blob += file.readAll();
+    }
+    return blob;
+}
+
+int anchorCount(const FakeCaptureIndex &index)
+{
+    int n = 0;
+    for (const ClockObservation &obs : index.listClocks()) {
+        if (obs.rowKind == QLatin1String("anchor"))
+            ++n;
+    }
+    return n;
+}
+
+struct Harness {
+    QTemporaryDir tmp;
+    FakeMonotonicClock platform;
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    CaptureController cap{nullptr};
+
+    Harness()
+    {
+        platform.setBootId(QStringLiteral("boot-a"));
+        platform.setMonotonicMs(51240000);
+        cap.setIndex(&index);
+        cap.setPlatform(&platform);
+        cap.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+        cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+        cap.setSources(&media, &clock, &location, &storage);
+        DayIdentityRow day;
+        day.date = QDate(2026, 9, 28);
+        day.id = QStringLiteral("day_02");
+        day.portName = QStringLiteral("Halifax");
+        day.shipTimeOffsetMin = 0;
+        cap.setDayStamp(dayStampFrom(&day));
+    }
+};
+
+} // namespace
+
+class TstClockAnchor : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void grepFailsSleepStoppingClocks();
+    void grepFailsPositioningStart();
+    void sleepAwareProducesZeroJump();
+    void sleepStoppingProducesPhantomJump();
+    void productionPathIsSleepAware();
+    void escapeWorkedExampleIsPlusOneHour();
+    void constantBootWallAcrossTenAnchors();
+    void oneRowPerOpenCaptureAndFix();
+    void gnssEchoEqualIsNone();
+    void gnssOffset250IsGnss();
+    void windowsJumpRungsUnavailable();
+    void stubMonotonicUsesInterruptTime();
+    void fileIndexRoundTripsAnchor();
+    void coverageControllerAndIndex();
+};
+
+void TstClockAnchor::grepFailsSleepStoppingClocks()
+{
+    const QByteArray blob = captureTreeBlob();
+    QVERIFY2(!blob.contains("QElapsedTimer"), "stops during sleep");
+    QVERIFY2(!blob.contains("uptimeMillis"), "stops during sleep");
+    QVERIFY2(!blob.contains("GetTickCount64"), "stops during sleep");
+}
+
+void TstClockAnchor::grepFailsPositioningStart()
+{
+    const QByteArray blob = captureTreeBlob();
+    QVERIFY2(!blob.contains("startUpdates"), "anchors never start a radio");
+    QVERIFY2(!blob.contains("requestUpdate"), "anchors never start a radio");
+    QVERIFY2(!blob.contains("QGeoPosition"), "anchors never start a radio");
+}
+
+void TstClockAnchor::sleepAwareProducesZeroJump()
+{
+    FakeMonotonicClock clock;
+    clock.setBootId(QStringLiteral("boot-a"));
+    clock.setMonotonicMs(1'000'000);
+    const qint64 wall0 = 1'791'668'400'000;
+    const ClockAnchor a = sampleAnchor(clock, wall0, -180, -180);
+    clock.sleepMs(8 * 3600 * 1000);
+    const ClockAnchor b =
+        sampleAnchor(clock, wall0 + 8 * 3600 * 1000, -180, -180);
+    QCOMPARE(jumpMs(a, b), qint64(0));
+}
+
+void TstClockAnchor::sleepStoppingProducesPhantomJump()
+{
+    FakePlatformServices stopping;
+    stopping.setBootId(QStringLiteral("boot-a"));
+    stopping.setMonotonicMs(1'000'000);
+    const qint64 wall0 = 1'791'668'400'000;
+    const ClockAnchor a = sampleAnchor(stopping, wall0, -180, -180);
+    // Sleep-stopping: wall advances 8h, mono does not.
+    const ClockAnchor b =
+        sampleAnchor(stopping, wall0 + 8 * 3600 * 1000, -180, -180);
+    QCOMPARE(jumpMs(a, b), qint64(8 * 3600 * 1000));
+}
+
+void TstClockAnchor::productionPathIsSleepAware()
+{
+    const QByteArray body = readRepo(QStringLiteral("client/capture/ClockAnchor.cpp"));
+    QVERIFY(body.contains("monotonicMs"));
+    QVERIFY(!body.contains("GetTickCount64"));
+    QVERIFY(!body.contains("QElapsedTimer"));
+    const QByteArray plat = readRepo(QStringLiteral("client/platform/PlatformServices.cpp"));
+    QVERIFY(plat.contains("QueryInterruptTime"));
+}
+
+void TstClockAnchor::escapeWorkedExampleIsPlusOneHour()
+{
+    ClockAnchor a;
+    a.bootId = QStringLiteral("boot-a");
+    a.monoMs = 51'240'000;
+    a.wallMs = 1'791'668'400'000;
+    ClockAnchor b;
+    b.bootId = QStringLiteral("boot-a");
+    b.monoMs = 96'840'000;
+    b.wallMs = 1'791'717'600'000;
+    QCOMPARE(bootWallMs(a), qint64(1'791'617'160'000));
+    QCOMPARE(bootWallMs(b), qint64(1'791'620'760'000));
+    QCOMPARE(jumpMs(a, b), qint64(3'600'000));
+}
+
+void TstClockAnchor::constantBootWallAcrossTenAnchors()
+{
+    FakeMonotonicClock clock;
+    clock.setBootId(QStringLiteral("boot-a"));
+    clock.setMonotonicMs(1'000);
+    qint64 wall = 1'791'668'400'000;
+    qint64 first = 0;
+    for (int i = 0; i < 10; ++i) {
+        const ClockAnchor a = sampleAnchor(clock, wall, -180, 0);
+        if (i == 0)
+            first = bootWallMs(a);
+        else
+            QCOMPARE(bootWallMs(a), first);
+        clock.setMonotonicMs(clock.monotonicMs() + 60'000);
+        wall += 60'000;
+    }
+}
+
+void TstClockAnchor::oneRowPerOpenCaptureAndFix()
+{
+    Harness h;
+    h.cap.scanOnOpen();
+    QCOMPARE(anchorCount(h.index), 1);
+
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(anchorCount(h.index), 2);
+
+    CaptureCoords c{44.65, -63.57};
+    h.location.setCoords(c);
+    h.location.setFixTimestampMs(h.clock.utc.toMSecsSinceEpoch() + 250);
+    h.cap.notePositionFix();
+    QCOMPARE(anchorCount(h.index), 3);
+}
+
+void TstClockAnchor::gnssEchoEqualIsNone()
+{
+    Harness h;
+    const qint64 wall = h.clock.utc.toMSecsSinceEpoch();
+    h.location.setFixTimestampMs(wall);
+    CaptureCoords c{44.65, -63.57};
+    h.location.setCoords(c);
+    h.cap.notePositionFix();
+    QCOMPARE(anchorCount(h.index), 1);
+    QCOMPARE(h.index.listClocks().at(0).trustedSource, QStringLiteral("none"));
+}
+
+void TstClockAnchor::gnssOffset250IsGnss()
+{
+    Harness h;
+    const qint64 wall = h.clock.utc.toMSecsSinceEpoch();
+    h.location.setFixTimestampMs(wall + 250);
+    CaptureCoords c{44.65, -63.57};
+    h.location.setCoords(c);
+    h.cap.notePositionFix();
+    QCOMPARE(anchorCount(h.index), 1);
+    QCOMPARE(h.index.listClocks().at(0).trustedSource, QStringLiteral("gnss"));
+}
+
+void TstClockAnchor::windowsJumpRungsUnavailable()
+{
+#ifdef Q_OS_WIN
+    QCOMPARE(clockJumpRungsAvailable(), false);
+    const QByteArray body = readRepo(QStringLiteral("client/capture/ClockAnchor.cpp"));
+    QVERIFY(body.contains("W4"));
+#endif
+}
+
+void TstClockAnchor::stubMonotonicUsesInterruptTime()
+{
+    IPlatformServices *stub = stubPlatformServices();
+    QVERIFY(stub->monotonicMs() >= 0);
+    QVERIFY(!stub->bootId().isEmpty());
+    QCOMPARE(stub->deviceId(), stubPlatformServices()->deviceId());
+}
+
+void TstClockAnchor::fileIndexRoundTripsAnchor()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeMonotonicClock platform;
+    platform.setBootId(QStringLiteral("boot-a"));
+    platform.setMonotonicMs(51'240'000);
+    FileCaptureIndex idx(tmp.path(), platform);
+    ClockAnchor a = sampleAnchor(platform, 1'791'668'400'000, -180, -180,
+                                 1'791'668'399'750, QStringLiteral("gnss"), 250);
+    QVERIFY(idx.appendClock(clockFromAnchor(a)));
+    FileCaptureIndex loaded(tmp.path(), platform);
+    const QVector<ClockAnchor> back = anchorsFromClocks(loaded.listClocks());
+    QCOMPARE(back.size(), 1);
+    QCOMPARE(back.at(0).bootId, QStringLiteral("boot-a"));
+    QCOMPARE(back.at(0).monoMs, qint64(51'240'000));
+    QCOMPARE(back.at(0).wallMs, qint64(1'791'668'400'000));
+    QCOMPARE(back.at(0).trustedSource, QStringLiteral("gnss"));
+    QCOMPARE(back.at(0).tzOffsetMin, -180);
+    QCOMPARE(back.at(0).shipOffsetMin, std::optional<int>{-180});
+}
+
+void TstClockAnchor::coverageControllerAndIndex()
+{
+    Harness h;
+    ClockAnchor bare = sampleAnchor(h.platform, 1'791'668'400'000, -180, std::nullopt);
+    QVERIFY(h.index.appendClock(clockFromAnchor(bare)));
+    QCOMPARE(anchorsFromClocks(h.index.listClocks()).at(0).shipOffsetMin.has_value(), false);
+
+    h.cap.setSources(&h.media, nullptr, nullptr, &h.storage);
+    h.cap.setPlatform(nullptr);
+    h.cap.scanOnOpen();
+    QVERIFY(anchorCount(h.index) >= 1);
+    h.cap.notePositionFix();
+
+    CaptureCoords c{44.65, -63.57};
+    h.location.setCoords(c);
+    h.location.setFixTimestampMs(0);
+    h.cap.setSources(&h.media, nullptr, &h.location, &h.storage);
+    h.cap.setPlatform(&h.platform);
+    h.cap.notePositionFix();
+    h.cap.setSources(&h.media, &h.clock, &h.location, &h.storage);
+
+    QImage img(16, 16, QImage::Format_RGB32);
+    img.fill(Qt::red);
+    QByteArray jpeg;
+    QBuffer buf(&jpeg);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "JPEG", 92);
+    FakeLibraryScanner scanner;
+    scanner.live = LibraryAccess::Full;
+    LibraryItem vid;
+    vid.key = QStringLiteral("v4");
+    vid.filename = QStringLiteral("v4.mp4");
+    vid.mime = QStringLiteral("video/mp4");
+    vid.kind = QStringLiteral("video");
+    vid.isVideo = true;
+    vid.bytes = QByteArrayLiteral("notmp4");
+    vid.thumbnail = jpeg;
+    vid.dateTakenMs = QDateTime(QDate(2026, 9, 28), QTime(15, 0), QTimeZone::UTC)
+                          .toMSecsSinceEpoch();
+    vid.generationAdded = 4;
+    scanner.all.append(vid);
+    LibraryItem placed;
+    placed.key = QStringLiteral("ok");
+    placed.filename = QStringLiteral("ok.jpg");
+    placed.mime = QStringLiteral("image/jpeg");
+    placed.kind = QStringLiteral("photo");
+    placed.bytes = jpeg;
+    placed.thumbnail = jpeg;
+    placed.dateTakenMs = QDateTime(QDate(2026, 9, 28), QTime(15, 0), QTimeZone::UTC)
+                             .toMSecsSinceEpoch();
+    placed.mtime = QDateTime(QDate(2026, 9, 28), QTime(15, 0), QTimeZone::UTC);
+    placed.generationAdded = 1;
+    scanner.all.append(placed);
+    LibraryItem placedLater = placed;
+    placedLater.key = QStringLiteral("ok2");
+    placedLater.filename = QStringLiteral("ok2.jpg");
+    QImage img2(16, 16, QImage::Format_RGB32);
+    img2.fill(Qt::blue);
+    QByteArray jpeg2;
+    QBuffer buf2(&jpeg2);
+    buf2.open(QIODevice::WriteOnly);
+    img2.save(&buf2, "JPEG", 92);
+    placedLater.bytes = jpeg2;
+    placedLater.thumbnail = jpeg2;
+    placedLater.dateTakenMs = QDateTime(QDate(2026, 9, 28), QTime(16, 0), QTimeZone::UTC)
+                                  .toMSecsSinceEpoch();
+    placedLater.generationAdded = 90;
+    scanner.all.append(placedLater);
+    LibraryItem vid2 = vid;
+    vid2.key = QStringLiteral("v5");
+    vid2.filename = QStringLiteral("v5.mp4");
+    vid2.bytes = QByteArrayLiteral("notmp4b");
+    vid2.generationAdded = 5;
+    scanner.all.append(vid2);
+    ScanState state(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    h.cap.setScanner(&scanner);
+    h.cap.setScanState(&state);
+    TripWindow trip;
+    trip.start = QDate(2026, 9, 26);
+    trip.end = QDate(2026, 10, 12);
+    for (QDate d = trip.start.addDays(-1); d <= trip.end.addDays(2); d = d.addDays(1)) {
+        BinderDay day;
+        day.date = d;
+        day.id = d.toString(Qt::ISODate);
+        day.shipOffsetMin = 0;
+        trip.days.append(day);
+    }
+    h.cap.setTripWindow(trip);
+    h.cap.scanOnOpen();
+    QVERIFY(h.cap.shortlistChipCount() >= 1);
+    QCOMPARE(h.cap.shortlistChips().at(0), QStringLiteral("2026-09-28"));
+    QCOMPARE(h.cap.useForNext7(), QStringLiteral("Use for the next 7 items"));
+
+    CaptureController orphan(nullptr);
+    FakeLibraryScanner sc;
+    sc.live = LibraryAccess::Full;
+    ScanState st(QDir(h.tmp.path()).filePath(QStringLiteral("orphan")));
+    orphan.setScanner(&sc);
+    orphan.setScanState(&st);
+    orphan.scanOnOpen();
+    QCOMPARE(orphan.shortlistChipCount(), 0);
+}
+
+QTEST_MAIN(TstClockAnchor)
+#include "tst_clock_anchor.moc"

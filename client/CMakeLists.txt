@@ -15,6 +15,8 @@ qt_add_library(TripPlannerClient STATIC
     SkinController.cpp
     capture/CaptureIndex.cpp
     capture/CaptureClock.cpp
+    capture/ClockAnchor.cpp
+    capture/DayShortlist.cpp
     capture/CaptureController.cpp
     capture/CaptureStorage.cpp
     capture/MediaImport.cpp
@@ -40,6 +42,9 @@ target_include_directories(TripPlannerClient PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/capture
     ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml)
+if(WIN32)
+    target_link_libraries(TripPlannerClient PRIVATE mincore)
+endif()
 if(ANDROID)
     find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
     target_link_libraries(TripPlannerClient PRIVATE Qt6::CorePrivate)

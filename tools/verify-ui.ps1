@@ -196,6 +196,23 @@ if ($loopHits.Count -gt 0) {
 }
 Write-Host "PASS QEventLoop"
 
+# 1e) Capture monotonic clock (K39). Sleep-stopping clocks manufacture a
+# phantom jump from an ordinary night.
+$monoHits = @()
+$captureDir = Join-Path $ClientRoot "capture"
+if (Test-Path $captureDir) {
+    Get-ChildItem -Path $captureDir -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+        $hits = Select-String -Path $_.FullName -Pattern "QElapsedTimer|uptimeMillis|GetTickCount64"
+        foreach ($h in $hits) { $monoHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+    }
+}
+if ($monoHits.Count -gt 0) {
+    Write-Host "FAIL capture-monotonic assert"
+    $monoHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS capture-monotonic"
+
 # 1a) Module path pin unit test. It runs in its own process and contaminates its
 # own PSModulePath before pinning, so it reproduces the fault for real rather
 # than inheriting the value this script has already pinned.

@@ -2,10 +2,13 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureStorage.h"
+#include "capture/ClockAnchor.h"
+#include "capture/DayShortlist.h"
 #include "faces/FaceIndex.h"
 #include "speech/ISpeechController.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonObject>
@@ -134,6 +137,123 @@ QString CaptureController::backLabel() const
 bool CaptureController::importOpen() const
 {
     return m_importOpen;
+}
+
+QString CaptureController::shortlistConfidence() const
+{
+    return m_shortlistConfidence;
+}
+
+QString CaptureController::shortlistReason() const
+{
+    return m_shortlistReason;
+}
+
+QString CaptureController::useForNext7() const
+{
+    return QStringLiteral("Use for the next 7 items");
+}
+
+QStringList CaptureController::shortlistChips() const
+{
+    return m_shortlistChips;
+}
+
+int CaptureController::shortlistChipCount() const
+{
+    return m_shortlistChips.size();
+}
+
+QStringList CaptureController::shortlistPlainDays() const
+{
+    return m_shortlistPlainDays;
+}
+
+bool CaptureController::shortlistPreselected() const
+{
+    return m_shortlistPreselected;
+}
+
+void CaptureController::writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
+                                         qint64 uncertaintyMs)
+{
+    if (!m_index)
+        return;
+    IPlatformServices *p = m_platform ? m_platform : stubPlatformServices();
+    const QDateTime wall = m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
+    const ClockAnchor a = sampleAnchor(*p, wall.toMSecsSinceEpoch(),
+                                       wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin,
+                                       trustedMs, trustedSource, uncertaintyMs);
+    m_index->appendClock(clockFromAnchor(a));
+}
+
+void CaptureController::applyShortlist(const DayShortlist &sl)
+{
+    m_shortlistConfidence = sl.confidenceWord;
+    m_shortlistReason = sl.reasonLine;
+    m_shortlistChips.clear();
+    for (const ShortlistChip &c : sl.chips)
+        m_shortlistChips.append(c.dayDate);
+    m_shortlistPlainDays = sl.plainDays;
+    m_shortlistPreselected = sl.preselected;
+    emit shortlistChanged();
+}
+
+void CaptureController::rankScanOffers(const QVector<ScanOffer> &offers)
+{
+    if (!m_index)
+        return;
+    QVector<NeighbourDay> placed;
+    for (const ScanOffer &o : offers) {
+        if (o.bind.needsDay || o.bind.dayDate.isEmpty())
+            continue;
+        NeighbourDay n;
+        n.generationAdded = o.item.generationAdded;
+        n.dayDate = o.bind.dayDate;
+        n.dayId = o.bind.dayId;
+        n.deviceLocalId = deviceId();
+        n.cameraWritten = true;
+        n.placed = true;
+        placed.append(n);
+    }
+    const QVector<ClockAnchor> ancs = anchorsFromClocks(m_index->listClocks());
+    bool first = true;
+    for (const ScanOffer &o : offers) {
+        if (!o.bind.needsDay)
+            continue;
+        NeedsDayItem item;
+        item.id = o.key;
+        item.wallMs = o.instant.utc.toMSecsSinceEpoch();
+        item.utcMs = item.wallMs;
+        item.offsetSource = o.instant.offsetSource;
+        item.mediaRung = o.instant.rung;
+        item.generationAdded = o.item.generationAdded;
+        item.deviceLocalId = deviceId();
+        item.cameraWritten = true;
+        ShortlistInput in;
+        in.item = item;
+        in.anchors = ancs;
+        in.trip = m_trip;
+        in.neighbours = placed;
+        in.scheduledJumpNights = escapeScheduledJumpNights();
+        const DayShortlist sl = rankNeedsDay(in);
+        if (first) {
+            applyShortlist(sl);
+            first = false;
+        }
+    }
+}
+
+void CaptureController::notePositionFix()
+{
+    if (!m_location || !m_location->coords().has_value())
+        return;
+    const qint64 wall = m_clock ? m_clock->utcNow().toMSecsSinceEpoch()
+                                : QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
+    writeClockAnchor(QStringLiteral("gnss"), m_location->fixTimestampMs() == 0
+                                                 ? wall
+                                                 : m_location->fixTimestampMs(),
+                     250);
 }
 
 QString CaptureController::toast() const { return m_toast; }
@@ -287,6 +407,7 @@ void CaptureController::setEye(EyeState *eye)
 
 void CaptureController::scanOnOpen()
 {
+    writeClockAnchor(QStringLiteral("none"), 0, 0);
     if (!m_scanner || !m_scanState)
         return;
     LibraryScan scan;
@@ -302,6 +423,7 @@ void CaptureController::scanOnOpen()
     const ScanGateResult gate = scan.open();
     if (gate.toast)
         setToast(QStringLiteral("Pick photos yourself."));
+    rankScanOffers(scan.offers());
 }
 
 void CaptureController::setToast(const QString &text)
@@ -486,6 +608,7 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     obs.source = stamped.source;
     obs.observedAt = row.wallAt;
     m_index->appendClock(obs);
+    writeClockAnchor(QStringLiteral("none"), 0, 0);
 
     const bool first = !firstUseDone();
     persistFirstUse();
