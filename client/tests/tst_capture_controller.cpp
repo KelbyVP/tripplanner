@@ -126,6 +126,7 @@ private slots:
     void openCameraDoesNotAbandonLockedVoice();
     void firstUseCappedVideoKeepsPrivacyToast();
     void importPhotosToastsFirstUseAndPhotoSaved();
+    void importStorageFullAfterHitsStillRefreshes();
 };
 
 void TstCaptureController::firstVoiceTakeToastsFirstUseAndWritesBytes()
@@ -653,8 +654,40 @@ void TstCaptureController::importPhotosToastsFirstUseAndPhotoSaved()
 
     picker.photos = {second};
     h.cap.importPhotos();
-    QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    QVERIFY(h.cap.toast() != QStringLiteral("Photo saved"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Already imported"));
     QCOMPARE(h.index.listVisible().size(), 2);
+
+    const QString firstId = h.index.listVisible().at(0).id;
+    QVERIFY(h.index.confirmTrash(firstId));
+    picker.photos = {first};
+    h.cap.importPhotos();
+    QVERIFY(h.cap.toast() != QStringLiteral("Photo saved"));
+    QVERIFY(h.cap.toast() != QStringLiteral("Already imported"));
+    QCOMPARE(h.index.listVisible().size(), 1);
+}
+
+void TstCaptureController::importStorageFullAfterHitsStillRefreshes()
+{
+    Harness h;
+    FakePhotoPicker picker;
+    h.storage.setMaxBytes(8);
+    PickedPhoto a;
+    a.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9");
+    a.filename = QStringLiteral("a.jpg");
+    PickedPhoto b;
+    b.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9") + QByteArrayLiteral("B");
+    b.filename = QStringLiteral("b.jpg");
+    PickedPhoto c;
+    c.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9") + QByteArrayLiteral("CCCCC");
+    c.filename = QStringLiteral("c.jpg");
+    picker.photos = {a, b, c};
+    h.cap.setPicker(&picker);
+    h.cap.importPhotos();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Storage is low"));
+    QCOMPARE(h.cap.state(), QStringLiteral("full"));
+    QCOMPARE(h.index.listVisible().size(), 2);
+    QCOMPARE(h.cap.recentModel()->rowCount(), 2);
 }
 
 QTEST_MAIN(TstCaptureController)

@@ -51,9 +51,14 @@ qint64 CaptureStorage::usedBytes() const
     return qMax(qint64(0), total - free);
 }
 
-bool CaptureStorage::canAccept(qint64) const
+bool CaptureStorage::canAccept(qint64 bytes) const
 {
-    return freeBytes() >= kMinFree;
+    const qint64 free = freeBytes();
+    if (free < kMinFree)
+        return false;
+    if (bytes > 0 && free < bytes)
+        return false;
+    return true;
 }
 
 bool CaptureStorage::canAcceptVideo(const QString &quality) const

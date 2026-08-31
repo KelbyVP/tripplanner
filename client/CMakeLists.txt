@@ -27,6 +27,10 @@ target_include_directories(TripPlannerClient PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/capture
     ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml)
+if(ANDROID)
+    find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
+    target_link_libraries(TripPlannerClient PRIVATE Qt6::CorePrivate)
+endif()
 tp_forbid_network(TripPlannerClient)
 
 if(TP_BUILD_TESTS)

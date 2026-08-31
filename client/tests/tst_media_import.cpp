@@ -539,6 +539,7 @@ void TstMediaImport::importSheetExistsAndCaptureScreenHostsIt()
     QVERIFY2(!qml.contains("Photo saved"), "no toast literals in QML");
     QVERIFY2(!qml.contains("Saved to you only."), "no toast literals in QML");
     QVERIFY2(!qml.contains("Storage is low"), "no toast literals in QML");
+    QVERIFY2(!qml.contains("Already imported"), "no toast literals in QML");
     QVERIFY2(qml.contains("importPhotos()"), "sheet calls Capture.importPhotos()");
 
     const QByteArray screen = readRepo(QStringLiteral("client/qml/CaptureScreen.qml"));
@@ -566,6 +567,11 @@ void TstMediaImport::folderPickerOnWindowsAndroidPickerIsOwnTu()
     const QByteArray android = readRepo(QStringLiteral("client/capture/AndroidPhotoPicker.cpp"));
     QVERIFY2(android.contains("Q_OS_ANDROID"),
              "Android picker may be #ifdef Q_OS_ANDROID");
+    QVERIFY2(android.contains("android.provider.action.PICK_IMAGES"),
+             "Android pick must launch the system photo picker");
+    QVERIFY2(android.contains("startActivity"),
+             "Android pick must start the picker activity");
+    QVERIFY2(!android.contains("QEventLoop"), "no QEventLoop under client/");
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -662,7 +668,9 @@ void TstMediaImport::coverageEdges()
     QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
     QCOMPARE(h.index.listVisible().last().importCapturedAt,
              QStringLiteral("2026-03-04T20:36:12"));
-    QCOMPARE(h.index.listVisible().last().wallAt, h.clock.wall.toString(Qt::ISODate));
+    QCOMPARE(h.index.listVisible().last().wallAt, QStringLiteral("2026-03-04T20:36:12"));
+    QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("unknown"));
+    QCOMPARE(h.index.listVisible().last().shipOffsetMin, 0);
 
     PickedPhoto named;
     named.bytes = QByteArrayLiteral("not-an-image");
@@ -868,7 +876,8 @@ void TstMediaImport::coverageEdges()
     QVERIFY(h.index.confirmTrash(kept.id));
     h.picker.photos = {picked(readRaw(h.absPath(kept)), QStringLiteral("again.jpg"))};
     const ImportResult dupTrash = h.importer.ingest(h.picker.pick());
-    QCOMPARE(dupTrash.duplicates, 1);
+    QCOMPARE(dupTrash.duplicates, 0);
+    QCOMPARE(dupTrash.trashDuplicates, 1);
 
     FakePlatformServices platform;
     FileCaptureIndex emptyIdx(QString(), platform);

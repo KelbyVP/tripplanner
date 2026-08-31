@@ -18,6 +18,8 @@ struct ExifFacts {
     QDateTime instant;
     QString capturedAt;
     QString device;
+    bool hasOriginal{false};
+    bool hasOffset{false};
 };
 
 quint16 readU16(const char *p, bool le)
@@ -152,15 +154,18 @@ ExifFacts parseTiff(const char *base, int size)
     const QDateTime parsed = parseExifDate(dateTime.trimmed());
     if (!parsed.isValid())
         return out;
+    out.hasOriginal = true;
     const int secs = parseOffsetSeconds(offset);
     if (secs != INT_MIN) {
         QDateTime instant = parsed;
         instant.setTimeZone(QTimeZone::fromSecondsAheadOfUtc(secs));
         if (!instant.isValid())
             return out;
+        out.hasOffset = true;
         out.instant = instant;
         out.capturedAt = instant.toString(Qt::ISODate);
     } else {
+        out.instant = parsed;
         out.capturedAt = parsed.toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
     }
     return out;
@@ -247,19 +252,21 @@ QString shaHex(const QByteArray &bytes)
         QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-bool hasSha(const CaptureIndex &index, const QString &sha)
+enum class ShaHit { None, Visible, Trash };
+
+ShaHit findSha(const CaptureIndex &index, const QString &sha)
 {
     const QVector<CaptureRecord> visible = index.listVisible();
     for (const CaptureRecord &row : visible) {
         if (row.sha256 == sha)
-            return true;
+            return ShaHit::Visible;
     }
     const QVector<CaptureRecord> trash = index.listTrash();
     for (const CaptureRecord &row : trash) {
         if (row.sha256 == sha)
-            return true;
+            return ShaHit::Trash;
     }
-    return false;
+    return ShaHit::None;
 }
 
 } // namespace
@@ -313,8 +320,13 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
             break;
         }
         const QString sha = shaHex(photo.bytes);
-        if (hasSha(*m_index, sha)) {
+        const ShaHit hit = findSha(*m_index, sha);
+        if (hit == ShaHit::Visible) {
             ++result.duplicates;
+            continue;
+        }
+        if (hit == ShaHit::Trash) {
+            ++result.trashDuplicates;
             continue;
         }
 
@@ -326,10 +338,15 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         in.dayOffsetMin = m_stamp.shipOffsetMin;
         in.offsetSource = m_stamp.offsetSource;
         QDateTime wall = wallNow;
-        if (exif.instant.isValid()) {
+        if (exif.hasOriginal && exif.hasOffset) {
             wall = exif.instant;
             in.utc = exif.instant.toUTC();
             in.wall = exif.instant;
+        } else if (exif.hasOriginal) {
+            wall = exif.instant;
+            in.utc = utcNow;
+            in.wall = exif.instant;
+            in.offsetSource = QStringLiteral("unknown");
         } else {
             in.utc = utcNow;
             in.wall = wallNow;
@@ -346,7 +363,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         row.mime = mime;
         row.bytes = photo.bytes.size();
         row.sha256 = sha;
-        row.wallAt = wall.toString(Qt::ISODate);
+        row.wallAt = exif.hasOriginal ? exif.capturedAt : wall.toString(Qt::ISODate);
         row.shipAt = stamped.shipAt.toUTC().toString(Qt::ISODate);
         row.dayDate = m_stamp.date;
         row.dayId = m_stamp.dayId;

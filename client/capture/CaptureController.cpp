@@ -259,6 +259,10 @@ void CaptureController::setPlatform(IPlatformServices *platform)
 void CaptureController::setPicker(PhotoPicker *picker)
 {
     m_picker = picker;
+    if (m_picker) {
+        m_picker->setDeliver(
+            [this](const QVector<PickedPhoto> &photos) { applyImport(photos); });
+    }
 }
 
 void CaptureController::setToast(const QString &text)
@@ -765,6 +769,8 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
     importer.setMediaRoot(m_mediaRoot);
     importer.setDayStamp(m_stamp);
     const ImportResult result = importer.ingest(photos);
+    if (result.added > 0 || result.duplicates > 0)
+        refreshRecent();
     if (result.storageFull) {
         setState(kFull);
         setToast(QStringLiteral("Storage is low"));
@@ -772,7 +778,9 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
     }
     if (result.added == 0) {
         if (result.duplicates > 0)
-            setToast(QStringLiteral("Photo saved"));
+            setToast(QStringLiteral("Already imported"));
+        else if (result.trashDuplicates > 0)
+            setToast(QString());
         return;
     }
     const bool first = !firstUseDone();
@@ -781,5 +789,4 @@ void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
         setToast(QStringLiteral("Saved to you only."));
     else
         setToast(QStringLiteral("Photo saved"));
-    refreshRecent();
 }

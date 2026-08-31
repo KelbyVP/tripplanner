@@ -37,6 +37,7 @@
 #include "capture/CaptureSources.h"
 #include "fake/FakeArtworkTransport.h"
 #include "fake/FakeCaptureIndex.h"
+#include "fake/FakePhotoPicker.h"
 #include "fake/FakePlatformServices.h"
 #include "fake/FakeTripRepository.h"
 
@@ -1118,6 +1119,7 @@ void unwireCapture(CaptureController *cap)
     cap->setIndex(nullptr);
     cap->setSources(nullptr, nullptr, nullptr, nullptr);
     cap->setPlatform(nullptr);
+    cap->setPicker(nullptr);
     cap->setAppStatePath(QString());
     cap->setMediaRoot(QString());
 }
@@ -1197,6 +1199,16 @@ void TstTodayViewModel::takeDoesNotCallArtworkTransport()
     cap->stopVoice();
     QCOMPARE(fake.calls().size(), before);
     QCOMPARE(index.listVisible().size(), 1);
+
+    FakePhotoPicker picker;
+    PickedPhoto photo;
+    photo.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9");
+    photo.filename = QStringLiteral("a.jpg");
+    picker.photos = {photo};
+    cap->setPicker(&picker);
+    cap->importPhotos();
+    QCOMPARE(fake.calls().size(), before);
+    QCOMPARE(index.listVisible().size(), 2);
     unwireCapture(cap);
 }
 

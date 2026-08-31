@@ -220,10 +220,19 @@ class FakeStorageSource : public StorageSource
 public:
     void setFull(bool full) { m_full = full; }
     void setWarn(bool warn) { m_warn = warn; }
-    bool canAccept(qint64) const override { return !m_full; }
+    void setMaxBytes(qint64 bytes) { m_maxBytes = bytes; }
+    bool canAccept(qint64 bytes) const override
+    {
+        if (m_full)
+            return false;
+        if (m_maxBytes >= 0 && bytes > m_maxBytes)
+            return false;
+        return true;
+    }
     bool shouldWarn() const override { return m_warn; }
 
 private:
     bool m_full{false};
     bool m_warn{false};
+    qint64 m_maxBytes{-1};
 };

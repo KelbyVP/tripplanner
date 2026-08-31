@@ -9,6 +9,8 @@
 #include <QString>
 #include <QVector>
 
+#include <functional>
+
 /// One picked file, bytes already read. The URL/item id never leave the picker.
 struct PickedPhoto {
     QByteArray bytes;
@@ -21,11 +23,19 @@ class PhotoPicker
 public:
     virtual ~PhotoPicker() = default;
     virtual QVector<PickedPhoto> pick() = 0;
+    void setDeliver(std::function<void(QVector<PickedPhoto>)> fn)
+    {
+        m_deliver = std::move(fn);
+    }
+
+protected:
+    std::function<void(QVector<PickedPhoto>)> m_deliver;
 };
 
 struct ImportResult {
     int added{0};
     int duplicates{0};
+    int trashDuplicates{0};
     bool storageFull{false};
 };
 

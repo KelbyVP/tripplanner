@@ -39,6 +39,7 @@ private slots:
     void injectedUsedFreeNotLiveDisk();
     void productionWiresCaptureStorageOnClient();
     void emptyRootAndMissingVolume();
+    void fileLargerThanFreeRefuses();
 };
 
 void TstCaptureStorage::freeBelow50MiBRefusesAnyWrite()
@@ -141,6 +142,14 @@ void TstCaptureStorage::emptyRootAndMissingVolume()
     (void)missing.canAccept(1);
     (void)missing.canAcceptVideo(QStringLiteral("standard"));
     (void)missing.shouldWarn();
+}
+
+void TstCaptureStorage::fileLargerThanFreeRefuses()
+{
+    CaptureStorage store;
+    store.setUsedFree(1000, kFiftyMiB);
+    QVERIFY(store.canAccept(kFiftyMiB));
+    QVERIFY(!store.canAccept(kFiftyMiB + 1));
 }
 
 void TstCaptureStorage::productionWiresCaptureStorageOnClient()
