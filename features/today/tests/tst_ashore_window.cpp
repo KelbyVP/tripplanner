@@ -379,6 +379,7 @@ void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
     // this fails on it.
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::parseShipHhmm")),
              QStringList({QStringLiteral("client/ITripRepository.h"),
+                          QStringLiteral("client/capture/DayBinder.cpp"),
                           QStringLiteral("host/DayTripRepository.cpp"),
                           QStringLiteral("host/OccasionMapper.cpp")}));
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::formatShip12")),

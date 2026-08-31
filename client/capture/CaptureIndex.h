@@ -87,6 +87,7 @@ public:
     virtual bool restore(const QString &id) = 0;
     virtual int purgeExpired() = 0;
     virtual bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) = 0;
+    virtual bool canPromote(const QString &id) const = 0;
 };
 
 /// Disk ledger at <root>/index.json. Tests inject a temp root; an empty root
@@ -111,6 +112,7 @@ public:
     bool restore(const QString &id) override;
     int purgeExpired() override;
     bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override;
+    bool canPromote(const QString &id) const override;
 
 private:
     QString indexPath() const;

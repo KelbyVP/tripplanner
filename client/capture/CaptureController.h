@@ -3,6 +3,7 @@
 #include "capture/CaptureClock.h"
 #include "capture/CaptureIndex.h"
 #include "capture/CaptureSources.h"
+#include "capture/LibraryScanner.h"
 #include "capture/MediaImport.h"
 #include "platform/IPlatformServices.h"
 
@@ -110,6 +111,10 @@ public:
     void setMediaRoot(const QString &root);
     void setPlatform(IPlatformServices *platform);
     void setPicker(PhotoPicker *picker); // not owned
+    void setScanner(LibraryScanner *scanner); // not owned
+    void setScanState(ScanState *state); // not owned
+    void setTripWindow(const TripWindow &trip);
+    void scanOnOpen();
 
 signals:
     void toastChanged();
@@ -161,6 +166,9 @@ private:
     bool m_cameraOpen{false};
     bool m_importOpen{false};
     PhotoPicker *m_picker{nullptr};
+    LibraryScanner *m_scanner{nullptr};
+    ScanState *m_scanState{nullptr};
+    TripWindow m_trip;
     int m_clipRemainS{0};
     QDateTime m_clipStart;
     bool m_clipAutoStopped{false};

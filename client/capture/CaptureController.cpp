@@ -265,6 +265,39 @@ void CaptureController::setPicker(PhotoPicker *picker)
     }
 }
 
+void CaptureController::setScanner(LibraryScanner *scanner)
+{
+    m_scanner = scanner;
+}
+
+void CaptureController::setScanState(ScanState *state)
+{
+    m_scanState = state;
+}
+
+void CaptureController::setTripWindow(const TripWindow &trip)
+{
+    m_trip = trip;
+}
+
+void CaptureController::scanOnOpen()
+{
+    if (!m_scanner || !m_scanState)
+        return;
+    LibraryScan scan;
+    scan.setScanner(m_scanner);
+    scan.setState(m_scanState);
+    scan.setIndex(m_index);
+    scan.setMediaRoot(m_mediaRoot);
+    scan.setPlatform(m_platform);
+    scan.setStorage(m_storage);
+    scan.setClock(m_clock);
+    scan.setTrip(m_trip);
+    const ScanGateResult gate = scan.open();
+    if (gate.toast)
+        setToast(QStringLiteral("Pick photos yourself."));
+}
+
 void CaptureController::setToast(const QString &text)
 {
     m_toast = text;

@@ -59,6 +59,21 @@ tp_add_cpp_test(tst_capture_transcript tst_capture_transcript.cpp
 tp_add_cpp_test(tst_media_import tst_media_import.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_library_scan tst_library_scan.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_duplicate_group tst_duplicate_group.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_media_instant tst_media_instant.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_day_binder tst_day_binder.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_eye_state tst_eye_state.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp

@@ -9,12 +9,18 @@
 class FakeCaptureIndex : public CaptureIndex
 {
 public:
+    bool failNextAppend{false};
+
     void setNowForTest(const QDateTime &now) { m_now = now; }
 
     QByteArray storedBytes(const QString &id) const { return m_bytes.value(id); }
 
     bool append(const CaptureRecord &row) override
     {
+        if (failNextAppend) {
+            failNextAppend = false;
+            return false;
+        }
         CaptureRecord stored = row;
         if (stored.reviewState.isEmpty())
             stored.reviewState = QStringLiteral("kept");
@@ -118,6 +124,14 @@ public:
             ++removed;
         }
         return removed;
+    }
+
+    bool canPromote(const QString &id) const override
+    {
+        const CaptureRecord row = get(id);
+        if (row.id.isEmpty())
+            return false;
+        return row.screenState == QLatin1String("screened");
     }
 
     bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override

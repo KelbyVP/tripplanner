@@ -301,6 +301,11 @@ void MediaImport::setDayStamp(const DayStamp &stamp)
     m_stamp = stamp;
 }
 
+void MediaImport::setImportRoute(const QString &route)
+{
+    m_importRoute = route;
+}
+
 ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
 {
     ImportResult result;
@@ -376,7 +381,7 @@ ImportResult MediaImport::ingest(const QVector<PickedPhoto> &photos)
         row.backup = QStringLiteral("local_only");
         row.screened = false;
         row.screenState = QStringLiteral("unscreened");
-        row.importRoute = QStringLiteral("picker");
+        row.importRoute = m_importRoute.isEmpty() ? QStringLiteral("picker") : m_importRoute;
         row.reviewState = QStringLiteral("kept");
 
         QString folder = m_stamp.date;

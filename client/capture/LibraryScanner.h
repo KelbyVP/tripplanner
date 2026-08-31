@@ -1,0 +1,105 @@
+#pragma once
+
+#include "capture/CaptureIndex.h"
+#include "capture/CaptureSources.h"
+#include "capture/DayBinder.h"
+#include "capture/DuplicateGrouper.h"
+#include "capture/EyeState.h"
+#include "capture/FrameScore.h"
+#include "capture/MediaImport.h"
+#include "capture/MediaInstant.h"
+#include "capture/ScanState.h"
+#include "platform/IPlatformServices.h"
+
+#include <QByteArray>
+#include <QDateTime>
+#include <QString>
+#include <QVector>
+
+#include <optional>
+
+enum class LibraryAccess { Full, Partial, Legacy, Denied };
+
+LibraryAccess resolveLibraryAccess(bool readMediaImages, bool readMediaVideo,
+                                   bool visualUserSelected, bool readExternalStorage);
+
+struct LibraryItem {
+    QString key;
+    QString filename;
+    QString mime;
+    QString kind;
+    QByteArray thumbnail;
+    QByteArray bytes;
+    qint64 bytesSize{0};
+    qint64 generationAdded{0};
+    qint64 dateAddedMs{0};
+    qint64 dateTakenMs{0};
+    QDateTime mtime;
+    QString relativePath;
+    bool isVideo{false};
+    std::optional<CaptureCoords> coords;
+};
+
+class LibraryScanner
+{
+public:
+    virtual ~LibraryScanner() = default;
+    virtual LibraryAccess access() const = 0;
+    virtual bool requestAccess() = 0;
+    virtual int promptCount() const = 0;
+    virtual QString mediaStoreVersion() const = 0;
+    virtual int apiLevel() const = 0;
+    virtual QVector<LibraryItem> enumerate() const = 0;
+};
+
+enum class ScanOutcome { Scanned, FallbackPicker };
+
+struct ScanGateResult {
+    LibraryAccess access{LibraryAccess::Denied};
+    ScanOutcome outcome{ScanOutcome::FallbackPicker};
+    bool toast{false};
+    bool prompted{false};
+};
+
+struct ScanOffer {
+    QString key;
+    LibraryItem item;
+    BindResult bind;
+    MediaInstant instant;
+    DuplicateGroup group;
+    FrameSuggestion suggestion;
+};
+
+class LibraryScan
+{
+public:
+    void setScanner(LibraryScanner *scanner);
+    void setState(ScanState *state);
+    void setIndex(CaptureIndex *index);
+    void setMediaRoot(const QString &root);
+    void setPlatform(IPlatformServices *platform);
+    void setStorage(StorageSource *storage);
+    void setClock(ClockSource *clock);
+    void setTrip(const TripWindow &trip);
+    void setEye(EyeState *eye);
+
+    QString mediaRoot() const { return m_mediaRoot; }
+    QString toast() const { return m_toast; }
+    QVector<ScanOffer> offers() const { return m_offers; }
+
+    ScanGateResult open();
+    ImportResult approve(const QString &key);
+
+private:
+    LibraryScanner *m_scanner{nullptr};
+    ScanState *m_state{nullptr};
+    CaptureIndex *m_index{nullptr};
+    IPlatformServices *m_platform{nullptr};
+    StorageSource *m_storage{nullptr};
+    ClockSource *m_clock{nullptr};
+    EyeState *m_eye{nullptr};
+    TripWindow m_trip;
+    QString m_mediaRoot;
+    QString m_toast;
+    QVector<ScanOffer> m_offers;
+};

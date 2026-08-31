@@ -497,6 +497,14 @@ int FileCaptureIndex::purgeExpired()
     return removed;
 }
 
+bool FileCaptureIndex::canPromote(const QString &id) const
+{
+    const CaptureRecord row = get(id);
+    if (row.id.isEmpty())
+        return false;
+    return row.screenState == QLatin1String("screened");
+}
+
 bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &bytes)
 {
     ensureLoaded();

@@ -232,6 +232,7 @@ private slots:
     void purgeSkipsUnparseableTrashAfter();
     void listVisibleReturnsImportedAndAppCaptureTogether();
     void importedIndexJsonStoresNoUrlOrPickedId();
+    void promotionRefusesUnscreenedAndScanDoesNotScreen();
 };
 
 void TstCaptureIndex::emptyRootDoesNoIoOnConstruction()
@@ -1227,6 +1228,28 @@ void TstCaptureIndex::coordsNullRoundTrips()
     QVERIFY(coords.isNull());
     FileCaptureIndex loaded(tmp.path(), platform);
     QVERIFY(!loaded.get(kPhotoId).coords.has_value());
+}
+
+void TstCaptureIndex::promotionRefusesUnscreenedAndScanDoesNotScreen()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    row.source = QStringLiteral("imported");
+    row.importRoute = QStringLiteral("scan");
+    row.screenState = QStringLiteral("unscreened");
+    row.screened = false;
+    row.scopeKind = QStringLiteral("personal");
+    QVERIFY(idx.append(row));
+    QVERIFY(!idx.canPromote(kPhotoId));
+    CaptureRecord screened = samplePhoto();
+    screened.id = QStringLiteral("c0ffee00-0000-4000-8000-000000000099");
+    screened.screenState = QStringLiteral("screened");
+    QVERIFY(idx.append(screened));
+    QVERIFY(idx.canPromote(screened.id));
+    QVERIFY(!idx.canPromote(QStringLiteral("missing")));
 }
 
 QTEST_MAIN(TstCaptureIndex)

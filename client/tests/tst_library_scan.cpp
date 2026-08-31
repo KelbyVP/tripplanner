@@ -1,0 +1,733 @@
+// Brief 15 PR 9. Access gate, watermark, relevance, approval, Windows identity.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTimeZone>
+
+#include "JsonFileStore.h"
+#include "capture/AndroidLibraryScanner.h"
+#include "capture/CaptureController.h"
+#include "capture/CaptureSources.h"
+#include "capture/FolderLibraryScanner.h"
+#include "capture/LibraryScanner.h"
+#include "capture/MediaImport.h"
+#include "capture/ScanState.h"
+#include "fake/FakeCaptureIndex.h"
+#include "fake/FakeEyeClassifier.h"
+#include "fake/FakeFaceBackend.h"
+#include "fake/FakeLibraryScanner.h"
+#include "fake/FakePlatformServices.h"
+
+namespace {
+
+QByteArray jpegFill(const QColor &color, int w, int h, const QByteArray &salt = {})
+{
+    QImage img(w, h, QImage::Format_RGB32);
+    img.fill(color);
+    if (!salt.isEmpty())
+        img.setPixel(0, 0, uint(qHash(salt)));
+    QByteArray bytes;
+    QBuffer buf(&bytes);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "JPEG", 92);
+    return bytes;
+}
+
+QString shaHex(const QByteArray &bytes)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+QByteArray readRaw(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+QByteArray readRepo(const QString &relative)
+{
+    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return file.readAll();
+}
+
+LibraryItem photoItem(const QString &key, qint64 generation, const QDateTime &mtime,
+                      const QByteArray &bytes)
+{
+    LibraryItem item;
+    item.key = key;
+    item.filename = key + QStringLiteral(".jpg");
+    item.mime = QStringLiteral("image/jpeg");
+    item.kind = QStringLiteral("photo");
+    item.bytes = bytes;
+    item.thumbnail = bytes;
+    item.bytesSize = bytes.size();
+    item.generationAdded = generation;
+    item.dateAddedMs = mtime.toMSecsSinceEpoch();
+    item.mtime = mtime;
+    item.relativePath = item.filename;
+    return item;
+}
+
+TripWindow trip()
+{
+    TripWindow w;
+    w.start = QDate(2026, 9, 26);
+    w.end = QDate(2026, 10, 12);
+    for (QDate d = w.start.addDays(-1); d <= w.end.addDays(2); d = d.addDays(1)) {
+        BinderDay day;
+        day.date = d;
+        day.id = d.toString(Qt::ISODate);
+        day.shipOffsetMin = 0;
+        w.days.append(day);
+    }
+    return w;
+}
+
+QDateTime utc(int month, int day, int h = 15)
+{
+    return QDateTime(QDate(2026, month, day), QTime(h, 0, 0), QTimeZone::UTC);
+}
+
+struct Harness {
+    QTemporaryDir tmp;
+    FakePlatformServices platform;
+    FakeCaptureIndex index;
+    FakeClockSource clock;
+    FakeStorageSource storage;
+    FakeLibraryScanner scanner;
+    ScanState state;
+    LibraryScan scan;
+    CaptureController cap{nullptr};
+
+    Harness()
+        : state(QDir(tmp.path()).filePath(QStringLiteral("captures")))
+    {
+        const QString root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
+        scan.setScanner(&scanner);
+        scan.setState(&state);
+        scan.setIndex(&index);
+        scan.setMediaRoot(root);
+        scan.setPlatform(&platform);
+        scan.setStorage(&storage);
+        scan.setClock(&clock);
+        scan.setTrip(trip());
+
+        cap.setIndex(&index);
+        cap.setPlatform(&platform);
+        cap.setMediaRoot(root);
+        cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+        cap.setSources(&media, &clock, &location, &storage);
+    }
+    FakeMediaSource media;
+    FakeLocationSource location;
+};
+
+} // namespace
+
+class TstLibraryScan : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void fourAccessRows();
+    void partialYieldsNoScanAndOneLine();
+    void secondOpenAfterRefusalPromptsZero();
+    void watermarkAboveOfferedBelowNot();
+    void versionChangeFullPass();
+    void backdatedNewGenerationOffered();
+    void api29MarginReoffersAbsorbedBySha();
+    void grepFailsGroupId();
+    void relevanceWindow();
+    void noLocationKept();
+    void outOfTripLocationKept();
+    void approveCopiesWholeAndPinsDimensions();
+    void duplicateSha256Refused();
+    void crashBeforeIndexReoffers();
+    void watermarkAdvancesOnlyAfterCommit();
+    void windowsUnseenTupleIsNew();
+    void windowsUnchangedNotNew();
+    void windowsEditedHashIsNew();
+    void windowsRenamedIsNew();
+    void deletedScanStateFullPassNoDoubleImport();
+    void importedRowIsUnscreenedAndPersonal();
+    void scanDoesNotScreenOrOfferSecondScope();
+    void scanDoesNotInvokeTransport();
+    void folderAndAndroidScannersExist();
+    void scanOnOpenToastsOnCapture();
+    void coverageEdges();
+};
+
+void TstLibraryScan::fourAccessRows()
+{
+    QCOMPARE(resolveLibraryAccess(true, true, false, false), LibraryAccess::Full);
+    QCOMPARE(resolveLibraryAccess(false, false, true, false), LibraryAccess::Partial);
+    QCOMPARE(resolveLibraryAccess(false, false, false, true), LibraryAccess::Legacy);
+    QCOMPARE(resolveLibraryAccess(false, false, false, false), LibraryAccess::Denied);
+    QCOMPARE(resolveLibraryAccess(true, true, true, true), LibraryAccess::Full);
+}
+
+void TstLibraryScan::partialYieldsNoScanAndOneLine()
+{
+    Harness h;
+    h.scanner.live = LibraryAccess::Partial;
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 10, utc(9, 28), jpegFill(Qt::red, 16, 16)));
+    const ScanGateResult gate = h.scan.open();
+    QCOMPARE(gate.access, LibraryAccess::Partial);
+    QCOMPARE(gate.outcome, ScanOutcome::FallbackPicker);
+    QVERIFY(gate.toast);
+    QCOMPARE(h.scan.toast(), QStringLiteral("Pick photos yourself."));
+    QVERIFY(h.scan.offers().isEmpty());
+    QCOMPARE(h.index.listVisible().size(), 0);
+}
+
+void TstLibraryScan::secondOpenAfterRefusalPromptsZero()
+{
+    Harness h;
+    h.scanner.live = LibraryAccess::Denied;
+    h.scan.open();
+    QCOMPARE(h.scanner.promptCount(), 1);
+    h.scanner.resetPrompts();
+    const ScanGateResult again = h.scan.open();
+    QCOMPARE(h.scanner.promptCount(), 0);
+    QCOMPARE(again.outcome, ScanOutcome::FallbackPicker);
+    QVERIFY(!again.toast);
+}
+
+void TstLibraryScan::watermarkAboveOfferedBelowNot()
+{
+    Harness h;
+    h.state.setGenerationAdded(10);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.all.append(photoItem(QStringLiteral("old"), 9, utc(9, 28), jpegFill(Qt::red, 16, 16, "old")));
+    h.scanner.all.append(photoItem(QStringLiteral("new"), 11, utc(9, 28), jpegFill(Qt::blue, 16, 16, "new")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    QCOMPARE(h.scan.offers().at(0).key, QStringLiteral("new"));
+}
+
+void TstLibraryScan::versionChangeFullPass()
+{
+    Harness h;
+    h.state.setGenerationAdded(50);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.version = QStringLiteral("v2");
+    h.scanner.all.append(photoItem(QStringLiteral("old"), 1, utc(9, 28), jpegFill(Qt::red, 16, 16, "old")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+}
+
+void TstLibraryScan::backdatedNewGenerationOffered()
+{
+    Harness h;
+    h.state.setGenerationAdded(10);
+    QVERIFY(h.state.save());
+    LibraryItem item = photoItem(QStringLiteral("back"), 12, utc(9, 26), jpegFill(Qt::red, 16, 16, "back"));
+    item.dateTakenMs = utc(9, 26).toMSecsSinceEpoch();
+    h.scanner.all.append(item);
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+}
+
+void TstLibraryScan::api29MarginReoffersAbsorbedBySha()
+{
+    Harness h;
+    h.scanner.api = 29;
+    const QByteArray bytes = jpegFill(Qt::red, 16, 16, "same");
+    LibraryItem item = photoItem(QStringLiteral("m"), 1, utc(9, 28), bytes);
+    item.dateAddedMs = utc(9, 27).toMSecsSinceEpoch();
+    h.state.setWatermarkKind(QStringLiteral("date_added"));
+    h.state.setDateAddedMark(utc(9, 28).toMSecsSinceEpoch());
+    QVERIFY(h.state.save());
+    h.scanner.all.append(item);
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+    QCOMPARE(h.scan.approve(QStringLiteral("m")).added, 1);
+    h.scanner.resetPrompts();
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 0);
+    QCOMPARE(h.scan.approve(QStringLiteral("m")).duplicates, 1);
+}
+
+void TstLibraryScan::grepFailsGroupId()
+{
+    const QByteArray blob = readRepo(QStringLiteral("client/capture/AndroidLibraryScanner.cpp"))
+        + readRepo(QStringLiteral("client/capture/FolderLibraryScanner.cpp"))
+        + readRepo(QStringLiteral("client/capture/LibraryScanner.cpp"))
+        + readRepo(QStringLiteral("client/capture/ScanState.cpp"));
+    QVERIFY(!blob.contains("GROUP_ID"));
+}
+
+void TstLibraryScan::relevanceWindow()
+{
+    Harness h;
+    h.scanner.all.append(photoItem(QStringLiteral("in"), 1, utc(9, 28), jpegFill(Qt::red, 16, 16, "in")));
+    h.scanner.all.append(photoItem(QStringLiteral("before"), 2, utc(9, 25), jpegFill(Qt::blue, 16, 16, "b")));
+    h.scanner.all.append(photoItem(QStringLiteral("after"), 3, utc(10, 13), jpegFill(Qt::green, 16, 16, "a")));
+    h.scanner.all.append(photoItem(QStringLiteral("early"), 4, utc(9, 24), jpegFill(Qt::yellow, 16, 16, "e")));
+    h.scanner.all.append(photoItem(QStringLiteral("late"), 5, utc(10, 14), jpegFill(Qt::black, 16, 16, "l")));
+    h.scan.open();
+    QStringList keys;
+    for (const ScanOffer &o : h.scan.offers())
+        keys.append(o.key);
+    QVERIFY(keys.contains(QStringLiteral("in")));
+    QVERIFY(keys.contains(QStringLiteral("before")));
+    QVERIFY(keys.contains(QStringLiteral("after")));
+    QVERIFY(!keys.contains(QStringLiteral("early")));
+    QVERIFY(!keys.contains(QStringLiteral("late")));
+}
+
+void TstLibraryScan::noLocationKept()
+{
+    Harness h;
+    h.scanner.all.append(photoItem(QStringLiteral("cabin"), 1, utc(9, 28), jpegFill(Qt::red, 16, 16, "c")));
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+}
+
+void TstLibraryScan::outOfTripLocationKept()
+{
+    Harness h;
+    LibraryItem item = photoItem(QStringLiteral("home"), 1, utc(9, 28), jpegFill(Qt::red, 16, 16, "h"));
+    item.coords = CaptureCoords{40.7, -74.0};
+    h.scanner.all.append(item);
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+}
+
+void TstLibraryScan::approveCopiesWholeAndPinsDimensions()
+{
+    Harness h;
+    const QByteArray bytes = jpegFill(Qt::red, 48, 32, "dim");
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 3, utc(9, 28), bytes));
+    h.scan.open();
+    const ImportResult result = h.scan.approve(QStringLiteral("p"));
+    QCOMPARE(result.added, 1);
+    QCOMPARE(h.index.listVisible().size(), 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.source, QStringLiteral("imported"));
+    QCOMPARE(row.importRoute, QStringLiteral("scan"));
+    QCOMPARE(row.bytes, bytes.size());
+    const QByteArray copy =
+        readRaw(QDir(h.scan.mediaRoot()).filePath(row.path));
+    QCOMPARE(copy.size(), bytes.size());
+    QCOMPARE(copy, bytes);
+    const QImage src = QImage::fromData(bytes);
+    const QImage dst = QImage::fromData(copy);
+    QCOMPARE(dst.size(), src.size());
+    QCOMPARE(dst.width(), 48);
+    QCOMPARE(dst.height(), 32);
+}
+
+void TstLibraryScan::duplicateSha256Refused()
+{
+    Harness h;
+    const QByteArray bytes = jpegFill(Qt::red, 16, 16, "dup");
+    CaptureRecord existing;
+    existing.id = QStringLiteral("have");
+    existing.sha256 = shaHex(bytes);
+    existing.kind = QStringLiteral("photo");
+    existing.source = QStringLiteral("imported");
+    existing.reviewState = QStringLiteral("kept");
+    h.index.append(existing);
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 3, utc(9, 28), bytes));
+    h.scan.open();
+    const ImportResult result = h.scan.approve(QStringLiteral("p"));
+    QCOMPARE(result.duplicates, 1);
+    QCOMPARE(result.added, 0);
+    QCOMPARE(h.index.listVisible().size(), 1);
+}
+
+void TstLibraryScan::crashBeforeIndexReoffers()
+{
+    Harness h;
+    h.index.failNextAppend = true;
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 8, utc(9, 28), jpegFill(Qt::red, 16, 16, "crash")));
+    h.scan.open();
+    QCOMPARE(h.scan.approve(QStringLiteral("p")).added, 0);
+    QCOMPARE(h.state.generationAdded(), 0);
+    h.index.failNextAppend = false;
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+}
+
+void TstLibraryScan::watermarkAdvancesOnlyAfterCommit()
+{
+    Harness h;
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 22, utc(9, 28), jpegFill(Qt::red, 16, 16, "w")));
+    h.scan.open();
+    QCOMPARE(h.state.generationAdded(), 0);
+    QCOMPARE(h.scan.approve(QStringLiteral("p")).added, 1);
+    QCOMPARE(h.state.generationAdded(), 22);
+}
+
+TripWindow identityTrip()
+{
+    TripWindow w = trip();
+    w.start = QDate(2020, 1, 1);
+    BinderDay a;
+    a.date = QDate(2020, 1, 1);
+    a.id = QStringLiteral("y2020");
+    a.shipOffsetMin = 0;
+    BinderDay b;
+    b.date = QDate(2020, 1, 2);
+    b.id = QStringLiteral("y2020b");
+    b.shipOffsetMin = 0;
+    w.days.append(a);
+    w.days.append(b);
+    return w;
+}
+
+bool stampFile(const QString &path, const QDateTime &when)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadWrite))
+        return false;
+    const bool ok = file.setFileTime(when, QFileDevice::FileModificationTime);
+    file.close();
+    return ok;
+}
+
+void TstLibraryScan::windowsUnseenTupleIsNew()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.path();
+    const QByteArray bytes = jpegFill(Qt::red, 16, 16, "copyin");
+    const QString path = QDir(folder).filePath(QStringLiteral("old.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    const QDateTime old = QDateTime(QDate(2020, 1, 1), QTime(12, 0, 0), QTimeZone::UTC);
+    QVERIFY(stampFile(path, old));
+
+    Harness h;
+    FolderLibraryScanner folderScanner;
+    folderScanner.setFolder(folder);
+    h.scan.setScanner(&folderScanner);
+    h.scan.setTrip(identityTrip());
+    h.state.setWindowsFolders({});
+    h.scan.open();
+    QVERIFY(h.scan.offers().size() >= 1);
+}
+
+void TstLibraryScan::windowsUnchangedNotNew()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = jpegFill(Qt::red, 16, 16, "same");
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("keep.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    QVERIFY(stampFile(path, utc(9, 28)));
+    Harness h;
+    FolderLibraryScanner folderScanner;
+    folderScanner.setFolder(dir.path());
+    h.scan.setScanner(&folderScanner);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.approve(h.scan.offers().at(0).key).added, 1);
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 0);
+}
+
+void TstLibraryScan::windowsEditedHashIsNew()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("edit.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(path, jpegFill(Qt::red, 16, 16, "v1")));
+    QVERIFY(stampFile(path, utc(9, 28)));
+    Harness h;
+    FolderLibraryScanner folderScanner;
+    folderScanner.setFolder(dir.path());
+    h.scan.setScanner(&folderScanner);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    h.scan.approve(h.scan.offers().at(0).key);
+    QVERIFY(JsonFileStore::writeBytes(path, jpegFill(Qt::blue, 16, 16, "v2")));
+    QVERIFY(stampFile(path, utc(9, 28)));
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+}
+
+void TstLibraryScan::windowsRenamedIsNew()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = jpegFill(Qt::red, 16, 16, "ren");
+    const QString a = QDir(dir.path()).filePath(QStringLiteral("a.jpg"));
+    QVERIFY(JsonFileStore::writeBytes(a, bytes));
+    QVERIFY(stampFile(a, utc(9, 28)));
+    Harness h;
+    FolderLibraryScanner folderScanner;
+    folderScanner.setFolder(dir.path());
+    h.scan.setScanner(&folderScanner);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    h.scan.approve(h.scan.offers().at(0).key);
+    QVERIFY(QFile::rename(a, QDir(dir.path()).filePath(QStringLiteral("b.jpg"))));
+    QVERIFY(stampFile(QDir(dir.path()).filePath(QStringLiteral("b.jpg")), utc(9, 28)));
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 1);
+}
+
+void TstLibraryScan::deletedScanStateFullPassNoDoubleImport()
+{
+    Harness h;
+    const QByteArray bytes = jpegFill(Qt::red, 16, 16, "once");
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 5, utc(9, 28), bytes));
+    h.scan.open();
+    QCOMPARE(h.scan.approve(QStringLiteral("p")).added, 1);
+    QVERIFY(QFile::remove(h.state.path()));
+    ScanState fresh(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    h.scan.setState(&fresh);
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 0);
+    QCOMPARE(h.index.listVisible().size(), 1);
+}
+
+void TstLibraryScan::importedRowIsUnscreenedAndPersonal()
+{
+    Harness h;
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 3, utc(9, 28), jpegFill(Qt::red, 16, 16, "sc")));
+    h.scan.open();
+    h.scan.approve(QStringLiteral("p"));
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.screenState, QStringLiteral("unscreened"));
+    QCOMPARE(row.screened, false);
+    QCOMPARE(row.scopeKind, QStringLiteral("personal"));
+    QCOMPARE(row.importRoute, QStringLiteral("scan"));
+    QVERIFY(!h.index.canPromote(row.id));
+}
+
+void TstLibraryScan::scanDoesNotScreenOrOfferSecondScope()
+{
+    const QByteArray src = readRepo(QStringLiteral("client/capture/LibraryScanner.cpp"))
+        + readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY(!src.contains("screen_state = \"screened\""));
+    QVERIFY(!src.contains("scopeKind = QStringLiteral(\"trip\")"));
+    QVERIFY(!src.contains("second scope"));
+}
+
+void TstLibraryScan::scanDoesNotInvokeTransport()
+{
+    Harness h;
+    h.scanner.all.append(photoItem(QStringLiteral("p"), 3, utc(9, 28), jpegFill(Qt::red, 16, 16, "k29")));
+    h.scan.open();
+    h.scan.approve(QStringLiteral("p"));
+    const QByteArray blob = readRepo(QStringLiteral("client/capture/LibraryScanner.cpp"))
+        + readRepo(QStringLiteral("client/capture/LibraryScanner.h"))
+        + readRepo(QStringLiteral("client/capture/ScanState.cpp"))
+        + readRepo(QStringLiteral("client/capture/MediaImport.cpp"))
+        + readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY(!blob.contains("ArtworkSession"));
+    QVERIFY(!blob.contains("QNetwork"));
+    QVERIFY(!blob.contains(":8091"));
+}
+
+void TstLibraryScan::folderAndAndroidScannersExist()
+{
+    AndroidLibraryScanner android;
+    QCOMPARE(android.access(), LibraryAccess::Denied);
+    QVERIFY(!android.requestAccess());
+    QCOMPARE(android.promptCount(), 0);
+    QVERIFY(android.mediaStoreVersion().isEmpty());
+    QCOMPARE(android.apiLevel(), 0);
+    QVERIFY(android.enumerate().isEmpty());
+    FolderLibraryScanner folder;
+    QCOMPARE(folder.access(), LibraryAccess::Full);
+    QVERIFY(folder.requestAccess());
+    QCOMPARE(folder.promptCount(), 0);
+    QVERIFY(folder.mediaStoreVersion().isEmpty());
+    QCOMPARE(folder.apiLevel(), 0);
+    QVERIFY(folder.enumerate().isEmpty());
+}
+
+void TstLibraryScan::scanOnOpenToastsOnCapture()
+{
+    Harness h;
+    h.scanner.live = LibraryAccess::Partial;
+    h.cap.setScanner(&h.scanner);
+    h.cap.setScanState(&h.state);
+    h.cap.setTripWindow(trip());
+    h.cap.scanOnOpen();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Pick photos yourself."));
+    h.cap.scanOnOpen();
+    QCOMPARE(h.scanner.promptCount(), 0);
+}
+
+void TstLibraryScan::coverageEdges()
+{
+    Harness h;
+    h.scanner.live = LibraryAccess::Full;
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QVERIFY(h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.approve(QStringLiteral("missing")).added, 0);
+    h.scanner.live = LibraryAccess::Legacy;
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    ScanState empty{QString()};
+    QVERIFY(!empty.save());
+    CaptureController idle{nullptr};
+    idle.scanOnOpen();
+    h.cap.setScanner(&h.scanner);
+    h.cap.setScanState(&h.state);
+    h.cap.setTripWindow(trip());
+    h.scanner.live = LibraryAccess::Full;
+    h.cap.scanOnOpen();
+
+    Harness granted;
+    granted.scanner.live = LibraryAccess::Denied;
+    granted.scanner.grantOnPrompt = true;
+    granted.scanner.all.append(
+        photoItem(QStringLiteral("g"), 3, utc(9, 28), jpegFill(Qt::red, 16, 16, "g")));
+    QCOMPARE(granted.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(granted.scan.offers().size(), 1);
+
+    FakeFaceDetector detector;
+    DetectedFace face;
+    face.w = 10;
+    face.h = 10;
+    detector.next = {face};
+    FakeEyeClassifier eyes;
+    EyeState eye;
+    eye.setDetector(&detector);
+    eye.setClassifier(&eyes);
+    granted.scan.setEye(&eye);
+    granted.scan.open();
+    QVERIFY(!granted.scan.offers().isEmpty());
+
+    QTemporaryDir emptyDir;
+    QVERIFY(emptyDir.isValid());
+    QFile emptyFile(QDir(emptyDir.path()).filePath(QStringLiteral("empty.jpg")));
+    QVERIFY(emptyFile.open(QIODevice::WriteOnly));
+    emptyFile.close();
+    FolderLibraryScanner skipEmpty;
+    skipEmpty.setFolder(emptyDir.path());
+    QVERIFY(skipEmpty.enumerate().isEmpty());
+    QVERIFY(JsonFileStore::writeBytes(
+        QDir(emptyDir.path()).filePath(QStringLiteral("clip.mp4")), QByteArray("ftyp")));
+    QVERIFY(!skipEmpty.enumerate().isEmpty());
+
+    ScanState emptyLoad{QString()};
+    QVERIFY(!emptyLoad.load());
+    QCOMPARE(emptyLoad.accessLevel(), QStringLiteral("denied"));
+    QVERIFY(emptyLoad.promptRefusedAt().isEmpty());
+    QCOMPARE(emptyLoad.watermarkKind(), QStringLiteral("generation"));
+    QCOMPARE(emptyLoad.dateAddedMark(), 0);
+    QVERIFY(emptyLoad.windowsFolders().isEmpty());
+    emptyLoad.setWatermarkKind(QStringLiteral("identity"));
+    QCOMPARE(emptyLoad.watermarkKind(), QStringLiteral("identity"));
+    emptyLoad.markWindowsSeen(QStringLiteral("r"), QStringLiteral("a.jpg"), 10, 1,
+                              QStringLiteral("aa"));
+    emptyLoad.markWindowsSeen(QStringLiteral("r"), QStringLiteral("b.jpg"), 11, 2,
+                              QStringLiteral("bb"));
+    QVERIFY(!emptyLoad.windowsIsNew(QStringLiteral("r"), QStringLiteral("a.jpg"), 10, 1,
+                                    QStringLiteral("aa")));
+    QVERIFY(emptyLoad.windowsIsNew(QStringLiteral("r"), QStringLiteral("a.jpg"), 11, 1,
+                                   QStringLiteral("zz")));
+    QVERIFY(!emptyLoad.windowsIsNew(QStringLiteral("r"), QStringLiteral("a.jpg"), 10, 99,
+                                    QStringLiteral("aa")));
+    QVERIFY(emptyLoad.windowsIsNew(QStringLiteral("other"), QStringLiteral("a.jpg"), 10, 1,
+                                   QStringLiteral("aa")));
+    QCOMPARE(emptyLoad.windowsFolders().size(), 1);
+
+    Harness trashSha;
+    CaptureRecord dumped;
+    dumped.id = QStringLiteral("trashed");
+    dumped.sha256 = shaHex(jpegFill(Qt::red, 16, 16, "tr"));
+    dumped.kind = QStringLiteral("photo");
+    dumped.reviewState = QStringLiteral("trash");
+    trashSha.index.append(dumped);
+    trashSha.scanner.all.append(
+        photoItem(QStringLiteral("tr"), 3, utc(9, 28), jpegFill(Qt::red, 16, 16, "tr")));
+    trashSha.scan.open();
+    QCOMPARE(trashSha.scan.offers().size(), 0);
+
+    Harness v4;
+    LibraryItem vid;
+    vid.key = QStringLiteral("v");
+    vid.filename = QStringLiteral("v.mp4");
+    vid.mime = QStringLiteral("video/mp4");
+    vid.kind = QStringLiteral("video");
+    vid.isVideo = true;
+    vid.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    vid.generationAdded = 4;
+    vid.bytes = QByteArray("notmp4");
+    vid.thumbnail = jpegFill(Qt::red, 16, 16, "v");
+    v4.scanner.all.append(vid);
+    v4.scan.open();
+    QVERIFY(!v4.scan.offers().isEmpty());
+    QVERIFY(v4.scan.offers().at(0).bind.needsDay);
+
+    Harness grp;
+    const QByteArray same = jpegFill(Qt::red, 16, 16, "grp");
+    LibraryItem ga = photoItem(QStringLiteral("ga"), 3, utc(9, 28), same);
+    LibraryItem gb = photoItem(QStringLiteral("gb"), 3, utc(9, 28).addSecs(1), same);
+    grp.scanner.all << ga << gb;
+    grp.scan.open();
+    QCOMPARE(grp.scan.offers().size(), 1);
+    const QString other = grp.scan.offers().at(0).group.ids.size() > 1
+        ? (grp.scan.offers().at(0).group.ids.at(0) == grp.scan.offers().at(0).key
+               ? grp.scan.offers().at(0).group.ids.at(1)
+               : grp.scan.offers().at(0).group.ids.at(0))
+        : grp.scan.offers().at(0).key;
+    QCOMPARE(grp.scan.approve(other).added, 1);
+
+    Harness noMt;
+    LibraryItem raw = photoItem(QStringLiteral("raw"), 3, utc(9, 28), jpegFill(Qt::blue, 16, 16, "raw"));
+    raw.mtime = QDateTime();
+    raw.dateTakenMs = utc(9, 28).toMSecsSinceEpoch();
+    noMt.scanner.all.append(raw);
+    noMt.scan.open();
+    QVERIFY(!noMt.scan.offers().isEmpty());
+
+    QTemporaryDir persisted;
+    QVERIFY(persisted.isValid());
+    const QString cap = QDir(persisted.path()).filePath(QStringLiteral("captures"));
+    ScanState wrote(cap);
+    wrote.setAccessLevel(QStringLiteral("full"));
+    wrote.setPromptRefusedAt(QStringLiteral("2026-01-01T00:00:00Z"));
+    wrote.setWatermarkKind(QStringLiteral("identity"));
+    wrote.setMediaStoreVersion(QStringLiteral("v9"));
+    wrote.setGenerationAdded(3);
+    wrote.setDateAddedMark(4);
+    wrote.markWindowsSeen(QStringLiteral("r"), QStringLiteral("a.jpg"), 1, 2, QStringLiteral("aa"));
+    QVERIFY(wrote.save());
+    ScanState readBack(cap);
+    QVERIFY(readBack.load());
+    QCOMPARE(readBack.accessLevel(), QStringLiteral("full"));
+    QCOMPARE(readBack.promptRefusedAt(), QStringLiteral("2026-01-01T00:00:00Z"));
+    QCOMPARE(readBack.watermarkKind(), QStringLiteral("identity"));
+    QCOMPARE(readBack.mediaStoreVersion(), QStringLiteral("v9"));
+    QCOMPARE(readBack.generationAdded(), qint64(3));
+    QCOMPARE(readBack.dateAddedMark(), qint64(4));
+    QCOMPARE(readBack.windowsFolders().size(), 1);
+
+    QJsonObject bare;
+    bare.insert(QStringLiteral("version"), 1);
+    QVERIFY(JsonFileStore::write(QDir(cap).filePath(QStringLiteral("scan_state.json")), bare));
+    ScanState bareState(cap);
+    QVERIFY(bareState.load());
+
+    Harness noIdx;
+    noIdx.scan.setIndex(nullptr);
+    noIdx.scanner.all.append(
+        photoItem(QStringLiteral("ni"), 3, utc(9, 28), jpegFill(Qt::green, 16, 16, "ni")));
+    noIdx.scan.open();
+    QVERIFY(!noIdx.scan.offers().isEmpty());
+}
+
+QTEST_MAIN(TstLibraryScan)
+#include "tst_library_scan.moc"

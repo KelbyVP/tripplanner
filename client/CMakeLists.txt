@@ -1,5 +1,7 @@
 add_subdirectory(speech)
 
+enable_language(C)
+
 qt_add_library(TripPlannerClient STATIC
     JsonFileStore.cpp
     FixtureRepository.cpp
@@ -18,10 +20,21 @@ qt_add_library(TripPlannerClient STATIC
     capture/MediaImport.cpp
     capture/FolderPhotoPicker.cpp
     capture/AndroidPhotoPicker.cpp
+    capture/LibraryScanner.cpp
+    capture/AndroidLibraryScanner.cpp
+    capture/FolderLibraryScanner.cpp
+    capture/ScanState.cpp
+    capture/DuplicateGrouper.cpp
+    capture/FrameScore.cpp
+    capture/EyeState.cpp
+    capture/MediaInstant.cpp
+    capture/DayBinder.cpp
+    capture/blockhash.c
     faces/FaceIndex.cpp
     platform/PlatformServices.cpp
     TripRepositorySignals.h
 )
+set_source_files_properties(capture/blockhash.c PROPERTIES LANGUAGE C)
 target_include_directories(TripPlannerClient PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/capture
