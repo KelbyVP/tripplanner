@@ -169,6 +169,8 @@ private slots:
     void noLocationKept();
     void outOfTripLocationKept();
     void approveCopiesWholeAndPinsDimensions();
+    void groupListsEveryMember();
+    void approveSiblingIngestsThatItemsBytes();
     void duplicateSha256Refused();
     void crashBeforeIndexReoffers();
     void watermarkAdvancesOnlyAfterCommit();
@@ -477,6 +479,55 @@ void TstLibraryScan::approveCopiesWholeAndPinsDimensions()
     QCOMPARE(dst.size(), src.size());
     QCOMPARE(dst.width(), 48);
     QCOMPARE(dst.height(), 32);
+}
+
+void TstLibraryScan::groupListsEveryMember()
+{
+    Harness h;
+    const QByteArray bytesA = jpegFill(Qt::red, 16, 16, "a");
+    const QByteArray bytesB = jpegFill(Qt::red, 16, 16, "b");
+    QVERIFY(bytesA != bytesB);
+    const QByteArray thumb = jpegFill(Qt::red, 16, 16, "thumb");
+    LibraryItem ga = photoItem(QStringLiteral("ga"), 3, utc(9, 28), bytesA);
+    LibraryItem gb = photoItem(QStringLiteral("gb"), 3, utc(9, 28).addSecs(1), bytesB);
+    ga.thumbnail = thumb;
+    gb.thumbnail = thumb;
+    h.scanner.all << ga << gb;
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 2);
+    QStringList keys;
+    for (const ScanOffer &o : h.scan.offers()) {
+        keys.append(o.key);
+        QCOMPARE(o.group.ids.size(), 2);
+        QVERIFY(o.group.ids.contains(QStringLiteral("ga")));
+        QVERIFY(o.group.ids.contains(QStringLiteral("gb")));
+    }
+    QVERIFY(keys.contains(QStringLiteral("ga")));
+    QVERIFY(keys.contains(QStringLiteral("gb")));
+}
+
+void TstLibraryScan::approveSiblingIngestsThatItemsBytes()
+{
+    Harness h;
+    const QByteArray bytesA = jpegFill(Qt::red, 16, 16, "a");
+    const QByteArray bytesB = jpegFill(Qt::red, 16, 16, "b");
+    const QByteArray thumb = jpegFill(Qt::red, 16, 16, "thumb");
+    LibraryItem ga = photoItem(QStringLiteral("ga"), 3, utc(9, 28), bytesA);
+    LibraryItem gb = photoItem(QStringLiteral("gb"), 3, utc(9, 28).addSecs(1), bytesB);
+    ga.thumbnail = thumb;
+    gb.thumbnail = thumb;
+    h.scanner.all << ga << gb;
+    h.scan.open();
+    QCOMPARE(h.scan.offers().size(), 2);
+    const QString suggested = h.scan.offers().at(0).suggestion.suggestedId;
+    const QString sibling = suggested == QLatin1String("ga") ? QStringLiteral("gb")
+                                                             : QStringLiteral("ga");
+    const QByteArray siblingBytes = sibling == QLatin1String("ga") ? bytesA : bytesB;
+    const QByteArray winnerBytes = sibling == QLatin1String("ga") ? bytesB : bytesA;
+    QCOMPARE(h.scan.approve(sibling).added, 1);
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).sha256, shaHex(siblingBytes));
+    QVERIFY(h.index.listVisible().at(0).sha256 != shaHex(winnerBytes));
 }
 
 void TstLibraryScan::duplicateSha256Refused()
@@ -813,7 +864,7 @@ void TstLibraryScan::coverageEdges()
     LibraryItem gb = photoItem(QStringLiteral("gb"), 3, utc(9, 28).addSecs(1), same);
     grp.scanner.all << ga << gb;
     grp.scan.open();
-    QCOMPARE(grp.scan.offers().size(), 1);
+    QCOMPARE(grp.scan.offers().size(), 2);
     const QString other = grp.scan.offers().at(0).group.ids.size() > 1
         ? (grp.scan.offers().at(0).group.ids.at(0) == grp.scan.offers().at(0).key
                ? grp.scan.offers().at(0).group.ids.at(1)

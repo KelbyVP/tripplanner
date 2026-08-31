@@ -244,13 +244,14 @@ ScanGateResult LibraryScan::open()
             scores.append(s);
         }
         const FrameSuggestion sug = suggestFrames(scores);
-        ScanOffer winner = byKey.value(sug.suggestedId);
-        if (winner.key.isEmpty())
-            winner = byKey.value(g.ids.at(0));
-        winner.group = g;
-        winner.suggestion = sug;
-        winner.key = winner.item.key;
-        grouped.append(winner);
+        for (const QString &id : g.ids) {
+            ScanOffer member = byKey.value(id);
+            if (member.key.isEmpty())
+                continue;
+            member.group = g;
+            member.suggestion = sug;
+            grouped.append(member);
+        }
     }
     m_offers = grouped;
     if (!m_scanner->mediaStoreVersion().isEmpty())
@@ -267,15 +268,6 @@ ImportResult LibraryScan::approve(const QString &key)
         if (offer.key == key) {
             chosen = offer;
             break;
-        }
-    }
-    if (chosen.key.isEmpty()) {
-        for (const ScanOffer &offer : m_offers) {
-            if (offer.group.ids.contains(key)) {
-                chosen = offer;
-                chosen.item.key = key;
-                break;
-            }
         }
     }
     if (chosen.item.bytes.isEmpty() && m_scanner) {
