@@ -2,7 +2,7 @@
 
 #include "speech/ISpeechController.h"
 
-#include "capture/CaptureIndex.h"
+#include "FakeCaptureIndex.h"
 
 #include <QString>
 
@@ -54,10 +54,19 @@ public:
         }
         if (m_listening)
             return;
-        if (rowGate && rowGate->listVisible().isEmpty())
-            startedBeforeRow = true;
+        if (rowGate) {
+            const QVector<CaptureRecord> rows = rowGate->listVisible();
+            if (rows.isEmpty())
+                startedBeforeRow = true;
+            else
+                startedAtId = rows.last().id;
+            startedAtClockCount = rowGate->clocks().size();
+            if (startedAtClockCount < 1)
+                startedBeforeRow = true;
+        }
         ++startCount;
         lastPrompt = prompt;
+        lastPath = prompt;
         setListeningState(true);
         if (!m_nextError.isEmpty()) {
             const QString message = m_nextError;
@@ -109,14 +118,17 @@ public:
 
     QString currentOwner() const { return m_ownerId; }
 
-    CaptureIndex *rowGate{nullptr};
+    FakeCaptureIndex *rowGate{nullptr};
     bool startedBeforeRow{false};
+    QString startedAtId;
+    int startedAtClockCount{0};
     int startCount{0};
     int cancelCount{0};
     int acquireCount{0};
     int releaseCount{0};
     int conflictCount{0};
     QString lastPrompt;
+    QString lastPath;
 
 private:
     void setListeningState(bool value)

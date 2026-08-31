@@ -130,6 +130,7 @@ void SpeechController::startListeningWithPrompt(const QString &prompt)
         return;
     }
     setListening(true);
+    // Prompt slot carries the take path from Capture; Diet callers pass an advisory prompt.
     m_backend->start(prompt);
 }
 

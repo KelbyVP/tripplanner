@@ -120,7 +120,7 @@ private:
     bool firstUseDone() const;
     void persistFirstUse();
     bool commitTake(const QString &kind, const QByteArray &bytes);
-    void requestTranscript(const QString &id);
+    void requestTranscript(const QString &id, const QString &path);
     void onSpeechRecognized(const QString &text);
     void onSpeechError(const QString &message);
     void refreshRecent();

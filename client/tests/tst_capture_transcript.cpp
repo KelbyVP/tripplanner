@@ -38,10 +38,15 @@ class HangSpeechBackend : public ISpeechBackend
 {
 public:
     bool available() const override { return true; }
-    void start(const QString &) override { ++startCount; }
+    void start(const QString &path) override
+    {
+        ++startCount;
+        lastPath = path;
+    }
     void cancel() override { ++cancelCount; }
     int startCount{0};
     int cancelCount{0};
+    QString lastPath;
 };
 
 struct Harness {
@@ -115,6 +120,7 @@ private slots:
     void acquireConflictLeavesTranscriptEmpty();
     void emptyRootSetTranscriptFails();
     void staleRecognizedDoesNotWriteTranscript();
+    void secondVoiceTakeWhileListeningDoesNotRetarget();
 };
 
 void TstCaptureTranscript::successfulFakeTranscriptKeepsAudio()
@@ -135,6 +141,10 @@ void TstCaptureTranscript::successfulFakeTranscriptKeepsAudio()
     QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("VOICE"));
     QVERIFY(!h.speech.startedBeforeRow);
     QVERIFY(h.speech.startCount >= 1);
+    QCOMPARE(h.speech.startedAtId, row.id);
+    QCOMPARE(h.speech.startedAtClockCount, h.index.clocks().size());
+    QVERIFY(h.speech.startedAtClockCount >= 1);
+    QCOMPARE(h.speech.lastPath, row.path);
 }
 
 void TstCaptureTranscript::nullRecognizerKeepsAudioEmptyTranscript()
@@ -177,11 +187,11 @@ void TstCaptureTranscript::deniedRecognizerKeepsAudioEmptyTranscript()
 
 void TstCaptureTranscript::watchdogTimeoutKeepsAudioEmptyTranscript()
 {
-    Harness h;
-    h.consumeFirstUse();
     HangSpeechBackend hang;
     SpeechController speech(&hang);
     speech.setWatchdogTimeoutForTest(50);
+    Harness h;
+    h.consumeFirstUse();
     h.cap.setSpeech(&speech);
 
     h.cap.startVoice();
@@ -190,7 +200,9 @@ void TstCaptureTranscript::watchdogTimeoutKeepsAudioEmptyTranscript()
     QCOMPARE(h.index.listVisible().size(), 2);
     const CaptureRecord row = h.index.listVisible().last();
     QVERIFY(QFileInfo::exists(h.mediaFileFor(row)));
-    QTRY_COMPARE(h.index.get(row.id).transcript, QString());
+    QCOMPARE(hang.lastPath, row.path);
+    QTRY_COMPARE(speech.listening(), false);
+    QCOMPARE(h.index.get(row.id).transcript, QString());
     QCOMPARE(readRaw(h.mediaFileFor(row)), QByteArrayLiteral("VOICE"));
     QVERIFY(hang.startCount >= 1);
     h.cap.setSpeech(nullptr);
@@ -302,6 +314,38 @@ void TstCaptureTranscript::staleRecognizedDoesNotWriteTranscript()
     QVERIFY(h.index.listVisible().last().transcript.isEmpty());
     h.cap.setIndex(nullptr);
     h.speech.simulateRecognized(QStringLiteral("also-stale"));
+}
+
+void TstCaptureTranscript::secondVoiceTakeWhileListeningDoesNotRetarget()
+{
+    HangSpeechBackend hang;
+    SpeechController speech(&hang);
+    speech.setWatchdogTimeoutForTest(5000);
+    Harness h;
+    h.consumeFirstUse();
+    h.cap.setSpeech(&speech);
+
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    const CaptureRecord a = h.index.listVisible().last();
+    QVERIFY(speech.listening());
+    QCOMPARE(hang.startCount, 1);
+    QCOMPARE(hang.lastPath, a.path);
+
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.index.listVisible().size(), 3);
+    const CaptureRecord b = h.index.listVisible().last();
+    QVERIFY(a.id != b.id);
+    QVERIFY(speech.listening());
+    QCOMPARE(hang.startCount, 1);
+
+    emit hang.recognized(QStringLiteral("first take words"));
+    QCOMPARE(h.index.get(a.id).transcript, QStringLiteral("first take words"));
+    QVERIFY(h.index.get(b.id).transcript.isEmpty());
+    QVERIFY(QFileInfo::exists(h.mediaFileFor(a)));
+    QVERIFY(QFileInfo::exists(h.mediaFileFor(b)));
+    h.cap.setSpeech(nullptr);
 }
 
 void TstCaptureTranscript::emptyRootSetTranscriptFails()

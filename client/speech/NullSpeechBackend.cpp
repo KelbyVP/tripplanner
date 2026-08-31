@@ -10,9 +10,9 @@ bool NullSpeechBackend::available() const
     return false;
 }
 
-void NullSpeechBackend::start(const QString &prompt)
+void NullSpeechBackend::start(const QString &path)
 {
-    Q_UNUSED(prompt);
+    Q_UNUSED(path);
 }
 
 void NullSpeechBackend::cancel()

@@ -38,10 +38,10 @@ public:
     bool available() const override { return m_available; }
     void setAvailable(bool value) { m_available = value; }
 
-    void start(const QString &prompt) override
+    void start(const QString &path) override
     {
         ++startCount;
-        lastPrompt = prompt;
+        lastPrompt = path;
         if (m_hang)
             return;
         if (!m_error.isEmpty()) {

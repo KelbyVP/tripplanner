@@ -450,19 +450,20 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
 
     refreshRecent();
     if (kind == kVoice)
-        requestTranscript(row.id);
+        requestTranscript(row.id, row.path);
     return true;
 }
 
-void CaptureController::requestTranscript(const QString &id)
+void CaptureController::requestTranscript(const QString &id, const QString &path)
 {
-    m_pendingTranscriptId.clear();
     if (!m_speech || !m_speech->available())
+        return;
+    if (m_speech->listening() || !m_pendingTranscriptId.isEmpty())
         return;
     if (!m_speech->tryAcquire(QStringLiteral("capture")))
         return;
     m_pendingTranscriptId = id;
-    m_speech->startListening();
+    m_speech->startListeningWithPrompt(path);
 }
 
 void CaptureController::onSpeechRecognized(const QString &text)

@@ -14,7 +14,8 @@ public:
     ~ISpeechBackend() override = default;
 
     virtual bool available() const = 0;
-    virtual void start(const QString &prompt) = 0;
+    /// Path of the take already on disk. Null backend ignores it.
+    virtual void start(const QString &path) = 0;
     virtual void cancel() = 0;
 
 signals:
@@ -30,6 +31,6 @@ public:
     explicit NullSpeechBackend(QObject *parent = nullptr);
 
     bool available() const override;
-    void start(const QString &prompt) override;
+    void start(const QString &path) override;
     void cancel() override;
 };
