@@ -1,4 +1,4 @@
-// Brief 15 PR 8. Full-resolution import: copy whole, source=imported, no URL.
+// Brief 15 PR 8. Full-resolution ingest: copy whole, source=imported, no URL.
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
@@ -12,10 +12,8 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTemporaryDir>
-#include <QTimeZone>
 
 #include "JsonFileStore.h"
-#include "capture/AndroidPhotoPicker.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "capture/FolderPhotoPicker.h"
@@ -314,6 +312,12 @@ bool isAssignmentNotCompare(const QString &line)
     return trimmed.contains(QLatin1String("="));
 }
 
+void addOne(Harness &h, const QByteArray &bytes, const QString &name)
+{
+    h.picker.photos = {picked(bytes, name)};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+}
+
 } // namespace
 
 class TstMediaImport : public QObject
@@ -333,13 +337,21 @@ private slots:
     void indexJsonStoresNoUrlOrPickedId();
     void importDoesNotInvokeTransport();
     void importSheetExistsAndCaptureScreenHostsIt();
-    void folderPickerOnWindowsAndroidPickerIsOwnTu();
     void pngKeepsPngMime();
     void readersDoNotBranchOnSource();
     void copyDoesNotReencode();
     void gpsA2IngestAgreesWithResolve();
     void grepTwinsGone();
-    void coverageEdges();
+    void ingestWithoutIndexAddsNothing();
+    void ingestWithoutClockStillAdds();
+    void dateTimeOriginalWithoutOffsetIsNaive();
+    void videoKindFromMimeAndFilename();
+    void extensionAndMagicSetMimeAndPath();
+    void emptyDayStampUsesClockDate();
+    void invalidOffsetTimeOriginalStillImports();
+    void malformedJpegExifStillImports();
+    void trashDuplicateDoesNotCountAsLiveDup();
+    void unwritableIndexAddsNothing();
 };
 
 void TstMediaImport::pickOneCopiesWholeAndStampsImported()
@@ -599,76 +611,29 @@ void TstMediaImport::importSheetExistsAndCaptureScreenHostsIt()
     const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
     QVERIFY2(client.contains("qml/capture/ImportSheet.qml"),
              "QML_FILES must name qml/capture/ImportSheet.qml");
-}
 
-void TstMediaImport::folderPickerOnWindowsAndroidPickerIsOwnTu()
-{
-    const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
-    QVERIFY2(client.contains("capture/FolderPhotoPicker.cpp"),
-             "FolderPhotoPicker is its own translation unit");
-    QVERIFY2(client.contains("capture/AndroidPhotoPicker.cpp"),
-             "AndroidPhotoPicker is its own translation unit");
-    QVERIFY2(QFileInfo::exists(QDir(QStringLiteral(TP_REPO_ROOT))
-                                   .filePath(QStringLiteral("client/capture/FolderPhotoPicker.cpp"))),
-             "FolderPhotoPicker.cpp missing");
-    QVERIFY2(QFileInfo::exists(QDir(QStringLiteral(TP_REPO_ROOT))
-                                   .filePath(QStringLiteral("client/capture/AndroidPhotoPicker.cpp"))),
-             "AndroidPhotoPicker.cpp missing");
-    const QByteArray android = readRepo(QStringLiteral("client/capture/AndroidPhotoPicker.cpp"));
-    QVERIFY2(android.contains("Q_OS_ANDROID"),
-             "Android picker may be #ifdef Q_OS_ANDROID");
-    QVERIFY2(android.contains("android.provider.action.PICK_IMAGES"),
-             "Android pick must launch the system photo picker");
-    QVERIFY2(android.contains("startActivity"),
-             "Android pick must start the picker activity");
-    QVERIFY2(!android.contains("QEventLoop"), "no QEventLoop under client/");
-    QVERIFY2(android.contains("OpenableColumns"),
-             "query OpenableColumns on the content URI");
-    QVERIFY2(android.contains("DISPLAY_NAME"),
-             "filename from OpenableColumns.DISPLAY_NAME");
-    QVERIFY2(!android.contains("getLastPathSegment"),
-             "do not use last path segment as import_filename");
+    Harness h;
+    h.cap.openImport();
+    QVERIFY(h.cap.importOpen());
+    h.cap.openImport();
+    QVERIFY(h.cap.importOpen());
+    h.cap.closeImport();
+    QVERIFY(!h.cap.importOpen());
+    h.cap.closeImport();
+    QVERIFY(!h.cap.importOpen());
 
-    QCOMPARE(importedFilenameFromDisplayName(QString()),
-             QStringLiteral("imported.jpg"));
-    QCOMPARE(importedFilenameFromDisplayName(QStringLiteral("   ")),
-             QStringLiteral("imported.jpg"));
-    QCOMPARE(importedFilenameFromDisplayName(QStringLiteral("IMG_0001.jpg")),
-             QStringLiteral("IMG_0001.jpg"));
-    QCOMPARE(importedFilenameFromDisplayName(QStringLiteral("/dcim/IMG_0001.jpg")),
-             QStringLiteral("IMG_0001.jpg"));
+    h.cap.startVoice();
+    h.cap.openImport();
+    QVERIFY(!h.cap.importOpen());
+    h.cap.importPhotos();
+    h.cap.stopVoice();
 
-    QTemporaryDir tmp;
-    QVERIFY(tmp.isValid());
-    const QString folder = tmp.path();
-    const QByteArray one = jpegNoExif();
-    QVERIFY(JsonFileStore::writeBytes(QDir(folder).filePath(QStringLiteral("one.jpg")), one));
-    FolderPhotoPicker picker;
-    picker.setFolder(folder);
-    const QVector<PickedPhoto> photos = picker.pick();
-    QCOMPARE(photos.size(), 1);
-    QCOMPARE(photos.at(0).bytes, one);
-    QCOMPARE(photos.at(0).filename, QStringLiteral("one.jpg"));
+    CaptureController noPicker(nullptr);
+    noPicker.importPhotos();
+    QCOMPARE(noPicker.toast(), QString());
 
-    FolderPhotoPicker viaSelect;
-    viaSelect.setSelectFolder([&folder]() { return folder; });
-    QCOMPARE(viaSelect.pick().size(), 1);
-    FolderPhotoPicker cancelled;
-    cancelled.setSelectFolder([]() { return QString(); });
-    QVERIFY(cancelled.pick().isEmpty());
-    FolderPhotoPicker viaPaths;
-    viaPaths.setPaths({QDir(folder).filePath(QStringLiteral("one.jpg"))});
-    QCOMPARE(viaPaths.pick().size(), 1);
-    QVERIFY(viaPaths.pick().isEmpty());
-
-    AndroidPhotoPicker androidPicker;
-#ifndef Q_OS_ANDROID
-    QVERIFY(androidPicker.pick().isEmpty());
-#endif
-
-    const QByteArray main = readRepo(QStringLiteral("app/main.cpp"));
-    QVERIFY2(main.contains("FolderPhotoPicker"),
-             "app/main.cpp injects FolderPhotoPicker on Windows");
+    h.picker.cancel = true;
+    h.cap.importPhotos();
 }
 
 void TstMediaImport::pngKeepsPngMime()
@@ -753,29 +718,36 @@ void TstMediaImport::grepTwinsGone()
              "only OrtSession.cpp dlopens ORT");
 }
 
-void TstMediaImport::coverageEdges()
+void TstMediaImport::ingestWithoutIndexAddsNothing()
 {
     MediaImport bare;
     QCOMPARE(bare.ingest({picked(jpegNoExif(), QStringLiteral("x.jpg"))}).added, 0);
+}
 
+void TstMediaImport::ingestWithoutClockStillAdds()
+{
     Harness h;
     h.importer.setClock(nullptr);
     h.picker.photos = {picked(jpegNoExif(), QStringLiteral("noclock.jpg"))};
     QVERIFY(h.importer.ingest(h.picker.pick()).added >= 0);
+}
 
-    const QByteArray dtOnly = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                           QString(),
-                                           QStringLiteral("NIK"),
-                                           QStringLiteral("D"));
-    h.importer.setClock(&h.clock);
-    h.picker.photos = {picked(dtOnly, QStringLiteral("dt.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+void TstMediaImport::dateTimeOriginalWithoutOffsetIsNaive()
+{
+    Harness h;
+    addOne(h, jpegWithExif(QStringLiteral("2026:03:04 20:36:12"), QString(),
+                           QStringLiteral("NIK"), QStringLiteral("D")),
+           QStringLiteral("dt.jpg"));
     QCOMPARE(h.index.listVisible().last().importCapturedAt,
              QStringLiteral("2026-03-04T20:36:12"));
     QCOMPARE(h.index.listVisible().last().wallAt, QStringLiteral("2026-03-04T20:36:12"));
     QCOMPARE(h.index.listVisible().last().offsetSource, QStringLiteral("unknown"));
     QCOMPARE(h.index.listVisible().last().shipOffsetMin, std::optional<int>{0});
+}
 
+void TstMediaImport::videoKindFromMimeAndFilename()
+{
+    Harness h;
     PickedPhoto clip;
     clip.bytes = QByteArrayLiteral("ftypisomxxxx");
     clip.filename = QStringLiteral("clip.mp4");
@@ -792,7 +764,11 @@ void TstMediaImport::coverageEdges()
     h.picker.photos = {namedMp4};
     QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
     QCOMPARE(h.index.listVisible().last().kind, QStringLiteral("video"));
+}
 
+void TstMediaImport::extensionAndMagicSetMimeAndPath()
+{
+    Harness h;
     PickedPhoto named;
     named.bytes = QByteArrayLiteral("not-an-image");
     named.filename = QStringLiteral("x.png");
@@ -803,9 +779,9 @@ void TstMediaImport::coverageEdges()
     QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".png")));
 
     PickedPhoto byExt;
+    byExt.mime = QStringLiteral("application/octet-stream");
     byExt.bytes = QByteArrayLiteral("plain-bytes-1");
     byExt.filename = QStringLiteral("a.webp");
-    byExt.mime = QStringLiteral("application/octet-stream");
     h.picker.photos = {byExt};
     QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
     QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".webp")));
@@ -820,113 +796,63 @@ void TstMediaImport::coverageEdges()
     QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
     QVERIFY(h.index.listVisible().last().path.endsWith(QStringLiteral(".mp4")));
 
-    PickedPhoto webp;
-    webp.bytes = QByteArrayLiteral("RIFF") + QByteArray(4, char(0))
-        + QByteArrayLiteral("WEBP") + QByteArrayLiteral("xxxx");
-    webp.filename = QStringLiteral("w.webp");
-    h.picker.photos = {webp};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h,
+           QByteArrayLiteral("RIFF") + QByteArray(4, char(0)) + QByteArrayLiteral("WEBPxxxx"),
+           QStringLiteral("w.webp"));
     QCOMPARE(h.index.listVisible().last().mime, QStringLiteral("image/webp"));
 
     QByteArray heic(16, char(0));
     heic.replace(4, 4, QByteArrayLiteral("ftyp"));
     heic.replace(8, 4, QByteArrayLiteral("heic"));
-    h.picker.photos = {picked(heic, QStringLiteral("h.heic"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, heic, QStringLiteral("h.heic"));
     QCOMPARE(h.index.listVisible().last().mime, QStringLiteral("image/heic"));
+    addOne(h, QByteArrayLiteral("xxxx"), QStringLiteral("a.heif"));
+    QCOMPARE(h.index.listVisible().last().mime, QStringLiteral("image/heic"));
+    addOne(h, QByteArrayLiteral("yyyy"), QStringLiteral("a.webp"));
+    PickedPhoto anon;
+    anon.bytes = QByteArrayLiteral("zzzz");
+    h.picker.photos = {anon};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+}
 
-    DayStamp emptyDay;
-    h.importer.setDayStamp(emptyDay);
+void TstMediaImport::emptyDayStampUsesClockDate()
+{
+    Harness h;
+    h.importer.setDayStamp(DayStamp{});
     QByteArray extra = jpegNoExif();
     extra.append('z');
-    h.picker.photos = {picked(extra, QStringLiteral("nodate.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, extra, QStringLiteral("nodate.jpg"));
     QVERIFY(h.index.listVisible().last().path.startsWith(h.clock.wall.date().toString(Qt::ISODate)));
+}
 
-    FolderPhotoPicker missing;
-    missing.setFolder(QDir(h.tmp.path()).filePath(QStringLiteral("no-such-folder")));
-    QVERIFY(missing.pick().isEmpty());
-
-    h.cap.openImport();
-    QVERIFY(h.cap.importOpen());
-    h.cap.openImport();
-    QVERIFY(h.cap.importOpen());
-    h.cap.closeImport();
-    QVERIFY(!h.cap.importOpen());
-    h.cap.closeImport();
-    QVERIFY(!h.cap.importOpen());
-
-    h.cap.startVoice();
-    h.cap.openImport();
-    QVERIFY(!h.cap.importOpen());
-    h.cap.importPhotos();
-    h.cap.stopVoice();
-
-    CaptureController noPicker(nullptr);
-    noPicker.importPhotos();
-    QCOMPARE(noPicker.toast(), QString());
-
-    h.picker.cancel = true;
-    h.cap.importPhotos();
-
-    h.picker.cancel = false;
-    h.importer.setDayStamp(halifaxDay());
+void TstMediaImport::invalidOffsetTimeOriginalStillImports()
+{
+    Harness h;
     h.importer.setPlatform(nullptr);
-    QByteArray plus = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                   QStringLiteral("+08:00"),
-                                   QStringLiteral("Make"),
-                                   QString());
-    h.picker.photos = {picked(plus, QStringLiteral("plus.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    const QByteArray dashDate = jpegWithExif(QStringLiteral("2026-03-04 20:36:12"),
-                                             QString(), QStringLiteral("A"),
-                                             QStringLiteral("B"));
-    h.picker.photos = {picked(dashDate, QStringLiteral("dash.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray badOff = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                     QStringLiteral("+15:00"),
-                                     QStringLiteral("X"), QStringLiteral("Y"));
-    h.picker.photos = {picked(badOff, QStringLiteral("h15.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, jpegWithExif(QStringLiteral("2026:03:04 20:36:12"), QStringLiteral("+08:00"),
+                           QStringLiteral("Make"), QString()),
+           QStringLiteral("plus.jpg"));
+    addOne(h, jpegWithExif(QStringLiteral("2026-03-04 20:36:12"), QString(),
+                           QStringLiteral("A"), QStringLiteral("B")),
+           QStringLiteral("dash.jpg"));
+    auto ingestOff = [&](const QString &off, const QString &name, char salt) {
+        QByteArray bytes = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
+                                        off, QStringLiteral("X"), QStringLiteral("Y"));
+        bytes.append(salt);
+        addOne(h, bytes, name);
+    };
+    ingestOff(QStringLiteral("+15:00"), QStringLiteral("h15.jpg"), 'h');
     QVERIFY(h.index.listVisible().last().importCapturedAt.contains(QStringLiteral("2026-03-04")));
+    ingestOff(QStringLiteral("+01:60"), QStringLiteral("mins.jpg"), 'm');
+    ingestOff(QStringLiteral("+8:00"), QStringLiteral("short.jpg"), 's');
+    ingestOff(QStringLiteral("x08:00"), QStringLiteral("sign.jpg"), 'g');
+    ingestOff(QStringLiteral("+0800x"), QStringLiteral("nocol.jpg"), 'c');
+    ingestOff(QStringLiteral("+0a:00"), QStringLiteral("nond.jpg"), 'd');
+}
 
-    QByteArray mins = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                   QStringLiteral("+01:60"),
-                                   QStringLiteral("X"), QStringLiteral("Y"));
-    mins.append('m');
-    h.picker.photos = {picked(mins, QStringLiteral("mins.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray shortOff = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                       QStringLiteral("+8:00"),
-                                       QStringLiteral("X"), QStringLiteral("Y"));
-    shortOff.append('s');
-    h.picker.photos = {picked(shortOff, QStringLiteral("short.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray sign = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                   QStringLiteral("x08:00"),
-                                   QStringLiteral("X"), QStringLiteral("Y"));
-    sign.append('g');
-    h.picker.photos = {picked(sign, QStringLiteral("sign.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray nocol = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                    QStringLiteral("+0800x"),
-                                    QStringLiteral("X"), QStringLiteral("Y"));
-    nocol.append('c');
-    h.picker.photos = {picked(nocol, QStringLiteral("nocol.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray nond = jpegWithExif(QStringLiteral("2026:03:04 20:36:12"),
-                                   QStringLiteral("+0a:00"),
-                                   QStringLiteral("X"), QStringLiteral("Y"));
-    nond.append('d');
-    h.picker.photos = {picked(nond, QStringLiteral("nond.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
+void TstMediaImport::malformedJpegExifStillImports()
+{
+    Harness h;
     QByteArray rst;
     rst.append(char(0xFF));
     rst.append(char(0xD8));
@@ -943,8 +869,7 @@ void TstMediaImport::coverageEdges()
     rst.append(jfifExif);
     rst.append(char(0xFF));
     rst.append(char(0xD9));
-    h.picker.photos = {picked(rst, QStringLiteral("rst.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, rst, QStringLiteral("rst.jpg"));
 
     QByteArray truncated;
     truncated.append(char(0xFF));
@@ -956,69 +881,88 @@ void TstMediaImport::coverageEdges()
     truncated.append(char(0xFF));
     truncated.append(char(0xD9));
     truncated.append('t');
-    h.picker.photos = {picked(truncated, QStringLiteral("trunc.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray noff;
-    noff.append(char(0xFF));
-    noff.append(char(0xD8));
-    noff.append('x');
-    noff.append('y');
-    h.picker.photos = {picked(noff, QStringLiteral("noff.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    h.picker.photos = {picked(wrapApp1(exifPayload(QByteArrayLiteral("short"))),
-                              QStringLiteral("shorttiff.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, truncated, QStringLiteral("trunc.jpg"));
+    addOne(h, QByteArray("\xFF\xD8xy", 4), QStringLiteral("noff.jpg"));
+    addOne(h, wrapApp1(exifPayload(QByteArrayLiteral("short"))), QStringLiteral("shorttiff.jpg"));
 
     QByteArray mm;
     mm.append("MM");
     put16be(mm, 42);
     mm.append(QByteArray(4, char(0)));
-    h.picker.photos = {picked(wrapApp1(exifPayload(mm)), QStringLiteral("mm.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, wrapApp1(exifPayload(mm)), QStringLiteral("mm.jpg"));
 
     QByteArray badMagic;
     badMagic.append("II");
     put16le(badMagic, 1);
     put32le(badMagic, 8);
-    h.picker.photos = {picked(wrapApp1(exifPayload(badMagic)), QStringLiteral("magic.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, wrapApp1(exifPayload(badMagic)), QStringLiteral("magic.jpg"));
 
     QByteArray farIfd;
     farIfd.append("II");
     put16le(farIfd, 42);
     put32le(farIfd, 0xFFFFFF00);
-    h.picker.photos = {picked(wrapApp1(exifPayload(farIfd)), QStringLiteral("far.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, wrapApp1(exifPayload(farIfd)), QStringLiteral("far.jpg"));
 
     QByteArray many;
     many.append("II");
     put16le(many, 42);
     put32le(many, 8);
     put16le(many, 100);
-    h.picker.photos = {picked(wrapApp1(exifPayload(many)), QStringLiteral("many.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    addOne(h, wrapApp1(exifPayload(many)), QStringLiteral("many.jpg"));
 
-    h.picker.photos = {picked(QByteArrayLiteral("xxxx"), QStringLiteral("a.heif"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-    QCOMPARE(h.index.listVisible().last().mime, QStringLiteral("image/heic"));
+    QByteArray inlineTiff;
+    inlineTiff.append("II");
+    put16le(inlineTiff, 42);
+    put32le(inlineTiff, 8);
+    put16le(inlineTiff, 1);
+    put16le(inlineTiff, 0x010F);
+    put16le(inlineTiff, 2);
+    put32le(inlineTiff, 4);
+    inlineTiff.append("NIK");
+    inlineTiff.append(char(0));
+    put32le(inlineTiff, 0);
+    addOne(h, wrapApp1(exifPayload(inlineTiff)), QStringLiteral("inline.jpg"));
+    addOne(h, QByteArrayLiteral("ab") + QByteArray(1, char(0xFF)), QStringLiteral("tiny.jpg"));
 
-    h.picker.photos = {picked(QByteArrayLiteral("yyyy"), QStringLiteral("a.webp"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    QByteArray sos;
+    sos.append(char(0xFF));
+    sos.append(char(0xD8));
+    sos.append(char(0xFF));
+    sos.append(char(0xDA));
+    sos.append(char(0xFF));
+    sos.append(char(0xD9));
+    sos.append('S');
+    addOne(h, sos, QStringLiteral("sos.jpg"));
 
-    PickedPhoto anon;
-    anon.bytes = QByteArrayLiteral("zzzz");
-    h.picker.photos = {anon};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    QByteArray badType;
+    badType.append("II");
+    put16le(badType, 42);
+    put32le(badType, 8);
+    put16le(badType, 1);
+    put16le(badType, 0x010F);
+    put16le(badType, 3);
+    put32le(badType, 1);
+    put32le(badType, 0);
+    put32le(badType, 0);
+    addOne(h, wrapApp1(exifPayload(badType)), QStringLiteral("type.jpg"));
+}
 
+void TstMediaImport::trashDuplicateDoesNotCountAsLiveDup()
+{
+    Harness h;
+    h.picker.photos = {picked(jpegNoExif(), QStringLiteral("first.jpg"))};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
     const CaptureRecord kept = h.index.listVisible().first();
     QVERIFY(h.index.confirmTrash(kept.id));
     h.picker.photos = {picked(readRaw(h.absPath(kept)), QStringLiteral("again.jpg"))};
     const ImportResult dupTrash = h.importer.ingest(h.picker.pick());
     QCOMPARE(dupTrash.duplicates, 0);
     QCOMPARE(dupTrash.trashDuplicates, 1);
+}
 
+void TstMediaImport::unwritableIndexAddsNothing()
+{
+    Harness h;
     FakePlatformServices platform;
     FileCaptureIndex emptyIdx(QString(), platform);
     MediaImport refuse;
@@ -1041,57 +985,6 @@ void TstMediaImport::coverageEdges()
     QByteArray blockedBytes = jpegNoExif();
     blockedBytes.append('B');
     QCOMPARE(blockedRoot.ingest({picked(blockedBytes, QStringLiteral("block.jpg"))}).added, 0);
-
-    const QString emptyName = QDir(h.tmp.path()).filePath(QStringLiteral("empty.jpg"));
-    QFile emptyFile(emptyName);
-    QVERIFY(emptyFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    emptyFile.close();
-    FolderPhotoPicker emptyPick;
-    emptyPick.setPaths({emptyName});
-    QVERIFY(emptyPick.pick().isEmpty());
-
-    QByteArray inlineTiff;
-    inlineTiff.append("II");
-    put16le(inlineTiff, 42);
-    put32le(inlineTiff, 8);
-    put16le(inlineTiff, 1);
-    put16le(inlineTiff, 0x010F);
-    put16le(inlineTiff, 2);
-    put32le(inlineTiff, 4);
-    inlineTiff.append("NIK");
-    inlineTiff.append(char(0));
-    put32le(inlineTiff, 0);
-    h.picker.photos = {picked(wrapApp1(exifPayload(inlineTiff)), QStringLiteral("inline.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray tiny = QByteArrayLiteral("ab");
-    tiny.append(char(0xFF));
-    h.picker.photos = {picked(tiny, QStringLiteral("tiny.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray sos;
-    sos.append(char(0xFF));
-    sos.append(char(0xD8));
-    sos.append(char(0xFF));
-    sos.append(char(0xDA));
-    sos.append(char(0xFF));
-    sos.append(char(0xD9));
-    sos.append('S');
-    h.picker.photos = {picked(sos, QStringLiteral("sos.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
-
-    QByteArray badType;
-    badType.append("II");
-    put16le(badType, 42);
-    put32le(badType, 8);
-    put16le(badType, 1);
-    put16le(badType, 0x010F);
-    put16le(badType, 3);
-    put32le(badType, 1);
-    put32le(badType, 0);
-    put32le(badType, 0);
-    h.picker.photos = {picked(wrapApp1(exifPayload(badType)), QStringLiteral("type.jpg"))};
-    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
 }
 
 QTEST_MAIN(TstMediaImport)

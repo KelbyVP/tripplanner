@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 
 #include "capture/CaptureClock.h"
+#include "capture/CaptureController.h"
 #include "capture/CaptureSession.h"
 #include "faces/FaceIndex.h"
 #include "fake/FakeCaptureIndex.h"
@@ -85,6 +86,7 @@ class TstCaptureSession : public QObject
     Q_OBJECT
 
 private slots:
+    void bareSessionPublishesZeroRankedOffers();
     void sessionOwnsVoiceCommitWithoutController();
     void indexIdleCallsIndexVisible();
     void commitTakeHasNoDetectOrIndexIdle();
@@ -92,6 +94,14 @@ private slots:
     void qmlCaptureTakeImportNamesUnchanged();
     void noVideoLibraryOrSpeechCaptureType();
 };
+
+void TstCaptureSession::bareSessionPublishesZeroRankedOffers()
+{
+    CaptureController cap(nullptr);
+    cap.notePositionFix();
+    cap.scanOnOpen();
+    QCOMPARE(cap.rankedOffers().size(), 0);
+}
 
 void TstCaptureSession::sessionOwnsVoiceCommitWithoutController()
 {
