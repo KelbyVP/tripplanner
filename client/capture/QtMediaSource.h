@@ -31,6 +31,7 @@ public:
 
 private:
     bool abortStart();
+    void discardCaptureFiles();
     bool startVoice();
     bool startPhoto();
     bool startVideo();

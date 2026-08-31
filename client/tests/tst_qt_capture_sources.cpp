@@ -46,6 +46,7 @@ private slots:
     void hardwarePinsDoNotFakeLevelOrPumpEvents();
     void photoSourcePinsJpegOrientationNoClockExif();
     void videoHarvestLeavesTempAndDoesNotReadAll();
+    void abortRemovesActualLocationAndKeepsPreviewCamera();
 };
 
 void TstQtCaptureSources::probeIsFalseOffscreen()
@@ -260,7 +261,7 @@ void TstQtCaptureSources::videoHarvestLeavesTempAndDoesNotReadAll()
     const QString text = QString::fromUtf8(cpp);
     QRegularExpression videoBeforeReadAll(
         QStringLiteral("if \\(kind == MediaKind::Video\\)\\s*\\{"
-                       "[\\s\\S]{0,160}tempPath[\\s\\S]{0,80}return"));
+                       "[\\s\\S]{0,160}tempPath[\\s\\S]{0,240}return"));
     QVERIFY2(videoBeforeReadAll.match(text).hasMatch(),
              "video harvest must return before readAll");
     QVERIFY2(!hdr.contains("posterBytes"), "poster lives on MediaTake");
@@ -270,6 +271,26 @@ void TstQtCaptureSources::videoHarvestLeavesTempAndDoesNotReadAll()
     QVERIFY2(hdr.contains("abort()"), "hang abort must reset impl");
     QVERIFY2(!cpp.contains("QElapsedTimer"), "K39");
     QVERIFY2(!cpp.contains("class VideoSource"), "K34");
+    QRegularExpression unusedPath(
+        QStringLiteral("if \\(kind == MediaKind::Video\\)\\s*\\{"
+                       "[\\s\\S]{0,240}p != path[\\s\\S]{0,160}return"));
+    QVERIFY2(unusedPath.match(text).hasMatch(),
+             "video harvest must remove unused setOutputLocation path");
+}
+
+void TstQtCaptureSources::abortRemovesActualLocationAndKeepsPreviewCamera()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    const QString text = QString::fromUtf8(cpp);
+    QRegularExpression abortActual(
+        QStringLiteral("void QtMediaSource::abort\\(\\)[\\s\\S]{0,900}actualLocation"));
+    QVERIFY2(abortActual.match(text).hasMatch(),
+             "abort must remove recorder actualLocation like the dtor");
+    QRegularExpression abortKeepPreview(
+        QStringLiteral("void QtMediaSource::abort\\(\\)[\\s\\S]{0,1200}previewing"
+                       "[\\s\\S]{0,400}dropRecorder"));
+    QVERIFY2(abortKeepPreview.match(text).hasMatch(),
+             "abort must drop the hung recorder without resetting a live preview camera");
 }
 
 QTEST_MAIN(TstQtCaptureSources)

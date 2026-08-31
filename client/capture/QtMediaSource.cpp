@@ -336,6 +336,8 @@ struct QtMediaSource::Impl : QObject {
         }
         if (kind == MediaKind::Video) {
             tempPath = p;
+            if (p != path && !path.isEmpty())
+                QFile::remove(path);
             path.clear();
             return;
         }
@@ -419,13 +421,27 @@ bool QtMediaSource::permitted(MediaKind kind) const
     return false;
 }
 
+void QtMediaSource::discardCaptureFiles()
+{
+    if (!m_impl)
+        return;
+    if (m_impl->recorder) {
+        const QUrl actual = m_impl->recorder->actualLocation();
+        if (actual.isLocalFile())
+            QFile::remove(actual.toLocalFile());
+    }
+    if (!m_impl->path.isEmpty())
+        QFile::remove(m_impl->path);
+    if (!m_impl->tempPath.isEmpty())
+        QFile::remove(m_impl->tempPath);
+    m_impl->path.clear();
+    m_impl->tempPath.clear();
+}
+
 bool QtMediaSource::abortStart()
 {
     if (m_impl) {
-        if (!m_impl->path.isEmpty())
-            QFile::remove(m_impl->path);
-        if (!m_impl->tempPath.isEmpty())
-            QFile::remove(m_impl->tempPath);
+        discardCaptureFiles();
         m_impl.reset();
     }
     return false;
@@ -433,7 +449,30 @@ bool QtMediaSource::abortStart()
 
 void QtMediaSource::abort()
 {
-    abortStart();
+    if (!m_impl)
+        return;
+    if (m_impl->recorder) {
+        const QUrl actual = m_impl->recorder->actualLocation();
+        if (actual.isLocalFile())
+            QFile::remove(actual.toLocalFile());
+    }
+    if (!m_impl->path.isEmpty())
+        QFile::remove(m_impl->path);
+    if (!m_impl->tempPath.isEmpty())
+        QFile::remove(m_impl->tempPath);
+    m_impl->path.clear();
+    m_impl->tempPath.clear();
+    if (m_impl->previewing && m_impl->camera) {
+        m_impl->dropRecorder();
+        m_impl->pendingStop = false;
+        m_impl->recording = false;
+        m_impl->harvested = false;
+        m_impl->failed = false;
+        m_impl->result.clear();
+        m_impl->kind = MediaKind::Photo;
+        return;
+    }
+    m_impl.reset();
 }
 
 void QtMediaSource::setVideoOutput(QObject *output)

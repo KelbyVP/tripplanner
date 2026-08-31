@@ -94,6 +94,8 @@ private slots:
     void durationCappedAndFloored();
     void clipRemainFromSampleDuration();
     void videoCommitHashesTempBeforeRename();
+    void videoCommitFileFailLeavesHashedTemp();
+    void hangFromPreviewRestoresPreview();
     void emptyVideoTempRefusesCommit();
     void videoStorageRefuseRemovesTemp();
     void photoCommitFailRestoresAfterSave();
@@ -425,6 +427,43 @@ void TstCaptureVideo::videoCommitHashesTempBeforeRename()
              "video hashes the temp before commitFile");
     QVERIFY2(ctrl.contains("srcPath"),
              "video commitFile must pass srcPath");
+}
+
+void TstCaptureVideo::videoCommitFileFailLeavesHashedTemp()
+{
+    Harness h;
+    h.index.failNextAppend = true;
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QVERIFY(h.index.listVisible().isEmpty());
+    QVERIFY(!h.index.lastCommitSrcPath.isEmpty());
+    QVERIFY2(QFileInfo::exists(h.index.lastCommitSrcPath),
+             "commitFile restore must keep the hashed temp");
+    QCOMPARE(readRaw(h.index.lastCommitSrcPath), QByteArrayLiteral("VIDEO"));
+    QCOMPARE(sha256File(h.index.lastCommitSrcPath),
+             sha256Hex(QByteArrayLiteral("VIDEO")));
+    QFile::remove(h.index.lastCommitSrcPath);
+}
+
+void TstCaptureVideo::hangFromPreviewRestoresPreview()
+{
+    Harness h;
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("preview"));
+    QVERIFY(h.cap.cameraOpen());
+    h.media.setPendingStop(true);
+    h.cap.startVideo();
+    h.cap.stopVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QTRY_COMPARE_WITH_TIMEOUT(h.cap.state(), QStringLiteral("preview"), 20000);
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the camera"));
+    QVERIFY(h.cap.cameraOpen());
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.cap.startVideo();
+    QCOMPARE(h.cap.state(), QStringLiteral("recording"));
+    QVERIFY(h.cap.cameraOpen());
+    h.cap.stopVideo();
+    QCOMPARE(h.index.listVisible().size(), 1);
 }
 
 void TstCaptureVideo::emptyVideoTempRefusesCommit()

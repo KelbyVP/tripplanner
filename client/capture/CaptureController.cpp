@@ -641,11 +641,8 @@ bool CaptureController::commitTake(const QString &kind, const MediaTake &take)
     obs.confidence = stamped.confidence;
     obs.source = stamped.source;
     obs.observedAt = row.wallAt;
-    if (!m_index->commitFile(row, bytes, poster, srcPath, obs)) {
-        if (!srcPath.isEmpty())
-            QFile::remove(srcPath);
+    if (!m_index->commitFile(row, bytes, poster, srcPath, obs))
         return false;
-    }
     writeClockAnchor(QStringLiteral("none"), 0, 0);
 
     const bool first = !firstUseDone();
@@ -783,7 +780,10 @@ void CaptureController::finishHarvest(const MediaTake &take)
     const QString back = cameraKind ? m_afterSave : kIdle;
     const bool empty = take.bytes.isEmpty() && take.tempPath.isEmpty();
     if (empty) {
-        setState(kDenied);
+        if (cameraKind && m_cameraOpen)
+            setState(kPreview);
+        else
+            setState(kDenied);
         setToast(cameraKind ? QStringLiteral("Need the camera")
                             : QStringLiteral("Need the mic"));
         return;
