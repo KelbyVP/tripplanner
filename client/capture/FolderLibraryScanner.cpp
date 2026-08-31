@@ -63,8 +63,13 @@ void stampInstantFromPrefix(LibraryItem *item, const QString &path)
         in.bytes = prefix;
         in.mtime = item->mtime;
         const MediaInstant instant = resolveMediaInstant(in);
-        if (instant.valid && instant.utc.isValid())
+        if (!instant.valid || !instant.utc.isValid())
+            return;
+        if (instant.rung == QLatin1String("V1") || instant.rung == QLatin1String("V2")
+            || instant.rung == QLatin1String("V3")) {
             item->dateTakenMs = instant.utc.toMSecsSinceEpoch();
+            item->prefixInstant = instant;
+        }
         return;
     }
     const JpegExif exif = parseJpegExif(prefix);

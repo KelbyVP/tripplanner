@@ -64,6 +64,45 @@ void put16be(QByteArray &out, quint16 v)
     out.append(char(v & 0xFF));
 }
 
+void put32be(QByteArray &out, quint32 v)
+{
+    out.append(char((v >> 24) & 0xFF));
+    out.append(char((v >> 16) & 0xFF));
+    out.append(char((v >> 8) & 0xFF));
+    out.append(char(v & 0xFF));
+}
+
+QByteArray box(const char *type, const QByteArray &payload)
+{
+    QByteArray out;
+    put32be(out, quint32(8 + payload.size()));
+    out.append(type, 4);
+    out.append(payload);
+    return out;
+}
+
+QByteArray mvhd(quint32 creation1904)
+{
+    QByteArray body;
+    body.append(char(0));
+    body.append(char(0));
+    body.append(char(0));
+    body.append(char(0));
+    put32be(body, creation1904);
+    put32be(body, creation1904);
+    put32be(body, 1000);
+    put32be(body, 1000);
+    return box("mvhd", body);
+}
+
+const quint32 kUnixTo1904 = 2082844800u;
+
+QByteArray mp4WithMvhd(const QDateTime &utc)
+{
+    const quint32 creation = quint32(utc.toSecsSinceEpoch() + kUnixTo1904);
+    return box("ftyp", QByteArray("isomisom")) + box("moov", mvhd(creation));
+}
+
 QByteArray jpegExif(const QString &dateTimeOriginal, const QString &offset)
 {
     QByteArray dtBytes = dateTimeOriginal.toUtf8();
@@ -253,6 +292,8 @@ private slots:
     void folderThumbnailNotFullDecode();
     void folderEnumerateMetadataNotFullBytes();
     void folderExifDateTakenBeatsLyingMtime();
+    void folderMvhdDateTakenBeatsLyingMtime();
+    void folderVideoWithoutBoxesBindsV5Mtime();
     void folderMimeNotHardcodedJpeg();
     void approveHollowFolderItemLoadsBytes();
     void approveHollowFakeStillEmpty();
@@ -519,6 +560,72 @@ void TstLibraryScan::folderExifDateTakenBeatsLyingMtime()
     h.scan.setScanner(&folder);
     h.scan.open();
     QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.offers().at(0).bind.dayDate, QStringLiteral("2026-09-28"));
+    QVERIFY(h.scan.offers().at(0).item.bytes.isEmpty());
+}
+
+void TstLibraryScan::folderMvhdDateTakenBeatsLyingMtime()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = mp4WithMvhd(utc(9, 28));
+    MediaInstantInput parsed;
+    parsed.kind = QStringLiteral("video");
+    parsed.bytes = bytes;
+    const MediaInstant instant = resolveMediaInstant(parsed);
+    QCOMPARE(instant.rung, QStringLiteral("V3"));
+    QCOMPARE(instant.utc.date(), QDate(2026, 9, 28));
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("lying.mp4"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    QVERIFY(stampFile(path, QDateTime(QDate(2020, 1, 1), QTime(0, 0, 0), QTimeZone::UTC)));
+    FolderLibraryScanner folder;
+    folder.setFolder(dir.path());
+    const QVector<LibraryItem> listed = folder.enumerate();
+    QCOMPARE(listed.size(), 1);
+    QVERIFY(listed.at(0).bytes.isEmpty());
+    QVERIFY(listed.at(0).isVideo);
+    QVERIFY(listed.at(0).dateTakenMs > 0);
+    QCOMPARE(QDateTime::fromMSecsSinceEpoch(listed.at(0).dateTakenMs, QTimeZone::UTC).date(),
+             QDate(2026, 9, 28));
+    Harness h;
+    h.scan.setScanner(&folder);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.offers().at(0).instant.rung, QStringLiteral("V3"));
+    QVERIFY(!h.scan.offers().at(0).instant.forceNeedsDay);
+    QVERIFY(!h.scan.offers().at(0).bind.needsDay);
+    QCOMPARE(h.scan.offers().at(0).bind.dayDate, QStringLiteral("2026-09-28"));
+    QVERIFY(h.scan.offers().at(0).item.bytes.isEmpty());
+}
+
+void TstLibraryScan::folderVideoWithoutBoxesBindsV5Mtime()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray bytes = box("ftyp", QByteArray("isomisom"));
+    MediaInstantInput parsed;
+    parsed.kind = QStringLiteral("video");
+    parsed.bytes = bytes;
+    parsed.mtime = utc(9, 28);
+    const MediaInstant fromPrefix = resolveMediaInstant(parsed);
+    QCOMPARE(fromPrefix.rung, QStringLiteral("V5"));
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("plain.mp4"));
+    QVERIFY(JsonFileStore::writeBytes(path, bytes));
+    QVERIFY(stampFile(path, utc(9, 28)));
+    FolderLibraryScanner folder;
+    folder.setFolder(dir.path());
+    const QVector<LibraryItem> listed = folder.enumerate();
+    QCOMPARE(listed.size(), 1);
+    QVERIFY(listed.at(0).bytes.isEmpty());
+    QVERIFY(listed.at(0).isVideo);
+    QCOMPARE(listed.at(0).dateTakenMs, qint64(0));
+    Harness h;
+    h.scan.setScanner(&folder);
+    h.scan.open();
+    QVERIFY(!h.scan.offers().isEmpty());
+    QCOMPARE(h.scan.offers().at(0).instant.rung, QStringLiteral("V5"));
+    QVERIFY(!h.scan.offers().at(0).instant.forceNeedsDay);
+    QVERIFY(!h.scan.offers().at(0).bind.needsDay);
     QCOMPARE(h.scan.offers().at(0).bind.dayDate, QStringLiteral("2026-09-28"));
     QVERIFY(h.scan.offers().at(0).item.bytes.isEmpty());
 }

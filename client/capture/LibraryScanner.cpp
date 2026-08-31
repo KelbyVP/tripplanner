@@ -196,7 +196,9 @@ ScanGateResult LibraryScan::open()
         in.tripStart = m_trip.start;
         in.tripEnd = m_trip.end;
         in.trip = m_trip;
-        const MediaInstant instant = resolveMediaInstant(in);
+        const MediaInstant instant = item.prefixInstant.valid
+            ? item.prefixInstant
+            : resolveMediaInstant(in);
         if (!instant.valid)
             continue;
         BindResult bind = bindDay(instant.utc, m_trip, item.coords);

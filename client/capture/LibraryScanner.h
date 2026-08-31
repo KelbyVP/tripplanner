@@ -39,6 +39,8 @@ struct LibraryItem {
     QString relativePath;
     bool isVideo{false};
     std::optional<CaptureCoords> coords;
+    /// V1-V3 from a folder prefix parse. Empty bytes at open() must not demote this to V4.
+    MediaInstant prefixInstant;
 };
 
 class LibraryScanner
