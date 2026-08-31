@@ -3,6 +3,7 @@
 #include "capture/CaptureClock.h"
 #include "capture/CaptureIndex.h"
 #include "capture/CaptureSources.h"
+#include "capture/MediaImport.h"
 #include "platform/IPlatformServices.h"
 
 #include <QAbstractListModel>
@@ -57,6 +58,7 @@ class CaptureController : public QObject
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
+    Q_PROPERTY(bool importOpen READ importOpen NOTIFY importOpenChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -80,6 +82,7 @@ public:
     double level() const;
     QAbstractItemModel *recentModel() const;
     QString backLabel() const;
+    bool importOpen() const;
 
     Q_INVOKABLE void startVoice();
     Q_INVOKABLE void stopVoice();
@@ -90,6 +93,9 @@ public:
     Q_INVOKABLE void startVideo();
     Q_INVOKABLE void stopVideo();
     Q_INVOKABLE void setVideoOutput(QObject *output);
+    Q_INVOKABLE void openImport();
+    Q_INVOKABLE void closeImport();
+    Q_INVOKABLE void importPhotos();
     void drain(); // no-op unless traveler session; never from save
     void setDayStamp(const DayStamp &stamp);
     void setSources(MediaSource *, ClockSource *,
@@ -103,6 +109,7 @@ public:
     void setAppStatePath(const QString &path);
     void setMediaRoot(const QString &root);
     void setPlatform(IPlatformServices *platform);
+    void setPicker(PhotoPicker *picker); // not owned
 
 signals:
     void toastChanged();
@@ -111,6 +118,7 @@ signals:
     void qualityChanged();
     void clipRemainSChanged();
     void levelChanged();
+    void importOpenChanged();
 
 private:
     void wireProduction();
@@ -129,6 +137,7 @@ private:
     void finishHarvest(const QByteArray &bytes);
     void warnStorageIfNeeded();
     bool storageRefusedVideo();
+    void applyImport(const QVector<PickedPhoto> &photos);
 
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
@@ -150,6 +159,8 @@ private:
     QString m_quality{QStringLiteral("smooth")};
     bool m_voiceLocked{false};
     bool m_cameraOpen{false};
+    bool m_importOpen{false};
+    PhotoPicker *m_picker{nullptr};
     int m_clipRemainS{0};
     QDateTime m_clipStart;
     bool m_clipAutoStopped{false};

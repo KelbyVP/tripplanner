@@ -15,6 +15,9 @@ qt_add_library(TripPlannerClient STATIC
     capture/CaptureClock.cpp
     capture/CaptureController.cpp
     capture/CaptureStorage.cpp
+    capture/MediaImport.cpp
+    capture/FolderPhotoPicker.cpp
+    capture/AndroidPhotoPicker.cpp
     faces/FaceIndex.cpp
     platform/PlatformServices.cpp
     TripRepositorySignals.h
@@ -43,4 +46,5 @@ qt_add_qml_module(TripPlannerClient
         qml/Theme.qml
         qml/CaptureScreen.qml
         qml/capture/CameraView.qml
+        qml/capture/ImportSheet.qml
 )

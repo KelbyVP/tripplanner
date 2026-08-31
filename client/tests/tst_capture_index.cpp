@@ -230,6 +230,8 @@ private slots:
     void ingestFailsWhenDateFolderIsAFile();
     void skipNonObjectClocks();
     void purgeSkipsUnparseableTrashAfter();
+    void listVisibleReturnsImportedAndAppCaptureTogether();
+    void importedIndexJsonStoresNoUrlOrPickedId();
 };
 
 void TstCaptureIndex::emptyRootDoesNoIoOnConstruction()
@@ -1159,6 +1161,52 @@ void TstCaptureIndex::purgeSkipsUnparseableTrashAfter()
     loaded.setNowForTest(QDateTime(QDate(2026, 10, 10), QTime(12, 0, 0), QTimeZone::UTC));
     QCOMPARE(loaded.purgeExpired(), 0);
     QCOMPARE(loaded.get(kPhotoId).reviewState, QStringLiteral("trash"));
+}
+
+void TstCaptureIndex::listVisibleReturnsImportedAndAppCaptureTogether()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord app = samplePhoto();
+    CaptureRecord imported = samplePhoto();
+    imported.id = QStringLiteral("c0ffee00-0000-4000-8000-000000000002");
+    imported.source = QStringLiteral("imported");
+    imported.path = QStringLiteral("2026-09-27/") + imported.id + QStringLiteral(".jpg");
+    imported.importFilename = QStringLiteral("IMG_0001.jpg");
+    QVERIFY(idx.append(app));
+    QVERIFY(idx.append(imported));
+    QCOMPARE(idx.listVisible().size(), 2);
+    QCOMPARE(idx.listVisible().at(0).source, QStringLiteral("app_capture"));
+    QCOMPARE(idx.listVisible().at(1).source, QStringLiteral("imported"));
+}
+
+void TstCaptureIndex::importedIndexJsonStoresNoUrlOrPickedId()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    row.source = QStringLiteral("imported");
+    row.importFilename = QStringLiteral("IMG_0001.jpg");
+    QVERIFY(idx.append(row));
+    const QByteArray raw = readRaw(indexPath(tmp.path()));
+    const QJsonObject json = QJsonDocument::fromJson(raw)
+                                 .object()
+                                 .value(QStringLiteral("entries"))
+                                 .toArray()
+                                 .at(0)
+                                 .toObject();
+    QVERIFY(!json.contains(QStringLiteral("url")));
+    QVERIFY(!json.contains(QStringLiteral("picked_url")));
+    QVERIFY(!json.contains(QStringLiteral("picked_id")));
+    QVERIFY(!json.contains(QStringLiteral("item_id")));
+    QVERIFY(!json.contains(QStringLiteral("media_store_id")));
+    QVERIFY(!raw.contains("content://"));
+    QVERIFY(!raw.contains("http://"));
+    QVERIFY(!raw.contains("https://"));
 }
 
 void TstCaptureIndex::coordsNullRoundTrips()

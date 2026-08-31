@@ -131,6 +131,11 @@ QString CaptureController::backLabel() const
     return QStringLiteral("Back");
 }
 
+bool CaptureController::importOpen() const
+{
+    return m_importOpen;
+}
+
 QString CaptureController::toast() const { return m_toast; }
 QString CaptureController::state() const { return m_state; }
 QString CaptureController::mode() const { return m_mode; }
@@ -249,6 +254,11 @@ void CaptureController::setMediaRoot(const QString &root)
 void CaptureController::setPlatform(IPlatformServices *platform)
 {
     m_platform = platform;
+}
+
+void CaptureController::setPicker(PhotoPicker *picker)
+{
+    m_picker = picker;
 }
 
 void CaptureController::setToast(const QString &text)
@@ -714,4 +724,62 @@ void CaptureController::drain()
         || email == QByteArrayLiteral("artwork-client@tripplanner.local")
         || !qgetenv("TP_ARTWORK_EMAIL").isEmpty())
         return;
+}
+
+void CaptureController::openImport()
+{
+    if (m_state == kRecording || m_state == kSaving)
+        return;
+    if (m_importOpen)
+        return;
+    m_importOpen = true;
+    emit importOpenChanged();
+}
+
+void CaptureController::closeImport()
+{
+    if (!m_importOpen)
+        return;
+    m_importOpen = false;
+    emit importOpenChanged();
+}
+
+void CaptureController::importPhotos()
+{
+    if (m_state == kRecording || m_state == kSaving)
+        return;
+    if (!m_picker)
+        return;
+    applyImport(m_picker->pick());
+}
+
+void CaptureController::applyImport(const QVector<PickedPhoto> &photos)
+{
+    if (photos.isEmpty())
+        return;
+    MediaImport importer;
+    importer.setIndex(m_index);
+    importer.setStorage(m_storage);
+    importer.setClock(m_clock);
+    importer.setPlatform(m_platform);
+    importer.setMediaRoot(m_mediaRoot);
+    importer.setDayStamp(m_stamp);
+    const ImportResult result = importer.ingest(photos);
+    if (result.storageFull) {
+        setState(kFull);
+        setToast(QStringLiteral("Storage is low"));
+        return;
+    }
+    if (result.added == 0) {
+        if (result.duplicates > 0)
+            setToast(QStringLiteral("Photo saved"));
+        return;
+    }
+    const bool first = !firstUseDone();
+    persistFirstUse();
+    if (first)
+        setToast(QStringLiteral("Saved to you only."));
+    else
+        setToast(QStringLiteral("Photo saved"));
+    refreshRecent();
 }

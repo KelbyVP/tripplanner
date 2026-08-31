@@ -20,6 +20,7 @@
 #include "capture/CaptureController.h"
 #include "capture/CaptureClock.h"
 #include "fake/FakeCaptureIndex.h"
+#include "fake/FakePhotoPicker.h"
 #include "fake/FakePlatformServices.h"
 
 namespace {
@@ -124,6 +125,7 @@ private slots:
     void consecutiveSameToastsStillNotify();
     void openCameraDoesNotAbandonLockedVoice();
     void firstUseCappedVideoKeepsPrivacyToast();
+    void importPhotosToastsFirstUseAndPhotoSaved();
 };
 
 void TstCaptureController::firstVoiceTakeToastsFirstUseAndWritesBytes()
@@ -625,6 +627,34 @@ void TstCaptureController::firstUseCappedVideoKeepsPrivacyToast()
     QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
     QCOMPARE(h.index.listVisible().size(), 1);
     QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("video"));
+}
+
+void TstCaptureController::importPhotosToastsFirstUseAndPhotoSaved()
+{
+    Harness h;
+    FakePhotoPicker picker;
+    PickedPhoto first;
+    first.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9");
+    first.filename = QStringLiteral("a.jpg");
+    picker.photos = {first};
+    h.cap.setPicker(&picker);
+    h.cap.importPhotos();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Saved to you only."));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).source, QStringLiteral("imported"));
+
+    PickedPhoto second;
+    second.bytes = QByteArrayLiteral("\xFF\xD8\xFF\xD9X");
+    second.filename = QStringLiteral("b.jpg");
+    picker.photos = {second};
+    h.cap.importPhotos();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    QCOMPARE(h.index.listVisible().size(), 2);
+
+    picker.photos = {second};
+    h.cap.importPhotos();
+    QCOMPARE(h.cap.toast(), QStringLiteral("Photo saved"));
+    QCOMPARE(h.index.listVisible().size(), 2);
 }
 
 QTEST_MAIN(TstCaptureController)

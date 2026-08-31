@@ -31,6 +31,23 @@ Item {
         }
     }
 
+    Text {
+        objectName: "captureImport"
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.pageInset
+        y: 8
+        text: "Import"
+        color: Skin.ink
+        font.family: Skin.fontSans
+        font.pixelSize: 14
+        font.weight: Font.DemiBold
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -8
+            onClicked: Capture.openImport()
+        }
+    }
+
     ListView {
         id: list
         anchors.fill: parent
@@ -47,5 +64,11 @@ Item {
             font.pixelSize: 14
             leftPadding: Theme.pageInset
         }
+    }
+
+    ImportSheet {
+        anchors.fill: parent
+        visible: Capture.importOpen
+        enabled: Capture.importOpen
     }
 }
