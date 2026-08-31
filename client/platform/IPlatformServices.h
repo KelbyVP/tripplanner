@@ -22,6 +22,6 @@ public:
 /// Compile-time constant UUID. Same pointer and same id every call; no file.
 IPlatformServices *stubPlatformServices();
 
-/// OS boot query: success returns the GUID; failure is a fresh id so a
-/// failed lookup never aliases another boot (not a zero GUID, not a constant).
+/// OS boot query: success returns the GUID; failure reuses one minted id
+/// for the process (not a zero GUID, not android-boot).
 QString bootIdFromOsQuery(bool ok, const QUuid &id);

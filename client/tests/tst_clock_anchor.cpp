@@ -403,7 +403,7 @@ void TstClockAnchor::failedOsBootQueryIsNotZeroGuid()
     QVERIFY(a != QStringLiteral("00000000-0000-0000-0000-000000000000"));
     QVERIFY(b != QStringLiteral("00000000-0000-0000-0000-000000000000"));
     QVERIFY(a != QStringLiteral("android-boot"));
-    QVERIFY(a != b);
+    QCOMPARE(a, b);
     const QUuid known(QStringLiteral("12345678-1234-4234-8234-1234567890ab"));
     QCOMPARE(bootIdFromOsQuery(true, known),
              known.toString(QUuid::WithoutBraces));

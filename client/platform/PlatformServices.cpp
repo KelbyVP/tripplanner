@@ -85,5 +85,7 @@ QString bootIdFromOsQuery(bool ok, const QUuid &id)
 {
     if (ok && !id.isNull())
         return id.toString(QUuid::WithoutBraces);
-    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+    static const QString fallback =
+        QUuid::createUuid().toString(QUuid::WithoutBraces);
+    return fallback;
 }
