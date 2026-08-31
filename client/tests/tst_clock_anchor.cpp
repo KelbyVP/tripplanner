@@ -366,9 +366,21 @@ void TstClockAnchor::coverageControllerAndIndex()
     }
     h.cap.setTripWindow(trip);
     h.cap.scanOnOpen();
-    QVERIFY(h.cap.shortlistChipCount() >= 1);
-    QCOMPARE(h.cap.shortlistChips().at(0), QStringLiteral("2026-09-28"));
-    QCOMPARE(h.cap.useForNext7(), QStringLiteral("Use for the next 7 items"));
+    int needs = 0;
+    bool sawChip = false;
+    for (const ScanOffer &o : h.cap.rankedOffers()) {
+        if (!o.bind.needsDay)
+            continue;
+        ++needs;
+        QVERIFY(!o.shortlist.rung.isEmpty());
+        QCOMPARE(o.shortlist.useForNext7, QStringLiteral("Use for the next 7 items"));
+        if (!o.shortlist.chips.isEmpty()) {
+            QCOMPARE(o.shortlist.chips.at(0).dayDate, QStringLiteral("2026-09-28"));
+            sawChip = true;
+        }
+    }
+    QVERIFY(needs >= 1);
+    QVERIFY(sawChip);
 
     CaptureController orphan(nullptr);
     FakeLibraryScanner sc;
@@ -377,7 +389,7 @@ void TstClockAnchor::coverageControllerAndIndex()
     orphan.setScanner(&sc);
     orphan.setScanState(&st);
     orphan.scanOnOpen();
-    QCOMPARE(orphan.shortlistChipCount(), 0);
+    QCOMPARE(orphan.rankedOffers().size(), 0);
 }
 
 void TstClockAnchor::processRestartKeepsOsBootId()

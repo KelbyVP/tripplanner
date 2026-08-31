@@ -186,9 +186,8 @@ private:
 class FakeClockSource : public ClockSource
 {
 public:
-    QDateTime utc{QDateTime(QDate(2026, 9, 28), QTime(17, 3, 11), QTimeZone::UTC)};
-    QDateTime wall{QDateTime(QDate(2026, 9, 28), QTime(14, 3, 11),
-                             QTimeZone::fromSecondsAheadOfUtc(-3 * 3600))};
+    QDateTime utc{QDateTime::fromString(QStringLiteral("2026-09-28T17:03:11Z"), Qt::ISODate)};
+    QDateTime wall{QDateTime::fromString(QStringLiteral("2026-09-28T14:03:11-03:00"), Qt::ISODate)};
 
     QDateTime utcNow() const override { return utc; }
     QDateTime wallNow() const override { return wall; }
