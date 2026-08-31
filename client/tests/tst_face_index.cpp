@@ -92,8 +92,11 @@ private slots:
     void twoScopesTwoFilesNoCrossRead();
     void documentHasNoFaceSignatureKey();
     void galleryScoresAndDoesNotWriteSignature();
+    void galleryScoreIsPerUser();
+    void scopeScoreHonorsModelMismatch();
     void atomicWriteUsesJsonFileStore();
     void takeDoesNotCallDetectorThenIdleDoes();
+    void secondIdlePassDoesNotDuplicateCapture();
 };
 
 void TstFaceIndex::versionOneDocumentHigherVersionRefuses()
@@ -236,13 +239,56 @@ void TstFaceIndex::galleryScoresAndDoesNotWriteSignature()
     p.model = QStringLiteral("sface");
     FaceSignature sig = FaceSignature::compute(p);
     const QByteArray before = sig.toJson();
-    const float without = idx.bestCosine(axis(1), sig);
+    const float without = idx.bestCosine(axis(1), sig, QStringLiteral("user-1"),
+                                         QStringLiteral("sface"));
     idx.addGallery(QStringLiteral("user-1"), axis(1));
-    const float with = idx.bestCosine(axis(1), sig);
+    const float with = idx.bestCosine(axis(1), sig, QStringLiteral("user-1"),
+                                      QStringLiteral("sface"));
     QVERIFY(with > without);
     QVERIFY(with > 0.99f);
     QCOMPARE(sig.toJson(), before);
     QCOMPARE(sig.vectorCount(), 1);
+}
+
+void TstFaceIndex::galleryScoreIsPerUser()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FaceIndex idx(tmp.path(), QStringLiteral("scope-a"));
+    EnrollmentPhoto p;
+    p.embedding = axis(0);
+    p.model = QStringLiteral("sface");
+    const FaceSignature sig = FaceSignature::compute(p);
+    idx.addGallery(QStringLiteral("user-b"), axis(1));
+    const float forA = idx.bestCosine(axis(1), sig, QStringLiteral("user-a"),
+                                      QStringLiteral("sface"));
+    const float forB = idx.bestCosine(axis(1), sig, QStringLiteral("user-b"),
+                                      QStringLiteral("sface"));
+    QVERIFY(forB > forA);
+    QVERIFY(forB > 0.99f);
+    QVERIFY(forA < 0.2f);
+}
+
+void TstFaceIndex::scopeScoreHonorsModelMismatch()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FaceIndex idx(tmp.path(), QStringLiteral("scope-a"));
+    EnrollmentPhoto p;
+    p.embedding = axis(0);
+    p.model = QStringLiteral("sface");
+    const FaceSignature sig = FaceSignature::compute(p);
+    const float ok = idx.bestCosine(axis(0), sig, QStringLiteral("user-1"),
+                                    QStringLiteral("sface"));
+    const float mismatch = idx.bestCosine(axis(0), sig, QStringLiteral("user-1"),
+                                          QStringLiteral("other"));
+    QVERIFY(ok > 0.99f);
+    QCOMPARE(mismatch, -1.f);
+    idx.addGallery(QStringLiteral("user-1"), axis(0));
+    const float mismatchGallery = idx.bestCosine(axis(0), sig,
+                                                 QStringLiteral("user-1"),
+                                                 QStringLiteral("other"));
+    QVERIFY(mismatchGallery > 0.99f);
 }
 
 void TstFaceIndex::atomicWriteUsesJsonFileStore()
@@ -335,7 +381,7 @@ void TstFaceIndex::takeDoesNotCallDetectorThenIdleDoes()
     h.cap.stopVoice();
     const int afterVoice = det.calls;
     h.cap.indexIdle();
-    QCOMPARE(det.calls, afterVoice + 1);
+    QCOMPARE(det.calls, afterVoice);
 
     h.cap.startVideo();
     h.cap.stopVideo();
@@ -362,6 +408,26 @@ void TstFaceIndex::takeDoesNotCallDetectorThenIdleDoes()
     nulls.setIndex(&missing);
     nulls.setMediaRoot(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
     nulls.indexIdle();
+}
+
+void TstFaceIndex::secondIdlePassDoesNotDuplicateCapture()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FaceIndex idx(tmp.path(), QStringLiteral("scope-a"));
+    FakeFaceDetector det;
+    DetectedFace box;
+    box.w = 6;
+    box.h = 6;
+    det.next = {box};
+    idx.setDetector(&det);
+    QCOMPARE(idx.indexIdle(QByteArrayLiteral("img"), QStringLiteral("cap-1")), 1);
+    QCOMPARE(idx.faces().size(), 1);
+    const QString id = idx.faces().at(0).id;
+    QCOMPARE(idx.indexIdle(QByteArrayLiteral("img"), QStringLiteral("cap-1")), 0);
+    QCOMPARE(idx.faces().size(), 1);
+    QCOMPARE(idx.faces().at(0).id, id);
+    QCOMPARE(det.calls, 1);
 }
 
 QTEST_MAIN(TstFaceIndex)

@@ -217,6 +217,10 @@ int FaceIndex::indexIdle(const QByteArray &image, const QString &captureId)
     ensureLoaded();
     if (m_blocked || indexPath().isEmpty() || !m_detector)
         return 0;
+    for (const FaceRow &row : m_faces) {
+        if (row.captureId == captureId)
+            return 0;
+    }
     const QVector<DetectedFace> boxes = m_detector->detect(image);
     int added = 0;
     for (const DetectedFace &box : boxes) {
@@ -279,12 +283,19 @@ void FaceIndex::addGallery(const QString &userId, const QVector<float> &embeddin
 }
 
 float FaceIndex::bestCosine(const QVector<float> &probe,
-                            const FaceSignature &signature) const
+                            const FaceSignature &signature,
+                            const QString &userId,
+                            const QString &probeModel) const
 {
     ensureLoaded();
-    float best = signature.bestCosine(probe);
+    float best = -1.f;
+    const FaceMatchResult hit = signature.match(probe, probeModel);
+    if (hit.ok)
+        best = hit.cosine;
     const QVector<float> unit = FaceSignature::l2Normalize(probe);
     for (const GalleryRow &row : m_gallery) {
+        if (row.userId != userId)
+            continue;
         const float c = FaceSignature::cosine(unit, row.embedding);
         if (c > best)
             best = c;

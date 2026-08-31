@@ -33,6 +33,7 @@ private slots:
     void verifyUiExemptsExactBackendFile();
     void sourceLivesUnderClientFacesWithoutNetwork();
     void consumesYunetAndSfaceNotOcec();
+    void compilesRealYunetSfaceLoadPath();
 };
 
 void TstFaceBackend::notOnTripPlannerClient()
@@ -92,6 +93,26 @@ void TstFaceBackend::consumesYunetAndSfaceNotOcec()
     QVERIFY2(cpp.contains("sface.onnx"), "must consume sface.onnx");
     QVERIFY2(!cpp.contains("ocec.onnx"), "PR 9 owns ocec.onnx");
     QVERIFY2(!cpp.contains("download"), "must not download models");
+}
+
+void TstFaceBackend::compilesRealYunetSfaceLoadPath()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
+    QVERIFY2(!cpp.isEmpty(), "OnnxFaceBackend.cpp is missing");
+    QVERIFY2(cpp.contains("Ort::Session"), "must construct Ort::Session for YuNet/SFace");
+    QVERIFY2(cpp.contains(".Run("), "must run the sessions");
+    QVERIFY2(cpp.contains("yunet.onnx"), "must consume yunet.onnx");
+    QVERIFY2(cpp.contains("sface.onnx"), "must consume sface.onnx");
+    QVERIFY2(cpp.contains("128"), "SFace embedding is 128-d");
+    QVERIFY2(cpp.contains("112"), "SFace crop is 112");
+    QVERIFY2(!cpp.contains("ocec.onnx"), "PR 9 owns ocec.onnx");
+    QVERIFY2(cpp.contains("TP_HAS_ORT"),
+             "real load path compiles where ORT is linked");
+    const QByteArray cmake = readRepo(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY2(cmake.contains("TP_HAS_ORT"),
+             "TripPlannerApp must compile the ORT load path");
+    QVERIFY2(cmake.contains("OnnxFaceBackend.cpp"),
+             "OnnxFaceBackend.cpp compiles into TripPlannerApp");
 }
 
 QTEST_MAIN(TstFaceBackend)

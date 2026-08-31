@@ -167,7 +167,7 @@ if(ANDROID)
         message(FATAL_ERROR "ONNX Runtime headers missing for pin ${TP_ONNXRUNTIME_VERSION}")
     endif()
     target_include_directories(TripPlannerApp PRIVATE "${_tp_ort_inc}")
-    target_compile_definitions(TripPlannerApp PRIVATE ORT_API_MANUAL_INIT)
+    target_compile_definitions(TripPlannerApp PRIVATE ORT_API_MANUAL_INIT TP_HAS_ORT)
     target_link_libraries(TripPlannerApp PRIVATE dl log)
 endif()
 

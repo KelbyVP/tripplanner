@@ -48,7 +48,8 @@ public:
     void addMatch(const QString &faceId, const QString &userId);
     void addGallery(const QString &userId, const QVector<float> &embedding);
 
-    float bestCosine(const QVector<float> &probe, const FaceSignature &signature) const;
+    float bestCosine(const QVector<float> &probe, const FaceSignature &signature,
+                     const QString &userId, const QString &probeModel) const;
 
 private:
     QString indexPath() const;
