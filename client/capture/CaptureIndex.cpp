@@ -433,6 +433,18 @@ bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
     return save();
 }
 
+bool FileCaptureIndex::setTranscript(const QString &id, const QString &text)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return false;
+    m_entries[at].transcript = text.trimmed();
+    return save();
+}
+
 bool FileCaptureIndex::confirmTrash(const QString &id)
 {
     ensureLoaded();

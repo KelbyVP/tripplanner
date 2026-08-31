@@ -13,6 +13,7 @@
 #include <QVector>
 
 class FaceIndex;
+class ISpeechController;
 
 /// Reverse-chronological visible capture rows for CaptureScreen.
 class CaptureRecentModel : public QAbstractListModel
@@ -96,6 +97,7 @@ public:
     void setProductionMedia(MediaSource *media);
     void setIndex(CaptureIndex *); // not owned
     void setFaceIndex(FaceIndex *); // not owned
+    void setSpeech(ISpeechController *); // not owned
     void indexIdle();
 
     void setAppStatePath(const QString &path);
@@ -118,6 +120,9 @@ private:
     bool firstUseDone() const;
     void persistFirstUse();
     bool commitTake(const QString &kind, const QByteArray &bytes);
+    void requestTranscript(const QString &id);
+    void onSpeechRecognized(const QString &text);
+    void onSpeechError(const QString &message);
     void refreshRecent();
     QString deviceId() const;
     void onCaptureTick();
@@ -128,6 +133,8 @@ private:
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
     FaceIndex *m_faceIndex{nullptr};
+    ISpeechController *m_speech{nullptr};
+    QString m_pendingTranscriptId;
     MediaSource *m_productionMedia{nullptr};
     MediaSource *m_media{nullptr};
     ClockSource *m_clock{nullptr};

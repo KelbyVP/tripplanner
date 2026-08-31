@@ -82,6 +82,7 @@ public:
     virtual QVector<CaptureRecord> listTrash() const = 0;
     virtual CaptureRecord get(const QString &id) const = 0;
     virtual bool setCaption(const QString &id, const QString &text) = 0;
+    virtual bool setTranscript(const QString &id, const QString &text) = 0;
     virtual bool confirmTrash(const QString &id) = 0;
     virtual bool restore(const QString &id) = 0;
     virtual int purgeExpired() = 0;
@@ -105,6 +106,7 @@ public:
     QVector<CaptureRecord> listTrash() const override;
     CaptureRecord get(const QString &id) const override;
     bool setCaption(const QString &id, const QString &text) override;
+    bool setTranscript(const QString &id, const QString &text) override;
     bool confirmTrash(const QString &id) override;
     bool restore(const QString &id) override;
     int purgeExpired() override;

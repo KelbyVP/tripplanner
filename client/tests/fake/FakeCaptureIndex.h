@@ -71,6 +71,15 @@ public:
         return true;
     }
 
+    bool setTranscript(const QString &id, const QString &text) override
+    {
+        const int at = indexOf(id);
+        if (at < 0)
+            return false;
+        m_entries[at].transcript = text.trimmed();
+        return true;
+    }
+
     bool confirmTrash(const QString &id) override
     {
         const int at = indexOf(id);

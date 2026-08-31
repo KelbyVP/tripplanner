@@ -1,3 +1,5 @@
+add_subdirectory(speech)
+
 qt_add_library(TripPlannerClient STATIC
     JsonFileStore.cpp
     FixtureRepository.cpp
@@ -21,7 +23,7 @@ target_include_directories(TripPlannerClient PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/capture
     ${CMAKE_CURRENT_SOURCE_DIR}/platform)
-target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit Qt6::Core Qt6::Gui Qt6::Qml)
+target_link_libraries(TripPlannerClient PUBLIC TripPlannerKit TripPlannerSpeech Qt6::Core Qt6::Gui Qt6::Qml)
 tp_forbid_network(TripPlannerClient)
 
 if(TP_BUILD_TESTS)

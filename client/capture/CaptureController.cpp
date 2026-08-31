@@ -3,6 +3,7 @@
 #include "JsonFileStore.h"
 #include "capture/CaptureStorage.h"
 #include "faces/FaceIndex.h"
+#include "speech/ISpeechController.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -200,6 +201,19 @@ void CaptureController::setIndex(CaptureIndex *index)
 void CaptureController::setFaceIndex(FaceIndex *index)
 {
     m_faceIndex = index;
+}
+
+void CaptureController::setSpeech(ISpeechController *speech)
+{
+    if (m_speech)
+        disconnect(m_speech, nullptr, this, nullptr);
+    m_speech = speech;
+    if (!m_speech)
+        return;
+    connect(m_speech, &ISpeechController::recognized,
+            this, &CaptureController::onSpeechRecognized);
+    connect(m_speech, &ISpeechController::error,
+            this, &CaptureController::onSpeechError);
 }
 
 void CaptureController::indexIdle()
@@ -435,7 +449,39 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
         setToast(QStringLiteral("Video saved"));
 
     refreshRecent();
+    if (kind == kVoice)
+        requestTranscript(row.id);
     return true;
+}
+
+void CaptureController::requestTranscript(const QString &id)
+{
+    m_pendingTranscriptId.clear();
+    if (!m_speech || !m_speech->available())
+        return;
+    if (!m_speech->tryAcquire(QStringLiteral("capture")))
+        return;
+    m_pendingTranscriptId = id;
+    m_speech->startListening();
+}
+
+void CaptureController::onSpeechRecognized(const QString &text)
+{
+    const QString id = m_pendingTranscriptId;
+    m_pendingTranscriptId.clear();
+    if (m_speech)
+        m_speech->release(QStringLiteral("capture"));
+    const QString trimmed = text.trimmed();
+    if (id.isEmpty() || trimmed.isEmpty() || !m_index)
+        return;
+    m_index->setTranscript(id, trimmed);
+}
+
+void CaptureController::onSpeechError(const QString &)
+{
+    m_pendingTranscriptId.clear();
+    if (m_speech)
+        m_speech->release(QStringLiteral("capture"));
 }
 
 void CaptureController::startVoice()

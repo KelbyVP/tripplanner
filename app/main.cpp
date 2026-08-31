@@ -10,6 +10,7 @@
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
 #include "capture/QtMediaSource.h"
+#include "speech/SpeechController.h"
 
 #ifdef Q_OS_ANDROID
 void tpRunFaceProbe();
@@ -34,6 +35,8 @@ int main(int argc, char *argv[])
 
     QtMediaSource productionMedia;
     CaptureController::instance()->setProductionMedia(&productionMedia);
+    SpeechController speech;
+    CaptureController::instance()->setSpeech(&speech);
 
     // Brief 14 K26. Both singletons offer themselves to the same cross-attach,
     // so whichever QML builds first, one session and one repository serve both.
