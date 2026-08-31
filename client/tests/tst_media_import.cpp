@@ -572,6 +572,21 @@ void TstMediaImport::folderPickerOnWindowsAndroidPickerIsOwnTu()
     QVERIFY2(android.contains("startActivity"),
              "Android pick must start the picker activity");
     QVERIFY2(!android.contains("QEventLoop"), "no QEventLoop under client/");
+    QVERIFY2(android.contains("OpenableColumns"),
+             "query OpenableColumns on the content URI");
+    QVERIFY2(android.contains("DISPLAY_NAME"),
+             "filename from OpenableColumns.DISPLAY_NAME");
+    QVERIFY2(!android.contains("getLastPathSegment"),
+             "do not use last path segment as import_filename");
+
+    QCOMPARE(importedFilenameFromDisplayName(QString()),
+             QStringLiteral("imported.jpg"));
+    QCOMPARE(importedFilenameFromDisplayName(QStringLiteral("   ")),
+             QStringLiteral("imported.jpg"));
+    QCOMPARE(importedFilenameFromDisplayName(QStringLiteral("IMG_0001.jpg")),
+             QStringLiteral("IMG_0001.jpg"));
+    QCOMPARE(importedFilenameFromDisplayName(QStringLiteral("/dcim/IMG_0001.jpg")),
+             QStringLiteral("IMG_0001.jpg"));
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());

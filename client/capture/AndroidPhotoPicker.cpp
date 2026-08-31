@@ -1,12 +1,71 @@
 #include "capture/AndroidPhotoPicker.h"
 
+#include <QFileInfo>
+
+QString importedFilenameFromDisplayName(const QString &displayName)
+{
+    const QString name = QFileInfo(displayName.trimmed()).fileName();
+    if (name.isEmpty())
+        return QStringLiteral("imported.jpg");
+    return name;
+}
+
 #ifdef Q_OS_ANDROID
 #include <QFile>
-#include <QFileInfo>
+#include <QJniEnvironment>
 #include <QJniObject>
 #include <QtCore/private/qandroidextras_p.h>
 
 namespace {
+
+QString displayNameOf(const QJniObject &uri)
+{
+    QJniObject activity = QtAndroidPrivate::activity();
+    if (!activity.isValid())
+        return {};
+    QJniObject resolver = activity.callObjectMethod(
+        "getContentResolver", "()Landroid/content/ContentResolver;");
+    if (!resolver.isValid())
+        return {};
+    QJniObject col = QJniObject::getStaticObjectField(
+        "android/provider/OpenableColumns",
+        "DISPLAY_NAME",
+        "Ljava/lang/String;");
+    if (!col.isValid())
+        return {};
+    QJniEnvironment env;
+    jclass stringClass = env.findClass("java/lang/String");
+    if (!stringClass)
+        return {};
+    jobjectArray projection = env->NewObjectArray(1, stringClass, col.object<jstring>());
+    if (!projection)
+        return {};
+    QJniObject cursor = resolver.callObjectMethod(
+        "query",
+        "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;",
+        uri.object(),
+        projection,
+        nullptr,
+        nullptr,
+        nullptr);
+    env->DeleteLocalRef(projection);
+    if (env.checkAndClearExceptions() || !cursor.isValid())
+        return {};
+    QString name;
+    if (cursor.callMethod<jboolean>("moveToFirst", "()Z")) {
+        const jint idx = cursor.callMethod<jint>(
+            "getColumnIndex", "(Ljava/lang/String;)I", col.object<jstring>());
+        if (idx >= 0) {
+            QJniObject value = cursor.callObjectMethod(
+                "getString", "(I)Ljava/lang/String;", idx);
+            if (value.isValid())
+                name = value.toString();
+        }
+    }
+    cursor.callMethod<void>("close", "()V");
+    env.checkAndClearExceptions();
+    return name;
+}
 
 PickedPhoto readContentUri(const QJniObject &uri)
 {
@@ -18,11 +77,7 @@ PickedPhoto readContentUri(const QJniObject &uri)
     if (!file.open(QIODevice::ReadOnly))
         return photo;
     photo.bytes = file.readAll();
-    QJniObject seg = uri.callObjectMethod("getLastPathSegment", "()Ljava/lang/String;");
-    QString name = seg.isValid() ? seg.toString() : QString();
-    if (name.isEmpty() || !name.contains(QLatin1Char('.')))
-        name = QStringLiteral("imported.jpg");
-    photo.filename = QFileInfo(name).fileName();
+    photo.filename = importedFilenameFromDisplayName(displayNameOf(uri));
     return photo;
 }
 
