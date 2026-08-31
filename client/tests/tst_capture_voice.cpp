@@ -91,6 +91,8 @@ private slots:
     void levelChangedEmitsOnTickWhileRecording();
     void takePendingCoversFakeEdges();
     void nullMediaWhileSavingToastsNeedTheMic();
+    void cameraTapDuringHarvestKeepsSaving();
+    void harvestHangToastsNeedTheMic();
 };
 
 void TstCaptureVoice::deniedFakeNeedTheMicNoRow()
@@ -228,6 +230,38 @@ void TstCaptureVoice::takePendingCoversFakeEdges()
     QVERIFY(media.takePending(&bytes));
     QCOMPARE(bytes, QByteArrayLiteral("VIDEO"));
     QVERIFY(media.takePending(nullptr));
+}
+
+void TstCaptureVoice::cameraTapDuringHarvestKeepsSaving()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    h.cap.openCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    h.cap.takePhoto();
+    h.cap.startVideo();
+    h.cap.closeCamera();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.media.setPendingStop(false);
+    QTRY_COMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("voice"));
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+}
+
+void TstCaptureVoice::harvestHangToastsNeedTheMic()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QTRY_COMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(h.index.listVisible().isEmpty());
 }
 
 void TstCaptureVoice::nullMediaWhileSavingToastsNeedTheMic()

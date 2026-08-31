@@ -136,4 +136,5 @@ private:
     bool m_wired{false};
     QTimer m_tick;
     double m_emittedLevel{0};
+    int m_saveTicks{0};
 };

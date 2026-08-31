@@ -403,6 +403,7 @@ void CaptureController::stopVoice()
     const bool done = m_media && m_media->stop(&bytes);
     m_voiceLocked = false;
     setState(kSaving);
+    m_saveTicks = 0;
     if (!done && m_media && m_media->pendingStop())
         return;
     finishStoppedVoice(bytes);
@@ -420,8 +421,13 @@ void CaptureController::onCaptureTick()
     }
     if (m_state != kSaving)
         return;
-    if (m_media && m_media->pendingStop())
+    if (m_media && m_media->pendingStop()) {
+        ++m_saveTicks;
+        if (m_saveTicks < 20)
+            return;
+        finishStoppedVoice(QByteArray());
         return;
+    }
     QByteArray bytes;
     if (m_media)
         m_media->takePending(&bytes);
@@ -456,7 +462,7 @@ void CaptureController::lockVoice()
 
 void CaptureController::openCamera()
 {
-    if (m_state == kRecording)
+    if (m_state == kRecording || m_state == kSaving)
         return;
     if (m_media && !m_media->permitted(MediaKind::Photo)) {
         setState(kDenied);
@@ -468,14 +474,14 @@ void CaptureController::openCamera()
 
 void CaptureController::closeCamera()
 {
-    if (m_state == kRecording)
+    if (m_state == kRecording || m_state == kSaving)
         return;
     setState(kIdle);
 }
 
 void CaptureController::takePhoto()
 {
-    if (m_state == kRecording)
+    if (m_state == kRecording || m_state == kSaving)
         return;
     if (storageRefused(1))
         return;
@@ -502,7 +508,7 @@ void CaptureController::takePhoto()
 
 void CaptureController::startVideo()
 {
-    if (m_state == kRecording)
+    if (m_state == kRecording || m_state == kSaving)
         return;
     if (storageRefused(1))
         return;
