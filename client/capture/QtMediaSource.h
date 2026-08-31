@@ -4,7 +4,6 @@
 
 #include <memory>
 
-/// Thin MediaSource over Qt Multimedia. Header stays free of Multimedia types.
 class QtMediaSource : public MediaSource
 {
 public:
@@ -23,8 +22,12 @@ public:
     bool captureStill(QByteArray *bytes) override;
     double level() const override;
     bool clipCapped() const override;
+    bool pendingStop() const override;
+    bool takePending(QByteArray *bytes) override;
 
 private:
+    bool abortStart();
+
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 };

@@ -11,8 +11,7 @@
 
 #include <optional>
 
-/// Brief 15 sensor / clock / location / storage seams. Fake writes fixture
-/// bytes; QtMediaSource is the app wrapper.
+/// Brief 15 sensor / clock / location / storage seams.
 
 enum class MediaKind { Voice, Photo, Video };
 
@@ -26,6 +25,8 @@ public:
     virtual bool captureStill(QByteArray *bytes) = 0;
     virtual double level() const = 0;
     virtual bool clipCapped() const = 0;
+    virtual bool pendingStop() const = 0;
+    virtual bool takePending(QByteArray *bytes) = 0;
 };
 
 class ClockSource
@@ -52,7 +53,7 @@ public:
     virtual bool canAccept(qint64 bytes) const = 0;
 };
 
-/// In-memory fixture source. Tests keep this; the app injects QtMediaSource.
+/// In-memory fixture source.
 class FakeMediaSource : public MediaSource
 {
 public:
@@ -65,6 +66,7 @@ public:
     void setClipCapped(bool capped) { m_clipCapped = capped; }
     void setCaptureStillFails(bool fails) { m_stillFails = fails; }
     void setLevel(double level) { m_level = level; }
+    void setPendingStop(bool pending) { m_pendingStop = pending; }
     int startCount() const { return m_startCount; }
 
     bool permitted(MediaKind kind) const override
@@ -89,6 +91,8 @@ public:
         if (!m_recording)
             return false;
         m_recording = false;
+        if (m_pendingStop)
+            return false;
         if (bytes) {
             if (m_active == MediaKind::Voice)
                 *bytes = voiceBytes;
@@ -110,6 +114,19 @@ public:
 
     double level() const override { return m_level; }
     bool clipCapped() const override { return m_clipCapped; }
+    bool pendingStop() const override { return m_pendingStop; }
+    bool takePending(QByteArray *bytes) override
+    {
+        if (m_pendingStop)
+            return false;
+        if (bytes) {
+            if (m_active == MediaKind::Voice)
+                *bytes = voiceBytes;
+            else
+                *bytes = videoBytes;
+        }
+        return true;
+    }
 
 private:
     bool m_micDenied{false};
@@ -117,6 +134,7 @@ private:
     bool m_clipCapped{false};
     bool m_stillFails{false};
     bool m_recording{false};
+    bool m_pendingStop{false};
     MediaKind m_active{MediaKind::Voice};
     int m_startCount{0};
     double m_level{0};

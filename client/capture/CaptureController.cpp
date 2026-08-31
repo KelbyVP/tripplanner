@@ -99,6 +99,8 @@ CaptureController::CaptureController(QObject *parent)
     : QObject(parent)
     , m_recent(this)
 {
+    m_tick.setInterval(50);
+    connect(&m_tick, &QTimer::timeout, this, &CaptureController::onCaptureTick);
 }
 
 CaptureController *CaptureController::instance()
@@ -374,7 +376,7 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
 
 void CaptureController::startVoice()
 {
-    if (m_state == kRecording)
+    if (m_state == kRecording || m_state == kSaving)
         return;
     if (storageRefused(1))
         return;
@@ -385,8 +387,10 @@ void CaptureController::startVoice()
         return;
     }
     m_voiceLocked = false;
+    m_emittedLevel = level();
     setState(kRecording);
     emit levelChanged();
+    m_tick.start();
     if (firstUseDone())
         setToast(QStringLiteral("Recording"));
 }
@@ -396,10 +400,42 @@ void CaptureController::stopVoice()
     if (m_state != kRecording)
         return;
     QByteArray bytes;
-    if (m_media)
-        m_media->stop(&bytes);
+    const bool done = m_media && m_media->stop(&bytes);
     m_voiceLocked = false;
     setState(kSaving);
+    if (!done && m_media && m_media->pendingStop())
+        return;
+    finishStoppedVoice(bytes);
+}
+
+void CaptureController::onCaptureTick()
+{
+    if (m_state == kRecording) {
+        const double now = level();
+        if (now != m_emittedLevel) {
+            m_emittedLevel = now;
+            emit levelChanged();
+        }
+        return;
+    }
+    if (m_state != kSaving)
+        return;
+    if (m_media && m_media->pendingStop())
+        return;
+    QByteArray bytes;
+    if (m_media)
+        m_media->takePending(&bytes);
+    finishStoppedVoice(bytes);
+}
+
+void CaptureController::finishStoppedVoice(const QByteArray &bytes)
+{
+    m_tick.stop();
+    if (bytes.isEmpty()) {
+        setState(kDenied);
+        setToast(QStringLiteral("Need the mic"));
+        return;
+    }
     if (!commitTake(kVoice, bytes)) {
         if (m_state == kSaving)
             setState(kIdle);

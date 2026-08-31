@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QRegularExpression>
 
 #include "capture/QtMediaSource.h"
 
@@ -38,6 +39,7 @@ private slots:
     void exemptionIsNotAWildcard();
     void doesNotFinalizeOnApplicationState();
     void sourceLivesUnderClientCaptureWithoutNetwork();
+    void hardwarePinsDoNotFakeLevelOrPumpEvents();
 };
 
 void TstQtCaptureSources::probeIsFalseOffscreen()
@@ -117,6 +119,33 @@ void TstQtCaptureSources::sourceLivesUnderClientCaptureWithoutNetwork()
     QVERIFY(!hdr.contains(":8091"));
     QVERIFY(!hdr.contains("QMediaRecorder"));
     QVERIFY(!hdr.contains("QAudioInput"));
+}
+
+void TstQtCaptureSources::hardwarePinsDoNotFakeLevelOrPumpEvents()
+{
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
+    QVERIFY2(!cpp.isEmpty(), "QtMediaSource.cpp is missing");
+    QVERIFY2(!cpp.contains("processEvents"), "stop must not pump the GUI loop");
+    QVERIFY2(!cpp.contains("QEventLoop"), "QEventLoop is a verify-ui FAIL");
+    QVERIFY2(!cpp.contains("level = 0.5") && !cpp.contains("level=0.5"),
+             "level must not be a constant 0.5");
+    QVERIFY2(!cpp.contains("audioInputs"),
+             "probe must not key on audioInputs()");
+    QVERIFY2(cpp.contains("errorOccurred"), "must connect errorOccurred");
+    QVERIFY2(cpp.contains("QAudioSource"), "level tap is QAudioSource");
+    QVERIFY2(cpp.contains("isAvailable()"),
+             "start must fail closed when the recorder is unavailable");
+    QVERIFY2(cpp.contains("device().isNull()"),
+             "permitted must fail on an empty default device");
+    QVERIFY2(cpp.contains("abortStart"),
+             "start failure after open must delete the temp file");
+    QVERIFY2(cpp.contains("RecordingState"),
+             "start must require RecordingState");
+    QRegularExpression orSuccess(
+        QStringLiteral("error\\(\\)\\s*!=\\s*QMediaRecorder::NoError[\\s\\S]{0,120}"
+                       "recorderState\\(\\)\\s*!=\\s*QMediaRecorder::RecordingState"));
+    QVERIFY2(!orSuccess.match(QString::fromUtf8(cpp)).hasMatch(),
+             "start success must not be NoError || RecordingState");
 }
 
 QTEST_MAIN(TstQtCaptureSources)

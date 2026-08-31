@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 
 /// Reverse-chronological visible capture rows for CaptureScreen.
@@ -87,7 +88,6 @@ public:
     void setDayStamp(const DayStamp &stamp);
     void setSources(MediaSource *, ClockSource *,
                     LocationSource *, StorageSource *);
-    /// App injects QtMediaSource before engine.load. Null keeps the fake.
     void setProductionMedia(MediaSource *media);
     void setIndex(CaptureIndex *); // not owned
 
@@ -113,6 +113,8 @@ private:
     bool commitTake(const QString &kind, const QByteArray &bytes);
     void refreshRecent();
     QString deviceId() const;
+    void onCaptureTick();
+    void finishStoppedVoice(const QByteArray &bytes);
 
     CaptureRecentModel m_recent;
     CaptureIndex *m_index{nullptr};
@@ -132,4 +134,6 @@ private:
     bool m_voiceLocked{false};
     int m_clipRemainS{0};
     bool m_wired{false};
+    QTimer m_tick;
+    double m_emittedLevel{0};
 };

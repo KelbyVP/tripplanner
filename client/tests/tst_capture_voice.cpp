@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlEngine>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 
 #include "capture/CaptureController.h"
@@ -85,6 +86,11 @@ private slots:
     void lockSlideHoldsUntilStopVoice();
     void clientDoesNotCompileQtMediaSource();
     void productionMediaInjectionSeam();
+    void emptyStopToastsNeedTheMic();
+    void pendingStopDoesNotCommitUntilReady();
+    void levelChangedEmitsOnTickWhileRecording();
+    void takePendingCoversFakeEdges();
+    void nullMediaWhileSavingToastsNeedTheMic();
 };
 
 void TstCaptureVoice::deniedFakeNeedTheMicNoRow()
@@ -169,6 +175,71 @@ void TstCaptureVoice::productionMediaInjectionSeam()
     cap->setIndex(nullptr);
     cap->setSources(nullptr, nullptr, nullptr, nullptr);
     CaptureController::setProductionRootForTest(QString());
+}
+
+void TstCaptureVoice::emptyStopToastsNeedTheMic()
+{
+    Harness h;
+    h.media.voiceBytes.clear();
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
+    QVERIFY(h.index.listVisible().isEmpty());
+}
+
+void TstCaptureVoice::pendingStopDoesNotCommitUntilReady()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.cap.startVoice();
+    QCOMPARE(h.media.startCount(), 1);
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.cap.stopVoice();
+    h.cap.startVoice();
+    QCOMPARE(h.media.startCount(), 1);
+    QVERIFY(h.index.listVisible().isEmpty());
+    h.media.setPendingStop(false);
+    QTRY_COMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.cap.state(), QStringLiteral("idle"));
+}
+
+void TstCaptureVoice::levelChangedEmitsOnTickWhileRecording()
+{
+    Harness h;
+    h.cap.startVoice();
+    QSignalSpy spy(&h.cap, &CaptureController::levelChanged);
+    h.media.setLevel(0.8);
+    QTRY_VERIFY(spy.count() >= 1);
+    QCOMPARE(h.cap.level(), 0.8);
+    h.cap.stopVoice();
+}
+
+void TstCaptureVoice::takePendingCoversFakeEdges()
+{
+    FakeMediaSource media;
+    media.setPendingStop(true);
+    QByteArray bytes;
+    QVERIFY(!media.takePending(&bytes));
+    media.setPendingStop(false);
+    QVERIFY(media.start(MediaKind::Video));
+    QVERIFY(media.takePending(&bytes));
+    QCOMPARE(bytes, QByteArrayLiteral("VIDEO"));
+    QVERIFY(media.takePending(nullptr));
+}
+
+void TstCaptureVoice::nullMediaWhileSavingToastsNeedTheMic()
+{
+    Harness h;
+    h.media.setPendingStop(true);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.state(), QStringLiteral("saving"));
+    h.cap.setSources(nullptr, nullptr, nullptr, nullptr);
+    QTRY_COMPARE(h.cap.state(), QStringLiteral("denied"));
+    QCOMPARE(h.cap.toast(), QStringLiteral("Need the mic"));
 }
 
 void TstCaptureVoice::clientDoesNotCompileQtMediaSource()
