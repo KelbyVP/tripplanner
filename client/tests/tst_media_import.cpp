@@ -12,12 +12,14 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QTimeZone>
 
 #include "JsonFileStore.h"
 #include "capture/AndroidPhotoPicker.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
 #include "capture/FolderPhotoPicker.h"
+#include "capture/MediaInstant.h"
 #include "capture/MediaImport.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePhotoPicker.h"
@@ -169,6 +171,49 @@ QByteArray exifPayload(const QByteArray &tiff)
     return payload;
 }
 
+QByteArray jpegNaiveAndGps(const QString &dateTimeOriginal, const QString &gpsDate,
+                           int h, int m, int s)
+{
+    QByteArray dtBytes = dateTimeOriginal.toUtf8();
+    if (!dtBytes.isEmpty() && dtBytes.size() < 20)
+        dtBytes.append('\0');
+    const QByteArray dateBytes = asciiZ(gpsDate);
+    const quint32 ifd0 = 8;
+    const quint32 ifd0Size = 2 + 2 * 12 + 4;
+    const quint32 exifIfd = ifd0 + ifd0Size;
+    const quint32 exifIfdSize = 2 + 12 + 4;
+    const quint32 gpsIfd = exifIfd + exifIfdSize;
+    const quint32 gpsSize = 2 + 2 * 12 + 4;
+    const quint32 dtOff = gpsIfd + gpsSize;
+    const quint32 dateOff = dtOff + quint32(dtBytes.size());
+    const quint32 timeOff = dateOff + quint32(dateBytes.size());
+
+    QByteArray tiff;
+    tiff.append("II");
+    put16le(tiff, 42);
+    put32le(tiff, ifd0);
+    put16le(tiff, 2);
+    appendIfdEntry(tiff, 0x8769, 4, 1, exifIfd);
+    appendIfdEntry(tiff, 0x8825, 4, 1, gpsIfd);
+    put32le(tiff, 0);
+    put16le(tiff, 1);
+    appendIfdEntry(tiff, 0x9003, 2, quint32(dtBytes.size()), dtOff);
+    put32le(tiff, 0);
+    put16le(tiff, 2);
+    appendIfdEntry(tiff, 0x001D, 2, quint32(dateBytes.size()), dateOff);
+    appendIfdEntry(tiff, 0x0007, 5, 3, timeOff);
+    put32le(tiff, 0);
+    tiff.append(dtBytes);
+    tiff.append(dateBytes);
+    put32le(tiff, quint32(h));
+    put32le(tiff, 1);
+    put32le(tiff, quint32(m));
+    put32le(tiff, 1);
+    put32le(tiff, quint32(s));
+    put32le(tiff, 1);
+    return wrapApp1(exifPayload(tiff));
+}
+
 QByteArray pngBytes()
 {
     QByteArray png;
@@ -236,6 +281,7 @@ struct Harness {
     Harness()
     {
         const QString root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
+        index.root = root;
         importer.setIndex(&index);
         importer.setStorage(&storage);
         importer.setClock(&clock);
@@ -291,6 +337,8 @@ private slots:
     void pngKeepsPngMime();
     void readersDoNotBranchOnSource();
     void copyDoesNotReencode();
+    void gpsA2IngestAgreesWithResolve();
+    void grepTwinsGone();
     void coverageEdges();
 };
 
@@ -661,7 +709,46 @@ void TstMediaImport::copyDoesNotReencode()
     QVERIFY2(!cpp.contains("QImage"), "copy whole: no QImage");
     QVERIFY2(!cpp.contains("QImageWriter"), "copy whole: no QImageWriter");
     QVERIFY2(!cpp.contains("scaled"), "copy whole: no scaled");
-    QVERIFY2(cpp.contains("writeBytes"), "copy whole: JsonFileStore::writeBytes");
+    QVERIFY2(cpp.contains("commitFile"), "copy whole: CaptureIndex::commitFile");
+}
+
+void TstMediaImport::gpsA2IngestAgreesWithResolve()
+{
+    const QByteArray jpeg = jpegNaiveAndGps(QStringLiteral("2026:03:04 20:36:12"),
+                                            QStringLiteral("2026:03:05"), 4, 36, 0);
+    const JpegExif exif = parseJpegExif(jpeg);
+    QVERIFY2(exif.hasA2, "GPS timestamps must report A2");
+    QVERIFY2(!exif.hasA1, "no OffsetTimeOriginal");
+    MediaInstantInput in;
+    in.kind = QStringLiteral("photo");
+    in.bytes = jpeg;
+    const MediaInstant instant = resolveMediaInstant(in);
+    QCOMPARE(instant.rung, QStringLiteral("A2"));
+    QCOMPARE(instant.offsetSource, QStringLiteral("exif"));
+    QCOMPARE(instant.utc, exif.utc);
+
+    Harness h;
+    h.picker.photos = {picked(jpeg, QStringLiteral("gps.jpg"))};
+    QCOMPARE(h.importer.ingest(h.picker.pick()).added, 1);
+    const CaptureRecord row = h.index.listVisible().at(0);
+    QCOMPARE(row.offsetSource, instant.offsetSource);
+    QVERIFY2(row.wallAt != QStringLiteral("2026-03-04T20:36:12"),
+             "must not treat naive DateTimeOriginal as UTC");
+    QCOMPARE(QDateTime::fromString(row.wallAt, Qt::ISODate).toUTC(), instant.utc);
+}
+
+void TstMediaImport::grepTwinsGone()
+{
+    const QByteArray import = readRepo(QStringLiteral("client/capture/MediaImport.cpp"));
+    QVERIFY2(!import.contains("walkIfd"), "MediaImport must not walk TIFF");
+    QVERIFY2(!import.contains("parseTiff"), "MediaImport must not own a TIFF parser");
+    QVERIFY2(!import.contains("asciiFromIfd"), "MediaImport must not walk IFD entries");
+    const QByteArray ocec = readRepo(QStringLiteral("client/capture/OcecEyeBackend.cpp"));
+    QVERIFY2(!ocec.contains("dlopen(\"libonnxruntime.so\""),
+             "OcecEyeBackend must not dlopen ORT");
+    const QByteArray ort = readRepo(QStringLiteral("client/faces/OrtSession.cpp"));
+    QVERIFY2(ort.contains("dlopen(\"libonnxruntime.so\""),
+             "only OrtSession.cpp dlopens ORT");
 }
 
 void TstMediaImport::coverageEdges()
@@ -943,8 +1030,9 @@ void TstMediaImport::coverageEdges()
 
     const QString asFile = QDir(h.tmp.path()).filePath(QStringLiteral("not-a-dir"));
     QVERIFY(JsonFileStore::writeBytes(asFile, QByteArrayLiteral("block")));
+    FileCaptureIndex blockedIdx(asFile, platform);
     MediaImport blockedRoot;
-    blockedRoot.setIndex(&h.index);
+    blockedRoot.setIndex(&blockedIdx);
     blockedRoot.setMediaRoot(asFile);
     blockedRoot.setClock(&h.clock);
     blockedRoot.setDayStamp(halifaxDay());

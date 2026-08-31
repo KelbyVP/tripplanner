@@ -427,6 +427,75 @@ bool FileCaptureIndex::appendClock(const ClockObservation &obs)
     return save();
 }
 
+bool FileCaptureIndex::commitFile(CaptureRecord row,
+                                  const QByteArray &bytes,
+                                  const QByteArray &poster,
+                                  const QString &srcPath,
+                                  const ClockObservation &clock)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    if (bytes.isEmpty() && srcPath.isEmpty())
+        return false;
+
+    CaptureRecord stored = row;
+    if (stored.id.isEmpty())
+        stored.id = newId();
+    stored.deviceLocalId = m_platform.deviceId();
+    stored.scopeKind = kPersonal;
+    stored.backup = kLocalOnly;
+    if (stored.reviewState.isEmpty())
+        stored.reviewState = kKept;
+
+    const QString mediaAbs = mediaAbsolute(stored.path);
+    QString posterAbs;
+    if (!poster.isEmpty() && !stored.poster.isEmpty()) {
+        posterAbs = mediaAbsolute(stored.poster);
+        if (!JsonFileStore::writeBytes(posterAbs, poster))
+            return false;
+    }
+
+    bool placed = false;
+    if (!srcPath.isEmpty()) {
+        const QString parent = QFileInfo(mediaAbs).absolutePath();
+        if (!QDir(parent).exists() && !QDir().mkpath(parent)) {
+            if (!posterAbs.isEmpty())
+                QFile::remove(posterAbs);
+            return false;
+        }
+        placed = QFile::rename(srcPath, mediaAbs)
+            || (QFile::copy(srcPath, mediaAbs) && QFile::remove(srcPath));
+    } else {
+        placed = JsonFileStore::writeBytes(mediaAbs, bytes);
+    }
+    if (!placed) {
+        if (!posterAbs.isEmpty())
+            QFile::remove(posterAbs);
+        return false;
+    }
+
+    ClockObservation storedClock = clock;
+    if (storedClock.id.isEmpty())
+        storedClock.id = newId();
+    if (storedClock.deviceLocalId.isEmpty())
+        storedClock.deviceLocalId = m_platform.deviceId();
+    if (storedClock.entryId.isEmpty())
+        storedClock.entryId = stored.id;
+
+    m_entries.append(stored);
+    m_clocks.append(clockToJson(storedClock, m_platform.deviceId()));
+    if (save())
+        return true;
+    m_entries.removeLast();
+    m_clocks.removeLast();
+    QFile::remove(mediaAbs);
+    if (!posterAbs.isEmpty())
+        QFile::remove(posterAbs);
+    qWarning("commitFile rollback %s", qPrintable(mediaAbs));
+    return false;
+}
+
 QVector<ClockObservation> FileCaptureIndex::listClocks() const
 {
     ensureLoaded();

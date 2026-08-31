@@ -75,6 +75,7 @@ struct Harness {
         cap.setIndex(&index);
         cap.setPlatform(&platform);
         cap.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+        index.root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
         cap.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
         cap.setSources(&media, &clock, &location, &storage);
         DayIdentityRow day;
@@ -583,6 +584,7 @@ void TstCaptureController::fakeSourceEdgesAndWriteFailures()
     file.close();
     const int before = h.index.listVisible().size();
     h.cap.setMediaRoot(blocker);
+    h.index.root = blocker;
     h.cap.startVoice();
     h.cap.stopVoice();
     QCOMPARE(h.index.listVisible().size(), before);

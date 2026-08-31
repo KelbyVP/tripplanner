@@ -533,6 +533,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "features\leave-by\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtMediaSource.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OnnxFaceBackend.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtSession.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\OcecEyeBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
@@ -613,6 +614,7 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
 # QtMediaSource.cpp is the Multimedia wrapper; hardware lines are not a ctest path.
 # OnnxFaceBackend.cpp is the ONNX wrapper; ctest never loads yunet/sface.
+# OrtSession.cpp is the shared ORT bootstrap; ctest never loads models.
 # blockhash.c is vendored MIT C; malloc-fail arms are not a ctest path.
 # OcecEyeBackend.cpp is the ONNX wrapper; ctest never loads ocec.onnx.
 $missing = @()
@@ -623,6 +625,7 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
+        if ($_.Name -ieq "OrtSession.cpp") { return }
         if ($_.Name -ieq "OcecEyeBackend.cpp") { return }
         if ($_.FullName -match '[\\/]tests[\\/]') { return }
         if ($_.FullName -match '[\\/]pb_hooks[\\/]') { return }

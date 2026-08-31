@@ -110,6 +110,83 @@ QByteArray jpegExif(const QString &dateTimeOriginal, const QString &offset)
     return wrapApp1(payload);
 }
 
+QByteArray jpegExifMakeModel(const QString &make, const QString &model)
+{
+    const QByteArray makeBytes = asciiZ(make);
+    const QByteArray modelBytes = asciiZ(model);
+    const quint32 ifd0 = 8;
+    const quint32 ifd0Size = 2 + 2 * 12 + 4;
+    const quint32 makeOff = ifd0 + ifd0Size;
+    const quint32 modelOff = makeOff + quint32(makeBytes.size());
+
+    QByteArray tiff;
+    tiff.append("II");
+    put16le(tiff, 42);
+    put32le(tiff, ifd0);
+    put16le(tiff, 2);
+    appendIfdEntry(tiff, 0x010F, 2, quint32(makeBytes.size()), makeOff);
+    appendIfdEntry(tiff, 0x0110, 2, quint32(modelBytes.size()), modelOff);
+    put32le(tiff, 0);
+    tiff.append(makeBytes);
+    tiff.append(modelBytes);
+
+    QByteArray payload;
+    payload.append("Exif");
+    payload.append(char(0));
+    payload.append(char(0));
+    payload.append(tiff);
+    return wrapApp1(payload);
+}
+
+QByteArray jpegNaiveAndGps(const QString &dateTimeOriginal, const QString &dateStamp,
+                           int h, int m, int s)
+{
+    QByteArray dtBytes = dateTimeOriginal.toUtf8();
+    if (!dtBytes.isEmpty() && dtBytes.size() < 20)
+        dtBytes.append('\0');
+    const QByteArray dateBytes = asciiZ(dateStamp);
+    const quint32 ifd0 = 8;
+    const quint32 ifd0Size = 2 + 2 * 12 + 4;
+    const quint32 exifIfd = ifd0 + ifd0Size;
+    const quint32 exifIfdSize = 2 + 12 + 4;
+    const quint32 gpsIfd = exifIfd + exifIfdSize;
+    const quint32 gpsSize = 2 + 2 * 12 + 4;
+    const quint32 dtOff = gpsIfd + gpsSize;
+    const quint32 dateOff = dtOff + quint32(dtBytes.size());
+    const quint32 timeOff = dateOff + quint32(dateBytes.size());
+
+    QByteArray tiff;
+    tiff.append("II");
+    put16le(tiff, 42);
+    put32le(tiff, ifd0);
+    put16le(tiff, 2);
+    appendIfdEntry(tiff, 0x8769, 4, 1, exifIfd);
+    appendIfdEntry(tiff, 0x8825, 4, 1, gpsIfd);
+    put32le(tiff, 0);
+    put16le(tiff, 1);
+    appendIfdEntry(tiff, 0x9003, 2, quint32(dtBytes.size()), dtOff);
+    put32le(tiff, 0);
+    put16le(tiff, 2);
+    appendIfdEntry(tiff, 0x001D, 2, quint32(dateBytes.size()), dateOff);
+    appendIfdEntry(tiff, 0x0007, 5, 3, timeOff);
+    put32le(tiff, 0);
+    tiff.append(dtBytes);
+    tiff.append(dateBytes);
+    put32le(tiff, quint32(h));
+    put32le(tiff, 1);
+    put32le(tiff, quint32(m));
+    put32le(tiff, 1);
+    put32le(tiff, quint32(s));
+    put32le(tiff, 1);
+
+    QByteArray payload;
+    payload.append("Exif");
+    payload.append(char(0));
+    payload.append(char(0));
+    payload.append(tiff);
+    return wrapApp1(payload);
+}
+
 QByteArray jpegGps(const QString &dateStamp, int h, int m, int s)
 {
     const QByteArray dateBytes = asciiZ(dateStamp);
@@ -231,6 +308,8 @@ private slots:
     void v4LowPermanently();
     void v5IsMtime();
     void coverageEdges();
+    void parseJpegExifGpsA2WithoutOffset();
+    void parseJpegExifReadsMakeModel();
 };
 
 void TstMediaInstant::a1WinsExifOffset()
@@ -260,6 +339,36 @@ void TstMediaInstant::a2WinsGpsUtc()
     QCOMPARE(r.offsetSource, QStringLiteral("exif"));
     QCOMPARE(r.confidence, InstantConfidence::High);
     QCOMPARE(r.utc.date(), QDate(2026, 3, 5));
+}
+
+void TstMediaInstant::parseJpegExifGpsA2WithoutOffset()
+{
+    const QByteArray jpeg = jpegNaiveAndGps(QStringLiteral("2026:03:04 20:36:12"),
+                                            QStringLiteral("2026:03:05"), 4, 36, 0);
+    const JpegExif exif = parseJpegExif(jpeg);
+    QVERIFY(exif.hasA2);
+    QVERIFY(!exif.hasA1);
+    QCOMPARE(exif.utc, QDateTime(QDate(2026, 3, 5), QTime(4, 36, 0), QTimeZone::UTC));
+    QCOMPARE(exif.gpsUtc, exif.utc);
+    QVERIFY(exif.naiveWall.isValid());
+    QCOMPARE(exif.naiveWall.date(), QDate(2026, 3, 4));
+
+    MediaInstantInput in;
+    in.kind = QStringLiteral("photo");
+    in.bytes = jpeg;
+    const MediaInstant r = resolveMediaInstant(in);
+    QCOMPARE(r.rung, QStringLiteral("A2"));
+    QCOMPARE(r.offsetSource, QStringLiteral("exif"));
+    QCOMPARE(r.utc, exif.utc);
+}
+
+void TstMediaInstant::parseJpegExifReadsMakeModel()
+{
+    const JpegExif exif = parseJpegExif(
+        jpegExifMakeModel(QStringLiteral("Google"), QStringLiteral("Pixel 10 Pro XL")));
+    QCOMPARE(exif.make, QStringLiteral("Google"));
+    QCOMPARE(exif.model, QStringLiteral("Pixel 10 Pro XL"));
+    QCOMPARE(exif.device, QStringLiteral("Google Pixel 10 Pro XL"));
 }
 
 void TstMediaInstant::a3IsMtimeDerived()

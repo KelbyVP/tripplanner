@@ -14,6 +14,7 @@ qt_add_library(TripPlannerClient STATIC
     DayIdentityCache.cpp
     SkinController.cpp
     capture/CaptureIndex.cpp
+    capture/CaptureHash.cpp
     capture/CaptureClock.cpp
     capture/ClockAnchor.cpp
     capture/DayShortlist.cpp

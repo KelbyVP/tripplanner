@@ -1,8 +1,8 @@
 #include "faces/OnnxFaceBackend.h"
 
+#include "faces/OrtSession.h"
+
 #include <QDir>
-#include <QDirIterator>
-#include <QFile>
 #include <QImage>
 
 #include <algorithm>
@@ -11,9 +11,6 @@
 #include <vector>
 
 #ifdef TP_HAS_ORT
-#ifdef Q_OS_ANDROID
-#include <dlfcn.h>
-#endif
 #include <onnxruntime_cxx_api.h>
 #endif
 
@@ -171,60 +168,6 @@ void fillNchw(const QImage &rgb, std::vector<float> *blob, bool bgr)
     }
 }
 
-QByteArray loadModelBytes(const QString &path, const char *suffix)
-{
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly))
-        return file.readAll();
-    QDirIterator it(QStringLiteral(":/"), QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString found = it.next();
-        if (!found.endsWith(QLatin1String(suffix)))
-            continue;
-        QFile asset(found);
-        if (asset.open(QIODevice::ReadOnly))
-            return asset.readAll();
-    }
-    return {};
-}
-
-bool ensureOrt()
-{
-#ifdef Q_OS_ANDROID
-    static bool ready = false;
-    static bool tried = false;
-    if (tried)
-        return ready;
-    tried = true;
-    void *lib = dlopen("libonnxruntime.so", RTLD_NOW);
-    if (!lib)
-        return false;
-    using GetApiBaseFn = const OrtApiBase *(*)();
-    auto getApiBase = reinterpret_cast<GetApiBaseFn>(dlsym(lib, "OrtGetApiBase"));
-    if (!getApiBase)
-        return false;
-    const OrtApiBase *base = getApiBase();
-    if (!base || !base->GetApi)
-        return false;
-    const OrtApi *api = base->GetApi(ORT_API_VERSION);
-    if (!api)
-        return false;
-    Ort::InitApi(api);
-    ready = true;
-    return true;
-#else
-    return true;
-#endif
-}
-
-Ort::SessionOptions sessionOpts()
-{
-    Ort::SessionOptions opts;
-    opts.SetIntraOpNumThreads(1);
-    opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_BASIC);
-    return opts;
-}
-
 struct Sessions {
     Ort::Env env;
     Ort::Session yunet;
@@ -232,9 +175,9 @@ struct Sessions {
     Sessions(const QByteArray &yunetBytes, const QByteArray &sfaceBytes)
         : env(ORT_LOGGING_LEVEL_WARNING, "tp-face")
         , yunet(env, yunetBytes.constData(), static_cast<size_t>(yunetBytes.size()),
-                sessionOpts())
+                ortSessionOpts())
         , sface(env, sfaceBytes.constData(), static_cast<size_t>(sfaceBytes.size()),
-                sessionOpts())
+                ortSessionOpts())
     {
     }
 };
@@ -246,10 +189,10 @@ Sessions *sessionsFor(const QString &yunetPath, const QString &sfacePath)
     if (tried)
         return s;
     tried = true;
-    if (!ensureOrt())
+    if (!ortEnsure())
         return nullptr;
-    const QByteArray yunetBytes = loadModelBytes(yunetPath, kYunet);
-    const QByteArray sfaceBytes = loadModelBytes(sfacePath, kSface);
+    const QByteArray yunetBytes = ortLoadModelBytes(yunetPath, kYunet);
+    const QByteArray sfaceBytes = ortLoadModelBytes(sfacePath, kSface);
     if (yunetBytes.isEmpty() || sfaceBytes.isEmpty())
         return nullptr;
     try {

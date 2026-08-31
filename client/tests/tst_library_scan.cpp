@@ -116,6 +116,7 @@ struct Harness {
         : state(QDir(tmp.path()).filePath(QStringLiteral("captures")))
     {
         const QString root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
+        index.root = root;
         scan.setScanner(&scanner);
         scan.setState(&state);
         scan.setIndex(&index);

@@ -2,8 +2,8 @@
 
 #include "JsonFileStore.h"
 #include "capture/CaptureClock.h"
+#include "capture/CaptureHash.h"
 
-#include <QCryptographicHash>
 #include <QDir>
 #include <QHash>
 #include <QImage>
@@ -12,12 +12,6 @@
 namespace {
 
 const qint64 k48hMs = 48LL * 3600LL * 1000LL;
-
-QString shaHex(const QByteArray &bytes)
-{
-    return QString::fromLatin1(
-        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-}
 
 QString accessName(LibraryAccess a)
 {
@@ -51,7 +45,7 @@ bool indexHasSha(CaptureIndex *index, const QString &sha)
 bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState &state)
 {
     if (scanner.apiLevel() == 0 || scanner.mediaStoreVersion().isEmpty()) {
-        const QString sha = shaHex(item.bytes);
+        const QString sha = sha256Hex(item.bytes);
         return state.windowsIsNew(QString(), item.relativePath, item.bytesSize,
                                   item.mtime.isValid() ? item.mtime.toMSecsSinceEpoch() : 0, sha);
     }
@@ -175,7 +169,7 @@ ScanGateResult LibraryScan::open()
     const QVector<LibraryItem> raw = m_scanner->enumerate();
     QVector<LibraryItem> kept;
     for (const LibraryItem &item : raw) {
-        const QString sha = shaHex(item.bytes);
+        const QString sha = sha256Hex(item.bytes);
         const bool windows = m_scanner->apiLevel() == 0
             || m_scanner->mediaStoreVersion().isEmpty();
         if (!windows && indexHasSha(m_index, sha))
@@ -316,7 +310,7 @@ ImportResult LibraryScan::approve(const QString &key)
                                      chosen.item.mtime.isValid()
                                          ? chosen.item.mtime.toMSecsSinceEpoch()
                                          : 0,
-                                     shaHex(chosen.item.bytes));
+                                     sha256Hex(chosen.item.bytes));
         }
         if (m_scanner && !m_scanner->mediaStoreVersion().isEmpty())
             m_state->setMediaStoreVersion(m_scanner->mediaStoreVersion());

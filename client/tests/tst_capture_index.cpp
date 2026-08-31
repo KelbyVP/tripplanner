@@ -20,6 +20,7 @@
 #include <QUuid>
 
 #include "JsonFileStore.h"
+#include "capture/CaptureHash.h"
 #include "capture/CaptureIndex.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakePlatformServices.h"
@@ -233,6 +234,12 @@ private slots:
     void listVisibleReturnsImportedAndAppCaptureTogether();
     void importedIndexJsonStoresNoUrlOrPickedId();
     void promotionRefusesUnscreenedAndScanDoesNotScreen();
+    void commitFilePosterOkMediaWriteFailsRemovesPoster();
+    void commitFileSaveFalseRemovesMediaAndPoster();
+    void commitFilePersistsClockInSameDocument();
+    void commitFileHashesTempBeforeRename();
+    void commitFileRefusesEmptyMediaAndFillsClockIds();
+    void fakeCommitFileFailNextAppendRollsBack();
 };
 
 void TstCaptureIndex::emptyRootDoesNoIoOnConstruction()
@@ -242,6 +249,8 @@ void TstCaptureIndex::emptyRootDoesNoIoOnConstruction()
     QVERIFY(idx.listVisible().isEmpty());
     QVERIFY(!idx.append(samplePhoto()));
     QVERIFY(!idx.appendClock(sampleClock()));
+    QVERIFY(!idx.commitFile(samplePhoto(), QByteArrayLiteral("jpeg-bytes"), QByteArray(),
+                            QString(), sampleClock()));
     QVERIFY(!QFileInfo::exists(QStringLiteral("index.json")));
     QVERIFY(!QFileInfo::exists(QStringLiteral("device_local.json")));
 }
@@ -1007,6 +1016,8 @@ void TstCaptureIndex::blockedMutatorsRefuse()
     QCOMPARE(idx.purgeExpired(), 0);
     QVERIFY(!idx.ingestRemote(samplePhoto(), QByteArrayLiteral("x")));
     QVERIFY(!idx.appendClock(sampleClock()));
+    QVERIFY(!idx.commitFile(samplePhoto(), QByteArrayLiteral("jpeg-bytes"), QByteArray(),
+                            QString(), sampleClock()));
 }
 
 void TstCaptureIndex::clocksNonArrayIsCorrupt()
@@ -1228,6 +1239,134 @@ void TstCaptureIndex::coordsNullRoundTrips()
     QVERIFY(coords.isNull());
     FileCaptureIndex loaded(tmp.path(), platform);
     QVERIFY(!loaded.get(kPhotoId).coords.has_value());
+}
+
+void TstCaptureIndex::commitFilePosterOkMediaWriteFailsRemovesPoster()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    row.poster = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".poster.jpg");
+    const QString mediaAbs = QDir(tmp.path()).filePath(row.path);
+    QVERIFY(QDir().mkpath(mediaAbs));
+    QVERIFY(writeRaw(QDir(mediaAbs).filePath(QStringLiteral("block")), QByteArrayLiteral("x")));
+    QVERIFY(!idx.commitFile(row, QByteArrayLiteral("jpeg-bytes"), QByteArrayLiteral("POSTER"),
+                            QString(), sampleClock()));
+    QVERIFY(idx.listVisible().isEmpty());
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.poster)));
+}
+
+void TstCaptureIndex::commitFileSaveFalseRemovesMediaAndPoster()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.listVisible().isEmpty());
+    const QString scratch = JsonFileStore::tempPathFor(indexPath(tmp.path()));
+    QVERIFY(QDir().mkpath(scratch));
+    QVERIFY(writeRaw(QDir(scratch).filePath(QStringLiteral("block")), QByteArrayLiteral("x")));
+    CaptureRecord row = samplePhoto();
+    row.poster = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".poster.jpg");
+    QVERIFY(!idx.commitFile(row, QByteArrayLiteral("jpeg-bytes"), QByteArrayLiteral("POSTER"),
+                            QString(), sampleClock()));
+    QVERIFY(idx.listVisible().isEmpty());
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.path)));
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.poster)));
+}
+
+void TstCaptureIndex::commitFilePersistsClockInSameDocument()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    QVERIFY(idx.commitFile(row, QByteArrayLiteral("jpeg-bytes"), QByteArray(), QString(),
+                           sampleClock()));
+    QCOMPARE(idx.listVisible().size(), 1);
+    QCOMPARE(idx.listClocks().size(), 1);
+    QCOMPARE(idx.listClocks().at(0).entryId, kPhotoId);
+    const QJsonObject doc = readJson(indexPath(tmp.path()));
+    QCOMPARE(doc.value(QStringLiteral("entries")).toArray().size(), 1);
+    QCOMPARE(doc.value(QStringLiteral("clocks")).toArray().size(), 1);
+}
+
+void TstCaptureIndex::commitFileHashesTempBeforeRename()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    const QString src = QDir(tmp.path()).filePath(QStringLiteral("clip.tmp"));
+    QVERIFY(writeRaw(src, QByteArrayLiteral("clip")));
+    CaptureRecord row = samplePhoto();
+    row.kind = QStringLiteral("video");
+    row.mime = QStringLiteral("video/mp4");
+    row.path = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".mp4");
+    row.bytes = QFileInfo(src).size();
+    row.sha256 = sha256File(src);
+    QCOMPARE(row.sha256, sha256Hex(QByteArrayLiteral("clip")));
+    QVERIFY(idx.commitFile(row, QByteArray(), QByteArray(), src, sampleClock()));
+    QCOMPARE(idx.get(kPhotoId).sha256, sha256Hex(QByteArrayLiteral("clip")));
+    QCOMPARE(idx.get(kPhotoId).bytes, qint64(4));
+    QVERIFY(!QFile::exists(src));
+    QCOMPARE(readRaw(QDir(tmp.path()).filePath(row.path)), QByteArrayLiteral("clip"));
+}
+
+void TstCaptureIndex::commitFileRefusesEmptyMediaAndFillsClockIds()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    QVERIFY(!idx.commitFile(row, QByteArray(), QByteArray(), QString(), sampleClock()));
+    QVERIFY(idx.listVisible().isEmpty());
+    QVERIFY(sha256File(QString()).isEmpty());
+    QVERIFY(sha256File(QDir(tmp.path()).filePath(QStringLiteral("missing.bin"))).isEmpty());
+
+    const QString blocker = QDir(tmp.path()).filePath(QStringLiteral("as-file"));
+    QVERIFY(writeRaw(blocker, QByteArrayLiteral("x")));
+    const QString src = QDir(tmp.path()).filePath(QStringLiteral("clip.tmp"));
+    QVERIFY(writeRaw(src, QByteArrayLiteral("clip")));
+    row.path = QStringLiteral("as-file/") + kPhotoId + QStringLiteral(".mp4");
+    QVERIFY(!idx.commitFile(row, QByteArray(), QByteArray(), src, sampleClock()));
+    QVERIFY(QFile::exists(src));
+
+    CaptureRecord posterRow = samplePhoto();
+    posterRow.id = QStringLiteral("c0ffee00-0000-4000-8000-0000000000aa");
+    posterRow.path = QStringLiteral("2026-09-27/") + posterRow.id + QStringLiteral(".jpg");
+    posterRow.poster = QStringLiteral("as-file/") + posterRow.id + QStringLiteral(".poster.jpg");
+    QVERIFY(!idx.commitFile(posterRow, QByteArrayLiteral("jpeg-bytes"), QByteArrayLiteral("POSTER"),
+                            QString(), sampleClock()));
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(posterRow.path)));
+
+    row = samplePhoto();
+    ClockObservation clock;
+    QVERIFY(idx.commitFile(row, QByteArrayLiteral("jpeg-bytes"), QByteArray(), QString(), clock));
+    QCOMPARE(idx.listClocks().size(), 1);
+    QVERIFY(!idx.listClocks().at(0).id.isEmpty());
+    QCOMPARE(idx.listClocks().at(0).entryId, kPhotoId);
+}
+
+void TstCaptureIndex::fakeCommitFileFailNextAppendRollsBack()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex fake;
+    fake.root = tmp.path();
+    fake.failNextAppend = true;
+    CaptureRecord row = samplePhoto();
+    row.poster = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".poster.jpg");
+    QVERIFY(!fake.commitFile(row, QByteArrayLiteral("jpeg-bytes"), QByteArrayLiteral("POSTER"),
+                             QString(), sampleClock()));
+    QVERIFY(fake.listVisible().isEmpty());
+    QVERIFY(fake.listClocks().isEmpty());
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.path)));
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.poster)));
 }
 
 void TstCaptureIndex::promotionRefusesUnscreenedAndScanDoesNotScreen()

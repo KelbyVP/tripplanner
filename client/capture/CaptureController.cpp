@@ -1,13 +1,13 @@
 #include "capture/CaptureController.h"
 
 #include "JsonFileStore.h"
+#include "capture/CaptureHash.h"
 #include "capture/CaptureStorage.h"
 #include "capture/ClockAnchor.h"
 #include "capture/DayShortlist.h"
 #include "faces/FaceIndex.h"
 #include "speech/ISpeechController.h"
 
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -569,8 +569,7 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     row.source = QStringLiteral("app_capture");
     row.mime = mimeFor(kind);
     row.bytes = bytes.size();
-    row.sha256 = QString::fromLatin1(
-        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    row.sha256 = sha256Hex(bytes);
     row.wallAt = wall.toString(Qt::ISODate);
     row.shipAt = stamped.shipAt.toUTC().toString(Qt::ISODate);
     row.dayDate = m_stamp.date;
@@ -597,27 +596,19 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
                                 : QStringLiteral("undated");
     }
     row.path = folder + QLatin1Char('/') + row.id + extFor(kind);
+    QByteArray poster;
     if (kind == kVideo && m_media) {
         row.durationMs = m_media->durationMs();
         if (row.durationMs > 180000)
             row.durationMs = 180000;
         if (row.durationMs < 0)
             row.durationMs = 0;
-        const QByteArray poster = m_media->posterBytes();
+        poster = m_media->posterBytes();
         if (!poster.isEmpty()) {
             row.poster = folder + QLatin1Char('/') + row.id
                 + QStringLiteral(".poster.jpg");
-            if (!JsonFileStore::writeBytes(QDir(m_mediaRoot).filePath(row.poster),
-                                           poster))
-                row.poster.clear();
         }
     }
-
-    const QString abs = QDir(m_mediaRoot).filePath(row.path);
-    if (!JsonFileStore::writeBytes(abs, bytes))
-        return false;
-    if (!m_index->append(row))
-        return false;
 
     ClockObservation obs;
     obs.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -628,7 +619,8 @@ bool CaptureController::commitTake(const QString &kind, const QByteArray &bytes)
     obs.confidence = stamped.confidence;
     obs.source = stamped.source;
     obs.observedAt = row.wallAt;
-    m_index->appendClock(obs);
+    if (!m_index->commitFile(row, bytes, poster, QString(), obs))
+        return false;
     writeClockAnchor(QStringLiteral("none"), 0, 0);
 
     const bool first = !firstUseDone();

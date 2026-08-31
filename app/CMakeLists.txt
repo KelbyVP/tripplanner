@@ -88,6 +88,7 @@ qt_add_executable(TripPlannerApp main.cpp)
 target_sources(TripPlannerApp PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp"
     "${CMAKE_SOURCE_DIR}/client/faces/OnnxFaceBackend.cpp"
+    "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
     "${CMAKE_SOURCE_DIR}/client/capture/OcecEyeBackend.cpp")
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin

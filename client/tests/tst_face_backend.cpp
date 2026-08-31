@@ -58,6 +58,9 @@ void TstFaceBackend::verifyUiExemptsExactBackendFile()
     QVERIFY2(text.contains("-ieq \"OnnxFaceBackend.cpp\"")
                  || text.contains("-eq \"OnnxFaceBackend.cpp\""),
              "exemption is not an exact file name compare");
+    QVERIFY2(text.contains("-ieq \"OrtSession.cpp\"")
+                 || text.contains("-eq \"OrtSession.cpp\""),
+             "OrtSession.cpp exemption is not an exact file name compare");
     QVERIFY2(!text.contains("OnnxFace*.cpp"), "exemption uses a wildcard");
     QVERIFY2(!text.contains("*FaceBackend*"), "exemption uses a wildcard");
 }
@@ -113,6 +116,13 @@ void TstFaceBackend::compilesRealYunetSfaceLoadPath()
              "TripPlannerApp must compile the ORT load path");
     QVERIFY2(cmake.contains("OnnxFaceBackend.cpp"),
              "OnnxFaceBackend.cpp compiles into TripPlannerApp");
+    QVERIFY2(cmake.contains("OrtSession.cpp"),
+             "OrtSession.cpp compiles into TripPlannerApp");
+    QVERIFY2(!cpp.contains("dlopen(\"libonnxruntime.so\""),
+             "OnnxFaceBackend must not dlopen ORT");
+    const QByteArray client = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    QVERIFY2(!client.contains("OrtSession.cpp"),
+             "TripPlannerClient must not compile OrtSession.cpp");
 }
 
 QTEST_MAIN(TstFaceBackend)

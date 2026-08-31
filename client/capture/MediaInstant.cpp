@@ -63,15 +63,9 @@ QDateTime parseExifDate(const QString &text)
     return dt;
 }
 
-struct ExifInstant {
-    QDateTime utc;
-    QDateTime naiveWall;
-    bool hasA1{false};
-    bool hasA2{false};
-};
-
 void walkIfd(const char *base, int size, bool le, quint32 ifdOff,
-             QString *dateTime, QString *offset, quint32 *exifOff, quint32 *gpsOff)
+             QString *make, QString *model, QString *dateTime, QString *offset,
+             quint32 *exifOff, quint32 *gpsOff)
 {
     if (ifdOff > quint32(size) || ifdOff + 2 > quint32(size))
         return;
@@ -81,7 +75,11 @@ void walkIfd(const char *base, int size, bool le, quint32 ifdOff,
     for (int i = 0; i < count && int(ifdOff) + 2 + (i + 1) * 12 <= size; ++i) {
         const int entry = int(ifdOff) + 2 + i * 12;
         const quint16 tag = readU16(base + entry, le);
-        if (tag == 0x9003 && dateTime)
+        if (tag == 0x010F && make)
+            *make = QString::fromUtf8(asciiFromIfd(base, size, le, entry));
+        else if (tag == 0x0110 && model)
+            *model = QString::fromUtf8(asciiFromIfd(base, size, le, entry));
+        else if (tag == 0x9003 && dateTime)
             *dateTime = QString::fromLatin1(asciiFromIfd(base, size, le, entry));
         else if (tag == 0x9011 && offset)
             *offset = QString::fromLatin1(asciiFromIfd(base, size, le, entry));
@@ -143,9 +141,11 @@ QDateTime parseGpsIfd(const char *base, int size, bool le, quint32 gpsOff)
     return QDateTime(date, t, QTimeZone::UTC);
 }
 
-ExifInstant parseJpegExif(const QByteArray &jpeg)
+} // namespace
+
+JpegExif parseJpegExif(const QByteArray &jpeg)
 {
-    ExifInstant out;
+    JpegExif out;
     if (jpeg.size() < 4 || quint8(jpeg.at(0)) != 0xFF || quint8(jpeg.at(1)) != 0xD8)
         return out;
     int i = 2;
@@ -180,9 +180,19 @@ ExifInstant parseJpegExif(const QByteArray &jpeg)
                 QString offset;
                 quint32 exifOff = 0;
                 quint32 gpsOff = 0;
-                walkIfd(base, size, le, ifd0, nullptr, nullptr, &exifOff, &gpsOff);
+                walkIfd(base, size, le, ifd0, &out.make, &out.model, nullptr, nullptr,
+                        &exifOff, &gpsOff);
                 if (exifOff)
-                    walkIfd(base, size, le, exifOff, &dateTime, &offset, nullptr, nullptr);
+                    walkIfd(base, size, le, exifOff, nullptr, nullptr, &dateTime, &offset,
+                            nullptr, nullptr);
+                QString device = out.make.trimmed();
+                const QString modelTrim = out.model.trimmed();
+                if (!modelTrim.isEmpty()) {
+                    if (!device.isEmpty())
+                        device += QLatin1Char(' ');
+                    device += modelTrim;
+                }
+                out.device = device;
                 const QDateTime parsed = parseExifDate(dateTime.trimmed());
                 const int secs = parseOffsetSeconds(offset);
                 if (parsed.isValid() && secs != INT_MIN) {
@@ -191,16 +201,22 @@ ExifInstant parseJpegExif(const QByteArray &jpeg)
                     if (instant.isValid()) {
                         out.hasA1 = true;
                         out.utc = instant.toUTC();
+                        out.capturedAt = instant.toString(Qt::ISODate);
                     }
                 } else if (parsed.isValid()) {
                     out.naiveWall = QDateTime(parsed.date(), parsed.time(), QTimeZone::UTC);
+                    out.capturedAt = parsed.toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
                 }
                 if (gpsOff) {
                     const QDateTime gps = parseGpsIfd(base, size, le, gpsOff);
                     if (gps.isValid()) {
                         out.hasA2 = true;
-                        if (!out.hasA1)
+                        out.gpsUtc = gps;
+                        if (!out.hasA1) {
                             out.utc = gps;
+                            if (out.capturedAt.isEmpty())
+                                out.capturedAt = gps.toString(Qt::ISODate);
+                        }
                     }
                 }
                 return out;
@@ -210,6 +226,8 @@ ExifInstant parseJpegExif(const QByteArray &jpeg)
     }
     return out;
 }
+
+namespace {
 
 QDateTime parseIsoInstant(const QString &text)
 {
@@ -369,7 +387,7 @@ MediaInstant resolveMediaInstant(const MediaInstantInput &in)
         return {};
     }
 
-    const ExifInstant exif = parseJpegExif(in.bytes);
+    const JpegExif exif = parseJpegExif(in.bytes);
     if (exif.hasA1)
         return fromUtc(exif.utc, QStringLiteral("A1"), QStringLiteral("exif"),
                        InstantConfidence::High);

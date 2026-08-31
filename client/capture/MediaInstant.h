@@ -30,4 +30,18 @@ struct MediaInstant {
     bool hasAlt{false};
 };
 
+/// One JPEG TIFF walk. A1 (OffsetTimeOriginal) preferred over A2 (GPS UTC).
+struct JpegExif {
+    bool hasA1{false};
+    bool hasA2{false};
+    QDateTime utc;
+    QDateTime gpsUtc;
+    QDateTime naiveWall;
+    QString capturedAt;
+    QString make;
+    QString model;
+    QString device;
+};
+
+JpegExif parseJpegExif(const QByteArray &jpeg);
 MediaInstant resolveMediaInstant(const MediaInstantInput &in);

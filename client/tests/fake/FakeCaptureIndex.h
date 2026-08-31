@@ -1,7 +1,11 @@
 #pragma once
 
+#include "JsonFileStore.h"
 #include "capture/CaptureIndex.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHash>
 
 /// In-memory CaptureIndex. No disk, so later PRs can inject without a temp
@@ -10,6 +14,7 @@ class FakeCaptureIndex : public CaptureIndex
 {
 public:
     bool failNextAppend{false};
+    QString root;
 
     void setNowForTest(const QDateTime &now) { m_now = now; }
 
@@ -28,6 +33,67 @@ public:
             stored.scopeKind = QStringLiteral("personal");
         stored.backup = QStringLiteral("local_only");
         m_entries.append(stored);
+        return true;
+    }
+
+    bool commitFile(CaptureRecord row,
+                    const QByteArray &bytes,
+                    const QByteArray &poster,
+                    const QString &srcPath,
+                    const ClockObservation &clock) override
+    {
+        if (bytes.isEmpty() && srcPath.isEmpty())
+            return false;
+
+        QString mediaAbs;
+        QString posterAbs;
+        if (!root.isEmpty() && !row.poster.isEmpty() && !poster.isEmpty()) {
+            posterAbs = QDir(root).filePath(row.poster);
+            if (!JsonFileStore::writeBytes(posterAbs, poster))
+                return false;
+        }
+        if (!root.isEmpty()) {
+            mediaAbs = QDir(root).filePath(row.path);
+            bool placed = false;
+            if (!srcPath.isEmpty()) {
+                const QString parent = QFileInfo(mediaAbs).absolutePath();
+                if (!QDir(parent).exists() && !QDir().mkpath(parent)) {
+                    if (!posterAbs.isEmpty())
+                        QFile::remove(posterAbs);
+                    return false;
+                }
+                placed = QFile::rename(srcPath, mediaAbs);
+                if (!placed) {
+                    placed = QFile::copy(srcPath, mediaAbs);
+                    if (placed)
+                        QFile::remove(srcPath);
+                }
+            } else {
+                placed = JsonFileStore::writeBytes(mediaAbs, bytes);
+            }
+            if (!placed) {
+                if (!posterAbs.isEmpty())
+                    QFile::remove(posterAbs);
+                return false;
+            }
+        }
+        if (failNextAppend) {
+            failNextAppend = false;
+            if (!mediaAbs.isEmpty())
+                QFile::remove(mediaAbs);
+            if (!posterAbs.isEmpty())
+                QFile::remove(posterAbs);
+            return false;
+        }
+        CaptureRecord stored = row;
+        if (stored.reviewState.isEmpty())
+            stored.reviewState = QStringLiteral("kept");
+        if (stored.scopeKind.isEmpty())
+            stored.scopeKind = QStringLiteral("personal");
+        stored.backup = QStringLiteral("local_only");
+        m_entries.append(stored);
+        m_bytes.insert(stored.id, bytes);
+        m_clocks.append(clock);
         return true;
     }
 

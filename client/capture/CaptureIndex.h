@@ -86,6 +86,12 @@ public:
     virtual ~CaptureIndex() = default;
     virtual bool append(const CaptureRecord &row) = 0;
     virtual bool appendClock(const ClockObservation &obs) = 0;
+    /// Caller fills row.bytes and row.sha256 first. Does not rehash.
+    virtual bool commitFile(CaptureRecord row,
+                            const QByteArray &bytes,
+                            const QByteArray &poster,
+                            const QString &srcPath,
+                            const ClockObservation &clock) = 0;
     virtual QVector<ClockObservation> listClocks() const = 0;
     virtual QVector<CaptureRecord> listVisible() const = 0;
     virtual QVector<CaptureRecord> listTrash() const = 0;
@@ -112,6 +118,11 @@ public:
 
     bool append(const CaptureRecord &row) override;
     bool appendClock(const ClockObservation &obs) override;
+    bool commitFile(CaptureRecord row,
+                    const QByteArray &bytes,
+                    const QByteArray &poster,
+                    const QString &srcPath,
+                    const ClockObservation &clock) override;
     QVector<ClockObservation> listClocks() const override;
     QVector<CaptureRecord> listVisible() const override;
     QVector<CaptureRecord> listTrash() const override;

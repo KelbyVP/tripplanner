@@ -7,7 +7,12 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $ClientRoot = Split-Path -Parent $PSScriptRoot
-$BuildDir = Join-Path $ClientRoot "_work\build"
+$RepoRoot = Split-Path -Parent $ClientRoot
+$BuildDir = Join-Path $RepoRoot "_work\build"
+if (-not (Test-Path (Join-Path $BuildDir "TripPlannerApp.exe")) -and
+    -not (Test-Path (Join-Path $BuildDir "Release\TripPlannerApp.exe"))) {
+    $BuildDir = Join-Path $ClientRoot "_work\build"
+}
 $Exe = Join-Path $BuildDir "TripPlannerApp.exe"
 if (-not (Test-Path $Exe)) {
     $Exe = Join-Path $BuildDir "Release\TripPlannerApp.exe"
