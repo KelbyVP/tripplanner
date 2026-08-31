@@ -6,6 +6,7 @@
 #include <QString>
 #include <QVector>
 
+class CaptureIndex;
 class FaceEmbedder;
 
 struct FaceRow {
@@ -40,6 +41,8 @@ public:
     void setEmbedder(FaceEmbedder *embedder);
 
     int indexIdle(const QByteArray &image, const QString &captureId);
+    /// Walk visible photo/video rows and indexIdle each new id. Idle only (K36).
+    int indexVisible(CaptureIndex *index, const QString &mediaRoot);
 
     QVector<FaceRow> faces() const;
     QVector<FaceMatchRow> matches() const;

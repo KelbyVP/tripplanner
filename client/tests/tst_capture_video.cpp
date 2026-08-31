@@ -192,7 +192,7 @@ void TstCaptureVideo::smoothRequests60StandardRequests30()
     QCOMPARE(h.media.lastQuality, QStringLiteral("standard"));
     QCOMPARE(h.media.requestedFps, 30);
     h.cap.stopVideo();
-    const QByteArray cpp = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
     QVERIFY2(cpp.contains("m_media->setQuality"),
              "quality must reach the source before start(Video)");
 }
@@ -295,7 +295,8 @@ void TstCaptureVideo::startVideoFailFromPreviewStaysPreview()
 void TstCaptureVideo::noFourKRequest()
 {
     const QByteArray qml = readRepo(QStringLiteral("client/qml/capture/CameraView.qml"));
-    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"))
+        + readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
     const QByteArray src = readRepo(QStringLiteral("client/capture/QtMediaSource.cpp"));
     QVERIFY2(!qml.contains("3840"), "CameraView must not request 4K");
     QVERIFY2(!qml.contains("2160"), "CameraView must not request 4K");
@@ -422,7 +423,7 @@ void TstCaptureVideo::videoCommitHashesTempBeforeRename()
     QVERIFY(!h.index.lastCommitSrcPath.isEmpty());
     QVERIFY2(!QFileInfo::exists(h.index.lastCommitSrcPath),
              "commitFile must rename the temp away");
-    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
     QVERIFY2(ctrl.contains("sha256File(take.tempPath)"),
              "video hashes the temp before commitFile");
     QVERIFY2(ctrl.contains("srcPath"),
@@ -496,7 +497,6 @@ void TstCaptureVideo::photoCommitFailRestoresAfterSave()
     h.cap.takePhoto();
     QVERIFY(h.index.listVisible().isEmpty());
     QCOMPARE(h.cap.state(), QStringLiteral("idle"));
-    QCOMPARE(h.cap.shortlistReason(), QString());
     h.cap.setEye(nullptr);
     struct BareLoc : LocationSource {
         std::optional<CaptureCoords> coords() const override
@@ -546,7 +546,7 @@ void TstCaptureVideo::noWallClockOrVideoSource()
     QVERIFY2(!blob.contains("completeInFlightStill"), "in-flight still helper is gone");
     QVERIFY2(!blob.contains("m_clipStart"), "clip remaining is not a wall start");
     QVERIFY2(!blob.contains("posterBytes"), "poster lives on MediaTake");
-    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
     QVERIFY2(ctrl.contains("m_saveTicks < 300"), "harvest wait is 15 s (300 x 50 ms)");
     QVERIFY2(!ctrl.contains("m_saveTicks < 20"), "1 s harvest hang is gone");
     QVERIFY2(ctrl.contains("sample()"), "clip remaining reads sample()");

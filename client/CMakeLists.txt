@@ -19,6 +19,8 @@ qt_add_library(TripPlannerClient STATIC
     capture/ClockAnchor.cpp
     capture/DayShortlist.cpp
     capture/CaptureController.cpp
+    capture/CaptureSession.cpp
+    capture/ScanSession.cpp
     capture/CaptureStorage.cpp
     capture/MediaImport.cpp
     capture/FolderPhotoPicker.cpp

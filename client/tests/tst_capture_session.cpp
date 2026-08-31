@@ -1,0 +1,211 @@
+// PR 5 D2. CaptureSession owns recording, harvest, commit, idle face walk.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+
+#include "capture/CaptureClock.h"
+#include "capture/CaptureSession.h"
+#include "faces/FaceIndex.h"
+#include "fake/FakeCaptureIndex.h"
+#include "fake/FakeFaceBackend.h"
+#include "fake/FakePlatformServices.h"
+
+namespace {
+
+QByteArray readRepo(const QString &relative)
+{
+    QFile file(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(relative));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return file.readAll();
+}
+
+QByteArray readRaw(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+QByteArray captureTreeBlob()
+{
+    const QString root =
+        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("client/capture"));
+    QByteArray blob;
+    QDirIterator it(root, QStringList() << QStringLiteral("*.cpp")
+                                       << QStringLiteral("*.h"),
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        QFile file(it.next());
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+            blob += file.readAll();
+    }
+    return blob;
+}
+
+struct Harness {
+    QTemporaryDir tmp;
+    FakePlatformServices platform;
+    FakeCaptureIndex index;
+    FakeMediaSource media;
+    FakeClockSource clock;
+    FakeLocationSource location;
+    FakeStorageSource storage;
+    CaptureRecentModel recent;
+    CaptureSession session;
+
+    Harness()
+    {
+        session.setRecent(&recent);
+        session.setIndex(&index);
+        session.setPlatform(&platform);
+        session.setMediaRoot(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+        index.root = QDir(tmp.path()).filePath(QStringLiteral("captures"));
+        session.setAppStatePath(QDir(tmp.path()).filePath(QStringLiteral("app_state.json")));
+        session.setSources(&media, &clock, &location, &storage);
+        DayIdentityRow day;
+        day.date = QDate(2026, 9, 28);
+        day.id = QStringLiteral("day_02");
+        day.portName = QStringLiteral("Halifax");
+        day.shipTimeOffsetMin = 0;
+        session.setDayStamp(dayStampFrom(&day));
+    }
+};
+
+} // namespace
+
+class TstCaptureSession : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void sessionOwnsVoiceCommitWithoutController();
+    void indexIdleCallsIndexVisible();
+    void commitTakeHasNoDetectOrIndexIdle();
+    void controllerLosesTickCommitAndRankBodies();
+    void qmlCaptureTakeImportNamesUnchanged();
+    void noVideoLibraryOrSpeechCaptureType();
+};
+
+void TstCaptureSession::sessionOwnsVoiceCommitWithoutController()
+{
+    Harness h;
+    h.session.startVoice();
+    QCOMPARE(h.session.state(), QStringLiteral("recording"));
+    h.session.stopVoice();
+    QCOMPARE(h.session.toast(), QStringLiteral("Saved to you only."));
+    QCOMPARE(h.index.listVisible().size(), 1);
+    QCOMPARE(h.index.listVisible().at(0).kind, QStringLiteral("voice"));
+    QVERIFY(h.recent.rowCount() >= 1);
+}
+
+void TstCaptureSession::indexIdleCallsIndexVisible()
+{
+    Harness h;
+    FakeFaceDetector det;
+    DetectedFace box;
+    box.w = 8;
+    box.h = 8;
+    det.next = {box};
+    FaceIndex idx(h.tmp.path(), QStringLiteral("scope-a"));
+    idx.setDetector(&det);
+    h.session.setFaceIndex(&idx);
+    h.session.takePhoto();
+    QCOMPARE(det.calls, 0);
+    h.session.indexIdle();
+    QVERIFY(det.calls > 0);
+
+    const QByteArray session = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
+    const int idleAt = session.indexOf("void CaptureSession::indexIdle");
+    QVERIFY(idleAt >= 0);
+    const int nextFn = session.indexOf("\nvoid CaptureSession::", idleAt + 10);
+    const QByteArray idleBody = session.mid(idleAt, nextFn - idleAt);
+    QVERIFY2(idleBody.contains("indexVisible"),
+             "CaptureSession::indexIdle must call FaceIndex::indexVisible");
+    QVERIFY2(!idleBody.contains("readAll"),
+             "the visible walk lives on FaceIndex::indexVisible");
+}
+
+void TstCaptureSession::commitTakeHasNoDetectOrIndexIdle()
+{
+    const QByteArray session = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
+    const int commitAt = session.indexOf("commitTake");
+    QVERIFY(commitAt >= 0);
+    const int nextFn = session.indexOf("\nvoid CaptureSession::", commitAt + 10);
+    const QByteArray commitBody = session.mid(commitAt, nextFn - commitAt);
+    QVERIFY2(!commitBody.contains("indexIdle"), "commitTake must not call indexIdle");
+    QVERIFY2(!commitBody.contains("indexVisible"), "commitTake must not call indexVisible");
+    QVERIFY2(!commitBody.contains("detect("), "commitTake must not call detect");
+    QVERIFY2(commitBody.contains("sha256File(take.tempPath)"),
+             "video hashes the temp before commitFile");
+    QVERIFY2(commitBody.contains("srcPath"), "video commitFile must pass srcPath");
+}
+
+void TstCaptureSession::controllerLosesTickCommitAndRankBodies()
+{
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY2(ctrl.count('\n') < 500, "Capture facade stays well under 1000 lines");
+    QVERIFY2(!ctrl.contains("rankNeedsDay"), "rankNeedsDay left the controller");
+    QVERIFY2(!ctrl.contains("offerToNeedsItem"), "offerToNeedsItem left the controller");
+    QVERIFY2(!ctrl.contains("secsTo"), "clip remaining is not wall secsTo");
+    QVERIFY2(!ctrl.contains("LibraryScan scan"), "LibraryScan stack object left the controller");
+    QVERIFY2(!ctrl.contains("scan.setScanner(m_scanner)"),
+             "eight scan.setScanner lines left the controller");
+    QVERIFY2(!ctrl.contains("void CaptureController::onCaptureTick"),
+             "onCaptureTick body is not on the controller");
+    QVERIFY2(!ctrl.contains("bool CaptureController::commitTake"),
+             "commitTake body is not on the controller");
+    QVERIFY2(!ctrl.contains("void CaptureController::rankScanOffers"),
+             "rankScanOffers body is not on the controller");
+    QVERIFY2(!ctrl.contains("m_saveTicks"), "harvest wait left the controller");
+    const QByteArray session = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
+    QVERIFY2(session.contains("void CaptureSession::onCaptureTick"),
+             "CaptureSession owns onCaptureTick");
+    QVERIFY2(session.contains("bool CaptureSession::commitTake"),
+             "CaptureSession owns commitTake");
+    QVERIFY2(session.contains("m_saveTicks < 300"), "harvest wait is 15 s (300 x 50 ms)");
+    QVERIFY2(session.contains("sample()"), "clip remaining reads sample()");
+    QVERIFY2(session.contains("m_media->setQuality"),
+             "quality must reach the source before start(Video)");
+}
+
+void TstCaptureSession::qmlCaptureTakeImportNamesUnchanged()
+{
+    const QByteArray camera = readRepo(QStringLiteral("client/qml/capture/CameraView.qml"));
+    const QByteArray screen = readRepo(QStringLiteral("client/qml/CaptureScreen.qml"));
+    const QByteArray sheet = readRepo(QStringLiteral("client/qml/capture/ImportSheet.qml"));
+    const QByteArray bar = readRepo(QStringLiteral("features/today/qml/CaptureBar.qml"));
+    QVERIFY2(camera.contains("Capture.takePhoto()"), "K16 Capture.takePhoto stays");
+    QVERIFY2(camera.contains("Capture.startVideo()"), "K16 Capture.startVideo stays");
+    QVERIFY2(camera.contains("Capture.stopVideo()"), "K16 Capture.stopVideo stays");
+    QVERIFY2(screen.contains("Capture.openImport()"), "K16 Capture.openImport stays");
+    QVERIFY2(sheet.contains("Capture.importPhotos()"), "K16 Capture.importPhotos stays");
+    QVERIFY2(bar.contains("Capture.startVoice()"), "K16 Capture.startVoice stays");
+    QVERIFY2(!camera.contains("CaptureSession."), "QML still talks to Capture");
+    QVERIFY2(!screen.contains("CaptureSession."), "QML still talks to Capture");
+}
+
+void TstCaptureSession::noVideoLibraryOrSpeechCaptureType()
+{
+    const QByteArray blob = captureTreeBlob()
+        + readRepo(QStringLiteral("client/CMakeLists.txt"))
+        + readRepo(QStringLiteral("client/faces/FaceIndex.h"))
+        + readRepo(QStringLiteral("client/faces/FaceIndex.cpp"));
+    QVERIFY2(!blob.contains("class VideoSource"), "K34: no VideoSource");
+    QVERIFY2(!blob.contains("class VideoLibrary"), "K34: no video library");
+    QVERIFY2(!blob.contains("video-capture"), "K34: no video-capture target");
+    QVERIFY2(!blob.contains("speech-capture"), "K11: no speech-capture type");
+    QVERIFY2(!blob.contains("MediaKind::Speech"), "K11: no speech MediaKind");
+    QVERIFY2(!readRepo(QStringLiteral("client/capture/CaptureController.h"))
+                  .contains("shortlistChips"),
+             "Capture has no shortlistChips property");
+}
+
+QTEST_MAIN(TstCaptureSession)
+#include "tst_capture_session.moc"

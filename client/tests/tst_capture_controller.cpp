@@ -255,6 +255,10 @@ void TstCaptureController::takeDoesNotInvokeTransportAndSourcesOmitArtworkSessio
 
     const QString controller = sourceBlob(QStringLiteral("capture/CaptureController.cpp"))
         + sourceBlob(QStringLiteral("capture/CaptureController.h"))
+        + sourceBlob(QStringLiteral("capture/CaptureSession.cpp"))
+        + sourceBlob(QStringLiteral("capture/CaptureSession.h"))
+        + sourceBlob(QStringLiteral("capture/ScanSession.cpp"))
+        + sourceBlob(QStringLiteral("capture/ScanSession.h"))
         + sourceBlob(QStringLiteral("capture/CaptureSources.h"));
     QVERIFY(!controller.contains(QLatin1String("ArtworkSession")));
     QVERIFY(!controller.contains(QLatin1String("QNetwork")));

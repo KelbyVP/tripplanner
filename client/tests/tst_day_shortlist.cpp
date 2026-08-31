@@ -650,7 +650,9 @@ void TstDayShortlist::surfaceThreeWordsNoPercent()
     QCOMPARE(sl.useForNext7, QStringLiteral("Use for the next 7 items"));
     const QByteArray vm = readRepo(QStringLiteral("client/capture/DayShortlist.cpp"))
         + readRepo(QStringLiteral("client/capture/CaptureController.cpp"))
-        + readRepo(QStringLiteral("client/capture/CaptureController.h"));
+        + readRepo(QStringLiteral("client/capture/CaptureController.h"))
+        + readRepo(QStringLiteral("client/capture/ScanSession.cpp"))
+        + readRepo(QStringLiteral("client/capture/ScanSession.h"));
     QVERIFY2(!vm.contains("percent"), "no percentage on the ViewModel");
     QVERIFY2(!QString::fromUtf8(vm).contains(QStringLiteral("QStringLiteral(\"%")),
              "no percent string");
@@ -1119,7 +1121,7 @@ void TstDayShortlist::liveGpsWallDistinctFromUtc()
     QCOMPARE(gpsSessionWallMs(gps, 2'000, 0, false), qint64(2'000));
     QCOMPARE(gpsSessionWallMs(gps, gps, 3'000, true), qint64(3'000));
     QCOMPARE(gpsSessionWallMs(gps, 0, 0, false), gps);
-    const QByteArray cap = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    const QByteArray cap = readRepo(QStringLiteral("client/capture/ScanSession.cpp"));
     QVERIFY2(cap.contains("gpsSessionWallMs"), "live scan must keep GPS UTC distinct from wall");
 }
 

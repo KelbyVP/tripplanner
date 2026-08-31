@@ -560,6 +560,8 @@ void TstMediaImport::importDoesNotInvokeTransport()
 
     const QString blob = QString::fromUtf8(readRepo(QStringLiteral("client/capture/CaptureController.cpp")))
         + QString::fromUtf8(readRepo(QStringLiteral("client/capture/CaptureController.h")))
+        + QString::fromUtf8(readRepo(QStringLiteral("client/capture/CaptureSession.cpp")))
+        + QString::fromUtf8(readRepo(QStringLiteral("client/capture/ScanSession.cpp")))
         + QString::fromUtf8(readRepo(QStringLiteral("client/capture/MediaImport.cpp")))
         + QString::fromUtf8(readRepo(QStringLiteral("client/capture/MediaImport.h")))
         + QString::fromUtf8(readRepo(QStringLiteral("client/capture/FolderPhotoPicker.cpp")))

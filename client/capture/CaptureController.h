@@ -1,47 +1,17 @@
 #pragma once
 
-#include "capture/CaptureClock.h"
-#include "capture/CaptureIndex.h"
-#include "capture/CaptureSources.h"
-#include "capture/LibraryScanner.h"
+#include "capture/CaptureSession.h"
 #include "capture/MediaImport.h"
-#include "platform/IPlatformServices.h"
+#include "capture/ScanSession.h"
 
-#include <QAbstractListModel>
+#include <QAbstractItemModel>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
-#include <QTimer>
 #include <QVector>
 
 class FaceIndex;
 class ISpeechController;
-
-/// Reverse-chronological visible capture rows for CaptureScreen.
-class CaptureRecentModel : public QAbstractListModel
-{
-    Q_OBJECT
-
-public:
-    enum Role {
-        KindRole = Qt::UserRole + 1,
-        PathRole,
-        WallAtRole,
-        IdRole,
-        DayDateRole
-    };
-
-    explicit CaptureRecentModel(QObject *parent = nullptr);
-
-    void setRows(const QVector<CaptureRecord> &rows);
-
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
-
-private:
-    QVector<CaptureRecord> m_rows;
-};
 
 class CaptureController : public QObject
 {
@@ -130,59 +100,13 @@ signals:
 
 private:
     void wireProduction();
-    void setToast(const QString &text);
-    void setState(const QString &state);
-    bool storageRefused(qint64 bytes);
-    bool firstUseDone() const;
-    void persistFirstUse();
-    bool commitTake(const QString &kind, const MediaTake &take);
-    void requestTranscript(const QString &id, const QString &path);
-    void onSpeechRecognized(const QString &text);
-    void onSpeechError(const QString &message);
-    void refreshRecent();
-    QString deviceId() const;
-    void onCaptureTick();
-    void finishHarvest(const MediaTake &take);
-    void warnStorageIfNeeded();
-    bool storageRefusedVideo();
     void applyImport(const QVector<PickedPhoto> &photos);
-    void writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
-                          qint64 uncertaintyMs);
-    void rankScanOffers(QVector<ScanOffer> offers);
 
     CaptureRecentModel m_recent;
-    CaptureIndex *m_index{nullptr};
-    FaceIndex *m_faceIndex{nullptr};
-    ISpeechController *m_speech{nullptr};
-    QString m_pendingTranscriptId;
-    MediaSource *m_productionMedia{nullptr};
-    MediaSource *m_media{nullptr};
-    ClockSource *m_clock{nullptr};
-    LocationSource *m_location{nullptr};
-    StorageSource *m_storage{nullptr};
-    IPlatformServices *m_platform{nullptr};
-    DayStamp m_stamp;
-    QString m_appStatePath;
-    QString m_mediaRoot;
-    QString m_toast;
-    QString m_state{QStringLiteral("idle")};
-    QString m_mode{QStringLiteral("photo")};
-    QString m_quality{QStringLiteral("smooth")};
-    bool m_voiceLocked{false};
-    bool m_cameraOpen{false};
-    bool m_importOpen{false};
+    CaptureSession m_session;
+    ScanSession m_scan;
     PhotoPicker *m_picker{nullptr};
-    LibraryScanner *m_scanner{nullptr};
-    ScanState *m_scanState{nullptr};
-    EyeState *m_eye{nullptr};
-    TripWindow m_trip;
-    int m_clipRemainS{0};
-    bool m_clipAutoStopped{false};
+    MediaSource *m_productionMedia{nullptr};
+    bool m_importOpen{false};
     bool m_wired{false};
-    QTimer m_tick;
-    double m_emittedLevel{0};
-    int m_saveTicks{0};
-    QString m_saveKind;
-    QString m_afterSave;
-    QVector<ScanOffer> m_rankedOffers;
 };

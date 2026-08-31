@@ -35,6 +35,12 @@ tp_add_cpp_test(tst_day_shortlist tst_day_shortlist.cpp
 tp_add_cpp_test(tst_capture_controller tst_capture_controller.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_capture_session tst_capture_session.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_scan_session tst_scan_session.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_capture_voice tst_capture_voice.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})

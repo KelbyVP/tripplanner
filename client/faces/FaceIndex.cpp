@@ -1,9 +1,11 @@
 #include "faces/FaceIndex.h"
 
 #include "JsonFileStore.h"
+#include "capture/CaptureIndex.h"
 #include "faces/FaceEmbedder.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -210,6 +212,28 @@ bool FaceIndex::save() const
     for (const GalleryRow &row : m_gallery)
         gallery.append(galleryToJson(row));
     return JsonFileStore::writeBytes(file, ledgerDocument(faces, matches, gallery));
+}
+
+int FaceIndex::indexVisible(CaptureIndex *index, const QString &mediaRoot)
+{
+    if (!index)
+        return 0;
+    int added = 0;
+    const QVector<CaptureRecord> rows = index->listVisible();
+    for (const CaptureRecord &row : rows) {
+        QString rel = row.path;
+        if (row.kind == QLatin1String("video"))
+            rel = row.poster;
+        if (rel.isEmpty())
+            continue;
+        if (row.kind != QLatin1String("photo") && row.kind != QLatin1String("video"))
+            continue;
+        QFile file(QDir(mediaRoot).filePath(rel));
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        added += indexIdle(file.readAll(), row.id);
+    }
+    return added;
 }
 
 int FaceIndex::indexIdle(const QByteArray &image, const QString &captureId)

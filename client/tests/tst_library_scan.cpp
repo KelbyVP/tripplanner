@@ -653,7 +653,8 @@ void TstLibraryScan::importedRowIsUnscreenedAndPersonal()
 void TstLibraryScan::scanDoesNotScreenOrOfferSecondScope()
 {
     const QByteArray src = readRepo(QStringLiteral("client/capture/LibraryScanner.cpp"))
-        + readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+        + readRepo(QStringLiteral("client/capture/CaptureController.cpp"))
+        + readRepo(QStringLiteral("client/capture/ScanSession.cpp"));
     QVERIFY(!src.contains("screen_state = \"screened\""));
     QVERIFY(!src.contains("scopeKind = QStringLiteral(\"trip\")"));
     QVERIFY(!src.contains("second scope"));
@@ -669,7 +670,8 @@ void TstLibraryScan::scanDoesNotInvokeTransport()
         + readRepo(QStringLiteral("client/capture/LibraryScanner.h"))
         + readRepo(QStringLiteral("client/capture/ScanState.cpp"))
         + readRepo(QStringLiteral("client/capture/MediaImport.cpp"))
-        + readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+        + readRepo(QStringLiteral("client/capture/CaptureController.cpp"))
+        + readRepo(QStringLiteral("client/capture/ScanSession.cpp"));
     QVERIFY(!blob.contains("ArtworkSession"));
     QVERIFY(!blob.contains("QNetwork"));
     QVERIFY(!blob.contains(":8091"));

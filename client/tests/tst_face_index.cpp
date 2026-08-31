@@ -354,12 +354,13 @@ void TstFaceIndex::takeDoesNotCallDetectorThenIdleDoes()
     QCOMPARE(h.index.listVisible().size(), 1);
     QCOMPARE(det.calls, 0);
 
-    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    const QByteArray ctrl = readRepo(QStringLiteral("client/capture/CaptureSession.cpp"));
     const int commitAt = ctrl.indexOf("commitTake");
     QVERIFY(commitAt >= 0);
-    const int nextFn = ctrl.indexOf("\nvoid CaptureController::", commitAt + 10);
+    const int nextFn = ctrl.indexOf("\nvoid CaptureSession::", commitAt + 10);
     const QByteArray commitBody = ctrl.mid(commitAt, nextFn - commitAt);
     QVERIFY2(!commitBody.contains("indexIdle"), "commitTake must not call indexIdle");
+    QVERIFY2(!commitBody.contains("indexVisible"), "commitTake must not call indexVisible");
     QVERIFY2(!commitBody.contains("m_faceIndex"), "commitTake must not touch FaceIndex");
     QVERIFY2(!commitBody.contains("detect("), "commitTake must not call detect");
 
