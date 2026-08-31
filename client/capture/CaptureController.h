@@ -104,7 +104,7 @@ private:
 
     CaptureRecentModel m_recent;
     CaptureSession m_session;
-    ScanSession m_scan;
+    ScanSession *m_scan{nullptr};
     PhotoPicker *m_picker{nullptr};
     MediaSource *m_productionMedia{nullptr};
     bool m_importOpen{false};

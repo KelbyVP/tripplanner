@@ -13,6 +13,7 @@
 #include <QTimeZone>
 
 #include "capture/CaptureClock.h"
+#include "capture/CaptureController.h"
 #include "capture/ScanSession.h"
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeLibraryScanner.h"
@@ -118,6 +119,7 @@ private slots:
     void approveImportsByKey();
     void openWithoutScannerStillWritesNothing();
     void createReturnsIdleSingleton();
+    void createWiresTheQmlScanSingleton();
 };
 
 void TstScanSession::qmlSingletonNamedScan()
@@ -208,6 +210,42 @@ void TstScanSession::createReturnsIdleSingleton()
     QCOMPARE(created, ScanSession::instance());
     QCOMPARE(ScanSession::create(&engine, nullptr), created);
     QCOMPARE(created->offers().size(), 0);
+}
+
+void TstScanSession::createWiresTheQmlScanSingleton()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    QQmlEngine engine;
+    CaptureController *cap = CaptureController::create(&engine, nullptr);
+    QVERIFY(cap);
+    QCOMPARE(cap, CaptureController::instance());
+
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture/CaptureController.h"));
+    QVERIFY2(!hdr.contains("ScanSession m_scan;"),
+             "Capture must not own a second ScanSession value");
+    const QByteArray cpp = readRepo(QStringLiteral("client/capture/CaptureController.cpp"));
+    QVERIFY2(cpp.contains("ScanSession::instance()"),
+             "production Capture must use ScanSession::instance()");
+
+    FakeLibraryScanner scanner;
+    scanner.live = LibraryAccess::Full;
+    scanner.all.append(
+        photoItem(QStringLiteral("p"), 3, utc(9, 28), jpegFill(Qt::red, 16, 16, "p")));
+    ScanState state(QDir(tmp.path()).filePath(QStringLiteral("captures")));
+    cap->setScanner(&scanner);
+    cap->setScanState(&state);
+    cap->setTripWindow(trip());
+    cap->scanOnOpen();
+
+    ScanSession *scan = ScanSession::instance();
+    QCOMPARE(scan->offers().size(), cap->rankedOffers().size());
+    QVERIFY(scan->offers().size() >= 1);
+    QCOMPARE(scan->offers().at(0).key, cap->rankedOffers().at(0).key);
+    scan->open();
+    QCOMPARE(scan->offers().size(), cap->rankedOffers().size());
+    CaptureController::setProductionRootForTest(QString());
 }
 
 QTEST_MAIN(TstScanSession)

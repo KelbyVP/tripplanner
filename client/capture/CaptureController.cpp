@@ -16,7 +16,7 @@ CaptureController::CaptureController(QObject *parent)
     : QObject(parent)
     , m_recent(this)
     , m_session(this)
-    , m_scan(this)
+    , m_scan(new ScanSession(this))
 {
     m_session.setRecent(&m_recent);
     connect(&m_session, &CaptureSession::toastChanged, this, &CaptureController::toastChanged);
@@ -30,7 +30,14 @@ CaptureController::CaptureController(QObject *parent)
 
 CaptureController *CaptureController::instance()
 {
-    static CaptureController *const cap = new CaptureController(nullptr);
+    static CaptureController *const cap = [] {
+        CaptureController *c = new CaptureController(nullptr);
+        if (c->m_scan != ScanSession::instance()) {
+            delete c->m_scan;
+            c->m_scan = ScanSession::instance();
+        }
+        return c;
+    }();
     return cap;
 }
 
@@ -59,7 +66,7 @@ bool CaptureController::importOpen() const
 
 QVector<ScanOffer> CaptureController::rankedOffers() const
 {
-    return m_scan.offers();
+    return m_scan->offers();
 }
 
 QString CaptureController::toast() const { return m_session.toast(); }
@@ -89,15 +96,15 @@ void CaptureController::setQuality(const QString &quality)
 void CaptureController::setDayStamp(const DayStamp &stamp)
 {
     m_session.setDayStamp(stamp);
-    m_scan.setDayStamp(stamp);
+    m_scan->setDayStamp(stamp);
 }
 
 void CaptureController::setSources(MediaSource *media, ClockSource *clock,
                                    LocationSource *location, StorageSource *storage)
 {
     m_session.setSources(media, clock, location, storage);
-    m_scan.setClock(clock);
-    m_scan.setStorage(storage);
+    m_scan->setClock(clock);
+    m_scan->setStorage(storage);
 }
 
 void CaptureController::setProductionMedia(MediaSource *media)
@@ -110,7 +117,7 @@ void CaptureController::setProductionMedia(MediaSource *media)
 void CaptureController::setIndex(CaptureIndex *index)
 {
     m_session.setIndex(index);
-    m_scan.setIndex(index);
+    m_scan->setIndex(index);
 }
 
 void CaptureController::setFaceIndex(FaceIndex *index)
@@ -136,13 +143,13 @@ void CaptureController::setAppStatePath(const QString &path)
 void CaptureController::setMediaRoot(const QString &root)
 {
     m_session.setMediaRoot(root);
-    m_scan.setMediaRoot(root);
+    m_scan->setMediaRoot(root);
 }
 
 void CaptureController::setPlatform(IPlatformServices *platform)
 {
     m_session.setPlatform(platform);
-    m_scan.setPlatform(platform);
+    m_scan->setPlatform(platform);
 }
 
 void CaptureController::setPicker(PhotoPicker *picker)
@@ -156,29 +163,29 @@ void CaptureController::setPicker(PhotoPicker *picker)
 
 void CaptureController::setScanner(LibraryScanner *scanner)
 {
-    m_scan.setScanner(scanner);
+    m_scan->setScanner(scanner);
 }
 
 void CaptureController::setScanState(ScanState *state)
 {
-    m_scan.setScanState(state);
+    m_scan->setScanState(state);
 }
 
 void CaptureController::setTripWindow(const TripWindow &trip)
 {
-    m_scan.setTripWindow(trip);
+    m_scan->setTripWindow(trip);
 }
 
 void CaptureController::setEye(EyeState *eye)
 {
-    m_scan.setEye(eye);
+    m_scan->setEye(eye);
 }
 
 void CaptureController::scanOnOpen()
 {
-    m_scan.open();
-    if (!m_scan.toast().isEmpty())
-        m_session.setToast(m_scan.toast());
+    m_scan->open();
+    if (!m_scan->toast().isEmpty())
+        m_session.setToast(m_scan->toast());
 }
 
 void CaptureController::notePositionFix()
