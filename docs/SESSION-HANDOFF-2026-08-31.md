@@ -1,44 +1,61 @@
-# Session handoff 2026-08-31 — Brief 15 PRs 5–10 complete
+# Session handoff 2026-08-31 — Brief 15 + capture review-fix stack
 
 Give the next session this file. Do not deploy. Do not push. Do not open a PR unless Kelby says so.
 
-`docs/SESSION-HANDOFF-2026-08-30.md` is the PR 4 stamp (CameraView + stills). Dated `SESSION-HANDOFF-2026-08-23` through `08-30` stay historical. Root `handoff.md` is kelby-mode council, **not** this product path. `docs/keel-leftover-map.json` already `allow`s that untracked root file so keel-check does not fail; do not stage `handoff.md`.
+`docs/SESSION-HANDOFF-2026-08-30.md` is the PR 4 stamp (CameraView + stills). The first 2026-08-31 stamp below (PRs 5–10, tip `bf8bdee`) stays as the product close. This file now also records the `36b0bb76` capture review-fix loop fast-forwarded onto the same branch. Dated `SESSION-HANDOFF-2026-08-23` through `08-30` stay historical. Root `handoff.md` is kelby-mode council, **not** this product path. `docs/keel-leftover-map.json` already `allow`s that untracked root file so keel-check does not fail; do not stage `handoff.md`.
 
 ## Where you are
 
-Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin by 15** before this docs commit (PRs 5–10 only; origin already holds PR 4 `07bfdf9`). Do not push.
-
-Quoted before this docs commit (`git status -sb` / `git log origin/brief-14/group-positions..HEAD --oneline`):
+Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin by 32** before this docs commit (PRs 5–10 plus the `36b0bb76` stack fast-forwarded onto `bf8bdee`). Origin already holds PR 4 `07bfdf9`. Do not push.
 
 ```
-## brief-14/group-positions...origin/brief-14/group-positions [ahead 15]
+## brief-14/group-positions...origin/brief-14/group-positions [ahead 32]
 ?? handoff.md
-4d520e7 fix: cache fallback boot id for the process in Brief 15 PR 10
-87d53c5 fix: keep R0 first and distinct GPS wall vs UTC for Brief 15 PR 10
-fccdde9 fix: address review feedback for Brief 15 PR 10 clock anchors
-e6b75bf Add clock anchors and the Needs-a-day shortlist for Brief 15 PR 10.
-3f10071 fix: address review feedback for Brief 15 PR 9 library scan
-b6b0ad5 Add library scan, grouping, and day correlation for Brief 15 PR 9.
-806a7a6 fix: read Android import filename from DISPLAY_NAME
-ae500d0 fix: address review feedback for Brief 15 PR 8 photo import
-602d469 Add full-resolution photo import through the system picker for Brief 15 PR 8.
-09b9208 fix: address review feedback for Brief 15 PR 7 voice transcription
-1256024 Add on-device voice transcription via adopted SpeechController for Brief 15 PR 7.
-070b4c3 fix: address review feedback for Brief 15 PR 6 face index
-5efe04e Add idle per-scope face index and users enrollment fields for Brief 15 PR 6.
-fcc51f6 fix: address review feedback for Brief 15 PR 5 video capture
-392fd58 Add 1080p60 video capture, poster, and storage guard for Brief 15 PR 5.
+0cbd6c6 Merge PR 8 test split onto the capture review-fix tip.
 ```
 
 | What | State |
 | --- | --- |
-| Work | Brief 15 PRs 5–10 product + review-fix commits, tip `4d520e7`. |
+| Work | Brief 15 PRs 5–10 plus execute-plan `36b0bb76` PRs 1–8, tip `0cbd6c6`. |
 | Also local | PR 1–4 already on origin at `07bfdf9`. |
 | Origin tip | `07bfdf9` Record Brief 15 PR 4 CameraView on the 2026-08-30 handoff. |
-| This file | On the branch tip after the docs commit. Confirm with `git log -1 --oneline`. |
+| This file | On the branch tip after this docs commit. Confirm with `git log -1 --oneline`. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. Migration `017_face_enrollment.js` is **in the tree only**. |
 
 `master` is still `38f86e6`. No GitHub PR for this branch. Ignore draft GitHub PRs 25–33.
+
+## Capture review-fix loop (`36b0bb76`) — closed
+
+Grok plan `36b0bb76` (design `f4f80a1c`). Eight execute-plan PRs, each independently reviewed to Open: 0, then stacked. Fast-forwarded onto `brief-14/group-positions` from `bf8bdee` (that commit is an ancestor; 0 unique on the product side). Not pushed.
+
+| PR | Branch tip (before stack merge) | Review |
+| --- | --- | --- |
+| 1 ScanOffer per member | `33a57f2` | 0 open |
+| 2 One EXIF / ORT / commitFile | `9291e93` | 0 open |
+| 3 MediaTake harvest | `da1894b` | 0 open |
+| 4 DayShortlist on ScanOffer | `c0d60a8` | 0 open |
+| 5 CaptureSession / ScanSession | `0255382` | 0 open |
+| 6 Composition root | `d3755be` | 0 open (re-review) |
+| 7 Speech path, metadata enumerate, face skip | `d8ec9a6` | 0 open (re-review 2) |
+| 8 Split 1k test files | `ae1688f` | 0 open (re-review) |
+
+PR 8 merged `--no-ff` onto PR 7 as `0cbd6c6`. `d3755be` and `ae1688f` are both ancestors.
+
+Client gate on the stacked tip (worktree matching ctest + OpenCppCoverage; `verify-ui.ps1` start-menu-shortcut still looks for `client\_work\build` inside a `_work` checkout — do not edit `repair-start-menu-shortcut.ps1`):
+
+```
+PASS verify-ui tests 67/67 coverage line 99.04 floor 99 branch n/a (MSVC reports no branch number)
+```
+
+Held from that loop:
+
+- `LibraryScan::open` does not enumerate while `trip.days` is empty. `TodayViewModel::notifyAll` plants `tripWindowFrom(m_repo->days())` through `setTripWindow`; the first non-empty window opens scan. Fixture `days().size()==17`.
+- `wireProduction` in `app/main.cpp` plants no `Fake*`. Null speech backend when `available()` is false.
+- Folder enumerate reads a 256 KiB prefix. JPEG uses `parseJpegExif`. Video stamps `dateTakenMs` only for V1–V3 and stores that `MediaInstant` on `prefixInstant`; boxless files bind V5 mtime, not V4 `forceNeedsDay`. Bytes stay empty until `loadBytes` / approve.
+- `FaceIndex` remembers zero-face captures in `m_seenCaptures`; a second `indexVisible` does not reopen them.
+- Client must not link `Qt6::Multimedia` (`target_link_libraries(TripPlannerClient …)` after stripping `#` comments). QML `DEPENDENCIES QtMultimedia` is allowed. `QtMediaSource.cpp` stays off Client.
+- `tst_ashore_window` skip is repo-relative, not a raw `\_work\` path match.
+- PR 8 is test-only. `bareSessionPublishesZeroRankedOffers` stays on `tst_capture_session.cpp`.
 
 ## Brief 15 — all ten live PRs built
 
@@ -76,7 +93,13 @@ Unique homes: `client/`, `host/`, `kit/`, `app/`. Features: `features/today`, `f
 
 ## Gates (quoted)
 
-Latest client (PR 10 close):
+Latest client (stacked `36b0bb76` tip `0cbd6c6`):
+
+```
+PASS verify-ui tests 67/67 coverage line 99.04 floor 99 branch n/a (MSVC reports no branch number)
+```
+
+PR 10 close, before the review-fix stack:
 
 ```
 PASS verify-ui  tests 61/61  coverage line 99 floor 99  branch n/a (MSVC reports no branch number)
@@ -94,7 +117,7 @@ keel-check needs **pwsh**. Wrapper: `_work/run-verify-ui.cmd`. PATH must include
 
 ## Next session
 
-1. **Brief 15 is built.** Next product briefs are **16 Ports, 17 Pack, 18 Memories**. Specs: `docs/design-brief-16` / `17` / `18`. Brief 18 consumes this CaptureIndex (review, purge, albums, share). Screening still has no owner (K10): no promotion path and no share path until it does.
+1. **Brief 15 is built, including the `36b0bb76` review-fix stack.** Next product briefs are **16 Ports, 17 Pack, 18 Memories**. Specs: `docs/design-brief-16` / `17` / `18`. Brief 18 consumes this CaptureIndex (review, purge, albums, share). Screening still has no owner (K10): no promotion path and no share path until it does.
 2. **Not now:** Briefs 15–18 Feature folders. Live `:8091` folder rename. Do not mkdir `features/group`. Layer 3 Plumb/Bugbot only if Kelby wants it.
 3. Do not deploy. Do not push. Production dest stays `Z:\Dad\Coding\TripPlanner\pb\`. Applying `017` to `:8091` is an ops step Kelby must authorize; migrations apply through `migrate-up.mjs` with a libs-only `pb_hooks` **before** hooked start.
 4. Root `handoff.md` stays untracked (leftover-map `allow` already present).
@@ -115,6 +138,9 @@ keel-check needs **pwsh**. Wrapper: `_work/run-verify-ui.cmd`. PATH must include
 - Scan never auto-imports. Eye never hides a frame. Grouping never full-decodes.
 - Windows clock rungs R1/R2/R5 stay disabled until W4.
 - Do not delete `ESCAPE_SHIP_TIME_OFFSET_MIN` row **2026-10-13**.
+- Do not enumerate the library while the trip window is empty. C45 closer is binder-only; do not add `2026-10-13` as a Today swipe page.
+- Folder video prefix must not write V5 mtime into `dateTakenMs`. `open()` keeps V1–V3 via stored `MediaInstant`.
+- `git worktree` checkouts belong under `TripPlanner\_work\`, never as `D:\Projects\TripPlanner-<suffix>`.
 
 ## Progress files (gitignored `_work/`)
 
