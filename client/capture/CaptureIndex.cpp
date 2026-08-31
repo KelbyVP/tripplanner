@@ -28,6 +28,12 @@ QString newId()
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
+bool relocateFile(const QString &from, const QString &to)
+{
+    return QFile::rename(from, to)
+        || (QFile::copy(from, to) && QFile::remove(from));
+}
+
 QJsonObject recordToJson(const CaptureRecord &row)
 {
     QJsonObject json;
@@ -464,8 +470,7 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
                 QFile::remove(posterAbs);
             return false;
         }
-        placed = QFile::rename(srcPath, mediaAbs)
-            || (QFile::copy(srcPath, mediaAbs) && QFile::remove(srcPath));
+        placed = relocateFile(srcPath, mediaAbs);
     } else {
         placed = JsonFileStore::writeBytes(mediaAbs, bytes);
     }
@@ -489,7 +494,10 @@ bool FileCaptureIndex::commitFile(CaptureRecord row,
         return true;
     m_entries.removeLast();
     m_clocks.removeLast();
-    QFile::remove(mediaAbs);
+    if (!srcPath.isEmpty())
+        relocateFile(mediaAbs, srcPath);
+    else
+        QFile::remove(mediaAbs);
     if (!posterAbs.isEmpty())
         QFile::remove(posterAbs);
     qWarning("commitFile rollback %s", qPrintable(mediaAbs));

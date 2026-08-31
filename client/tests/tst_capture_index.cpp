@@ -236,6 +236,7 @@ private slots:
     void promotionRefusesUnscreenedAndScanDoesNotScreen();
     void commitFilePosterOkMediaWriteFailsRemovesPoster();
     void commitFileSaveFalseRemovesMediaAndPoster();
+    void commitFileSaveFalseAfterRenameRestoresSrc();
     void commitFilePersistsClockInSameDocument();
     void commitFileHashesTempBeforeRename();
     void commitFileRefusesEmptyMediaAndFillsClockIds();
@@ -1273,6 +1274,33 @@ void TstCaptureIndex::commitFileSaveFalseRemovesMediaAndPoster()
     QVERIFY(!idx.commitFile(row, QByteArrayLiteral("jpeg-bytes"), QByteArrayLiteral("POSTER"),
                             QString(), sampleClock()));
     QVERIFY(idx.listVisible().isEmpty());
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.path)));
+    QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.poster)));
+}
+
+void TstCaptureIndex::commitFileSaveFalseAfterRenameRestoresSrc()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.listVisible().isEmpty());
+    const QString src = QDir(tmp.path()).filePath(QStringLiteral("clip.tmp"));
+    QVERIFY(writeRaw(src, QByteArrayLiteral("clip")));
+    const QString scratch = JsonFileStore::tempPathFor(indexPath(tmp.path()));
+    QVERIFY(QDir().mkpath(scratch));
+    QVERIFY(writeRaw(QDir(scratch).filePath(QStringLiteral("block")), QByteArrayLiteral("x")));
+    CaptureRecord row = samplePhoto();
+    row.kind = QStringLiteral("video");
+    row.mime = QStringLiteral("video/mp4");
+    row.path = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".mp4");
+    row.poster = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".poster.jpg");
+    row.bytes = QFileInfo(src).size();
+    row.sha256 = sha256File(src);
+    QVERIFY(!idx.commitFile(row, QByteArray(), QByteArrayLiteral("POSTER"), src, sampleClock()));
+    QVERIFY(idx.listVisible().isEmpty());
+    QVERIFY(QFile::exists(src));
+    QCOMPARE(readRaw(src), QByteArrayLiteral("clip"));
     QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.path)));
     QVERIFY(!QFile::exists(QDir(tmp.path()).filePath(row.poster)));
 }

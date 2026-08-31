@@ -62,12 +62,8 @@ public:
                         QFile::remove(posterAbs);
                     return false;
                 }
-                placed = QFile::rename(srcPath, mediaAbs);
-                if (!placed) {
-                    placed = QFile::copy(srcPath, mediaAbs);
-                    if (placed)
-                        QFile::remove(srcPath);
-                }
+                placed = QFile::rename(srcPath, mediaAbs)
+                    || (QFile::copy(srcPath, mediaAbs) && QFile::remove(srcPath));
             } else {
                 placed = JsonFileStore::writeBytes(mediaAbs, bytes);
             }
@@ -79,8 +75,15 @@ public:
         }
         if (failNextAppend) {
             failNextAppend = false;
-            if (!mediaAbs.isEmpty())
-                QFile::remove(mediaAbs);
+            if (!mediaAbs.isEmpty()) {
+                if (!srcPath.isEmpty()) {
+                    if (!QFile::rename(mediaAbs, srcPath)
+                        && QFile::copy(mediaAbs, srcPath))
+                        QFile::remove(mediaAbs);
+                } else {
+                    QFile::remove(mediaAbs);
+                }
+            }
             if (!posterAbs.isEmpty())
                 QFile::remove(posterAbs);
             return false;
