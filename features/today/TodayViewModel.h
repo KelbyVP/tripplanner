@@ -93,6 +93,7 @@ public:
     static void setCreateAttach(CreateAttach fn);
 
     void setTripRepository(ITripRepository *repo);
+    ITripRepository *tripRepository() const { return m_repo; }
 
     /// Non-owning. Tests pass FakeArtworkTransport + AssetChannel.
     void setArtworkChannel(AssetChannel *channel);
@@ -132,6 +133,7 @@ public:
     Q_INVOKABLE void selectPrevDay();
     Q_INVOKABLE void selectNextDay();
     Q_INVOKABLE void selectLiveDay();
+    Q_INVOKABLE void selectDate(const QDate &date);
     bool canGoPrev() const;
     bool canGoNext() const;
     bool isLiveDay() const;

@@ -103,7 +103,12 @@ public:
         return true;
     }
 
-    void refresh() override { emit m_notifier.changed(); }
+    void refresh() override
+    {
+        ++refreshCalls;
+        if (!holdRefresh)
+            emit m_notifier.changed();
+    }
 
     Source source() const override { return m_source; }
     SyncState state() const override { return m_state; }
@@ -243,6 +248,8 @@ public:
 
     FieldWrite lastWrite;
     int enqueueCalls{0};
+    int refreshCalls{0};
+    bool holdRefresh{false};
 
 private:
     int indexOfLiveDate() const

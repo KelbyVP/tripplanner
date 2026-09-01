@@ -1,6 +1,7 @@
 #include "ArtworkSession.h"
 #include "FixtureRepository.h"
 #include "LeaveByViewModel.h"
+#include "PortsViewModel.h"
 #include "TodayViewModel.h"
 
 #include <QPointer>
@@ -9,6 +10,7 @@ namespace {
 
 QPointer<ArtworkSession> g_session;
 QPointer<LeaveByViewModel> g_leaveBy;
+QPointer<PortsViewModel> g_ports;
 
 void pointLeaveByAt(ArtworkSession *session)
 {
@@ -18,11 +20,21 @@ void pointLeaveByAt(ArtworkSession *session)
                                          : FixtureRepository::instance());
 }
 
+void pointPortsAt(ArtworkSession *session)
+{
+    if (!g_ports)
+        return;
+    // K8: fixture rows are Today's miss path, not this tab's. No session
+    // means the empty plate, never FixtureRepository.
+    g_ports->setTripRepository(session ? session->tripRepository() : nullptr);
+}
+
 void onSessionWillDestroy(ArtworkSession *session)
 {
     if (g_session == session) {
         g_session = nullptr;
         pointLeaveByAt(nullptr);
+        pointPortsAt(nullptr);
     }
 }
 
@@ -45,9 +57,10 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
 
     // Brief 14 K26. The session stays Today's child; only a note of it is
     // process-wide, so today->findChild<ArtworkSession *>() keeps its answer.
-    // A Leave-by made before this point is re-pointed now.
+    // A Leave-by made before this point is re-pointed now. Ports too (Brief 16).
     g_session = session;
     pointLeaveByAt(session);
+    pointPortsAt(session);
 }
 
 void ArtworkSession::attachTo(LeaveByViewModel *viewModel)
@@ -58,4 +71,13 @@ void ArtworkSession::attachTo(LeaveByViewModel *viewModel)
     g_leaveBy = viewModel;
     if (g_session)
         viewModel->setTripRepository(g_session->tripRepository());
+}
+
+void ArtworkSession::attachTo(PortsViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    setWillDestroyHook(&onSessionWillDestroy);
+    g_ports = viewModel;
+    pointPortsAt(g_session);
 }

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Today
 import TripPlanner.LeaveBy
+import TripPlanner.Ports
 import TripPlanner.Skin
 
 // The phone shell: one tab stack over one bottom nav. Leave-by is a stack
@@ -15,6 +16,10 @@ Item {
                                  ? frame.initialPage : "today"
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"
+
+    // Brief 16 K6. Today.create() must run before Ports.refresh(), including
+    // --page ports, so the one repository is already configured.
+    readonly property var todayOwner: Today
 
     readonly property bool onPhone: Theme.phoneChrome
     readonly property bool onDarkPage: frame.leaveByOpen
@@ -71,11 +76,17 @@ Item {
 
                                 readonly property bool current: pageLoader.index === pages.currentIndex
                                 property bool everVisited: false
-                                onCurrentChanged: if (pageLoader.current) pageLoader.everVisited = true
+                                onCurrentChanged: {
+                                    if (pageLoader.current)
+                                        pageLoader.everVisited = true
+                                    if (pageLoader.current && pageLoader.modelData.page === "ports")
+                                        Ports.refresh()
+                                }
                                 active: pageLoader.current || pageLoader.everVisited
 
-                                sourceComponent: pageLoader.modelData.page === "today"
-                                                 ? todayPage : stubPage
+                                sourceComponent: pageLoader.modelData.page === "today" ? todayPage
+                                                 : pageLoader.modelData.page === "ports" ? portsPage
+                                                 : stubPage
 
                                 Component {
                                     id: stubPage
@@ -128,6 +139,11 @@ Item {
     }
 
     Component {
+        id: portsPage
+        PortsScreen {}
+    }
+
+    Component {
         id: leaveByPage
         LeaveByScreen {
             onBackRequested: frame.leaveByOpen = false
@@ -144,5 +160,13 @@ Item {
     Component {
         id: cameraViewPage
         CameraView {}
+    }
+
+    Connections {
+        target: Ports
+        function onRowActivated(date) {
+            frame.destination = "today"
+            Today.selectDate(date)
+        }
     }
 }

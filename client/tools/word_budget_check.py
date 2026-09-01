@@ -10,7 +10,7 @@ unknown name.
 
 Content is not chrome. Occasion-sheet detail binds stay out of the count.
 CaptureBar is icon-only at rest. Toast strings live on Capture; they are
-not at-rest chrome. BIND_RE stays Today|LeaveBy.
+not at-rest chrome. BIND_RE stays Today|LeaveBy|Ports.
 
 CHROME_BUDGET is the measured literal + nav + stub total. Do not cut
 shipping copy to fit a number.
@@ -35,6 +35,12 @@ SCAN = sorted(
     for d in _qml_dirs if d.is_dir()
     for p in d.rglob("*.qml")
 )
+# PortsScreen lives under client/qml with Capture, but Capture literals are not
+# at-rest chrome. Scan this one file so Ports.emptyLine is gated.
+_ports = ROOT / "client" / "qml" / "PortsScreen.qml"
+if _ports.is_file():
+    SCAN.append(_ports.relative_to(ROOT).as_posix())
+    SCAN.sort()
 
 # Names a screen may bind. Unknown bind name fails the gate.
 # Today at rest: journalLine, dateLabel, ashoreRange, postcardCaption,
@@ -91,6 +97,9 @@ CHROME = {
     "LeaveBy.shareStillOutLabel",
     "LeaveBy.shareStopLabel",
     "LeaveBy.shareRefusalLine",
+    # Brief 16 K14 / K24. Honest empty plate. Three words on the ViewModel, not
+    # a QML literal, and they do not consume the 23-word chrome budget.
+    "Ports.emptyLine",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.
@@ -106,7 +115,7 @@ ALLOWED = CHROME | CONTENT
 # component's property is still a bind the screen paints. Destinations.qml's own
 # `label:` entries are literals, so they never reach this pattern - it requires a
 # Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
-BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy)\.([A-Za-z_][A-Za-z0-9_]*)")
+BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports)\.([A-Za-z_][A-Za-z0-9_]*)")
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 NAV_RE = re.compile(r'label:\s*"([^"]+)"')
 STUB_RE = re.compile(r'stubLine:\s*"([^"]*)"')

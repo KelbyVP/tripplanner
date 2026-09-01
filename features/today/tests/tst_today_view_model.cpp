@@ -59,6 +59,8 @@ private slots:
 
     void todayReadsFixture();
     void todayReadsEveryProperty();
+    void selectDateMovesTheRepository();
+    void selectDateMissLeavesTheDay();
     void dateLabelComesFromTheFixture();
     void journalLineNamesTheShipAndTheDay();
     void stampReadsThePortAndTheVoyageDate();
@@ -259,6 +261,33 @@ void TstTodayViewModel::todayReadsEveryProperty()
     TodayViewModel vm(nullptr);
     vm.setTripRepository(wrap(&m_fixture));
     tpSweepProperties(&vm);
+}
+
+void TstTodayViewModel::selectDateMovesTheRepository()
+{
+    FakeTripRepository fake;
+    TripData halifax;
+    halifax.date = QDate(2026, 9, 28);
+    TripData sydney;
+    sydney.date = QDate(2026, 9, 29);
+    fake.setDays({halifax, sydney});
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    QCOMPARE(vm.tripRepository(), &fake);
+    vm.selectDate(QDate(2026, 9, 29));
+    QCOMPARE(fake.snapshot().visible.date, QDate(2026, 9, 29));
+}
+
+void TstTodayViewModel::selectDateMissLeavesTheDay()
+{
+    FakeTripRepository fake;
+    TripData halifax;
+    halifax.date = QDate(2026, 9, 28);
+    fake.setDays({halifax});
+    TodayViewModel vm(nullptr);
+    vm.setTripRepository(&fake);
+    vm.selectDate(QDate(2030, 1, 1));
+    QCOMPARE(fake.snapshot().visible.date, QDate(2026, 9, 28));
 }
 
 void TstTodayViewModel::dateLabelComesFromTheFixture()

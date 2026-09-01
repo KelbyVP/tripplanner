@@ -1,10 +1,8 @@
 qt_add_library(TripPlannerToday STATIC
     TodayViewModel.cpp
-    ashore/AshoreWindow.cpp
 )
 target_include_directories(TripPlannerToday PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/ashore)
+    ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerToday PUBLIC
     TripPlannerKit
     TripPlannerClient
@@ -28,6 +26,5 @@ qt_add_qml_module(TripPlannerToday
         qml/DiaryEntry.qml
         qml/OccasionSheet.qml
         qml/JournalPhoto.qml
-        qml/JournalGrain.qml
         qml/CaptureBar.qml
 )

@@ -4,6 +4,7 @@ import QtTest
 import TripPlanner
 import TripPlanner.Today
 import TripPlanner.LeaveBy
+import TripPlanner.Ports
 import TripPlanner.Skin
 
 TestCase {
@@ -61,11 +62,15 @@ TestCase {
     function test_destinations_rows_carry_page() {
         compare(Destinations.tabs[0].page, "today")
         compare(Destinations.tabs[1].id, "ports")
-        compare(Destinations.tabs[1].page, "stub")
-        verify(Destinations.tabs[1].stubLine.length > 0)
+        compare(Destinations.tabs[1].page, "ports")
+        compare(Destinations.tabs[1].stubLine, "")
         compare(Destinations.tabs[1].launch, undefined)
         compare(Destinations.tabs[0].dark, undefined)
-        compare(Destinations.tabOf("ports").page, "stub")
+        compare(Destinations.tabOf("ports").page, "ports")
+        compare(Destinations.tabs[2].page, "stub")
+        verify(Destinations.tabs[2].stubLine.length > 0)
+        compare(Destinations.tabs[3].page, "stub")
+        verify(Destinations.tabs[3].stubLine.length > 0)
         compare(Destinations.tabOf("today").page, "today")
         compare(Destinations.tabOf("nowhere").id, "today")
     }
@@ -101,13 +106,16 @@ TestCase {
         verify(findNamed(f, "leaveByScreen"))
     }
 
-    function test_page_ports_is_stub() {
+    function test_page_ports_opens_empty_screen() {
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "ports" })
         verify(f)
         compare(f.leaveByOpen, false)
         compare(f.destination, "ports")
         compare(f.onDarkPage, false)
         compare(findNamed(f, "leaveByScreen"), null)
+        verify(findNamed(f, "portsScreen"))
+        compare(Ports.isEmpty, true)
+        compare(Ports.emptyLine, "No ports yet")
     }
 
     function test_back_closes_leaveby() {

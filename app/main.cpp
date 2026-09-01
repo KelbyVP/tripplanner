@@ -6,6 +6,7 @@
 #include "BlockedQmlNetwork.h"
 #include "Fonts.h"
 #include "LeaveByViewModel.h"
+#include "PortsViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
 #include "capture/AndroidLibraryScanner.h"
@@ -119,6 +120,7 @@ int main(int argc, char *argv[])
     // so whichever QML builds first, one session and one repository serve both.
     TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
     LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    PortsViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
     const QStringList args = app.arguments();
 

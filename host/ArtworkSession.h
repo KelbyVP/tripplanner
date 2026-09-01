@@ -5,6 +5,7 @@
 class AssetChannel;
 class ITripRepository;
 class LeaveByViewModel;
+class PortsViewModel;
 class TodayViewModel;
 struct AssetDescriptor;
 
@@ -39,6 +40,7 @@ public:
     /// includes a ViewModel header.
     static void attachTo(TodayViewModel *viewModel);
     static void attachTo(LeaveByViewModel *viewModel);
+    static void attachTo(PortsViewModel *viewModel);
     static void setWillDestroyHook(void (*hook)(ArtworkSession *));
 
 private:

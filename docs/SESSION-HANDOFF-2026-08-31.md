@@ -1,12 +1,12 @@
-# Session handoff 2026-08-31 — Brief 15 + capture review-fix stack
+# Session handoff 2026-08-31 — Brief 16 Ports (uncommitted) on Brief 15
 
 Give the next session this file. Do not deploy. Do not push. Do not open a PR unless Kelby says so.
 
-`docs/SESSION-HANDOFF-2026-08-30.md` is the PR 4 stamp (CameraView + stills). The first 2026-08-31 stamp below (PRs 5–10, tip `bf8bdee`) stays as the product close. This file now also records the `36b0bb76` capture review-fix loop fast-forwarded onto the same branch. Dated `SESSION-HANDOFF-2026-08-23` through `08-30` stay historical. Root `handoff.md` is kelby-mode council, **not** this product path. `docs/keel-leftover-map.json` already `allow`s that untracked root file so keel-check does not fail; do not stage `handoff.md`.
+`docs/SESSION-HANDOFF-2026-08-30.md` is the PR 4 stamp (CameraView + stills). The first 2026-08-31 stamp below (PRs 5–10, tip `bf8bdee`) stays as the Brief 15 product close. This file then records the `36b0bb76` capture review-fix loop, then **Brief 16 Ports** (working tree, not committed). Dated `SESSION-HANDOFF-2026-08-23` through `08-30` stay historical. Root `handoff.md` is kelby-mode council, **not** this product path. `docs/keel-leftover-map.json` already `allow`s that untracked root file so keel-check does not fail; do not stage `handoff.md`.
 
 ## Where you are
 
-Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin by 32** before this docs commit (PRs 5–10 plus the `36b0bb76` stack fast-forwarded onto `bf8bdee`). Origin already holds PR 4 `07bfdf9`. Do not push.
+Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin** (PRs 5–10 plus the `36b0bb76` stack). Origin already holds PR 4 `07bfdf9`. Brief 16 is **in the working tree, not committed**. Do not push.
 
 ```
 ## brief-14/group-positions...origin/brief-14/group-positions [ahead 32]
@@ -16,10 +16,10 @@ Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of or
 
 | What | State |
 | --- | --- |
-| Work | Brief 15 PRs 5–10 plus execute-plan `36b0bb76` PRs 1–8, tip `0cbd6c6`. |
+| Work | Brief 15 PRs 5–10 plus execute-plan `36b0bb76` PRs 1–8, tip `0cbd6c6` / `efac1a7`. Brief 16 Ports **uncommitted** on that tip. |
 | Also local | PR 1–4 already on origin at `07bfdf9`. |
 | Origin tip | `07bfdf9` Record Brief 15 PR 4 CameraView on the 2026-08-30 handoff. |
-| This file | On the branch tip after this docs commit. Confirm with `git log -1 --oneline`. |
+| This file | Records Brief 16 as built locally. Confirm with `git status` — Ports files are unstaged. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. Migration `017_face_enrollment.js` is **in the tree only**. |
 
 `master` is still `38f86e6`. No GitHub PR for this branch. Ignore draft GitHub PRs 25–33.
@@ -83,7 +83,36 @@ Locked orchestrator decision: the brief named the face migration `015_face_enrol
 - **PR 9.** Scan proposes; traveler approves. `blockhash.c` on thumbnails. Eye preselects, never hides. Watermark after index commit. No device-zone reads in `MediaInstant`/`DayBinder`. V4 low permanently. `OcecEyeBackend.cpp` app-only.
 - **PR 10.** Anchors extend `clocks[]`. `QueryInterruptTime` / `elapsedRealtimeNanos` through `IPlatformServices`. Windows R1/R2/R5 off. R0 before GPS session 5b. Failed OS boot-id query caches one process-static id. C45 tests name 2026-10-12 and 2026-10-13.
 
-Capture still under `client/capture/`, `client/faces/`, `client/speech/`, `client/qml/capture/`. **No Feature folder.** Multimedia on the **app** target and `tst_qt_capture_sources` only. Client QML may `DEPENDENCIES QtMultimedia`. Client must **not** link `Qt6::Multimedia`. **Do not touch `Destinations.qml`.**
+Capture still under `client/capture/`, `client/faces/`, `client/speech/`, `client/qml/capture/`. **No Feature folder.** Multimedia on the **app** target and `tst_qt_capture_sources` only. Client QML may `DEPENDENCIES QtMultimedia`. Client must **not** link `Qt6::Multimedia`. **Do not touch `Destinations.qml` for Capture.** Brief 16 already set Ports to `page: "ports"` and `stubLine: ""`. Pack and Memories stay stubs.
+
+## Brief 16 — Ports, all five PRs in one tree (uncommitted)
+
+`docs/design-brief-16-ports.md`. No Feature folder. ViewModel under `client/`. `AshoreWindow` moved `features/today/ashore/` → `kit/` so Client does not include a Feature header. `JournalGrain.qml` moved `features/today/qml/` → `client/qml/` (`TripPlanner.Skin`) so PortsScreen does not import `TripPlanner.Today`.
+
+| PR | What landed |
+| --- | --- |
+| 1 | `PortsScreen` replaces the stub. Empty plate `Ports.emptyLine` = `No ports yet`. `--page ports` opens it. |
+| 2 | Land-day filter: `kind` in `{port,embark,disembark}` with non-empty `portName` (11 Escape rows). Roles `name` / `dateLine` / `window` / `isLive` / `date`. |
+| 3 | `setTripRepository` from `ArtworkSession::attachTo`. Fixture/Idle → empty plate (K8). Overlay only LastGood/Live. `refresh()` paints snapshot then `repo->refresh()`. |
+| 4 | Tap → `Ports.activateRow` → `rowActivated(QDate)` → AppFrame `destination = "today"` + `Today.selectDate`. |
+| 5 | Third line `AshoreWindow::format(gangwayOpenMin, allAboardMin)`. Omit when empty. |
+
+Adaptations from the 2026-08-14 brief (tree had already moved):
+
+- Rows are `DayRow` / `ITripRepository::days()`, not `DayIdentityRow` / `identityState()`.
+- `ITripRepository::selectDate` already existed. Today wrapper calls it then `notifyAll()`.
+- No `TodayViewModel::instance()`. Share the repo via `CreateAttach` / `app/SessionAttach.cpp` (Leave-by pattern). `create()` never plants `FixtureRepository`.
+- `DayTripRepository::days()` returns fixture rows when identity is idle. Ports early-returns empty when `source() == Fixture` **or** `state() == Idle`.
+
+Look-lock crops (`--page ports`) from the brief were **not** captured.
+
+Client gate after Brief 16:
+
+```
+PASS verify-ui  tests 68/68  coverage line 99 floor 99  branch n/a (MSVC reports no branch number)
+```
+
+`tst_ports_screen.qml` pins `showingEmpty` and `empty.text === Ports.emptyLine`. It does not assert `empty.visible` (offscreen Qt has no font directory; `Text.visible` stays false).
 
 ## Tree (Keel)
 
@@ -93,7 +122,13 @@ Unique homes: `client/`, `host/`, `kit/`, `app/`. Features: `features/today`, `f
 
 ## Gates (quoted)
 
-Latest client (stacked `36b0bb76` tip `0cbd6c6`):
+Latest client (Brief 16 working tree):
+
+```
+PASS verify-ui  tests 68/68  coverage line 99 floor 99  branch n/a (MSVC reports no branch number)
+```
+
+Stacked `36b0bb76` tip `0cbd6c6` (before Brief 16):
 
 ```
 PASS verify-ui tests 67/67 coverage line 99.04 floor 99 branch n/a (MSVC reports no branch number)
@@ -117,7 +152,7 @@ keel-check needs **pwsh**. Wrapper: `_work/run-verify-ui.cmd`. PATH must include
 
 ## Next session
 
-1. **Brief 15 is built, including the `36b0bb76` review-fix stack.** Next product briefs are **16 Ports, 17 Pack, 18 Memories**. Specs: `docs/design-brief-16` / `17` / `18`. Brief 18 consumes this CaptureIndex (review, purge, albums, share). Screening still has no owner (K10): no promotion path and no share path until it does.
+1. **Brief 16 Ports is built locally, uncommitted.** Next product briefs are **17 Pack, 18 Memories**. Specs: `docs/design-brief-17` / `18`. Brief 18 consumes CaptureIndex (review, purge, albums, share). Screening still has no owner (K10): no promotion path and no share path until it does. Commit Brief 16 only if Kelby asks. Look-lock `--page ports` crops are still open if he wants them.
 2. **Not now:** Briefs 15–18 Feature folders. Live `:8091` folder rename. Do not mkdir `features/group`. Layer 3 Plumb/Bugbot only if Kelby wants it.
 3. Do not deploy. Do not push. Production dest stays `Z:\Dad\Coding\TripPlanner\pb\`. Applying `017` to `:8091` is an ops step Kelby must authorize; migrations apply through `migrate-up.mjs` with a libs-only `pb_hooks` **before** hooked start.
 4. Root `handoff.md` stays untracked (leftover-map `allow` already present).
@@ -129,7 +164,7 @@ keel-check needs **pwsh**. Wrapper: `_work/run-verify-ui.cmd`. PATH must include
 - Only `TripPlannerNetwork` may list `Qt6::Network`. Multimedia must not land on Client/Core — app target + `tst_qt_capture_sources` only.
 - Host → Client is legal. Client → Host is not. CaptureController must not include `ArtworkSession`.
 - K9 offset is typed `DayIdentityRow::shipTimeOffsetMin` only. K21 never writes `device_local.json`.
-- BIND_RE stays `Today|LeaveBy`. Toasts bind `Capture.toast`.
+- BIND_RE stays `Today|LeaveBy|Ports`. Toasts bind `Capture.toast`. Scan `PortsScreen.qml` only — do not glob all of `client/qml` (Capture literals blow the 23-word budget).
 - Halifax walk brief pin **18** vs live manifest **17**: do not “fix”.
 - `probe()` stays false offscreen. No `QEventLoop` / `processEvents`.
 - `CameraView` Loader follows `cameraOpen`, not `state === "preview"`.

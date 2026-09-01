@@ -55,9 +55,15 @@ if(ANDROID)
 endif()
 tp_forbid_network(TripPlannerClient)
 
-if(TP_BUILD_TESTS)
-    add_subdirectory(tests)
-endif()
+qt_add_library(TripPlannerPorts STATIC
+    PortsViewModel.cpp
+)
+target_include_directories(TripPlannerPorts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(TripPlannerPorts PUBLIC
+    TripPlannerClient
+    TripPlannerKit
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerPorts)
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 
@@ -70,7 +76,22 @@ qt_add_qml_module(TripPlannerClient
         QtMultimedia
     QML_FILES
         qml/Theme.qml
+        qml/JournalGrain.qml
         qml/CaptureScreen.qml
         qml/capture/CameraView.qml
         qml/capture/ImportSheet.qml
 )
+
+qt_add_qml_module(TripPlannerPorts
+    URI TripPlanner.Ports
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        TripPlanner.Skin
+    QML_FILES
+        qml/PortsScreen.qml
+)
+
+if(TP_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()

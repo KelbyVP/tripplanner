@@ -324,7 +324,7 @@ void TstAshoreWindow::ashoreWindowKeepsNoSecondBody()
     // this is not it. A call site of the shared function is reuse; a second
     // body is the K22 defect one file over.
     const QString body =
-        withoutComments(readSource(QStringLiteral("features/today/ashore/AshoreWindow.cpp")));
+        withoutComments(readSource(QStringLiteral("kit/AshoreWindow.cpp")));
     QVERIFY(!body.isEmpty());
     QVERIFY(!body.contains(QStringLiteral("+ 11) % 12")));
     QVERIFY(!body.contains(QStringLiteral(".at(2)")));
@@ -337,7 +337,7 @@ void TstAshoreWindow::ashoreWindowCallsTimeDomain()
 {
     // Guard A, this file's share: the sentence reaches the canonical clock by
     // name and does not build one.
-    const QString body = readSource(QStringLiteral("features/today/ashore/AshoreWindow.cpp"));
+    const QString body = readSource(QStringLiteral("kit/AshoreWindow.cpp"));
     QVERIFY(body.contains(QStringLiteral("TimeDomain::formatShip12")));
 }
 
@@ -347,7 +347,7 @@ void TstAshoreWindow::ashoreWindowIsNotAQtObject()
     // on the wrong side of the layering and would drag Qt6::Network into the
     // Domain library, which client/CMakeLists.txt fails the build over.
     const QString header =
-        withoutComments(readSource(QStringLiteral("features/today/ashore/AshoreWindow.h")));
+        withoutComments(readSource(QStringLiteral("kit/AshoreWindow.h")));
     QVERIFY(!header.isEmpty());
     for (const QString &banned : {QStringLiteral("QObject"), QStringLiteral("Q_OBJECT"),
                                   QStringLiteral("QWidget"), QStringLiteral("QQuick"),
@@ -361,14 +361,14 @@ void TstAshoreWindow::ashoreWindowSourceStaysAscii()
     // The dash is a code point, never a literal byte, so no compiler codepage
     // guess can change what is painted and nothing non-ASCII migrates out of
     // here into a tool file.
-    for (const QString &relative : {QStringLiteral("features/today/ashore/AshoreWindow.h"),
-                                    QStringLiteral("features/today/ashore/AshoreWindow.cpp")}) {
+    for (const QString &relative : {QStringLiteral("kit/AshoreWindow.h"),
+                                    QStringLiteral("kit/AshoreWindow.cpp")}) {
         const QString body = readSource(relative);
         QVERIFY(!body.isEmpty());
         for (const QChar ch : body)
             QVERIFY2(ch.unicode() < 128, qPrintable(relative));
     }
-    QVERIFY(readSource(QStringLiteral("features/today/ashore/AshoreWindow.cpp"))
+    QVERIFY(readSource(QStringLiteral("kit/AshoreWindow.cpp"))
                 .contains(QStringLiteral("0x2013")));
 }
 
@@ -384,8 +384,8 @@ void TstAshoreWindow::parseCallSitesAreTheNamedOnes()
                           QStringLiteral("host/OccasionMapper.cpp")}));
     QCOMPARE(sourcesContaining(QStringLiteral("TimeDomain::formatShip12")),
              QStringList({QStringLiteral("features/leave-by/LeaveByEngine.cpp"),
-                          QStringLiteral("features/today/ashore/AshoreWindow.cpp"),
-                          QStringLiteral("host/OccasionMapper.cpp")}));
+                          QStringLiteral("host/OccasionMapper.cpp"),
+                          QStringLiteral("kit/AshoreWindow.cpp")}));
 
     // Brief 13 PR 2. The leave-by engine formats five clocks and parses none,
     // and it is the only caller of the ship-clock shift. Naming it here is

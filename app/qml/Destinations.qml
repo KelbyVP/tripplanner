@@ -5,7 +5,7 @@ QtObject {
     readonly property var tabs: [
         { id: "today", label: "Today", stubLine: "", page: "today" },
         { id: "ports", label: "Ports",
-          stubLine: "Port days arrive in a later slice.", page: "stub" },
+          stubLine: "", page: "ports" },
         { id: "pack", label: "Pack",
           stubLine: "Packing list arrives in Brief 07.", page: "stub" },
         { id: "memories", label: "Memories",

@@ -12,6 +12,7 @@
 #include "FixtureRepository.h"
 #include "ITripRepository.h"
 #include "LeaveByViewModel.h"
+#include "PortsViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
 
@@ -26,6 +27,8 @@ private slots:
     void destroyingTheSessionLeavesNoDanglingRepositoryInLeaveBy();
     void destroyingLeaveByLeavesNoDanglingViewModelInTheSession();
     void attachingANullViewModelOfEitherKindIsANoOp();
+    void bothAttachOrdersHandPortsTheOneRepository();
+    void portsWithoutASessionStaysEmpty();
     void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
     void createAttachesIdleChannelWhenEnvUnset();
     void attachToNullIsNoOp();
@@ -59,6 +62,7 @@ void TstSessionAttach::init()
     clearIdentityEnv();
     TodayViewModel::setCreateAttach(nullptr);
     LeaveByViewModel::setCreateAttach(nullptr);
+    PortsViewModel::setCreateAttach(nullptr);
 }
 
 void TstSessionAttach::sessionBindsRepositoryToToday()
@@ -158,6 +162,7 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
 {
     ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
 
     TodayViewModel today(nullptr);
     ArtworkSession::attachTo(&today);
@@ -170,8 +175,45 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
 
     ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
     QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
     QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
+}
+
+void TstSessionAttach::bothAttachOrdersHandPortsTheOneRepository()
+{
+    {
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+
+        PortsViewModel ports(nullptr);
+        ArtworkSession::attachTo(&ports);
+        QCOMPARE(ports.tripRepository(), session->tripRepository());
+        QVERIFY(ports.tripRepository() != FixtureRepository::instance());
+    }
+
+    {
+        PortsViewModel ports(nullptr);
+        ArtworkSession::attachTo(&ports);
+        QCOMPARE(ports.tripRepository(), nullptr);
+        QVERIFY(ports.isEmpty());
+
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        QCOMPARE(ports.tripRepository(), session->tripRepository());
+    }
+}
+
+void TstSessionAttach::portsWithoutASessionStaysEmpty()
+{
+    PortsViewModel ports(nullptr);
+    ArtworkSession::attachTo(&ports);
+    QCOMPARE(ports.tripRepository(), nullptr);
+    QVERIFY(ports.isEmpty());
 }
 
 void TstSessionAttach::aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack()

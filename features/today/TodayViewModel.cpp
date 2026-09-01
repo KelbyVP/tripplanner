@@ -792,6 +792,13 @@ void TodayViewModel::selectLiveDay()
         m_repo->selectLiveDay();
 }
 
+void TodayViewModel::selectDate(const QDate &date)
+{
+    if (m_repo)
+        m_repo->selectDate(date);
+    notifyAll();
+}
+
 bool TodayViewModel::canGoPrev() const
 {
     return m_repo && m_repo->snapshot().canGoPrev;
