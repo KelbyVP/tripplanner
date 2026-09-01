@@ -10,7 +10,7 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 - **Host** (`host/`) — PocketBase 0.39.5 (`pb_hooks`, `pb_migrations`), the Qt
   artwork/caption/walk/checkin channel, Host CLI (`host/tools/`), Node tests
   (`host/tests/`). Host owns the server work for Briefs 01–05 and 07–09;
-  living design-brief files on disk are `docs/design-brief-03` through `18`
+  living design-brief files on disk are `docs/design-brief-03` through `19`
   (plus 06 / 06b). There are no `design-brief-01` / `02` files.
 - **Client** (`client/`) — durable device stores (fixtures, caches, `JsonFileStore`,
   Skin). Qt 6 / QML / C++ for **Windows and Android**. No iOS.
@@ -28,7 +28,8 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 | `docs/access-control-contract.md` | Who may read or write each row |
 | `docs/tdd-01-architecture.md` | Plan, waves, invariants |
 | Design briefs 03–14 | Shipped / built screen steps and PR Plans |
-| Design briefs 15–18 | Remaining screen steps and PR Plans (Capture, Ports, Pack, Memories) |
+| Design briefs 15–18 | Shipped screen steps and PR Plans (Capture, Ports, Pack, Memories) |
+| `docs/design-brief-19-screening.md` | **Screening. Written 2026-08-31, unbuilt.** Ends the Brief 15 K10 / Brief 18 K5 ownership loop: Screening now has an owner. Share stays disabled until its PR 2 lands a model (**K8, Kelby's choice**) and its PR 6 flips the gate. |
 | `docs/HANDOFF.md` | Project state |
 | this file | Working agreements |
 
@@ -924,6 +925,16 @@ Five skins: Programme (Journal default), Port, Deck, Night ashore, Plain.
 Look-lock screenshots: `client/docs/look-lock/`. Jill's mockups: `docs/jill-review/`.
 
 **The look-lock plates are captured by a script and gated on a fixture fingerprint.**
+**It takes a `-Page` since 2026-08-31**: `leaveby` (default), `ports`, `pack`, `memories`. One
+script, one page table, no copy per page. `ports-*.png` / `pack-*.png` / `memories-*.png` are on
+disk, five skins each. Two things to know before touching it. The skin assertion samples a
+**navy** pixel on every page, never kraft, because Port and Plain share kraft `#ffffff` and a
+kraft sample cannot tell those two skins apart — which is the exact mislabelling the script
+exists to prevent. And only `leaveby` writes `leaveby-fixture.json`; the tab pages paint an empty
+plate off no fixture day, so a record from them would pin data their plates never showed. The
+exe is resolved from repo-root `_work/build` first (what the gate builds) and only then from
+`client/_work/build`, which held an Aug 26 binary predating Ports, Pack and Memories entirely.
+
 `client/tools/capture-look-lock.ps1` replaces the prose that used to live in
 `client/docs/look-lock/README.md`. It asserts which skin each capture got by reading the leave-by
 page ground back (`Skin.navy`, `LeaveByScreen.qml:13`) and retries a dropped Ctrl+T instead of

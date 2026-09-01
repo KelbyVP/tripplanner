@@ -17,16 +17,33 @@
 `leaveby-plain.png` — one per skin, in `SkinCatalogue::ids()` order.
 `jill-leaveby-live.png` and `live-now.png` are the Programme capture.
 
+## Ports, Pack and Memories plates
+
+`ports-*.png`, `pack-*.png`, `memories-*.png` — five skins each, captured 2026-08-31, same
+`SkinCatalogue::ids()` order. Each shows its screen's honest empty plate: `No ports yet`,
+`No plan on the server.`, `Nothing captured.` Look-lock has no live repository, so these
+screens paint empty by design (Brief 16 K8), and that empty state is what the plates lock.
+
+These pages write **no** fixture record. They paint no fixture day, so a record taken from
+them would pin data their plates never showed. Only leave-by writes one.
+
 ## How to re-capture
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\capture-look-lock.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\capture-look-lock.ps1 -Page leaveby
 ```
 
+`-Page` takes `leaveby` (the default), `ports`, `pack` or `memories`. One script, one page
+table — a second copy per page is the exact shape this script exists to prevent.
+
 Build the client first. The script opens a real window, drives Ctrl+T to walk the skins,
-and captures each with `PrintWindow`. It does not trust the keystroke: the leave-by page
-ground is `Skin.navy` (`LeaveByScreen.qml:13`), so it reads one pixel back and retries
-until the skin it asked for is the skin on screen. Do not type into another window while
+and captures each with `PrintWindow`. It does not trust the keystroke: it reads one pixel
+back and retries until the skin it asked for is the skin on screen. That pixel is always a
+`Skin.navy` one, because navy is the only colour that names a skin uniquely — on leave-by
+it is the page ground itself (`LeaveByScreen.qml:13`), and on the three tab pages it is the
+navy chrome beside the kraft card. **Kraft cannot do this job**: Port and Plain are both
+`#ffffff`, so a kraft sample would confuse those two skins and mislabel a plate, which is
+the original defect this script was written to end. Do not type into another window while
 it runs.
 
 The same run writes `leaveby-fixture.json` — the leave-by day row of

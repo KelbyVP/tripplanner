@@ -25,6 +25,12 @@
 # type into another window while it runs.
 [CmdletBinding()]
 param(
+    # Which look-lock page to plate. Every page shares the mechanics below; what
+    # differs is the launch argument, the plate prefix, and which pixel names the
+    # skin. A second copy of this script per page is exactly the shape the header
+    # argues against, so the difference is a table, not a file.
+    [ValidateSet("leaveby", "ports", "pack", "memories")]
+    [string]$Page = "leaveby",
     [string]$ClientRoot,
     [string]$QtBin = "C:\Qt\6.11.1\msvc2022_64\bin"
 )
@@ -55,7 +61,15 @@ public class TpLookLockWin {
 
 $outDir = Join-Path $ClientRoot "docs\look-lock"
 $fixturePath = Join-Path $ClientRoot "fixtures\escape_day6.json"
-$exeDir = Join-Path $ClientRoot "_work/build"
+# The repo-root build first, because that is the one tools/verify-ui.ps1 produces
+# and therefore the only one guaranteed to hold the screens being plated. The
+# client-local path stays as a fallback for an older checkout; on this machine it
+# held an Aug 26 binary that predated Ports, Pack and Memories entirely, so a
+# capture run against it would have plated screens that were not in the build.
+$exeDir = Join-Path (Split-Path -Parent $ClientRoot) "_work/build"
+if (-not (Test-Path (Join-Path $exeDir "TripPlannerApp.exe"))) {
+    $exeDir = Join-Path $ClientRoot "_work/build"
+}
 $exe = Join-Path $exeDir "TripPlannerApp.exe"
 if (-not (Test-Path $exe)) { $exe = Join-Path $exeDir "Release\TripPlannerApp.exe" }
 if (-not (Test-Path $exe)) {
@@ -68,6 +82,19 @@ if (Test-Path $QtBin) { $env:PATH = $QtBin + ";" + $env:PATH }
 # paired with each skin's `navy` - the leave-by page ground. Restated here on
 # purpose: if a skin's navy changes in SkinCatalogue.cpp this script stops
 # reaching that skin and fails loudly, rather than mislabelling a plate.
+# The tab pages paint Skin.kraft, and kraft cannot name a skin: port and plain are
+# both #ffffff. So every page samples a NAVY pixel - unique across all five - and
+# the pages differ only in where that navy sits. Leave-by is a full-bleed navy
+# page; Ports/Pack/Memories are kraft cards inside navy chrome, so the sample
+# moves right into the surround.
+$pages = @{
+    leaveby  = @{ prefix = "leaveby";  x = 250; y = 750 }
+    ports    = @{ prefix = "ports";    x = 450; y = 750 }
+    pack     = @{ prefix = "pack";     x = 450; y = 750 }
+    memories = @{ prefix = "memories"; x = 450; y = 750 }
+}
+$pageSpec = $pages[$Page]
+
 $skins = @(
     @{ id = "programme"; navy = "#1f3a5f" },
     @{ id = "port";      navy = "#00408a" },
@@ -77,7 +104,7 @@ $skins = @(
 )
 
 $proc = Start-Process -FilePath $exe `
-    -ArgumentList "--look-lock", "--page", "leaveby" -WorkingDirectory $exeDir -PassThru
+    -ArgumentList "--look-lock", "--page", $Page -WorkingDirectory $exeDir -PassThru
 
 $hwnd = [IntPtr]::Zero
 for ($i = 0; $i -lt 60; $i++) {
@@ -129,8 +156,10 @@ function Get-WindowShot {
 }
 
 function Get-PageGround([System.Drawing.Bitmap]$bmp) {
-    # Below the last card and above the tab bar: page ground, nothing else.
-    $px = $bmp.GetPixel(250, 750)
+    # A navy pixel, per the page table: on leave-by the page ground itself, on a
+    # tab page the navy chrome beside the kraft card. Nothing else sits at these
+    # coordinates, and navy is the one colour that names a skin uniquely.
+    $px = $bmp.GetPixel($pageSpec.x, $pageSpec.y)
     return "#{0:x2}{1:x2}{2:x2}" -f $px.R, $px.G, $px.B
 }
 
@@ -159,21 +188,21 @@ try {
             }
             Send-SkinCycle
         }
-        $path = Join-Path $outDir ("leaveby-" + $skin.id + ".png")
+        $path = Join-Path $outDir ($pageSpec.prefix + "-" + $skin.id + ".png")
         $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
         Write-Host ("PASS plate {0,-10} ground {1}  {2}x{3}" -f $skin.id, $ground, $bmp.Width, $bmp.Height)
         # The README's "Live captures" table points at jill-leaveby-live.png, and
         # live-now.png has always been a byte copy of it. Both are the Programme
         # capture, so both are written from it rather than re-shot: a second shot
         # of the same window would differ in bytes and mean nothing by it.
-        if ($skin.id -eq "programme") {
+        if ($Page -eq "leaveby" -and $skin.id -eq "programme") {
             $bmp.Save((Join-Path $outDir "jill-leaveby-live.png"), [System.Drawing.Imaging.ImageFormat]::Png)
             Copy-Item (Join-Path $outDir "jill-leaveby-live.png") (Join-Path $outDir "live-now.png") -Force
             $written += "jill-leaveby-live.png"
             $written += "live-now.png"
         }
         $bmp.Dispose()
-        $written += ("leaveby-" + $skin.id + ".png")
+        $written += ($pageSpec.prefix + "-" + $skin.id + ".png")
 
         if ($skin.id -ne $skins[$skins.Count - 1].id) { Send-SkinCycle }
     }
@@ -188,6 +217,15 @@ try {
 # what it is for. That it equals what the plates painted holds because look-lock
 # binds these keys from the fixture (LeaveByViewModel::applyLookLock), and THAT
 # half is gated separately, by tst_look_lock_plates' binding case.
+# Only leave-by writes a fixture record. The record pins the leave-by day-row
+# strings and is read back by tst_look_lock_plates; the tab pages paint an empty
+# plate off no fixture day, so a record written from them would pin data their
+# plates never showed. They stop here, having written their PNGs.
+if ($Page -ne "leaveby") {
+    Write-Host ("PASS capture-look-lock  page {0}  plates {1}" -f $Page, ($written | Sort-Object -Unique).Count)
+    exit 0
+}
+
 $trip = Get-Content $fixturePath -Raw -Encoding UTF8 | ConvertFrom-Json
 $day = $trip.days | Where-Object { $_.date -eq $trip.liveDate } | Select-Object -First 1
 if (-not $day) {
