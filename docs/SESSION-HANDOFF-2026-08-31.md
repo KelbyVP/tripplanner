@@ -1,20 +1,22 @@
 # Session handoff 2026-08-31 — Brief 18 Memories committed
 
-Give the next session this file. Do not deploy. Do not push. Do not open a PR unless Kelby says so.
+Give the next session this file. Do not deploy. Do not open a PR unless Kelby says so.
+
+**Pushed 2026-08-31 on Kelby's instruction ("Push 17-18 and rest of the branch").** `brief-14/group-positions` is on origin at `c121f4c`; local and origin are level (0/0). The standing "do not push" is spent for this branch state - a *later* push still waits for him.
 
 `docs/SESSION-HANDOFF-2026-08-30.md` is the PR 4 stamp. The rest of this file still holds Brief 15 and the capture review-fix loop. Brief 16 Ports landed as `c876f67` and is on origin. Root `handoff.md` is kelby-mode council; `docs/keel-leftover-map.json` already `allow`s it — do not stage `handoff.md`.
 
 ## Where you are
 
-Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin** by Briefs 17 and 18. No remaining product brief in the 15–18 wave.
+Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **level with origin** (Briefs 17 and 18 pushed 2026-08-31). No remaining product brief in the 15–18 wave.
 
 | What | State |
 | --- | --- |
 | Work | Brief 18 Memories committed. Briefs 15–18 are in the tree. |
-| Origin tip | `c876f67` Ship Brief 16 Ports: land-day list on `ITripRepository`. |
+| Origin tip | `c121f4c` Ship Brief 18 Memories. Pushed 2026-08-31; `c876f67..c121f4c` carried Briefs 17 and 18. Local and origin level. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. Still migration `016`. `017_face_enrollment.js` is in the tree only. |
 
-`master` is still `38f86e6`. No GitHub PR for this branch. Ignore draft GitHub PRs 25–33.
+**`origin/master` is `ce15818`, not `38f86e6`** - it moved while this branch was local, absorbing Brief 14 through merged PRs #64, #65 and #66. The merge base with master is `27d12ef` (the Brief 14 docs commit), so master already has Brief 14 and the branch carries **62 commits master does not**: Brief 15, the `36b0bb76` capture review-fix stack, and Briefs 16–18. PR #66 is **MERGED**, and pushing to the branch afterwards did not reopen it - there is **no open PR** for those 62 commits. Opening one is Kelby's call. Ignore draft GitHub PRs 25–33.
 
 ## Brief 18 — committed
 
@@ -30,7 +32,7 @@ PASS verify-ui  tests 78/78  coverage line 99.18 floor 99  branch n/a (MSVC repo
 
 ## After this commit
 
-1. Do not push unless he says so.
+1. Pushed 2026-08-31 (Briefs 17 and 18, `c876f67..c121f4c`). No PR opened.
 2. Do not deploy. Production stays at `016`.
 3. Screening still has no owner (Brief 15 K10 / Brief 18 K29). Look-lock `--page pack` / `--page ports` / `--page memories` crops are still open if he wants them.
 4. Applying `017` to `:8091` is an ops step Kelby must authorize.
@@ -65,7 +67,7 @@ Pack tab is live in Destinations (`page: "pack"`, `stubLine: ""`). `AppFrame.qml
 
 ## Capture review-fix loop (`36b0bb76`) — closed
 
-Grok plan `36b0bb76` (design `f4f80a1c`). Eight execute-plan PRs, each independently reviewed to Open: 0, then stacked. Fast-forwarded onto `brief-14/group-positions` from `bf8bdee` (that commit is an ancestor; 0 unique on the product side). Not pushed.
+Grok plan `36b0bb76` (design `f4f80a1c`). Eight execute-plan PRs, each independently reviewed to Open: 0, then stacked. Fast-forwarded onto `brief-14/group-positions` from `bf8bdee` (that commit is an ancestor; 0 unique on the product side). On origin since the 2026-08-31 push.
 
 | PR | Branch tip (before stack merge) | Review |
 | --- | --- | --- |
@@ -193,7 +195,7 @@ keel-check needs **pwsh**. Wrapper: `_work/run-verify-ui.cmd`. PATH must include
 
 1. **Briefs 15–18 are committed locally.** Screening still has no owner (Brief 15 K10 / Brief 18 K29): `Share this day with the trip` ships disabled. Look-lock `--page pack` / `--page ports` / `--page memories` crops are still open if he wants them.
 2. **Not now:** Briefs 15–18 Feature folders. Live `:8091` folder rename. Do not mkdir `features/group`. Layer 3 Plumb/Bugbot only if Kelby wants it.
-3. Do not deploy. Do not push. Production dest stays `Z:\Dad\Coding\TripPlanner\pb\`. Applying `017` to `:8091` is an ops step Kelby must authorize; migrations apply through `migrate-up.mjs` with a libs-only `pb_hooks` **before** hooked start.
+3. Do not deploy. Production dest stays `Z:\Dad\Coding\TripPlanner\pb\`. Applying `017` to `:8091` is an ops step Kelby must authorize; migrations apply through `migrate-up.mjs` with a libs-only `pb_hooks` **before** hooked start.
 4. Root `handoff.md` stays untracked (leftover-map `allow` already present).
 
 ## Traps
