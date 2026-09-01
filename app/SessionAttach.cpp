@@ -1,6 +1,7 @@
 #include "ArtworkSession.h"
 #include "FixtureRepository.h"
 #include "LeaveByViewModel.h"
+#include "PackViewModel.h"
 #include "PortsViewModel.h"
 #include "TodayViewModel.h"
 
@@ -11,6 +12,7 @@ namespace {
 QPointer<ArtworkSession> g_session;
 QPointer<LeaveByViewModel> g_leaveBy;
 QPointer<PortsViewModel> g_ports;
+QPointer<PackViewModel> g_pack;
 
 void pointLeaveByAt(ArtworkSession *session)
 {
@@ -29,12 +31,20 @@ void pointPortsAt(ArtworkSession *session)
     g_ports->setTripRepository(session ? session->tripRepository() : nullptr);
 }
 
+void pointPackAt(ArtworkSession *session)
+{
+    if (!g_pack)
+        return;
+    g_pack->setTripRepository(session ? session->tripRepository() : nullptr);
+}
+
 void onSessionWillDestroy(ArtworkSession *session)
 {
     if (g_session == session) {
         g_session = nullptr;
         pointLeaveByAt(nullptr);
         pointPortsAt(nullptr);
+        pointPackAt(nullptr);
     }
 }
 
@@ -61,6 +71,7 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     g_session = session;
     pointLeaveByAt(session);
     pointPortsAt(session);
+    pointPackAt(session);
 }
 
 void ArtworkSession::attachTo(LeaveByViewModel *viewModel)
@@ -80,4 +91,13 @@ void ArtworkSession::attachTo(PortsViewModel *viewModel)
     setWillDestroyHook(&onSessionWillDestroy);
     g_ports = viewModel;
     pointPortsAt(g_session);
+}
+
+void ArtworkSession::attachTo(PackViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    setWillDestroyHook(&onSessionWillDestroy);
+    g_pack = viewModel;
+    pointPackAt(g_session);
 }

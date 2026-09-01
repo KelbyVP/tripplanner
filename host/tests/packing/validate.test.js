@@ -44,6 +44,96 @@ describe("validatePlanDraft", () => {
   })
 })
 
+describe("validatePlanDraft why-coverage (Brief 17 K14)", () => {
+  const covered = {
+    decision: "include",
+    name: "Navy blazer",
+    covers_occasion_ids: ["occ1"],
+    reason: "Navy blazer — formality 3.",
+  }
+
+  it("accepts a plan whose every include, leave-out, and gap has a reason", () => {
+    const r = packing.validatePlanDraft({
+      lines: [covered],
+      leave_out: [{ item_id: "x", name: "Parka", reason: "Too warm for this sailing." }],
+      gaps: [{ id: "g1", kind: "formality", reason: "No black-tie jacket." }],
+    })
+    assert.equal(r.ok, true)
+    assert.equal(r.errors.length, 0)
+  })
+
+  it("rejects an include line with an empty reason", () => {
+    const r = packing.validatePlanDraft({
+      lines: [{ ...covered, reason: "" }],
+    })
+    assert.equal(r.ok, false)
+    assert.equal(r.errors.length, 1)
+    assert.match(r.errors[0], /include line missing reason: Navy blazer/)
+  })
+
+  it("rejects an include line with a whitespace-only reason", () => {
+    const r = packing.validatePlanDraft({
+      lines: [{ ...covered, reason: "   " }],
+    })
+    assert.equal(r.ok, false)
+    assert.ok(r.errors.some((e) => /include line missing reason/.test(e)))
+  })
+
+  it("rejects a leave-out entry with an empty reason", () => {
+    const r = packing.validatePlanDraft({
+      lines: [covered],
+      leave_out: [{ name: "Parka", reason: "" }],
+    })
+    assert.equal(r.ok, false)
+    assert.ok(r.errors.some((e) => /leave-out missing reason: Parka/.test(e)))
+  })
+
+  it("rejects a gap with an empty reason", () => {
+    const r = packing.validatePlanDraft({
+      lines: [covered],
+      gaps: [{ id: "g1", reason: "" }],
+    })
+    assert.equal(r.ok, false)
+    assert.ok(r.errors.some((e) => /gap missing reason/.test(e)))
+  })
+
+  it("reports one error per offender", () => {
+    const r = packing.validatePlanDraft({
+      lines: [{ ...covered, reason: "" }],
+      leave_out: [{ name: "Parka", reason: "" }],
+    })
+    assert.equal(r.ok, false)
+    assert.equal(r.errors.length, 2)
+  })
+
+  it("throwIfInvalid names the include line when its reason is empty", () => {
+    assert.throws(
+      () =>
+        packing.validatePlanDraft(
+          { lines: [{ ...covered, reason: "" }] },
+          { throwIfInvalid: true }
+        ),
+      /include line missing reason: Navy blazer/
+    )
+  })
+
+  it("skips an excluded line with an empty reason", () => {
+    const r = packing.validatePlanDraft({
+      lines: [
+        { decision: "exclude", name: "Ski pants", reason: "", covers_occasion_ids: [] },
+        covered,
+      ],
+    })
+    assert.equal(r.ok, true)
+  })
+
+  it("accepts empty lines with no reason claim", () => {
+    const r = packing.validatePlanDraft({ lines: [] })
+    assert.equal(r.ok, true)
+    assert.equal(r.errors.length, 0)
+  })
+})
+
 describe("assertNoPrivateLeak", () => {
   it("allows a clean plan and throws on nested neckline", () => {
     packing.assertNoPrivateLeak({ lines: [{ name: "Ok" }], notes: "" })

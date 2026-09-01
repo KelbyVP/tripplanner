@@ -2,6 +2,8 @@
 
 #include "FixtureTrip.h"
 
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 
 FixtureRepository::FixtureRepository(FixtureTrip *trip)
@@ -127,6 +129,37 @@ bool FixtureRepository::canEditChecklist() const
 {
     return false;
 }
+
+QJsonArray FixtureRepository::packingPlans() const
+{
+    return {};
+}
+
+QJsonObject FixtureRepository::packingItemStates() const
+{
+    return {};
+}
+
+QString FixtureRepository::packState() const
+{
+    return QStringLiteral("idle");
+}
+
+QString FixtureRepository::packingTravelerId() const
+{
+    return {};
+}
+
+QString FixtureRepository::packingWriteMessage() const
+{
+    return {};
+}
+
+void FixtureRepository::setPackingTravelerId(const QString &) {}
+
+void FixtureRepository::setPacked(const QString &, bool) {}
+
+void FixtureRepository::refreshPack() {}
 
 QString FixtureRepository::enqueue(const FieldWrite &)
 {

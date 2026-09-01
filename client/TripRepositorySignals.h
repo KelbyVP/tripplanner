@@ -19,4 +19,5 @@ signals:
     void writeSettled(QString writeId);
     void writeConflicted(QString writeId, QString collection, QString uuid,
                          QString field);
+    void writeRefused(QString itemId, int status);
 };

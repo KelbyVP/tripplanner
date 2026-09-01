@@ -41,6 +41,14 @@ QString AssetReplyRouter::post(const QUrl &url, const QString &bearer, const QBy
     return id;
 }
 
+QString AssetReplyRouter::patch(const QUrl &url, const QString &bearer, const QByteArray &json,
+                                std::function<void(ArtworkReply)> done)
+{
+    const QString id = m_transport.patch(url, bearer, json);
+    remember(id, std::move(done));
+    return id;
+}
+
 void AssetReplyRouter::cancel(const QString &requestId)
 {
     m_pending.remove(requestId);

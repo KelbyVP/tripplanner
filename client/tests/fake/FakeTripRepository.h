@@ -126,6 +126,33 @@ public:
     bool isChecklistMember() const override { return m_checklistMember; }
     bool canEditChecklist() const override { return m_checklistEditor; }
 
+    QJsonArray packingPlans() const override { return m_packPlans; }
+    QJsonObject packingItemStates() const override { return m_packItemStates; }
+    QString packState() const override { return m_packState; }
+    QString packingTravelerId() const override { return m_packTravelerId; }
+    QString packingWriteMessage() const override { return m_packWriteMessage; }
+    void setPackingTravelerId(const QString &travelerId) override
+    {
+        m_packTravelerId = travelerId;
+        ++setPackTravelerCalls;
+        emit m_notifier.changed();
+    }
+    void setPacked(const QString &itemId, bool packed) override
+    {
+        lastPackedId = itemId;
+        lastPacked = packed;
+        ++setPackedCalls;
+        m_packItemStates.insert(itemId, packed ? QStringLiteral("packed")
+                                               : QStringLiteral("owned"));
+        emit m_notifier.changed();
+    }
+    void refreshPack() override
+    {
+        ++refreshPackCalls;
+        if (!holdRefresh)
+            emit m_notifier.changed();
+    }
+
     QString enqueue(const FieldWrite &write) override
     {
         lastWrite = write;
@@ -234,6 +261,20 @@ public:
     void setLastError(const RepoError &error) { m_error = error; }
     void setChecklistMember(bool member) { m_checklistMember = member; }
     void setChecklistEditor(bool editor) { m_checklistEditor = editor; }
+    void setPackingPlans(const QJsonArray &plans) { m_packPlans = plans; }
+    void setPackingItemStates(const QJsonObject &states) { m_packItemStates = states; }
+    void setPackState(const QString &state) { m_packState = state; }
+    void setPackWriteMessage(const QString &message) { m_packWriteMessage = message; }
+
+    FieldWrite lastWrite;
+    int enqueueCalls{0};
+    int refreshCalls{0};
+    int refreshPackCalls{0};
+    int setPackedCalls{0};
+    int setPackTravelerCalls{0};
+    QString lastPackedId;
+    bool lastPacked{false};
+    bool holdRefresh{false};
 
     void emitChanged() { emit m_notifier.changed(); }
     void emitWriteSettled(const QString &writeId)
@@ -245,11 +286,6 @@ public:
     {
         emit m_notifier.writeConflicted(writeId, collection, uuid, field);
     }
-
-    FieldWrite lastWrite;
-    int enqueueCalls{0};
-    int refreshCalls{0};
-    bool holdRefresh{false};
 
 private:
     int indexOfLiveDate() const
@@ -322,4 +358,9 @@ private:
     std::optional<GroupFeed> m_groupFeed;
     QString m_shareOutcome;
     QString m_nextShareOutcome{QStringLiteral("off")};
+    QJsonArray m_packPlans;
+    QJsonObject m_packItemStates;
+    QString m_packState{QStringLiteral("idle")};
+    QString m_packTravelerId;
+    QString m_packWriteMessage;
 };

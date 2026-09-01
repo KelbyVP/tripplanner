@@ -7,7 +7,7 @@ QtObject {
         { id: "ports", label: "Ports",
           stubLine: "", page: "ports" },
         { id: "pack", label: "Pack",
-          stubLine: "Packing list arrives in Brief 07.", page: "stub" },
+          stubLine: "", page: "pack" },
         { id: "memories", label: "Memories",
           stubLine: "Captures arrive in a later slice.", page: "stub" }
     ]

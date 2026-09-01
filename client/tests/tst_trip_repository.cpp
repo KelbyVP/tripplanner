@@ -240,6 +240,15 @@ void TstTripRepository::fixtureRepositoryMirrorsFixtureTrip()
     QVERIFY(repo.lastError().code.isEmpty());
     QVERIFY(repo.isChecklistMember());
     QVERIFY(!repo.canEditChecklist());
+    QVERIFY(repo.packingPlans().isEmpty());
+    QVERIFY(repo.packingItemStates().isEmpty());
+    QCOMPARE(repo.packState(), QStringLiteral("idle"));
+    QVERIFY(repo.packingTravelerId().isEmpty());
+    QVERIFY(repo.packingWriteMessage().isEmpty());
+    repo.setPackingTravelerId(QStringLiteral("t1"));
+    repo.setPacked(QStringLiteral("i1"), true);
+    repo.refreshPack();
+    QVERIFY(repo.packingPlans().isEmpty());
     QVERIFY(repo.visibleDay());
     QCOMPARE(repo.visibleDay()->portName, QStringLiteral("Halifax"));
     QCOMPARE(repo.occasions().size(), 5);

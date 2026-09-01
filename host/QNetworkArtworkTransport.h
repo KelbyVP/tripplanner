@@ -17,10 +17,12 @@ public:
     QString get(const QUrl &url, const QString &bearer) override;
     QString post(const QUrl &url, const QString &bearer,
                  const QByteArray &json) override;
+    QString patch(const QUrl &url, const QString &bearer,
+                  const QByteArray &json) override;
     AssetTransportSignals *transportSignals() const override;
 
 private:
-    QString exchange(bool isPost, const QUrl &url, const QString &bearer,
+    QString exchange(const QByteArray &verb, const QUrl &url, const QString &bearer,
                      const QByteArray &json);
     void onReplyFinished(const QString &id, QNetworkReply *reply);
 

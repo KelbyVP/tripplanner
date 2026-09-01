@@ -28,9 +28,13 @@ public:
     /// `group` is the Brief 14 check-in channel, and null there means something
     /// stronger: groupFeed() answers "there is no feed", so Leave-by keeps
     /// painting the authored rows rather than an empty card (K11 rung 2).
+    ///
+    /// `packing` is the Brief 17 packing-plan channel. Null leaves the pack
+    /// tab idle: no last-good, no fixture list.
     DayTripRepository(FixtureRepository *fixture, AssetChannel *identity,
                       AssetChannel *occasions = nullptr,
-                      AssetChannel *group = nullptr);
+                      AssetChannel *group = nullptr,
+                      AssetChannel *packing = nullptr);
 
     /// The day-identity view of the active calendar: live rows, last-good
     /// rows, or empty while the fixture is serving. days() below is the
@@ -63,6 +67,14 @@ public:
     RepoError lastError() const override;
     bool isChecklistMember() const override;
     bool canEditChecklist() const override;
+    QJsonArray packingPlans() const override;
+    QJsonObject packingItemStates() const override;
+    QString packState() const override;
+    QString packingTravelerId() const override;
+    QString packingWriteMessage() const override;
+    void setPackingTravelerId(const QString &travelerId) override;
+    void setPacked(const QString &itemId, bool packed) override;
+    void refreshPack() override;
     QString enqueue(const FieldWrite &write) override;
     QVector<WriteReceipt> pending() const override;
     std::optional<GroupFeed> groupFeed() const override;
@@ -91,6 +103,7 @@ private:
     /// it. The ids come from the Brief 10 snapshot the repository already holds.
     void ensureGroupStarted() const;
     void onGroupChanged();
+    void onPackingChanged();
     void onIdentityChanged();
     void syncFixture();
     /// Brief 11 K8 and K23: the repository, not the ViewModel, hands the diary
@@ -107,6 +120,7 @@ private:
     AssetChannel *m_identity{nullptr};
     AssetChannel *m_occasions{nullptr};
     AssetChannel *m_group{nullptr};
+    AssetChannel *m_packing{nullptr};
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
     DayRow m_day;

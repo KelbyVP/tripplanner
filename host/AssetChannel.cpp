@@ -145,6 +145,7 @@ AssetChannel::AssetChannel(IAssetTransport &transport, const AssetDescriptor &de
     : m_transport(transport)
     , m_router(transport)
     , m_descriptor(descriptor)
+    , m_packState(QStringLiteral("idle"))
     , m_ensure({})
 {
     if (m_descriptor.refreshMs > 0)

@@ -33,6 +33,14 @@ public:
     RepoError lastError() const override;
     bool isChecklistMember() const override;
     bool canEditChecklist() const override;
+    QJsonArray packingPlans() const override;
+    QJsonObject packingItemStates() const override;
+    QString packState() const override;
+    QString packingTravelerId() const override;
+    QString packingWriteMessage() const override;
+    void setPackingTravelerId(const QString &travelerId) override;
+    void setPacked(const QString &itemId, bool packed) override;
+    void refreshPack() override;
     QString enqueue(const FieldWrite &write) override;
     QVector<WriteReceipt> pending() const override;
     std::optional<GroupFeed> groupFeed() const override;

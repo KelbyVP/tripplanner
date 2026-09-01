@@ -30,6 +30,8 @@ public:
 
 signals:
     void changed();
+    /// Brief 17 K18. 401 / 403 on items.state. The row reverts AND this fires.
+    void writeRefused(QString itemId, int status);
 };
 
 class AssetChannel
@@ -121,6 +123,21 @@ public:
     QString shareCheckin(const QString &status, bool hasSlack, int slackMinutes);
     /// "" | off | denied | no-day | queued | refused | sent (K25).
     QString shareOutcome() const;
+
+    // Brief 17 packing. Inert unless the descriptor carries pack ops.
+    /// Paint last-good then start auth/scopes/plans/items. Returns before any reply.
+    void ensurePack();
+    QString packState() const;
+    QString packLastError() const;
+    QJsonArray packPlans() const;
+    QJsonObject packItemStates() const;
+    QString packTravelerId() const;
+    void setPackTravelerId(const QString &travelerId);
+    bool packCanEdit() const;
+    bool packCanRead() const;
+    QString packWriteMessage() const;
+    /// Optimistic check-off. Returns false when the tap is a no-op.
+    bool setPacked(const QString &itemId, bool packed);
 
     void ensurePostcard();
     void prefetchPostcard();
@@ -230,6 +247,17 @@ private:
     bool m_groupAttempted{false};
     bool m_groupLoaded{false};
     QString m_groupShareOutcome;
+    QString m_packState{QStringLiteral("idle")};
+    QString m_packError;
+    QJsonArray m_packPlans;
+    QJsonObject m_packItemStates;
+    QString m_packTravelerId;
+    QString m_packWriteMessage;
+    QJsonArray m_packPending;
+    bool m_packCanEdit{false};
+    bool m_packCanRead{false};
+    bool m_packInFlight{false};
+    bool m_packLoaded{false};
     ArtworkEnsure m_ensure;
     bool m_running{false};
     QVector<AssetJob> m_queue;
@@ -286,6 +314,19 @@ private:
     bool groupIdsResolved() const;
     QString setShareOutcome(const QString &outcome);
     void finishGroup();
+    void loadPackLastGood();
+    void listPackScopes();
+    void listPackPlans();
+    void listPackItems(const QStringList &ids);
+    void applyPackLive(const QJsonArray &plans, const QJsonObject &states);
+    void persistPackLastGood();
+    void finishPack(const QString &state, const QString &error);
+    void revertPackItem(const QString &itemId, const QString &previous);
+    void dropPackPending(const QString &itemId);
+    void retryPackPending();
+    QJsonObject packCacheDoc() const;
+    QStringList packIncludeIds() const;
+    QJsonObject selectedPackPlan() const;
     void resetPipeline();
     void pump();
     void finishChain();

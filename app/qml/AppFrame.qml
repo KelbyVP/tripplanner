@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import TripPlanner.Today
 import TripPlanner.LeaveBy
 import TripPlanner.Ports
+import TripPlanner.Pack
 import TripPlanner.Skin
 
 // The phone shell: one tab stack over one bottom nav. Leave-by is a stack
@@ -20,6 +21,7 @@ Item {
     // Brief 16 K6. Today.create() must run before Ports.refresh(), including
     // --page ports, so the one repository is already configured.
     readonly property var todayOwner: Today
+    readonly property var packOwner: Pack
 
     readonly property bool onPhone: Theme.phoneChrome
     readonly property bool onDarkPage: frame.leaveByOpen
@@ -81,11 +83,14 @@ Item {
                                         pageLoader.everVisited = true
                                     if (pageLoader.current && pageLoader.modelData.page === "ports")
                                         Ports.refresh()
+                                    if (pageLoader.current && pageLoader.modelData.page === "pack")
+                                        Pack.refresh()
                                 }
                                 active: pageLoader.current || pageLoader.everVisited
 
                                 sourceComponent: pageLoader.modelData.page === "today" ? todayPage
                                                  : pageLoader.modelData.page === "ports" ? portsPage
+                                                 : pageLoader.modelData.page === "pack" ? packPage
                                                  : stubPage
 
                                 Component {
@@ -141,6 +146,11 @@ Item {
     Component {
         id: portsPage
         PortsScreen {}
+    }
+
+    Component {
+        id: packPage
+        PackScreen {}
     }
 
     Component {

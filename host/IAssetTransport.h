@@ -8,9 +8,13 @@
 /// HTTP result. Transport never throws. status 0 means no HTTP response.
 struct ArtworkReply
 {
-    int status = 0;
+    int status;
     QByteArray body;
     QString error;
+    ArtworkReply()
+        : status(0)
+    {
+    }
 };
 
 class AssetTransportSignals : public QObject
@@ -36,6 +40,9 @@ public:
     /// Start a POST. Same contract as get.
     virtual QString post(const QUrl &url, const QString &bearer,
                          const QByteArray &json) = 0;
+    /// Start a PATCH. Same contract as post. Brief 17 K10: packing check-off.
+    virtual QString patch(const QUrl &url, const QString &bearer,
+                          const QByteArray &json) = 0;
 
     virtual AssetTransportSignals *transportSignals() const = 0;
 

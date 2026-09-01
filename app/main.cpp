@@ -6,6 +6,7 @@
 #include "BlockedQmlNetwork.h"
 #include "Fonts.h"
 #include "LeaveByViewModel.h"
+#include "PackViewModel.h"
 #include "PortsViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
@@ -121,6 +122,7 @@ int main(int argc, char *argv[])
     TodayViewModel::setCreateAttach(&ArtworkSession::attachTo);
     LeaveByViewModel::setCreateAttach(&ArtworkSession::attachTo);
     PortsViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    PackViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
     const QStringList args = app.arguments();
 

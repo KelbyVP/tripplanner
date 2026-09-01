@@ -53,6 +53,7 @@ struct LocalHttpServer
     QHash<QTcpSocket *, QByteArray> bufs;
     /// Every request line this server saw, query string included, in order.
     QStringList targets;
+    QString lastContentType;
 
     bool start()
     {
@@ -122,6 +123,8 @@ struct LocalHttpServer
             const QByteArray trimmed = line.trimmed();
             if (trimmed.toLower().startsWith("content-length:"))
                 contentLen = trimmed.mid(15).trimmed().toInt();
+            if (trimmed.toLower().startsWith("content-type:"))
+                lastContentType = QString::fromLatin1(trimmed.mid(13).trimmed());
         }
         if (raw.size() < sep + 4 + contentLen)
             return;
@@ -173,6 +176,12 @@ private slots:
     void noListenerIsOffline();
     void productionGetReturnsImmediatelyAndDeliversBySignal();
     void productionPostReturnsImmediatelyAndDeliversBySignal();
+    void productionPatch200SendsJsonContentType();
+    void productionPatch401DoesNotThrow();
+    void productionPatch403DoesNotThrow();
+    void productionPatch404DoesNotThrow();
+    void productionPatch500DoesNotThrow();
+    void productionPatchNoListenerIsStatusZero();
     void productionDestroyWhileInFlightDoesNotCrash();
     void boundPortIsNotProduction();
     void qmlNetworkFactoryBlocksHttp();
@@ -563,6 +572,100 @@ void TstAssetChannel::productionPostReturnsImmediatelyAndDeliversBySignal()
     QCOMPARE(reply.status, 200);
 }
 
+void TstAssetChannel::productionPatch200SendsJsonContentType()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QVERIFY(http.server.serverPort() != 8091);
+    http.script(QStringLiteral("PATCH"),
+                QStringLiteral("/api/collections/items/records/i1"),
+                200,
+                QByteArrayLiteral("{\"id\":\"i1\",\"state\":\"packed\"}"));
+
+    QNetworkArtworkTransport transport;
+    QSignalSpy spy(transport.transportSignals(), &AssetTransportSignals::finished);
+    const QString id = transport.patch(
+        http.url(QStringLiteral("/api/collections/items/records/i1")),
+        QStringLiteral("tok"),
+        QByteArrayLiteral("{\"state\":\"packed\"}"));
+    QVERIFY(!id.isEmpty());
+    QCOMPARE(spy.count(), 0);
+    QVERIFY(spy.wait(5000));
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
+    QCOMPARE(reply.status, 200);
+    QCOMPARE(http.lastContentType, QStringLiteral("application/json"));
+}
+
+void TstAssetChannel::productionPatch401DoesNotThrow()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("PATCH"),
+                QStringLiteral("/api/collections/items/records/i1"), 401,
+                QByteArrayLiteral("{}"));
+    QNetworkArtworkTransport transport;
+    QSignalSpy spy(transport.transportSignals(), &AssetTransportSignals::finished);
+    transport.patch(http.url(QStringLiteral("/api/collections/items/records/i1")),
+                    QStringLiteral("tok"), QByteArrayLiteral("{\"state\":\"packed\"}"));
+    QVERIFY(spy.wait(5000));
+    QCOMPARE(qvariant_cast<ArtworkReply>(spy.at(0).at(1)).status, 401);
+}
+
+void TstAssetChannel::productionPatch403DoesNotThrow()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("PATCH"),
+                QStringLiteral("/api/collections/items/records/i1"), 403,
+                QByteArrayLiteral("{}"));
+    QNetworkArtworkTransport transport;
+    QSignalSpy spy(transport.transportSignals(), &AssetTransportSignals::finished);
+    transport.patch(http.url(QStringLiteral("/api/collections/items/records/i1")),
+                    QStringLiteral("tok"), QByteArrayLiteral("{\"state\":\"packed\"}"));
+    QVERIFY(spy.wait(5000));
+    QCOMPARE(qvariant_cast<ArtworkReply>(spy.at(0).at(1)).status, 403);
+}
+
+void TstAssetChannel::productionPatch404DoesNotThrow()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("PATCH"),
+                QStringLiteral("/api/collections/items/records/i1"), 404,
+                QByteArrayLiteral("{}"));
+    QNetworkArtworkTransport transport;
+    QSignalSpy spy(transport.transportSignals(), &AssetTransportSignals::finished);
+    transport.patch(http.url(QStringLiteral("/api/collections/items/records/i1")),
+                    QStringLiteral("tok"), QByteArrayLiteral("{\"state\":\"packed\"}"));
+    QVERIFY(spy.wait(5000));
+    QCOMPARE(qvariant_cast<ArtworkReply>(spy.at(0).at(1)).status, 404);
+}
+
+void TstAssetChannel::productionPatch500DoesNotThrow()
+{
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    http.script(QStringLiteral("PATCH"),
+                QStringLiteral("/api/collections/items/records/i1"), 500,
+                QByteArrayLiteral("{}"));
+    QNetworkArtworkTransport transport;
+    QSignalSpy spy(transport.transportSignals(), &AssetTransportSignals::finished);
+    transport.patch(http.url(QStringLiteral("/api/collections/items/records/i1")),
+                    QStringLiteral("tok"), QByteArrayLiteral("{\"state\":\"packed\"}"));
+    QVERIFY(spy.wait(5000));
+    QCOMPARE(qvariant_cast<ArtworkReply>(spy.at(0).at(1)).status, 500);
+}
+
+void TstAssetChannel::productionPatchNoListenerIsStatusZero()
+{
+    QNetworkArtworkTransport transport(200);
+    QSignalSpy spy(transport.transportSignals(), &AssetTransportSignals::finished);
+    transport.patch(QUrl(QStringLiteral("http://127.0.0.1:1/api/collections/items/records/i1")),
+                    QStringLiteral("tok"), QByteArrayLiteral("{\"state\":\"packed\"}"));
+    QVERIFY(spy.wait(2000));
+    QCOMPARE(qvariant_cast<ArtworkReply>(spy.at(0).at(1)).status, 0);
+}
+
 void TstAssetChannel::productionDestroyWhileInFlightDoesNotCrash()
 {
     QTcpServer hang;
@@ -573,7 +676,11 @@ void TstAssetChannel::productionDestroyWhileInFlightDoesNotCrash()
         transport.get(QUrl(QStringLiteral("http://127.0.0.1:%1/hang")
                                .arg(hang.serverPort())),
                       QString());
+        transport.patch(QUrl(QStringLiteral("http://127.0.0.1:%1/hang")
+                                 .arg(hang.serverPort())),
+                        QString(), QByteArrayLiteral("{}"));
     }
+    QCoreApplication::processEvents();
 }
 
 void TstAssetChannel::boundPortIsNotProduction()

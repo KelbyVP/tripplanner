@@ -8,6 +8,7 @@
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
 #include "OccasionDescriptor.h"
+#include "PackingDescriptor.h"
 #include "QNetworkArtworkTransport.h"
 
 #include <QLatin1StringView>
@@ -24,8 +25,9 @@ public:
     AssetChannel occasions{transport, kOccasionDescriptor};
     // Brief 14 K15. A fifth descriptor on the same class and the same transport.
     AssetChannel group{transport, kCheckinDescriptor};
+    AssetChannel packing{transport, kPackingDescriptor};
     DayTripRepository repository{FixtureRepository::instance(), &identity, &occasions,
-                                 &group};
+                                 &group, &packing};
 };
 
 namespace {
@@ -97,6 +99,22 @@ void ArtworkSession::configureFromEnvironment()
         row.channel->setCacheRoot(appData + row.cacheSubdir);
     }
 
+    // Brief 17 K4. Packing is a separate identity. Never copy TP_ARTWORK_EMAIL,
+    // and artwork-client is a hard deny that leaves packing idle with no disk.
+    const QString packingEmail = qEnvironmentVariable("TP_PACKING_EMAIL").trimmed();
+    const QString packingPassword = qEnvironmentVariable("TP_PACKING_PASSWORD");
+    m_impl->packing.setBaseUrl(url);
+    m_impl->packing.setCacheRoot(appData + QLatin1StringView("/packing/"));
+    const bool packingDenied = packingEmail.isEmpty()
+        || packingEmail.compare(QLatin1String("artwork-client@tripplanner.local"),
+                                Qt::CaseInsensitive)
+            == 0;
+    if (!packingDenied) {
+        m_impl->packing.setEmail(packingEmail);
+        m_impl->packing.setPassword(packingPassword);
+    }
+    m_impl->packing.setTripId(qEnvironmentVariable("TP_TRIP_ID").trimmed());
+
     // K17: the trip pick and the voyage date are env only. No production URL,
     // trip id, or reservation is compiled in, and K8 forbids the device clock.
     m_impl->identity.setTripId(qEnvironmentVariable("TP_TRIP_ID").trimmed());
@@ -121,7 +139,7 @@ AssetChannel *ArtworkSession::captionChannel()
 AssetChannel *ArtworkSession::channel(const AssetDescriptor &descriptor)
 {
     AssetChannel *const all[] = {&m_impl->channel, &m_impl->captions, &m_impl->identity,
-                                 &m_impl->occasions, &m_impl->group};
+                                 &m_impl->occasions, &m_impl->group, &m_impl->packing};
     for (AssetChannel *candidate : all) {
         if (candidate->descriptor().name == descriptor.name)
             return candidate;

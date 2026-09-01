@@ -4,6 +4,8 @@
 #include "FixtureRepository.h"
 #include "TimeDomain.h"
 
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 
 namespace {
@@ -83,11 +85,13 @@ int indexOfDate(const QVector<DayIdentityRow> &rows, const QDate &date)
 } // namespace
 
 DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *identity,
-                                     AssetChannel *occasions, AssetChannel *group)
+                                     AssetChannel *occasions, AssetChannel *group,
+                                     AssetChannel *packing)
     : m_fixture(fixture)
     , m_identity(identity)
     , m_occasions(occasions)
     , m_group(group)
+    , m_packing(packing)
 {
     QObject::connect(&m_fixture->notifier(), &TripRepositorySignals::changed,
                      &m_notifier, [this] {
@@ -124,6 +128,14 @@ DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *i
             ensureGroupStarted();
             m_group->refreshGroup();
         });
+    }
+    if (m_packing) {
+        QObject::connect(m_packing->channelSignals(), &AssetChannelSignals::changed,
+                         &m_notifier, [this] { onPackingChanged(); });
+        QObject::connect(m_packing->channelSignals(), &AssetChannelSignals::writeRefused,
+                         &m_notifier, [this](const QString &itemId, int status) {
+                             emit m_notifier.writeRefused(itemId, status);
+                         });
     }
     rebuild();
 }
@@ -301,12 +313,68 @@ RepoError DayTripRepository::lastError() const
 
 bool DayTripRepository::isChecklistMember() const
 {
+    if (m_packing)
+        return m_packing->packCanRead();
     return m_fixture->isChecklistMember();
 }
 
 bool DayTripRepository::canEditChecklist() const
 {
+    if (m_packing)
+        return m_packing->packCanEdit();
     return m_fixture->canEditChecklist();
+}
+
+QJsonArray DayTripRepository::packingPlans() const
+{
+    return m_packing ? m_packing->packPlans() : QJsonArray();
+}
+
+QJsonObject DayTripRepository::packingItemStates() const
+{
+    return m_packing ? m_packing->packItemStates() : QJsonObject();
+}
+
+QString DayTripRepository::packState() const
+{
+    return m_packing ? m_packing->packState() : QStringLiteral("idle");
+}
+
+QString DayTripRepository::packingTravelerId() const
+{
+    return m_packing ? m_packing->packTravelerId() : QString();
+}
+
+QString DayTripRepository::packingWriteMessage() const
+{
+    return m_packing ? m_packing->packWriteMessage() : QString();
+}
+
+void DayTripRepository::setPackingTravelerId(const QString &travelerId)
+{
+    if (m_packing)
+        m_packing->setPackTravelerId(travelerId);
+}
+
+void DayTripRepository::setPacked(const QString &itemId, bool packed)
+{
+    if (m_packing)
+        m_packing->setPacked(itemId, packed);
+}
+
+void DayTripRepository::refreshPack()
+{
+    if (!m_packing)
+        return;
+    const QString tripId = m_identity->identitySnapshot().trip.id;
+    if (!tripId.isEmpty())
+        m_packing->setTripId(tripId);
+    m_packing->ensurePack();
+}
+
+void DayTripRepository::onPackingChanged()
+{
+    emit m_notifier.changed();
 }
 
 QString DayTripRepository::enqueue(const FieldWrite &)

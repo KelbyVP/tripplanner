@@ -74,6 +74,11 @@ public:
         return start(QStringLiteral("POST"), url, bearer, json);
     }
 
+    QString patch(const QUrl &url, const QString &bearer, const QByteArray &json) override
+    {
+        return start(QStringLiteral("PATCH"), url, bearer, json);
+    }
+
     AssetTransportSignals *transportSignals() const override
     {
         return &m_transportSignals;

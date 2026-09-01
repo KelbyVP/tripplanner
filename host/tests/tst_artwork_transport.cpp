@@ -25,6 +25,7 @@ private slots:
     void initTestCase();
     void getReturnsImmediatelyAndDeliversBySignal();
     void postReturnsImmediatelyAndDeliversBySignal();
+    void patchReturnsImmediatelyAndDeliversBySignal();
     void twoGetsDeliverTwoSignals();
     void missingScriptStillAsyncStatusZero();
     void manualDeliverDoesNotFireInsideGet();
@@ -39,6 +40,7 @@ private slots:
     void zeroLengthFileBodyStaysEmptyAt200();
     void translationUnitOmitsNetworkManager();
     void channelHoldsTheTransport();
+    void defaultReplyIsStatusZero();
 };
 
 void TstArtworkTransport::initTestCase()
@@ -82,6 +84,28 @@ void TstArtworkTransport::postReturnsImmediatelyAndDeliversBySignal()
     QCOMPARE(spy.count(), 0);
     QTRY_COMPARE(spy.count(), 1);
     QCOMPARE(spy.at(0).at(0).toString(), id);
+    const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
+    QCOMPARE(reply.status, 200);
+}
+
+void TstArtworkTransport::patchReturnsImmediatelyAndDeliversBySignal()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    scripted.body = QByteArrayLiteral("{\"state\":\"packed\"}");
+    fake.script(QStringLiteral("PATCH"), QStringLiteral("/api/collections/items/records/i1"),
+                scripted);
+
+    QSignalSpy spy(fake.transportSignals(), &AssetTransportSignals::finished);
+    const QString id = fake.patch(
+        QUrl(QStringLiteral("http://artwork-channel.test/api/collections/items/records/i1")),
+        QStringLiteral("tok"), QByteArrayLiteral("{\"state\":\"packed\"}"));
+    QCOMPARE(id, QStringLiteral("r1"));
+    QCOMPARE(spy.count(), 0);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(fake.calls().at(0).method, QStringLiteral("PATCH"));
+    QCOMPARE(fake.calls().at(0).json, QByteArrayLiteral("{\"state\":\"packed\"}"));
     const auto reply = qvariant_cast<ArtworkReply>(spy.at(0).at(1));
     QCOMPARE(reply.status, 200);
 }
@@ -327,6 +351,14 @@ void TstArtworkTransport::channelHoldsTheTransport()
     FakeArtworkTransport fake;
     AssetChannel channel(fake, kArtworkDescriptor);
     QCOMPARE(&channel.transport(), static_cast<IAssetTransport *>(&fake));
+}
+
+void TstArtworkTransport::defaultReplyIsStatusZero()
+{
+    const ArtworkReply reply;
+    QCOMPARE(reply.status, 0);
+    QVERIFY(reply.body.isEmpty());
+    QVERIFY(reply.error.isEmpty());
 }
 
 QTEST_MAIN(TstArtworkTransport)

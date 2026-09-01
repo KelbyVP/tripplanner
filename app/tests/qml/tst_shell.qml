@@ -5,6 +5,7 @@ import TripPlanner
 import TripPlanner.Today
 import TripPlanner.LeaveBy
 import TripPlanner.Ports
+import TripPlanner.Pack
 import TripPlanner.Skin
 
 TestCase {
@@ -67,8 +68,8 @@ TestCase {
         compare(Destinations.tabs[1].launch, undefined)
         compare(Destinations.tabs[0].dark, undefined)
         compare(Destinations.tabOf("ports").page, "ports")
-        compare(Destinations.tabs[2].page, "stub")
-        verify(Destinations.tabs[2].stubLine.length > 0)
+        compare(Destinations.tabs[2].page, "pack")
+        compare(Destinations.tabs[2].stubLine, "")
         compare(Destinations.tabs[3].page, "stub")
         verify(Destinations.tabs[3].stubLine.length > 0)
         compare(Destinations.tabOf("today").page, "today")
@@ -116,6 +117,17 @@ TestCase {
         verify(findNamed(f, "portsScreen"))
         compare(Ports.isEmpty, true)
         compare(Ports.emptyLine, "No ports yet")
+    }
+
+    function test_page_pack_opens_empty_screen() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "pack" })
+        verify(f)
+        compare(f.leaveByOpen, false)
+        compare(f.destination, "pack")
+        compare(f.onDarkPage, false)
+        verify(findNamed(f, "packScreen"))
+        compare(Pack.isEmpty, true)
+        compare(Pack.emptyLine, "No plan on the server.")
     }
 
     function test_back_closes_leaveby() {

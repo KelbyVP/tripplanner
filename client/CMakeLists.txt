@@ -65,6 +65,15 @@ target_link_libraries(TripPlannerPorts PUBLIC
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerPorts)
 
+qt_add_library(TripPlannerPack STATIC
+    PackViewModel.cpp
+)
+target_include_directories(TripPlannerPack PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(TripPlannerPack PUBLIC
+    TripPlannerClient
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerPack)
+
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -90,6 +99,16 @@ qt_add_qml_module(TripPlannerPorts
         TripPlanner.Skin
     QML_FILES
         qml/PortsScreen.qml
+)
+
+qt_add_qml_module(TripPlannerPack
+    URI TripPlanner.Pack
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        TripPlanner.Skin
+    QML_FILES
+        qml/PackScreen.qml
 )
 
 if(TP_BUILD_TESTS)

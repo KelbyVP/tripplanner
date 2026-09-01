@@ -27,6 +27,10 @@ function assertNoPrivateLeak(plan) {
   }
 }
 
+function reasonMissing(value) {
+  return String(value == null ? "" : value).trim() === ""
+}
+
 function validatePlanDraft(plan, opts) {
   var errors = []
   var p = plan || {}
@@ -36,6 +40,23 @@ function validatePlanDraft(plan, opts) {
     if (line.decision && line.decision !== "include") continue
     if (!Array.isArray(line.covers_occasion_ids) || !line.covers_occasion_ids.length) {
       errors.push("include line missing covers_occasion_ids: " + (line.name || i))
+    }
+    if (reasonMissing(line.reason)) {
+      errors.push("include line missing reason: " + (line.name || i))
+    }
+  }
+  var leaveOut = Array.isArray(p.leave_out) ? p.leave_out : []
+  for (var j = 0; j < leaveOut.length; j++) {
+    var left = leaveOut[j] || {}
+    if (reasonMissing(left.reason)) {
+      errors.push("leave-out missing reason: " + (left.name || j))
+    }
+  }
+  var gaps = Array.isArray(p.gaps) ? p.gaps : []
+  for (var g = 0; g < gaps.length; g++) {
+    var gap = gaps[g] || {}
+    if (reasonMissing(gap.reason)) {
+      errors.push("gap missing reason: " + (gap.id || gap.kind || g))
     }
   }
   try {

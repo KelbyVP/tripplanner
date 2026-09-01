@@ -110,6 +110,12 @@ target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::Multimedia)
 tp_add_cpp_test(tst_ports_view_model tst_ports_view_model.cpp
     LIBRARIES TripPlannerPorts
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_pack_view_model tst_pack_view_model.cpp
+    LIBRARIES TripPlannerPack
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_pack_chrome tst_pack_chrome.cpp
+    LIBRARIES TripPlannerPack
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-    LIBRARIES TripPlannerClientplugin TripPlannerPortsplugin)
+    LIBRARIES TripPlannerClientplugin TripPlannerPortsplugin TripPlannerPackplugin)

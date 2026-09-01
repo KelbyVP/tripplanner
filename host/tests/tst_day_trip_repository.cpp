@@ -19,6 +19,7 @@
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
+#include "PackingDescriptor.h"
 #include "fake/FakeArtworkTransport.h"
 
 class TstDayTripRepository : public QObject
@@ -62,6 +63,9 @@ private slots:
     void aDroppedClockStaysAbsentAndMidnightStaysEngaged();
     void anUnpaddedOrOutOfRangeClockIsAbsent();
     void aLiveIncompletePortRowKeepsTheFixtureSentenceOffTheRow();
+
+    void packingWithoutAChannelStaysIdle();
+    void packingRefreshReadsPlansAndEditors();
 
 private:
     FixtureTrip *m_trip{nullptr};
@@ -883,6 +887,136 @@ void TstDayTripRepository::aLiveIncompletePortRowKeepsTheFixtureSentenceOffTheRo
     QVERIFY(!repo.snapshot().visible.ashoreRange.isEmpty());
     QVERIFY(repo.visibleDay()->gangwayOpenMin.has_value());
     QVERIFY(!repo.visibleDay()->allAboardMin.has_value());
+}
+
+void TstDayTripRepository::packingWithoutAChannelStaysIdle()
+{
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    QCOMPARE(repo.packState(), QStringLiteral("idle"));
+    QVERIFY(repo.packingPlans().isEmpty());
+    QVERIFY(repo.packingItemStates().isEmpty());
+    QVERIFY(repo.packingTravelerId().isEmpty());
+    QVERIFY(repo.packingWriteMessage().isEmpty());
+    repo.setPackingTravelerId(QStringLiteral("t1"));
+    repo.setPacked(QStringLiteral("i1"), true);
+    repo.refreshPack();
+    QCOMPARE(repo.packState(), QStringLiteral("idle"));
+}
+
+void TstDayTripRepository::packingRefreshReadsPlansAndEditors()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply auth;
+    auth.status = 200;
+    QJsonObject rec;
+    rec.insert(QStringLiteral("id"), QStringLiteral("u1"));
+    QJsonObject authBody;
+    authBody.insert(QStringLiteral("token"), QStringLiteral("tok"));
+    authBody.insert(QStringLiteral("record"), rec);
+    auth.body = QJsonDocument(authBody).toJson(QJsonDocument::Compact);
+    fake.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/users/auth-with-password"), auth);
+
+    QJsonObject scope;
+    QJsonArray modules;
+    modules.append(QStringLiteral("wardrobe"));
+    scope.insert(QStringLiteral("enabled_modules"), modules);
+    QJsonArray members;
+    members.append(QStringLiteral("u1"));
+    scope.insert(QStringLiteral("members"), members);
+    QJsonArray editors;
+    editors.append(QStringLiteral("u1"));
+    scope.insert(QStringLiteral("editors"), editors);
+    QJsonObject scopesBody;
+    QJsonArray scopeItems;
+    scopeItems.append(scope);
+    scopesBody.insert(QStringLiteral("items"), scopeItems);
+    ArtworkReply scopes;
+    scopes.status = 200;
+    scopes.body = QJsonDocument(scopesBody).toJson(QJsonDocument::Compact);
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
+                scopes);
+
+    QJsonObject line;
+    line.insert(QStringLiteral("item_id"), QStringLiteral("i1"));
+    line.insert(QStringLiteral("name"), QStringLiteral("Hat"));
+    line.insert(QStringLiteral("decision"), QStringLiteral("include"));
+    line.insert(QStringLiteral("reason"), QStringLiteral("Sun."));
+    QJsonObject traveler;
+    traveler.insert(QStringLiteral("id"), QStringLiteral("t1"));
+    QJsonObject user;
+    user.insert(QStringLiteral("id"), QStringLiteral("u1"));
+    traveler.insert(QStringLiteral("user"), user);
+    QJsonObject plan;
+    plan.insert(QStringLiteral("id"), QStringLiteral("p1"));
+    plan.insert(QStringLiteral("status"), QStringLiteral("active"));
+    plan.insert(QStringLiteral("traveler"), traveler);
+    QJsonArray lines;
+    lines.append(line);
+    plan.insert(QStringLiteral("lines"), lines);
+    plan.insert(QStringLiteral("leave_out"), QJsonArray());
+    plan.insert(QStringLiteral("gaps"), QJsonArray());
+    QJsonObject plansBody;
+    QJsonArray planItems;
+    planItems.append(plan);
+    plansBody.insert(QStringLiteral("items"), planItems);
+    ArtworkReply plans;
+    plans.status = 200;
+    plans.body = QJsonDocument(plansBody).toJson(QJsonDocument::Compact);
+    fake.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/packing_plans/records"), plans);
+
+    QJsonObject item;
+    item.insert(QStringLiteral("id"), QStringLiteral("i1"));
+    item.insert(QStringLiteral("state"), QStringLiteral("owned"));
+    QJsonObject itemsBody;
+    QJsonArray itemItems;
+    itemItems.append(item);
+    itemsBody.insert(QStringLiteral("items"), itemItems);
+    ArtworkReply items;
+    items.status = 200;
+    items.body = QJsonDocument(itemsBody).toJson(QJsonDocument::Compact);
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
+                items);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(threeDays()));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    configure(identity, dir.path());
+    AssetChannel packing(fake, kPackingDescriptor);
+    packing.setBaseUrl(kHost);
+    packing.setEmail(QStringLiteral("kelby@example.com"));
+    packing.setPassword(QStringLiteral("secret"));
+    packing.setTripId(QStringLiteral("trip1"));
+    packing.setCacheRoot(dir.path());
+
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &identity, nullptr, nullptr, &packing);
+    QCOMPARE(repo.canEditChecklist(), false);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    repo.refreshPack();
+    QTRY_COMPARE(repo.packState(), QStringLiteral("ready"));
+    QCOMPARE(repo.packingPlans().size(), 1);
+    QVERIFY(repo.canEditChecklist());
+    QVERIFY(repo.isChecklistMember());
+    QCOMPARE(repo.packingTravelerId(), QStringLiteral("t1"));
+    repo.setPackingTravelerId(QStringLiteral("t1"));
+    ArtworkReply patched;
+    patched.status = 200;
+    patched.body = QByteArrayLiteral("{\"id\":\"i1\",\"state\":\"packed\"}");
+    fake.script(QStringLiteral("PATCH"),
+                QStringLiteral("/api/collections/items/records/i1"), patched);
+    repo.setPacked(QStringLiteral("i1"), true);
+    QTRY_COMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+                 QStringLiteral("packed"));
 }
 
 QTEST_MAIN(TstDayTripRepository)

@@ -1,6 +1,7 @@
 #include "QNetworkArtworkTransport.h"
 #include "IAssetTransport.h"
 
+#include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -18,8 +19,8 @@ QNetworkArtworkTransport::~QNetworkArtworkTransport()
     m_inflight.clear();
     for (auto it = inflight.begin(); it != inflight.end(); ++it) {
         QNetworkReply *reply = it.value();
-        QObject::disconnect(reply, nullptr, &m_nam, nullptr);
         reply->abort();
+        QObject::disconnect(reply, nullptr, &m_nam, nullptr);
         reply->deleteLater();
     }
 }
@@ -31,16 +32,22 @@ AssetTransportSignals *QNetworkArtworkTransport::transportSignals() const
 
 QString QNetworkArtworkTransport::get(const QUrl &url, const QString &bearer)
 {
-    return exchange(false, url, bearer, QByteArray());
+    return exchange(QByteArrayLiteral("GET"), url, bearer, QByteArray());
 }
 
 QString QNetworkArtworkTransport::post(const QUrl &url, const QString &bearer,
                                        const QByteArray &json)
 {
-    return exchange(true, url, bearer, json);
+    return exchange(QByteArrayLiteral("POST"), url, bearer, json);
 }
 
-QString QNetworkArtworkTransport::exchange(bool isPost, const QUrl &url,
+QString QNetworkArtworkTransport::patch(const QUrl &url, const QString &bearer,
+                                        const QByteArray &json)
+{
+    return exchange(QByteArrayLiteral("PATCH"), url, bearer, json);
+}
+
+QString QNetworkArtworkTransport::exchange(const QByteArray &verb, const QUrl &url,
                                            const QString &bearer,
                                            const QByteArray &json)
 {
@@ -48,11 +55,14 @@ QString QNetworkArtworkTransport::exchange(bool isPost, const QUrl &url,
     req.setTransferTimeout(m_timeoutMs);
     req.setRawHeader("Authorization", QByteArray("Bearer ") + bearer.toUtf8());
     QNetworkReply *reply = nullptr;
-    if (isPost) {
-        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        reply = m_nam.post(req, json);
-    } else {
+    if (verb == QByteArrayLiteral("GET")) {
         reply = m_nam.get(req);
+    } else {
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        if (verb == QByteArrayLiteral("POST"))
+            reply = m_nam.post(req, json);
+        else
+            reply = m_nam.sendCustomRequest(req, verb, json);
     }
 
     const QString id = QStringLiteral("r%1").arg(++m_nextId);

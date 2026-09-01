@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QLatin1StringView>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <QVector>
 
@@ -135,6 +136,32 @@ struct AssetGroupOps {
     void (*pendingClear)(const QString &root, const QString &actorKey);
 };
 
+/// The packing-plan half of a descriptor (Brief 17 K1, K4, K11, K25).
+///
+/// Artwork, caption, day identity, occasions and check-ins leave every slot
+/// null, so AssetChannel's packing path is inert for them. A sixth asset type
+/// is a descriptor rather than a PackingChannel class. Credentials, last-good
+/// file, wardrobe gates and the items PATCH all arrive here as VALUES.
+struct AssetPackOps {
+    QUrl (*scopesUrl)(const QUrl &base);
+    QUrl (*plansUrl)(const QUrl &base, const QString &tripId);
+    QUrl (*itemsUrl)(const QUrl &base, const QStringList &ids);
+    QUrl (*itemPatchUrl)(const QUrl &base, const QString &itemId);
+    QJsonObject (*patchBody)(const QString &state);
+    /// K4 / K25. Empty and artwork-client are idle before any packing call.
+    bool (*emailAllowed)(const QString &email);
+    QString (*sanitizeEmail)(const QString &email);
+    bool (*isWardrobeMember)(const QJsonArray &scopes, const QString &userId);
+    bool (*isWardrobeEditor)(const QJsonArray &scopes, const QString &userId);
+    /// Drop archived. Prefer active, then packed, then draft per traveler.
+    QJsonArray (*visiblePlans)(const QJsonArray &items);
+    bool (*cacheRead)(const QString &root, const QString &email, const QString &tripId,
+                      QJsonObject *out);
+    bool (*cacheWrite)(const QString &root, const QString &email, const QJsonObject &doc);
+    /// Eligible empty 200 / 404 collection: drop this email's file for this trip.
+    void (*cacheClearTrip)(const QString &root, const QString &email, const QString &tripId);
+};
+
 struct AssetDescriptor {
     QLatin1StringView name;
     QLatin1StringView collection;
@@ -148,6 +175,7 @@ struct AssetDescriptor {
     AssetIdentityOps identity;
     AssetOccasionOps occasions;
     AssetGroupOps group;
+    AssetPackOps pack;
 };
 
 extern const AssetDescriptor kArtworkDescriptor;

@@ -12,6 +12,8 @@
 #include "FixtureRepository.h"
 #include "ITripRepository.h"
 #include "LeaveByViewModel.h"
+#include "PackViewModel.h"
+#include "PackingDescriptor.h"
 #include "PortsViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
@@ -29,6 +31,9 @@ private slots:
     void attachingANullViewModelOfEitherKindIsANoOp();
     void bothAttachOrdersHandPortsTheOneRepository();
     void portsWithoutASessionStaysEmpty();
+    void bothAttachOrdersHandPackTheOneRepository();
+    void packWithoutASessionStaysEmpty();
+    void packingEnvWiresASeparateIdentity();
     void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
     void createAttachesIdleChannelWhenEnvUnset();
     void attachToNullIsNoOp();
@@ -44,6 +49,8 @@ void clearIdentityEnv()
     qunsetenv("TP_URL");
     qunsetenv("TP_ARTWORK_EMAIL");
     qunsetenv("TP_ARTWORK_PASSWORD");
+    qunsetenv("TP_PACKING_EMAIL");
+    qunsetenv("TP_PACKING_PASSWORD");
     qunsetenv("TP_TRIP_ID");
     qunsetenv("TP_TRIP_RESERVATION");
     qunsetenv("TP_LIVE_DATE");
@@ -63,6 +70,7 @@ void TstSessionAttach::init()
     TodayViewModel::setCreateAttach(nullptr);
     LeaveByViewModel::setCreateAttach(nullptr);
     PortsViewModel::setCreateAttach(nullptr);
+    PackViewModel::setCreateAttach(nullptr);
 }
 
 void TstSessionAttach::sessionBindsRepositoryToToday()
@@ -163,6 +171,7 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
     ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<PackViewModel *>(nullptr));
 
     TodayViewModel today(nullptr);
     ArtworkSession::attachTo(&today);
@@ -176,6 +185,7 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
     ArtworkSession::attachTo(static_cast<TodayViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<PackViewModel *>(nullptr));
     QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
     QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
 }
@@ -214,6 +224,55 @@ void TstSessionAttach::portsWithoutASessionStaysEmpty()
     ArtworkSession::attachTo(&ports);
     QCOMPARE(ports.tripRepository(), nullptr);
     QVERIFY(ports.isEmpty());
+}
+
+void TstSessionAttach::bothAttachOrdersHandPackTheOneRepository()
+{
+    {
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+
+        PackViewModel pack(nullptr);
+        ArtworkSession::attachTo(&pack);
+        QCOMPARE(pack.tripRepository(), session->tripRepository());
+        QVERIFY(pack.tripRepository() != FixtureRepository::instance());
+    }
+
+    {
+        PackViewModel pack(nullptr);
+        ArtworkSession::attachTo(&pack);
+        QCOMPARE(pack.tripRepository(), nullptr);
+        QVERIFY(pack.isEmpty());
+
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        QCOMPARE(pack.tripRepository(), session->tripRepository());
+    }
+}
+
+void TstSessionAttach::packWithoutASessionStaysEmpty()
+{
+    PackViewModel pack(nullptr);
+    ArtworkSession::attachTo(&pack);
+    QCOMPARE(pack.tripRepository(), nullptr);
+    QVERIFY(pack.isEmpty());
+}
+
+void TstSessionAttach::packingEnvWiresASeparateIdentity()
+{
+    qputenv("TP_URL", "http://packing.test");
+    qputenv("TP_PACKING_EMAIL", "kelby@example.com");
+    qputenv("TP_PACKING_PASSWORD", "secret");
+    qputenv("TP_TRIP_ID", "trip1");
+    ArtworkSession session;
+    session.configureFromEnvironment();
+    AssetChannel *packing = session.channel(kPackingDescriptor);
+    QVERIFY(packing);
+    QCOMPARE(packing->password(), QStringLiteral("secret"));
 }
 
 void TstSessionAttach::aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack()
