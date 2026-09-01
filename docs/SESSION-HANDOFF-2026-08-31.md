@@ -63,6 +63,80 @@ to grade. Filed `rv-f44000ba` against the session rule: grading is triggered by 
 end`, so a session that never runs `end` escapes grading entirely, and `session.ps1`'s adopt
 path says so in its own comment ("deliberately NOT a review... attribution, not a grade").
 
+## Second pass 2026-08-31: "I want all of it done"
+
+Kelby closed the four open items. Three are done; one is blocked by the network, with evidence.
+
+**PR #67 is open.** `brief-14/group-positions` into `master`, 64 commits.
+https://github.com/KelbyVP/tripplanner/pull/67
+
+**Look-lock crops: done.** `capture-look-lock.ps1` now takes `-Page` (`leaveby` default, `ports`,
+`pack`, `memories`). Fifteen new plates, five skins each, **all fifteen distinct by sha256**. Two
+traps are now closed in the script and in `CLAUDE.md`: the skin assertion samples a **navy** pixel
+on every page and never kraft, because Port and Plain are both kraft `#ffffff` and a kraft sample
+cannot separate them — mislabelled plates being the exact defect the script exists to end; and
+only `leaveby` writes `leaveby-fixture.json`, because the tab pages paint an empty plate off no
+fixture day. The exe now resolves from repo-root `_work/build` first: `client/_work/build` held an
+**Aug 26** binary that predated Ports, Pack and Memories, so a run against it would have plated
+screens that were not in the build.
+
+**Screening: it has an owner.** `docs/design-brief-19-screening.md`, written and unbuilt. It ends
+the loop TDD 01 §6.6 records (Brief 15 K10 to Brief 18 K5 to nobody). **It does not ship screening
+and does not enable share**, and it is explicit about why. Its K3 is the safety inversion: the null
+backend holds everything back and never passes anything, so share is unavailable by construction
+rather than by a flag. Its K7 keeps `ready()` false even once Tier 0 (metadata screenshot rule,
+OCEC eyes) is present, because neither can see a passport or a nude, and a partial screen filling
+the `Proposed` column would be a lie with permanent consequences. The blocking dependency is **K8,
+the model choice, and it is Kelby's** — product-spec §10.7 forbids hosted vision, and no on-device
+content classifier exists in the tree.
+
+**Today/LeaveBy singleton: closed, not deferred.** They keep the fresh-instance shape.
+`app/tests/tst_session_attach.cpp` deletes both and re-creates them in the opposite order to prove
+the Brief 14 K26 cross-attach contract, so a static cache would hand back freed memory; and Today
+owns its `ArtworkSession` as a child, so it never had the shared-session hazard that made Ports
+wrong. Do not "align" the three.
+
+### Production `017` is BLOCKED, and it is a network fact, not a decision
+
+Do not re-litigate this from the repo; it cannot be done from `D:\projects\tripplanner`. Measured
+2026-08-31:
+
+| Probe | Result |
+|---|---|
+| `GET :8091/api/health` | `{"message":"API is healthy.","code":200}` — the API is reachable |
+| `Test-Path Z:\Dad\Coding\TripPlanner\pb` | **False**. No `Z:` on this machine; `Get-PSDrive` lists C, D, E only |
+| `HKCU:\Network` | **empty** — no persistent mapping to restore |
+| TCP 445 to `100.102.12.105` | open |
+| `net use \\100.102.12.105\IPC$` | **System error 67, the network name cannot be found** — SMB is not serving over Tailscale |
+| `Get-SmbShare -CimSession` | WinRM unavailable (not in TrustedHosts, no HTTPS) |
+| `cmdkey /list` | credential is **`TERMSRV/Server-2019`** — Remote Desktop, not file sharing |
+
+The `Z:` in the ops scripts is mapped **on the server**, reached by RDP. From here there is HTTP to
+`:8091` and nothing else.
+
+`migrate-up.mjs` takes `--data <pb_data>` as a local path and refuses while a server holds it
+(`dataDirIsHeldOpen`), so the deploy needs a file copy, a service stop, and local execution. None
+is reachable.
+
+**The migration was deliberately NOT applied over the HTTP API.** PocketBase's superuser API can
+add fields, but doing so would leave `_migrations` with no `017` row, diverge production from the
+migration history, and break the next legitimate `migrate-up`. That is the
+workaround-instead-of-root-cause shape `CLAUDE.md` agreement 6 forbids, on the one system where a
+wrong write is expensive.
+
+**To unblock, on SERVER-2019 over RDP** (order from `docs/SESSION-HANDOFF-2026-08-25.md` §2 — the
+stop is load-bearing, because WAL admits a second writer):
+
+1. `POST /api/backups` for a `pre-017-face-enrollment` rollback point.
+2. Stop the PocketBase service.
+3. Copy `host/pb_migrations/017_face_enrollment.js` and the hook set to the production `pb` folder.
+4. `node host/tools/migrate-up.mjs --data <pb_data>` (libs-only `pb_hooks`; it fails closed on the
+   output, because PocketBase 0.39 exits 0 on a failed migrate).
+5. `register-and-start.ps1 -Restart`.
+6. **Read the three new `users` fields off a live capture.** `verify-prod.ps1` will pass either
+   way: `017` adds fields, and the probe compares only rule strings, row counts and `ids_sha256`,
+   none of which move.
+
 ## Brief 18 — committed
 
 Locked points held: v1 is local review of Brief 15 captures (K1). No Feature folder; ViewModel lives in `client/memories/`. Honest empty is **“Nothing captured.”** The fixture has no `memories` key. Descriptor `kMemoriesDescriptor` on `AssetChannel` under `host/` — no `MemoriesChannel` class. Creds are `TP_MEMORIES_EMAIL` / `TP_MEMORIES_PASSWORD`; `artwork-client@tripplanner.local` stays idle. `ingestRemote` matches `remote_id` only and never appends. `purgeExpired` writes a tombstone. Destinations `id: "memories"`, `stubLine: ""`. Share stays disabled: **“Screening is not ready.”** Banner at most once per calendar day and only when pending count grew. `create()` parents the singleton to `nullptr` (not the QML engine). Duration lines use `m` not `:`. Overlay QML (`MemoryDetail`, `PersonSearch`, `ReviewTray`, `ReviewBanner`) lives in `app/qml/components/` so the Memories QML module does not pull `app/` into `client/.rcc`. `ArtworkSession::attachTo(MemoriesViewModel*)` stores a `QMetaObject::Connection`; do not wrap the ingest lambda in `Qt::UniqueConnection`.
