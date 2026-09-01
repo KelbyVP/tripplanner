@@ -38,11 +38,20 @@ Offline-first trip app for the Norwegian Escape sailing 2026-09-26 → 2026-10-1
 ### Current tree
 
 Branch `brief-14/group-positions` holds Brief 14, the Keel refile (`173bae5`), leftover
-cleanup (`642f61f`), and the Import DAG Layer 2 check. Unique homes are `client/`,
+cleanup (`642f61f`), the Import DAG Layer 2 check, and **Briefs 15-18 plus the `36b0bb76`
+capture review-fix stack**. Unique homes are `client/`,
 `host/`, `kit/`, `app/` plus Features `features/today` and `features/leave-by`.
+There are **no Feature folders for Briefs 15-18** - Capture is `client/capture/`, Ports and
+Pack are `client/`, Memories is `client/memories/`.
 `product_lock` is on. That boolean is only unique homes + root
 `add_subdirectory`. It is not the full Product-lock milestone in `docs/keel.md`.
-`master` is `38f86e6`. Production is at migration `016`.
+
+`origin/master` is **`ce15818`** (it was `38f86e6`; PRs #64, #65 and #66 merged Brief 14
+into it on 2026-08-31). The merge base of this branch with master is `27d12ef`, so master
+has Brief 14 and the branch carries **63 commits master does not** - Brief 15, the capture
+review-fix stack, and Briefs 16-18. PR #66 is MERGED and a later push did not reopen it, so
+those 63 commits have **no open PR**. The branch tip is on origin at `f39e790`.
+Production is at migration `016`; `017_face_enrollment.js` is in the tree only.
 Six pull requests landed on 2026-08-25 in dependency order, each gated on its merged
 content before its PR was merged: #58 `phase-1/model-hooks`, #60 `phase-1/author-admission`,
 #62 `brief-12/ashore-window`, #61 `brief-13/leave-by`, #63 `brief-11/critical-row`,
@@ -79,8 +88,18 @@ The client gate needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer`
 | 9 | **Done, not pushed, no PR opened.** Brief 11 K10, the critical-row rule (2 commits on `brief-11/critical-row`, cut from `brief-13/leave-by` `ee8c92e`). Both `port.transit.ashore` and `port.transit.return` carry kind `transit`, so a rule keyed on kind painted two red rows on every port day. The rule is now a decision over the **day**, taken once in `mapOccasions`: the day's `all_aboard` names a transit row by its `end` when it matches, and otherwise the **last** transit row is red; a day with no transit row is quiet. `all_aboard` reaches the mapper through `mapOccasionItems`, `AssetOccasionOps::map` and `AssetChannel::setOccasionDay`, none of them defaulted. The same branch carries a **server** fix: `013` puts no pattern on the clock columns and `parseShipTime` trims, so `" 16:30"` was a 200 and was what the wire returned; `ashore_lib.normalizeDayAshore` now names the clock columns and `assertDayAshore` writes them back before validating, and `DayIdentityProject::projectRow` trims at the one client wire seam. Gates at branch tip: server `migrations 15/15 collections 34/34 ruled assertions 2194/2194 line 99.69 branch 95.47 clones 0`; client `verify-ui tests 32/32 line 99.19 floor 99`. |
 | 10 | **Built locally. Production `016` applied.** Brief 14, group positions, three commits on `brief-14/group-positions` from `master` `38f86e6`. Migration `016_checkins.js` adds T2 `checkins`. `features/leave-by` holds `GroupLine`; `kCheckinDescriptor` is on `AssetChannel` in `host/`. Gates this session: server `migrations 16/16 collections 35/35 ruled assertions 2376/2376 line 99.65 branch 95.44 clones 0`; client `verify-ui tests 34/34 line 99.14 floor 99`. Manifest `docs/phase-a-depth5-2026-08-25.md`. |
 | 11 | **Built locally, client-only, not pushed.** Brief 15 PR 1–4 on `brief-14/group-positions`. PR 1 CaptureIndex/CaptureClock (`673b10d`, `dd66ace`). PR 2 CaptureController, two-button bar, `--page capture` overlay (`cae105d`, `7735713`, `6176863`). PR 3 `QtMediaSource` voice on the **app** target (`12c0374`, `ad70f4e`, `906278f`). PR 4 CameraView + stills (`4955dbd`, `94c573d`): JPEG 92, EXIF Orientation `0x0112` only, `Capture.cameraOpen` Loader, no shutter `startVideo`. Lives under `client/capture/`, `client/platform/`, `client/qml/CaptureScreen.qml`, `client/qml/capture/CameraView.qml`. No Feature folder, no Network, no Destinations tab. Multimedia links only on `TripPlannerApp` and `tst_qt_capture_sources`. Client QML may `DEPENDENCIES QtMultimedia`; Client does not link `Qt6::Multimedia`. K9 reads typed `DayIdentityRow::shipTimeOffsetMin` only. Gates this session: `PASS verify-ui tests 46/46 coverage line 99.06 floor 99`. Server `tools/verify.ps1` not re-run (client-only). PR 5–10 unbuilt. Next: PR 5 video 1080p60. Ignore draft GitHub PRs 25–33. Handoff `docs/SESSION-HANDOFF-2026-08-30.md`. |
+| 12 | **Done, on origin.** Brief 15 PRs 5-10, capture. PR 5 video 1080p60 (`392fd58` `fcc51f6`), PR 6 faces (`5efe04e` `070b4c3`, migration `017_face_enrollment.js` - **not** 015, which `walks` already took), PR 7 speech (`1256024` `09b9208`), PR 8 import (`602d469` `ae500d0` `806a7a6`), PR 9 scan (`b6b0ad5` `3f10071`), PR 10 clocks (`e6b75bf` `fccdde9` `87d53c5` `4d520e7`). Lives in `client/capture/`, `client/faces/`, `client/speech/`, `client/qml/capture/`. Multimedia links on the **app** target and `tst_qt_capture_sources` only; Client must not link `Qt6::Multimedia`. Handoff `docs/SESSION-HANDOFF-2026-08-31.md`. |
+| 13 | **Done, on origin.** The `36b0bb76` capture review-fix stack: 8 execute-plan PRs, each reviewed to Open: 0, then stacked (`c0d60a8` through `0cbd6c6`). Splits `CaptureController` into `CaptureSession` / `ScanSession`, one EXIF reader / one ORT helper / one `commitFile`, `MediaTake` harvest, `DayShortlist` on `ScanOffer`, a production composition root in `app/main.cpp` that plants no `Fake*`, and a test-file split by seam. |
+| 14 | **Done, on origin.** Brief 16 Ports (`c876f67`) and Brief 17 Pack (`6dac79b`). `PortsViewModel` and `PackViewModel` live in `client/`, no Feature folder. `AshoreWindow` moved `features/today/ashore/` -> `kit/`; `JournalGrain.qml` moved `features/today/qml/` -> `client/qml/` and is a QML_FILE of the module whose URI is **`TripPlanner.Skin`** - screens reach it with `import TripPlanner.Skin`, not a separate import. Packing is `kPackingDescriptor` on `AssetChannel`; creds `TP_PACKING_EMAIL` / `TP_PACKING_PASSWORD`. |
+| 15 | **Done, on origin.** Brief 18 Memories (`c121f4c`). `MemoriesViewModel` in `client/memories/`; `kMemoriesDescriptor` on `AssetChannel`. Overlay QML lives in `app/qml/components/` so the Memories QML module does not pull `app/` into `client/.rcc`. Share ships **disabled** ("Screening is not ready.") - screening has no owner (Brief 15 K10 / Brief 18 K29). Creds `TP_MEMORIES_EMAIL` / `TP_MEMORIES_PASSWORD`. |
+| - | **Verified at branch tip `f39e790` on 2026-08-31** (both gates re-run, not quoted from an older session): server `PASS  migrations 17/17  collections 35/35 ruled  assertions 2426/2426  coverage line 99.63 branch 95.32  clones 0`. |
+| 16 | **Ports singleton fix, 2026-08-31.** `PortsViewModel::create()` allocated a fresh instance on every call and never set ownership, so each QML engine got its own model, re-attached it to the shared `ArtworkSession`, and left the engine free to collect an object C++ still pointed at. It now caches one instance and sets `QQmlEngine::CppOwnership`, matching `PackViewModel` and `MemoriesViewModel`. `tst_ports_view_model.cpp` gained `createCallsAttachOnce`, declared **before** `createWithoutAttachStaysEmpty` because that test builds the same cached singleton with no attach installed. `TodayViewModel::create` and `LeaveByViewModel::create` still carry the old shape - shipped Feature code, deliberately not changed here. |
 
-Two sibling branches sit outside the wave order, both unpushed. `phase-1/author-admission`
+Two sibling branches sit outside the wave order. **Both are on origin and both are fully
+absorbed into `brief-14/group-positions`** - `git cherry brief-14/group-positions <branch>`
+reports no unique commit for either, and the same holds for `recovery/i3-rewire-2026-08-22`
+and `phase-1/model-hooks`. (This paragraph said "both unpushed" until 2026-08-31; that was
+stale on both counts.) `phase-1/author-admission`
 (`eb3a74d`, cut from `phase-1/model-hooks` `640b066`) closes PR #58's own review finding: the create
 kernel admitted a row without admitting its author, so `scope_lib.assertCreateAuthor` now requires
 `created_by` non-empty and in the effective scope's members, `AFTER_WRITE.tasks` ties a task's scope

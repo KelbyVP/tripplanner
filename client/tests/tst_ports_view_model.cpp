@@ -5,6 +5,7 @@
 #include <QtTest>
 #include <QDate>
 #include <QFile>
+#include <QQmlEngine>
 #include <QSignalSpy>
 
 #include "AshoreWindow.h"
@@ -17,6 +18,7 @@ class TstPortsViewModel : public QObject
 
 private slots:
     void emptyPlateHasThreeWordsAndNoRows();
+    void createCallsAttachOnce();
     void createWithoutAttachStaysEmpty();
     void setRowsFiltersSeventeenToEleven();
     void setRowsDropsSeaEmptyNameAndForeignKind();
@@ -48,6 +50,13 @@ private slots:
 };
 
 namespace {
+
+int g_attachCalls = 0;
+
+void markAttach(PortsViewModel *)
+{
+    ++g_attachCalls;
+}
 
 DayRow day(const QDate &date, const QString &kind, const QString &portName,
            const QString &country, const QString &id = QString())
@@ -151,7 +160,26 @@ void TstPortsViewModel::createWithoutAttachStaysEmpty()
     QVERIFY(ports);
     QVERIFY(ports->isEmpty());
     QCOMPARE(ports->tripRepository(), nullptr);
-    delete ports;
+}
+
+// Runs before createWithoutAttachStaysEmpty on purpose: that one builds the same cached
+// singleton with no attach installed, and once it exists this test can never see the attach.
+// Ports is a QML_SINGLETON. Pack and Memories cache the instance and keep it on C++
+// ownership; Ports did neither, so every engine got a fresh model, attached it to the
+// shared session again, and left the engine free to collect an object C++ still held.
+void TstPortsViewModel::createCallsAttachOnce()
+{
+    g_attachCalls = 0;
+    PortsViewModel::setCreateAttach(&markAttach);
+    QQmlEngine engine;
+    PortsViewModel *first = PortsViewModel::create(&engine, nullptr);
+    QVERIFY(first);
+    QCOMPARE(g_attachCalls, 1);
+    PortsViewModel *second = PortsViewModel::create(&engine, nullptr);
+    QCOMPARE(second, first);
+    QCOMPARE(g_attachCalls, 1);
+    QCOMPARE(QQmlEngine::objectOwnership(first), QQmlEngine::CppOwnership);
+    PortsViewModel::setCreateAttach(nullptr);
 }
 
 void TstPortsViewModel::setRowsFiltersSeventeenToEleven()

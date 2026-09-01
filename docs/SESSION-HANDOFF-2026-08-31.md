@@ -13,10 +13,55 @@ Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **level with 
 | What | State |
 | --- | --- |
 | Work | Brief 18 Memories committed. Briefs 15–18 are in the tree. |
-| Origin tip | `c121f4c` Ship Brief 18 Memories. Pushed 2026-08-31; `c876f67..c121f4c` carried Briefs 17 and 18. Local and origin level. |
+| Origin tip | Moves with each push; `c121f4c` was the last **product** commit (Brief 18). `c876f67..c121f4c` carried Briefs 17 and 18 on 2026-08-31; doc-only commits followed. Check `git log --oneline -1 origin/brief-14/group-positions` rather than trusting this cell. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. Still migration `016`. `017_face_enrollment.js` is in the tree only. |
 
 **`origin/master` is `ce15818`, not `38f86e6`** - it moved while this branch was local, absorbing Brief 14 through merged PRs #64, #65 and #66. The merge base with master is `27d12ef` (the Brief 14 docs commit), so master already has Brief 14 and the branch carries **62 commits master does not**: Brief 15, the `36b0bb76` capture review-fix stack, and Briefs 16–18. PR #66 is **MERGED**, and pushing to the branch afterwards did not reopen it - there is **no open PR** for those 62 commits. Opening one is Kelby's call. Ignore draft GitHub PRs 25–33.
+
+## Ownership sweep 2026-08-31 (Claude is now the only worker)
+
+Kelby: "You're the only worker that is now working on Tripplanner." Sweep result:
+
+**Nothing was lost.** Working tree clean (only the allowlisted untracked `handoff.md`), no
+stashes, one worktree, branch level with origin. Every `execute-plan/*` and sibling branch was
+checked with `git cherry` against `brief-14/group-positions`: `phase-1/author-admission`,
+`fix/verify-prod-append-only`, `recovery/i3-rewire-2026-08-22` and `phase-1/model-hooks` all
+report **zero** unique commits, so they are fully absorbed and are stale refs, not lost work.
+The one exception is `fix/comfy-keep-resident` (`3868745`), a single commit with no
+patch-equivalent anywhere on the live line - left alone, it predates this wave.
+
+**Both gates re-run at the tip.** These are this session's own runs, not quotes from an older one:
+
+```
+PASS  migrations 17/17  collections 35/35 ruled  assertions 2426/2426  coverage line 99.63 branch 95.32  clones 0
+PASS verify-ui  tests 78/78  coverage line 99.19 floor 99  branch n/a (MSVC reports no branch number)
+```
+
+**One real defect found and fixed.** `PortsViewModel::create()` allocated a fresh instance on
+every call and never set object ownership. Ports is a `QML_SINGLETON`, so each QML engine got
+its own model, re-ran `g_createAttach` against the shared `ArtworkSession`, and left the engine
+holding JavaScript ownership of an object C++ still pointed at. It now caches one instance and
+sets `QQmlEngine::CppOwnership`, matching `PackViewModel` and `MemoriesViewModel`. TDD: the new
+`createCallsAttachOnce` failed first with `Compared QObject pointers are not the same`, then
+passed. **Declare it before `createWithoutAttachStaysEmpty`** - that test builds the same cached
+singleton with no attach installed, and once the instance exists the attach can never be
+observed. `TodayViewModel::create` and `LeaveByViewModel::create` still carry the old shape;
+they are shipped Feature code and were deliberately left alone. That is an open decision.
+
+**Practicum.** `work-20260831-4b823d4b-a1` (Cursor Grok 4.6, Briefs 16-17) had closed
+`abandoned` with zero commits and had never been graded. Its two commits were attached by hand
+and `praxis/review.ps1` was run on it: 5 findings, 9 of 9 disciplines graded, 4 at D or F. Two
+of its findings were **false** and are retired (`rv-0f134f94`, `rv-00e9fa85`): both claimed
+`JournalGrain` is unresolvable in `PortsScreen`/`PackScreen`. It is not - `JournalGrain.qml` is
+a `QML_FILE` of the module whose URI is `TripPlanner.Skin`, and every screen imports exactly
+that. `qmllint` and `tst_ports_screen.qml` pass. The finding that PortsViewModel's `create()`
+misbehaves (`rv-ebe935c1`) was **correct** and is what led to the fix above.
+
+**16 commits remain unattributable** - the `36b0bb76` capture stack, `efac1a7`, and `c121f4c`
+(Brief 18) were committed by grok-cli sessions that opened no attempt at all, so no row exists
+to grade. Filed `rv-f44000ba` against the session rule: grading is triggered by `session.ps1
+end`, so a session that never runs `end` escapes grading entirely, and `session.ps1`'s adopt
+path says so in its own comment ("deliberately NOT a review... attribution, not a grade").
 
 ## Brief 18 — committed
 

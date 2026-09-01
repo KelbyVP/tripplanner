@@ -122,10 +122,17 @@ PortsViewModel::PortsViewModel(QObject *parent)
 
 PortsViewModel *PortsViewModel::create(QQmlEngine *, QJSEngine *)
 {
-    auto *viewModel = new PortsViewModel(nullptr);
-    if (g_createAttach)
-        g_createAttach(viewModel);
-    return viewModel;
+    // One instance for every engine, on C++ ownership, matching Pack and Memories. A fresh
+    // model per engine re-attached itself to the shared session and left the engine free to
+    // collect an object ArtworkSession still pointed at.
+    static PortsViewModel *instance = nullptr;
+    if (!instance) {
+        instance = new PortsViewModel(nullptr);
+        if (g_createAttach)
+            g_createAttach(instance);
+    }
+    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
 }
 
 void PortsViewModel::setTripRepository(ITripRepository *repo)
