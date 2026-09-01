@@ -130,6 +130,26 @@ void CaptureController::setIndex(CaptureIndex *index)
     m_scan->setIndex(index);
 }
 
+CaptureIndex *CaptureController::index() const
+{
+    return m_session.index();
+}
+
+FaceIndex *CaptureController::faceIndex() const
+{
+    return m_session.faceIndex();
+}
+
+ImportResult CaptureController::approve(const QString &key)
+{
+    return m_scan->approve(key);
+}
+
+void CaptureController::ensureProduction()
+{
+    wireProduction();
+}
+
 void CaptureController::setFaceIndex(FaceIndex *index)
 {
     m_session.setFaceIndex(index);

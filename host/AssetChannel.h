@@ -6,6 +6,7 @@
 #include "GroupFeed.h"
 #include "IAssetTransport.h"
 
+#include <QByteArray>
 #include <QDate>
 #include <QDateTime>
 #include <QHash>
@@ -18,6 +19,11 @@
 #include <QUrl>
 #include <QVector>
 #include <functional>
+
+struct MemoryFetch {
+    CaptureRecord record;
+    QByteArray bytes;
+};
 
 class AssetChannelSignals : public QObject
 {
@@ -139,6 +145,14 @@ public:
     /// Optimistic check-off. Returns false when the tap is a no-op.
     bool setPacked(const QString &itemId, bool packed);
 
+    // Brief 18 memories. Inert unless the descriptor carries memories ops.
+    /// Auth then GET list (paged) and file-token GET. Idle without traveler email.
+    void ensureMemories();
+    void refreshMemories();
+    QString memoryState() const;
+    QString memoryLastError() const;
+    QVector<MemoryFetch> memoryRows() const;
+
     void ensurePostcard();
     void prefetchPostcard();
     /// Queue a unique postcard for one occasion. Offline POSTs are persisted.
@@ -258,6 +272,13 @@ private:
     bool m_packCanRead{false};
     bool m_packInFlight{false};
     bool m_packLoaded{false};
+    QString m_memState{QStringLiteral("idle")};
+    QString m_memError;
+    QVector<MemoryFetch> m_memRows;
+    QVector<QJsonObject> m_memItems;
+    int m_memPage{1};
+    int m_memDownloadAt{0};
+    bool m_memInFlight{false};
     ArtworkEnsure m_ensure;
     bool m_running{false};
     QVector<AssetJob> m_queue;
@@ -327,6 +348,9 @@ private:
     QJsonObject packCacheDoc() const;
     QStringList packIncludeIds() const;
     QJsonObject selectedPackPlan() const;
+    void listMemories(int page);
+    void downloadMemoryFiles();
+    void finishMemories(const QString &state, const QString &error);
     void resetPipeline();
     void pump();
     void finishChain();

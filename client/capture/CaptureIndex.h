@@ -54,6 +54,7 @@ struct CaptureRecord {
     QString reviewState;
     QString trashAfter;
     QString backup;
+    QString createdBy;
     QString remoteId;
 };
 
@@ -103,6 +104,10 @@ public:
     virtual int purgeExpired() = 0;
     virtual bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) = 0;
     virtual bool canPromote(const QString &id) const = 0;
+    virtual QString mediaRoot() const { return {}; }
+    virtual bool isProtected(const QString &) const { return false; }
+    virtual QVector<QJsonObject> tombstones() const { return {}; }
+    virtual QVector<QJsonObject> conflicts() const { return {}; }
 };
 
 /// Disk ledger at <root>/index.json. Tests inject a temp root; an empty root
@@ -134,6 +139,11 @@ public:
     int purgeExpired() override;
     bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override;
     bool canPromote(const QString &id) const override;
+    QString mediaRoot() const override;
+    bool isProtected(const QString &id) const override;
+    QVector<QJsonObject> tombstones() const override;
+    QVector<QJsonObject> conflicts() const override;
+    void setAuthedUserId(const QString &userId);
 
 private:
     QString indexPath() const;
@@ -150,4 +160,7 @@ private:
     mutable bool m_blocked{false};
     mutable QVector<CaptureRecord> m_entries;
     mutable QVector<QJsonObject> m_clocks;
+    mutable QVector<QJsonObject> m_tombstones;
+    mutable QVector<QJsonObject> m_conflicts;
+    QString m_authedUserId;
 };

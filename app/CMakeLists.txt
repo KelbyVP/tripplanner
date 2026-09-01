@@ -14,6 +14,7 @@ target_link_libraries(TripPlannerCore PUBLIC
     TripPlannerLeaveBy
     TripPlannerPorts
     TripPlannerPack
+    TripPlannerMemories
     TripPlannerHost
     TripPlannerClient
     TripPlannerKit
@@ -48,6 +49,7 @@ qt_add_qml_module(TripPlannerCore
         TripPlanner.LeaveBy
         TripPlanner.Ports
         TripPlanner.Pack
+        TripPlanner.Memories
         TripPlanner.Skin
     QML_FILES
         qml/main.qml
@@ -56,6 +58,10 @@ qt_add_qml_module(TripPlannerCore
         qml/StubScreen.qml
         qml/components/JillBottomNav.qml
         qml/components/NavIcon.qml
+        qml/components/MemoryDetail.qml
+        qml/components/PersonSearch.qml
+        qml/components/ReviewTray.qml
+        qml/components/ReviewBanner.qml
     RESOURCES
         ${TP_CLIENT_ASSETS}/fixtures/escape_day6.json
         ${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json
@@ -96,7 +102,7 @@ target_sources(TripPlannerApp PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture/OcecEyeBackend.cpp")
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
-    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerClientplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerClientplugin
     TripPlannerNetwork TripPlannerAttach
     Qt6::Multimedia)
 

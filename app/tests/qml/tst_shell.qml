@@ -6,6 +6,7 @@ import TripPlanner.Today
 import TripPlanner.LeaveBy
 import TripPlanner.Ports
 import TripPlanner.Pack
+import TripPlanner.Memories
 import TripPlanner.Skin
 
 TestCase {
@@ -70,8 +71,8 @@ TestCase {
         compare(Destinations.tabOf("ports").page, "ports")
         compare(Destinations.tabs[2].page, "pack")
         compare(Destinations.tabs[2].stubLine, "")
-        compare(Destinations.tabs[3].page, "stub")
-        verify(Destinations.tabs[3].stubLine.length > 0)
+        compare(Destinations.tabs[3].page, "memories")
+        compare(Destinations.tabs[3].stubLine, "")
         compare(Destinations.tabOf("today").page, "today")
         compare(Destinations.tabOf("nowhere").id, "today")
     }

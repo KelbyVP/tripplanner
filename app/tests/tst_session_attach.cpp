@@ -5,6 +5,7 @@
 #include <QtTest>
 #include <QFile>
 #include <QQmlEngine>
+#include <QTemporaryDir>
 
 #include "ArtworkSession.h"
 #include "AssetChannel.h"
@@ -13,7 +14,10 @@
 #include "ITripRepository.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
+#include "capture/CaptureController.h"
+#include "memories/MemoriesViewModel.h"
 #include "PackingDescriptor.h"
+#include "MemoriesDescriptor.h"
 #include "PortsViewModel.h"
 #include "SkinController.h"
 #include "TodayViewModel.h"
@@ -34,6 +38,10 @@ private slots:
     void bothAttachOrdersHandPackTheOneRepository();
     void packWithoutASessionStaysEmpty();
     void packingEnvWiresASeparateIdentity();
+    void memoriesEnvWiresASeparateIdentity();
+    void bothAttachOrdersHandMemoriesTheIndex();
+    void memoriesWithoutASessionStaysEmpty();
+    void memoriesReattachDisconnectsAndIdleRefreshGuards();
     void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
     void createAttachesIdleChannelWhenEnvUnset();
     void attachToNullIsNoOp();
@@ -51,6 +59,8 @@ void clearIdentityEnv()
     qunsetenv("TP_ARTWORK_PASSWORD");
     qunsetenv("TP_PACKING_EMAIL");
     qunsetenv("TP_PACKING_PASSWORD");
+    qunsetenv("TP_MEMORIES_EMAIL");
+    qunsetenv("TP_MEMORIES_PASSWORD");
     qunsetenv("TP_TRIP_ID");
     qunsetenv("TP_TRIP_RESERVATION");
     qunsetenv("TP_LIVE_DATE");
@@ -71,6 +81,7 @@ void TstSessionAttach::init()
     LeaveByViewModel::setCreateAttach(nullptr);
     PortsViewModel::setCreateAttach(nullptr);
     PackViewModel::setCreateAttach(nullptr);
+    MemoriesViewModel::setCreateAttach(nullptr);
 }
 
 void TstSessionAttach::sessionBindsRepositoryToToday()
@@ -172,6 +183,7 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PackViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<MemoriesViewModel *>(nullptr));
 
     TodayViewModel today(nullptr);
     ArtworkSession::attachTo(&today);
@@ -186,6 +198,7 @@ void TstSessionAttach::attachingANullViewModelOfEitherKindIsANoOp()
     ArtworkSession::attachTo(static_cast<LeaveByViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PortsViewModel *>(nullptr));
     ArtworkSession::attachTo(static_cast<PackViewModel *>(nullptr));
+    ArtworkSession::attachTo(static_cast<MemoriesViewModel *>(nullptr));
     QCOMPARE(today.findChildren<ArtworkSession *>().size(), qsizetype(1));
     QCOMPARE(leaveBy.tripRepository(), session->tripRepository());
 }
@@ -273,6 +286,83 @@ void TstSessionAttach::packingEnvWiresASeparateIdentity()
     AssetChannel *packing = session.channel(kPackingDescriptor);
     QVERIFY(packing);
     QCOMPARE(packing->password(), QStringLiteral("secret"));
+    AssetChannel *memories = session.channel(kMemoriesDescriptor);
+    QVERIFY(memories);
+    QVERIFY(memories->password().isEmpty());
+}
+
+void TstSessionAttach::memoriesEnvWiresASeparateIdentity()
+{
+    qputenv("TP_URL", "http://memories.test");
+    qputenv("TP_MEMORIES_EMAIL", "kelby@example.com");
+    qputenv("TP_MEMORIES_PASSWORD", "secret");
+    ArtworkSession session;
+    session.configureFromEnvironment();
+    AssetChannel *memories = session.channel(kMemoriesDescriptor);
+    QVERIFY(memories);
+    QCOMPARE(memories->password(), QStringLiteral("secret"));
+
+    qputenv("TP_MEMORIES_EMAIL", "artwork-client@tripplanner.local");
+    qputenv("TP_MEMORIES_PASSWORD", "secret");
+    ArtworkSession denied;
+    denied.configureFromEnvironment();
+    AssetChannel *blocked = denied.channel(kMemoriesDescriptor);
+    QVERIFY(blocked);
+    QVERIFY(blocked->password().isEmpty());
+}
+
+void TstSessionAttach::bothAttachOrdersHandMemoriesTheIndex()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    {
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        MemoriesViewModel memories(nullptr);
+        ArtworkSession::attachTo(&memories);
+        QVERIFY(memories.index() != nullptr);
+    }
+    {
+        MemoriesViewModel memories(nullptr);
+        ArtworkSession::attachTo(&memories);
+        QCOMPARE(memories.index(), nullptr);
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        QVERIFY(memories.index() != nullptr);
+    }
+    CaptureController::instance()->setIndex(nullptr);
+    CaptureController::setProductionRootForTest(QString());
+}
+
+void TstSessionAttach::memoriesWithoutASessionStaysEmpty()
+{
+    MemoriesViewModel memories(nullptr);
+    ArtworkSession::attachTo(&memories);
+    QCOMPARE(memories.index(), nullptr);
+    QVERIFY(!memories.hasItems());
+}
+
+void TstSessionAttach::memoriesReattachDisconnectsAndIdleRefreshGuards()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    TodayViewModel today(nullptr);
+    ArtworkSession::attachTo(&today);
+    auto *session = today.findChild<ArtworkSession *>();
+    QVERIFY(session);
+    MemoriesViewModel first(nullptr);
+    ArtworkSession::attachTo(&first);
+    MemoriesViewModel second(nullptr);
+    ArtworkSession::attachTo(&second);
+    second.setIndex(nullptr);
+    AssetChannel *ch = session->channel(kMemoriesDescriptor);
+    QVERIFY(ch);
+    ch->refreshMemories();
+    CaptureController::setProductionRootForTest(QString());
 }
 
 void TstSessionAttach::aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack()

@@ -9,7 +9,7 @@ QtObject {
         { id: "pack", label: "Pack",
           stubLine: "", page: "pack" },
         { id: "memories", label: "Memories",
-          stubLine: "Captures arrive in a later slice.", page: "stub" }
+          stubLine: "", page: "memories" }
     ]
 
     /// The table row for a destination id. An unknown id reads as Today.

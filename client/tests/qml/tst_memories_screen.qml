@@ -1,0 +1,47 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtTest
+import TripPlanner.Memories
+import TripPlanner.Skin
+
+TestCase {
+    name: "MemoriesScreen"
+    when: windowShown
+    width: 400
+    height: 700
+
+    Component {
+        id: screen
+        MemoriesScreen {
+            width: 400
+            height: 700
+        }
+    }
+
+    function findNamed(root, name) {
+        if (!root)
+            return null
+        if (root.objectName === name)
+            return root
+        var kids = root.children
+        if (kids) {
+            for (var i = 0; i < kids.length; ++i) {
+                var hit = findNamed(kids[i], name)
+                if (hit)
+                    return hit
+            }
+        }
+        return null
+    }
+
+    function test_empty_plate_binds_memories_empty_line() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        compare(item.showingEmpty, true)
+        compare(Memories.hasItems, false)
+        var empty = findNamed(item, "memoriesEmpty")
+        verify(empty)
+        compare(empty.text, Memories.emptyLine)
+        compare(Memories.emptyLine, "Nothing captured.")
+    }
+}

@@ -7,6 +7,7 @@
 #include "DayIdentityProject.h"
 #include "DayTripRepository.h"
 #include "FixtureRepository.h"
+#include "MemoriesDescriptor.h"
 #include "OccasionDescriptor.h"
 #include "PackingDescriptor.h"
 #include "QNetworkArtworkTransport.h"
@@ -26,6 +27,7 @@ public:
     // Brief 14 K15. A fifth descriptor on the same class and the same transport.
     AssetChannel group{transport, kCheckinDescriptor};
     AssetChannel packing{transport, kPackingDescriptor};
+    AssetChannel memories{transport, kMemoriesDescriptor};
     DayTripRepository repository{FixtureRepository::instance(), &identity, &occasions,
                                  &group, &packing};
 };
@@ -115,6 +117,19 @@ void ArtworkSession::configureFromEnvironment()
     }
     m_impl->packing.setTripId(qEnvironmentVariable("TP_TRIP_ID").trimmed());
 
+    const QString memoriesEmail = qEnvironmentVariable("TP_MEMORIES_EMAIL").trimmed();
+    const QString memoriesPassword = qEnvironmentVariable("TP_MEMORIES_PASSWORD");
+    m_impl->memories.setBaseUrl(url);
+    m_impl->memories.setCacheRoot(appData + QLatin1StringView("/memories/"));
+    const bool memoriesDenied = memoriesEmail.isEmpty()
+        || memoriesEmail.compare(QLatin1String("artwork-client@tripplanner.local"),
+                                   Qt::CaseInsensitive)
+            == 0;
+    if (!memoriesDenied) {
+        m_impl->memories.setEmail(memoriesEmail);
+        m_impl->memories.setPassword(memoriesPassword);
+    }
+
     // K17: the trip pick and the voyage date are env only. No production URL,
     // trip id, or reservation is compiled in, and K8 forbids the device clock.
     m_impl->identity.setTripId(qEnvironmentVariable("TP_TRIP_ID").trimmed());
@@ -139,7 +154,8 @@ AssetChannel *ArtworkSession::captionChannel()
 AssetChannel *ArtworkSession::channel(const AssetDescriptor &descriptor)
 {
     AssetChannel *const all[] = {&m_impl->channel, &m_impl->captions, &m_impl->identity,
-                                 &m_impl->occasions, &m_impl->group, &m_impl->packing};
+                                 &m_impl->occasions, &m_impl->group, &m_impl->packing,
+                                 &m_impl->memories};
     for (AssetChannel *candidate : all) {
         if (candidate->descriptor().name == descriptor.name)
             return candidate;

@@ -20,6 +20,10 @@ tp_add_cpp_test(tst_packing_channel tst_packing_channel.cpp
     RESOURCES
     LIBRARIES TripPlannerHost
     INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_memories_channel tst_memories_channel.cpp
+    RESOURCES
+    LIBRARIES TripPlannerHost
+    INCLUDES ${TP_HOST_FAKES})
 tp_add_cpp_test(tst_occasion_mapper tst_occasion_mapper.cpp
     LIBRARIES TripPlannerHost)
 tp_add_cpp_test(tst_occasion_descriptor tst_occasion_descriptor.cpp

@@ -118,6 +118,7 @@ double CaptureSession::level() const
 }
 
 CaptureIndex *CaptureSession::index() const { return m_index; }
+FaceIndex *CaptureSession::faceIndex() const { return m_faceIndex; }
 StorageSource *CaptureSession::storage() const { return m_storage; }
 ClockSource *CaptureSession::clock() const { return m_clock; }
 IPlatformServices *CaptureSession::platform() const { return m_platform; }

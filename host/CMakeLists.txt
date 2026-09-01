@@ -8,6 +8,8 @@ set(TP_SOURCES
     OccasionDescriptor.cpp
     CheckinDescriptor.cpp
     PackingDescriptor.cpp
+    MemoriesDescriptor.cpp
+    AssetChannelMemories.cpp
     AssetReplyRouter.cpp
     ArtworkPipelineLog.cpp
     DayTripRepository.cpp

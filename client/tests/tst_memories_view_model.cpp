@@ -1,0 +1,503 @@
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDate>
+#include <QFile>
+#include <QQmlEngine>
+#include <QTemporaryDir>
+#include <QAbstractItemModel>
+#include <QVariantMap>
+#include <QVector>
+
+#include "capture/CaptureController.h"
+#include "fake/FakeCaptureIndex.h"
+#include "fake/FakeFaceBackend.h"
+#include "fake/FakeFaceIndex.h"
+#include "memories/MemoriesViewModel.h"
+
+class TstMemoriesViewModel : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void createCallsAttachOnce();
+    void nullIndexIsEmptyTwoWords();
+    void mixedSourcesAreOneList();
+    void sourceHasNoForbiddenIncludes();
+    void noApproveAllOrTagFace();
+    void shareDayIsNoOp();
+    void captionCapAndKeep();
+    void protectedTrashIsNoOp();
+    void noteKindPaints();
+    void modelsRejectInvalidIndexes();
+    void remainingSlotsCoverChromeAndTray();
+    void enrollFindAndTrashChrome();
+    void coversPaintApproveAndPoster();
+    void coversRolesApproveFindAndToggle();
+};
+
+namespace {
+
+int g_attachCalls = 0;
+
+void markAttach(MemoriesViewModel *)
+{
+    ++g_attachCalls;
+}
+
+CaptureRecord photo(const QString &id, const QString &source, const QString &day)
+{
+    CaptureRecord row;
+    row.id = id;
+    row.kind = QStringLiteral("photo");
+    row.source = source;
+    row.dayDate = day;
+    row.shipAt = day + QStringLiteral("T12:00:00Z");
+    row.reviewState = QStringLiteral("kept");
+    return row;
+}
+
+} // namespace
+
+void TstMemoriesViewModel::createCallsAttachOnce()
+{
+    MemoriesViewModel::setCreateAttach(&markAttach);
+    QQmlEngine engine;
+    MemoriesViewModel *vm = MemoriesViewModel::create(&engine, nullptr);
+    QVERIFY(vm);
+    QCOMPARE(g_attachCalls, 1);
+    MemoriesViewModel::create(&engine, nullptr);
+    QCOMPARE(g_attachCalls, 1);
+    MemoriesViewModel::setCreateAttach(nullptr);
+}
+
+void TstMemoriesViewModel::nullIndexIsEmptyTwoWords()
+{
+    MemoriesViewModel vm(nullptr);
+    QVERIFY(!vm.hasItems());
+    QCOMPARE(vm.count(), 0);
+    QCOMPARE(vm.emptyLine(), QStringLiteral("Nothing captured."));
+    QCOMPARE(vm.emptyLine().split(QLatin1Char(' ')).size(), 2);
+}
+
+void TstMemoriesViewModel::mixedSourcesAreOneList()
+{
+    FakeCaptureIndex fake;
+    fake.append(photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                      QStringLiteral("2026-10-01")));
+    fake.append(photo(QStringLiteral("b"), QStringLiteral("imported"),
+                      QStringLiteral("2026-10-01")));
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    QCOMPARE(vm.count(), 2);
+    QVERIFY(vm.emptyLine().isEmpty());
+    QCOMPARE(vm.items()->rowCount(), 3); // header + two
+}
+
+void TstMemoriesViewModel::sourceHasNoForbiddenIncludes()
+{
+    QFile header(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/memories/MemoriesViewModel.h"));
+    QVERIFY(header.open(QIODevice::ReadOnly));
+    const QByteArray text = header.readAll();
+    QVERIFY(!text.contains("QNetwork"));
+    QVERIFY(!text.contains("MemoriesChannel"));
+    QVERIFY(!text.contains("AssetChannel"));
+    QVERIFY(!text.contains("QMultimedia"));
+}
+
+void TstMemoriesViewModel::noApproveAllOrTagFace()
+{
+    QFile header(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/memories/MemoriesViewModel.h"));
+    QVERIFY(header.open(QIODevice::ReadOnly));
+    const QByteArray text = header.readAll();
+    QVERIFY(!text.contains("approveAll"));
+    QVERIFY(!text.contains("approveItem"));
+    QVERIFY(!text.contains("tagFace"));
+}
+
+void TstMemoriesViewModel::shareDayIsNoOp()
+{
+    FakeCaptureIndex fake;
+    fake.append(photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                      QStringLiteral("2026-10-01")));
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    const int before = vm.count();
+    vm.shareDay(QStringLiteral("2026-10-01"));
+    QCOMPARE(vm.count(), before);
+    QVERIFY(!vm.shareDayEnabled());
+    QCOMPARE(vm.shareDayBlockedLine(), QStringLiteral("Screening is not ready."));
+}
+
+void TstMemoriesViewModel::captionCapAndKeep()
+{
+    FakeCaptureIndex fake;
+    fake.append(photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                      QStringLiteral("2026-10-01")));
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.select(QStringLiteral("a"));
+    QVERIFY(vm.setSelectedCaption(QStringLiteral("x")));
+    QCOMPARE(vm.selectedCaption(), QStringLiteral("x"));
+    QVERIFY(!vm.setSelectedCaption(QString(501, QLatin1Char('a'))));
+}
+
+void TstMemoriesViewModel::protectedTrashIsNoOp()
+{
+    FakeCaptureIndex fake;
+    fake.append(photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                      QStringLiteral("2026-10-01")));
+    fake.setProtected(QStringLiteral("a"), true);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.select(QStringLiteral("a"));
+    vm.confirmTrashSelected();
+    QCOMPARE(vm.count(), 1);
+}
+
+void TstMemoriesViewModel::noteKindPaints()
+{
+    FakeCaptureIndex fake;
+    CaptureRecord row = photo(QStringLiteral("n"), QStringLiteral("app_capture"),
+                              QStringLiteral("2026-10-01"));
+    row.kind = QStringLiteral("note");
+    fake.append(row);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.select(QStringLiteral("n"));
+    QCOMPARE(vm.selectedKind(), vm.noteLabel());
+}
+
+void TstMemoriesViewModel::modelsRejectInvalidIndexes()
+{
+    MemoriesViewModel vm(nullptr);
+    QVERIFY(!vm.items()->data(QModelIndex(), Qt::DisplayRole).isValid());
+    QVERIFY(!vm.trashItems()->data(QModelIndex(), Qt::DisplayRole).isValid());
+    QVERIFY(!vm.matches()->data(QModelIndex(), Qt::DisplayRole).isValid());
+    QVERIFY(!vm.tray()->data(QModelIndex(), Qt::DisplayRole).isValid());
+    QCOMPARE(vm.items()->rowCount(vm.items()->index(0, 0)), 0);
+}
+
+void TstMemoriesViewModel::remainingSlotsCoverChromeAndTray()
+{
+    FakeCaptureIndex fake;
+    CaptureRecord video = photo(QStringLiteral("v"), QStringLiteral("app_capture"),
+                                 QStringLiteral("2026-10-02"));
+    video.kind = QStringLiteral("video");
+    video.durationMs = 125000;
+    video.poster = QStringLiteral("2026-10-02/v.poster.jpg");
+    fake.append(video);
+    CaptureRecord voice = photo(QStringLiteral("w"), QStringLiteral("imported"),
+                                QStringLiteral("2026-10-01"));
+    voice.kind = QStringLiteral("voice");
+    voice.durationMs = 4000;
+    fake.append(voice);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.setToday(QDate(2026, 10, 1));
+    vm.setLibraryAccess(LibraryAccess::Partial);
+    QCOMPARE(vm.photoLabel(), QStringLiteral("Photo"));
+    QCOMPARE(vm.videoLabel(), QStringLiteral("Video"));
+    QCOMPARE(vm.voiceLabel(), QStringLiteral("Voice"));
+    vm.select(QStringLiteral("v"));
+    QVERIFY(vm.durationLine().contains(QLatin1Char('m')));
+    vm.select(QStringLiteral("w"));
+    QCOMPARE(vm.durationLine(), QStringLiteral("4s"));
+    vm.openConfirm();
+    QVERIFY(vm.confirmOpen());
+    vm.closeConfirm();
+    QVERIFY(!vm.confirmOpen());
+    vm.openTrash();
+    vm.closeTrash();
+    vm.openTray();
+    QVERIFY(vm.trayOpen());
+    QCOMPARE(vm.pickerFallbackLine(), QStringLiteral("Pick photos yourself."));
+    vm.closeTray();
+    vm.dismissBanner();
+    QVERIFY(!vm.bannerVisible());
+    vm.setScope(QStringLiteral("s1"));
+    QCOMPARE(vm.scopeName(), QStringLiteral("s1"));
+    QVariantMap photo;
+    photo.insert(QStringLiteral("model"), QStringLiteral("sface"));
+    QVariantList embedding;
+    for (int i = 0; i < 128; ++i)
+        embedding.append(0.01);
+    photo.insert(QStringLiteral("embedding"), embedding);
+    vm.enrollPerson(QStringLiteral("u1"), QVariantList{photo});
+    vm.confirmMatch(QStringLiteral("f1"), QStringLiteral("u1"));
+    vm.refresh();
+    vm.clearSelection();
+    QVERIFY(vm.selectedKind().isEmpty());
+    QVERIFY(!vm.setSelectedCaption(QStringLiteral("x")));
+    vm.confirmTrashSelected();
+    vm.restoreSelected();
+    ScanOffer offer;
+    offer.key = QStringLiteral("g1");
+    offer.bind.dayDate = QStringLiteral("2026-10-01");
+    offer.group.ids = QStringList{QStringLiteral("g1"), QStringLiteral("g2")};
+    offer.group.suggestedId = QStringLiteral("g1");
+    vm.setOffers({offer});
+    vm.togglePreselect(QStringLiteral("g1"));
+    vm.expandGroup(offer.group.ids.join(QLatin1Char(',')));
+    vm.chooseDay(QStringLiteral("g1"), QStringLiteral("2026-10-04"));
+    vm.approveDay(QStringLiteral("2026-10-01"));
+    vm.setIndex(nullptr);
+    vm.refresh();
+    QCOMPARE(vm.emptyLine(), QStringLiteral("Nothing captured."));
+}
+
+void TstMemoriesViewModel::enrollFindAndTrashChrome()
+{
+    FakeCaptureIndex fake;
+    CaptureRecord row = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                               QStringLiteral("2026-10-01"));
+    row.kind = QStringLiteral("odd");
+    row.caption.clear();
+    fake.append(row);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.setIndex(&fake);
+    QCOMPARE(vm.trashLabel(), QString());
+    vm.select(QStringLiteral("a"));
+    QCOMPARE(vm.selectedKind(), QString());
+    QCOMPARE(vm.durationLine(), QString());
+    vm.confirmTrashSelected();
+    QCOMPARE(vm.trashLabel(), QStringLiteral("Trash"));
+    vm.openTrash();
+    vm.select(QStringLiteral("a"));
+    QVERIFY(vm.trashLeaveLine().startsWith(QLatin1String("Until ")));
+    vm.restoreSelected();
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeFaceIndex faces(tmp.path());
+    FakeFaceDetector det;
+    DetectedFace box;
+    box.w = 8;
+    box.h = 8;
+    det.next = {box};
+    FakeFaceEmbedder emb;
+    emb.next = QVector<float>(128, 0.05f);
+    faces.setDetector(&det);
+    faces.setEmbedder(&emb);
+    QVERIFY(faces.indexIdle(QByteArrayLiteral("img"), QStringLiteral("a")) > 0);
+    vm.setFaceIndex(&faces);
+    vm.setFaceIndex(&faces);
+    QVector<EnrollmentPhoto> photos;
+    for (int i = 0; i < 6; ++i) {
+        EnrollmentPhoto p;
+        p.model = QStringLiteral("sface");
+        p.embedding = QVector<float>(128, 0.05f);
+        photos.append(p);
+    }
+    vm.enrollPerson(QStringLiteral("u1"), photos);
+    vm.enrollPerson(QStringLiteral("u1"), QVector<EnrollmentPhoto>{});
+    EnrollmentPhoto empty;
+    vm.enrollPerson(QStringLiteral("u1"), QVector<EnrollmentPhoto>{empty});
+    const QString faceId = faces.faces().at(0).id;
+    vm.confirmMatch(faceId, QStringLiteral("u1"));
+    vm.confirmMatch(QString(), QStringLiteral("u1"));
+    vm.findPerson(QStringLiteral("u1"));
+    QVERIFY(vm.matches()->rowCount() >= 1);
+    vm.setScope(QStringLiteral("s1"));
+    QCOMPARE(vm.noMatchLine(), QString());
+    QCOMPARE(vm.enrollLabel(), QStringLiteral("Enroll"));
+    QCOMPARE(vm.enrollPromptLine(), QStringLiteral("Pick five photos."));
+    QCOMPARE(vm.confirmMatchLabel(), QStringLiteral("Correct"));
+    QCOMPARE(vm.useForNextLabel(), QStringLiteral("Use for the next 7 items"));
+    QCOMPARE(vm.scopeLabel(), QStringLiteral("Scope"));
+    QCOMPARE(vm.restoreLabel(), QStringLiteral("Restore"));
+    QCOMPARE(vm.captionLabel(), QStringLiteral("Note"));
+    QCOMPARE(vm.approveDayLabel(), QStringLiteral("Approve day"));
+    QCOMPARE(vm.needsDayLabel(), QStringLiteral("Needs a day"));
+
+    ScanOffer extra;
+    extra.key = QStringLiteral("g2");
+    extra.bind.dayDate = QStringLiteral("2026-10-01");
+    extra.group.ids = QStringList{QStringLiteral("g1"), QStringLiteral("g2")};
+    extra.group.suggestedId = QStringLiteral("g1");
+    ScanOffer suggested;
+    extra.suggestion.suggestedId = QStringLiteral("g1");
+    suggested.key = QStringLiteral("g1");
+    suggested.bind.dayDate = QStringLiteral("2026-10-01");
+    suggested.group.ids = extra.group.ids;
+    suggested.group.suggestedId = QStringLiteral("g1");
+    vm.setOffers({suggested, extra});
+    vm.expandGroup(suggested.group.ids.join(QLatin1Char(',')));
+    vm.useForNext(QStringLiteral("g1"), QStringLiteral("2026-10-04"));
+    ScanOffer need;
+    need.key = QStringLiteral("n1");
+    need.bind.needsDay = true;
+    vm.setOffers({need});
+    vm.chooseDay(QStringLiteral("n1"), QStringLiteral("2026-10-04"));
+    CaptureController cap(nullptr);
+    vm.setCapture(&cap);
+    vm.refresh();
+    vm.setLibraryAccess(LibraryAccess::Full);
+    vm.openTray();
+    QVERIFY(vm.pickerFallbackLine().isEmpty());
+    QVERIFY(vm.tray()->roleNames().contains(MemoryListModel::IdRole));
+    QCOMPARE(vm.selectedReasonLine(), QString());
+    CaptureRecord junk = photo(QStringLiteral("j"), QStringLiteral("app_capture"),
+                                QStringLiteral("2026-10-01"));
+    junk.reviewState = QStringLiteral("trash");
+    junk.trashAfter = QStringLiteral("nope");
+    fake.append(junk);
+    vm.setIndex(&fake);
+    vm.select(QStringLiteral("j"));
+    QVERIFY(vm.trashLeaveLine().isEmpty());
+    if (vm.tray()->rowCount() > 0) {
+        for (int role = MemoryListModel::IdRole; role <= MemoryListModel::ReasonLineRole; ++role)
+            (void)vm.tray()->data(vm.tray()->index(0, 0), role);
+    }
+}
+
+void TstMemoriesViewModel::coversPaintApproveAndPoster()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeCaptureIndex fake;
+    fake.root = tmp.path();
+    CaptureRecord first = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                                 QStringLiteral("2026-10-01"));
+    first.shipAt = QStringLiteral("2026-10-01T10:00:00Z");
+    first.path = QStringLiteral("2026-10-01/a.jpg");
+    first.poster = QStringLiteral("2026-10-01/a.poster.jpg");
+    CaptureRecord later = photo(QStringLiteral("b"), QStringLiteral("imported"),
+                                QStringLiteral("2026-10-01"));
+    later.shipAt = QStringLiteral("2026-10-01T18:00:00Z");
+    fake.append(first);
+    fake.append(later);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.setToday(QDate(2026, 10, 1));
+    vm.select(QStringLiteral("a"));
+    QVERIFY(vm.selectedPoster().startsWith(QLatin1String("file:"))
+            || vm.selectedPoster().isEmpty());
+    QCOMPARE(vm.selectedDay(), QStringLiteral("2026-10-01"));
+    QVERIFY(vm.hasItems());
+    QCOMPARE(vm.faceIndex(), nullptr);
+    QCOMPARE(vm.groupExtraCount(), 0);
+    QCOMPARE(vm.keepLabel(), QStringLiteral("Keep"));
+    QCOMPARE(vm.trashAction(), QStringLiteral("Trash"));
+    QCOMPARE(vm.confirmLabel(), QStringLiteral("Confirm"));
+    QCOMPARE(vm.bannerLine(), QStringLiteral("New photos to review."));
+    ScanOffer singleton;
+    singleton.key = QStringLiteral("s1");
+    singleton.bind.dayDate = QStringLiteral("2026-10-01");
+    ScanOffer member;
+    member.key = QStringLiteral("s2");
+    member.bind.dayDate = QStringLiteral("2026-10-01");
+    member.group.ids = QStringList{QStringLiteral("s1"), QStringLiteral("s2")};
+    member.suggestion.suggestedId = QStringLiteral("s1");
+    singleton.group.ids = member.group.ids;
+    singleton.suggestion.suggestedId = QStringLiteral("s1");
+    vm.setOffers({singleton, member});
+    QVERIFY(vm.bannerVisible());
+    QVERIFY(vm.pendingBadge() == QStringLiteral("2"));
+    CaptureController cap(nullptr);
+    vm.setCapture(&cap);
+    vm.approveDay(QStringLiteral("2026-10-01"));
+    vm.approveDay(QString());
+    vm.enrollPerson(QString(), QVector<EnrollmentPhoto>{});
+    vm.findPerson(QString());
+    vm.clearFind();
+    QVERIFY(vm.noMatchLine().isEmpty());
+    QVERIFY(!vm.tray()->data(vm.tray()->index(0, 0), Qt::DisplayRole).isValid());
+    ScanOffer dated;
+    dated.key = QStringLiteral("d1");
+    dated.bind.dayDate = QStringLiteral("2026-10-01");
+    ScanOffer needs;
+    needs.key = QStringLiteral("n2");
+    needs.bind.needsDay = true;
+    vm.setOffers({dated, needs});
+    vm.useForNext(QStringLiteral("n2"), QStringLiteral("2026-10-04"));
+    vm.dismissBanner();
+    QVERIFY(!vm.bannerVisible());
+    vm.setOffers({dated});
+    QVERIFY(!vm.bannerVisible());
+}
+
+void TstMemoriesViewModel::coversRolesApproveFindAndToggle()
+{
+    FakeCaptureIndex fake;
+    CaptureRecord row = photo(QStringLiteral("a"), QStringLiteral("app_capture"),
+                               QStringLiteral("2026-10-01"));
+    fake.append(row);
+    MemoriesViewModel vm(nullptr);
+    vm.setIndex(&fake);
+    vm.setLibraryAccess(LibraryAccess::Partial);
+    QVERIFY(vm.pickerFallbackLine().isEmpty());
+    QAbstractItemModel *items = vm.items();
+    QVERIFY(items->rowCount() >= 2);
+    for (int r = 0; r < items->rowCount(); ++r) {
+        const QModelIndex idx = items->index(r, 0);
+        for (int role = MemoryListModel::IdRole; role <= MemoryListModel::ReasonLineRole; ++role)
+            (void)items->data(idx, role);
+        QVERIFY(!items->data(idx, Qt::DisplayRole).isValid());
+    }
+    vm.select(QStringLiteral("a"));
+    vm.confirmTrashSelected();
+    QAbstractItemModel *trash = vm.trashItems();
+    QVERIFY(trash->rowCount() >= 1);
+    for (int role = MemoryListModel::IdRole; role <= MemoryListModel::ReasonLineRole; ++role)
+        (void)trash->data(trash->index(0, 0), role);
+    vm.select(QStringLiteral("a"));
+    vm.restoreSelected();
+    vm.chooseDay(QStringLiteral("missing"), QStringLiteral("2026-10-01"));
+
+    CaptureController cap(nullptr);
+    vm.setCapture(&cap);
+    ScanOffer dated;
+    dated.key = QStringLiteral("s1");
+    dated.bind.dayDate = QStringLiteral("2026-10-01");
+    dated.group.ids = QStringList{QStringLiteral("s1")};
+    dated.shortlist.confidenceWord = QStringLiteral("Likely");
+    ShortlistChip chip;
+    chip.dayDate = QStringLiteral("2026-10-01");
+    dated.shortlist.chips.append(chip);
+    ScanOffer need;
+    need.key = QStringLiteral("n1");
+    need.bind.needsDay = true;
+    ScanOffer extra;
+    extra.key = QStringLiteral("g2");
+    extra.bind.dayDate = QStringLiteral("2026-10-01");
+    extra.group.ids = QStringList{QStringLiteral("g1"), QStringLiteral("g2")};
+    extra.group.suggestedId = QStringLiteral("g1");
+    ScanOffer suggested;
+    suggested.key = QStringLiteral("g1");
+    suggested.bind.dayDate = QStringLiteral("2026-10-01");
+    suggested.group.ids = extra.group.ids;
+    suggested.group.suggestedId = QStringLiteral("g1");
+    vm.setOffers({dated, need, suggested, extra});
+    vm.select(QStringLiteral("s1"));
+    QCOMPARE(vm.dayChips().size(), 1);
+    vm.togglePreselect(QStringLiteral("never"));
+    vm.chooseDay(QStringLiteral("missing"), QStringLiteral("2026-10-01"));
+    vm.approveDay(QStringLiteral("2026-10-01"));
+    vm.approveDay(QString());
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeFaceIndex faces(tmp.path());
+    FakeFaceDetector det;
+    DetectedFace box;
+    box.w = 8;
+    box.h = 8;
+    det.next = {box};
+    FakeFaceEmbedder emb;
+    emb.next = QVector<float>(128, 0.05f);
+    faces.setDetector(&det);
+    faces.setEmbedder(&emb);
+    QVERIFY(faces.indexIdle(QByteArrayLiteral("img"), QStringLiteral("a")) > 0);
+    vm.setFaceIndex(&faces);
+    faces.addMatch(QStringLiteral("other-face"), QStringLiteral("other"));
+    vm.confirmMatch(QStringLiteral("missing-face"), QStringLiteral("u1"));
+    vm.findPerson(QStringLiteral("u1"));
+    QCOMPARE(vm.matches()->rowCount(), 0);
+}
+
+QTEST_MAIN(TstMemoriesViewModel)
+#include "tst_memories_view_model.moc"

@@ -113,6 +113,13 @@ CaptureRecord samplePhoto()
     return row;
 }
 
+CaptureRecord withRemote(CaptureRecord row,
+                         const QString &remote = QStringLiteral("remote-1"))
+{
+    row.remoteId = remote;
+    return row;
+}
+
 ClockObservation sampleClock()
 {
     ClockObservation obs;
@@ -227,7 +234,14 @@ private slots:
     void ingestUsesNowWhenDayAndWallEmpty();
     void skipNonObjectEntries();
     void recoveryDoesNotDuplicateIndexedPath();
-    void ingestEmptyIdIsAssigned();
+    void ingestEmptyRemoteIdIsZero();
+    void ingestUnknownRemoteIdIsZero();
+    void ingestEmptyIdWithRemoteKeepsLocalId();
+    void ingestTombstonedRemoteIdIsZero();
+    void ingestCaptionConflictKeepsLocal();
+    void ingestWrongCreatedByIsZero();
+    void purgeExpiredWritesTombstone();
+    void missingTombstonesKeyIsNotCorrupt();
     void ingestFailsWhenDateFolderIsAFile();
     void skipNonObjectClocks();
     void purgeSkipsUnparseableTrashAfter();
@@ -241,6 +255,11 @@ private slots:
     void commitFileHashesTempBeforeRename();
     void commitFileRefusesEmptyMediaAndFillsClockIds();
     void fakeCommitFileFailNextAppendRollsBack();
+    void ingestTakesRemoteCaptionWhenLocalEmpty();
+    void recoverSkipsTombstonedStem();
+    void conflictsNonObjectIsSkipped();
+    void baseIndexDefaultsAreEmpty();
+    void setTranscriptAndEmptyReviewRoundTrip();
 };
 
 void TstCaptureIndex::emptyRootDoesNoIoOnConstruction()
@@ -646,7 +665,8 @@ void TstCaptureIndex::ingestWritesBytesAndSetsPath()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    CaptureRecord row = samplePhoto();
+    CaptureRecord row = withRemote(samplePhoto());
+    QVERIFY(idx.append(row));
     row.path.clear();
     const QByteArray bytes = QByteArrayLiteral("jpeg-bytes");
     QVERIFY(idx.ingestRemote(row, bytes));
@@ -654,6 +674,8 @@ void TstCaptureIndex::ingestWritesBytesAndSetsPath()
     QVERIFY(back.path.endsWith(kPhotoId + QStringLiteral(".jpg")));
     QVERIFY(back.path.startsWith(QStringLiteral("2026-09-27/")));
     QCOMPARE(readRaw(QDir(tmp.path()).filePath(back.path)), bytes);
+    QCOMPARE(idx.mediaRoot(), tmp.path());
+    QVERIFY(!idx.isProtected(kPhotoId));
 }
 
 void TstCaptureIndex::ingestDoesNotTruncateLiveFileWhenScratchIsBlocked()
@@ -662,7 +684,8 @@ void TstCaptureIndex::ingestDoesNotTruncateLiveFileWhenScratchIsBlocked()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    CaptureRecord row = samplePhoto();
+    CaptureRecord row = withRemote(samplePhoto());
+    QVERIFY(idx.append(row));
     const QByteArray first = QByteArrayLiteral("first-bytes");
     QVERIFY(idx.ingestRemote(row, first));
     const QString abs = QDir(tmp.path()).filePath(idx.get(kPhotoId).path);
@@ -678,7 +701,8 @@ void TstCaptureIndex::ingestFailureLeavesNoDestination()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    CaptureRecord row = samplePhoto();
+    CaptureRecord row = withRemote(samplePhoto());
+    QVERIFY(idx.append(row));
     const QString abs = QDir(tmp.path()).filePath(row.path);
     QVERIFY(QDir().mkpath(JsonFileStore::tempPathFor(abs)));
     QVERIFY(!idx.ingestRemote(row, QByteArrayLiteral("jpeg-bytes")));
@@ -718,8 +742,8 @@ void TstCaptureIndex::ingestMatchesRemoteIdThenId()
     CaptureRecord byId = samplePhoto();
     byId.remoteId.clear();
     byId.placeName = QStringLiteral("Halifax");
-    QVERIFY(idx.ingestRemote(byId, QByteArrayLiteral("y")));
-    QCOMPARE(idx.get(kPhotoId).placeName, QStringLiteral("Halifax"));
+    QVERIFY(!idx.ingestRemote(byId, QByteArrayLiteral("y")));
+    QCOMPARE(idx.get(kPhotoId).placeName, QStringLiteral("Sydney"));
 }
 
 void TstCaptureIndex::ingestSkipsTrash()
@@ -728,10 +752,10 @@ void TstCaptureIndex::ingestSkipsTrash()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    QVERIFY(idx.append(samplePhoto()));
+    QVERIFY(idx.append(withRemote(samplePhoto())));
     idx.setNowForTest(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC));
     QVERIFY(idx.confirmTrash(kPhotoId));
-    CaptureRecord incoming = samplePhoto();
+    CaptureRecord incoming = withRemote(samplePhoto());
     incoming.placeName = QStringLiteral("nope");
     QVERIFY(!idx.ingestRemote(incoming, QByteArrayLiteral("z")));
     QCOMPARE(idx.get(kPhotoId).reviewState, QStringLiteral("trash"));
@@ -744,9 +768,9 @@ void TstCaptureIndex::ingestKeepsLocalCaption()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    QVERIFY(idx.append(samplePhoto()));
+    QVERIFY(idx.append(withRemote(samplePhoto())));
     QVERIFY(idx.setCaption(kPhotoId, QStringLiteral("local")));
-    CaptureRecord incoming = samplePhoto();
+    CaptureRecord incoming = withRemote(samplePhoto());
     incoming.caption.clear();
     QVERIFY(idx.ingestRemote(incoming, QByteArrayLiteral("x")));
     QCOMPARE(idx.get(kPhotoId).caption, QStringLiteral("local"));
@@ -758,7 +782,8 @@ void TstCaptureIndex::ingestDropsScreeningKeysAndServerId()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    CaptureRecord incoming = samplePhoto();
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    CaptureRecord incoming = withRemote(samplePhoto());
     incoming.screened = true;
     incoming.screenState = QStringLiteral("held");
     QVERIFY(idx.ingestRemote(incoming, QByteArrayLiteral("x")));
@@ -879,8 +904,8 @@ void TstCaptureIndex::noDeviceLocalJsonAfterWrites()
 
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    QVERIFY(idx.append(samplePhoto()));
-    QVERIFY(idx.ingestRemote(samplePhoto(), QByteArrayLiteral("x")));
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    QVERIFY(idx.ingestRemote(withRemote(samplePhoto()), QByteArrayLiteral("x")));
     idx.setNowForTest(QDateTime(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC));
     QVERIFY(idx.confirmTrash(kPhotoId));
     QVERIFY(idx.restore(kPhotoId));
@@ -975,7 +1000,8 @@ void TstCaptureIndex::ingestUsesWallDateWhenDayDateEmpty()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    CaptureRecord row = samplePhoto();
+    CaptureRecord row = withRemote(samplePhoto());
+    QVERIFY(idx.append(row));
     row.dayDate.clear();
     row.path.clear();
     QVERIFY(idx.ingestRemote(row, QByteArrayLiteral("jpeg")));
@@ -988,16 +1014,18 @@ void TstCaptureIndex::ingestVoiceAndVideoExtensions()
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    CaptureRecord voice = samplePhoto();
+    CaptureRecord voice = withRemote(samplePhoto(), QStringLiteral("remote-voice"));
     voice.id = QStringLiteral("c0ffee00-0000-4000-8000-000000000020");
     voice.kind = QStringLiteral("voice");
     voice.mime = QStringLiteral("audio/mp4");
+    QVERIFY(idx.append(voice));
     QVERIFY(idx.ingestRemote(voice, QByteArrayLiteral("aac")));
     QVERIFY(idx.get(voice.id).path.endsWith(QStringLiteral(".m4a")));
-    CaptureRecord video = samplePhoto();
+    CaptureRecord video = withRemote(samplePhoto(), QStringLiteral("remote-video"));
     video.id = QStringLiteral("c0ffee00-0000-4000-8000-000000000021");
     video.kind = QStringLiteral("video");
     video.mime = QStringLiteral("video/mp4");
+    QVERIFY(idx.append(video));
     QVERIFY(idx.ingestRemote(video, QByteArrayLiteral("mp4")));
     QVERIFY(idx.get(video.id).path.endsWith(QStringLiteral(".mp4")));
 }
@@ -1070,7 +1098,8 @@ void TstCaptureIndex::ingestUsesNowWhenDayAndWallEmpty()
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
     idx.setNowForTest(QDateTime(QDate(2026, 10, 1), QTime(8, 0, 0), QTimeZone::UTC));
-    CaptureRecord row = samplePhoto();
+    CaptureRecord row = withRemote(samplePhoto());
+    QVERIFY(idx.append(row));
     row.dayDate.clear();
     row.wallAt.clear();
     row.path.clear();
@@ -1109,17 +1138,128 @@ void TstCaptureIndex::recoveryDoesNotDuplicateIndexedPath()
     QCOMPARE(loaded.listVisible().size(), 1);
 }
 
-void TstCaptureIndex::ingestEmptyIdIsAssigned()
+void TstCaptureIndex::ingestEmptyRemoteIdIsZero()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    CaptureRecord row = samplePhoto();
+    QVERIFY(idx.append(samplePhoto()));
+    CaptureRecord incoming = samplePhoto();
+    incoming.remoteId.clear();
+    QVERIFY(!idx.ingestRemote(incoming, QByteArrayLiteral("jpeg")));
+    QCOMPARE(idx.listVisible().size(), 1);
+}
+
+void TstCaptureIndex::ingestUnknownRemoteIdIsZero()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(withRemote(samplePhoto(), QStringLiteral("known"))));
+    CaptureRecord incoming = withRemote(samplePhoto(), QStringLiteral("unknown"));
+    QVERIFY(!idx.ingestRemote(incoming, QByteArrayLiteral("jpeg")));
+    QCOMPARE(idx.listVisible().size(), 1);
+}
+
+void TstCaptureIndex::ingestEmptyIdWithRemoteKeepsLocalId()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    CaptureRecord row = withRemote(samplePhoto());
     row.id.clear();
     QVERIFY(idx.ingestRemote(row, QByteArrayLiteral("jpeg")));
     QCOMPARE(idx.listVisible().size(), 1);
-    QVERIFY(!QUuid::fromString(idx.listVisible().at(0).id).isNull());
+    QCOMPARE(idx.listVisible().at(0).id, kPhotoId);
+}
+
+void TstCaptureIndex::ingestTombstonedRemoteIdIsZero()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = withRemote(samplePhoto());
+    QVERIFY(idx.append(row));
+    const QDateTime now(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC);
+    idx.setNowForTest(now);
+    QVERIFY(idx.confirmTrash(kPhotoId));
+    idx.setNowForTest(now.addDays(8));
+    QCOMPARE(idx.purgeExpired(), 1);
+    QCOMPARE(idx.tombstones().size(), 1);
+    QVERIFY(!idx.ingestRemote(row, QByteArrayLiteral("jpeg")));
+    QVERIFY(idx.listVisible().isEmpty());
+}
+
+void TstCaptureIndex::ingestCaptionConflictKeepsLocal()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    QVERIFY(idx.setCaption(kPhotoId, QStringLiteral("local")));
+    CaptureRecord incoming = withRemote(samplePhoto());
+    incoming.caption = QStringLiteral("server");
+    QVERIFY(idx.ingestRemote(incoming, QByteArrayLiteral("x")));
+    QCOMPARE(idx.get(kPhotoId).caption, QStringLiteral("local"));
+    QCOMPARE(idx.conflicts().size(), 1);
+    QCOMPARE(idx.conflicts().at(0).value(QStringLiteral("field")).toString(),
+             QStringLiteral("caption"));
+}
+
+void TstCaptureIndex::ingestWrongCreatedByIsZero()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    idx.setAuthedUserId(QStringLiteral("u1"));
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    CaptureRecord incoming = withRemote(samplePhoto());
+    incoming.createdBy = QStringLiteral("u2");
+    QVERIFY(!idx.ingestRemote(incoming, QByteArrayLiteral("jpeg")));
+}
+
+void TstCaptureIndex::purgeExpiredWritesTombstone()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    const QDateTime now(QDate(2026, 9, 27), QTime(12, 0, 0), QTimeZone::UTC);
+    idx.setNowForTest(now);
+    QVERIFY(idx.confirmTrash(kPhotoId));
+    idx.setNowForTest(now.addDays(8));
+    QCOMPARE(idx.purgeExpired(), 1);
+    QCOMPARE(idx.tombstones().size(), 1);
+    QCOMPARE(idx.tombstones().at(0).value(QStringLiteral("id")).toString(), kPhotoId);
+    QCOMPARE(idx.tombstones().at(0).value(QStringLiteral("remote_id")).toString(),
+             QStringLiteral("remote-1"));
+    const QJsonArray stones =
+        readJson(indexPath(tmp.path())).value(QStringLiteral("tombstones")).toArray();
+    QCOMPARE(stones.size(), 1);
+}
+
+void TstCaptureIndex::missingTombstonesKeyIsNotCorrupt()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex seed(tmp.path(), platform);
+    QVERIFY(seed.append(samplePhoto()));
+    QJsonObject root = readJson(indexPath(tmp.path()));
+    root.remove(QStringLiteral("tombstones"));
+    root.remove(QStringLiteral("conflicts"));
+    QVERIFY(writeRaw(indexPath(tmp.path()), QJsonDocument(root).toJson()));
+    FileCaptureIndex loaded(tmp.path(), platform);
+    QCOMPARE(loaded.listVisible().size(), 1);
+    QCOMPARE(loaded.tombstones().size(), 0);
 }
 
 void TstCaptureIndex::ingestFailsWhenDateFolderIsAFile()
@@ -1130,7 +1270,8 @@ void TstCaptureIndex::ingestFailsWhenDateFolderIsAFile()
                      QByteArrayLiteral("x")));
     FakePlatformServices platform;
     FileCaptureIndex idx(tmp.path(), platform);
-    QVERIFY(!idx.ingestRemote(samplePhoto(), QByteArrayLiteral("jpeg")));
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    QVERIFY(!idx.ingestRemote(withRemote(samplePhoto()), QByteArrayLiteral("jpeg")));
 }
 
 void TstCaptureIndex::skipNonObjectClocks()
@@ -1417,6 +1558,139 @@ void TstCaptureIndex::promotionRefusesUnscreenedAndScanDoesNotScreen()
     QVERIFY(idx.append(screened));
     QVERIFY(idx.canPromote(screened.id));
     QVERIFY(!idx.canPromote(QStringLiteral("missing")));
+}
+
+void TstCaptureIndex::ingestTakesRemoteCaptionWhenLocalEmpty()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(withRemote(samplePhoto())));
+    CaptureRecord incoming = withRemote(samplePhoto());
+    incoming.caption = QStringLiteral("server");
+    QVERIFY(idx.ingestRemote(incoming, QByteArrayLiteral("x")));
+    QCOMPARE(idx.get(kPhotoId).caption, QStringLiteral("server"));
+    QCOMPARE(idx.conflicts().size(), 0);
+}
+
+void TstCaptureIndex::recoverSkipsTombstonedStem()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform(kDevice);
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+    const QDateTime now(QDate(2026, 9, 27), QTime(12, 0), QTimeZone::UTC);
+    idx.setNowForTest(now);
+    QVERIFY(idx.confirmTrash(kPhotoId));
+    idx.setNowForTest(now.addDays(8));
+    QCOMPARE(idx.purgeExpired(), 1);
+    QCOMPARE(idx.tombstones().size(), 1);
+    const QString rel = QStringLiteral("2026-09-27/") + kPhotoId + QStringLiteral(".jpg");
+    QVERIFY(writeRaw(QDir(tmp.path()).filePath(rel), QByteArrayLiteral("jpeg")));
+    FileCaptureIndex loaded(tmp.path(), platform);
+    QCOMPARE(loaded.listVisible().size(), 0);
+    QCOMPARE(loaded.tombstones().size(), 1);
+}
+
+void TstCaptureIndex::conflictsNonObjectIsSkipped()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex seed(tmp.path(), platform);
+    QVERIFY(seed.append(samplePhoto()));
+    QJsonObject root = readJson(indexPath(tmp.path()));
+    QJsonArray conflicts;
+    conflicts.append(QStringLiteral("skip"));
+    QJsonObject row;
+    row.insert(QStringLiteral("field"), QStringLiteral("caption"));
+    conflicts.append(row);
+    root.insert(QStringLiteral("conflicts"), conflicts);
+    QVERIFY(writeRaw(indexPath(tmp.path()), QJsonDocument(root).toJson()));
+    FileCaptureIndex loaded(tmp.path(), platform);
+    QCOMPARE(loaded.conflicts().size(), 1);
+}
+
+class BareCaptureIndex : public CaptureIndex
+{
+public:
+    bool append(const CaptureRecord &) override { return false; }
+    bool appendClock(const ClockObservation &) override { return false; }
+    bool commitFile(CaptureRecord, const QByteArray &, const QByteArray &,
+                    const QString &, const ClockObservation &) override
+    {
+        return false;
+    }
+    QVector<ClockObservation> listClocks() const override { return {}; }
+    QVector<CaptureRecord> listVisible() const override { return {}; }
+    QVector<CaptureRecord> listTrash() const override { return {}; }
+    CaptureRecord get(const QString &) const override { return {}; }
+    bool setCaption(const QString &, const QString &) override { return false; }
+    bool setTranscript(const QString &, const QString &) override { return false; }
+    bool confirmTrash(const QString &) override { return false; }
+    bool restore(const QString &) override { return false; }
+    int purgeExpired() override { return 0; }
+    bool ingestRemote(const CaptureRecord &, const QByteArray &) override { return false; }
+    bool canPromote(const QString &) const override { return false; }
+};
+
+void TstCaptureIndex::baseIndexDefaultsAreEmpty()
+{
+    BareCaptureIndex bare;
+    QVERIFY(bare.mediaRoot().isEmpty());
+    QVERIFY(!bare.isProtected(QStringLiteral("x")));
+    QVERIFY(bare.tombstones().isEmpty());
+    QVERIFY(bare.conflicts().isEmpty());
+}
+
+void TstCaptureIndex::setTranscriptAndEmptyReviewRoundTrip()
+{
+    FakePlatformServices emptyPlatform;
+    FileCaptureIndex empty(QString(), emptyPlatform);
+    QVERIFY(!empty.setTranscript(QStringLiteral("missing"), QStringLiteral("x")));
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord row = samplePhoto();
+    row.reviewState.clear();
+    QVERIFY(idx.append(row));
+    QCOMPARE(idx.get(kPhotoId).reviewState, QStringLiteral("kept"));
+    QCOMPARE(idx.purgeExpired(), 0);
+    QVERIFY(idx.setTranscript(kPhotoId, QStringLiteral(" harbour tour ")));
+    QCOMPARE(idx.get(kPhotoId).transcript, QStringLiteral("harbour tour"));
+    QVERIFY(!idx.setTranscript(QStringLiteral("missing"), QStringLiteral("x")));
+
+    ClockObservation anchor;
+    anchor.rowKind = QStringLiteral("anchor");
+    anchor.bootId = QStringLiteral("b7f2c1d0-0000-4000-8000-000000000001");
+    anchor.shipOffsetMin = -180;
+    QVERIFY(idx.appendClock(anchor));
+    const QVector<ClockObservation> clocks = idx.listClocks();
+    QVERIFY(clocks.size() >= 1);
+    bool sawOffset = false;
+    for (const ClockObservation &obs : clocks) {
+        if (obs.rowKind == QLatin1String("anchor") && obs.shipOffsetMin.has_value())
+            sawOffset = true;
+    }
+    QVERIFY(sawOffset);
+
+    CaptureRecord commit = samplePhoto();
+    commit.id.clear();
+    commit.reviewState.clear();
+    commit.path = QStringLiteral("2026-09-27/new.jpg");
+    QVERIFY(idx.commitFile(commit, QByteArrayLiteral("jpeg-bytes"), QByteArray(), QString(),
+                             sampleClock()));
+
+    CaptureRecord remoteRow = withRemote(samplePhoto());
+    QVERIFY(idx.append(remoteRow));
+    CaptureRecord incoming = remoteRow;
+    incoming.reviewState.clear();
+    incoming.caption = QStringLiteral("server");
+    QVERIFY(idx.ingestRemote(incoming, QByteArrayLiteral("x")));
 }
 
 QTEST_MAIN(TstCaptureIndex)

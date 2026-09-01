@@ -16,6 +16,8 @@ const QString kVersion = QStringLiteral("version");
 const QString kDeviceLocalId = QStringLiteral("device_local_id");
 const QString kEntries = QStringLiteral("entries");
 const QString kClocks = QStringLiteral("clocks");
+const QString kTombstones = QStringLiteral("tombstones");
+const QString kConflicts = QStringLiteral("conflicts");
 const QString kKept = QStringLiteral("kept");
 const QString kTrash = QStringLiteral("trash");
 const QString kPersonal = QStringLiteral("personal");
@@ -202,7 +204,8 @@ QByteArray jsonValue(const QJsonValue &value)
 /// QJsonObject::toJson is not insertion-ordered under this Qt, so the ledger
 /// names its keys in source order instead of splicing after the first newline.
 QByteArray ledgerDocument(const QString &deviceId, const QJsonArray &entries,
-                          const QJsonArray &clocks)
+                          const QJsonArray &clocks, const QJsonArray &tombstones,
+                          const QJsonArray &conflicts)
 {
     QByteArray out;
     out += QByteArrayLiteral("{\n    \"version\": 1,\n    \"device_local_id\": ");
@@ -211,6 +214,10 @@ QByteArray ledgerDocument(const QString &deviceId, const QJsonArray &entries,
     out += jsonValue(entries);
     out += QByteArrayLiteral(",\n    \"clocks\": ");
     out += jsonValue(clocks);
+    out += QByteArrayLiteral(",\n    \"tombstones\": ");
+    out += jsonValue(tombstones);
+    out += QByteArrayLiteral(",\n    \"conflicts\": ");
+    out += jsonValue(conflicts);
     out += QByteArrayLiteral("\n}\n");
     return out;
 }
@@ -287,8 +294,15 @@ bool FileCaptureIndex::save() const
     QJsonArray clocks;
     for (const QJsonObject &clock : m_clocks)
         clocks.append(clock);
+    QJsonArray tombstones;
+    for (const QJsonObject &row : m_tombstones)
+        tombstones.append(row);
+    QJsonArray conflicts;
+    for (const QJsonObject &row : m_conflicts)
+        conflicts.append(row);
     return JsonFileStore::writeBytes(
-        indexPath(), ledgerDocument(m_platform.deviceId(), entries, clocks));
+        indexPath(), ledgerDocument(m_platform.deviceId(), entries, clocks, tombstones,
+                                    conflicts));
 }
 
 void FileCaptureIndex::recoverUnmatched() const
@@ -313,6 +327,10 @@ void FileCaptureIndex::recoverUnmatched() const
                     matched = true;
                     break;
                 }
+            }
+            for (const QJsonObject &stone : m_tombstones) {
+                if (stone.value(QStringLiteral("id")).toString() == stem)
+                    matched = true;
             }
             if (matched)
                 continue;
@@ -383,7 +401,8 @@ void FileCaptureIndex::ensureLoaded() const
         m_blocked = true;
         return;
     }
-    if (!arrayOrAbsent(body, kEntries) || !arrayOrAbsent(body, kClocks)) {
+    if (!arrayOrAbsent(body, kEntries) || !arrayOrAbsent(body, kClocks)
+        || !arrayOrAbsent(body, kTombstones) || !arrayOrAbsent(body, kConflicts)) {
         qWarning("index_corrupt");
         m_blocked = true;
         return;
@@ -395,6 +414,14 @@ void FileCaptureIndex::ensureLoaded() const
     for (const QJsonValue &value : body.value(kClocks).toArray()) {
         if (value.isObject())
             m_clocks.append(value.toObject());
+    }
+    for (const QJsonValue &value : body.value(kTombstones).toArray()) {
+        if (value.isObject())
+            m_tombstones.append(value.toObject());
+    }
+    for (const QJsonValue &value : body.value(kConflicts).toArray()) {
+        if (value.isObject())
+            m_conflicts.append(value.toObject());
     }
     const int before = m_entries.size();
     recoverUnmatched();
@@ -616,6 +643,12 @@ int FileCaptureIndex::purgeExpired()
             continue;
         QFile::remove(mediaAbsolute(m_entries.at(i).path));
         QFile::remove(mediaAbsolute(m_entries.at(i).poster));
+        QJsonObject stone;
+        stone.insert(QStringLiteral("id"), m_entries.at(i).id);
+        stone.insert(QStringLiteral("remote_id"), m_entries.at(i).remoteId);
+        stone.insert(QStringLiteral("deleted_at"), t.toString(Qt::ISODate));
+        stone.insert(QStringLiteral("device_local_id"), m_entries.at(i).deviceLocalId);
+        m_tombstones.append(stone);
         m_entries.removeAt(i);
         ++removed;
     }
@@ -637,11 +670,30 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
     ensureLoaded();
     if (m_blocked || m_root.isEmpty())
         return false;
+    if (bytes.isEmpty())
+        return false;
+    if (row.remoteId.isEmpty())
+        return false;
+    if (!m_authedUserId.isEmpty() && row.createdBy != m_authedUserId)
+        return false;
 
-    int at = indexOfRemote(m_entries, row.remoteId);
+    auto tombstoned = [&](const QString &id, const QString &remoteId) {
+        for (const QJsonObject &stone : m_tombstones) {
+            if ((!id.isEmpty() && stone.value(QStringLiteral("id")).toString() == id)
+                || (!remoteId.isEmpty()
+                    && stone.value(QStringLiteral("remote_id")).toString() == remoteId
+                    && !remoteId.isEmpty()))
+                return true;
+        }
+        return false;
+    };
+    if (tombstoned(row.id, row.remoteId))
+        return false;
+
+    const int at = indexOfRemote(m_entries, row.remoteId);
     if (at < 0)
-        at = indexOfId(m_entries, row.id);
-    if (at >= 0 && m_entries.at(at).reviewState == kTrash)
+        return false;
+    if (m_entries.at(at).reviewState == kTrash)
         return false;
 
     CaptureRecord stored = row;
@@ -649,14 +701,31 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
     stored.screenState.clear();
     stored.backup = kLocalOnly;
     stored.scopeKind = kPersonal;
-    if (stored.id.isEmpty())
-        stored.id = newId();
-    if (at >= 0) {
-        const QString localCaption = m_entries.at(at).caption;
-        stored.id = m_entries.at(at).id;
-        if (!localCaption.isEmpty() && stored.caption.trimmed().isEmpty())
-            stored.caption = localCaption;
+    stored.id = m_entries.at(at).id;
+    const QString localCaption = m_entries.at(at).caption;
+    const QString remoteCaption = stored.caption.trimmed();
+    if (!localCaption.isEmpty() && remoteCaption.isEmpty()) {
+        stored.caption = localCaption;
+    } else if (!localCaption.isEmpty() && !remoteCaption.isEmpty()
+               && localCaption != remoteCaption) {
+        stored.caption = localCaption;
+        QJsonObject versions;
+        QJsonArray both;
+        QJsonObject local;
+        local.insert(QStringLiteral("origin"), QStringLiteral("local"));
+        local.insert(QStringLiteral("text"), localCaption);
+        QJsonObject remote;
+        remote.insert(QStringLiteral("origin"), QStringLiteral("remote"));
+        remote.insert(QStringLiteral("text"), remoteCaption);
+        both.append(local);
+        both.append(remote);
+        QJsonObject conflict;
+        conflict.insert(QStringLiteral("entity_ref"), stored.id);
+        conflict.insert(QStringLiteral("field"), QStringLiteral("caption"));
+        conflict.insert(QStringLiteral("versions"), both);
+        m_conflicts.append(conflict);
     }
+
     if (stored.reviewState.isEmpty())
         stored.reviewState = kKept;
     if (stored.deviceLocalId.isEmpty())
@@ -675,10 +744,33 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
     if (!JsonFileStore::writeBytes(mediaAbsolute(stored.path), bytes))
         return false;
     stored.bytes = bytes.size();
-
-    if (at >= 0)
-        m_entries[at] = stored;
-    else
-        m_entries.append(stored);
+    m_entries[at] = stored;
     return save();
+}
+
+QString FileCaptureIndex::mediaRoot() const
+{
+    return m_root;
+}
+
+bool FileCaptureIndex::isProtected(const QString &) const
+{
+    return false;
+}
+
+QVector<QJsonObject> FileCaptureIndex::tombstones() const
+{
+    ensureLoaded();
+    return m_tombstones;
+}
+
+QVector<QJsonObject> FileCaptureIndex::conflicts() const
+{
+    ensureLoaded();
+    return m_conflicts;
+}
+
+void FileCaptureIndex::setAuthedUserId(const QString &userId)
+{
+    m_authedUserId = userId;
 }

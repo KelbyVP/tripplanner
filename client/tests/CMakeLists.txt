@@ -116,6 +116,24 @@ tp_add_cpp_test(tst_pack_view_model tst_pack_view_model.cpp
 tp_add_cpp_test(tst_pack_chrome tst_pack_chrome.cpp
     LIBRARIES TripPlannerPack
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_memories_view_model tst_memories_view_model.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_memories_chrome tst_memories_chrome.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_memories_review tst_memories_review.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_memories_person_search tst_memories_person_search.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_banner_policy tst_banner_policy.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_review_tray tst_review_tray.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-    LIBRARIES TripPlannerClientplugin TripPlannerPortsplugin TripPlannerPackplugin)
+    LIBRARIES TripPlannerClientplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin)

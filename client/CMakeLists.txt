@@ -74,6 +74,18 @@ target_link_libraries(TripPlannerPack PUBLIC
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerPack)
 
+qt_add_library(TripPlannerMemories STATIC
+    memories/MemoriesViewModel.cpp
+    memories/BannerPolicy.cpp
+)
+target_include_directories(TripPlannerMemories PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/memories)
+target_link_libraries(TripPlannerMemories PUBLIC
+    TripPlannerClient
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerMemories)
+
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -109,6 +121,16 @@ qt_add_qml_module(TripPlannerPack
         TripPlanner.Skin
     QML_FILES
         qml/PackScreen.qml
+)
+
+qt_add_qml_module(TripPlannerMemories
+    URI TripPlanner.Memories
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        TripPlanner.Skin
+    QML_FILES
+        qml/MemoriesScreen.qml
 )
 
 if(TP_BUILD_TESTS)

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Skin
+import TripPlanner.Memories
 
 // The icons are drawn from Rectangle primitives, not written as glyphs, so no
 // destination can ever fall back to a tofu box on a device that lacks a symbol.
@@ -50,6 +51,15 @@ Rectangle {
                         font.pixelSize: 12
                         font.family: Skin.fontSerif
                         font.weight: tab.selected ? Font.Bold : Font.Normal
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: Memories.pendingBadge
+                        visible: tab.modelData.id === "memories" && Memories.pendingBadge.length > 0
+                        color: tab.tabColor
+                        font.pixelSize: 10
+                        font.family: Skin.fontSans
                     }
                 }
                 MouseArea {

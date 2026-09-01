@@ -1,4 +1,4 @@
-# Session handoff 2026-08-31 — Brief 17 Pack committed; next is Brief 18
+# Session handoff 2026-08-31 — Brief 18 Memories committed
 
 Give the next session this file. Do not deploy. Do not push. Do not open a PR unless Kelby says so.
 
@@ -6,15 +6,34 @@ Give the next session this file. Do not deploy. Do not push. Do not open a PR un
 
 ## Where you are
 
-Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin** by Brief 17. Next product brief is **18 Memories**.
+Repo `D:\projects\tripplanner`. Branch `brief-14/group-positions`, **ahead of origin** by Briefs 17 and 18. No remaining product brief in the 15–18 wave.
 
 | What | State |
 | --- | --- |
-| Work | Brief 17 Pack committed. Brief 18 Memories is next (`docs/design-brief-18-memories.md`). |
+| Work | Brief 18 Memories committed. Briefs 15–18 are in the tree. |
 | Origin tip | `c876f67` Ship Brief 16 Ports: land-day list on `ITripRepository`. |
 | Production | Still `:8091` at `Z:\Dad\Coding\TripPlanner\pb\`. Copy dest unchanged. Do not restart/deploy. Still migration `016`. `017_face_enrollment.js` is in the tree only. |
 
 `master` is still `38f86e6`. No GitHub PR for this branch. Ignore draft GitHub PRs 25–33.
+
+## Brief 18 — committed
+
+Locked points held: v1 is local review of Brief 15 captures (K1). No Feature folder; ViewModel lives in `client/memories/`. Honest empty is **“Nothing captured.”** The fixture has no `memories` key. Descriptor `kMemoriesDescriptor` on `AssetChannel` under `host/` — no `MemoriesChannel` class. Creds are `TP_MEMORIES_EMAIL` / `TP_MEMORIES_PASSWORD`; `artwork-client@tripplanner.local` stays idle. `ingestRemote` matches `remote_id` only and never appends. `purgeExpired` writes a tombstone. Destinations `id: "memories"`, `stubLine: ""`. Share stays disabled: **“Screening is not ready.”** Banner at most once per calendar day and only when pending count grew. `create()` parents the singleton to `nullptr` (not the QML engine). Duration lines use `m` not `:`. Overlay QML (`MemoryDetail`, `PersonSearch`, `ReviewTray`, `ReviewBanner`) lives in `app/qml/components/` so the Memories QML module does not pull `app/` into `client/.rcc`. `ArtworkSession::attachTo(MemoriesViewModel*)` stores a `QMetaObject::Connection`; do not wrap the ingest lambda in `Qt::UniqueConnection`.
+
+Seven live PRs landed in one tree. Client gate (quoted from the run):
+
+```
+PASS verify-ui  tests 78/78  coverage line 99.18 floor 99  branch n/a (MSVC reports no branch number)
+```
+
+`CHROME_BUDGET` stays 23. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories`.
+
+## After this commit
+
+1. Do not push unless he says so.
+2. Do not deploy. Production stays at `016`.
+3. Screening still has no owner (Brief 15 K10 / Brief 18 K29). Look-lock `--page pack` / `--page ports` / `--page memories` crops are still open if he wants them.
+4. Applying `017` to `:8091` is an ops step Kelby must authorize.
 
 ## Brief 17 — committed
 
@@ -39,13 +58,6 @@ Transport gained `IAssetTransport::patch`. `QNetworkArtworkTransport::exchange` 
 Do not add `PackViewModel.cpp` to the K22 `QRegularExpression` allowlist — it splits reasons with `QString::simplified().split`.
 
 Pack tab is live in Destinations (`page: "pack"`, `stubLine: ""`). `AppFrame.qml` calls `Pack.refresh()` on visit.
-
-## After this commit
-
-1. Do not push unless he says so.
-2. Do not deploy. Production stays at `016`.
-3. Next is Brief 18 Memories (`docs/design-brief-18-memories.md`), seven live PRs. No Feature folder.
-4. Capture look-lock `--page pack` only if he asks.
 
 ## Brief 16 — committed and pushed
 
@@ -110,7 +122,7 @@ Locked orchestrator decision: the brief named the face migration `015_face_enrol
 - **PR 9.** Scan proposes; traveler approves. `blockhash.c` on thumbnails. Eye preselects, never hides. Watermark after index commit. No device-zone reads in `MediaInstant`/`DayBinder`. V4 low permanently. `OcecEyeBackend.cpp` app-only.
 - **PR 10.** Anchors extend `clocks[]`. `QueryInterruptTime` / `elapsedRealtimeNanos` through `IPlatformServices`. Windows R1/R2/R5 off. R0 before GPS session 5b. Failed OS boot-id query caches one process-static id. C45 tests name 2026-10-12 and 2026-10-13.
 
-Capture still under `client/capture/`, `client/faces/`, `client/speech/`, `client/qml/capture/`. **No Feature folder.** Multimedia on the **app** target and `tst_qt_capture_sources` only. Client QML may `DEPENDENCIES QtMultimedia`. Client must **not** link `Qt6::Multimedia`. **Do not touch `Destinations.qml` for Capture.** Brief 16 set Ports to `page: "ports"`. Brief 17 set Pack to `page: "pack"`. Memories is still a stub until Brief 18.
+Capture still under `client/capture/`, `client/faces/`, `client/speech/`, `client/qml/capture/`. Memories is `client/memories/` plus `client/qml/MemoriesScreen.qml`. **No Feature folder.** Multimedia on the **app** target and `tst_qt_capture_sources` only. Client QML may `DEPENDENCIES QtMultimedia`. Client must **not** link `Qt6::Multimedia`. Brief 16 set Ports to `page: "ports"`. Brief 17 set Pack to `page: "pack"`. Brief 18 set Memories to `page: "memories"`.
 
 ## Brief 16 — Ports, all five PRs (committed as `c876f67`)
 
@@ -149,10 +161,10 @@ Unique homes: `client/`, `host/`, `kit/`, `app/`. Features: `features/today`, `f
 
 ## Gates (quoted)
 
-Latest client (Brief 16 working tree):
+Latest client (Brief 18):
 
 ```
-PASS verify-ui  tests 68/68  coverage line 99 floor 99  branch n/a (MSVC reports no branch number)
+PASS verify-ui  tests 78/78  coverage line 99.18 floor 99  branch n/a (MSVC reports no branch number)
 ```
 
 Stacked `36b0bb76` tip `0cbd6c6` (before Brief 16):
@@ -179,7 +191,7 @@ keel-check needs **pwsh**. Wrapper: `_work/run-verify-ui.cmd`. PATH must include
 
 ## Next session
 
-1. **Brief 17 Pack is committed.** Next is **Brief 18 Memories** (`docs/design-brief-18-memories.md`), seven live PRs. It consumes CaptureIndex. Screening still has no owner (Brief 15 K10 / Brief 18 K29): `Share this day with the trip` ships disabled. Look-lock `--page pack` / `--page ports` crops are still open if he wants them.
+1. **Briefs 15–18 are committed locally.** Screening still has no owner (Brief 15 K10 / Brief 18 K29): `Share this day with the trip` ships disabled. Look-lock `--page pack` / `--page ports` / `--page memories` crops are still open if he wants them.
 2. **Not now:** Briefs 15–18 Feature folders. Live `:8091` folder rename. Do not mkdir `features/group`. Layer 3 Plumb/Bugbot only if Kelby wants it.
 3. Do not deploy. Do not push. Production dest stays `Z:\Dad\Coding\TripPlanner\pb\`. Applying `017` to `:8091` is an ops step Kelby must authorize; migrations apply through `migrate-up.mjs` with a libs-only `pb_hooks` **before** hooked start.
 4. Root `handoff.md` stays untracked (leftover-map `allow` already present).
@@ -191,7 +203,7 @@ keel-check needs **pwsh**. Wrapper: `_work/run-verify-ui.cmd`. PATH must include
 - Only `TripPlannerNetwork` may list `Qt6::Network`. Multimedia must not land on Client/Core — app target + `tst_qt_capture_sources` only.
 - Host → Client is legal. Client → Host is not. CaptureController must not include `ArtworkSession`.
 - K9 offset is typed `DayIdentityRow::shipTimeOffsetMin` only. K21 never writes `device_local.json`.
-- BIND_RE stays `Today|LeaveBy|Ports|Pack`. Brief 18 adds `Memories`. Toasts bind `Capture.toast`. Scan `PortsScreen.qml` / `PackScreen.qml` / `MemoriesScreen.qml` only — do not glob all of `client/qml` (Capture literals blow the chrome budget).
+- BIND_RE is `Today|LeaveBy|Ports|Pack|Memories`. Toasts bind `Capture.toast`. Scan `PortsScreen.qml` / `PackScreen.qml` / `MemoriesScreen.qml` only — do not glob all of `client/qml` (Capture literals blow the chrome budget). Do not put `app/` QML in the Memories QML module. Do not use `':'` in `MemoriesViewModel` (K22). Do not wrap the memories ingest lambda in `Qt::UniqueConnection`. `create()` must not plant AppData; tests inject `FakeCaptureIndex`.
 - Halifax walk brief pin **18** vs live manifest **17**: do not “fix”.
 - `probe()` stays false offscreen. No `QEventLoop` / `processEvents`.
 - `CameraView` Loader follows `cameraOpen`, not `state === "preview"`.

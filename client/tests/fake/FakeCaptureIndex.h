@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonObject>
+#include <QSet>
 
 /// In-memory CaptureIndex. No disk, so later PRs can inject without a temp
 /// root. Same virtual surface as FileCaptureIndex.
@@ -109,6 +111,7 @@ public:
     }
 
     QVector<ClockObservation> listClocks() const override { return m_clocks; }
+    QVector<ClockObservation> clocks() const { return m_clocks; }
 
     QVector<CaptureRecord> listVisible() const override
     {
@@ -164,6 +167,8 @@ public:
         const int at = indexOf(id);
         if (at < 0)
             return false;
+        if (m_protected.contains(id))
+            return false;
         m_entries[at].reviewState = QStringLiteral("trash");
         m_entries[at].trashAfter = now().addDays(7).toString(Qt::ISODate);
         return true;
@@ -192,6 +197,12 @@ public:
                 QDateTime::fromString(m_entries.at(i).trashAfter, Qt::ISODate);
             if (!after.isValid() || after > t)
                 continue;
+            QJsonObject stone;
+            stone.insert(QStringLiteral("id"), m_entries.at(i).id);
+            stone.insert(QStringLiteral("remote_id"), m_entries.at(i).remoteId);
+            stone.insert(QStringLiteral("deleted_at"), t.toString(Qt::ISODate));
+            stone.insert(QStringLiteral("device_local_id"), m_entries.at(i).deviceLocalId);
+            m_tombstones.append(stone);
             m_bytes.remove(m_entries.at(i).id);
             m_entries.removeAt(i);
             ++removed;
@@ -209,18 +220,26 @@ public:
 
     bool ingestRemote(const CaptureRecord &row, const QByteArray &bytes) override
     {
+        if (bytes.isEmpty() || row.remoteId.isEmpty())
+            return false;
+        if (!authedUserId.isEmpty() && row.createdBy != authedUserId)
+            return false;
+        for (const QJsonObject &stone : m_tombstones) {
+            if (stone.value(QStringLiteral("id")).toString() == row.id
+                || (!row.remoteId.isEmpty()
+                    && stone.value(QStringLiteral("remote_id")).toString() == row.remoteId))
+                return false;
+        }
         int at = -1;
-        if (!row.remoteId.isEmpty()) {
-            for (int i = 0; i < m_entries.size(); ++i) {
-                if (m_entries.at(i).remoteId == row.remoteId) {
-                    at = i;
-                    break;
-                }
+        for (int i = 0; i < m_entries.size(); ++i) {
+            if (m_entries.at(i).remoteId == row.remoteId) {
+                at = i;
+                break;
             }
         }
-        if (at < 0 && !row.id.isEmpty())
-            at = indexOf(row.id);
-        if (at >= 0 && m_entries.at(at).reviewState == QStringLiteral("trash"))
+        if (at < 0)
+            return false;
+        if (m_entries.at(at).reviewState == QStringLiteral("trash"))
             return false;
 
         CaptureRecord stored = row;
@@ -228,24 +247,37 @@ public:
         stored.screenState.clear();
         stored.backup = QStringLiteral("local_only");
         stored.scopeKind = QStringLiteral("personal");
-        if (at >= 0) {
-            const QString localCaption = m_entries.at(at).caption;
-            const QString keepId = m_entries.at(at).id;
-            if (!localCaption.isEmpty() && stored.caption.trimmed().isEmpty())
-                stored.caption = localCaption;
-            stored.id = keepId;
-            m_entries[at] = stored;
-            m_bytes.insert(keepId, bytes);
-            return true;
+        const QString localCaption = m_entries.at(at).caption;
+        const QString keepId = m_entries.at(at).id;
+        const QString remoteCaption = stored.caption.trimmed();
+        if (!localCaption.isEmpty() && remoteCaption.isEmpty()) {
+            stored.caption = localCaption;
+        } else if (!localCaption.isEmpty() && !remoteCaption.isEmpty()
+                   && localCaption != remoteCaption) {
+            stored.caption = localCaption;
+            QJsonObject conflict;
+            conflict.insert(QStringLiteral("entity_ref"), keepId);
+            conflict.insert(QStringLiteral("field"), QStringLiteral("caption"));
+            m_conflicts.append(conflict);
         }
-        if (stored.reviewState.isEmpty())
-            stored.reviewState = QStringLiteral("kept");
-        m_entries.append(stored);
-        m_bytes.insert(stored.id, bytes);
+        stored.id = keepId;
+        m_entries[at] = stored;
+        m_bytes.insert(keepId, bytes);
         return true;
     }
 
-    QVector<ClockObservation> clocks() const { return m_clocks; }
+    QString mediaRoot() const override { return root; }
+    bool isProtected(const QString &id) const override { return m_protected.contains(id); }
+    QVector<QJsonObject> tombstones() const override { return m_tombstones; }
+    QVector<QJsonObject> conflicts() const override { return m_conflicts; }
+    void setProtected(const QString &id, bool on)
+    {
+        if (on)
+            m_protected.insert(id);
+        else
+            m_protected.remove(id);
+    }
+    QString authedUserId;
 
 private:
     int indexOf(const QString &id) const
@@ -264,6 +296,9 @@ private:
 
     QVector<CaptureRecord> m_entries;
     QVector<ClockObservation> m_clocks;
+    QVector<QJsonObject> m_tombstones;
+    QVector<QJsonObject> m_conflicts;
+    QSet<QString> m_protected;
     QHash<QString, QByteArray> m_bytes;
     QDateTime m_now;
 };

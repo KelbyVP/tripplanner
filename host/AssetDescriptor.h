@@ -2,6 +2,7 @@
 
 #include "DayIdentity.h"
 #include "TripData.h"
+#include "capture/CaptureIndex.h"
 
 #include <QDate>
 #include <QJsonArray>
@@ -162,6 +163,18 @@ struct AssetPackOps {
     void (*cacheClearTrip)(const QString &root, const QString &email, const QString &tripId);
 };
 
+/// Brief 18 K6. The `memories` descriptor, run by the one AssetChannel
+/// class. There is no MemoriesChannel: GET list + file-token GET live here
+/// as values, so every older descriptor keeps a null memories slot.
+struct AssetMemoriesOps {
+    QUrl (*listUrl)(const QUrl &base, int page, int perPage);
+    QUrl (*fileUrl)(const QUrl &base, const QString &id, const QString &file);
+    QUrl (*tokenUrl)(const QUrl &base);
+    bool (*emailAllowed)(const QString &email);
+    QString (*mediaName)(const QJsonObject &row);
+    CaptureRecord (*toRecord)(const QJsonObject &row);
+};
+
 struct AssetDescriptor {
     QLatin1StringView name;
     QLatin1StringView collection;
@@ -176,6 +189,7 @@ struct AssetDescriptor {
     AssetOccasionOps occasions;
     AssetGroupOps group;
     AssetPackOps pack;
+    AssetMemoriesOps memories;
 };
 
 extern const AssetDescriptor kArtworkDescriptor;

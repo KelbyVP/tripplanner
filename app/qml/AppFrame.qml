@@ -5,6 +5,7 @@ import TripPlanner.Today
 import TripPlanner.LeaveBy
 import TripPlanner.Ports
 import TripPlanner.Pack
+import TripPlanner.Memories
 import TripPlanner.Skin
 
 // The phone shell: one tab stack over one bottom nav. Leave-by is a stack
@@ -22,6 +23,7 @@ Item {
     // --page ports, so the one repository is already configured.
     readonly property var todayOwner: Today
     readonly property var packOwner: Pack
+    readonly property var memoriesOwner: Memories
 
     readonly property bool onPhone: Theme.phoneChrome
     readonly property bool onDarkPage: frame.leaveByOpen
@@ -85,12 +87,15 @@ Item {
                                         Ports.refresh()
                                     if (pageLoader.current && pageLoader.modelData.page === "pack")
                                         Pack.refresh()
+                                    if (pageLoader.current && pageLoader.modelData.page === "memories")
+                                        Memories.refresh()
                                 }
                                 active: pageLoader.current || pageLoader.everVisited
 
                                 sourceComponent: pageLoader.modelData.page === "today" ? todayPage
                                                  : pageLoader.modelData.page === "ports" ? portsPage
                                                  : pageLoader.modelData.page === "pack" ? packPage
+                                                 : pageLoader.modelData.page === "memories" ? memoriesPage
                                                  : stubPage
 
                                 Component {
@@ -135,11 +140,19 @@ Item {
 
     Component {
         id: todayPage
-        TodayScreen {
-            hasLeaveBy: LeaveBy.hasLeaveBy
-            leaveByLabel: LeaveBy.leaveByLabel
-            leaveBy: LeaveBy.leaveBy
-            onLeaveByRequested: frame.leaveByOpen = true
+        Item {
+            TodayScreen {
+                anchors.fill: parent
+                hasLeaveBy: LeaveBy.hasLeaveBy
+                leaveByLabel: LeaveBy.leaveByLabel
+                leaveBy: LeaveBy.leaveBy
+                onLeaveByRequested: frame.leaveByOpen = true
+            }
+            ReviewBanner {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+            }
         }
     }
 
@@ -151,6 +164,26 @@ Item {
     Component {
         id: packPage
         PackScreen {}
+    }
+
+    Component {
+        id: memoriesPage
+        Item {
+            MemoriesScreen {
+                anchors.fill: parent
+            }
+            MemoryDetail {
+                anchors.fill: parent
+            }
+            PersonSearch {
+                anchors.fill: parent
+                visible: false
+            }
+            ReviewTray {
+                anchors.fill: parent
+                visible: Memories.trayOpen
+            }
+        }
     }
 
     Component {

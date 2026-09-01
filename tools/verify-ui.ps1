@@ -258,6 +258,9 @@ if (-not (Test-Path $manifestPath)) { Write-Fail "missing artwork_manifest.json"
 $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 if (-not $manifest.entries) { Write-Fail "artwork manifest has no entries" }
 $fxObj = $fx | ConvertFrom-Json
+if ($fxObj.PSObject.Properties.Name -contains "memories") {
+    Write-Fail "fixture must not carry a memories key"
+}
 $keys = @()
 if ($fxObj.artworkKey) { $keys += $fxObj.artworkKey }
 if ($fxObj.days) {

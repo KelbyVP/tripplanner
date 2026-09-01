@@ -1,0 +1,290 @@
+#pragma once
+
+#include "capture/CaptureIndex.h"
+#include "capture/LibraryScanner.h"
+#include "faces/EnrollmentPhoto.h"
+#include "faces/FaceIndex.h"
+#include "memories/BannerPolicy.h"
+
+#include <QAbstractListModel>
+#include <QDate>
+#include <QObject>
+#include <QQmlEngine>
+#include <QSet>
+#include <QString>
+#include <QVariantList>
+#include <QVector>
+
+class CaptureController;
+
+struct MemoryRowView {
+    QString id;
+    QString kind;
+    QString source;
+    QString poster;
+    QString caption;
+    QString dayDate;
+    QString shipTime;
+    QString kindLabel;
+    QString durationLine;
+    bool isHeader{false};
+    bool isTrash{false};
+    QString trashLeaveLine;
+    bool preselected{false};
+    QString groupId;
+    int groupExtraCount{0};
+    QString groupExtraLine;
+    bool needsDay{false};
+    QString confidenceWord;
+    QString reasonLine;
+    QStringList dayChips;
+    QStringList plainDays;
+};
+
+class MemoryListModel : public QAbstractListModel
+{
+    Q_OBJECT
+public:
+    enum Role {
+        IdRole = Qt::UserRole + 1,
+        KindRole,
+        SourceRole,
+        PosterRole,
+        CaptionRole,
+        DayDateRole,
+        ShipTimeRole,
+        KindLabelRole,
+        DurationLineRole,
+        IsHeaderRole,
+        IsTrashRole,
+        TrashLeaveLineRole,
+        PreselectedRole,
+        GroupIdRole,
+        GroupExtraCountRole,
+        GroupExtraLineRole,
+        NeedsDayRole,
+        ConfidenceWordRole,
+        ReasonLineRole
+    };
+    explicit MemoryListModel(QObject *parent = nullptr);
+    void setRows(const QVector<MemoryRowView> &rows);
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    const QVector<MemoryRowView> &rows() const { return m_rows; }
+
+private:
+    QVector<MemoryRowView> m_rows;
+};
+
+/// Brief 18. Memories tab. Painter over CaptureIndex. Null index is empty.
+/// No network, no channel type, no fixture memories.
+class MemoriesViewModel : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Memories)
+    QML_SINGLETON
+
+    Q_PROPERTY(QAbstractItemModel *items READ items NOTIFY itemsChanged)
+    Q_PROPERTY(QAbstractItemModel *trashItems READ trashItems NOTIFY trashChanged)
+    Q_PROPERTY(QAbstractItemModel *matches READ matches NOTIFY matchesChanged)
+    Q_PROPERTY(QAbstractItemModel *tray READ tray NOTIFY trayChanged)
+    Q_PROPERTY(bool hasItems READ hasItems NOTIFY itemsChanged)
+    Q_PROPERTY(int count READ count NOTIFY itemsChanged)
+    Q_PROPERTY(int trashCount READ trashCount NOTIFY trashChanged)
+    Q_PROPERTY(QString emptyLine READ emptyLine NOTIFY itemsChanged)
+    Q_PROPERTY(QString trashLabel READ trashLabel NOTIFY trashChanged)
+    Q_PROPERTY(QString keepLabel READ keepLabel CONSTANT)
+    Q_PROPERTY(QString trashAction READ trashAction CONSTANT)
+    Q_PROPERTY(QString confirmLabel READ confirmLabel CONSTANT)
+    Q_PROPERTY(QString restoreLabel READ restoreLabel CONSTANT)
+    Q_PROPERTY(QString captionLabel READ captionLabel CONSTANT)
+    Q_PROPERTY(QString photoLabel READ photoLabel CONSTANT)
+    Q_PROPERTY(QString videoLabel READ videoLabel CONSTANT)
+    Q_PROPERTY(QString voiceLabel READ voiceLabel CONSTANT)
+    Q_PROPERTY(QString noteLabel READ noteLabel CONSTANT)
+    Q_PROPERTY(QString selectedCaption READ selectedCaption NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedKind READ selectedKind NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedSource READ selectedSource NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedPoster READ selectedPoster NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedDay READ selectedDay NOTIFY selectionChanged)
+    Q_PROPERTY(QString durationLine READ durationLine NOTIFY selectionChanged)
+    Q_PROPERTY(QString trashLeaveLine READ trashLeaveLine NOTIFY selectionChanged)
+    Q_PROPERTY(bool trashOpen READ trashOpen NOTIFY trashOpenChanged)
+    Q_PROPERTY(bool confirmOpen READ confirmOpen NOTIFY confirmOpenChanged)
+    Q_PROPERTY(QString scopeLabel READ scopeLabel CONSTANT)
+    Q_PROPERTY(QString enrollLabel READ enrollLabel CONSTANT)
+    Q_PROPERTY(QString enrollPromptLine READ enrollPromptLine CONSTANT)
+    Q_PROPERTY(QString confirmMatchLabel READ confirmMatchLabel CONSTANT)
+    Q_PROPERTY(QString noMatchLine READ noMatchLine NOTIFY matchesChanged)
+    Q_PROPERTY(QString scopeName READ scopeName NOTIFY scopeChanged)
+    Q_PROPERTY(int pendingCount READ pendingCount NOTIFY trayChanged)
+    Q_PROPERTY(QString pendingBadge READ pendingBadge NOTIFY trayChanged)
+    Q_PROPERTY(bool bannerVisible READ bannerVisible NOTIFY bannerChanged)
+    Q_PROPERTY(QString bannerLine READ bannerLine CONSTANT)
+    Q_PROPERTY(QString approveDayLabel READ approveDayLabel CONSTANT)
+    Q_PROPERTY(QString shareDayLabel READ shareDayLabel CONSTANT)
+    Q_PROPERTY(bool shareDayEnabled READ shareDayEnabled CONSTANT)
+    Q_PROPERTY(QString shareDayBlockedLine READ shareDayBlockedLine CONSTANT)
+    Q_PROPERTY(QString needsDayLabel READ needsDayLabel CONSTANT)
+    Q_PROPERTY(QString pickerFallbackLine READ pickerFallbackLine NOTIFY trayChanged)
+    Q_PROPERTY(QString confidenceWord READ confidenceWord NOTIFY selectionChanged)
+    Q_PROPERTY(QString reasonLine READ selectedReasonLine NOTIFY selectionChanged)
+    Q_PROPERTY(QString useForNextLabel READ useForNextLabel CONSTANT)
+    Q_PROPERTY(QStringList dayChips READ dayChips NOTIFY selectionChanged)
+    Q_PROPERTY(int groupExtraCount READ groupExtraCount NOTIFY selectionChanged)
+    Q_PROPERTY(bool trayOpen READ trayOpen NOTIFY trayOpenChanged)
+
+public:
+    explicit MemoriesViewModel(QObject *parent);
+
+    static MemoriesViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    using CreateAttach = void (*)(MemoriesViewModel *);
+    static void setCreateAttach(CreateAttach fn);
+
+    void setIndex(CaptureIndex *index);
+    CaptureIndex *index() const { return m_index; }
+    void setFaceIndex(FaceIndex *faces);
+    FaceIndex *faceIndex() const { return m_faces; }
+    void setCapture(CaptureController *capture);
+    void setOffers(const QVector<ScanOffer> &offers);
+    void setLibraryAccess(LibraryAccess access);
+    void setToday(const QDate &today);
+
+    QAbstractItemModel *items() const;
+    QAbstractItemModel *trashItems() const;
+    QAbstractItemModel *matches() const;
+    QAbstractItemModel *tray() const;
+    bool hasItems() const;
+    int count() const;
+    int trashCount() const;
+    QString emptyLine() const;
+    QString trashLabel() const;
+    QString keepLabel() const;
+    QString trashAction() const;
+    QString confirmLabel() const;
+    QString restoreLabel() const;
+    QString captionLabel() const;
+    QString photoLabel() const;
+    QString videoLabel() const;
+    QString voiceLabel() const;
+    QString noteLabel() const;
+    QString selectedCaption() const { return m_selectedCaption; }
+    QString selectedKind() const { return m_selectedKind; }
+    QString selectedSource() const { return m_selectedSource; }
+    QString selectedPoster() const { return m_selectedPoster; }
+    QString selectedDay() const { return m_selectedDay; }
+    QString durationLine() const { return m_durationLine; }
+    QString trashLeaveLine() const { return m_trashLeaveLine; }
+    bool trashOpen() const { return m_trashOpen; }
+    bool confirmOpen() const { return m_confirmOpen; }
+    QString scopeLabel() const;
+    QString enrollLabel() const;
+    QString enrollPromptLine() const;
+    QString confirmMatchLabel() const;
+    QString noMatchLine() const;
+    QString scopeName() const { return m_scopeName; }
+    int pendingCount() const;
+    QString pendingBadge() const;
+    bool bannerVisible() const { return m_bannerVisible; }
+    QString bannerLine() const;
+    QString approveDayLabel() const;
+    QString shareDayLabel() const;
+    bool shareDayEnabled() const { return false; }
+    QString shareDayBlockedLine() const;
+    QString needsDayLabel() const;
+    QString pickerFallbackLine() const;
+    QString confidenceWord() const { return m_confidenceWord; }
+    QString selectedReasonLine() const { return m_reasonLine; }
+    QString useForNextLabel() const;
+    QStringList dayChips() const { return m_dayChips; }
+    int groupExtraCount() const { return m_groupExtraCount; }
+    bool trayOpen() const { return m_trayOpen; }
+
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void select(const QString &id);
+    Q_INVOKABLE void clearSelection();
+    Q_INVOKABLE bool setSelectedCaption(const QString &text);
+    Q_INVOKABLE void confirmTrashSelected();
+    Q_INVOKABLE void restoreSelected();
+    Q_INVOKABLE void openTrash();
+    Q_INVOKABLE void closeTrash();
+    Q_INVOKABLE void openConfirm();
+    Q_INVOKABLE void closeConfirm();
+    Q_INVOKABLE void setScope(const QString &scopeId);
+    Q_INVOKABLE void enrollPerson(const QString &userId, const QVariantList &photos);
+    void enrollPerson(const QString &userId, const QVector<EnrollmentPhoto> &photos);
+    Q_INVOKABLE void confirmMatch(const QString &faceId, const QString &userId);
+    Q_INVOKABLE void findPerson(const QString &userId);
+    Q_INVOKABLE void clearFind();
+    Q_INVOKABLE void openTray();
+    Q_INVOKABLE void closeTray();
+    Q_INVOKABLE void dismissBanner();
+    Q_INVOKABLE void togglePreselect(const QString &id);
+    Q_INVOKABLE void expandGroup(const QString &groupId);
+    Q_INVOKABLE void approveDay(const QString &dayDate);
+    Q_INVOKABLE void shareDay(const QString &dayDate);
+    Q_INVOKABLE void chooseDay(const QString &id, const QString &dayDate);
+    Q_INVOKABLE void useForNext(const QString &id, const QString &dayDate);
+
+signals:
+    void itemsChanged();
+    void trashChanged();
+    void matchesChanged();
+    void trayChanged();
+    void selectionChanged();
+    void trashOpenChanged();
+    void confirmOpenChanged();
+    void scopeChanged();
+    void bannerChanged();
+    void trayOpenChanged();
+
+private:
+    void rebuild();
+    void rebuildTray();
+    void paintSelection(const CaptureRecord &row);
+    QString kindLabelOf(const QString &kind) const;
+    QString durationLineOf(int durationMs, const QString &kind) const;
+    QString fileUrlOf(const CaptureRecord &row) const;
+    QString posterUrlOf(const CaptureRecord &row) const;
+    QString leaveLineOf(const QString &trashAfter) const;
+    QString safeFileUrl(const QString &url) const;
+
+    CaptureIndex *m_index{nullptr};
+    FaceIndex *m_faces{nullptr};
+    CaptureController *m_capture{nullptr};
+    MemoryListModel m_items;
+    MemoryListModel m_trash;
+    MemoryListModel m_matches;
+    MemoryListModel m_tray;
+    QVector<ScanOffer> m_offers;
+    QSet<QString> m_preselected;
+    QSet<QString> m_expandedGroups;
+    QString m_useForNextDay;
+    int m_useForNextLeft{0};
+    LibraryAccess m_access{LibraryAccess::Denied};
+    bool m_pickerFallbackShown{false};
+    QDate m_today;
+    QDate m_bannerSeenDay;
+    int m_bannerSeenCount{0};
+    bool m_bannerVisible{false};
+    BannerPolicy m_banner;
+    QString m_selectedId;
+    QString m_selectedCaption;
+    QString m_selectedKind;
+    QString m_selectedSource;
+    QString m_selectedPoster;
+    QString m_selectedDay;
+    QString m_durationLine;
+    QString m_trashLeaveLine;
+    QString m_confidenceWord;
+    QString m_reasonLine;
+    QStringList m_dayChips;
+    int m_groupExtraCount{0};
+    bool m_trashOpen{false};
+    bool m_confirmOpen{false};
+    bool m_trayOpen{false};
+    QString m_scopeName;
+    QString m_findUserId;
+};

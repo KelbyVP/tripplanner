@@ -31,4 +31,4 @@ tp_add_qml_test(tst_qml_app
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     LIBRARIES
         TripPlannerCore TripPlannerCoreplugin
-        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerClientplugin)
+        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerClientplugin)

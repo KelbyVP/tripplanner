@@ -76,6 +76,10 @@ public:
     void setProductionMedia(MediaSource *media);
     void setLocationSource(LocationSource *location); // not owned
     void setIndex(CaptureIndex *); // not owned
+    CaptureIndex *index() const;
+    FaceIndex *faceIndex() const;
+    ImportResult approve(const QString &key);
+    void ensureProduction();
     void setFaceIndex(FaceIndex *); // not owned
     void setSpeech(ISpeechController *); // not owned
     void indexIdle();

@@ -1,0 +1,866 @@
+#include "memories/MemoriesViewModel.h"
+
+#include "capture/CaptureController.h"
+#include "faces/FaceSignature.h"
+#include "platform/IPlatformServices.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLocale>
+#include <QUrl>
+#include <QVariantMap>
+
+#include <algorithm>
+
+namespace {
+
+MemoriesViewModel::CreateAttach g_createAttach = nullptr;
+
+QString wordCountEmpty()
+{
+    return QStringLiteral("Nothing captured.");
+}
+
+} // namespace
+
+MemoryListModel::MemoryListModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+void MemoryListModel::setRows(const QVector<MemoryRowView> &rows)
+{
+    beginResetModel();
+    m_rows = rows;
+    endResetModel();
+}
+
+int MemoryListModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_rows.size();
+}
+
+QVariant MemoryListModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_rows.size())
+        return {};
+    const MemoryRowView &row = m_rows.at(index.row());
+    switch (role) {
+    case IdRole:
+        return row.id;
+    case KindRole:
+        return row.kind;
+    case SourceRole:
+        return row.source;
+    case PosterRole:
+        return row.poster;
+    case CaptionRole:
+        return row.caption;
+    case DayDateRole:
+        return row.dayDate;
+    case ShipTimeRole:
+        return row.shipTime;
+    case KindLabelRole:
+        return row.kindLabel;
+    case DurationLineRole:
+        return row.durationLine;
+    case IsHeaderRole:
+        return row.isHeader;
+    case IsTrashRole:
+        return row.isTrash;
+    case TrashLeaveLineRole:
+        return row.trashLeaveLine;
+    case PreselectedRole:
+        return row.preselected;
+    case GroupIdRole:
+        return row.groupId;
+    case GroupExtraCountRole:
+        return row.groupExtraCount;
+    case GroupExtraLineRole:
+        return row.groupExtraLine;
+    case NeedsDayRole:
+        return row.needsDay;
+    case ConfidenceWordRole:
+        return row.confidenceWord;
+    case ReasonLineRole:
+        return row.reasonLine;
+    default:
+        return {};
+    }
+}
+
+QHash<int, QByteArray> MemoryListModel::roleNames() const
+{
+    return {
+        {IdRole, "id"},
+        {KindRole, "kind"},
+        {SourceRole, "source"},
+        {PosterRole, "poster"},
+        {CaptionRole, "caption"},
+        {DayDateRole, "dayDate"},
+        {ShipTimeRole, "shipTime"},
+        {KindLabelRole, "kindLabel"},
+        {DurationLineRole, "durationLine"},
+        {IsHeaderRole, "isHeader"},
+        {IsTrashRole, "isTrash"},
+        {TrashLeaveLineRole, "trashLeaveLine"},
+        {PreselectedRole, "preselected"},
+        {GroupIdRole, "groupId"},
+        {GroupExtraCountRole, "groupExtraCount"},
+        {GroupExtraLineRole, "groupExtraLine"},
+        {NeedsDayRole, "needsDay"},
+        {ConfidenceWordRole, "confidenceWord"},
+        {ReasonLineRole, "reasonLine"},
+    };
+}
+
+MemoriesViewModel::MemoriesViewModel(QObject *parent)
+    : QObject(parent)
+    , m_items(this)
+    , m_trash(this)
+    , m_matches(this)
+    , m_tray(this)
+    , m_today(QDate::currentDate())
+{
+}
+
+MemoriesViewModel *MemoriesViewModel::create(QQmlEngine *engine, QJSEngine *)
+{
+    static MemoriesViewModel *instance = nullptr;
+    if (!instance) {
+        instance = new MemoriesViewModel(nullptr);
+        if (g_createAttach)
+            g_createAttach(instance);
+    }
+    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
+}
+
+void MemoriesViewModel::setCreateAttach(CreateAttach fn)
+{
+    g_createAttach = fn;
+}
+
+void MemoriesViewModel::setIndex(CaptureIndex *index)
+{
+    if (m_index == index)
+        return;
+    m_index = index;
+    rebuild();
+}
+
+void MemoriesViewModel::setFaceIndex(FaceIndex *faces)
+{
+    if (m_faces == faces)
+        return;
+    m_faces = faces;
+    emit matchesChanged();
+}
+
+void MemoriesViewModel::setCapture(CaptureController *capture)
+{
+    m_capture = capture;
+    if (m_capture)
+        setOffers(m_capture->rankedOffers());
+}
+
+void MemoriesViewModel::setOffers(const QVector<ScanOffer> &offers)
+{
+    m_offers = offers;
+    if (m_preselected.isEmpty()) {
+        for (const ScanOffer &offer : m_offers) {
+            if (offer.group.ids.size() <= 1)
+                m_preselected.insert(offer.key);
+            else if (!offer.group.suggestedId.isEmpty())
+                m_preselected.insert(offer.group.suggestedId);
+            else if (!offer.suggestion.suggestedId.isEmpty())
+                m_preselected.insert(offer.suggestion.suggestedId);
+        }
+    }
+    rebuildTray();
+}
+
+void MemoriesViewModel::setLibraryAccess(LibraryAccess access)
+{
+    m_access = access;
+    emit trayChanged();
+}
+
+void MemoriesViewModel::setToday(const QDate &today)
+{
+    m_today = today;
+    rebuildTray();
+}
+
+QAbstractItemModel *MemoriesViewModel::items() const
+{
+    return const_cast<MemoryListModel *>(&m_items);
+}
+
+QAbstractItemModel *MemoriesViewModel::trashItems() const
+{
+    return const_cast<MemoryListModel *>(&m_trash);
+}
+
+QAbstractItemModel *MemoriesViewModel::matches() const
+{
+    return const_cast<MemoryListModel *>(&m_matches);
+}
+
+QAbstractItemModel *MemoriesViewModel::tray() const
+{
+    return const_cast<MemoryListModel *>(&m_tray);
+}
+
+bool MemoriesViewModel::hasItems() const
+{
+    return count() > 0;
+}
+
+int MemoriesViewModel::count() const
+{
+    int n = 0;
+    for (const MemoryRowView &row : m_items.rows()) {
+        if (!row.isHeader)
+            ++n;
+    }
+    return n;
+}
+
+int MemoriesViewModel::trashCount() const
+{
+    int n = 0;
+    for (const MemoryRowView &row : m_trash.rows()) {
+        if (!row.isHeader)
+            ++n;
+    }
+    return n;
+}
+
+QString MemoriesViewModel::emptyLine() const
+{
+    return count() == 0 ? wordCountEmpty() : QString();
+}
+
+QString MemoriesViewModel::trashLabel() const
+{
+    return trashCount() > 0 ? QStringLiteral("Trash") : QString();
+}
+
+QString MemoriesViewModel::keepLabel() const
+{
+    return QStringLiteral("Keep");
+}
+
+QString MemoriesViewModel::trashAction() const
+{
+    return QStringLiteral("Trash");
+}
+
+QString MemoriesViewModel::confirmLabel() const
+{
+    return QStringLiteral("Confirm");
+}
+
+QString MemoriesViewModel::restoreLabel() const
+{
+    return QStringLiteral("Restore");
+}
+
+QString MemoriesViewModel::captionLabel() const
+{
+    return QStringLiteral("Note");
+}
+
+QString MemoriesViewModel::photoLabel() const
+{
+    return QStringLiteral("Photo");
+}
+
+QString MemoriesViewModel::videoLabel() const
+{
+    return QStringLiteral("Video");
+}
+
+QString MemoriesViewModel::voiceLabel() const
+{
+    return QStringLiteral("Voice");
+}
+
+QString MemoriesViewModel::noteLabel() const
+{
+    return QStringLiteral("Note");
+}
+
+QString MemoriesViewModel::scopeLabel() const
+{
+    return QStringLiteral("Scope");
+}
+
+QString MemoriesViewModel::enrollLabel() const
+{
+    return QStringLiteral("Enroll");
+}
+
+QString MemoriesViewModel::enrollPromptLine() const
+{
+    return QStringLiteral("Pick five photos.");
+}
+
+QString MemoriesViewModel::confirmMatchLabel() const
+{
+    return QStringLiteral("Correct");
+}
+
+QString MemoriesViewModel::noMatchLine() const
+{
+    if (m_findUserId.isEmpty())
+        return {};
+    return m_matches.rowCount() == 0 ? QStringLiteral("Nobody matched.") : QString();
+}
+
+int MemoriesViewModel::pendingCount() const
+{
+    return m_offers.size();
+}
+
+QString MemoriesViewModel::pendingBadge() const
+{
+    const int n = pendingCount();
+    return n > 0 ? QString::number(n) : QString();
+}
+
+QString MemoriesViewModel::bannerLine() const
+{
+    return QStringLiteral("New photos to review.");
+}
+
+QString MemoriesViewModel::approveDayLabel() const
+{
+    return QStringLiteral("Approve day");
+}
+
+QString MemoriesViewModel::shareDayLabel() const
+{
+    return QStringLiteral("Share this day with the trip");
+}
+
+QString MemoriesViewModel::shareDayBlockedLine() const
+{
+    return QStringLiteral("Screening is not ready.");
+}
+
+QString MemoriesViewModel::needsDayLabel() const
+{
+    return QStringLiteral("Needs a day");
+}
+
+QString MemoriesViewModel::pickerFallbackLine() const
+{
+    if (m_access == LibraryAccess::Full)
+        return {};
+    if (!m_pickerFallbackShown)
+        return {};
+    return QStringLiteral("Pick photos yourself.");
+}
+
+QString MemoriesViewModel::useForNextLabel() const
+{
+    return QStringLiteral("Use for the next 7 items");
+}
+
+void MemoriesViewModel::refresh()
+{
+    if (m_index)
+        m_index->purgeExpired();
+    if (m_capture)
+        setOffers(m_capture->rankedOffers());
+    rebuild();
+}
+
+void MemoriesViewModel::select(const QString &id)
+{
+    m_selectedId = id;
+    m_confirmOpen = false;
+    emit confirmOpenChanged();
+    CaptureRecord rec;
+    if (m_index)
+        rec = m_index->get(id);
+    if (rec.id.isEmpty())
+        rec.id = id;
+    paintSelection(rec);
+}
+
+void MemoriesViewModel::clearSelection()
+{
+    m_selectedId.clear();
+    m_confirmOpen = false;
+    emit confirmOpenChanged();
+    paintSelection({});
+}
+
+bool MemoriesViewModel::setSelectedCaption(const QString &text)
+{
+    if (!m_index || m_selectedId.isEmpty())
+        return false;
+    if (!m_index->setCaption(m_selectedId, text))
+        return false;
+    paintSelection(m_index->get(m_selectedId));
+    rebuild();
+    return true;
+}
+
+void MemoriesViewModel::confirmTrashSelected()
+{
+    if (!m_index || m_selectedId.isEmpty())
+        return;
+    if (m_index->isProtected(m_selectedId))
+        return;
+    m_index->confirmTrash(m_selectedId);
+    m_confirmOpen = false;
+    emit confirmOpenChanged();
+    clearSelection();
+    rebuild();
+}
+
+void MemoriesViewModel::restoreSelected()
+{
+    if (!m_index || m_selectedId.isEmpty())
+        return;
+    m_index->restore(m_selectedId);
+    rebuild();
+    paintSelection(m_index->get(m_selectedId));
+}
+
+void MemoriesViewModel::openTrash()
+{
+    m_trashOpen = true;
+    emit trashOpenChanged();
+}
+
+void MemoriesViewModel::closeTrash()
+{
+    m_trashOpen = false;
+    emit trashOpenChanged();
+}
+
+void MemoriesViewModel::openConfirm()
+{
+    m_confirmOpen = true;
+    emit confirmOpenChanged();
+}
+
+void MemoriesViewModel::closeConfirm()
+{
+    m_confirmOpen = false;
+    emit confirmOpenChanged();
+}
+
+void MemoriesViewModel::setScope(const QString &scopeId)
+{
+    m_scopeName = scopeId;
+    emit scopeChanged();
+    if (!m_findUserId.isEmpty())
+        findPerson(m_findUserId);
+}
+
+void MemoriesViewModel::enrollPerson(const QString &userId, const QVariantList &photos)
+{
+    QVector<EnrollmentPhoto> take;
+    for (const QVariant &value : photos) {
+        EnrollmentPhoto photo;
+        const QVariantMap body = value.toMap();
+        photo.model = body.value(QStringLiteral("model")).toString();
+        const QVariantList embedding = body.value(QStringLiteral("embedding")).toList();
+        for (const QVariant &n : embedding)
+            photo.embedding.append(n.toFloat());
+        take.append(photo);
+    }
+    enrollPerson(userId, take);
+}
+
+void MemoriesViewModel::enrollPerson(const QString &userId,
+                                       const QVector<EnrollmentPhoto> &photos)
+{
+    if (!m_faces || userId.isEmpty() || photos.isEmpty())
+        return;
+    QVector<EnrollmentPhoto> take = photos;
+    if (take.size() > 5)
+        take.resize(5);
+    if (FaceSignature::compute(take).vectorCount() <= 0)
+        return;
+    m_faces->addGallery(userId, take.first().embedding);
+}
+
+void MemoriesViewModel::confirmMatch(const QString &faceId, const QString &userId)
+{
+    if (!m_faces || faceId.isEmpty() || userId.isEmpty())
+        return;
+    m_faces->addMatch(faceId, userId);
+    for (const FaceRow &face : m_faces->faces()) {
+        if (face.id == faceId && !face.embedding.isEmpty()) {
+            m_faces->addGallery(userId, face.embedding);
+            break;
+        }
+    }
+}
+
+void MemoriesViewModel::findPerson(const QString &userId)
+{
+    m_findUserId = userId;
+    QVector<MemoryRowView> rows;
+    if (m_faces && m_index && !userId.isEmpty()) {
+        QSet<QString> captureIds;
+        for (const FaceMatchRow &match : m_faces->matches()) {
+            if (match.userId != userId)
+                continue;
+            for (const FaceRow &face : m_faces->faces()) {
+                if (face.id == match.faceId)
+                    captureIds.insert(face.captureId);
+            }
+        }
+        for (const CaptureRecord &rec : m_index->listVisible()) {
+            if (!captureIds.contains(rec.id))
+                continue;
+            MemoryRowView row;
+            row.id = rec.id;
+            row.kind = rec.kind;
+            row.source = rec.source;
+            row.poster = posterUrlOf(rec);
+            row.caption = rec.caption;
+            row.dayDate = rec.dayDate;
+            row.kindLabel = kindLabelOf(rec.kind);
+            row.durationLine = durationLineOf(rec.durationMs, rec.kind);
+            rows.append(row);
+        }
+    }
+    m_matches.setRows(rows);
+    emit matchesChanged();
+}
+
+void MemoriesViewModel::clearFind()
+{
+    m_findUserId.clear();
+    m_matches.setRows({});
+    emit matchesChanged();
+}
+
+void MemoriesViewModel::openTray()
+{
+    m_trayOpen = true;
+    m_pickerFallbackShown = true;
+    emit trayOpenChanged();
+    emit trayChanged();
+}
+
+void MemoriesViewModel::closeTray()
+{
+    m_trayOpen = false;
+    emit trayOpenChanged();
+}
+
+void MemoriesViewModel::dismissBanner()
+{
+    m_bannerSeenDay = m_today;
+    m_bannerSeenCount = pendingCount();
+    m_bannerVisible = false;
+    emit bannerChanged();
+}
+
+void MemoriesViewModel::togglePreselect(const QString &id)
+{
+    if (m_preselected.contains(id))
+        m_preselected.remove(id);
+    else
+        m_preselected.insert(id);
+    rebuildTray();
+}
+
+void MemoriesViewModel::expandGroup(const QString &groupId)
+{
+    m_expandedGroups.insert(groupId);
+    rebuildTray();
+}
+
+void MemoriesViewModel::approveDay(const QString &dayDate)
+{
+    if (!m_capture)
+        return;
+    for (const ScanOffer &offer : m_offers) {
+        if (!m_preselected.contains(offer.key))
+            continue;
+        const QString day = offer.bind.needsDay ? QString() : offer.bind.dayDate;
+        if (day != dayDate && !(dayDate.isEmpty() && offer.bind.needsDay))
+            continue;
+        m_capture->approve(offer.key);
+    }
+    if (m_capture)
+        setOffers(m_capture->rankedOffers());
+    rebuild();
+}
+
+void MemoriesViewModel::shareDay(const QString &)
+{
+}
+
+void MemoriesViewModel::chooseDay(const QString &id, const QString &dayDate)
+{
+    for (ScanOffer &offer : m_offers) {
+        if (offer.key != id)
+            continue;
+        offer.bind.dayDate = dayDate;
+        offer.bind.needsDay = false;
+        break;
+    }
+    if (m_useForNextLeft > 0 && m_useForNextDay == dayDate) {
+        --m_useForNextLeft;
+    }
+    rebuildTray();
+}
+
+void MemoriesViewModel::useForNext(const QString &id, const QString &dayDate)
+{
+    m_useForNextDay = dayDate;
+    m_useForNextLeft = 7;
+    chooseDay(id, dayDate);
+    int applied = 1;
+    for (ScanOffer &offer : m_offers) {
+        if (applied >= 7)
+            break;
+        if (offer.key == id)
+            continue;
+        if (!offer.bind.needsDay)
+            continue;
+        offer.bind.dayDate = dayDate;
+        offer.bind.needsDay = false;
+        ++applied;
+    }
+    m_useForNextLeft = 0;
+    rebuildTray();
+}
+
+void MemoriesViewModel::rebuild()
+{
+    QVector<CaptureRecord> visible;
+    QVector<CaptureRecord> trash;
+    if (m_index) {
+        visible = m_index->listVisible();
+        trash = m_index->listTrash();
+    }
+    std::sort(visible.begin(), visible.end(), [](const CaptureRecord &a, const CaptureRecord &b) {
+        if (a.dayDate != b.dayDate)
+            return a.dayDate > b.dayDate;
+        if (a.shipAt != b.shipAt)
+            return a.shipAt > b.shipAt;
+        return a.id > b.id;
+    });
+    QVector<MemoryRowView> painted;
+    QString lastDay;
+    for (const CaptureRecord &rec : visible) {
+        if (!rec.dayDate.isEmpty() && rec.dayDate != lastDay) {
+            MemoryRowView header;
+            header.isHeader = true;
+            header.dayDate = rec.dayDate;
+            painted.append(header);
+            lastDay = rec.dayDate;
+        }
+        MemoryRowView row;
+        row.id = rec.id;
+        row.kind = rec.kind;
+        row.source = rec.source;
+        row.poster = posterUrlOf(rec);
+        if (rec.kind == QLatin1String("photo"))
+            row.poster = fileUrlOf(rec);
+        row.caption = rec.caption;
+        row.dayDate = rec.dayDate;
+        row.shipTime = rec.shipAt;
+        row.kindLabel = kindLabelOf(rec.kind);
+        row.durationLine = durationLineOf(rec.durationMs, rec.kind);
+        if (row.caption.isEmpty())
+            row.caption = row.kindLabel;
+        painted.append(row);
+    }
+    m_items.setRows(painted);
+
+    QVector<MemoryRowView> trashRows;
+    for (const CaptureRecord &rec : trash) {
+        MemoryRowView row;
+        row.id = rec.id;
+        row.kind = rec.kind;
+        row.isTrash = true;
+        row.kindLabel = kindLabelOf(rec.kind);
+        row.trashLeaveLine = leaveLineOf(rec.trashAfter);
+        trashRows.append(row);
+    }
+    m_trash.setRows(trashRows);
+    emit itemsChanged();
+    emit trashChanged();
+    if (trashCount() == 0 && m_trashOpen) {
+        m_trashOpen = false;
+        emit trashOpenChanged();
+    }
+}
+
+void MemoriesViewModel::rebuildTray()
+{
+    QVector<MemoryRowView> rows;
+    QVector<ScanOffer> dated;
+    QVector<ScanOffer> needs;
+    for (const ScanOffer &offer : m_offers) {
+        if (offer.bind.needsDay)
+            needs.append(offer);
+        else
+            dated.append(offer);
+    }
+    std::sort(dated.begin(), dated.end(), [](const ScanOffer &a, const ScanOffer &b) {
+        return a.bind.dayDate > b.bind.dayDate;
+    });
+    QString lastDay;
+    auto appendOffer = [&](const ScanOffer &offer, bool needsDay) {
+        const QString groupId = offer.group.ids.size() > 1 ? offer.group.ids.join(QLatin1Char(','))
+                                                          : QString();
+        const bool expanded = groupId.isEmpty() || m_expandedGroups.contains(groupId);
+        const bool suggested = offer.group.suggestedId == offer.key
+            || offer.suggestion.suggestedId == offer.key
+            || offer.group.ids.size() <= 1;
+        if (!expanded && !suggested)
+            return;
+        MemoryRowView row;
+        row.id = offer.key;
+        row.kind = offer.item.kind;
+        row.dayDate = offer.bind.dayDate;
+        row.preselected = m_preselected.contains(offer.key);
+        row.groupId = groupId;
+        row.groupExtraCount = offer.group.ids.size() > 1 ? offer.group.ids.size() - 1 : 0;
+        if (row.groupExtraCount > 0)
+            row.groupExtraLine = QLatin1Char('+') + QString::number(row.groupExtraCount);
+        row.needsDay = needsDay;
+        row.confidenceWord = offer.shortlist.confidenceWord;
+        row.reasonLine = offer.shortlist.reasonLine;
+        if (offer.shortlist.confidenceWord == QLatin1String("Cannot tell"))
+            row.confidenceWord = QStringLiteral("Cannot tell");
+        else {
+            for (const ShortlistChip &chip : offer.shortlist.chips)
+                row.dayChips.append(chip.dayDate);
+        }
+        rows.append(row);
+    };
+    for (const ScanOffer &offer : dated) {
+        if (offer.bind.dayDate != lastDay) {
+            MemoryRowView header;
+            header.isHeader = true;
+            header.dayDate = offer.bind.dayDate;
+            rows.append(header);
+            lastDay = offer.bind.dayDate;
+        }
+        appendOffer(offer, false);
+    }
+    if (!needs.isEmpty()) {
+        MemoryRowView header;
+        header.isHeader = true;
+        header.dayDate = needsDayLabel();
+        header.needsDay = true;
+        rows.append(header);
+        for (const ScanOffer &offer : needs)
+            appendOffer(offer, true);
+    }
+    m_tray.setRows(rows);
+    if (pendingCount() <= 0)
+        m_bannerVisible = false;
+    else if (!m_bannerVisible)
+        m_bannerVisible = m_banner.shouldShow(m_today, pendingCount(), m_bannerSeenDay,
+                                               m_bannerSeenCount);
+    emit trayChanged();
+    emit bannerChanged();
+}
+
+void MemoriesViewModel::paintSelection(const CaptureRecord &row)
+{
+    m_selectedCaption = row.caption;
+    m_selectedKind = kindLabelOf(row.kind);
+    if (row.kind == QLatin1String("photo"))
+        m_selectedSource = fileUrlOf(row);
+    else
+        m_selectedSource.clear();
+    m_selectedPoster = posterUrlOf(row);
+    m_selectedDay = row.dayDate;
+    m_durationLine = durationLineOf(row.durationMs, row.kind);
+    m_trashLeaveLine = leaveLineOf(row.trashAfter);
+    m_confidenceWord.clear();
+    m_reasonLine.clear();
+    m_dayChips.clear();
+    m_groupExtraCount = 0;
+    for (const MemoryRowView &trayRow : m_tray.rows()) {
+        if (trayRow.id == row.id) {
+            m_confidenceWord = trayRow.confidenceWord;
+            m_reasonLine = trayRow.reasonLine;
+            m_dayChips = trayRow.dayChips;
+            m_groupExtraCount = trayRow.groupExtraCount;
+            break;
+        }
+    }
+    emit selectionChanged();
+}
+
+QString MemoriesViewModel::kindLabelOf(const QString &kind) const
+{
+    if (kind == QLatin1String("video"))
+        return videoLabel();
+    if (kind == QLatin1String("voice"))
+        return voiceLabel();
+    if (kind == QLatin1String("note"))
+        return noteLabel();
+    if (kind == QLatin1String("photo"))
+        return photoLabel();
+    return {};
+}
+
+QString MemoriesViewModel::durationLineOf(int durationMs, const QString &kind) const
+{
+    if (durationMs <= 0)
+        return kindLabelOf(kind);
+    const int secs = durationMs / 1000;
+    const int mins = secs / 60;
+    const int rem = secs % 60;
+    if (mins <= 0)
+        return QString::number(secs) + QLatin1Char('s');
+    return QString::number(mins) + QLatin1Char('m')
+        + QString::number(rem).rightJustified(2, QLatin1Char('0'));
+}
+
+QString MemoriesViewModel::fileUrlOf(const CaptureRecord &row) const
+{
+    const QString root = m_index ? m_index->mediaRoot() : QString();
+    if (root.isEmpty() || row.path.isEmpty())
+        return {};
+    return safeFileUrl(QUrl::fromLocalFile(QDir(root).filePath(row.path)).toString());
+}
+
+QString MemoriesViewModel::posterUrlOf(const CaptureRecord &row) const
+{
+    const QString root = m_index ? m_index->mediaRoot() : QString();
+    if (root.isEmpty() || row.poster.isEmpty())
+        return {};
+    return safeFileUrl(QUrl::fromLocalFile(QDir(root).filePath(row.poster)).toString());
+}
+
+QString MemoriesViewModel::leaveLineOf(const QString &trashAfter) const
+{
+    if (trashAfter.isEmpty())
+        return {};
+    const QDateTime at = QDateTime::fromString(trashAfter, Qt::ISODate);
+    if (!at.isValid())
+        return {};
+    return QStringLiteral("Until ") + QLocale::c().toString(at.date(), QStringLiteral("d MMM"));
+}
+
+QString MemoriesViewModel::safeFileUrl(const QString &url) const
+{
+    if (url.isEmpty())
+        return {};
+    if (!url.startsWith(QLatin1String("file:")))
+        return {};
+    return url;
+}

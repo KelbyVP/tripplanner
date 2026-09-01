@@ -256,6 +256,9 @@ void TstCaptureController::drainIsNoOp()
     h.cap.drain();
     qunsetenv("TP_MEMORIES_EMAIL");
 
+    QCOMPARE(h.cap.approve(QStringLiteral("missing")).added, 0);
+    (void)h.cap.faceIndex();
+
     QCOMPARE(h.media.startCount(), starts);
     QCOMPARE(h.index.listVisible().size(), rows);
 }
@@ -405,6 +408,7 @@ void TstCaptureController::createReturnsIdleSingleton()
     QCOMPARE(created->state(), QStringLiteral("idle"));
     CaptureController *again = CaptureController::create(&engine, nullptr);
     QCOMPARE(again, created);
+    created->ensureProduction();
     QVERIFY(!treeNamesDeviceLocal(tmp.path()));
     created->setIndex(nullptr);
     created->setSources(nullptr, nullptr, nullptr, nullptr);

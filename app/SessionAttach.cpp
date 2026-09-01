@@ -1,10 +1,15 @@
 #include "ArtworkSession.h"
+#include "AssetChannel.h"
 #include "FixtureRepository.h"
 #include "LeaveByViewModel.h"
+#include "MemoriesDescriptor.h"
 #include "PackViewModel.h"
 #include "PortsViewModel.h"
 #include "TodayViewModel.h"
+#include "capture/CaptureController.h"
+#include "memories/MemoriesViewModel.h"
 
+#include <QObject>
 #include <QPointer>
 
 namespace {
@@ -13,6 +18,8 @@ QPointer<ArtworkSession> g_session;
 QPointer<LeaveByViewModel> g_leaveBy;
 QPointer<PortsViewModel> g_ports;
 QPointer<PackViewModel> g_pack;
+QPointer<MemoriesViewModel> g_memories;
+QMetaObject::Connection g_memoriesConn;
 
 void pointLeaveByAt(ArtworkSession *session)
 {
@@ -38,6 +45,39 @@ void pointPackAt(ArtworkSession *session)
     g_pack->setTripRepository(session ? session->tripRepository() : nullptr);
 }
 
+void pointMemoriesAt(ArtworkSession *session)
+{
+    if (!g_memories)
+        return;
+    if (!session) {
+        if (g_memoriesConn)
+            QObject::disconnect(g_memoriesConn);
+        g_memories->setIndex(nullptr);
+        g_memories->setCapture(nullptr);
+        return;
+    }
+    auto *cap = CaptureController::instance();
+    cap->ensureProduction();
+    g_memories->setIndex(cap->index());
+    g_memories->setFaceIndex(cap->faceIndex());
+    g_memories->setCapture(cap);
+    AssetChannel *ch = session->channel(kMemoriesDescriptor);
+    if (!ch)
+        return;
+    if (g_memoriesConn)
+        QObject::disconnect(g_memoriesConn);
+    g_memoriesConn = QObject::connect(ch->channelSignals(), &AssetChannelSignals::changed,
+                                      g_memories, [ch]() {
+                                          if (!g_memories || !g_memories->index())
+                                              return;
+                                          for (const MemoryFetch &row : ch->memoryRows())
+                                              g_memories->index()->ingestRemote(row.record,
+                                                                               row.bytes);
+                                          g_memories->refresh();
+                                      });
+    ch->ensureMemories();
+}
+
 void onSessionWillDestroy(ArtworkSession *session)
 {
     if (g_session == session) {
@@ -45,6 +85,7 @@ void onSessionWillDestroy(ArtworkSession *session)
         pointLeaveByAt(nullptr);
         pointPortsAt(nullptr);
         pointPackAt(nullptr);
+        pointMemoriesAt(nullptr);
     }
 }
 
@@ -72,6 +113,7 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     pointLeaveByAt(session);
     pointPortsAt(session);
     pointPackAt(session);
+    pointMemoriesAt(session);
 }
 
 void ArtworkSession::attachTo(LeaveByViewModel *viewModel)
@@ -100,4 +142,13 @@ void ArtworkSession::attachTo(PackViewModel *viewModel)
     setWillDestroyHook(&onSessionWillDestroy);
     g_pack = viewModel;
     pointPackAt(g_session);
+}
+
+void ArtworkSession::attachTo(MemoriesViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    setWillDestroyHook(&onSessionWillDestroy);
+    g_memories = viewModel;
+    pointMemoriesAt(g_session);
 }

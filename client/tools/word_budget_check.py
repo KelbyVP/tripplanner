@@ -10,7 +10,7 @@ unknown name.
 
 Content is not chrome. Occasion-sheet detail binds stay out of the count.
 CaptureBar is icon-only at rest. Toast strings live on Capture; they are
-not at-rest chrome. BIND_RE stays Today|LeaveBy|Ports|Pack.
+not at-rest chrome. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories`. Bound chrome is a C++ pin.
 
 CHROME_BUDGET is the measured literal + nav + stub total. Do not cut
 shipping copy to fit a number.
@@ -43,6 +43,9 @@ if _ports.is_file():
 _pack = ROOT / "client" / "qml" / "PackScreen.qml"
 if _pack.is_file():
     SCAN.append(_pack.relative_to(ROOT).as_posix())
+_memories = ROOT / "client" / "qml" / "MemoriesScreen.qml"
+if _memories.is_file():
+    SCAN.append(_memories.relative_to(ROOT).as_posix())
 SCAN.sort()
 
 # Names a screen may bind. Unknown bind name fails the gate.
@@ -110,6 +113,23 @@ CHROME = {
     "Pack.travelerLabel",
     "Pack.fixtureBanner",
     "Pack.writeMessage",
+    "Memories.emptyLine",
+    "Memories.trashLabel",
+    "Memories.keepLabel",
+    "Memories.trashAction",
+    "Memories.confirmLabel",
+    "Memories.restoreLabel",
+    "Memories.captionLabel",
+    "Memories.scopeLabel",
+    "Memories.enrollLabel",
+    "Memories.enrollPromptLine",
+    "Memories.confirmMatchLabel",
+    "Memories.bannerLine",
+    "Memories.approveDayLabel",
+    "Memories.shareDayLabel",
+    "Memories.needsDayLabel",
+    "Memories.useForNextLabel",
+    "Memories.pendingBadge",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.
@@ -119,6 +139,15 @@ CONTENT = {
     "Today.detailBody",
     "Pack.whyLead",
     "Pack.whyRest",
+    "Memories.selectedCaption",
+    "Memories.selectedKind",
+    "Memories.durationLine",
+    "Memories.trashLeaveLine",
+    "Memories.noMatchLine",
+    "Memories.pickerFallbackLine",
+    "Memories.shareDayBlockedLine",
+    "Memories.confidenceWord",
+    "Memories.reasonLine",
 }
 
 ALLOWED = CHROME | CONTENT
@@ -127,7 +156,7 @@ ALLOWED = CHROME | CONTENT
 # component's property is still a bind the screen paints. Destinations.qml's own
 # `label:` entries are literals, so they never reach this pattern - it requires a
 # Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
-BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports|Pack)\.([A-Za-z_][A-Za-z0-9_]*)")
+BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports|Pack|Memories)\.([A-Za-z_][A-Za-z0-9_]*)")
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 NAV_RE = re.compile(r'label:\s*"([^"]+)"')
 STUB_RE = re.compile(r'stubLine:\s*"([^"]*)"')

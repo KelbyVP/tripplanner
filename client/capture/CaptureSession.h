@@ -85,6 +85,7 @@ public:
     void notePositionFix();
 
     CaptureIndex *index() const;
+    FaceIndex *faceIndex() const;
     StorageSource *storage() const;
     ClockSource *clock() const;
     IPlatformServices *platform() const;
