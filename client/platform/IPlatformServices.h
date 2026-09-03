@@ -5,9 +5,25 @@
 #include <QUuid>
 
 /// TDD 01 6.4.6, Brief 15 K21 / K39. Device identity lives here so capture
-/// cannot mint a rival id. monotonicMs counts sleep: elapsedRealtimeNanos
-/// on Android, QueryInterruptTime on Windows. QElapsedTimer, uptimeMillis,
-/// and GetTickCount64 stop during sleep and are forbidden for this reading.
+/// cannot mint a rival id. monotonicMs counts sleep: elapsedRealtimeNanos on
+/// Android, QueryInterruptTime on Windows.
+///
+/// The trap is QueryUnbiasedInterruptTime, one word away. "Unbiased" names the
+/// bias exactly: Microsoft documents that call as counting "only time that the
+/// system is in the working state - therefore, the interrupt-time count is not
+/// 'biased' by time the system spends in sleep or hibernation"
+/// (learn.microsoft.com, windows/win32/sysinfo/interrupt-time; no link here,
+/// because the client tree refuses a URL scheme outside host/).
+/// K39 needs the biased counter, so the plain QueryInterruptTime is correct and
+/// the unbiased pair is refused. QElapsedTimer and uptimeMillis stop during
+/// sleep. GetTickCount64 does not stop on Windows - the same page says "To
+/// retrieve elapsed time that accounts for sleep or hibernation, use the
+/// GetTickCount or GetTickCount64 function" - it is refused for resolution and
+/// for one named call per platform, not because it stalls.
+///
+/// W4 stays open on measurement: see design-brief-15-capture section 9. The
+/// documented direction is settled; the discriminating measurement is not, so
+/// clockJumpRungsAvailable() still returns false on Windows.
 class IPlatformServices
 {
 public:

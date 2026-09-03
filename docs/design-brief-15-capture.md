@@ -169,7 +169,7 @@ files. One `CaptureIndex` records each file, the clock stamp, the visible day, a
 | **K36** | **Matches stay per scope, and nothing refines the signature.** One `faces/index.json` per scope, on one device. It never syncs, never exports, never enters a backup, and never merges with another scope's file. A search in one scope reads that scope's matches and that scope's media only. **No self-refinement:** the global signature changes only when a person adds or removes an enrollment photo. Match quality improves through a **local confirmed gallery** inside that scope's `faces/index.json`, and each scope scores against the global signature plus its own local gallery. See "Face data" below. | TDD 01 §4 **I6**: no derived artifact crosses a scope boundary. A merged index reports that a person appears in a scope the searcher cannot open, which leaks membership without a photograph on screen. A vector re-fitted on one scope's pixels is a lossy encoding of that scope's faces on a globally readable row, which is the same breach one layer down. |
 | **K37** | **Two media source classes, and the class is a field.** `source` is `app_capture` or `imported`. `app_capture` means the app took the media through `MediaSource` (**K4**, **K20**). `imported` means the traveler picked the file from the device (**PR 8**). **The class is a value on the media row. It is never a branch in code, and never a second type, a second library, a second index, or a second folder.** One `MediaKindTable()` row still names the medium (**K34**); `source` names where the bytes came from. Every later reader treats the two classes alike: the review list, the face index, the trash, the tombstone, and the import to `store`. **Import is selective and full resolution.** The traveler picks each photo. The app copies the whole file and never downscales it. **An imported photo takes the scope of the row it joins, and it never crosses a scope boundary.** | TDD 01 §4 invariant **I3**: a new media type is a table row, not a branch. A branch on origin would fork every reader, and the fourth reader would forget the second class. Three facts force full resolution and the picker. (1) A full-page photo in a Blurb 10 by 8 album needs about 3000 pixels on the long edge for 300 DPI. A 2048-pixel copy gives about 205 DPI and prints soft, and print is the end product of the trip. (2) The application cannot fetch the Google original later: a picked item's URL is documented as active for 60 minutes, the documentation says not to store it, and whether a picked item id stays stable between sessions is undocumented. So the copy the app takes at pick time is the only copy it will ever have. (3) Since 2025-03-31 a third-party application cannot enumerate or address a photo the stock camera app took, because the platform withdrew the library scopes. The picker is the one route. Scope follows invariant **I6**: an imported photo is a derived artifact of nothing outside the row it joins, so it inherits that row's scope and leaves no path across a boundary. |
 | **K38** | **The app scans the device library on every open, and a human approves every import. Ruled by Kelby on 2026-08-15.** On each app open the app examines the device library for photos and video added since the last scan, keeps what is relevant to the trip, groups near-duplicate photos, suggests one frame per group, and shows the result in a review tray. **The scan writes nothing to the index and copies no bytes.** An approval writes the row, copies the bytes whole, and advances the watermark. **This extends PR 8; it does not replace it.** The **PR 8** picker stays as the manual route and as the fallback when the gate denies a scan. Eight rules bind the scan, and each has its own section below: the **access gate**, the **generation watermark**, **relevance**, **near-duplicate grouping** (photos only), the **suggested frame**, **approval**, the **correlation rule** (day and occasion), and the **Windows identity watermark**. The scan is read-only. It holds no lock on the library, and it never deletes, moves, or edits a device file. An `imported` row from the scan is the same `source = "imported"` row **PR 8** writes. The scan is a second route to one field, never a third class (**K37**, invariant **I3**). | Kelby, 2026-08-15: the traveler must not have to remember to import. A picker that a person opens by hand is a picker a person forgets, and the memory then lives only in Google Photos, where the album pipeline cannot reach it. A scan is cheap and reversible. An import is neither, because bytes cost storage and a wrong day survives every later copy. So the machine reads and proposes, and the person writes. That split keeps consent where **K37** put it. A scan that imported on its own is a camera-roll mirror under a new name, and it fills a phone with frames nobody chose. |
-| **K39** | **A "Needs a day" item gets a ranked shortlist, not a bare list of sixteen days. Ruled by Kelby on 2026-08-15, and corrected on 2026-08-15 against the Android source.** The app measures the real time that passed after a known-good moment, then reads the itinerary to name the zone. **The elapsed span comes from the monotonic counter. It never comes from two displayed times.** That sentence stands first, because it is the trap. A subtraction of two wall-clock readings restates the problem instead of solving it: if a person set the clock between the two readings, that subtraction is wrong by exactly the amount the app wants to detect. Only the suspend-aware counter measures the span. The app then narrows the day to one or two. **The mechanism extends the `clocks[]` array of K7; it adds no new store.** An anchor row carries `boot_id`, `mono_ms`, `wall_ms`, `trusted_ms`, `trusted_source`, `uncertainty_ms`, `tz_offset_min`, and `ship_offset_min`. The app writes an anchor on every app open, every capture, and every position fix, and it **never turns on a radio** for one. **`mono_ms` must count time while the device sleeps:** `SystemClock.elapsedRealtimeNanos()` on Android and `QueryInterruptTime()` on Windows, both through `IPlatformServices`. **`QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64` are forbidden here**, because each stops during sleep and would manufacture a phantom clock jump out of an ordinary night. **The arithmetic is `boot_wall = wall_ms − mono_ms`**, which stays constant inside one boot session while nobody changes the clock, so **any change in it is the jump, exactly**. **A jump is a step, so the app never interpolates across one:** it brackets the item between the two nearest anchors, takes the skew at each end, and produces one candidate when the skews match and two when a jump lies inside. It collapses duplicates, orders by weight, and keeps the top three. **One ladder, seven rungs, and the app takes the first rung that answers:** **R0** a self-dating file, **R1** an epoch timestamp inside a trusted no-jump bracket, **R2** the same inside an untrusted bracket, **R3** the invariant-day test, **R4** the anchor-recorded zone, **R5** the jump bracket, **R6** fail closed. **Every rung below R0 emits an estimate marker.** **Build the candidate offsets from the zones the bracketing anchors recorded. Never build them from the itinerary alone.** **The itinerary has two roles and no third:** it never adjusts a displayed time, and it corroborates a measured jump. **`DATE_TAKEN` is weaker than the old rung A3 assumed:** when it answers and the EXIF offset did not, Android derived the offset from the file modification time, so the row records `offset_source = mtime_derived`. **Rev 10 settled the vendor question: both traveler phone families write the offset tag. Rev 11 closed W2, so no handset test runs at all; the GPS rung and the estimate rungs carry the unknown handsets.** **On Windows, rungs R1, R2, and R5 stay disabled until W4 proves that `QueryInterruptTime()` excludes suspend time.** **Gap C45 is closed: the offset row for 2026-10-13 landed on 2026-08-15, so the photographs of 2026-10-12 take a day.** 2026-10-12 is the disembarkation day and the last trip day. Do not delete that row. **Cheaper evidence still runs first:** library order by `GENERATION_ADDED` over camera-written items on one device, one GPS photograph that anchors its whole boot session retroactively, and a traveler confirmation that pins the skew and re-ranks the bracket. **The traveler sees three words only — `Probably`, `Maybe`, `Cannot tell` — never a percentage**, plus one reason line so a wrong suggestion is falsifiable on sight, plus a "Use for the next 7 items" offer. **Preselection buys a tap, never consent.** **Fail closed:** an empty shortlist, a span over three days, or a missing offset at either day boundary shows `Cannot tell` and the plain day list with no chips. **Never truncate a wide shortlist and paint it as a narrow one.** Drift gets no correction. **PR 10** ships it. | Kelby, 2026-08-15: *"The needs a day is fine, but it should suggest the realistic alternatives."* **K38** Step B fails closed correctly and unhelpfully — sixteen days is a long list, and a traveler who taps through it learns nothing. The evidence to narrow it already sits on the device, and it costs no radio and no network. The bound is a property of the trip: the sailing spans six hours of zone change, and six hours crosses one day boundary, never two, so a shortlist of two is the normal answer. The forbidden monotonic calls are the trap that would break it: a clock that stops during sleep reports every night as an eight-hour jump, and the shortlist would widen to nonsense on the sea days that need it most. Drift is ignored because a crystal runs about 1.7 seconds a day, about 28 seconds across the crossing, and 28 seconds cannot move a photograph across a day boundary; the real error is always a deliberate change, a network re-latch in port, or the ship advancing the clock. The truncation ban is TDD 01 gap C13 restated: a wide shortlist painted narrow is an assumption printed as an answer, and a confident wrong chip gets tapped. **Kelby challenged the first draft of this decision on 2026-08-15, and verification against the Android source upheld him and corrected three things.** (1) The span must come from the counter, because two displayed times cannot measure a change to the display. (2) `DATE_TAKEN` is not an independent medium-confidence source; `ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java` show it falling back to the file modification time, rounded to 15 minutes and refused past 24 hours, and to null after that. (3) Library order must use `GENERATION_ADDED`, because Android documents that counter as more robust than a date when the system clock is set incorrectly, and an incorrect system clock is the condition this whole decision reasons about. |
+| **K39** | **A "Needs a day" item gets a ranked shortlist, not a bare list of sixteen days. Ruled by Kelby on 2026-08-15, and corrected on 2026-08-15 against the Android source.** The app measures the real time that passed after a known-good moment, then reads the itinerary to name the zone. **The elapsed span comes from the monotonic counter. It never comes from two displayed times.** That sentence stands first, because it is the trap. A subtraction of two wall-clock readings restates the problem instead of solving it: if a person set the clock between the two readings, that subtraction is wrong by exactly the amount the app wants to detect. Only the suspend-aware counter measures the span. The app then narrows the day to one or two. **The mechanism extends the `clocks[]` array of K7; it adds no new store.** An anchor row carries `boot_id`, `mono_ms`, `wall_ms`, `trusted_ms`, `trusted_source`, `uncertainty_ms`, `tz_offset_min`, and `ship_offset_min`. The app writes an anchor on every app open, every capture, and every position fix, and it **never turns on a radio** for one. **`mono_ms` must count time while the device sleeps:** `SystemClock.elapsedRealtimeNanos()` on Android and `QueryInterruptTime()` on Windows, both through `IPlatformServices`. **`QElapsedTimer`, `uptimeMillis()`, `GetTickCount64`, and `QueryUnbiasedInterruptTime()` are forbidden here.** **`QueryUnbiasedInterruptTime()` is the one that matters, and W4 added it to this list on 2026-09-03.** It is one word from the correct call and it reads like the more neutral of the two, and "unbiased" names the bias exactly: Microsoft documents it as counting *"only time that the system is in the working state — therefore, the interrupt-time count is not 'biased' by time the system spends in sleep or hibernation"*. That is precisely the counter K39 must not use. `QElapsedTimer` and `uptimeMillis()` stop during sleep and would manufacture a phantom clock jump out of an ordinary night. **`GetTickCount64` does not stop during sleep on Windows** — the same Microsoft page says *"To retrieve elapsed time that accounts for sleep or hibernation, use the `GetTickCount` or `GetTickCount64` function"* — so it is refused for its 0.5–15.625 ms tick resolution and to keep one named call per platform, **not** because it stalls. The earlier reason given here for banning it was factually wrong on Windows; do not restore it. **The arithmetic is `boot_wall = wall_ms − mono_ms`**, which stays constant inside one boot session while nobody changes the clock, so **any change in it is the jump, exactly**. **A jump is a step, so the app never interpolates across one:** it brackets the item between the two nearest anchors, takes the skew at each end, and produces one candidate when the skews match and two when a jump lies inside. It collapses duplicates, orders by weight, and keeps the top three. **One ladder, seven rungs, and the app takes the first rung that answers:** **R0** a self-dating file, **R1** an epoch timestamp inside a trusted no-jump bracket, **R2** the same inside an untrusted bracket, **R3** the invariant-day test, **R4** the anchor-recorded zone, **R5** the jump bracket, **R6** fail closed. **Every rung below R0 emits an estimate marker.** **Build the candidate offsets from the zones the bracketing anchors recorded. Never build them from the itinerary alone.** **The itinerary has two roles and no third:** it never adjusts a displayed time, and it corroborates a measured jump. **`DATE_TAKEN` is weaker than the old rung A3 assumed:** when it answers and the EXIF offset did not, Android derived the offset from the file modification time, so the row records `offset_source = mtime_derived`. **Rev 10 settled the vendor question: both traveler phone families write the offset tag. Rev 11 closed W2, so no handset test runs at all; the GPS rung and the estimate rungs carry the unknown handsets.** **On Windows, rungs R1, R2, and R5 stay disabled until W4 measures that `QueryInterruptTime()` includes suspend time.** **That sentence read "excludes" until 2026-09-03, and it was inverted**: a counter that excludes suspend is the failure this rung guard exists to prevent, so as written it made the passing condition the bug. Microsoft's documented behaviour settles the direction — `QueryInterruptTime` includes sleep, `QueryUnbiasedInterruptTime` excludes it — and the tree already calls the right one. **What W4 still owes is the measurement, and it is not yet paid: see section 9.** **Gap C45 is closed: the offset row for 2026-10-13 landed on 2026-08-15, so the photographs of 2026-10-12 take a day.** 2026-10-12 is the disembarkation day and the last trip day. Do not delete that row. **Cheaper evidence still runs first:** library order by `GENERATION_ADDED` over camera-written items on one device, one GPS photograph that anchors its whole boot session retroactively, and a traveler confirmation that pins the skew and re-ranks the bracket. **The traveler sees three words only — `Probably`, `Maybe`, `Cannot tell` — never a percentage**, plus one reason line so a wrong suggestion is falsifiable on sight, plus a "Use for the next 7 items" offer. **Preselection buys a tap, never consent.** **Fail closed:** an empty shortlist, a span over three days, or a missing offset at either day boundary shows `Cannot tell` and the plain day list with no chips. **Never truncate a wide shortlist and paint it as a narrow one.** Drift gets no correction. **PR 10** ships it. | Kelby, 2026-08-15: *"The needs a day is fine, but it should suggest the realistic alternatives."* **K38** Step B fails closed correctly and unhelpfully — sixteen days is a long list, and a traveler who taps through it learns nothing. The evidence to narrow it already sits on the device, and it costs no radio and no network. The bound is a property of the trip: the sailing spans six hours of zone change, and six hours crosses one day boundary, never two, so a shortlist of two is the normal answer. The forbidden monotonic calls are the trap that would break it: a clock that stops during sleep reports every night as an eight-hour jump, and the shortlist would widen to nonsense on the sea days that need it most. Drift is ignored because a crystal runs about 1.7 seconds a day, about 28 seconds across the crossing, and 28 seconds cannot move a photograph across a day boundary; the real error is always a deliberate change, a network re-latch in port, or the ship advancing the clock. The truncation ban is TDD 01 gap C13 restated: a wide shortlist painted narrow is an assumption printed as an answer, and a confident wrong chip gets tapped. **Kelby challenged the first draft of this decision on 2026-08-15, and verification against the Android source upheld him and corrected three things.** (1) The span must come from the counter, because two displayed times cannot measure a change to the display. (2) `DATE_TAKEN` is not an independent medium-confidence source; `ModernMediaScanner.parseOptionalDateTaken` and `ExifUtils.java` show it falling back to the file modification time, rounded to 15 minutes and refused past 24 hours, and to null after that. (3) Library order must use `GENERATION_ADDED`, because Android documents that counter as more robust than a date when the system clock is set incorrectly, and an incorrect system clock is the condition this whole decision reasons about. |
 | **K40** | **Near-duplicate grouping stays hand-rolled, and the hash swaps to `blockhash.c`. Settled 2026-08-15.** Kelby asked whether the duplicate picker reinvents the wheel, and whether a library already does it. The answer is no on both counts. **A perceptual hash on a thumbnail is the standard technique for this problem. It is not a shortcut around a library.** The app keeps one hash, computed in this repository, and it adds no image-processing framework beside Qt. **One swap:** drop the 64-bit dHash and take **`blockhash.c`** from `https://github.com/commonsmachinery/blockhash`. It is MIT licensed, it is one C file with no dependency, and it gives a stronger hash at near-zero build cost. Section 4 below states the new thresholds and lists every rejected library with its reason. | A library must earn its place against a hash that already works. `blockhash.c` earns it, because a single MIT-licensed C file costs one build rule. The four rejected libraries cost a framework, a licence breach, the wrong tuning, or a runtime the Android package cannot hold. The question will recur, so the table records the answer instead of the conclusion alone. |
 | **K41** | **The best-frame choice gains an eye-state model. Settled 2026-08-15.** Sharpness cannot see a blink, and a blink is the failure a traveler notices first. Adopt **OCEC** from `https://github.com/PINTO0309/OCEC`: MIT licensed, **112 KB** in its smallest form, **0.16 to 0.41 ms** per face crop on a processor, and **F1 about 0.992**. It runs on the **ONNX Runtime Phase P shipped** (pin 1.21.0), so it adds one file and no framework. **Wave 1 Phase P shipped the runtime and models** under `app/assets/models/` (`yunet`, `sface`, `ocec`, `probe_face.jpg`). **PR 6 consumes YuNet and SFace. PR 9 consumes OCEC.** **The order:** YuNet already returns eye positions, so crop each face YuNet found, run OCEC on each crop, demote any frame that holds a closed eye, then let the sharpness score break the remaining tie. **The model never removes a frame. It only reorders the suggestion.** Section 6 below states the order in full and lists every rejected model. | Variance of the Laplacian scores one number for the whole frame, and a sharp photograph of a blink scores well. A traveler forgives a soft frame and does not forgive a closed eye. OCEC costs 112 KB and a fraction of a millisecond on a runtime person search already requires, so the cheapest fix closes the most visible failure. Phase P paid for the runtime; OCEC rides along. The **K38** section 6 rules still bind it: nothing is hidden, and nothing is discarded. |
 
@@ -1175,6 +1175,12 @@ ladder changed to permit this closure.
 R1, R2, and R5 at all. W1 tunes a suggestion, W3 guards a cursor, and W5 decides how strong the
 GNSS anchor can be.
 
+**W4 was worked on 2026-09-03 and did not close.** The documented half settled — `QueryInterruptTime`
+includes sleep, which is what K39 needs — and three sentences that had the question backwards were
+corrected. The measured half returned a null on a machine with 96.25 h of uptime and no sleep in it.
+**The gate did not move.** Section 9, "W4, as measured", carries the numbers. It now needs one
+reading on a Windows laptop that has slept, ideally one using Modern Standby.
+
 **The V4 phone test of section 9 is closed by the same ruling**, on 2026-08-15. V4 stays **low**
 confidence permanently. Section 9 records the closure and the reason.
 
@@ -1501,13 +1507,36 @@ Those three conditions are rung **R6** of section 3.
 ##### Windows: rungs R1, R2, and R5 stay disabled until W4 passes
 
 **Ship Windows with those three rungs off. Do not assume the Windows call is correct.** W4 asks
-whether `QueryInterruptTime()` excludes suspend time. If that call counts sleep wrongly, then
-**every night reads as an eight-hour jump**, and the ladder answers R5 on items that R1 should
-settle. Windows therefore runs R0, R3, R4, and R6 only, until W4 returns a measured answer.
+whether `QueryInterruptTime()` **includes** suspend time, which is what K39 needs. If that call
+counts sleep wrongly, then **every night reads as an eight-hour jump**, and the ladder answers R5
+on items that R1 should settle. Windows therefore runs R0, R3, R4, and R6 only, until W4 returns a
+measured answer.
+
+**The question was worded backwards here, and in the section 9 table, and in the risk table, until
+2026-09-03.** All three asked whether the call *excludes* suspend. A call that excludes suspend is
+the defect, not the pass. The gate itself was never wrong — `clockJumpRungsAvailable()` has
+returned `false` on Windows throughout — but a reader who took the wording literally would have
+enabled the rungs on exactly the evidence that should keep them off.
+
+**Half of W4 is now settled, and it is the half that decides which call to use.** Microsoft
+documents the two families in one sentence: *"Unbiased interrupt-time means that only time that the
+system is in the working state is counted—therefore, the interrupt-time count is not 'biased' by
+time the system spends in sleep or hibernation"*
+(<https://learn.microsoft.com/en-us/windows/win32/sysinfo/interrupt-time>). So
+`QueryInterruptTime` / `QueryInterruptTimePrecise` **include** sleep and hibernation, and
+`QueryUnbiasedInterruptTime` / `QueryUnbiasedInterruptTimePrecise` **exclude** them. K39 needs the
+biased pair. `client/platform/PlatformServices.cpp` already calls `QueryInterruptTime`, so the tree
+holds the correct call, and the unbiased pair is now refused by name in `tools/verify-ui.ps1`.
+
+**The other half is not settled, and that is why the gate stays shut.** The measurement returned a
+null on the probe machine — it had not slept once since boot, so the biased and unbiased counters
+agreed and could not discriminate. Section 9 carries the raw numbers and names the measurement that
+would settle it.
 
 **A wrong rung is worse than a missing rung.** A missing rung shows the plain day list. A wrong
-rung shows a confident chip on the wrong day. Enable the three rungs on Windows in the same change
-that records the W4 result, and never before.
+rung shows a confident chip on the wrong day. **Documentation is not the measurement W4 asked for.**
+Enable the three rungs on Windows in the same change that records a *discriminating* W4
+measurement, and never before.
 
 ##### Gap C45: closed on 2026-08-15
 
@@ -1539,7 +1568,7 @@ met.
 
 | # | Question | Why it matters |
 |---|---|---|
-| **W4** | **Does `QueryInterruptTime()` exclude suspend time on Windows?** | The whole design of section 1 rests on a monotonic clock that counts sleep. If the Windows call stops during suspend, Windows needs a different call, and until then Windows anchors are unsound. **Until W4 passes, rungs R1, R2, and R5 stay disabled on Windows** (section 8). Test: sample the call, suspend the machine for a measured interval, resume, and sample again. |
+| **W4** | **Does `QueryInterruptTime()` include suspend time on Windows?** **Half answered on 2026-09-03: documented yes, measured null.** The question read *"exclude"* until that date, and that was inverted — see "W4, as measured" below. | The whole design of section 1 rests on a monotonic clock that counts sleep. If the Windows call stops during suspend, Windows needs a different call, and until then Windows anchors are unsound. **Until W4 passes, rungs R1, R2, and R5 stay disabled on Windows** (section 8), and they still are. Test: sample the call, suspend the machine for a measured interval, resume, and sample again. **The cheaper form of that test, which needs no suspend, is `QueryInterruptTime` minus `QueryUnbiasedInterruptTime` — that difference *is* the sleep accumulated since boot.** It returned zero on the probe machine because that machine had never slept, so the test still wants a real suspend. |
 | **W5** | **What is the Qt Positioning path to a satellite-derived timestamp on Android?** | Evidence **5b** and `trusted_source = gnss` both need a timestamp that came from the satellites, not from the system clock. If Qt Positioning exposes only the system-filled field, the strongest evidence in this section is unavailable and rung A2 stays the only GPS route. |
 
 **The guard, and it is not optional.** **Reject a GNSS reading whose timestamp equals the wall clock
@@ -1548,12 +1577,102 @@ satellite value. An echoed reading looks like the strongest evidence the app can
 worth nothing: it confirms the clock against itself. A reading that agrees to the millisecond is
 not corroboration, it is a copy. Set `trusted_source = none` for that fix and move on.
 
+##### W4, as measured on 2026-09-03
+
+**Verdict: W4 stays open. The documented half passes, the measured half is a null, and the gate
+does not move.** `clockJumpRungsAvailable()` in
+`D:\projects\tripplanner\client\capture\ClockAnchor.cpp` still returns `false` under `Q_OS_WIN`, so
+Windows still runs R0, R3, R4, and R6 only.
+
+**1. The documented semantics, and the correct call.** The bias in "unbiased" is sleep and
+hibernation, and Microsoft states the direction in one sentence on
+<https://learn.microsoft.com/en-us/windows/win32/sysinfo/interrupt-time>:
+
+> Unbiased interrupt-time means that only time that the system is in the working state is
+> counted—therefore, the interrupt-time count is not "biased" by time the system spends in sleep or
+> hibernation.
+
+So the plain family **includes** suspend and the unbiased family **excludes** it:
+
+| Call | Sleep / hibernation | K39 |
+|---|---|---|
+| `QueryInterruptTime`, `QueryInterruptTimePrecise` | **included** | **the correct call** |
+| `QueryUnbiasedInterruptTime`, `QueryUnbiasedInterruptTimePrecise` | excluded | forbidden |
+| `GetTickCount64` | **included** | forbidden on resolution, not on stalling |
+
+Two further documented properties matter, both from the same page. Interrupt time is *"not subject
+to adjustments by users or the Windows time service"*, which is exactly the immunity K39 needs — a
+traveler setting the wall clock cannot move it. And the unit is 100-nanosecond intervals, which is
+what `PlatformServices.cpp` divides by 10 000 to reach milliseconds. `QueryInterruptTime` requires
+Windows 10 or Windows Server 2016 as a minimum, which this build already exceeds.
+
+**A correction that came out of the same reading.** The Microsoft page directs anyone wanting
+sleep-inclusive elapsed time to `GetTickCount64`: *"To retrieve elapsed time that accounts for sleep
+or hibernation, use the `GetTickCount` or `GetTickCount64` function."* K39 banned `GetTickCount64`
+on the grounds that it stops during sleep. **That reason is false on Windows.** The ban stands, on
+resolution and on keeping one named call per platform, but the stated reason is corrected above and
+in `client/platform/IPlatformServices.h`. The Android member of that list, `uptimeMillis()`, does
+genuinely stop; the three were banned under one reason that only fits two of them.
+
+**2. The measurement, and why it is null.** The discriminating test needs no suspend: the
+difference between the two counters *is* the sleep accumulated since boot. Both were sampled in one
+process, alongside `GetTickCount64` and the wall clock, on this machine (Windows 11 Pro
+10.0.26200):
+
+| Reading | Value |
+|---|---|
+| `QueryInterruptTime` | 3 465 084 720 882 (100 ns) = **346 508 472 ms** = 96.252 h |
+| `QueryUnbiasedInterruptTime` | 3 465 084 730 932 (100 ns) = **346 508 473 ms** = 96.252 h |
+| `QueryInterruptTimePrecise` | 3 465 084 737 006 (100 ns) = 346 508 474 ms |
+| `QueryUnbiasedInterruptTimePrecise` | 3 465 084 741 852 (100 ns) = 346 508 474 ms |
+| `GetTickCount64` | 346 508 468 ms |
+| **Bias: biased − unbiased** | **−1 ms** (precise pair: **0 ms**) |
+| UTC at sample | 2026-09-03T08:20:41.851Z |
+| `LastBootUpTime` (UTC) | 2026-08-30T08:05:33.500Z |
+| Wall elapsed since boot | 346 508 351 ms = 96.252 h |
+| Wall − `QueryInterruptTime` | −121 ms |
+
+**A bias of −1 ms is a null result, not a pass.** The two counters agree because there was nothing
+for them to disagree about. That is corroborated independently rather than assumed: the System log
+holds **zero** `Kernel-Power` 42 (entering sleep) and **zero** 107 (resume) events, both since this
+boot and across the whole retained log; `powercfg /a` reports hibernation disabled and S0 Low Power
+Idle unsupported, leaving only S3; and wall-clock elapsed since boot matches `QueryInterruptTime` to
+**121 ms** over 96 hours, which is what a machine that has been awake the entire time looks like.
+The 121 ms is `LastBootUpTime` rounding, not drift. The System log also holds zero
+`Kernel-General` 1 events, so the wall clock was not set during the window either.
+
+**What this run does establish**, and it is not nothing: both functions link and return distinct,
+sane values in the documented unit; the biased counter tracks wall-clock elapsed time since boot
+across four days; and the arithmetic `PlatformServices.cpp` performs on the result is right.
+
+**3. What would settle it.** Any one of these, and the first is a two-minute manual step:
+
+1. **Suspend and resample.** Record `QueryInterruptTime`, `QueryUnbiasedInterruptTime`, and UTC to a
+   file; suspend the machine to S3 for a measured interval of at least ten minutes; resume; sample
+   again. **Pass condition:** the biased counter advanced by the wall-clock interval within a
+   second, the unbiased counter advanced by roughly the awake time only, and their difference grew
+   by the sleep duration. This was not run here because suspending the machine ends the session.
+2. **Sample once on any machine that has already slept since boot.** The bias is cumulative, so a
+   laptop that has been closed overnight shows it immediately, with no suspend to perform. A
+   non-zero `IT − UIT` that matches the `Kernel-Power` 42/107 spans in that machine's System log
+   settles the question on the first read.
+3. **The traveler-hardware form, which is the one that actually matters.** Both 1 and 2 should run
+   on a Windows laptop that uses **Modern Standby (S0 Low Power Idle)**, not the S3 desktop probed
+   here. Microsoft's interrupt-time pages name sleep and hibernation and **do not name connected
+   standby at all** — only the `QueryPerformanceCounter` page does. So the connected-standby case is
+   documented nowhere and measured nowhere, and it is the case a traveler's laptop will be in.
+
+**Do not close W4 on the documentation alone.** The direction is settled and the right call is in
+the tree; the residual is whether Modern Standby accumulates the bias the same way, and that is
+measurable in one reading on the right machine.
+
 Section 15 records **W1** and **W3** for the scan, and it records **W2** as closed. **W4** and
 **W5** extend the open list to four, and the guard above ships with **PR 10** rather than waiting
 on either answer.
 
 **One of the four carries the ladder.** **W4** decides whether Windows may run rungs R1, R2, and R5
-at all. **Rank it first.** **W2 is closed and takes no rank**: the research of 2026-08-15 answered
+at all. **Rank it first, and it is still first**: the 2026-09-03 run answered the documented half
+and left the measured half open. **W2 is closed and takes no rank**: the research of 2026-08-15 answered
 the vendor question, Kelby closed the handset check, and section 8 carries the residual risk as a
 design guarantee. W1, W3, and W5 follow W4 in that order.
 
@@ -2128,7 +2247,8 @@ Document defaults below. Reopen one only with a new argument.
 | The shortlist interpolates across a clock jump | **High** | **K39** section 3. A jump is a step. A bracket that holds a jump returns **two** candidates, never a blended third. A test pins that no path averages two skews. |
 | A wide shortlist is trimmed to three chips and shown as a narrow one | **High** | **K39** section 8. Fail closed to `Cannot tell` plus the plain list. A nine-day case asserts a chip count of zero. Gap C13: an assumption printed as an answer. |
 | A device echoes system time into the GNSS timestamp and the app trusts it | **High** | **K39** section 9. A fix equal to the wall clock to the millisecond sets `trusted_source = none`. It confirms the clock against itself, so it is a copy, never corroboration. |
-| `QueryInterruptTime()` counts suspend time on Windows | **High** | **K39** **W4**, unverified. **Rungs R1, R2, and R5 stay disabled on Windows until W4 passes.** A call that counts sleep wrongly reads every night as an eight-hour jump. Do not assume the call is correct. |
+| `QueryInterruptTime()` does **not** count suspend time on Windows | **High** | **K39** **W4**, still unverified by measurement. **This row read "counts suspend time" until 2026-09-03, which named the correct behaviour as the risk.** A call that stops during sleep reads every night as an eight-hour jump. Microsoft documents `QueryInterruptTime` as including sleep and hibernation, and the unbiased pair as excluding it, so the tree calls the right one; the discriminating measurement returned a null (the probe machine had never slept), so **rungs R1, R2, and R5 stay disabled on Windows.** Do not close this on the documentation alone — Modern Standby is documented nowhere for this counter. See section 9, "W4, as measured". |
+| A Windows implementer reaches for `QueryUnbiasedInterruptTime` because it sounds neutral | **High** | **K39** **W4**, 2026-09-03. It is one word from the correct call and it is the exact call that breaks the design. It was banned nowhere until W4. `tools/verify-ui.ps1` now refuses it by name across `client/capture` **and** `client/platform`, comments stripped, and `tst_clock_anchor.cpp::unbiasedCallIsForbiddenEverywhere` pins both the ban and the sweep's reach. The sweep stopped at `client/capture` before, which never contained the clock read. |
 | The 2026-10-13 offset row is deleted again, and the photographs of 2026-10-12 take no day | Medium | **Gap C45 is closed.** The `ESCAPE_SHIP_TIME_OFFSET_MIN` table of `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs` gained the 2026-10-13 row on 2026-08-15, two tests pin it, and the server gate passes. The residual risk is deletion: Step B closes day `D` with `offset(D+1)`, so losing that row refuses every instant on 2026-10-12, the disembarkation day. The row carries a comment saying not to delete it, and the two tests fail if anyone does. |
 | `DATE_TAKEN` is read as an independent medium-confidence source | **High** | **K38** Step A, rung A3. Android derives it from the file modification time when the EXIF offset is absent, so the row records `offset_source = mtime_derived` and the value is re-derivable. A test pins the string, and a second test pins that a file touch can change it. |
 | A restored backup breaks library order and the cheap evidence lies | Medium | **K39** section 5a. The order comes from `GENERATION_ADDED`, over camera-written items on one device. A second device, or an item the camera did not write, disables the rule, and a test pins that. |
@@ -2173,7 +2293,9 @@ Document defaults below. Reopen one only with a new argument.
 | `D:\projects\tripplanner\docs\design-brief-18-memories.md` **K29** | The review tray, the day headers, and the "Share this day with the trip" control |
 | ISO/IEC 14496-12 §8.2.2 `mvhd` | `creation_time` is UTC by specification and carries no offset (**K38** rung V3) |
 | `android.os.SystemClock.elapsedRealtimeNanos()` | The Android monotonic clock that counts sleep (**K39** section 1) |
-| `QueryInterruptTime()` (Windows) | The Windows monotonic clock candidate; suspend behaviour is **W4**, unverified |
+| `QueryInterruptTime()` (Windows) | The Windows monotonic clock. **Documented to include sleep and hibernation**, which is what **K39** needs, and it is the call `client/platform/PlatformServices.cpp` makes. The measured half of **W4** is still open. |
+| <https://learn.microsoft.com/en-us/windows/win32/sysinfo/interrupt-time> | The one page that settles the direction: unbiased means sleep and hibernation are *not* counted, and `GetTickCount64` *does* account for them (**W4**, section 9) |
+| `QueryUnbiasedInterruptTime()` (Windows) | **The trap.** Documented to exclude sleep and hibernation, one word from the correct call, and forbidden by `tools/verify-ui.ps1` since **W4** |
 | `D:\projects\tripplanner\docs\tdd-01-architecture.md` Phase 5 step 5.4 | The `clocks[]` count assertion that **K39** anchors must not break |
 | `https://github.com/commonsmachinery/blockhash` | MIT, one C file. The 256-bit perceptual hash that replaces the dHash (**K40**, section 4) |
 | `https://github.com/PINTO0309/OCEC` | MIT, about 112 KB, ONNX. The eye-state model (**K41**, section 6) |
@@ -2477,8 +2599,9 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
   - **Anchor writes** on app open, on capture, and on a position fix that arrived anyway. **No
     radio is turned on for an anchor.**
   - **Monotonic clock** through `IPlatformServices`: `elapsedRealtimeNanos()` on Android,
-    `QueryInterruptTime()` on Windows. **`QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64`
-    are forbidden.**
+    `QueryInterruptTime()` on Windows — the **biased** call, which is the one that counts sleep.
+    **`QElapsedTimer`, `uptimeMillis()`, `GetTickCount64`, and `QueryUnbiasedInterruptTime()`
+    are forbidden.** The last of those is the trap and the reason the guard exists (**W4**).
   - **`boot_wall = wall_ms − mono_ms`.** A change inside one `boot_id` is the jump, exactly.
   - **The resolution ladder, R0 through R6** (**K39** section 3). The app takes the first rung that
     answers. **Every rung below R0 writes an estimate marker on the row.**
@@ -2497,6 +2620,10 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
     line and the weight. **It never adjusts a displayed time, and it never narrows when inside the
     bracket the jump happened.**
   - **Windows ships with rungs R1, R2, and R5 disabled** until **W4** returns a measured answer.
+    **It has not.** The 2026-09-03 run settled the documented direction and corrected three inverted
+    sentences, but the discriminating measurement was a null: the probe machine had 96.25 h of
+    uptime and zero accumulated sleep, so biased minus unbiased read −1 ms. Section 9, "W4, as
+    measured", carries the numbers and the measurement that would settle it.
   - **Cheaper evidence first:** library order by `GENERATION_ADDED` over camera-written items on one
     device; one GPS photograph anchors its boot session retroactively; a traveler confirmation pins
     the skew and re-ranks the bracket.
@@ -2536,7 +2663,14 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
   - **Candidate offsets:** a phone on a stale port zone still yields the anchor-recorded candidates.
     A pin that the candidate set is never built from the itinerary alone.
   - **Windows gating:** on the Windows build, R1, R2, and R5 return "not available", and the ladder
-    falls to R3, R4, or R6. Removing the gate needs the W4 result in the same change.
+    falls to R3, R4, or R6. Removing the gate needs the W4 result in the same change, and **a
+    documented answer is not that result** — it needs a measurement that discriminates, taken on a
+    machine that has actually slept. `tst_clock_anchor.cpp::windowsJumpRungsUnavailable` and
+    `tst_day_shortlist_rungs.cpp::windowsFallsPastR1R2R5` pin the gate shut.
+  - **The wrong call:** `tst_clock_anchor.cpp::unbiasedCallIsForbiddenEverywhere` asserts that
+    `QueryUnbiasedInterruptTime` appears in no production source, and that the `verify-ui.ps1` sweep
+    both names it and reaches `client/platform`. The sweep covered `client/capture` only until
+    **W4**, and the clock is not read there.
   - **Gap C45:** an item on **2026-10-12**, whose day rule needs `offset(2026-10-13)`, resolves to a
     placed day, because `ESCAPE_SHIP_TIME_OFFSET_MIN` now carries that row. The test asserts the
     placed day, and it names both dates so a later reader cannot swap them. A second test deletes

@@ -106,6 +106,7 @@ private slots:
     void gnssEchoEqualIsNone();
     void gnssOffset250IsGnss();
     void windowsJumpRungsUnavailable();
+    void unbiasedCallIsForbiddenEverywhere();
     void stubMonotonicUsesInterruptTime();
     void fileIndexRoundTripsAnchor();
     void coverageControllerAndIndex();
@@ -246,6 +247,30 @@ void TstClockAnchor::windowsJumpRungsUnavailable()
     const QByteArray body = readRepo(QStringLiteral("client/capture/ClockAnchor.cpp"));
     QVERIFY(body.contains("W4"));
 #endif
+}
+
+// W4, measured 2026-09-03. Microsoft documents QueryUnbiasedInterruptTime as
+// counting "only time that the system is in the working state", so it is the
+// one call that would break K39 -- and it is one word away from the correct
+// one. It was banned nowhere, and the verify-ui sweep stopped at
+// client/capture, which is not where the clock is actually read.
+void TstClockAnchor::unbiasedCallIsForbiddenEverywhere()
+{
+    const QByteArray plat =
+        readRepo(QStringLiteral("client/platform/PlatformServices.cpp"));
+    QVERIFY(!plat.isEmpty());
+    QVERIFY2(!plat.contains("QueryUnbiasedInterruptTime"),
+             "unbiased excludes sleep; K39 needs the biased counter");
+    QVERIFY2(!plat.contains("QElapsedTimer"), "K39 forbids it for this reading");
+
+    const QByteArray gate = readRepo(QStringLiteral("tools/verify-ui.ps1"));
+    QVERIFY(!gate.isEmpty());
+    QVERIFY2(gate.contains("QueryUnbiasedInterruptTime"),
+             "the gate must ban the unbiased call by name");
+    QVERIFY2(gate.contains("$monoDirs"),
+             "the gate must sweep more than client/capture");
+    QVERIFY2(gate.contains("\"platform\""),
+             "the gate must reach client/platform, where the clock is read");
 }
 
 void TstClockAnchor::stubMonotonicUsesInterruptTime()

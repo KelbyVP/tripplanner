@@ -24,7 +24,14 @@ QString gnssTrustedSource(qint64 fixMs, qint64 wallMs)
 bool clockJumpRungsAvailable()
 {
 #ifdef Q_OS_WIN
-    // W4 unverified: do not assume QueryInterruptTime excludes suspend.
+    // W4, 2026-09-03. K39 needs a counter that INCLUDES sleep, and Microsoft
+    // documents QueryInterruptTime as exactly that (the unbiased pair is the
+    // one that excludes it). The documented direction is settled. What is not
+    // settled is the measurement: the probe machine had 96.25 h of uptime and
+    // zero accumulated sleep, so biased minus unbiased read -1 ms and could not
+    // discriminate. A null is not a pass, so the gate stays shut.
+    // See design-brief-15-capture section 9 for the numbers and the measurement
+    // that would settle it.
     return false;
 #else
     return true;

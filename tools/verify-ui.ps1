@@ -196,14 +196,40 @@ if ($loopHits.Count -gt 0) {
 }
 Write-Host "PASS QEventLoop"
 
-# 1e) Capture monotonic clock (K39). Sleep-stopping clocks manufacture a
-# phantom jump from an ordinary night.
+# 1e) Capture monotonic clock (K39). mono_ms must keep counting while the
+# device sleeps. Four calls are refused.
+#
+# QueryUnbiasedInterruptTime is the one that matters most and it was banned
+# nowhere until W4 (2026-09-03). Microsoft documents it as counting "only time
+# that the system is in the working state - therefore, the interrupt-time count
+# is not 'biased' by time the system spends in sleep or hibernation"
+# (learn.microsoft.com, windows/win32/sysinfo/interrupt-time). It
+# is one word away from the correct QueryInterruptTime and it reads like the
+# more neutral of the two, so it is the call a Windows implementer reaches for.
+#
+# QElapsedTimer and uptimeMillis stop during sleep. GetTickCount64 does NOT
+# stop during sleep on Windows - the same Microsoft page says "To retrieve
+# elapsed time that accounts for sleep or hibernation, use the GetTickCount or
+# GetTickCount64 function" - so it is refused for uniformity and resolution,
+# not because it stalls. Do not restore the old reason.
+#
+# The sweep reaches client/platform as well as client/capture, because
+# PlatformServices.cpp is the one file that actually reads the clock and it sat
+# outside this guard until W4. Comment lines are stripped, so a doc comment may
+# name a forbidden call while a call site may not.
 $monoHits = @()
-$captureDir = Join-Path $ClientRoot "capture"
-if (Test-Path $captureDir) {
-    Get-ChildItem -Path $captureDir -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
-        $hits = Select-String -Path $_.FullName -Pattern "QElapsedTimer|uptimeMillis|GetTickCount64"
-        foreach ($h in $hits) { $monoHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+$monoDirs = @("capture", "platform")
+$monoPattern = "QElapsedTimer|uptimeMillis|GetTickCount64|QueryUnbiasedInterruptTime"
+foreach ($d in $monoDirs) {
+    $monoDir = Join-Path $ClientRoot $d
+    if (-not (Test-Path $monoDir)) { continue }
+    Get-ChildItem -Path $monoDir -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+        $hits = Select-String -Path $_.FullName -Pattern $monoPattern
+        foreach ($h in $hits) {
+            $line = $h.Line.Trim()
+            if ($line.StartsWith("//") -or $line.StartsWith("*") -or $line.StartsWith("/*")) { continue }
+            $monoHits += "$($h.Path):$($h.LineNumber):$line"
+        }
     }
 }
 if ($monoHits.Count -gt 0) {
