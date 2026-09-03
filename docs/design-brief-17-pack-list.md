@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master (this brief is its first write consumer). |
+| **Status** | Locked. **Built, on origin, 2026-09-02** (`6dac79b`). `PackViewModel` lives in `client/`, no Feature folder. Waves 3–4 done; `ITripRepository` is on master (this brief is its first write consumer). |
 | **Depends on** | Brief 07 packing engine and `packing_plans` in tree. Brief 06 fixture client. Brief 06b / 09 transport. Brief 10 day identity for live `trip` id (the descriptor accepts an explicit setter until 10 lands). **TDD 01 Phase 3 step 3.1** for `ITripRepository`; this brief is its **first consumer**. **Step 3.2** for the asynchronous transport. |
 | **Immediate use** | Replace the Pack stub. Show the recommended list. Check items off. |
 | **Generation host** | None. The client does not run `packing_lib.js`. Ops seed stays Brief 07. |

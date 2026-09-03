@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Locked. Unbuilt (draft PRs 25–33 jumped ahead; ignore as current work). Waves 3–4 done; `ITripRepository` is on master. |
+| **Status** | Locked. **Built, on origin, 2026-09-02** (`c121f4c`). `MemoriesViewModel` lives in `client/memories/`. Share ships **disabled** ("Screening is not ready.") pending Brief 19, which now owns screening (Brief 15 K10 / Brief 18 K29). Share unlocks only when Brief 19 PR 2 lands a model and PR 6 flips the gate. Ignore draft GitHub PRs 25–33. Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Brief 15 (capture), and specifically **Brief 15 K38** / **PR 9** for the scan that fills the review tray, and **Brief 15 K39** / **PR 10** for the day shortlist the tray paints (**K29**). Briefs 01–09 in tree. Brief 06 fixture client. Brief 06b artwork channel (transport only). Brief 09 hero captions stay a different field. **TDD 01 §6.4** for `AssetChannel` and the asynchronous transport. **TDD 01 Phase 5 step 5.5** owns the conflict policy and the deletion registry this brief writes against. **Brief 15 PR 6** writes `faces/index.json`; this brief's PR 6 consumes it (**K27**). **Brief 15 K37** defines the `source` field, and **Brief 15 PR 8** writes the imported rows this tab lists (**K28**). |
 | **Immediate use** | The Memories destination. Review of local captures Brief 15 wrote. Honest empty when the store is empty. |
 | **Generation host** | None. Agents do not write `memories.caption`. No model writes this field. |

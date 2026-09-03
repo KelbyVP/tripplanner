@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Locked. **PR 1 built** on `brief-14/group-positions` (`673b10d`, `dd66ace`). PR 2–10 unbuilt. Ignore draft GitHub PRs 25–33. Wave 1 Phase P shipped YuNet/SFace/OCEC models. Waves 3–4 done; `ITripRepository` is on master. |
+| **Status** | Locked. **Built, 2026-09-02.** All PRs 1–10 built on `brief-14/group-positions`, plus the `36b0bb76` capture review-fix stack (8 PRs), on origin. Lives in `client/capture/`, `client/faces/`, `client/speech/`, `client/qml/capture/`. Ignore draft GitHub PRs 25–33. Wave 1 Phase P shipped YuNet/SFace/OCEC models. Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Briefs 01–05, 06, 06b, 07–09 in tree. **Brief 10** for the visible day’s `date`, `id`, and `portName`, **and for `extra.ship_time_offset_min`, which PR 1 requires** (**K9**). **Brief 12** persists the same field. Brief 11 occasion id is optional for a live capture stamp (**K28**). **PR 9** additionally reads Brief 11 **occasion windows** for correlation Step C; with no windows the scan keeps the day and leaves the occasion null, which is a supported path, not a failure (**K38**). **PR 9** also needs the **K9** offset for **two** days, `D` and `D+1`, because Step B binds a half-open interval. **TDD 01 §6.4** owns device identity through `IPlatformServices` (**K21**). |
 | **Immediate use** | Today `CaptureBar`. Voice, photo, and video write files on the device. |
 | **Generation host** | None. Capture is local sensors plus the filesystem. dad2023 does not see media. |

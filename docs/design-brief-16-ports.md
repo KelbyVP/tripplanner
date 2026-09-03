@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Locked. Unbuilt. After Wave 5 / brief 10. Waves 3–4 done; `ITripRepository` is on master. |
+| **Status** | Locked. **Built, on origin, 2026-09-02** (`c876f67`). `PortsViewModel` lives in `client/`, no Feature folder. Waves 3–4 done; `ITripRepository` is on master. |
 | **Depends on** | Briefs 01–05 and 06 / 06b / 09 in tree. Brief 10 day identity. Brief 12 ashore window (PR 5 only). **TDD 01 Phase 3 step 3.1** for `ITripRepository`, which `PortsViewModel` depends on, and **step 3.2** for the asynchronous transport. |
 | **Immediate use** | Bottom-nav Ports. Replace the stub with a land-day list: name, date, window. |
 | **Generation host** | None. This brief writes no image and no sentence. |
