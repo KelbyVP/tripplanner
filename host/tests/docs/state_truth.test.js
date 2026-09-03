@@ -1,0 +1,217 @@
+/**
+ * `CLAUDE.md` and `docs/HANDOFF.md` are the two files every session reads first.
+ * This holds them to what a machine can check.
+ *
+ * WHY THIS EXISTS
+ * ---------------
+ * On 2026-09-03 both files were feeding false state into every session.
+ *
+ *   CLAUDE.md said the branch carried "63 commits master does not" and that
+ *   those commits had "no open PR". Measured the same morning:
+ *   `git rev-list --count origin/master..HEAD` = 75, and `gh pr list` showed
+ *   PR #67 open, brief-14/group-positions -> master, not a draft.
+ *
+ *   docs/HANDOFF.md - the file CLAUDE.md's own authority table names as the
+ *   owner of project state - had a State table that stopped at wave 7 while
+ *   CLAUDE.md's ran to 17, still asked for a branch that was fully absorbed to
+ *   be split into PRs, and still listed two items as open for Kelby that had
+ *   shipped weeks earlier.
+ *
+ * Both defects have one root cause: a fact that only `git` or `gh` can answer
+ * was copied into prose, and nothing ever re-measured it. The same shape as
+ * every other rule this repo keeps in prose with nothing structural behind it
+ * (see host/tests/tools/test_list.test.js).
+ *
+ * So the fix is not "write the right number down". It is:
+ *
+ *   - a measured fact is never stated as a literal; the doc names the command
+ *     that answers it, and the reader runs it;
+ *   - the wave ledger has exactly one home. Holding two tables in parity would
+ *     only police the drift; deleting the second one removes it. The surviving
+ *     copy is CLAUDE.md's, because CLAUDE.md is loaded into every session and
+ *     is therefore the copy that stays true - which is why it was the accurate
+ *     one on 2026-09-03 and docs/HANDOFF.md's was ten waves behind;
+ *   - the blocked-on-Kelby list has one home, docs/HANDOFF.md, and CLAUDE.md
+ *     points at it instead of carrying a second copy that drifts;
+ *   - every docs path either file cites must exist.
+ *
+ * Read-only. No network, no git invocation - it parses the two files.
+ */
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { repoRoot } from "../support/repo-root.js"
+
+const root = repoRoot()
+const CLAUDE = "CLAUDE.md"
+const HANDOFF = "docs/HANDOFF.md"
+
+function read(rel) {
+  return readFileSync(join(root, rel), "utf8")
+}
+
+const claude = read(CLAUDE)
+const handoff = read(HANDOFF)
+
+/**
+ * Claim shapes that rot the moment anyone commits or touches GitHub. Each is a
+ * literal that was wrong in the tree on 2026-09-03, or the same sentence with
+ * the number changed. The replacement is always the measuring command below.
+ */
+const ROTTING_CLAIMS = [
+  {
+    re: /\d+\s*\*{0,2}\s*commits?\s+(?:that\s+)?master\s+does\s+not/i,
+    why: "an ahead-of-master count is `git rev-list --count origin/master..HEAD`, not a literal",
+  },
+  {
+    re: /\bcarries\s+\*{0,2}\d+\s+commits\b/i,
+    why: "same count, same command; it changes on every commit",
+  },
+  {
+    re: /\b\d+\s+commits?\s+ahead\b/i,
+    why: "same count, same command",
+  },
+  {
+    re: /\bno\s+open\s+(?:PR|pull\s+request)\b/i,
+    why: "PR state is `gh pr list`; the tree claimed this while PR #67 was open",
+  },
+  {
+    re: /\bno\s+(?:PR|pull\s+request)\s+opened\b/i,
+    why: "same claim, other wording; three wave rows carried it after their PRs had merged",
+  },
+  {
+    re: /\bnot\s+pushed\b/i,
+    why: "push state is `git rev-list --count origin/<branch>..HEAD`; a wave row said this about work already on origin",
+  },
+]
+
+/** Commands the two files must name, so a reader measures instead of believing. */
+const REQUIRED_COMMANDS = [
+  "git rev-list --count origin/master..HEAD",
+  "gh pr list",
+]
+
+/** Leading cells of the rows under the table whose header names `Wave`. */
+function waveIds(text) {
+  const lines = text.split(/\r?\n/)
+  const ids = []
+  let inTable = false
+  for (const line of lines) {
+    const cells = line.split("|").map((c) => c.trim())
+    const isRow = line.trimStart().startsWith("|") && cells.length > 2
+    if (!inTable) {
+      if (isRow && /^wave$/i.test(cells[1])) inTable = true
+      continue
+    }
+    if (!isRow) {
+      inTable = false
+      continue
+    }
+    const id = cells[1]
+    if (/^-+$/.test(id) || id === "") continue
+    if (/^\d+$/.test(id)) ids.push(Number(id))
+  }
+  return ids
+}
+
+/** `| K-3 |` row ids from the blocked-on-Kelby table. */
+function blockedIds(text) {
+  return [...text.matchAll(/^\|\s*\*{0,2}K-(\d+)\*{0,2}\s*\|/gm)].map((m) => Number(m[1]))
+}
+
+/**
+ * Every `docs/....md` path cited in prose, globs excluded.
+ *
+ * The lookbehind is load-bearing: `client/docs/look-lock/README.md` is a real
+ * file, and matching from the bare `docs/` inside it reports a missing
+ * `docs/look-lock/README.md` that nothing ever cited. The optional `client/`
+ * keeps that path checked rather than merely skipped.
+ */
+function citedDocPaths(text) {
+  const re = /(?<![A-Za-z0-9._/-])(?:client\/)?docs\/[A-Za-z0-9._/-]*\.md/g
+  return [...new Set([...text.matchAll(re)].map((m) => m[0]))].filter((p) => !p.includes("*"))
+}
+
+describe("CLAUDE.md and docs/HANDOFF.md state only what can be checked", () => {
+  it("reads both files (expected)", () => {
+    assert.ok(claude.length > 2000, "CLAUDE.md did not load")
+    assert.ok(handoff.length > 2000, "docs/HANDOFF.md did not load")
+  })
+
+  it("neither file states a measured fact as a literal (error)", () => {
+    const hits = []
+    for (const [rel, text] of [
+      [CLAUDE, claude],
+      [HANDOFF, handoff],
+    ]) {
+      for (const claim of ROTTING_CLAIMS) {
+        const m = claim.re.exec(text)
+        if (m) hits.push(`${rel}: "${m[0].trim()}" - ${claim.why}`)
+      }
+    }
+    assert.deepEqual(hits, [], hits.join("\n"))
+  })
+
+  it("both files name the commands that answer those facts (expected)", () => {
+    for (const [rel, text] of [
+      [CLAUDE, claude],
+      [HANDOFF, handoff],
+    ]) {
+      for (const cmd of REQUIRED_COMMANDS) {
+        assert.ok(text.includes(cmd), `${rel} must name \`${cmd}\``)
+      }
+    }
+  })
+
+  it("the wave ledger has one home, and it is CLAUDE.md (error)", () => {
+    const inClaude = waveIds(claude)
+    assert.ok(inClaude.length > 5, "no wave table parsed out of CLAUDE.md")
+    assert.deepEqual(
+      inClaude,
+      inClaude.map((_, i) => i + 1),
+      "wave ids must run 1..N with no gap and no duplicate: " + inClaude.join(", ")
+    )
+    assert.deepEqual(
+      waveIds(handoff),
+      [],
+      "docs/HANDOFF.md carries a second wave table; delete it and point at CLAUDE.md's"
+    )
+    assert.ok(
+      /wave[^\n]*CLAUDE\.md|CLAUDE\.md[^\n]*wave/i.test(handoff),
+      "docs/HANDOFF.md must name CLAUDE.md as the home of the wave ledger"
+    )
+  })
+
+  it("the blocked-on-Kelby list lives in docs/HANDOFF.md alone (error)", () => {
+    const ids = blockedIds(handoff)
+    assert.ok(ids.length >= 5, "docs/HANDOFF.md carries no K-n blocked table")
+    assert.deepEqual(
+      ids,
+      ids.map((_, i) => i + 1),
+      "K-n ids must run 1..N with no gap and no duplicate: " + ids.join(", ")
+    )
+    assert.deepEqual(
+      blockedIds(claude),
+      [],
+      "CLAUDE.md carries a second copy of the blocked list; point at docs/HANDOFF.md instead"
+    )
+    assert.ok(
+      /blocked[^\n]*docs\/HANDOFF\.md|docs\/HANDOFF\.md[^\n]*blocked/i.test(claude),
+      "CLAUDE.md must point at docs/HANDOFF.md as the home of the blocked list"
+    )
+  })
+
+  it("every docs path either file cites exists (boundary)", () => {
+    const missing = []
+    for (const [rel, text] of [
+      [CLAUDE, claude],
+      [HANDOFF, handoff],
+    ]) {
+      for (const p of citedDocPaths(text)) {
+        if (!existsSync(join(root, p))) missing.push(`${rel} cites ${p}`)
+      }
+    }
+    assert.deepEqual(missing, [], missing.join("\n"))
+  })
+})

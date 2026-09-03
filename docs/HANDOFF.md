@@ -1,71 +1,38 @@
 # TripPlanner — Handoff
 
-**HEAD:** `2d8e6b6` on `master` (Merge PR #57, brief 11 / occasion diary). Waves 1–6 are on
-`master`: the recovery branch merged as PR #55, brief 10 as PR #56, brief 11 as PR #57.
-**Working branch, as of 2026-08-23:** `brief-12/ashore-window`, branched from
-`phase-1/model-hooks` `640b066`, **committed**, not pushed, no PR opened — wave 7 in the State
-table. Two branches are stacked and unmerged: `phase-1/model-hooks` (pushed, PR open, off `master`
-`2d8e6b6`) and `brief-12/ashore-window` on top of it. They merge in that order; brief 12 cannot
-land before phase 1 step 1.1, because `assertDayAshore` registers in the `dispatch/` module that
-branch creates.
-**Superseded, kept for the history below:** `recovery/i3-rewire-2026-08-22`, HEAD past `865843a` —
-now merged.
+**Working branch:** `brief-14/group-positions`. `origin/master` is `ce15818` and carries waves
+1–10 (Briefs 10–14) through PRs #55–#66. This branch carries waves 11–17 on top of it: Brief 15
+capture, the `36b0bb76` capture review-fix stack, Brief 16 Ports, Brief 17 Pack, Brief 18
+Memories, the Ports singleton fix, and Brief 19 Screening PRs 1/3/4/5.
 
-**This branch is a recovery, not a fresh feature.** On 2026-08-22 a working-tree discard
-reverted tracked files (`host/pb_hooks/catalog.js`, `after_write_lib.js`, `artwork.pb.js`, and the
-seven superseded artwork/caption hook twins) to `master` HEAD, throwing away the just-landed I3
-rewiring. Untracked files survived — `host/pb_hooks/pipeline/`, `derive.pb.js`,
-`012_autodate.js`, `host/tools/asset-lease-lib.mjs`/`asset-review-lib.mjs`/`asset-export-lib.mjs`,
-`host/tools/caption-hooks.mjs`, `host/tools/lib/row-order.mjs`, and the `host/tests/pipeline/` /
-`host/tests/schema/` suites — because a discard cannot touch what git does not track. Everything is
-now committed at `865843a`, so nothing more can be lost. A new `PreToolUse` guard,
-`tools/hook-block-destructive-git.mjs`, now refuses `restore`/`checkout`/`clean`/`reset --hard`
-so this cannot recur silently (registration lives in the tracked `.claude/settings.json`,
-committed alongside the model-tier hook — see `CLAUDE.md`).
+**Where the wave ledger lives:** `CLAUDE.md`, one table, one home. It used to be duplicated here
+and the copy fell ten waves behind — it still named wave 7 as current on 2026-09-03, while
+`CLAUDE.md` ran to 17. `host/tests/docs/state_truth.test.js` now fails the server gate if a second
+wave table appears in this file.
 
-This session re-did the lost wiring on top of the surviving engine, closed gap C46 (the
-pipeline comparators had no deterministic tiebreak — the real count of unwired call sites was
-six, not the two a stale doc row once claimed), and verified the C46 fix at every real call
-site. Carries TDD steps 1.2 (autodate half, plus its comparator tail, gap C46), 1.5, 2.1, 2.2,
-and 2.4 — the autodate root-cause fix, the derivation engine, and the `tools/` CLI unification
-(I3 closed). Server gate: `assertions 1631/1631`, `coverage line 99.75 branch 95.6` — **above**
-the pre-incident baseline (`1621/1621`, `99.66/95.43`), not merely restored to it. Client gate
-also green after an unrelated fix found along the way (`PSModulePath` pin, below).
+**Do not read a commit count or a PR state out of this file, or out of `CLAUDE.md`.** Both change
+under you, and both were false on 2026-09-03. Measure them:
 
-**Production is migrated, as of 2026-08-23**: Claude Code executed it in session — backup,
-deploy, restart, re-baseline the content manifest. It did **not** follow
-`docs/autodate-migration-runbook.md` step 1: instead of stopping the service and `robocopy`-ing
-`pb_data` to a dated folder, it used PocketBase's native backup endpoint (consistent snapshot,
-no downtime). **No `pb_data-2026-08-23` folder exists**; the rollback artifact is the zip below.
-`:8091` carries
-`012_autodate.js`; all 33 collections have `created`/`updated`; `captions` there can republish.
-The pre-migration backup, `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes, PocketBase's
-native backup endpoint, no downtime), is the rollback point — rollback is a `pb_data` restore,
-never `migrate down`. The safety check passed: all 31 pre-existing collections identical in row
-count and `ids_sha256` before and after; the two new collections (`packing_plans`, `captions`)
-arrived empty. That run's content manifest was `docs/phase-a-depth3-2026-08-23.md`; the current
-one is `docs/phase-a-depth5-2026-08-25.md` (35 collections, taken after `016` reached
-production), and earlier depths are kept superseded. The comparator fix (gap C46, already closed in
-the tree) now also takes effect on production, since captions there finally have `created` to
-sort on.
-**Also landed, not yet merged:** `phase-1/model-hooks`, branched from `master` `2d8e6b6` (Brief 11
-merged). Phase 1 step 1.1 (C1, C24) and gap S3 only — nothing else from Phase 1. `denorm.pb.js`
-now registers `onRecordCreate`/`onRecordUpdate`/`onRecordDelete`, so the scope kernel (scope
-derivation, "scope is required", scope immutability, the `created_by` restore, delete admission,
-AFTER_WRITE) runs on `app.save()`/`app.delete()`, not only on the `*Request` hooks those two
-bypass — closing invariant I1's model-hook gap. The AFTER_WRITE engine moved out of
-`scope_lib.js` to `host/pb_hooks/dispatch/after_write.js` (S3); `scope_lib.js` is Plane 1 only now.
-Server gate: `PASS migrations 13/13 collections 33/33 ruled assertions 1729/1729 coverage line
-99.67 branch 95.51 clones 0`. Client gate unaffected: `PASS verify-ui tests 25/25 coverage line
-99.02 floor 99`. **This unblocks Brief 12 PR 2**, which requires a new AFTER_WRITE check to
-register in `host/pb_hooks/dispatch/`, "never in `scope_lib.js`" — that directory now exists. PR
-opened against `master`; not merged. The rest of Phase 1 (1.2 rev/contested tail, 1.3 cascade,
-1.4 rule freeze, 1.6–1.20) is untouched and still open.
+```
+git rev-list --count origin/master..HEAD                     # commits master lacks
+git rev-list --count origin/brief-14/group-positions..HEAD   # commits origin lacks
+gh pr list --state open                                      # open PRs, draft flag included
+```
+
+PR **#67** was opened on 2026-08-31 for this branch into `master`; `gh pr view 67` answers what
+state it is in now. Nine draft PRs, **#25–#33**, sit on abandoned `execute-plan/*` stacks — ignore
+them as current work; closing them is on Kelby's list below.
+
+**Production** is on migration `016`, 35 collections. `017_face_enrollment.js` exists in the tree
+and has **not** reached `:8091`. Rollback points, deploy order, manifest and probe live in
+`CLAUDE.md` under "Production instance (SERVER-2019)"; `docs/SESSION-HANDOFF-2026-08-25.md` §2
+owns the deploy order and it is not the 2026-08-24 order.
 
 **Owner:** Kelby (`kelbyvp@gmail.com`)
 
-This page is project state and the PR contract. The plan lives in
-`docs/tdd-01-architecture.md` §8. Do not copy it here.
+This page owns the PR contract, the gate table, ops, the blocked-on-Kelby list, and the next-work
+queue. The plan lives in `docs/tdd-01-architecture.md` §8. The wave ledger and the working
+agreements live in `CLAUDE.md`. Do not copy any of them here.
 
 ---
 
@@ -77,88 +44,34 @@ This page is project state and the PR contract. The plan lives in
 | `docs/product-spec.md` | Product |
 | `docs/app-spec.md` | Client UI |
 | `docs/access-control-contract.md` | Who may read or write each row |
-| `CLAUDE.md` | Working agreements, TDD, coverage floor, gate commands |
+| `CLAUDE.md` | Working agreements, TDD, coverage floor, gate commands, **the wave ledger**, production instance state |
 | A design brief `## PR Plan` | Remaining screen steps for that brief |
+| this file | PR contract, gate table, ops, blocked-on-Kelby list, next-work queue |
 
 ---
 
 ## State
 
-| Wave | Status |
-|---|---|
-| 1 | **Done.** Phase P steps P.0–P.5 and stage 2 merged (GitHub PRs 16–24). Models at `app/assets/models/` (`yunet`, `sface`, `ocec`, `probe_face.jpg`). Phase A depth 1 recorded in `docs/phase-a-depth1-2026-08-20.md`. |
-| 2 | **Done.** Phase 0 steps 0.1–0.7 and 0.9–0.13 merged (GitHub PRs 34–45). Step 0.8 / C10 already writes generated `run-deliver-notices.ps1` to `%ProgramData%\TripPlanner`, not `tools/`. |
-| 3 | **Done.** Phase A depth 2 (GitHub PRs 46, 47, 50, 52). Dated `pb_data` copy, content manifest, `host/tools/verify-prod.ps1` green, A.5 restore log. Gates Phase 1. |
-| 4 | **Done.** Phase 3 steps 3.1–3.4 (GitHub PRs 48, 49, 51, 53). `ITripRepository`, async `IAssetTransport`, `AssetChannel`, `TripPlannerNetwork` split. |
-| 5 | **Done.** Brief 10, day identity — 5 PRs on `brief-10/day-identity`, branched from `master` `1c1c01b` (PR #55, recovery merge). PR 1: `DayIdentityRow`/`DayIdentityProject`/last-good cache. PR 2: `kDayIdentityDescriptor` + `DayTripRepository` mapping into the Wave-4 `ITripRepository`/`DayRow`. PR 3: descriptor wired into `ArtworkSession` and the env loader (`TP_TRIP_ID`, loopback). PR 4: `TodayViewModel` identity chrome (`portName`, `portTitle`, `dayNumber`, `syncChip`) bound to the repository; `ITripRepository` widened with `days()`/`trip()` deferred to PR 5. PR 5: artwork and captions keyed from the repository; `ITripRepository` widened (`FixtureRepository`, `DayTripRepository`, `FakeTripRepository`) so `prefetchOtherDays` walks the live calendar via `identityDays()`, not only the fixture list. Gates at the tip of the branch: server `PASS migrations 12/12 collections 33/33 ruled assertions 1677/1677 coverage line 99.75 branch 95.56 clones 0`; client `PASS verify-ui tests 22/22 coverage line 99.07 floor 99 branch n/a (MSVC reports no branch number)`. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
-| 6 | **Done, PR open.** Brief 11, occasion diary channel — 4 PRs on `brief-11/occasion-diary`, branched from `master` `69b54c4` (PR #56, Brief 10 merge). PR 1: `host/pb_migrations/014_occasion_display_fields.js` adds `occasions.eyebrow`/`occasions.detail`; `OccasionMapper` maps `Occasion.kind`/`Occasion.end`, ship-time format, derives `critical`, Brief 05 K13 sort. PR 2: `OccasionDescriptor` on `AssetChannel`, no new channel class, wired into `ArtworkSession` and `DayTripRepository` (`occasions()`/`occasionState()`/`occasionSource()`), cache-first/request-second. PR 3: `TodayViewModel::notifyAll()` calls `paintDiary()` ahead of the existing Brief 10 chrome, no channel setter/`ensureDay()`/timer/request added. PR 4: `DayTripRepository` owns the prefetch walk (K23) and 60 s refresh (K24) with an `occasion-list` pipeline-log line; `TodayViewModel` still repaints only on `changed()`. Gates at the tip of the branch: server `PASS migrations 13/13 collections 33/33 ruled assertions 1686/1686 coverage line 99.75 branch 95.54 clones 0`; client `PASS verify-ui tests 25/25 coverage line 99.02 floor 99 branch n/a (MSVC reports no branch number)`. Two K10 constraints could not be met exactly as written — see the brief-11 PR body / this row's remainder in the PR description for the return-to-ship ambiguity (both `port.transit.ashore` and `port.transit.return` share kind `transit`, so both paint critical) and the missing `all_aboard` plumbing (Brief 12's job) that leaves the second K10 leg untested on the live path. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
-| 7 | **Done, committed, not pushed, no PR opened.** Brief 12, ashore window — 8 PRs on `brief-12/ashore-window`, branched from `phase-1/model-hooks` `640b066`. That branch point is a hard dependency, not convenience: `assertDayAshore` registers in `host/pb_hooks/dispatch/` and must fire on `app.save()`, which only step 1.1's model hooks give it. PR 1: `host/pb_hooks/ashore_lib.js`, pure, `parseShipTime` re-exported from `timeline_lib` (identity, not a copied regex), plus `hasWindow` (deleted again in PR 8) and `validateDayAshore`. PR 2: `host/pb_migrations/013_day_ashore_window.js` adds the seven optional `days` columns, `AFTER_WRITE.days = "assertDayAshore"`, `ashoreDefFor(kind)` seeds the Escape values, and `host/tools/ops-occasions-artwork.ps1` gains the five names the `require` closure from `after_write_lib.js` now reaches (`ashore_lib.js` → `timeline_lib.js` → `cash_planner_lib.js` → `cash_defaults_pack.js`, `reminders_lib.js`; a short list bricks the first `days` write on `:8091`). PR 3: `kit/TimeDomain.h`/`.cpp`, the Plane 4 module TDD §6.4.3 specifies — only `parseShipHhmm` and `formatShip12`, the other three deliberately undeclared — and `OccasionMapper`'s local parse and local h12 deleted in favour of it. PR 4: `AshoreWindow::format`, fixture structured times, the fixture-path parse in `dayRowFrom`, the ViewModel paint order. PR 5: `DayIdentityRow::shipTimeOffsetMin` → `std::optional<int>`, closing C13's client half (it was `int{0}` assigned into `DayRow`'s optional, so `has_value()` was unconditionally true and absent read as UTC). PR 6: the seven fields on `DayIdentityRow` / `DayIdentityProject` / `DayIdentityCache` and the live-path parse in `rowFrom`. PR 7: docs. PR 8: the five findings of the adversarial review. (a) The K22 body guard (`noSecondClockBodyAnywhereUnderSrc`) now sweeps every `.cpp`/`.h` under `client/` for ten clock shapes — `% 12`, `+ 11`, `.at(2)`, `left(2)`, `mid(3, 2)`, `":"`, `':'`, `QRegularExpression`, `"AM"`, `"PM"` — against a per-shape allowlist whose every non-`TimeDomain` entry carries a mandatory `why`; it shipped as two per-file checks, and an h12 wrap planted in `TodayViewModel.cpp` passed both of them **and** Guard A, which matches `TimeDomain::` and so cannot see a hand-rolled body at all. (b) The sweep found one real second parse body, `ArtworkEnsure::startFromTime` (`host/ArtworkEnsure.cpp:170-200`); it is exempt with its reason rather than routed, because it converts a display time to the artwork subject key `occasions:<dayId>/<start>/<label>`, and `TimeDomain::parseShipHhmm` is strict by design and answers −1 for the values it tolerates, so routing it would change keys and orphan every cached occasion plate. (c) `ashore_lib.hasWindow` is deleted: K19 forbids any server path from requiring a pair, so nothing could ever call it, and `host/tests/ashore/lib.test.js` now fails on any `ashore_lib` export no requiring file reads unless it carries a cited reason (`parseShipTime` has one — the K4 identity re-export *is* the assertion). (d) `durationMinutesFrom` was `offsetMinutesFrom(value).value_or(0)` while the test pinning the distinction was named `theCallWindowNeverRoutesThroughTheOffsetCoercion`; both now read a neutral `numberFrom`, and a source-level case fails if the duration body names the offset one again. (e) This row and CLAUDE.md's were severed from their tables by a blank line; fixed. Gates at the tip of the branch: server `PASS migrations 14/14 collections 33/33 ruled assertions 1801/1801 coverage line 99.67 branch 95.52 clones 0` (1807 before PR 8 — the −6 is the deleted `hasWindow` suite, the only assertion decrease on this branch and a deliberate one); client `PASS verify-ui tests 27/27 coverage line 99.03 floor 99 branch n/a (MSVC reports no branch number)`. Two items are **for Kelby**, both deliberately not done — see "Stop — do not decide" below. Not started: 3.5/3.6 (store/sync) — deliberately, per K1. |
+The wave ledger is `CLAUDE.md`'s single table — waves 1 to 17, Phase P through Brief 19. It is
+not duplicated here, and `host/tests/docs/state_truth.test.js` fails the server gate if a second
+copy appears. Read it there.
 
-`host/tools/verify-prod.ps1` exists. `ITripRepository` is on master (`client/ITripRepository.h`).
-Draft GitHub PRs 25–33 (capture/memories) jumped ahead; ignore them as current work.
+What this page adds:
 
-### Out of wave order, committed on `recovery/i3-rewire-2026-08-22`
-
-| Step | State |
-|---|---|
-| 1.2 autodate | **Done.** `define()` owns the `TIMESTAMPS` pair; `001_access_spine.js` appends it to `scopes`; `host/pb_migrations/012_autodate.js` adds and backfills; `1786677406_updated_artworks.js` deleted. `rev` / `contested_fields` **not started**. |
-| 1.5 | **Done.** Machine-named migration retired in the same change (A.4). |
-| 2.1 | **Done.** `host/pb_hooks/pipeline/` (7 modules) + one `derive.pb.js`. |
-| 2.2 | **Done.** All seven per-subject enqueue files deleted; artwork and caption enqueue both on the engine. |
-| 2.4 | **Done.** The `tools/` CLI layer (worker lease engine, review CLI, export bundle helpers, hook-loading boilerplate) is unified: `host/tools/asset-lease-lib.mjs`, `host/tools/asset-review-lib.mjs`, `host/tools/asset-export-lib.mjs`, `host/tools/caption-hooks.mjs`. `host/tests/tools/twin_parity.test.js` is the structural gate. Partial by design (K7, K25/K26) — see `docs/tdd-01-architecture.md` §6.3. Real bug fixed along the way: caption's `writeManifest` was not atomic; both twins now route through `writeJsonAtomic`. I3 moves to **Closed**. |
-| C46 | **Done, in the tree.** `host/tools/lib/row-order.mjs` (`byFifo`, `byRecency`, keyed on `created`, never `updated \|\| created`) exists and is wired. Step 2.4's "two call sites" was wrong — `pickRequested`/`pickPublishSet` were authored in the shared libs but never imported anywhere under `tools/`, so the four twins (`artwork-worker-lib.mjs`, `caption-worker-lib.mjs`, `export-artwork-bundle-lib.mjs`, `export-caption-bundle-lib.mjs`) still ran their own unordered copies. The real count was six; all four twins now call the shared comparator. A sweep for the same defect class found four more untiebroken sorts outside the pipeline (`artwork-request-lib.mjs` attempt-picking; three `date`-only day sorts) and fixed those too. `host/tests/schema/comparator_fields.test.js` gates the class going forward. See `docs/tdd-01-architecture.md` gap C46. Still open, one level out: `host/tests/tools/twin_parity.test.js` fails on `reclaimExpired`/`leaseExpiry`/`canLease`, duplicated across the two worker libs with no `DIVERGENT` citation — the asset-level tools/ half of I3, tracked as Wave 6 Phase 2.2. |
-| S1 tail | **Done.** `host/tools/register-caption-worker.ps1` exists opposite `register-artwork-worker.ps1`, both now thin callers into the new `host/tools/register-asset-worker.ps1` (env lookup, node discovery, generated runner, trigger, settings, principal, shared once). Nothing was registered or run on SERVER-2019; only script files changed. |
-| DoD 9 | **Done.** `jscpd` (pinned devDependency `5.0.16`) is wired into `tools/verify.ps1`, scanning `host/pb_hooks` and `host/tools` at `--min-lines 20 --threshold 0`, right after the pack twins. Fails closed on a missing binary, a nonzero exit, or an unparseable clone count; the PASS line now ends `clones N`. First honest run found 9 clones; 8 were fixed by extracting shared code (new `host/pb_hooks/hash_lib.js`, `host/tools/asset-review-lib.mjs#makeCanApprove`, `host/tools/artwork-cli-bootstrap.mjs#runWorkerMain`, `host/tools/register-asset-worker.ps1`, `host/tools/ops-common.ps1#Connect-TripPlannerOps`), 1 was a real fix (redundant re-export replaced with a pass-through `export { ... } from`). One ignore remains, justified in the script: `**/pb_hooks/*_pack.js` (generated by `sync-*.mjs --write`, already gated by `Assert-PackTwin`). The vendored copy is `kit/vendor/comfy-client.cjs`, outside jscpd's scan. `client/` and `host/tests/` are out of scope by design — see `docs/tdd-01-architecture.md` item 9. `host/tests/tools/duplication_gate.test.js` holds the wiring in place. A copy behind a rename is now caught by jscpd's body-similarity scan where `twin_parity.test.js`'s export-name intersection check could not see it. |
-
-Gate lines, current tree on `recovery/i3-rewire-2026-08-22` (1629/1629 at the recovery run itself;
-1631/1631 after the verify-prod content-manifest parser generalization, below, added its own
-tests):
-
-```
-PASS  migrations 12/12  collections 33/33 ruled  assertions 1677/1677  coverage line 99.75 branch 95.54  clones 0
-PASS verify-ui  tests 18/18  coverage line 99.02 floor 99  branch n/a (MSVC reports no branch number)
-```
-
-1629 (then 1631, now 1677) is above the pre-incident baseline of 1621 — the recovery re-did the
-lost wiring, closed gap C46, closed the S1 tail, and wired the jscpd gate in the same pass, not
-merely restored what the discard destroyed.
-
-**These are committed on `recovery/i3-rewire-2026-08-22`, not pushed, no PR opened.** Splitting
-them into PRs under the one-step-one-PR contract below, and merging to `master`, is still owed.
-
-### Production migration — done, 2026-08-23
-
-`:8091` now runs the `012` schema. `captions` there has `created`/`updated`, so caption
-comparisons no longer tie and **captions can republish on production**. The sequence run was
-`docs/autodate-migration-runbook.md` (now EXECUTED): backup, deploy hooks + migrations, restart
-(the restart **was** the migration event), `check-foundation.ps1`, `verify-prod.ps1`, re-baseline
-the content manifest as a new dated file, re-run.
-
-What actually happened, verified:
-
-- The backup step used PocketBase's native backup endpoint, not a stop-and-robocopy — the runbook
-  prescribed the latter, but the actual run used the better, no-downtime method: a native
-  PocketBase backup, `pre-012-autodate-2026-08-23.zip` (223,187,457 bytes). See
-  `docs/autodate-migration-runbook.md`'s step 1, corrected to say so for the next operator.
-- Autodate moved **no rule string and no id hash**, as expected. `verify-prod` reads only the five
-  rule keys and `count` + `ids_sha256`; it cannot see fields, so this is not by itself proof the
-  schema changed — the schema half was confirmed separately, by reading fields off the live
-  capture. All 31 pre-existing collections were identical in row count and `ids_sha256` before and
-  after. `packing_plans` and `captions` (predating this deploy but never applied to production)
-  arrived empty.
-- Rollback is a `pb_data` restore, never `migrate down` (A.3). `012`'s `down()` is a deliberate
-  no-op. The rollback point is the backup above.
-- The content manifest was re-baselined to `docs/phase-a-depth3-2026-08-23.md`, which supersedes
-  `docs/phase-a-depth2-2026-08-21.md` (kept for its historical measurements). A live read-only
-  probe against the depth-3 manifest passes: `PASS  rules 33/33  counts 33/33  unique-index
-  idx_tasks_concern`.
-- `host/tools/verify-prod.mjs` hardcoded `/Phase A depth 2/` and threw "not a Phase A depth 2 content
-  manifest" for anything else — a phase number baked into a validator, blocking the depth-3
-  manifest above by construction. Fixed by generalizing the guard to
-  `/Phase A depth (\d+)\b/` (`MANIFEST_HEADING_RE`), so any depth number parses while a
-  non-manifest file is still rejected. TDD-first: `host/tests/tools/verify_prod.test.js` failed red
-  against the real depth-3 file before the fix, green after (45/45 in that file). Server gate
-  after: `assertions 1631/1631`, `coverage line 99.75 branch 95.6`.
+- `origin/master` `ce15818` carries waves 1–10 (Briefs 10–14). This branch carries waves 11–17
+  (Briefs 15–19 and the Ports singleton fix).
+- Out-of-wave TDD steps **1.2** (autodate, with its C46 comparator tail), **1.5**, **2.1**, **2.2**
+  and **2.4** are done and on `master`. Splitting `recovery/i3-rewire-2026-08-22` into PRs is
+  **closed, not owed**: `git cherry brief-14/group-positions recovery/i3-rewire-2026-08-22` reports
+  no unique commit, and the same holds for `phase-1/model-hooks` and `phase-1/author-admission`.
+  This page asked for that split until 2026-09-03, months after it had happened.
+- Gap **C46**, the **S1** registration tail and definition-of-done item **9** (`jscpd`) are closed.
+  **I3** is closed. `CLAUDE.md`'s "Server architecture" owns the detail.
+- Production migrations `012` through `016` are applied; `017_face_enrollment.js` is tree-only.
+  `CLAUDE.md`'s "Production instance (SERVER-2019)" owns the rollback points, the deploy order and
+  the current content manifest `docs/phase-a-depth5-2026-08-25.md`.
+- Gate numbers belong to the run that produced them. `CLAUDE.md`'s "Current tree" block carries the
+  tip numbers; never copy an older one forward.
 
 ### Gates
 
@@ -182,57 +95,50 @@ Lower the floor on the command line to measure. Never lower the defaults in the 
 
 ---
 
-## Next work
+## Blocked on Kelby
 
-1. **Split `recovery/i3-rewire-2026-08-22` into PRs and merge to `master`.** Steps 1.2 (autodate
-   half, including its comparator tail, gap C46), 1.5, 2.1, 2.2, 2.4 as separate PRs, per the
-   one-step-one-PR contract below. The branch also carries the recovery from the 2026-08-22
-   working-tree discard (see §"This branch is a recovery" above) and the new
-   `tools/hook-block-destructive-git.mjs` guard — call those out in whichever PR carries them
-   rather than folding the incident silently into a step's PR.
-2. **Wave 5 — brief 10 — done, PR open.** Day-identity projection on `ITripRepository`, all 5
-   PRs landed on `brief-10/day-identity`; one PR opened against `master` covering the branch.
-   Do not merge without Kelby. Do not start 3.5 / 3.6 (store/sync).
-3. **Wave 6 — brief 11 — done, PR open.** Occasion diary channel, all 4 PRs landed on
-   `brief-11/occasion-diary` (branched from `master` `69b54c4`, after brief 10 / PR #56 merged);
-   one PR opened against `master` covering the branch. Do not merge without Kelby.
-4. **Next after brief 11 merges:** screen PRs continue per each design brief's `## PR Plan`
-   (briefs 12–18), per TDD §8 wave order.
-5. **`phase-1/model-hooks` — done, PR open.** Phase 1 step 1.1 (C1, C24) and gap S3, off `master`
-   `2d8e6b6`. Do not merge without Kelby. Brief 12 PR 2 depends on this: it registers a new
-   AFTER_WRITE check into `host/pb_hooks/dispatch/`, which this branch creates.
-6. **Wave 7 — brief 12 — done, committed, no PR opened.** Ashore window, all 7 PRs on
-   `brief-12/ashore-window`, branched from `phase-1/model-hooks` `640b066`. It therefore merges
-   **after** `phase-1/model-hooks`, not in parallel with it. Do not push or open a PR without
-   Kelby. Two items out of it are his to decide — the Brief 11 K10 critical-row rule and the
-   production rollout of `013` — both written up under "Stop — do not decide". Do not start
-   3.5 / 3.6 (store/sync).
+Eleven items. Each needs a **decision only he can take**, a **push / PR / GitHub write**, something
+that touches `Z:\Dad\Coding\TripPlanner\pb\` or port **8091**, or **hardware nobody here has**.
+Nothing else on this page is blocked. Compiled 2026-09-03; the long form, with file and line
+citations, is `_work/logs/2026-09-03/outstanding-inventory.md`.
 
-K2b, C3, and C46 are closed — Claude Code applied `012` to `:8091` on 2026-08-23 — and
-dropped from this list. The asset-level tools/ half of I3 (Wave 6 Phase 2.2) is now also
-**closed**: `host/tests/tools/twin_parity.test.js` no longer fails on `reclaimExpired`/`leaseExpiry`/
-`canLease` — both worker libs delegate to `host/tools/asset-lease-lib.mjs`, both review libs delegate
-to `host/tools/asset-review-lib.mjs` via `makeReviewCommand`, and `nextBundleVersion` is shared;
-`leaseExpiry`'s real 10-vs-20-minute divergence is now an adapter over the shared function, not a
-second body. The gate gained a per-pair assertion that each twin actually imports its shared
-engine module, so a copy hidden behind a `DIVERGENT` citation can no longer pass silently. What
-remained, tracked separately, not as next work, is now also closed: `host/tools/register-caption-worker.ps1`
-(S1 tail) exists opposite `register-artwork-worker.ps1`, and DoD item 9 (`jscpd`) is wired into
-`tools/verify.ps1`, which also closes the rename blind spot — a copy hidden behind a rename (e.g.
-`parseWorkerFlags` vs `parseCaptionWorkerFlags`) escaped `twin_parity.test.js`'s export-name
-intersection check, but jscpd's body-similarity scan catches it. See `docs/tdd-01-architecture.md`
-item 9 for the scope, ignores, and the 9-clones-found/8-fixed/1-fixed-differently account.
+| # | Item | Why it stops here |
+|---|---|---|
+| **K-1** | **Brief 19 PR 2 — choose the screening model (K8).** `docs/design-brief-19-screening.md:75,103,126` | Vendoring a content classifier is a licence, supply-chain and product call. The criteria are already written: a redistributable licence Kelby accepts, on-device through the pinned ONNX Runtime `1.21.0`, small enough to sit beside yunet/sface/ocec, covering at minimum Nudity, IntimateContext, Document, Medical. **No model enters the tree without that decision.** It is the only thing between the app and a working `Share this day with the trip`. |
+| **K-2** | **Brief 19 PR 6 — flip the share gate.** | Transitively blocked on K-1, and the brief orders it **last** (`…brief-19…:107,109`). It flips `MemoriesViewModel::shareDayEnabled()` (`client/memories/MemoriesViewModel.h:194`, a hard `return false`) to `ScreeningService::ready()`, clears `shareDayBlockedLine()` (`client/memories/MemoriesViewModel.cpp:350-352`), opens the gallery from that control instead of `--page screening` (`app/qml/AppFrame.qml:25-26`), calls `screenDay(dayDate)` not `screenAll()`, decides index-row verdict persistence, supplies an app-target video-decoding `IScreenMediaSource`, and captures the missing screening look-lock plates. |
+| **K-3** | **Push the local commits; decide the open PR for this branch.** | Push and PR opening/merging wait for Kelby unless he says otherwise for a given piece of work. PR #67 covers what was pushed on 2026-08-31; measure what it is missing with the commands at the top of this page. Until a push, Brief 19 exists only on this machine. |
+| **K-4** | **Apply migration `017_face_enrollment.js` to `:8091`.** | A network fact, not a preference: no `Z:` drive here, SMB over Tailscale returns system error 67, WinRM unavailable, HTTP to `:8091` is the only route (`docs/SESSION-HANDOFF-2026-08-31.md` probe table). `migrate-up.mjs` needs a local `pb_data` path and refuses while the service holds it. Needs RDP to SERVER-2019. Deliberately **not** done over the superuser HTTP API — that leaves `_migrations` with no `017` row and breaks the next legitimate migrate. |
+| **K-5** | **Populate `walks` on production.** | The collection is live and **empty**. Populating it is a deliberate `host/tools/walk-request.mjs` pass against `:8091` — a production write. The client already ships nine approved ports in `client/assets/leaveby/walk_manifest.json`, so the fixture path is unaffected; the live path has no walk rows. |
+| **K-6** | **Close draft GitHub PRs #25–#33.** | Nine stale drafts on abandoned `execute-plan/*` stacks. Every doc says ignore them. Closing them is a GitHub write. |
+| **K-7** | **W4 — sample both interrupt-time counters on a Windows machine that has slept.** `docs/design-brief-15-capture.md:1571` | The documented half is settled: `QueryInterruptTime` **includes** sleep, which is what K39 needs; the brief asked it backwards in three places and `5e5ab76` corrected them. The measured half returned a null — this machine has never slept (96.25 h uptime, zero `Kernel-Power` 42/107 events, hibernation disabled, S0 unsupported), so the two counters cannot disagree here. Needs one reading on any Windows machine that has slept since boot, ideally Modern Standby. **Until it closes, `clockJumpRungsAvailable()` stays false and rungs R1, R2, R5 stay disabled on Windows.** The brief requires the gate removal and the W4 result in the same change. Ranked first among Brief 15's remaining work. |
+| **K-8** | **PP1 — attach a physical `arm64-v8a` phone, API 33+, USB, serial in `TP_ANDROID_SERIAL`.** | The emulator prints `PARTIAL`; that is not a toolchain failure. Gates K-9 and K-10. |
+| **K-9** | **W3 — `GENERATION_ADDED` across a Google Photos purge.** `docs/design-brief-15-capture.md:1165` | Needs a real device and a real purge (K-8). `MediaStore.getVersion()` is the only stated guard in Brief 15 §2; if a purge moves generations without moving the version, §2 has a hole and needs a second guard. |
+| **K-10** | **W5 — Qt Positioning path to a satellite-derived timestamp on Android.** `docs/design-brief-15-capture.md:1572` | Evidence 5b and `trusted_source = gnss` both need a timestamp from the satellites, not the system clock. Device work (K-8). If Qt exposes only the system-filled field, rung A2 stays the only GPS route. |
+| **K-11** | **Apply the kelby-mode council findings** (root `handoff.md`). | Not TripPlanner product. Nine findings against the skills corpus at `C:\Users\kelby\.agents\skills\`, idle since 2026-08-27 pending the literal sentence "apply the council findings". That file says do not patch skills until then. It stays untracked on purpose (`docs/keel-leftover-map.json` allows it). |
 
-`tools/content-manifest-lib.mjs`'s generator is also now generalized: `datedDocRelPath` and
-`formatManifestMarkdown` take a `depth` parameter (default 2, validated), so a depth-3 manifest
-mints its own filename and heading instead of always producing a depth-2-named file.
-`tools/restore-rehearsal.ps1:92`'s default `-ManifestPath` now points at
-`docs/phase-a-depth5-2026-08-25.md`, the manifest production actually re-baselined against.
-`host/tests/tools/append_only_table.test.js` fails the gate if that default, or its own gated
-manifest, lags behind the newest depth on disk.
+Standing, unchanged, not new work: rollback points exist for `012`, `013` and `016`; port **8090**
+is Health Tracker and is never touched; push tokens stay disabled until Kelby enables one.
 
-Screen PRs after that follow each design brief's `## PR Plan` (briefs 10–18).
-TDD §8 owns wave order. Brief 15 **PR 0 is struck**; Phase P already owns that job.
+---
+
+## Next work — buildable here, in dependency order
+
+Nothing below needs a decision, a push, a production write, or hardware.
+
+| # | Work | Gate |
+|---|---|---|
+| **B-1** | Correct `CLAUDE.md` and this file to the measured tree state, and gate the class. **Done 2026-09-03**; `host/tests/docs/state_truth.test.js` holds it. | Server |
+| **B-2** | Re-run both gates at the branch tip and record the numbers. **Done 2026-09-03** in B-1's run; both PASS lines are in `CLAUDE.md`'s "Current tree" block, logs in `_work/logs/2026-09-03/`. Every code change below depends on knowing the tip is green, so re-run rather than trust that line once you have changed code. | Both |
+| **B-3** | Brief 15 **W1** — measure the one-in-three figure and the two K38 grouping thresholds from the burst photographs already on `E:\OneDrive`. **Ask nobody for a new photograph** — Kelby's standing ruling; W2 closed on it. Outcome: Brief 15 §6 says "measured on N groups" instead of "engineering estimate". No code ships. | Neither |
+| **B-4** | Reconcile `docs/tdd-01-architecture.md` §8 Phase 4 (steps 4.1–4.7, `:892-908`) against shipped Brief 15; mark S15 as owned by Brief 19. Verify rather than assume which rows shipped. Depends on B-1. | Neither |
+| **B-5** | TDD Phase 2 remainder (`:832-847`): 2.3 lifecycle out of `*.pb.js` (C9), 2.5 one bootstrap (S5), 2.6 `EXPORT_OF` + mandatory `--scope` (C17a/C17b, an **I6** item), 2.7 content-derived occasion artwork key (C40), 2.8 stamp occasion keys in the exporter (C41), 2.9 likeness consent (C29). 2.7 precedes 2.8, and both change key derivation — plan an artwork bundle re-export in the same change. | Server |
+| **B-6** | TDD Phase 2b domain rules (`:848-861`): 2b.1–2b.7 plus S35 (`passportMeetsRule` and `assertParentScope` — call them or delete them). Phase G depends on this landing first. | Server |
+| **B-7** | TDD Phase 1 remainder, tree half only (`:779-831`): steps 1.3, 1.4, 1.6–1.20. Building them is buildable now; **applying the resulting `018`+ migrations to `:8091` is K-4-class ops and blocked.** Sequence them so the schema changes ride one migration wave. Depends on B-2. | Server |
+| **B-8** | TDD Phase 3 steps 3.7–3.12 (`:875-891`): `LayoutService` + dp + text scale, five destinations in C++, `ActionRegistry`, persistent frame, skin collapse, width-class matrix. Runs in parallel with B-5/B-6/B-7. Build 3.8 so adding a destination is a table row — Brief 19 PR 6 will add Screening to it. | Client |
+| **B-9** | TDD Phase 5 shared libraries 5.0–5.3 (`:908-929`). 5.0 `core-kernel` touches a library shared with `D:\Projects\Diet`, so both consumers' gates must go green. 5.1 `store` blocks 3.5; 5.3 `sync` blocks 3.6. Nothing lands alone, one C++ library at a time. | Both |
+| **B-10** | Phase 3.5 / 3.6 — adopt `store` and `sync`. Not started per K1 and correctly so: needs B-9. Listed to stay visible, not to start. 3.6 supersedes Brief 06b K1 by name. | Both |
+| **B-11** | Phase G trip generalization (`:862-874`), G.1–G.7. Explicitly ordered **after** B-6. Column renames ride Phase 1's migration window (K6), so it couples to B-7's wave. | Server |
+| **B-12** | C16 residual (`:614`) — `serve` still applies migrations, the shape behind the 2026-08-25 outage. `migrate-up.mjs` fixed the procedure; the mechanism still permits it. A start wrapper that refuses to serve with pending migrations, gated by a test, closes it without touching `:8091`. | Server |
 
 ---
 
@@ -279,38 +185,14 @@ A PR passes review when all five hold.
 | Weaken a test or lower a floor | **Kelby.** Report the real number. |
 | Two documents disagree | **The reviewer** |
 
-Owner decision points K1–K10 live in TDD §8. **K1 is done** (depth 1). **K2 is done** (depth 2 copy, manifest, `verify-prod.ps1`, A.5 log).
+TDD §8 has its own owner decision points, numbered `K1`–`K10` without a hyphen; they are a
+different list from this page's `K-1`–`K-11`. Of those, **K1 is done** (depth 1) and **K2 is done**
+(depth 2 copy, manifest, `verify-prod.ps1`, A.5 log).
 
-**Open for Kelby out of Brief 12 (wave 7), both deliberately left undone:**
-
-1. **The Brief 11 K10 critical-row rule.** Brief 11 could not single out the return-to-ship row,
-   because `port.transit.ashore` and `port.transit.return` share kind `transit`, so both painted
-   critical. Brief 12 PR 2 created `days.all_aboard` and seeds `"16:30"` on every port day, which
-   is the discriminating column K10 always wanted. The handoff's originally proposed rule — match
-   the occasion's `start` to `all_aboard` — fires on nothing: `port.transit.return` runs
-   15:00–16:30, so its **end** is the all-aboard time. The change is `OccasionMapper.cpp:88-89`:
-   the set literal `{"transit"}` does not move, `||` becomes `&&`, and an `end` comparison joins
-   the `start` one, making kind necessary and all-aboard the discriminator. Result on a seeded
-   port day: one red row, not two. `Occasion::end` already exists and is already mapped; the
-   fixture path is unaffected (`TripDataParser.cpp:134` reads `critical` straight off the JSON, so
-   look-lock keeps its authored red row). Live-path plumbing still needs the all-aboard value to
-   reach `mapOccasionItems` — `matchesAllAboard(draft.start, draft.allAboard)` is already the
-   second half of the rule, but nothing feeds `allAboard` on the live path. After Brief 12 PR 6
-   that value is on `DayIdentityRow`, and the minimal change is one extra argument at the single
-   `setOccasionDay` call site, `DayTripRepository.cpp:359`. **Fold into Brief 13 or not — Kelby's
-   call.**
-2. **Production rollout of migration `013`.** Brief 12 landed it in the tree only. `:8091` needs,
-   in this order: the five new hook files deployed (`host/tools/ops-occasions-artwork.ps1` already
-   ships them — a short list bricks the first `days` write), `013` applied, a re-run of
-   `host/tools/seed-escape-timeline.mjs` (idempotent, keyed by date), then
-   `register-and-start.ps1 -Restart` for the new `AFTER_WRITE` name. Adding fields moves no rule
-   string and no `ids_sha256`, so `verify-prod.ps1` stays green either way and will **not** prove
-   `013` landed — read the fields off a live capture, exactly as the `012` run did. **Kelby's word
-   to go.**
-
-**PP1** (Kelby): attach a physical `arm64-v8a` phone, API 33+, USB; serial as
-`TP_ANDROID_SERIAL`. Binds Brief 15 PR 6 in wave 11. Waves 3–10 do not wait for it.
-The emulator on this host prints `PARTIAL` and is not a toolchain failure.
+**Everything currently open for Kelby is the K-1…K-11 table above.** Do not keep a second copy
+here; that is how this section came to list two items as open months after both had shipped — the
+Brief 11 K10 critical-row rule (done in wave 9) and the production rollout of migration `013`
+(applied 2026-08-25). PP1, the physical Android handset, is **K-8**.
 
 Port **8090** is Health Tracker. Do not touch it. Never stop the host.
 
@@ -335,14 +217,15 @@ data-model call goes to Kelby, not back to the implementer as a silent widening.
 - Gap rows C2, C4, C5, C18, C45, S8 are Resolved in TDD §7. C39 withdrawn.
   C31 is Kelby's D11 ruling.
 
-Open verification, all in `docs/design-brief-15-capture.md`:
+Open verification, all in `docs/design-brief-15-capture.md`. Three of the four are blocked; the
+`K` column names the row in the blocked table above that owns each one.
 
-| # | Work |
-|---|---|
-| **W4** | Does `QueryInterruptTime()` exclude suspend on Windows. Rank first. Until it passes, rungs R1, R2, R5 stay disabled on Windows. |
-| **W1** | Measure the one-in-three figure and K38 grouping thresholds. Use existing OneDrive bursts. Ask nobody for a new photograph. |
-| **W3** | `GENERATION_ADDED` across a Google Photos purge vs `MediaStore.getVersion()`. |
-| **W5** | Qt Positioning path to a satellite timestamp on Android. GNSS-equals-wall-clock reject ships with brief 15 PR 10 regardless. |
+| # | K | Work |
+|---|---|---|
+| **W4** | K-7 | Sample both interrupt-time counters on a Windows machine that has slept. `QueryInterruptTime` **includes** sleep, which is what K39 needs; the brief asked it backwards until `5e5ab76`. Rank first. Until it closes, rungs R1, R2, R5 stay disabled on Windows. |
+| **W1** | — | Measure the one-in-three figure and the K38 grouping thresholds from the existing `E:\OneDrive` bursts. Ask nobody for a new photograph. **Not blocked** — it is queue item B-3. |
+| **W3** | K-9 | `GENERATION_ADDED` across a Google Photos purge vs `MediaStore.getVersion()`. |
+| **W5** | K-10 | Qt Positioning path to a satellite timestamp on Android. The GNSS-equals-wall-clock reject ships with Brief 15 PR 10 regardless. |
 
 ---
 
@@ -393,6 +276,18 @@ Off-tailnet invite front (design settled; ops not). EES/ETIAS timing near 2026-0
 
 ## Keep this page true
 
-When the plan changes, point at TDD §8. Do not copy the plan.
-Update only: HEAD, working tree, current wave / first next step, and the open W items
-when one closes.
+Sailing is **2026-09-26**.
+
+When the plan changes, point at TDD §8. Do not copy the plan. When the wave ledger changes, edit
+`CLAUDE.md`'s table. Do not copy it here.
+
+Update on this page only: the blocked `K-n` table when an item closes or a new one appears, the
+`B-n` queue when work lands or a dependency moves, and the branch line at the top when the working
+branch changes.
+
+Never write a commit count, a push state, or a PR state into this page or into `CLAUDE.md`. Name
+the command instead. `host/tests/docs/state_truth.test.js` fails the server gate on a literal
+ahead-of-master count, on a claim that a branch has reached no pull request or has yet to reach
+origin, on a second wave table here, on a second blocked list in `CLAUDE.md`, and on any `docs/`
+path either file cites that is not on disk. The forbidden wordings are listed in that file's
+`ROTTING_CLAIMS`, each with the reason it is there.
