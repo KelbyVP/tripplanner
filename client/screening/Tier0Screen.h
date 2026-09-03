@@ -29,8 +29,21 @@ public:
     /// Findings only, worst-wins and the outcome staying with ScreeningService
     /// (K5). Neither rule scores: they answer yes or no, and Brief 18 K29 keeps
     /// a percentage off the screen anyway.
+    ///
+    /// The two halves below are this one, split where a video clip needs them
+    /// split (K9). A still is one frame and one set of metadata, so it asks
+    /// both at once.
     QVector<ScreenFinding> findings(const QByteArray &image,
                                     const ScreenMetadata &meta) const;
+
+    /// The screenshot rule. A question about the item, not about a frame - it
+    /// takes no image, so a clip asks it once over its own container and shape
+    /// rather than once per sampled frame.
+    QVector<ScreenFinding> metadataFindings(const ScreenMetadata &meta) const;
+
+    /// The eye rule. A question about one frame, so a clip asks it of every
+    /// frame the sampler named and the worst answer decides (K9).
+    QVector<ScreenFinding> frameFindings(const QByteArray &image) const;
 
 private:
     const EyeState *m_eyes{nullptr};

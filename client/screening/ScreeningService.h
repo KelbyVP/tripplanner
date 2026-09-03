@@ -5,6 +5,7 @@
 #include "screening/Tier0Screen.h"
 
 #include <QByteArray>
+#include <QVector>
 
 /// Brief 19 K5. Pure. Owns the seven categories, the severity order and the
 /// worst-wins rule. It never opens a file, never touches the network, and never
@@ -36,10 +37,33 @@ public:
     /// never detection (K7).
     ScreenVerdict screen(const QByteArray &image, const ScreenMetadata &meta) const;
 
+    /// Brief 19 K9. Screen one video clip: the frames the caller decoded at the
+    /// times `VideoSampler::sampleTimesMs` named, and the clip's own metadata.
+    /// The verdict is the worst of those frames.
+    ///
+    /// The clip carries one container and one shape, so the screenshot rule is
+    /// asked once here and not once per frame; the eye rule is a question about
+    /// a frame and runs on every one. An empty frame set is not a clean set:
+    /// nothing was classified, so the clip is held back, and what metadata said
+    /// still names a reason (K3, and PR 1's rule that readiness gates Proposed
+    /// but never detection).
+    ScreenVerdict screenClip(const QVector<QByteArray> &frames,
+                             const ScreenMetadata &meta) const;
+
     /// The whole rule, with no backend in it. Proposed requires all three: the
     /// backend was ready, it classified the item, and nothing fired. Every
     /// other path in the product holds back (K3).
     static ScreenVerdict verdictFrom(const ScreenReading &reading, bool backendReady);
+
+    /// Brief 19 K9, the worst-frame rule as a combiner over two verdicts. It
+    /// adds no second severity comparison: the union of the categories goes
+    /// through `screenApplyWorstWins`, the one place a category is ranked. A
+    /// pass survives only if both sides passed, so combining can never invent a
+    /// verdict cleaner than its inputs.
+    static ScreenVerdict worst(const ScreenVerdict &a, const ScreenVerdict &b);
+
+    /// The worst of a clip's frames. An empty set holds back (K3).
+    static ScreenVerdict worstOf(const QVector<ScreenVerdict> &frames);
 
 private:
     IScreenBackend &m_backend;

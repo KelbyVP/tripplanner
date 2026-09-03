@@ -41,6 +41,7 @@ qt_add_library(TripPlannerClient STATIC
     screening/NullScreenBackend.cpp
     screening/MetadataScreenRule.cpp
     screening/Tier0Screen.cpp
+    screening/VideoSampler.cpp
     screening/ScreeningService.cpp
     platform/PlatformServices.cpp
     TripRepositorySignals.h

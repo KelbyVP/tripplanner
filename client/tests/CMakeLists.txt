@@ -107,6 +107,9 @@ tp_add_cpp_test(tst_screen_verdict_row tst_screen_verdict_row.cpp
 tp_add_cpp_test(tst_screen_tier0 tst_screen_tier0.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_video_sampler tst_video_sampler.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp
