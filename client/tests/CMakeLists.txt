@@ -140,6 +140,12 @@ tp_add_cpp_test(tst_memories_review tst_memories_review.cpp
 tp_add_cpp_test(tst_memories_person_search tst_memories_person_search.cpp
     LIBRARIES TripPlannerMemories
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_screening_gallery tst_screening_gallery.cpp
+    LIBRARIES TripPlannerScreening
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_screening_chrome tst_screening_chrome.cpp
+    LIBRARIES TripPlannerScreening
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_banner_policy tst_banner_policy.cpp
     LIBRARIES TripPlannerMemories
     INCLUDES ${TP_CLIENT_FAKES})
@@ -148,4 +154,4 @@ tp_add_cpp_test(tst_review_tray tst_review_tray.cpp
     INCLUDES ${TP_CLIENT_FAKES})
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-    LIBRARIES TripPlannerClientplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin)
+    LIBRARIES TripPlannerClientplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin)

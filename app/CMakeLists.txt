@@ -15,6 +15,7 @@ target_link_libraries(TripPlannerCore PUBLIC
     TripPlannerPorts
     TripPlannerPack
     TripPlannerMemories
+    TripPlannerScreening
     TripPlannerHost
     TripPlannerClient
     TripPlannerKit
@@ -50,6 +51,7 @@ qt_add_qml_module(TripPlannerCore
         TripPlanner.Ports
         TripPlanner.Pack
         TripPlanner.Memories
+        TripPlanner.Screening
         TripPlanner.Skin
     QML_FILES
         qml/main.qml
@@ -102,7 +104,7 @@ target_sources(TripPlannerApp PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture/OcecEyeBackend.cpp")
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
-    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerClientplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
     TripPlannerNetwork TripPlannerAttach
     Qt6::Multimedia)
 

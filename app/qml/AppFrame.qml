@@ -6,6 +6,7 @@ import TripPlanner.LeaveBy
 import TripPlanner.Ports
 import TripPlanner.Pack
 import TripPlanner.Memories
+import TripPlanner.Screening
 import TripPlanner.Skin
 
 // The phone shell: one tab stack over one bottom nav. Leave-by is a stack
@@ -18,6 +19,11 @@ Item {
                                  ? frame.initialPage : "today"
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"
+    // Brief 19 PR 5. The gallery is a page, not a tab: a traveler reaches it by
+    // promoting a set, never by browsing to it. PR 6 opens it from
+    // `Share this day with the trip` once a model makes that control live; until
+    // then `--page screening` is the only way in, which is deliberate.
+    property bool screeningOpen: frame.initialPage === "screening"
 
     // Brief 16 K6. Today.create() must run before Ports.refresh(), including
     // --page ports, so the one repository is already configured.
@@ -120,6 +126,12 @@ Item {
                         active: frame.captureOpen
                         sourceComponent: capturePage
                     }
+
+                    Loader {
+                        anchors.fill: parent
+                        active: frame.screeningOpen
+                        sourceComponent: screeningPage
+                    }
                 }
 
                 JillBottomNav {
@@ -197,6 +209,15 @@ Item {
         id: capturePage
         CaptureScreen {
             onBackRequested: frame.captureOpen = false
+        }
+    }
+
+    Component {
+        id: screeningPage
+        ScreeningScreen {
+            // K11. The screen runs on open, over the set being promoted, and
+            // never on the capture path.
+            Component.onCompleted: Screening.screenAll()
         }
     }
 

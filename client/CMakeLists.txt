@@ -43,6 +43,7 @@ qt_add_library(TripPlannerClient STATIC
     screening/Tier0Screen.cpp
     screening/VideoSampler.cpp
     screening/ScreeningService.cpp
+    screening/FileScreenMedia.cpp
     platform/PlatformServices.cpp
     TripRepositorySignals.h
 )
@@ -92,6 +93,17 @@ target_link_libraries(TripPlannerMemories PUBLIC
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerMemories)
 
+qt_add_library(TripPlannerScreening STATIC
+    screening/ScreeningViewModel.cpp
+)
+target_include_directories(TripPlannerScreening PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/screening)
+target_link_libraries(TripPlannerScreening PUBLIC
+    TripPlannerClient
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerScreening)
+
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -137,6 +149,16 @@ qt_add_qml_module(TripPlannerMemories
         TripPlanner.Skin
     QML_FILES
         qml/MemoriesScreen.qml
+)
+
+qt_add_qml_module(TripPlannerScreening
+    URI TripPlanner.Screening
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        TripPlanner.Skin
+    QML_FILES
+        qml/ScreeningScreen.qml
 )
 
 if(TP_BUILD_TESTS)

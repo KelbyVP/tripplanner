@@ -1,0 +1,399 @@
+#include "screening/ScreeningViewModel.h"
+
+#include "screening/MetadataScreenRule.h"
+#include "screening/VideoSampler.h"
+
+#include <QDir>
+#include <QUrl>
+
+namespace {
+
+ScreeningViewModel::CreateAttach g_createAttach = nullptr;
+ScreeningService *g_productionService = nullptr;
+const IScreenMediaSource *g_productionMedia = nullptr;
+
+const QLatin1String kVideoKind("video");
+
+} // namespace
+
+ProposedListModel::ProposedListModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+void ProposedListModel::setRows(const QVector<ProposedRowView> &rows)
+{
+    beginResetModel();
+    m_rows = rows;
+    endResetModel();
+}
+
+int ProposedListModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_rows.size();
+}
+
+QVariant ProposedListModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_rows.size())
+        return {};
+    const ProposedRowView &row = m_rows.at(index.row());
+    switch (role) {
+    case IdRole:
+        return row.id;
+    case KindLabelRole:
+        return row.kindLabel;
+    case CaptionRole:
+        return row.caption;
+    case PosterRole:
+        return row.poster;
+    case DayDateRole:
+        return row.dayDate;
+    case ReasonLineRole:
+        return row.reasonLine;
+    case OverriddenRole:
+        return row.overridden;
+    default:
+        return {};
+    }
+}
+
+QHash<int, QByteArray> ProposedListModel::roleNames() const
+{
+    return {{IdRole, "id"},
+            {KindLabelRole, "kindLabel"},
+            {CaptionRole, "caption"},
+            {PosterRole, "poster"},
+            {DayDateRole, "dayDate"},
+            {ReasonLineRole, "reasonLine"},
+            {OverriddenRole, "overridden"}};
+}
+
+ScreeningViewModel::ScreeningViewModel(QObject *parent)
+    : QObject(parent)
+    , m_proposed(this)
+    , m_heldBack(this)
+{
+}
+
+ScreeningViewModel *ScreeningViewModel::create(QQmlEngine *, QJSEngine *)
+{
+    // One instance for every engine, on C++ ownership, matching Ports, Pack and
+    // Memories. A fresh model per engine would hand a second gallery its own
+    // override set, and an override the traveler took in one would not be known
+    // to the other.
+    static ScreeningViewModel *instance = nullptr;
+    if (!instance) {
+        instance = new ScreeningViewModel(nullptr);
+        instance->setService(g_productionService);
+        instance->setMedia(g_productionMedia);
+        if (g_createAttach)
+            g_createAttach(instance);
+    }
+    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
+}
+
+void ScreeningViewModel::setCreateAttach(CreateAttach fn)
+{
+    g_createAttach = fn;
+}
+
+void ScreeningViewModel::setProductionParts(ScreeningService *service,
+                                            const IScreenMediaSource *media)
+{
+    g_productionService = service;
+    g_productionMedia = media;
+}
+
+void ScreeningViewModel::setIndex(CaptureIndex *index)
+{
+    if (m_index == index)
+        return;
+    m_index = index;
+    // A new index is a new set. Nothing carries over, including the overrides:
+    // they were decisions about items this gallery no longer holds.
+    clear();
+}
+
+void ScreeningViewModel::setService(ScreeningService *service)
+{
+    if (m_service == service)
+        return;
+    m_service = service;
+    emit groupsChanged();
+}
+
+void ScreeningViewModel::setMedia(const IScreenMediaSource *media)
+{
+    m_media = media;
+}
+
+QAbstractItemModel *ScreeningViewModel::proposed() const
+{
+    return const_cast<ProposedListModel *>(&m_proposed);
+}
+
+QAbstractItemModel *ScreeningViewModel::heldBack() const
+{
+    return const_cast<ProposedListModel *>(&m_heldBack);
+}
+
+int ScreeningViewModel::proposedCount() const
+{
+    return m_proposed.rowCount();
+}
+
+int ScreeningViewModel::heldBackCount() const
+{
+    return m_heldBack.rowCount();
+}
+
+bool ScreeningViewModel::hasItems() const
+{
+    return proposedCount() + heldBackCount() > 0;
+}
+
+bool ScreeningViewModel::ready() const
+{
+    // K7. The service mirrors the backend and only the backend. There is no
+    // second condition here that could make the screen claim more than the
+    // classifier can support.
+    return m_service && m_service->ready();
+}
+
+QString ScreeningViewModel::pageTitle() const
+{
+    return QStringLiteral("Proposed share");
+}
+
+QString ScreeningViewModel::proposedTitle() const
+{
+    // product-spec 10.7 names the two groups. Its words, not new ones.
+    return QStringLiteral("Proposed");
+}
+
+QString ScreeningViewModel::heldBackTitle() const
+{
+    return QStringLiteral("Held back");
+}
+
+QString ScreeningViewModel::proposedEmptyLine() const
+{
+    return QStringLiteral("Nothing is proposed.");
+}
+
+QString ScreeningViewModel::heldBackEmptyLine() const
+{
+    return QStringLiteral("Nothing is held back.");
+}
+
+QString ScreeningViewModel::overrideLabel() const
+{
+    // 10.7: "The user can override a held-back item and share it anyway."
+    return QStringLiteral("Share anyway");
+}
+
+QString ScreeningViewModel::undoLabel() const
+{
+    return QStringLiteral("Undo");
+}
+
+QString ScreeningViewModel::overriddenLabel() const
+{
+    return QStringLiteral("Overridden");
+}
+
+QString ScreeningViewModel::notReadyLine() const
+{
+    if (ready())
+        return {};
+    // Said once, at the top of the page, for the whole set. K3 and K7: with no
+    // model there is nothing the app can propose, and this is the sentence that
+    // admits it rather than dressing an unclassified item as a judged one.
+    return QStringLiteral("No screening model yet, so nothing is proposed.");
+}
+
+QString ScreeningViewModel::reasonLineFor(ScreenCategory category) const
+{
+    // Human copy. The tokens in ScreenVerdict.h are for index.json and are
+    // deliberately not UI text; these are the sentences 10.7 asks the app to
+    // state, once, per held-back item.
+    switch (category) {
+    case ScreenCategory::Nudity:
+        return QStringLiteral("This looks like nudity.");
+    case ScreenCategory::IntimateContext:
+        return QStringLiteral("This looks like a private moment.");
+    case ScreenCategory::Document:
+        return QStringLiteral("This looks like a document or a card.");
+    case ScreenCategory::Medical:
+        return QStringLiteral("This looks medical.");
+    case ScreenCategory::OtherChildren:
+        return QStringLiteral("There is another family's child here.");
+    case ScreenCategory::Screenshot:
+        return QStringLiteral("This looks like a screenshot.");
+    case ScreenCategory::Unflattering:
+        break;
+    }
+    return QStringLiteral("Someone's eyes are closed.");
+}
+
+QString ScreeningViewModel::unreadableLine() const
+{
+    return QStringLiteral("This could not be screened.");
+}
+
+void ScreeningViewModel::screenAll()
+{
+    screenSet(QString(), true);
+}
+
+void ScreeningViewModel::screenDay(const QString &dayDate)
+{
+    screenSet(dayDate, false);
+}
+
+void ScreeningViewModel::clear()
+{
+    m_items.clear();
+    m_overridden.clear();
+    rebuild();
+}
+
+void ScreeningViewModel::overrideHeldBack(const QString &id)
+{
+    // Idempotent, and silent when it changes nothing. A second tap on an item
+    // the traveler has already decided about must not restate anything.
+    if (id.isEmpty() || m_overridden.contains(id))
+        return;
+    for (const ScreenedItem &item : m_items) {
+        if (item.row.id != id)
+            continue;
+        // Nothing to override: the app never recommended against this one.
+        if (item.verdict.outcome == ScreenOutcome::Proposed)
+            return;
+        m_overridden.insert(id);
+        rebuild();
+        return;
+    }
+}
+
+void ScreeningViewModel::undoOverride(const QString &id)
+{
+    if (!m_overridden.remove(id))
+        return;
+    rebuild();
+}
+
+void ScreeningViewModel::screenSet(const QString &dayDate, bool everyDay)
+{
+    // K11. This is the promotion-time run, on the set being promoted. It never
+    // reads a stored verdict: PR 1's index row is written by nobody, because a
+    // cache keyed against no model version could only ever go stale into a pass
+    // once PR 2 lands one.
+    m_items.clear();
+    if (m_index && m_service && m_media) {
+        for (const CaptureRecord &row : m_index->listVisible()) {
+            if (!everyDay && row.dayDate != dayDate)
+                continue;
+            m_items.append(ScreenedItem{row, screenRow(row)});
+        }
+    }
+    rebuild();
+}
+
+ScreenVerdict ScreeningViewModel::screenRow(const CaptureRecord &row) const
+{
+    const QString path = absolutePathOf(row.path);
+    const QByteArray bytes = path.isEmpty() ? QByteArray() : m_media->bytes(path);
+    // One metadata read per item, off the item's own bytes. A clip's container
+    // answers no size and carries no EXIF, so a video contributes nothing here
+    // and is judged by its frames - which is the conservative direction.
+    const ScreenMetadata meta = screenMetadataFrom(row.mime, row.source, bytes);
+    if (row.kind == kVideoKind) {
+        // K9, through PR 4: name the times, decode exactly those, and let the
+        // worst frame decide the clip.
+        const QVector<int> times =
+            VideoSampler::sampleTimesMs(row.durationMs, m_media->sceneChangesMs(path));
+        return m_service->screenClip(m_media->frames(path, times), meta);
+    }
+    // A still nobody could read is a still with no frame to screen, and that is
+    // the question screenClip already answers: nothing was classified, so the
+    // item is held back, and what the metadata said still names a reason. The
+    // alternative - handing the backend an empty QByteArray and trusting its
+    // answer - makes every backend responsible for failing closed, which is
+    // exactly the responsibility K3 puts here instead.
+    if (bytes.isEmpty())
+        return m_service->screenClip({}, meta);
+    return m_service->screen(bytes, meta);
+}
+
+void ScreeningViewModel::rebuild()
+{
+    QVector<ProposedRowView> proposedRows;
+    QVector<ProposedRowView> heldRows;
+    for (const ScreenedItem &item : m_items) {
+        const bool passed = item.verdict.outcome == ScreenOutcome::Proposed;
+        const bool overridden = m_overridden.contains(item.row.id);
+        ProposedRowView view;
+        view.id = item.row.id;
+        view.kindLabel = kindLabelOf(item.row.kind);
+        view.caption = item.row.caption.isEmpty() ? view.kindLabel : item.row.caption;
+        view.poster = posterUrlOf(item.row);
+        view.dayDate = item.row.dayDate;
+        if (passed || overridden) {
+            view.overridden = overridden && !passed;
+            // No reason line here, ever. 10.7: the app states its reason and
+            // does not argue twice, and it already stated it in Held back.
+            proposedRows.append(view);
+        } else {
+            view.reasonLine = reasonLineOf(item.verdict);
+            heldRows.append(view);
+        }
+    }
+    m_proposed.setRows(proposedRows);
+    m_heldBack.setRows(heldRows);
+    emit groupsChanged();
+}
+
+QString ScreeningViewModel::absolutePathOf(const QString &relative) const
+{
+    const QString root = m_index ? m_index->mediaRoot() : QString();
+    if (root.isEmpty() || relative.isEmpty())
+        return {};
+    return QDir(root).filePath(relative);
+}
+
+QString ScreeningViewModel::posterUrlOf(const CaptureRecord &row) const
+{
+    const QString relative = row.poster.isEmpty() ? row.path : row.poster;
+    const QString path = absolutePathOf(relative);
+    if (path.isEmpty())
+        return {};
+    return QUrl::fromLocalFile(path).toString();
+}
+
+QString ScreeningViewModel::kindLabelOf(const QString &kind) const
+{
+    if (kind == QLatin1String("photo"))
+        return QStringLiteral("Photo");
+    if (kind == kVideoKind)
+        return QStringLiteral("Video");
+    if (kind == QLatin1String("voice"))
+        return QStringLiteral("Voice note");
+    return QStringLiteral("Note");
+}
+
+QString ScreeningViewModel::reasonLineOf(const ScreenVerdict &verdict) const
+{
+    // Something fired: name it. This holds whether or not the app is ready,
+    // because readiness gates Proposed and never detection (PR 1, K6, K7).
+    if (verdict.reason.has_value())
+        return reasonLineFor(*verdict.reason);
+    // Nothing fired and the app cannot classify. The page banner has already
+    // said why, once, so the row says nothing.
+    if (!ready())
+        return {};
+    // The app can classify, and could not read this one.
+    return unreadableLine();
+}

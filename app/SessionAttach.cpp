@@ -8,6 +8,7 @@
 #include "TodayViewModel.h"
 #include "capture/CaptureController.h"
 #include "memories/MemoriesViewModel.h"
+#include "screening/ScreeningViewModel.h"
 
 #include <QObject>
 #include <QPointer>
@@ -151,4 +152,17 @@ void ArtworkSession::attachTo(MemoriesViewModel *viewModel)
     setWillDestroyHook(&onSessionWillDestroy);
     g_memories = viewModel;
     pointMemoriesAt(g_session);
+}
+
+void ArtworkSession::attachTo(ScreeningViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    // Brief 19 K10 and K11. Screening is a device-local read of the device's
+    // own capture index: no channel, no repository, nothing that arrives over
+    // the wire and nothing that goes back. There is therefore no session state
+    // to re-point when a session is destroyed, and this holds no pointer.
+    auto *cap = CaptureController::instance();
+    cap->ensureProduction();
+    viewModel->setIndex(cap->index());
 }

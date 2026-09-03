@@ -20,6 +20,11 @@
 #include "capture/QtMediaSource.h"
 #include "faces/FaceIndex.h"
 #include "faces/OnnxFaceBackend.h"
+#include "screening/FileScreenMedia.h"
+#include "screening/NullScreenBackend.h"
+#include "screening/ScreeningService.h"
+#include "screening/ScreeningViewModel.h"
+#include "screening/Tier0Screen.h"
 #include "speech/SpeechController.h"
 
 #include <QStandardPaths>
@@ -109,6 +114,24 @@ int main(int argc, char *argv[])
     eye.setDetector(&onnx);
     eye.setClassifier(&ocec);
     CaptureController::instance()->setEye(&eye);
+
+    // Brief 19 PR 5, the screening composition root.
+    //
+    // K3: the backend that ships is the null one. It is not a placeholder to be
+    // swapped in a hurry - it is what makes `Proposed` empty and share
+    // unavailable by construction until PR 2 lands a real model (K8, Kelby's
+    // choice). Nothing here flips `ready()`.
+    //
+    // The eye is the one built above for the capture path, passed by pointer.
+    // A second OcecEyeBackend would load the same model twice and let the two
+    // halves of the app disagree about the same frame.
+    static NullScreenBackend screenBackend;
+    static Tier0Screen tier0;
+    tier0.setEyeState(&eye);
+    static ScreeningService screening(screenBackend);
+    screening.setTier0(&tier0);
+    static FileScreenMedia screenMedia;
+    ScreeningViewModel::setProductionParts(&screening, &screenMedia);
 #ifdef Q_OS_ANDROID
     static AndroidPhotoPicker androidPicker;
     CaptureController::instance()->setPicker(&androidPicker);
@@ -125,6 +148,7 @@ int main(int argc, char *argv[])
     PortsViewModel::setCreateAttach(&ArtworkSession::attachTo);
     PackViewModel::setCreateAttach(&ArtworkSession::attachTo);
     MemoriesViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    ScreeningViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
     const QStringList args = app.arguments();
 

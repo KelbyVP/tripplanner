@@ -16,6 +16,9 @@
 #include "PackViewModel.h"
 #include "capture/CaptureController.h"
 #include "memories/MemoriesViewModel.h"
+#include "screening/ScreeningViewModel.h"
+#include "capture/CaptureIndex.h"
+#include "platform/IPlatformServices.h"
 #include "PackingDescriptor.h"
 #include "MemoriesDescriptor.h"
 #include "PortsViewModel.h"
@@ -42,6 +45,7 @@ private slots:
     void bothAttachOrdersHandMemoriesTheIndex();
     void memoriesWithoutASessionStaysEmpty();
     void memoriesReattachDisconnectsAndIdleRefreshGuards();
+    void screeningTakesTheIndexWithNoSessionAndNoNull();
     void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
     void createAttachesIdleChannelWhenEnvUnset();
     void attachToNullIsNoOp();
@@ -362,6 +366,36 @@ void TstSessionAttach::memoriesReattachDisconnectsAndIdleRefreshGuards()
     AssetChannel *ch = session->channel(kMemoriesDescriptor);
     QVERIFY(ch);
     ch->refreshMemories();
+    CaptureController::setProductionRootForTest(QString());
+}
+
+void TstSessionAttach::screeningTakesTheIndexWithNoSessionAndNoNull()
+{
+    // Brief 19 PR 5. Screening reads the device's own capture index and nothing
+    // that arrives over the wire, so unlike Memories it needs no session at all
+    // - and it must not, because the gallery is reachable before Today is.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    CaptureController::setProductionRootForTest(tmp.path());
+    auto *cap = CaptureController::instance();
+    // The production wiring is one-shot for the process, so this test does that
+    // shot itself and then names the index it expects, rather than depending on
+    // whether an earlier case already spent it.
+    cap->ensureProduction();
+    FileCaptureIndex idx(tmp.path(), *stubPlatformServices());
+    cap->setIndex(&idx);
+
+    ScreeningViewModel screening(nullptr);
+    ArtworkSession::attachTo(&screening);
+    QCOMPARE(screening.index(), static_cast<CaptureIndex *>(&idx));
+    QCOMPARE(screening.proposedCount(), 0);
+    QCOMPARE(screening.heldBackCount(), 0);
+
+    ArtworkSession::attachTo(static_cast<ScreeningViewModel *>(nullptr));
+    QCOMPARE(screening.index(), static_cast<CaptureIndex *>(&idx));
+
+    screening.setIndex(nullptr);
+    cap->setIndex(nullptr);
     CaptureController::setProductionRootForTest(QString());
 }
 

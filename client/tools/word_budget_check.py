@@ -10,7 +10,7 @@ unknown name.
 
 Content is not chrome. Occasion-sheet detail binds stay out of the count.
 CaptureBar is icon-only at rest. Toast strings live on Capture; they are
-not at-rest chrome. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories`. Bound chrome is a C++ pin.
+not at-rest chrome. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories|Screening`. Bound chrome is a C++ pin.
 
 CHROME_BUDGET is the measured literal + nav + stub total. Do not cut
 shipping copy to fit a number.
@@ -46,6 +46,11 @@ if _pack.is_file():
 _memories = ROOT / "client" / "qml" / "MemoriesScreen.qml"
 if _memories.is_file():
     SCAN.append(_memories.relative_to(ROOT).as_posix())
+# Brief 19 PR 5. The proposed-share gallery is the highest-consequence copy in
+# the product, so every string on it is a bind and this gate names them.
+_screening = ROOT / "client" / "qml" / "ScreeningScreen.qml"
+if _screening.is_file():
+    SCAN.append(_screening.relative_to(ROOT).as_posix())
 SCAN.sort()
 
 # Names a screen may bind. Unknown bind name fails the gate.
@@ -130,6 +135,19 @@ CHROME = {
     "Memories.needsDayLabel",
     "Memories.useForNextLabel",
     "Memories.pendingBadge",
+    # Brief 19 PR 5, the proposed-share gallery. The page title, the two group
+    # titles from product-spec 10.7, both empty plates, the override control and
+    # its undo, and the one line that says the app has no model yet. All binds,
+    # so none of them spends the 23-word chrome budget, and a rename fails here.
+    "Screening.pageTitle",
+    "Screening.proposedTitle",
+    "Screening.heldBackTitle",
+    "Screening.proposedEmptyLine",
+    "Screening.heldBackEmptyLine",
+    "Screening.overrideLabel",
+    "Screening.undoLabel",
+    "Screening.overriddenLabel",
+    "Screening.notReadyLine",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.
@@ -156,7 +174,7 @@ ALLOWED = CHROME | CONTENT
 # component's property is still a bind the screen paints. Destinations.qml's own
 # `label:` entries are literals, so they never reach this pattern - it requires a
 # Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
-BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports|Pack|Memories)\.([A-Za-z_][A-Za-z0-9_]*)")
+BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports|Pack|Memories|Screening)\.([A-Za-z_][A-Za-z0-9_]*)")
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 NAV_RE = re.compile(r'label:\s*"([^"]+)"')
 STUB_RE = re.compile(r'stubLine:\s*"([^"]*)"')
