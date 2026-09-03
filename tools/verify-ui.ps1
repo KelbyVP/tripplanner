@@ -261,6 +261,18 @@ $envTestExit = $LASTEXITCODE
 $ErrorActionPreference = $prevEapEnv
 if ($envTestExit -ne 0) { Write-Fail "artwork-channel-env" }
 
+# 1c) Build-tree resolution. One home for "which TripPlannerApp.exe", and a
+# structural check that every consumer is on it. A second copy is what let the
+# Start Menu tile sit on a 2026-08-26 binary while this gate printed PASS.
+$exePathTest = Join-Path $ClientTools "tst_app_exe_path.ps1"
+if (-not (Test-Path $exePathTest)) { Write-Fail "missing tst_app_exe_path.ps1" }
+$prevEapExePath = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $exePathTest
+$exePathTestExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEapExePath
+if ($exePathTestExit -ne 0) { Write-Fail "app-exe-path" }
+
 # 2) Fixture labeling
 #
 # Brief 10 PR 5: artwork and caption keys no longer come from this JSON when the
@@ -493,7 +505,10 @@ if ($runtimeExit -ne 0) { Write-Fail "qt-runtime" }
 
 $shortcutScript = Join-Path $ClientTools "repair-start-menu-shortcut.ps1"
 if (Test-Path $shortcutScript) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shortcutScript -QtPrefix $QtPrefix
+    # -Exe is not optional here. Without it the shortcut writer resolved its own
+    # build tree, found client/_work/build, and pinned the Start Menu tile to a
+    # binary this gate never built - while printing PASS.
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shortcutScript -QtPrefix $QtPrefix -Exe $exe
     if ($LASTEXITCODE -ne 0) { Write-Fail "start-menu-shortcut" }
     Write-Host "PASS start-menu-shortcut"
 }

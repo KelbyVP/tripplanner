@@ -2,18 +2,20 @@
 # KVP/Marigold shortcuts target the .exe directly (not a .cmd wrapper). Windows
 # refuses to pin script shortcuts. DeployQtRuntime + qt.conf beside the exe make
 # direct launch safe; check-qt-runtime.ps1 is the gate proof.
+# -Exe is how tools/verify-ui.ps1 calls this: it hands over the exact binary it
+# just built and just proved with check-qt-runtime.ps1, so the tile cannot end
+# up on a different one. Called by hand with no -Exe, the shared resolver picks
+# the same build the gate would have.
 param(
-    [string]$QtPrefix = "C:\Qt\6.11.1\msvc2022_64"
+    [string]$QtPrefix = "C:\Qt\6.11.1\msvc2022_64",
+    [string]$Exe = ""
 )
 $ErrorActionPreference = "Stop"
-$ClientRoot = Split-Path -Parent $PSScriptRoot
-$BuildDir = Join-Path $ClientRoot "_work\build"
-$Exe = Join-Path $BuildDir "TripPlannerApp.exe"
-if (-not (Test-Path $Exe)) {
-    $Exe = Join-Path $BuildDir "Release\TripPlannerApp.exe"
-}
-if (-not (Test-Path $Exe)) {
-    throw "TripPlannerApp.exe not in $BuildDir - build the client first (verify-ui.ps1 or cmake --build)."
+. (Join-Path $PSScriptRoot "app-exe-path.ps1")
+$RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (-not $Exe) { $Exe = Get-TpAppExePath -RepoRoot $RepoRoot }
+if (-not $Exe -or -not (Test-Path $Exe)) {
+    throw "TripPlannerApp.exe not found under $RepoRoot - build the client first (verify-ui.ps1 or cmake --build)."
 }
 $ExeDir = Split-Path -Parent $Exe
 

@@ -62,20 +62,16 @@ public class TpLookLockWin {
 $outDir = Join-Path $ClientRoot "docs\look-lock"
 $fixturePath = Join-Path $ClientRoot "fixtures\escape_day6.json"
 # The repo-root build first, because that is the one tools/verify-ui.ps1 produces
-# and therefore the only one guaranteed to hold the screens being plated. The
-# client-local path stays as a fallback for an older checkout; on this machine it
-# held an Aug 26 binary that predated Ports, Pack and Memories entirely, so a
-# capture run against it would have plated screens that were not in the build.
-$exeDir = Join-Path (Split-Path -Parent $ClientRoot) "_work/build"
-if (-not (Test-Path (Join-Path $exeDir "TripPlannerApp.exe"))) {
-    $exeDir = Join-Path $ClientRoot "_work/build"
-}
-$exe = Join-Path $exeDir "TripPlannerApp.exe"
-if (-not (Test-Path $exe)) { $exe = Join-Path $exeDir "Release\TripPlannerApp.exe" }
-if (-not (Test-Path $exe)) {
-    Write-Host "FAIL capture-look-lock: TripPlannerApp.exe is not in $exeDir. Build the client first."
+# and therefore the only one guaranteed to hold the screens being plated. That
+# order, and the reason for it, live in app-exe-path.ps1 - this script used to
+# carry its own copy, and the copy next door went stale without anyone noticing.
+. (Join-Path $PSScriptRoot "app-exe-path.ps1")
+$exe = Get-TpAppExePath -RepoRoot (Split-Path -Parent $ClientRoot)
+if (-not $exe) {
+    Write-Host "FAIL capture-look-lock: TripPlannerApp.exe is not built. Build the client first."
     exit 1
 }
+$exeDir = Split-Path -Parent $exe
 if (Test-Path $QtBin) { $env:PATH = $QtBin + ";" + $env:PATH }
 
 # SkinCatalogue::ids() order, which is the order SkinController::cycle() walks,
