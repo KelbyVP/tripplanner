@@ -57,6 +57,39 @@ Proposed; fixed at the cause — an unreadable still now takes `screenClip({}, m
 the Tier 0 merge fails `tier0AloneNeverProposes`; passing `true` for readiness in `screenClip`
 fails `anUnreadyBackendNeverProposesAClip`.
 
+### `5e5ab76` — W4, the Windows clock question
+
+Brief 15 ranks W4 first among the remaining work (line 1174): it decides whether Windows may
+run K39 rungs R1, R2 and R5 at all. It is **still open, and the gate is unchanged** —
+`clockJumpRungsAvailable()` still returns false on Windows.
+
+**The brief asked it backwards, in three places.** W4's row, K39 (line 172) and the risk row
+all asked whether `QueryInterruptTime()` *excludes* suspend time, which names the defect as the
+passing condition. K39 needs a counter that *includes* sleep. Microsoft's interrupt-time page
+settles it: the bias in "unbiased" *is* sleep and hibernation, so `QueryInterruptTime` includes
+suspend and `QueryUnbiasedInterruptTime` excludes it. The tree already called the right one; only
+the question was inverted. All three places corrected.
+
+**Measured on this machine, uptime 96.252 h**: `QueryInterruptTime` 346,508,472 ms against
+`QueryUnbiasedInterruptTime` 346,508,473 ms — a bias of −1 ms, and 0 ms on the precise pair.
+That is a **null result, and it is explained rather than assumed**: zero `Kernel-Power` 42/107
+events across the whole retained log, `powercfg /a` reports hibernation disabled and S0
+unsupported, and wall-clock elapsed tracks the biased counter to 121 ms over four days. This
+machine has never slept, so the two counters could not disagree.
+
+**To close W4**: one sample of both counters on any Windows machine that has already slept since
+boot. The bias is cumulative, so nothing needs suspending. Prefer a Modern Standby laptop —
+Microsoft's interrupt-time pages never mention Modern Standby, which is the state a traveler's
+laptop will actually be in.
+
+**Two guard defects fell out of the work, both fixed test-first.**
+`QueryUnbiasedInterruptTime` — one word from the correct call — was forbidden nowhere; it is now
+refused by name (`tst_clock_anchor.cpp::unbiasedCallIsForbiddenEverywhere`). And the
+`verify-ui.ps1` forbidden-call sweep covered `client/capture` only, which never contained the
+clock read; it now also covers `client/platform`. Separately, `GetTickCount64` was banned for
+"stopping during sleep", which is false on Windows — the same Microsoft page directs
+sleep-inclusive callers to it. The ban stands, on resolution.
+
 ## What is blocked, and why
 
 **PR 2 needs Kelby to choose the screening model (K8).** No model enters the tree without that
@@ -75,6 +108,10 @@ video, or clips stay held back; and capture the look-lock crops.
 `Share this day with the trip` is **still disabled** and still reads "Screening is not ready."
 (`client/memories/MemoriesViewModel.cpp:352`), untouched by every commit this session.
 
+**W4 needs a Windows machine that has slept.** Not a decision, and not hard — one sample of the
+two counters, taken anywhere. This machine cannot supply it. Until then R1, R2 and R5 stay off on
+Windows and the ladder falls to R3, R4 and R6.
+
 **Production `017` is still blocked, unchanged from 2026-08-31.** No `Z:` on this machine, no
 SMB, no WinRM — only HTTP to `:8091`. Needs RDP to SERVER-2019. Must not go through the
 superuser HTTP API (would break `_migrations` history). Full probe table and unblock sequence in
@@ -85,11 +122,14 @@ superuser HTTP API (would break `_migrations` history). Full probe table and unb
 1. Screening now has an owner and four of six PRs are built. PR 2 (K8, model choice) is the
    single blocking decision — nothing else in Brief 19 can proceed without it.
 2. Do not open PR 2/6 work without that decision landing first from Kelby.
-3. Local branch is five commits ahead of origin (`52253ee` through `a607b02`). Pushing is
+3. W4 closes as soon as anyone samples both interrupt-time counters on a Windows machine that
+   has slept since boot. That unlocks rungs R1, R2 and R5, and the brief requires the gate
+   removal and the W4 result to land in the same change (line 2539).
+4. Local branch is seven commits ahead of origin (`52253ee` through `5e5ab76`). Pushing is
    Kelby's call, same standing rule as before.
-4. Do not deploy. Production stays at `016`. Applying `017` is still an ops step blocked by
+5. Do not deploy. Production stays at `016`. Applying `017` is still an ops step blocked by
    network topology, requiring RDP to SERVER-2019.
-5. Root `handoff.md` stays untracked.
+6. Root `handoff.md` stays untracked.
 
 ## Traps (unchanged from 2026-08-31, still apply)
 
