@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/IPlatformServices.h"
+#include "screening/ScreenVerdict.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -50,6 +51,10 @@ struct CaptureRecord {
     QString transcript;
     bool screened{false};
     QString screenState;
+    /// Brief 19 K10. The screening verdict, on this device only: it is never
+    /// written to the wire and it is dropped on ingest. Absent means nobody has
+    /// screened this item, which is not the same as clean.
+    std::optional<ScreenVerdict> screen;
     QString importRoute;
     QString reviewState;
     QString trashAfter;

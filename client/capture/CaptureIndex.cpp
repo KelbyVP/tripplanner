@@ -36,6 +36,46 @@ bool relocateFile(const QString &from, const QString &to)
         || (QFile::copy(from, to) && QFile::remove(from));
 }
 
+/// Brief 19 K10. The verdict as it sits on this device's index.json. The reason
+/// is not stored: it is the worst category, derived on load, so the file cannot
+/// carry a reason that disagrees with the categories beside it.
+QJsonObject verdictToJson(const ScreenVerdict &verdict)
+{
+    QJsonObject json;
+    json.insert(QStringLiteral("outcome"), screenOutcomeToken(verdict.outcome));
+    json.insert(QStringLiteral("classified"), verdict.classified);
+    QJsonArray categories;
+    for (ScreenCategory category : verdict.categories)
+        categories.append(screenCategoryToken(category));
+    json.insert(QStringLiteral("categories"), categories);
+    return json;
+}
+
+ScreenVerdict verdictFromJson(const QJsonObject &json)
+{
+    ScreenVerdict verdict;
+    verdict.outcome = screenOutcomeFromToken(json.value(QStringLiteral("outcome")).toString());
+    verdict.classified = json.value(QStringLiteral("classified")).toBool();
+    bool unknown = false;
+    const QJsonArray categories = json.value(QStringLiteral("categories")).toArray();
+    for (const QJsonValue &value : categories) {
+        const std::optional<ScreenCategory> parsed = screenCategoryFromToken(value.toString());
+        if (!parsed.has_value()) {
+            unknown = true;
+            continue;
+        }
+        if (!verdict.categories.contains(*parsed))
+            verdict.categories.append(*parsed);
+    }
+    screenApplyWorstWins(verdict);
+    // A category this build cannot name means a newer build wrote the file, and
+    // a Proposed row that also carries a category contradicts itself. Neither
+    // is safe to read as clean (K3).
+    if (unknown || !verdict.categories.isEmpty())
+        verdict.outcome = ScreenOutcome::HeldBack;
+    return verdict;
+}
+
 QJsonObject recordToJson(const CaptureRecord &row)
 {
     QJsonObject json;
@@ -78,6 +118,8 @@ QJsonObject recordToJson(const CaptureRecord &row)
     json.insert(QStringLiteral("transcript"), row.transcript);
     json.insert(QStringLiteral("screened"), row.screened);
     json.insert(QStringLiteral("screen_state"), row.screenState);
+    if (row.screen.has_value())
+        json.insert(QStringLiteral("screen"), verdictToJson(*row.screen));
     json.insert(QStringLiteral("import_route"), row.importRoute);
     json.insert(QStringLiteral("review_state"), row.reviewState);
     json.insert(QStringLiteral("trash_after"), row.trashAfter);
@@ -128,6 +170,8 @@ CaptureRecord recordFromJson(const QJsonObject &json)
     row.transcript = json.value(QStringLiteral("transcript")).toString();
     row.screened = json.value(QStringLiteral("screened")).toBool();
     row.screenState = json.value(QStringLiteral("screen_state")).toString();
+    if (json.value(QStringLiteral("screen")).isObject())
+        row.screen = verdictFromJson(json.value(QStringLiteral("screen")).toObject());
     row.importRoute = json.value(QStringLiteral("import_route")).toString();
     row.reviewState = json.value(QStringLiteral("review_state")).toString();
     row.trashAfter = json.value(QStringLiteral("trash_after")).toString();
@@ -699,6 +743,9 @@ bool FileCaptureIndex::ingestRemote(const CaptureRecord &row, const QByteArray &
     CaptureRecord stored = row;
     stored.screened = false;
     stored.screenState.clear();
+    // Brief 19 K10. A screening label is a derived artifact of the device that
+    // made it. Whatever a remote row claims, this device has screened nothing.
+    stored.screen.reset();
     stored.backup = kLocalOnly;
     stored.scopeKind = kPersonal;
     stored.id = m_entries.at(at).id;

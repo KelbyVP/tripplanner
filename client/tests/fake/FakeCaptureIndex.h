@@ -245,6 +245,7 @@ public:
         CaptureRecord stored = row;
         stored.screened = false;
         stored.screenState.clear();
+        stored.screen.reset(); // Brief 19 K10, same as FileCaptureIndex.
         stored.backup = QStringLiteral("local_only");
         stored.scopeKind = QStringLiteral("personal");
         const QString localCaption = m_entries.at(at).caption;
