@@ -39,6 +39,8 @@ qt_add_library(TripPlannerClient STATIC
     faces/FaceIndex.cpp
     screening/ScreenVerdict.cpp
     screening/NullScreenBackend.cpp
+    screening/MetadataScreenRule.cpp
+    screening/Tier0Screen.cpp
     screening/ScreeningService.cpp
     platform/PlatformServices.cpp
     TripRepositorySignals.h
