@@ -6,6 +6,8 @@
 #include "GroupFeed.h"
 #include "IAssetTransport.h"
 
+#include <kvp/auth/session.h>
+
 #include <QByteArray>
 #include <QDate>
 #include <QDateTime>
@@ -52,6 +54,10 @@ public:
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
     void setPassword(const QString &password);
+    /// TDD 01 Phase 5 step 5.2. The one clock this class reads, injectable so a
+    /// token's expiry is a test's decision rather than the wall clock's.
+    /// Invalid (the default) reads UTC now.
+    void setNowForTest(const QDateTime &now);
     void setPortTitle(const QString &title);
     void setVisibleDate(const QDate &date);
     void setCacheRoot(const QString &path);
@@ -189,6 +195,10 @@ public:
     QString subjectCollection() const;
 
 private:
+    /// The one clock this class reads. `setNowForTest` redirects it; nothing
+    /// else in here asks the system what time it is.
+    QDateTime now() const;
+
     IAssetTransport &m_transport;
     AssetReplyRouter m_router;
     AssetDescriptor m_descriptor;
@@ -205,7 +215,17 @@ private:
     QString m_cachedFileUrl;
     QString m_cachedText;
     QString m_lastError;
+    /// The bearer the request path reads. It MIRRORS m_session and is never the
+    /// authority: `ArtworkEnsure::bindHost` takes a QString*, and the decision
+    /// "is this still worth sending" belongs to the session, which knows the
+    /// token's expiry. Cleared the moment the session stops answering yes.
     QString m_token;
+    /// TDD 01 Phase 5 step 5.2. Password because that is what this channel does
+    /// - an env-configured service identity, not a person: app-spec 3.5 has no
+    /// password anywhere a traveller can see. Naming it means an invite-redeemed
+    /// token becomes one more entry here rather than a silent widening.
+    kvp::auth::AuthSession m_session{{kvp::auth::AuthMethod::Password}};
+    QDateTime m_nowOverride;
     QString m_country;
     QString m_portName;
     QString m_dayId;

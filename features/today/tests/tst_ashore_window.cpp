@@ -156,6 +156,10 @@ QVector<ClockShape> clockShapes()
          {{"client/ArtworkCache.cpp",
            "section(':', -1) takes the tail of a subject key, not a time"},
           ensure,
+          {"kit/vendor/auth/src/oauth2.cpp",
+           "the SSE field separator (`id:` / `event:` / `data:`), not a clock; "
+           "vendored from kvp-shared, where its own suite measures it, and "
+           "host/tools/sync-vendored.mjs forbids editing the copy here"},
           kCanonical}},
         {"QRegularExpression",
          "a regex a time string could be matched with",

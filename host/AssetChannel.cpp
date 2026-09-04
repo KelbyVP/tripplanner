@@ -250,6 +250,16 @@ void AssetChannel::setPassword(const QString &password)
     m_password = password;
 }
 
+void AssetChannel::setNowForTest(const QDateTime &now)
+{
+    m_nowOverride = now;
+}
+
+QDateTime AssetChannel::now() const
+{
+    return m_nowOverride.isValid() ? m_nowOverride : QDateTime::currentDateTimeUtc();
+}
+
 void AssetChannel::setPortTitle(const QString &title)
 {
     m_portTitle = title;
@@ -1119,10 +1129,15 @@ void AssetChannel::startJob(const AssetJob &job)
 
 void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> done)
 {
-    if (!m_token.isEmpty()) {
+    // The session decides, not "is the string empty". A token is re-used only
+    // while it is still alive: the server's auth tokens expire, the voyage runs
+    // seventeen days, and the guard this replaced re-sent a dead token forever
+    // because the only line that clears it sits inside the callback below.
+    if (m_session.authenticated(now())) {
         done(true);
         return;
     }
+    m_token.clear();
 
     QUrl authUrl(m_baseUrl);
     authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
@@ -1147,6 +1162,7 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
             }
             if (auth.status == 401) {
                 m_authOutcome = kFailed;
+                m_session.clear();
                 m_token.clear();
                 m_userId.clear();
                 if (affectHero) {
@@ -1159,6 +1175,7 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
             }
             if (auth.status != 200) {
                 m_authOutcome = kFailed;
+                m_session.clear();
                 m_token.clear();
                 if (affectHero) {
                     m_state = kFailed;
@@ -1169,10 +1186,20 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
                 return;
             }
             const QJsonObject rec = objectOf(auth);
-            m_token = rec.value(QStringLiteral("token")).toString();
-            m_userId = rec.value(QStringLiteral("record")).toObject()
-                           .value(QStringLiteral("id")).toString();
-            if (m_token.isEmpty()) {
+            const QString token = rec.value(QStringLiteral("token")).toString();
+            const QString userId = rec.value(QStringLiteral("record")).toObject()
+                                       .value(QStringLiteral("id")).toString();
+            // adopt() is the one place a token is accepted, and it refuses an
+            // empty one, a method this channel does not permit, and a token
+            // whose `exp` has already passed - so a server handing back
+            // something dead is a failed login here rather than a 401 later.
+            const kvp::Result<void> taken = m_session.adopt(
+                token, kvp::auth::AuthIdentity{userId, m_email},
+                kvp::auth::AuthMethod::Password, now());
+            if (!taken.ok()) {
+                m_session.clear();
+                m_token.clear();
+                m_userId.clear();
                 m_authOutcome = kFailed;
                 if (affectHero) {
                     m_state = kFailed;
@@ -1182,6 +1209,8 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
                 done(false);
                 return;
             }
+            m_token = token;
+            m_userId = userId;
             done(true);
         });
 }

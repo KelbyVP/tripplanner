@@ -239,7 +239,7 @@ test("the tree's own vendored copies pass the gate that verify.ps1 runs", () => 
 // and one jscpd reads. A vendored library is a row in LIBRARIES now, and
 // sync-vendored.mjs is the one entry point over every row.
 test("every vendored library is a row in the table, not a tool of its own", () => {
-  assert.deepEqual(Object.keys(LIBRARIES).sort(), ["core-kernel", "store"])
+  assert.deepEqual(Object.keys(LIBRARIES).sort(), ["auth", "core-kernel", "store"])
   for (const name of Object.keys(LIBRARIES)) {
     assert.equal(libraryBanner(name), "sync-" + name)
     assert.match(libraryRegenerate(name), /sync-vendored\.mjs .* --write$/)
@@ -275,6 +275,21 @@ test("store names its six sources", () => {
     "kit/vendor/store/kvp/store/recordstore.h",
     "kit/vendor/store/src/schema.cpp",
     "kit/vendor/store/src/recordstore.cpp",
+  ]) {
+    assert.ok(targets.some((t) => t.endsWith(rel)), rel + " is not a vendored target")
+  }
+})
+
+test("auth names its six sources", () => {
+  const targets = libraryFiles("auth").map((f) => f.targetPath.replace(/\\/g, "/"))
+  assert.equal(targets.length, 6)
+  for (const rel of [
+    "kit/vendor/auth/kvp/auth/secretstore.h",
+    "kit/vendor/auth/kvp/auth/session.h",
+    "kit/vendor/auth/kvp/auth/oauth2.h",
+    "kit/vendor/auth/src/secretstore.cpp",
+    "kit/vendor/auth/src/session.cpp",
+    "kit/vendor/auth/src/oauth2.cpp",
   ]) {
     assert.ok(targets.some((t) => t.endsWith(rel)), rel + " is not a vendored target")
   }

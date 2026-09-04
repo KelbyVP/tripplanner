@@ -55,6 +55,14 @@ export const LIBRARIES = {
     ["src/schema.cpp", "kit/vendor/store/src/schema.cpp"],
     ["src/recordstore.cpp", "kit/vendor/store/src/recordstore.cpp"],
   ],
+  auth: [
+    ["include/kvp/auth/secretstore.h", "kit/vendor/auth/kvp/auth/secretstore.h"],
+    ["include/kvp/auth/session.h", "kit/vendor/auth/kvp/auth/session.h"],
+    ["include/kvp/auth/oauth2.h", "kit/vendor/auth/kvp/auth/oauth2.h"],
+    ["src/secretstore.cpp", "kit/vendor/auth/src/secretstore.cpp"],
+    ["src/session.cpp", "kit/vendor/auth/src/session.cpp"],
+    ["src/oauth2.cpp", "kit/vendor/auth/src/oauth2.cpp"],
+  ],
 }
 
 /** The banner one library's check prints. */

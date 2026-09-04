@@ -87,8 +87,15 @@ $cppHomes = @("kit", "client", "features", "app")
 foreach ($keelHome in $cppHomes) {
     $homePath = Join-Path $RepoRoot $keelHome
     if (-not (Test-Path $homePath)) { continue }
+    # kit/vendor/ is skipped, and only for the WORD sweep. Its text is the
+    # kvp-shared gate's, host/tools/sync-vendored.mjs fails the build if a byte
+    # of it differs from the source of truth, and editing a comment here to
+    # satisfy a grep is exactly what that gate exists to stop. The structural
+    # half of "no network" still covers these targets: tp_forbid_network is
+    # called on TripPlannerCoreKernel, TripPlannerStore and TripPlannerAuth, so
+    # a vendored library that reached for Qt6::Network would fail to configure.
     Get-ChildItem -Path $homePath -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
-        $_.FullName -notmatch '[\\/]tests[\\/]'
+        $_.FullName -notmatch '[\\/]tests[\\/]' -and $_.FullName -notmatch '[\\/]vendor[\\/]'
     } | ForEach-Object {
         $hits = Select-String -Path $_.FullName -Pattern "QNetwork|QHttp|PocketBase|:8091|http://|https://"
         foreach ($h in $hits) { $netHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }

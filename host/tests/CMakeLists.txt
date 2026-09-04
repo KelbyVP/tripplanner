@@ -8,6 +8,9 @@ tp_add_cpp_test(tst_caption_channel tst_caption_channel.cpp
 tp_add_cpp_test(tst_day_identity_descriptor tst_day_identity_descriptor.cpp
     LIBRARIES TripPlannerHost
     INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_asset_channel_token tst_asset_channel_token.cpp
+    LIBRARIES TripPlannerHost
+    INCLUDES ${TP_HOST_FAKES})
 tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp
     RESOURCES
     LIBRARIES TripPlannerHost

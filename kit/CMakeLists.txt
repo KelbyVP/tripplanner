@@ -37,9 +37,22 @@ target_include_directories(TripPlannerStore PUBLIC
 target_link_libraries(TripPlannerStore PUBLIC Qt6::Core TripPlannerCoreKernel)
 tp_forbid_network(TripPlannerStore)
 
+qt_add_library(TripPlannerAuth STATIC
+    vendor/auth/src/secretstore.cpp
+    vendor/auth/src/session.cpp
+    vendor/auth/src/oauth2.cpp
+)
+target_include_directories(TripPlannerAuth PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/auth)
+target_link_libraries(TripPlannerAuth PUBLIC Qt6::Core TripPlannerCoreKernel TripPlannerStore)
+# No exception: kvp_auth performs no request. It holds a token some flow already
+# obtained and answers whether it is still worth sending, which is why the OAuth
+# half of it is pure string work over bytes a caller hands in.
+tp_forbid_network(TripPlannerAuth)
+
 target_include_directories(TripPlannerKit PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerKit PUBLIC
-    Qt6::Core Qt6::Gui TripPlannerCoreKernel TripPlannerStore)
+    Qt6::Core Qt6::Gui TripPlannerCoreKernel TripPlannerStore TripPlannerAuth)
 tp_forbid_network(TripPlannerKit)
 
 if(TP_BUILD_TESTS)
