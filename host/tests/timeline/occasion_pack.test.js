@@ -77,3 +77,18 @@ describe("evening dress is pack data too (S19)", () => {
     assert.equal(lifted.length, pack.evening_dress.kinds.length)
   })
 })
+
+describe("two days on one date still sort deterministically (C46)", () => {
+  it("breaks the date tie on id, not on caller order (boundary)", () => {
+    const days = [
+      { id: "d2", date: "2026-09-29", kind: "port" },
+      { id: "d1", date: "2026-09-29", kind: "port" },
+    ]
+    const byId = timeline.buildTripTimeline(days, [], []).map((r) => r.day.id)
+    assert.deepEqual(byId, ["d1", "d2"])
+    const reversed = timeline
+      .buildTripTimeline([days[1], days[0]], [], [])
+      .map((r) => r.day.id)
+    assert.deepEqual(reversed, ["d1", "d2"])
+  })
+})

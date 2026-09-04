@@ -342,6 +342,9 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
       "occasions",
       "outfits",
       "packing_plans",
+      // TDD step 2b.7 (gap C36): quota_lib is the single author of what a
+      // legal target expression is, and this is where that runs.
+      "quota_targets",
       "tasks",
       "walks",
     ])

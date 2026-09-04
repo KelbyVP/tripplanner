@@ -139,6 +139,18 @@ describe("sync-vocabulary validatePack", () => {
     }
   })
 
+  it("still reports a stray map key when its enumeration is gone (edge)", () => {
+    // checkTotalMap reads an absent enumeration as an empty list, so the
+    // "covers every value" half finds nothing and the "names nothing extra"
+    // half reports every key. Both directions have to survive the other's
+    // input being missing, or a pack that dropped an enumeration would pass.
+    const out = issuesFor(validateVocabulary, (p) => {
+      delete p.document_kinds
+    }, vocab).join("|")
+    assert.match(out, /document_kinds is missing or empty/)
+    assert.match(out, /default_watch names passport, which is not in document_kinds/)
+  })
+
   it("refuses a status outside task_statuses (error)", () => {
     assert.match(
       issuesFor(validateVocabulary, (p) => {
@@ -510,6 +522,20 @@ describe("sync-packing-attributes validatePack", () => {
       /allows cape, which category_defaults does not declare/
     )
     assert.match(issues((p) => { delete p.formality_layer_ok }).join("|"), /formality_layer_ok is missing/)
+  })
+
+  it("refuses a quota variable list quota_lib cannot use (error)", () => {
+    assert.match(issues((p) => { delete p.quota_variables }).join("|"), /quota_variables is missing or empty/)
+    assert.match(issues((p) => { p.quota_variables = [] }).join("|"), /quota_variables is missing or empty/)
+    assert.match(issues((p) => { p.quota_variables[0].id = "Port Days" }).join("|"), /is not a legal name/)
+    assert.match(issues((p) => { delete p.quota_variables[0].id }).join("|"), /is not a legal name/)
+    assert.match(issues((p) => { p.quota_variables[0] = null }).join("|"), /is not a legal name/)
+    assert.match(
+      issues((p) => { p.quota_variables[1].id = p.quota_variables[0].id }).join("|"),
+      /appears twice/
+    )
+    assert.match(issues((p) => { p.quota_variables[0].why = "short" }).join("|"), /has no real why/)
+    assert.match(issues((p) => { delete p.quota_variables[0].why }).join("|"), /has no real why/)
   })
 
   it("refuses a missing default (error)", () => {

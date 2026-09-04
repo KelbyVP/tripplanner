@@ -150,12 +150,11 @@ function parse(expression) {
     errors.push("quota target expression is longer than " + MAX_LENGTH + " characters")
     return { ok: false, ast: null, errors: errors }
   }
+  // No `!tokens.length` guard: `text` is non-empty after the trim above, and
+  // tokenize either produces a token from it or returns null. A guard nothing
+  // can reach reads as a case somebody handled (Brief 12 PR 8, C46 shape).
   var tokens = tokenize(text, errors)
   if (!tokens) return { ok: false, ast: null, errors: errors }
-  if (!tokens.length) {
-    errors.push("quota target expression is empty")
-    return { ok: false, ast: null, errors: errors }
-  }
   var state = { tokens: tokens, at: 0, errors: errors }
   var ast = parseExpr(state)
   if (!ast) return { ok: false, ast: null, errors: errors }
@@ -196,11 +195,11 @@ function evaluate(expression, profile) {
   if (!parsed.ok) {
     throw new Error("quota target is not a legal expression: " + parsed.errors.join("; "))
   }
-  var value = walk(parsed.ast, profile)
-  if (!isFinite(value)) {
-    throw new Error("quota target does not evaluate to a number")
-  }
-  return Math.max(0, Math.ceil(value))
+  // No non-finite guard either. The grammar's only route to Infinity or NaN is
+  // a division by zero, and walk() throws on that before returning; a profile
+  // value that is not a finite number is read as 0. So a guard here would be
+  // unreachable, and an unreachable guard reads as a handled case.
+  return Math.max(0, Math.ceil(walk(parsed.ast, profile)))
 }
 
 module.exports = {

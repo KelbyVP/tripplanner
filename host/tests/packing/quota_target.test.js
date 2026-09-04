@@ -116,6 +116,28 @@ describe("the quota grammar (C36)", () => {
     assert.match(result.errors.join("|"), /moon_phase/)
   })
 
+  it("refuses a run that is neither a number nor a name (error)", () => {
+    for (const bad of ["1.2.3", "_x", "3x", "1..2"]) {
+      const result = quota.parse(bad)
+      assert.equal(result.ok, false, bad + " parsed")
+      assert.match(result.errors.join("|"), /unreadable token|unknown quota variable/)
+    }
+  })
+
+  it("cannot reach a non-finite value, so no guard pretends to (boundary)", () => {
+    // The only route to Infinity or NaN is a division by zero, and that throws
+    // inside walk(); a profile value that is not a finite number reads as 0.
+    assert.throws(() => quota.evaluate("1 / 0", PROFILE), /divide by zero/)
+    assert.equal(quota.evaluate("party_size", { party_size: Infinity }), 0)
+    assert.equal(quota.evaluate("party_size", { party_size: NaN }), 0)
+    assert.equal(quota.evaluate("party_size", { party_size: "4" }), 0)
+  })
+
+  it("names its own variables and its own column width (expected)", () => {
+    assert.equal(quota.MAX_LENGTH, 200)
+    assert.deepEqual(quota.variableIds().sort(), Object.keys(PROFILE).sort())
+  })
+
   it("refuses a malformed expression (error)", () => {
     for (const bad of ["1 +", "* 2", "(1 + 2", "1 + 2)", "1 2", "1 ** 2", "1 + $"]) {
       const result = quota.parse(bad)

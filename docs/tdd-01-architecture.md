@@ -642,11 +642,11 @@ C = correctness. S = structure. Identifier, not rank. C39 withdrawn (HMAC as fam
 | S13 | No plane owned domain libraries | 2b |
 | S14 | Enrichment mis-assigned to Plane 3 | 1.19, §6.3b |
 | S15 | Media path had no owner and screening had none either. **Owned since 2026-08-31: Brief 19 holds Screening.** Its PRs 1, 3, 4 and 5 are in the tree - `client/screening/` carries `ScreeningService`, `IScreenBackend`, `NullScreenBackend`, the Tier 0 metadata rules and the video sampler, and the verdict persists on the Brief 15 ledger row. What is left is the model itself: PR 2 waits on Kelby (K8, `docs/design-brief-19-screening.md`), and PR 6, which flips `MemoriesViewModel::shareDayEnabled()`, is last by design. Share stays disabled until both land - the designed behaviour, not a defect. The media plane's own remainder is Phase 4 rows 4.6 and 4.7 plus the `published_media` T1 row in Phase 1's migration table. | Brief 19; Plane 8, Phase 4 |
-| S18–S24 | Cash/entry twins; timeline pack; form-factor; conflicts unwritten | 2b / 3.7–3.10 / 5.3 |
+| S18–S24 | **S18, S19 closed in the tree** (steps 2b.3, 2b.2): `pack_lib.js` holds the five shared shapes, and occasion templates are a twinned pack whose validator refuses an undeclared day kind. S20–S24 open: form-factor, conflicts unwritten | 2b / 3.7–3.10 / 5.3 |
 
 ### Medium / Low (open)
 
-C6 cascade contract (1.3, 1.15). C7 nested `QEventLoop` (3.2). C8 rule audit (1.4). C13 `ship_time_offset_min` optional (1.16). **C9 `*.pb.js` unmeasured is closed in the tree** (2.3): every body is in a lib, `hook_entry_shape.test.js` caps each `.pb.js` at 40 executable lines, and `lifecycle_libs.test.js` drives the moved branches. C35 same-user multi-device (5.3). C36 quota schema (2b.7). **C17b flat client manifest is closed in the tree** (2.6): every manifest records its scope, read leniently. S5–S7, S9–S12, S25–S35, S37 as previously listed. C31 Low, D12: no work. C11 T5 read route (1.17).
+C6 cascade contract (1.3, 1.15). C7 nested `QEventLoop` (3.2). C8 rule audit (1.4). C13 `ship_time_offset_min` optional (1.16). **C9 `*.pb.js` unmeasured is closed in the tree** (2.3): every body is in a lib, `hook_entry_shape.test.js` caps each `.pb.js` at 40 executable lines, and `lifecycle_libs.test.js` drives the moved branches. C35 same-user multi-device (5.3). **C36 quota schema closed in the tree** (2b.7): migration `019` replaces the bare number with `target_expr`, and `quota_lib.js` is the one author of the grammar and of the AFTER_WRITE refusal. **C17b flat client manifest is closed in the tree** (2.6): every manifest records its scope, read leniently. S5–S7, S9–S12, S37 as previously listed. **S25, S26, S27, S34 and S35 are closed in the tree** (steps 2b.1, 2b.4, 2b.6, 2b.5 and the rule-export sweep); S28–S33 as previously listed. C31 Low, D12: no work. C11 T5 read route (1.17).
 
 ### Resolved
 
@@ -849,15 +849,23 @@ D4: occasions artwork slice vs this phase — whichever lands first, the other r
 
 | Step | Then |
 |---|---|
-| 2b.1 | Twin five enumerations. S25 |
-| 2b.2 | Timeline pack. S19 |
-| 2b.3 | Shared cash/entry shape. S18 |
-| 2b.4 | One notice-to-task map. S26 |
-| 2b.5 | Regime / passport / source packs. S34 |
-| 2b.6 | Packing attributes to data. S27 |
-| 2b.7 | Structured quota target. C36 |
+| 2b.1 | Twin five enumerations. S25. **Done in the tree.** `kit/data/vocabulary/packs/2026.09.1.json` + `vocabulary_pack.js` + `sync-vocabulary.mjs`. `host/tests/schema/vocabulary_twin.test.js` is the twin gate the gap says was missing: it DERIVES each select column's values by replaying every migration UP step and compares them to the pack, total in both directions. A second sweep in the same file refuses a third copy in any hook file, matching on VALUES inside a six-line window and counting only non-comparison occurrences - a copy of a list is contiguous, a use of one value is not. Five files are allowlisted with reasons; two of them are partial tables keyed on the vocabulary whose cruise words are C43, which Phase G owns. |
+| 2b.2 | Timeline pack. S19. **Done in the tree.** `kit/data/timeline/packs/2026.09.1.json` + `timeline_pack.js` + `sync-timeline.mjs`. The 140-line if-chain is a lookup. `drive` and `rest` carry templates, and the validator refuses a pack that leaves any day kind of the vocabulary pack undeclared, an empty list with no cited `empty_reason`, a kind/exposure/activity_level the vocabulary does not declare, or two templates that collide on `occasionDraftKey`'s natural key. Which day kinds take an evening night is pack data, so the `=== "sea"` branch is gone. |
+| 2b.3 | Shared cash/entry shape. S18. **Done in the tree.** `host/pb_hooks/pack_lib.js` holds `requirePack` (both callers keep their own error NAME), `lookupFolded` (the map + case-fold index + two-pass lookup), `truncate` (both shapes: hard cut and ellipsis), `cmpDate` (one function object, asserted by identity), and `makeNotice` (nine literals across four libraries; requires `concern_key`/`title`/`module`, defaults the two day counts `noticeToTaskFields` reads). The pack-iteration loop is deliberately NOT shared: cash allocates denominations against a country table and entry emits checks against a regime's rules. |
+| 2b.4 | One notice-to-task map. S26. **Done in the tree.** `applyNoticeToRecord` applies `reminders_lib.noticeToTaskFields` and names no field of its own; a structural test fails if it ever does. They had already drifted - the hook wrote `source` as `undefined` where the seed map omitted the key. |
+| 2b.5 | Regime / passport / source packs. S34. **Done in the tree.** `COUNTRY_TO_REGIME` is derived from `regimes[].match_countries`, which closed a latent defect: `normalizeCountry` read a static map whatever pack it was handed, and `resolveRegimeVisits` carried a second case-folding loop as a fallback for exactly that. The pack declares `deadline_modes`, `check_kinds`, `passport_check_kinds`, `emit_conditions` and `non_regime_countries`; the code holds one resolver per mode and one predicate per condition, and `sync-entry-pack.mjs` holds both directions. Entry pack is `2026.09.1`. Task-source policy is `kit/data/task_policy/packs/2026.09.1.json` + `task_policy_lib.js`: four namespaces with match mode, flags and a stated reason, replacing `":cash_order"`, `"watch:"` and `"entry:"` in three files. |
+| 2b.6 | Packing attributes to data. S27. **Done in the tree.** `kit/data/packing_attributes/packs/2026.09.1.json` + `packing_attributes_pack.js` + `sync-packing-attributes.mjs`. The two magic returns (dress-code fallback 2, item fallback 1) went with the tables. |
+| 2b.7 | Structured quota target. C36. **Done in the tree.** Migration `019_quota_target.js` adds `target_expr`, backfills each number as the expression that yields it, and REMOVES `target` - keeping both would leave two authors of one value. `host/pb_hooks/quota_lib.js` is the one author of what a legal expression is and of what one evaluates to; variables are `quota_variables` in the packing attribute pack, an undeclared name is refused, an omitted one is 0, the result is ceiled and floored at 0. `assertQuotaTarget` joins AFTER_WRITE, and `target_expr` stays optional at the column so there is one refusal with one message. `019` is tree-only. |
 
-`passportMeetsRule` and `assertParentScope`: call or delete (S35).
+`passportMeetsRule` and `assertParentScope`: call or delete (S35). **Done in the tree.**
+`assertParentScope` is deleted - a pure copy of `after_write_lib.assertChildParentScopeEqual`,
+which IS wired through `AFTER_WRITE.occasions` and `AFTER_WRITE.activities`, so its existence
+read as a second enforcement point that did not exist. `passportMeetsRule` stays, uncalled,
+because design brief 03 locks it that way, and that is now a cited allowlist entry rather than a
+fact of the tree: `host/tests/schema/rule_exports_called.test.js` sweeps every `*_lib.js` export
+whose NAME promises enforcement (`assert*`, `require*`, `*MeetsRule` - not `validate*`, which
+returns a verdict a caller may act on) and fails on any that production never reaches, with a rot
+check in both directions.
 
 ### Phase G - trip generalization (wave 7)
 
