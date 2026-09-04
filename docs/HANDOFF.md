@@ -1,9 +1,9 @@
 # TripPlanner — Handoff
 
 **Working branch:** `brief-14/group-positions`. `origin/master` is `ce15818` and carries waves
-1–10 (Briefs 10–14) through PRs #55–#66. This branch carries waves 11–17 on top of it: Brief 15
-capture, the `36b0bb76` capture review-fix stack, Brief 16 Ports, Brief 17 Pack, Brief 18
-Memories, the Ports singleton fix, and Brief 19 Screening PRs 1/3/4/5.
+1–10 (Briefs 10–14) through PRs #55–#66. This branch carries every wave above 10. What those are
+is `CLAUDE.md`'s ledger, not a second list here: this line named waves 11–17 by brief until
+2026-09-04, and was stale the day after it was written.
 
 **Where the wave ledger lives:** `CLAUDE.md`, one table, one home. It used to be duplicated here
 and the copy fell ten waves behind — it still named wave 7 as current on 2026-09-03, while
@@ -53,14 +53,14 @@ agreements live in `CLAUDE.md`. Do not copy any of them here.
 
 ## State
 
-The wave ledger is `CLAUDE.md`'s single table — waves 1 to 17, Phase P through Brief 19. It is
-not duplicated here, and `host/tests/docs/state_truth.test.js` fails the server gate if a second
-copy appears. Read it there.
+The wave ledger is `CLAUDE.md`'s single table, Phase P onward. It is not duplicated here, and
+`host/tests/docs/state_truth.test.js` fails the server gate if a second copy appears, or if a
+blank line severs a row from that table. Read it there, and read its last row for where the work
+has reached — a wave number written here is a copy, and copies here have gone stale in a day.
 
 What this page adds:
 
-- `origin/master` `ce15818` carries waves 1–10 (Briefs 10–14). This branch carries waves 11–17
-  (Briefs 15–19 and the Ports singleton fix).
+- `origin/master` `ce15818` carries waves 1–10 (Briefs 10–14). This branch carries the rest.
 - Out-of-wave TDD steps **1.2** (autodate, with its C46 comparator tail), **1.5**, **2.1**, **2.2**
   and **2.4** are done and on `master`. Splitting `recovery/i3-rewire-2026-08-22` into PRs is
   **closed, not owed**: `git cherry brief-14/group-positions recovery/i3-rewire-2026-08-22` reports

@@ -120,6 +120,46 @@ function waveIds(text) {
   return ids
 }
 
+/**
+ * Table rows that no markdown renderer will read as part of a table, because a
+ * blank line severs them from their header.
+ *
+ * `waveIds` above walks forward from the `Wave` header and stops at the first
+ * line that is not a row - which is what a renderer does. That makes a severed
+ * row invisible to the 1..N contiguity assertion as well as to the reader: on
+ * 2026-09-04 wave 18 sat one blank line below wave 17, so the ledger parsed as
+ * 1..17 and passed while the eighteenth row rendered as an orphan. The same
+ * defect had already been fixed once, in Brief 12 PR 8 finding (e).
+ *
+ * A block of contiguous `|` lines is a table only if its second line is the
+ * `|---|---|` delimiter. Every other block is severed, whatever it holds.
+ */
+function severedTableRows(text) {
+  const lines = text.split(/\r?\n/)
+  const isRow = (l) => /^\s*\|/.test(l)
+  const isDelim = (l) =>
+    isRow(l) &&
+    l
+      .split("|")
+      .slice(1, -1)
+      .every((c) => /^\s*:?-+:?\s*$/.test(c))
+  const severed = []
+  let i = 0
+  while (i < lines.length) {
+    if (!isRow(lines[i])) {
+      i += 1
+      continue
+    }
+    let end = i
+    while (end + 1 < lines.length && isRow(lines[end + 1])) end += 1
+    if (!(end > i && isDelim(lines[i + 1]))) {
+      for (let j = i; j <= end; j += 1) severed.push(`${j + 1}: ${lines[j].slice(0, 60)}`)
+    }
+    i = end + 1
+  }
+  return severed
+}
+
 /** `| K-3 |` row ids from the blocked-on-Kelby table. */
 function blockedIds(text) {
   return [...text.matchAll(/^\|\s*\*{0,2}K-(\d+)\*{0,2}\s*\|/gm)].map((m) => Number(m[1]))
@@ -204,6 +244,22 @@ describe("CLAUDE.md and docs/HANDOFF.md state only what can be checked", () => {
     assert.ok(
       /blocked[^\n]*docs\/HANDOFF\.md|docs\/HANDOFF\.md[^\n]*blocked/i.test(claude),
       "CLAUDE.md must point at docs/HANDOFF.md as the home of the blocked list"
+    )
+  })
+
+  it("no table row is severed from its header (error)", () => {
+    const hits = []
+    for (const [rel, text] of [
+      [CLAUDE, claude],
+      [HANDOFF, handoff],
+    ]) {
+      for (const row of severedTableRows(text)) hits.push(`${rel}:${row}`)
+    }
+    assert.deepEqual(
+      hits,
+      [],
+      "a blank line severs these rows from their table; a renderer and `waveIds` both stop above them:\n" +
+        hits.join("\n")
     )
   })
 
