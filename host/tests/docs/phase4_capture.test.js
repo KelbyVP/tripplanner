@@ -162,10 +162,14 @@ function literalOccurrences(src, phrase) {
   return n
 }
 
-/** Contents of every cited path that is a file on disk. */
+/**
+ * Contents of every distinct cited path that is a file on disk. Distinct
+ * matters: a cell that names one file twice would otherwise count that file's
+ * literals twice, so a row could state any multiple of the truth and pass.
+ */
 function citedSources(cell) {
   const out = []
-  for (const p of citedPaths(cell)) {
+  for (const p of new Set(citedPaths(cell))) {
     const abs = join(root, p)
     if (!existsSync(abs) || !statSync(abs).isFile()) continue
     out.push(readFileSync(abs, "utf8"))
@@ -204,18 +208,34 @@ describe("TDD Phase 4 states nothing about capture the tree contradicts", () => 
    * back" alarms"; Brief 13 K26 locks four bodies, of which three say "Start
    * back" and the fourth says "Behind.". Citing an existing path is not enough
    * when the sentence beside it counts wrong.
+   *
+   * A count that cannot be checked fails too, rather than being skipped: a row
+   * citing only a directory, or citing nothing readable, would otherwise state
+   * any number and be waved through - the same silent-skip shape this rule was
+   * written to close. Occurrences are counted over distinct cited files.
+   *
+   * Known limit, stated rather than hidden: literalOccurrences strips comments
+   * before it reads literals, so a `//` inside a string literal would truncate
+   * the rest of that line. No file any Phase 4 row cites contains one (checked
+   * 2026-09-04), and the client no-network sweep keeps `://` out of them.
    */
   it("a count a Done row states about a quoted phrase matches the tree (error)", () => {
     const bad = []
     for (const [id, cell] of phase4.rows) {
       if (!isDone(cell)) continue
       const sources = citedSources(cell)
-      if (sources.length === 0) continue
       for (const m of cell.matchAll(
         new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join("|")})\\b\\s+"([^"]+)"`, "g")
       )) {
         const want = NUMBER_WORDS[m[1]]
         const phrase = m[2]
+        if (sources.length === 0) {
+          bad.push(
+            `${id} says ${m[1]} "${phrase}" and cites no file on disk that could ` +
+              `carry it, so the count answers to nothing - cite the file that spells it`
+          )
+          continue
+        }
         const got = sources.reduce((n, s) => n + literalOccurrences(s, phrase), 0)
         if (got !== want)
           bad.push(
