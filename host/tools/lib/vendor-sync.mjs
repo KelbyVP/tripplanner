@@ -63,6 +63,14 @@ export const LIBRARIES = {
     ["src/session.cpp", "kit/vendor/auth/src/session.cpp"],
     ["src/oauth2.cpp", "kit/vendor/auth/src/oauth2.cpp"],
   ],
+  sync: [
+    ["include/kvp/sync/conflictpolicy.h", "kit/vendor/sync/kvp/sync/conflictpolicy.h"],
+    ["include/kvp/sync/registry.h", "kit/vendor/sync/kvp/sync/registry.h"],
+    ["include/kvp/sync/queue.h", "kit/vendor/sync/kvp/sync/queue.h"],
+    ["src/conflictpolicy.cpp", "kit/vendor/sync/src/conflictpolicy.cpp"],
+    ["src/registry.cpp", "kit/vendor/sync/src/registry.cpp"],
+    ["src/queue.cpp", "kit/vendor/sync/src/queue.cpp"],
+  ],
 }
 
 /** The banner one library's check prints. */

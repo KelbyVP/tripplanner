@@ -50,9 +50,22 @@ target_link_libraries(TripPlannerAuth PUBLIC Qt6::Core TripPlannerCoreKernel Tri
 # half of it is pure string work over bytes a caller hands in.
 tp_forbid_network(TripPlannerAuth)
 
+qt_add_library(TripPlannerSync STATIC
+    vendor/sync/src/conflictpolicy.cpp
+    vendor/sync/src/registry.cpp
+    vendor/sync/src/queue.cpp
+)
+target_include_directories(TripPlannerSync PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/sync)
+target_link_libraries(TripPlannerSync PUBLIC Qt6::Core TripPlannerCoreKernel TripPlannerStore)
+# The queue knows no transport: an envelope is built here and handed to whatever
+# reaches a server. That is what lets the whole of conflict pass 1 be tested
+# without a socket, and why this target forbids the network like the rest.
+tp_forbid_network(TripPlannerSync)
+
 target_include_directories(TripPlannerKit PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerKit PUBLIC
-    Qt6::Core Qt6::Gui TripPlannerCoreKernel TripPlannerStore TripPlannerAuth)
+    Qt6::Core Qt6::Gui TripPlannerCoreKernel TripPlannerStore TripPlannerAuth TripPlannerSync)
 tp_forbid_network(TripPlannerKit)
 
 if(TP_BUILD_TESTS)
