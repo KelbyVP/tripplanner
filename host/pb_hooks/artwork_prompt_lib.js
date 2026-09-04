@@ -449,13 +449,30 @@ function validateArtworkOf(table, schema, pack) {
     if (!styleName || !styles[styleName]) {
       issues.push("unknown style " + (styleName || "(missing)"))
     }
+    // A subject key is built from the MERGED row, which is three things: the
+    // collection's own fields, the parent fields spec.parent.merge copies in,
+    // and the literal `id`. This used to model only two of the three and so
+    // refused a parent-merged key field outright (TDD step 2.7). A merged name
+    // is only accepted when the PARENT collection really holds it - a merge
+    // promise the parent cannot satisfy reads empty forever and says nothing,
+    // which is the autodate class of defect.
     var keyFields = spec.subjectKey || []
     var colFields = col.fields || []
+    var parentSpec = spec.parent
+    var parentCol = parentSpec && schema && schema[parentSpec.collection]
+    var mergedNames = (parentSpec && parentSpec.merge) || []
+    var parentFields = (parentCol && parentCol.fields) || []
     for (var k = 0; k < keyFields.length; k++) {
-      if (keyFields[k] === "id") continue
-      if (colFields.indexOf(keyFields[k]) < 0) {
-        issues.push("unknown subjectKey field " + keyFields[k] + " on " + name)
+      var keyName = keyFields[k]
+      if (keyName === "id") continue
+      if (colFields.indexOf(keyName) >= 0) continue
+      if (
+        mergedNames.indexOf(keyName) >= 0 &&
+        parentFields.indexOf(keyName) >= 0
+      ) {
+        continue
       }
+      issues.push("unknown subjectKey field " + keyName + " on " + name)
     }
   }
   return { ok: issues.length === 0, issues: issues }

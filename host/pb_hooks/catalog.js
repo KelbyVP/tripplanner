@@ -57,7 +57,14 @@ module.exports = {
     occasions: {
       roles: ["postcard"],
       facts: ["label", "exposure", "dress_code"],
-      subjectKey: ["id"],
+      // CONTENT, not the record id (TDD step 2.7, gap C40). `date` rides in on
+      // the parent merge below; `start` and `label` are the occasion's own.
+      // The id was three defects at once: nothing outside the database could
+      // name the key, so the exporter could not stamp a fixture occasion (2.8);
+      // the client's live path has always asked for a three-part content key,
+      // so client and server never matched; and a re-seed rewrote every id and
+      // orphaned every rendered plate for data that had not changed.
+      subjectKey: ["date", "start", "label"],
       style: "journal-watercolour",
       composition:
         "close or mid view of that event filling the frame, setting and weather behind, wide margin of bare paper",

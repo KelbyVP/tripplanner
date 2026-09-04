@@ -228,9 +228,17 @@ describe("enqueue, for every subject", () => {
         assert.equal(written.get("scope"), "scope1")
         assert.equal(written.get("created_by"), "user1")
         assert.equal(written.get("status"), "requested")
+        // The engine keys off the MERGED row, not the raw one: since TDD
+        // step 2.7 the occasion key names `date`, which arrives on the parent
+        // merge. Building the expectation from s.row alone would compare the
+        // engine against a key nothing produces.
         assert.equal(
           written.get("subject_key"),
-          promptLib.subjectKey(s.name, s.row, catalog.ARTWORK_OF[s.name])
+          promptLib.subjectKey(
+            s.name,
+            engine.buildFacts(appWith(), D, s.name, rec(s.row, s.name), DEPS),
+            catalog.ARTWORK_OF[s.name]
+          )
         )
       })
     })

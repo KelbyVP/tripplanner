@@ -28,6 +28,9 @@ function breakfast(over) {
   return {
     id: "occ1",
     day: "day4",
+    // The parent day's date, merged in by spec.parent.merge before the key is
+    // built. It is part of the key since TDD step 2.7 (gap C40).
+    date: "2026-09-28",
     start: "08:00",
     label: "Breakfast",
     kind: "other",
@@ -57,7 +60,7 @@ describe("ARTWORK_OF.occasions", () => {
   it("uses the hero style and a unique-per-event key (expected)", () => {
     assert.equal(spec.style, "journal-watercolour")
     assert.deepEqual(spec.roles, ["postcard"])
-    assert.deepEqual(spec.subjectKey, ["id"])
+    assert.deepEqual(spec.subjectKey, ["date", "start", "label"])
     assert.ok(spec.facts.includes("label"))
     assert.equal(spec.facts.includes("kind"), false)
   })
@@ -81,12 +84,14 @@ describe("shouldRequestOccasionArtwork", () => {
   })
 
   it("two breakfasts on different days get different keys (expected)", () => {
-    const a = breakfast({ id: "occ1", day: "day4" })
-    const b = breakfast({ id: "occ2", day: "day5" })
+    const a = breakfast({ id: "occ1", day: "day4", date: "2026-09-28" })
+    const b = breakfast({ id: "occ2", day: "day5", date: "2026-09-29" })
     assert.equal(promptLib.getUniqueID(a), "occ1")
     assert.equal(promptLib.getUniqueID(b), "occ2")
-    assert.equal(keyOf(a), "occasions:occ1")
-    assert.equal(keyOf(b), "occasions:occ2")
+    // The key is content since step 2.7, so it is the DATE that separates
+    // these two, not the record id.
+    assert.equal(keyOf(a), "occasions:2026-09-28/08-00/breakfast")
+    assert.equal(keyOf(b), "occasions:2026-09-29/08-00/breakfast")
     assert.notEqual(keyOf(a), keyOf(b))
     assert.equal(lib.shouldRequest(a, spec, []), true)
     assert.equal(lib.shouldRequest(b, spec, []), true)
@@ -127,23 +132,35 @@ describe("shouldRequestOccasionArtwork", () => {
     assert.equal(lib.liveDuplicateExists([liveRow({ status: "failed" })], keyOf(occ), "postcard"), false)
   })
 
-  it("the unique id assigned at add stays the key when the label changes (expected)", () => {
+  it("a rename moves the key; an unrelated edit does not (expected)", () => {
+    // The accepted cost of the content key (step 2.7). Renaming an event moves
+    // its plate, because the label is part of what the plate depicts. It was
+    // already re-derived on a rename - `dirtyOn` has always named `label` - so
+    // what changes is that the old plate is orphaned rather than superseded,
+    // and in exchange the key survives a re-seed and can be computed offline.
     const prev = breakfast()
     const renamed = breakfast({ label: "Late breakfast" })
     assert.equal(promptLib.getUniqueID(prev), promptLib.getUniqueID(renamed))
-    assert.equal(keyOf(prev), keyOf(renamed))
+    assert.notEqual(keyOf(prev), keyOf(renamed))
+    // An edit to something the key does not name leaves the plate alone.
+    const restyled = breakfast({ dress_code: "smart" })
+    assert.equal(keyOf(restyled), keyOf(prev))
     const live = [liveRow({ subject_key: keyOf(prev), status: "published" })]
-    assert.equal(lib.shouldRequest(renamed, spec, live, prev), false)
-    assert.equal(
-      lib.shouldRequest(breakfast({ dress_code: "smart" }), spec, [], prev),
-      false
-    )
+    assert.equal(lib.shouldRequest(restyled, spec, live, prev), false)
+    assert.equal(lib.shouldRequest(restyled, spec, [], prev), false)
   })
 
-  it("two occasions with the same day start and label keep distinct ids (expected)", () => {
+  it("two rows identical in day, start and label share one plate (boundary)", () => {
+    // Named, not discovered. A content key merges two rows that differ only by
+    // record id, and the pair below is exactly that. It is not reachable from
+    // the seed: `timeline_lib.occasionDraftKey` is dayId|kind|start, so a
+    // second "Pool / open deck" at 10:00 on one sea day is an upsert of the
+    // first, never a second row. If a hand-written pair ever does appear, one
+    // plate for two identical events is the right answer anyway.
     const a = breakfast({
       id: "occ-pool-1",
       day: "day-sea",
+      date: "2026-09-27",
       start: "10:00",
       label: "Pool / open deck",
       kind: "pool",
@@ -151,16 +168,18 @@ describe("shouldRequestOccasionArtwork", () => {
     const b = breakfast({
       id: "occ-pool-2",
       day: "day-sea",
+      date: "2026-09-27",
       start: "10:00",
       label: "Pool / open deck",
       kind: "pool",
     })
     assert.notEqual(promptLib.getUniqueID(a), promptLib.getUniqueID(b))
-    assert.equal(keyOf(a), "occasions:occ-pool-1")
-    assert.equal(keyOf(b), "occasions:occ-pool-2")
-    assert.notEqual(keyOf(a), keyOf(b))
+    assert.equal(keyOf(a), "occasions:2026-09-27/10-00/pool-open-deck")
+    assert.equal(keyOf(a), keyOf(b))
     assert.equal(lib.shouldRequest(a, spec, []), true)
-    assert.equal(lib.shouldRequest(b, spec, []), true)
+    // The second row finds the first row's request live and skips it.
+    const live = [liveRow({ subject_key: keyOf(a), status: "requested" })]
+    assert.equal(lib.shouldRequest(b, spec, live), false)
   })
 
   it("missing spec or missing id does not request and does not throw (error)", () => {
@@ -179,7 +198,8 @@ describe("shouldRequestOccasionArtwork", () => {
     const occ = breakfast({ day: { id: "day4xyz" } })
     const row = lib.project(occ)
     assert.equal(row.day, "day4xyz")
-    assert.equal(keyOf(row), "occasions:occ1")
+    // The relation is flattened for the prompt; the key never reads it.
+    assert.equal(keyOf(breakfast()), "occasions:2026-09-28/08-00/breakfast")
   })
 })
 
@@ -193,8 +213,10 @@ describe("shouldRequestOccasionArtwork", () => {
  */
 describe("the occasions-only pieces are ARTWORK_OF data (I3)", () => {
   it("names its own key, dirty set, parent, and context (expected)", () => {
-    // getUniqueID -> resolve.valueOf(row, "id"), for every subject.
-    assert.deepEqual(spec.subjectKey, ["id"])
+    // getUniqueID -> resolve.valueOf(row, "id"), for every subject. The key
+    // itself stopped being the id in step 2.7; buildFacts still copies `id`
+    // onto every merged row, which is a no-op wherever no key names it.
+    assert.deepEqual(spec.subjectKey, ["date", "start", "label"])
     // The subject re-enqueues on what moves the event, not on its facts.
     assert.deepEqual(spec.dirtyOn, ["day", "start", "label"])
     assert.notDeepEqual(spec.dirtyOn, spec.facts)

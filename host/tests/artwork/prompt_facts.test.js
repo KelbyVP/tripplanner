@@ -152,6 +152,7 @@ describe("derivePrompt", () => {
     const a = {
       id: "occ1",
       day: "day4",
+      date: "2026-09-28",
       start: "08:00",
       label: "Breakfast",
       kind: "other",
@@ -159,26 +160,34 @@ describe("derivePrompt", () => {
     const b = {
       id: "occ2",
       day: "day5",
+      date: "2026-09-29",
       start: "08:00",
       label: "Breakfast",
       kind: "other",
     }
-    assert.equal(lib.subjectKey("occasions", a, spec), "occasions:occ1")
-    assert.equal(lib.subjectKey("occasions", b, spec), "occasions:occ2")
+    // Step 2.7: the DATE separates two breakfasts, not the record id.
+    assert.equal(
+      lib.subjectKey("occasions", a, spec),
+      "occasions:2026-09-28/08-00/breakfast"
+    )
+    assert.equal(
+      lib.subjectKey("occasions", b, spec),
+      "occasions:2026-09-29/08-00/breakfast"
+    )
     assert.notEqual(
       lib.subjectKey("occasions", a, spec),
       lib.subjectKey("occasions", b, spec)
     )
-    const sameFacts = {
-      id: "occ-pool-2",
-      day: "day4",
-      start: "08:00",
-      label: "Breakfast",
-      kind: "other",
-    }
+    // Two events on ONE day are separated by the clock, or by the label.
+    const later = { ...a, id: "occ-late", start: "09:15" }
+    const other = { ...a, id: "occ-other", label: "Ashore" }
     assert.notEqual(
       lib.subjectKey("occasions", a, spec),
-      lib.subjectKey("occasions", sameFacts, spec)
+      lib.subjectKey("occasions", later, spec)
+    )
+    assert.notEqual(
+      lib.subjectKey("occasions", a, spec),
+      lib.subjectKey("occasions", other, spec)
     )
   })
 
@@ -589,9 +598,18 @@ describe("copySubjectFacts and readPromptContext", () => {
     assert.equal(merged.kind, undefined)
     assert.equal(merged.exposure, "indoor")
     assert.equal(merged.dress_code, "casual")
-    assert.equal(merged.id, "occ1")
-    assert.equal(lib.getUniqueID(merged), "occ1")
-    assert.equal(lib.subjectKey("occasions", merged, spec), "occasions:occ1")
+    // copySubjectFacts copies facts UNION subjectKey. Since step 2.7 no
+    // occasion key names `id`, so it no longer arrives here; pipeline/enqueue's
+    // buildFacts sets `merged.id` for every subject regardless, which is where
+    // the prompt's unique id comes from.
+    assert.equal(merged.id, undefined)
+    assert.equal(lib.getUniqueID({ ...merged, id: "occ1" }), "occ1")
+    // `date` rides in on the parent merge, which has not run on this row, so
+    // the first segment is empty here and filled on the real path.
+    assert.equal(
+      lib.subjectKey("occasions", merged, spec),
+      "occasions:/08-00/breakfast"
+    )
   })
 
   it("the parent merge copies port date and trip (expected)", () => {

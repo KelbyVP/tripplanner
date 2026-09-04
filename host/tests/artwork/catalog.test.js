@@ -105,7 +105,10 @@ describe("ARTWORK_OF.occasions pin", () => {
     assert.ok(spec)
     assert.deepEqual(spec.roles, ["postcard"])
     assert.equal(spec.style, "journal-watercolour")
-    assert.deepEqual(spec.subjectKey, ["id"])
+    // Content since TDD step 2.7 (gap C40): the parent day's date, the ship
+    // clock and the label. No record id, so the key survives a re-seed and can
+    // be computed off a fixture.
+    assert.deepEqual(spec.subjectKey, ["date", "start", "label"])
     assert.ok(spec.facts.includes("label"))
     assert.equal(spec.facts.includes("kind"), false)
     assert.ok(spec.facts.includes("exposure"))

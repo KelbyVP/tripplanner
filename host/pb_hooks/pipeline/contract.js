@@ -225,18 +225,41 @@ function assertAgainstSchema(descriptor, schemaOf) {
   return true
 }
 
-function assertFieldList(d, subject, fields, list, label, allowEmpty) {
+function assertFieldList(d, subject, fields, list, label, allowEmpty, extra) {
   if (!isStringList(list, allowEmpty)) {
     fail(d.catalogTable + "." + subject + ": " + label + " must be a list of field names")
   }
+  var also = extra || []
   for (var i = 0; i < list.length; i++) {
     if (list[i] === "id") continue
-    if (fields.indexOf(list[i]) < 0) {
-      fail(
-        d.catalogTable + "." + subject + ": " + label + " names no field '" + list[i] + "'"
-      )
-    }
+    if (fields.indexOf(list[i]) >= 0) continue
+    if (also.indexOf(list[i]) >= 0) continue
+    fail(
+      d.catalogTable + "." + subject + ": " + label + " names no field '" + list[i] + "'"
+    )
   }
+}
+
+/**
+ * The parent fields a merge really delivers: named in `parent.merge` AND
+ * present on the parent collection.
+ *
+ * A subject key is built from the MERGED row - the collection's own fields,
+ * plus these, plus the literal `id` - so the subjectKey check has to see all
+ * three (TDD step 2.7). It is deliberately the intersection and not
+ * `parent.merge` alone: a merge promise the parent cannot satisfy reads empty
+ * forever and says nothing, which is the autodate class of defect.
+ */
+function mergedParentFields(schemaOf, parent) {
+  if (!parent || typeof parent !== "object") return []
+  var parentFields = schemaOf(parent.collection)
+  if (!parentFields) return []
+  var merge = parent.merge || []
+  var out = []
+  for (var i = 0; i < merge.length; i++) {
+    if (parentFields.indexOf(merge[i]) >= 0) out.push(merge[i])
+  }
+  return out
 }
 
 function assertParent(d, subject, fields, schemaOf, parent) {
@@ -348,8 +371,23 @@ function assertCatalogTable(descriptor, table, schemaOf, pack) {
         d.catalogTable + "." + subject + ": unknown " + d.packField + " " + (packName || "(missing)")
       )
     }
+    // The parent is checked FIRST, because subjectKey may name a field the
+    // parent merge delivers. A broken parent has to be reported as a broken
+    // parent, not as the missing key field it happens to cause.
+    if (!Object.prototype.hasOwnProperty.call(spec, "parent")) {
+      fail(d.catalogTable + "." + subject + ": parent is required (use null)")
+    }
+    assertParent(d, subject, fields, schemaOf, spec.parent)
     assertFieldList(d, subject, fields, spec.facts, "facts")
-    assertFieldList(d, subject, fields, spec.subjectKey, "subjectKey")
+    assertFieldList(
+      d,
+      subject,
+      fields,
+      spec.subjectKey,
+      "subjectKey",
+      false,
+      mergedParentFields(schemaOf, spec.parent)
+    )
     assertFieldList(d, subject, fields, spec.project, "project")
     // dirtyOn and isoFields may be empty; absent is still a broken row.
     assertFieldList(d, subject, fields, spec.dirtyOn, "dirtyOn", true)
@@ -379,10 +417,6 @@ function assertCatalogTable(descriptor, table, schemaOf, pack) {
           spec.context.timeOfDay + "'"
       )
     }
-    if (!Object.prototype.hasOwnProperty.call(spec, "parent")) {
-      fail(d.catalogTable + "." + subject + ": parent is required (use null)")
-    }
-    assertParent(d, subject, fields, schemaOf, spec.parent)
   }
   return true
 }

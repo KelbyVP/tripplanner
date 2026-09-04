@@ -237,7 +237,7 @@ describe("artwork_lifecycle_lib.stampCreate", () => {
     }
   })
 
-  it("keys an occasion off its own id and merges its parent day (expected)", () => {
+  it("keys an occasion off its content and merges its parent day (expected)", () => {
     // The occasions arm used to be a branch on the collection name inside the
     // hook. It is ARTWORK_OF data now (invariant I3): the parent merge, the
     // clock-derived time of day and the place phrase are all catalog slots.
@@ -271,7 +271,12 @@ describe("artwork_lifecycle_lib.stampCreate", () => {
       }),
     }
     artwork.stampCreate(e)
-    assert.equal(e.record.fields.subject_key, "occasions:occ1")
+    // date comes off the parent day, start and label off the occasion
+    // (TDD step 2.7). No record id anywhere in the key.
+    assert.equal(
+      e.record.fields.subject_key,
+      "occasions:2026-09-28/10-00/old-town-walk"
+    )
     assert.match(e.record.fields.prompt, /Old Town walk/)
   })
 
@@ -431,6 +436,102 @@ describe("artwork_lifecycle_lib.assertUpdate", () => {
 
   it("passes an update whose original() cannot be read (boundary)", () => {
     artwork.assertUpdate({ record: rec({ status: "requested" }, "throw") })
+  })
+
+  it("judges nothing but the image when there is no previous row (boundary)", () => {
+    // No `original()` means no ladder to judge, no identity to compare and no
+    // freeze to enforce. The image rule is not one of those: it reads only the
+    // incoming status, so an approve with no previous row still needs one.
+    artwork.assertUpdate({ record: rec({ status: "generating" }, null) })
+    assert.throws(
+      () => artwork.assertUpdate({ record: rec({ status: "approved" }, null) }),
+      /image is empty/
+    )
+  })
+
+  it("does not check a lease on a status that is not generating (edge)", () => {
+    const previous = rec({
+      status: "generating",
+      lease_token: "worker-a",
+      lease_expires: new Date(Date.now() + 600000).toISOString(),
+    })
+    artwork.assertUpdate({
+      record: rec({ status: "failed", lease_token: "worker-b" }, previous),
+    })
+  })
+
+  it("approves a row whose provenance is complete (expected)", () => {
+    const complete = { image: "a.png" }
+    for (const f of promptLib.PROVENANCE_FIELDS) complete[f] = "x"
+    complete.seed = 7
+    const previous = rec(Object.assign({ status: "review" }, complete))
+    artwork.assertUpdate({
+      record: rec(Object.assign({ status: "approved" }, complete), previous),
+    })
+  })
+})
+
+describe("artwork_lifecycle_lib.stampCreate carries the request's own fields", () => {
+  function halifaxApp() {
+    const day = rec({
+      id: "day3",
+      port_name: "Halifax",
+      country: "Canada",
+      kind: "port",
+      date: "2026-09-28",
+      trip: "trip1",
+    })
+    day.collection = () => ({ name: "days" })
+    return artworkApp({
+      "days/day3": day,
+      "trips/trip1": rec({ id: "trip1", start: "2026-09-26" }),
+    })
+  }
+
+  it("keeps a retry's attempt number and re-seeds from it (edge)", () => {
+    const first = rec({
+      subject_collection: "days",
+      subject_id: "day3",
+      role: "postcard",
+    })
+    artwork.stampCreate({ app: halifaxApp(), record: first })
+    const retry = rec({
+      subject_collection: "days",
+      subject_id: "day3",
+      role: "postcard",
+      attempt: 3,
+    })
+    artwork.stampCreate({ app: halifaxApp(), record: retry })
+    assert.equal(first.fields.attempt, 1)
+    assert.equal(retry.fields.attempt, 3)
+    // A different attempt is a different render of the same subject.
+    assert.equal(retry.fields.subject_key, first.fields.subject_key)
+    assert.notEqual(retry.fields.seed, first.fields.seed)
+  })
+
+  it("takes a curator's prompt override as the prompt source (edge)", () => {
+    const record = rec({
+      subject_collection: "days",
+      subject_id: "day3",
+      role: "postcard",
+      prompt_override: "A grey harbour morning in watercolour, wide paper margin.",
+    })
+    artwork.stampCreate({ app: halifaxApp(), record: record })
+    assert.equal(record.fields.prompt_source, "override")
+    assert.match(record.fields.prompt, /grey harbour morning/)
+  })
+
+  it("stamps nothing but the blanks when no subject is named (boundary)", () => {
+    // A create with no subject_id cannot look anything up. It must still fail
+    // through fillArtworkCreate's own validation rather than a lookup raise.
+    assert.throws(
+      () =>
+        artwork.stampCreate({
+          app: halifaxApp(),
+          record: rec({ subject_collection: "days", role: "postcard" }),
+        }),
+      /artwork create: /
+    )
   })
 })
 
