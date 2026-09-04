@@ -78,6 +78,12 @@ $files = @(
   "reminders_eval_lib.js",
   "reminders_util.js",
   "reminders_deliver.pb.js",
+  # TDD step 2b.5: task_cutover_lib.js, reminders_util.js and
+  # reminders_lib.js read concern-key policy from this pack instead of
+  # each holding its own string literal. Ship them without it and the
+  # first task write on the destination throws at require time.
+  "task_policy_pack.js",
+  "task_policy_lib.js",
   "task_cutover_lib.js",
   "entry_rules_lib.js",
   "entry_rules_pack.js",

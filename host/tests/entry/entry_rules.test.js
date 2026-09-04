@@ -108,7 +108,13 @@ function keysFor(prompts, travelerId) {
 
 describe("entry rules pack + library", () => {
   it("ACTIVE_PACK_VERSION matches pack", () => {
-    assert.equal(ACTIVE_PACK_VERSION, "2026.08.1")
+    // 2026.08.1 -> 2026.09.1 at TDD step 2b.5 (gap S34): the pack gained
+    // deadline_modes, check_kinds, passport_check_kinds, emit_conditions and
+    // non_regime_countries, which used to be code tables. `observed_on` stays
+    // 2026-08-11 because no entry RULE was re-observed - only the vocabulary
+    // moved - and design brief 03 calls each version file an immutable
+    // snapshot, so the addition is a new file rather than an edit to that one.
+    assert.equal(ACTIVE_PACK_VERSION, "2026.09.1")
     assert.equal(pack.pack_version, ACTIVE_PACK_VERSION)
     assert.equal(pack.observed_on, "2026-08-11")
     assert.match(pack.disclaimer, /not legal advice/i)

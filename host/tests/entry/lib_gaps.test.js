@@ -239,13 +239,17 @@ describe("entry_rules_lib pack, visits, and deadlines", () => {
       /unmapped country/
     )
     assert.deepEqual(entry.resolveRegimeVisits(null, entry.loadPack()), [])
+    // A pack whose regime declares no match_countries maps nothing to it. This
+    // used to return an array, because normalizeCountry read a STATIC map and
+    // ignored the pack it was handed, with a second case-folding loop behind
+    // it as a fallback. TDD step 2b.5 derives the map from the pack passed in,
+    // so a regime with no countries genuinely matches no country.
     const pack = JSON.parse(JSON.stringify(entry.loadPack()))
     pack.regimes[0].match_countries = null
-    const viaMatch = entry.resolveRegimeVisits(
-      [{ date: "2026-09-29", country: "Canada" }],
-      pack
+    assert.throws(
+      () => entry.resolveRegimeVisits([{ date: "2026-09-29", country: "Canada" }], pack),
+      /unmapped country/
     )
-    assert.ok(Array.isArray(viaMatch))
   })
 
   it("buildEntryPrompts covers nationality, deadline, and passport kinds (expected)", () => {

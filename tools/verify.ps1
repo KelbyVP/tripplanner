@@ -139,6 +139,7 @@ try {
     @{ Script = "host/tools/sync-walk-methods.mjs"; Fail = "walk method JSON/JS twin drift (sync-walk-methods failed)"; LogName = "sync-walk-methods" },
     @{ Script = "host/tools/sync-vocabulary.mjs"; Fail = "vocabulary pack JSON/JS twin drift (sync-vocabulary failed)"; LogName = "sync-vocabulary" },
     @{ Script = "host/tools/sync-timeline.mjs"; Fail = "timeline pack JSON/JS twin drift (sync-timeline failed)"; LogName = "sync-timeline" },
+    @{ Script = "host/tools/sync-task-policy.mjs"; Fail = "task policy JSON/JS twin drift (sync-task-policy failed)"; LogName = "sync-task-policy" },
     @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
@@ -268,11 +269,13 @@ try {
     "host/tests/reminders/upsert_membership.test.js",
     "host/tests/reminders/util_cutover.test.js",
     "host/tests/reminders/notice_map.test.js",
+    "host/tests/reminders/task_policy.test.js",
     "host/tests/reminders/pr3_wire.test.js",
     "host/tests/reminders/task_status_model_hook.test.js",
     "host/tests/reminders/integration.test.js",
     "host/tests/entry/entry_rules.test.js",
     "host/tests/entry/lib_gaps.test.js",
+    "host/tests/entry/pack_vocabulary.test.js",
     "host/tests/entry/seed_bundle.test.js",
     "host/tests/cash/cash_planner.test.js",
     "host/tests/cash/planner_gaps.test.js",

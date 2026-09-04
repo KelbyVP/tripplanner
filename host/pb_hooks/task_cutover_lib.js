@@ -8,13 +8,21 @@
  */
 
 var cash = require("./cash_planner_lib.js")
+var policy = require("./task_policy_lib.js")
 
 function asId(v) {
   return cash.asId(v)
 }
 
-function isCashOrderConcern(ckey) {
-  return String(ckey || "").indexOf(":cash_order") >= 0
+/**
+ * TDD step 2b.5 (gap S34): this was `indexOf(":cash_order") >= 0`, a policy
+ * keyed on a substring in code. The namespace and its scope_bound flag are
+ * pack rows now, so a second amount-bearing namespace is a row rather than a
+ * second literal in this file - and the name no longer claims there can only
+ * ever be one.
+ */
+function isScopeBoundConcern(ckey) {
+  return policy.isScopeBound(ckey)
 }
 
 /**
@@ -26,7 +34,7 @@ function isCashOrderConcern(ckey) {
  * @returns {object} shallow copy of notice (possibly with detail stripped)
  */
 function sanitizeCashOrderNotice(notice, tripPrimaryScopeId) {
-  if (!notice || !isCashOrderConcern(notice.concern_key)) {
+  if (!notice || !isScopeBoundConcern(notice.concern_key)) {
     return notice
   }
   var out = Object.assign({}, notice)
@@ -72,16 +80,12 @@ function planTaskUpsert(existing, notice) {
   var existScope = asId(existing.scope_id || existing.scope)
   var wantScope = asId(notice.scope_id)
 
-  if (
-    isCashOrderConcern(notice.concern_key) &&
-    existScope &&
-    wantScope &&
-    existScope !== wantScope
-  ) {
+  var boundId = policy.scopeBoundIdOf(notice.concern_key)
+  if (boundId && existScope && wantScope && existScope !== wantScope) {
     return {
       action: "delete_then_create",
       notice: notice,
-      reason: "cash_order_scope_mismatch",
+      reason: boundId + "_scope_mismatch",
     }
   }
 
@@ -89,7 +93,7 @@ function planTaskUpsert(existing, notice) {
 }
 
 module.exports = {
-  isCashOrderConcern: isCashOrderConcern,
+  isScopeBoundConcern: isScopeBoundConcern,
   sanitizeCashOrderNotice: sanitizeCashOrderNotice,
   planTaskUpsert: planTaskUpsert,
   asId: asId,

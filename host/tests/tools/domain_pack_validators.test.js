@@ -19,12 +19,17 @@ import {
   validatePack as validateTimeline,
   defaultPaths as timelinePaths,
 } from "../../tools/sync-timeline.mjs"
+import {
+  validatePack as validateTaskPolicy,
+  defaultPaths as taskPolicyPaths,
+} from "../../tools/sync-task-policy.mjs"
 import { existsSync } from "node:fs"
 
 const require = createRequire(import.meta.url)
 const root = repoRoot()
 const vocab = require(join(root, "host/pb_hooks/vocabulary_pack.js"))
 const timeline = require(join(root, "host/pb_hooks/timeline_pack.js"))
+const taskPolicy = require(join(root, "host/pb_hooks/task_policy_pack.js"))
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
@@ -326,6 +331,7 @@ describe("both sync tools resolve their own pair of files", () => {
   const cases = [
     ["vocabulary", vocabularyPaths, "VOCABULARY_PACK_JSON", "VOCABULARY_PACK_JS"],
     ["timeline", timelinePaths, "TIMELINE_PACK_JSON", "TIMELINE_PACK_JS"],
+    ["task policy", taskPolicyPaths, "TASK_POLICY_JSON", "TASK_POLICY_JS"],
   ]
 
   for (const [name, paths, jsonEnv, jsEnv] of cases) {
@@ -352,4 +358,95 @@ describe("both sync tools resolve their own pair of files", () => {
       }
     })
   }
+})
+
+describe("sync-task-policy validatePack", () => {
+  const issues = (mutate) => issuesFor(validateTaskPolicy, mutate, taskPolicy)
+
+  it("accepts the shipped pack (expected)", () => {
+    const result = validateTaskPolicy(taskPolicy)
+    assert.deepEqual(result.issues, [])
+    assert.equal(result.ok, true)
+  })
+
+  it("refuses a missing pack or an empty policy list (error)", () => {
+    assert.deepEqual(validateTaskPolicy(null).issues, ["missing pack"])
+    assert.match(issues((p) => { p.policies = [] }).join("|"), /policies is missing or empty/)
+    assert.match(issues((p) => { delete p.policies }).join("|"), /policies is missing or empty/)
+  })
+
+  it("refuses a missing default_source, which sourceFor needs (error)", () => {
+    assert.match(
+      issues((p) => { p.default_source = "" }).join("|"),
+      /default_source is missing/
+    )
+  })
+
+  it("refuses a row that is not an object, or has no id (error)", () => {
+    assert.match(issues((p) => { p.policies[0] = null }).join("|"), /not an object/)
+    assert.match(issues((p) => { delete p.policies[0].id }).join("|"), /has no id/)
+  })
+
+  it("refuses a duplicated id or token (edge)", () => {
+    assert.match(
+      issues((p) => { p.policies[1].id = p.policies[0].id }).join("|"),
+      /appears twice/
+    )
+    assert.match(
+      issues((p) => { p.policies[1].token = p.policies[0].token }).join("|"),
+      /token .* appears twice/
+    )
+  })
+
+  it("refuses a match that is neither prefix nor contains (error)", () => {
+    assert.match(issues((p) => { p.policies[0].match = "regex" }).join("|"), /match must be/)
+    assert.match(issues((p) => { delete p.policies[0].match }).join("|"), /match must be/)
+  })
+
+  it("refuses a missing token (error)", () => {
+    assert.match(issues((p) => { p.policies[0].token = "" }).join("|"), /has no token/)
+  })
+
+  it("refuses a flag that is absent rather than false (edge)", () => {
+    // An absent boolean is falsy, so a row that forgot scope_bound would read
+    // as "not scope bound" and a cash order would be updated across a scope
+    // boundary instead of recreated.
+    for (const flag of ["stamps_document_on_confirm", "scope_bound"]) {
+      assert.match(
+        issues((p) => { delete p.policies[0][flag] }).join("|"),
+        new RegExp("does not declare " + flag)
+      )
+      assert.match(
+        issues((p) => { p.policies[0][flag] = "yes" }).join("|"),
+        new RegExp("does not declare " + flag)
+      )
+    }
+  })
+
+  it("refuses a non-string source and a missing why (error)", () => {
+    assert.match(issues((p) => { p.policies[0].source = 1 }).join("|"), /source must be a string/)
+    assert.match(issues((p) => { p.policies[0].why = "short" }).join("|"), /has no real why/)
+    assert.match(issues((p) => { delete p.policies[0].why }).join("|"), /has no real why/)
+  })
+})
+
+describe("task policy lookups, at the edges", () => {
+  const policy = require(join(root, "host/pb_hooks/task_policy_lib.js"))
+
+  it("names the scope-bound namespace it matched (expected)", () => {
+    assert.equal(policy.scopeBoundIdOf("trip:t1:cash_order"), "cash_order")
+    assert.equal(policy.scopeBoundIdOf("trip:t1:checkin"), "")
+    assert.equal(policy.scopeBoundIdOf(""), "")
+  })
+
+  it("returns every namespace a key matches, in pack order (edge)", () => {
+    const both = policy.policiesFor("trip:t1:cash_order").map((row) => row.id)
+    assert.deepEqual(both, ["trip", "cash_order"])
+    assert.deepEqual(policy.policiesFor("watch:d1:1").map((r) => r.id), ["watch"])
+    assert.deepEqual(policy.policiesFor("nothing"), [])
+  })
+
+  it("stamps its own pack version (expected)", () => {
+    assert.equal(policy.PACK_VERSION, taskPolicy.pack_version)
+  })
 })

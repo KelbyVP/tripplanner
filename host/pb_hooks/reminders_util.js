@@ -99,11 +99,14 @@ function shouldResend(task, today, resendAfterDays) {
 }
 
 /**
- * Confirm stamp gate: only concern keys that start with watch: update documents.
- * entry: never stamps. Trip passport prompts reuse watch: keys and must stamp.
+ * Confirm stamp gate: only a namespace that declares it updates documents.
+ * Trip passport prompts reuse watch: keys deliberately, and so they stamp.
+ *
+ * TDD step 2b.5 (gap S34): this was `indexOf("watch:") === 0`, a policy keyed
+ * on a prefix in code, with the set of namespaces named nowhere.
  */
 function shouldStampDocumentOnConfirm(concernKey) {
-  return String(concernKey || "").indexOf("watch:") === 0
+  return loadHook("task_policy_lib.js").stampsDocumentOnConfirm(concernKey)
 }
 
 function asIdList(val) {

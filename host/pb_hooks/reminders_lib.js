@@ -20,6 +20,8 @@
  */
 var DEFAULT_WATCH = require("./vocabulary_pack.js").default_watch
 
+var taskPolicy = require("./task_policy_lib.js")
+
 function parseUTC(iso) {
   if (!iso || typeof iso !== "string") return null
   var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
@@ -189,10 +191,12 @@ function evaluate(input) {
         pr.concern_key ||
         ("trip:" + asId(trip.id || "t") + ":" + (pr.concern || pr.title || i))
 
-      // Prefer explicit source; defensive: entry: keys without source => entry.
+      // Prefer explicit source; otherwise the concern key's namespace decides.
+      // TDD step 2b.5 (gap S34): this read `indexOf("entry:") === 0 ? "entry"
+      // : "trip"`, a third policy keyed on a literal in a third file.
       var source = pr.source
       if (!source) {
-        source = String(ckey).indexOf("entry:") === 0 ? "entry" : "trip"
+        source = taskPolicy.sourceFor(ckey)
       }
 
       var notice = {

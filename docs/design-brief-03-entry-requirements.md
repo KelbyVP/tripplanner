@@ -191,7 +191,7 @@ Every rule and every emitted notice carries an **authority level**. Enum is clos
 ```
 kit/data/entry_rules/
   packs/
-    2026.08.1.json          # immutable version snapshot
+    2026.09.1.json          # immutable version snapshot (2026.08.1 superseded at TDD step 2b.5)
   README.md                 # curator notes: how to bump, official links to re-check
 ```
 
@@ -1123,7 +1123,7 @@ Architecture claims in Background were re-verified against the tree for this rev
 | | |
 |---|---|
 | **Title** | Add curated entry-rule pack and pure `entry_rules_lib` |
-| **Files** | `kit/data/entry_rules/packs/2026.08.1.json`, `kit/data/entry_rules/README.md`, `host/pb_hooks/entry_rules_pack.js`, `host/pb_hooks/entry_rules_lib.js`, `host/tests/entry/entry_rules.test.js`, `tools/verify.ps1`, **`host/tools/sync-entry-pack.mjs` (required)** |
+| **Files** | `kit/data/entry_rules/packs/2026.09.1.json`, `kit/data/entry_rules/README.md`, `host/pb_hooks/entry_rules_pack.js`, `host/pb_hooks/entry_rules_lib.js`, `host/tests/entry/entry_rules.test.js`, `tools/verify.ps1`, **`host/tools/sync-entry-pack.mjs` (required)** |
 | **Depends on** | None |
 | **Description** | Escape regimes with **corrected Canada rules** (no US eTA-required). Implement party-aware `buildEntryPrompts`, pinned `selectTripParty` algorithm, regime visits, BNF helpers, `passportMeetsRule` (tests only for always-emit checks — emit ignores `ok` in v1). Pure tests use `DAY_DEFS` only (no live PB), including DAY_DEFS country-coverage and detail-length smoke. Assert US+cruise does not emit eTA-required. **Gate must fail on JSON/JS pack drift.** Migrations still 4/4. |
 

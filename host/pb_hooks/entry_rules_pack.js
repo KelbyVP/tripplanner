@@ -1,11 +1,38 @@
 /**
  * Entry rules pack twin (Brief 03 PR1).
- * Keep in sync with data/entry_rules/packs/2026.08.1.json via tools/sync-entry-pack.mjs
+ * Keep in sync with kit/data/entry_rules/packs/2026.09.1.json via host/tools/sync-entry-pack.mjs
  */
 module.exports = {
-  "pack_version": "2026.08.1",
+  "pack_version": "2026.09.1",
   "observed_on": "2026-08-11",
   "disclaimer": "Checklist data for planning. Not legal advice. Verify official sources before travel.",
+  "deadline_modes": [
+    "area_exit",
+    "first_regime_entry",
+    "trip_end",
+    "trip_start",
+    "trip_start_minus_days"
+  ],
+  "check_kinds": [
+    "curator_recheck",
+    "passport_issue_date_needed",
+    "passport_valid_on_entry",
+    "passport_validity_rule",
+    "process_awareness",
+    "regime_checklist",
+    "travel_auth"
+  ],
+  "passport_check_kinds": [
+    "passport_valid_on_entry",
+    "passport_validity_rule",
+    "passport_issue_date_needed"
+  ],
+  "emit_conditions": [
+    "issue_date_missing"
+  ],
+  "non_regime_countries": [
+    "USA"
+  ],
   "sources": [
     {
       "id": "travel_gc_ca_eta",
@@ -114,7 +141,8 @@ module.exports = {
           "detail_template": "Add passport issue date so Schengen issue-age rules can be checked. Official: {source_url}",
           "source_ids": [
             "eu_ees"
-          ]
+          ],
+          "emit_when": "issue_date_missing"
         },
         {
           "id": "ees",

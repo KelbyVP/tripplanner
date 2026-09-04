@@ -13,25 +13,41 @@ var asId = reminders.asId
 var parseUTC = reminders.parseUTC
 var formatUTC = reminders.formatUTC
 
-var ACTIVE_PACK_VERSION = "2026.08.1"
+var ACTIVE_PACK_VERSION = "2026.09.1"
 
-/** Fixture / seed country string -> regime id (static Escape map). */
-var COUNTRY_TO_REGIME = {
-  Canada: "canada",
-  Portugal: "schengen",
-  Spain: "schengen",
-  "UK territory": "gibraltar",
-  Gibraltar: "gibraltar",
+/**
+ * Fixture / seed country string -> regime id.
+ *
+ * TDD step 2b.5 (gap S34): this was a static table the pack had to agree with,
+ * and `assertCountryMapsConsistent` existed to check that agreement - a gate
+ * over a duplication rather than an end to it. It is DERIVED from the pack's
+ * own `regimes[].match_countries` now, so the two cannot disagree. It stays a
+ * plain mutable object because tests plant a country in it to drive the
+ * consistency check's failure paths.
+ */
+function countryMapFrom(pack) {
+  var map = {}
+  var regimes = (pack && pack.regimes) || []
+  for (var i = 0; i < regimes.length; i++) {
+    var matches = regimes[i].match_countries || []
+    for (var m = 0; m < matches.length; m++) {
+      map[matches[m]] = regimes[i].id
+    }
+  }
+  return map
 }
 
-/** Case-insensitive index of COUNTRY_TO_REGIME keys. */
-var COUNTRY_TO_REGIME_CI = {}
-;(function buildCountryCi() {
-  var keys = Object.keys(COUNTRY_TO_REGIME)
+/** Case-fold index of a country map's keys. */
+function countryIndexFrom(map) {
+  var index = {}
+  var keys = Object.keys(map)
   for (var i = 0; i < keys.length; i++) {
-    COUNTRY_TO_REGIME_CI[keys[i].toLowerCase()] = COUNTRY_TO_REGIME[keys[i]]
+    index[keys[i].toLowerCase()] = map[keys[i]]
   }
-})()
+  return index
+}
+
+var COUNTRY_TO_REGIME = countryMapFrom(packModule)
 
 /** Common non-alpha-2 inputs -> ISO 3166-1 alpha-2 (uppercase). */
 var NATIONALITY_ALIASES = {
@@ -54,16 +70,37 @@ function loadPack(override) {
   return pack
 }
 
-function normalizeCountry(str) {
+/**
+ * Country string -> regime id, case-folded.
+ *
+ * `pack` is optional and defaults to the module's own. Passing one matters:
+ * before step 2b.5 this read a static map whatever pack the caller handed in,
+ * so an override pack's countries normalized to "" and `resolveRegimeVisits`
+ * found no visit at all for them.
+ */
+/** True when the pack declares this country as carrying no entry regime. */
+function isNonRegimeCountry(country, pack) {
+  var list = (pack && pack.non_regime_countries) || packModule.non_regime_countries || []
+  var lower = String(country || "").trim().toLowerCase()
+  if (!lower) return false
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i]).toLowerCase() === lower) return true
+  }
+  return false
+}
+
+function normalizeCountry(str, pack) {
   if (str == null) return ""
   var s = String(str).trim()
   if (!s) return ""
-  if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME, s)) {
-    return COUNTRY_TO_REGIME[s]
+  var map = pack ? countryMapFrom(pack) : COUNTRY_TO_REGIME
+  if (Object.prototype.hasOwnProperty.call(map, s)) {
+    return map[s]
   }
+  var index = countryIndexFrom(map)
   var lower = s.toLowerCase()
-  if (Object.prototype.hasOwnProperty.call(COUNTRY_TO_REGIME_CI, lower)) {
-    return COUNTRY_TO_REGIME_CI[lower]
+  if (Object.prototype.hasOwnProperty.call(index, lower)) {
+    return index[lower]
   }
   return ""
 }
@@ -140,25 +177,14 @@ function resolveRegimeVisits(days, pack) {
     var date = day.date ? String(day.date).slice(0, 10) : ""
     if (!date || !parseUTC(date)) continue
 
-    var regimeId = normalizeCountry(country)
-    if (!regimeId) {
-      var countryLower = country.toLowerCase()
-      for (var r = 0; r < pack.regimes.length; r++) {
-        var matches = Array.isArray(pack.regimes[r].match_countries)
-          ? pack.regimes[r].match_countries
-          : []
-        for (var m = 0; m < matches.length; m++) {
-          if (String(matches[m]).toLowerCase() === countryLower) {
-            regimeId = pack.regimes[r].id
-            break
-          }
-        }
-        if (regimeId) break
-      }
-    }
+    // Reading THIS pack, not the module's. The second, case-folding loop that
+    // used to sit here existed only because normalizeCountry ignored the pack
+    // it was handed; step 2b.5 removed that, so the loop was a copy of it.
+    var regimeId = normalizeCountry(country, pack)
     if (!regimeId || !regimeById[regimeId]) {
-      // Embark origin is not an entry regime.
-      if (country.toLowerCase() === "usa") continue
+      // A country the pack declares as no entry regime at all - the embark
+      // origin - is skipped rather than thrown on. Pack data, not a literal.
+      if (isNonRegimeCountry(country, pack)) continue
       throw new Error("unmapped country: " + JSON.stringify(country))
     }
     if (!daysByRegime[regimeId]) daysByRegime[regimeId] = []
@@ -472,22 +498,54 @@ function regimeNeedsIssueDate(regime) {
   return false
 }
 
-function resolveDeadline(mode, tripPlain, visit, check) {
-  var start = tripPlain.start ? String(tripPlain.start).slice(0, 10) : ""
-  var end = tripPlain.end ? String(tripPlain.end).slice(0, 10) : ""
-  if (mode === "first_regime_entry") return visit.firstEntryDate
-  if (mode === "trip_start") return start
-  if (mode === "trip_end") return end
-  if (mode === "area_exit") return visit.lastExitDate
-  if (mode === "trip_start_minus_days") {
+/**
+ * One resolver per deadline mode.
+ *
+ * TDD step 2b.5 (gap S34): this was an if-chain of five mode names the pack was
+ * free to disagree with. The mode NAMES are pack data (`deadline_modes`) and
+ * the arithmetic stays code, because arithmetic is not data. sync-entry-pack
+ * refuses a pack that declares a mode with no resolver, a resolver with no
+ * declared mode, or a check naming a mode the pack does not declare - so the
+ * table and the pack cannot drift in either direction.
+ */
+var DEADLINE_RESOLVERS = {
+  first_regime_entry: function (trip, visit) {
+    return visit.firstEntryDate
+  },
+  trip_start: function (trip) {
+    return trip.start
+  },
+  trip_end: function (trip) {
+    return trip.end
+  },
+  area_exit: function (trip, visit) {
+    return visit.lastExitDate
+  },
+  trip_start_minus_days: function (trip, visit, check) {
     var off =
       typeof check.deadline_offset_days === "number" &&
       isFinite(check.deadline_offset_days)
         ? Math.trunc(check.deadline_offset_days)
         : 0
-    return addDays(start, -off)
+    return addDays(trip.start, -off)
+  },
+}
+
+function resolveDeadline(mode, tripPlain, visit, check) {
+  var resolver = Object.prototype.hasOwnProperty.call(DEADLINE_RESOLVERS, mode)
+    ? DEADLINE_RESOLVERS[mode]
+    : null
+  if (!resolver) {
+    throw new Error("unknown deadline_mode: " + JSON.stringify(mode))
   }
-  throw new Error("unknown deadline_mode: " + JSON.stringify(mode))
+  return resolver(
+    {
+      start: tripPlain.start ? String(tripPlain.start).slice(0, 10) : "",
+      end: tripPlain.end ? String(tripPlain.end).slice(0, 10) : "",
+    },
+    visit,
+    check
+  )
 }
 
 function resolveScopeId(tripPlain, traveler, passport) {
@@ -500,12 +558,37 @@ function resolveScopeId(tripPlain, traveler, passport) {
   return asId(tripPlain.scope_id || tripPlain.scope) || null
 }
 
+/**
+ * TDD step 2b.5 (gap S34): three check kinds spelled here, and the same three
+ * spelled in the pack, with nothing comparing them. The pack declares them.
+ */
+/**
+ * One predicate per emit condition. The pack names which checks use which; the
+ * arithmetic stays here, because arithmetic is not data.
+ */
+var EMIT_CONDITIONS = {
+  issue_date_missing: function (ctx) {
+    var needs = regimeNeedsIssueDate(ctx.regime)
+    var issuedMissing = !(ctx.passport && ctx.passport.issued_on)
+    return needs && issuedMissing
+  },
+}
+
+/** A check with no `emit_when` always emits; an unknown one is a boot defect. */
+function emitConditionMet(check, ctx) {
+  var name = check && check.emit_when
+  if (!name) return true
+  var predicate = Object.prototype.hasOwnProperty.call(EMIT_CONDITIONS, name)
+    ? EMIT_CONDITIONS[name]
+    : null
+  if (!predicate) {
+    throw new Error("unknown emit_when: " + JSON.stringify(name))
+  }
+  return predicate(ctx)
+}
+
 function isPassportKind(kind) {
-  return (
-    kind === "passport_valid_on_entry" ||
-    kind === "passport_validity_rule" ||
-    kind === "passport_issue_date_needed"
-  )
+  return (packModule.passport_check_kinds || []).indexOf(kind) >= 0
 }
 
 /**
@@ -573,10 +656,12 @@ function buildEntryPrompts(tripPlain, days, partyTravelers, documents, pack) {
         var check = checks[c]
         if (!nationalityAllowed(check, nationality)) continue
 
-        if (check.kind === "passport_issue_date_needed") {
-          var needs = regimeNeedsIssueDate(regime)
-          var issuedMissing = !(passport && passport.issued_on)
-          if (!(needs && issuedMissing)) continue
+        // TDD step 2b.5 (gap S34): this branched on the literal check kind
+        // `passport_issue_date_needed`. The CONDITION is named by the pack row
+        // (`emit_when`) and the predicate is code, the same split the deadline
+        // modes take; sync-entry-pack holds the two tables to each other.
+        if (!emitConditionMet(check, { regime: regime, passport: passport })) {
+          continue
         }
 
         // always_until_confirmed: ignore passportMeetsRule.ok (v1)
@@ -687,4 +772,10 @@ module.exports = {
   addYears: addYears,
   assertCountryMapsConsistent: assertCountryMapsConsistent,
   COUNTRY_TO_REGIME: COUNTRY_TO_REGIME,
+  DEADLINE_RESOLVERS: DEADLINE_RESOLVERS,
+  isNonRegimeCountry: isNonRegimeCountry,
+  resolveDeadline: resolveDeadline,
+  isPassportKind: isPassportKind,
+  EMIT_CONDITIONS: EMIT_CONDITIONS,
+  emitConditionMet: emitConditionMet,
 }
