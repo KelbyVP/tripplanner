@@ -553,6 +553,13 @@ if ($leftoverEnabled) {
         }
         foreach ($entry in $entries) {
             if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+            # git's own store is never product structure, and whether it is a
+            # directory or a file is a git implementation detail: in a linked
+            # worktree .git is a FILE holding "gitdir: ...". Skipping it only
+            # in the PSIsContainer branch below therefore failed every linked
+            # worktree with ".git is not mapped" - no unique home, not in
+            # allow, and never gitignored, because git does not ignore itself.
+            if ($entry.Name -eq ".git") { continue }
             $rel = RepoRel $entry.FullName
             $display = $rel
             if ($entry.PSIsContainer) { $display = "$rel/" }

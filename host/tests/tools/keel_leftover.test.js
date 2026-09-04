@@ -199,6 +199,26 @@ describe("keel-check leftover mapping", () => {
     }
   })
 
+  it("passes a linked worktree, where .git is a file (expected)", () => {
+    // In a linked git worktree .git is a file holding "gitdir: ...", not a
+    // directory. The leftover scan skipped .git only inside the PSIsContainer
+    // branch, so the file fell through to the mapping checks: no unique home,
+    // not in allow, and never gitignored (git does not ignore its own store).
+    // Every worktree therefore failed with ".git is not mapped", which is why
+    // the 2026-09-03 B-2 gate run could not measure from a worktree at all.
+    const dir = mkdtempSync(join(tmpdir(), "tp-keel-left-gitfile-"))
+    try {
+      seedKernel(dir)
+      seedFeature(dir, "today")
+      write(dir, ".git", "gitdir: /nowhere/.git/worktrees/x\n")
+      const proc = runCheck(dir)
+      assert.equal(proc.status, 0, combined(proc))
+      assert.match(combined(proc), /keel-check: ok/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it("fails tools/extra.mjs when allow lists only the six tools files (expected)", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-keel-left-tools-"))
     try {
