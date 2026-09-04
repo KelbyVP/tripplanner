@@ -198,6 +198,12 @@ describe("seed-escape-artwork CLI", () => {
     assert.match(cliSrc, /formatSeedArtworkLog|created.*skipped/)
     assert.match(libSrc, /formatSeedArtworkLog|OK seed-escape-artwork created/)
     assert.match(libSrc, /requestArtwork/)
-    assert.match(cliSrc, /100\.102\.12\.105:8091/)
+    // This line used to assert the OPPOSITE: that the CLI carried
+    // `process.env.TP_URL || "http://100.102.12.105:8091"`. It was pinning the
+    // defect TDD step 2.5 removes - the tool wrote to production when TP_URL
+    // was unset. It connects through host/tools/lib/pb-connect.mjs now, which
+    // has no fallback; host/tests/tools/pb_bootstrap.test.js owns the sweep.
+    assert.match(cliSrc, /connectAdmin/)
+    assert.doesNotMatch(cliSrc, /100\.102\.12\.105/)
   })
 })

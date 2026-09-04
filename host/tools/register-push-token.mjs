@@ -9,9 +9,8 @@
  * Args: --token=... --user=email --scope=id (optional personal scope)
  *        --platform=android|other
  */
-import PocketBase from "pocketbase"
+import { connectAdmin } from "./lib/pb-connect.mjs"
 
-const URL = process.env.TP_URL || "http://100.102.12.105:8091"
 const EMAIL = process.env.TP_ADMIN_EMAIL
 const PASS = process.env.TP_ADMIN_PASSWORD
 if (!EMAIL || !PASS) {
@@ -31,9 +30,7 @@ if (!token || token === true) {
   process.exit(2)
 }
 
-const pb = new PocketBase(URL)
-pb.autoCancellation(false)
-await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+const pb = await connectAdmin()
 
 let userId = args.userId
 if (!userId && args.user) {

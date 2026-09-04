@@ -10,13 +10,13 @@
  *
  * Never puts document names or expiry dates in notification text.
  */
-import PocketBase from "pocketbase"
 import { createRequire } from "node:module"
 import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { sendFcm, FCM_GENERIC_COPY } from "./fcm-send.mjs"
 import { pickAdmissibleAuthor } from "./lib/scope-author.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
+import { connectAdmin } from "./lib/pb-connect.mjs"
 
 const require = createRequire(import.meta.url)
 const util = require(
@@ -39,9 +39,7 @@ export async function run(opts = {}) {
       console.error("Set TP_ADMIN_EMAIL and TP_ADMIN_PASSWORD")
       process.exit(2)
     }
-    pb = new PocketBase(env.TP_URL)
-    pb.autoCancellation(false)
-    await pb.collection("_superusers").authWithPassword(EMAIL, PASS)
+    pb = await connectAdmin(env)
   }
 
   const today = util.todayUTC(opts.today)
