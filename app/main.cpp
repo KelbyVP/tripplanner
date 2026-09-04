@@ -5,6 +5,7 @@
 #include "ArtworkSession.h"
 #include "BlockedQmlNetwork.h"
 #include "Fonts.h"
+#include "FrameViewModel.h"
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
 #include "memories/MemoriesViewModel.h"
@@ -148,6 +149,7 @@ int main(int argc, char *argv[])
     PortsViewModel::setCreateAttach(&ArtworkSession::attachTo);
     PackViewModel::setCreateAttach(&ArtworkSession::attachTo);
     MemoriesViewModel::setCreateAttach(&ArtworkSession::attachTo);
+    FrameViewModel::setCreateAttach(&ArtworkSession::attachTo);
     ScreeningViewModel::setCreateAttach(&ArtworkSession::attachTo);
 
     const QStringList args = app.arguments();

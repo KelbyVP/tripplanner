@@ -13,6 +13,10 @@ qt_add_library(TripPlannerClient STATIC
     LeaveByNotifier.cpp
     DayIdentityCache.cpp
     SkinController.cpp
+    DestinationModel.cpp
+    LayoutService.cpp
+    ActionRegistry.cpp
+    FrameViewModel.cpp
     capture/CaptureIndex.cpp
     capture/CaptureHash.cpp
     capture/CaptureClock.cpp
@@ -45,6 +49,7 @@ qt_add_library(TripPlannerClient STATIC
     screening/ScreeningService.cpp
     screening/FileScreenMedia.cpp
     platform/PlatformServices.cpp
+    platform/PlatformCapabilities.cpp
     TripRepositorySignals.h
 )
 set_source_files_properties(capture/blockhash.c PROPERTIES LANGUAGE C)

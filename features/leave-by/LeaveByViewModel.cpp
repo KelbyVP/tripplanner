@@ -1,4 +1,6 @@
 #include "LeaveByViewModel.h"
+
+#include "SemanticPalette.h"
 #include "FixtureRepository.h"
 #include "ITripRepository.h"
 #include "LeaveByWalkPack.h"
@@ -381,7 +383,10 @@ void LeaveByViewModel::refreshGroupRows()
     const SkinTokens &tokens = SkinController::instance()->tokens();
     const auto push = [&rows, &tokens](const QString &line, const QString &dot) {
         const bool behind = dot == QLatin1String("warn") || dot == QLatin1String("alert");
-        rows.push_back({line, behind, behind ? tokens.warn : tokens.navy});
+        rows.push_back({line, behind,
+                        SemanticPalette::colorFor(
+                            tokens, behind ? QStringLiteral("groupBehind")
+                                           : QStringLiteral("groupWithParty"))});
     };
 
     // K19. No leave-by, no group. A card that ranked people against a deadline
@@ -735,13 +740,10 @@ QString LeaveByViewModel::borderState() const
 
 QColor LeaveByViewModel::borderColor() const
 {
-    const SkinTokens &tokens = SkinController::instance()->tokens();
-    const QString state = borderState();
-    if (state == QLatin1String("alert"))
-        return tokens.alert;
-    if (state == QLatin1String("warn"))
-        return tokens.warn;
-    return tokens.ok;
+    // TDD 01 6.4.10, gap S6. The ladder word is this ViewModel's answer;
+    // what colour that word takes belongs to the palette, not here.
+    return SemanticPalette::colorFor(SkinController::instance()->tokens(),
+                                     borderState());
 }
 
 void LeaveByViewModel::setBufferMinutes(int minutes)

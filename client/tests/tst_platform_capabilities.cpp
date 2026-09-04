@@ -1,0 +1,106 @@
+// TDD 01 6.4.4 / step 3.7. Width decides structure; a capability decides
+// features. Theme.phoneChrome answered both questions with one operating-system
+// read, so a camera control and a layout shared a predicate that is right for
+// neither. The capability half lives here, named per capability, with the
+// platform table pure so both answers are testable on one machine.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+
+#include "platform/PlatformCapabilities.h"
+
+class TstPlatformCapabilities : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void androidIsThePhoneShell();
+    void windowsIsThePlanningMachine();
+    void anUnknownPlatformTakesTheDesktopAnswer();
+    void theCaseOfThePlatformNameDoesNotMatter();
+    void theSingletonTakesItsDefaultsFromThisMachine();
+    void anOverrideEmitsAndReverts();
+    void resetRestoresEveryCapability();
+};
+
+void TstPlatformCapabilities::androidIsThePhoneShell()
+{
+    // app-spec 3.3: capture is primary input on the phone, and the phone shell
+    // owns the whole screen. A keyboard is not assumed (app-spec 3.4).
+    const PlatformDefaults phone =
+        capabilityDefaultsFor(QStringLiteral("android"));
+    QVERIFY(phone.hasCamera);
+    QVERIFY(phone.ownsWholeScreen);
+    QVERIFY(!phone.hasKeyboard);
+}
+
+void TstPlatformCapabilities::windowsIsThePlanningMachine()
+{
+    // app-spec 3.3: Windows is import only, no capture control, full shortcut
+    // set. It runs in a window.
+    const PlatformDefaults desktop =
+        capabilityDefaultsFor(QStringLiteral("windows"));
+    QVERIFY(!desktop.hasCamera);
+    QVERIFY(!desktop.ownsWholeScreen);
+    QVERIFY(desktop.hasKeyboard);
+}
+
+void TstPlatformCapabilities::anUnknownPlatformTakesTheDesktopAnswer()
+{
+    // Anything that is not the phone shell is a windowed machine with a
+    // keyboard. Failing the other way would put a capture control on a device
+    // this project has never built for.
+    const PlatformDefaults other = capabilityDefaultsFor(QStringLiteral("linux"));
+    QVERIFY(!other.hasCamera);
+    QVERIFY(!other.ownsWholeScreen);
+    QVERIFY(other.hasKeyboard);
+    QCOMPARE(capabilityDefaultsFor(QString()).hasCamera, false);
+}
+
+void TstPlatformCapabilities::theCaseOfThePlatformNameDoesNotMatter()
+{
+    QVERIFY(capabilityDefaultsFor(QStringLiteral("Android")).hasCamera);
+    QVERIFY(capabilityDefaultsFor(QStringLiteral("ANDROID")).hasCamera);
+}
+
+void TstPlatformCapabilities::theSingletonTakesItsDefaultsFromThisMachine()
+{
+    PlatformCapabilities caps(nullptr);
+    const PlatformDefaults expected =
+        capabilityDefaultsFor(PlatformCapabilities::platformName());
+    QCOMPARE(caps.hasCamera(), expected.hasCamera);
+    QCOMPARE(caps.hasKeyboard(), expected.hasKeyboard);
+    QCOMPARE(caps.ownsWholeScreen(), expected.ownsWholeScreen);
+}
+
+void TstPlatformCapabilities::anOverrideEmitsAndReverts()
+{
+    PlatformCapabilities caps(nullptr);
+    QSignalSpy spy(&caps, &PlatformCapabilities::capabilitiesChanged);
+    const bool before = caps.hasCamera();
+    caps.setHasCameraForTest(!before);
+    QCOMPARE(caps.hasCamera(), !before);
+    QCOMPARE(spy.count(), 1);
+    // Setting the same value again is not a change and must not emit.
+    caps.setHasCameraForTest(!before);
+    QCOMPARE(spy.count(), 1);
+}
+
+void TstPlatformCapabilities::resetRestoresEveryCapability()
+{
+    PlatformCapabilities caps(nullptr);
+    const PlatformDefaults expected =
+        capabilityDefaultsFor(PlatformCapabilities::platformName());
+    caps.setHasCameraForTest(!expected.hasCamera);
+    caps.setHasKeyboardForTest(!expected.hasKeyboard);
+    caps.setOwnsWholeScreenForTest(!expected.ownsWholeScreen);
+    QSignalSpy spy(&caps, &PlatformCapabilities::capabilitiesChanged);
+    caps.resetForTest();
+    QCOMPARE(caps.hasCamera(), expected.hasCamera);
+    QCOMPARE(caps.hasKeyboard(), expected.hasKeyboard);
+    QCOMPARE(caps.ownsWholeScreen(), expected.ownsWholeScreen);
+    QCOMPARE(spy.count(), 1);
+}
+
+QTEST_MAIN(TstPlatformCapabilities)
+#include "tst_platform_capabilities.moc"

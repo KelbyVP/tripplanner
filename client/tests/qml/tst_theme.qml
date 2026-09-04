@@ -54,7 +54,45 @@ TestCase {
         compare(Theme.diaryCriticalRowHeight, 98)
         compare(Theme.diaryHeadDateOnly, 34)
         compare(Theme.diaryHeadWithAshore, 52)
-        compare(typeof Theme.phoneChrome, "boolean")
+        compare(Theme.phoneWidth, 400)
+    }
+
+    // TDD 01 step 3.7. Theme.phoneChrome answered a layout question with an
+    // operating-system read. Two singletons replaced it, and each answers one
+    // question. Theme keeps geometry and motion only.
+    function test_theme_holds_no_platform_predicate() {
+        compare(Theme.phoneChrome, undefined)
+    }
+
+    function test_viewport_resolves_structure_from_width() {
+        Viewport.setViewport(400, 900)
+        compare(Viewport.sizeClass, "compact")
+        compare(Viewport.compact, true)
+        compare(Viewport.navStyle, "bottom")
+        compare(Viewport.screenMarginDp, 16)
+        Viewport.setViewport(1600, 900)
+        compare(Viewport.sizeClass, "expanded")
+        compare(Viewport.paneCount, 3)
+        compare(Viewport.sheetStyle, "dialog")
+        compare(Viewport.screenMarginDp, 24)
+        Viewport.setViewport(400, 700)
+    }
+
+    function test_viewport_carries_the_dp_and_text_scale_units() {
+        Viewport.textScale = 1.0
+        compare(Viewport.dp(16), 16)
+        Viewport.textScale = 2.0
+        compare(Viewport.sp(16), 32)
+        // The catalogue clamps at the 200% ceiling app-spec 2.3 names.
+        Viewport.textScale = 9.0
+        compare(Viewport.textScale, 2.0)
+        Viewport.textScale = 1.0
+    }
+
+    function test_platform_names_each_capability() {
+        compare(typeof Platform.hasCamera, "boolean")
+        compare(typeof Platform.hasKeyboard, "boolean")
+        compare(typeof Platform.ownsWholeScreen, "boolean")
     }
 
     function test_programme_tokens_are_fixed() {
@@ -73,6 +111,6 @@ TestCase {
         compare(Theme.sheetCloseEasing, Easing.InCubic)
         verify(Theme.sheetFadeStart > 0 && Theme.sheetFadeStart < 1)
         compare(Theme.sheetScrimDuration, Theme.sheetOpenDuration)
-        verify(Theme.scrim.a > 0 && Theme.scrim.a < 1)
+        verify(Skin.scrim.a > 0 && Skin.scrim.a < 1)
     }
 }

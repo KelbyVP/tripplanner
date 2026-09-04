@@ -38,6 +38,11 @@ class SkinController : public QObject
     Q_PROPERTY(QString fontSerif READ fontSerif CONSTANT)
     Q_PROPERTY(QString fontSans READ fontSans CONSTANT)
     Q_PROPERTY(QString fontScript READ fontScript CONSTANT)
+    // TDD 01 6.4.10, gap S6. The two derived alphas Theme.qml used to compose.
+    // They are palette rows now, so nothing in QML writes Qt.rgba() over a skin
+    // token.
+    Q_PROPERTY(QColor marginRule READ marginRule NOTIFY skinChanged)
+    Q_PROPERTY(QColor scrim READ scrim NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -76,7 +81,14 @@ public:
 
     const SkinTokens &tokens() const { return m_tokens; }
 
-    /// One nav ink. selected × dark is resolved here, not in QML.
+    QColor marginRule() const;
+    QColor scrim() const;
+
+    /// A state word to a colour, through the one table (SemanticPalette).
+    /// QML asks with this rather than deriving a colour of its own.
+    Q_INVOKABLE QColor colorFor(const QString &state) const;
+
+    /// One nav ink. The selected x dark pair is resolved in the palette.
     Q_INVOKABLE QColor tabInk(bool selected, bool dark) const;
 
     Q_INVOKABLE void setSkin(const QString &id);

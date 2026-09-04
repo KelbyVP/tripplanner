@@ -196,6 +196,35 @@ if ($loopHits.Count -gt 0) {
 }
 Write-Host "PASS QEventLoop"
 
+# 1f) One owner of colour (TDD 01 6.4.10, gap S6). Colour resolution used to be
+# split across the catalogue, two ViewModels, SkinController and Theme.qml, so a
+# skin edit had to be chased through five files. kit/SemanticPalette is the one
+# table now, and QML asks it for a state rather than deriving a colour of its
+# own. Any Qt.rgba / Qt.darker / Qt.lighter / Qt.tint over a shipped screen is
+# that split coming back.
+$colorHits = @()
+$colorRoots = @(
+    (Join-Path $RepoRoot "app\qml"),
+    (Join-Path $RepoRoot "client\qml"),
+    (Join-Path $RepoRoot "features")
+)
+foreach ($colorRoot in $colorRoots) {
+    if (-not (Test-Path $colorRoot)) { continue }
+    Get-ChildItem -Path $colorRoot -Recurse -Include *.qml -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notmatch '[\\/]tests[\\/]'
+    } | ForEach-Object {
+        $hits = Select-String -Path $_.FullName -Pattern "Qt\.rgba\(|Qt\.darker\(|Qt\.lighter\(|Qt\.tint\("
+        foreach ($h in $hits) { $colorHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+    }
+}
+if ($colorHits.Count -gt 0) {
+    Write-Host "FAIL one-colour-owner assert"
+    Write-Host "  A screen derived a colour. Add a state to kit/SemanticPalette and ask for it."
+    $colorHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS one-colour-owner"
+
 # 1e) Capture monotonic clock (K39). mono_ms must keep counting while the
 # device sleeps. Four calls are refused.
 #
@@ -530,6 +559,18 @@ Set-Content -Path $testCmdPath -Value $testBuild -Encoding ASCII
 cmd /c $testCmdPath
 if ($LASTEXITCODE -ne 0) { Write-Fail "test build" }
 Write-Host "PASS test-build"
+
+# 6b) Width-class matrix (TDD 01 step 3.12, gap S32). This gate used to exercise
+# one form factor. The matrix suite drives the shell at every class app-spec 3.1
+# names and at 200 percent text scale, and the checker cross-checks the classes
+# it covers against the normative table in kit/LayoutCatalogue.cpp, so a class
+# cannot leave the matrix quietly. -SelfTest runs its own rejection cases first.
+$widthCheck = Join-Path $ClientTools "width_class_check.ps1"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $widthCheck -SelfTest
+if ($LASTEXITCODE -ne 0) { Write-Fail "width class checker failed its own cases" }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $widthCheck `
+    -RepoRoot $RepoRoot -TestBuildDir $TestBuildDir -CTestExe $CTestExe
+if ($LASTEXITCODE -ne 0) { Write-Fail "width-class-matrix" }
 
 # 7) Tests + line coverage in one run.
 # OpenCppCoverage drives ctest with --cover_children, so the per-test environment

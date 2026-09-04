@@ -7,6 +7,7 @@ class ITripRepository;
 class LeaveByViewModel;
 class PackViewModel;
 class PortsViewModel;
+class FrameViewModel;
 class MemoriesViewModel;
 class ScreeningViewModel;
 class TodayViewModel;
@@ -46,6 +47,7 @@ public:
     static void attachTo(PortsViewModel *viewModel);
     static void attachTo(PackViewModel *viewModel);
     static void attachTo(MemoriesViewModel *viewModel);
+    static void attachTo(FrameViewModel *viewModel);
     /// Brief 19 PR 5. Screening reads this device's capture index and
     /// nothing else - no channel, no repository, no session state - so this
     /// overload keeps no pointer and needs no willDestroy hook.

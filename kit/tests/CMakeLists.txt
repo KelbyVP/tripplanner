@@ -6,3 +6,13 @@ tp_add_cpp_test(tst_skin_catalogue tst_skin_catalogue.cpp
     LIBRARIES TripPlannerKit)
 tp_add_cpp_test(tst_sync_chip tst_sync_chip.cpp
     LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_destination_catalogue tst_destination_catalogue.cpp
+    LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_layout_catalogue tst_layout_catalogue.cpp
+    LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_action_catalogue tst_action_catalogue.cpp
+    LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_semantic_palette tst_semantic_palette.cpp
+    LIBRARIES TripPlannerKit)
+tp_add_cpp_test(tst_frame_chrome tst_frame_chrome.cpp
+    LIBRARIES TripPlannerKit)

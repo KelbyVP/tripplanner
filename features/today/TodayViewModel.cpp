@@ -1,4 +1,6 @@
 #include "TodayViewModel.h"
+
+#include "SemanticPalette.h"
 #include "AssetChannel.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureController.h"
@@ -117,7 +119,9 @@ QVariant OccasionModel::data(const QModelIndex &index, int role) const
     case CriticalRole:
         return occasion->critical;
     case TimeColorRole:
-        return occasion->critical ? tokens.penRed : tokens.navy;
+        return SemanticPalette::colorFor(
+            tokens, occasion->critical ? QStringLiteral("diaryCritical")
+                                       : QStringLiteral("diaryOrdinary"));
     case NameColorRole:
         return occasion->critical ? tokens.penRed : tokens.ink;
     case MeridiemColorRole:

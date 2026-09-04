@@ -1,5 +1,7 @@
 #include "SkinController.h"
 
+#include "SemanticPalette.h"
+
 #include <QQmlEngine>
 #include <QSettings>
 
@@ -53,11 +55,25 @@ void SkinController::cycle()
     apply(SkinCatalogue::byId(ids.at((index + 1) % ids.size())));
 }
 
+QColor SkinController::marginRule() const
+{
+    return colorFor(QStringLiteral("marginRule"));
+}
+
+QColor SkinController::scrim() const
+{
+    return colorFor(QStringLiteral("scrim"));
+}
+
+QColor SkinController::colorFor(const QString &state) const
+{
+    return SemanticPalette::colorFor(m_tokens, state);
+}
+
 QColor SkinController::tabInk(bool selected, bool dark) const
 {
-    if (selected)
-        return dark ? m_tokens.frame : m_tokens.penRed;
-    return dark ? m_tokens.card : m_tokens.navy;
+    // Gap S6: this used to be the fourth place a state became a colour.
+    return SemanticPalette::navInk(m_tokens, selected, dark);
 }
 
 void SkinController::apply(const SkinTokens &tokens)

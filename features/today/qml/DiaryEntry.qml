@@ -23,7 +23,7 @@ Item {
         x: Theme.ruleX
         width: 1
         height: entry.height
-        color: Theme.marginRule
+        color: Skin.marginRule
     }
 
     Item {

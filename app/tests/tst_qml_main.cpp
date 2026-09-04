@@ -1,11 +1,13 @@
 // Qt Quick Test entry point. Runs every tst_*.qml under tests/qml.
 //
 // The ViewModels, the fixture and the skin register themselves as QML
-// singletons, so the engine builds them and this file installs nothing. It
-// only points QSettings at a test name, because a QML test changes the skin
-// and SkinController persists that choice.
+// singletons, so the engine builds them. This file points QSettings at a test
+// name, because a QML test changes the skin and SkinController persists that
+// choice, and it hands the persistent frame the design fixture.
 #include "TpNoModalDialogs.h"
+#include "FixtureRepository.h"
 #include "Fonts.h"
+#include "FrameViewModel.h"
 
 #include <QtQuickTest>
 #include <QCoreApplication>
@@ -22,6 +24,14 @@ public slots:
         QCoreApplication::setApplicationName(QStringLiteral("QmlTest"));
         QSettings().clear();
         loadBundledFonts();
+        // The persistent frame names the trip the screens paint. This suite
+        // builds no ArtworkSession, so it hands the frame the design fixture
+        // directly - the same repository ArtworkSession::attachTo resolves to
+        // when there is no session. That production path is driven by
+        // tst_session_attach, not from here.
+        FrameViewModel::setCreateAttach([](FrameViewModel *frame) {
+            frame->setTripRepository(FixtureRepository::instance());
+        });
     }
 };
 

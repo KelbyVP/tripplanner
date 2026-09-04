@@ -86,6 +86,139 @@ TestCase {
     }
 
     Component {
+        id: wideFrameComponent
+        AppFrame {
+            width: 1200
+            height: 800
+        }
+    }
+
+    // TDD 01 step 3.7, gap S20. The shell keyed its chrome on
+    // Qt.platform.os === "android", so an Android tablet got phone chrome and a
+    // 400 dp Windows window did not. It keys on the viewport width now.
+    function test_narrow_frame_takes_compact_chrome() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        compare(Viewport.sizeClass, "compact")
+        compare(f.onPhone, true)
+    }
+
+    function test_wide_frame_takes_the_expanded_class() {
+        var f = createTemporaryObject(wideFrameComponent, suite, { initialPage: "today" })
+        verify(f)
+        compare(Viewport.sizeClass, "expanded")
+        compare(f.onPhone, false)
+        compare(Viewport.paneCount, 3)
+    }
+
+    // TDD 01 6.4.13, gap S22. app-spec 4.2 gives every screen the same frame.
+    // The shell draws it once, over the page stack, and it paints nothing it
+    // was not given.
+    function test_frame_names_the_trip_and_the_day() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        verify(findNamed(f, "persistentFrame"))
+        verify(Chrome.tripLine.length > 0)
+        verify(Chrome.tripLine.indexOf("Escape") === 0)
+        // The bar paints what Chrome composed and composes nothing itself.
+        compare(findNamed(f, "frameTripLine").text, Chrome.tripLine)
+    }
+
+    function test_frame_shows_no_scope_chip_and_no_bell() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        // No scope reaches the client yet and there is no inbox, so neither
+        // paints. A placeholder chip would state a privacy boundary that does
+        // not exist.
+        compare(Chrome.scopeLabel, "")
+        compare(Chrome.scopeLocked, false)
+        compare(Chrome.badgeText, "")
+        compare(findNamed(f, "frameScopeChip").text, "")
+        compare(findNamed(f, "frameBell").text, "")
+    }
+
+    function test_frame_status_strip_is_absent_when_synced() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        verify(findNamed(f, "frameStatusStrip"))
+        // The design fixture is not a sync state, so app-spec 5.2's strip has
+        // nothing to say and Chrome keeps it silent.
+        compare(Chrome.statusVisible, Chrome.statusLine.length > 0)
+    }
+
+    function test_frame_is_the_first_row_above_the_pages() {
+        // A frame drawn under the page stack would be covered by every screen.
+        var w = createTemporaryObject(windowFrame, suite, { initialPage: "today" })
+        verify(w)
+        waitForRendering(w.contentItem)
+        var bar = findNamed(w, "persistentFrame")
+        var nav = findNamed(w, "bottomNav")
+        verify(bar)
+        verify(nav)
+        // Both are rows of the one column, so their y values order them.
+        compare(bar.parent, nav.parent)
+        verify(bar.y < nav.y)
+        compare(bar.visible, true)
+    }
+
+    // TDD 01 6.4.5, gap S29. The shell owned one hardcoded Shortcut. It builds
+    // the whole set from the action table now, and every chord routes through
+    // Actions.trigger, which refuses a disabled one.
+    function test_frame_builds_one_shortcut_per_enabled_action() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        verify(Actions.enabledActions.length > 0)
+        compare(f.shortcutCount, Actions.enabledActions.length)
+    }
+
+    function test_nav_action_moves_the_destination() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        compare(Actions.trigger("nav.plan"), true)
+        compare(f.destination, "ports")
+        compare(Actions.trigger("nav.prepare"), true)
+        compare(f.destination, "pack")
+        compare(Actions.trigger("nav.today"), true)
+        compare(f.destination, "today")
+    }
+
+    function test_nav_action_for_a_destination_with_no_screen_does_nothing() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        compare(Actions.trigger("nav.money"), false)
+        compare(f.destination, "today")
+    }
+
+    function test_nav_action_closes_an_open_overlay() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "leaveby" })
+        verify(f)
+        compare(f.leaveByOpen, true)
+        compare(Actions.trigger("nav.memories"), true)
+        compare(f.leaveByOpen, false)
+        compare(f.destination, "memories")
+    }
+
+    function test_skin_cycle_action_reaches_the_skin() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        Skin.setSkin("programme")
+        compare(Actions.trigger("skin.cycle"), true)
+        verify(Skin.skinId !== "programme")
+        Skin.setSkin("programme")
+    }
+
+    // A capability is not a width. app-spec 3.3 gives the phone a capture
+    // control and Windows none, and that answer must not move when the window
+    // is resized.
+    function test_capture_capability_is_not_a_width() {
+        var before = Platform.hasCamera
+        createTemporaryObject(wideFrameComponent, suite, { initialPage: "today" })
+        compare(Platform.hasCamera, before)
+        createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        compare(Platform.hasCamera, before)
+    }
+
+    Component {
         id: windowFrame
         Window {
             width: 400

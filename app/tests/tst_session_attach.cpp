@@ -15,6 +15,7 @@
 #include "LeaveByViewModel.h"
 #include "PackViewModel.h"
 #include "capture/CaptureController.h"
+#include "FrameViewModel.h"
 #include "memories/MemoriesViewModel.h"
 #include "screening/ScreeningViewModel.h"
 #include "capture/CaptureIndex.h"
@@ -46,6 +47,8 @@ private slots:
     void memoriesWithoutASessionStaysEmpty();
     void memoriesReattachDisconnectsAndIdleRefreshGuards();
     void screeningTakesTheIndexWithNoSessionAndNoNull();
+    void bothAttachOrdersHandTheFrameTheOneRepository();
+    void theFrameWithoutASessionPaintsTheFixtureTrip();
     void aSecondSessionRepointsLeaveByAndTheDeadOneNeverTakesItBack();
     void createAttachesIdleChannelWhenEnvUnset();
     void attachToNullIsNoOp();
@@ -86,6 +89,7 @@ void TstSessionAttach::init()
     PortsViewModel::setCreateAttach(nullptr);
     PackViewModel::setCreateAttach(nullptr);
     MemoriesViewModel::setCreateAttach(nullptr);
+    FrameViewModel::setCreateAttach(nullptr);
 }
 
 void TstSessionAttach::sessionBindsRepositoryToToday()
@@ -233,6 +237,47 @@ void TstSessionAttach::bothAttachOrdersHandPortsTheOneRepository()
         QVERIFY(session);
         QCOMPARE(ports.tripRepository(), session->tripRepository());
     }
+}
+
+void TstSessionAttach::bothAttachOrdersHandTheFrameTheOneRepository()
+{
+    // TDD 01 6.4.13. The frame sits over every screen, so whichever half of the
+    // shell builds first, one repository answers it.
+    {
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+
+        FrameViewModel frame(nullptr);
+        ArtworkSession::attachTo(&frame);
+        QCOMPARE(frame.tripRepository(), session->tripRepository());
+    }
+
+    {
+        FrameViewModel frame(nullptr);
+        ArtworkSession::attachTo(&frame);
+        QCOMPARE(frame.tripRepository(), FixtureRepository::instance());
+
+        TodayViewModel today(nullptr);
+        ArtworkSession::attachTo(&today);
+        auto *session = today.findChild<ArtworkSession *>();
+        QVERIFY(session);
+        QCOMPARE(frame.tripRepository(), session->tripRepository());
+    }
+
+    ArtworkSession::attachTo(static_cast<FrameViewModel *>(nullptr));
+}
+
+void TstSessionAttach::theFrameWithoutASessionPaintsTheFixtureTrip()
+{
+    // Unlike Ports, an unattached frame falls back to the design fixture:
+    // Leave-by resolves the same way, because the frame names the trip the
+    // screens are painting and on this build that IS the fixture.
+    FrameViewModel frame(nullptr);
+    ArtworkSession::attachTo(&frame);
+    QCOMPARE(frame.tripRepository(), FixtureRepository::instance());
+    QVERIFY(frame.tripLine().startsWith(QStringLiteral("Escape")));
 }
 
 void TstSessionAttach::portsWithoutASessionStaysEmpty()

@@ -22,10 +22,6 @@ target_link_libraries(TripPlannerCore PUBLIC
     Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerCore)
 
-set_source_files_properties(
-    qml/Destinations.qml
-    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-
 function(tp_alias_resource abs alias)
     set_source_files_properties("${abs}" PROPERTIES QT_RESOURCE_ALIAS "${alias}")
 endfunction()
@@ -56,9 +52,9 @@ qt_add_qml_module(TripPlannerCore
     QML_FILES
         qml/main.qml
         qml/AppFrame.qml
-        qml/Destinations.qml
         qml/StubScreen.qml
         qml/components/JillBottomNav.qml
+        qml/components/PersistentFrame.qml
         qml/components/NavIcon.qml
         qml/components/MemoryDetail.qml
         qml/components/PersonSearch.qml

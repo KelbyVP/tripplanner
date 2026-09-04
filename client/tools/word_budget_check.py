@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Word-budget gate for the client chrome.
 
-This gate counts QML text literals, Destinations.qml nav labels, and
-stubLine copy. Bound chrome (the Today.* and LeaveBy.* strings the
+This gate counts QML text literals, the nav labels of the C++ destination
+table, and stubLine copy. Bound chrome (the Today.* and LeaveBy.* strings the
 ViewModels compose) is counted in tst_hero_chrome.cpp from the
 allow-list getters, per screen, at rest. A renamed bind that is not
 in CHROME or CONTENT fails the gate, so a screen cannot paint an
@@ -10,7 +10,7 @@ unknown name.
 
 Content is not chrome. Occasion-sheet detail binds stay out of the count.
 CaptureBar is icon-only at rest. Toast strings live on Capture; they are
-not at-rest chrome. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories|Screening`. Bound chrome is a C++ pin.
+not at-rest chrome. BIND_RE is `Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome`. Bound chrome is a C++ pin.
 
 CHROME_BUDGET is the measured literal + nav + stub total. Do not cut
 shipping copy to fit a number.
@@ -148,6 +148,14 @@ CHROME = {
     "Screening.undoLabel",
     "Screening.overriddenLabel",
     "Screening.notReadyLine",
+    # TDD 01 6.4.13 / step 3.10. app-spec 4.2's persistent frame. Four binds,
+    # every one of them silent when the client has nothing to say: no trip, no
+    # scope row, no inbox, a synced day. They are binds rather than literals so
+    # a rename fails this gate, and because none of them is a fixed word.
+    "Chrome.tripLine",
+    "Chrome.scopeLabel",
+    "Chrome.badgeText",
+    "Chrome.statusLine",
 }
 
 # Occasion / group body copy. The screen binds these, but they are content.
@@ -171,13 +179,17 @@ CONTENT = {
 ALLOWED = CHROME | CONTENT
 
 # `label:` is here as well as `text:` because a bind routed through a reusable
-# component's property is still a bind the screen paints. Destinations.qml's own
-# `label:` entries are literals, so they never reach this pattern - it requires a
-# Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
-BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports|Pack|Memories|Screening)\.([A-Za-z_][A-Za-z0-9_]*)")
+# component's property is still a bind the screen paints. The destination
+# table's own labels are C++ literals now, so they never reach this pattern - it
+# requires a Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
+BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome)\.([A-Za-z_][A-Za-z0-9_]*)")
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
-NAV_RE = re.compile(r'label:\s*"([^"]+)"')
-STUB_RE = re.compile(r'stubLine:\s*"([^"]*)"')
+# TDD 01 step 3.8. The destination table moved from app/qml/Destinations.qml to
+# kit/DestinationCatalogue.cpp, so the nav words are read there. The assignment
+# form in that file is what these two patterns match; the C++ test
+# tst_destination_catalogue holds the table itself.
+NAV_RE = re.compile(r'\.label = QStringLiteral\("([^"]+)"\)')
+STUB_RE = re.compile(r'\.stubLine = QStringLiteral\("([^"]*)"\)')
 
 
 def words(text: str) -> int:
@@ -194,13 +206,21 @@ def bound_names(qml_text: str) -> list[str]:
     return [f"{singleton}.{prop}" for singleton, prop in BIND_RE.findall(qml_text)]
 
 
-destinations = (ROOT / "app" / "qml" / "Destinations.qml").read_text(encoding="utf-8")
-nav_labels = NAV_RE.findall(destinations)
+DESTINATION_TABLE = ROOT / "kit" / "DestinationCatalogue.cpp"
+destinations = DESTINATION_TABLE.read_text(encoding="utf-8")
+# Only the TabRow block carries nav labels a person reads on the bar. The five
+# app-spec DestinationRow labels are the shortcut vocabulary, not painted
+# chrome, so counting them would charge the budget for words nobody sees.
+tab_block = destinations.split("DestinationCatalogue::tabs()", 1)
+if len(tab_block) != 2:
+    print("FAIL word-budget: DestinationCatalogue.cpp has no tabs() table")
+    raise SystemExit(1)
+nav_labels = NAV_RE.findall(tab_block[1])
 if not nav_labels:
-    print("FAIL word-budget: Destinations.qml named no nav label")
+    print("FAIL word-budget: the destination table named no nav label")
     raise SystemExit(1)
 nav_words = sum(words(label) for label in nav_labels)
-stub_words = sum(words(line) for line in STUB_RE.findall(destinations) if line)
+stub_words = sum(words(line) for line in STUB_RE.findall(tab_block[1]) if line)
 
 found: list[str] = []
 names: list[str] = []

@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+import QtQml
 import QtQuick
 import QtQuick.Layouts
 import TripPlanner.Today
@@ -31,8 +32,47 @@ Item {
     readonly property var packOwner: Pack
     readonly property var memoriesOwner: Memories
 
-    readonly property bool onPhone: Theme.phoneChrome
+    // TDD 01 6.4.4 / gap S20. Structure resolves from the viewport width, not
+    // from the operating system. The frame is the one reporter of that width.
+    readonly property bool onPhone: Viewport.compact
     readonly property bool onDarkPage: frame.leaveByOpen
+
+    onWidthChanged: Viewport.setViewport(frame.width, frame.height)
+    onHeightChanged: Viewport.setViewport(frame.width, frame.height)
+    Component.onCompleted: Viewport.setViewport(frame.width, frame.height)
+
+    // TDD 01 6.4.5, gap S29. The shortcut set is built from the action table,
+    // not written out here, and only the enabled rows get a chord - so a device
+    // with no keyboard creates none at all. Instantiator rather than Repeater
+    // because a Shortcut is not an Item.
+    readonly property int shortcutCount: shortcuts.count
+
+    Instantiator {
+        id: shortcuts
+        model: Actions.enabledActions
+        delegate: Shortcut {
+            required property var modelData
+            sequence: modelData.sequence
+            onActivated: Actions.trigger(modelData.id)
+        }
+    }
+
+    Connections {
+        target: Actions
+        function onActivated(id) {
+            if (id === "skin.cycle") {
+                Skin.cycle()
+                return
+            }
+            var tab = Destinations.tabForDestination(Actions.destinationFor(id))
+            if (tab === "")
+                return
+            frame.destination = tab
+            frame.leaveByOpen = false
+            frame.captureOpen = false
+            frame.screeningOpen = false
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -63,6 +103,15 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
+
+                // app-spec 4.2 / TDD 01 6.4.13. The frame is drawn once, here,
+                // over every page. Screens keep their own heads for now: those
+                // belong to the briefs that drew them, and deleting one is that
+                // brief's step, not this one.
+                PersistentFrame {
+                    Layout.fillWidth: true
+                    dark: frame.onDarkPage
+                }
 
                 Item {
                     Layout.fillWidth: true

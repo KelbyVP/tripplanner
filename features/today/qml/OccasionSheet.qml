@@ -85,7 +85,7 @@ Popup {
     // the two read as one movement. It is the dimmer the popup owns, so it
     // also blocks the page underneath.
     Overlay.modal: Rectangle {
-        color: Theme.scrim
+        color: Skin.scrim
         Behavior on opacity {
             NumberAnimation {
                 duration: Theme.sheetScrimDuration

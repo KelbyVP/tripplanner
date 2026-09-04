@@ -1,0 +1,169 @@
+// TDD 01 6.4.13, step 3.10, gap S22. The QML singleton `Frame`. It owns the
+// app-spec 4.2 chrome and it is a painter only: the repository answers the trip
+// and the sync state, kit/FrameChrome composes the strings, and this class holds
+// neither rule.
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+
+#include "FrameViewModel.h"
+#include "fake/FakeTripRepository.h"
+
+class TstFrameViewModel : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void withNoRepositoryTheFrameIsSilent();
+    void theTripLineComesFromTheVisibleDay();
+    void oneTripIsNotAButton();
+    void aSecondTripMakesItAButton();
+    void theStatusStripFollowsTheSyncState();
+    void aRepositoryChangeRepaintsTheFrame();
+    void detachingTheRepositoryClearsTheFrame();
+    void theScopeChipStaysAbsentUntilAScopeArrives();
+    void theBellFollowsTheUnreadCount();
+    void anIdenticalSnapshotEmitsNothing();
+};
+
+namespace {
+
+TripData escapeDaySix()
+{
+    TripData data;
+    data.shipShortName = QStringLiteral("Escape");
+    data.dayNumber = 6;
+    data.date = QDate(2026, 10, 1);
+    data.liveDate = data.date;
+    data.portTitle = QStringLiteral("Ponta Delgada, Portugal");
+    return data;
+}
+
+} // namespace
+
+void TstFrameViewModel::withNoRepositoryTheFrameIsSilent()
+{
+    FrameViewModel frame(nullptr);
+    QCOMPARE(frame.tripLine(), QString());
+    QVERIFY(!frame.tripIsButton());
+    QCOMPARE(frame.scopeLabel(), QString());
+    QCOMPARE(frame.badgeText(), QString());
+    QVERIFY(!frame.statusVisible());
+}
+
+void TstFrameViewModel::theTripLineComesFromTheVisibleDay()
+{
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QCOMPARE(frame.tripLine(), QString::fromUtf8("Escape \xC2\xB7 Day 6"));
+}
+
+void TstFrameViewModel::oneTripIsNotAButton()
+{
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    // The client holds exactly one trip today, so the control that would open
+    // a trip list is plain text (app-spec 4.2).
+    QVERIFY(!frame.tripIsButton());
+}
+
+void TstFrameViewModel::aSecondTripMakesItAButton()
+{
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    frame.setTripCount(2);
+    QVERIFY(frame.tripIsButton());
+}
+
+void TstFrameViewModel::theStatusStripFollowsTheSyncState()
+{
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    repo.setState(SyncState::Offline);
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QVERIFY(frame.statusVisible());
+    QVERIFY(!frame.statusLine().isEmpty());
+
+    repo.setState(SyncState::Ready);
+    repo.setOccasionState(QStringLiteral("ready"));
+    frame.refresh();
+    QVERIFY(!frame.statusVisible());
+    QCOMPARE(frame.statusLine(), QString());
+}
+
+void TstFrameViewModel::aRepositoryChangeRepaintsTheFrame()
+{
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QSignalSpy spy(&frame, &FrameViewModel::frameChanged);
+
+    TripData next = escapeDaySix();
+    next.dayNumber = 7;
+    repo.setVisible(next);
+    emit repo.notifier().changed();
+
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(frame.tripLine(), QString::fromUtf8("Escape \xC2\xB7 Day 7"));
+}
+
+void TstFrameViewModel::detachingTheRepositoryClearsTheFrame()
+{
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QVERIFY(!frame.tripLine().isEmpty());
+    frame.setTripRepository(nullptr);
+    QCOMPARE(frame.tripLine(), QString());
+    // And the old repository must no longer reach it.
+    emit repo.notifier().changed();
+    QCOMPARE(frame.tripLine(), QString());
+}
+
+void TstFrameViewModel::theScopeChipStaysAbsentUntilAScopeArrives()
+{
+    // No scope row reaches the client until the adopted store lands (steps
+    // 3.5 / 5.1). An invented chip would state a privacy boundary that does
+    // not exist, which app-spec 4.3 forbids.
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QCOMPARE(frame.scopeLabel(), QString());
+    QVERIFY(!frame.scopeLocked());
+}
+
+void TstFrameViewModel::theBellFollowsTheUnreadCount()
+{
+    FrameViewModel frame(nullptr);
+    QCOMPARE(frame.badgeText(), QString());
+    frame.setUnreadCount(4);
+    QCOMPARE(frame.badgeText(), QStringLiteral("4"));
+    frame.setUnreadCount(0);
+    QCOMPARE(frame.badgeText(), QString());
+}
+
+void TstFrameViewModel::anIdenticalSnapshotEmitsNothing()
+{
+    // The repository emits on every refresh, and the frame sits over every
+    // screen; a repaint per emit would rebind the whole shell.
+    FakeTripRepository repo;
+    repo.setVisible(escapeDaySix());
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QSignalSpy spy(&frame, &FrameViewModel::frameChanged);
+    emit repo.notifier().changed();
+    QCOMPARE(spy.count(), 0);
+}
+
+QTEST_MAIN(TstFrameViewModel)
+#include "tst_frame_view_model.moc"

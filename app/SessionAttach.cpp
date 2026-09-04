@@ -1,6 +1,7 @@
 #include "ArtworkSession.h"
 #include "AssetChannel.h"
 #include "FixtureRepository.h"
+#include "FrameViewModel.h"
 #include "LeaveByViewModel.h"
 #include "MemoriesDescriptor.h"
 #include "PackViewModel.h"
@@ -20,6 +21,7 @@ QPointer<LeaveByViewModel> g_leaveBy;
 QPointer<PortsViewModel> g_ports;
 QPointer<PackViewModel> g_pack;
 QPointer<MemoriesViewModel> g_memories;
+QPointer<FrameViewModel> g_frame;
 QMetaObject::Connection g_memoriesConn;
 
 void pointLeaveByAt(ArtworkSession *session)
@@ -28,6 +30,17 @@ void pointLeaveByAt(ArtworkSession *session)
         return;
     g_leaveBy->setTripRepository(session ? session->tripRepository()
                                          : FixtureRepository::instance());
+}
+
+void pointFrameAt(ArtworkSession *session)
+{
+    if (!g_frame)
+        return;
+    // The frame names the trip the screens are painting, and on this build that
+    // is the design fixture. Leave-by resolves the same way and for the same
+    // reason; Ports does not, because its empty plate is the K8 answer.
+    g_frame->setTripRepository(session ? session->tripRepository()
+                                       : FixtureRepository::instance());
 }
 
 void pointPortsAt(ArtworkSession *session)
@@ -115,6 +128,7 @@ void ArtworkSession::attachTo(TodayViewModel *viewModel)
     pointPortsAt(session);
     pointPackAt(session);
     pointMemoriesAt(session);
+    pointFrameAt(session);
 }
 
 void ArtworkSession::attachTo(LeaveByViewModel *viewModel)
@@ -152,6 +166,15 @@ void ArtworkSession::attachTo(MemoriesViewModel *viewModel)
     setWillDestroyHook(&onSessionWillDestroy);
     g_memories = viewModel;
     pointMemoriesAt(g_session);
+}
+
+void ArtworkSession::attachTo(FrameViewModel *viewModel)
+{
+    if (!viewModel)
+        return;
+    setWillDestroyHook(&onSessionWillDestroy);
+    g_frame = viewModel;
+    pointFrameAt(g_session);
 }
 
 void ArtworkSession::attachTo(ScreeningViewModel *viewModel)

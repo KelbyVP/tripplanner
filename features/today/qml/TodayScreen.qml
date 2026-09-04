@@ -21,13 +21,14 @@ Item {
         anchors.fill: parent
     }
 
-    // Capture is a phone control. Theme.phoneChrome is the one predicate.
+    // Capture is a phone capability (app-spec 3.3), not a narrow layout: a
+    // 400 dp desktop window is compact and still has no camera.
     Loader {
         id: captureBar
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        active: Theme.phoneChrome
+        active: Platform.hasCamera
         sourceComponent: CaptureBar { }
     }
 
