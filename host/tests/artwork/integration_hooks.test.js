@@ -312,6 +312,7 @@ describe("artworks hook to PocketBase", { skip: !hasPb }, () => {
       kind: "port",
       port_name: "Memberport",
       country: "Memberland",
+      ship_time_offset_min: -180,
     })
     try {
       await memberPb.collection("artworks").create(

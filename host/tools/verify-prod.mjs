@@ -287,7 +287,9 @@ function parseManifestFile(path, readFile) {
 
 export function loadExpectedRules(root, io) {
   const fs = io || { readdirSync, readFileSync }
-  const { RULES } = require(join(root, "host/pb_hooks/collection_rules.js"))
+  const { RULES, TEMPLATE_OF } = require(
+    join(root, "host/pb_hooks/collection_rules.js")
+  )
   const expected = {}
   const dir = join(root, "host/pb_migrations")
   let files
@@ -296,7 +298,12 @@ export function loadExpectedRules(root, io) {
   } catch (e) {
     throw new Error("unreadable migrations: " + (e && e.message ? e.message : String(e)))
   }
-  const re = /^\s*(?:const \w+ = )?define\(app, users, scopes, "([a-z_]+)", "(T\d)"/gm
+  // The migrations are still read, for the two spine collections 001 builds by
+  // hand. The per-collection templates are NOT read from the `define()` calls:
+  // `devices` is created T4 in 002 and moved to T7 in 020, and `conflicts` T1
+  // then T6, so a regex over the creates would expect production to be serving
+  // the template each collection was born with. TEMPLATE_OF is the one home for
+  // what a collection carries now (TDD steps 1.4 and 1.13, gap C8).
   for (const file of files) {
     if (!String(file).endsWith(".js")) continue
     let text
@@ -312,20 +319,18 @@ export function loadExpectedRules(root, io) {
       expected.users = special.users
       expected.scopes = special.scopes
     }
-    re.lastIndex = 0
-    let m
-    while ((m = re.exec(text))) {
-      const name = m[1]
-      const template = m[2]
-      const rules = RULES[template]
-      if (!rules) throw new Error("unknown template " + template + " for " + name)
-      expected[name] = {
-        listRule: rules.listRule,
-        viewRule: rules.viewRule,
-        createRule: rules.createRule,
-        updateRule: rules.updateRule,
-        deleteRule: rules.deleteRule,
-      }
+  }
+  for (const name of Object.keys(TEMPLATE_OF)) {
+    const template = TEMPLATE_OF[name]
+    if (template === "special") continue
+    const rules = RULES[template]
+    if (!rules) throw new Error("unknown template " + template + " for " + name)
+    expected[name] = {
+      listRule: rules.listRule,
+      viewRule: rules.viewRule,
+      createRule: rules.createRule,
+      updateRule: rules.updateRule,
+      deleteRule: rules.deleteRule,
     }
   }
   if (!expected.users || !expected.scopes) {

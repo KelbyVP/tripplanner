@@ -77,6 +77,12 @@ export const EXPORT_OF = {
   "seed-escape-packing.mjs": { scope: "pipeline", why: "seeds items and packing rows in place" },
 
   // ---- never: no scope-bearing row is reachable ----
+  "orphan-audit.mjs": {
+    scope: "never",
+    why:
+      "read-only probe for TDD step 1.15: counts rows whose parent id resolves " +
+      "to nothing and writes only a report on stdout",
+  },
   "artwork-cli-bootstrap.mjs": { scope: "never", why: "connects and parses argv" },
   "content-manifest.mjs": { scope: "never", why: "read-only probe; counts and id hashes only" },
   "verify-prod.mjs": { scope: "never", why: "read-only probe; rules, counts and id hashes" },

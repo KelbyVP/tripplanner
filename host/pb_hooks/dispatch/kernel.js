@@ -8,6 +8,13 @@
  * it, so 81 executable lines of the access kernel were reported by nothing.
  * Moved here they are measured like every other module.
  *
+ * PLANE 2 IS NOT GATED ON PLANE 1. `kernelCollection` answers "does the scope
+ * kernel own this row", and the AFTER_WRITE run used to sit behind that answer,
+ * so an unscoped T5 collection could carry a catalog entry that nothing ever
+ * called. `sources` needs one (step 1.18), so the two questions are asked
+ * separately now: the scope half runs for a collection with a `scope` field,
+ * and the dispatch half runs for every collection that is not a system one.
+ *
  * Nothing here decides WHAT a check does. Plane 1 (membership, stamping,
  * immutability, delete admission) is scope_lib.js; Plane 2 (the AFTER_WRITE
  * table) is dispatch/after_write.js; the body guards are
@@ -29,11 +36,17 @@
 var scope = require("../scope_lib.js")
 var afterWrite = require("./after_write.js")
 var requestBody = require("./request_body.js")
+var sync = require("../sync_lib.js")
+var deleteOutcomes = require("../delete_outcomes.js")
 
 /** Boot-time catalog validation. A typo fails on startup, not on first write. */
 function onBoot(app) {
   afterWrite.validateAfterWriteCatalog(app)
   requestBody.validateRequestBodyCatalog()
+  // The delete outcome table (C6) is validated here and not only by the
+  // migration that applies it: a migration runs once, and a table edited
+  // afterwards would otherwise reach production unchecked.
+  deleteOutcomes.assertTable()
 }
 
 /**
@@ -41,18 +54,28 @@ function onBoot(app) {
  * run this collection's AFTER_WRITE check.
  */
 function onCreate(e) {
-  var name = scope.kernelCollection(e.record)
-  if (!name) return
-  var scopeId = scope.applyCreateScope(e.app, name, e.record)
-  scope.assertCreateAuthor(e.app, name, e.record, scopeId)
+  var collection = e.record.collection()
+  var name = String(collection.name)
+  if (scope.kernelSkips(name)) return
+  if (scope.collectionHasScopeField(collection)) {
+    var scopeId = scope.applyCreateScope(e.app, name, e.record)
+    scope.assertCreateAuthor(e.app, name, e.record, scopeId)
+    // 6.9: `rev` is server-incremented, and it lives on exactly the scoped
+    // collections - the synced set migration 020 discovers the same way.
+    sync.applyRev(e.record)
+  }
   afterWrite.runAfterWriteChecks(e.app, name, e.record)
 }
 
 /** Model hook, update: scope immutability and the created_by restore, then AFTER_WRITE. */
 function onUpdate(e) {
-  var name = scope.kernelCollection(e.record)
-  if (!name) return
-  scope.applyUpdateScope(e.app, name, e.record)
+  var collection = e.record.collection()
+  var name = String(collection.name)
+  if (scope.kernelSkips(name)) return
+  if (scope.collectionHasScopeField(collection)) {
+    scope.applyUpdateScope(e.app, name, e.record)
+    sync.applyRev(e.record)
+  }
   afterWrite.runAfterWriteChecks(e.app, name, e.record)
 }
 
@@ -68,13 +91,13 @@ function onDelete(e) {
  * answers whether the Plane 1 request checks apply at all.
  */
 function onCreateRequest(e) {
-  if (requestBody.requestGate(e)) return
+  if (requestBody.requestGate(e, "create")) return
   scope.applyCreateRequest(e)
 }
 
 /** Request hook, update. A PATCH is another chance to send an unknown key. */
 function onUpdateRequest(e) {
-  if (requestBody.requestGate(e)) return
+  if (requestBody.requestGate(e, "update")) return
   scope.applyUpdateRequest(e)
 }
 

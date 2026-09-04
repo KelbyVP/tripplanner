@@ -469,7 +469,6 @@ export async function seedReferenceTrip(baseUrl, admin) {
         category: d.category,
         name: d.name,
         attributes: {},
-        state: d.state || "owned",
       }))
     )
   const seededItems = await bulk(pb, "items", itemRows)
@@ -715,10 +714,19 @@ export async function seedReferenceTrip(baseUrl, admin) {
       name: "NCL Escape deck plans",
       url: "https://www.ncl.com/",
       class: "vendor",
+      // C28, step 1.18: a source declares the licence it was taken under, and
+      // `official_terms` stores without redistributing - the deck plans may sit
+      // in pb_data and may never be reprinted in an album.
+      license: "official_terms",
+      attribution: "Norwegian Cruise Line",
+      retrieved_on: "2026-08-01",
     },
     {
       name: "EU EES official",
       class: "official",
+      license: "official_terms",
+      attribution: "European Commission",
+      retrieved_on: "2026-08-01",
     },
   ])
 

@@ -344,7 +344,12 @@ describe("verify-prod pure helpers", () => {
     assert.equal(expected.trips.listRule, RULES.T1.listRule)
     assert.equal(expected.users.createRule, null)
     assert.equal(expected.scopes.deleteRule, SPECIAL_RULES.scopes.deleteRule)
-    assert.equal(expected.devices.createRule, RULES.T4.createRule)
+    // Migration 020 MOVED devices to T7 (C12). Reading the template off the
+    // `define()` call would still expect T4 here and would pass while the probe
+    // held production to the rules it was born with.
+    assert.equal(expected.devices.createRule, RULES.T7.createRule)
+    assert.equal(expected.devices.listRule, RULES.T7.listRule)
+    assert.equal(expected.conflicts.listRule, RULES.T6.listRule)
     assert.equal(expected.places.listRule, null)
     assert.equal(expected.tasks.listRule, RULES.T1.listRule)
     const spine = readFileSync(join(root, "host/pb_migrations/001_access_spine.js"), "utf8")
@@ -381,18 +386,16 @@ describe("verify-prod pure helpers", () => {
         }),
       /unreadable migrations/
     )
-    assert.throws(
-      () =>
-        loadExpectedRules(root, {
-          readdirSync() {
-            return ["002_collections.js"]
-          },
-          readFileSync() {
-            return 'define(app, users, scopes, "widgets", "T9", [])'
-          },
-        }),
-      /unknown template T9/
-    )
+    // A template TEMPLATE_OF names but RULES has no shape for. The migrations
+    // are no longer the source of the per-collection template, so this is
+    // provoked where the answer now lives.
+    const { TEMPLATE_OF } = require(join(root, "host/pb_hooks/collection_rules.js"))
+    TEMPLATE_OF.widgets = "T9"
+    try {
+      assert.throws(() => loadExpectedRules(root), /unknown template T9/)
+    } finally {
+      delete TEMPLATE_OF.widgets
+    }
     assert.throws(
       () =>
         loadExpectedRules(root, {

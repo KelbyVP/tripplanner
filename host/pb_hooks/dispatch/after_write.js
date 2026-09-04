@@ -44,6 +44,13 @@ var AFTER_WRITE_IMPL = {
   // like every other check; the body is after_write_lib's thin delegate over
   // likeness_lib.js, the same shape assertDayAshore has over ashore_lib.js.
   assertLikenessConsent: checks.assertLikenessConsent,
+  // TDD step 1.9 (C42). The T6 rule reads `participants`, so a hook owns it.
+  assertConflictParticipants: checks.assertConflictParticipants,
+  // TDD step 1.18 (C28). `sources` is unscoped, which is why the kernel asks
+  // Plane 2 about every non-system collection and not only the scoped ones.
+  assertSourceLicense: checks.assertSourceLicense,
+  // TDD step 1.20 (S12). json refuses nothing, so the vocabulary needs a check.
+  assertPackingItemStates: checks.assertPackingItemStates,
 }
 
 /**

@@ -128,6 +128,24 @@ $files = @(
   # walk_lib.js both answer from. Missing here, both raise at require time.
   "ident_lib.js",
   "packing_climate_pack.js",
+  # TDD Phase 1. denorm.pb.js -> dispatch/kernel.js requires delete_outcomes.js
+  # at boot (assertTable) and sync_lib.js on every scoped write (applyRev), and
+  # sync_lib.js reads pack_lib.js for the stored-json normaliser.
+  "delete_outcomes.js",
+  "sync_lib.js",
+  # TDD step 1.18 (gap C28): after_write_lib.js requires license_lib.js for
+  # assertSourceLicense.
+  "license_lib.js",
+  # The four Phase 1 routes (steps 1.7, 1.8, 1.14, 1.17). routes.pb.js is a
+  # wired half like scopes.pb.js: registration only, with every body in
+  # routes_lib.js, which reaches invite_lib.js, invite_words.js and
+  # reference_lib.js. A destination that got the .pb.js without them 500s on
+  # the first request to any of the four.
+  "routes.pb.js",
+  "routes_lib.js",
+  "invite_lib.js",
+  "invite_words.js",
+  "reference_lib.js",
   "pipeline/coalesce.js",
   "pipeline/context.js",
   "pipeline/contract.js",

@@ -17,6 +17,7 @@ import { resolveEscapeBankScope } from "./seed-escape-cash.mjs"
 import { ESCAPE_RESERVATION, ITEM_DEFS } from "../tests/fixtures/reference-trip-data.js"
 import {
   itemBodies,
+  itemStatesFrom,
   recommendMappedPlans,
   upsertPackingPlans,
   upsertPackTasks,
@@ -130,6 +131,16 @@ async function main() {
     : []
   const occasions = occasionsForSeededDays(occLoaded, days)
   const items = kelbyItems.saved.concat(jillItems.saved)
+  // Per (trip, traveler), because that is where the state lives now (S12).
+  const itemStates = {
+    [byKey.kelby]: itemStatesFrom(kelbyItems.saved, ITEM_DEFS.kelby),
+    [byKey.jill]: itemStatesFrom(jillItems.saved, ITEM_DEFS.jill),
+  }
+  const flatItemStates = Object.assign(
+    {},
+    itemStates[byKey.kelby],
+    itemStates[byKey.jill]
+  )
   const tripPlain = {
     id: trip.id,
     start: trip.start,
@@ -142,6 +153,7 @@ async function main() {
     days,
     occasions,
     items,
+    itemStates: flatItemStates,
     travelers: [
       { id: byKey.kelby },
       { id: byKey.jill },
@@ -162,6 +174,7 @@ async function main() {
     scopeId: bankScopeId,
     createdBy,
     plans: drafts,
+    itemStates,
     forcePack,
   })
   console.log(

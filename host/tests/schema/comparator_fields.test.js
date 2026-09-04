@@ -94,6 +94,32 @@ const BINDINGS = {
     fields: [],
     why: "stableStringify sorts an object's own key names, not rows",
   },
+  "host/pb_hooks/license_lib.js#0": {
+    collection: null,
+    fields: [],
+    why: "licenseKeys sorts the licence names of a table, not rows",
+  },
+  "host/pb_hooks/reference_lib.js#0": {
+    collection: "facts",
+    fields: ["key", "observed_on", "source"],
+    why: "projectFacts orders the facts the reference route returns for one subject",
+    totalOrder:
+      "the route projects facts for ONE subject_ref and returns them to a " +
+      "reader; two facts identical in key, observed_on and source name the " +
+      "same value from the same source on the same day, so which one comes " +
+      "first is not a decision anything downstream can act on. No id survives " +
+      "projectFact - the client is given a value, never a row to write back",
+  },
+  "host/pb_hooks/sync_lib.js#0": {
+    collection: null,
+    fields: [],
+    why: "decideRow walks the CHANGED FIELD NAMES of one envelope, not rows",
+  },
+  "host/pb_hooks/sync_lib.js#1": {
+    collection: null,
+    fields: [],
+    why: "contestedAfter sorts contested field names, not rows",
+  },
   "host/pb_hooks/caption_lib.js#0": {
     collection: "days",
     fields: ["date", "id"],
@@ -187,6 +213,14 @@ const BINDINGS = {
   },
 
   // ---- tools ----
+  "host/tools/orphan-audit.mjs#0": {
+    collection: null,
+    fields: ["collection", "field"],
+    why:
+      "relationsToAudit orders the rows of the delete-outcome TABLE by " +
+      "collection and field, so the report reads the same way twice. These " +
+      "are not record fields and there is no collection to key an id against",
+  },
   "host/tools/asset-export-lib.mjs#0": {
     collection: ["artworks", "captions", "walks"],
     fields: ["created", "id"],

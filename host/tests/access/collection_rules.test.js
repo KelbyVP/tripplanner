@@ -17,9 +17,13 @@ const {
   SE,
   SO,
   BY,
+  PARTICIPANT,
+  OWN_USER,
   RULES,
+  TEMPLATE_OF,
   rel,
   define,
+  applyTemplate,
 } = require(join(root, "host/pb_hooks/collection_rules.js"))
 
 const contractPath = join(root, "docs/access-control-contract.md")
@@ -41,7 +45,15 @@ function contractInventory() {
   return rows
 }
 
-/** Collection name to template, read from every define() call in host/pb_migrations. */
+/**
+ * Collection name to the template it is CREATED with, from every define() call.
+ *
+ * Deliberately not the answer to "what template does it carry now". `devices`
+ * is created T4 in 002 and moved to T7 in 020, and `conflicts` T1 in 002 and T6
+ * in 020, so a regex over the migrations reports the create and misses the
+ * move. TEMPLATE_OF is the one home for the current answer; this map exists
+ * only to prove every created collection is named there, in both directions.
+ */
 function migrationInventory() {
   const dir = join(root, "host/pb_migrations")
   const rows = new Map()
@@ -55,6 +67,20 @@ function migrationInventory() {
   // 001_access_spine.js writes scopes by hand; §5.1 publishes its rules.
   rows.set("scopes", "special")
   return rows
+}
+
+/** Collections a migration MOVES to another template, as a name set. */
+function migrationMoves() {
+  const dir = join(root, "host/pb_migrations")
+  const moved = new Set()
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.endsWith(".js")) continue
+    const text = readFileSync(join(dir, file), "utf8")
+    const re = /applyTemplate\(app, "([a-z_]+)"\)/g
+    let m
+    while ((m = re.exec(text))) moved.add(m[1])
+  }
+  return moved
 }
 
 describe("collection_rules RULES", () => {
@@ -109,6 +135,35 @@ describe("collection_rules RULES", () => {
     assert.equal(RULES.T5.deleteRule, null)
   })
 
+  it("T6 reads to participants or owners, and never creates or deletes", () => {
+    const read = AUTH + " && " + SM + " && (" + PARTICIPANT + " || " + SO + ")"
+    assert.equal(RULES.T6.listRule, read)
+    assert.equal(RULES.T6.viewRule, read)
+    assert.equal(RULES.T6.updateRule, read)
+    assert.equal(RULES.T6.createRule, null)
+    assert.equal(RULES.T6.deleteRule, null)
+    // The membership conjunct is load-bearing: without it a removed member goes
+    // on reading the scope's conflict history through `participants` (I1).
+    assert.ok(RULES.T6.listRule.includes(SM))
+    assert.ok(RULES.T6.updateRule.includes(SM))
+  })
+
+  it("T7 keys on user and leaves create to the register route", () => {
+    assert.equal(OWN_USER, "user = @request.auth.id")
+    assert.equal(RULES.T7.listRule, AUTH + " && " + OWN_USER)
+    assert.equal(RULES.T7.viewRule, AUTH + " && " + OWN_USER)
+    assert.equal(RULES.T7.updateRule, AUTH + " && " + OWN_USER)
+    assert.equal(RULES.T7.deleteRule, AUTH + " && " + OWN_USER)
+    assert.equal(RULES.T7.createRule, null)
+    // T7 never keys created_by - that was T4, and it is the C12 defect.
+    assert.equal(RULES.T7.listRule.includes(BY), false)
+  })
+
+  it("contract section 4 publishes the live T6 and T7 strings", () => {
+    assert.equal(contractText.includes(RULES.T6.listRule), true)
+    assert.equal(contractText.includes(RULES.T7.listRule), true)
+  })
+
   it("rel builds a relation field", () => {
     const field = rel("trip", "col123", { required: true, maxSelect: 1 })
     assert.equal(field.type, "relation")
@@ -122,22 +177,82 @@ describe("collection_rules RULES", () => {
   })
 })
 
-describe("contract §5 inventory tracks the migrations", () => {
-  it("names every shipped collection and no unshipped one", () => {
+describe("contract section 5 inventory equals TEMPLATE_OF (step 1.13)", () => {
+  it("names every collection TEMPLATE_OF names, and no other (expected)", () => {
     const contract = [...contractInventory().keys()].sort()
-    const shipped = [...migrationInventory().keys()].sort()
-    assert.deepEqual(contract, shipped)
+    const declared = Object.keys(TEMPLATE_OF).sort()
+    assert.deepEqual(contract, declared)
   })
 
-  it("gives each collection the template its migration applies", () => {
+  it("gives each collection the template TEMPLATE_OF carries (expected)", () => {
     const contract = contractInventory()
     const drift = []
-    for (const [name, template] of migrationInventory()) {
-      if (name === "scopes") continue
+    for (const name of Object.keys(TEMPLATE_OF)) {
       const cell = contract.get(name)
-      if (cell !== template) drift.push(`${name}: contract ${cell}, migration ${template}`)
+      if (cell !== TEMPLATE_OF[name]) {
+        drift.push(name + ": contract " + cell + ", TEMPLATE_OF " + TEMPLATE_OF[name])
+      }
     }
     assert.deepEqual(drift, [])
+  })
+
+  it("TEMPLATE_OF names every collection a migration creates (expected)", () => {
+    const created = [...migrationInventory().keys()].sort()
+    const declared = Object.keys(TEMPLATE_OF).sort()
+    assert.deepEqual(created, declared)
+  })
+
+  it("every template move is applied by a migration (edge)", () => {
+    const created = migrationInventory()
+    const moved = migrationMoves()
+    assert.ok(moved.size > 0, "020 moves devices and conflicts")
+    for (const name of moved) {
+      assert.notEqual(
+        created.get(name),
+        TEMPLATE_OF[name],
+        name + " is moved to the template it was already created with"
+      )
+    }
+    const unmoved = []
+    for (const [name, template] of created) {
+      if (name === "scopes") continue
+      if (template !== TEMPLATE_OF[name] && !moved.has(name)) unmoved.push(name)
+    }
+    assert.deepEqual(unmoved, [])
+  })
+})
+
+describe("applyTemplate", () => {
+  it("writes the five RULES strings and saves (expected)", () => {
+    const collection = { name: "devices" }
+    const saved = []
+    const app = {
+      findCollectionByNameOrId: () => collection,
+      save: (c) => saved.push(c),
+    }
+    assert.equal(applyTemplate(app, "devices"), "T7")
+    assert.equal(collection.listRule, RULES.T7.listRule)
+    assert.equal(collection.viewRule, RULES.T7.viewRule)
+    assert.equal(collection.createRule, null)
+    assert.equal(collection.updateRule, RULES.T7.updateRule)
+    assert.equal(collection.deleteRule, RULES.T7.deleteRule)
+    assert.equal(saved.length, 1)
+  })
+
+  it("refuses a collection with no template and a special one (error)", () => {
+    const app = { findCollectionByNameOrId: () => ({}), save() {} }
+    assert.throws(() => applyTemplate(app, "widgets"), /no rule template/)
+    assert.throws(() => applyTemplate(app, "scopes"), /no rule template/)
+  })
+
+  it("refuses a TEMPLATE_OF entry RULES has no shape for (error)", () => {
+    TEMPLATE_OF.widgets = "T9"
+    try {
+      const app = { findCollectionByNameOrId: () => ({}), save() {} }
+      assert.throws(() => applyTemplate(app, "widgets"), /unknown template T9/)
+    } finally {
+      delete TEMPLATE_OF.widgets
+    }
   })
 })
 

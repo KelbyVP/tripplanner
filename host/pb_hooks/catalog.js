@@ -220,7 +220,15 @@ module.exports = {
     activities: "assertActivityOccasionScope",
     // Brief 05 K4: outfits are not in PARENT_OF. Occasion must exist.
     outfits: "assertOutfitOccasionExists",
-    packing_plans: "assertPackingPlanRefsExist",
+    // TWO checks (TDD step 1.20). The refs, and then the per-trip item states
+    // that migration 020 moved off items.state.
+    packing_plans: ["assertPackingPlanRefsExist", "assertPackingItemStates"],
+    // TDD step 1.9 (gap C42). `participants` is derived from versions[].by;
+    // the T6 rule reads it, so nothing else may be its author.
+    conflicts: "assertConflictParticipants",
+    // TDD step 1.18 (gap C28). Store-time half of the licence rule; the export
+    // chokepoint reads the same license_lib table at export time.
+    sources: "assertSourceLicense",
     // TDD step 2b.7 (gap C36): the target is an expression now, and quota_lib
     // is the one author of what a legal one is. Registered here rather than
     // enforced by the column, so the refusal has one message.
@@ -261,5 +269,9 @@ module.exports = {
     // Brief 14 K5 guard half. The defence is that migration 016 declares no
     // column a coordinate could land in; this refuses the attempt out loud.
     checkins: "decideCheckinBody",
+    // TDD step 1.16 (gap C13). A `days` create must NAME the ship-time offset.
+    // This is the one event where absence is still visible: `required: true` on
+    // the column would refuse offset 0 and still store an absent offset as 0.
+    days: "decideDayBody",
   },
 }

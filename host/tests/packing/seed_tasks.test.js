@@ -12,6 +12,7 @@ import {
   asId,
   buildKeyToIdMap,
   itemBodies,
+  itemStatesFrom,
   recommendMappedPlans,
   plansForPackTasks,
   upsertPackingPlans,
@@ -93,14 +94,33 @@ describe("escape-packing helpers", () => {
     assert.equal(rows[0].scope, "s1")
     assert.equal(rows[0].created_by, "u1")
     assert.equal(rows[0].traveler, "t1")
-    assert.equal(rows[0].state, "owned")
+    // S12: the wardrobe row carries no state. It is per (trip, traveler) now.
+    assert.equal("state" in rows[0], false)
     assert.deepEqual(itemBodies(null, { scopeId: "s", createdBy: "u", travelerId: "t" }), [])
     const bare = itemBodies(
       [{ category: "top", name: "Tee", state: "packed" }],
       { scopeId: "s", createdBy: "u", travelerId: "t" }
     )
     assert.deepEqual(bare[0].attributes, {})
-    assert.equal(bare[0].state, "packed")
+    assert.equal("state" in bare[0], false)
+  })
+
+  it("itemStatesFrom joins saved rows to their defs by name (expected)", () => {
+    const map = itemStatesFrom(
+      [
+        { id: "i1", name: "Polo" },
+        { id: "i2", name: "Tee" },
+        { id: "i3", name: "Unknown" },
+      ],
+      [
+        { name: "Polo", state: "packed" },
+        { name: "Tee" },
+      ]
+    )
+    // An item the defs say nothing about is owned, which is what a wardrobe row
+    // with no plan entry means.
+    assert.deepEqual(map, { i1: "packed", i2: "owned", i3: "owned" })
+    assert.deepEqual(itemStatesFrom(null, null), {})
   })
 
   it("buildKeyToIdMap keys each occasion by the natural key (expected)", () => {

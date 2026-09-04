@@ -353,3 +353,59 @@ describe("ashore_lib.validateDayAshore", () => {
     ])
   })
 })
+
+describe("decideDayBody - the C13 server half (step 1.16)", () => {
+  it("accepts a create that names the offset, zero included (expected)", () => {
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: -180 }, "create"), [])
+    // Zero is the case a required column could never accept, and it is a legal
+    // UTC day. That is why the guard is here and not on the column.
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: 0 }, "create"), [])
+  })
+
+  it("refuses a create that leaves the offset unsaid, and says why (error)", () => {
+    const errors = ashore.decideDayBody({ date: "2026-09-26" }, "create")
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /must be named on create \(C13\)/)
+    assert.match(errors[0], /cannot distinguish an absent offset from offset 0/)
+    assert.deepEqual(ashore.decideDayBody(null, "create").length, 1)
+  })
+
+  it("lets a PATCH of one other field alone (expected)", () => {
+    assert.deepEqual(ashore.decideDayBody({ port_name: "Halifax" }, "update"), [])
+    assert.deepEqual(ashore.decideDayBody({}, "update"), [])
+    assert.deepEqual(ashore.decideDayBody({}, undefined), [])
+  })
+
+  it("refuses a value that is not a whole number of minutes (error)", () => {
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: null }, "create"), [
+      "days.ship_time_offset_min must be a number of minutes, not null",
+    ])
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: "" }, "create"), [
+      'days.ship_time_offset_min must be a number of minutes, not ""',
+    ])
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: true }, "create"), [
+      "days.ship_time_offset_min must be a number of minutes, not true",
+    ])
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: "abc" }, "create"), [
+      "days.ship_time_offset_min must be a whole number of minutes",
+    ])
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: 30.5 }, "create"), [
+      "days.ship_time_offset_min must be a whole number of minutes",
+    ])
+  })
+
+  it("holds the offset inside the range a real zone can reach (boundary)", () => {
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: -720 }, "create"), [])
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: 840 }, "create"), [])
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: -721 }, "create"), [
+      "days.ship_time_offset_min -721 is outside -720..840",
+    ])
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: 841 }, "create"), [
+      "days.ship_time_offset_min 841 is outside -720..840",
+    ])
+  })
+
+  it("takes a string that is a number, as a form would send it (edge)", () => {
+    assert.deepEqual(ashore.decideDayBody({ ship_time_offset_min: "-180" }, "create"), [])
+  })
+})

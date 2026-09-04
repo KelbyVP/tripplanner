@@ -11,6 +11,8 @@ var SM = "scope.members.id ?= @request.auth.id"
 var SE = "scope.editors.id ?= @request.auth.id"
 var SO = "scope.owners.id ?= @request.auth.id"
 var BY = "created_by = @request.auth.id"
+var PARTICIPANT = "participants.id ?= @request.auth.id"
+var OWN_USER = "user = @request.auth.id"
 
 var RULES = {
   T1: {
@@ -48,6 +50,121 @@ var RULES = {
     updateRule: null,
     deleteRule: null,
   },
+  // T6 - conflict. The participants read it, and so do the scope owners.
+  // The `scope.members` conjunct is load-bearing: without it a person the owner
+  // removes from a scope keeps a `participants` entry on every past conflict of
+  // that scope and goes on reading its history (I1). It stays on updateRule for
+  // the same reason. createRule and deleteRule are null on purpose - the server
+  // merge route creates a conflict, and a conflict is never deleted, because
+  // product-spec 13.2 requires the record that preserves every version.
+  T6: {
+    listRule: AUTH + " && " + SM + " && (" + PARTICIPANT + " || " + SO + ")",
+    viewRule: AUTH + " && " + SM + " && (" + PARTICIPANT + " || " + SO + ")",
+    createRule: null,
+    updateRule: AUTH + " && " + SM + " && (" + PARTICIPANT + " || " + SO + ")",
+    deleteRule: null,
+  },
+  // T7 - own row, server create. A device belongs to its user, not to whoever
+  // registered it (C12: T4 keyed `created_by`, so a device the owner enrolled
+  // for another traveler was invisible to that traveler and could not be
+  // revoked by them). createRule is null and is NOT an oversight: a new device
+  // holds no token, so no rule form can admit its create. POST /api/tp/register
+  // writes the row with server privilege (contract 7.5).
+  T7: {
+    listRule: AUTH + " && " + OWN_USER,
+    viewRule: AUTH + " && " + OWN_USER,
+    createRule: null,
+    updateRule: AUTH + " && " + OWN_USER,
+    deleteRule: AUTH + " && " + OWN_USER,
+  },
+}
+
+/**
+ * Collection -> the template its rules must equal, AFTER every migration.
+ *
+ * The one home for that answer (TDD steps 1.4 and 1.13, gap C8). It cannot be
+ * read off the `define()` calls: `devices` is created T4 in 002 and moved to T7
+ * in 020, and a regex over the migrations reports the create. Three consumers
+ * read this table - `applyTemplate()` below, the live rule freeze in
+ * `host/tests/access/rule_freeze.test.js`, and the contract 5 inventory check -
+ * so the contract, the schema and the running server cannot disagree without a
+ * red gate.
+ *
+ * `scopes` is "special": contract 5.1 publishes its five rules, which no
+ * template produces. `users` is the built-in auth collection, ruled by 001.
+ */
+var TEMPLATE_OF = {
+  scopes: "special",
+  devices: "T7",
+  trips: "T1",
+  segments: "T1",
+  days: "T1",
+  places: "T5",
+  occasions: "T1",
+  activities: "T1",
+  travelers: "T1",
+  documents: "T2",
+  med_plans: "T2",
+  tasks: "T1",
+  push_tokens: "T4",
+  notice_log: "T4",
+  expenses: "T2",
+  cash_plans: "T1",
+  items: "T1",
+  outfits: "T1",
+  packing_plans: "T1",
+  attribute_packs: "T3",
+  quota_targets: "T3",
+  memories: "T4",
+  albums: "T1",
+  album_media: "T1",
+  share_proposals: "T4",
+  conflicts: "T6",
+  artworks: "T1",
+  captions: "T1",
+  walks: "T1",
+  checkins: "T2",
+  device_clocks: "T4",
+  facts: "T5",
+  sources: "T5",
+  sync_log: "T4",
+  invites: "T5",
+  published_media: "T1",
+  album_exclusions: "T3",
+  backup_targets: "T3",
+  claims: "T5",
+  ships: "T5",
+  decks: "T5",
+  cabins: "T5",
+}
+
+/**
+ * Put a collection's five rules on the template TEMPLATE_OF names for it.
+ *
+ * A template MOVE is this call and nothing else. Writing the five strings into
+ * the migration would put a second copy of the template beside `RULES`, which
+ * is the shape that let the live rules drift from `RULES` in the first place.
+ */
+function applyTemplate(app, name) {
+  var template = TEMPLATE_OF[name]
+  if (!template || template === "special") {
+    throw new Error(
+      "applyTemplate: " +
+        name +
+        " has no rule template in TEMPLATE_OF (a 'special' collection publishes " +
+        "its rules in access-control-contract.md 5.1 and is not moved by this call)"
+    )
+  }
+  var rules = RULES[template]
+  if (!rules) throw new Error("applyTemplate: unknown template " + template)
+  var collection = app.findCollectionByNameOrId(name)
+  collection.listRule = rules.listRule
+  collection.viewRule = rules.viewRule
+  collection.createRule = rules.createRule
+  collection.updateRule = rules.updateRule
+  collection.deleteRule = rules.deleteRule
+  app.save(collection)
+  return template
 }
 
 /**
@@ -99,6 +216,77 @@ function timestampFields() {
     })
   }
   return out
+}
+
+/**
+ * A field's type, whether the object exposes it as a value or as a method.
+ *
+ * On the live server `type` is `Field.Type()`, a bound method, so
+ * `String(field.type)` is the source of a native function and never "relation".
+ * The replayed and unit-test stand-ins hold a plain string. One reader for
+ * both, because the alternative is a comparison that silently never matches.
+ */
+function fieldType(field) {
+  if (!field) return ""
+  var value = field.type
+  if (typeof value === "function") {
+    try {
+      value = value.call(field)
+    } catch (err) {
+      return ""
+    }
+  }
+  return String(value == null ? "" : value)
+}
+
+/**
+ * Change the flags on a relation a previous migration created, in place.
+ *
+ * The only way to edit a field in PocketBase 0.39 is to put a field object
+ * carrying the SAME `id` back into the list: that is an update of one column.
+ * Dropping the field and adding a fresh one drops the column with it, which on
+ * `notice_log` would be 154 delivery records.
+ *
+ * Two shapes this deliberately does NOT use, both learned from a red gate:
+ * `collection.fields.get(i)` does not exist on the live `FieldsList` (only
+ * `add`, `addAt`, `getByName`, `removeByName`, `removeById` do), so nothing
+ * here enumerates or indexes the list; and the spec is written out field by
+ * field rather than copied with `for...in`, because the live field is a wrapped
+ * Go struct and its enumerable keys are not this code's business. The field
+ * lands at the end of the list rather than at its old position, which is a
+ * display order in the Admin UI and nothing else - the `id` is what ties the
+ * object to its column.
+ *
+ * Relations only, because that is what step 1.3 patches and a general version
+ * would have to guess at every other field type's required keys.
+ *
+ * @param {*} collection live collection
+ * @param {string} name relation field name
+ * @param {{required?: boolean, cascadeDelete?: boolean, maxSelect?: number}} patch
+ */
+function patchRelation(collection, name, patch) {
+  var existing = collection.fields.getByName(name)
+  if (fieldType(existing) !== "relation") {
+    throw new Error(
+      "patchRelation: " + collection.name + "." + name + " is a " + fieldType(existing)
+    )
+  }
+  var p = patch || {}
+  var spec = {
+    id: existing.id,
+    name: name,
+    type: "relation",
+    collectionId: existing.collectionId,
+    maxSelect: p.maxSelect != null ? p.maxSelect : existing.maxSelect,
+    required: p.required != null ? !!p.required : !!existing.required,
+    cascadeDelete:
+      p.cascadeDelete != null ? !!p.cascadeDelete : !!existing.cascadeDelete,
+  }
+  if (typeof RelationField !== "function") {
+    throw new Error("patchRelation: RelationField is not defined in this realm")
+  }
+  collection.fields.removeByName(name)
+  collection.fields.add(new RelationField(spec))
 }
 
 function rel(name, collectionId, opts) {
@@ -177,9 +365,15 @@ module.exports = {
   SE: SE,
   SO: SO,
   BY: BY,
+  PARTICIPANT: PARTICIPANT,
+  OWN_USER: OWN_USER,
+  TEMPLATE_OF: TEMPLATE_OF,
+  applyTemplate: applyTemplate,
   RULES: RULES,
   TIMESTAMPS: TIMESTAMPS,
   rel: rel,
   define: define,
   timestampFields: timestampFields,
+  patchRelation: patchRelation,
+  fieldType: fieldType,
 }

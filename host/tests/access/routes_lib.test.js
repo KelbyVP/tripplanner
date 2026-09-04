@@ -1,0 +1,576 @@
+/**
+ * The four Phase 1 routes (TDD steps 1.7, 1.8, 1.14, 1.17).
+ *
+ * A fake app, not a live server: these bodies are reads, writes and status
+ * codes over pure decisions, and the decisions have their own suites
+ * (invite_lib, sync_lib, reference_lib, license_lib). What is proved here is
+ * the wiring - that the ownership check runs BEFORE anything is created, that
+ * register touches no membership at all, that a push checks membership itself
+ * because a route has no request hook to do it, and that the reference route
+ * reads the subject's scope before it answers with a fact.
+ */
+import { describe, it, before, after } from "node:test"
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { join } from "node:path"
+import { repoRoot } from "../support/repo-root.js"
+
+const require = createRequire(import.meta.url)
+const root = repoRoot()
+const routes = require(join(root, "host/pb_hooks/routes_lib.js"))
+const inviteLib = require(join(root, "host/pb_hooks/invite_lib.js"))
+const syncLib = require(join(root, "host/pb_hooks/sync_lib.js"))
+
+/** A record stand-in: a values bag with the PocketBase getters. */
+function makeRecord(collection, values) {
+  const data = { ...values }
+  return {
+    id: data.id || "",
+    collectionName: collection,
+    get: (k) => data[k],
+    set: (k, v) => {
+      data[k] = v
+    },
+    setRandomPassword: () => {
+      data.password = "generated"
+    },
+    collection: () => ({ name: collection }),
+    data,
+  }
+}
+
+/** A PocketBase app stand-in holding rows in memory. */
+function makeApp(seed) {
+  const rows = new Map()
+  for (const [collection, list] of Object.entries(seed || {})) {
+    rows.set(collection, list.map((v) => makeRecord(collection, v)))
+  }
+  let nextId = 1
+  const saved = []
+  const deleted = []
+  return {
+    rows,
+    saved,
+    deleted,
+    list(collection) {
+      return rows.get(collection) || []
+    },
+    findCollectionByNameOrId(name) {
+      return { name, id: name + "Id" }
+    },
+    findRecordById(collection, id) {
+      const found = this.list(collection).find((r) => String(r.id) === String(id))
+      if (!found) throw new Error("no " + collection + " " + id)
+      return found
+    },
+    findFirstRecordByFilter(collection, filter, params) {
+      const key = Object.keys(params || {})[0]
+      const wanted = params[key]
+      const field = filter.split(" ")[0]
+      const found = this.list(collection).find(
+        (r) => String(r.get(field)) === String(wanted)
+      )
+      if (!found) throw new Error("none")
+      return found
+    },
+    findRecordsByFilter(collection, filter, sort, limit, offset, params) {
+      const list = this.list(collection)
+      if (filter.indexOf("owners.id ?=") === 0) {
+        return list.filter((r) => (r.get("owners") || []).includes(params.u))
+      }
+      const field = filter.split(" ")[0]
+      return list.filter((r) => String(r.get(field)) === String(params.r))
+    },
+    save(record) {
+      if (!record.id) {
+        record.id = "new" + nextId++
+        record.data.id = record.id
+        const name = record.collectionName
+        if (!rows.has(name)) rows.set(name, [])
+        rows.get(name).push(record)
+      }
+      saved.push(record)
+    },
+    delete(record) {
+      deleted.push(record)
+      const list = this.list(record.collectionName)
+      const at = list.indexOf(record)
+      if (at >= 0) list.splice(at, 1)
+    },
+  }
+}
+
+/** A route event stand-in. `json` records what the route answered. */
+function makeEvent(app, { auth, body, query } = {}) {
+  const answered = []
+  return {
+    app,
+    auth: auth === undefined ? null : auth,
+    answered,
+    requestInfo: () => ({ body: body || {}, query: query || {} }),
+    json(status, payload) {
+      answered.push({ status, payload })
+      return { status, payload }
+    },
+  }
+}
+
+function authUser(id) {
+  const record = makeRecord("users", { id })
+  record.id = id
+  return record
+}
+
+/** The PocketBase error globals the route bodies throw. */
+const savedGlobals = {}
+before(() => {
+  for (const name of ["BadRequestError", "ForbiddenError", "Record"]) {
+    savedGlobals[name] = globalThis[name]
+  }
+  globalThis.BadRequestError = class BadRequestError extends Error {}
+  globalThis.ForbiddenError = class ForbiddenError extends Error {}
+  globalThis.Record = function Record(collection) {
+    return makeRecord(collection.name, {})
+  }
+})
+after(() => {
+  for (const name of Object.keys(savedGlobals)) {
+    globalThis[name] = savedGlobals[name]
+  }
+})
+
+function seedForInvite() {
+  return makeApp({
+    scopes: [
+      { id: "scopeA", owners: ["kelby"], members: ["kelby"] },
+      { id: "scopeB", owners: ["kelby"], members: ["kelby"] },
+      { id: "scopeC", owners: ["someoneElse"], members: [] },
+    ],
+    users: [{ id: "kelby", email: "kelby@test" }],
+    invites: [],
+    devices: [],
+  })
+}
+
+describe("POST /api/tp/invite", () => {
+  it("mints a code, creates the user and grants membership (expected)", () => {
+    const app = seedForInvite()
+    const e = makeEvent(app, {
+      auth: authUser("kelby"),
+      body: { email: "jill@test", home_scope: "scopeA", granted_scopes: ["scopeB"] },
+    })
+    const out = routes.postInvite(e)
+    assert.equal(out.status, 200)
+    assert.equal(out.payload.home_scope, "scopeA")
+    assert.equal(out.payload.code.split("-").length, inviteLib.CODE_WORDS)
+
+    const invitee = app.list("users").find((r) => r.get("email") === "jill@test")
+    assert.ok(invitee, "the route creates the user it invites")
+    // Membership is granted at MINT, on the scopes record, the ordinary way
+    // (contract 7.5). Both named scopes, not only the home one.
+    assert.deepEqual(app.findRecordById("scopes", "scopeA").get("members"), [
+      "kelby",
+      invitee.id,
+    ])
+    assert.deepEqual(app.findRecordById("scopes", "scopeB").get("members"), [
+      "kelby",
+      invitee.id,
+    ])
+    const invite = app.list("invites")[0]
+    assert.equal(invite.get("redeemed"), false)
+    assert.equal(invite.get("created_by"), "kelby")
+  })
+
+  it("creates nothing at all when one named scope is not the caller's (error)", () => {
+    const app = seedForInvite()
+    const e = makeEvent(app, {
+      auth: authUser("kelby"),
+      body: { email: "jill@test", home_scope: "scopeA", granted_scopes: ["scopeC"] },
+    })
+    assert.throws(() => routes.postInvite(e), /does not own scope scopeC/)
+    // The transactional promise of 6.4.14: no user, no membership, no invite.
+    assert.equal(app.list("users").length, 1)
+    assert.equal(app.list("invites").length, 0)
+    assert.deepEqual(app.findRecordById("scopes", "scopeA").get("members"), ["kelby"])
+  })
+
+  it("refuses an anonymous and a superuser caller (error)", () => {
+    const app = seedForInvite()
+    assert.throws(
+      () => routes.postInvite(makeEvent(app, { body: {} })),
+      /authentication required/
+    )
+    const superuser = makeRecord("_superusers", { id: "su" })
+    superuser.id = "su"
+    assert.throws(
+      () => routes.postInvite(makeEvent(app, { auth: superuser, body: {} })),
+      /authentication required/
+    )
+  })
+
+  it("reuses an existing user rather than making a second one (edge)", () => {
+    const app = seedForInvite()
+    const e = makeEvent(app, {
+      auth: authUser("kelby"),
+      body: { email: "kelby@test", home_scope: "scopeA" },
+    })
+    routes.postInvite(e)
+    assert.equal(app.list("users").length, 1)
+    // Already a member, so the set is left exactly as it was.
+    assert.deepEqual(app.findRecordById("scopes", "scopeA").get("members"), ["kelby"])
+  })
+
+  it("gives up rather than reuse a taken code (boundary)", () => {
+    const app = seedForInvite()
+    // Every draw returns the same four words, and one invite already holds that
+    // code, so eight attempts collide.
+    app.rows.get("invites").push(
+      makeRecord("invites", { id: "i0", code: "acorn-acorn-acorn-acorn" })
+    )
+    assert.throws(
+      () => routes.mintUniqueCode(app, () => 0),
+      /eight codes in a row were already taken/
+    )
+    // And it does find a free one when the draw moves.
+    let n = 0
+    assert.equal(routes.mintUniqueCode(app, () => n++), "acorn-amber-anchor-apple")
+  })
+})
+
+describe("POST /api/tp/register", () => {
+  function seedForRegister(redeemed) {
+    return makeApp({
+      invites: [
+        {
+          id: "inv1",
+          code: "acorn-amber-brick-cedar",
+          user: "jill",
+          home_scope: "scopeA",
+          redeemed: !!redeemed,
+        },
+      ],
+      scopes: [{ id: "scopeA", owners: ["kelby"], members: ["kelby", "jill"] }],
+      devices: [],
+    })
+  }
+
+  it("creates the devices row and stamps the invite (expected)", () => {
+    const app = seedForRegister(false)
+    const e = makeEvent(app, {
+      body: { code: "  ACORN-AMBER-BRICK-CEDAR ", label: "Jill phone", platform: "android" },
+    })
+    const out = routes.postRegister(e)
+    assert.equal(out.status, 200)
+    const device = app.list("devices")[0]
+    assert.equal(device.get("user"), "jill")
+    assert.equal(device.get("scope"), "scopeA")
+    assert.equal(device.get("platform"), "android")
+    assert.equal(app.findRecordById("invites", "inv1").get("redeemed"), true)
+    assert.ok(app.findRecordById("invites", "inv1").get("redeemed_on"))
+  })
+
+  it("needs no token at all, which is why T7 has no createRule (expected)", () => {
+    const app = seedForRegister(false)
+    const e = makeEvent(app, { body: { code: "acorn-amber-brick-cedar" } })
+    assert.equal(e.auth, null)
+    assert.equal(routes.postRegister(e).status, 200)
+  })
+
+  it("changes no scope membership (expected)", () => {
+    const app = seedForRegister(false)
+    const before = app.findRecordById("scopes", "scopeA").get("members").slice()
+    routes.postRegister(makeEvent(app, { body: { code: "acorn-amber-brick-cedar" } }))
+    // Contract 7.5: a redeemed invite never changes scope membership. Two paths
+    // to membership would be two places to audit.
+    assert.deepEqual(app.findRecordById("scopes", "scopeA").get("members"), before)
+  })
+
+  it("refuses a second redemption and creates no device (error)", () => {
+    const app = seedForRegister(true)
+    assert.throws(
+      () => routes.postRegister(makeEvent(app, { body: { code: "acorn-amber-brick-cedar" } })),
+      /already been redeemed/
+    )
+    assert.equal(app.list("devices").length, 0)
+  })
+
+  it("refuses a missing and an unknown code (error)", () => {
+    const app = seedForRegister(false)
+    assert.throws(
+      () => routes.postRegister(makeEvent(app, { body: {} })),
+      /code is required/
+    )
+    assert.throws(
+      () => routes.postRegister(makeEvent(app, { body: { code: "no-such-code-here" } })),
+      /no invite carries that code/
+    )
+    assert.equal(app.list("devices").length, 0)
+  })
+})
+
+describe("POST /api/tp/sync/push", () => {
+  function seedForPush(rev, values) {
+    return makeApp({
+      scopes: [{ id: "scopeA", members: ["kelby", "jill"], owners: ["kelby"] }],
+      days: [
+        {
+          id: "day1",
+          scope: "scopeA",
+          rev: rev,
+          port_name: values.port_name,
+          country: values.country,
+        },
+      ],
+      conflicts: [],
+    })
+  }
+
+  it("applies a sequential push (expected)", () => {
+    const app = seedForPush(4, { port_name: "Halifax" })
+    const out = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: {
+          collection: "days",
+          rows: [
+            {
+              uuid: "day1",
+              user_id: "kelby",
+              base_rev: 4,
+              changed: { port_name: { base: "Halifax", value: "Halifax NS" } },
+            },
+          ],
+        },
+      })
+    )
+    assert.equal(out.payload.results[0].outcome, syncLib.SEQUENTIAL)
+    assert.equal(app.findRecordById("days", "day1").get("port_name"), "Halifax NS")
+    assert.equal(app.list("conflicts").length, 0)
+  })
+
+  it("writes one conflict row per contested field and no participants (expected)", () => {
+    const app = seedForPush(9, { port_name: "Halifax", country: "Canada" })
+    const out = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("jill"),
+        body: {
+          collection: "days",
+          rows: [
+            {
+              uuid: "day1",
+              user_id: "jill",
+              updated_at: "t",
+              base_rev: 4,
+              changed: {
+                port_name: { base: "Halifax old", value: "Halifax mine" },
+                country: { base: "Canada", value: "Canada" },
+              },
+            },
+          ],
+        },
+      })
+    )
+    assert.deepEqual(out.payload.results[0].contested, ["port_name"])
+    const conflicts = app.list("conflicts")
+    assert.equal(conflicts.length, 1)
+    assert.equal(conflicts[0].get("field"), "port_name")
+    assert.equal(conflicts[0].get("entity_ref"), "days/day1")
+    // participants is NOT set here: assertConflictParticipants owns it, and two
+    // authors of one field is the drift the AFTER_WRITE table exists to stop.
+    assert.equal(conflicts[0].get("participants"), undefined)
+    assert.deepEqual(
+      app.findRecordById("days", "day1").get("contested_fields"),
+      ["port_name"]
+    )
+    // The server keeps its value while the field is contested.
+    assert.equal(app.findRecordById("days", "day1").get("port_name"), "Halifax")
+  })
+
+  it("deletes only on a rev the writer saw (expected)", () => {
+    const app = seedForPush(4, { port_name: "Halifax" })
+    const out = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: {
+          collection: "days",
+          rows: [{ uuid: "day1", user_id: "kelby", base_rev: 4, deleted: true }],
+        },
+      })
+    )
+    assert.equal(out.payload.results[0].outcome, syncLib.DELETE)
+    assert.equal(app.deleted.length, 1)
+  })
+
+  it("refuses a row in a scope the caller is not in (error)", () => {
+    const app = seedForPush(4, { port_name: "Halifax" })
+    const out = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("stranger"),
+        body: { collection: "days", rows: [{ uuid: "day1", base_rev: 4, changed: {} }] },
+      })
+    )
+    // A route has no request hook behind it, so it asks the membership question
+    // itself. The model kernel would have stamped the save without ever asking.
+    assert.equal(out.payload.results[0].outcome, "forbidden")
+    assert.equal(app.saved.length, 0)
+  })
+
+  it("reports a row that is not there rather than creating one (edge)", () => {
+    const app = seedForPush(4, { port_name: "Halifax" })
+    const out = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: { collection: "days", rows: [{ uuid: "gone" }] },
+      })
+    )
+    assert.equal(out.payload.results[0].outcome, "missing")
+  })
+
+  it("refuses an anonymous caller and a body with no collection (error)", () => {
+    const app = seedForPush(4, { port_name: "Halifax" })
+    assert.throws(
+      () => routes.postSyncPush(makeEvent(app, { body: {} })),
+      /authentication required/
+    )
+    assert.throws(
+      () => routes.postSyncPush(makeEvent(app, { auth: authUser("kelby"), body: {} })),
+      /collection is required/
+    )
+  })
+
+  it("answers an empty rows list with an empty result list (boundary)", () => {
+    const app = seedForPush(4, { port_name: "Halifax" })
+    const out = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: { collection: "days", rows: "not a list" },
+      })
+    )
+    assert.deepEqual(out.payload.results, [])
+  })
+})
+
+describe("GET /api/tp/reference", () => {
+  function seedForReference() {
+    return makeApp({
+      scopes: [{ id: "scopeA", members: ["kelby"], owners: ["kelby"] }],
+      days: [{ id: "day1", scope: "scopeA" }],
+      sources: [
+        {
+          id: "src1",
+          name: "Port of Halifax",
+          license: "cc_by",
+          license_url: "https://example.test/by",
+          attribution: "Port of Halifax",
+        },
+        { id: "src2", name: "Somebody", license: "proprietary" },
+      ],
+      facts: [
+        {
+          id: "f1",
+          subject_ref: "days/day1",
+          key: "tender",
+          value: false,
+          source: ["src1"],
+          observed_on: "2026-01-01",
+          confidence: 0.9,
+        },
+        { id: "f2", subject_ref: "days/day1", key: "secret", value: 1, source: ["src2"] },
+        { id: "f3", subject_ref: "days/other", key: "elsewhere", value: 2, source: [] },
+      ],
+    })
+  }
+
+  it("answers only the named subject's facts, licence applied (expected)", () => {
+    const app = seedForReference()
+    const out = routes.getReference(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        query: { subject_collection: "days", subject_id: "day1" },
+      })
+    )
+    assert.equal(out.payload.subject_ref, "days/day1")
+    assert.deepEqual(out.payload.facts.map((f) => f.key), ["tender"])
+    assert.equal(out.payload.facts[0].attribution, "Port of Halifax (https://example.test/by)")
+    assert.equal(out.payload.facts[0].redistributable, true)
+  })
+
+  it("refuses a subject outside the caller's scope, with no detail (error)", () => {
+    const app = seedForReference()
+    assert.throws(
+      () =>
+        routes.getReference(
+          makeEvent(app, {
+            auth: authUser("stranger"),
+            query: { subject_collection: "days", subject_id: "day1" },
+          })
+        ),
+      /no such subject in a scope you read/
+    )
+    // The same message for a row that does not exist: a different one would
+    // tell a caller which ids are real.
+    assert.throws(
+      () =>
+        routes.getReference(
+          makeEvent(app, {
+            auth: authUser("kelby"),
+            query: { subject_collection: "days", subject_id: "nope" },
+          })
+        ),
+      /no such subject in a scope you read/
+    )
+  })
+
+  it("refuses an anonymous caller and an unnamed subject (error)", () => {
+    const app = seedForReference()
+    assert.throws(
+      () => routes.getReference(makeEvent(app, { query: {} })),
+      /authentication required/
+    )
+    assert.throws(
+      () => routes.getReference(makeEvent(app, { auth: authUser("kelby"), query: {} })),
+      /subject_collection is required/
+    )
+    assert.throws(
+      () =>
+        routes.getReference(
+          makeEvent(app, {
+            auth: authUser("kelby"),
+            query: { subject_collection: "sources", subject_id: "src1" },
+          })
+        ),
+      /is not one of/
+    )
+  })
+
+  it("loadSource answers null for a source that is gone (edge)", () => {
+    const app = seedForReference()
+    assert.equal(routes.loadSource(app, "missing"), null)
+    assert.equal(routes.loadSource(app, "src1").name, "Port of Halifax")
+  })
+
+  it("queryOf tolerates an event with no requestInfo (boundary)", () => {
+    assert.deepEqual(routes.queryOf({}), {})
+  })
+})
+
+describe("route helpers", () => {
+  it("randomInt stays inside the list (boundary)", () => {
+    for (let i = 0; i < 50; i++) {
+      const n = routes.randomInt(7)
+      assert.ok(n >= 0 && n < 7 && Number.isInteger(n))
+    }
+  })
+
+  it("callerId ignores an auth record with no id (edge)", () => {
+    assert.equal(routes.callerId({}), "")
+    assert.equal(routes.callerId({ auth: {} }), "")
+    assert.equal(routes.callerId({ auth: { id: "u1" } }), "u1")
+  })
+
+  it("addMember answers whether it changed the set (edge)", () => {
+    const app = makeApp({ scopes: [{ id: "s1", members: ["a"] }] })
+    assert.equal(routes.addMember(app, "s1", "b"), true)
+    assert.equal(routes.addMember(app, "s1", "b"), false)
+  })
+})

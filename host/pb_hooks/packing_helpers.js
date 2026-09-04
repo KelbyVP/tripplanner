@@ -10,6 +10,7 @@ var attributes = require("./packing_attributes.js")
 var covers = require("./packing_covers.js")
 var validate = require("./packing_validate.js")
 var ncl = require("./packing_ncl_stub.js")
+var packLib = require("./pack_lib.js")
 
 var ACTIVE_PACKING_ENGINE_VERSION = "2026.08.1"
 
@@ -20,12 +21,12 @@ var SPARE_TOPS_CAP = 6
 var SPARE_BOTTOMS_BASE = 3
 var SPARE_BOTTOMS_LAUNDRY = 2
 
-// Staples — not formality facets; Stage F only (R1)
+// Staples â€” not formality facets; Stage F only (R1)
 var SPARE_UNDERWEAR_CAP = 10
 var SPARE_SLEEP_BASE = 2
 var SPARE_SLEEP_LAUNDRY = 2
 
-// Selection score (Stage C only) — all integers
+// Selection score (Stage C only) â€” all integers
 var SCORE_NEW_FORMALITY_OCC = 10
 var SCORE_NEUTRAL_COLOR = 3
 var SCORE_BASE_MATCH = 5
@@ -35,6 +36,10 @@ var PENALTY_ALREADY_HAVE_CAT = 1
 
 var NEUTRAL_COLORS = ["navy", "grey", "black", "white", "khaki", "blue"]
 
+// The three of pack_lib.PACKING_ITEM_STATES that put an item in play. `to_buy`
+// is the fourth and is deliberately not here: an item nobody owns yet cannot be
+// packed. The list itself lives in pack_lib because a boot-time AFTER_WRITE
+// check reads it, and this file pulls the whole recommender in behind it.
 var CANDIDATE_STATES = { owned: true, packed: true, worn: true }
 
 function asId(v) {
@@ -287,6 +292,8 @@ module.exports = {
   indexDays: indexDays,
   wrapItem: wrapItem,
   isCandidate: isCandidate,
+  PACKING_ITEM_STATES: packLib.PACKING_ITEM_STATES,
+  decideItemStates: packLib.decideItemStates,
   formalityCats: covers.formalityCats,
   coversFormality: covers.coversFormality,
   coversWarmth: covers.coversWarmth,

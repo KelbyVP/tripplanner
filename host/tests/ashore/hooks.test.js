@@ -338,6 +338,9 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
       "captions",
       // Brief 14: the security half of the check-in check.
       "checkins",
+      // TDD step 1.9 (gap C42): the T6 rule reads `participants`, so a hook
+      // owns the field.
+      "conflicts",
       "days",
       "occasions",
       "outfits",
@@ -345,6 +348,10 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
       // TDD step 2b.7 (gap C36): quota_lib is the single author of what a
       // legal target expression is, and this is where that runs.
       "quota_targets",
+      // TDD step 1.18 (gap C28): the store-time half of the licence rule.
+      // `sources` is UNSCOPED, and it runs only because dispatch/kernel.js asks
+      // Plane 2 about every non-system collection rather than the scoped ones.
+      "sources",
       "tasks",
       "walks",
     ])

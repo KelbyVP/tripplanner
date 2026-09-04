@@ -221,3 +221,62 @@ describe("assertQuotaTarget is the single author of the 400 (C36)", () => {
     assert.throws(() => checks.assertQuotaTarget({}, recordWith(tooLong)), /longer than 200/)
   })
 })
+
+describe("packing_plans.item_states (S12, step 1.20)", () => {
+  const helpers = require(join(repoRoot(), "host/pb_hooks/packing_helpers.js"))
+  const packLib = require(join(repoRoot(), "host/pb_hooks/pack_lib.js"))
+
+  it("accepts a map of item id to a declared state (expected)", () => {
+    assert.deepEqual(
+      helpers.decideItemStates({ item_states: { i1: "packed", i2: "to_buy" } }),
+      []
+    )
+    assert.deepEqual(helpers.PACKING_ITEM_STATES, [
+      "owned",
+      "to_buy",
+      "packed",
+      "worn",
+    ])
+  })
+
+  it("names every item whose state is not one of the four (error)", () => {
+    assert.deepEqual(
+      helpers.decideItemStates({ item_states: { i1: "left_home", i2: "packed" } }),
+      [
+        "packing_plans.item_states.i1 is 'left_home', not one of owned, to_buy, packed, worn",
+      ]
+    )
+  })
+
+  it("reads an unset column as no map at all (edge)", () => {
+    // PocketBase hands a json column back as an object, as text, or as raw
+    // bytes. Every empty shape is "no states", and reading one as "not an
+    // object" refused every packing_plans row the seed writes.
+    for (const value of [undefined, null, "", "   ", "null", []]) {
+      assert.deepEqual(helpers.decideItemStates({ item_states: value }), [], String(value))
+    }
+    assert.deepEqual(helpers.decideItemStates(null), [])
+  })
+
+  it("decodes text and raw bytes before it judges them (boundary)", () => {
+    assert.deepEqual(
+      helpers.decideItemStates({ item_states: '{"i1":"worn"}' }),
+      []
+    )
+    const bytes = [...'{"i1":"nope"}'].map((c) => c.charCodeAt(0))
+    assert.equal(helpers.decideItemStates({ item_states: bytes }).length, 1)
+    assert.deepEqual(packLib.normalizeJson('{"a":1}'), { a: 1 })
+  })
+
+  it("refuses a value that is not a map at all (error)", () => {
+    assert.deepEqual(helpers.decideItemStates({ item_states: "not json" }), [
+      "packing_plans.item_states must be an object of item id to state",
+    ])
+    assert.deepEqual(helpers.decideItemStates({ item_states: [1, "two"] }), [
+      "packing_plans.item_states must be an object of item id to state",
+    ])
+    assert.deepEqual(helpers.decideItemStates({ item_states: "[1,2]" }), [
+      "packing_plans.item_states must be an object of item id to state",
+    ])
+  })
+})

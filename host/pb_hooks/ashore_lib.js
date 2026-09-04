@@ -105,8 +105,55 @@ function normalizeDayAshore(values) {
   return out
 }
 
+/**
+ * The C13 server half (TDD step 1.16): a `days` CREATE request must state the
+ * day's ship-time offset.
+ *
+ * Why this is a request-body rule and not `required: true` on the column.
+ * PocketBase's `required` validator rejects the zero value for a number, so a
+ * required `ship_time_offset_min` would refuse offset 0 - a legal UTC day -
+ * while an ABSENT offset is still stored as 0, because the column is NOT NULL
+ * with a zero default. The column therefore cannot tell "no offset" from
+ * "offset zero", which is C13 exactly, and requiring it there forbids the one
+ * value it can express. The request body is the last place where absence is
+ * still visible: PocketBase folds the missing key into the column default the
+ * moment a record exists, so a model hook and an AFTER_WRITE check both read 0
+ * for both cases.
+ *
+ * UPDATE is exempt on purpose. A PATCH that renames a port must not have to
+ * restate the offset, and a create already proved the field was named.
+ *
+ * @param {object} body the parsed request body
+ * @param {string} event "create" or "update"
+ * @returns {string[]} messages; empty is the pass
+ */
+function decideDayBody(body, event) {
+  if (event !== "create") return []
+  var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
+  if (!Object.prototype.hasOwnProperty.call(v, "ship_time_offset_min")) {
+    return [
+      "days.ship_time_offset_min must be named on create (C13): the column " +
+        "cannot distinguish an absent offset from offset 0, so the request has " +
+        "to say which one it means",
+    ]
+  }
+  var raw = v.ship_time_offset_min
+  if (raw === null || raw === "" || typeof raw === "boolean") {
+    return ["days.ship_time_offset_min must be a number of minutes, not " + JSON.stringify(raw)]
+  }
+  var minutes = Number(raw)
+  if (!isFinite(minutes) || Math.floor(minutes) !== minutes) {
+    return ["days.ship_time_offset_min must be a whole number of minutes"]
+  }
+  if (minutes < -720 || minutes > 840) {
+    return ["days.ship_time_offset_min " + minutes + " is outside -720..840"]
+  }
+  return []
+}
+
 module.exports = {
   ASHORE_TIME_FIELDS: ASHORE_TIME_FIELDS,
+  decideDayBody: decideDayBody,
   ASHORE_MINUTE_FIELDS: ASHORE_MINUTE_FIELDS,
   parseShipTime: timeline.parseShipTime,
   normalizeDayAshore: normalizeDayAshore,

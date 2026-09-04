@@ -20,6 +20,7 @@
  */
 
 var catalog = require("../catalog.js")
+var ashoreLib = require("../ashore_lib.js")
 var checkinLib = require("../checkin_lib.js")
 var scopeLib = require("../scope_lib.js")
 
@@ -31,6 +32,7 @@ var scopeLib = require("../scope_lib.js")
  */
 var REQUEST_BODY_IMPL = {
   decideCheckinBody: checkinLib.decideCheckinBody,
+  decideDayBody: ashoreLib.decideDayBody,
 }
 
 function resolveRequestBodyCheck(fnName) {
@@ -54,14 +56,20 @@ function resolveRequestBodyCheck(fnName) {
  * One call site per request event, on the REQUEST hooks only. Adding a copy to
  * a model hook would not merely double it - a model hook has no body to read.
  *
+ * The event name is passed through because a body rule can be create-only:
+ * `decideDayBody` demands the ship-time offset on a create and lets a PATCH of
+ * one other field alone (C13, step 1.16). A check that does not care about the
+ * distinction simply ignores the second argument.
+ *
  * @param {string} collectionName
  * @param {object} body the parsed request body
+ * @param {string} event "create" or "update"
  */
-function runRequestBodyChecks(collectionName, body) {
+function runRequestBodyChecks(collectionName, body, event) {
   var map = catalog.REQUEST_BODY || {}
   var fnName = map[collectionName]
   if (!fnName) return
-  var errors = resolveRequestBodyCheck(fnName)(body)
+  var errors = resolveRequestBodyCheck(fnName)(body, event)
   if (errors && errors.length) {
     throw new BadRequestError(errors.join("; "))
   }
@@ -94,11 +102,12 @@ function validateRequestBodyCatalog() {
  * bodies, so a second copy is not the answer either.
  *
  * @param {*} e a create or update REQUEST event
+ * @param {string} event "create" or "update"
  * @returns {boolean} true when the caller should just call e.next()
  */
-function requestGate(e) {
+function requestGate(e, event) {
   var name = e.collection.name
-  runRequestBodyChecks(name, scopeLib.requestBody(e))
+  runRequestBodyChecks(name, scopeLib.requestBody(e), event)
   return scopeLib.kernelSkips(name) || !scopeLib.collectionHasScopeField(e.collection)
 }
 

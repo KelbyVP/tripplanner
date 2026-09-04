@@ -67,16 +67,34 @@ describe("migration 016 declares checkins as T2", () => {
     assert.equal(spec.deleteRule, RULES.T2.deleteRule)
   })
 
-  it("declares exactly six columns beside the autodate pair (expected, K5)", () => {
+  it("declares exactly six columns beside the autodate and sync pairs (expected, K5)", () => {
+    // The K5 assertion is unchanged in substance: still no coordinate, no
+    // route line, no name and no ship time, so a position cannot be stored.
+    // `rev` and `contested_fields` join every SCOPED collection in migration
+    // 020 (TDD 6.9, step 1.2 tail) - they are the sync spine, not check-in
+    // columns, which is why they land at the end beside created/updated.
     assert.deepEqual(
       spec.fields.map((f) => f.name),
-      ["scope", "created_by", "status", "slack_minutes", "trip", "day", "created", "updated"]
+      [
+        "scope",
+        "created_by",
+        "status",
+        "slack_minutes",
+        "trip",
+        "day",
+        "created",
+        "updated",
+        "rev",
+        "contested_fields",
+      ]
     )
     assert.deepEqual(collections.get("checkins"), [
+      "contested_fields",
       "created",
       "created_by",
       "day",
       "id",
+      "rev",
       "scope",
       "slack_minutes",
       "status",

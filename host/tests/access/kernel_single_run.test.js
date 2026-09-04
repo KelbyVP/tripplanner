@@ -266,7 +266,7 @@ describe("the kernel runs once per write, not once per hook level", () => {
           record,
           collection: collectionOf("expenses"),
           auth: { id: "u1" },
-          requestInfo: () => ({ body: {} }),
+          requestInfo: () => ({ body: o.body || {} }),
           next: () => {},
         })
       }
@@ -344,7 +344,7 @@ describe("the request half keeps the auth-dependent checks and only those", () =
         collection,
         auth: o.auth === undefined ? { id: "u1" } : o.auth,
         hasSuperuserAuth: () => !!o.superuser,
-        requestInfo: () => ({ body: {} }),
+        requestInfo: () => ({ body: o.body || {} }),
         next: () => {
           nexts++
         },
@@ -447,12 +447,27 @@ describe("the request half keeps the auth-dependent checks and only those", () =
   it("skips the membership check for a child that inherits its parent scope (expected)", () => {
     // days.trip is in PARENT_OF: membership of that scope was checked when the
     // parent was created, and the model hook copies the scope down.
-    const child = requestEvent("days", { id: "d1", trip: "t1" }, {
-      trips: { t1: { scope: "s1" } },
-    })
+    const child = requestEvent(
+      "days",
+      { id: "d1", trip: "t1" },
+      { trips: { t1: { scope: "s1" } } },
+      // C13 (step 1.16): a `days` create names its offset in the BODY, which is
+      // the one place absence is still visible.
+      { body: { ship_time_offset_min: -240 } }
+    )
     runCreate(child)
     assert.equal(child.count(), registered.createRequest.length)
     assert.equal(child.fields.created_by, "u1")
+  })
+
+  it("refuses a days create whose body leaves the offset unsaid (error)", () => {
+    // The body guard runs on the request hook, before Plane 1, and it fires for
+    // a child that inherits its scope as much as for a row that names one.
+    const child = requestEvent("days", { id: "d1", trip: "t1" }, {
+      trips: { t1: { scope: "s1" } },
+    })
+    assert.throws(() => runCreate(child), /must be named on create \(C13\)/)
+    assert.equal(child.count(), 0)
   })
 
   it("validates the AFTER_WRITE catalog at boot (expected)", () => {

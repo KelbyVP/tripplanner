@@ -139,7 +139,90 @@ function cmpDate(a, b) {
   return 0
 }
 
+/**
+ * A stored json column, as a plain object, or null when there is nothing there.
+ *
+ * PocketBase hands a json column back in more than one shape depending on the
+ * path: a plain object, the JSON text, or the raw bytes as an array. An UNSET
+ * column is any of the empty ones.
+ *
+ * It lives here rather than beside either caller because two of them appeared
+ * within one change - `packing_plans.item_states` and `conflicts.versions` -
+ * and both got it wrong the same way, reading a stored list as "not an object"
+ * and refusing rows the seed had always written. A third json column will
+ * arrive; it reads from here.
+ */
+function normalizeJson(value) {
+  if (value == null || value === "") return null
+  if (typeof value === "string") {
+    var text = value.trim()
+    if (!text || text === "null") return null
+    try {
+      return JSON.parse(text)
+    } catch (err) {
+      return value
+    }
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) return null
+    var chars = ""
+    for (var i = 0; i < value.length; i++) {
+      if (typeof value[i] !== "number") return value
+      chars += String.fromCharCode(value[i])
+    }
+    try {
+      return JSON.parse(chars)
+    } catch (err) {
+      return value
+    }
+  }
+  return value
+}
+
+
+/**
+ * The per-trip packing states (TDD step 1.20, gap S12).
+ *
+ * These were `items.state`, a select column that said ONE thing for every trip:
+ * an item packed for the Escape read as packed for the next trip too. Migration
+ * 020 drops the column and `packing_plans.item_states` carries the answer at
+ * the grain that owns it, (trip, scope, traveler).
+ *
+ * This list is the one home for the four values. There is no twinned
+ * vocabulary pack entry, because a pack entry is twinned AGAINST a select
+ * column and there is no longer a select column to twin it against.
+ */
+var PACKING_ITEM_STATES = ["owned", "to_buy", "packed", "worn"]
+
+/**
+ * Why a `packing_plans.item_states` map may not be saved. Empty is the pass.
+ * Pure; after_write_lib.assertPackingItemStates turns the list into the 400.
+ */
+function decideItemStates(values) {
+  var v = values && typeof values === "object" ? values : {}
+  var map = normalizeJson(v.item_states)
+  if (map == null) return []
+  if (typeof map !== "object" || Array.isArray(map)) {
+    return ["packing_plans.item_states must be an object of item id to state"]
+  }
+  var errors = []
+  var keys = Object.keys(map)
+  for (var i = 0; i < keys.length; i++) {
+    var state = String(map[keys[i]])
+    if (PACKING_ITEM_STATES.indexOf(state) < 0) {
+      errors.push(
+        "packing_plans.item_states." + keys[i] + " is '" + state +
+          "', not one of " + PACKING_ITEM_STATES.join(", ")
+      )
+    }
+  }
+  return errors
+}
+
 module.exports = {
+  normalizeJson: normalizeJson,
+  PACKING_ITEM_STATES: PACKING_ITEM_STATES,
+  decideItemStates: decideItemStates,
   requirePack: requirePack,
   caseFoldIndex: caseFoldIndex,
   lookupFolded: lookupFolded,

@@ -601,7 +601,73 @@ function ensureCatalog(app) {
   validateCatalog(app)
 }
 
+
+/**
+ * TDD step 1.9 (gap C42): `conflicts.participants` is denormalized from
+ * `versions[].by`.
+ *
+ * A hook must own this field, because the T6 rule REFERENCES it: a conflict row
+ * whose `participants` nobody fills evaluates the rule against an empty
+ * relation and is invisible to the very people contesting it. Contract 6's rule
+ * of thumb, applied.
+ */
+function assertConflictParticipants(app, record) {
+  var sync = require(`${__hooks}/sync_lib.js`)
+  var decided = sync.decideConflictRow({ versions: record.get("versions") })
+  if (decided.errors.length) {
+    throw new BadRequestError(decided.errors.join("; "))
+  }
+  record.set("participants", decided.participants)
+  record.set(
+    "contested_fields",
+    sync.contestedAfter(record.get("contested_fields"), [])
+  )
+}
+
+/**
+ * TDD step 1.18 (gap C28): a `sources` row declares a licence it may be stored
+ * under.
+ *
+ * The columns are optional in migration 020 so this is the single author of the
+ * refusal, and license_lib.js is the single author of what a licence means -
+ * the export chokepoint reads the same table.
+ *
+ * `sources` is UNSCOPED, so this check runs only because dispatch/kernel.js
+ * asks Plane 2 about every non-system collection rather than only about the
+ * scoped ones. It used to ask only about the scoped ones, which would have made
+ * this entry a table row nothing ever called.
+ */
+function assertSourceLicense(app, record) {
+  var license = require(`${__hooks}/license_lib.js`)
+  var errors = license.decideSourceLicense({
+    license: record.get("license"),
+    license_url: record.get("license_url"),
+    attribution: record.get("attribution"),
+  })
+  if (errors.length) throw new BadRequestError(errors.join("; "))
+}
+
+/**
+ * TDD step 1.20 (gap S12): the per-trip packing states are legal values.
+ *
+ * `items.state` was a select column, so PocketBase refused an unknown value.
+ * The states live in a json map on `packing_plans` now, and json refuses
+ * nothing, so the vocabulary needs an author again - packing_helpers holds it.
+ */
+function assertPackingItemStates(app, record) {
+  // pack_lib and NOT packing_helpers: the helpers file pulls the whole
+  // recommender chain (climate, attributes, covers, validate, the NCL stub) in
+  // behind it, and a boot-time hook has no business loading a packing engine to
+  // check four strings.
+  var packLib = require(`${__hooks}/pack_lib.js`)
+  var errors = packLib.decideItemStates({ item_states: record.get("item_states") })
+  if (errors.length) throw new BadRequestError(errors.join("; "))
+}
+
 module.exports = {
+  assertPackingItemStates: assertPackingItemStates,
+  assertConflictParticipants: assertConflictParticipants,
+  assertSourceLicense: assertSourceLicense,
   assertPackingPlanRefsExist: assertPackingPlanRefsExist,
   assertSubjectScopeMatch: assertSubjectScopeMatch,
   assertArtworkSubjectScope: assertArtworkSubjectScope,

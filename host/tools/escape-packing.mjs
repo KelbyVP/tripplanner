@@ -90,6 +90,14 @@ export function buildKeyToIdMap(days, occasions) {
   return map
 }
 
+/**
+ * A wardrobe row body.
+ *
+ * It carries NO `state` since migration 020 (TDD step 1.20, gap S12): the state
+ * is per (trip, traveler) and lives on `packing_plans.item_states`. Writing it
+ * here as well would put two authors on one value, and the wardrobe one would
+ * be the wrong one - it said the same thing for every trip.
+ */
 export function itemBodies(defs, { scopeId, createdBy, travelerId }) {
   return (defs || []).map((d) => ({
     scope: scopeId,
@@ -98,8 +106,25 @@ export function itemBodies(defs, { scopeId, createdBy, travelerId }) {
     category: d.category,
     name: d.name,
     attributes: d.attributes || {},
-    state: d.state || "owned",
   }))
+}
+
+/**
+ * The `item_states` map for one traveler's plan: saved row id -> state.
+ *
+ * The definition carries the state a wardrobe starts a trip in, the saved row
+ * carries the id, and the two are joined by name because that is the grain
+ * `upsertItems` already upserts on.
+ */
+export function itemStatesFrom(saved, defs) {
+  const stateByName = {}
+  for (const d of defs || []) stateByName[String(d.name)] = String(d.state || "owned")
+  const map = {}
+  for (const row of saved || []) {
+    const name = String(row && row.name)
+    map[String(row && row.id)] = stateByName[name] || "owned"
+  }
+  return map
 }
 
 export function recommendMappedPlans({
@@ -107,16 +132,26 @@ export function recommendMappedPlans({
   days,
   occasions,
   items,
+  itemStates,
   travelers,
   scopeId,
   prefs,
   keyToIdMap,
 }) {
+  // The recommender reads `state` off an item VIEW, and this is the one place
+  // that view is built: the wardrobe row plus the trip's own state for it. An
+  // item the plan says nothing about is owned, which is what a wardrobe row
+  // with no plan entry means.
+  const states = itemStates || {}
+  const viewed = (items || []).map((it) => ({
+    ...it,
+    state: states[String(it && it.id)] || "owned",
+  }))
   const result = packing.recommendPacking({
     trip,
     days,
     occasions,
-    items,
+    items: viewed,
     travelers,
     scope_id: scopeId,
     prefs: prefs || { laundry: false },
@@ -133,6 +168,7 @@ export async function upsertPackingPlans(pb, {
   scopeId,
   createdBy,
   plans,
+  itemStates,
   forcePack = false,
 }) {
   const existing = await pb.collection("packing_plans").getFullList({
@@ -196,6 +232,7 @@ export async function upsertPackingPlans(pb, {
       engine_version: merged.engine_version,
       climate_pack_version: merged.climate_pack_version,
       prefs: merged.prefs || {},
+      item_states: (itemStates || {})[tid] || {},
       lines: merged.lines || [],
       leave_out: merged.leave_out || [],
       gaps: merged.gaps || [],

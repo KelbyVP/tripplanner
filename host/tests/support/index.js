@@ -70,8 +70,20 @@ export async function createTrip(pb, body) {
   return pb.collection("trips").create(body)
 }
 
+/**
+ * A `days` row.
+ *
+ * `ship_time_offset_min` is defaulted here when the caller does not name it,
+ * because the C13 guard (step 1.16, `catalog.REQUEST_BODY.days`) refuses a
+ * create that leaves the offset unsaid - the column cannot tell an absent
+ * offset from offset 0, so the REQUEST has to say which one it means. A test
+ * that cares about the offset passes its own; the rest say -240, the Escape's
+ * embarkation offset, so the fixture reads like a real day rather than UTC.
+ */
 export async function createDay(pb, body) {
-  return pb.collection("days").create(body)
+  const values = { ...body }
+  if (!("ship_time_offset_min" in values)) values.ship_time_offset_min = -240
+  return pb.collection("days").create(values)
 }
 
 export async function bootstrap(opts = {}) {
