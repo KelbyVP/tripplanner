@@ -8,6 +8,7 @@
  *
  *   days.ship_time_offset_min  -> days.segment_time_offset_min      (G.3)
  *   published_media.ship_time  -> published_media.segment_time      (G.3)
+ *   memories.ship_time         -> memories.segment_time             (G.3)
  *   days.port_name             -> days.place_name                   (G.4)
  *   walks.port_name            -> walks.place_name                  (G.4)
  *   trips.ship                 -> segments.vehicle_name             (G.5)
@@ -58,6 +59,14 @@ migrate(
     // ---- G.3  the conveyance's clock is not a ship's clock. ---------------
     renameField("days", "ship_time_offset_min", "segment_time_offset_min")
     renameField("published_media", "ship_time", "segment_time")
+    // `memories` declares the same column (002_collections.js), and the first
+    // cut of this migration renamed only its `published_media` twin - the
+    // client had already moved (`MemoriesDescriptor.cpp` lists
+    // /api/collections/memories/records and reads `segment_time`), so every
+    // memory's stamp read empty with no error. `schema_vocabulary.test.js`
+    // sweeps the replayed schema now, so the next column cannot be missed by a
+    // hand census the way this one was.
+    renameField("memories", "ship_time", "segment_time")
 
     // ---- G.4  a place is not a port. --------------------------------------
     renameField("days", "port_name", "place_name")
@@ -112,6 +121,7 @@ migrate(
     }
     renameBack("days", "segment_time_offset_min", "ship_time_offset_min")
     renameBack("published_media", "segment_time", "ship_time")
+    renameBack("memories", "segment_time", "ship_time")
     renameBack("days", "place_name", "port_name")
     renameBack("walks", "place_name", "port_name")
     try {

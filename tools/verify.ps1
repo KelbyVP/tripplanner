@@ -389,6 +389,7 @@ try {
     "host/tests/schema/hook_entry_shape.test.js",
     "host/tests/schema/vocabulary_twin.test.js",
     "host/tests/schema/day_kind_flags.test.js",
+    "host/tests/schema/schema_vocabulary.test.js",
     "host/tests/roadtrip/pipeline.test.js",
     "host/tests/schema/synced_collections_twin.test.js",
     "host/tests/schema/rule_exports_called.test.js",

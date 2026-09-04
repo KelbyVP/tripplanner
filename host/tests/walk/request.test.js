@@ -203,7 +203,7 @@ describe("walkEligibility", () => {
   it("a sea day is refused by kind before anything else (edge)", () => {
     const got = walkEligibility({ id: "day2", kind: "sea", trip: TRIP })
     assert.equal(got.ok, false)
-    assert.match(got.error, /not a port call/)
+    assert.match(got.error, /runs no countdown back to the conveyance/)
   })
 
   it("a port day with no trip quotes requiredValues (error)", () => {
@@ -221,7 +221,7 @@ describe("walkEligibility", () => {
   it("a row with no kind field at all is refused as not a port (boundary)", () => {
     const got = walkEligibility({ id: "dayX", trip: TRIP })
     assert.equal(got.ok, false)
-    assert.match(got.error, /"", not a port call/)
+    assert.match(got.error, /"", which runs no countdown/)
   })
 
   it("every missing required value is named, not just the first (edge)", () => {
@@ -268,7 +268,7 @@ describe("walkEligibility", () => {
     })
     const got = walkEligibility(day)
     assert.equal(got.ok, false)
-    assert.match(got.error, /"embark", not a port call/)
+    assert.match(got.error, /"embark", which runs no countdown/)
     assert.ok(day.all_aboard, "the row under test must carry a truthy all_aboard")
   })
 })
@@ -481,7 +481,7 @@ describe("requestWalk -- one subject", () => {
     )
     const out = await requestWalk(pb, { subject: "days:day1" }, ACTOR)
     assert.equal(out.ok, false)
-    assert.match(out.error, /not a port call/)
+    assert.match(out.error, /runs no countdown back to the conveyance/)
     assert.equal(pb.walks.length, 1)
   })
 

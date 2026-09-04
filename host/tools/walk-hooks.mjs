@@ -36,6 +36,15 @@ export const ashoreLib = require(path.join(root, "host/pb_hooks/ashore_lib.js"))
 export const hashLib = require(path.join(root, "host/pb_hooks/hash_lib.js"))
 
 /**
+ * `dayKindLib` is here because the request tool decides which days reach the
+ * queue, and that decision used to be `kind === "port"` written out twice. A day
+ * kind's name decides nothing (C43, product-spec 3.1); `has_departure_deadline`
+ * is the fact walk minutes actually depend on, and `day_kind_lib.js` is its one
+ * author on both the hook side and this one.
+ */
+export const dayKindLib = require(path.join(root, "host/pb_hooks/day_kind_lib.js"))
+
+/**
  * The curated method this subject type asks its provider, or a raise.
  *
  * The mirror of artwork-hooks.roleRecipe: a spec naming a method the pack does

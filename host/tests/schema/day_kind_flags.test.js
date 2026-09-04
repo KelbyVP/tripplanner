@@ -33,6 +33,9 @@ const dayKinds = require(join(root, "host/pb_hooks/day_kind_lib.js"))
 const cash = require(join(root, "host/pb_hooks/cash_planner_lib.js"))
 const timeline = require(join(root, "host/pb_hooks/timeline_lib.js"))
 const caption = require(join(root, "host/pb_hooks/caption_lib.js"))
+const walkRequest = await import(
+  "file://" + join(root, "host/tools/walk-request-lib.mjs").split("\\").join("/")
+)
 
 describe("the cash plan follows spends_local_cash, not a port name (G.6)", () => {
   it("still counts the cruise days it counted before (expected)", () => {
@@ -187,7 +190,7 @@ describe("caption reads is_moving, not the word sea (G.6)", () => {
  * strips out before it looks - so the two guards are complements, not a second
  * copy of one.
  */
-const COMPARISON = /[!=]==?\s*"([a-z_]+)"|"([a-z_]+)"\s*[!=]==?/g
+const COMPARISON = /[!=]==?\s*['"]([a-z_]+)['"]|['"]([a-z_]+)['"]\s*[!=]==?/g
 
 /**
  * Files allowed to compare a day kind, each with its reason. An entry that
@@ -195,17 +198,32 @@ const COMPARISON = /[!=]==?\s*"([a-z_]+)"|"([a-z_]+)"\s*[!=]==?/g
  */
 const COMPARE_ALLOW = {}
 
-function hookFiles() {
-  const dir = join(root, "host/pb_hooks")
+/**
+ * Both halves of the server, not just the hooks.
+ *
+ * The first cut of this sweep read `host/pb_hooks` only, because C43's census
+ * named six hook libraries. `host/tools/walk-request-lib.mjs` held two more -
+ * `kind !== "port"` and a `=== "port"` filter, with a header paragraph
+ * explaining that the tool owns that branch on purpose - and neither the census
+ * nor the guard could see them. A tool decides what reaches the queue exactly
+ * the way a hook decides what reaches a row, so a day-kind branch in one is the
+ * same defect as a day-kind branch in the other.
+ */
+const SWEPT = ["host/pb_hooks", "host/tools"]
+
+function sourceFiles() {
   const out = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      for (const inner of readdirSync(join(dir, entry.name))) {
-        if (inner.endsWith(".js")) out.push(entry.name + "/" + inner)
+  for (const base of SWEPT) {
+    const walk = (dir, prefix) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          walk(join(dir, entry.name), prefix + entry.name + "/")
+          continue
+        }
+        if (/\.(js|mjs)$/.test(entry.name)) out.push(base + "/" + prefix + entry.name)
       }
-      continue
     }
-    if (entry.name.endsWith(".js")) out.push(entry.name)
+    walk(join(root, base), "")
   }
   return out.sort()
 }
@@ -234,12 +252,10 @@ function comparesADayKind(text) {
   return hits
 }
 
-describe("no hook file branches on a day-kind name (C43)", () => {
+describe("no hook or tool file branches on a day-kind name (C43)", () => {
   const offenders = new Map()
-  for (const file of hookFiles()) {
-    const hits = comparesADayKind(
-      readFileSync(join(root, "host/pb_hooks", file), "utf8")
-    )
+  for (const file of sourceFiles()) {
+    const hits = comparesADayKind(readFileSync(join(root, file), "utf8"))
     if (hits.length) offenders.set(file, hits)
   }
 
@@ -264,12 +280,45 @@ describe("no hook file branches on a day-kind name (C43)", () => {
   it("would catch a comparison planted in a subdirectory (boundary)", () => {
     // The vocabulary sweep was non-recursive on its first cut and the engine
     // modules under pipeline/ are where a day-kind branch would land next.
-    assert.ok(hookFiles().includes("pipeline/enqueue.js"))
+    assert.ok(sourceFiles().includes("host/pb_hooks/pipeline/enqueue.js"))
     assert.deepEqual(comparesADayKind('if (row.kind === "port") return 1'), [
       '1: if (row.kind === "port") return 1',
     ])
     assert.deepEqual(comparesADayKind('// kind === "port" once decided this'), [])
     assert.deepEqual(comparesADayKind('if (seg.kind === "drive") return 1'), [])
+    // A single-quoted copy is the same branch. The first cut of the regex read
+    // double quotes only, and every .mjs under host/tools is free to use either.
+    assert.deepEqual(comparesADayKind("if (d.kind === 'sea') return 1"), [
+      "1: if (d.kind === 'sea') return 1",
+    ])
+  })
+
+  it("sweeps the tools as well as the hooks (boundary)", () => {
+    const files = sourceFiles()
+    assert.ok(files.includes("host/tools/walk-request-lib.mjs"))
+    assert.ok(files.includes("host/tools/lib/row-order.mjs"))
+  })
+
+  it("gates walk requests on the deadline flag, not the word port (G.6)", () => {
+    // Walk minutes exist to get a traveler back before a deadline, so
+    // `has_departure_deadline` is the fact the tool needs. On the cruise
+    // vocabulary that is exactly `port` - the eligible set is unchanged - and a
+    // trip kind whose pack declares a second deadline day gets walk minutes
+    // with no edit here.
+    const admitted = pack.day_kinds.filter(
+      (kind) => walkRequest.eligibleDays([{ id: "d", kind }]).length === 1
+    )
+    const flagged = pack.day_kinds.filter((kind) => dayKinds.hasDepartureDeadline(kind))
+    assert.deepEqual(admitted, flagged)
+    assert.deepEqual(flagged, ["port"])
+    for (const kind of ["embark", "disembark", "rest", "drive", "sea"]) {
+      const r = walkRequest.walkEligibility({ id: "d", kind })
+      assert.equal(r.ok, false, kind + " was admitted to the walk queue")
+      assert.ok(
+        !/port call/.test(r.error),
+        kind + " is refused by spelling: " + r.error
+      )
+    }
   })
 
   it("keeps the flag reader itself free of the words (boundary)", () => {

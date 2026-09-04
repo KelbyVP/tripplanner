@@ -16,18 +16,25 @@
  * stamps prompt, hash, method version and seed for the engine and for this tool
  * alike.
  *
- * It owns exactly one thing the engine deliberately does not: `kind === "port"`.
+ * It owns exactly one thing the engine deliberately does not: the day kind's
+ * `has_departure_deadline` flag, read out of `day_kind_lib.js`.
  * The engine's eligibility gate is truthiness over `requiredValues`
  * ["trip","place_name","country","all_aboard"], and over the reference itinerary
  * it enqueues NINE rows: every sea day carries no country, and New York
  * (embark) and Barcelona (disembark) carry a country but no all-aboard time, so
  * the fourth name drops them (tests/walk/enqueue.test.js pins the nine).
  *
- * What the `kind` test still buys, therefore, is the one row the engine
+ * What the flag test still buys, therefore, is the one row the engine
  * deliberately accepts: an embark or disembark day whose all_aboard has been
  * filled in. Truthiness cannot tell that row from a shore call, and it is not
  * meant to - a gate made of field names has no business knowing what an embark
- * day is. The tool refuses it, because walk minutes are requested for ports.
+ * day is. The tool refuses it, because walk minutes are what a countdown back to
+ * the conveyance is made of, and neither of those kinds runs one.
+ *
+ * That gate was `kind === "port"`, written out twice, until the C43 sweep grew
+ * to cover `host/tools` as well as `host/pb_hooks` and found it. The flag reads
+ * the same nine ports on this itinerary; what it stops doing is deciding by a
+ * spelling that only a cruise has.
  */
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
@@ -38,7 +45,7 @@ import {
   escapeFilterValue,
   applyPbFilter,
 } from "./artwork-request-lib.mjs"
-import { walkLib, catalog, methodFor } from "./walk-hooks.mjs"
+import { walkLib, catalog, methodFor, dayKindLib } from "./walk-hooks.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
 
 const require = createRequire(import.meta.url)
@@ -94,23 +101,25 @@ function dayLabel(day) {
 /**
  * Is this day one a traveler walks into town from?
  *
- * Two refusals, in this order and for two different reasons. `kind` is the
- * tool's own gate and comes first, so an embark day is refused as an embark day
- * rather than passing whenever its all-aboard time happens to be filled in -
- * the one row the engine's truthiness gate accepts and this tool must not.
- * `requiredValues` is the ENGINE's gate, quoted verbatim, so a day the engine
- * would silently skip fails here with the reason spelled out instead.
+ * Two refusals, in this order and for two different reasons. The day kind's
+ * FLAG is the tool's own gate and comes first, so an embark day is refused for
+ * having no departure deadline rather than passing whenever its all-aboard time
+ * happens to be filled in - the one row the engine's truthiness gate accepts and
+ * this tool must not. `requiredValues` is the ENGINE's gate, quoted verbatim, so
+ * a day the engine would silently skip fails here with the reason spelled out
+ * instead.
  */
 export function walkEligibility(day) {
   if (!day) return { ok: false, error: "day is missing" }
   const kind = String(day.kind || "")
-  if (kind !== "port") {
+  if (!dayKindLib.hasDepartureDeadline(kind)) {
     return {
       ok: false,
       error:
         'day kind is "' +
         kind +
-        '", not a port call; walk minutes are requested for ports only',
+        '", which runs no countdown back to the conveyance; walk minutes are ' +
+        "requested for days that do",
     }
   }
   const names = DESCRIPTOR.requiredValues || []
@@ -129,10 +138,13 @@ export function walkEligibility(day) {
   return { ok: true }
 }
 
-/** The port calls out of a trip's days. Everything else is not this tool's. */
+/**
+ * The days that run a countdown back to the conveyance. Everything else is not
+ * this tool's. On the cruise vocabulary that is the port calls, unchanged.
+ */
 export function eligibleDays(days) {
   return (Array.isArray(days) ? days : []).filter(
-    (d) => d && String(d.kind || "") === "port"
+    (d) => d && dayKindLib.hasDepartureDeadline(String(d.kind || ""))
   )
 }
 
