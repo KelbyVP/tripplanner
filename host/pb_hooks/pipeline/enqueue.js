@@ -383,7 +383,44 @@ function runAll(app, record, previousRecord, log, event) {
   return results
 }
 
+/** The row as it was before this write, or null when it cannot be read. */
+function originalOf(record) {
+  try {
+    return record.original()
+  } catch (err) {
+    return null
+  }
+}
+
+/**
+ * The whole after-success body, for the one wired half (derive.pb.js).
+ *
+ * Held three times in that `.pb.js` - once per event - where the JSVM hid it
+ * from the coverage gate (TDD step 2.3, gap C9). `previous` is read only on an
+ * update: a create has nothing before it, and a delete's row is the last
+ * version there will be.
+ *
+ * The engine reports a failure as { ok: false, error }, never as a raise, so
+ * an unexpected raise is logged and swallowed here rather than turning a
+ * committed write into a 400 the client cannot act on (gap C5).
+ *
+ * `runner` is a seam for that last case only: the wired half passes four
+ * arguments and gets `runAll`. A test that needs the engine to RAISE injects
+ * one here rather than replacing this module, so the fail-closed body under
+ * test is the real one.
+ */
+function runFromHook(app, record, event, log, runner) {
+  var run = runner || runAll
+  try {
+    run(app, record, event === "update" ? originalOf(record) : null, log, event)
+  } catch (err) {
+    log("pipeline: enqueue failed: " + err)
+  }
+}
+
 module.exports = {
+  originalOf: originalOf,
+  runFromHook: runFromHook,
   specFor: specFor,
   specAllowsRole: specAllowsRole,
   thinCreateBody: thinCreateBody,

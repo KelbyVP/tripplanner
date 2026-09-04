@@ -451,7 +451,117 @@ function assertDeleteAdmission(app, collectionName, record) {
   return scopeId
 }
 
+/**
+ * Request half, create, for any collection with a scope field.
+ *
+ * Moved out of denorm.pb.js by TDD step 2.3 (gap C9): a `.pb.js` runs in the
+ * JSVM, so these branches - superuser must name an author, a caller must
+ * authenticate, a caller must be a member of the scope they name - were
+ * measured by no coverage run at all. The rules are unchanged.
+ *
+ * No scope stamping and no AFTER_WRITE here: onRecordCreate owns both, and
+ * fires inside this same save.
+ */
+function applyCreateRequest(e) {
+  if (isSuperuser(e)) {
+    // Do NOT stamp created_by from e.auth (_superusers vs users relation).
+    if (!asId(e.record.get("created_by"))) {
+      throw new BadRequestError(
+        "created_by is required and must be a users id (not a superuser id)"
+      )
+    }
+    return
+  }
+  if (!e.auth || !e.auth.id) {
+    throw new ForbiddenError("authentication required")
+  }
+  e.record.set("created_by", e.auth.id)
+  // A child collection inherits its parent's scope, and membership of that
+  // scope was checked when the parent was created. Only a row that names its
+  // own scope needs the caller checked against it.
+  if (parentScope(e.app, e.collection.name, e.record)) return
+  var scopeId = asId(e.record.get("scope"))
+  if (!scopeId) {
+    throw new BadRequestError("scope is required")
+  }
+  if (!userInMembers(e.app, scopeId, e.auth.id)) {
+    throw new ForbiddenError("not a member of the requested scope")
+  }
+}
+
+/**
+ * Request half, update: authentication only. Scope immutability, the
+ * created_by restore and AFTER_WRITE belong to onRecordUpdate, which this
+ * request's own save runs.
+ */
+function applyUpdateRequest(e) {
+  if (isSuperuser(e)) return
+  if (!e.auth || !e.auth.id) {
+    throw new ForbiddenError("authentication required")
+  }
+}
+
+/**
+ * Request half, create, on `scopes` itself (contract 3, 7.1).
+ *
+ * Strict policy: reject invariant breaks. On a non-superuser create, only
+ * auto-add the creator to all three sets - not a general membership repair.
+ * A superuser must name owners explicitly, because e.auth is a `_superusers`
+ * row and `owners` is a relation to `users`.
+ */
+function applyScopeCreateRequest(e) {
+  var owners = asIdList(e.record.get("owners"))
+  var editors = asIdList(e.record.get("editors"))
+  var members = asIdList(e.record.get("members"))
+  if (!isSuperuser(e)) {
+    if (!e.auth || !e.auth.id) {
+      throw new ForbiddenError("authentication required to create a scope")
+    }
+    var id = e.auth.id
+    owners = unique(owners.concat([id]))
+    editors = unique(editors.concat([id]))
+    members = unique(members.concat([id]))
+  }
+  var sets = assertMembershipInvariant(owners, editors, members, "create")
+  e.record.set("owners", sets.owners)
+  e.record.set("editors", sets.editors)
+  e.record.set("members", sets.members)
+}
+
+/** Request half, update, on `scopes` itself. */
+function applyScopeUpdateRequest(e) {
+  var existing
+  try {
+    existing = e.app.findRecordById("scopes", e.record.id)
+  } catch (err) {
+    throw new BadRequestError("scope not found")
+  }
+  var sets = assertMembershipInvariant(
+    resolvedIdList(e, existing, "owners"),
+    resolvedIdList(e, existing, "editors"),
+    resolvedIdList(e, existing, "members"),
+    "update"
+  )
+  e.record.set("owners", sets.owners)
+  e.record.set("editors", sets.editors)
+  e.record.set("members", sets.members)
+}
+
+/**
+ * Whose visible_peers a scope update touches: the current members AND the
+ * previous ones. A removed member must lose their peers, and they are no
+ * longer in the current list.
+ */
+function membersToRecompute(record) {
+  return asIdList(record.get("members")).concat(previousMembers(record))
+}
+
 module.exports = {
+  applyCreateRequest: applyCreateRequest,
+  applyUpdateRequest: applyUpdateRequest,
+  applyScopeCreateRequest: applyScopeCreateRequest,
+  applyScopeUpdateRequest: applyScopeUpdateRequest,
+  membersToRecompute: membersToRecompute,
   asIdList: asIdList,
   unique: unique,
   isSubset: isSubset,

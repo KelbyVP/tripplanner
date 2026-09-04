@@ -33,6 +33,10 @@ $files = @(
   "after_write_lib.js",
   "denorm.pb.js",
   "dispatch/after_write.js",
+  # TDD step 2.3: denorm.pb.js is registration only now and every kernel body
+  # is in dispatch/kernel.js. Ship the .pb.js without it and the first write on
+  # the destination throws at require time.
+  "dispatch/kernel.js",
   # Brief 14: the request-level body-guard engine and its pure lib. denorm.pb.js
   # requires dispatch/request_body.js on every create and update request, and
   # after_write_lib.js requires checkin_lib.js for assertCheckinRefs. Half of
@@ -71,9 +75,16 @@ $files = @(
   "scopes.pb.js",
   "derive.pb.js",
   "artwork.pb.js",
+  # TDD step 2.3: the two lifecycle bodies moved out of their .pb.js files, so
+  # each wired half now depends on a lib that must travel with it.
+  "artwork_lifecycle_lib.js",
+  # The status ladder, provenance gate and post-approval freeze both asset
+  # types run over their own field list. Both lifecycle libs require it.
+  "asset_lifecycle_lib.js",
   "artwork_prompt_lib.js",
   "artwork_style_pack.js",
   "caption.pb.js",
+  "caption_lifecycle_lib.js",
   "caption_lib.js",
   "caption_voice_pack.js",
   # Walk minutes: the third asset type. There is no walk.pb.js on purpose - a

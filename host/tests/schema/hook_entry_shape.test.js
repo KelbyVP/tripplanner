@@ -48,6 +48,33 @@ const BANNED = [
   { name: "exports.", re: /\bexports\s*\./ },
 ]
 
+/**
+ * The C9 budget (tdd-01-architecture 2.3, and the coverage note at 460).
+ *
+ * A `.pb.js` runs in the JSVM, so `--experimental-test-coverage` never sees it
+ * and the gate's coverage number says nothing about it. That is tolerable only
+ * while a `.pb.js` holds no decisions. It stopped being tolerable when
+ * `artwork.pb.js` reached 172 executable lines and `caption.pb.js` 136: status
+ * transitions, lease claims, provenance freezes and the whole create-request
+ * hand-stamp block sat there, and the gate reported 99.6% line coverage over a
+ * tree whose two busiest lifecycle rules were measured at zero.
+ *
+ * 40 EXECUTABLE lines - comments and blanks do not count, because comments are
+ * not what coverage misstates. A body that does not fit registers a callback
+ * that calls a lib, and the lib gets tested.
+ */
+const MAX_PB_EXECUTABLE_LINES = 40
+
+/** Source minus block comments, line comments and blank lines. */
+function executableLines(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/[^\n]*/g, "$1")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+}
+
 describe("pb_hooks entry scripts carry no CommonJS export", () => {
   it("finds the wired halves at all (error)", () => {
     // An empty sweep would pass while covering nothing - the guard class
@@ -70,5 +97,44 @@ describe("pb_hooks entry scripts carry no CommonJS export", () => {
       "a .pb.js is an entry script; PocketBase defines no `module`, so these throw at boot: " +
         offenders.join("; ")
     )
+  })
+})
+
+describe("pb_hooks entry scripts hold no measurable logic (C9)", () => {
+  it("no *.pb.js exceeds the executable-line budget (expected)", () => {
+    const over = []
+    for (const rel of pbScriptsUnder(hooksDir, "")) {
+      const n = executableLines(readFileSync(join(hooksDir, rel), "utf8")).length
+      if (n > MAX_PB_EXECUTABLE_LINES) over.push(rel + " " + n)
+    }
+    assert.deepEqual(
+      over,
+      [],
+      "the JSVM hides these lines from coverage; move the body to a lib: " +
+        over.join("; ")
+    )
+  })
+
+  it("counts code and not prose (edge)", () => {
+    const src = [
+      "/* a block",
+      "   comment */",
+      "",
+      "onRecordCreate((e) => {",
+      "  // a line comment",
+      "  e.next()",
+      "})",
+    ].join("\n")
+    assert.deepEqual(executableLines(src), [
+      "onRecordCreate((e) => {",
+      "e.next()",
+      "})",
+    ])
+  })
+
+  it("does not mistake a URL for a line comment (boundary)", () => {
+    assert.deepEqual(executableLines('var u = "http://x/y"'), [
+      'var u = "http://x/y"',
+    ])
   })
 })

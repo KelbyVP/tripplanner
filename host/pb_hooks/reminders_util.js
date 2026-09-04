@@ -114,7 +114,52 @@ function asIdList(val) {
   return out
 }
 
+/**
+ * Derive `status` from `state` on a task write, and reject the write when the
+ * derivation raises.
+ *
+ * Moved out of reminders_deliver.pb.js by TDD step 2.3 (gap C9). State is the
+ * engine of record; status is derived here only, and always - including when
+ * state is missing. A swallowed raise here would leave a task whose two
+ * columns disagree, which is the shape gap C2 was.
+ */
+function deriveTaskStatus(record, when) {
+  try {
+    record.set("status", statusFromState(record.get("state")))
+  } catch (err) {
+    console.log("reminders: status derive on " + when + " failed: " + err)
+    throw err
+  }
+}
+
+/**
+ * On confirm, stamp the watched document's `last_confirmed_on`.
+ *
+ * Only standing/trip passport watches (`watch:` keys) stamp; `entry:` never
+ * does. A failure to stamp is logged and swallowed on purpose: the confirm
+ * itself is the user's action and must not 400 because a related document row
+ * has moved.
+ */
+function stampDocumentOnConfirm(app, record, today) {
+  try {
+    if (record.get("state") !== "confirmed") return
+    var docId = asId(record.get("document"))
+    if (!docId || !shouldStampDocumentOnConfirm(record.get("concern_key"))) return
+    try {
+      var doc = app.findRecordById("documents", docId)
+      doc.set("last_confirmed_on", todayUTC(today))
+      app.save(doc)
+    } catch (err) {
+      console.log("reminders: confirm document stamp failed: " + err)
+    }
+  } catch (err) {
+    console.log("reminders: confirm stamp on update failed: " + err)
+  }
+}
+
 module.exports = {
+  deriveTaskStatus: deriveTaskStatus,
+  stampDocumentOnConfirm: stampDocumentOnConfirm,
   asId: asId,
   asIdList: asIdList,
   todayUTC: todayUTC,

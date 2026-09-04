@@ -258,6 +258,7 @@ try {
     "host/tests/access/create_author_membership.test.js",
     "host/tests/access/tasks_after_write.test.js",
     "host/tests/access/dispatch_split.test.js",
+    "host/tests/access/lifecycle_libs.test.js",
     "host/tests/access/face_enrollment.test.js",
     "host/tests/reminders/evaluate.test.js",
     "host/tests/reminders/eval_wired_io.test.js",

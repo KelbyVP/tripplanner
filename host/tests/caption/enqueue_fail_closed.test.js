@@ -330,10 +330,16 @@ describe("the wired half logs a failed caption enqueue (gap C5)", () => {
       filename: enginePath,
       loaded: true,
       exports: {
-        runAll(app, record, prev, log) {
-          const subject = real.subjectCollectionOf(record)
-          if (log) log(subject + " caption: enqueue failed: Error: helper boom")
-          throw new Error("helper boom")
+        ...real,
+        // The engine RAISES. runFromHook is the real one - the fail-closed body
+        // under test has to be production code, not a copy of it - and the
+        // raise is injected through its runner seam (TDD step 2.3).
+        runFromHook(app, record, event, log) {
+          return real.runFromHook(app, record, event, log, (a, r, prev, lg) => {
+            const subject = real.subjectCollectionOf(r)
+            if (lg) lg(subject + " caption: enqueue failed: Error: helper boom")
+            throw new Error("helper boom")
+          })
         },
       },
     }
