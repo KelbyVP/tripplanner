@@ -39,6 +39,18 @@ QString tripCalendar();
 /// fall through to, so a miss is a miss.
 QString leaveByAnswers();
 
+/// One record per date (Brief 11 K16's diary last-good). Raw server rows, never
+/// the mapped prose, and stamped with the mapper version that wrote them: a
+/// record written by another mapper is a miss rather than a remap on a guess.
+QString occasionDays();
+
+/// One record per caption subject key (Brief 09's last-good hero text). It is
+/// here for the same reason the two above are: it was a hand-rolled JSON file,
+/// and its write opened the destination with QIODevice::Truncate - the exact
+/// shape Brief 13 finding F2 took out of the other two, still in place because
+/// nothing named this third store.
+QString captionLastGood();
+
 /// The queue's own three collections, by name, so a caller can ask for one
 /// without reaching into the library's list. They are `kvp::sync`'s, not this
 /// file's: `OfflineQueue::schemas()` is what declares their fields.

@@ -264,20 +264,31 @@ QString diaryRoot(const QTemporaryDir &dir)
     return QDir(dir.path()).filePath(QStringLiteral("occasions"));
 }
 
-QJsonObject cacheJson(const QString &root)
+/// One stored day, read straight off the collection file. TDD step 3.5 put the
+/// diary's last-good in the shared store, one record per date.
+QJsonObject cacheRecord(const QString &root, const QString &dateKey)
 {
-    QFile file(QDir(root).filePath(QStringLiteral("last-good.json")));
+    QFile file(QDir(root).filePath(QStringLiteral("occasion_days.json")));
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonArray records = QJsonDocument::fromJson(file.readAll())
+                                   .object()
+                                   .value(QStringLiteral("records"))
+                                   .toArray();
+    for (const QJsonValue &value : records) {
+        const QJsonObject row = value.toObject();
+        if (row.value(QStringLiteral("date")).toString() == dateKey)
+            return row;
+    }
+    return {};
 }
 
 int storedCount(const QString &root, const QString &dateKey)
 {
-    const QJsonValue entry = cacheJson(root).value(dateKey);
-    if (!entry.isObject())
-        return -1; // no entry at all, which is not the same as an empty day
-    return entry.toObject().value(QStringLiteral("items")).toArray().size();
+    const QJsonObject entry = cacheRecord(root, dateKey);
+    if (entry.isEmpty())
+        return -1; // no record at all, which is not the same as an empty day
+    return entry.value(QStringLiteral("items")).toArray().size();
 }
 
 QString clientRoot()

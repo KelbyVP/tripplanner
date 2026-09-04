@@ -23,6 +23,8 @@
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+
+#include <kvp/core/atomicfile.h>
 #include <QUrlQuery>
 
 #include "AssetChannel.h"
@@ -70,6 +72,7 @@ private slots:
     void aStoredEntryFromAnotherDayIdIsAMiss();
 
     void theCacheRoundTripsRawItemsAndRemapsOnLoad();
+    void aBlockedCommitLeavesThePreviousDayIntact();
     void aMissingCorruptOrForeignCacheIsAMiss();
     void anEmptyCacheRootNeitherReadsNorWritesAFile();
     void anUnwritableStoreFailsAndSaysSo();
@@ -197,15 +200,47 @@ void configure(AssetChannel &channel, const QString &cacheRoot)
 
 QString cacheFile(const QString &root)
 {
-    return QDir(root).filePath(QStringLiteral("last-good.json"));
+    // TDD step 3.5: the diary's last-good is one record per date in the shared
+    // store, so the file under the root is the collection's.
+    return QDir(root).filePath(QStringLiteral("occasion_days.json"));
 }
 
-QJsonObject cacheJson(const QString &root)
+/// One stored day, read straight off the collection file. The cases below check
+/// what is ON DISK, so they go to the file rather than through the store.
+QJsonObject cacheRecord(const QString &root, const QString &dateKey)
 {
     QFile file(cacheFile(root));
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonArray records = QJsonDocument::fromJson(file.readAll())
+                                   .object()
+                                   .value(QStringLiteral("records"))
+                                   .toArray();
+    for (const QJsonValue &value : records) {
+        const QJsonObject row = value.toObject();
+        if (row.value(QStringLiteral("date")).toString() == dateKey)
+            return row;
+    }
+    return {};
+}
+
+/// Puts records back in the store's own file shape, bypassing the schema check
+/// - some cases below are exactly the records the store would refuse, and a
+/// read has to fail closed on each of them however they got there.
+bool putRecords(const QString &root, const QJsonArray &records)
+{
+    QJsonObject body;
+    body.insert(QStringLiteral("version"), 1);
+    body.insert(QStringLiteral("collection"), QStringLiteral("occasion_days"));
+    body.insert(QStringLiteral("records"), records);
+    QDir().mkpath(root);
+    QFile file(cacheFile(root));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const QByteArray bytes = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    const bool ok = file.write(bytes) == bytes.size();
+    file.close();
+    return ok;
 }
 
 /// Writes last-good through the descriptor's own store, so a test never invents
@@ -533,11 +568,10 @@ void TstOccasionDescriptor::sixSeedRowsLandReadyAndTheFileIsWritten()
     QCOMPARE(channel.occasionSource(), QStringLiteral("live"));
     QVERIFY(channel.occasionLastError().isEmpty());
 
-    // K16: the file holds the RAW server items under the date key, never the
-    // mapped prose.
-    const QJsonObject stored = cacheJson(dir.path());
-    QCOMPARE(stored.value(QStringLiteral("mapper_version")).toInt(), 1);
-    const QJsonObject entry = stored.value(kHalifaxKey).toObject();
+    // K16: the record holds the RAW server items under the date key, never the
+    // mapped prose, and carries the mapper version that wrote it.
+    const QJsonObject entry = cacheRecord(dir.path(), kHalifaxKey);
+    QCOMPARE(entry.value(QStringLiteral("mapper_version")).toInt(), 1);
     QCOMPARE(entry.value(QStringLiteral("day_id")).toString(), kDayId);
     QCOMPARE(entry.value(QStringLiteral("items")).toArray().size(), 6);
     QCOMPARE(entry.value(QStringLiteral("items")).toArray().at(0).toObject()
@@ -607,8 +641,8 @@ void TstOccasionDescriptor::listFailuresKeepLastGood()
     QCOMPARE(channel.occasionRows().size(), 6);
     QCOMPARE(channel.occasionSource(), QStringLiteral("lastGood"));
     QVERIFY(!channel.occasionLastError().isEmpty());
-    // The file still holds the six rows: a failure writes nothing.
-    QCOMPARE(cacheJson(dir.path()).value(kHalifaxKey).toObject()
+    // The record still holds the six rows: a failure writes nothing.
+    QCOMPARE(cacheRecord(dir.path(), kHalifaxKey)
                  .value(QStringLiteral("items")).toArray().size(),
              6);
 }
@@ -634,7 +668,7 @@ void TstOccasionDescriptor::anEmptyTwoHundredClearsTheDateAndRewritesTheFile()
     QVERIFY(channel.occasionRows().isEmpty());
     QCOMPARE(channel.occasionSource(), QStringLiteral("empty"));
     QVERIFY(channel.occasionLastError().isEmpty());
-    QCOMPARE(cacheJson(dir.path()).value(kHalifaxKey).toObject()
+    QCOMPARE(cacheRecord(dir.path(), kHalifaxKey)
                  .value(QStringLiteral("items")).toArray().size(),
              0);
 }
@@ -821,13 +855,11 @@ void TstOccasionDescriptor::aReplyForADayTheUserHasLeftNeverPaintsOrPoisonsTheSt
 
     // Halifax's own date keeps its rows: they are that day's truth, and its
     // next visit is a cache hit rather than a second GET.
-    const QJsonObject store = cacheJson(dir.path());
-    QVERIFY(store.contains(kHalifaxKey));
-    QCOMPARE(store.value(kHalifaxKey).toObject().value(QStringLiteral("day_id")).toString(),
-             kDayId);
-    QCOMPARE(store.value(kHalifaxKey).toObject().value(QStringLiteral("items")).toArray().size(),
-             6);
-    QVERIFY2(!store.contains(sydneyKey),
+    const QJsonObject halifax = cacheRecord(dir.path(), kHalifaxKey);
+    QVERIFY(!halifax.isEmpty());
+    QCOMPARE(halifax.value(QStringLiteral("day_id")).toString(), kDayId);
+    QCOMPARE(halifax.value(QStringLiteral("items")).toArray().size(), 6);
+    QVERIFY2(cacheRecord(dir.path(), sydneyKey).isEmpty(),
              "Halifax's rows were written under Sydney's date key");
 
     // The guard also releases the flag, so Sydney - refused its own request at
@@ -836,11 +868,7 @@ void TstOccasionDescriptor::aReplyForADayTheUserHasLeftNeverPaintsOrPoisonsTheSt
     fake.deliverAll(); // Sydney list
     QTRY_COMPARE(channel.occasionState(), QStringLiteral("ready"));
     QCOMPARE(channel.occasionRows().size(), 6);
-    QCOMPARE(cacheJson(dir.path())
-                 .value(sydneyKey)
-                 .toObject()
-                 .value(QStringLiteral("day_id"))
-                 .toString(),
+    QCOMPARE(cacheRecord(dir.path(), sydneyKey).value(QStringLiteral("day_id")).toString(),
              sydneyId);
 }
 
@@ -940,16 +968,13 @@ void TstOccasionDescriptor::aMissingCorruptOrForeignCacheIsAMiss()
     corrupt.close();
     QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 
-    // A file written by a future mapper version.
+    // A record written by a future mapper version.
     QJsonObject future;
+    future.insert(QStringLiteral("date"), kHalifaxKey);
     future.insert(QStringLiteral("mapper_version"), 99);
-    QJsonObject entry;
-    entry.insert(QStringLiteral("day_id"), kDayId);
-    entry.insert(QStringLiteral("items"), portTemplateItems());
-    future.insert(kHalifaxKey, entry);
-    QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    corrupt.write(QJsonDocument(future).toJson(QJsonDocument::Compact));
-    corrupt.close();
+    future.insert(QStringLiteral("day_id"), kDayId);
+    future.insert(QStringLiteral("items"), portTemplateItems());
+    QVERIFY(putRecords(dir.path(), QJsonArray{future}));
     QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 
     // A date this device has never seen, and an entry with no items array.
@@ -957,17 +982,16 @@ void TstOccasionDescriptor::aMissingCorruptOrForeignCacheIsAMiss()
     QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(),
                                                      QStringLiteral("2026-10-12"),
                                                      kDayId, &items));
-    QJsonObject bent = cacheJson(dir.path());
-    bent.insert(kHalifaxKey, QStringLiteral("not an object"));
-    QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    corrupt.write(QJsonDocument(bent).toJson(QJsonDocument::Compact));
-    corrupt.close();
+    // A record under this date that is not shaped like one: no version, and
+    // then a version with no items array. Both are a miss, never a blank day.
+    QJsonObject bent;
+    bent.insert(QStringLiteral("date"), kHalifaxKey);
+    bent.insert(QStringLiteral("day_id"), kDayId);
+    QVERIFY(putRecords(dir.path(), QJsonArray{bent}));
     QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 
-    bent.insert(kHalifaxKey, QJsonObject{{QStringLiteral("day_id"), kDayId}});
-    QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    corrupt.write(QJsonDocument(bent).toJson(QJsonDocument::Compact));
-    corrupt.close();
+    bent.insert(QStringLiteral("mapper_version"), 1);
+    QVERIFY(putRecords(dir.path(), QJsonArray{bent}));
     QVERIFY(!kOccasionDescriptor.occasions.cacheRead(dir.path(), kHalifaxKey, kDayId, &items));
 }
 
@@ -1004,10 +1028,10 @@ void TstOccasionDescriptor::anUnwritableStoreFailsAndSaysSo()
         QDir(blocked).filePath(QStringLiteral("under")), kHalifaxKey, kDayId,
         portTemplateItems()));
 
-    // A directory sitting where last-good.json belongs: the root opens, the
-    // file does not, and a failed write must never look like a stored day.
+    // A directory sitting where the collection file belongs: the root opens,
+    // the file does not, and a failed write must never look like a stored day.
     const QString root = QDir(dir.path()).filePath(QStringLiteral("occupied"));
-    QVERIFY(QDir().mkpath(QDir(root).filePath(QStringLiteral("last-good.json"))));
+    QVERIFY(QDir().mkpath(QDir(root).filePath(QStringLiteral("occasion_days.json"))));
     QVERIFY(!kOccasionDescriptor.occasions.cacheWrite(root, kHalifaxKey, kDayId,
                                                       portTemplateItems()));
     QJsonArray items;
@@ -1173,6 +1197,30 @@ void TstOccasionDescriptor::thisTestBinaryLinksNoNetworkModule()
         QVERIFY2(!line.contains(QStringLiteral("TripPlannerNetwork")), qPrintable(line));
     }
     QVERIFY(text.contains(QStringLiteral("tp_add_cpp_test(tst_occasion_descriptor")));
+}
+
+/// TDD step 3.5. This store used to open its file with QIODevice::Truncate, so
+/// a process killed mid-write left a truncated file and every remembered day
+/// went with it - the defect Brief 13 finding F2 took out of the day-identity
+/// store while this one kept it. The write is the shared store's now, and a
+/// commit that cannot land leaves the previous day exactly where it was.
+void TstOccasionDescriptor::aBlockedCommitLeavesThePreviousDayIntact()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString root = dir.path();
+    QVERIFY(kOccasionDescriptor.occasions.cacheWrite(root, kHalifaxKey, kDayId,
+                                                     portTemplateItems()));
+
+    // A directory standing on the scratch name: the commit cannot start.
+    QVERIFY(QDir().mkpath(kvp::AtomicScratchPath(cacheFile(root))));
+    QJsonArray fewer = portTemplateItems();
+    fewer.removeLast();
+    QVERIFY(!kOccasionDescriptor.occasions.cacheWrite(root, kHalifaxKey, kDayId, fewer));
+
+    QJsonArray back;
+    QVERIFY(kOccasionDescriptor.occasions.cacheRead(root, kHalifaxKey, kDayId, &back));
+    QCOMPARE(back.size(), portTemplateItems().size());
 }
 
 QTEST_MAIN(TstOccasionDescriptor)

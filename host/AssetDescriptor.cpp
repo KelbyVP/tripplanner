@@ -1,6 +1,8 @@
 #include "AssetDescriptor.h"
 
 #include "ArtworkEnsure.h"
+#include "store/DeviceSchema.h"
+#include "store/DeviceStore.h"
 
 #include <QDir>
 #include <QFile>
@@ -60,34 +62,40 @@ QString captionProject(const QJsonObject &row)
     return row.value(QStringLiteral("text")).toString().trimmed();
 }
 
+/// Brief 09's last-good hero caption, one record per subject key.
+///
+/// TDD step 3.5. This pair used to be the third hand-rolled store on the
+/// device, and the only one still opening its destination with
+/// QIODevice::Truncate - a process killed mid-write left a truncated file and
+/// every remembered caption went with it, which is precisely the defect Brief
+/// 13 finding F2 took out of the other two. It is on the shared store now, so
+/// the write is tmp-then-rename and a commit that cannot land leaves the
+/// previous answer exactly where it was.
 QString captionCacheLoad(const QString &root, const QString &key)
 {
     if (root.isEmpty() || key.isEmpty())
         return {};
-    QFile f(QDir(root).filePath(QStringLiteral("last-good.json")));
-    if (!f.open(QIODevice::ReadOnly))
+    DeviceStore store(root);
+    const kvp::Result<QJsonObject> row =
+        store.records().get(DeviceSchema::captionLastGood(), key);
+    if (!row.ok())
         return {};
-    const QJsonObject obj = QJsonDocument::fromJson(f.readAll()).object();
-    return obj.value(key).toString().trimmed();
+    return row.value().value(QStringLiteral("text")).toString().trimmed();
 }
 
 void captionCacheStore(const QString &root, const QString &key, const QString &value)
 {
     if (root.isEmpty() || key.isEmpty() || value.isEmpty())
         return;
-    QDir().mkpath(root);
-    QJsonObject obj;
-    QFile f(QDir(root).filePath(QStringLiteral("last-good.json")));
-    if (f.open(QIODevice::ReadOnly)) {
-        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-        if (doc.isObject())
-            obj = doc.object();
-        f.close();
-    }
-    obj.insert(key, value);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return;
-    f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    QJsonObject record;
+    record.insert(QStringLiteral("key"), key);
+    record.insert(QStringLiteral("text"), value);
+    DeviceStore store(root);
+    // The result is deliberately dropped: a cache that cannot be written is a
+    // caption that will be fetched again, and every caller here is on the paint
+    // path. What must not happen is losing the caption that is already there,
+    // and that is the store's guarantee, not this function's.
+    store.records().upsert(DeviceSchema::captionLastGood(), record);
 }
 
 const AssetDescriptor kArtworkDescriptor{

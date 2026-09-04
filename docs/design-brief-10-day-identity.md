@@ -369,7 +369,7 @@ PR 4 binds it. Never paint stale rows with every state signal suppressed.
 Directory: Qt `AppDataLocation` + `days/`.
 
 ```
-<AppData>/TripPlanner/days/last-good.json
+<AppData>/TripPlanner/days/trip_calendar.json  (was days/last-good.json before TDD step 3.5)
 ```
 
 This file is the **full trip calendar**, not one visible day (**K26**). It is not the caption `{ subjectKey: text }` map.
@@ -544,7 +544,7 @@ ITripRepository *tripRepository();
 |---|---|
 | `DayIdentity.h` | Plain structs. No QObject. |
 | `DayIdentityProject.h/.cpp` | Pure parse and compose. |
-| `DayIdentityCache.h/.cpp` | Read/write full-calendar `last-good.json`. `read` projects. Never throws. Interim store (**K26**). |
+| `DayIdentityCache.h/.cpp` | Read/write the full calendar as one record in the shared store (`days/trip_calendar.json` since TDD step 3.5). `read` projects. Never throws (**K26**). |
 | `DayIdentityDescriptor.h/.cpp` | The descriptor `AssetChannel` runs. Endpoints, trip pick, projection callback, cache binding. **No new channel class.** |
 | `DayTripRepository.h/.cpp` | Implements `ITripRepository` over `FixtureRepository`, the cache, and the channel. Owns source order (**K5**). |
 
@@ -642,7 +642,7 @@ No migration. Collection count unchanged. `D:\projects\tripplanner\docs\access-c
 
 None on the server.
 
-On the device, one JSON file under app data (`days/last-good.json`). Full calendar (**K26**). Not SQLite yet, and not a general replica. Deleted when the user clears app data. Not in git. It is an **interim store**: TDD 01 Phase 3 step 3.5 folds it into `LocalStoreRepository`. Brief 12 extends it with named typed fields, never with an untyped bag.
+On the device, one JSON file under app data (`days/last-good.json`). Full calendar (**K26**). Not SQLite yet, and not a general replica. Deleted when the user clears app data. Not in git. It **was** an interim store, and TDD 01 Phase 3 step 3.5 has since folded it into the shared `kvp_store`: the same full calendar, now one record in `days/trip_calendar.json`, declared by `client/store/DeviceSchema` and written tmp-then-rename. `DayIdentityCache`'s public shape did not change. Brief 12 extends it with named typed fields, never with an untyped bag.
 
 `FixtureTrip` does not grow `country` or `port_name` keys. **Brief 06b K12** stays for the fixture file. The overlay carries those fields from the server.
 
@@ -762,7 +762,7 @@ Artwork and captions take `portTitle` / `date` from the overlay. Fixture remains
 ### Rollback
 
 - Unset `TP_URL` or the password. Channel goes idle. Fixture returns. No QML revert.
-- Delete `<AppData>/TripPlanner/days/last-good.json`. Next configured run refetches. Idle run never reads it.
+- Delete `<AppData>/TripPlanner/days/trip_calendar.json  (was days/last-good.json before TDD step 3.5)`. Next configured run refetches. Idle run never reads it.
 - Revert PR 5 alone: keys return to fixture; overlay chrome from PR 4 can stay.
 - No server down-migration. No schema to roll back.
 

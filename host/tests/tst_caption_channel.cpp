@@ -9,6 +9,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+
+#include <kvp/core/atomicfile.h>
 #include <QUrlQuery>
 
 #include "AssetChannel.h"
@@ -34,6 +36,7 @@ private slots:
     void uniqueConflictAndCreateFailures();
     void cacheRoundTripAndGetters();
     void persistMergePollContinueAndWriteFail();
+    void aBlockedCommitLeavesThePreviousCaptionIntact();
 };
 
 namespace {
@@ -567,11 +570,20 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
         "\"text\":\"The harbour went quiet.\"}]"));
     first.ensureHeroCaption();
     QTRY_COMPARE(first.cachedText(), QStringLiteral("The harbour went quiet."));
-    QFile cache(QDir(dir.path()).filePath(QStringLiteral("last-good.json")));
+    // TDD step 3.5: one record per subject key in the shared store, where this
+    // used to be a key on the root of a file only this cache understood.
+    QFile cache(QDir(dir.path()).filePath(QStringLiteral("caption_last_good.json")));
     QVERIFY(cache.open(QIODevice::ReadOnly));
-    const QJsonObject obj = QJsonDocument::fromJson(cache.readAll()).object();
+    const QJsonArray records = QJsonDocument::fromJson(cache.readAll())
+                                   .object()
+                                   .value(QStringLiteral("records"))
+                                   .toArray();
     cache.close();
-    QCOMPARE(obj.value(QStringLiteral("days:2026-09-28")).toString(),
+    QCOMPARE(records.size(), 1);
+    const QJsonObject obj = records.at(0).toObject();
+    QCOMPARE(obj.value(QStringLiteral("key")).toString(),
+             QStringLiteral("days:2026-09-28"));
+    QCOMPARE(obj.value(QStringLiteral("text")).toString(),
              QStringLiteral("The harbour went quiet."));
 
     AssetChannel noCache(fake, kCaptionDescriptor);
@@ -583,7 +595,7 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
     QTRY_COMPARE(noCache.captionState(), QStringLiteral("ready"));
 
     QTemporaryDir blocked;
-    QVERIFY(QDir(blocked.path()).mkdir(QStringLiteral("last-good.json")));
+    QVERIFY(QDir(blocked.path()).mkdir(QStringLiteral("caption_last_good.json")));
     AssetChannel unwritable(fake, kCaptionDescriptor);
     configure(unwritable, blocked.path());
     unwritable.ensureHeroCaption();
@@ -607,6 +619,46 @@ void TstCaptionChannel::persistMergePollContinueAndWriteFail()
     polling.tick();
     QTRY_COMPARE(polling.captionState(), QStringLiteral("requesting"));
     QCOMPARE(polling.lastError(), QString());
+}
+
+/// Brief 13 F2, and the reason TDD step 3.5 exists: this cache used to open its
+/// file with QIODevice::Truncate and write into it, so a process killed
+/// mid-write left a truncated file and every remembered caption went with it -
+/// the one thing a last-good store must never do. The write is the shared
+/// store's now, tmp-then-rename, so a commit that cannot land leaves the
+/// previous answer exactly where it was.
+void TstCaptionChannel::aBlockedCommitLeavesThePreviousCaptionIntact()
+{
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    scriptDays(fake);
+    scriptCaptions(fake, QByteArrayLiteral(
+        "[{\"id\":\"c1\",\"status\":\"approved\",\"role\":\"hero\","
+        "\"text\":\"We sat on the rail.\"}]"));
+    QTemporaryDir dir;
+    AssetChannel channel(fake, kCaptionDescriptor);
+    configure(channel, dir.path());
+    channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("We sat on the rail."));
+
+    // A directory standing on the scratch name: the commit cannot start.
+    const QString file = QDir(dir.path()).filePath(QStringLiteral("caption_last_good.json"));
+    QVERIFY(QDir().mkpath(kvp::AtomicScratchPath(file)));
+
+    scriptCaptions(fake, QByteArrayLiteral(
+        "[{\"id\":\"c2\",\"status\":\"approved\",\"role\":\"hero\","
+        "\"text\":\"The harbour went quiet.\"}]"));
+    channel.ensureHeroCaption();
+    QTRY_COMPARE(channel.cachedText(), QStringLiteral("The harbour went quiet."));
+
+    // The screen has the new caption; the FILE still has the old one, whole.
+    AssetChannel reopened(fake, kCaptionDescriptor);
+    reopened.setBaseUrl(kHost);
+    reopened.setPassword(QString());
+    reopened.setVisibleDate(QDate(2026, 9, 28));
+    reopened.setCacheRoot(dir.path());
+    reopened.ensureHeroCaption();
+    QTRY_COMPARE(reopened.cachedText(), QStringLiteral("We sat on the rail."));
 }
 
 QTEST_MAIN(TstCaptionChannel)

@@ -70,6 +70,38 @@ CollectionSchema leaveByAnswersSchema()
     return schema;
 }
 
+/// One remembered day of the diary. `mapper_version` is the writer's, not this
+/// file's: `OccasionDescriptor` owns what the current version IS, and this only
+/// says the record must carry one.
+CollectionSchema occasionDaysSchema()
+{
+    CollectionSchema schema;
+    schema.name = occasionDays();
+    schema.keyField = QStringLiteral("date");
+    schema.fields = {
+        text("date"),
+        text("day_id"),
+        whole("mapper_version"),
+        array("items"),
+    };
+    return schema;
+}
+
+/// The remembered caption for one subject key. `text` is required because an
+/// empty last-good is not an answer: the caller never stores one, and a record
+/// that carried one would paint a blank line where the old caption was.
+CollectionSchema captionLastGoodSchema()
+{
+    CollectionSchema schema;
+    schema.name = captionLastGood();
+    schema.keyField = QStringLiteral("key");
+    schema.fields = {
+        text("key"),
+        text("text"),
+    };
+    return schema;
+}
+
 } // namespace
 
 QString tripCalendar()
@@ -80,6 +112,16 @@ QString tripCalendar()
 QString leaveByAnswers()
 {
     return QStringLiteral("leave_by_answers");
+}
+
+QString occasionDays()
+{
+    return QStringLiteral("occasion_days");
+}
+
+QString captionLastGood()
+{
+    return QStringLiteral("caption_last_good");
 }
 
 QStringList syncBookkeeping()
@@ -95,6 +137,8 @@ QStringList Provider::collections() const
     QStringList names = m_capture.collections();
     names.append(tripCalendar());
     names.append(leaveByAnswers());
+    names.append(occasionDays());
+    names.append(captionLastGood());
     names.append(syncBookkeeping());
     return names;
 }
@@ -105,6 +149,10 @@ std::optional<CollectionSchema> Provider::schemaFor(const QString &collection) c
         return tripCalendarSchema();
     if (collection == leaveByAnswers())
         return leaveByAnswersSchema();
+    if (collection == occasionDays())
+        return occasionDaysSchema();
+    if (collection == captionLastGood())
+        return captionLastGoodSchema();
     for (const CollectionSchema &schema : kvp::sync::OfflineQueue::schemas()) {
         if (schema.name == collection)
             return schema;

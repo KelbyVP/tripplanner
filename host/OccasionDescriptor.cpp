@@ -1,6 +1,8 @@
 #include "OccasionDescriptor.h"
 
 #include "ArtworkEnsure.h"
+#include "store/DeviceSchema.h"
+#include "store/DeviceStore.h"
 #include "OccasionMapper.h"
 
 #include <QDir>
@@ -19,26 +21,10 @@ namespace {
 /// by another mapper is read as a miss rather than remapped on a guess.
 const int kMapperVersion = 1;
 
-const QLatin1StringView kFileName("last-good.json");
 const QLatin1StringView kVersionKey("mapper_version");
 const QLatin1StringView kDayIdKey("day_id");
 const QLatin1StringView kItemsKey("items");
-
-QString cachePath(const QString &root)
-{
-    return QDir(root).filePath(kFileName);
-}
-
-/// The whole store, or an empty object when there is no readable one. A
-/// missing file and a corrupt file are the same answer: start from nothing.
-QJsonObject readStore(const QString &root)
-{
-    QFile file(cachePath(root));
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    return doc.isObject() ? doc.object() : QJsonObject();
-}
+const QLatin1StringView kDateKey("date");
 
 /// K8 / the Brief 11 security table. The day id is quoted with the same
 /// escaper the caption filter uses, so a `"` inside an id cannot break the
@@ -57,16 +43,24 @@ QUrl occasionListUrl(const QUrl &base, const QString &dayId)
     return url;
 }
 
+/// TDD step 3.5. This store used to be one JSON file with a layout only this
+/// file knew, written with QIODevice::Truncate - so a process killed mid-write
+/// left a truncated file and every remembered day went with it, which is the
+/// defect Brief 13 finding F2 took out of the day-identity store while this one
+/// kept it. It is one record per date in the shared store now: the write is
+/// tmp-then-rename, and one bad day cannot take the others with it.
 bool occasionCacheRead(const QString &root, const QString &dateKey, const QString &dayId,
                        QJsonArray *out)
 {
     if (root.isEmpty() || dateKey.isEmpty() || !out)
         return false; // an unset root is a miss, never the working directory
-    const QJsonObject store = readStore(root);
-    if (store.value(kVersionKey).toInt() != kMapperVersion)
+    DeviceStore store(root);
+    const kvp::Result<QJsonObject> stored =
+        store.records().get(DeviceSchema::occasionDays(), dateKey);
+    if (!stored.ok())
         return false;
-    const QJsonValue entry = store.value(dateKey);
-    if (!entry.isObject())
+    const QJsonValue entry = stored.value();
+    if (entry.toObject().value(kVersionKey).toInt() != kMapperVersion)
         return false;
     // The day id the entry was written against has to be the day being asked
     // for. A date alone is not the key: an entry can only have been filed under
@@ -89,18 +83,17 @@ bool occasionCacheWrite(const QString &root, const QString &dateKey,
 {
     if (root.isEmpty() || dateKey.isEmpty())
         return false;
-    if (!QDir().mkpath(root))
-        return false;
-    QJsonObject store = readStore(root);
-    store.insert(kVersionKey, kMapperVersion);
     QJsonObject entry;
+    entry.insert(kDateKey, dateKey);
     entry.insert(kDayIdKey, dayId);
+    // K16. Every record carries the version that wrote it, where the file used
+    // to carry one for the whole store. Bumping it still retires every stored
+    // day at once - each record's stamp now fails to match instead of one - and
+    // a half-written store can no longer retire the days it did not touch.
+    entry.insert(kVersionKey, kMapperVersion);
     entry.insert(kItemsKey, items); // raw server rows, never the mapped prose
-    store.insert(dateKey, entry);
-    QFile file(cachePath(root));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return file.write(QJsonDocument(store).toJson(QJsonDocument::Compact)) >= 0;
+    DeviceStore store(root);
+    return store.records().upsert(DeviceSchema::occasionDays(), entry).ok();
 }
 
 } // namespace
