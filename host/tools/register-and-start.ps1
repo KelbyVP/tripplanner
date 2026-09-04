@@ -25,6 +25,21 @@ $exe = Join-Path $root "pocketbase.exe"
 $data = Join-Path $root "pb_data"
 if (-not (Test-Path $data)) { New-Item -ItemType Directory -Path $data -Force | Out-Null }
 
+# Gap C16's residual: `serve` applies pending migrations, so this script has
+# been the migration event. Refuse BEFORE anything below kills the listener -
+# discovering a pending migration after the stop trades a healthy instance for
+# the discovery, which is what the 2026-08-25 outage was.
+#
+# The documented order (docs/SESSION-HANDOFF-2026-08-25.md section 2) already
+# runs migrate-up.mjs before this script, on a stopped service. A virgin box
+# with no data.db refuses here for the same reason: migrate first, then start.
+$serveGuard = Join-Path $root "pb-serve-guard.ps1"
+if (-not (Test-Path $serveGuard)) {
+  $serveGuard = Join-Path $PSScriptRoot "pb-serve-guard.ps1"
+}
+. $serveGuard
+Assert-NoPendingMigrations -DataDir $data -MigrationsDir (Join-Path $root "pb_migrations")
+
 if ($Restart) {
   # -Restart only restarts. If the task was never registered, Start-ScheduledTask
   # throws a raw "No MSFT_ScheduledTask objects found" under -ErrorAction Stop

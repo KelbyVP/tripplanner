@@ -244,6 +244,15 @@ Ops entry points: `register-and-start.ps1` (`-Restart` after a hook deploy),
 `check-foundation.ps1`. Credentials: `TP_ADMIN_*` or `pb-superuser.secrets.json`.
 Scheduled task `TripPlannerPocketBase`.
 
+**Both start paths now refuse to serve while a migration is pending** (gap C16's residual).
+`register-and-start.ps1` asserts before it kills the listener; `start-pocketbase.ps1` checks
+inside its loop before the serve arguments and retries, so applying the migrations is all it
+takes to come up. Four files travel together to `Z:\Dad\Coding\TripPlanner\pb\`:
+`host/tools/register-and-start.ps1`, `host/tools/start-pocketbase.ps1`,
+`host/tools/pb-serve-guard.ps1` and `host/tools/serve-guard.mjs` - the launcher dot-sources the
+guard, so a start script deployed without it does not boot. Apply migrations first with
+`node migrate-up.mjs --data <pb_data>` on a stopped service.
+
 Shipped ops scripts still on the tree: `host/tools/ops-brief03-closeout.ps1`,
 `host/tools/ops-brief04-cash.ps1`, `host/tools/ops-brief05-timeline.ps1`. Production copies live
 under `Z:\Dad\Coding\TripPlanner\tools\`.

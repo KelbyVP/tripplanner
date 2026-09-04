@@ -131,6 +131,12 @@ export const EXPORT_OF = {
   "verify-prod.mjs": { scope: "never", why: "read-only probe; rules, counts and id hashes" },
   "restore-rehearsal.mjs": { scope: "never", why: "restores a pb_data copy; reads no rows" },
   "migrate-up.mjs": { scope: "never", why: "applies schema migrations; reads no rows" },
+  "serve-guard.mjs": {
+    scope: "never",
+    why:
+      "reads only the _migrations bookkeeping table, read-only, to decide " +
+      "whether a start would be the migration event; no scope-bearing row is read",
+  },
   "fcm-send.mjs": { scope: "never", why: "posts a generic notification body to FCM" },
   "sync-artwork-styles.mjs": { scope: "never", why: "pack JSON to JS twin" },
   "sync-caption-facts.mjs": { scope: "never", why: "pack JSON to JS twin" },

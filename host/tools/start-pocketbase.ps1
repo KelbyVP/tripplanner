@@ -11,6 +11,10 @@ $bind = "100.102.12.105:${port}"
 $root = "Z:\Dad\Coding\TripPlanner\pb"
 $exe  = Join-Path $root "pocketbase.exe"
 $log  = Join-Path $root "pb-launcher.log"
+# Gap C16's residual: `serve` applies pending migrations, so a start is the
+# migration event unless something stops it. It travels beside this file in
+# both layouts (pb\ on SERVER-2019, host\tools\ in the repo).
+. (Join-Path $PSScriptRoot "pb-serve-guard.ps1")
 
 function Write-Log([string]$m) {
   ("{0} {1}" -f (Get-Date -Format o), $m) | Out-File -FilePath $log -Append -Encoding utf8
@@ -60,6 +64,19 @@ while ($true) {
       $waited = 0
     }
   }
+
+  # BEFORE the serve arguments, never after. A pending migration here means the
+  # files were copied and migrate-up.mjs was not run; serving would apply the
+  # DDL unattended and boot the hooks against a schema that is still changing.
+  # The loop retries, so running migrate-up.mjs is all it takes to come up -
+  # no second operator step, no scheduled task to restart by hand.
+  $guard = Test-PendingMigrations -DataDir "$root\pb_data" -MigrationsDir "$root\pb_migrations"
+  if (-not $guard.Ok) {
+    Write-Log ("NOT SERVING: " + $guard.Text)
+    Start-Sleep -Seconds 30
+    continue
+  }
+  Write-Log $guard.Text
 
   Write-Log "starting PocketBase on $bind (Tailscale only)"
   $a = @(

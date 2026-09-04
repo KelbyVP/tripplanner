@@ -378,6 +378,7 @@ try {
     "host/tests/tools/provider_registry.test.js",
     "host/tests/tools/seed_report.test.js",
     "host/tests/tools/migrate_up.test.js",
+    "host/tests/tools/serve_guard.test.js",
     "host/tests/tools/keel_dag.test.js",
     "host/tests/tools/keel_leftover.test.js",
     "host/tests/tools/hook_boot_errors.test.js",

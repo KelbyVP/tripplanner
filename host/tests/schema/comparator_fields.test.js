@@ -276,6 +276,11 @@ const BINDINGS = {
     fields: [],
     why: "libsOnlyFiles sorts the lib FILENAMES it will copy for a libs-only migrate, not rows",
   },
+  "host/tools/serve-guard.mjs#0": {
+    collection: null,
+    fields: [],
+    why: "migrationFilesOn sorts the migration FILENAMES on disk so the refusal lists them in the order PocketBase would apply them, not rows",
+  },
   "host/tools/lib/ops-deploy-list.mjs#0": {
     collection: null,
     fields: [],
