@@ -13,7 +13,11 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { exportAfterQueue } from "../../tools/artwork-auto-export.mjs"
+import {
+  exportAfterQueue,
+  exportWillRun,
+  scopeForPass,
+} from "../../tools/artwork-auto-export.mjs"
 import { repoRoot } from "../support/repo-root.js"
 
 const root = repoRoot()
@@ -257,5 +261,101 @@ describe("artwork-worker CLI", () => {
     assert.doesNotMatch(helper, /artwork-review/)
     assert.doesNotMatch(helper, /requestArtwork/)
     assert.doesNotMatch(helper, /status:\s*["']approved["']/)
+  })
+
+  it("gates the export on scopeForPass, and decides nothing itself (source)", () => {
+    // The worker is a CLI. Its scope decision lives in artwork-auto-export.mjs
+    // where a test can load it; a copy back in here would be unmeasurable for
+    // the same reason a `.pb.js` body is (TDD step 2.3, gap C9).
+    const src = readFileSync(join(root, "host/tools", "artwork-worker.mjs"), "utf8")
+    const gateAt = src.indexOf("scopeForPass(")
+    const exportAt = src.indexOf("exportAfterQueue(")
+    assert.ok(gateAt > 0, "artwork-worker must ask scopeForPass before exporting")
+    assert.ok(exportAt > gateAt)
+    assert.doesNotMatch(src, /requireScope/)
+    assert.doesNotMatch(src, /exportWillRun/)
+  })
+})
+
+/**
+ * The scope obligation fires on the pass that EXPORTS, not on every pass.
+ *
+ * TDD step 2.6 put `requireScope` at the top of `runPass`, before
+ * `exportAfterQueue` and unconditionally. `exportAfterQueue` skips entirely on
+ * `--dry-run`, and `--dry-run` is exactly how the registered scheduled task
+ * runs: `register-artwork-worker.ps1` passes
+ * `--max-images 20 --provider sdxl-comfyui --dry-run` and no `--scope`, because
+ * a dry-run worker leases, renders and approves but writes no client artifact.
+ * So the guard exited 2 on every pass, after the render work, on a run that was
+ * never going to export anything - and `process.exit` skips the `finally` that
+ * stops ComfyUI.
+ *
+ * The rule lives once, in `exportWillRun`, and both the helper's own skip and
+ * the worker's scope demand read it.
+ */
+describe("the worker demands a scope only when it will export", () => {
+  const TASK_ARGS = ["--max-images", "20", "--provider", "sdxl-comfyui", "--dry-run"]
+
+  it("passes the registered dry-run task, which names no scope (expected)", () => {
+    const got = scopeForPass(TASK_ARGS, 3)
+    assert.deepEqual(got, { ok: true, scope: "", dryRun: true })
+  })
+
+  it("reads the registered task's own arguments, not a copy of them (error)", () => {
+    // A rot check: if the scheduled task ever stops passing --dry-run this
+    // test has to fail, rather than keep asserting an argv nobody runs.
+    const ps1 = readFileSync(
+      join(root, "host/tools", "register-artwork-worker.ps1"),
+      "utf8"
+    )
+    const match = ps1.match(/-WorkerArgs\s+@\(([^)]*)\)/)
+    assert.ok(match, "register-artwork-worker.ps1 no longer declares -WorkerArgs")
+    const argv = match[1]
+      .split(",")
+      .map((s) => s.trim().replace(/^"|"$/g, ""))
+      .filter((s) => s.length > 0)
+    assert.deepEqual(argv, TASK_ARGS)
+    assert.equal(scopeForPass(argv, 5).ok, true)
+  })
+
+  it("refuses a pass that really will export with no scope (error)", () => {
+    const got = scopeForPass(["--max-images", "20"], 2)
+    assert.equal(got.ok, false)
+    assert.match(got.error, /requires --scope/)
+    assert.match(got.error, /I6/)
+  })
+
+  it("returns the scope a real export was given (expected)", () => {
+    assert.deepEqual(scopeForPass(["--scope", "scopeA"], 2), {
+      ok: true,
+      scope: "scopeA",
+      dryRun: false,
+    })
+  })
+
+  it("asks for no scope when the pass processed nothing (boundary)", () => {
+    assert.deepEqual(scopeForPass([], 0), { ok: true, scope: "", dryRun: false })
+    assert.deepEqual(scopeForPass([], undefined), {
+      ok: true,
+      scope: "",
+      dryRun: false,
+    })
+  })
+})
+
+describe("exportWillRun is the one skip rule", () => {
+  it("is true only for a live pass that processed a row (expected)", () => {
+    assert.equal(exportWillRun({ processed: 1, dryRun: false }), true)
+    assert.equal(exportWillRun({ processed: 9, dryRun: false }), true)
+  })
+
+  it("is false on a dry run however much it processed (edge)", () => {
+    assert.equal(exportWillRun({ processed: 9, dryRun: true }), false)
+  })
+
+  it("is false when nothing was processed (boundary)", () => {
+    assert.equal(exportWillRun({ processed: 0, dryRun: false }), false)
+    assert.equal(exportWillRun({ dryRun: false }), false)
+    assert.equal(exportWillRun(), false)
   })
 })

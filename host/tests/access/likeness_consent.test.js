@@ -73,6 +73,10 @@ const CONSENTED = {
   "travelers/t1": rec({ id: "t1", likeness_consent: true, likeness_consent_on: "2026-09-01" }),
   "travelers/t2": rec({ id: "t2", likeness_consent: false }),
   "travelers/t3": rec({ id: "t3" }),
+  // A source media row every likeness case can point at. Scopeless, so it
+  // crosses no boundary and the scope rule below stays the subject of its own
+  // suite rather than a condition on every other case.
+  "memories/m1": rec({ id: "m1" }),
 }
 
 const SHA = "a".repeat(64)
@@ -260,6 +264,94 @@ describe("AFTER_WRITE runs more than one check per collection", () => {
     assert.throws(
       () => dispatch.resolveAfterWriteCheck("assertNothing"),
       /names unknown check 'assertNothing'/
+    )
+  })
+})
+
+/**
+ * `source_media` is a relation across a scope boundary, so it needs the check
+ * every other cross-collection relation in this repo already has.
+ *
+ * `018_likeness_consent.js` added `artworks.source_media` as a relation to
+ * `memories`. `assertArtworkSubjectScope` reads the SUBJECT, so nothing looked
+ * at the media: an artwork in scope A could be built from a memory in scope B
+ * and the rendered image would then carry another traveller's photograph into
+ * a bundle scope A exports. That is invariant I6 - no derived artifact crosses
+ * a scope boundary - and it is exactly the accident agreement 5 admits: one of
+ * four named people picking the wrong photo, not an attacker.
+ *
+ * `assertAlbumMediaScope` is the established shape for this and is the model
+ * here: read both rows, compare scope, refuse the mismatch and say what to do.
+ */
+describe("source media stays inside the artwork's scope (I6)", () => {
+  const MEDIA = {
+    "travelers/t1": CONSENTED["travelers/t1"],
+    "memories/m1": rec({ id: "m1", scope: "scopeA" }),
+    "memories/m2": rec({ id: "m2", scope: "scopeB" }),
+    "memories/m3": rec({ id: "m3", scope: "scopeA" }),
+  }
+
+  function artwork(sourceMedia, scope) {
+    return rec({
+      id: "a1",
+      scope: scope === undefined ? "scopeA" : scope,
+      subject_collection: "travelers",
+      subject_id: "t1",
+      source_media: sourceMedia,
+      input_sha256: SHA,
+    })
+  }
+
+  it("admits media from the artwork's own scope (expected)", () => {
+    assert.doesNotThrow(() =>
+      lib.assertLikenessConsent(appWith(MEDIA), artwork(["m1", "m3"]))
+    )
+  })
+
+  it("refuses media from another scope (error)", () => {
+    assert.throws(
+      () => lib.assertLikenessConsent(appWith(MEDIA), artwork(["m1", "m2"])),
+      /source_media .*must share the artwork scope/
+    )
+  })
+
+  it("names the offending media row so it can be found (error)", () => {
+    assert.throws(
+      () => lib.assertLikenessConsent(appWith(MEDIA), artwork(["m2"])),
+      /m2/
+    )
+  })
+
+  it("refuses a source_media row that does not exist (error)", () => {
+    assert.throws(
+      () => lib.assertLikenessConsent(appWith(MEDIA), artwork(["m1", "nope"])),
+      /likeness: source media not found: nope/
+    )
+  })
+
+  it("says nothing when either side carries no scope yet (boundary)", () => {
+    // The artwork's scope is stamped by the kernel on the same save, and a
+    // scopeless memory is not a boundary to cross. An absent scope is not a
+    // mismatch, which is the reading assertAlbumMediaScope takes too.
+    const loose = {
+      "travelers/t1": CONSENTED["travelers/t1"],
+      "memories/m9": rec({ id: "m9" }),
+    }
+    assert.doesNotThrow(() =>
+      lib.assertLikenessConsent(appWith(loose), artwork(["m9"]))
+    )
+    assert.doesNotThrow(() =>
+      lib.assertLikenessConsent(
+        appWith({ ...MEDIA, "memories/m1": rec({ id: "m1", scope: "scopeA" }) }),
+        artwork(["m1"], "")
+      )
+    )
+  })
+
+  it("reads a relation given as an expanded object, not only an id (edge)", () => {
+    assert.throws(
+      () => lib.assertLikenessConsent(appWith(MEDIA), artwork([{ id: "m2" }])),
+      /must share the artwork scope/
     )
   })
 })

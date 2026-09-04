@@ -57,6 +57,41 @@ function usesLikeness(record) {
 }
 
 /**
+ * Every `source_media` row must sit in the artwork's own scope (invariant I6).
+ *
+ * `018_likeness_consent.js` made `source_media` a relation to `memories`, and
+ * `assertArtworkSubjectScope` reads only the SUBJECT - so without this an
+ * artwork in one scope could be built from another scope's photographs and
+ * then carry them into a bundle that scope exports. `assertAlbumMediaScope` is
+ * the same rule over `albums`/`memories` and is the shape followed here.
+ *
+ * An absent scope on either side is not a mismatch: the artwork's own scope is
+ * stamped by the kernel on this same save, and a scopeless row crosses no
+ * boundary.
+ */
+function assertSourceMediaScope(app, record) {
+  var ownScope = asId(record.get("scope"))
+  var media = asIdList(record.get("source_media"))
+  for (var i = 0; i < media.length; i++) {
+    var memory
+    try {
+      memory = app.findRecordById("memories", media[i])
+    } catch (err) {
+      throw new BadRequestError("likeness: source media not found: " + media[i])
+    }
+    var mediaScope = asId(memory.get("scope"))
+    if (!ownScope || !mediaScope) continue
+    if (mediaScope !== ownScope) {
+      throw new BadRequestError(
+        "likeness: source_media " +
+          media[i] +
+          " must share the artwork scope (promote or copy it first)"
+      )
+    }
+  }
+}
+
+/**
  * Refuse an artwork that uses a likeness without consent or without
  * provenance. A row that uses no likeness is not this check's business.
  */
@@ -88,6 +123,7 @@ function assertLikenessConsent(app, record) {
   if (asIdList(record.get("source_media")).length < 1) {
     throw new BadRequestError("likeness: source_media is required")
   }
+  assertSourceMediaScope(app, record)
   var hash = String(record.get("input_sha256") || "")
   if (!hash) {
     throw new BadRequestError("likeness: input_sha256 is required")
@@ -102,6 +138,7 @@ module.exports = {
   SHA256: SHA256,
   asId: asId,
   asIdList: asIdList,
+  assertSourceMediaScope: assertSourceMediaScope,
   usesLikeness: usesLikeness,
   assertLikenessConsent: assertLikenessConsent,
 }

@@ -10,7 +10,7 @@ import {
 } from "./export-artwork-bundle-lib.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
-import { andScope } from "./lib/export-of.mjs"
+import { andScope, requireScope } from "./lib/export-of.mjs"
 
 const root = repoRoot()
 
@@ -26,6 +26,50 @@ function issueList(err) {
   return [String(err && err.message ? err.message : err)]
 }
 
+/**
+ * Will this pass actually write a client artifact?
+ *
+ * The skip rule, held once. `exportAfterQueue` reads it to decide whether to
+ * export at all, and `artwork-worker.mjs` reads it to decide whether the run
+ * has to name a scope. Held twice, the two drifted immediately: the worker
+ * demanded `--scope` on every pass while this helper skipped the whole export
+ * on `--dry-run`, so the registered scheduled task - which runs `--dry-run`
+ * with no scope, leasing and rendering but writing no artifact - exited 2 after
+ * every pass.
+ */
+export function exportWillRun({ processed, dryRun } = {}) {
+  if (dryRun) return false
+  return Number(processed) >= 1
+}
+
+/**
+ * The scope a worker pass will export under, or a refusal.
+ *
+ * The worker EXPORTS after a pass, so it carries the standalone exporter's I6
+ * obligation: name the scope (TDD step 2.6, gap C17a). It carries it only on a
+ * pass that will actually export. `--dry-run` leases, renders and approves but
+ * writes no client artifact, and that is precisely how the registered
+ * scheduled task runs - `register-artwork-worker.ps1` passes
+ * `--max-images 20 --provider sdxl-comfyui --dry-run` and no `--scope` - so a
+ * demand on every pass exited 2 after every render, and `process.exit` skips
+ * the `finally` that stops ComfyUI.
+ *
+ * It lives here rather than in `artwork-worker.mjs` for the reason TDD step
+ * 2.3 moved every lifecycle body out of its `.pb.js`: a decision inside a CLI
+ * entry point is a decision no coverage run measures, because nothing may
+ * import that module without dragging the provider registry in with it.
+ */
+export function scopeForPass(argv, processed) {
+  const args = argv || []
+  const dryRun = args.includes("--dry-run")
+  if (!exportWillRun({ processed, dryRun })) {
+    return { ok: true, scope: "", dryRun }
+  }
+  const scoped = requireScope(args, "artwork-worker.mjs")
+  if (!scoped.ok) return { ok: false, error: scoped.error, dryRun }
+  return { ok: true, scope: scoped.scope, dryRun }
+}
+
 export async function exportAfterQueue({
   processed,
   dryRun,
@@ -38,7 +82,7 @@ export async function exportAfterQueue({
   writeStampedFixture,
   scope,
 } = {}) {
-  if (dryRun || !processed || processed < 1) {
+  if (!exportWillRun({ processed, dryRun })) {
     return { ok: true, skipped: true }
   }
   // This is an EXPORT, run from inside the worker: it writes

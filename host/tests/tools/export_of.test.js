@@ -87,12 +87,39 @@ describe("every required tool takes --scope and narrows its reads", () => {
     (n) => EXPORT_OF[n].scope === "required"
   )
 
-  it("each required tool parses --scope through requireScope (expected)", () => {
-    const offenders = required.filter((name) => {
-      const src = readFileSync(join(toolsDir, name), "utf8")
-      return !/requireScope\s*\(/.test(src)
-    })
+  /**
+   * Does this tool reach `requireScope`, itself or through a module it
+   * imports?
+   *
+   * One level of local import is followed, and the followed file is READ - the
+   * check is on what that module actually does, never on the name the tool
+   * imported. `artwork-worker.mjs` is why: its scope decision lives in
+   * `artwork-auto-export.mjs`, beside the export it guards, because a decision
+   * inside a CLI entry point is a decision no coverage run measures (the C9
+   * lesson, one level out). A grep of the entry point alone would have called
+   * that tool unscoped.
+   */
+  function reachesRequireScope(name) {
+    const src = readFileSync(join(toolsDir, name), "utf8")
+    if (/requireScope\s*\(/.test(src)) return true
+    const imports = src.match(/from\s+"\.\/[^"]+"/g) || []
+    for (const spec of imports) {
+      const rel = spec.slice(spec.indexOf('"') + 3, spec.length - 1)
+      const full = join(toolsDir, rel)
+      if (!existsSync(full)) continue
+      if (/requireScope\s*\(/.test(readFileSync(full, "utf8"))) return true
+    }
+    return false
+  }
+
+  it("each required tool reaches requireScope (expected)", () => {
+    const offenders = required.filter((name) => !reachesRequireScope(name))
     assert.deepEqual(offenders, [])
+  })
+
+  it("finds nothing for a tool that never mentions a scope (error)", () => {
+    // The sweep must be able to answer NO, or it asserts nothing above.
+    assert.equal(reachesRequireScope("sync-entry-pack.mjs"), false)
   })
 
   it("no export lib reads a scope-bearing collection unfiltered (expected)", () => {

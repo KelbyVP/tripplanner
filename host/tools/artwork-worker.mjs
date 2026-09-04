@@ -15,10 +15,9 @@ import {
 } from "./artwork-worker-lib.mjs"
 import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
-import { exportAfterQueue } from "./artwork-auto-export.mjs"
+import { exportAfterQueue, scopeForPass } from "./artwork-auto-export.mjs"
 import { usesComfyProvider } from "./comfy-lifecycle-lib.mjs"
 import { runEnsure, runStopWhenIdle } from "./comfy-lifecycle.mjs"
-import { requireScope } from "./lib/export-of.mjs"
 
 async function runPass(flags, got, pb) {
   const now = new Date()
@@ -43,16 +42,17 @@ async function runPass(flags, got, pb) {
       },
     })
     logQueueResult(result, got.id)
-    // The worker EXPORTS after a pass, so it carries the same obligation the
-    // standalone exporter does: name the scope (TDD step 2.6, gap C17a).
-    const scoped = requireScope(process.argv.slice(2), "artwork-worker.mjs")
+    // The scope obligation, and the rule for which passes carry it, live in
+    // artwork-auto-export.mjs beside the export they guard (TDD step 2.6). This
+    // file stays a CLI: nothing decided here is invisible to the gate.
+    const scoped = scopeForPass(process.argv.slice(2), result.processed)
     if (!scoped.ok) {
       console.error("FAIL artwork-worker: " + scoped.error)
       process.exit(2)
     }
     const exported = await exportAfterQueue({
       processed: result.processed,
-      dryRun: process.argv.includes("--dry-run"),
+      dryRun: scoped.dryRun,
       pb,
       scope: scoped.scope,
       convertImage: convertToDeliverWebp,
