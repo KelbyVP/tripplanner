@@ -53,7 +53,21 @@ const NO_PRODUCTION_CALLER = {
 const HOOKS = join(root, "host/pb_hooks")
 const TOOLS = join(root, "host/tools")
 
-/** Every library under host/pb_hooks, including the one subdirectory. */
+/**
+ * Every hook library, at the root and in the subdirectories.
+ *
+ * The first cut read only `*_lib.js` at the root, and the naming is not a
+ * reliable guide to what holds a rule: `packing_validate.js` exports a real
+ * `assertNoPrivateLeak`, and `packing_helpers.js`, `packing_attributes.js`,
+ * `reminders_util.js` and `reminders_eval_io.js` are libraries by every
+ * measure except their filenames. A dead `assert*` in any of them read as
+ * enforced and was never swept.
+ *
+ * `*.pb.js` is the one exclusion, and it is a rule rather than a convenience:
+ * a wired half never exports (host/tests/schema/hook_entry_shape.test.js
+ * enforces that) and requiring one runs its registration calls, which have no
+ * meaning outside the JSVM.
+ */
 function hookFiles() {
   const out = []
   for (const entry of readdirSync(HOOKS, { withFileTypes: true })) {
@@ -63,7 +77,9 @@ function hookFiles() {
       }
       continue
     }
-    if (entry.name.endsWith("_lib.js")) out.push(entry.name)
+    if (!entry.name.endsWith(".js")) continue
+    if (entry.name.endsWith(".pb.js")) continue
+    out.push(entry.name)
   }
   return out.sort()
 }
@@ -133,6 +149,16 @@ function reachedOutside(defFile, name) {
   return false
 }
 
+/**
+ * Hook files this sweep could not load, and therefore did not check.
+ *
+ * A bare `continue` in the catch below made every rule-shaped export in a
+ * library that throws at require time invisible while the gate stayed green -
+ * a fail-open in the guard against fail-open. The names land here instead and
+ * an assertion below reads them.
+ */
+const SKIPPED = []
+
 function ruleShapedExports() {
   const found = []
   for (const file of hookFiles()) {
@@ -140,6 +166,7 @@ function ruleShapedExports() {
     try {
       mod = require(join(HOOKS, file))
     } catch (err) {
+      SKIPPED.push(file + " (" + err.message + ")")
       continue
     }
     if (!mod || typeof mod !== "object") continue
@@ -157,6 +184,36 @@ const RULES = ruleShapedExports()
 describe("every rule-shaped export is reached (S35)", () => {
   it("finds rule-shaped exports to check at all (expected)", () => {
     assert.ok(RULES.length > 8, "the sweep found " + RULES.length + " exports")
+  })
+
+  it("sweeps every hook library, not only the _lib.js ones (boundary)", () => {
+    // The first cut read only `*_lib.js` at the hooks root, so a dead
+    // `assert*` in one of these passed unseen - and `packing_validate.js`
+    // already exports a real rule-shaped `assertNoPrivateLeak`, which is the
+    // proof the class is live in the tree rather than hypothetical.
+    const swept = hookFiles()
+    for (const name of [
+      "packing_validate.js",
+      "packing_helpers.js",
+      "packing_attributes.js",
+      "reminders_util.js",
+      "reminders_eval_io.js",
+      "catalog.js",
+    ]) {
+      assert.ok(swept.includes(name), name + " is never swept for a dead rule")
+    }
+  })
+
+  it("skips no hook file silently (error)", () => {
+    // A library that throws at require time used to be swallowed by a bare
+    // `continue`, so every rule-shaped export in it went unchecked and the
+    // gate stayed green. A skip has to be loud or the sweep is a fail-open.
+    assert.deepEqual(
+      SKIPPED,
+      [],
+      "these hook files could not be required, so their rule-shaped exports " +
+        "were never checked: " + SKIPPED.join(", ")
+    )
   })
 
   it("names no unreached rule outside the allowlist (expected)", () => {

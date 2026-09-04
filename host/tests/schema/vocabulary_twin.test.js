@@ -127,11 +127,28 @@ const LITERAL_ALLOW = {
     "Same C43 ownership as artwork_prompt_lib.js.",
 }
 
+/**
+ * Every hook file, INCLUDING the ones in `pipeline/` and `dispatch/`.
+ *
+ * The first cut of this sweep was non-recursive, so a re-stated enumeration in
+ * either subdirectory was invisible to the guard that exists to find it -
+ * exactly the shape that made `host/tests/tools/local_instance.test.js`
+ * non-recursive over `host/tools/`, and the engine modules under `pipeline/`
+ * are the likeliest place for a day-kind table to reappear.
+ */
 function hookFiles() {
   const dir = join(root, "host/pb_hooks")
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".js") && f !== "package.json")
-    .sort()
+  const out = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      for (const inner of readdirSync(join(dir, entry.name))) {
+        if (inner.endsWith(".js")) out.push(entry.name + "/" + inner)
+      }
+      continue
+    }
+    if (entry.name.endsWith(".js")) out.push(entry.name)
+  }
+  return out.sort()
 }
 
 /**
@@ -182,6 +199,15 @@ function holdsCopy(text, values) {
 }
 
 describe("no hook file holds a second copy of an enumeration (S25)", () => {
+  it("sweeps the subdirectories, not only the hooks root (boundary)", () => {
+    // A copy planted in `pipeline/` or `dispatch/` passed this guard while the
+    // sweep was non-recursive, which is the whole defect it exists to catch.
+    const swept = hookFiles()
+    for (const name of ["pipeline/coalesce.js", "dispatch/after_write.js"]) {
+      assert.ok(swept.includes(name), name + " is never swept for a copy")
+    }
+  })
+
   const offenders = new Map()
   for (const file of hookFiles()) {
     const text = readFileSync(join(root, "host/pb_hooks", file), "utf8")
