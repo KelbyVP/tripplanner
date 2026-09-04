@@ -288,6 +288,7 @@ try {
     "host/tests/packing/covers_branches.test.js",
     "host/tests/packing/climate.test.js",
     "host/tests/packing/formality.test.js",
+    "host/tests/packing/quota_target.test.js",
     "host/tests/packing/recommend_toy.test.js",
     "host/tests/packing/recommend_input.test.js",
     "host/tests/packing/recommend_stages_cd.test.js",

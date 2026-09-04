@@ -536,8 +536,11 @@ export async function seedReferenceTrip(baseUrl, admin) {
   ])
 
   await bulk(pb, "quota_targets", [
-    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "v_neck_min", target: 3 },
-    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "strapless_max", target: 1 },
+    // Migration 019 (gap C36) replaced the bare `target` number with a
+    // `target_expr` expression, backfilling each number as the expression that
+    // yields it. These two rows are what that backfill produces.
+    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "v_neck_min", target_expr: "3" },
+    { scope: sc("B"), created_by: kelby.id, pack: pack.id, key: "strapless_max", target_expr: "1" },
   ])
 
   const [devKelby, devJill] = await bulk(pb, "devices", [

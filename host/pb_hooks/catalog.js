@@ -221,6 +221,10 @@ module.exports = {
     // Brief 05 K4: outfits are not in PARENT_OF. Occasion must exist.
     outfits: "assertOutfitOccasionExists",
     packing_plans: "assertPackingPlanRefsExist",
+    // TDD step 2b.7 (gap C36): the target is an expression now, and quota_lib
+    // is the one author of what a legal one is. Registered here rather than
+    // enforced by the column, so the refusal has one message.
+    quota_targets: "assertQuotaTarget",
     // TWO checks (TDD step 2.9). The scope match, and then likeness consent
     // plus input provenance for a try-on. A list, because a collection can
     // need more than one integrity rule and the second must be visible in this

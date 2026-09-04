@@ -101,6 +101,28 @@ export function validatePack(pack) {
     }
   }
 
+  // TDD step 2b.7 (gap C36): quota_lib refuses any name this list does not
+  // carry, so an undeclared variable is a 400 rather than a silent zero - and
+  // a variable with no stated meaning is a number nobody can check.
+  const variables = pack.quota_variables
+  if (!Array.isArray(variables) || variables.length === 0) {
+    issues.push("quota_variables is missing or empty")
+  } else {
+    const seen = new Set()
+    for (const row of variables) {
+      const id = row && row.id
+      if (!id || !/^[a-z][a-z0-9_]*$/.test(id)) {
+        issues.push("quota variable " + JSON.stringify(id) + " is not a legal name")
+        continue
+      }
+      if (seen.has(id)) issues.push("quota variable " + id + " appears twice")
+      seen.add(id)
+      if (!row.why || String(row.why).length < 20) {
+        issues.push("quota variable " + id + " has no real why")
+      }
+    }
+  }
+
   if (!wholeAtLeast(pack.default_dress_formality, 1)) {
     issues.push("default_dress_formality is missing")
   }
@@ -120,6 +142,7 @@ const twin = makeTwin({
     "formality_layer_ok",
     "formality_map",
     "category_defaults",
+    "quota_variables",
   ],
   header: {
     brief: "Packing attribute pack twin (TDD step 2b.6, gap S27).",

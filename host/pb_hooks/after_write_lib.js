@@ -304,6 +304,27 @@ function assertDayAshore(app, record) {
 }
 
 /**
+ * TDD step 2b.7 (gap C36): a quota target must be an expression quota_lib can
+ * read, and quota_lib is the ONE author of what that means.
+ *
+ * Migration 019 leaves `target_expr` optional at the column deliberately, the
+ * same way the Brief 12 ashore columns are left loose: the column allows a
+ * shape the rule refuses, so there is one refusal with one message rather than
+ * a column error and a hook error that can word the same thing two ways. An
+ * empty expression is refused here, because a quota row with no target is a
+ * row the engine would silently read as zero.
+ */
+function assertQuotaTarget(app, record) {
+  var quota = require(`${__hooks}/quota_lib.js`)
+  var parsed = quota.parse(record.get("target_expr"))
+  if (!parsed.ok) {
+    throw new BadRequestError(
+      "quota_targets.target_expr: " + parsed.errors.join("; ")
+    )
+  }
+}
+
+/**
  * Brief 14 K3, security half: a check-in has to be about this voyage, and its
  * author has to be a person on it.
  *
@@ -593,6 +614,7 @@ module.exports = {
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
   assertDayAshore: assertDayAshore,
+  assertQuotaTarget: assertQuotaTarget,
   assertLikenessConsent: assertLikenessConsent,
   assertCheckinRefs: assertCheckinRefs,
   hasTravelerRow: hasTravelerRow,
