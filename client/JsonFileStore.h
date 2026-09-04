@@ -17,6 +17,11 @@
 ///
 /// Neither call throws. Every failure is false, and a failure never touches the
 /// destination that is already on disk.
+///
+/// TDD 01 Phase 5 step 5.1 moved the tmp-then-rename itself to
+/// kvp-shared/core-kernel (`kvp::WriteFileAtomic`), because `store`'s
+/// FileRecordStore needs the same write and a second copy of this exact shape
+/// is what the comment above is about. What stays here is the JSON half.
 namespace JsonFileStore {
 
 /// The scratch file write() fills before it commits: <path> + ".tmp".

@@ -36,7 +36,7 @@ const toolsDir = join(root, "host/tools")
  *
  * The first cut of this sweep named three (`isCliMain`, `runCli(`,
  * `runTwinIfMain(`, plus a literal `process.argv[1]`) and so answered NO for
- * `generate-escape-captions.mjs`, `sync-core-kernel.mjs` and
+ * `generate-escape-captions.mjs`, `sync-vendored.mjs` and
  * `sync-comfy-client.mjs`, which guard on `isMainModule()` / `isEntry()`.
  */
 const MAIN_GUARD =

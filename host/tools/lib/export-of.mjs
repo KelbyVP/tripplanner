@@ -126,7 +126,7 @@ export const EXPORT_OF = {
       "out of host/tests/fixtures, and writes client/assets/captions from those " +
       "- no scope-bearing row is read, so nothing crosses a boundary",
   },
-  "sync-core-kernel.mjs": { scope: "never", why: "vendored source sync; reads no row" },
+  "sync-vendored.mjs": { scope: "never", why: "vendored source sync; reads no row" },
   "sync-comfy-client.mjs": { scope: "never", why: "vendored source sync; reads no row" },
   "verify-prod.mjs": { scope: "never", why: "read-only probe; rules, counts and id hashes" },
   "restore-rehearsal.mjs": { scope: "never", why: "restores a pb_data copy; reads no rows" },

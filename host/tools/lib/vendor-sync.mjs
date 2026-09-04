@@ -7,9 +7,10 @@
  * drift, and this engine is the gate against it: a content hash, a generated
  * header on each copy, a `--write` flag, and a nonzero exit on any difference.
  *
- * One engine, N vendored libraries. `sync-comfy-client.mjs` (one file) and
- * `sync-core-kernel.mjs` (three) are both adapters over this module; neither
- * holds its own hash, header or check.
+ * One engine, N vendored libraries. `sync-comfy-client.mjs` (one file, and its
+ * own small API because a PocketBase hook loads it) and `sync-vendored.mjs`
+ * (every C++ library in the LIBRARIES table below) are both adapters over this
+ * module; neither holds its own hash, header or check.
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -23,6 +24,62 @@ export const HEADER_END = " */"
 /** Where the shared checkout lives. Sibling of this repo unless overridden. */
 export function sharedRoot() {
   return process.env.KVP_SHARED_ROOT || path.join(repoRoot(), "..", "kvp-shared")
+}
+
+/**
+ * Every C++ library TripPlanner vendors from kvp-shared, and the files of each.
+ *
+ * A library is a ROW, not a tool of its own. Step 5.0 shipped one adapter file
+ * per library, which was right while there was one; step 5.1's second library
+ * would have made it forty near-identical lines with three strings changed -
+ * the shape this repository has paid for twice, and one jscpd reads by body.
+ * `host/tools/sync-vendored.mjs` is the single entry point over this table.
+ *
+ * Keys are the directory name inside kvp-shared AND inside kit/vendor, so a
+ * row cannot name one thing and copy another. Values are
+ * [source-relative path, repo-relative destination].
+ */
+export const LIBRARIES = {
+  "core-kernel": [
+    ["include/kvp/core/result.h", "kit/vendor/core-kernel/kvp/core/result.h"],
+    ["include/kvp/core/deviceid.h", "kit/vendor/core-kernel/kvp/core/deviceid.h"],
+    ["include/kvp/core/atomicfile.h", "kit/vendor/core-kernel/kvp/core/atomicfile.h"],
+    ["src/deviceid.cpp", "kit/vendor/core-kernel/src/deviceid.cpp"],
+    ["src/atomicfile.cpp", "kit/vendor/core-kernel/src/atomicfile.cpp"],
+  ],
+  store: [
+    ["include/kvp/store/keyvaluestore.h", "kit/vendor/store/kvp/store/keyvaluestore.h"],
+    ["include/kvp/store/writebatch.h", "kit/vendor/store/kvp/store/writebatch.h"],
+    ["include/kvp/store/schema.h", "kit/vendor/store/kvp/store/schema.h"],
+    ["include/kvp/store/recordstore.h", "kit/vendor/store/kvp/store/recordstore.h"],
+    ["src/schema.cpp", "kit/vendor/store/src/schema.cpp"],
+    ["src/recordstore.cpp", "kit/vendor/store/src/recordstore.cpp"],
+  ],
+}
+
+/** The banner one library's check prints. */
+export function libraryBanner(name) {
+  return "sync-" + name
+}
+
+/** The command that rewrites one library's vendored copies. */
+export function libraryRegenerate(name) {
+  return "node host/tools/sync-vendored.mjs " + name + " --write"
+}
+
+/** One library's source/destination pairs, resolved against both roots. */
+export function libraryFiles(name) {
+  const rows = Object.prototype.hasOwnProperty.call(LIBRARIES, name) ? LIBRARIES[name] : null
+  if (!rows) {
+    throw new Error("no vendored library named " + name + " in LIBRARIES")
+  }
+  const shared = path.join(sharedRoot(), name)
+  const root = repoRoot()
+  return rows.map(([from, to]) => ({
+    sourcePath: path.join(shared, from),
+    targetPath: path.join(root, to),
+    label: "kvp-shared/" + name + "/" + from,
+  }))
 }
 
 /** Hash the text, not the bytes: a CRLF checkout must not read as drift. */

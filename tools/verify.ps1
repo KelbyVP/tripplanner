@@ -142,7 +142,7 @@ try {
     @{ Script = "host/tools/sync-task-policy.mjs"; Fail = "task policy JSON/JS twin drift (sync-task-policy failed)"; LogName = "sync-task-policy" },
     @{ Script = "host/tools/sync-packing-attributes.mjs"; Fail = "packing attribute JSON/JS twin drift (sync-packing-attributes failed)"; LogName = "sync-packing-attributes" },
     @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" },
-    @{ Script = "host/tools/sync-core-kernel.mjs"; Fail = "core-kernel vendored copy drift (sync-core-kernel failed)"; LogName = "sync-core-kernel" }
+    @{ Script = "host/tools/sync-vendored.mjs"; Fail = "vendored kvp-shared copy drift (sync-vendored failed)"; LogName = "sync-vendored" }
   )
   foreach ($t in $twins) {
     Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName

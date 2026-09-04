@@ -36,6 +36,9 @@ tp_add_cpp_test(tst_frame_view_model tst_frame_view_model.cpp
 tp_add_cpp_test(tst_capture_index tst_capture_index.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_capture_index_import tst_capture_index_import.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_capture_clock tst_capture_clock.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})

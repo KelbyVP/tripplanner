@@ -778,8 +778,9 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # OrtSession.cpp is the shared ORT bootstrap; ctest never loads models.
 # blockhash.c is vendored MIT C; malloc-fail arms are not a ctest path.
 # kit/vendor/ is vendored from kvp-shared. Its coverage is the kvp-shared gate's
-# (core-kernel has its own ctest targets there); host/tools/sync-core-kernel.mjs
-# proves the copy here is the text that gate measured, byte for byte.
+# (core-kernel and store both have their own ctest targets there);
+# host/tools/sync-vendored.mjs proves every copy here is the text that gate
+# measured, byte for byte.
 # OcecEyeBackend.cpp is the ONNX wrapper; ctest never loads ocec.onnx.
 $missing = @()
 $rootPrefix = $RepoRoot.ToLower()
