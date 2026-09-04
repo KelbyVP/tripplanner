@@ -39,7 +39,7 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
 
@@ -194,6 +194,35 @@ function blockedIds(text) {
 }
 
 /**
+ * `| **W1** | ... |` rows, as `{ id, closed }`.
+ *
+ * A design brief owns whether a verification item is closed - its section 15
+ * row states the result and the date. `docs/HANDOFF.md` carries a second list
+ * of the same items under "Open verification", and nothing held the two in
+ * step: on 2026-09-04 `docs/design-brief-15-capture.md:1213` read
+ * "**W1** | **CLOSED on 2026-09-03.**" while `docs/HANDOFF.md:227` still listed
+ * W1 as work to do. Same root cause as the wave ledger and the blocked list -
+ * one fact, two homes, no check.
+ *
+ * The two homes stay, because they answer different questions (a brief row
+ * records the result, the HANDOFF row is the queue), so the fix is parity: the
+ * HANDOFF list holds exactly the brief rows that are not closed.
+ */
+function verificationRows(text) {
+  return [...text.matchAll(/^\|\s*\*{0,2}(W\d+)\*{0,2}\s*\|([^|]*)\|/gm)].map((m) => ({
+    id: m[1],
+    closed: /^\s*\*{0,2}CLOSED\b/i.test(m[2]),
+  }))
+}
+
+/** Every `docs/design-brief-*.md` on disk, so a new brief joins the check by existing. */
+function designBriefPaths() {
+  return readdirSync(join(root, "docs"))
+    .filter((f) => /^design-brief-.*\.md$/.test(f))
+    .map((f) => `docs/${f}`)
+}
+
+/**
  * Every `docs/....md` path cited in prose, globs excluded.
  *
  * The lookbehind is load-bearing: `client/docs/look-lock/README.md` is a real
@@ -334,6 +363,38 @@ describe("CLAUDE.md and docs/HANDOFF.md state only what can be checked", () => {
       "gate numbers belong in the fence and nowhere else in this block; cite the log instead:\n" +
         hits.join("\n")
     )
+  })
+
+  it("docs/HANDOFF.md lists exactly the verification items no brief has closed (error)", () => {
+    const briefRows = []
+    for (const rel of designBriefPaths()) {
+      for (const row of verificationRows(read(rel))) briefRows.push({ ...row, rel })
+    }
+    assert.ok(briefRows.length >= 3, "no W-n verification rows parsed out of docs/design-brief-*.md")
+
+    const byId = new Map()
+    for (const row of briefRows) {
+      const seen = byId.get(row.id)
+      assert.ok(
+        !seen || seen.rel === row.rel,
+        `${row.id} is owned by two briefs, ${seen && seen.rel} and ${row.rel}; ids must be unique`
+      )
+      byId.set(row.id, row)
+    }
+
+    const open = [...byId.values()].filter((r) => !r.closed).map((r) => r.id).sort()
+    const listed = verificationRows(handoff).map((r) => r.id).sort()
+    const stale = listed.filter((id) => !open.includes(id))
+    const missing = open.filter((id) => !listed.includes(id))
+    const why = [
+      ...stale.map(
+        (id) => `${HANDOFF} lists ${id} as open work; ${byId.get(id).rel} marks it CLOSED`
+      ),
+      ...missing.map(
+        (id) => `${byId.get(id).rel} leaves ${id} open; ${HANDOFF} does not list it`
+      ),
+    ]
+    assert.deepEqual(why, [], why.join("\n"))
   })
 
   it("every docs path either file cites exists (boundary)", () => {

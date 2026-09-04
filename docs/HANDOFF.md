@@ -130,7 +130,7 @@ Nothing below needs a decision, a push, a production write, or hardware.
 |---|---|---|
 | **B-1** | Correct `CLAUDE.md` and this file to the measured tree state, and gate the class. **Done 2026-09-03**; `host/tests/docs/state_truth.test.js` holds it. | Server |
 | **B-2** | Re-run both gates at the branch tip and record the numbers. **Re-done 2026-09-04 at tip `60fa7c4`**, both gates run fresh on a clean tree, superseding the 2026-09-03 pair taken at `b318fff`; both PASS lines are in `CLAUDE.md`'s "Current tree" block, logs and write-up in `_work/logs/2026-09-03/B-2.md`. Run the two gates **sequentially** — that block records a concurrent launch in which the client gate exited 1 inside `cmake` configure. Every code change below depends on knowing the tip is green, so re-run rather than trust that line once you have changed code. | Both |
-| **B-3** | Brief 15 **W1** — measure the one-in-three figure and the two K38 grouping thresholds from the burst photographs already on `E:\OneDrive`. **Ask nobody for a new photograph** — Kelby's standing ruling; W2 closed on it. Outcome: Brief 15 §6 says "measured on N groups" instead of "engineering estimate". No code ships. | Neither |
+| **B-3** | Brief 15 **W1** — measure the one-in-three figure and the two K38 grouping thresholds from the burst photographs already on `E:\OneDrive`. **Done 2026-09-03** on 413 photographs off Kelby's own camera roll, no new photograph asked of anyone. Brief 15 §6 reads "measured on 41 groups": the score differs from the reference pick 19 times in 41, worse than the estimate. **Code did ship**, against the row's original expectation: §4's scaled 24/40 pair becomes one measured limit of 64, `filenamePrefixMatch` is struck as measured inert, and `OcecEyeBackend::isClosed` stopped returning the model's `prob_open` tensor tested the wrong way. Write-up `_work/logs/2026-09-03/B-3.md`. | Client |
 | **B-4** | Reconcile `docs/tdd-01-architecture.md` §8 Phase 4 (steps 4.1–4.7, `:892-908`) against shipped Brief 15; mark S15 as owned by Brief 19. Verify rather than assume which rows shipped. Depends on B-1. | Neither |
 | **B-5** | TDD Phase 2 remainder (`:832-847`): 2.3 lifecycle out of `*.pb.js` (C9), 2.5 one bootstrap (S5), 2.6 `EXPORT_OF` + mandatory `--scope` (C17a/C17b, an **I6** item), 2.7 content-derived occasion artwork key (C40), 2.8 stamp occasion keys in the exporter (C41), 2.9 likeness consent (C29). 2.7 precedes 2.8, and both change key derivation — plan an artwork bundle re-export in the same change. | Server |
 | **B-6** | TDD Phase 2b domain rules (`:848-861`): 2b.1–2b.7 plus S35 (`passportMeetsRule` and `assertParentScope` — call them or delete them). Phase G depends on this landing first. | Server |
@@ -213,18 +213,21 @@ data-model call goes to Kelby, not back to the implementer as a silent widening.
 
 - Phase P and Phase 0 (through 0.11 / 0.13) are done.
 - Brief 15 PR 0 is struck.
-- **W2** (EXIF offset on traveler handsets) and **V4** (video-timestamp phone test) are closed.
-  Residual risk stays in brief 15 K38.
+- **W1** (the one-in-three figure and the K38 grouping thresholds), **W2** (EXIF offset on traveler
+  handsets) and **V4** (video-timestamp phone test) are closed. W1 closed on 2026-09-03 and shipped
+  code with it: one measured Hamming limit of 64, the filename-prefix relaxation struck, and the
+  inverted eye stage fixed. Residual risk stays in brief 15 K38.
 - Gap rows C2, C4, C5, C18, C45, S8 are Resolved in TDD §7. C39 withdrawn.
   C31 is Kelby's D11 ruling.
 
-Open verification, all in `docs/design-brief-15-capture.md`. Three of the four are blocked; the
-`K` column names the row in the blocked table above that owns each one.
+Open verification, all in `docs/design-brief-15-capture.md`. All three are blocked; the
+`K` column names the row in the blocked table above that owns each one. This table holds exactly
+the `W` rows that brief marks open — `host/tests/docs/state_truth.test.js` fails the gate if it
+lists one the brief has closed, or drops one the brief still leaves open.
 
 | # | K | Work |
 |---|---|---|
 | **W4** | K-7 | Sample both interrupt-time counters on a Windows machine that has slept. `QueryInterruptTime` **includes** sleep, which is what K39 needs; the brief asked it backwards until `5e5ab76`. Rank first. Until it closes, rungs R1, R2, R5 stay disabled on Windows. |
-| **W1** | — | Measure the one-in-three figure and the K38 grouping thresholds from the existing `E:\OneDrive` bursts. Ask nobody for a new photograph. **Not blocked** — it is queue item B-3. |
 | **W3** | K-9 | `GENERATION_ADDED` across a Google Photos purge vs `MediaStore.getVersion()`. |
 | **W5** | K-10 | Qt Positioning path to a satellite timestamp on Android. The GNSS-equals-wall-clock reject ships with Brief 15 PR 10 regardless. |
 

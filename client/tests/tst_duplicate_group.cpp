@@ -112,8 +112,11 @@ void TstDuplicateGroup::hamming16Within3sGroups()
     QCOMPARE(groups.at(0).ids.at(0), QStringLiteral("a"));
 }
 
-// W1 measured 84 pairs inside the 3 s window: near-duplicates ran to 64 bits apart and the
-// closest unrelated pair sat at 68. 64 is the largest limit that grouped nothing unrelated.
+// W1 measured 84 pairs inside the 3 s window. The near-duplicate distances ran from 0 to 145
+// and the closest unrelated pair sat at 68, so the two populations overlap: 64 is the largest
+// limit that grouped nothing unrelated, and it still misses 15 near-duplicate pairs. Brief 15
+// section 4 settles that trade -- a wrong grouping demotes a photograph the traveler wanted, a
+// missed one costs a row in the tray.
 void TstDuplicateGroup::hamming64GroupsAndHamming65DoesNot()
 {
     HashFrame a;
