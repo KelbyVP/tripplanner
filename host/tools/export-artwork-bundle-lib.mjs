@@ -183,7 +183,16 @@ export function loadFixtureKeys(fixturePath) {
     const keys = []
     if (json.artworkKey) keys.push(json.artworkKey)
     for (const day of json.days || []) {
-      if (day && day.artworkKey) keys.push(day.artworkKey)
+      if (!day) continue
+      if (day.artworkKey) keys.push(day.artworkKey)
+      // Where occasions ACTUALLY live (TDD step 2.8, gap C41). This walk read
+      // only the root-level `occasions` below, and every occasion in
+      // client/fixtures/escape_day6.json is nested under a day - so the
+      // validator had never seen one. The root list is still read because the
+      // day-scoped fixture shape TripDataParser consumes has occasions there.
+      for (const occ of day.occasions || []) {
+        if (occ && occ.artworkKey) keys.push(occ.artworkKey)
+      }
     }
     for (const occ of json.occasions || []) {
       if (occ.artworkKey) keys.push(occ.artworkKey)
@@ -203,8 +212,12 @@ export function dayDateKey(date) {
  * A stop is subjectKey(days, day, ARTWORK_OF.days): country + port_name.
  * Days that share a stop share one key.
  */
-export function dateToArtworkKeyMap(days, artworks) {
-  const spec = catalog.ARTWORK_OF.days
+/**
+ * subject_key -> published (or approved) bundle key. One pass over the live
+ * rows, shared by the day map and the occasion map so neither holds its own
+ * copy of the "published beats approved" rule.
+ */
+export function bundleKeyBySubject(artworks) {
   const bySubject = {}
   for (const row of artworks || []) {
     if (!row) continue
@@ -217,6 +230,57 @@ export function dateToArtworkKeyMap(days, artworks) {
       bySubject[subject] = String(key)
     }
   }
+  return bySubject
+}
+
+/**
+ * `date|slug(label)` -> bundle key, for the occasions the fixture can name.
+ *
+ * The subject key comes from `promptLib.subjectKey` and the live catalog row,
+ * exactly as artwork_lifecycle_lib stamps it - one derivation, not a second
+ * copy. That is only possible because step 2.7 made the occasion key content
+ * (date/start/label) instead of the record id.
+ *
+ * The FIXTURE side has no clock in ship time and no id: a fixture occasion
+ * carries a printed `time` ("10:00 AM") and a `name`. So the join is on the
+ * day's date plus the slugged name, and a date+name that names two live
+ * occasions is DROPPED rather than resolved - stamping either one would put a
+ * plate on the wrong row, and a missing plate is a placeholder while a wrong
+ * one is a lie.
+ */
+export function occasionKeyMap(days, occasions, artworks) {
+  const spec = catalog.ARTWORK_OF.occasions
+  const bySubject = bundleKeyBySubject(artworks)
+  const dateByDayId = {}
+  for (const day of days || []) {
+    if (!day || !day.id) continue
+    dateByDayId[String(day.id)] = dayDateKey(day.date)
+  }
+  const seen = {}
+  const map = {}
+  for (const occ of occasions || []) {
+    if (!occ) continue
+    const dayId = occ.day && occ.day.id ? String(occ.day.id) : String(occ.day || "")
+    const date = dateByDayId[dayId]
+    if (!date) continue
+    const label = String(occ.label || "")
+    const fixtureKey = date + "|" + promptLib.slugPart(label)
+    seen[fixtureKey] = (seen[fixtureKey] || 0) + 1
+    if (seen[fixtureKey] > 1) {
+      delete map[fixtureKey]
+      continue
+    }
+    const bundle = bySubject[
+      promptLib.subjectKey("occasions", { date, start: occ.start, label }, spec)
+    ]
+    if (bundle) map[fixtureKey] = bundle
+  }
+  return map
+}
+
+export function dateToArtworkKeyMap(days, artworks) {
+  const spec = catalog.ARTWORK_OF.days
+  const bySubject = bundleKeyBySubject(artworks)
   const map = {}
   for (const day of days || []) {
     if (!day || !day.date) continue
@@ -228,20 +292,33 @@ export function dateToArtworkKeyMap(days, artworks) {
 }
 
 /**
- * Copy a fixture and set day.artworkKey from date → key.
- * Does not mutate the input. Days with no map entry keep their existing key.
+ * Copy a fixture and set day.artworkKey from date -> key, and each nested
+ * occasion's artworkKey from (date, slugged name) -> key (TDD step 2.8).
+ * Does not mutate the input. Rows with no map entry keep their existing key.
  */
-export function stampFixtureArtworkKeys(fixture, dateMap) {
+export function stampFixtureArtworkKeys(fixture, dateMap, occasionMap) {
   const src = fixture && typeof fixture === "object" ? fixture : {}
   const map = dateMap || {}
+  const occMap = occasionMap || {}
   if (!Array.isArray(src.days)) return { ...src }
   return {
     ...src,
     days: src.days.map((day) => {
       if (!day || typeof day !== "object") return day
-      const stamped = day.date ? map[dayDateKey(day.date)] : undefined
-      if (stamped) return { ...day, artworkKey: String(stamped) }
-      return { ...day }
+      const date = day.date ? dayDateKey(day.date) : ""
+      const out = { ...day }
+      const stamped = date ? map[date] : undefined
+      if (stamped) out.artworkKey = String(stamped)
+      if (Array.isArray(day.occasions)) {
+        out.occasions = day.occasions.map((occ) => {
+          if (!occ || typeof occ !== "object") return occ
+          const name = String(occ.name || occ.label || "")
+          const hit = date ? occMap[date + "|" + promptLib.slugPart(name)] : undefined
+          if (hit) return { ...occ, artworkKey: String(hit) }
+          return { ...occ }
+        })
+      }
+      return out
     }),
   }
 }
@@ -250,13 +327,14 @@ export function stampFixtureArtworkKeys(fixture, dateMap) {
  * Read a fixture, stamp stop keys, write atomically.
  * Returns the stamped object, or { ok:false, error } if the file is missing.
  */
-export function writeStampedFixture(fixturePath, days, artworks) {
+export function writeStampedFixture(fixturePath, days, artworks, occasions) {
   try {
     const raw = fs.readFileSync(fixturePath, "utf8")
     const json = JSON.parse(raw)
     const stamped = stampFixtureArtworkKeys(
       json,
-      dateToArtworkKeyMap(days, artworks)
+      dateToArtworkKeyMap(days, artworks),
+      occasionKeyMap(days, occasions, artworks)
     )
     const tmp = String(fixturePath) + ".tmp"
     fs.writeFileSync(tmp, JSON.stringify(stamped, null, 2) + "\n", "utf8")

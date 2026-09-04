@@ -309,6 +309,8 @@ try {
     "host/tests/artwork/seed_request.test.js",
     "host/tests/artwork/days_request.test.js",
     "host/tests/artwork/occasions_request.test.js",
+    "host/tests/artwork/occasion_stamp.test.js",
+    "host/tests/artwork/occasion_content_key.test.js",
     "host/tests/artwork/enqueue_fail_closed.test.js",
     "host/tests/artwork/seed_client.test.js",
     "host/tests/caption/coverage_gaps.test.js",

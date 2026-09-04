@@ -39,7 +39,10 @@ async function main() {
     const live = await pb.collection("artworks").getFullList({
       filter: 'status = "published" || status = "approved"',
     })
-    const stamped = writeStampedFixture(fixturePath, days, live)
+    // Occasions join their day for the date half of the content key, so the
+    // exporter can stamp an occasion plate into the fixture (TDD step 2.8).
+    const occasions = await pb.collection("occasions").getFullList()
+    const stamped = writeStampedFixture(fixturePath, days, live, occasions)
     if (stamped && stamped.ok === false) {
       console.error("FAIL export-artwork-bundle fixture: " + stamped.error)
       process.exit(1)
