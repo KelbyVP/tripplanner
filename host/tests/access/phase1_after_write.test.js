@@ -163,3 +163,38 @@ describe("assertPackingItemStates (step 1.20, gap S12)", () => {
     assert.equal(/require\([^)]*packing_helpers/.test(body), false)
   })
 })
+
+describe("Phase 1 exit: no *Request hook enforces scope", () => {
+  const scopeLib = require(join(hooksDir, "scope_lib.js"))
+
+  it("the request half no longer authors the 'scope is required' 400 (expected)", () => {
+    // The model hook (applyCreateScope) throws it, and that one fires for an
+    // app.save() too. A copy on the request hook was a second author of one
+    // refusal, and it was scope enforcement in the place Phase 1 exits by not
+    // doing it.
+    assert.equal(String(scopeLib.applyCreateRequest).includes("scope is required"), false)
+    assert.equal(String(scopeLib.applyCreateScope).includes("scope is required"), true)
+  })
+
+  it("what the request half keeps all needs a requester (expected)", () => {
+    const body = String(scopeLib.applyCreateRequest)
+    // The created_by stamp, the superuser-must-name-an-author rule, and the
+    // caller-membership refusal. core.RecordEvent carries no auth, so none of
+    // the three can move to a model hook.
+    assert.match(body, /e\.auth\.id/)
+    assert.match(body, /isSuperuser/)
+    assert.match(body, /not a member of the requested scope/)
+  })
+
+  it("a row that names no scope reaches the model hook's refusal (edge)", () => {
+    const e = {
+      auth: { id: "u1" },
+      app: {},
+      collection: { name: "expenses" },
+      record: { get: () => "", set() {} },
+      requestInfo: () => ({ body: {} }),
+    }
+    // No throw here, and no membership read against an empty scope id either.
+    assert.doesNotThrow(() => scopeLib.applyCreateRequest(e))
+  })
+})

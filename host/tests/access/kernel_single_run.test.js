@@ -439,9 +439,19 @@ describe("the request half keeps the auth-dependent checks and only those", () =
     assert.throws(() => runCreate(outsider), /not a member of the requested scope/)
     assert.equal(outsider.count(), 0)
 
+    // A create that names NO scope is refused by the MODEL hook, not here.
+    // `runCreate` runs the request handlers only, and the request half stopped
+    // authoring that 400 in Phase 1: repeating the model hook's refusal was a
+    // second author of one message, and it was scope enforcement on a *Request
+    // hook, which the phase exits by not doing. It passes through, and
+    // applyCreateScope on the model hook is what fails the write.
     const orphan = requestEvent("expenses", { id: "e1" }, {})
-    assert.throws(() => runCreate(orphan), /scope is required/)
-    assert.equal(orphan.count(), 0)
+    assert.doesNotThrow(() => runCreate(orphan))
+    const scope = require(join(hooksDir, "scope_lib.js"))
+    assert.throws(
+      () => scope.applyCreateScope(orphan.e.app, "expenses", orphan.e.record),
+      /scope is required/
+    )
   })
 
   it("skips the membership check for a child that inherits its parent scope (expected)", () => {

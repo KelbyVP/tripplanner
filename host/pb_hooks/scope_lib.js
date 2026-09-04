@@ -481,9 +481,13 @@ function applyCreateRequest(e) {
   // own scope needs the caller checked against it.
   if (parentScope(e.app, e.collection.name, e.record)) return
   var scopeId = asId(e.record.get("scope"))
-  if (!scopeId) {
-    throw new BadRequestError("scope is required")
-  }
+  // A row that names NO scope is refused by applyCreateScope, on the model
+  // hook, which fires for an app.save() as well as for this request. Throwing
+  // the same 400 here too would be a second author of one refusal - and it is
+  // scope enforcement on a *Request hook, which Phase 1 exits by not doing.
+  // What is left below needs a requester and cannot move: core.RecordEvent
+  // carries no auth.
+  if (!scopeId) return
   if (!userInMembers(e.app, scopeId, e.auth.id)) {
     throw new ForbiddenError("not a member of the requested scope")
   }

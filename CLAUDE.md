@@ -87,6 +87,13 @@ PASS verify-ui  tests 84/84  coverage line 99.18 floor 99  branch n/a (MSVC repo
 Logs: `_work/logs/2026-09-03/B-1-verify-server-final.txt` and `B-1-verify-ui.txt`. A number here
 belongs to the run that produced it. Re-run both gates rather than copying these forward.
 
+TDD Phase 1's tree half landed after those runs, so the server line above is superseded.
+Quoted from the run that produced it (log `_work/logs/2026-09-03/B-7-gate-9.txt`):
+
+```
+PASS  migrations 20/20  collections 43/43 ruled  assertions 2920/2920  coverage line 99.55 branch 95.19  clones 0
+```
+
 Server **branch** coverage is not deterministic: three consecutive runs over identical code on
 2026-09-03 reported 95.32, 95.34 and 95.36. Line coverage, the assertion count and the clone count
 did not move. Read the last two digits of the branch figure as noise against the 95 floor. Nothing
@@ -593,8 +600,12 @@ say `pb/` or `tools/` mean those Host paths unless they are the production dest.
 **Schema is code.** `host/pb_migrations/` is the only place collections and API rules are defined.
 
 - `001_access_spine.js` — `users` (with `visible_peers`) and `scopes` only.
-- `host/pb_hooks/collection_rules.js` — `RULES` and `define()`. Templates T1–T5 map to
-  access-control-contract §4. Add a collection by calling `define()`, never by hand-writing rules.
+- `host/pb_hooks/collection_rules.js` — `RULES`, `TEMPLATE_OF`, `define()` and
+  `applyTemplate()`. Templates **T1–T7** map to access-control-contract §4. Add a collection by
+  calling `define()`, never by hand-writing rules; MOVE one by calling `applyTemplate()`, never
+  by writing the five strings again. `TEMPLATE_OF` is the one home for what template a
+  collection carries after every migration — a regex over the `define()` calls reports the
+  template a collection was BORN with, and `devices` and `conflicts` both moved.
 - `002_collections.js` — remaining Brief 01 collections, including `devices`, via `define()`.
 - `003_reminders.js` — document watches, task reminder fields, `push_tokens`, `notice_log`.
 - `004`–`008` — delivery, entry requirements, unique concern key, cash, timeline fields.
@@ -625,6 +636,15 @@ say `pb/` or `tools/` mean those Host paths unless they are the production dest.
   populating it is a deliberate `host/tools/walk-request.mjs` pass that has not been run.
 - `016_checkins.js` — the `checkins` collection (T2), the 35th. Opt-in leave-by group state
   (Brief 14). **Applied to production 2026-08-25.** Empty on purpose. No demo rows.
+- `017`–`019` — face enrollment, likeness consent, the structured quota target. Tree-only.
+- `020_phase1_schema.js` — **TDD Phase 1's whole migration wave** (steps 1.3, 1.4, 1.6, 1.7,
+  1.10, 1.11, 1.12, 1.16, 1.18, 1.19, 1.20 and the 1.2 rev/contested tail). Eight new
+  collections (`invites`, `published_media`, `album_exclusions`, `backup_targets`, `claims`,
+  `ships`, `decks`, `cabins`), the two template moves (`devices` → T7, `conflicts` → T6),
+  `rev` and `contested_fields` on the discovered synced set, `notice_log.task` optional beside
+  a `conflict` subject, licensing on `sources`, `facts.source` multi, `items.state` →
+  `packing_plans.item_states`, and the delete outcome of every relation applied from
+  `delete_outcomes.js`. **Tree-only.** Applying it to `:8091` is Kelby's.
 
 `define()` in `collection_rules.js` owns the `TIMESTAMPS` pair for every template, appended in
 tail position by `timestampFields()`. `001_access_spine.js` appends the same pair to the

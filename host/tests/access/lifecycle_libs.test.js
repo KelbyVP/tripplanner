@@ -813,20 +813,23 @@ describe("scope_lib.applyCreateRequest", () => {
     )
   })
 
-  it("refuses a create that names no scope (error)", () => {
+  it("leaves a create that names no scope to the model hook (expected)", () => {
+    // Phase 1's exit: no *Request hook enforces scope. applyCreateScope, on the
+    // MODEL hook, throws "scope is required", and that one fires for an
+    // app.save() too - so a copy here was a second author of one refusal and
+    // was scope enforcement in the place the phase exits by not doing it.
+    const e = requestEvent({
+      auth: { id: "u1" },
+      record: rec({}),
+      app: {
+        findCollectionByNameOrId() {
+          return { fields: [] }
+        },
+      },
+    })
+    assert.doesNotThrow(() => scope.applyCreateRequest(e))
     assert.throws(
-      () =>
-        scope.applyCreateRequest(
-          requestEvent({
-            auth: { id: "u1" },
-            record: rec({}),
-            app: {
-              findCollectionByNameOrId() {
-                return { fields: [] }
-              },
-            },
-          })
-        ),
+      () => scope.applyCreateScope(e.app, "expenses", e.record),
       /scope is required/
     )
   })
