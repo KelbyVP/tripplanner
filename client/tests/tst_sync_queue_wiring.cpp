@@ -10,12 +10,16 @@
 // themselves are held to the server by host/tests/tools/sync_envelope_twin.test.js,
 // which derives the server's list rather than trusting either side.
 //
-// Which TripPlanner collections sync, and their natural keys, is deliberately
-// NOT declared here. That set is DISCOVERED on the server - migration
+// Which TripPlanner collections sync, and their natural keys, is not declared
+// here either. That set is DISCOVERED on the server - migration
 // 020_phase1_schema.js calls it "every define() collection with a scope
 // relation" - and hand-listing it on the client would make a second author of
-// it. Step 3.6 adopts sync with that set as a twinned pack; this step lands the
-// library.
+// it. Step 3.6 carries it across as a twinned pack, and this file now READS
+// that pack: the registry below is built from
+// kit/data/sync_collections/packs/, so the natural keys under test are the ones
+// host/tests/schema/synced_collections_twin.test.js already held to the
+// migrations. It used to declare `days` on (trip, date) by hand, which is a key
+// no index and no tool on the server asserts - the second author, in miniature.
 
 #include "TpNoModalDialogs.h"
 
@@ -29,57 +33,39 @@
 #include <kvp/sync/queue.h>
 #include <kvp/sync/registry.h>
 
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+
 #include "store/CaptureSchema.h"
+#include "store/DeviceSchema.h"
+#include "store/DeviceStore.h"
+#include "sync/SyncedCollections.h"
 
 using namespace kvp::sync;
 
 namespace {
 
-/// TripPlanner's schema provider once the queue's own collections join it: the
-/// two Brief 15 ledger collections plus the three the queue declares.
-class ComposedSchemas : public kvp::store::SchemaProvider
+/// The shipped pack, read from the tree. There is no second copy of it in this
+/// file: a hand-written row here would be the very drift the pack exists to
+/// stop, and the pack has already been checked against the migrations.
+QJsonObject shippedPack()
 {
-public:
-    ComposedSchemas()
-    {
-        for (const QString &name : m_capture.collections()) {
-            const std::optional<kvp::store::CollectionSchema> schema = m_capture.schemaFor(name);
-            if (schema.has_value())
-                m_schemas.insert(name, *schema);
-        }
-        for (const kvp::store::CollectionSchema &schema : OfflineQueue::schemas())
-            m_schemas.insert(schema.name, schema);
-    }
+    QFile file(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/kit/data/sync_collections/packs/2026.09.1.json"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
 
-    QStringList collections() const override { return m_schemas.keys(); }
-
-    std::optional<kvp::store::CollectionSchema> schemaFor(const QString &name) const override
-    {
-        if (!m_schemas.contains(name))
-            return std::nullopt;
-        return m_schemas.value(name);
-    }
-
-    int captureCount() const { return int(m_capture.collections().size()); }
-    int queueCount() const { return int(OfflineQueue::schemas().size()); }
-
-private:
-    CaptureSchema::Provider m_capture;
-    QMap<QString, kvp::store::CollectionSchema> m_schemas;
-};
-
-CollectionRegistry oneCollection()
+/// The first collection the pack declares. The cases below need A synced
+/// collection, not a particular one, and naming one here would pin a test to a
+/// product decision the pack is allowed to revisit.
+QString firstSynced(const QJsonObject &pack)
 {
-    CollectionRegistry registry;
-    SyncedCollection days;
-    days.name = QStringLiteral("days");
-    days.naturalKey = {QStringLiteral("trip"), QStringLiteral("date")};
-    days.tombstones = true;
-    // product-spec 13.2 forbids last-write-wins here, so TripPlanner takes the
-    // policy that never picks a winner.
-    days.policy = ConflictPolicyKind::PreserveEveryVersion;
-    registry.declare(days);
-    return registry;
+    const QJsonArray rows = pack.value(QStringLiteral("syncs")).toArray();
+    return rows.isEmpty() ? QString()
+                          : rows.at(0).toObject().value(QStringLiteral("name")).toString();
 }
 
 PushEnvelope oneEdit()
@@ -107,13 +93,14 @@ private slots:
 
     void theQueueCollectionsComposeWithTripPlannersOwn();
     void noQueueCollectionCollidesWithACaptureCollection();
+    void theRegistryIsTheShippedPack();
+    void aPackRowThisBuildCannotResolveIsRefusedRatherThanDeclared();
     void anEnvelopeSurvivesTheDiskAndTheProcess();
     void tripPlannerTakesThePolicyThatNeverPicksAWinner();
     void anUndeclaredCollectionCannotLeaveTheDevice();
 
 private:
     QTemporaryDir m_dir;
-    ComposedSchemas m_schemas;
 };
 
 void TstSyncQueueWiring::init()
@@ -124,13 +111,26 @@ void TstSyncQueueWiring::init()
 
 void TstSyncQueueWiring::theQueueCollectionsComposeWithTripPlannersOwn()
 {
-    QCOMPARE(m_schemas.collections().size(),
-             m_schemas.captureCount() + m_schemas.queueCount());
-    for (const QString &name : m_schemas.collections()) {
-        const std::optional<kvp::store::CollectionSchema> schema = m_schemas.schemaFor(name);
+    // The composition is the PRODUCTION provider now, not one this file builds:
+    // step 3.6 folds the queue's three collections into DeviceSchema, so an
+    // envelope lands in the same store as everything else this device keeps.
+    DeviceSchema::Provider provider;
+    const QStringList names = provider.collections();
+    for (const kvp::store::CollectionSchema &schema : OfflineQueue::schemas()) {
+        QVERIFY2(names.contains(schema.name), qPrintable(schema.name));
+        const std::optional<kvp::store::CollectionSchema> mine =
+            provider.schemaFor(schema.name);
+        QVERIFY(mine.has_value());
+        QCOMPARE(mine->keyField, schema.keyField);
+        QCOMPARE(mine->fields.size(), schema.fields.size());
+    }
+    QCOMPARE(DeviceSchema::syncBookkeeping().size(), int(OfflineQueue::schemas().size()));
+    for (const QString &name : names) {
+        const std::optional<kvp::store::CollectionSchema> schema = provider.schemaFor(name);
         QVERIFY2(schema.has_value(), qPrintable(name));
         QCOMPARE(kvp::store::validateSchema(*schema), QStringList());
     }
+    QCOMPARE(QSet<QString>(names.begin(), names.end()).size(), names.size());
 }
 
 void TstSyncQueueWiring::noQueueCollectionCollidesWithACaptureCollection()
@@ -142,17 +142,100 @@ void TstSyncQueueWiring::noQueueCollectionCollidesWithACaptureCollection()
         QVERIFY2(!capture.schemaFor(schema.name).has_value(), qPrintable(schema.name));
 }
 
+void TstSyncQueueWiring::theRegistryIsTheShippedPack()
+{
+    const QJsonObject pack = shippedPack();
+    QVERIFY(!pack.isEmpty());
+    QStringList refusals;
+    const CollectionRegistry registry = SyncedCollections::fromPack(pack, &refusals);
+    // Every row the pack ships is one the library accepts. A refused row would
+    // be a collection nobody could ever push, silently.
+    QCOMPARE(refusals, QStringList());
+
+    const QJsonArray syncs = pack.value(QStringLiteral("syncs")).toArray();
+    QVERIFY(!syncs.isEmpty());
+    QCOMPARE(registry.collections().size(), syncs.size());
+    for (const QJsonValue &value : syncs) {
+        const QJsonObject row = value.toObject();
+        const QString name = row.value(QStringLiteral("name")).toString();
+        const std::optional<SyncedCollection> declared = registry.lookup(name);
+        QVERIFY2(declared.has_value(), qPrintable(name));
+        QStringList key;
+        for (const QJsonValue &field : row.value(QStringLiteral("natural_key")).toArray())
+            key.append(field.toString());
+        QCOMPARE(declared->naturalKey, key);
+        QCOMPARE(declared->tombstones, row.value(QStringLiteral("tombstones")).toBool());
+        // product-spec 13.2 forbids last-write-wins, and every TripPlanner row
+        // takes the policy that never picks a winner.
+        QCOMPARE(declared->policy, ConflictPolicyKind::PreserveEveryVersion);
+    }
+
+    // A collection the pack holds back does not sync, which is the fail-closed
+    // half: nothing leaves the device because somebody forgot a branch.
+    for (const QJsonValue &value : pack.value(QStringLiteral("not_yet")).toArray()) {
+        const QString name = value.toObject().value(QStringLiteral("name")).toString();
+        QVERIFY2(!registry.syncs(name), qPrintable(name));
+    }
+}
+
+void TstSyncQueueWiring::aPackRowThisBuildCannotResolveIsRefusedRatherThanDeclared()
+{
+    QStringList refusals;
+    QVERIFY(SyncedCollections::fromPack(QJsonObject(), &refusals).collections().isEmpty());
+    QCOMPARE(refusals.size(), 1);
+
+    // Reasons, not silence: each of these rows is wrong in one way, and a row
+    // that was quietly dropped would look exactly like one that never synced.
+    QJsonObject nameless;
+    nameless.insert(QStringLiteral("policy"), QStringLiteral("preserve-every-version"));
+    QJsonObject noKey;
+    noKey.insert(QStringLiteral("name"), QStringLiteral("packing_plans"));
+    noKey.insert(QStringLiteral("natural_key"), QStringLiteral("trip"));
+    noKey.insert(QStringLiteral("policy"), QStringLiteral("preserve-every-version"));
+    QJsonObject strangePolicy;
+    strangePolicy.insert(QStringLiteral("name"), QStringLiteral("push_tokens"));
+    strangePolicy.insert(QStringLiteral("natural_key"),
+                         QJsonArray{QStringLiteral("token")});
+    strangePolicy.insert(QStringLiteral("policy"), QStringLiteral("last-write-wins"));
+    QJsonObject pack;
+    pack.insert(QStringLiteral("syncs"),
+                QJsonArray{nameless, noKey, strangePolicy});
+
+    refusals.clear();
+    const CollectionRegistry registry = SyncedCollections::fromPack(pack, &refusals);
+    QVERIFY(registry.collections().isEmpty());
+    QCOMPARE(refusals.size(), 4); // no name, not a list, no natural key, no policy
+    QVERIFY(!registry.syncs(QStringLiteral("packing_plans")));
+    QVERIFY(!registry.syncs(QStringLiteral("push_tokens")));
+
+    // The refusal list is optional, and leaving it out refuses just the same.
+    QVERIFY(SyncedCollections::fromPack(pack).collections().isEmpty());
+
+    // Both policy words the library names resolve, and nothing else does.
+    ConflictPolicyKind kind = ConflictPolicyKind::PreserveEveryVersion;
+    QVERIFY(SyncedCollections::policyFromName(QStringLiteral("remote-envelope-wins"), &kind));
+    QCOMPARE(kind, ConflictPolicyKind::RemoteEnvelopeWins);
+    QVERIFY(SyncedCollections::policyFromName(QStringLiteral("preserve-every-version"), &kind));
+    QCOMPARE(kind, ConflictPolicyKind::PreserveEveryVersion);
+    QVERIFY(!SyncedCollections::policyFromName(QStringLiteral("newest-wins"), &kind));
+    QVERIFY(!SyncedCollections::policyFromName(QStringLiteral("preserve-every-version"),
+                                               nullptr));
+}
+
 void TstSyncQueueWiring::anEnvelopeSurvivesTheDiskAndTheProcess()
 {
-    const CollectionRegistry registry = oneCollection();
+    const QJsonObject pack = shippedPack();
+    const CollectionRegistry registry = SyncedCollections::fromPack(pack);
+    const QString collection = firstSynced(pack);
+    QVERIFY(!collection.isEmpty());
     {
-        kvp::store::FileRecordStore store(m_dir.path(), m_schemas);
-        OfflineQueue queue(store, registry);
-        QVERIFY(queue.enqueue(QStringLiteral("days"), oneEdit()).ok());
+        DeviceStore store(m_dir.path());
+        OfflineQueue queue(store.records(), registry);
+        QVERIFY(queue.enqueue(collection, oneEdit()).ok());
     }
-    kvp::store::FileRecordStore store(m_dir.path(), m_schemas);
-    OfflineQueue queue(store, registry);
-    const auto pending = queue.pending(QStringLiteral("days"));
+    DeviceStore store(m_dir.path());
+    OfflineQueue queue(store.records(), registry);
+    const auto pending = queue.pending(collection);
     QVERIFY(pending.ok());
     QCOMPARE(pending.value().size(), 1);
     QCOMPARE(pending.value().at(0).changed.value(QStringLiteral("all_aboard")).base.toString(),
@@ -161,8 +244,9 @@ void TstSyncQueueWiring::anEnvelopeSurvivesTheDiskAndTheProcess()
 
 void TstSyncQueueWiring::tripPlannerTakesThePolicyThatNeverPicksAWinner()
 {
-    const CollectionRegistry registry = oneCollection();
-    QCOMPARE(registry.lookup(QStringLiteral("days"))->policy,
+    const QJsonObject pack = shippedPack();
+    const CollectionRegistry registry = SyncedCollections::fromPack(pack);
+    QCOMPARE(registry.lookup(firstSynced(pack))->policy,
              ConflictPolicyKind::PreserveEveryVersion);
     const EnvelopeStamp remote{QDateTime::fromSecsSinceEpoch(2000, Qt::UTC),
                                QStringLiteral("dev-b")};
@@ -174,11 +258,14 @@ void TstSyncQueueWiring::tripPlannerTakesThePolicyThatNeverPicksAWinner()
 
 void TstSyncQueueWiring::anUndeclaredCollectionCannotLeaveTheDevice()
 {
-    kvp::store::FileRecordStore store(m_dir.path(), m_schemas);
-    const CollectionRegistry registry = oneCollection();
-    OfflineQueue queue(store, registry);
+    DeviceStore store(m_dir.path());
+    const CollectionRegistry registry = SyncedCollections::fromPack(shippedPack());
+    OfflineQueue queue(store.records(), registry);
     PushEnvelope envelope = oneEdit();
+    // `memories` is held back by name in the pack, with its reason.
     QVERIFY(!queue.enqueue(QStringLiteral("memories"), envelope).ok());
+    // And so is a collection that does not sync at all.
+    QVERIFY(!queue.enqueue(QStringLiteral("nothing_like_this"), envelope).ok());
 }
 
 QTEST_MAIN(TstSyncQueueWiring)

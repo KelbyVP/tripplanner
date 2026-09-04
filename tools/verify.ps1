@@ -141,6 +141,7 @@ try {
     @{ Script = "host/tools/sync-timeline.mjs"; Fail = "timeline pack JSON/JS twin drift (sync-timeline failed)"; LogName = "sync-timeline" },
     @{ Script = "host/tools/sync-task-policy.mjs"; Fail = "task policy JSON/JS twin drift (sync-task-policy failed)"; LogName = "sync-task-policy" },
     @{ Script = "host/tools/sync-packing-attributes.mjs"; Fail = "packing attribute JSON/JS twin drift (sync-packing-attributes failed)"; LogName = "sync-packing-attributes" },
+    @{ Script = "host/tools/sync-synced-collections.mjs"; Fail = "synced collection JSON/JS twin drift (sync-synced-collections failed)"; LogName = "sync-synced-collections" },
     @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" },
     @{ Script = "host/tools/sync-vendored.mjs"; Fail = "vendored kvp-shared copy drift (sync-vendored failed)"; LogName = "sync-vendored" }
   )
@@ -387,6 +388,7 @@ try {
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
     "host/tests/schema/vocabulary_twin.test.js",
+    "host/tests/schema/synced_collections_twin.test.js",
     "host/tests/schema/rule_exports_called.test.js",
     "host/tests/pipeline/contract.test.js",
     "host/tests/pipeline/resolve.test.js",

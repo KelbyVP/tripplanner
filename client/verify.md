@@ -4,7 +4,7 @@ Durable device state: fixture trip, JSON last-good stores, artwork cache files. 
 
 ## How to get to it (user POV)
 
-Not a screen. `app/tools/launch.ps1 --look-lock` and idle Today paint the design fixture this home loads (`client/fixtures/escape_day6.json`). Last-good files sit under AppDataLocation: `days/last-good.json`, `leaveby/yyyy-MM-dd.json`, artwork under `artwork/`. Ctrl+T cycles skins when not look-lock.
+Not a screen. `app/tools/launch.ps1 --look-lock` and idle Today paint the design fixture this home loads (`client/fixtures/escape_day6.json`). Last-good files sit under AppDataLocation, in the shared store since TDD step 3.5: `days/trip_calendar.json`, `leaveby/leave_by_answers.json` (one record per date, where it used to be one file per date), artwork under `artwork/`. Ctrl+T cycles skins when not look-lock.
 
 Good: look-lock stays Programme; last-good still paints after a restart; a missed walk or day file is a miss, not a blank.
 

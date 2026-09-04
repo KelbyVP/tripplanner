@@ -20,10 +20,13 @@
 /// JSON layout per class.
 ///
 /// Composition rather than a second table: the capture collections are still
-/// `CaptureSchema`'s, and this provider delegates to it. A second copy of those
-/// field lists is the drift this whole layer exists to stop, and the store
-/// refuses an undeclared field, so a copy that fell behind would refuse rows
-/// the ledger really writes.
+/// `CaptureSchema`'s, the three sync bookkeeping collections are still
+/// `kvp::sync::OfflineQueue::schemas()`, and this provider delegates to both. A
+/// second copy of those field lists is the drift this whole layer exists to
+/// stop, and the store refuses an undeclared field, so a copy that fell behind
+/// would refuse rows the writer really writes. The queue hands its schemas over
+/// for exactly this reason (step 3.6): an application composes them into its
+/// own provider rather than re-shaping them and finding out on a crossing.
 namespace DeviceSchema {
 
 /// The whole last-good calendar as one record (Brief 10 K26). One record, not
@@ -35,6 +38,11 @@ QString tripCalendar();
 /// are why a sea day cannot inherit a port day's answer: there is no row to
 /// fall through to, so a miss is a miss.
 QString leaveByAnswers();
+
+/// The queue's own three collections, by name, so a caller can ask for one
+/// without reaching into the library's list. They are `kvp::sync`'s, not this
+/// file's: `OfflineQueue::schemas()` is what declares their fields.
+QStringList syncBookkeeping();
 
 class Provider final : public kvp::store::SchemaProvider
 {

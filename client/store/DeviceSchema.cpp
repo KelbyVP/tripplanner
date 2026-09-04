@@ -1,5 +1,7 @@
 #include "store/DeviceSchema.h"
 
+#include <kvp/sync/queue.h>
+
 using kvp::store::CollectionSchema;
 using kvp::store::FieldKind;
 using kvp::store::FieldSpec;
@@ -80,11 +82,20 @@ QString leaveByAnswers()
     return QStringLiteral("leave_by_answers");
 }
 
+QStringList syncBookkeeping()
+{
+    QStringList names;
+    for (const CollectionSchema &schema : kvp::sync::OfflineQueue::schemas())
+        names.append(schema.name);
+    return names;
+}
+
 QStringList Provider::collections() const
 {
     QStringList names = m_capture.collections();
     names.append(tripCalendar());
     names.append(leaveByAnswers());
+    names.append(syncBookkeeping());
     return names;
 }
 
@@ -94,6 +105,10 @@ std::optional<CollectionSchema> Provider::schemaFor(const QString &collection) c
         return tripCalendarSchema();
     if (collection == leaveByAnswers())
         return leaveByAnswersSchema();
+    for (const CollectionSchema &schema : kvp::sync::OfflineQueue::schemas()) {
+        if (schema.name == collection)
+            return schema;
+    }
     return m_capture.schemaFor(collection);
 }
 

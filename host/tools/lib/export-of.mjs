@@ -144,6 +144,7 @@ export const EXPORT_OF = {
   "sync-vocabulary.mjs": { scope: "never", why: "pack JSON to JS twin" },
   "sync-task-policy.mjs": { scope: "never", why: "pack JSON to JS twin" },
   "sync-packing-attributes.mjs": { scope: "never", why: "pack JSON to JS twin" },
+  "sync-synced-collections.mjs": { scope: "never", why: "pack JSON to JS twin" },
 }
 
 /** The declared class, or "" when the tool is not in the table. */
