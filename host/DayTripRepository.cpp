@@ -3,7 +3,9 @@
 #include "AssetChannel.h"
 #include "FixtureRepository.h"
 #include "TimeDomain.h"
+#include "sync/WriteQueue.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -377,14 +379,27 @@ void DayTripRepository::onPackingChanged()
     emit m_notifier.changed();
 }
 
-QString DayTripRepository::enqueue(const FieldWrite &)
+void DayTripRepository::setWriteQueue(WriteQueue *queue)
 {
-    return {}; // K3: this channel is read-only
+    m_writes = queue;
+}
+
+QString DayTripRepository::enqueue(const FieldWrite &write)
+{
+    // K3 until a queue is installed: with nowhere durable to put a write,
+    // answering with a writeId would name a write that never reached a disk.
+    if (!m_writes)
+        return {};
+    // The stamp is the moment of the edit, which is what section 6.9 shows the
+    // other side as `versions[].at`. The server stores it verbatim and parses
+    // nothing, so the format is chosen to be read by a person.
+    return m_writes->enqueue(
+        write, QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
 }
 
 QVector<WriteReceipt> DayTripRepository::pending() const
 {
-    return {};
+    return m_writes ? m_writes->pending() : QVector<WriteReceipt>{};
 }
 
 int DayTripRepository::groupRefreshMs() const

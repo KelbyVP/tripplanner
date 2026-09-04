@@ -1,0 +1,99 @@
+#pragma once
+
+#include "ITripRepository.h"
+
+#include <kvp/store/recordstore.h>
+#include <kvp/sync/queue.h>
+#include <kvp/sync/registry.h>
+
+#include <QString>
+#include <QVector>
+
+/// TDD 01 Phase 3 step 3.6. The writer's side of `ITripRepository`, on the
+/// shared offline queue.
+///
+/// `enqueue` and `pending` were declared on the repository interface from
+/// Brief 10 and answered by two stubs that returned nothing. This is what
+/// answers them now: a durable queue over `client/store/DeviceStore`, keyed on
+/// the registry `client/sync/SyncedCollections` builds out of the twinned
+/// pack, so a collection nothing declares cannot leave the device.
+///
+/// It knows no transport, and that is the library's design rather than a gap
+/// here: an envelope is built, persisted, and handed to whatever reaches a
+/// server. What is missing on this device is the thing that would carry it -
+/// see the step 3.6 row in `docs/tdd-01-architecture.md`.
+///
+/// **A second field on a row joins the envelope already waiting for it.**
+/// `kvp::sync::OfflineQueue::enqueue` replaces the pending envelope for a row,
+/// which is right for the queue (two envelopes for one row would merge against
+/// each other's base) and wrong for a caller that changes two fields one after
+/// the other. This class reads the waiting envelope back and merges into it, so
+/// the second write cannot silently drop the first.
+class WriteQueue
+{
+public:
+    /// @param store    Not owned; must outlive this. `DeviceStore::records()`
+    ///                 in production - the queue's own three collections are
+    ///                 already declared there, by `DeviceSchema`.
+    /// @param registry Not owned; must outlive this.
+    /// @param deviceId This device's id (`kvp::core::DeviceId`). Empty refuses
+    ///                 every write: `device_id` is how the server tells two
+    ///                 devices' pushes apart, and an empty one makes them one.
+    /// @param userId   The login this write belongs to. May be empty:
+    ///                 `routes_lib.claimedBy` overwrites `user_id` with the
+    ///                 token's own user before deciding anything, so what the
+    ///                 client sends there is a claim, never evidence.
+    WriteQueue(kvp::store::IRecordStore &store,
+               const kvp::sync::CollectionRegistry &registry,
+               const QString &deviceId,
+               const QString &userId = QString());
+
+    /// Queues one field change. Returns the writeId, or empty when refused -
+    /// `lastRefusal()` then says why, in one sentence.
+    ///
+    /// `updatedAt` is taken from the caller rather than a clock, because this
+    /// class has no business owning one and Brief 15 already proved a device
+    /// clock is a rung, not a fact. An empty one is left empty.
+    QString enqueue(const FieldWrite &write, const QString &updatedAt = QString());
+
+    /// Everything this device is still holding, over every collection the
+    /// registry declares, in declaration order.
+    ///
+    /// Two states only, because those are the two a queue with no transport can
+    /// be in: `Queued` for an envelope waiting to go out, and `Rejected` for
+    /// one the server would not take, carrying the reason it gave. `Sent` and
+    /// `Settled` need a transport. `Conflicted` is answered by `contested()`
+    /// below rather than here: the library addresses a contested row by name
+    /// and publishes no way to enumerate them, and reading its own collection
+    /// from this file to build one would make a second author of its layout.
+    ///
+    /// A collection this device cannot READ answers with a `Rejected` receipt
+    /// carrying no writeId and the code `queue unreadable`, never with silence:
+    /// an empty list would say nothing is waiting, which is the one thing a
+    /// broken store must not be allowed to claim.
+    QVector<WriteReceipt> pending() const;
+
+    /// Applies one line of the server's answer - the rest of section 6.9's
+    /// pass 1 on the writer's side. Without it a queue can only grow, and
+    /// `pending()` could never report anything but `Queued`.
+    bool settle(const QString &collection, const kvp::sync::PushResult &result);
+
+    /// The fields this device is still contesting on one row.
+    QStringList contested(const QString &collection, const QString &uuid) const;
+
+    /// Why the last `enqueue` refused. Empty after one that was taken.
+    QString lastRefusal() const;
+
+    /// One row is one envelope, so two fields of one row share a writeId. That
+    /// is the truth of it rather than a shortcut: the server answers per row.
+    static QString writeIdFor(const QString &collection, const QString &uuid);
+
+private:
+    QString refuse(const QString &reason);
+
+    const kvp::sync::CollectionRegistry &m_registry;
+    kvp::sync::OfflineQueue m_queue;
+    QString m_deviceId;
+    QString m_userId;
+    QString m_refusal;
+};

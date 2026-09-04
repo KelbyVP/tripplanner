@@ -7,6 +7,7 @@
 
 class AssetChannel;
 class FixtureRepository;
+class WriteQueue;
 
 /// Brief 10 K5: one source order, one source tag, one pager.
 ///
@@ -41,6 +42,18 @@ public:
     /// domain-row answer every ViewModel walks (Brief 10 PR 5).
     QVector<DayIdentityRow> identityDays() const;
     DayIdentityTrip trip() const;
+
+    /// TDD 01 Phase 3 step 3.6. This device's write queue. Not owned; must
+    /// outlive this. Null - which every build is until a composition root
+    /// installs one - keeps the answer Brief 10 K3 gave: enqueue refuses and
+    /// pending says nothing. That was never a property of this channel; it was
+    /// the absence of anywhere to put a write, and the queue is that place.
+    ///
+    /// The repository adds no opinion of its own on top. Which collections may
+    /// leave the device is the twinned pack's decision, made once in the
+    /// registry the queue holds, so there is no second gate here to disagree
+    /// with it.
+    void setWriteQueue(WriteQueue *queue);
 
     /// Brief 11 K24: the diary's re-list interval, in milliseconds. It defaults
     /// to the occasion descriptor's 60 s and lives here rather than in the
@@ -121,6 +134,7 @@ private:
     AssetChannel *m_occasions{nullptr};
     AssetChannel *m_group{nullptr};
     AssetChannel *m_packing{nullptr};
+    WriteQueue *m_writes{nullptr};
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
     DayRow m_day;

@@ -1,0 +1,59 @@
+#include "sync/WriteProject.h"
+
+#include <limits>
+
+namespace WriteProject {
+
+namespace {
+
+const QLatin1String kId("id");
+const QLatin1String kRev("rev");
+
+} // namespace
+
+std::optional<int> readRev(const QJsonObject &row)
+{
+    const QJsonValue raw = row.value(kRev);
+    // isDouble() is false for a missing key, a null, a string and a bool, which
+    // is every way the wire can fail to carry a number.
+    if (!raw.isDouble())
+        return std::nullopt;
+    const double value = raw.toDouble();
+    if (value < 0.0)
+        return std::nullopt;
+    // The library's envelope carries `base_rev` as an int, so a value this
+    // build could not put on the wire is no rev at all rather than a truncated
+    // one. A truncated rev would name some other row's revision.
+    if (value > static_cast<double>(std::numeric_limits<int>::max()))
+        return std::nullopt;
+    const int whole = static_cast<int>(value);
+    if (static_cast<double>(whole) != value)
+        return std::nullopt;
+    return whole;
+}
+
+FieldWrite writeFor(const QString &collection,
+                    const QJsonObject &row,
+                    const QString &field,
+                    const QJsonValue &value)
+{
+    FieldWrite write;
+    write.collection = collection;
+    write.uuid = row.value(kId).toString();
+    write.field = field;
+    write.value = value;
+    write.baseRev = readRev(row);
+    if (field.isEmpty())
+        return write;
+
+    // A field the row does not carry has no base, and Null is how JSON says
+    // that. Undefined is not: `kvp::sync::ToJson` inserts the base into an
+    // object, and inserting Undefined REMOVES the key, so a write that stated
+    // "there was nothing here" would reach the server as one that stated
+    // nothing at all - and 6.9 merges on exactly that value.
+    const QJsonValue base = row.value(field);
+    write.base = base.isUndefined() ? QJsonValue(QJsonValue::Null) : base;
+    return write;
+}
+
+} // namespace WriteProject

@@ -1,0 +1,483 @@
+// TDD 01 Phase 3 step 3.6, the writer's side.
+//
+// `ITripRepository::enqueue` and `::pending` have been on the interface since
+// Brief 10 and were answered by two stubs returning nothing. These cases cover
+// what answers them now: `WriteProject`, the one place a wire row's `rev`
+// becomes a `base_rev`, and `WriteQueue`, the durable queue behind them.
+//
+// The registry under test is the shipped pack, never a copy written here: the
+// natural keys in kit/data/sync_collections/packs/ were already held to the
+// migrations by host/tests/schema/synced_collections_twin.test.js, and a row
+// hand-written in this file would be the second author that pack exists to
+// stop.
+
+#include "TpNoModalDialogs.h"
+#include "TpSyncPack.h"
+
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+
+#include <kvp/store/recordstore.h>
+#include <kvp/sync/queue.h>
+#include <kvp/sync/registry.h>
+
+#include "store/DeviceSchema.h"
+#include "store/DeviceStore.h"
+#include "sync/SyncedCollections.h"
+#include "sync/WriteProject.h"
+#include "sync/WriteQueue.h"
+
+using kvp::sync::CollectionRegistry;
+using kvp::sync::PushResult;
+
+namespace {
+
+/// A store that reads and refuses to write.
+///
+/// No directory shape produces this - `FileRecordStore` reads and writes the
+/// same file, so a root it cannot write is a root it cannot read either - and
+/// it is what a full disk leaves behind. The queue must not answer with a
+/// writeId for a write that reached no disk.
+class ReadableUnwritableStore final : public kvp::store::IRecordStore
+{
+public:
+    kvp::Result<void> upsert(const QString &, const QJsonObject &) override
+    {
+        return kvp::Result<void>::failure(kvp::ErrorCode::Database,
+                                          QStringLiteral("no space left"));
+    }
+    kvp::Result<QJsonObject> get(const QString &, const QString &) const override
+    {
+        return kvp::Result<QJsonObject>::failure(kvp::ErrorCode::NotFound, QStringLiteral("none"));
+    }
+    kvp::Result<QVector<QJsonObject>> list(const QString &) const override
+    {
+        return kvp::Result<QVector<QJsonObject>>::success({});
+    }
+    kvp::Result<void> remove(const QString &, const QString &) override
+    {
+        return kvp::Result<void>::success();
+    }
+};
+
+/// A wire row as the server sends one: an id, a rev, and a field to change.
+QJsonObject wireRow(int rev)
+{
+    QJsonObject row;
+    row.insert(QStringLiteral("id"), QStringLiteral("row-1"));
+    row.insert(QStringLiteral("rev"), rev);
+    row.insert(QStringLiteral("note"), QStringLiteral("before"));
+    row.insert(QStringLiteral("other"), QStringLiteral("untouched"));
+    return row;
+}
+
+} // namespace
+
+class TstWriteQueue : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init();
+
+    // WriteProject - reading rev off the wire.
+    void aRevOnTheWireIsRead();
+    void zeroIsARevAndNotAnAbsence();
+    void anUnusableRevIsAbsentRatherThanZero();
+    void theWriteCarriesTheValueItWasChangedFrom();
+    void aRowWithNoIdNamesNoRow();
+
+    // WriteQueue - what may leave the device.
+    void aTakenWriteIsPendingAndSurvivesTheProcess();
+    void aWriteWithNoRevItEverSawIsRefused();
+    void anUndeclaredCollectionCannotLeaveTheDevice();
+    void anEmptyUuidOrFieldIsRefused();
+    void aQueueWithNoDeviceIdRefusesEveryWrite();
+    void aStoreThatCannotWriteRefusesRatherThanReportsSuccess();
+    void aStoreThatTakesNoWriteAnswersWithNoWriteId();
+    void aFieldTheRowDoesNotCarryStatesThatItHadNone();
+
+    // WriteQueue - the envelope over more than one write.
+    void aSecondFieldJoinsTheEnvelopeRatherThanReplacingIt();
+    void rewritingOneFieldKeepsTheBaseItStartedFrom();
+    void twoFieldsOfOneRowShareOneWriteId();
+
+    // WriteQueue - the server's answer.
+    void aMergedAnswerDropsTheEnvelope();
+    void aConflictLeavesTheContestedFieldsBehind();
+    void anAnswerThisBuildCannotReadHoldsTheWriteAndSaysWhy();
+    void settlingAnUndeclaredCollectionIsRefused();
+
+private:
+    QJsonObject m_pack;
+    QString m_synced;
+    CollectionRegistry m_registry;
+    QTemporaryDir m_dir;
+};
+
+void TstWriteQueue::init()
+{
+    m_pack = TpSyncPack::shippedSyncPack();
+    QVERIFY(!m_pack.isEmpty());
+    m_synced = TpSyncPack::firstSyncedCollection(m_pack);
+    QVERIFY(!m_synced.isEmpty());
+    m_registry = SyncedCollections::fromPack(m_pack);
+    QVERIFY(m_registry.syncs(m_synced));
+    QDir(m_dir.path()).removeRecursively();
+    QVERIFY(QDir().mkpath(m_dir.path()));
+}
+
+void TstWriteQueue::aRevOnTheWireIsRead()
+{
+    const std::optional<int> rev = WriteProject::readRev(wireRow(7));
+    QVERIFY(rev.has_value());
+    QCOMPARE(*rev, 7);
+}
+
+// 020 creates `rev` as an optional number, so a row the server has never
+// merged really carries 0. Reading that as "no rev" would refuse a write the
+// writer is entitled to make.
+void TstWriteQueue::zeroIsARevAndNotAnAbsence()
+{
+    const std::optional<int> rev = WriteProject::readRev(wireRow(0));
+    QVERIFY(rev.has_value());
+    QCOMPARE(*rev, 0);
+}
+
+void TstWriteQueue::anUnusableRevIsAbsentRatherThanZero()
+{
+    QJsonObject missing = wireRow(3);
+    missing.remove(QStringLiteral("rev"));
+    QVERIFY(!WriteProject::readRev(missing).has_value());
+
+    QJsonObject null = wireRow(3);
+    null.insert(QStringLiteral("rev"), QJsonValue());
+    QVERIFY(!WriteProject::readRev(null).has_value());
+
+    QJsonObject text = wireRow(3);
+    text.insert(QStringLiteral("rev"), QStringLiteral("3"));
+    QVERIFY(!WriteProject::readRev(text).has_value());
+
+    QJsonObject fraction = wireRow(3);
+    fraction.insert(QStringLiteral("rev"), 3.5);
+    QVERIFY(!WriteProject::readRev(fraction).has_value());
+
+    QJsonObject negative = wireRow(3);
+    negative.insert(QStringLiteral("rev"), -1);
+    QVERIFY(!WriteProject::readRev(negative).has_value());
+
+    // Wider than the envelope's own int. A truncated rev would name some other
+    // row's revision, so it reads as no rev at all.
+    QJsonObject huge = wireRow(3);
+    huge.insert(QStringLiteral("rev"), 4.0e9);
+    QVERIFY(!WriteProject::readRev(huge).has_value());
+}
+
+void TstWriteQueue::theWriteCarriesTheValueItWasChangedFrom()
+{
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, wireRow(4), QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+    QCOMPARE(write.collection, m_synced);
+    QCOMPARE(write.uuid, QStringLiteral("row-1"));
+    QCOMPARE(write.field, QStringLiteral("note"));
+    QCOMPARE(write.base.toString(), QStringLiteral("before"));
+    QCOMPARE(write.value.toString(), QStringLiteral("after"));
+    QVERIFY(write.baseRev.has_value());
+    QCOMPARE(*write.baseRev, 4);
+}
+
+void TstWriteQueue::aRowWithNoIdNamesNoRow()
+{
+    QJsonObject row = wireRow(4);
+    row.remove(QStringLiteral("id"));
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, row, QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+    QVERIFY(write.uuid.isEmpty());
+}
+
+void TstWriteQueue::aTakenWriteIsPendingAndSurvivesTheProcess()
+{
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, wireRow(4), QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+
+    QString writeId;
+    {
+        DeviceStore store(m_dir.path());
+        WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+        writeId = queue.enqueue(write, QStringLiteral("2026-09-28 14:05:00.000Z"));
+        QVERIFY(!writeId.isEmpty());
+        QVERIFY(queue.lastRefusal().isEmpty());
+    }
+
+    // Another store over the same root: the process that made the edit is gone.
+    DeviceStore reopened(m_dir.path());
+    WriteQueue queue(reopened.records(), m_registry, QStringLiteral("dev-a"));
+    const QVector<WriteReceipt> waiting = queue.pending();
+    QCOMPARE(waiting.size(), 1);
+    QCOMPARE(waiting.at(0).writeId, writeId);
+    QCOMPARE(waiting.at(0).state, WriteState::Queued);
+    QVERIFY(waiting.at(0).error.code.isEmpty());
+}
+
+// The gap this step closed. A hand-built write with no rev used to default to
+// 0, and `sync_lib.decideField` calls base_rev == server_rev SEQUENTIAL, so a
+// writer that had read nothing would have won a merge on a legacy row.
+void TstWriteQueue::aWriteWithNoRevItEverSawIsRefused()
+{
+    QJsonObject row = wireRow(4);
+    row.remove(QStringLiteral("rev"));
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, row, QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+    QVERIFY(!write.baseRev.has_value());
+
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(queue.enqueue(write).isEmpty());
+    QVERIFY(queue.lastRefusal().contains(QStringLiteral("rev")));
+    QVERIFY(queue.pending().isEmpty());
+}
+
+void TstWriteQueue::anUndeclaredCollectionCannotLeaveTheDevice()
+{
+    const FieldWrite write = WriteProject::writeFor(
+        QStringLiteral("days"), wireRow(4), QStringLiteral("note"),
+        QJsonValue(QStringLiteral("after")));
+
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(queue.enqueue(write).isEmpty());
+    QVERIFY(queue.lastRefusal().contains(QStringLiteral("days")));
+    QVERIFY(queue.pending().isEmpty());
+}
+
+void TstWriteQueue::anEmptyUuidOrFieldIsRefused()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+
+    FieldWrite noUuid = WriteProject::writeFor(
+        m_synced, wireRow(4), QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+    noUuid.uuid.clear();
+    QVERIFY(queue.enqueue(noUuid).isEmpty());
+    QVERIFY(!queue.lastRefusal().isEmpty());
+
+    FieldWrite noField = WriteProject::writeFor(
+        m_synced, wireRow(4), QString(), QJsonValue(QStringLiteral("after")));
+    QVERIFY(queue.enqueue(noField).isEmpty());
+    QVERIFY(!queue.lastRefusal().isEmpty());
+    QVERIFY(queue.pending().isEmpty());
+}
+
+void TstWriteQueue::aQueueWithNoDeviceIdRefusesEveryWrite()
+{
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, wireRow(4), QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QString());
+    QVERIFY(queue.enqueue(write).isEmpty());
+    QVERIFY(queue.lastRefusal().contains(QStringLiteral("device")));
+    QVERIFY(queue.pending().isEmpty());
+}
+
+// An empty root refuses every call one layer down, which is what a device with
+// nowhere to write looks like. The queue must say so rather than answer with a
+// writeId for a write that reached no disk - and `pending()` must not answer
+// "nothing is waiting", which is the one thing a store it cannot read has not
+// told it.
+void TstWriteQueue::aStoreThatCannotWriteRefusesRatherThanReportsSuccess()
+{
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, wireRow(4), QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+
+    DeviceStore nowhere{QString()};
+    WriteQueue queue(nowhere.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(queue.enqueue(write).isEmpty());
+    QVERIFY(!queue.lastRefusal().isEmpty());
+
+    const QVector<WriteReceipt> waiting = queue.pending();
+    QVERIFY(!waiting.isEmpty());
+    for (const WriteReceipt &receipt : waiting) {
+        QCOMPARE(receipt.state, WriteState::Rejected);
+        QCOMPARE(receipt.error.code, QStringLiteral("queue unreadable"));
+        QVERIFY(receipt.writeId.isEmpty());
+        QVERIFY(!receipt.error.detail.isEmpty());
+    }
+    QVERIFY(queue.contested(m_synced, QStringLiteral("row-1")).isEmpty());
+
+    PushResult result;
+    result.uuid = QStringLiteral("row-1");
+    result.outcome = QStringLiteral("sequential");
+    QVERIFY(!queue.settle(m_synced, result));
+}
+
+void TstWriteQueue::aStoreThatTakesNoWriteAnswersWithNoWriteId()
+{
+    ReadableUnwritableStore store;
+    WriteQueue queue(store, m_registry, QStringLiteral("dev-a"));
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, wireRow(4), QStringLiteral("note"), QJsonValue(QStringLiteral("after")));
+    QVERIFY(queue.enqueue(write).isEmpty());
+    QCOMPARE(queue.lastRefusal(), QStringLiteral("no space left"));
+}
+
+// `kvp::sync::ToJson` drops an Undefined value out of the object, so a base
+// left Undefined would reach the server as a write that stated no base at all -
+// and 6.9 merges on exactly that value.
+void TstWriteQueue::aFieldTheRowDoesNotCarryStatesThatItHadNone()
+{
+    const FieldWrite write = WriteProject::writeFor(
+        m_synced, wireRow(4), QStringLiteral("nothing_here"),
+        QJsonValue(QStringLiteral("new")));
+    QVERIFY(!write.base.isUndefined());
+    QVERIFY(write.base.isNull());
+}
+
+// kvp::sync::OfflineQueue::enqueue REPLACES the envelope waiting for a row.
+// Without the merge below, changing a second field would silently drop the
+// first field's edit and the writer would never learn it had gone.
+void TstWriteQueue::aSecondFieldJoinsTheEnvelopeRatherThanReplacingIt()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    const QJsonObject row = wireRow(4);
+
+    QVERIFY(!queue.enqueue(WriteProject::writeFor(m_synced, row, QStringLiteral("note"),
+                                                  QJsonValue(QStringLiteral("after"))))
+                 .isEmpty());
+    QVERIFY(!queue.enqueue(WriteProject::writeFor(m_synced, row, QStringLiteral("other"),
+                                                  QJsonValue(QStringLiteral("changed"))))
+                 .isEmpty());
+
+    kvp::sync::OfflineQueue raw(store.records(), m_registry);
+    const auto waiting = raw.pending(m_synced);
+    QVERIFY(waiting.ok());
+    QCOMPARE(waiting.value().size(), 1);
+    const kvp::sync::PushEnvelope envelope = waiting.value().at(0);
+    QCOMPARE(envelope.changed.size(), 2);
+    QCOMPARE(envelope.changed.value(QStringLiteral("note")).value.toString(),
+             QStringLiteral("after"));
+    QCOMPARE(envelope.changed.value(QStringLiteral("note")).base.toString(),
+             QStringLiteral("before"));
+    QCOMPARE(envelope.changed.value(QStringLiteral("other")).value.toString(),
+             QStringLiteral("changed"));
+    QCOMPARE(envelope.baseRev, 4);
+    QCOMPARE(envelope.deviceId, QStringLiteral("dev-a"));
+}
+
+// The base is what the SERVER last showed this writer, not what the screen
+// showed a moment ago. Two local edits in a row are one edit to merge.
+void TstWriteQueue::rewritingOneFieldKeepsTheBaseItStartedFrom()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    const QJsonObject row = wireRow(4);
+
+    queue.enqueue(WriteProject::writeFor(m_synced, row, QStringLiteral("note"),
+                                         QJsonValue(QStringLiteral("first"))));
+
+    QJsonObject local = row;
+    local.insert(QStringLiteral("note"), QStringLiteral("first"));
+    queue.enqueue(WriteProject::writeFor(m_synced, local, QStringLiteral("note"),
+                                         QJsonValue(QStringLiteral("second"))));
+
+    kvp::sync::OfflineQueue raw(store.records(), m_registry);
+    const auto waiting = raw.pending(m_synced);
+    QVERIFY(waiting.ok());
+    QCOMPARE(waiting.value().size(), 1);
+    const kvp::sync::FieldChange note =
+        waiting.value().at(0).changed.value(QStringLiteral("note"));
+    QCOMPARE(note.value.toString(), QStringLiteral("second"));
+    QCOMPARE(note.base.toString(), QStringLiteral("before"));
+}
+
+void TstWriteQueue::twoFieldsOfOneRowShareOneWriteId()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    const QJsonObject row = wireRow(4);
+
+    const QString first = queue.enqueue(WriteProject::writeFor(
+        m_synced, row, QStringLiteral("note"), QJsonValue(QStringLiteral("after"))));
+    const QString second = queue.enqueue(WriteProject::writeFor(
+        m_synced, row, QStringLiteral("other"), QJsonValue(QStringLiteral("changed"))));
+    QCOMPARE(first, second);
+    QCOMPARE(first, WriteQueue::writeIdFor(m_synced, QStringLiteral("row-1")));
+    QCOMPARE(queue.pending().size(), 1);
+}
+
+void TstWriteQueue::aMergedAnswerDropsTheEnvelope()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4), QStringLiteral("note"),
+                                         QJsonValue(QStringLiteral("after"))));
+    QCOMPARE(queue.pending().size(), 1);
+
+    PushResult result;
+    result.uuid = QStringLiteral("row-1");
+    result.outcome = QStringLiteral("sequential");
+    result.applied = QStringList{QStringLiteral("note")};
+    QVERIFY(queue.settle(m_synced, result));
+    QVERIFY(queue.pending().isEmpty());
+    QVERIFY(queue.contested(m_synced, QStringLiteral("row-1")).isEmpty());
+}
+
+void TstWriteQueue::aConflictLeavesTheContestedFieldsBehind()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4), QStringLiteral("note"),
+                                         QJsonValue(QStringLiteral("after"))));
+
+    PushResult result;
+    result.uuid = QStringLiteral("row-1");
+    result.outcome = QStringLiteral("conflict");
+    result.contested = QStringList{QStringLiteral("note")};
+    QVERIFY(queue.settle(m_synced, result));
+    QVERIFY(queue.pending().isEmpty());
+    QCOMPARE(queue.contested(m_synced, QStringLiteral("row-1")),
+             QStringList{QStringLiteral("note")});
+    QVERIFY(queue.contested(QStringLiteral("days"), QStringLiteral("row-1")).isEmpty());
+}
+
+// missing, forbidden, or a word a newer server invented. Holding names the
+// reason; dropping loses the write with nothing to point at.
+void TstWriteQueue::anAnswerThisBuildCannotReadHoldsTheWriteAndSaysWhy()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    const QString writeId =
+        queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4), QStringLiteral("note"),
+                                             QJsonValue(QStringLiteral("after"))));
+
+    PushResult result;
+    result.uuid = QStringLiteral("row-1");
+    result.outcome = QStringLiteral("forbidden");
+    QVERIFY(queue.settle(m_synced, result));
+
+    const QVector<WriteReceipt> waiting = queue.pending();
+    QCOMPARE(waiting.size(), 1);
+    QCOMPARE(waiting.at(0).writeId, writeId);
+    QCOMPARE(waiting.at(0).state, WriteState::Rejected);
+    QCOMPARE(waiting.at(0).error.code, QStringLiteral("forbidden"));
+    QCOMPARE(waiting.at(0).error.subject, m_synced);
+}
+
+void TstWriteQueue::settlingAnUndeclaredCollectionIsRefused()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    PushResult result;
+    result.uuid = QStringLiteral("row-1");
+    result.outcome = QStringLiteral("sequential");
+    QVERIFY(!queue.settle(QStringLiteral("days"), result));
+}
+
+QTEST_MAIN(TstWriteQueue)
+#include "tst_write_queue.moc"

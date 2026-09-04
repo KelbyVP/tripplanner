@@ -80,7 +80,8 @@ void TstTripRepository::fakeEnqueueRefusesAndPendingIsEmpty()
     QCOMPARE(fake.enqueue(write), QString());
     QCOMPARE(fake.enqueueCalls, 1);
     QCOMPARE(fake.lastWrite.uuid, QStringLiteral("row-1"));
-    QCOMPARE(fake.lastWrite.baseRev, 3);
+    QVERIFY(fake.lastWrite.baseRev.has_value());
+    QCOMPARE(*fake.lastWrite.baseRev, 3);
     QVERIFY(fake.pending().isEmpty());
 }
 

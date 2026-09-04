@@ -22,6 +22,7 @@
 // no index and no tool on the server asserts - the second author, in miniature.
 
 #include "TpNoModalDialogs.h"
+#include "TpSyncPack.h"
 
 #include <QtTest>
 #include <QDir>
@@ -45,28 +46,6 @@
 using namespace kvp::sync;
 
 namespace {
-
-/// The shipped pack, read from the tree. There is no second copy of it in this
-/// file: a hand-written row here would be the very drift the pack exists to
-/// stop, and the pack has already been checked against the migrations.
-QJsonObject shippedPack()
-{
-    QFile file(QStringLiteral(TP_REPO_ROOT)
-               + QStringLiteral("/kit/data/sync_collections/packs/2026.09.1.json"));
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
-}
-
-/// The first collection the pack declares. The cases below need A synced
-/// collection, not a particular one, and naming one here would pin a test to a
-/// product decision the pack is allowed to revisit.
-QString firstSynced(const QJsonObject &pack)
-{
-    const QJsonArray rows = pack.value(QStringLiteral("syncs")).toArray();
-    return rows.isEmpty() ? QString()
-                          : rows.at(0).toObject().value(QStringLiteral("name")).toString();
-}
 
 PushEnvelope oneEdit()
 {
@@ -144,7 +123,7 @@ void TstSyncQueueWiring::noQueueCollectionCollidesWithACaptureCollection()
 
 void TstSyncQueueWiring::theRegistryIsTheShippedPack()
 {
-    const QJsonObject pack = shippedPack();
+    const QJsonObject pack = TpSyncPack::shippedSyncPack();
     QVERIFY(!pack.isEmpty());
     QStringList refusals;
     const CollectionRegistry registry = SyncedCollections::fromPack(pack, &refusals);
@@ -224,9 +203,9 @@ void TstSyncQueueWiring::aPackRowThisBuildCannotResolveIsRefusedRatherThanDeclar
 
 void TstSyncQueueWiring::anEnvelopeSurvivesTheDiskAndTheProcess()
 {
-    const QJsonObject pack = shippedPack();
+    const QJsonObject pack = TpSyncPack::shippedSyncPack();
     const CollectionRegistry registry = SyncedCollections::fromPack(pack);
-    const QString collection = firstSynced(pack);
+    const QString collection = TpSyncPack::firstSyncedCollection(pack);
     QVERIFY(!collection.isEmpty());
     {
         DeviceStore store(m_dir.path());
@@ -244,9 +223,9 @@ void TstSyncQueueWiring::anEnvelopeSurvivesTheDiskAndTheProcess()
 
 void TstSyncQueueWiring::tripPlannerTakesThePolicyThatNeverPicksAWinner()
 {
-    const QJsonObject pack = shippedPack();
+    const QJsonObject pack = TpSyncPack::shippedSyncPack();
     const CollectionRegistry registry = SyncedCollections::fromPack(pack);
-    QCOMPARE(registry.lookup(firstSynced(pack))->policy,
+    QCOMPARE(registry.lookup(TpSyncPack::firstSyncedCollection(pack))->policy,
              ConflictPolicyKind::PreserveEveryVersion);
     const EnvelopeStamp remote{QDateTime::fromSecsSinceEpoch(2000, Qt::UTC),
                                QStringLiteral("dev-b")};
@@ -259,7 +238,7 @@ void TstSyncQueueWiring::tripPlannerTakesThePolicyThatNeverPicksAWinner()
 void TstSyncQueueWiring::anUndeclaredCollectionCannotLeaveTheDevice()
 {
     DeviceStore store(m_dir.path());
-    const CollectionRegistry registry = SyncedCollections::fromPack(shippedPack());
+    const CollectionRegistry registry = SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
     OfflineQueue queue(store.records(), registry);
     PushEnvelope envelope = oneEdit();
     // `memories` is held back by name in the pack, with its reason.

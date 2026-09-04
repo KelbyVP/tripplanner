@@ -32,8 +32,19 @@ struct FieldWrite {
     QString collection;
     QString uuid;
     QString field;
+    /// The value this write was changed FROM. TDD 6.9 merges three ways, and
+    /// `kvp::sync::FieldChange` says why it is not optional: a client that
+    /// sends only its new value cannot be merged at all, only applied over the
+    /// top, which is the last-write-wins product-spec 13.2 forbids.
+    QJsonValue base;
     QJsonValue value;
-    qint64 baseRev{0};
+    /// The `rev` this writer last saw on the row. **Absent, never 0.**
+    /// `sync_lib.decideField` calls `base_rev == server_rev` SEQUENTIAL and
+    /// applies the write, so a default of 0 let a writer that had read nothing
+    /// win a merge against a row still at rev 0. `WriteProject::writeFor`
+    /// reads it off the wire row and `WriteQueue::enqueue` refuses a write
+    /// that carries none.
+    std::optional<int> baseRev;
 };
 
 struct WriteReceipt {

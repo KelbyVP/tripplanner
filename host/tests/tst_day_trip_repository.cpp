@@ -1,6 +1,7 @@
 // Brief 10 seam 3b: DayTripRepository owns source order (K5) and the pager.
 // Fake transport only. No Network module on this binary (K18).
 #include "TpNoModalDialogs.h"
+#include "TpSyncPack.h"
 
 #include <QtTest>
 #include <QDate>
@@ -21,6 +22,12 @@
 #include "FixtureTrip.h"
 #include "PackingDescriptor.h"
 #include "fake/FakeArtworkTransport.h"
+#include "store/DeviceStore.h"
+#include "sync/SyncedCollections.h"
+#include "sync/WriteProject.h"
+#include "sync/WriteQueue.h"
+
+#include <kvp/sync/registry.h>
 
 class TstDayTripRepository : public QObject
 {
@@ -53,6 +60,8 @@ private slots:
     void stateMapsTheChannelState();
     void lastErrorIsNonemptyOnlyWhenFailed();
     void writesAreRefusedAndChecklistFollowsTheFixture();
+    void aWriteReachesTheQueueOnceOneIsInstalled();
+    void theRepositoryRefusesWhateverTheQueueRefuses();
 
     // Brief 10 PR 5: one calendar getter, whichever source is serving.
     void daysServeTheLiveCalendarAsDomainRows();
@@ -731,6 +740,69 @@ void TstDayTripRepository::writesAreRefusedAndChecklistFollowsTheFixture()
     QVERIFY(repo.pending().isEmpty());
     QCOMPARE(repo.isChecklistMember(), fixture.isChecklistMember());
     QCOMPARE(repo.canEditChecklist(), fixture.canEditChecklist());
+}
+
+// TDD 01 Phase 3 step 3.6. With a queue installed, the two stubs above become
+// the durable writer's side: a write reaches the disk and pending() reports it.
+// K3's "this channel is read-only" was never a property of the repository - it
+// was the absence of anywhere to put a write.
+void TstDayTripRepository::aWriteReachesTheQueueOnceOneIsInstalled()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    const QJsonObject pack = TpSyncPack::shippedSyncPack();
+    QVERIFY(!pack.isEmpty());
+    const QString synced = TpSyncPack::firstSyncedCollection(pack);
+    QVERIFY(!synced.isEmpty());
+    const kvp::sync::CollectionRegistry registry = SyncedCollections::fromPack(pack);
+    DeviceStore store(dir.path());
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+
+    QJsonObject row;
+    row.insert(QStringLiteral("id"), QStringLiteral("row-1"));
+    row.insert(QStringLiteral("rev"), 2);
+    row.insert(QStringLiteral("note"), QStringLiteral("before"));
+    const QString writeId = repo.enqueue(WriteProject::writeFor(
+        synced, row, QStringLiteral("note"), QJsonValue(QStringLiteral("after"))));
+
+    QVERIFY(!writeId.isEmpty());
+    const QVector<WriteReceipt> waiting = repo.pending();
+    QCOMPARE(waiting.size(), 1);
+    QCOMPARE(waiting.at(0).writeId, writeId);
+    QCOMPARE(waiting.at(0).state, WriteState::Queued);
+}
+
+void TstDayTripRepository::theRepositoryRefusesWhateverTheQueueRefuses()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.path());
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+
+    QJsonObject row;
+    row.insert(QStringLiteral("id"), QStringLiteral("row-1"));
+    row.insert(QStringLiteral("rev"), 2);
+    // `days` is a collection the pack decides NOT to sync, so nothing about it
+    // may leave this device - the repository adds no second opinion.
+    QVERIFY(repo.enqueue(WriteProject::writeFor(QStringLiteral("days"), row,
+                                                QStringLiteral("kind"),
+                                                QJsonValue(QStringLiteral("port"))))
+                .isEmpty());
+    QVERIFY(repo.pending().isEmpty());
 }
 
 // Brief 10 PR 5. prefetchOtherDays walks ITripRepository::days(). That answer
