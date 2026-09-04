@@ -35,14 +35,22 @@
  *   - each OPEN row proves it is genuinely open - either a probe that fails the
  *     moment the thing appears in the tree, or a step id, itself checked as
  *     not-Done, that must land first;
+ *   - a count a Done row states about a phrase it quotes matches the number of
+ *     times the files it cites spell that phrase as a string literal;
  *   - the S15 gap row and the section preamble state nothing the tree already
  *     contradicts.
+ *
+ * The count rule was added on 2026-09-04, after the first pass of this guard
+ * passed a row that miscounted. 4.5 read "the four "Start back" alarms" while
+ * Brief 13 K26 locks four bodies of which three say "Start back" and the fourth
+ * says "Behind.". Citing a path that exists proved the row was about something
+ * real; nothing checked the sentence beside the path.
  *
  * Read-only. It parses the document and stats paths; no network, no git.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
 
@@ -122,6 +130,49 @@ function preamble(body) {
   return at === -1 ? body : body.slice(0, at)
 }
 
+/** Number words a row may count with. Beyond ten a row would name the thing. */
+const NUMBER_WORDS = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+}
+
+/**
+ * Source with `//` and block comments removed. A phrase quoted in a comment is
+ * not a string the code spells, and `LeaveByNotifier.cpp` quotes three of its
+ * own alarm bodies in comments - counting raw text there answers 4 for a phrase
+ * the code spells 3 times, which is a guard that lies.
+ */
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ")
+}
+
+/** Occurrences of `phrase` inside double-quoted literals of `src`. */
+function literalOccurrences(src, phrase) {
+  let n = 0
+  for (const m of stripComments(src).matchAll(/"((?:[^"\\\n]|\\.)*)"/g))
+    n += m[1].split(phrase).length - 1
+  return n
+}
+
+/** Contents of every cited path that is a file on disk. */
+function citedSources(cell) {
+  const out = []
+  for (const p of citedPaths(cell)) {
+    const abs = join(root, p)
+    if (!existsSync(abs) || !statSync(abs).isFile()) continue
+    out.push(readFileSync(abs, "utf8"))
+  }
+  return out
+}
+
 describe("TDD Phase 4 states nothing about capture the tree contradicts", () => {
   it("parses the Phase 4 table (expected)", () => {
     assert.deepEqual(
@@ -142,6 +193,35 @@ describe("TDD Phase 4 states nothing about capture the tree contradicts", () => 
       }
       for (const p of paths) {
         if (!existsSync(join(root, p))) bad.push(`${id} cites ${p}, which is not on disk`)
+      }
+    }
+    assert.deepEqual(bad, [], bad.join("\n"))
+  })
+
+  /**
+   * A Done row may say what a cited file spells and how many of them it
+   * spells. `4.5` said `client/LeaveByNotifier.cpp` raises "the four "Start
+   * back" alarms"; Brief 13 K26 locks four bodies, of which three say "Start
+   * back" and the fourth says "Behind.". Citing an existing path is not enough
+   * when the sentence beside it counts wrong.
+   */
+  it("a count a Done row states about a quoted phrase matches the tree (error)", () => {
+    const bad = []
+    for (const [id, cell] of phase4.rows) {
+      if (!isDone(cell)) continue
+      const sources = citedSources(cell)
+      if (sources.length === 0) continue
+      for (const m of cell.matchAll(
+        new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join("|")})\\b\\s+"([^"]+)"`, "g")
+      )) {
+        const want = NUMBER_WORDS[m[1]]
+        const phrase = m[2]
+        const got = sources.reduce((n, s) => n + literalOccurrences(s, phrase), 0)
+        if (got !== want)
+          bad.push(
+            `${id} says ${m[1]} "${phrase}", but the files it cites spell that phrase ` +
+              `${got} time(s)`
+          )
       }
     }
     assert.deepEqual(bad, [], bad.join("\n"))
