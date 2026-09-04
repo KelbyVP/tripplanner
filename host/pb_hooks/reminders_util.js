@@ -5,14 +5,18 @@
  * This module owns clock (todayUTC) and delivery policy (shouldResend).
  */
 
-function loadLib() {
+function loadHook(file) {
   // PB JSVM: __hooks absolute. Node: relative path next to this file.
   try {
     if (typeof __hooks !== "undefined" && __hooks) {
-      return require(__hooks + "/reminders_lib.js")
+      return require(__hooks + "/" + file)
     }
   } catch (err) {}
-  return require("./reminders_lib.js")
+  return require("./" + file)
+}
+
+function loadLib() {
+  return loadHook("reminders_lib.js")
 }
 
 function asId(v) {
@@ -70,9 +74,12 @@ function daysBetween(a, b) {
  * status is derived for legacy UI fields only (open | done | skipped).
  */
 function statusFromState(state) {
-  if (state === "confirmed") return "done"
-  if (state === "dismissed") return "skipped"
-  return "open"
+  // TDD step 2b.1 (gap S25). This was an if-chain spelling `done` and `skipped`
+  // beside a `tasks.status` column that spelled the same three values, with
+  // nothing comparing them. The map is pack data now; an unknown state is still
+  // `open`, which is the legacy field's own default.
+  var map = loadHook("vocabulary_pack.js").task_state_status
+  return map[state] || "open"
 }
 
 var RESEND_AFTER_DAYS = 3

@@ -60,10 +60,16 @@ denied the existence of a pull request that was open at the time. Measure them i
 git rev-list --count origin/master..HEAD                     # commits master lacks
 git rev-list --count origin/brief-14/group-positions..HEAD   # commits origin lacks
 gh pr list --state open                                      # open PRs, draft flag included
+git merge-base --is-ancestor <ref> origin/master             # exit 0 = that ref is on master
 ```
 
-`host/tests/docs/state_truth.test.js` fails the server gate if either of those facts is written
-back into this file or into `docs/HANDOFF.md` as a literal.
+`host/tests/docs/state_truth.test.js` fails the server gate if any of those facts is written
+back into this file or into `docs/HANDOFF.md` as a literal. The fourth was added on 2026-09-03
+by the review of the commit that added the first three: that commit corrected the count and the
+PR claim, and eighteen lines below it left a merge-state denial standing about a branch
+`git merge-base --is-ancestor` answers as an ancestor of `origin/master`. The check reads prose
+and cannot tell a quotation from a claim, so name the measured answer rather than restating the
+wrong one.
 
 Production is at migration `016`; `017_face_enrollment.js` is in the tree only.
 Six pull requests landed on 2026-08-25 in dependency order, each gated on its merged
@@ -137,13 +143,19 @@ is unproven on that branch.
 
 Ignore draft GitHub PRs 25–33 (capture/memories).
 
-**Ahead of the wave order, committed on `recovery/i3-rewire-2026-08-22`, not yet merged to
-`master`.** The autodate root-cause fix (TDD steps 1.2, including its comparator tail, gap C46,
-and 1.5), the derivation engine (TDD steps 2.1 and 2.2), and the `tools/` CLI unification (2.4)
-are done and gate-green: `assertions 1631/1631`, `coverage line 99.75 branch 95.6`. This branch
-also carries a recovery from a 2026-08-22 working-tree discard that reverted the just-landed I3
-rewiring on tracked files — see the destructive-git guard below — re-done on top of the
-untracked files that survived, landing above the pre-incident count (1621).
+**`recovery/i3-rewire-2026-08-22` reached `master` out of the wave order, and it is there now** —
+`git merge-base --is-ancestor recovery/i3-rewire-2026-08-22 origin/master` exits 0, and
+`git cherry brief-14/group-positions recovery/i3-rewire-2026-08-22` reports no unique commit.
+This paragraph denied that until 2026-09-03, and denied it in the same file `docs/HANDOFF.md` was
+corrected against — the merge-state half of the same defect the paragraph above now gates. The
+gate reads prose, not intent, so state the measured answer here; do not restate the wrong one to
+explain it. It carries the autodate root-cause fix (TDD step 1.2, including its
+comparator tail, gap C46, and 1.5), the derivation engine (TDD steps 2.1 and 2.2), and the
+`tools/` CLI unification (2.4). Its own tip recorded `assertions 1631/1631`,
+`coverage line 99.75 branch 95.6`; the tree's current numbers are in "Current tree" above. The
+branch also carries a recovery from a 2026-08-22 working-tree discard that reverted the
+just-landed I3 rewiring on tracked files — see the destructive-git guard below — re-done on top
+of the untracked files that survived, landing above the pre-incident count (1621).
 
 **The production instance was migrated to `012` on 2026-08-23, and to `015` on 2026-08-25.**
 Claude Code executed the `012` run in session, **not** by following

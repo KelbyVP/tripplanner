@@ -70,8 +70,13 @@ describe("timeline validators", () => {
 })
 
 describe("timeline drafts and sort", () => {
-  it("unknown day kinds return no templates (boundary)", () => {
-    assert.deepEqual(timeline.defaultOccasionsForDayKind("drive"), [])
+  it("only kinds no column allows return no templates (boundary)", () => {
+    // `drive` used to answer [] here, and the assertion pinned that as
+    // behaviour. It is a legal `days.kind`, so the empty answer was gap S19,
+    // not a boundary: TDD step 2b.2 gives every legal kind templates and
+    // sync-timeline.mjs refuses a pack that leaves one out.
+    assert.ok(timeline.defaultOccasionsForDayKind("drive").length > 0)
+    assert.ok(timeline.defaultOccasionsForDayKind("rest").length > 0)
     assert.deepEqual(timeline.defaultOccasionsForDayKind("nope"), [])
     assert.ok(timeline.defaultOccasionsForDayKind("port").length > 0)
     assert.ok(timeline.defaultOccasionsForDayKind("embark").length > 0)

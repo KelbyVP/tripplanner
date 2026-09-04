@@ -84,12 +84,17 @@ const ROTTING_CLAIMS = [
     re: /\bnot\s+pushed\b/i,
     why: "push state is `git rev-list --count origin/<branch>..HEAD`; a wave row said this about work already on origin",
   },
+  {
+    re: /\b(?:un-?merged|(?:not|never)\s+(?:yet\s+)?(?:been\s+)?merged)\b/i,
+    why: "merge state is `git merge-base --is-ancestor <ref> origin/master`; CLAUDE.md carried this about `recovery/i3-rewire-2026-08-22` on 2026-09-03 while that branch was already an ancestor of origin/master, contradicting docs/HANDOFF.md's own line on the same branch",
+  },
 ]
 
 /** Commands the two files must name, so a reader measures instead of believing. */
 const REQUIRED_COMMANDS = [
   "git rev-list --count origin/master..HEAD",
   "gh pr list",
+  "git merge-base --is-ancestor",
 ]
 
 /** Leading cells of the rows under the table whose header names `Wave`. */

@@ -1,0 +1,217 @@
+/**
+ * S25: five enumerations were written twice with no twin gate.
+ *
+ * `documents.kind` vs DEFAULT_WATCH, `days.kind` vs DAY_KINDS, `occasions.kind`
+ * vs OCCASION_KINDS, `occasions.exposure` / `occasions.activity_level` vs the
+ * two timeline lists, and `tasks.status` vs statusFromState. Each pair could
+ * drift, and a new document type was two code edits and a migration.
+ *
+ * The vocabulary pack is now the one source, and this file is the gate that
+ * holds the migrations to it. The migration side is DERIVED, by replaying every
+ * UP step (`derive_fields.js`), so the check reads the schema the product
+ * actually has rather than a list anyone maintains.
+ */
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { join } from "node:path"
+import { deriveCollectionFields } from "./derive_fields.js"
+import { repoRoot } from "../support/repo-root.js"
+
+const require = createRequire(import.meta.url)
+const root = repoRoot()
+const pack = require(join(root, "host/pb_hooks/vocabulary_pack.js"))
+
+/**
+ * Pack key -> the select field that must hold exactly the same values.
+ * Total in BOTH directions below: an enumeration the pack adds without a
+ * column, or a column this table forgets, fails.
+ */
+const SELECT_OF = {
+  day_kinds: ["days", "kind"],
+  occasion_kinds: ["occasions", "kind"],
+  exposure: ["occasions", "exposure"],
+  activity_level: ["occasions", "activity_level"],
+  document_kinds: ["documents", "kind"],
+  task_states: ["tasks", "state"],
+  task_statuses: ["tasks", "status"],
+}
+
+const { specs } = deriveCollectionFields()
+
+function selectValues(collection, field) {
+  const spec = specs.get(collection)
+  assert.ok(spec, "no migration creates collection " + collection)
+  const found = spec.fields.find((f) => f.name === field)
+  assert.ok(found, collection + " has no field " + field)
+  assert.equal(found.type, "select", collection + "." + field + " is not a select")
+  return found.values
+}
+
+describe("vocabulary pack vs migrations (S25)", () => {
+  for (const key of Object.keys(SELECT_OF)) {
+    const [collection, field] = SELECT_OF[key]
+    it(
+      "pack." + key + " equals " + collection + "." + field + " (expected)",
+      () => {
+        assert.deepEqual(
+          [...selectValues(collection, field)].sort(),
+          [...pack[key]].sort()
+        )
+      }
+    )
+  }
+
+  it("names every enumeration the pack declares (expected)", () => {
+    const enumerated = Object.keys(pack).filter((k) => k !== "pack_version" &&
+      Array.isArray(pack[k]))
+    assert.deepEqual(enumerated.sort(), Object.keys(SELECT_OF).sort())
+  })
+
+  it("default_watch covers every document kind (edge)", () => {
+    assert.deepEqual(
+      Object.keys(pack.default_watch).sort(),
+      [...pack.document_kinds].sort()
+    )
+  })
+
+  it("task_state_status maps every state to a declared status (edge)", () => {
+    assert.deepEqual(
+      Object.keys(pack.task_state_status).sort(),
+      [...pack.task_states].sort()
+    )
+    for (const state of pack.task_states) {
+      assert.ok(
+        pack.task_statuses.indexOf(pack.task_state_status[state]) >= 0,
+        "state " + state + " maps outside task_statuses"
+      )
+    }
+  })
+
+  it("fails loudly when a mapped column is absent (error)", () => {
+    assert.throws(() => selectValues("days", "no_such_field"))
+  })
+})
+
+/**
+ * The pack is only one source while nothing else re-states a list. A twin gate
+ * that compares the pack to the migrations says nothing about a THIRD copy in a
+ * hook lib, which is exactly what S25 found: DAY_KINDS, OCCASION_KINDS,
+ * EXPOSURE, ACTIVITY_LEVEL, DEFAULT_WATCH and statusFromState each held their
+ * own literal beside the column.
+ *
+ * The sweep is on VALUES, not on names, because a copy renames easily and its
+ * contents cannot: any hook file that spells three or more values of one
+ * enumeration as string literals is holding a copy of it.
+ */
+import { readFileSync, readdirSync } from "node:fs"
+
+/**
+ * Files allowed to spell a run of enumeration values, each with its reason.
+ * An entry that names a file which no longer offends fails too, so the list
+ * cannot rot into a blanket exemption.
+ */
+const LITERAL_ALLOW = {
+  "vocabulary_pack.js": "the generated twin of the pack itself",
+  "artwork_style_pack.js":
+    "a generated pack twin; sync-artwork-styles.mjs is its gate",
+  "caption_voice_pack.js":
+    "a generated pack twin; sync-caption-voice.mjs is its gate",
+  "artwork_prompt_lib.js":
+    "a PARTIAL time-of-day table keyed on the vocabulary with a declared " +
+    "fallback, not a second statement of it: an unlisted kind falls through " +
+    "rather than becoming a legal value. The cruise words in those keys are " +
+    "gap C43, which Phase G owns.",
+  "caption_lib.js":
+    "a SUBSET of occasion kinds (the meal and show slots), not the list. " +
+    "Same C43 ownership as artwork_prompt_lib.js.",
+}
+
+function hookFiles() {
+  const dir = join(root, "host/pb_hooks")
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".js") && f !== "package.json")
+    .sort()
+}
+
+/**
+ * A comparison is a USE of one value, never a copy of the list. Stripping the
+ * operand of `=== "x"` (and its three siblings) before the sweep is what keeps
+ * a two-branch `kind === "dinner" || kind === "show"` out of the offender list
+ * while a re-stated table stays in it.
+ */
+function withoutComparisons(line) {
+  return line.replace(/[!=]==?\s*"[^"]*"/g, "")
+}
+
+/** Lines this value appears on, quoted or as a bare object key. */
+function linesOf(lines, value) {
+  const quoted = '"' + value + '"'
+  const bareKey = new RegExp("(^|[{,])\\s*" + value + "\\s*:")
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = withoutComparisons(lines[i])
+    if (line.indexOf(quoted) >= 0 || bareKey.test(line)) out.push(i)
+  }
+  return out
+}
+
+/**
+ * A COPY of a list is a contiguous run; a USE of one value is scattered. So the
+ * sweep asks whether three distinct values of one enumeration sit inside a
+ * six-line window - which a branch on two kinds (`kind === "dinner" ||
+ * kind === "show"`) never reaches and a re-stated table always does.
+ */
+const WINDOW = 6
+
+function holdsCopy(text, values) {
+  const lines = text.split(/\r?\n/)
+  const marks = []
+  for (const value of values) {
+    for (const line of linesOf(lines, value)) marks.push({ line, value })
+  }
+  marks.sort((a, b) => a.line - b.line)
+  for (let i = 0; i < marks.length; i++) {
+    const seen = new Set()
+    for (let j = i; j < marks.length && marks[j].line - marks[i].line < WINDOW; j++) {
+      seen.add(marks[j].value)
+    }
+    if (seen.size >= 3) return true
+  }
+  return false
+}
+
+describe("no hook file holds a second copy of an enumeration (S25)", () => {
+  const offenders = new Map()
+  for (const file of hookFiles()) {
+    const text = readFileSync(join(root, "host/pb_hooks", file), "utf8")
+    for (const key of Object.keys(SELECT_OF)) {
+      if (holdsCopy(text, pack[key])) {
+        if (!offenders.has(file)) offenders.set(file, [])
+        offenders.get(file).push(key)
+      }
+    }
+  }
+
+  it("sweeps every hook file and finds only allowlisted copies (expected)", () => {
+    const unlisted = [...offenders.keys()].filter(
+      (f) => !Object.prototype.hasOwnProperty.call(LITERAL_ALLOW, f)
+    )
+    assert.deepEqual(
+      unlisted,
+      [],
+      "these hook files spell an enumeration out instead of reading the " +
+        "vocabulary pack: " +
+        unlisted.join(", ")
+    )
+  })
+
+  it("keeps no dead allowlist entry (edge)", () => {
+    for (const file of Object.keys(LITERAL_ALLOW)) {
+      assert.ok(
+        offenders.has(file),
+        file + " is allowlisted but no longer spells an enumeration out"
+      )
+    }
+  })
+})

@@ -8,14 +8,17 @@
  * Date helpers here are the single pure source of truth for day math.
  */
 
-/** Default watch offsets (days before expires_on) when document.watch_rule is empty. */
-var DEFAULT_WATCH = {
-  passport: [365, 180],
-  visa: [90, 30],
-  insurance: [60, 14],
-  boarding_pass: [14, 3],
-  other: [30],
-}
+/**
+ * Default watch offsets (days before expires_on) when document.watch_rule is
+ * empty, one row per `documents.kind`.
+ *
+ * TDD step 2b.1 (gap S25): this table and the `documents.kind` select column
+ * were written separately, so a new document type was two edits and nothing
+ * compared them. sync-vocabulary.mjs refuses a pack whose offsets do not cover
+ * every kind, and host/tests/schema/vocabulary_twin.test.js refuses a pack
+ * whose kinds are not the column's.
+ */
+var DEFAULT_WATCH = require("./vocabulary_pack.js").default_watch
 
 function parseUTC(iso) {
   if (!iso || typeof iso !== "string") return null

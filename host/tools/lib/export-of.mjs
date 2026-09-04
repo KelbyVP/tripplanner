@@ -91,6 +91,8 @@ export const EXPORT_OF = {
   "sync-pack-twin.mjs": { scope: "never", why: "the shared twin helper" },
   "sync-packing-climate.mjs": { scope: "never", why: "pack JSON to JS twin" },
   "sync-walk-methods.mjs": { scope: "never", why: "pack JSON to JS twin" },
+  "sync-timeline.mjs": { scope: "never", why: "pack JSON to JS twin" },
+  "sync-vocabulary.mjs": { scope: "never", why: "pack JSON to JS twin" },
 }
 
 /** The declared class, or "" when the tool is not in the table. */

@@ -137,6 +137,8 @@ try {
     @{ Script = "host/tools/sync-caption-voice.mjs"; Fail = "caption voice JSON/JS twin drift (sync-caption-voice failed)"; LogName = "sync-caption-voice" },
     @{ Script = "host/tools/sync-caption-facts.mjs"; Fail = "caption facts JSON/JS twin drift (sync-caption-facts failed)"; LogName = "sync-caption-facts" },
     @{ Script = "host/tools/sync-walk-methods.mjs"; Fail = "walk method JSON/JS twin drift (sync-walk-methods failed)"; LogName = "sync-walk-methods" },
+    @{ Script = "host/tools/sync-vocabulary.mjs"; Fail = "vocabulary pack JSON/JS twin drift (sync-vocabulary failed)"; LogName = "sync-vocabulary" },
+    @{ Script = "host/tools/sync-timeline.mjs"; Fail = "timeline pack JSON/JS twin drift (sync-timeline failed)"; LogName = "sync-timeline" },
     @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {
@@ -277,6 +279,7 @@ try {
     "host/tests/timeline/timeline.test.js",
     "host/tests/timeline/lib_gaps.test.js",
     "host/tests/timeline/ship_time_offset.test.js",
+    "host/tests/timeline/occasion_pack.test.js",
     "host/tests/packing/covers_branches.test.js",
     "host/tests/packing/climate.test.js",
     "host/tests/packing/formality.test.js",
@@ -350,6 +353,7 @@ try {
     "host/tests/tools/twin_parity.test.js",
     "host/tests/tools/ops_file_list.test.js",
     "host/tests/tools/test_list.test.js",
+    "host/tests/tools/domain_pack_validators.test.js",
     "host/tests/tools/duplication_gate.test.js",
     "host/tests/tools/local_instance.test.js",
     "host/tests/tools/provider_registry.test.js",
@@ -362,6 +366,7 @@ try {
     "host/tests/docs/phase4_capture.test.js",
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
+    "host/tests/schema/vocabulary_twin.test.js",
     "host/tests/pipeline/contract.test.js",
     "host/tests/pipeline/resolve.test.js",
     "host/tests/pipeline/load.test.js",

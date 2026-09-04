@@ -6,21 +6,19 @@
  */
 
 var cash = require("./cash_planner_lib.js")
+var vocab = require("./vocabulary_pack.js")
+var timelinePack = require("./timeline_pack.js")
+var EVENING = timelinePack.evening_dress
 
-var OCCASION_KINDS = [
-  "excursion",
-  "dinner",
-  "show",
-  "pool",
-  "transit",
-  "lunch",
-  "other",
-]
-
-var DAY_KINDS = ["port", "sea", "drive", "rest", "embark", "disembark"]
-
-var EXPOSURE = ["indoor", "outdoor", "mixed"]
-var ACTIVITY_LEVEL = ["low", "moderate", "high"]
+// TDD step 2b.1 (gap S25). These four lists were spelled here AND on the
+// matching select column in host/pb_migrations, with nothing comparing them, so
+// a new day kind or occasion kind was two edits that could land one at a time.
+// The vocabulary pack is the one source and
+// host/tests/schema/vocabulary_twin.test.js holds the columns to it.
+var OCCASION_KINDS = vocab.occasion_kinds
+var DAY_KINDS = vocab.day_kinds
+var EXPOSURE = vocab.exposure
+var ACTIVITY_LEVEL = vocab.activity_level
 
 var TIME_RE = /^(\d{2}):(\d{2})$/
 
@@ -77,150 +75,22 @@ function daysBetweenInclusive(start, end) {
 
 /**
  * Templates by day.kind (Brief 05 K8). Times zero-padded.
- */
-/**
- * Templates by day.kind. Each draft has stable template_id (not Escape-specific).
- * Natural uniqueness per day: kind + start (or template_id in seed maps).
+ *
+ * TDD step 2b.2 (gap S19): this was a 140-line if-chain holding twelve
+ * templates, and it fell off the end for `drive` and `rest` - both legal
+ * `days.kind` values - so a legal day kind produced no occasions and nothing
+ * said so. The templates are pack data now, sync-timeline.mjs refuses a pack
+ * that leaves any day kind undeclared, and a copy is handed back so a caller
+ * that edits a draft cannot edit the pack every later caller reads.
  */
 function defaultOccasionsForDayKind(kind) {
-  var k = String(kind || "")
-  if (k === "port") {
-    return [
-      {
-        template_id: "port.transit.ashore",
-        kind: "transit",
-        label: "Ashore / tender",
-        start: "08:00",
-        end: "09:00",
-        dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "moderate",
-      },
-      {
-        template_id: "port.excursion",
-        kind: "excursion",
-        label: "Port time / excursion",
-        start: "09:00",
-        end: "14:00",
-        dress_code: "active / sportswear",
-        exposure: "outdoor",
-        activity_level: "high",
-      },
-      {
-        template_id: "port.lunch",
-        kind: "lunch",
-        label: "Lunch ashore",
-        start: "13:00",
-        end: "14:30",
-        dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "low",
-      },
-      {
-        template_id: "port.transit.return",
-        kind: "transit",
-        label: "Return to ship",
-        start: "15:00",
-        end: "16:30",
-        dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "moderate",
-      },
-      {
-        template_id: "port.dinner",
-        kind: "dinner",
-        label: "Dinner onboard",
-        start: "18:30",
-        end: "21:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-      {
-        template_id: "port.show",
-        kind: "show",
-        label: "Evening entertainment",
-        start: "20:30",
-        end: "22:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-    ]
+  var row = timelinePack.occasion_templates[String(kind || "")]
+  var templates = (row && row.templates) || []
+  var out = []
+  for (var i = 0; i < templates.length; i++) {
+    out.push(Object.assign({}, templates[i]))
   }
-  if (k === "sea") {
-    return [
-      {
-        template_id: "sea.pool",
-        kind: "pool",
-        label: "Pool / open deck",
-        start: "10:00",
-        end: "16:00",
-        dress_code: "casual",
-        exposure: "outdoor",
-        activity_level: "low",
-      },
-      {
-        template_id: "sea.dinner",
-        kind: "dinner",
-        label: "Dinner onboard",
-        start: "18:30",
-        end: "21:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-      {
-        template_id: "sea.show",
-        kind: "show",
-        label: "Show / theater",
-        start: "20:00",
-        end: "21:30",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-    ]
-  }
-  if (k === "embark") {
-    return [
-      {
-        template_id: "embark.transit",
-        kind: "transit",
-        label: "Embark / muster",
-        start: "14:00",
-        end: "17:00",
-        dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "moderate",
-      },
-      {
-        template_id: "embark.dinner",
-        kind: "dinner",
-        label: "First night dinner",
-        start: "18:30",
-        end: "21:00",
-        dress_code: "smart casual",
-        exposure: "indoor",
-        activity_level: "low",
-      },
-    ]
-  }
-  if (k === "disembark") {
-    return [
-      {
-        template_id: "disembark.transit",
-        kind: "transit",
-        label: "Disembark / transfer",
-        start: "06:30",
-        end: "10:00",
-        dress_code: "casual",
-        exposure: "mixed",
-        activity_level: "moderate",
-      },
-    ]
-  }
-  return []
+  return out
 }
 
 /**
@@ -249,8 +119,8 @@ function applyEveningSeaNights(day, drafts, opts) {
   var out = []
   for (var i = 0; i < drafts.length; i++) {
     var d = Object.assign({}, drafts[i])
-    if (d.kind === "show" || d.kind === "dinner") {
-      d.dress_code = "evening"
+    if (EVENING.kinds.indexOf(d.kind) >= 0) {
+      d.dress_code = EVENING.dress_code
     }
     out.push(d)
   }
@@ -468,7 +338,9 @@ function expandCalendar(start, end, existingDays) {
  */
 function materializeOccasionsForDay(day, opts) {
   var drafts = defaultOccasionsForDayKind(day.kind)
-  if (String(day.kind) === "sea") {
+  // Which day kinds take an evening night is pack data too, so a road trip
+  // adding one is a pack row rather than a second `=== "sea"` in this file.
+  if (EVENING.day_kinds.indexOf(String(day.kind)) >= 0) {
     drafts = applyEveningSeaNights(day, drafts, opts)
   }
   return drafts

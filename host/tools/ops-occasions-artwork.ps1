@@ -53,6 +53,13 @@ $files = @(
   # check. Missing here, the first artwork write on the destination throws at
   # require time.
   "likeness_lib.js",
+  # TDD steps 2b.1 and 2b.2: timeline_lib.js and reminders_lib.js read their
+  # enumerations and their occasion templates from these two generated pack
+  # twins instead of holding their own copies. Ship the libs without the
+  # packs and the first days or documents write on the destination throws
+  # at require time.
+  "vocabulary_pack.js",
+  "timeline_pack.js",
   "timeline_lib.js",
   "cash_planner_lib.js",
   "cash_defaults_pack.js",

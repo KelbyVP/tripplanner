@@ -17,6 +17,7 @@ under you, and both were false on 2026-09-03. Measure them:
 git rev-list --count origin/master..HEAD                     # commits master lacks
 git rev-list --count origin/brief-14/group-positions..HEAD   # commits origin lacks
 gh pr list --state open                                      # open PRs, draft flag included
+git merge-base --is-ancestor <ref> origin/master             # exit 0 = that ref is on master
 ```
 
 PR **#67** was opened on 2026-08-31 for this branch into `master`; `gh pr view 67` answers what
@@ -285,9 +286,11 @@ Update on this page only: the blocked `K-n` table when an item closes or a new o
 `B-n` queue when work lands or a dependency moves, and the branch line at the top when the working
 branch changes.
 
-Never write a commit count, a push state, or a PR state into this page or into `CLAUDE.md`. Name
-the command instead. `host/tests/docs/state_truth.test.js` fails the server gate on a literal
-ahead-of-master count, on a claim that a branch has reached no pull request or has yet to reach
-origin, on a second wave table here, on a second blocked list in `CLAUDE.md`, and on any `docs/`
-path either file cites that is not on disk. The forbidden wordings are listed in that file's
-`ROTTING_CLAIMS`, each with the reason it is there.
+Never write a commit count, a push state, a merge state, or a PR state into this page or into
+`CLAUDE.md`. Name the command instead. `host/tests/docs/state_truth.test.js` fails the server gate
+on a literal ahead-of-master count, on a claim that a branch has reached no pull request, has yet
+to reach origin, or has yet to reach `master`, on a second wave table here, on a second blocked
+list in `CLAUDE.md`, and on any `docs/` path either file cites that is not on disk. The forbidden
+wordings are listed in that file's `ROTTING_CLAIMS`, each with the reason it is there. It reads
+prose and cannot tell a quotation from a claim, so name the measured answer rather than restating
+the wrong one.
