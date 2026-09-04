@@ -673,8 +673,8 @@ Every phase is test-first. Measured in waves, verification cycles, owner decisio
 5. **Next:** design brief 10.
 6. Phases 1, 2, and 2b (2 and 2b beside 1).
 7. Phase G.
-8. Phase 5 steps 5.0–5.5 (5.1 and 5.3 gate 3.5/3.6; 5.4 and 5.5 gate Phase 4).
-9. Phase 3 steps 3.5–3.12; Phase 4 beside them.
+8. Phase 5 steps 5.0–5.5 (5.1 and 5.3 gate 3.5/3.6). 5.4 and 5.5 are extractions of what Brief 15 already built on the interim seams named in Phase 4, not preconditions of it.
+9. Phase 3 steps 3.5–3.12. Phase 4 ran ahead of this wave: 4.1–4.5 are in the tree, and only 4.7 waits on 3.6.
 10. Phase 5 steps 5.6–5.10.
 11. Briefs 11–18. Wave 11 executes each brief's PR plan verbatim. Brief 15: PR 0–10 (PR 0 restates Phase P, adds nothing). Brief 18: PR 1–7.
 
@@ -688,7 +688,7 @@ Every phase is test-first. Measured in waves, verification cycles, owner decisio
 | 6 | Phase 1; Phase 2; Phase 2b | Steps 1.2 (autodate half + C46 comparator tail), 1.5, 2.1, 2.2, and 2.4 committed on `recovery/i3-rewire-2026-08-22`, not yet merged to `master` |
 | 7 | Phase G | |
 | 8 | Phase 5 steps 5.0–5.5 | |
-| 9 | Phase 3 steps 3.5–3.12; Phase 4 | |
+| 9 | Phase 3 steps 3.5–3.12; Phase 4 | Phase 4 steps 4.1, 4.2, 4.3, 4.4 and 4.5 **Done** ahead of this wave (Brief 15, and Brief 13 for 4.5); 4.6 and 4.7 open. Phase 3 not started. |
 | 10 | Phase 5 steps 5.6–5.10 | |
 | 11 | Design briefs 11–18 | |
 

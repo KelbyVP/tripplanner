@@ -187,12 +187,76 @@ describe("TDD Phase 4 states nothing about capture the tree contradicts", () => 
     ]
     for (const [step, seam] of interim) {
       if (!existsSync(join(root, seam))) continue
+      // A clause ends at `;`, `)`, `|` or the line, never at a `.`: every step
+      // id carries a dot, so `[^.]*` stopped at the first one and let
+      // "Depends on 3.5 and 5.4" through the guard written to forbid it.
       assert.ok(
-        !new RegExp(`[Dd]epends on[^.]*\\b${step.replace(".", "\\.")}\\b`).test(pre),
+        !new RegExp(`[Dd]epends on[^;)|\\n]*\\b${step.replace(".", "\\.")}\\b`).test(pre),
         `Phase 4 cannot depend on ${step}: it shipped ahead of it on the interim seam ${seam}`
       )
       assert.ok(pre.includes(seam), `the preamble must name the interim seam ${seam}`)
     }
+  })
+
+  /**
+   * The preamble check above reads one paragraph. The claim it forbids was
+   * written twice: the Phase 4 preamble said "Depends on 5.4 and 5.5" and the
+   * order-of-work list said "5.4 and 5.5 gate Phase 4" two hundred lines
+   * earlier. A guard scoped to one section leaves the other copy standing, so
+   * this one sweeps the whole document. A clause ends at `;`, `)` or `|`, so
+   * "5.1 and 5.3 gate 3.5/3.6" in the same parenthesis is not read as a claim
+   * about Phase 4.
+   */
+  it("no line anywhere claims 5.4 or 5.5 gates Phase 4 (error)", () => {
+    const interim = [
+      ["5.4", "client/capture/CaptureSources.h"],
+      ["5.5", "client/speech/SpeechController.cpp"],
+    ]
+    const bad = []
+    const lines = text.split(/\r?\n/)
+    for (const [step, seam] of interim) {
+      if (!existsSync(join(root, seam))) continue
+      const id = step.replace(".", "\\.")
+      const forward = new RegExp(`\\b${id}\\b[^;)|]*\\bgates?\\b[^;)|]*Phase 4\\b`)
+      const backward = new RegExp(
+        `Phase 4\\b[^;)|]*\\b(?:depends on|needs|waits on|blocked by)\\b[^;)|]*\\b${id}\\b`
+      )
+      lines.forEach((line, i) => {
+        if (forward.test(line) || backward.test(line))
+          bad.push(
+            `${TDD}:${i + 1} says ${step} gates Phase 4, which shipped ahead of it on ${seam}: ` +
+              line.trim()
+          )
+      })
+    }
+    assert.deepEqual(bad, [], bad.join("\n"))
+  })
+
+  /**
+   * The wave table is the other place the plan states Phase 4's state. Its
+   * Status cell was blank while five of the seven rows were already in the
+   * tree, which reads as unstarted.
+   */
+  it("the wave table records every Done Phase 4 step (error)", () => {
+    const doneIds = [...phase4.rows].filter(([, cell]) => isDone(cell)).map(([id]) => id)
+    if (doneIds.length === 0) return
+    const header = text.indexOf("| Wave | Runs | Status |")
+    assert.notEqual(header, -1, "no | Wave | Runs | Status | table")
+    const rest = text.slice(header)
+    const table = rest.slice(0, rest.indexOf("\n\n"))
+    const row = table.split(/\r?\n/).find((line) => {
+      const cells = line.split("|").map((c) => c.trim())
+      return cells.length >= 5 && /^\d+$/.test(cells[1]) && cells[2].includes("Phase 4")
+    })
+    assert.ok(row, "the wave table must carry a row that runs Phase 4")
+    const status = row.split("|").map((c) => c.trim())[3]
+    const missing = doneIds.filter((id) => !status.includes(id))
+    assert.deepEqual(
+      missing,
+      [],
+      `Phase 4 steps ${missing.join(", ")} are Done in the section 8 table, so the wave ` +
+        `row that runs Phase 4 may not omit them: ${row}`
+    )
   })
 
   it("the S15 gap row records Brief 19 as the owner (error)", () => {
