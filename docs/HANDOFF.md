@@ -250,7 +250,9 @@ inside its loop before the serve arguments and retries, so applying the migratio
 takes to come up. Four files travel together to `Z:\Dad\Coding\TripPlanner\pb\`:
 `host/tools/register-and-start.ps1`, `host/tools/start-pocketbase.ps1`,
 `host/tools/pb-serve-guard.ps1` and `host/tools/serve-guard.mjs` - the launcher dot-sources the
-guard, so a start script deployed without it does not boot. Apply migrations first with
+guard, so a start script deployed without it does not serve. It does say so: the launcher writes
+`NOT SERVING: missing ...pb-serve-guard.ps1` to `pb-launcher.log` and retries every 30 s, so
+copying the missing file is all it takes to come up. Apply migrations first with
 `node migrate-up.mjs --data <pb_data>` on a stopped service.
 
 Shipped ops scripts still on the tree: `host/tools/ops-brief03-closeout.ps1`,

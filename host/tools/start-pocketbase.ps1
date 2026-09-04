@@ -11,14 +11,28 @@ $bind = "100.102.12.105:${port}"
 $root = "Z:\Dad\Coding\TripPlanner\pb"
 $exe  = Join-Path $root "pocketbase.exe"
 $log  = Join-Path $root "pb-launcher.log"
-# Gap C16's residual: `serve` applies pending migrations, so a start is the
-# migration event unless something stops it. It travels beside this file in
-# both layouts (pb\ on SERVER-2019, host\tools\ in the repo).
-. (Join-Path $PSScriptRoot "pb-serve-guard.ps1")
 
 function Write-Log([string]$m) {
   ("{0} {1}" -f (Get-Date -Format o), $m) | Out-File -FilePath $log -Append -Encoding utf8
 }
+
+# Gap C16's residual: `serve` applies pending migrations, so a start is the
+# migration event unless something stops it. The guard travels beside this file
+# in both layouts (pb\ on SERVER-2019, host\tools\ in the repo).
+#
+# Dot-sourced HERE, below Write-Log and behind a retry, not at the top of the
+# file: a deploy that copied the start scripts and forgot pb-serve-guard.ps1
+# would otherwise throw before the first log line, and the scheduled task would
+# exit leaving pb-launcher.log with nothing in it - down, silently, with nothing
+# retrying. A pending migration already comes up on its own once migrate-up.mjs
+# runs; the guard's own absence gets the same treatment, and says so in the log.
+$serveGuard = Join-Path $PSScriptRoot "pb-serve-guard.ps1"
+while (-not (Test-Path $serveGuard)) {
+  Write-Log ("NOT SERVING: missing " + $serveGuard +
+    " - it must be deployed beside start-pocketbase.ps1 (gap C16)")
+  Start-Sleep -Seconds 30
+}
+. $serveGuard
 
 function ListenerPid {
   $c = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |

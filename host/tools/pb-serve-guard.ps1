@@ -70,14 +70,49 @@ function Test-PendingMigrations {
     return @{ Ok = $false; Text = "REFUSE serve-guard: missing serve-guard.mjs at $GuardScript" }
   }
 
+  # Resolve node ourselves. The call below runs under Continue, and under
+  # Continue an unresolvable command name writes an error record instead of
+  # throwing - which would leave $LASTEXITCODE holding some earlier command's
+  # 0 and hand back Ok on a box with no node at all.
+  $nodeCmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+  if (-not $nodeCmd) {
+    return @{ Ok = $false; Text = "REFUSE serve-guard: node is not on PATH" }
+  }
+
+  # $ErrorActionPreference is NOT this guard's to inherit, and both production
+  # start scripts set it to Stop at the top of the file. Windows PowerShell 5.1
+  # turns every stderr line of a native command under `2>&1` into an
+  # ErrorRecord, and under Stop that ErrorRecord is a TERMINATING error.
+  # node:sqlite prints "ExperimentalWarning: SQLite is an experimental feature"
+  # to stderr on EVERY run, so under Stop this threw before it ever saw an exit
+  # code, the catch below classified it as "could not run node", and the guard
+  # refused every start - including the ones it exists to permit. A guard whose
+  # answer depends on the caller's preference variable is not a guard.
   $out = ""
+  $err = ""
+  $code = 0
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   try {
-    $out = (& node $GuardScript --data $DataDir --migrations $MigrationsDir 2>&1 | Out-String).Trim()
+    $lines = & $nodeCmd.Path $GuardScript --data $DataDir --migrations $MigrationsDir 2>&1
+    $code = $LASTEXITCODE
+    $out = (($lines |
+      Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) | Out-String).Trim()
+    $err = (($lines |
+      Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } |
+      ForEach-Object { $_.ToString() }) | Out-String).Trim()
   } catch {
     return @{ Ok = $false; Text = ("REFUSE serve-guard: could not run node " + $GuardScript + ": " + $_.Exception.Message) }
+  } finally {
+    $ErrorActionPreference = $prevEap
   }
-  if ($LASTEXITCODE -ne 0) {
-    if (-not $out) { $out = "REFUSE serve-guard: node exited $LASTEXITCODE with no output" }
+  if ($code -ne 0) {
+    # stdout carries every refusal the guard classified itself. stderr is the
+    # fallback for the ones it could not - a node stack trace is the only thing
+    # the operator has to act on there, so it must not be dropped.
+    if (-not $out) { $out = $err }
+    if (-not $out) { $out = "REFUSE serve-guard: node exited $code with no output" }
     return @{ Ok = $false; Text = $out }
   }
   return @{ Ok = $true; Text = $out }

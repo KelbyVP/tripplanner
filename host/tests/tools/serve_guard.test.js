@@ -458,6 +458,80 @@ describe("serve-guard: the PowerShell half both ops scripts dot-source", () => {
       rmSync(dataDir, { recursive: true, force: true })
     }
   })
+
+  /**
+   * Both production start paths set `$ErrorActionPreference = "Stop"` at the
+   * top of the file, above the dot-source, so the guard NEVER runs under the
+   * default Continue this suite used to test it with.
+   *
+   * Windows PowerShell 5.1 turns each stderr line of a native command into an
+   * ErrorRecord when the call carries `2>&1`, and under Stop that ErrorRecord
+   * is a TERMINATING error. `node:sqlite` prints "ExperimentalWarning: SQLite
+   * is an experimental feature" to stderr on every single run, so the guard
+   * threw NativeCommandError, its own catch classified that as "could not run
+   * node", and it refused every start - including the ones it exists to
+   * permit. A guard whose answer depends on the caller's preference variable
+   * is not a guard.
+   */
+  it("returns Ok under the Stop preference both start paths set (error)", () => {
+    const migDir = fixtureMigrations(["001_a.js"])
+    const dataDir = fixtureData(["001_a.js"])
+    try {
+      const r = runPs("$ErrorActionPreference = 'Stop'; " + testPendingScript(dataDir, migDir))
+      assert.equal(r.status, 0, r.stdout + r.stderr)
+      assert.match(r.stdout, /OK/)
+    } finally {
+      rmSync(migDir, { recursive: true, force: true })
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  /**
+   * And the line the operator reads is the guard's line, not node's stderr
+   * merged into it. pb-launcher.log is the only record a scheduled task
+   * leaves; an ExperimentalWarning pasted ahead of the verdict is what makes
+   * that log unreadable at the moment it matters.
+   */
+  it("the reported text is the guard's own line, with no stderr merged in (edge)", () => {
+    const migDir = fixtureMigrations(["001_a.js"])
+    const dataDir = fixtureData(["001_a.js"])
+    try {
+      const r = runPs("$ErrorActionPreference = 'Stop'; " + testPendingScript(dataDir, migDir))
+      assert.equal(r.status, 0, r.stdout + r.stderr)
+      assert.ok(
+        r.stdout.trim().startsWith("OK serve-guard:"),
+        "text carries something ahead of the verdict: " + JSON.stringify(r.stdout)
+      )
+      assert.doesNotMatch(r.stdout, /ExperimentalWarning/)
+    } finally {
+      rmSync(migDir, { recursive: true, force: true })
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  /**
+   * A refusal still has to carry node's stderr when node itself broke, or the
+   * operator gets an exit code and nothing to act on.
+   */
+  it("an unclassified node failure still reports what node printed (error)", () => {
+    const migDir = fixtureMigrations(["001_a.js"])
+    const dataDir = fixtureData(["001_a.js"])
+    const broken = join(mkdtempSync(join(tmpdir(), "tp-guard-broken-")), "serve-guard.mjs")
+    writeFileSync(broken, "throw new Error('deliberate boom')\n")
+    try {
+      const r = runPs(
+        "$ErrorActionPreference = 'Stop'; . '" + guardPs1.replace(/'/g, "''") + "'; " +
+          "$r = Test-PendingMigrations -DataDir '" + dataDir + "' -MigrationsDir '" + migDir +
+          "' -GuardScript '" + broken.replace(/'/g, "''") + "'; " +
+          "Write-Host $r.Text; if ($r.Ok) { exit 0 } else { exit 3 }"
+      )
+      assert.equal(r.status, 3, r.stdout + r.stderr)
+      assert.match(r.stdout, /deliberate boom/)
+    } finally {
+      rmSync(migDir, { recursive: true, force: true })
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe("serve-guard: both production start paths run it before they touch the listener", () => {
@@ -497,6 +571,44 @@ describe("serve-guard: both production start paths run it before they touch the 
     // letting serve apply them there is the point. C16 is about the production
     // instance, whose restart must never be the migration event.
     assert.doesNotMatch(read("host/tools/pb-local.ps1"), /Test-PendingMigrations/)
+  })
+
+  it("both start paths run the guard under Stop, which is why the Stop case is tested (edge)", () => {
+    // The premise of "returns Ok under the Stop preference both start paths
+    // set" above. If either script ever stops setting Stop, that test still
+    // passes while testing a preference nothing uses - so pin the premise here
+    // instead of leaving it in a comment.
+    for (const rel of ["host/tools/start-pocketbase.ps1", "host/tools/register-and-start.ps1"]) {
+      const src = read(rel)
+      const eapAt = src.indexOf('$ErrorActionPreference = "Stop"')
+      assert.ok(eapAt > 0, rel + " no longer sets $ErrorActionPreference = \"Stop\"")
+      assert.ok(
+        eapAt < src.indexOf("pb-serve-guard.ps1"),
+        rel + " dot-sources the guard before it sets its error preference"
+      )
+    }
+  })
+
+  it("start-pocketbase.ps1 logs and retries a missing guard file rather than dying (error)", () => {
+    // A deploy that copied the two start scripts and forgot pb-serve-guard.ps1
+    // used to throw on the dot-source at the top of the file - above Write-Log,
+    // so the scheduled task exited with pb-launcher.log holding nothing at all,
+    // and nothing retried. That is down, silently, on the exact deploy step
+    // this change introduces. A pending migration retries; so must this.
+    const src = read("host/tools/start-pocketbase.ps1")
+    const logAt = src.indexOf("function Write-Log")
+    const dotAt = src.indexOf(". $serveGuard")
+    assert.ok(logAt > 0, "start-pocketbase.ps1 no longer defines Write-Log")
+    assert.ok(dotAt > 0, "start-pocketbase.ps1 no longer dot-sources $serveGuard")
+    assert.ok(
+      logAt < dotAt,
+      "start-pocketbase.ps1 dot-sources the guard before Write-Log exists, so a " +
+        "half-copied deploy leaves pb-launcher.log empty"
+    )
+    const block = src.slice(logAt, dotAt)
+    assert.match(block, /Test-Path \$serveGuard/, "the missing guard is not detected before the dot-source")
+    assert.match(block, /Write-Log/, "a missing guard writes no line to pb-launcher.log")
+    assert.match(block, /Start-Sleep/, "a missing guard does not retry")
   })
 
   it("the deployed layout can find the guard beside the launcher (edge)", () => {
