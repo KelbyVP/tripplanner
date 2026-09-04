@@ -6,8 +6,11 @@
 //      mid-write destroyed the last-good file, which is the one thing
 //      DayIdentityCache.h promises never happens. The server fixed exactly this
 //      defect once already, in writeJsonAtomic; this is that fix on the client.
-//   2. LeaveByCache   - one file per date, snapshot plus inputs plus the engine
-//      version, so a sea day can never inherit Halifax's answer.
+//   2. LeaveByCache   - one record per date, snapshot plus inputs plus the
+//      engine version, so a sea day can never inherit Halifax's answer. TDD 01
+//      Phase 3 step 3.5 moved those records off this class's own file layout
+//      and into the shared kvp_store; what a date resolves to did not change,
+//      and the cases below are the proof.
 //
 // Temp roots throughout. No network, no PocketBase.
 #include "TpNoModalDialogs.h"
@@ -18,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -34,6 +38,8 @@
 #include "JsonFileStore.h"
 #include "LeaveByCache.h"
 #include "LeaveByTypes.h"
+
+#include <kvp/core/atomicfile.h>
 
 namespace {
 
@@ -187,6 +193,52 @@ DayIdentitySnapshot twoDayCalendar()
     return snap;
 }
 
+/// Every record in the store's collection file, read as raw JSON.
+///
+/// The cases below check what is ON DISK and what a read makes of it, so they
+/// go to the file rather than through the store - a reader that hid a field's
+/// absence behind its own schema would prove nothing.
+QJsonArray recordsIn(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll())
+        .object()
+        .value(QStringLiteral("records"))
+        .toArray();
+}
+
+QJsonObject recordFor(const QString &path, const QDate &date)
+{
+    const QString key = date.toString(Qt::ISODate);
+    for (const QJsonValue &value : recordsIn(path)) {
+        const QJsonObject row = value.toObject();
+        if (row.value(QStringLiteral("date")).toString() == key)
+            return row;
+    }
+    return {};
+}
+
+/// Puts records back in the store's own file shape, bypassing the schema check.
+/// Several cases below are exactly the bodies the store would refuse, and a
+/// read has to fail closed on each of them however they got there.
+bool putRecords(const QString &path, const QJsonArray &records)
+{
+    QJsonObject body;
+    body.insert(QStringLiteral("version"), 1);
+    body.insert(QStringLiteral("collection"), QStringLiteral("leave_by_answers"));
+    body.insert(QStringLiteral("records"), records);
+    return writeRaw(path, QJsonDocument(body).toJson());
+}
+
+bool putRecord(const QString &path, const QJsonObject &record)
+{
+    QJsonArray records;
+    records.append(record);
+    return putRecords(path, records);
+}
+
 QString readSource(const QString &relative)
 {
     QFile source(QStringLiteral(TP_REPO_ROOT) + QLatin1Char('/') + relative);
@@ -218,10 +270,10 @@ private slots:
 
     // ------------------------------------------------------- LeaveByCache ----
     void writeThenReadRoundTripsEverySnapshotFieldAndEveryInput();
-    void theFileIsTheDateUnderTheRoot();
+    void oneFileHoldsEveryDateUnderTheRoot();
     void theBodyNamesAndTypesEveryKeyAndCarriesNoBag();
     void theCacheHoldsNoGroupRowsNoDemoOffsetAndNoNotificationIds();
-    void aSecondDateWritesASecondFile();
+    void aSecondDateWritesASecondRecordInTheSameFile();
     void readOfADateWithNoFileLeavesTheCallersSnapshotAlone();
     void readOfAForeignEngineVersionIsAMiss();
     void readOfASnapshotMissingHasLeaveByIsAMiss();
@@ -229,8 +281,9 @@ private slots:
     void writeIsRefusedWhenThereIsNoLeaveBy();
     void writeIsRefusedForAnInvalidDate();
     void anEmptyRootNeitherWritesNorReads();
+    void setRootPointsTheSameCacheAtAnotherDirectory();
     void readWithNoOutputPointersIsAMiss();
-    void theHeaderNamesItselfAnInterimStore();
+    void theHeaderRecordsThatTheInterimStoreIsRetired();
 
     // -------------------------------------------- DayIdentityCache, moved ----
     void dayIdentityCacheCommitsThroughTheAtomicStore();
@@ -444,20 +497,24 @@ void TstLeaveByCache::writeThenReadRoundTripsEverySnapshotFieldAndEveryInput()
     compareInputs(backIn, halifax());
 }
 
-void TstLeaveByCache::theFileIsTheDateUnderTheRoot()
+void TstLeaveByCache::oneFileHoldsEveryDateUnderTheRoot()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     LeaveByCache cache(tmp.path());
 
-    const QString path = cache.filePath(QDate(2026, 9, 28));
+    const QString path = cache.filePath();
     QVERIFY(QFileInfo(path).isAbsolute());
-    QCOMPARE(QFileInfo(path).fileName(), QStringLiteral("2026-09-28.json"));
+    QCOMPARE(QFileInfo(path).fileName(), QStringLiteral("leave_by_answers.json"));
     QCOMPARE(QDir::cleanPath(QFileInfo(path).absolutePath()),
              QDir::cleanPath(QFileInfo(tmp.path()).absoluteFilePath()));
 
-    // An unusable date names no file at all, rather than a file called ".json".
-    QVERIFY(cache.filePath(QDate()).isEmpty());
+    // The date is the record key now rather than the file name, and a date with
+    // no answer still resolves to nothing at all.
+    QVERIFY(cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
+    QCOMPARE(recordFor(path, QDate(2026, 9, 28)).value(QStringLiteral("date")).toString(),
+             QStringLiteral("2026-09-28"));
+    QVERIFY(recordFor(path, QDate(2026, 9, 30)).isEmpty());
 }
 
 void TstLeaveByCache::theBodyNamesAndTypesEveryKeyAndCarriesNoBag()
@@ -468,11 +525,11 @@ void TstLeaveByCache::theBodyNamesAndTypesEveryKeyAndCarriesNoBag()
     const LeaveBySnapshot snap = halifaxSnapshot();
     QVERIFY(cache.write(QDate(2026, 9, 28), snap, halifax()));
 
-    QJsonObject body;
-    QVERIFY(JsonFileStore::read(cache.filePath(QDate(2026, 9, 28)), &body));
+    QJsonObject body = recordFor(cache.filePath(), QDate(2026, 9, 28));
     QCOMPARE(sortedKeys(body),
-             (QStringList{QStringLiteral("engine_version"), QStringLiteral("inputs"),
-                          QStringLiteral("inputs_hash"), QStringLiteral("snapshot")}));
+             (QStringList{QStringLiteral("date"), QStringLiteral("engine_version"),
+                          QStringLiteral("inputs"), QStringLiteral("inputs_hash"),
+                          QStringLiteral("snapshot")}));
     QCOMPARE(body.value(QStringLiteral("engine_version")).toInt(-1), kEngineVersion);
     QCOMPARE(body.value(QStringLiteral("inputs_hash")).toString(), snap.inputsHash);
 
@@ -507,7 +564,7 @@ void TstLeaveByCache::theBodyNamesAndTypesEveryKeyAndCarriesNoBag()
     blind.shipTimeOffsetMin.reset();
     blind.arrivalMin.reset();
     QVERIFY(cache.write(QDate(2026, 9, 28), snap, blind));
-    QVERIFY(JsonFileStore::read(cache.filePath(QDate(2026, 9, 28)), &body));
+    body = recordFor(cache.filePath(), QDate(2026, 9, 28));
     const QJsonObject inputs = body.value(QStringLiteral("inputs")).toObject();
     QVERIFY(inputs.value(QStringLiteral("ship_time_offset_min")).isNull());
     QVERIFY(inputs.value(QStringLiteral("arrival_min")).isNull());
@@ -529,7 +586,7 @@ void TstLeaveByCache::theCacheHoldsNoGroupRowsNoDemoOffsetAndNoNotificationIds()
     LeaveByCache cache(tmp.path());
     QVERIFY(cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
 
-    QFile file(cache.filePath(QDate(2026, 9, 28)));
+    QFile file(cache.filePath());
     QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString text = QString::fromUtf8(file.readAll());
     file.close();
@@ -537,7 +594,7 @@ void TstLeaveByCache::theCacheHoldsNoGroupRowsNoDemoOffsetAndNoNotificationIds()
         QVERIFY2(!text.contains(QString::fromLatin1(banned), Qt::CaseInsensitive), banned);
 }
 
-void TstLeaveByCache::aSecondDateWritesASecondFile()
+void TstLeaveByCache::aSecondDateWritesASecondRecordInTheSameFile()
 {
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -553,8 +610,8 @@ void TstLeaveByCache::aSecondDateWritesASecondFile()
     QVERIFY(cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
     QVERIFY(cache.write(QDate(2026, 9, 29), sydneySnap, sydney));
     QCOMPARE(entriesIn(tmp.path()),
-             (QStringList{QStringLiteral("2026-09-28.json"),
-                          QStringLiteral("2026-09-29.json")}));
+             QStringList{QStringLiteral("leave_by_answers.json")});
+    QCOMPARE(recordsIn(cache.filePath()).size(), 2);
 
     LeaveBySnapshot backSnap;
     LeaveByInputs backIn;
@@ -589,11 +646,11 @@ void TstLeaveByCache::readOfAForeignEngineVersionIsAMiss()
     LeaveByCache cache(tmp.path());
     QVERIFY(cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
 
-    QJsonObject body;
-    const QString path = cache.filePath(QDate(2026, 9, 28));
-    QVERIFY(JsonFileStore::read(path, &body));
+    const QString path = cache.filePath();
+    QJsonObject body = recordFor(path, QDate(2026, 9, 28));
+    QVERIFY(!body.isEmpty());
     body.insert(QStringLiteral("engine_version"), kEngineVersion + 1);
-    QVERIFY(JsonFileStore::write(path, body));
+    QVERIFY(putRecord(path, body));
 
     LeaveBySnapshot backSnap;
     LeaveByInputs backIn;
@@ -608,13 +665,12 @@ void TstLeaveByCache::readOfASnapshotMissingHasLeaveByIsAMiss()
     LeaveByCache cache(tmp.path());
     QVERIFY(cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
 
-    QJsonObject body;
-    const QString path = cache.filePath(QDate(2026, 9, 28));
-    QVERIFY(JsonFileStore::read(path, &body));
+    const QString path = cache.filePath();
+    QJsonObject body = recordFor(path, QDate(2026, 9, 28));
     QJsonObject snapshot = body.value(QStringLiteral("snapshot")).toObject();
     snapshot.remove(QStringLiteral("has_leave_by"));
     body.insert(QStringLiteral("snapshot"), snapshot);
-    QVERIFY(JsonFileStore::write(path, body));
+    QVERIFY(putRecord(path, body));
 
     LeaveBySnapshot backSnap;
     LeaveByInputs backIn;
@@ -626,20 +682,26 @@ void TstLeaveByCache::readOfABodyThatIsNotShapedLikeOneIsAMiss()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     LeaveByCache cache(tmp.path());
-    const QString path = cache.filePath(QDate(2026, 9, 28));
+    const QString path = cache.filePath();
 
     LeaveBySnapshot backSnap;
     LeaveByInputs backIn;
     QVERIFY(writeRaw(path, QByteArrayLiteral("{ not json")));
     QVERIFY(!cache.read(QDate(2026, 9, 28), &backSnap, &backIn));
 
+    // A file with no records array is not this store's file either, and a
+    // missing array must not read as an empty store.
+    QVERIFY(writeRaw(path, QByteArrayLiteral("{ \"records\": 7 }")));
+    QVERIFY(!cache.read(QDate(2026, 9, 28), &backSnap, &backIn));
+
     // Right version, but the snapshot is not an object at all.
     QJsonObject body;
+    body.insert(QStringLiteral("date"), QStringLiteral("2026-09-28"));
     body.insert(QStringLiteral("engine_version"), kEngineVersion);
     body.insert(QStringLiteral("inputs_hash"), QStringLiteral("x"));
     body.insert(QStringLiteral("snapshot"), QStringLiteral("not an object"));
     body.insert(QStringLiteral("inputs"), QJsonObject());
-    QVERIFY(JsonFileStore::write(path, body));
+    QVERIFY(putRecord(path, body));
     QVERIFY(!cache.read(QDate(2026, 9, 28), &backSnap, &backIn));
 }
 
@@ -658,7 +720,7 @@ void TstLeaveByCache::writeIsRefusedWhenThereIsNoLeaveBy()
     QVERIFY(!snap.hasLeaveBy);
 
     QVERIFY(!cache.write(QDate(2026, 9, 28), snap, sea));
-    QVERIFY(!QFileInfo::exists(cache.filePath(QDate(2026, 9, 28))));
+    QVERIFY(!QFileInfo::exists(cache.filePath()));
 }
 
 void TstLeaveByCache::writeIsRefusedForAnInvalidDate()
@@ -676,12 +738,40 @@ void TstLeaveByCache::anEmptyRootNeitherWritesNorReads()
     // the suite - does no file I/O at all, rather than writing beside the
     // working directory.
     LeaveByCache cache{QString()};
-    QVERIFY(cache.filePath(QDate(2026, 9, 28)).isEmpty());
+    QVERIFY(cache.filePath().isEmpty());
     QVERIFY(!cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
     LeaveBySnapshot backSnap;
     LeaveByInputs backIn;
     QVERIFY(!cache.read(QDate(2026, 9, 28), &backSnap, &backIn));
-    QVERIFY(!QFileInfo::exists(QStringLiteral("2026-09-28.json")));
+    QVERIFY(!QFileInfo::exists(QStringLiteral("leave_by_answers.json")));
+}
+
+void TstLeaveByCache::setRootPointsTheSameCacheAtAnotherDirectory()
+{
+    // The ViewModel holds this cache BY VALUE and re-roots it from setCacheRoot
+    // (TDD 6.4.7's second amendment), so the root has to be movable without
+    // replacing the object. An answer written under the old root stays there
+    // and is not visible under the new one.
+    QTemporaryDir first;
+    QTemporaryDir second;
+    QVERIFY(first.isValid());
+    QVERIFY(second.isValid());
+
+    LeaveByCache cache{QString()};
+    QVERIFY(!cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
+
+    cache.setRoot(first.path());
+    QVERIFY(cache.write(QDate(2026, 9, 28), halifaxSnapshot(), halifax()));
+
+    LeaveBySnapshot backSnap;
+    LeaveByInputs backIn;
+    cache.setRoot(second.path());
+    QVERIFY(!cache.read(QDate(2026, 9, 28), &backSnap, &backIn));
+    QCOMPARE(entriesIn(second.path()), QStringList{});
+
+    cache.setRoot(first.path());
+    QVERIFY(cache.read(QDate(2026, 9, 28), &backSnap, &backIn));
+    compareSnapshots(backSnap, halifaxSnapshot());
 }
 
 void TstLeaveByCache::readWithNoOutputPointersIsAMiss()
@@ -697,15 +787,19 @@ void TstLeaveByCache::readWithNoOutputPointersIsAMiss()
     QVERIFY(!cache.read(QDate(2026, 9, 28), &backSnap, nullptr));
 }
 
-void TstLeaveByCache::theHeaderNamesItselfAnInterimStore()
+void TstLeaveByCache::theHeaderRecordsThatTheInterimStoreIsRetired()
 {
-    // K4, and the same promise DayIdentityCache.h carries: this class is
-    // retired by TDD 01 Phase 3 step 3.5, and the header has to say so where
-    // the next reader will see it.
-    const QString header = readSource(QStringLiteral("client/LeaveByCache.h"));
-    QVERIFY(!header.isEmpty());
-    QVERIFY(header.contains(QStringLiteral("INTERIM STORE")));
-    QVERIFY(header.contains(QStringLiteral("Phase 3 step 3.5")));
+    // Both headers used to promise that TDD 01 Phase 3 step 3.5 would fold them
+    // into a store. It has, so neither may still call itself an interim store -
+    // a stale note is how the next reader decides a done step is open - and
+    // both must still name the step that moved them.
+    for (const QString &path : {QStringLiteral("client/LeaveByCache.h"),
+                                QStringLiteral("client/DayIdentityCache.h")}) {
+        const QString header = readSource(path);
+        QVERIFY2(!header.isEmpty(), qPrintable(path));
+        QVERIFY2(!header.contains(QStringLiteral("INTERIM STORE")), qPrintable(path));
+        QVERIFY2(header.contains(QStringLiteral("Phase 3 step 3.5")), qPrintable(path));
+    }
 }
 
 // ------------------------------------------------ DayIdentityCache, moved ----
@@ -721,11 +815,11 @@ void TstLeaveByCache::dayIdentityCacheCommitsThroughTheAtomicStore()
     QVERIFY(tmp.isValid());
     DayIdentityCache cache(tmp.path());
     QVERIFY(cache.write(twoDayCalendar()));
-    QVERIFY(!QFileInfo::exists(JsonFileStore::tempPathFor(cache.filePath())));
-    QCOMPARE(entriesIn(tmp.path()), QStringList{QStringLiteral("last-good.json")});
+    QVERIFY(!QFileInfo::exists(kvp::AtomicScratchPath(cache.filePath())));
+    QCOMPARE(entriesIn(tmp.path()), QStringList{QStringLiteral("trip_calendar.json")});
 
     // A commit that cannot start leaves the previous calendar exactly as it was.
-    QVERIFY(QDir().mkpath(JsonFileStore::tempPathFor(cache.filePath())));
+    QVERIFY(QDir().mkpath(kvp::AtomicScratchPath(cache.filePath())));
     DayIdentitySnapshot shorter = twoDayCalendar();
     shorter.days.removeLast();
     QVERIFY(!cache.write(shorter));

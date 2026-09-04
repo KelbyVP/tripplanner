@@ -19,6 +19,8 @@ qt_add_library(TripPlannerClient STATIC
     FrameViewModel.cpp
     store/CaptureSchema.cpp
     store/CaptureIndexImport.cpp
+    store/DeviceSchema.cpp
+    store/DeviceStore.cpp
     capture/CaptureIndex.cpp
     capture/CaptureHash.cpp
     capture/CaptureClock.cpp

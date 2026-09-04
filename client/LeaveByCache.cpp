@@ -1,9 +1,7 @@
 #include "LeaveByCache.h"
 
-#include "JsonFileStore.h"
+#include "store/DeviceSchema.h"
 
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonValue>
 
@@ -157,53 +155,68 @@ LeaveByInputs inputsFrom(const QJsonObject &json)
 } // namespace
 
 LeaveByCache::LeaveByCache(const QString &root)
-    : m_root(root.isEmpty() ? QString()
-                            : QDir::cleanPath(QFileInfo(root).absoluteFilePath()))
+    : m_store(root)
 {
 }
 
-QString LeaveByCache::filePath(const QDate &date) const
+void LeaveByCache::setRoot(const QString &root)
 {
-    if (m_root.isEmpty() || !date.isValid())
-        return QString();
-    // Qt::ISODate is an enum, so the date key carries no format literal and no
-    // time part - this file spells no clock (Brief 12 Guard B).
-    return QDir(m_root).filePath(date.toString(Qt::ISODate) + QStringLiteral(".json"));
+    m_store.setRoot(root);
 }
+
+QString LeaveByCache::filePath() const
+{
+    return m_store.pathFor(DeviceSchema::leaveByAnswers());
+}
+
+namespace {
+
+/// The record key. Qt::ISODate is an enum, so the date key carries no format
+/// literal and no time part - this file spells no clock (Brief 12 Guard B).
+QString keyFor(const QDate &date)
+{
+    return date.isValid() ? date.toString(Qt::ISODate) : QString();
+}
+
+} // namespace
 
 bool LeaveByCache::write(const QDate &date, const LeaveBySnapshot &snapshot,
                          const LeaveByInputs &inputs)
 {
-    const QString path = filePath(date);
-    if (path.isEmpty() || !snapshot.hasLeaveBy)
+    const QString key = keyFor(date);
+    if (key.isEmpty() || !snapshot.hasLeaveBy)
         return false;
 
-    QJsonObject body;
-    body.insert(kEngineVersionKey, kEngineVersion);
-    body.insert(kInputsHash, snapshot.inputsHash);
-    body.insert(kSnapshot, snapshotObject(snapshot));
-    body.insert(kInputs, inputsObject(inputs));
-    return JsonFileStore::write(path, body);
+    QJsonObject record;
+    record.insert(QStringLiteral("date"), key);
+    record.insert(kEngineVersionKey, kEngineVersion);
+    record.insert(kInputsHash, snapshot.inputsHash);
+    record.insert(kSnapshot, snapshotObject(snapshot));
+    record.insert(kInputs, inputsObject(inputs));
+    return m_store.records().upsert(DeviceSchema::leaveByAnswers(), record).ok();
 }
 
 bool LeaveByCache::read(const QDate &date, LeaveBySnapshot *outSnapshot,
                         LeaveByInputs *outInputs) const
 {
-    const QString path = filePath(date);
-    if (path.isEmpty() || !outSnapshot || !outInputs)
+    const QString key = keyFor(date);
+    if (key.isEmpty() || !outSnapshot || !outInputs)
         return false;
 
-    QJsonObject body;
-    if (!JsonFileStore::read(path, &body))
+    const kvp::Result<QJsonObject> stored =
+        m_store.records().get(DeviceSchema::leaveByAnswers(), key);
+    if (!stored.ok())
         return false;
+    const QJsonObject body = stored.value();
     if (body.value(kEngineVersionKey).toInt(-1) != kEngineVersion)
         return false;
     const QJsonValue snapshotValue = body.value(kSnapshot);
     if (!snapshotValue.isObject())
         return false;
     const QJsonObject snapshotJson = snapshotValue.toObject();
-    // The one required key. Without it the body is some other file that happens
-    // to carry this build's version number, and a blank paint would follow.
+    // The one required key. Without it the record is some other answer that
+    // happens to carry this build's version number, and a blank paint would
+    // follow.
     if (!snapshotJson.contains(kHasLeaveBy))
         return false;
 

@@ -251,7 +251,7 @@ void LeaveByViewModel::setTripRepository(ITripRepository *repo)
 
 void LeaveByViewModel::setCacheRoot(const QString &root)
 {
-    m_cache = LeaveByCache(root);
+    m_cache.setRoot(root);
     // K26. The fired record lives beside the snapshot it belongs to, so one
     // setter names one directory and no second root can drift from this one.
     m_notifier.setRoot(root);

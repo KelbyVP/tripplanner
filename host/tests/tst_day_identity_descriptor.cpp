@@ -489,13 +489,18 @@ void TstDayIdentityDescriptor::shipTimeOffsetReachesTheCacheFileAndTheProjectedR
     QVERIFY(halifax->shipTimeOffsetMin.has_value());
     QCOMPARE(halifax->shipTimeOffsetMin.value(), 360);
 
+    // TDD step 3.5: the calendar is one record in the shared store now, so the
+    // days sit under records[0], not under the file's own root.
     QFile file(DayIdentityCache(dir.path()).filePath());
     QVERIFY(file.open(QIODevice::ReadOnly));
-    const QJsonArray stored = QJsonDocument::fromJson(file.readAll())
-                                  .object()
-                                  .value(QStringLiteral("days"))
-                                  .toArray();
+    const QJsonArray records = QJsonDocument::fromJson(file.readAll())
+                                   .object()
+                                   .value(QStringLiteral("records"))
+                                   .toArray();
     file.close();
+    QCOMPARE(records.size(), 1);
+    const QJsonArray stored =
+        records.at(0).toObject().value(QStringLiteral("days")).toArray();
     QCOMPARE(stored.size(), 2);
     QCOMPARE(stored.at(1).toObject().value(QStringLiteral("ship_time_offset_min")).toInt(),
              360);
@@ -876,7 +881,7 @@ void TstDayIdentityDescriptor::everyRowUnusableIsAnEmptyCalendar()
 void TstDayIdentityDescriptor::anEmptyCacheRootNeitherReadsNorWritesAFile()
 {
     // No configured root is a miss, never the working directory.
-    const QString stray = QDir::current().filePath(QStringLiteral("last-good.json"));
+    const QString stray = QDir::current().filePath(QStringLiteral("trip_calendar.json"));
     QVERIFY(!QFile::exists(stray));
 
     FakeArtworkTransport fake;

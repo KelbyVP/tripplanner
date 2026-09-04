@@ -10,6 +10,8 @@ tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp
     RESOURCES
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_device_store tst_device_store.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_leave_by_cache tst_leave_by_cache.cpp

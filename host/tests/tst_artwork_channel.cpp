@@ -3901,7 +3901,9 @@ struct TestModePaths
         return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
             + QStringLiteral("/days/");
     }
-    QString lastGoodPath() const { return daysRoot() + QStringLiteral("last-good.json"); }
+    /// TDD step 3.5: the calendar is a record in the shared store, so the file
+    /// under the days root is the collection's, not one named last-good.
+    QString lastGoodPath() const { return daysRoot() + QStringLiteral("trip_calendar.json"); }
 };
 
 void clearIdentityEnv()
@@ -4192,7 +4194,7 @@ void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
     QVERIFY(snap.days.at(1).shipTimeOffsetMin.has_value());
     QCOMPARE(snap.days.at(1).shipTimeOffsetMin.value(), 60);
     QVERIFY(!channel.identityIsLastGood());
-    QVERIFY(QFile::exists(tmp.path() + QStringLiteral("/last-good.json")));
+    QVERIFY(QFile::exists(tmp.path() + QStringLiteral("/trip_calendar.json")));
 }
 
 void TstAssetChannel::verifyUiNamesBriefTenAndKeepsTheChannelAllowList()

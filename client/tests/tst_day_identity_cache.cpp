@@ -78,14 +78,6 @@ DayIdentitySnapshot escapeSnapshot()
     return snap;
 }
 
-QJsonObject readDisk(const QString &path)
-{
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return {};
-    return QJsonDocument::fromJson(f.readAll()).object();
-}
-
 bool writeRaw(const QString &path, const QByteArray &bytes)
 {
     QFile f(path);
@@ -94,6 +86,38 @@ bool writeRaw(const QString &path, const QByteArray &bytes)
     const bool ok = f.write(bytes) == bytes.size();
     f.close();
     return ok;
+}
+
+/// The one calendar record, read straight off the store's collection file.
+/// The tests below check what is ON DISK, so they read the file rather than
+/// asking the store - a schema that stopped declaring a field would otherwise
+/// hide the field's absence behind its own reader.
+QJsonObject readRecord(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    const QJsonArray records = QJsonDocument::fromJson(f.readAll())
+                                   .object()
+                                   .value(QStringLiteral("records"))
+                                   .toArray();
+    return records.isEmpty() ? QJsonObject() : records.first().toObject();
+}
+
+/// Puts one record back in the store's own file shape. The key is set here
+/// because there is exactly one calendar record and the cache reads it by that
+/// name; a case that wants a record the cache cannot find writes raw bytes.
+bool writeRecord(const QString &path, const QJsonObject &record)
+{
+    QJsonObject row = record;
+    row.insert(QStringLiteral("id"), QStringLiteral("last-good"));
+    QJsonArray records;
+    records.append(row);
+    QJsonObject body;
+    body.insert(QStringLiteral("version"), 1);
+    body.insert(QStringLiteral("collection"), QStringLiteral("trip_calendar"));
+    body.insert(QStringLiteral("records"), records);
+    return writeRaw(path, QJsonDocument(body).toJson());
 }
 
 } // namespace
@@ -122,6 +146,7 @@ private slots:
     void writeCreatesAMissingRoot();
     void readDropsARowWithAnUnusableDate();
     void readRecomputesTheLiveDateWhenTheFileHasNone();
+    void anEmptyRootWritesNothingAndHitsNothing();
 };
 
 void TstDayIdentityCache::writeThenReadTheFullCalendarAndRecomputeDayThree()
@@ -131,7 +156,7 @@ void TstDayIdentityCache::writeThenReadTheFullCalendarAndRecomputeDayThree()
     DayIdentityCache cache(tmp.path());
     QVERIFY(cache.write(escapeSnapshot()));
     QVERIFY(QFile::exists(cache.filePath()));
-    QCOMPARE(QFileInfo(cache.filePath()).fileName(), QStringLiteral("last-good.json"));
+    QCOMPARE(QFileInfo(cache.filePath()).fileName(), QStringLiteral("trip_calendar.json"));
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
@@ -169,12 +194,13 @@ void TstDayIdentityCache::diskCarriesServerFieldsOnlyAndNoExtraBag()
     DayIdentityCache cache(tmp.path());
     QVERIFY(cache.write(escapeSnapshot()));
 
-    const QJsonObject root = readDisk(cache.filePath());
+    const QJsonObject root = readRecord(cache.filePath());
     const QStringList rootKeys = root.keys();
     QCOMPARE(QSet<QString>(rootKeys.begin(), rootKeys.end()),
-             QSet<QString>({QStringLiteral("trip"), QStringLiteral("liveDate"),
-                            QStringLiteral("days")}));
-    QCOMPARE(root.value(QStringLiteral("liveDate")).toString(),
+             QSet<QString>({QStringLiteral("id"), QStringLiteral("trip"),
+                            QStringLiteral("live_date"), QStringLiteral("days")}));
+    QCOMPARE(root.value(QStringLiteral("id")).toString(), QStringLiteral("last-good"));
+    QCOMPARE(root.value(QStringLiteral("live_date")).toString(),
              QStringLiteral("2026-09-28"));
 
     const QJsonObject trip = root.value(QStringLiteral("trip")).toObject();
@@ -230,7 +256,7 @@ void TstDayIdentityCache::shipTimeOffsetSurvivesAWriteThenRead()
     snap.days[16].shipTimeOffsetMin = -240;
     QVERIFY(cache.write(snap));
 
-    const QJsonArray days = readDisk(cache.filePath()).value(QStringLiteral("days")).toArray();
+    const QJsonArray days = readRecord(cache.filePath()).value(QStringLiteral("days")).toArray();
     QCOMPARE(days.at(2).toObject().value(QStringLiteral("ship_time_offset_min")).toInt(), 360);
     QCOMPARE(days.at(16).toObject().value(QStringLiteral("ship_time_offset_min")).toInt(), -240);
 
@@ -265,7 +291,7 @@ void TstDayIdentityCache::callWindowSurvivesAWriteThenRead()
     snap.days[2].gangwayQueueMin = 12;
     QVERIFY(cache.write(snap));
 
-    const QJsonArray days = readDisk(cache.filePath()).value(QStringLiteral("days")).toArray();
+    const QJsonArray days = readRecord(cache.filePath()).value(QStringLiteral("days")).toArray();
     const QJsonObject halifax = days.at(2).toObject();
     QCOMPARE(halifax.value(QStringLiteral("arrival")).toString(), QStringLiteral("08:00"));
     QCOMPARE(halifax.value(QStringLiteral("gangway_open")).toString(), QStringLiteral("08:00"));
@@ -325,9 +351,9 @@ void TstDayIdentityCache::aStoredDayWithoutTheCallWindowReadsBackAsDefaults()
     trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
     QJsonObject root;
     root.insert(QStringLiteral("trip"), trip);
-    root.insert(QStringLiteral("liveDate"), QStringLiteral("2026-09-28"));
+    root.insert(QStringLiteral("live_date"), QStringLiteral("2026-09-28"));
     root.insert(QStringLiteral("days"), days);
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
@@ -353,7 +379,7 @@ void TstDayIdentityCache::aCorruptCallWindowValueDoesNotFailTheRead()
     DayIdentityCache cache(tmp.path());
     QVERIFY(cache.write(escapeSnapshot()));
 
-    QJsonObject root = readDisk(cache.filePath());
+    QJsonObject root = readRecord(cache.filePath());
     QJsonArray days = root.value(QStringLiteral("days")).toArray();
     QJsonObject halifax = days.at(2).toObject();
     halifax.insert(QStringLiteral("tender"), 7);
@@ -361,7 +387,7 @@ void TstDayIdentityCache::aCorruptCallWindowValueDoesNotFailTheRead()
     halifax.insert(QStringLiteral("all_aboard"), QJsonArray());
     days.replace(2, halifax);
     root.insert(QStringLiteral("days"), days);
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
@@ -387,7 +413,7 @@ void TstDayIdentityCache::absentShipTimeOffsetWritesJsonNullUnderTheSameKey()
     snap.days[3].shipTimeOffsetMin = std::nullopt;
     QVERIFY(cache.write(snap));
 
-    const QJsonArray days = readDisk(cache.filePath()).value(QStringLiteral("days")).toArray();
+    const QJsonArray days = readRecord(cache.filePath()).value(QStringLiteral("days")).toArray();
     const QJsonObject sydney = days.at(3).toObject();
     QVERIFY(sydney.contains(QStringLiteral("ship_time_offset_min")));
     QVERIFY(sydney.value(QStringLiteral("ship_time_offset_min")).isNull());
@@ -425,9 +451,9 @@ void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsAbsent()
     trip.insert(QStringLiteral("end"), QStringLiteral("2026-10-12"));
     QJsonObject root;
     root.insert(QStringLiteral("trip"), trip);
-    root.insert(QStringLiteral("liveDate"), QStringLiteral("2026-09-28"));
+    root.insert(QStringLiteral("live_date"), QStringLiteral("2026-09-28"));
     root.insert(QStringLiteral("days"), days);
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
@@ -454,7 +480,7 @@ void TstDayIdentityCache::everyStoredRowUnusableIsAMiss()
     DayIdentityCache cache(tmp.path());
     QVERIFY(cache.write(escapeSnapshot()));
 
-    QJsonObject root = readDisk(cache.filePath());
+    QJsonObject root = readRecord(cache.filePath());
     QJsonArray days = root.value(QStringLiteral("days")).toArray();
     QJsonArray broken;
     for (const QJsonValue &value : days) {
@@ -463,7 +489,7 @@ void TstDayIdentityCache::everyStoredRowUnusableIsAMiss()
         broken.append(day);
     }
     root.insert(QStringLiteral("days"), broken);
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot loaded = escapeSnapshot();
     QVERIFY(!cache.read(&loaded));
@@ -477,9 +503,9 @@ void TstDayIdentityCache::emptyDaysArrayIsAMiss()
     DayIdentityCache cache(tmp.path());
     QJsonObject root;
     root.insert(QStringLiteral("trip"), QJsonObject());
-    root.insert(QStringLiteral("liveDate"), QStringLiteral("2026-09-28"));
+    root.insert(QStringLiteral("live_date"), QStringLiteral("2026-09-28"));
     root.insert(QStringLiteral("days"), QJsonArray());
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot back;
     QVERIFY(!cache.read(&back));
@@ -492,8 +518,8 @@ void TstDayIdentityCache::missingDaysArrayIsAMiss()
     DayIdentityCache cache(tmp.path());
     QJsonObject root;
     root.insert(QStringLiteral("trip"), QJsonObject());
-    root.insert(QStringLiteral("liveDate"), QStringLiteral("2026-09-28"));
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    root.insert(QStringLiteral("live_date"), QStringLiteral("2026-09-28"));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot back;
     QVERIFY(!cache.read(&back));
@@ -531,7 +557,7 @@ void TstDayIdentityCache::writeToANonWritablePathReturnsFalse()
 
     // A directory where the file belongs cannot be opened for writing either.
     DayIdentityCache blocked(tmp.path());
-    QVERIFY(QDir(tmp.path()).mkdir(QStringLiteral("last-good.json")));
+    QVERIFY(QDir(tmp.path()).mkdir(QStringLiteral("trip_calendar.json")));
     QVERIFY(!blocked.write(escapeSnapshot()));
     QVERIFY(!blocked.read(&back));
     QVERIFY(back.days.isEmpty());
@@ -569,13 +595,13 @@ void TstDayIdentityCache::readDropsARowWithAnUnusableDate()
     DayIdentityCache cache(tmp.path());
     QVERIFY(cache.write(escapeSnapshot()));
 
-    QJsonObject root = readDisk(cache.filePath());
+    QJsonObject root = readRecord(cache.filePath());
     QJsonArray days = root.value(QStringLiteral("days")).toArray();
     QJsonObject broken = days.at(4).toObject();
     broken.insert(QStringLiteral("date"), QStringLiteral("soon"));
     days.replace(4, broken);
     root.insert(QStringLiteral("days"), days);
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
@@ -593,14 +619,29 @@ void TstDayIdentityCache::readRecomputesTheLiveDateWhenTheFileHasNone()
     {
         DayIdentityCache seedCache(tmp.path());
         QVERIFY(seedCache.write(escapeSnapshot()));
-        root = readDisk(seedCache.filePath());
+        root = readRecord(seedCache.filePath());
     }
-    root.remove(QStringLiteral("liveDate"));
-    QVERIFY(writeRaw(cache.filePath(), QJsonDocument(root).toJson()));
+    root.remove(QStringLiteral("live_date"));
+    QVERIFY(writeRecord(cache.filePath(), root));
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
     QCOMPARE(back.liveDate, QDate(2026, 9, 26));
+}
+
+/// TDD step 3.5. An empty root used to resolve to the working directory, so a
+/// cache built without one dropped last-good.json wherever the app happened to
+/// start and then read it back on the next run from wherever THAT run started.
+/// It now holds nothing, which is what LeaveByCache already promised one screen
+/// over.
+void TstDayIdentityCache::anEmptyRootWritesNothingAndHitsNothing()
+{
+    DayIdentityCache cache((QString()));
+    QVERIFY(cache.filePath().isEmpty());
+    QVERIFY(!cache.write(escapeSnapshot()));
+    DayIdentitySnapshot back;
+    QVERIFY(!cache.read(&back));
+    QVERIFY(back.days.isEmpty());
 }
 
 QTEST_MAIN(TstDayIdentityCache)

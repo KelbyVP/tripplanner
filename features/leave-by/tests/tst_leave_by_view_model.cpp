@@ -23,6 +23,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlEngine>
@@ -122,21 +123,47 @@ QStringList entriesIn(const QString &dir)
     return names;
 }
 
-QJsonObject sentinel()
+/// Marks every answer the cache has written, in the store's own file shape, so
+/// that a later write shows up as the mark disappearing.
+///
+/// A foreign body under the file name would not do since TDD step 3.5: the
+/// store refuses to overwrite a collection file it cannot read, so a rewrite
+/// would be BLOCKED rather than observed, and the case would pass for the
+/// opposite of its reason.
+bool markAnswers(const QString &path)
 {
-    QJsonObject json;
-    json.insert(QStringLiteral("sentinel"), true);
-    return json;
-}
-
-bool sentinelSurvives(const QString &path)
-{
-    QJsonObject body;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return false;
-    body = QJsonDocument::fromJson(file.readAll()).object();
-    return body.value(QStringLiteral("sentinel")).toBool();
+    QJsonObject body = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    QJsonArray marked;
+    for (const QJsonValue &value : body.value(QStringLiteral("records")).toArray()) {
+        QJsonObject row = value.toObject();
+        row.insert(QStringLiteral("inputs_hash"), QStringLiteral("sentinel"));
+        marked.append(row);
+    }
+    if (marked.isEmpty())
+        return false;
+    body.insert(QStringLiteral("records"), marked);
+    return tpWriteFile(path, QJsonDocument(body).toJson());
+}
+
+bool markSurvives(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QJsonArray records = QJsonDocument::fromJson(file.readAll())
+                                   .object()
+                                   .value(QStringLiteral("records"))
+                                   .toArray();
+    for (const QJsonValue &value : records) {
+        if (value.toObject().value(QStringLiteral("inputs_hash")).toString()
+            == QStringLiteral("sentinel"))
+            return true;
+    }
+    return false;
 }
 
 struct ScheduleCall
@@ -2232,13 +2259,13 @@ void TstLeaveByViewModel::anUnchangedInputsHashDoesNotWriteAgain()
     vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
     vm.setTripRepository(&live);
 
-    const QString path = LeaveByCache(tmp.path()).filePath(QDate(2026, 9, 28));
+    const QString path = LeaveByCache(tmp.path()).filePath();
     QVERIFY(QFileInfo::exists(path));
-    QVERIFY(tpWriteFile(path, QJsonDocument(sentinel()).toJson()));
+    QVERIFY(markAnswers(path));
 
     vm.setClocksForTest(shipClockAt(14 * 60 + 48), deviceClock());
     vm.setClocksForTest(shipClockAt(14 * 60 + 49), deviceClock());
-    QVERIFY(sentinelSurvives(path));
+    QVERIFY(markSurvives(path));
 }
 
 void TstLeaveByViewModel::changedInputsWriteAgain()
@@ -2254,11 +2281,11 @@ void TstLeaveByViewModel::changedInputsWriteAgain()
     vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
     vm.setTripRepository(&live);
 
-    const QString path = LeaveByCache(tmp.path()).filePath(QDate(2026, 9, 28));
-    QVERIFY(tpWriteFile(path, QJsonDocument(sentinel()).toJson()));
+    const QString path = LeaveByCache(tmp.path()).filePath();
+    QVERIFY(markAnswers(path));
 
     vm.setBufferMinutes(45);
-    QVERIFY(!sentinelSurvives(path));
+    QVERIFY(!markSurvives(path));
 
     LeaveByCache cache(tmp.path());
     LeaveBySnapshot backSnap;
@@ -2355,8 +2382,7 @@ void TstLeaveByViewModel::aSeaDayDoesNotReadHalifaxsFile()
     vm.setCacheRoot(tmp.path());
     vm.setClocksForTest(shipClockAt(14 * 60 + 47), deviceClock());
     vm.setTripRepository(&live);
-    QVERIFY(QFileInfo::exists(
-        LeaveByCache(tmp.path()).filePath(QDate(2026, 9, 28))));
+    QVERIFY(QFileInfo::exists(LeaveByCache(tmp.path()).filePath()));
 
     DayRow sea;
     sea.date = QDate(2026, 9, 30);
