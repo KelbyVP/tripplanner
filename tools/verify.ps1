@@ -277,6 +277,7 @@ try {
     "host/tests/entry/entry_rules.test.js",
     "host/tests/entry/lib_gaps.test.js",
     "host/tests/entry/pack_vocabulary.test.js",
+    "host/tests/entry/shared_pack_shape.test.js",
     "host/tests/entry/seed_bundle.test.js",
     "host/tests/cash/cash_planner.test.js",
     "host/tests/cash/planner_gaps.test.js",

@@ -68,6 +68,11 @@ $files = @(
   "vocabulary_pack.js",
   "timeline_pack.js",
   "timeline_lib.js",
+  # TDD step 2b.3: cash_planner_lib.js, entry_rules_lib.js,
+  # reminders_lib.js and packing_lib.js all require pack_lib.js for the pack
+  # validator, the case-fold lookup, the detail truncation, cmpDate and
+  # makeNotice. Ship any of them without it and the hook set fails to load.
+  "pack_lib.js",
   "cash_planner_lib.js",
   "cash_defaults_pack.js",
   "reminders_lib.js",

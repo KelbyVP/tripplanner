@@ -7,8 +7,12 @@
 
 var packModule = require("./cash_defaults_pack.js")
 var reminders = require("./reminders_lib.js")
+var packLib = require("./pack_lib.js")
 
 var ACTIVE_CASH_PACK_VERSION = "2026.08.1"
+
+/** `tasks.detail` column width. One number, three libraries (gap S18). */
+var DETAIL_LIMIT = 1000
 var asId = reminders.asId
 
 var KNOWN_COUNTRY_KEYS = [
@@ -31,45 +35,37 @@ var COUNTRY_ALIASES = {
 }
 
 function loadCashPack(override) {
-  var pack = override || packModule
-  if (!pack || typeof pack !== "object") {
-    throw new Error("loadCashPack: pack object required")
-  }
-  if (!pack.pack_version) {
-    throw new Error("loadCashPack: pack_version required")
-  }
-  if (!pack.countries || typeof pack.countries !== "object") {
-    throw new Error("loadCashPack: countries object required")
-  }
-  if (
-    pack.default_cash_operator == null ||
-    typeof pack.default_cash_operator !== "number" ||
-    !isFinite(pack.default_cash_operator)
-  ) {
-    throw new Error("loadCashPack: default_cash_operator number required")
-  }
-  return pack
+  // TDD step 2b.3 (gap S18): the validator body is pack_lib.requirePack; the
+  // NAME stays this function's, so a caller still reads
+  // "loadCashPack: countries object required".
+  return packLib.requirePack(override || packModule, {
+    name: "loadCashPack",
+    objects: ["countries"],
+    numbers: ["default_cash_operator"],
+  })
 }
 
 /**
  * Canonical pack / DAY_DEFS country key. NOT entry regime ids.
  */
 function normalizeCashCountry(countryStr, knownKeys) {
-  if (countryStr == null) return ""
-  var s = String(countryStr).trim()
+  var s = countryStr == null ? "" : String(countryStr).trim()
   if (!s) return ""
   var keys = Array.isArray(knownKeys) && knownKeys.length ? knownKeys : KNOWN_COUNTRY_KEYS
-  for (var i = 0; i < keys.length; i++) {
-    if (keys[i] === s) return keys[i]
+  // TDD step 2b.3 (gap S18): the map, its case-fold index and the two-pass
+  // lookup were a copy of entry_rules_lib's. The map here is the identity over
+  // the known keys, with the aliases layered under it, and pack_lib.lookupFolded
+  // is the one lookup: exact, then folded, then a miss.
+  var map = {}
+  var i
+  for (i = 0; i < keys.length; i++) map[keys[i]] = keys[i]
+  var aliasKeys = Object.keys(COUNTRY_ALIASES)
+  for (i = 0; i < aliasKeys.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(map, aliasKeys[i])) {
+      map[aliasKeys[i]] = COUNTRY_ALIASES[aliasKeys[i]]
+    }
   }
-  var lower = s.toLowerCase()
-  if (Object.prototype.hasOwnProperty.call(COUNTRY_ALIASES, lower)) {
-    return COUNTRY_ALIASES[lower]
-  }
-  for (var j = 0; j < keys.length; j++) {
-    if (String(keys[j]).toLowerCase() === lower) return keys[j]
-  }
-  return ""
+  return packLib.lookupFolded(s, map, "")
 }
 
 /** Assert KNOWN_COUNTRY_KEYS, COUNTRY_ALIASES, and pack.countries agree. */
@@ -456,10 +452,10 @@ function buildCashOrderPrompt(tripPlain, summary, opts) {
       "Order foreign cash before sailing. Lead time applies even when plan lines are empty."
     amountBearing = false
   }
-  if (detail.length > 1000) detail = detail.slice(0, 997) + "..."
+  detail = packLib.truncate(detail, DETAIL_LIMIT, "...")
 
   return [
-    {
+    packLib.makeNotice({
       concern_key: "trip:" + tripId + ":cash_order",
       deadline: start,
       remediation_days: 14,
@@ -472,7 +468,7 @@ function buildCashOrderPrompt(tripPlain, summary, opts) {
       amount_bearing: amountBearing,
       pack_version: sum.pack_version || "",
       trip_id: tripId,
-    },
+    }),
   ]
 }
 
@@ -493,7 +489,7 @@ function namedAmbiguousBankPrompt(tripPlain, scopes) {
     "Bank-order scope is ambiguous: " +
     named.join(", ") +
     ". Set bank_order_scope_id to order cash. No amounts until the bank is unique."
-  return {
+  return packLib.makeNotice({
     concern_key: "trip:" + tripId + ":cash_order",
     deadline: start,
     remediation_days: 14,
@@ -506,7 +502,7 @@ function namedAmbiguousBankPrompt(tripPlain, scopes) {
     amount_bearing: false,
     pack_version: "",
     trip_id: tripId,
-  }
+  })
 }
 
 /**

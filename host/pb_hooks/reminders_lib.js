@@ -21,6 +21,7 @@
 var DEFAULT_WATCH = require("./vocabulary_pack.js").default_watch
 
 var taskPolicy = require("./task_policy_lib.js")
+var packLib = require("./pack_lib.js")
 
 function parseUTC(iso) {
   if (!iso || typeof iso !== "string") return null
@@ -53,11 +54,8 @@ function addDays(iso, days) {
   return formatUTC(dt)
 }
 
-function cmpDate(a, b) {
-  if (a < b) return -1
-  if (a > b) return 1
-  return 0
-}
+// TDD step 2b.3 (gap S18): this was byte-identical to entry_rules_lib's copy.
+var cmpDate = packLib.cmpDate
 
 /**
  * fire_date = deadline - remediation_days - buffer_days
@@ -154,7 +152,7 @@ function evaluate(input) {
       if (cmpDate(fireDate, today) > 0) continue
       if (confirmed && cmpDate(confirmed, fireDate) >= 0) continue
 
-      notices.push({
+      notices.push(packLib.makeNotice({
         source: "watch",
         concern_key: watchConcernKey(docId, offset),
         fire_date: fireDate,
@@ -168,7 +166,7 @@ function evaluate(input) {
         trip_id: null,
         scope_id: asId(doc.scope_id || doc.scope) || null,
         module: "documents",
-      })
+      }))
     }
   }
 
@@ -199,7 +197,7 @@ function evaluate(input) {
         source = taskPolicy.sourceFor(ckey)
       }
 
-      var notice = {
+      var notice = packLib.makeNotice({
         source: source,
         concern_key: ckey,
         fire_date: fire,
@@ -213,7 +211,7 @@ function evaluate(input) {
         trip_id: asId(trip.id) || null,
         scope_id: asId(pr.scope_id || trip.scope_id || trip.scope) || null,
         module: pr.module || "timeline",
-      }
+      })
       if (pr.authority) notice.authority = pr.authority
       if (pr.pack_version) notice.pack_version = pr.pack_version
       if (pr.detail) notice.detail = pr.detail
@@ -255,7 +253,7 @@ function buildRelativeTripPrompts(tripPlain) {
   var id = tripPlain.id || "t"
   var scope = asId(tripPlain.scope_id || tripPlain.scope)
   return [
-    {
+    packLib.makeNotice({
       concern_key: "trip:" + id + ":checkin",
       deadline: start,
       remediation_days: 0,
@@ -263,8 +261,8 @@ function buildRelativeTripPrompts(tripPlain) {
       title: "Online check-in opens",
       module: "timeline",
       scope_id: scope,
-    },
-    {
+    }),
+    packLib.makeNotice({
       concern_key: "trip:" + id + ":card_notice",
       deadline: start,
       remediation_days: 0,
@@ -272,7 +270,7 @@ function buildRelativeTripPrompts(tripPlain) {
       title: "Card travel notice",
       module: "timeline",
       scope_id: scope,
-    },
+    }),
     // cash_order moved to cash_planner_lib.buildCashOrderPrompt (Brief 04) —
     // Scope B bank-order scope with amount detail; not trip Scope A.
   ]
@@ -299,7 +297,7 @@ function buildPassportTripPrompts(tripPlain, documents) {
     var offsets = watchOffsets(doc)
     for (var o = 0; o < offsets.length; o++) {
       var offset = offsets[o]
-      out.push({
+      out.push(packLib.makeNotice({
         concern_key: watchConcernKey(docId, offset),
         deadline: deadline,
         remediation_days: 42,
@@ -310,7 +308,7 @@ function buildPassportTripPrompts(tripPlain, documents) {
         scope_id: scope,
         traveler_id: travId || null,
         document_id: docId,
-      })
+      }))
     }
   }
   return out
@@ -358,4 +356,5 @@ module.exports = {
   buildPassportTripPrompts: buildPassportTripPrompts,
   noticeToTaskFields: noticeToTaskFields,
   DEFAULT_WATCH: DEFAULT_WATCH,
+  cmpDate: cmpDate,
 }

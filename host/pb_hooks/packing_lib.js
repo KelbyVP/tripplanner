@@ -7,6 +7,10 @@
 
 var helpers = require("./packing_helpers.js")
 var stages = require("./packing_stages.js")
+var packLib = require("./pack_lib.js")
+
+/** `tasks.detail` column width. One number, three libraries (gap S18). */
+var DETAIL_LIMIT = 1000
 
 function mapIdList(list, keyToIdMap, values, errors, loc) {
   var out = []
@@ -147,7 +151,7 @@ function summarizeForPackTask(plans, opts) {
     ". Engine " +
     engine +
     "."
-  if (detail.length > 1000) detail = detail.slice(0, 997) + "..."
+  detail = packLib.truncate(detail, DETAIL_LIMIT, "...")
   return { detail: detail, gap_count: gapCount, line_count: lineCount }
 }
 
@@ -160,9 +164,9 @@ function packPromptBase(tripPlain, opts, concernSuffix, title, detail) {
   if (!start) return []
   var tripId = helpers.asId(trip.id || "t")
   var text = String(detail || "")
-  if (text.length > 1000) text = text.slice(0, 997) + "..."
+  text = packLib.truncate(text, DETAIL_LIMIT, "...")
   return [
-    {
+    packLib.makeNotice({
       concern_key: "trip:" + tripId + ":" + concernSuffix,
       deadline: start,
       remediation_days: 7,
@@ -173,7 +177,7 @@ function packPromptBase(tripPlain, opts, concernSuffix, title, detail) {
       scope_id: packScope,
       detail: text,
       trip_id: tripId,
-    },
+    }),
   ]
 }
 
