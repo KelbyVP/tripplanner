@@ -19,10 +19,22 @@
  * THE TABLE
  * ---------
  * Every CLI entry point under `host/tools/` is named here with a class and a
- * reason. `host/tests/tools/export_of.test.js` fails the gate when a tool is
- * added and not classified, when a name here is not on disk, or when a
+ * reason, and so is every file that opens a live connection - the union, not
+ * either half. `host/tests/tools/export_of.test.js` fails the gate when a tool
+ * is added and not classified, when a name here is not on disk, or when a
  * `required` tool does not actually parse `--scope`. An allowlist nobody has
  * to update is an allowlist that stops meaning anything.
+ *
+ * The union is not decoration. Keyed on a main-guard spelling alone, this
+ * table missed `seed-escape-timeline.mjs`, `seed-escape-deadlines.mjs`,
+ * `seed-local-trip.mjs` and `register-push-token.mjs` - four tools that
+ * authenticate as `_superusers` and WRITE scope-bearing rows - because each
+ * runs its body at the top level with no guard to find. Exit item 11 of
+ * `docs/tdd-01-architecture.md` reads an unlisted tool as `never`, so the four
+ * were classified "cannot reach a scope-bearing row" by their own absence.
+ * Reaching a row means importing `connectAdmin` or `connectWorker` from
+ * `lib/pb-connect.mjs` (TDD step 2.5 made that the one bootstrap), which is a
+ * structural test for the thing this table is about.
  *
  *   required   writes a client artifact out of scope-bearing rows. Must be
  *              told which scope, and must filter every read by it.
@@ -75,6 +87,24 @@ export const EXPORT_OF = {
   "seed-artwork-client.mjs": { scope: "pipeline", why: "seeds a users row and its scope" },
   "seed-escape-artwork.mjs": { scope: "pipeline", why: "seeds artworks requests in place" },
   "seed-escape-packing.mjs": { scope: "pipeline", why: "seeds items and packing rows in place" },
+  "seed-escape-timeline.mjs": {
+    scope: "pipeline",
+    why: "upserts trips, days, occasions and activities onto the Escape trip in place",
+  },
+  "seed-escape-deadlines.mjs": {
+    scope: "pipeline",
+    why:
+      "upserts scopes, users, travelers, documents, cash_plans and day rows " +
+      "for the Escape trip in place",
+  },
+  "seed-local-trip.mjs": {
+    scope: "pipeline",
+    why: "bootstraps users, scopes and the trip on a LOCAL instance, in place",
+  },
+  "register-push-token.mjs": {
+    scope: "pipeline",
+    why: "creates or updates one push_tokens row in place; delivery fans out by membership",
+  },
 
   // ---- never: no scope-bearing row is reachable ----
   "orphan-audit.mjs": {
@@ -85,6 +115,19 @@ export const EXPORT_OF = {
   },
   "artwork-cli-bootstrap.mjs": { scope: "never", why: "connects and parses argv" },
   "content-manifest.mjs": { scope: "never", why: "read-only probe; counts and id hashes only" },
+  "content-manifest-lib.mjs": {
+    scope: "never",
+    why: "the read-only probe's body; counts and id hashes, writes no row and no bundle",
+  },
+  "generate-escape-captions.mjs": {
+    scope: "never",
+    why:
+      "offline caption batch: holds no PocketBase client, reads the day defs " +
+      "out of host/tests/fixtures, and writes client/assets/captions from those " +
+      "- no scope-bearing row is read, so nothing crosses a boundary",
+  },
+  "sync-core-kernel.mjs": { scope: "never", why: "vendored source sync; reads no row" },
+  "sync-comfy-client.mjs": { scope: "never", why: "vendored source sync; reads no row" },
   "verify-prod.mjs": { scope: "never", why: "read-only probe; rules, counts and id hashes" },
   "restore-rehearsal.mjs": { scope: "never", why: "restores a pb_data copy; reads no rows" },
   "migrate-up.mjs": { scope: "never", why: "applies schema migrations; reads no rows" },

@@ -251,9 +251,38 @@ describe("enqueue, for every subject", () => {
       assert.equal(out.action, "noop")
     })
 
+    it(s.name + " looks a live row up under the key it stamps (error)", () => {
+      // These were two different strings for occasions and nothing said so.
+      // Step 2.7 put `date` in the occasion key; `resolve.project` lifts only
+      // spec.project off the subject's own record, and the parent merge that
+      // carries `date` happened later, inside buildFacts. So the row was
+      // STAMPED `occasions:2026-09-28/08-00/breakfast` and LOOKED UP under
+      // `occasions:/08-00/breakfast` - a key nothing is stored under. The live
+      // read found nothing, coalesce never saw the existing row, and
+      // skip-if-live suppressed nothing for occasions.
+      const stamped = promptLib.subjectKey(
+        s.name,
+        engine.buildFacts(appWith(), D, s.name, rec(s.row, s.name), DEPS),
+        catalog.ARTWORK_OF[s.name]
+      )
+      const lookedUp = promptLib.subjectKey(
+        s.name,
+        engine.keyedRow(appWith(), rec(s.row, s.name), catalog.ARTWORK_OF[s.name]),
+        catalog.ARTWORK_OF[s.name]
+      )
+      assert.equal(lookedUp, stamped)
+    })
+
     it(s.name + " skips on a live row and never on a terminal one (edge)", () => {
       withRecordType(() => {
-        const key = promptLib.subjectKey(s.name, s.row, catalog.ARTWORK_OF[s.name])
+        // Keyed off the merged row, which is what the engine stores. Built
+        // from the raw row this asserted a skip on a key the engine had
+        // stopped using.
+        const key = promptLib.subjectKey(
+          s.name,
+          engine.buildFacts(appWith(), D, s.name, rec(s.row, s.name), DEPS),
+          catalog.ARTWORK_OF[s.name]
+        )
         const liveApp = appWith({
           findRecordsByFilter() {
             return [

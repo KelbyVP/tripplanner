@@ -31,6 +31,11 @@ export function libFor(subject) {
   return {
     LIVE_STATUSES: DESCRIPTOR.liveStatuses,
     project: (record) => resolveLib.project(record, defaultCatalog.ARTWORK_OF[subject]),
+    // The projection plus the subjectKey fields that live on the parent - the
+    // row the engine actually keys on since TDD step 2.7 put `date` in the
+    // occasion key.
+    keyedRow: (app, record) =>
+      engine.keyedRow(app, record, defaultCatalog.ARTWORK_OF[subject]),
     thinCreateBody: (row) => engine.thinCreateBody(DESCRIPTOR, subject, row),
     liveDuplicateExists: (rows, key, role) =>
       coalesce.liveDuplicateExists(

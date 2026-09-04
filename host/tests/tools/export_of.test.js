@@ -31,23 +31,71 @@ import {
 const root = repoRoot()
 const toolsDir = join(root, "host/tools")
 
-/** Top-level .mjs under host/tools/ that run as a CLI. */
-function cliEntryPoints() {
+/**
+ * A main guard, in any spelling this repo actually uses.
+ *
+ * The first cut of this sweep named three (`isCliMain`, `runCli(`,
+ * `runTwinIfMain(`, plus a literal `process.argv[1]`) and so answered NO for
+ * `generate-escape-captions.mjs`, `sync-core-kernel.mjs` and
+ * `sync-comfy-client.mjs`, which guard on `isMainModule()` / `isEntry()`.
+ */
+const MAIN_GUARD =
+  /isCliMain|runCli\(|runTwinIfMain\(|process\.argv\[1\]|isMainModule|isEntry\(/
+
+/**
+ * Does this file open a live connection?
+ *
+ * `host/tools/lib/pb-connect.mjs` is the ONE bootstrap (TDD step 2.5), so
+ * reaching a scope-bearing row means importing `connectAdmin` or
+ * `connectWorker` - directly, or through `artwork-cli-bootstrap.mjs`, which
+ * re-exports them and is itself classified. That is a structural test for the
+ * thing EXPORT_OF is about, where a main-guard spelling is only a proxy for it.
+ */
+const OPENS_CONNECTION = /\bconnect(Admin|Worker)\b/
+
+/**
+ * Top-level .mjs under host/tools/ that EXPORT_OF must classify: every CLI
+ * entry point, and every file that can reach a live row.
+ *
+ * The union matters. Keyed on the main guard alone, this sweep missed
+ * `seed-escape-timeline.mjs`, `seed-escape-deadlines.mjs`, `seed-local-trip.mjs`
+ * and `register-push-token.mjs` - four tools that connect as `_superusers` and
+ * WRITE scope-bearing rows - because each runs its body at the top level with
+ * no guard at all. `docs/tdd-01-architecture.md` exit item 11 reads an unlisted
+ * tool as `never`, so all four were classified "cannot reach a scope-bearing
+ * row" by their own absence, which is the opposite of what they do.
+ */
+function classifiedTools() {
   const out = []
   for (const name of readdirSync(toolsDir)) {
     if (!name.endsWith(".mjs")) continue
     const src = readFileSync(join(toolsDir, name), "utf8")
-    if (/isCliMain|runCli\(|runTwinIfMain\(|process\.argv\[1\]/.test(src)) {
-      out.push(name)
-    }
+    if (MAIN_GUARD.test(src) || OPENS_CONNECTION.test(src)) out.push(name)
   }
   return out.sort()
 }
 
 describe("EXPORT_OF is total in both directions", () => {
   it("classifies every CLI entry point under host/tools (expected)", () => {
-    const missing = cliEntryPoints().filter((n) => !EXPORT_OF[n])
+    const missing = classifiedTools().filter((n) => !EXPORT_OF[n])
     assert.deepEqual(missing, [], "add these to EXPORT_OF with a class and a reason")
+  })
+
+  it("classifies every tool that opens a connection (expected)", () => {
+    // The substance of the union above, asserted on its own so a regression
+    // to a guard-only sweep fails here and not only in aggregate.
+    const connectors = classifiedTools().filter((n) =>
+      OPENS_CONNECTION.test(readFileSync(join(toolsDir, n), "utf8"))
+    )
+    assert.ok(connectors.length >= 15, "found " + connectors.length + " connectors")
+    assert.deepEqual(connectors.filter((n) => !EXPORT_OF[n]), [])
+  })
+
+  it("answers no for a pure library that neither guards nor connects (error)", () => {
+    // The sweep must be able to say NO, or the totality check asserts nothing.
+    const src = readFileSync(join(toolsDir, "walk-geo-lib.mjs"), "utf8")
+    assert.equal(MAIN_GUARD.test(src) || OPENS_CONNECTION.test(src), false)
+    assert.equal(classifiedTools().includes("walk-geo-lib.mjs"), false)
   })
 
   it("names no tool that is not on disk (error)", () => {
@@ -68,7 +116,7 @@ describe("EXPORT_OF is total in both directions", () => {
 
   it("finds entry points at all (error)", () => {
     // An empty sweep would pass while classifying nothing.
-    assert.ok(cliEntryPoints().length >= 20)
+    assert.ok(classifiedTools().length >= 20)
   })
 
   it("classifies the three bundle exporters as required (expected)", () => {

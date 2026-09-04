@@ -65,6 +65,74 @@ function hasRequiredValues(descriptor, row) {
 }
 
 /**
+ * Every subjectKey field that arrives on the PARENT merge must actually be
+ * there.
+ *
+ * TDD step 2.7 moved the occasion artwork key off the record id and onto
+ * content - `date/start/label` - and `date` is not the occasion's own field:
+ * it rides in on `spec.parent.merge` from the day. That parent is declared
+ * `onMissing: "open"`, which is right for prompt FACTS (a postcard with no
+ * place phrase is still a postcard) and wrong for IDENTITY. `rel()` in
+ * collection_rules.js leaves cascadeDelete false, so deleting a day leaves its
+ * occasions behind with a dangling relation - the state orphan-audit.mjs (step
+ * 1.15) exists to count. Each of those built a key with an empty date segment,
+ * and two events at the same clock with the same label on two different days
+ * came out as ONE key and shared one plate.
+ *
+ * Keeping the empty segment does not save it: an empty segment separates a
+ * dateless occasion from a dated one and from nothing else. So the engine
+ * refuses instead. It reads the catalog and names no subject, and a spec with
+ * `parent: null` - every other row in ARTWORK_OF, CAPTION_OF and WALK_OF -
+ * cannot reach the loop, so a sea day with no port_name is untouched.
+ */
+function hasParentKeyValues(spec, row) {
+  var merge = (spec && spec.parent && spec.parent.merge) || []
+  var keys = (spec && spec.subjectKey) || []
+  for (var i = 0; i < keys.length; i++) {
+    if (merge.indexOf(keys[i]) < 0) continue
+    var value = row ? row[keys[i]] : null
+    if (value == null || String(value) === "") return false
+  }
+  return true
+}
+
+/**
+ * The projected row, plus every subjectKey field that lives on the PARENT.
+ *
+ * `resolve.project` lifts `spec.project` off the subject's own record and
+ * nothing else, and the parent merge happens later, inside `buildFacts`. That
+ * was harmless while every subject key named the subject's own fields. Step
+ * 2.7 made `ARTWORK_OF.occasions.subjectKey` `["date", "start", "label"]`, and
+ * `date` is the day's - so the engine keyed on `occasions:/08-00/breakfast`
+ * while the row it wrote was stamped `occasions:2026-09-28/08-00/breakfast`,
+ * from the merged facts. Two different keys for one subject: `loadLiveRows`
+ * looked up a key nothing is stored under, `coalesce.decide` therefore never
+ * saw the live row, and `skip-if-live` stopped suppressing anything for
+ * occasions - every dirtying write enqueued another render of a plate that
+ * already existed.
+ *
+ * So the key is built from a row that carries what the key names. Only the
+ * missing KEY fields are merged, not the whole `parent.merge` list, because
+ * this row is also what `dirtyOn` compares and what `thinCreateBody` reads.
+ * A spec with `parent: null` returns the projection untouched and pays no
+ * parent read.
+ */
+function keyedRow(app, record, spec) {
+  var row = resolve.project(record, spec)
+  if (!row || !spec || !spec.parent) return row
+  var merge = spec.parent.merge || []
+  var keys = spec.subjectKey || []
+  var needed = []
+  for (var i = 0; i < keys.length; i++) {
+    if (merge.indexOf(keys[i]) >= 0 && !row[keys[i]]) needed.push(keys[i])
+  }
+  if (needed.length === 0) return row
+  var parent = load.loadParent(app, record, spec.parent)
+  if (parent) load.mergeParent(row, parent, needed)
+  return row
+}
+
+/**
  * The cheap gates, before any database read: the catalog allows this role,
  * the subject has an id and every value the asset is keyed on, something the
  * key or prompt depends on moved, and (once the live rows are in hand) no live
@@ -74,6 +142,7 @@ function shouldRequest(descriptor, subjectCollection, row, spec, liveRows, previ
   if (!specAllowsRole(spec, descriptor.role)) return false
   if (!row || !row.id) return false
   if (!hasRequiredValues(descriptor, row)) return false
+  if (!hasParentKeyValues(spec, row)) return false
   if (!resolve.dirty(row, previous, spec.dirtyOn)) return false
   var key = promptLib.subjectKey(subjectCollection, row, spec)
   return !coalesce.liveDuplicateExists(liveRows, key, descriptor.role, descriptor.liveStatuses, {
@@ -248,7 +317,7 @@ function enqueue(app, descriptor, subjectCollection, record, previousRecord, dep
         error: descriptor.catalogTable + "." + subjectCollection + " is missing",
       }
     }
-    var row = resolve.project(record, spec)
+    var row = keyedRow(app, record, spec)
     var previous = previousRecord ? resolve.project(previousRecord, spec) : null
     if (!shouldRequest(descriptor, subjectCollection, row, spec, [], previous, promptLib)) {
       return { ok: true, skipped: true, action: "noop" }
@@ -425,6 +494,8 @@ module.exports = {
   specAllowsRole: specAllowsRole,
   thinCreateBody: thinCreateBody,
   hasRequiredValues: hasRequiredValues,
+  hasParentKeyValues: hasParentKeyValues,
+  keyedRow: keyedRow,
   shouldRequest: shouldRequest,
   buildFacts: buildFacts,
   prepare: prepare,

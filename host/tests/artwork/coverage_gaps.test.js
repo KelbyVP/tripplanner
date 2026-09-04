@@ -209,7 +209,30 @@ describe("days and occasions artwork enqueue gaps", () => {
     )
     assert.equal(skipped.skipped, true)
 
+    // A reachable day. The occasion artwork key is date/start/label (TDD step
+    // 2.7) and `date` rides in on this parent, so the engine will not enqueue
+    // without it - see the gone-parent case below.
+    const day4 = rec({ id: "day4", date: "2026-09-28", port_name: "Halifax", country: "Canada" })
     const app = {
+      findRecordsByFilter() {
+        return []
+      },
+      findRecordById() {
+        return day4
+      },
+      findCollectionByNameOrId() {
+        return { name: "artworks" }
+      },
+      save() {},
+    }
+    const ok = occLib.enqueue(app, breakfast, null, promptLib, catalog)
+    assert.equal(ok.ok, true, ok.error)
+
+    // A gone day is a SKIP now, not an enqueue. `onMissing: "open"` keeps a
+    // missing day from being fatal to the prompt facts, but the key cannot be
+    // built without it: two events at the same clock with the same label on two
+    // different days would come out as one key and share one plate.
+    const goneDay = {
       findRecordsByFilter() {
         return []
       },
@@ -219,10 +242,13 @@ describe("days and occasions artwork enqueue gaps", () => {
       findCollectionByNameOrId() {
         return { name: "artworks" }
       },
-      save() {},
+      save() {
+        throw new Error("a dateless occasion must never reach save()")
+      },
     }
-    const ok = occLib.enqueue(app, breakfast, null, promptLib, catalog)
-    assert.equal(ok.ok, true, ok.error)
+    const dateless = occLib.enqueue(goneDay, breakfast, null, promptLib, catalog)
+    assert.equal(dateless.ok, true)
+    assert.equal(dateless.skipped, true)
 
     delete globalThis.Record
     try {
@@ -361,13 +387,25 @@ describe("days and occasions artwork enqueue gaps", () => {
         scope: "s1",
         created_by: "u1",
       })
+      // The day the occasion hangs off. The occasion artwork key names `date`
+      // (TDD step 2.7), which is the day's, so an app that cannot answer
+      // findRecordById skips before any live read and would make both cases
+      // below pass for the wrong reason.
+      const day4 = rec({
+        id: "day4",
+        port_name: "Halifax",
+        country: "Canada",
+        date: "2026-09-28",
+      })
+      const withDay = { findRecordById: () => day4 }
       const occKey = promptLib.subjectKey(
         "occasions",
-        occLib.project(breakfast),
+        occLib.keyedRow({ findRecordById: () => day4 }, breakfast),
         catalog.ARTWORK_OF.occasions
       )
       const occLive = occLib.enqueue(
         {
+          ...withDay,
           findRecordsByFilter() {
             return [
               {
@@ -390,6 +428,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       assert.equal(occLive.skipped, true)
       const occThrow = occLib.enqueue(
         {
+          ...withDay,
           findRecordsByFilter() {
             throw new Error("occ db")
           },

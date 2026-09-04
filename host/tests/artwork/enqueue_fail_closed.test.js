@@ -261,9 +261,13 @@ describe("occasions artwork duplicate lookup fails closed (gap C4)", () => {
     assert.equal(first.ok, true, first.error)
     assert.equal(clear.saved.length, 1)
 
+    // Keyed off the row the engine keys on: the projection plus the parent's
+    // `date`, which the occasion key has named since TDD step 2.7. Built from
+    // the raw `breakfast` this planted a live row under a key the engine never
+    // looks up, so the skip it asserts would have been vacuous.
     const key = promptLib.subjectKey(
       "occasions",
-      breakfast,
+      occLib.keyedRow(fakeApp(), rec(breakfast)),
       catalog.ARTWORK_OF.occasions
     )
     const busy = busyApp(key)

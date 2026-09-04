@@ -88,14 +88,77 @@ describe("ARTWORK_OF.occasions.subjectKey", () => {
   })
 
   it("survives a row whose parent day never merged (boundary)", () => {
-    // An occasion whose day row is gone loses `date`. The key must still be a
+    // An occasion whose day row is gone loses `date`. The key is still a
     // string rather than a raise, because `onMissing: "open"` on the parent
-    // says a missing day is not fatal - but it must not silently collide with
-    // another dateless occasion at the same clock and label, which is why the
-    // empty segment stays in the key rather than being dropped.
+    // says a missing day is not fatal here, and the empty segment stays in the
+    // key rather than being dropped.
     const row = merged()
     delete row.date
     assert.equal(keyOf(row), "occasions:/10-00/old-town-walk")
+  })
+
+  it("gives two dateless occasions on two days ONE key (error)", () => {
+    // Keeping the empty segment does NOT separate them: it separates a dateless
+    // occasion from a dated one, and nothing else. Two occasions on different
+    // days, same clock, same label, both with a gone parent, ARE one key. That
+    // is why the engine must refuse to enqueue on a key like this rather than
+    // rely on the key shape to keep them apart - the case below.
+    const a = merged({ id: "occ1", day: "day4" })
+    const b = merged({ id: "occ2", day: "day9" })
+    delete a.date
+    delete b.date
+    assert.equal(keyOf(a), keyOf(b))
+  })
+})
+
+describe("the engine refuses a key whose parent-merged part is missing", () => {
+  const enqueue = require(join(root, "host/pb_hooks/pipeline/enqueue.js"))
+  const descriptors = require(join(root, "host/pb_hooks/pipeline/descriptors.js"))
+  const ARTWORK = descriptors.ARTWORK_DESCRIPTOR
+
+  function ask(row) {
+    return enqueue.shouldRequest(ARTWORK, "occasions", row, spec, [], null, promptLib)
+  }
+
+  it("requests when every key field is present (expected)", () => {
+    assert.equal(ask(merged()), true)
+  })
+
+  it("skips an occasion whose parent day never merged (error)", () => {
+    // Step 2.7 moved the occasion key off the record id and onto content, and
+    // one third of that content - `date` - rides in on a parent the catalog
+    // lets fail OPEN. So a dangling `occasions.day` (the state
+    // host/tools/orphan-audit.mjs exists to count, and `rel()` in
+    // collection_rules.js makes possible by leaving cascadeDelete false) built
+    // a key with an empty date segment and filed two different days' events
+    // under one plate. A key that cannot name its subject is not a key.
+    const row = merged()
+    delete row.date
+    assert.equal(ask(row), false)
+  })
+
+  it("skips on an empty string as well as an absent field (boundary)", () => {
+    assert.equal(ask(merged({ date: "" })), false)
+  })
+
+  it("still requests for a subject whose spec has no parent (expected)", () => {
+    // The gate reads spec.parent.merge, so a subject with `parent: null` -
+    // days, for artwork, captions and walks alike - is untouched by it. A sea
+    // day with no port_name keeps enqueueing exactly as before.
+    const daysSpec = catalog.ARTWORK_OF.days
+    assert.equal(daysSpec.parent, null)
+    assert.equal(
+      enqueue.shouldRequest(
+        ARTWORK,
+        "days",
+        { id: "d1", date: "2026-09-30", port_name: "", country: "" },
+        daysSpec,
+        [],
+        null,
+        promptLib
+      ),
+      true
+    )
   })
 })
 
