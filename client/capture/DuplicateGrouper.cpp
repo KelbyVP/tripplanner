@@ -2,7 +2,6 @@
 
 #include "capture/blockhash.h"
 
-#include <QFileInfo>
 #include <QImage>
 
 #include <algorithm>

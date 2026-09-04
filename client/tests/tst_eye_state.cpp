@@ -15,6 +15,12 @@
 
 namespace {
 
+// Named plainly, in one place. The file name is not a secret this source keeps from its own
+// guard: ctest is kept off the model structurally, by TP_HAS_ORT, which only TripPlannerApp
+// defines. Building the name by concatenation only hid the read from ctestNeverLoadsOcec.
+const char kOcecModel[] = "ocec.onnx";
+const char kOcecModelPath[] = "app/assets/models/ocec.onnx";
+
 QDateTime utcAt(int s)
 {
     return QDateTime(QDate(2026, 9, 28), QTime(14, 3, s), QTimeZone::UTC);
@@ -53,9 +59,8 @@ private slots:
 // open-eyed frame and promoted the blinks -- the exact inverse of K41.
 void TstEyeState::theModelAnswersOpenNotClosed()
 {
-    const QString name = QStringLiteral("ocec") + QStringLiteral(".onnx");
-    QFile model(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(
-        QStringLiteral("app/assets/models/") + name));
+    QFile model(QDir(QStringLiteral(TP_REPO_ROOT))
+                    .filePath(QString::fromLatin1(kOcecModelPath)));
     QVERIFY2(model.open(QIODevice::ReadOnly), "the vendored eye model is missing");
     const QByteArray bytes = model.readAll();
     QVERIFY2(bytes.contains("prob_open"), "the model output is named prob_open");
@@ -182,11 +187,20 @@ void TstEyeState::noPathRemovesHidesOrTrashes()
     QVERIFY2(!src.contains("listedIds.remove"), "eye stage must not drop a frame");
 }
 
+// This file reads the vendored model's bytes to pin its output tensor name, so it names the
+// file. The invariant is that ctest never RUNS the model, and that is structural, not textual:
+// TP_HAS_ORT is defined on TripPlannerApp alone, so the ORT branch of OcecEyeBackend cannot
+// compile into a ctest binary. A guard that only forbade the file name in this source was
+// satisfied by splitting the literal, which hides the read rather than preventing the load.
 void TstEyeState::ctestNeverLoadsOcec()
 {
-    const QByteArray model = QByteArrayLiteral("ocec") + QByteArrayLiteral(".onnx");
+    const QByteArray model(kOcecModel);
     const QByteArray test = readRepo(QStringLiteral("client/tests/tst_eye_state.cpp"));
-    QVERIFY2(!test.contains(model), "ctest never loads the eye model");
+    QVERIFY2(test.contains(model),
+             "the model read must name the file it opens, never hide it from this guard");
+    const QByteArray clientCmake = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    QVERIFY2(!clientCmake.contains("TP_HAS_ORT"),
+             "the ctest build must not define TP_HAS_ORT, so no ORT branch compiles into it");
     const QByteArray fake = readRepo(QStringLiteral("client/tests/fake/FakeEyeClassifier.h"));
     QVERIFY2(!fake.contains(model), "fake eye model must not load the eye model");
     const QByteArray eye = readRepo(QStringLiteral("client/capture/EyeState.cpp"));
@@ -197,7 +211,7 @@ void TstEyeState::ctestNeverLoadsOcec()
 
 void TstEyeState::ocecBackendIsAppOnly()
 {
-    const QByteArray model = QByteArrayLiteral("ocec") + QByteArrayLiteral(".onnx");
+    const QByteArray model(kOcecModel);
     const QByteArray backend = readRepo(QStringLiteral("client/capture/OcecEyeBackend.cpp"));
     QVERIFY2(!backend.isEmpty(), "OcecEyeBackend.cpp is missing");
     QVERIFY2(backend.contains(model), "PR 9 consumes the shipped eye model");
