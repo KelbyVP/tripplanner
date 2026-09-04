@@ -3,44 +3,29 @@
  * No database, no network, no clock, no filesystem.
  */
 
-var FORMALITY_LAYER_OK = {
-  1: ["shirt", "top", "bottom", "dress", "jacket", "layer", "other"],
-  2: ["shirt", "top", "bottom", "dress", "jacket", "layer"],
-  3: ["jacket", "dress", "shirt", "bottom", "layer"],
-  4: ["jacket", "dress", "shirt", "bottom"],
-}
+/**
+ * TDD step 2b.6 (gap S27): these three tables were code. A new garment
+ * category or a new dress code was a code edit, which is an I3 violation
+ * already in tree - and the quota engine is this vocabulary's second consumer.
+ * They are pack data now; sync-packing-attributes.mjs validates that every
+ * category declares a whole formality and warmth and a DECLARED layer, that
+ * every dress code maps to a formality and is already trimmed and lowercase
+ * (formalityOfDressCode folds before the lookup, so a key that is not could
+ * never be reached), and that formality_layer_ok names only real categories
+ * and still carries the level-1 row packing_covers falls back to.
+ */
+var pack = require("./packing_attributes_pack.js")
 
-var FORMALITY_MAP = {
-  casual: 1,
-  "active / sportswear": 1,
-  active: 1,
-  sportswear: 1,
-  "smart casual": 2,
-  evening: 3,
-}
-
-var CATEGORY_DEFAULTS = {
-  jacket: { formality: 3, layer: "outer", warmth: 3 },
-  shirt: { formality: 2, layer: "base", warmth: 1 },
-  top: { formality: 1, layer: "base", warmth: 1 },
-  bottom: { formality: 2, layer: "bottom", warmth: 1 },
-  dress: { formality: 3, layer: "base", warmth: 1 },
-  shoe: { formality: 1, layer: "shoe", warmth: 0 },
-  swim: { formality: 1, layer: "swim", warmth: 0 },
-  outer: { formality: 1, layer: "outer", warmth: 3 },
-  layer: { formality: 2, layer: "mid", warmth: 2 },
-  accessory: { formality: 1, layer: "accessory", warmth: 0 },
-  underwear: { formality: 0, layer: "base", warmth: 0 },
-  sleep: { formality: 0, layer: "base", warmth: 1 },
-  other: { formality: 1, layer: "base", warmth: 1 },
-}
+var FORMALITY_LAYER_OK = pack.formality_layer_ok
+var FORMALITY_MAP = pack.formality_map
+var CATEGORY_DEFAULTS = pack.category_defaults
 
 function formalityOfDressCode(str) {
   var s = str == null ? "" : String(str).trim().toLowerCase()
   if (Object.prototype.hasOwnProperty.call(FORMALITY_MAP, s)) {
     return FORMALITY_MAP[s]
   }
-  return 2
+  return pack.default_dress_formality
 }
 
 function cloneAttributes(attrs) {
@@ -104,7 +89,7 @@ function validateItemAttributes(item) {
 function formalityOfItem(item) {
   var norm = normalizeItemAttributes(item)
   var f = Number(norm.attributes.formality)
-  if (!isFinite(f)) return 1
+  if (!isFinite(f)) return pack.default_item_formality
   return f
 }
 

@@ -140,6 +140,7 @@ try {
     @{ Script = "host/tools/sync-vocabulary.mjs"; Fail = "vocabulary pack JSON/JS twin drift (sync-vocabulary failed)"; LogName = "sync-vocabulary" },
     @{ Script = "host/tools/sync-timeline.mjs"; Fail = "timeline pack JSON/JS twin drift (sync-timeline failed)"; LogName = "sync-timeline" },
     @{ Script = "host/tools/sync-task-policy.mjs"; Fail = "task policy JSON/JS twin drift (sync-task-policy failed)"; LogName = "sync-task-policy" },
+    @{ Script = "host/tools/sync-packing-attributes.mjs"; Fail = "packing attribute JSON/JS twin drift (sync-packing-attributes failed)"; LogName = "sync-packing-attributes" },
     @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
   )
   foreach ($t in $twins) {

@@ -23,6 +23,10 @@ import {
   validatePack as validateTaskPolicy,
   defaultPaths as taskPolicyPaths,
 } from "../../tools/sync-task-policy.mjs"
+import {
+  validatePack as validateAttributes,
+  defaultPaths as attributePaths,
+} from "../../tools/sync-packing-attributes.mjs"
 import { existsSync } from "node:fs"
 
 const require = createRequire(import.meta.url)
@@ -30,6 +34,7 @@ const root = repoRoot()
 const vocab = require(join(root, "host/pb_hooks/vocabulary_pack.js"))
 const timeline = require(join(root, "host/pb_hooks/timeline_pack.js"))
 const taskPolicy = require(join(root, "host/pb_hooks/task_policy_pack.js"))
+const attributes = require(join(root, "host/pb_hooks/packing_attributes_pack.js"))
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
@@ -332,6 +337,7 @@ describe("both sync tools resolve their own pair of files", () => {
     ["vocabulary", vocabularyPaths, "VOCABULARY_PACK_JSON", "VOCABULARY_PACK_JS"],
     ["timeline", timelinePaths, "TIMELINE_PACK_JSON", "TIMELINE_PACK_JS"],
     ["task policy", taskPolicyPaths, "TASK_POLICY_JSON", "TASK_POLICY_JS"],
+    ["packing attributes", attributePaths, "PACKING_ATTRIBUTES_JSON", "PACKING_ATTRIBUTES_JS"],
   ]
 
   for (const [name, paths, jsonEnv, jsEnv] of cases) {
@@ -448,5 +454,66 @@ describe("task policy lookups, at the edges", () => {
 
   it("stamps its own pack version (expected)", () => {
     assert.equal(policy.PACK_VERSION, taskPolicy.pack_version)
+  })
+})
+
+describe("sync-packing-attributes validatePack", () => {
+  const issues = (mutate) => issuesFor(validateAttributes, mutate, attributes)
+
+  it("accepts the shipped pack (expected)", () => {
+    const result = validateAttributes(attributes)
+    assert.deepEqual(result.issues, [])
+    assert.equal(result.ok, true)
+  })
+
+  it("refuses a missing pack, layers or category table (error)", () => {
+    assert.deepEqual(validateAttributes(null).issues, ["missing pack"])
+    assert.match(issues((p) => { p.layers = [] }).join("|"), /layers is missing or empty/)
+    assert.match(issues((p) => { delete p.category_defaults }).join("|"), /category_defaults is missing/)
+    assert.match(issues((p) => { p.category_defaults = {} }).join("|"), /category_defaults is empty/)
+  })
+
+  it("refuses a category row that is not an object (error)", () => {
+    assert.match(issues((p) => { p.category_defaults.shoe = null }).join("|"), /shoe is not an object/)
+  })
+
+  it("keeps formality 0 legal and rejects a fractional or absent one (boundary)", () => {
+    // underwear and sleep carry formality 0, so the floor is 0, not 1.
+    assert.deepEqual(issues((p) => { p.category_defaults.shoe.formality = 0 }), [])
+    assert.match(issues((p) => { p.category_defaults.shoe.formality = 1.5 }).join("|"), /formality is not a whole/)
+    assert.match(issues((p) => { delete p.category_defaults.shoe.formality }).join("|"), /formality is not a whole/)
+    assert.match(issues((p) => { p.category_defaults.shoe.warmth = -1 }).join("|"), /warmth is not a whole/)
+  })
+
+  it("refuses a layer the pack does not declare (error)", () => {
+    assert.match(
+      issues((p) => { p.category_defaults.shoe.layer = "hover" }).join("|"),
+      /layer "hover" is not a declared layer/
+    )
+  })
+
+  it("refuses a dress code that could never be looked up (edge)", () => {
+    // formalityOfDressCode trims and lowercases first, so " Evening" is dead.
+    assert.match(issues((p) => { p.formality_map[" Evening"] = 3 }).join("|"), /is not trimmed and lowercase/)
+    assert.match(issues((p) => { p.formality_map.casual = 0 }).join("|"), /maps to something that is not a formality/)
+    assert.match(issues((p) => { p.formality_map = {} }).join("|"), /formality_map is empty/)
+    assert.match(issues((p) => { delete p.formality_map }).join("|"), /formality_map is missing/)
+  })
+
+  it("refuses a layer-ok table that loses its fallback or names a ghost (error)", () => {
+    assert.match(issues((p) => { delete p.formality_layer_ok["1"] }).join("|"), /no level 1, which is the fallback/)
+    assert.match(issues((p) => { p.formality_layer_ok.high = ["shirt"] }).join("|"), /level high is not a number/)
+    assert.match(issues((p) => { p.formality_layer_ok["2"] = [] }).join("|"), /level 2 lists no categories/)
+    assert.match(issues((p) => { p.formality_layer_ok["2"] = "shirt" }).join("|"), /level 2 lists no categories/)
+    assert.match(
+      issues((p) => { p.formality_layer_ok["2"] = ["cape"] }).join("|"),
+      /allows cape, which category_defaults does not declare/
+    )
+    assert.match(issues((p) => { delete p.formality_layer_ok }).join("|"), /formality_layer_ok is missing/)
+  })
+
+  it("refuses a missing default (error)", () => {
+    assert.match(issues((p) => { delete p.default_dress_formality }).join("|"), /default_dress_formality is missing/)
+    assert.match(issues((p) => { p.default_item_formality = 0 }).join("|"), /default_item_formality is missing/)
   })
 })
