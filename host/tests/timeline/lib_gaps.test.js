@@ -165,9 +165,6 @@ describe("timeline drafts and sort", () => {
     assert.equal(filled[1].country, "")
     assert.equal(timeline.occasionDraftKey("d1", { kind: "dinner", start: "18:00" }), "d1|dinner|18:00")
     assert.equal(timeline.occasionDraftKey("", null), "||")
-    assert.equal(timeline.assertParentScope("", "s1"), false)
-    assert.equal(timeline.assertParentScope("s1", "s1"), true)
-    assert.equal(timeline.assertParentScope("a", "b"), false)
     assert.equal(timeline.parseShipTime("24:00"), null)
     assert.equal(timeline.parseShipTime("12:60"), null)
     assert.equal(timeline.parseShipTime(" 12:00 "), 12 * 60)
@@ -200,7 +197,6 @@ describe("timeline drafts and sort", () => {
     assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "rest", country: "  " }).ok, true)
     assert.equal(timeline.validateOccasion({ kind: "dinner", start: "18:00" }).ok, true)
     assert.equal(timeline.validateOccasion({ kind: "dinner", end: "19:00", exposure: "", activity_level: "" }).ok, true)
-    assert.equal(timeline.assertParentScope(null, "s1"), false)
     assert.deepEqual(timeline.expandCalendar("2026-10-11", "2026-10-12", null).map((d) => d.date), [
       "2026-10-11",
       "2026-10-12",

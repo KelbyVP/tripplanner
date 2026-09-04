@@ -257,9 +257,12 @@ describe("validateDay", () => {
   })
 })
 
-describe("assertParentScope", () => {
-  it("true only when equal", () => {
-    assert.equal(timeline.assertParentScope("s1", "s1"), true)
-    assert.equal(timeline.assertParentScope("s1", "s2"), false)
+describe("assertParentScope is gone (S35)", () => {
+  it("leaves the child-parent scope rule with one home (expected)", () => {
+    // It was a pure copy of after_write_lib.assertChildParentScopeEqual, which
+    // IS wired - AFTER_WRITE.occasions and AFTER_WRITE.activities both run it.
+    // Nothing called this one, so it read as a second enforcement point that
+    // did not exist. TDD step 2b, gap S35: call it or delete it.
+    assert.equal(timeline.assertParentScope, undefined)
   })
 })

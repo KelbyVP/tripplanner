@@ -293,13 +293,6 @@ function validateDay(day) {
   return { ok: errors.length === 0, errors: errors }
 }
 
-function assertParentScope(childScope, parentScope) {
-  var c = asId(childScope)
-  var p = asId(parentScope)
-  if (!c || !p) return false
-  return c === p
-}
-
 /**
  * Expand [start..end] inclusive. Existing days (by date) preserved.
  * Gaps filled as sea with empty country/currency. Does not invent ports.
@@ -373,7 +366,6 @@ module.exports = {
   activitiesForCash: activitiesForCash,
   validateOccasion: validateOccasion,
   validateDay: validateDay,
-  assertParentScope: assertParentScope,
   expandCalendar: expandCalendar,
   daysBetweenInclusive: daysBetweenInclusive,
   asId: asId,

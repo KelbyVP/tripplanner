@@ -1,0 +1,226 @@
+/**
+ * S35: two functions read as enforced rules and had no production caller.
+ *
+ * `timeline_lib.assertParentScope` and `entry_rules_lib.passportMeetsRule` both
+ * look like rules the server applies. Neither was reached from any hook or
+ * tool. A rule-shaped function nobody calls is worse than no function: the next
+ * reader takes its existence as evidence that the rule is enforced, and writes
+ * the next feature on that assumption.
+ *
+ * The gap named two functions. This is the class: every export whose NAME
+ * promises enforcement must be reached from production code, or sit in a cited
+ * allowlist. The allowlist has a rot check, so an entry that names an export
+ * which no longer exists - or one that has since acquired a caller - fails too.
+ */
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
+import { repoRoot } from "../support/repo-root.js"
+
+const require = createRequire(import.meta.url)
+const root = repoRoot()
+
+/**
+ * A name that PROMISES the call happens.
+ *
+ * `assert*` and `require*` throw, so their existence says a write is refused
+ * somewhere; `*MeetsRule` says a rule is applied. `validate*` and `check*` are
+ * deliberately NOT in this set: they return a verdict, which is a computation a
+ * caller may or may not act on, and design brief 05 defines `validateDay` and
+ * `validateOccasion` as exactly that. The names below are the ones a reader is
+ * entitled to read as enforcement.
+ */
+const RULE_SHAPED = /^(assert|require)[A-Z]|MeetsRule$/
+
+/**
+ * Rule-shaped exports with no production caller, each with the reason its
+ * absence is deliberate. An entry that is gone, or that has gained a caller,
+ * fails the rot check below.
+ */
+const NO_PRODUCTION_CALLER = {
+  "entry_rules_lib.js passportMeetsRule":
+    "design brief 03 locks it uncalled: for emit_mode " +
+    "always_until_confirmed, buildEntryPrompts IGNORES passportMeetsRule.ok " +
+    "in v1, and the function exists so pure tests can pin the passport-fitness " +
+    "arithmetic and a later brief can fork a stronger title " +
+    "(docs/design-brief-03-entry-requirements.md:559,862). Deleting it would " +
+    "delete the pinned arithmetic; calling it would change shipped behaviour " +
+    "that brief locks.",
+}
+
+const HOOKS = join(root, "host/pb_hooks")
+const TOOLS = join(root, "host/tools")
+
+/** Every library under host/pb_hooks, including the one subdirectory. */
+function hookFiles() {
+  const out = []
+  for (const entry of readdirSync(HOOKS, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      for (const inner of readdirSync(join(HOOKS, entry.name))) {
+        if (inner.endsWith(".js")) out.push(entry.name + "/" + inner)
+      }
+      continue
+    }
+    if (entry.name.endsWith("_lib.js")) out.push(entry.name)
+  }
+  return out.sort()
+}
+
+/** Every production source file a caller could live in. */
+function productionSources() {
+  const out = []
+  const walk = (dir, prefix) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        walk(join(dir, entry.name), prefix + entry.name + "/")
+        continue
+      }
+      if (/\.(js|mjs)$/.test(entry.name)) {
+        out.push([prefix + entry.name, join(dir, entry.name)])
+      }
+    }
+  }
+  walk(HOOKS, "host/pb_hooks/")
+  walk(TOOLS, "host/tools/")
+  return out
+}
+
+const SOURCES = productionSources()
+
+/**
+ * Whole-word mentions in code, with comments stripped.
+ *
+ * Both halves were found the hard way. A substring match reported `validateDay`
+ * as called, because `validateDayAshore` contains it. A match that counted
+ * comments reported `passportMeetsRule` as called, because one line inside
+ * `buildEntryPrompts` says in a comment that it ignores it.
+ */
+function mentions(text, name) {
+  const code = String(text)
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\/\/.*$/, ""))
+    .filter((line) => !/^\s*[*]/.test(line))
+    .join("\n")
+  return new RegExp("\\b" + name + "\\b").test(code)
+}
+
+/**
+ * True when production code reaches the name.
+ *
+ * Two ways count. Another file may mention it - `lib.name(`, a destructure, a
+ * catalog string - because the question is whether anything reaches it at all.
+ * Or its own file may call it from another body, which is how an internal
+ * helper is reached: through the exported rules that call it. What does NOT
+ * count is the declaration and the `module.exports` line, which every dead
+ * export has too.
+ */
+function reachedOutside(defFile, name) {
+  for (const [rel, abs] of SOURCES) {
+    const text = readFileSync(abs, "utf8")
+    if (!rel.endsWith("/" + defFile)) {
+      if (mentions(text, name)) return true
+      continue
+    }
+    const own = text
+      .split(/\r?\n/)
+      .filter((line) => mentions(line, name))
+      .filter((line) => !new RegExp("function\\s+" + name + "\\s*\\(").test(line))
+      .filter((line) => !new RegExp("^\\s*" + name + ":\\s*" + name + ",?\\s*$").test(line))
+    if (own.length > 0) return true
+  }
+  return false
+}
+
+function ruleShapedExports() {
+  const found = []
+  for (const file of hookFiles()) {
+    let mod
+    try {
+      mod = require(join(HOOKS, file))
+    } catch (err) {
+      continue
+    }
+    if (!mod || typeof mod !== "object") continue
+    for (const name of Object.keys(mod)) {
+      if (typeof mod[name] !== "function") continue
+      if (!RULE_SHAPED.test(name)) continue
+      found.push([file, name])
+    }
+  }
+  return found
+}
+
+const RULES = ruleShapedExports()
+
+describe("every rule-shaped export is reached (S35)", () => {
+  it("finds rule-shaped exports to check at all (expected)", () => {
+    assert.ok(RULES.length > 8, "the sweep found " + RULES.length + " exports")
+  })
+
+  it("names no unreached rule outside the allowlist (expected)", () => {
+    const orphans = RULES.filter(
+      ([file, name]) =>
+        !reachedOutside(file, name) &&
+        !Object.prototype.hasOwnProperty.call(
+          NO_PRODUCTION_CALLER,
+          file + " " + name
+        )
+    ).map(([file, name]) => file + " " + name)
+    assert.deepEqual(
+      orphans,
+      [],
+      "these promise enforcement and nothing under host/pb_hooks or " +
+        "host/tools calls them: " + orphans.join(", ")
+    )
+  })
+
+  it("keeps every allowlist entry live and still uncalled (edge)", () => {
+    for (const key of Object.keys(NO_PRODUCTION_CALLER)) {
+      const [file, name] = key.split(" ")
+      assert.ok(
+        RULES.some(([f, n]) => f === file && n === name),
+        key + " is allowlisted but is no longer a rule-shaped export"
+      )
+      assert.equal(
+        reachedOutside(file, name),
+        false,
+        key + " has a production caller now; drop the allowlist entry"
+      )
+    }
+  })
+
+  it("gives every allowlist entry a reason (edge)", () => {
+    for (const key of Object.keys(NO_PRODUCTION_CALLER)) {
+      assert.ok(NO_PRODUCTION_CALLER[key].length > 40, key + " has no real reason")
+    }
+  })
+
+  it("recognises the shapes it claims to (boundary)", () => {
+    for (const name of [
+      "assertDayAshore",
+      "requireScope",
+      "assertCheckinRefs",
+      "passportMeetsRule",
+    ]) {
+      assert.ok(RULE_SHAPED.test(name), name)
+    }
+    for (const name of [
+      "asId",
+      "loadPack",
+      "buildEntryPrompts",
+      "validateOccasion",
+      "checkBerths",
+    ]) {
+      assert.equal(RULE_SHAPED.test(name), false, name)
+    }
+  })
+
+  it("does not count a comment or a longer name as a call (boundary)", () => {
+    assert.equal(mentions("// calls validateDay somewhere", "validateDay"), false)
+    assert.equal(mentions(" * validateDay is pure", "validateDay"), false)
+    assert.equal(mentions("ashore.validateDayAshore(values)", "validateDay"), false)
+    assert.equal(mentions("var r = lib.validateDay(day)", "validateDay"), true)
+  })
+})

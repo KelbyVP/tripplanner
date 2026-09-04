@@ -50,26 +50,27 @@ function firstRecordOrNull(rows) {
   return rows[0]
 }
 
+/**
+ * Apply the ONE notice-to-task map to a record.
+ *
+ * TDD step 2b.4 (gap S26): this body used to spell fifteen `rec.set(...)`
+ * calls, and `reminders_lib.noticeToTaskFields` spelled the same fifteen for
+ * the Node seed and the SDK, with nothing comparing them. They could drift so
+ * that every test passed while production wrote a different set of fields.
+ * `noticeToTaskFields` is the map; this function only applies it.
+ *
+ * `undefined` is skipped rather than written, because the three relations are
+ * `undefined` when the notice names none and PocketBase rejects a relation set
+ * to an empty value. `null` IS written: a select or text field is cleared with
+ * null, never with "", and both halves of the pair have always agreed on that.
+ */
 function applyNoticeToRecord(rec, notice) {
-  rec.set("title", notice.title || "A document needs attention")
-  rec.set("module", notice.module || "documents")
-  rec.set("source", notice.source)
-  rec.set("concern_key", notice.concern_key)
-  rec.set("fire_date", notice.fire_date)
-  rec.set("deadline", notice.deadline)
-  rec.set("remediation_days", notice.remediation_days || 0)
-  rec.set("buffer_days", notice.buffer_days || 0)
-  rec.set("lead_days", notice.offset_days || notice.remediation_days || 0)
-  rec.set("due_rule", "fire_date=" + notice.fire_date)
-  if (notice.traveler_id) rec.set("traveler", notice.traveler_id)
-  if (notice.document_id) rec.set("document", notice.document_id)
-  if (notice.trip_id) rec.set("trip", notice.trip_id)
-  // Clear stale meta on rewrite. SelectField authority must use null (not "").
-  // Text fields pack_version/detail also null-clear so SDK/JSVM stay consistent.
-  rec.set("authority", notice.authority ? notice.authority : null)
-  rec.set("pack_version", notice.pack_version ? notice.pack_version : null)
-  rec.set("detail", notice.detail ? notice.detail : null)
-  rec.set("state", "due")
+  var fields = rem.noticeToTaskFields(notice)
+  var keys = Object.keys(fields)
+  for (var i = 0; i < keys.length; i++) {
+    if (fields[keys[i]] === undefined) continue
+    rec.set(keys[i], fields[keys[i]])
+  }
   // status derived by tasks hook on create/update
 }
 

@@ -351,7 +351,7 @@ Tests: `D:\projects\tripplanner\host\tests\timeline\timeline.test.js`
 | `activitiesForCash(activities, occasions, days)` | | `{ id, name, cost, cash_required, country }[]` only where `cash_required` | `country` = pack key from `resolveActivityCountry`. **Safe as `opts.activities` for `buildCashPlans`.** No currency field. |
 | `validateOccasion(occ)` | plain | `{ ok, errors[] }` | kind required; if start set, must parse; if end set, must parse; if both set, start minutes less than end minutes; exposure/level in enum if set. **Do not** raw-string-compare times. |
 | `validateDay(day)` | plain | `{ ok, errors[] }` | date+kind; port kinds should have country for Escape ports |
-| `assertParentScope(childScope, parentScope)` | ids | bool | for tests / hook twin |
+| ~~`assertParentScope(childScope, parentScope)`~~ | - | - | **Deleted (TDD step 2b, gap S35).** It was a pure copy of the rule that is actually enforced, `after_write_lib.assertChildParentScopeEqual`, which `AFTER_WRITE.occasions` and `AFTER_WRITE.activities` both run. Nothing called this one, so it read as a second enforcement point that did not exist. |
 | `expandCalendar(start, end, existingDays)` | ISO dates, partial days | full day list with gaps filled as `{ kind: "sea", … }` | **does not invent ports** |
 
 **Do not export a second `countPortDaysByCountry` / `normalizeCashCountry`.** Tests call `cash_planner_lib.portDaysByCountry` and `normalizeCashCountry` directly. Required pure assertion: after `expandCalendar` on Escape sparse ports, `portDaysByCountry(expanded)` is **bit-identical** to `portDaysByCountry(sparse DAY_DEFS)` for CA/PT/UK territory/ES/USA (Brief 04 K18).
