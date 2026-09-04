@@ -37,6 +37,8 @@ export var REQUIRED_FACT_PHRASES = [
   "exposure",
 ]
 
+const requireHook = createRequire(import.meta.url)
+
 export function validatePack(pack) {
   const issues = []
   if (!pack || typeof pack !== "object") {
@@ -64,6 +66,27 @@ export function validatePack(pack) {
     }
     if (!Array.isArray(role.deliver) || role.deliver.length < 2) {
       issues.push("role " + name + " missing deliver")
+    }
+  }
+  // Phase G / C43. The keys are SUBJECT kinds - day kinds and occasion kinds -
+  // and the table is deliberately partial (an absent kind falls through to the
+  // subject's own start time). What it may not do is name a kind no column can
+  // hold, which is how a stale cruise word would survive a vocabulary change.
+  const timeOfDay = pack.time_of_day
+  if (!timeOfDay || typeof timeOfDay !== "object" || Array.isArray(timeOfDay)) {
+    issues.push("time_of_day table is missing")
+  } else {
+    const vocabulary = requireHook(
+      path.join(root, "host", "pb_hooks", "vocabulary_pack.js")
+    )
+    const kinds = vocabulary.day_kinds.concat(vocabulary.occasion_kinds)
+    for (const kind of Object.keys(timeOfDay)) {
+      if (kinds.indexOf(kind) < 0) {
+        issues.push("time_of_day names " + kind + ", which is no subject kind")
+      }
+      if (typeof timeOfDay[kind] !== "string" || !timeOfDay[kind].trim()) {
+        issues.push("time_of_day." + kind + " is empty")
+      }
     }
   }
   const phrases = pack.fact_phrases
@@ -114,6 +137,7 @@ const twin = makeTwin({
     "roles",
     "curated",
     "fact_phrases",
+    "time_of_day",
     "providers",
   ],
   header: {

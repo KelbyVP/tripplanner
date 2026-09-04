@@ -5,6 +5,7 @@
  * Spec-injected. No catalog or artwork prompt imports.
  */
 var hashLib = require("./hash_lib.js")
+var dayKindLib = require("./day_kind_lib.js")
 
 var ACTIVE_CAPTION_PACK_VERSION = "2026.08.1"
 
@@ -91,11 +92,23 @@ function subjectKey(collection, row, spec) {
   return String(collection || "") + ":" + parts.join("/")
 }
 
-function slotOf(kind) {
-  if (kind === "embark" || kind === "sea" || kind === "port" || kind === "disembark") {
-    return kind
-  }
-  return "port"
+/**
+ * The voice slot for a day kind (C43).
+ *
+ * The four-name list this replaced was the cruise itinerary written out, and
+ * every other kind fell through to "port" - so a road trip's driving day was
+ * captioned with the port slot's instruction, "one sensory or activity fact.
+ * Not the place name. Not 'ashore in'." The voice pack now declares a slot for
+ * every day kind the vocabulary has, `sync-caption-voice.mjs` refuses a pack
+ * that leaves one out, and `default_slot` is the fail-closed answer for a kind
+ * no column can hold.
+ */
+function slotOf(kind, packOverride) {
+  var voice = loadVoice(packOverride)
+  var key = String(kind == null ? "" : kind)
+  return Object.prototype.hasOwnProperty.call(voice.slots, key)
+    ? key
+    : voice.default_slot
 }
 
 function captionDayIndex(tripStart, date) {
@@ -157,11 +170,11 @@ function letterCount(s) {
 function placeTokens(day, siblingDays) {
   var list = []
   var seen = {}
-  var seaName = day && day.kind === "sea" ? day.port_name : ""
+  var passage = passageNameOf(day)
   addToken(list, seen, day && day.port_name)
   addToken(list, seen, day && day.country)
-  addToken(list, seen, seaName)
-  var thisStrings = [day && day.port_name, day && day.country, seaName]
+  addToken(list, seen, passage)
+  var thisStrings = [day && day.port_name, day && day.country, passage]
   for (var i = 0; i < thisStrings.length; i++) {
     var raw = thisStrings[i]
     if (!raw) continue
@@ -231,8 +244,27 @@ function mentionsToken(text, tokens) {
   return false
 }
 
-function seaRun(row, siblingDays) {
-  if (!row || row.kind !== "sea") return { index: 0, length: 0 }
+/**
+ * The name of the passage a moving day is spent on, or "".
+ *
+ * A moving day's `port_name` is not a place you stand in - it is the water or
+ * the road you are crossing - so it is read through the day kind's `is_moving`
+ * flag rather than through the word "sea" (C43).
+ */
+function passageNameOf(day) {
+  if (!day || !dayKindLib.isMoving(day.kind)) return ""
+  return day.port_name || ""
+}
+
+/**
+ * Where this day sits in an unbroken run of moving days, 1-based, and how long
+ * that run is. `{index: 0, length: 0}` for a day spent at a place.
+ *
+ * Was `seaRun`, keyed on `kind === "sea"`: a road trip's three-day drive was
+ * one undistinguished day repeated three times.
+ */
+function passageRun(row, siblingDays) {
+  if (!row || !dayKindLib.isMoving(row.kind)) return { index: 0, length: 0 }
   var days = (siblingDays || []).slice().sort(function (a, b) {
     var c = String(a && a.date).localeCompare(String(b && b.date))
     if (c) return c
@@ -250,9 +282,9 @@ function seaRun(row, siblingDays) {
   }
   if (i < 0) return { index: 0, length: 0 }
   var start = i
-  while (start > 0 && days[start - 1] && days[start - 1].kind === "sea") start--
+  while (start > 0 && days[start - 1] && dayKindLib.isMoving(days[start - 1].kind)) start--
   var end = i
-  while (end + 1 < days.length && days[end + 1] && days[end + 1].kind === "sea") end++
+  while (end + 1 < days.length && days[end + 1] && dayKindLib.isMoving(days[end + 1].kind)) end++
   return { index: i - start + 1, length: end - start + 1 }
 }
 
@@ -308,59 +340,62 @@ function factsHash(snapshot) {
   return sha256Hex(stableStringify(snapshot))
 }
 
-var DISTINCTIVE_STOP = {
-  a: true,
-  an: true,
-  the: true,
-  at: true,
-  in: true,
-  on: true,
-  of: true,
-  to: true,
-  for: true,
-  and: true,
-  or: true,
-}
-
-var DISTINCTIVE_GENERIC = {
-  breakfast: true,
-  dinner: true,
-  lunch: true,
-  show: true,
-  theater: true,
-  entertainment: true,
-  onboard: true,
-  casual: true,
-  time: true,
-  ashore: true,
-  tender: true,
-  return: true,
-  ship: true,
+/**
+ * Words a distinctive phrase may not be made of.
+ *
+ * These were two object literals in this file, and the second one held
+ * `ashore`, `onboard`, `tender` and `ship` - cruise words that a road trip's
+ * occasion titles never use and that no road-trip word replaced (C43). Both
+ * lists are voice tuning, so they live beside the banned-word lists in the
+ * voice pack and a rail trip's tuning is a pack edit.
+ */
+function wordSet(list) {
+  var out = {}
+  for (var i = 0; i < (list || []).length; i++) out[list[i]] = true
+  return out
 }
 
 function distinctiveContentWords(title, placeSet, voice) {
   if (bannedPrefix(title, voice) || bannedAnywhere(title, voice)) return []
+  var v = voice || loadVoice()
+  var stop = wordSet(v.distinctive_stop_words)
+  var generic = wordSet(v.distinctive_generic_words)
   var words = normalize(title).split(" ").filter(Boolean)
   var out = []
   for (var i = 0; i < words.length; i++) {
     var w = words[i]
     if (letterCount(w) < 4) continue
-    if (DISTINCTIVE_STOP[w] || DISTINCTIVE_GENERIC[w]) continue
+    if (stop[w] || generic[w]) continue
     if (placeSet[w]) continue
     out.push(w)
   }
   return out
 }
 
-function seaRunDistinctive(index, length) {
+/**
+ * The phrase that distinguishes one day of a passage from the next, or "".
+ *
+ * "first swell" / "last swell" / "mid ocean" were six string literals in this
+ * file behind `slot === "sea"` (C43). They are voice, not logic: a driving day
+ * wants "first hours" rather than a swell, and a rail day wants neither. The
+ * table is now `run_phrases` on the voice pack, keyed by slot, and a slot with
+ * no row simply has no run phrase - which is how every non-passage slot behaves
+ * and how `drive` behaves until someone writes its words.
+ */
+function runPhrase(slot, index, length, voice) {
+  var table = (voice && voice.run_phrases) || {}
+  var row = Object.prototype.hasOwnProperty.call(table, String(slot))
+    ? table[String(slot)]
+    : null
+  if (!row) return ""
   var i = Number(index) || 0
   var n = Number(length) || 0
-  if (n <= 1) return "open water"
-  if (i === 1) return "first swell"
-  if (i === n) return "last swell"
-  if (i === 2) return "second night"
-  if (i === 3) return "third night"
-  return "mid ocean"
+  if (n <= 1) return row.single
+  if (i === 1) return row.first
+  if (i === n) return row.last
+  var middle = row.middle || []
+  if (i - 2 < middle.length) return middle[i - 2]
+  return row.otherwise
 }
 
 function deriveDistinctive(input) {
@@ -369,8 +404,9 @@ function deriveDistinctive(input) {
   var placeSet = {}
   var tokens = opts.placeTokens || []
   for (var t = 0; t < tokens.length; t++) placeSet[tokens[t]] = true
-  var slot = opts.slot || "port"
-  if (slot === "sea") return seaRunDistinctive(opts.sea_run_index, opts.sea_run_length)
+  var slot = opts.slot || voice.default_slot
+  var phrase = runPhrase(slot, opts.passage_run_index, opts.passage_run_length, voice)
+  if (phrase) return phrase
 
   var occ = opts.occasions || []
   for (var o = 0; o < occ.length; o++) {
@@ -379,8 +415,10 @@ function deriveDistinctive(input) {
     if (words.length < 1) continue
     return words.slice(0, 4).join(" ")
   }
-  if (slot === "embark") return "first night"
-  if (slot === "disembark") return "last morning"
+  // Was two more string literals behind two more slot names (C43). A slot's
+  // fallback phrase is voice, so it lives beside the slot's instruction.
+  var slotPhrase = voice.slot_phrases[slot]
+  if (slotPhrase) return slotPhrase
   var climate = opts.climate || []
   if (climate.length) return climate.slice(0, 2).join(" ")
   return ""
@@ -396,15 +434,15 @@ function deriveContext(input) {
     climate = (pack.by_date && pack.by_date[row.date]) || pack.default_band || {}
   }
   var occasions = sortOccasions(opts.occasions)
-  var run = seaRun(row, siblingDays)
+  var run = passageRun(row, siblingDays)
   var climateList = climateWords(climate)
   var place = placeTokens(row, siblingDays)
   var token = deriveDistinctive({
     climate: climateList,
     occasions: occasions,
     placeTokens: place,
-    sea_run_index: run.index,
-    sea_run_length: run.length,
+    passage_run_index: run.index,
+    passage_run_length: run.length,
     slot: slotOf(row.kind),
     voice: opts.voice,
   })
@@ -421,9 +459,9 @@ function deriveContext(input) {
     place_tokens: placeTokens(row, siblingDays),
     port_name: row.port_name || "",
     country: row.country || "",
-    sea_name: row.kind === "sea" ? row.port_name || "" : "",
-    sea_run_index: run.index,
-    sea_run_length: run.length,
+    passage_name: passageNameOf(row),
+    passage_run_index: run.index,
+    passage_run_length: run.length,
     season: seasonFromDate(row.date),
     slot: slotOf(row.kind),
   }
@@ -673,8 +711,13 @@ function placeLine(context, facts) {
   var kind = ctx.kind || factNamed(facts, "kind")
   var port = ctx.port_name || factNamed(facts, "port_name")
   var country = ctx.country || factNamed(facts, "country")
-  if (kind === "sea") {
-    return nonEmpty(port) ? port : "at sea"
+  // A moving day has no place to name, so it reads the passage name and, when
+  // the passage is nameless, the voice pack's phrase for one. `kind === "sea"`
+  // and the literal "at sea" were the last two cruise words in this function.
+  if (dayKindLib.isMoving(kind)) {
+    if (nonEmpty(port)) return port
+    var nameless = loadVoice().nameless_passage[slotOf(kind)]
+    if (nameless) return nameless
   }
   if (nonEmpty(port) && nonEmpty(country)) return port + ", " + country
   if (nonEmpty(port)) return port
@@ -862,14 +905,18 @@ module.exports = {
   foreignPlaceTokens: foreignPlaceTokens,
   jaccard: jaccard,
   ledgerRows: ledgerRows,
+  loadVoice: loadVoice,
   lengthOk: lengthOk,
   nextStatusAllowed: nextStatusAllowed,
   normalize: normalize,
   occasionTitle: occasionTitle,
+  passageRun: passageRun,
+  placeLine: placeLine,
   placeOpener: placeOpener,
   placeTokens: placeTokens,
   provenanceComplete: provenanceComplete,
   punctuate: punctuate,
+  runPhrase: runPhrase,
   seedFor: seedFor,
   sha256Hex: sha256Hex,
   sha256WithBackend: sha256WithBackend,

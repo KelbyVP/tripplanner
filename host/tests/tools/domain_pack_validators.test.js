@@ -167,6 +167,97 @@ describe("sync-vocabulary validatePack", () => {
   })
 })
 
+describe("sync-vocabulary Phase G tables (G.1, G.6)", () => {
+  it("refuses a day kind with no flag row (error)", () => {
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        delete p.day_kind_flags.rest
+      }, vocab).join("|"),
+      /day_kind_flags has no entry for day_kinds value rest/
+    )
+  })
+
+  it("refuses a flag row for a kind no column can hold (error)", () => {
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.day_kind_flags.bicycle = {
+          label: "Cycling",
+          is_moving: true,
+          has_departure_deadline: false,
+          spends_local_cash: true,
+        }
+      }, vocab).join("|"),
+      /day_kind_flags names bicycle, which is not in day_kinds/
+    )
+  })
+
+  it("refuses a row that is not a row, or has no label (edge)", () => {
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.day_kind_flags.rest = ["moving"]
+      }, vocab).join("|"),
+      /day_kind_flags.rest is not a row/
+    )
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.day_kind_flags.rest = null
+      }, vocab).join("|"),
+      /day_kind_flags.rest is not a row/
+    )
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.day_kind_flags.rest.label = "   "
+      }, vocab).join("|"),
+      /day_kind_flags.rest has no label/
+    )
+  })
+
+  it("refuses a flag that is not a boolean, and an undeclared key (edge)", () => {
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.day_kind_flags.rest.is_moving = "no"
+      }, vocab).join("|"),
+      /day_kind_flags.rest has no boolean is_moving/
+    )
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.day_kind_flags.rest.spends_euros = true
+      }, vocab).join("|"),
+      /day_kind_flags.rest carries undeclared key spends_euros/
+    )
+  })
+
+  it("refuses a gap day kind that is not a day kind (error)", () => {
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.trip_kind_defaults.road.gap_day_kind = "hitchhike"
+      }, vocab).join("|"),
+      /trip_kind_defaults.road names a gap_day_kind that is not a day kind/
+    )
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.trip_kind_defaults.road = "drive"
+      }, vocab).join("|"),
+      /trip_kind_defaults.road is not a row/
+    )
+  })
+
+  it("refuses a default trip kind that is not a trip kind (error)", () => {
+    assert.match(
+      issuesFor(validateVocabulary, (p) => {
+        p.default_trip_kind = "expedition"
+      }, vocab).join("|"),
+      /default_trip_kind is not one of trip_kinds/
+    )
+  })
+
+  it("hashes the Phase G tables too (boundary)", () => {
+    for (const key of ["day_kind_flags", "trip_kind_defaults", "default_trip_kind"]) {
+      assert.ok(VOCAB_KEYS.indexOf(key) >= 0, key + " is not hashed")
+    }
+  })
+})
+
 describe("sync-timeline validatePack", () => {
   it("accepts the shipped pack (expected)", () => {
     const result = validateTimeline(timeline)

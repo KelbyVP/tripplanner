@@ -29,6 +29,9 @@ const pack = require(join(root, "host/pb_hooks/vocabulary_pack.js"))
  */
 const SELECT_OF = {
   day_kinds: ["days", "kind"],
+  trip_kinds: ["trips", "type"],
+  place_kinds: ["places", "type"],
+  segment_kinds: ["segments", "kind"],
   occasion_kinds: ["occasions", "kind"],
   exposure: ["occasions", "exposure"],
   activity_level: ["occasions", "activity_level"],
@@ -117,14 +120,6 @@ const LITERAL_ALLOW = {
     "a generated pack twin; sync-artwork-styles.mjs is its gate",
   "caption_voice_pack.js":
     "a generated pack twin; sync-caption-voice.mjs is its gate",
-  "artwork_prompt_lib.js":
-    "a PARTIAL time-of-day table keyed on the vocabulary with a declared " +
-    "fallback, not a second statement of it: an unlisted kind falls through " +
-    "rather than becoming a legal value. The cruise words in those keys are " +
-    "gap C43, which Phase G owns.",
-  "caption_lib.js":
-    "a SUBSET of occasion kinds (the meal and show slots), not the list. " +
-    "Same C43 ownership as artwork_prompt_lib.js.",
 }
 
 /**
@@ -239,6 +234,88 @@ describe("no hook file holds a second copy of an enumeration (S25)", () => {
         file + " is allowlisted but no longer spells an enumeration out"
       )
     }
+  })
+})
+
+/**
+ * Phase G, steps G.1-G.2. A day kind is not merely a legal string: three flags
+ * on its row are what every feature reads, so `is_moving`,
+ * `has_departure_deadline` and `spends_local_cash` decide behavior and the NAME
+ * decides nothing (product-spec.md 3.1, corollary to I3).
+ *
+ * The map is total over `day_kinds` in both directions, because a partial map
+ * is the C43 shape one level out: a new road-trip day kind that quietly reads
+ * as "no deadline, no cash, not moving" is the same silent hole a `kind ===
+ * "port"` branch was.
+ */
+const dayKindLib = require(join(root, "host/pb_hooks/day_kind_lib.js"))
+
+const DAY_KIND_FLAGS = [
+  "is_moving",
+  "has_departure_deadline",
+  "spends_local_cash",
+]
+
+describe("day_kind_flags carry the behavior (G.1)", () => {
+  it("is total over day_kinds in both directions (expected)", () => {
+    assert.deepEqual(
+      Object.keys(pack.day_kind_flags).sort(),
+      [...pack.day_kinds].sort()
+    )
+  })
+
+  it("every row declares a label and three booleans (edge)", () => {
+    for (const kind of pack.day_kinds) {
+      const row = pack.day_kind_flags[kind]
+      assert.equal(typeof row.label, "string", kind + " has no label")
+      assert.ok(row.label.trim(), kind + " has an empty label")
+      for (const flag of DAY_KIND_FLAGS) {
+        assert.equal(
+          typeof row[flag],
+          "boolean",
+          kind + "." + flag + " is not a boolean"
+        )
+      }
+      assert.deepEqual(
+        Object.keys(row).sort(),
+        ["label"].concat(DAY_KIND_FLAGS).sort(),
+        kind + " carries a key the flag contract does not declare"
+      )
+    }
+  })
+
+  it("preserves the cruise behavior the flags replace (expected)", () => {
+    // These three readings ARE the branches G.6 deletes, so the pack has to
+    // reproduce them exactly or the deletion is a behavior change wearing the
+    // costume of a refactor.
+    //   cash:     kind in {port, disembark}          -> spends_local_cash
+    //   timeline: kind in {port, embark, disembark}  -> !is_moving
+    //   caption:  kind === "sea"                     -> is_moving
+    assert.deepEqual(
+      pack.day_kinds.filter((k) => dayKindLib.spendsLocalCash(k)).sort(),
+      ["disembark", "drive", "port", "rest"]
+    )
+    assert.deepEqual(
+      pack.day_kinds.filter((k) => dayKindLib.isMoving(k)).sort(),
+      ["drive", "sea"]
+    )
+    assert.deepEqual(
+      pack.day_kinds.filter((k) => dayKindLib.hasDepartureDeadline(k)).sort(),
+      ["port"]
+    )
+  })
+
+  it("reads a kind the vocabulary does not declare as no flags (error)", () => {
+    // The twin gate above makes an undeclared kind unreachable from the column,
+    // so this is the fail-closed answer rather than a fallback anyone relies on.
+    assert.equal(dayKindLib.isMoving("bicycle"), false)
+    assert.equal(dayKindLib.spendsLocalCash(""), false)
+    assert.equal(dayKindLib.hasDepartureDeadline(null), false)
+    assert.equal(dayKindLib.labelOf("bicycle"), "")
+  })
+
+  it("names the same day kinds the pack does (boundary)", () => {
+    assert.deepEqual([...dayKindLib.dayKinds()].sort(), [...pack.day_kinds].sort())
   })
 })
 

@@ -117,7 +117,7 @@ export function escapeShipTimeOffsetMin(date) {
  * inheriting whatever the last edit left there.
  */
 export function buildEscapeDayDrafts() {
-  const days = timeline.expandCalendar(ESCAPE_START, ESCAPE_END, DAY_DEFS)
+  const days = timeline.expandCalendar(ESCAPE_START, ESCAPE_END, DAY_DEFS, "cruise")
   return days.map((day) =>
     Object.assign({}, day, ashoreDefFor(day.kind), {
       ship_time_offset_min: escapeShipTimeOffsetMin(day.date),

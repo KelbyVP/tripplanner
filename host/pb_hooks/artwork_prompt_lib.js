@@ -61,16 +61,17 @@ var WORKER_ONLY_FIELDS = [
   "height",
 ]
 
-var TIME_OF_DAY = {
-  port: "morning",
-  sea: "morning",
-  embark: "morning",
-  disembark: "morning",
-  dinner: "evening",
-  show: "evening",
-  pool: "late afternoon",
-  lunch: "midday",
-  excursion: "morning",
+/**
+ * Time of day for a subject kind. Was a literal table in this file whose six
+ * day-kind keys were the cruise itinerary (C43); it is style, so it belongs in
+ * the style pack beside the palettes. A kind the table skips still falls
+ * through to the subject's own start time, which is what made the table
+ * PARTIAL and legal in the first place.
+ */
+function timeOfDayFor(kind) {
+  var table = loadPack().time_of_day || {}
+  var key = String(kind == null ? "" : kind)
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : ""
 }
 
 var PROVENANCE_FIELDS = [
@@ -264,7 +265,7 @@ function contextFromSubject(row, spec) {
     tod = timeOfDayFromStart(row && row[ctx.timeOfDay])
   } else {
     var kind = row && row.kind
-    tod = kind && TIME_OF_DAY[kind]
+    tod = kind && timeOfDayFor(kind)
     if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
   }
   if (nonEmpty(tod)) out.timeOfDay = tod

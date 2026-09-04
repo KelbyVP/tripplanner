@@ -25,7 +25,7 @@ const END = "2026-10-12"
 
 describe("expandCalendar", () => {
   it("fills Escape to 17 days without inventing ports", () => {
-    const expanded = timeline.expandCalendar(START, END, DAY_DEFS)
+    const expanded = timeline.expandCalendar(START, END, DAY_DEFS, "cruise")
     assert.equal(expanded.length, 17)
     assert.equal(expanded[0].date, START)
     assert.equal(expanded[16].date, END)
@@ -39,10 +39,10 @@ describe("expandCalendar", () => {
     assert.equal(sea.kind, "sea")
   })
 
-  it("portDaysByCountry bit-identical to sparse DAY_DEFS (Brief 04 K18)", () => {
-    const expanded = timeline.expandCalendar(START, END, DAY_DEFS)
-    const sparse = cash.portDaysByCountry(DAY_DEFS)
-    const dense = cash.portDaysByCountry(expanded)
+  it("cashDaysByCountry bit-identical to sparse DAY_DEFS (Brief 04 K18)", () => {
+    const expanded = timeline.expandCalendar(START, END, DAY_DEFS, "cruise")
+    const sparse = cash.cashDaysByCountry(DAY_DEFS)
+    const dense = cash.cashDaysByCountry(expanded)
     assert.equal(dense.Canada, sparse.Canada)
     assert.equal(dense.Portugal, sparse.Portugal)
     assert.equal(dense["UK territory"], sparse["UK territory"])
@@ -226,7 +226,7 @@ describe("validateDay", () => {
       kind: "port",
     })
     assert.equal(r.ok, false)
-    assert.ok(r.errors.includes("port day should have country"))
+    assert.ok(r.errors.includes("day should have country"))
   })
 
   it("rejects a port day whose country is null", () => {
@@ -236,7 +236,7 @@ describe("validateDay", () => {
       country: null,
     })
     assert.equal(r.ok, false)
-    assert.ok(r.errors.includes("port day should have country"))
+    assert.ok(r.errors.includes("day should have country"))
   })
 
   it("rejects embark and disembark days whose country is empty", () => {
@@ -252,8 +252,8 @@ describe("validateDay", () => {
     })
     assert.equal(embark.ok, false)
     assert.equal(disembark.ok, false)
-    assert.ok(embark.errors.includes("port day should have country"))
-    assert.ok(disembark.errors.includes("port day should have country"))
+    assert.ok(embark.errors.includes("day should have country"))
+    assert.ok(disembark.errors.includes("day should have country"))
   })
 })
 

@@ -55,11 +55,11 @@ describe("timeline validators", () => {
     assert.ok(
       timeline
         .validateDay({ date: "2026-09-29", kind: "port", country: "" })
-        .errors.includes("port day should have country")
+        .errors.includes("day should have country")
     )
     assert.ok(
       timeline.validateDay({ date: "2026-09-29", kind: "embark" }).errors.includes(
-        "port day should have country"
+        "day should have country"
       )
     )
     assert.equal(
@@ -159,7 +159,7 @@ describe("timeline drafts and sort", () => {
   it("expandCalendar fills a gap as sea and occasionDraftKey uses kind+start (expected)", () => {
     const filled = timeline.expandCalendar("2026-09-26", "2026-09-28", [
       { date: "2026-09-26", kind: "embark", country: "USA" },
-    ])
+    ], "cruise")
     assert.equal(filled.length, 3)
     assert.equal(filled[1].kind, "sea")
     assert.equal(filled[1].country, "")
@@ -194,10 +194,13 @@ describe("timeline drafts and sort", () => {
     timeline.sortOccasions([{ start: "09:00", label: "A" }, { start: "09:00", label: "B" }])
     assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "sea" }).ok, true)
     assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "drive" }).ok, true)
-    assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "rest", country: "  " }).ok, true)
+    // A rest day sits at a place, so it needs a country and a blank one is not
+    // one. It read `ok` while the check named the three cruise kinds (C43).
+    assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "rest", country: "  " }).ok, false)
+    assert.equal(timeline.validateDay({ date: "2026-09-29", kind: "rest", country: "USA" }).ok, true)
     assert.equal(timeline.validateOccasion({ kind: "dinner", start: "18:00" }).ok, true)
     assert.equal(timeline.validateOccasion({ kind: "dinner", end: "19:00", exposure: "", activity_level: "" }).ok, true)
-    assert.deepEqual(timeline.expandCalendar("2026-10-11", "2026-10-12", null).map((d) => d.date), [
+    assert.deepEqual(timeline.expandCalendar("2026-10-11", "2026-10-12", null, "cruise").map((d) => d.date), [
       "2026-10-11",
       "2026-10-12",
     ])

@@ -8,6 +8,7 @@
 var packModule = require("./cash_defaults_pack.js")
 var reminders = require("./reminders_lib.js")
 var packLib = require("./pack_lib.js")
+var dayKindLib = require("./day_kind_lib.js")
 
 var ACTIVE_CASH_PACK_VERSION = "2026.08.1"
 
@@ -108,15 +109,21 @@ function assertCountryMapsConsistent(pack) {
 }
 
 /**
- * Port-day count map (K18): kind in {port, disembark}, country non-empty.
+ * Cash-day count map (K18): the day kind's `spends_local_cash` flag is set and
+ * the country is non-empty.
+ *
+ * The flag replaces `kind in {port, disembark}` (C43). It reads the same on the
+ * cruise vocabulary and it also reads true on a road trip's `drive` and `rest`
+ * days, which the two spelled names skipped in silence - a road trip got no
+ * cash plan at all and nothing said so.
  */
-function portDaysByCountry(days, knownKeys) {
+function cashDaysByCountry(days, knownKeys) {
   var out = {}
   var list = Array.isArray(days) ? days : []
   for (var i = 0; i < list.length; i++) {
     var d = list[i] || {}
     var kind = String(d.kind || "")
-    if (kind !== "port" && kind !== "disembark") continue
+    if (!dayKindLib.spendsLocalCash(kind)) continue
     var c = normalizeCashCountry(d.country, knownKeys)
     if (!c) continue
     out[c] = (out[c] || 0) + 1
@@ -224,7 +231,7 @@ function buildCashPlans(input) {
       ? Math.trunc(opts.party_size)
       : pack.default_party_size || 2
   var known = Object.keys(pack.countries || {})
-  var portMap = portDaysByCountry(days, known)
+  var portMap = cashDaysByCountry(days, known)
   var existingList = Array.isArray(opts.existingPlans) ? opts.existingPlans : []
   var existingByCountry = {}
   for (var e = 0; e < existingList.length; e++) {
@@ -237,12 +244,12 @@ function buildCashPlans(input) {
     existingByCountry[ec] = ep
   }
 
-  // Countries that appear on port/disembark days with a pack entry
+  // Countries a day that spends local cash lands in, with a pack entry
   var countrySet = {}
   for (var d = 0; d < days.length; d++) {
     var day = days[d] || {}
     var kind = String(day.kind || "")
-    if (kind !== "port" && kind !== "disembark") continue
+    if (!dayKindLib.spendsLocalCash(kind)) continue
     var nc = normalizeCashCountry(day.country, known)
     if (!nc) continue
     if (!pack.countries[nc]) continue
@@ -620,7 +627,7 @@ module.exports = {
   loadCashPack: loadCashPack,
   normalizeCashCountry: normalizeCashCountry,
   assertCountryMapsConsistent: assertCountryMapsConsistent,
-  portDaysByCountry: portDaysByCountry,
+  cashDaysByCountry: cashDaysByCountry,
   allocateDenominations: allocateDenominations,
   buildCashPlans: buildCashPlans,
   filterPlansForBankOrder: filterPlansForBankOrder,

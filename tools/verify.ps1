@@ -388,6 +388,7 @@ try {
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
     "host/tests/schema/vocabulary_twin.test.js",
+    "host/tests/schema/day_kind_flags.test.js",
     "host/tests/schema/synced_collections_twin.test.js",
     "host/tests/schema/rule_exports_called.test.js",
     "host/tests/pipeline/contract.test.js",

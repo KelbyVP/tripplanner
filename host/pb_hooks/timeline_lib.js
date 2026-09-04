@@ -8,6 +8,7 @@
 var cash = require("./cash_planner_lib.js")
 var vocab = require("./vocabulary_pack.js")
 var timelinePack = require("./timeline_pack.js")
+var dayKindLib = require("./day_kind_lib.js")
 var EVENING = timelinePack.evening_dress
 
 // TDD step 2b.1 (gap S25). These four lists were spelled here AND on the
@@ -284,20 +285,33 @@ function validateDay(day) {
   if (!kind || DAY_KINDS.indexOf(kind) < 0) {
     errors.push("kind invalid")
   }
+  // A day is either spent in the conveyance or spent at a place, and only the
+  // second kind is IN a country. `staysAtAPlace` replaces
+  // `kind === "port" || "embark" || "disembark"` (C43), which read false on a
+  // road trip's rest day and let it through with no country at all.
   if (
-    (kind === "port" || kind === "embark" || kind === "disembark") &&
+    dayKindLib.staysAtAPlace(kind) &&
     (day.country == null || String(day.country).trim() === "")
   ) {
-    errors.push("port day should have country")
+    errors.push("day should have country")
   }
   return { ok: errors.length === 0, errors: errors }
 }
 
 /**
  * Expand [start..end] inclusive. Existing days (by date) preserved.
- * Gaps filled as sea with empty country/currency. Does not invent ports.
+ *
+ * A gap is filled with the day kind the TRIP kind declares for one - `sea` on a
+ * cruise, `drive` on a road trip - with empty country and currency. It invents
+ * no place name on any trip. The literal `kind: "sea"` this replaced (C43) put
+ * a sea day in the middle of a drive across Arizona.
+ *
+ * @param {string} start YYYY-MM-DD
+ * @param {string} end YYYY-MM-DD
+ * @param {object[]} existingDays days already known, by date
+ * @param {string} [tripType] trips.type; the pack default when absent
  */
-function expandCalendar(start, end, existingDays) {
+function expandCalendar(start, end, existingDays, tripType) {
   var known = {}
   var list = Array.isArray(existingDays) ? existingDays : []
   for (var i = 0; i < list.length; i++) {
@@ -306,6 +320,7 @@ function expandCalendar(start, end, existingDays) {
     if (key) known[key] = d
   }
   var dates = daysBetweenInclusive(start, end)
+  var gapKind = dayKindLib.gapKindFor(tripType)
   var out = []
   for (var j = 0; j < dates.length; j++) {
     var dt = dates[j]
@@ -314,7 +329,7 @@ function expandCalendar(start, end, existingDays) {
     } else {
       out.push({
         date: dt,
-        kind: "sea",
+        kind: gapKind,
         port_name: "",
         country: "",
         currency: "",

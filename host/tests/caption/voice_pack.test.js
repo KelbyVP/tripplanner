@@ -36,12 +36,30 @@ function validPack(overrides = {}) {
         address: "we / the day / the water / the town. Never you. Never the reader.",
       },
     },
+    // Total over the vocabulary pack's day kinds (Phase G / C43): a kind with
+    // no slot is captioned in the default slot's voice with nothing going red.
     slots: {
       embark: "leaving",
       sea: "water",
       port: "one fact",
       disembark: "leaving the ship",
+      drive: "the road",
+      rest: "a still day",
     },
+    default_slot: "port",
+    nameless_passage: { sea: "at sea" },
+    run_phrases: {
+      sea: {
+        single: "open water",
+        first: "first swell",
+        last: "last swell",
+        middle: ["second night"],
+        otherwise: "mid ocean",
+      },
+    },
+    slot_phrases: { embark: "first night" },
+    distinctive_stop_words: ["the", "and"],
+    distinctive_generic_words: ["dinner", "show"],
     banned_prefix_stems: ["a day at", "a day in", "ashore in", "another day"],
     banned_anywhere_words: ["beautiful", "stunning", "unforgettable", "breathtaking"],
     max_words: 6,
@@ -58,6 +76,93 @@ function validPack(overrides = {}) {
     ...overrides,
   }
 }
+
+/**
+ * Phase G / C43. Every refusal the voice pack's new tables can produce. The
+ * slot table went total over the day kinds and four literal phrases moved out
+ * of caption_lib.js, so the validator is now the only thing between a road-trip
+ * day kind and a caption written in the cruise voice.
+ */
+function issues(overrides) {
+  return validatePack(validPack(overrides)).issues.join("|")
+}
+
+describe("caption voice pack, Phase G tables", () => {
+  it("refuses a day kind with no slot instruction (error)", () => {
+    assert.match(
+      issues({ slots: { embark: "leaving", sea: "water", port: "one fact" } }),
+      /slots has no instruction for day kind disembark/
+    )
+    const blank = validPack()
+    blank.slots.drive = "  "
+    assert.match(
+      validatePack(blank).issues.join("|"),
+      /slots has no instruction for day kind drive/
+    )
+  })
+
+  it("refuses a slot for a kind no column can hold (error)", () => {
+    const extra = validPack()
+    extra.slots.bicycle = "pedalling"
+    assert.match(
+      validatePack(extra).issues.join("|"),
+      /slots names bicycle, which is not a day kind/
+    )
+  })
+
+  it("refuses a default slot that names no slot (edge)", () => {
+    assert.match(issues({ default_slot: "bicycle" }), /default_slot names no slot/)
+  })
+
+  it("refuses a phrase table that is not a table, or names no slot (edge)", () => {
+    assert.match(issues({ nameless_passage: ["at sea"] }), /nameless_passage is not a table/)
+    assert.match(issues({ slot_phrases: null }), /slot_phrases is not a table/)
+    assert.match(
+      issues({ nameless_passage: { bicycle: "spinning" } }),
+      /nameless_passage names bicycle, which is not a slot/
+    )
+    assert.match(issues({ slot_phrases: { embark: "  " } }), /slot_phrases.embark is empty/)
+  })
+
+  it("refuses a run-phrase row that is short a phrase (error)", () => {
+    assert.match(issues({ run_phrases: [] }), /run_phrases is not a table/)
+    assert.match(
+      issues({ run_phrases: { bicycle: {} } }),
+      /run_phrases names bicycle, which is not a slot/
+    )
+    assert.match(
+      issues({ run_phrases: { sea: { first: "a", last: "b", otherwise: "c", middle: [] } } }),
+      /run_phrases.sea has no single phrase/
+    )
+    assert.match(
+      issues({ run_phrases: { sea: { single: "a", first: "b", last: "c", otherwise: "d" } } }),
+      /run_phrases.sea.middle is not a list/
+    )
+    assert.match(
+      issues({
+        run_phrases: {
+          sea: { single: "a", first: "b", last: "c", otherwise: "d", middle: [""] },
+        },
+      }),
+      /run_phrases.sea.middle holds an empty phrase/
+    )
+  })
+
+  it("refuses a distinctive word list that is empty or unnormalized (edge)", () => {
+    assert.match(
+      issues({ distinctive_stop_words: [] }),
+      /distinctive_stop_words is missing or empty/
+    )
+    assert.match(
+      issues({ distinctive_generic_words: ["Dinner"] }),
+      /distinctive_generic_words holds a word that is not a lowercase token/
+    )
+    assert.match(
+      issues({ distinctive_stop_words: ["the", "the"] }),
+      /distinctive_stop_words lists the twice/
+    )
+  })
+})
 
 describe("caption voice pack twin", () => {
   it("JSON and JS twin match (expected)", () => {

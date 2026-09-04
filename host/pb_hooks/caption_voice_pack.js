@@ -1,6 +1,6 @@
 /**
  * Caption voice pack twin (Brief 09).
- * Keep in sync with data/caption_voice/packs/2026.08.1.json via tools/sync-caption-voice.mjs
+ * Keep in sync with kit/data/caption_voice/packs/2026.08.1.json via host/tools/sync-caption-voice.mjs
  */
 module.exports = {
   "pack_version": "2026.08.1",
@@ -17,7 +17,29 @@ module.exports = {
     "embark": "the feeling of leaving, not the terminal name",
     "sea": "water, weather band, crossing progress, or ship-board quiet. Distinguish this night from the last.",
     "port": "one sensory or activity fact. Not the place name. Not 'ashore in'.",
-    "disembark": "leaving the ship, not the city name"
+    "disembark": "leaving the ship, not the city name",
+    "drive": "the road, the hours, the country going by. Not the route number.",
+    "rest": "a still day in one place. What the pause felt like."
+  },
+  "default_slot": "port",
+  "nameless_passage": {
+    "sea": "at sea"
+  },
+  "run_phrases": {
+    "sea": {
+      "single": "open water",
+      "first": "first swell",
+      "last": "last swell",
+      "middle": [
+        "second night",
+        "third night"
+      ],
+      "otherwise": "mid ocean"
+    }
+  },
+  "slot_phrases": {
+    "embark": "first night",
+    "disembark": "last morning"
   },
   "banned_prefix_stems": [
     "a day at",
@@ -30,6 +52,34 @@ module.exports = {
     "stunning",
     "unforgettable",
     "breathtaking"
+  ],
+  "distinctive_stop_words": [
+    "a",
+    "an",
+    "the",
+    "at",
+    "in",
+    "on",
+    "of",
+    "to",
+    "for",
+    "and",
+    "or"
+  ],
+  "distinctive_generic_words": [
+    "breakfast",
+    "dinner",
+    "lunch",
+    "show",
+    "theater",
+    "entertainment",
+    "onboard",
+    "casual",
+    "time",
+    "ashore",
+    "tender",
+    "return",
+    "ship"
   ],
   "max_words": 6,
   "min_words": 4,

@@ -66,6 +66,7 @@ $files = @(
   # packs and the first days or documents write on the destination throws
   # at require time.
   "vocabulary_pack.js",
+  "day_kind_lib.js",
   "timeline_pack.js",
   "timeline_lib.js",
   # TDD step 2b.3: cash_planner_lib.js, entry_rules_lib.js,

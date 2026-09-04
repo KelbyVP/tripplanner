@@ -24,8 +24,8 @@ const CONTEXT = {
   distinctive: "",
   occasions: HALIFAX_OCCASIONS,
   place_tokens: ["canada", "halifax"],
-  sea_run_index: 0,
-  sea_run_length: 0,
+  passage_run_index: 0,
+  passage_run_length: 0,
   facts_hash: "abc",
   season: "early autumn light",
 }

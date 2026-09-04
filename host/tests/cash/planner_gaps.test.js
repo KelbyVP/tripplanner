@@ -175,9 +175,9 @@ describe("buildCashPlans activity and merge branches", () => {
     assert.equal(cash.normalizeCashCountry("UK territory"), "UK territory")
     assert.equal(cash.normalizeCashCountry("NoSuchLand"), "")
     assert.equal(cash.assertCountryMapsConsistent(pack).ok, true)
-    assert.deepEqual(cash.portDaysByCountry(null), {})
+    assert.deepEqual(cash.cashDaysByCountry(null), {})
     assert.deepEqual(
-      cash.portDaysByCountry([
+      cash.cashDaysByCountry([
         { kind: "sea", country: "Canada" },
         { kind: "port", country: "" },
         { kind: "port", country: "Canada" },
@@ -385,7 +385,7 @@ describe("buildCashPlans activity and merge branches", () => {
     assert.equal(typeof amb, "object")
     assert.match(amb.detail, /s1/)
     assert.equal(cash.includeInBankOrder({ countries: { Canada: { include_in_bank_order: false } } }, "Canada"), false)
-    assert.equal(cash.portDaysByCountry([{ kind: "disembark", country: "Spain" }]).Spain, 1)
+    assert.equal(cash.cashDaysByCountry([{ kind: "disembark", country: "Spain" }]).Spain, 1)
     assert.deepEqual(cash.allocateDenominations("x", ["20", "0", "-1"]), { "20": 0 })
     const holes = cash.buildCashPlans({
       trip: { id: "t" },

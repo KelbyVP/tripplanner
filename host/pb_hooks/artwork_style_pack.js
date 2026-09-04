@@ -1,6 +1,6 @@
 /**
  * Artwork style pack twin (Brief 08).
- * Keep in sync with data/artwork_styles/packs/2026.08.1.json via tools/sync-artwork-styles.mjs
+ * Keep in sync with kit/data/artwork_styles/packs/2026.08.1.json via host/tools/sync-artwork-styles.mjs
  */
 module.exports = {
   "pack_version": "2026.08.1",
@@ -128,5 +128,18 @@ module.exports = {
       "model_id": "sdxl-illustration-checkpoint + style LoRA",
       "license": "CreativeML-OpenRAIL-M"
     }
+  },
+  "time_of_day": {
+    "port": "morning",
+    "sea": "morning",
+    "drive": "morning",
+    "rest": "morning",
+    "embark": "morning",
+    "disembark": "morning",
+    "dinner": "evening",
+    "show": "evening",
+    "pool": "late afternoon",
+    "lunch": "midday",
+    "excursion": "morning"
   }
 }

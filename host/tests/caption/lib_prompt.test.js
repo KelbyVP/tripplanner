@@ -23,15 +23,19 @@ const lib = require(join(root, "host/pb_hooks/caption_lib.js"))
 const voice = require(join(root, "host/pb_hooks/caption_voice_pack.js"))
 
 describe("slotOf", () => {
-  it("maps known kinds and folds the rest to port (expected)", () => {
-    assert.equal(lib.slotOf("embark"), "embark")
-    assert.equal(lib.slotOf("sea"), "sea")
-    assert.equal(lib.slotOf("port"), "port")
-    assert.equal(lib.slotOf("disembark"), "disembark")
-    assert.equal(lib.slotOf("drive"), "port")
-    assert.equal(lib.slotOf("rest"), "port")
-    assert.equal(lib.slotOf("other"), "port")
-    assert.equal(lib.slotOf(""), "port")
+  it("maps every day kind to its own slot (expected)", () => {
+    // The four cruise kinds used to be the whole list and everything else fell
+    // through to "port" (C43), so a driving day was captioned with the port
+    // slot's instruction. The voice pack declares all six now.
+    for (const kind of ["embark", "sea", "port", "disembark", "drive", "rest"]) {
+      assert.equal(lib.slotOf(kind), kind)
+    }
+  })
+
+  it("folds a kind no column can hold to the declared default (error)", () => {
+    assert.equal(lib.slotOf("other"), lib.loadVoice().default_slot)
+    assert.equal(lib.slotOf(""), lib.loadVoice().default_slot)
+    assert.equal(lib.slotOf(null), lib.loadVoice().default_slot)
   })
 })
 
@@ -131,7 +135,7 @@ describe("deriveContext", () => {
     assert.equal(ctx.slot, "port")
     assert.deepEqual(ctx.climate, ["wet", "cool"])
     assert.equal(ctx.distinctive, "town walk")
-    assert.equal(ctx.sea_run_index, 0)
+    assert.equal(ctx.passage_run_index, 0)
     assert.equal(ctx.season, "early autumn light")
     assert.equal(typeof ctx.facts_hash, "string")
     assert.equal(ctx.facts_hash.length, 64)
@@ -147,9 +151,9 @@ describe("deriveContext", () => {
       occasions: [],
     })
     assert.equal(ctx.slot, "sea")
-    assert.equal(ctx.sea_run_index, 1)
-    assert.equal(ctx.sea_run_length, 4)
-    assert.equal(ctx.sea_name, "Atlantic crossing")
+    assert.equal(ctx.passage_run_index, 1)
+    assert.equal(ctx.passage_run_length, 4)
+    assert.equal(ctx.passage_name, "Atlantic crossing")
     assert.equal(ctx.distinctive, "first swell")
   })
 
@@ -220,8 +224,8 @@ describe("deriveContext", () => {
       factsPack: { by_date: {} },
       occasions: [],
     })
-    assert.equal(ctx.sea_run_index, 1)
-    assert.equal(ctx.sea_run_length, 1)
+    assert.equal(ctx.passage_run_index, 1)
+    assert.equal(ctx.passage_run_length, 1)
     assert.equal(ctx.distinctive, "open water")
   })
 })
@@ -253,8 +257,8 @@ describe("deriveDistinctive", () => {
     assert.equal(
       lib.deriveDistinctive({
         slot: "sea",
-        sea_run_index: 1,
-        sea_run_length: 4,
+        passage_run_index: 1,
+        passage_run_length: 4,
         occasions: pool,
         placeTokens: ["atlantic", "crossing"],
       }),
@@ -263,8 +267,8 @@ describe("deriveDistinctive", () => {
     assert.equal(
       lib.deriveDistinctive({
         slot: "sea",
-        sea_run_index: 2,
-        sea_run_length: 4,
+        passage_run_index: 2,
+        passage_run_length: 4,
         occasions: pool,
       }),
       "second night"
@@ -272,8 +276,8 @@ describe("deriveDistinctive", () => {
     assert.equal(
       lib.deriveDistinctive({
         slot: "sea",
-        sea_run_index: 3,
-        sea_run_length: 4,
+        passage_run_index: 3,
+        passage_run_length: 4,
         occasions: pool,
       }),
       "third night"
@@ -281,8 +285,8 @@ describe("deriveDistinctive", () => {
     assert.equal(
       lib.deriveDistinctive({
         slot: "sea",
-        sea_run_index: 4,
-        sea_run_length: 4,
+        passage_run_index: 4,
+        passage_run_length: 4,
         occasions: pool,
       }),
       "last swell"
@@ -350,8 +354,8 @@ describe("deriveDistinctive", () => {
     assert.equal(
       lib.deriveDistinctive({
         slot: "sea",
-        sea_run_index: 4,
-        sea_run_length: 6,
+        passage_run_index: 4,
+        passage_run_length: 6,
         occasions: [],
       }),
       "mid ocean"
@@ -397,8 +401,8 @@ describe("buildWriterPrompt", () => {
       distinctive: "",
       occasions: HALIFAX_OCCASIONS,
       place_tokens: ["canada", "halifax"],
-      sea_run_index: 0,
-      sea_run_length: 0,
+      passage_run_index: 0,
+      passage_run_length: 0,
     }
     const built = lib.buildWriterPrompt(facts, context, voice, [])
     assert.equal(built.prompt, HALIFAX_PROMPT)

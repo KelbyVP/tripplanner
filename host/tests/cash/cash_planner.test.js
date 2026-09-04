@@ -113,7 +113,7 @@ describe("assertCountryMapsConsistent", () => {
 
 describe("port day counts (K18)", () => {
   it("Escape DAY_DEFS expected counts", () => {
-    const map = cash.portDaysByCountry(DAY_DEFS)
+    const map = cash.cashDaysByCountry(DAY_DEFS)
     assert.equal(map.Canada, 2)
     assert.equal(map.Portugal, 2)
     assert.equal(map["UK territory"], 1)
@@ -122,7 +122,7 @@ describe("port day counts (K18)", () => {
   })
 
   it("never counts embark", () => {
-    const map = cash.portDaysByCountry([
+    const map = cash.cashDaysByCountry([
       { kind: "embark", country: "USA" },
       { kind: "port", country: "Canada" },
     ])

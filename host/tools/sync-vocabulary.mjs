@@ -16,12 +16,22 @@ const PACK_VERSION = "2026.09.1"
 /** Every enumeration the pack must carry. A missing one is a silent hole. */
 const ENUM_KEYS = [
   "day_kinds",
+  "trip_kinds",
+  "place_kinds",
+  "segment_kinds",
   "occasion_kinds",
   "exposure",
   "activity_level",
   "document_kinds",
   "task_states",
   "task_statuses",
+]
+
+/** The three flags a `day_kind_flags` row must carry (product-spec.md 3.1). */
+const DAY_KIND_FLAGS = [
+  "is_moving",
+  "has_departure_deadline",
+  "spends_local_cash",
 ]
 
 function checkEnum(issues, pack, key) {
@@ -86,6 +96,39 @@ export function validatePack(pack) {
     }
     return ""
   })
+  // Phase G, step G.1. A day kind's row is what features read, so the map is
+  // total over `day_kinds` and every row carries a label and all three flags.
+  // A partial map is C43 one level out: a road-trip day kind with no row reads
+  // as "not moving, no deadline, no cash" and every feature skips it in
+  // silence, which is exactly what `kind === "port"` did.
+  checkTotalMap(issues, pack, "day_kind_flags", "day_kinds", (row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return "is not a row"
+    if (typeof row.label !== "string" || !row.label.trim()) return "has no label"
+    for (const flag of DAY_KIND_FLAGS) {
+      if (typeof row[flag] !== "boolean") return "has no boolean " + flag
+    }
+    const extra = Object.keys(row).filter(
+      (k) => k !== "label" && DAY_KIND_FLAGS.indexOf(k) < 0
+    )
+    if (extra.length) return "carries undeclared key " + extra.join(", ")
+    return ""
+  })
+  // Phase G, step G.6. Which day kind fills a hole in the calendar is a
+  // property of the TRIP kind: `timeline_lib.expandCalendar` used to write
+  // `kind: "sea"` for every trip there could ever be, so a road trip with a
+  // missing date grew a sea day in the middle of Arizona.
+  const dayKindList = Array.isArray(pack.day_kinds) ? pack.day_kinds : []
+  checkTotalMap(issues, pack, "trip_kind_defaults", "trip_kinds", (row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return "is not a row"
+    if (dayKindList.indexOf(row.gap_day_kind) < 0) {
+      return "names a gap_day_kind that is not a day kind"
+    }
+    return ""
+  })
+  const tripKinds = Array.isArray(pack.trip_kinds) ? pack.trip_kinds : []
+  if (tripKinds.indexOf(pack.default_trip_kind) < 0) {
+    issues.push("default_trip_kind is not one of trip_kinds")
+  }
   const statuses = Array.isArray(pack.task_statuses) ? pack.task_statuses : []
   checkTotalMap(issues, pack, "task_state_status", "task_states", (status) =>
     statuses.indexOf(status) >= 0 ? "" : "is not one of task_statuses"
@@ -98,6 +141,9 @@ const twin = makeTwin({
     "observed_on",
     "note",
     "default_watch",
+    "day_kind_flags",
+    "default_trip_kind",
+    "trip_kind_defaults",
     "task_state_status",
   ]),
   header: {

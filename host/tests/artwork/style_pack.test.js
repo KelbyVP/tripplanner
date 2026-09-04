@@ -52,6 +52,8 @@ function validPack(overrides = {}) {
       kind: { mode: "map", values: { port: "a harbour town" } },
       exposure: { mode: "map", values: { indoor: "interior light" } },
     },
+    // Phase G / C43: a partial subject-kind table, no key outside the vocabulary.
+    time_of_day: { port: "morning", dinner: "evening" },
     providers: {
       "sdxl-comfyui": {
         model_id: "sdxl-illustration-checkpoint + style LoRA",
@@ -61,6 +63,40 @@ function validPack(overrides = {}) {
     ...overrides,
   }
 }
+
+describe("artwork style pack, time_of_day (G.6)", () => {
+  it("refuses a missing table (error)", () => {
+    assert.match(
+      validatePack(validPack({ time_of_day: null })).issues.join("|"),
+      /time_of_day table is missing/
+    )
+    assert.match(
+      validatePack(validPack({ time_of_day: ["morning"] })).issues.join("|"),
+      /time_of_day table is missing/
+    )
+  })
+
+  it("refuses a key that is no subject kind, and an empty value (edge)", () => {
+    assert.match(
+      validatePack(validPack({ time_of_day: { bicycle: "morning" } })).issues.join("|"),
+      /time_of_day names bicycle, which is no subject kind/
+    )
+    assert.match(
+      validatePack(validPack({ time_of_day: { port: "  " } })).issues.join("|"),
+      /time_of_day.port is empty/
+    )
+  })
+
+  it("accepts a partial table over both vocabularies (expected)", () => {
+    // Partial on purpose: a kind the table skips falls through to the subject's
+    // own start time, which is why this was legal as a literal and stays legal
+    // as pack data.
+    assert.deepEqual(
+      validatePack(validPack({ time_of_day: { sea: "morning", show: "evening" } })).issues,
+      []
+    )
+  })
+})
 
 describe("artwork pack twin", () => {
   it("JSON and JS twin match (expected)", () => {
