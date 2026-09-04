@@ -66,9 +66,28 @@ QString WriteQueue::enqueue(const FieldWrite &write, const QString &updatedAt)
             "sequential write, so a rev this device never saw would win one"));
     }
 
+    // Both halves of the queue file, asked together. They read the same file one
+    // layer down, so they fail together, and one guard over the pair is one line
+    // to cover rather than a second no store shape can reach on its own.
     const kvp::Result<QVector<PushEnvelope>> waiting = m_queue.pending(write.collection);
-    if (!waiting.ok())
-        return refuse(waiting.error().message);
+    const kvp::Result<QVector<HeldEnvelope>> stuck = m_queue.held(write.collection);
+    if (!waiting.ok() || !stuck.ok())
+        return refuse((waiting.ok() ? stuck.error() : waiting.error()).message);
+
+    // A held envelope and a new one for this row are the SAME store row -
+    // `OfflineQueue` keys the queue on collection|uuid - so writing one would
+    // replace the other. Held is what the library does instead of dropping a
+    // write the server refused, precisely so the write and its reason survive
+    // to be shown; overwriting it drops both and reports Queued where the
+    // writer had been told Rejected. The row has to be settled first.
+    for (const HeldEnvelope &refused : stuck.value()) {
+        if (refused.envelope.uuid != write.uuid)
+            continue;
+        return refuse(QStringLiteral("the server would not take this row's last write (%1), and "
+                                     "a new envelope would be written over it, dropping that "
+                                     "write and the reason with it")
+                          .arg(refused.reason));
+    }
 
     // The envelope already waiting for this row, if there is one. The library
     // replaces rather than merges - two envelopes for one row would merge
@@ -86,11 +105,24 @@ QString WriteQueue::enqueue(const FieldWrite &write, const QString &updatedAt)
         envelope.uuid = write.uuid;
         envelope.deviceId = m_deviceId;
         envelope.userId = m_userId;
-        // Only the first write of a row sets the rev, and every later field
-        // rides the same one. A second write cannot advance it: the row has
-        // not been pushed, so the revision this device is merging against is
-        // still the one it read.
+        // Only the first write of a row sets the rev. Every later field must
+        // agree with it rather than ride it - see the refusal below.
         envelope.baseRev = *write.baseRev;
+    } else if (envelope.baseRev != *write.baseRev) {
+        // One envelope carries ONE base_rev for the whole row, and
+        // `sync_lib.decideField` applies every field of an envelope whose
+        // base_rev equals the server's without reading a base at all. A field
+        // that joined while carrying a different rev would therefore ride a
+        // revision its own writer never saw - the fail-open this class refuses
+        // three lines up, one path along. There is no sound rebase either:
+        // each waiting field states what it was changed FROM at the rev it was
+        // read at, and no single rev makes all of them true at once. So the
+        // row moved, and the write that read it later has to be told.
+        return refuse(QStringLiteral("this row is already waiting to go out against rev %1, and "
+                                     "a write read against rev %2 cannot join it: one envelope "
+                                     "carries one base rev for every field in it")
+                          .arg(envelope.baseRev)
+                          .arg(*write.baseRev));
     }
     envelope.updatedAt = updatedAt;
 

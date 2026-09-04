@@ -55,6 +55,12 @@ public:
     /// with it.
     void setWriteQueue(WriteQueue *queue);
 
+    /// Redirects the one wall clock this class reads - the moment it stamps on
+    /// an outgoing envelope. `AssetChannel::setNowForTest` is the same seam for
+    /// the same reason: a stamp nothing can pin is a stamp nothing can assert,
+    /// and this one reaches the other side as section 6.9's `versions[].at`.
+    void setNowForTest(const QDateTime &now);
+
     /// Brief 11 K24: the diary's re-list interval, in milliseconds. It defaults
     /// to the occasion descriptor's 60 s and lives here rather than in the
     /// ViewModel, so a projection layer owns no timer and no I/O. Only tests
@@ -135,6 +141,8 @@ private:
     AssetChannel *m_group{nullptr};
     AssetChannel *m_packing{nullptr};
     WriteQueue *m_writes{nullptr};
+    /// The one clock this class reads. Invalid means the wall clock.
+    QDateTime m_nowOverride;
     TripRepositorySignals m_notifier;
     TripSnapshot m_snapshot;
     DayRow m_day;

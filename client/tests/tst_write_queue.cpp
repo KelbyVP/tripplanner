@@ -105,12 +105,14 @@ private slots:
     // WriteQueue - the envelope over more than one write.
     void aSecondFieldJoinsTheEnvelopeRatherThanReplacingIt();
     void rewritingOneFieldKeepsTheBaseItStartedFrom();
+    void aJoiningWriteAgainstADifferentRevIsRefused();
     void twoFieldsOfOneRowShareOneWriteId();
 
     // WriteQueue - the server's answer.
     void aMergedAnswerDropsTheEnvelope();
     void aConflictLeavesTheContestedFieldsBehind();
     void anAnswerThisBuildCannotReadHoldsTheWriteAndSaysWhy();
+    void aWriteDoesNotClobberAnEnvelopeTheServerRefused();
     void settlingAnUndeclaredCollectionIsRefused();
 
 private:
@@ -396,6 +398,49 @@ void TstWriteQueue::rewritingOneFieldKeepsTheBaseItStartedFrom()
     QCOMPARE(note.base.toString(), QStringLiteral("before"));
 }
 
+// One envelope carries ONE base_rev for the whole row, and `sync_lib.decideField`
+// reads base_rev == server_rev as SEQUENTIAL and applies every field of it
+// WITHOUT looking at a base. So a field that joined the waiting envelope while
+// carrying a different rev would be applied against a revision its own writer
+// never saw - the same fail-open this step closed for a write with no rev at
+// all, one path along. Both directions are refused, because there is no sound
+// rebase: the fields already waiting state what they were changed from at the
+// rev they were read at, and no rev makes all of them true at once.
+void TstWriteQueue::aJoiningWriteAgainstADifferentRevIsRefused()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+
+    QVERIFY(!queue.enqueue(WriteProject::writeFor(m_synced, wireRow(5),
+                                                  QStringLiteral("note"),
+                                                  QJsonValue(QStringLiteral("after"))))
+                 .isEmpty());
+
+    // Older: the row as last-good remembers it, which is what the source ladder
+    // serves the moment a live fetch drops away with an envelope still waiting.
+    QVERIFY(queue.enqueue(WriteProject::writeFor(m_synced, wireRow(3),
+                                                 QStringLiteral("other"),
+                                                 QJsonValue(QStringLiteral("stale"))))
+                .isEmpty());
+    QVERIFY(queue.lastRefusal().contains(QStringLiteral("rev")));
+
+    // Newer: another device merged the row while this one held its edit.
+    QVERIFY(queue.enqueue(WriteProject::writeFor(m_synced, wireRow(7),
+                                                 QStringLiteral("other"),
+                                                 QJsonValue(QStringLiteral("fresh"))))
+                .isEmpty());
+    QVERIFY(queue.lastRefusal().contains(QStringLiteral("rev")));
+
+    kvp::sync::OfflineQueue raw(store.records(), m_registry);
+    const auto waiting = raw.pending(m_synced);
+    QVERIFY(waiting.ok());
+    QCOMPARE(waiting.value().size(), 1);
+    const kvp::sync::PushEnvelope envelope = waiting.value().at(0);
+    QCOMPARE(envelope.baseRev, 5);
+    QCOMPARE(envelope.changed.size(), 1);
+    QVERIFY(!envelope.changed.contains(QStringLiteral("other")));
+}
+
 void TstWriteQueue::twoFieldsOfOneRowShareOneWriteId()
 {
     DeviceStore store(m_dir.path());
@@ -467,6 +512,47 @@ void TstWriteQueue::anAnswerThisBuildCannotReadHoldsTheWriteAndSaysWhy()
     QCOMPARE(waiting.at(0).state, WriteState::Rejected);
     QCOMPARE(waiting.at(0).error.code, QStringLiteral("forbidden"));
     QCOMPARE(waiting.at(0).error.subject, m_synced);
+}
+
+// `OfflineQueue` keys its queue on collection|uuid, so a held envelope and a
+// new one for the same row are the same store row. Held is what the library
+// does INSTEAD of dropping a write it could not send - "dropping it loses the
+// write with nothing to point at" - and a fresh envelope written over it does
+// exactly that dropping, taking the server's reason with it and reporting
+// Queued where the writer had been told Rejected. The row has to be dealt with
+// before it takes another write.
+void TstWriteQueue::aWriteDoesNotClobberAnEnvelopeTheServerRefused()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    const QString writeId =
+        queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4), QStringLiteral("note"),
+                                             QJsonValue(QStringLiteral("after"))));
+    QVERIFY(!writeId.isEmpty());
+
+    PushResult result;
+    result.uuid = QStringLiteral("row-1");
+    result.outcome = QStringLiteral("forbidden");
+    QVERIFY(queue.settle(m_synced, result));
+
+    QVERIFY(queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4),
+                                                 QStringLiteral("other"),
+                                                 QJsonValue(QStringLiteral("changed"))))
+                .isEmpty());
+    QVERIFY(queue.lastRefusal().contains(QStringLiteral("forbidden")));
+
+    const QVector<WriteReceipt> waiting = queue.pending();
+    QCOMPARE(waiting.size(), 1);
+    QCOMPARE(waiting.at(0).writeId, writeId);
+    QCOMPARE(waiting.at(0).state, WriteState::Rejected);
+    QCOMPARE(waiting.at(0).error.code, QStringLiteral("forbidden"));
+
+    // It blocks THAT row and no other: a held envelope is one row's trouble.
+    QJsonObject other = wireRow(4);
+    other.insert(QStringLiteral("id"), QStringLiteral("row-2"));
+    QVERIFY(!queue.enqueue(WriteProject::writeFor(m_synced, other, QStringLiteral("note"),
+                                                  QJsonValue(QStringLiteral("after"))))
+                 .isEmpty());
 }
 
 void TstWriteQueue::settlingAnUndeclaredCollectionIsRefused()

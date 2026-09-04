@@ -384,6 +384,11 @@ void DayTripRepository::setWriteQueue(WriteQueue *queue)
     m_writes = queue;
 }
 
+void DayTripRepository::setNowForTest(const QDateTime &now)
+{
+    m_nowOverride = now;
+}
+
 QString DayTripRepository::enqueue(const FieldWrite &write)
 {
     // K3 until a queue is installed: with nowhere durable to put a write,
@@ -393,8 +398,9 @@ QString DayTripRepository::enqueue(const FieldWrite &write)
     // The stamp is the moment of the edit, which is what section 6.9 shows the
     // other side as `versions[].at`. The server stores it verbatim and parses
     // nothing, so the format is chosen to be read by a person.
-    return m_writes->enqueue(
-        write, QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    const QDateTime at = m_nowOverride.isValid() ? m_nowOverride
+                                                : QDateTime::currentDateTimeUtc();
+    return m_writes->enqueue(write, at.toString(Qt::ISODateWithMs));
 }
 
 QVector<WriteReceipt> DayTripRepository::pending() const

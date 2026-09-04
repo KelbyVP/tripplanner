@@ -29,6 +29,15 @@
 /// each other's base) and wrong for a caller that changes two fields one after
 /// the other. This class reads the waiting envelope back and merges into it, so
 /// the second write cannot silently drop the first.
+///
+/// **It joins only at the same rev, and never over a held envelope.** One
+/// envelope carries one `base_rev` for every field in it, and
+/// `sync_lib.decideField` applies every field of an envelope whose `base_rev`
+/// equals the server's without reading a base at all - so a field that joined
+/// at a different rev would ride a revision its own writer never saw, which is
+/// the fail-open `baseRev` was made optional to close. And a held envelope
+/// shares its store key with a new one, so writing over it drops both the
+/// write the server refused and the reason it gave. Both are refused.
 class WriteQueue
 {
 public:
@@ -49,7 +58,10 @@ public:
                const QString &userId = QString());
 
     /// Queues one field change. Returns the writeId, or empty when refused -
-    /// `lastRefusal()` then says why, in one sentence.
+    /// `lastRefusal()` then says why, in one sentence. Refused for: no device
+    /// id, an undeclared collection, an empty row id or field, no base rev, a
+    /// rev that disagrees with the envelope already waiting for the row, a row
+    /// whose last write the server refused, and a store that would not take it.
     ///
     /// `updatedAt` is taken from the caller rather than a clock, because this
     /// class has no business owning one and Brief 15 already proved a device

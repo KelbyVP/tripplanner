@@ -5,6 +5,7 @@
 
 #include <QtTest>
 #include <QDate>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -12,6 +13,7 @@
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTimeZone>
 
 #include "AssetChannel.h"
 #include "DayIdentityCache.h"
@@ -62,6 +64,7 @@ private slots:
     void writesAreRefusedAndChecklistFollowsTheFixture();
     void aWriteReachesTheQueueOnceOneIsInstalled();
     void theRepositoryRefusesWhateverTheQueueRefuses();
+    void theEnvelopeCarriesTheMomentOfTheEdit();
 
     // Brief 10 PR 5: one calendar getter, whichever source is serving.
     void daysServeTheLiveCalendarAsDomainRows();
@@ -776,6 +779,45 @@ void TstDayTripRepository::aWriteReachesTheQueueOnceOneIsInstalled()
     QCOMPARE(waiting.size(), 1);
     QCOMPARE(waiting.at(0).writeId, writeId);
     QCOMPARE(waiting.at(0).state, WriteState::Queued);
+}
+
+// The stamp this repository puts on an envelope is `updated_at`, which section
+// 6.9 shows the other side as `versions[].at` - the line a person reads beside
+// a conflicting value. Nothing observed it, so an empty stamp would have passed
+// every case above, and the clock behind it was the one wall clock in the tree
+// no test could redirect (`AssetChannel::setNowForTest` is the shape every
+// other one already uses).
+void TstDayTripRepository::theEnvelopeCarriesTheMomentOfTheEdit()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+
+    const QJsonObject pack = TpSyncPack::shippedSyncPack();
+    const QString synced = TpSyncPack::firstSyncedCollection(pack);
+    QVERIFY(!synced.isEmpty());
+    const kvp::sync::CollectionRegistry registry = SyncedCollections::fromPack(pack);
+    DeviceStore store(dir.path());
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+    repo.setNowForTest(QDateTime(QDate(2026, 9, 28), QTime(14, 5), QTimeZone::UTC));
+
+    QJsonObject row;
+    row.insert(QStringLiteral("id"), QStringLiteral("row-1"));
+    row.insert(QStringLiteral("rev"), 2);
+    row.insert(QStringLiteral("note"), QStringLiteral("before"));
+    QVERIFY(!repo.enqueue(WriteProject::writeFor(synced, row, QStringLiteral("note"),
+                                                 QJsonValue(QStringLiteral("after"))))
+                 .isEmpty());
+
+    kvp::sync::OfflineQueue raw(store.records(), registry);
+    const auto waiting = raw.pending(synced);
+    QVERIFY(waiting.ok());
+    QCOMPARE(waiting.value().size(), 1);
+    QCOMPARE(waiting.value().at(0).updatedAt, QStringLiteral("2026-09-28T14:05:00.000Z"));
 }
 
 void TstDayTripRepository::theRepositoryRefusesWhateverTheQueueRefuses()
