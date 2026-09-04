@@ -1,5 +1,5 @@
 /**
- * Pure evaluator tests â€” Brief 02 edge cases.
+ * Pure evaluator tests — Brief 02 edge cases.
  * Expected, edge, and error paths.
  */
 import { describe, it } from "node:test"

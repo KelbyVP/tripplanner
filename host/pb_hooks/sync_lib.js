@@ -11,7 +11,7 @@
  * Nothing here reads a request, and exactly one function writes to a record -
  * `applyRev`, three lines over `nextRev`, named as such at the bottom of the
  * file rather than hidden in the middle. `POST /api/tp/sync/push`
- * (routes.pb.js -> sync_push_lib.js) is the wired half, and
+ * (routes.pb.js -> routes_lib.postSyncPush) is the wired half, and
  * `after_write_lib.assertConflictParticipants` is the hook that keeps
  * `participants` truthful - the T6 rule REFERENCES that field, so a hook has to
  * own it (contract 6, rule of thumb) or the rule evaluates against a column

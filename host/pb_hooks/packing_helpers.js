@@ -21,12 +21,12 @@ var SPARE_TOPS_CAP = 6
 var SPARE_BOTTOMS_BASE = 3
 var SPARE_BOTTOMS_LAUNDRY = 2
 
-// Staples â€” not formality facets; Stage F only (R1)
+// Staples — not formality facets; Stage F only (R1)
 var SPARE_UNDERWEAR_CAP = 10
 var SPARE_SLEEP_BASE = 2
 var SPARE_SLEEP_LAUNDRY = 2
 
-// Selection score (Stage C only) â€” all integers
+// Selection score (Stage C only) — all integers
 var SCORE_NEW_FORMALITY_OCC = 10
 var SCORE_NEUTRAL_COLOR = 3
 var SCORE_BASE_MATCH = 5

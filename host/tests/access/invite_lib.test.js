@@ -24,6 +24,55 @@ describe("the wordlist", () => {
     )
     assert.deepEqual(odd, [])
   })
+
+  /** True when one substitution, insertion or deletion turns a into b. */
+  function oneEditApart(a, b) {
+    if (a.length === b.length) {
+      let differ = 0
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) differ++
+      return differ === 1
+    }
+    if (Math.abs(a.length - b.length) !== 1) return false
+    const short = a.length < b.length ? a : b
+    const long = a.length < b.length ? b : a
+    let i = 0
+    let j = 0
+    let skipped = 0
+    while (i < short.length && j < long.length) {
+      if (short[i] === long[j]) {
+        i++
+        j++
+        continue
+      }
+      j++
+      if (++skipped > 1) return false
+    }
+    return true
+  }
+
+  it("separates the detector's own cases (edge)", () => {
+    assert.equal(oneEditApart("amber", "ember"), true)
+    assert.equal(oneEditApart("pine", "spine"), true)
+    assert.equal(oneEditApart("amber", "amber"), false)
+    assert.equal(oneEditApart("amber", "umbra"), false)
+    assert.equal(oneEditApart("acorn", "bacon"), false)
+  })
+
+  it("holds no two words one edit apart (expected)", () => {
+    // The file's own claim: no two words differ in a way a person mishears
+    // when a code is read aloud over a phone (D13). It was prose until this
+    // test, and the first run of it found eleven pairs - amber/ember,
+    // cable/fable/sable, candy/sandy, haven/raven, pine/vine, polar/solar
+    // among them, which are exactly the confusions a phone reading produces.
+    const list = words.INVITE_WORDS
+    const pairs = []
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        if (oneEditApart(list[i], list[j])) pairs.push(list[i] + "/" + list[j])
+      }
+    }
+    assert.deepEqual(pairs, [])
+  })
 })
 
 describe("mintCode", () => {

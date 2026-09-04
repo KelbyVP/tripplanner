@@ -189,20 +189,19 @@ migrate((app) => {
   // author of what they mean. Every field is optional at the column so
   // assertSourceLicense is the single author of the refusal and there is one
   // message, the shape 2b.7 settled for quota_targets.
+  // The column's values come from `license_lib.licenseKeys()`, which exists in
+  // that file for exactly this and was being ignored here. Typing the seven
+  // names out again would be a second home for the vocabulary: an eighth
+  // licence would then be accepted by `decideSourceLicense` and refused by the
+  // column, with the refusal coming from PocketBase rather than from the one
+  // author of what a licence means.
+  const licenseLib = require(`${__hooks}/license_lib.js`)
   const sourcesCol = app.findCollectionByNameOrId("sources")
   sourcesCol.fields.add(new SelectField({
     name: "license",
     required: false,
     maxSelect: 1,
-    values: [
-      "public_domain",
-      "cc_by",
-      "cc_by_sa",
-      "cc_by_nc",
-      "official_terms",
-      "proprietary",
-      "unknown",
-    ],
+    values: licenseLib.licenseKeys(),
   }))
   sourcesCol.fields.add(new URLField({ name: "license_url", required: false }))
   sourcesCol.fields.add(new TextField({

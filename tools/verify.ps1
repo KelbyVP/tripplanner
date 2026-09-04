@@ -273,6 +273,7 @@ try {
     "host/tests/access/reference_lib.test.js",
     "host/tests/access/routes_lib.test.js",
     "host/tests/schema/delete_outcomes.test.js",
+    "host/tests/schema/source_encoding.test.js",
     "host/tests/tools/orphan_audit.test.js",
     "host/tests/reminders/evaluate.test.js",
     "host/tests/reminders/eval_wired_io.test.js",

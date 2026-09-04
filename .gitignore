@@ -68,3 +68,11 @@ client/build-android-*/
 __pycache__/
 *.pyc
 
+
+# A personal scratch handoff for the skills-council work, written at the repo
+# root and NOT TripPlanner content - its own first line says so, and
+# docs/HANDOFF.md owns project state. It has been swept into a product commit
+# twice (1f49a77, then again by 82d6db3 after cdd401a removed it), because an
+# untracked, unignored file at the root is picked up by every `git add -A`.
+# Ignoring it is the fix that stops the third time.
+/handoff.md

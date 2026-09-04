@@ -241,3 +241,60 @@ describe("no hook file holds a second copy of an enumeration (S25)", () => {
     }
   })
 })
+
+/**
+ * Two vocabularies Phase 1 added outside the pack, each still with one home.
+ *
+ * `vocabulary_pack.js` is the home for the five enumerations S25 named, and
+ * SELECT_OF above is total over it in both directions - so a NEW enumeration
+ * cannot be added to that table without adding it to the pack, and the guard
+ * that exists for this class silently covers none of the vocabularies migration
+ * 020 introduced. Two of them are stated twice:
+ *
+ *   `sources.license`   - `license_lib.LICENSES` is the one author of what a
+ *                         licence means, and `licenseKeys()` exists in that
+ *                         file with the comment "for a select column". The
+ *                         migration now calls it instead of re-typing the
+ *                         seven names.
+ *   `devices.platform`  - `invite_lib.decideRegister` refuses a platform the
+ *                         column would refuse anyway, so it restates the
+ *                         column's four values. It keeps its own copy no more:
+ *                         `DEVICE_PLATFORMS` is exported and this gate holds it
+ *                         to the schema.
+ *
+ * Both are set comparisons off the REPLAYED migrations, so a column edited in a
+ * later migration is read as the column the product has.
+ */
+const licenseLib = require(join(root, "host/pb_hooks/license_lib.js"))
+const inviteLib = require(join(root, "host/pb_hooks/invite_lib.js"))
+
+describe("Phase 1 vocabularies outside the pack (step 1.7, 1.18)", () => {
+  it("license_lib names exactly the sources.license values (expected)", () => {
+    assert.deepEqual(
+      [...selectValues("sources", "license")].sort(),
+      licenseLib.licenseKeys()
+    )
+  })
+
+  it("license_lib.licenseKeys is what the migration writes (boundary)", () => {
+    // Not merely equal as sets: the migration reads the lib, so the column's
+    // declared order IS the lib's order. A hand-typed list that happened to
+    // agree today would pass the check above and drift on the next licence.
+    assert.deepEqual(selectValues("sources", "license"), licenseLib.licenseKeys())
+  })
+
+  it("invite_lib names exactly the devices.platform values (expected)", () => {
+    assert.deepEqual(
+      [...selectValues("devices", "platform")].sort(),
+      [...inviteLib.DEVICE_PLATFORMS].sort()
+    )
+  })
+
+  it("deviceBodyFor's default is one of those platforms (edge)", () => {
+    const body = inviteLib.deviceBodyFor({}, { user: "u", home_scope: "s" })
+    assert.ok(
+      inviteLib.DEVICE_PLATFORMS.indexOf(body.platform) >= 0,
+      "the default platform '" + body.platform + "' is not a column value"
+    )
+  })
+})

@@ -26,6 +26,19 @@ var CODE_WORDS = 4
 var CODE_SEPARATOR = "-"
 
 /**
+ * The `devices.platform` values, exported so this file is not a second home.
+ *
+ * `decideRegister` refuses a platform the column would refuse anyway, and it
+ * used to do so from a literal typed out beside the migration's own list. That
+ * is the S25 shape, one enumeration stated twice; `vocabulary_twin.test.js`
+ * now holds this array to the replayed `devices.platform` column.
+ */
+var DEVICE_PLATFORMS = ["android", "desktop", "camera", "other"]
+
+/** What a device that names no platform is recorded as. One of the above. */
+var DEFAULT_PLATFORM = "other"
+
+/**
  * A code, from a wordlist and a random-integer source.
  *
  * @param {string[]} words the wordlist
@@ -126,7 +139,7 @@ function decideRegister(body, invite) {
     errors.push("register: that code has already been redeemed")
   }
   var platform = String(v.platform || "").trim()
-  if (platform && ["android", "desktop", "camera", "other"].indexOf(platform) < 0) {
+  if (platform && DEVICE_PLATFORMS.indexOf(platform) < 0) {
     errors.push("register: platform '" + platform + "' is not a devices platform")
   }
   return errors
@@ -140,13 +153,15 @@ function deviceBodyFor(body, invite) {
     scope: String(invite.home_scope || ""),
     created_by: String(invite.user || ""),
     label: String(v.label || "").slice(0, 120),
-    platform: String(v.platform || "other"),
+    platform: String(v.platform || DEFAULT_PLATFORM),
   }
 }
 
 module.exports = {
   CODE_WORDS: CODE_WORDS,
   CODE_SEPARATOR: CODE_SEPARATOR,
+  DEVICE_PLATFORMS: DEVICE_PLATFORMS,
+  DEFAULT_PLATFORM: DEFAULT_PLATFORM,
   mintCode: mintCode,
   normalizeCode: normalizeCode,
   decideInvite: decideInvite,
