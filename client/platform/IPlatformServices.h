@@ -36,7 +36,16 @@ public:
 };
 
 /// Compile-time constant UUID. Same pointer and same id every call; no file.
+/// This is the TEST identity. It was the production one until TDD 01 Phase 5
+/// step 5.0, which meant every install stamped the same device id on every
+/// capture row, clock anchor and check-in - one device, as far as any tie-break
+/// could tell, for all of them. Production takes platformServices().
 IPlatformServices *stubPlatformServices();
+
+/// The production identity. Same pointer every call; the id is minted once per
+/// install and persisted by core-kernel (K21: one device id, and it is this
+/// one). Differs from the stub in deviceId() alone.
+IPlatformServices *platformServices();
 
 /// OS boot query: success returns the GUID; failure reuses one minted id
 /// for the process (not a zero GUID, not android-boot).

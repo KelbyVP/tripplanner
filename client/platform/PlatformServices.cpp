@@ -1,5 +1,7 @@
 #include "platform/IPlatformServices.h"
 
+#include <kvp/core/deviceid.h>
+
 #include <QFile>
 #include <QUuid>
 
@@ -22,11 +24,16 @@ namespace {
 const QString kStubDeviceId =
     QStringLiteral("8f3c0a1e-4b2d-4c1a-9e0f-7a6b5c4d3e2f");
 
-class StubPlatformServices : public IPlatformServices
+/// The application folder core-kernel persists the device id under. Not the
+/// capture root: the id has to be readable before any trip state opens.
+const QString kAppFolder = QStringLiteral("TripPlanner");
+
+/// Everything the OS answers. The stub and the production services differ in
+/// deviceId() and in nothing else, so the two Windows/Android bodies below are
+/// written once.
+class OsPlatformServices : public IPlatformServices
 {
 public:
-    QString deviceId() const override { return kStubDeviceId; }
-
     qint64 monotonicMs() const override
     {
 #ifdef Q_OS_WIN
@@ -73,12 +80,32 @@ public:
     }
 };
 
+/// Test identity: a compile-time constant, so a fixture can compare against it.
+class StubPlatformServices final : public OsPlatformServices
+{
+public:
+    QString deviceId() const override { return kStubDeviceId; }
+};
+
+/// Production identity: minted once per install and persisted by core-kernel.
+class RealPlatformServices final : public OsPlatformServices
+{
+public:
+    QString deviceId() const override { return kvp::DeviceId(kAppFolder); }
+};
+
 } // namespace
 
 IPlatformServices *stubPlatformServices()
 {
     static StubPlatformServices stub;
     return &stub;
+}
+
+IPlatformServices *platformServices()
+{
+    static RealPlatformServices real;
+    return &real;
 }
 
 QString bootIdFromOsQuery(bool ok, const QUuid &id)

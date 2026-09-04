@@ -24,6 +24,8 @@ tp_add_cpp_test(tst_destination_model tst_destination_model.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_layout_service tst_layout_service.cpp
     LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_device_identity tst_device_identity.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_platform_capabilities tst_platform_capabilities.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_action_registry tst_action_registry.cpp

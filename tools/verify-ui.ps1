@@ -661,6 +661,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OnnxFaceBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtSession.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
+    "--excluded_sources", (Join-Path $RepoRoot "kit\vendor"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\OcecEyeBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),
@@ -742,6 +743,9 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # OnnxFaceBackend.cpp is the ONNX wrapper; ctest never loads yunet/sface.
 # OrtSession.cpp is the shared ORT bootstrap; ctest never loads models.
 # blockhash.c is vendored MIT C; malloc-fail arms are not a ctest path.
+# kit/vendor/ is vendored from kvp-shared. Its coverage is the kvp-shared gate's
+# (core-kernel has its own ctest targets there); host/tools/sync-core-kernel.mjs
+# proves the copy here is the text that gate measured, byte for byte.
 # OcecEyeBackend.cpp is the ONNX wrapper; ctest never loads ocec.onnx.
 $missing = @()
 $rootPrefix = $RepoRoot.ToLower()
@@ -753,6 +757,7 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
         if ($_.Name -ieq "OrtSession.cpp") { return }
         if ($_.Name -ieq "OcecEyeBackend.cpp") { return }
+        if ($_.FullName -match '[\\/]vendor[\\/]') { return }
         if ($_.FullName -match '[\\/]tests[\\/]') { return }
         if ($_.FullName -match '[\\/]pb_hooks[\\/]') { return }
         if ($_.FullName -match '[\\/]_work[\\/]') { return }

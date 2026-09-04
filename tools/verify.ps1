@@ -141,7 +141,8 @@ try {
     @{ Script = "host/tools/sync-timeline.mjs"; Fail = "timeline pack JSON/JS twin drift (sync-timeline failed)"; LogName = "sync-timeline" },
     @{ Script = "host/tools/sync-task-policy.mjs"; Fail = "task policy JSON/JS twin drift (sync-task-policy failed)"; LogName = "sync-task-policy" },
     @{ Script = "host/tools/sync-packing-attributes.mjs"; Fail = "packing attribute JSON/JS twin drift (sync-packing-attributes failed)"; LogName = "sync-packing-attributes" },
-    @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" }
+    @{ Script = "host/tools/sync-comfy-client.mjs"; Fail = "comfy-client vendored copy drift (sync-comfy-client failed)"; LogName = "sync-comfy-client" },
+    @{ Script = "host/tools/sync-core-kernel.mjs"; Fail = "core-kernel vendored copy drift (sync-core-kernel failed)"; LogName = "sync-core-kernel" }
   )
   foreach ($t in $twins) {
     Assert-PackTwin -Script $t.Script -Fail $t.Fail -LogName $t.LogName
@@ -379,6 +380,7 @@ try {
     "host/tests/tools/keel_dag.test.js",
     "host/tests/tools/keel_leftover.test.js",
     "host/tests/tools/hook_boot_errors.test.js",
+    "host/tests/tools/vendor_sync.test.js",
     "host/tests/docs/state_truth.test.js",
     "host/tests/docs/phase4_capture.test.js",
     "host/tests/schema/comparator_fields.test.js",

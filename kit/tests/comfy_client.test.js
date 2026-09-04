@@ -700,7 +700,10 @@ describe("comfy-client: the vendored copy tracks the source of truth", () => {
       console.log = realLog
       console.error = realError
     }
-    assert.match(logged[0], /^OK sync-comfy-client sha256=/)
+    // files=N joined the line when a second vendored library (core-kernel,
+    // three files) landed on the same engine: a one-file check that silently
+    // became a zero-file check would otherwise still read as OK.
+    assert.match(logged[0], /^OK sync-comfy-client files=1 sha256=/)
     assert.match(errored[0], /^FAIL sync-comfy-client/)
   })
 

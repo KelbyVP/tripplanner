@@ -250,8 +250,8 @@ void CaptureController::wireProduction()
     setAppStatePath(QDir(root).filePath(QStringLiteral("app_state.json")));
     const QString captures = QDir(root).filePath(QStringLiteral("captures"));
     setMediaRoot(captures);
-    setPlatform(stubPlatformServices());
-    static FileCaptureIndex idx(captures, *stubPlatformServices());
+    setPlatform(platformServices());
+    static FileCaptureIndex idx(captures, *platformServices());
     setIndex(&idx);
     static SystemClockSource clock;
     static CaptureStorage storage;
