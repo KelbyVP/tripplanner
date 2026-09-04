@@ -106,6 +106,55 @@ function productionSources() {
 const SOURCES = productionSources()
 
 /**
+ * Every line of `text` with its comments removed.
+ *
+ * `//` to end of line, and `/* ... *\/` wherever it starts and ends, including
+ * across lines. A line-shape test is not enough and the gap was live: the first
+ * cut dropped `//` lines and ` * ` continuation lines only, so `/** name *\/`
+ * on one line - the shape every docblock in this tree opens with - still read
+ * as a call, and a planted rule-shaped export with no caller went green again
+ * the moment one such line named it. Comments are stripped, never counted,
+ * because this file exists to prove a call happens.
+ *
+ * The ` * ` continuation filter stays after the strip, because `reachedOutside`
+ * feeds this ONE LINE AT A TIME for the defining file, and a single line lifted
+ * out of a docblock carries no opener for the state below to have seen.
+ */
+function stripComments(text) {
+  const out = []
+  let inBlock = false
+  for (const line of String(text).split(/\r?\n/)) {
+    let code = ""
+    let i = 0
+    while (i < line.length) {
+      if (inBlock) {
+        const close = line.indexOf("*/", i)
+        if (close < 0) break
+        inBlock = false
+        i = close + 2
+        continue
+      }
+      const block = line.indexOf("/*", i)
+      const rest = line.indexOf("//", i)
+      if (rest >= 0 && (block < 0 || rest < block)) {
+        code += line.slice(i, rest)
+        break
+      }
+      if (block >= 0) {
+        code += line.slice(i, block)
+        inBlock = true
+        i = block + 2
+        continue
+      }
+      code += line.slice(i)
+      break
+    }
+    out.push(code)
+  }
+  return out
+}
+
+/**
  * Whole-word mentions in code, with comments stripped.
  *
  * Both halves were found the hard way. A substring match reported `validateDay`
@@ -114,9 +163,7 @@ const SOURCES = productionSources()
  * `buildEntryPrompts` says in a comment that it ignores it.
  */
 function mentions(text, name) {
-  const code = String(text)
-    .split(/\r?\n/)
-    .map((line) => line.replace(/\/\/.*$/, ""))
+  const code = stripComments(text)
     .filter((line) => !/^\s*[*]/.test(line))
     .join("\n")
   return new RegExp("\\b" + name + "\\b").test(code)
@@ -139,8 +186,10 @@ function reachedOutside(defFile, name) {
       if (mentions(text, name)) return true
       continue
     }
-    const own = text
-      .split(/\r?\n/)
+    // Stripped as a whole file, not line by line, so a name sitting inside a
+    // docblock on a line that carries neither the opener nor a leading `*` is
+    // still a comment here.
+    const own = stripComments(text)
       .filter((line) => mentions(line, name))
       .filter((line) => !new RegExp("function\\s+" + name + "\\s*\\(").test(line))
       .filter((line) => !new RegExp("^\\s*" + name + ":\\s*" + name + ",?\\s*$").test(line))
@@ -279,5 +328,22 @@ describe("every rule-shaped export is reached (S35)", () => {
     assert.equal(mentions(" * validateDay is pure", "validateDay"), false)
     assert.equal(mentions("ashore.validateDayAshore(values)", "validateDay"), false)
     assert.equal(mentions("var r = lib.validateDay(day)", "validateDay"), true)
+  })
+
+  it("does not count a block comment as a call (boundary)", () => {
+    // The first cut stripped `//` lines and ` * ` continuation lines only, so
+    // every OTHER shape a block comment takes still read as a call. A planted
+    // `assertNeverCalledProbe` with no caller was caught; adding the single
+    // line `/** assertNeverCalledProbe */` to any file under host/pb_hooks
+    // turned the sweep green again. That is the same fail-open this file's own
+    // docblock says it closed - a guard that counts comments proves nothing.
+    assert.equal(mentions("/** validateDay */", "validateDay"), false)
+    assert.equal(mentions("/* validateDay is pure */", "validateDay"), false)
+    assert.equal(mentions("var n = 1 /* validateDay */", "validateDay"), false)
+    assert.equal(mentions("/*\nvalidateDay\n*/", "validateDay"), false)
+    assert.equal(mentions("*/ validateDay", "validateDay"), false)
+    // Code either side of a block comment is still code.
+    assert.equal(mentions("/* why */ lib.validateDay(day)", "validateDay"), true)
+    assert.equal(mentions("/* a */\nvar r = lib.validateDay(d)", "validateDay"), true)
   })
 })
