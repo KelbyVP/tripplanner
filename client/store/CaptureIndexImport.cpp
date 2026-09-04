@@ -116,7 +116,11 @@ kvp::Result<CaptureImportSummary> importCaptureIndex(const QString &indexPath,
         return parseFailure(reason);
 
     // Only now does anything land. Everything above is a decision about the
-    // whole file, so a refusal leaves the store byte for byte as it was.
+    // whole file, so a REFUSED ledger leaves the store byte for byte as it was.
+    // A write that fails here is a different thing and this does not undo it:
+    // rows already upserted stay, the call reports the failure, and a re-run
+    // heals it because upsert is keyed and idempotent. Making that half atomic
+    // needs a batch on IRecordStore, which the shared library does not have.
     for (const QJsonObject &row : media) {
         const kvp::Result<void> wrote = store.upsert(CaptureSchema::media(), row);
         if (!wrote.ok())

@@ -32,6 +32,7 @@ namespace {
 const QString kAuthPath = QStringLiteral("/api/collections/users/auth-with-password");
 const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
 const QString kDaysPath = QStringLiteral("/api/collections/days/records");
+const QString kCaptionsPath = QStringLiteral("/api/collections/captions/records");
 const QString kHost = QStringLiteral("http://token.test");
 const QDate kHalifax(2026, 9, 28);
 
@@ -134,6 +135,7 @@ private slots:
     void anOpaqueTokenWithNoExpiryStillWorks();
     void aFailedLoginLeavesNoTokenToSend();
     void tokenIsEmptyBeforeAnyLogin();
+    void theCaptionChainAlsoStopsResendingADeadToken();
 };
 
 void TstAssetChannelToken::aLiveTokenIsReusedAndNotReAuthenticated()
@@ -266,6 +268,60 @@ void TstAssetChannelToken::tokenIsEmptyBeforeAnyLogin()
     FakeArtworkTransport fake;
     AssetChannel channel(fake, kDayIdentityDescriptor);
     QVERIFY(channel.token().isEmpty());
+}
+
+void TstAssetChannelToken::theCaptionChainAlsoStopsResendingADeadToken()
+{
+    // The caption chain reached the SAME defect by a second door. `startCaption`
+    // held its own copy of the handshake, short-circuiting on
+    // `if (!m_token.isEmpty())` and writing m_token without telling the session
+    // - so step 5.2 fixed one of two copies, and a caption on day fifteen still
+    // carried a token that died on day one. There is one handshake now.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    const QString minted = tokenExpiringAt(kEmbark.addDays(1));
+    const QString reminted = tokenExpiringAt(kEmbark.addDays(30));
+    fake.scriptOnce(QStringLiteral("POST"), kAuthPath, [&] {
+        ArtworkReply reply;
+        reply.status = 200;
+        reply.body = authBody(minted);
+        return reply;
+    }());
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200, authBody(reminted));
+    scriptCalendar(fake);
+    // An approved caption already on the server, so the chain ends at `ready`
+    // and the second ensure starts from a clean queue rather than a poll.
+    scriptReply(fake, QStringLiteral("GET"), kCaptionsPath, 200,
+                QByteArrayLiteral("{\"items\":[{\"id\":\"c1\",\"status\":\"approved\","
+                                  "\"role\":\"hero\",\"text\":\"We sat on the rail.\"}]}"));
+
+    AssetChannel channel(fake, kCaptionDescriptor);
+    channel.setBaseUrl(kHost);
+    channel.setEmail(QStringLiteral("caption-client@tripplanner.local"));
+    channel.setPassword(QStringLiteral("secret"));
+    channel.setCacheRoot(dir.path());
+    channel.setVisibleDate(kHalifax);
+
+    channel.setNowForTest(kEmbark);
+    channel.ensureHeroCaption();
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kCaptionsPath) >= 1);
+
+    // Day fifteen of a seventeen-day crossing: the minted token is long dead.
+    channel.setNowForTest(kEmbark.addDays(15));
+    channel.ensureHeroCaption();
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+
+    // And the caption request that follows carries the new bearer, not the
+    // corpse - a re-login that left m_token behind would pass the count above.
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kCaptionsPath) >= 2);
+    QString lastBearer;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.url.path() == kCaptionsPath)
+            lastBearer = call.bearer;
+    }
+    QCOMPARE(lastBearer, reminted);
 }
 
 QTEST_MAIN(TstAssetChannelToken)

@@ -395,3 +395,66 @@ test("comfy-client still rides the same engine and keeps its own banner", () => 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// Step 5.2 took `kit/vendor/` out of verify-ui.ps1's no-network WORD sweep, and
+// named `tp_forbid_network` as the structural half that still covers it. That
+// half was prose: nothing failed when a vendored target skipped the call, and
+// the sweep no longer looks. These two tests are the structural half.
+//
+// The script's own comment named three targets while four were declared, which
+// is exactly how a fifth arrives uncovered.
+
+const kitLists = () => readFileSync(join(repoRootDir(), "kit", "CMakeLists.txt"), "utf8")
+
+function repoRootDir() {
+  return join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
+}
+
+/** Every `qt_add_library(X ... vendor/<lib>/src/...)` target in kit. */
+function vendoredTargets() {
+  const text = kitLists()
+  const found = new Map()
+  const re = /qt_add_library\(\s*(\w+)\s+STATIC\s*([^)]*)\)/g
+  let match
+  while ((match = re.exec(text)) !== null) {
+    const sources = match[2]
+    const libs = [...sources.matchAll(/vendor\/([a-z-]+)\/src\//g)].map((m) => m[1])
+    if (libs.length > 0) found.set(match[1], [...new Set(libs)])
+  }
+  return found
+}
+
+test("every vendored library is built by a target that forbids the network", () => {
+  const targets = vendoredTargets()
+  const text = kitLists()
+  // One target per row of LIBRARIES, and no row without one: a library that is
+  // vendored but never compiled would pass the drift gate and ship nothing.
+  const built = new Set()
+  for (const libs of targets.values()) for (const lib of libs) built.add(lib)
+  assert.deepEqual([...built].sort(), Object.keys(LIBRARIES).sort())
+  assert.equal(targets.size > 0, true)
+  for (const name of targets.keys()) {
+    assert.equal(
+      text.includes("\ntp_forbid_network(" + name + ")\n"),
+      true,
+      name + " builds vendored sources but never calls tp_forbid_network"
+    )
+  }
+})
+
+test("kit/vendor is the only vendor directory the no-network word sweep skips", () => {
+  // verify-ui.ps1 excludes any path segment named `vendor` under kit, client,
+  // features and app. Only kit/vendor is meant to be there; a second one would
+  // be exempt from the word sweep with nobody having decided that.
+  const script = readFileSync(join(repoRootDir(), "tools", "verify-ui.ps1"), "utf8")
+  assert.equal(script.includes("]vendor["), true,
+    "verify-ui.ps1 no longer skips vendor/ in the word sweep; this guard is stale")
+  for (const home of ["client", "features", "app"]) {
+    assert.equal(
+      existsSync(join(repoRootDir(), home, "vendor")),
+      false,
+      home + "/vendor exists and is silently exempt from the no-network sweep"
+    )
+  }
+  assert.equal(existsSync(join(repoRootDir(), "kit", "vendor")), true)
+})

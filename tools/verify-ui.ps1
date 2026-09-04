@@ -92,8 +92,14 @@ foreach ($keelHome in $cppHomes) {
     # of it differs from the source of truth, and editing a comment here to
     # satisfy a grep is exactly what that gate exists to stop. The structural
     # half of "no network" still covers these targets: tp_forbid_network is
-    # called on TripPlannerCoreKernel, TripPlannerStore and TripPlannerAuth, so
-    # a vendored library that reached for Qt6::Network would fail to configure.
+    # called on every target in kit/CMakeLists.txt that builds vendored sources,
+    # so a vendored library that reached for Qt6::Network would fail to
+    # configure. That is not prose any more - "every vendored library is built
+    # by a target that forbids the network" in
+    # host/tests/tools/vendor_sync.test.js derives the target list from
+    # kit/CMakeLists.txt and fails when one of them skips the call, and its
+    # sibling fails if a second `vendor` directory appears under another home
+    # and quietly inherits this exemption.
     Get-ChildItem -Path $homePath -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | Where-Object {
         $_.FullName -notmatch '[\\/]tests[\\/]' -and $_.FullName -notmatch '[\\/]vendor[\\/]'
     } | ForEach-Object {

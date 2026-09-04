@@ -1177,6 +1177,10 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
                 m_authOutcome = kFailed;
                 m_session.clear();
                 m_token.clear();
+                // A failed login leaves no identity either: m_userId is stamped
+                // into `created_by` on a caption request, and a stale one would
+                // author a row as whoever logged in last.
+                m_userId.clear();
                 if (affectHero) {
                     m_state = kFailed;
                     m_lastError = QStringLiteral("login failed");
@@ -1822,51 +1826,18 @@ void AssetChannel::startCaption(const AssetJob &job)
         });
     };
 
-    if (!m_token.isEmpty()) {
+    // One handshake, not two. This function held its own copy of the login,
+    // short-circuiting on `if (!m_token.isEmpty())` and writing m_token without
+    // telling the session - so the day-fifteen expiry fix landed on the artwork
+    // door and the caption door still resent a dead token forever. The copy is
+    // why one of them could be fixed alone; authenticateThen is the one door now.
+    authenticateThen(true, [this, afterAuth](bool ok) {
+        if (!ok) {
+            finishChain();
+            return;
+        }
         afterAuth();
-        return;
-    }
-
-    QUrl authUrl(m_baseUrl);
-    authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
-    QJsonObject body;
-    body.insert(QStringLiteral("identity"),
-                m_email.isEmpty()
-                    ? QStringLiteral("artwork-client@tripplanner.local")
-                    : m_email);
-    body.insert(QStringLiteral("password"), m_password);
-    m_router.post(
-        authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
-        [this, afterAuth](const ArtworkReply &auth) {
-            if (auth.status == 0) {
-                m_state = kOffline;
-                m_lastError = auth.error;
-                notifyChanged();
-                finishChain();
-                return;
-            }
-            if (auth.status != 200) {
-                m_token.clear();
-                m_userId.clear();
-                m_state = kFailed;
-                m_lastError = QStringLiteral("login failed");
-                notifyChanged();
-                finishChain();
-                return;
-            }
-            const QJsonObject rec = objectOf(auth);
-            m_token = rec.value(QStringLiteral("token")).toString();
-            m_userId = rec.value(QStringLiteral("record")).toObject()
-                           .value(QStringLiteral("id")).toString();
-            if (m_token.isEmpty()) {
-                m_state = kFailed;
-                m_lastError = QStringLiteral("login failed");
-                notifyChanged();
-                finishChain();
-                return;
-            }
-            afterAuth();
-        });
+    });
 }
 
 void AssetChannel::loadCachedText()
