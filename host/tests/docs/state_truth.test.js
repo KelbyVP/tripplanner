@@ -160,6 +160,34 @@ function severedTableRows(text) {
   return severed
 }
 
+/**
+ * The prose between the `Gate lines` sentence and the `Configure from the repo
+ * root` sentence: CLAUDE.md's one home for the tip's gate numbers.
+ *
+ * Both anchors are asserted, so renaming either fails loudly here instead of
+ * silently handing back an empty block that passes every check below.
+ */
+function tipGateBlock(text) {
+  const lines = text.split(/\r?\n/)
+  const start = lines.findIndex((l) => /^Gate lines\b/.test(l))
+  const end = lines.findIndex((l) => /^Configure from the repo root\b/.test(l))
+  return { start, end, lines: start >= 0 && end > start ? lines.slice(start, end) : [] }
+}
+
+/** Lines of a block that sit outside its fenced ``` regions, with 1-based numbers. */
+function outsideFences(blockLines, offset) {
+  const out = []
+  let fenced = false
+  blockLines.forEach((line, i) => {
+    if (/^```/.test(line)) {
+      fenced = !fenced
+      return
+    }
+    if (!fenced) out.push({ n: offset + i + 1, line })
+  })
+  return out
+}
+
 /** `| K-3 |` row ids from the blocked-on-Kelby table. */
 function blockedIds(text) {
   return [...text.matchAll(/^\|\s*\*{0,2}K-(\d+)\*{0,2}\s*\|/gm)].map((m) => Number(m[1]))
@@ -259,6 +287,51 @@ describe("CLAUDE.md and docs/HANDOFF.md state only what can be checked", () => {
       hits,
       [],
       "a blank line severs these rows from their table; a renderer and `waveIds` both stop above them:\n" +
+        hits.join("\n")
+    )
+  })
+
+  /**
+   * The tip's gate numbers live in exactly one fence, and no retired pair sits
+   * beside it.
+   *
+   * On 2026-09-04 the block that had just been consolidated to "one pair
+   * instead of a pile" still printed `assertions 2432/2432`, `tests 84/84` and
+   * `assertions 2920/2920` in the sentence declaring them deleted, plus a
+   * restatement of the live `assertions 2957/2957` and `line 99.54` one
+   * paragraph down. A reader scanning for the tip's numbers saw four sets of
+   * them and a sentence claiming three were gone. Name the log the retired run
+   * wrote; never reprint its numbers.
+   *
+   * Scoped to this block on purpose: a wave row is a dated record of the gate
+   * that shipped that wave, and must keep its figures.
+   */
+  it("the tip gate block prints one pair of numbers and no retired pair (error)", () => {
+    const block = tipGateBlock(claude)
+    assert.ok(block.start >= 0, "CLAUDE.md has no line starting `Gate lines`")
+    assert.ok(
+      block.end > block.start,
+      "CLAUDE.md has no `Configure from the repo root` line after `Gate lines`"
+    )
+    const fences = block.lines.filter((l) => /^```/.test(l)).length
+    assert.equal(fences, 2, `the tip gate block must hold exactly one fenced pair, found ${fences / 2}`)
+
+    const banned = [
+      [/assertions\s+\d+\s*\/\s*\d+/i, "a server assertion count"],
+      [/\btests\s+\d+\s*\/\s*\d+/i, "a client test count"],
+      [/\bline\s+\d+\.\d+/i, "a line-coverage figure"],
+    ]
+    const hits = []
+    for (const { n, line } of outsideFences(block.lines, block.start)) {
+      for (const [re, what] of banned) {
+        const m = re.exec(line)
+        if (m) hits.push(`CLAUDE.md:${n} prints ${what} (\`${m[0]}\`) outside the one fence`)
+      }
+    }
+    assert.deepEqual(
+      hits,
+      [],
+      "gate numbers belong in the fence and nowhere else in this block; cite the log instead:\n" +
         hits.join("\n")
     )
   })

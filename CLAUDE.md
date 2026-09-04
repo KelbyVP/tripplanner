@@ -87,11 +87,16 @@ PASS verify-ui  tests 96/96  coverage line 99.2 floor 99  branch n/a (MSVC repor
 ```
 
 Logs: `_work/logs/2026-09-03/B-2-server-run3.log` and `B-2-client-run2.log`, written up in
-`_work/logs/2026-09-03/B-2.md`. A number here belongs to the run that produced it. Re-run both
-gates rather than copying these forward. The earlier pairs this block carried — `b318fff`
-(`assertions 2432/2432`, `tests 84/84`) and the Phase 1 server line at `assertions 2920/2920` —
-are superseded and deleted rather than stacked, because a reader cannot tell a live number from a
-retired one in a pile of them.
+`_work/logs/2026-09-03/B-2.md`; independently reproduced at `b70e1e4` in
+`B-2-review2-verify-server-1.txt`. A number here belongs to the run that produced it. Re-run both
+gates rather than copying these forward.
+
+**The fence above is the only place in this block a gate number may appear.** It carried three
+stacked pairs on 2026-09-04 — a reader could not tell the live one from the retired ones, and the
+sentence retiring them printed them again. `host/tests/docs/state_truth.test.js` now fails the
+server gate on an assertion count, a test count or a line-coverage figure written anywhere else
+between here and "Configure from the repo root". Cite the log a retired run wrote; do not reprint
+its numbers. A wave row below is exempt: it is the dated record of the gate that shipped that wave.
 
 **Run the two gates one after the other, not at once.** A 2026-09-04 run that launched both
 together had `verify-ui.ps1` exit 1 during `cmake` configure, printing no error text and writing
@@ -99,11 +104,12 @@ nothing into `_work/build`; the same gate run alone on the same commit passed en
 cause is unidentified, so this is a recorded observation rather than a diagnosed defect.
 
 Server **branch** coverage is not deterministic: runs over identical code on 2026-09-03 reported
-95.32, 95.34 and 95.36, and three runs on 2026-09-04 over the tip reported **95.18, 95.2 and
-95.15** — a 0.05 spread with `migrations`, `collections`, `assertions 2957/2957`, `line 99.54` and
-`clones 0` identical in all three. Read the last two digits of the branch figure as noise against
-the 95 floor, and do not re-run the gate to chase the number you wrote down; nothing in the suite
-reads it. Nothing has chased that variance to its cause yet; it is not tracked as a gap.
+95.32, 95.34 and 95.36, and four runs on 2026-09-04 over the same commits reported **95.18, 95.2,
+95.15 and 95.2** — every other figure on the line identical in all four. Read the last two digits
+of the branch figure as noise against the 95 floor, and do not re-run the gate to chase the number
+you wrote down; no test in the suite reads it (grepped 2026-09-04). Nothing has chased that
+variance to its cause yet; it is not tracked as a gap, and the margin it leaves above the floor is
+about 0.15.
 
 Configure from the repo root (`cmake -S .`), not `-S client`. Launch is
 `app/tools/launch.ps1`. Server gate `tools/verify.ps1` dotsources `host/tools/pb-local.ps1`.
