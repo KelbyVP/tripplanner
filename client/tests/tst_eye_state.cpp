@@ -42,8 +42,33 @@ private slots:
     void noPathRemovesHidesOrTrashes();
     void ctestNeverLoadsOcec();
     void ocecBackendIsAppOnly();
+    void theModelAnswersOpenNotClosed();
     void coverageEdges();
 };
+
+// The vendored model's single output tensor is named prob_open, and W1 confirmed the
+// reading against it: eye crops off the shipped probe face, whose eyes are open, answer
+// 0.82 and 0.98. A high number therefore means OPEN, so isClosed() is the complement.
+// The backend shipped `data[0] > 0.5f` from a method named isClosed, which demoted every
+// open-eyed frame and promoted the blinks -- the exact inverse of K41.
+void TstEyeState::theModelAnswersOpenNotClosed()
+{
+    const QString name = QStringLiteral("ocec") + QStringLiteral(".onnx");
+    QFile model(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(
+        QStringLiteral("app/assets/models/") + name));
+    QVERIFY2(model.open(QIODevice::ReadOnly), "the vendored eye model is missing");
+    const QByteArray bytes = model.readAll();
+    QVERIFY2(bytes.contains("prob_open"), "the model output is named prob_open");
+    QVERIFY2(!bytes.contains("prob_closed"), "the model has no closed-probability output");
+
+    const QByteArray backend = readRepo(QStringLiteral("client/capture/OcecEyeBackend.cpp"));
+    QVERIFY2(backend.contains("prob_open"),
+             "the backend must name the tensor it is interpreting");
+    QVERIFY2(backend.contains("data[0] <= 0.5f"),
+             "closed is the complement of prob_open");
+    QVERIFY2(!backend.contains("data[0] > 0.5f"),
+             "returning prob_open from isClosed() inverts the eye stage");
+}
 
 void TstEyeState::closedEyeLosesToOpenEvenIfLessSharp()
 {

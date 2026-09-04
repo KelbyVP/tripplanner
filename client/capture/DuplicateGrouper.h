@@ -28,6 +28,5 @@ struct GroupDecodeStats {
 
 QByteArray blockHashFromRgba(const unsigned char *rgba, int width, int height);
 int hammingDistance(const QByteArray &a, const QByteArray &b);
-bool filenamePrefixMatch(const QString &a, const QString &b);
 QVector<DuplicateGroup> groupDuplicates(const QVector<HashFrame> &frames,
                                         GroupDecodeStats *stats = nullptr);

@@ -74,7 +74,9 @@ class TstDuplicateGroup : public QObject
 
 private slots:
     void hamming16Within3sGroups();
-    void hamming32DoesNotGroupUnlessPrefix();
+    void hamming64GroupsAndHamming65DoesNot();
+    void aSharedFilenameStemNeverRelaxesTheLimit();
+    void theMeasuredLimitIsCitedInTheSource();
     void fourSecondsNeverGroups();
     void groupingReadsThumbnailNeverFullDecode();
     void twoVideosStayTwoItems();
@@ -110,7 +112,9 @@ void TstDuplicateGroup::hamming16Within3sGroups()
     QCOMPARE(groups.at(0).ids.at(0), QStringLiteral("a"));
 }
 
-void TstDuplicateGroup::hamming32DoesNotGroupUnlessPrefix()
+// W1 measured 84 pairs inside the 3 s window: near-duplicates ran to 64 bits apart and the
+// closest unrelated pair sat at 68. 64 is the largest limit that grouped nothing unrelated.
+void TstDuplicateGroup::hamming64GroupsAndHamming65DoesNot()
 {
     HashFrame a;
     a.id = QStringLiteral("a");
@@ -121,17 +125,52 @@ void TstDuplicateGroup::hamming32DoesNotGroupUnlessPrefix()
     b.id = QStringLiteral("b");
     b.filename = QStringLiteral("pier.jpg");
     b.instant = utcAt(14, 3, 12);
-    b.hash = hashWithOnes(32);
+    b.hash = hashWithOnes(64);
 
-    QCOMPARE(hammingDistance(a.hash, b.hash), 32);
-    QCOMPARE(groupDuplicates({a, b}).size(), 2);
-
-    b.filename = QStringLiteral("IMG_0002.jpg");
-    a.filename = QStringLiteral("IMG_0001.jpg");
-    QVERIFY(filenamePrefixMatch(a.filename, b.filename));
+    QCOMPARE(hammingDistance(a.hash, b.hash), 64);
     const QVector<DuplicateGroup> grouped = groupDuplicates({a, b});
     QCOMPARE(grouped.size(), 1);
     QCOMPARE(grouped.at(0).ids.size(), 2);
+
+    b.hash = hashWithOnes(65);
+    QCOMPARE(hammingDistance(a.hash, b.hash), 65);
+    QCOMPARE(groupDuplicates({a, b}).size(), 2);
+}
+
+// The retired relaxation chopped trailing digits off the base name, so PXL_20220424_010422167
+// became PXL_20220424_ and every frame shot on one day matched every other. W1 measured it
+// firing on 62 of 84 pairs, unrelated ones included, and failing on the .MP motion photos it
+// most needed to catch. One limit now, and a shared stem buys nothing.
+void TstDuplicateGroup::aSharedFilenameStemNeverRelaxesTheLimit()
+{
+    HashFrame a;
+    a.id = QStringLiteral("a");
+    a.filename = QStringLiteral("PXL_20220424_010422167.jpg");
+    a.instant = utcAt(14, 3, 11);
+    a.hash = hashWithOnes(0);
+    HashFrame b;
+    b.id = QStringLiteral("b");
+    b.filename = QStringLiteral("PXL_20220424_010424761.jpg");
+    b.instant = utcAt(14, 3, 12);
+    b.hash = hashWithOnes(65);
+    QCOMPARE(groupDuplicates({a, b}).size(), 2);
+
+    b.filename = QStringLiteral("PXL_20220424_010424761.MP.jpg");
+    QCOMPARE(groupDuplicates({a, b}).size(), 2);
+    b.hash = hashWithOnes(64);
+    QCOMPARE(groupDuplicates({a, b}).size(), 1);
+}
+
+void TstDuplicateGroup::theMeasuredLimitIsCitedInTheSource()
+{
+    const QByteArray src = readRepo(QStringLiteral("client/capture/DuplicateGrouper.cpp"));
+    QVERIFY2(!src.isEmpty(), "DuplicateGrouper.cpp is missing");
+    QVERIFY2(src.contains("W1"), "the limit must cite the measurement that set it");
+    QVERIFY2(!src.contains("filenamePrefixMatch"),
+             "the filename relaxation was measured inert and struck");
+    const QByteArray hdr = readRepo(QStringLiteral("client/capture/DuplicateGrouper.h"));
+    QVERIFY2(!hdr.contains("filenamePrefixMatch"),
+             "no declaration may outlive the definition");
 }
 
 void TstDuplicateGroup::fourSecondsNeverGroups()
@@ -270,8 +309,6 @@ void TstDuplicateGroup::grepFailsGroupId()
 
 void TstDuplicateGroup::coverageEdges()
 {
-    QVERIFY(!filenamePrefixMatch(QStringLiteral("a.jpg"), QStringLiteral("b.jpg")));
-    QVERIFY(!filenamePrefixMatch(QString(), QStringLiteral("IMG_1.jpg")));
     QCOMPARE(hammingDistance(QByteArray(31, 'x'), QByteArray(32, 'y')), 256);
     QCOMPARE(groupDuplicates({}).size(), 0);
     HashFrame singleton;

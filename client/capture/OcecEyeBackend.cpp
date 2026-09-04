@@ -129,8 +129,13 @@ bool OcecEyeBackend::isClosed(const QByteArray &crop) const
         auto outs = s->ocec.Run(Ort::RunOptions{nullptr}, inNames, &input, 1, outNames, 1);
         if (outs.empty())
             return false;
+        // The model's one output tensor is named prob_open, so a high value means the eye
+        // is OPEN and closed is the complement. This tested the value the other way, so it
+        // returned the probability of an open eye from a method named isClosed(): stage 1 demoted
+        // every open-eyed frame and promoted the blinks, the inverse of K41. W1 confirmed
+        // the polarity against the shipped probe face, whose open eyes score 0.82 and 0.98.
         const float *data = outs[0].GetTensorData<float>();
-        return data && data[0] > 0.5f;
+        return data && data[0] <= 0.5f;
     } catch (const Ort::Exception &) {
         return false;
     }

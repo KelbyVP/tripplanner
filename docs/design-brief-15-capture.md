@@ -12,7 +12,7 @@
 | **Generation host** | None. Capture is local sensors plus the filesystem. dad2023 does not see media. |
 | **Numbering** | This brief is **15**. Cross-brief references use the full form, for example **Brief 15 K9** or **Brief 06b K1**. |
 
-This document locks capture. K table and PR Plan are the contract. Phase P (wave 1) owns Android package proof and the three ONNX models. PR 0 is struck. Migration is `015_face_enrollment.js`. **K38**/**K39** ladder is R0–R6; Windows keeps R1/R2/R5 disabled until W4.
+This document locks capture. K table and PR Plan are the contract. Phase P (wave 1) owns Android package proof and the three ONNX models. PR 0 is struck. Migration is `015_face_enrollment.js`. **K38**/**K39** ladder is R0–R6; Windows keeps R1/R2/R5 disabled until W4. **W1 closed 2026-09-03**: sections 4 and 6 carry measured numbers, and the grouping limit and the eye-stage polarity changed with them.
 
 **Key Decision numbering:** all **K1–K41** below are **Brief 15** decisions.
 
@@ -627,15 +627,35 @@ Compute a **256-bit blockhash** for each candidate photo with `blockhash.c` (**K
 Two photos join a group when **both** conditions hold:
 
 - their resolved instants fall within **3 seconds**, **and**
-- the Hamming distance between their hashes is **24 or less** out of 256.
+- the Hamming distance between their hashes is **64 or less** out of 256.
 
-**A matching filename prefix relaxes the distance to 40.** A burst writer names its frames from
-one stem, so a shared prefix is independent evidence of one burst. It buys tolerance for the frame
-where the subject moved.
+**64 is measured, on 84 pairs.** W1 ran on 2026-09-03 over 413 photographs from Kelby's own
+camera roll. Eighty-four pairs fall inside the 3 s window; a reference judgement over a blind
+contact sheet of every pair called 74 of them near-duplicates and 10 of them unrelated. The
+near-duplicate distances ran from 0 to 145; the closest unrelated pair sat at **68**. So 64 is
+the largest limit that grouped nothing unrelated, and the margin above it is four bits — thin,
+and stated so a later reader can see it. Section 15 W1 carries the working.
 
-**The two thresholds carry the proportions the 64-bit dHash used**: 6 of 64 becomes 24 of 256, and
-10 of 64 becomes 40 of 256. They are a starting point, not a measurement. **W1** measures them on
-Kelby's own bursts and records the numbers it lands on.
+**92 scores higher and was not taken.** It is the accuracy-maximising limit on the same 84 pairs
+(0.929 against 0.821 at 64), and it buys those points by grouping two unrelated pairs. Section 6
+settles that trade: a wrong grouping demotes a photograph the traveler wanted, a missed grouping
+costs one extra row in the tray. The design spends taps, never prominence, so the limit is the
+one that groups nothing it should not.
+
+**There is no second, looser threshold, and the filename rule that produced one is struck.** It
+read "a matching filename prefix relaxes the distance to 40", on the reasoning that a burst writer
+names its frames from one stem. The implementation chopped the trailing digits off the base name,
+so `PXL_20220424_010422167` became `PXL_20220424_` — a stem every frame shot on that day shares.
+W1 measured it firing on **62 of the 84 pairs**, unrelated ones included, which made 24 dead and 40
+the only limit in force. The 22 pairs it did **not** match are the ones a suffix breaks: `.MP`
+(Pixel motion photos, the burst-adjacent files it most needed), `.TS-000`, and the `~2` and ` 1`
+copies. It fired where it should not and stayed silent where it should have spoken. Any future
+filename signal has to key on the numeric tail, not on the stem the tail is chopped off.
+
+**The two retired thresholds carried the proportions the 64-bit dHash used**: 6 of 64 became 24 of
+256, and 10 of 64 became 40 of 256. Against the reference judgement that pair missed **26 of the 74
+near-duplicate pairs**, 35% of them, for zero wrong groupings. Scaling by proportion across a hash
+change is what put them there, and the scaling was wrong by more than a factor of two.
 
 Grouping is transitive through the pair rule: A groups with B, and B with C, so A, B, and C form
 one group. Order the group by instant. A singleton is a group of one, and it needs no suggestion.
@@ -729,9 +749,39 @@ the app preselects but never hides a frame carries the real weight.** The sugges
 does not buy the decision. **A later session must not read a poor suggestion rate as a reason to
 hide frames.** A worse score is an argument for showing more, never for showing less.
 
-**No source measures how often a sharpness score disagrees with a person specifically.** The
-one-in-three figure in this brief is an **engineering estimate anchored on the 64.1% result**. It
-is not a measurement of this method. **W1** in section 15 is the work that would make it one.
+**This method disagrees with a person about half the time, measured on 41 groups.** W1 ran the
+shipped score over 41 near-duplicate groups drawn from 413 photographs of Kelby's own camera roll
+on 2026-09-03. The top-scoring frame matched the reference pick **22 times out of 41 (53.7%)** and
+differed **19 times out of 41 (46.3%)**. The one-in-three figure this section used to carry was an
+engineering estimate anchored on the 64.1% purpose-built-ranker result; the measurement lands
+worse than the estimate, which is what a sharpness proxy against a trained ranker should do.
+Nothing in the design changes: the number is an argument for the preselect-but-never-hide rule, not
+against it.
+
+**The reference pick is not Kelby's own.** W1 asked for his; his standing 2026-08-15 ruling is that
+nobody is asked for a photograph or a judgement beyond what is already on disk. The reference is a
+vision-model pass over a blind contact sheet of each group — no filename, no Laplacian, no distance
+printed, and the frames shuffled under a fixed seed. The first pass printed the Laplacian under
+each tile, which anchored the judgement onto the very number it was meant to grade (it agreed 39
+times in 41); that pass was discarded and the sheets re-rendered. A residual remains and is not
+removable by one judge: the second pass was made by the same reader who had seen the first sheets.
+
+**Stage 1 contributed nothing to that number, because it cannot see.** Section 7's scan hands the
+eye stage the **MediaStore thumbnail**, which this design caps at 64 px on the long edge. YuNet
+found a face on that thumbnail in **33 of 413 frames (8.0%)**; on the full-resolution frame it
+found one in **248 (60.0%)**. Across the 41 groups the flag was set on any member of **2**, and the
+suggested frame was identical whether stage 1 ran or not. The eye stage as wired is a decoration.
+Giving it pixels it can work with is a real change to the scan — a second, larger decode per
+candidate — and this brief does not make it; it records that the stage is inert until something
+does.
+
+**The eye stage was also inverted, and that is fixed.** `ocec.onnx` has one output tensor and it is
+named `prob_open`. `OcecEyeBackend::isClosed` returned that value tested for greater than 0.5, so
+it reported an **open** eye as closed: stage 1 demoted the frames where everyone's eyes were open
+and promoted the blinks. W1 confirmed the polarity against the shipped `probe_face.jpg`, whose open
+eyes score 0.82 and 0.98. The backend now returns the complement, and `tst_eye_state` pins the
+tensor name in the vendored model against the comparison in the source, so a model swap that
+changed the convention fails the gate rather than silently re-inverting the stage.
 
 **So the score only preselects.** Three rules follow, and none of them is optional:
 
@@ -1152,15 +1202,15 @@ These figures rest on two kinds of input. The encode settings are this brief's o
 stated above. The volumes are Kelby's confirmed upper bounds, dated 2026-08-15. Every input
 above is named, so a reader who measures a different figure can find which one moved.
 
-#### 15. Two open items, and one closed
+#### 15. One open item, and two closed
 
 **Record the open items as work, not as caveats.** Each one has an owner, an action, and a done
-condition. Neither one blocks PR 9 from merging, and both land before the sailing on 2026-09-26.
-**W2 is closed.** Its row states the ruling and the reason.
+condition. None of them blocks PR 9 from merging, and the remaining one lands before the sailing on
+2026-09-26. **W1 and W2 are both closed.** Each row states its result and the reason.
 
 | # | Work | Done when |
 |---|---|---|
-| **W1** | **Measure the one-in-three figure.** Use the burst photographs Kelby already keeps on OneDrive. **Ask nobody for a new photograph.** Run the section 6 score over each group. Record how often the top-scoring frame differs from the frame Kelby picks by hand. | A number replaces the estimate in section 6, and the section says "measured on N groups" rather than "engineering estimate". |
+| **W1** | **CLOSED on 2026-09-03.** Measured on **413 photographs** from Kelby's own camera roll on OneDrive, no new photograph asked of anyone. **Section 6: measured on 41 groups** — the score's frame differs from the reference pick **19 times in 41, 46.3%**, worse than the one-in-three estimate it replaces. **Section 4: both thresholds measured on 84 pairs** — the scaled 24/40 pair missed 26 of 74 near-duplicate pairs, one limit of **64** replaces them, and the filename-prefix relaxation is struck as measured inert. Two shipped defects fell out: the eye stage read `prob_open` as "closed", and it runs on a 64 px thumbnail where YuNet finds a face 8% of the time against 60% at full size. | **Closed.** Section 4 and section 6 carry the numbers and the method; `client/capture/DuplicateGrouper.cpp` and `client/capture/OcecEyeBackend.cpp` carry the fixes. The reference pick is a blind vision-model pass, not Kelby's hand — section 6 says so, because W1 asked for his and the 2026-08-15 ruling forbids asking. |
 | **W2** | **CLOSED on 2026-08-15. Nobody takes a photograph.** Kelby ruled it: *"No, I already told you to just look at one of my photos that's already on my one drive. You don't need any more pictures from me. And I'm not having Clint and Dawnell take pictures. use your research."* **The research already answers the vendor question.** Three of Kelby's own files off a **Pixel 10 Pro XL** carry all seven timing tags, and a GPS cross-check on one file agrees within **twelve seconds**. An agent read **61** Samsung files, and **sixteen of sixteen** with an intact SEF trailer carry the tag, across **eleven** models from the S22 to the S25. See "Vendor evidence for the offset tag" in section 8. | **Closed. No later list carries it, and no item replaces it.** The uncertainty did not vanish; it moved from a test to a design guarantee. Section 8 states that guarantee under "What stays unknown, and why no test is needed". |
 | **W3** | **Confirm `GENERATION_ADDED` behaviour across a Google Photos purge.** A purge or a "free up space" pass deletes and re-inserts library items. Confirm whether generation numbers survive it, and whether `MediaStore.getVersion()` changes. | The behaviour is recorded. `getVersion()` is the **only** stated guard in section 2, so if a purge changes generations without changing the version, section 2 has a hole and needs a second guard. |
 
@@ -1172,8 +1222,8 @@ handles the handsets nobody tested**, and section 8 gives that argument in full.
 ladder changed to permit this closure.
 
 **Ranking of the remaining work. W4 ranks first**, because it decides whether Windows may run rungs
-R1, R2, and R5 at all. W1 tunes a suggestion, W3 guards a cursor, and W5 decides how strong the
-GNSS anchor can be.
+R1, R2, and R5 at all. W3 guards a cursor, and W5 decides how strong the GNSS anchor can be. W1
+closed on 2026-09-03; it tuned a suggestion and found two shipped defects on the way.
 
 **W4 was worked on 2026-09-03 and did not close.** The documented half settled — `QueryInterruptTime`
 includes sleep, which is what K39 needs — and three sentences that had the question backwards were
@@ -2520,8 +2570,8 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
     API 30. **Do not reference `GROUP_ID`.**
   - **Relevance.** Trip window widened one day each side. **Location never filters.**
   - **Grouping.** 256-bit `blockhash.c` at 16 by 16 blocks on the **thumbnail** (**K40**). Never a
-    full decode. Group on instants within 3 s **and** Hamming ≤ 24 of 256; a matching filename
-    prefix relaxes the distance to 40. **Video never groups.**
+    full decode. Group on instants within 3 s **and** Hamming ≤ 64 of 256 (measured by W1;
+    the filename-prefix relaxation is struck). **Video never groups.**
   - **Suggestion, two stages (K41).** Stage 1: crop each face YuNet found, run OCEC, demote a frame
     holding a closed eye. Stage 2: variance of the Laplacian, then byte size, then later instant.
     Preselect only. Every other frame stays visible and one tap away. **Nothing is hidden and
@@ -2542,8 +2592,8 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
   - **Relevance:** inside the window, one day outside on each side, and two days outside. A photo
     with **no** location is kept (the interior-cabin case). A photo with a location outside the
     trip is still kept, because location never filters.
-  - **Grouping:** three frames within 3 s at Hamming 16 form one group. Two frames at Hamming 32 do
-    not, unless the filename prefix matches, when they do. Two frames 4 s apart never group. A pin
+  - **Grouping:** three frames within 3 s at Hamming 16 form one group. Two frames at Hamming 64 do,
+    two at 65 do not, and a shared filename stem changes neither. Two frames 4 s apart never group. A pin
     that grouping reads the thumbnail and **never** decodes the full image. A pin that two videos
     3 s apart stay two items.
   - **Suggestion:** the sharp frame of a blurred pair wins. A tie on variance breaks on bytes, then
@@ -2709,6 +2759,8 @@ Traveler-auth drain is a later brief.
 | 13 | 2026-08-15 | **The struck PR 0 pointer is corrected, and it now points instead of restating.** Two statements in it had gone stale. It said the pass condition boots an Android emulator, and it said Phase P runs alone in wave 1. **Phase P runs two stages:** stage 1 needs no device and is the gating exit, and stage 2 needs a physical phone, per prerequisite **PP1**, and gates **PR 6** alone. **Phase P runs beside Phase A depth 1 in wave 1, not alone.** **The emulator cannot boot an `arm64-v8a` image on a Windows x86_64 host**, so the fallback prints `PARTIAL` and exits nonzero; **a `PARTIAL` line is not a broken toolchain**. The four facts the struck section carried are removed, because `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 Phase P now carries all four, and a second copy ages the moment Phase P changes. **The precedence rule is recorded in the section:** the architecture owns the plan, the waves, and the phases; a brief's pull-request plan owns the step list for its own screens. **The count is stated as eleven numbered and ten live**, so a bare count no longer reads as a disagreement. No PR number moves and no design changes. |
 
 | 14 | 2026-08-16 | **The model ownership split is corrected per model, and one licence is corrected.** A Grok session opening Phase P step P.0 found four document defects and routed them to the reviewer. Two of the four touch this brief. **(1) Phase P ships three models, not two.** Rev 12 and `D:\projects\tripplanner\docs\tdd-01-architecture.md` §8 both read "the two models", a count left over from the design before **K41** adopted OCEC. **PR 9's file list carried `ocec.onnx` with no ownership annotation**, so it read as a file PR 9 creates. It now carries the same annotation PR 6 carries: **Phase P ships it; this PR consumes it.** So PR 6 consumes `yunet.onnx` and `sface.onnx`, PR 9 consumes `ocec.onnx`, and no pull request in this brief creates a model file. **(2) YuNet is MIT, not Apache 2.0.** The OpenCV Zoo **repository** is Apache 2.0; the `models/face_detection_yunet/` directory carries its own MIT licence file, copyright Shiqi Yu. The rule is recorded in the architecture beside both licence tables: **a licence travels with the artifact, not with the repository it was found in.** SFace was checked the same way and stays Apache 2.0 by its own file, and OCEC stays MIT, so the **K41** cost argument is unchanged. **No PR number moves and no design changes.** Change-log rows DE to DH of `D:\projects\tripplanner\docs\tdd-01-architecture.md` record all four defects. |
+
+| 15 | 2026-09-03 | **W1 closed. Section 4 and section 6 carry measured numbers, and two shipped defects fell out of the measurement.** 413 photographs off Kelby's own camera roll, no new photograph asked of anyone. Section 6's one-in-three estimate becomes **19 disagreements in 41 groups, 46.3%**, against a blind vision-model reference pick — the section says whose pick it is and why it is not Kelby's. Section 4's two thresholds, scaled by proportion from the retired dHash, missed **26 of 74** near-duplicate pairs; they become one measured limit of **64**, and the filename-prefix relaxation is struck because chopping trailing digits off `PXL_<date>_<ms>` leaves a stem every frame from that day shares, so it fired on 62 of 84 pairs while missing the `.MP` motion photos it was written for. The defects: `OcecEyeBackend::isClosed` returned the model's `prob_open` tensor tested the wrong way, so stage 1 promoted blinks and demoted open eyes; and the stage runs on a 64 px thumbnail where YuNet finds a face 8.0% of the time against 60.0% at full size, so across the 41 groups it moved no winner at all. The polarity is fixed and gated against the vendored model's tensor name; the thumbnail size is recorded, not changed, because a second decode per candidate is a change to the scan this brief does not make. |
 
 ---
 

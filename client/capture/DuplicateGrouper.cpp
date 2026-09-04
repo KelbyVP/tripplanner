@@ -40,20 +40,16 @@ int hammingDistance(const QByteArray &a, const QByteArray &b)
     return n;
 }
 
-bool filenamePrefixMatch(const QString &a, const QString &b)
-{
-    QString sa = QFileInfo(a).completeBaseName();
-    QString sb = QFileInfo(b).completeBaseName();
-    while (!sa.isEmpty() && sa.back().isDigit())
-        sa.chop(1);
-    while (!sb.isEmpty() && sb.back().isDigit())
-        sb.chop(1);
-    if (sa.size() < 3 || sb.size() < 3)
-        return false;
-    return sa == sb;
-}
-
 namespace {
+
+/// Brief 15 section 4, measured by W1 on 2026-09-03 over 84 pairs inside the 3 s window,
+/// 74 of them near-duplicates by a reference judgement and 10 of them not. The near
+/// duplicates ran from 0 to 145 bits apart; the closest unrelated pair sat at 68. 64 is the
+/// largest limit that grouped no unrelated pair, and it more than halves the 26 misses the
+/// scaled 24/40 pair produced. 92 scores higher on raw accuracy and was not taken: a wrong
+/// grouping demotes a photograph the traveler wanted, and section 6's asymmetry spends taps
+/// rather than prominence.
+const int kMaxHammingDistance = 64;
 
 QByteArray hashOf(const HashFrame &frame, GroupDecodeStats *stats)
 {
@@ -112,11 +108,12 @@ QVector<DuplicateGroup> groupDuplicates(const QVector<HashFrame> &frames,
                 continue; // hash is one still; bursts of clips do not occur
             if (!within3s(frames.at(i).instant, frames.at(j).instant))
                 continue;
-            const int ham = hammingDistance(hashes.at(i), hashes.at(j));
-            int limit = 24;
-            if (filenamePrefixMatch(frames.at(i).filename, frames.at(j).filename))
-                limit = 40;
-            if (ham <= limit)
+            // A shared filename stem used to relax this limit. W1 measured the relaxation
+            // firing on 62 of 84 pairs -- chopping the trailing digits off
+            // PXL_20220424_010422167 leaves PXL_20220424_, which every frame from one day
+            // shares -- while missing the .MP motion photos it was written to catch. One
+            // limit now.
+            if (hammingDistance(hashes.at(i), hashes.at(j)) <= kMaxHammingDistance)
                 join(i, j);
         }
     }
