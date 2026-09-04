@@ -28,4 +28,16 @@ public:
     /// The nav bar asks with a pair rather than a word, so this is the one
     /// place that pair becomes one of the four nav states.
     static QColor navInk(const SkinTokens &tokens, bool selected, bool dark);
+
+    /// app-spec 4.2's persistent frame. `dark` is the leave-by ground, and it
+    /// is a ground rather than a skin, so the frame asks with the flag and the
+    /// table answers with the pair. PersistentFrame.qml composed these itself
+    /// until the review of step 3.10; a QML ternary over two raw tokens is the
+    /// same split gap S6 names, and it is also where the frame acquired a
+    /// status line no reader could see (penRed on navy is 1.00:1 in Plain).
+    static QColor frameInk(const SkinTokens &tokens, bool dark);
+    static QColor frameGround(const SkinTokens &tokens, bool dark);
+    /// app-spec 5.2's strip. Its urgency is carried by the strip being there
+    /// at all, so the ink is the one that reads on the ground it sits on.
+    static QColor frameStatusInk(const SkinTokens &tokens, bool dark);
 };

@@ -123,9 +123,13 @@ QVariant OccasionModel::data(const QModelIndex &index, int role) const
             tokens, occasion->critical ? QStringLiteral("diaryCritical")
                                        : QStringLiteral("diaryOrdinary"));
     case NameColorRole:
-        return occasion->critical ? tokens.penRed : tokens.ink;
+        return SemanticPalette::colorFor(
+            tokens, occasion->critical ? QStringLiteral("diaryCriticalName")
+                                       : QStringLiteral("diaryOrdinaryName"));
     case MeridiemColorRole:
-        return occasion->critical ? tokens.penRed : tokens.muted;
+        return SemanticPalette::colorFor(
+            tokens, occasion->critical ? QStringLiteral("diaryCriticalMeridiem")
+                                       : QStringLiteral("diaryOrdinaryMeridiem"));
     default:
         return QVariant();
     }

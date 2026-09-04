@@ -225,6 +225,47 @@ if ($colorHits.Count -gt 0) {
 }
 Write-Host "PASS one-colour-owner"
 
+# 1g) The same rule on the C++ side (TDD 01 6.4.10, gap S6). The QML sweep above
+# reads .qml only, so a ViewModel that turns a state into a colour with a
+# ternary over two raw skin tokens walked straight through it - which is how
+# TodayViewModel kept two of its three diary colours after step 3.11 said they
+# had moved. kit/SemanticPalette is the one place a state becomes a colour, so
+# it is the one file allowed to name a token beside a condition.
+$tokenHits = @()
+$tokenRoots = @("client", "features", "kit", "app", "host") | ForEach-Object {
+    Join-Path $RepoRoot $_
+}
+# Cited allowlist. A file here must still exist, or the citation has rotted.
+$tokenAllow = @(
+    # The one owner. Its whole job is to answer with a token.
+    "kit\SemanticPalette.cpp"
+)
+foreach ($allowed in $tokenAllow) {
+    if (-not (Test-Path (Join-Path $RepoRoot $allowed))) {
+        Write-Host "FAIL one-colour-owner assert"
+        Write-Host "  allowlisted file is gone: $allowed"
+        exit 1
+    }
+}
+foreach ($tokenRoot in $tokenRoots) {
+    if (-not (Test-Path $tokenRoot)) { continue }
+    Get-ChildItem -Path $tokenRoot -Recurse -Include *.cpp, *.h -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notmatch '[\\/](tests|_work|_local|vendor)[\\/]' -and $_.Name -notlike "tst_*"
+    } | ForEach-Object {
+        $rel = $_.FullName.Substring($RepoRoot.Length).TrimStart("\", "/")
+        if ($tokenAllow -contains $rel) { return }
+        $hits = Select-String -Path $_.FullName -Pattern "\?\s*(m_)?t(okens)?\.[A-Za-z_][A-Za-z0-9_]*\s*:"
+        foreach ($h in $hits) { $tokenHits += "$($h.Path):$($h.LineNumber):$($h.Line.Trim())" }
+    }
+}
+if ($tokenHits.Count -gt 0) {
+    Write-Host "FAIL one-colour-owner assert"
+    Write-Host "  A ViewModel picked a skin token from a state. Name the state in kit/SemanticPalette and ask colorFor() for it."
+    $tokenHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS one-colour-owner cpp"
+
 # 1e) Capture monotonic clock (K39). mono_ms must keep counting while the
 # device sleeps. Four calls are refused.
 #

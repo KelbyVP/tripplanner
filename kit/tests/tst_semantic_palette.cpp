@@ -6,6 +6,8 @@
 
 #include <QtTest>
 
+#include <cmath>
+
 #include "SemanticPalette.h"
 #include "SkinCatalogue.h"
 
@@ -19,7 +21,10 @@ private slots:
     void theLadderStatesAreTheStatusTokens();
     void theGroupDotIsWarnOnlyWhenBehind();
     void theDiaryMarksOneCriticalRow();
+    void theDiaryRowNamesAndMeridiemsAreStatesToo();
+    void theFrameStatesAnswerBothGrounds();
     void navInkResolvesSelectionAndGround();
+    void everyFrameInkReadsOnTheGroundItSitsOn();
     void derivedAlphasCarryTheirOwnAlpha();
     void anUnknownStateIsInk();
     void noTwoStatesAreNamedTwice();
@@ -74,6 +79,34 @@ void TstSemanticPalette::theDiaryMarksOneCriticalRow()
              skin.navy);
 }
 
+void TstSemanticPalette::theDiaryRowNamesAndMeridiemsAreStatesToo()
+{
+    // Step 3.11 moved the clock colour here and left the name and the meridiem
+    // deciding the same question in TodayViewModel, so the diary still had two
+    // owners. Both are rows now.
+    const SkinTokens skin = SkinCatalogue::byId(QStringLiteral("night"));
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("diaryCriticalName")),
+             skin.penRed);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("diaryOrdinaryName")),
+             skin.ink);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("diaryCriticalMeridiem")),
+             skin.penRed);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("diaryOrdinaryMeridiem")),
+             skin.muted);
+}
+
+void TstSemanticPalette::theFrameStatesAnswerBothGrounds()
+{
+    const SkinTokens skin = SkinCatalogue::byId(QStringLiteral("programme"));
+    QCOMPARE(SemanticPalette::frameInk(skin, false), skin.navy);
+    QCOMPARE(SemanticPalette::frameInk(skin, true), skin.card);
+    QCOMPARE(SemanticPalette::frameGround(skin, false), skin.kraft);
+    QCOMPARE(SemanticPalette::frameGround(skin, true), skin.navy);
+    QCOMPARE(SemanticPalette::frameStatusInk(skin, false), skin.penRed);
+    // Not penRed: it does not read on navy in any skin.
+    QCOMPARE(SemanticPalette::frameStatusInk(skin, true), skin.card);
+}
+
 void TstSemanticPalette::navInkResolvesSelectionAndGround()
 {
     const SkinTokens skin = SkinCatalogue::byId(QStringLiteral("plain"));
@@ -90,6 +123,57 @@ void TstSemanticPalette::navInkResolvesSelectionAndGround()
     QCOMPARE(SemanticPalette::navInk(skin, false, false), skin.navy);
     QCOMPARE(SemanticPalette::navInk(skin, true, true), skin.frame);
     QCOMPARE(SemanticPalette::navInk(skin, false, true), skin.card);
+}
+
+namespace {
+
+// WCAG 2.1 relative luminance and contrast ratio, the same arithmetic
+// client/tools/contrast_check.py runs over the token pairs it knows about.
+// That gate reads a hand-written list of pairs, so a component that paints a
+// pair nobody added is unmeasured - which is how the frame shipped a status
+// line at 1.00:1. This one asks the palette itself, so a frame state cannot
+// be added without being measured.
+double channel(double c)
+{
+    return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+double luminance(const QColor &c)
+{
+    return 0.2126 * channel(c.redF()) + 0.7152 * channel(c.greenF())
+        + 0.0722 * channel(c.blueF());
+}
+
+double contrast(const QColor &a, const QColor &b)
+{
+    const double la = luminance(a);
+    const double lb = luminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+} // namespace
+
+void TstSemanticPalette::everyFrameInkReadsOnTheGroundItSitsOn()
+{
+    // app-spec 2.5's floor for body text, on every skin and both grounds.
+    // The frame is the one component drawn over every screen, so a pair that
+    // fails here is unreadable everywhere at once.
+    constexpr double kBodyFloor = 4.5;
+    for (const SkinTokens &skin : SkinCatalogue::all()) {
+        for (const bool dark : {false, true}) {
+            const QColor ground = SemanticPalette::frameGround(skin, dark);
+            const QColor ink = SemanticPalette::frameInk(skin, dark);
+            const QColor status = SemanticPalette::frameStatusInk(skin, dark);
+            const QString where =
+                skin.id + (dark ? QStringLiteral("/dark") : QStringLiteral("/light"));
+            QVERIFY2(contrast(ink, ground) >= kBodyFloor,
+                     qPrintable(where + QStringLiteral(" ink ")
+                                + QString::number(contrast(ink, ground), 'f', 2)));
+            QVERIFY2(contrast(status, ground) >= kBodyFloor,
+                     qPrintable(where + QStringLiteral(" status ")
+                                + QString::number(contrast(status, ground), 'f', 2)));
+        }
+    }
 }
 
 void TstSemanticPalette::derivedAlphasCarryTheirOwnAlpha()

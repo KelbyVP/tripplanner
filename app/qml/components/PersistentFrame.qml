@@ -13,8 +13,15 @@ Column {
     objectName: "persistentFrame"
 
     property bool dark: false
-    readonly property color ink: bar.dark ? Skin.card : Skin.navy
-    readonly property color ground: bar.dark ? Skin.navy : Skin.kraft
+    // TDD 01 6.4.10, gap S6. These three were composed here from raw tokens,
+    // which is the same split the step that drew this file set out to end, and
+    // it is how the status strip came to paint penRed on navy - 1.00:1 in
+    // Plain. The palette owns the pair now; this file only says which ground
+    // it is on.
+    readonly property color ink: bar.dark ? Skin.frameInkDark : Skin.frameInk
+    readonly property color ground: bar.dark ? Skin.frameGroundDark : Skin.frameGround
+    readonly property color statusInk: bar.dark ? Skin.frameStatusInkDark
+                                                : Skin.frameStatusInk
 
     visible: Chrome.tripLine.length > 0 || Chrome.scopeLabel.length > 0
              || Chrome.badgeText.length > 0 || Chrome.statusVisible
@@ -115,7 +122,7 @@ Column {
             anchors.leftMargin: Theme.pageInset
             anchors.verticalCenter: parent.verticalCenter
             text: Chrome.statusLine
-            color: Skin.penRed
+            color: bar.statusInk
             font.family: Skin.fontSans
             font.pixelSize: 12
         }

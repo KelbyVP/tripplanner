@@ -68,6 +68,10 @@ SKIN_PAIRS = [
     ("frame on warn", "frame", "warn", BODY_FLOOR),
     ("frame on alert", "frame", "alert", BODY_FLOOR),
     ("penRed on stampFill", "penRed", "stampFill", BODY_FLOOR),
+    # app-spec 4.2's persistent frame on the dark leave-by ground. Its ink and
+    # its status line are both `card` there; `penRed on navy` was the pair the
+    # frame shipped with and no skin clears 2.4:1 on it.
+    ("card on navy", "card", "navy", BODY_FLOOR),
 ]
 
 

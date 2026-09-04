@@ -161,6 +161,37 @@ TestCase {
         compare(bar.visible, true)
     }
 
+    // Review of step 3.10. The frame is drawn over the dark leave-by ground
+    // too, and it composed its own ink there from two raw tokens - which is
+    // how the status strip came to paint penRed on navy, 1.00:1 in Plain.
+    function test_frame_ink_reads_on_the_dark_ground() {
+        Skin.setSkin("programme")
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "leaveby" })
+        verify(f)
+        var bar = findNamed(f, "persistentFrame")
+        verify(bar)
+        compare(bar.dark, true)
+        compare(bar.ground.toString(), Skin.frameGroundDark.toString())
+        compare(bar.ink.toString(), Skin.frameInkDark.toString())
+        compare(bar.statusInk.toString(), Skin.frameStatusInkDark.toString())
+        verify(bar.statusInk.toString() !== Skin.penRed.toString())
+    }
+
+    // The palette answers through a property, not a function call: a binding
+    // that reads no notifying property never repaints on Ctrl+T.
+    function test_frame_ink_follows_the_skin() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        var bar = findNamed(f, "persistentFrame")
+        verify(bar)
+        Skin.setSkin("programme")
+        var before = bar.ink.toString()
+        Skin.setSkin("night")
+        verify(bar.ink.toString() !== before)
+        compare(bar.ink.toString(), Skin.frameInk.toString())
+        Skin.setSkin("programme")
+    }
+
     // TDD 01 6.4.5, gap S29. The shell owned one hardcoded Shortcut. It builds
     // the whole set from the action table now, and every chord routes through
     // Actions.trigger, which refuses a disabled one.

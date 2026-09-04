@@ -70,6 +70,36 @@ QColor SkinController::colorFor(const QString &state) const
     return SemanticPalette::colorFor(m_tokens, state);
 }
 
+QColor SkinController::frameInk() const
+{
+    return SemanticPalette::frameInk(m_tokens, false);
+}
+
+QColor SkinController::frameInkDark() const
+{
+    return SemanticPalette::frameInk(m_tokens, true);
+}
+
+QColor SkinController::frameGround() const
+{
+    return SemanticPalette::frameGround(m_tokens, false);
+}
+
+QColor SkinController::frameGroundDark() const
+{
+    return SemanticPalette::frameGround(m_tokens, true);
+}
+
+QColor SkinController::frameStatusInk() const
+{
+    return SemanticPalette::frameStatusInk(m_tokens, false);
+}
+
+QColor SkinController::frameStatusInkDark() const
+{
+    return SemanticPalette::frameStatusInk(m_tokens, true);
+}
+
 QColor SkinController::tabInk(bool selected, bool dark) const
 {
     // Gap S6: this used to be the fourth place a state became a colour.

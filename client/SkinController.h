@@ -43,6 +43,15 @@ class SkinController : public QObject
     // token.
     Q_PROPERTY(QColor marginRule READ marginRule NOTIFY skinChanged)
     Q_PROPERTY(QColor scrim READ scrim NOTIFY skinChanged)
+    // app-spec 4.2's persistent frame, on its two grounds. Properties rather
+    // than an invokable pair, because a binding must repaint on Ctrl+T and a
+    // function call reads no notifying property.
+    Q_PROPERTY(QColor frameInk READ frameInk NOTIFY skinChanged)
+    Q_PROPERTY(QColor frameInkDark READ frameInkDark NOTIFY skinChanged)
+    Q_PROPERTY(QColor frameGround READ frameGround NOTIFY skinChanged)
+    Q_PROPERTY(QColor frameGroundDark READ frameGroundDark NOTIFY skinChanged)
+    Q_PROPERTY(QColor frameStatusInk READ frameStatusInk NOTIFY skinChanged)
+    Q_PROPERTY(QColor frameStatusInkDark READ frameStatusInkDark NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -90,6 +99,17 @@ public:
 
     /// One nav ink. The selected x dark pair is resolved in the palette.
     Q_INVOKABLE QColor tabInk(bool selected, bool dark) const;
+
+    /// app-spec 4.2's persistent frame. PersistentFrame.qml composed these
+    /// from two raw tokens until the review of step 3.10 - the gap S6 split
+    /// wearing a QML ternary, and how the status strip came to paint penRed on
+    /// navy. QML names the ground it is on; the palette decides the colour.
+    QColor frameInk() const;
+    QColor frameInkDark() const;
+    QColor frameGround() const;
+    QColor frameGroundDark() const;
+    QColor frameStatusInk() const;
+    QColor frameStatusInkDark() const;
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();
