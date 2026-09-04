@@ -229,19 +229,27 @@ describe("AFTER_WRITE registry", () => {
   const dispatch = require(join(root, "host/pb_hooks/dispatch/after_write.js"))
   const implKeys = Object.keys(dispatch.AFTER_WRITE_IMPL)
 
+  // A collection may name a LIST of checks since TDD step 2.9: `artworks`
+  // needs the scope match and the likeness consent, and the second has to be
+  // visible in the table rather than folded inside the first.
   it("every AFTER_WRITE name is an IMPL key (expected)", () => {
-    for (const [collection, fnName] of Object.entries(catalog.AFTER_WRITE)) {
-      assert.ok(implKeys.includes(fnName), collection + " -> " + fnName)
-      assert.equal(
-        typeof dispatch.AFTER_WRITE_IMPL[fnName],
-        "function",
-        fnName + " has no function"
-      )
+    for (const [collection, entry] of Object.entries(catalog.AFTER_WRITE)) {
+      for (const fnName of dispatch.checkNamesFor(entry)) {
+        assert.ok(implKeys.includes(fnName), collection + " -> " + fnName)
+        assert.equal(
+          typeof dispatch.AFTER_WRITE_IMPL[fnName],
+          "function",
+          fnName + " has no function"
+        )
+      }
     }
   })
 
   it("every IMPL key is named by AFTER_WRITE (expected)", () => {
-    const named = new Set(Object.values(catalog.AFTER_WRITE))
+    const named = new Set()
+    for (const entry of Object.values(catalog.AFTER_WRITE)) {
+      for (const fnName of dispatch.checkNamesFor(entry)) named.add(fnName)
+    }
     for (const fnName of implKeys) {
       assert.ok(named.has(fnName), fnName + " has no catalog AFTER_WRITE line")
     }

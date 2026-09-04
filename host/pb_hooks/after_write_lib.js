@@ -269,6 +269,18 @@ function assertOutfitOccasionExists(app, record) {
  * checked too (C1/C24), and the write happens before e.next() persists the
  * row. It reads no other row: the new row has no id yet.
  */
+/**
+ * TDD step 2.9, gap C29. Consent and input provenance for a likeness.
+ *
+ * The body is `likeness_lib.js`, the same shape `assertDayAshore` has over
+ * `ashore_lib.js`: the check REGISTERS here, because CLAUDE.md keeps every
+ * AFTER_WRITE name routed through one file, and the rule itself lives with the
+ * vocabulary it belongs to and is the single author of its 400.
+ */
+function assertLikenessConsent(app, record) {
+  require(`${__hooks}/likeness_lib.js`).assertLikenessConsent(app, record)
+}
+
 function assertDayAshore(app, record) {
   var ashore = require(`${__hooks}/ashore_lib.js`)
   var names = ashore.ASHORE_TIME_FIELDS.concat(["tender"]).concat(
@@ -581,6 +593,7 @@ module.exports = {
   assertActivityOccasionScope: assertActivityOccasionScope,
   assertOutfitOccasionExists: assertOutfitOccasionExists,
   assertDayAshore: assertDayAshore,
+  assertLikenessConsent: assertLikenessConsent,
   assertCheckinRefs: assertCheckinRefs,
   hasTravelerRow: hasTravelerRow,
   validateParentOf: validateParentOf,

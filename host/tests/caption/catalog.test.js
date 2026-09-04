@@ -32,11 +32,16 @@ describe("CAPTION_OF vs ARTWORK_OF", () => {
     // Gap S3: the registry moved out of scope_lib.js into the dispatch module.
     const dispatch = require(join(root, "host/pb_hooks/dispatch/after_write.js"))
     const implKeys = Object.keys(dispatch.AFTER_WRITE_IMPL)
-    for (const [collection, fnName] of Object.entries(catalog.AFTER_WRITE)) {
-      assert.ok(implKeys.includes(fnName), collection + " -> " + fnName)
-      assert.equal(typeof dispatch.AFTER_WRITE_IMPL[fnName], "function")
+    // A collection may name a LIST since TDD step 2.9 (`artworks` registers
+    // the scope match and the likeness consent).
+    const named = new Set()
+    for (const [collection, entry] of Object.entries(catalog.AFTER_WRITE)) {
+      for (const fnName of dispatch.checkNamesFor(entry)) {
+        assert.ok(implKeys.includes(fnName), collection + " -> " + fnName)
+        assert.equal(typeof dispatch.AFTER_WRITE_IMPL[fnName], "function")
+        named.add(fnName)
+      }
     }
-    const named = new Set(Object.values(catalog.AFTER_WRITE))
     for (const fnName of implKeys) {
       assert.ok(named.has(fnName), fnName + " has no catalog AFTER_WRITE line")
     }

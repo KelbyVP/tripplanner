@@ -158,7 +158,13 @@ describe("assertWalkSubjectScope", () => {
     const catalog = require(join(hooksDir, "catalog.js"))
     const dispatch = require(join(hooksDir, "dispatch/after_write.js"))
     assert.equal(catalog.AFTER_WRITE.walks, "assertWalkSubjectScope")
-    for (const name of Object.values(catalog.AFTER_WRITE)) {
+    // A collection may name a LIST since TDD step 2.9 (`artworks` registers the
+    // scope match and the likeness consent).
+    const registered = []
+    for (const entry of Object.values(catalog.AFTER_WRITE)) {
+      for (const name of dispatch.checkNamesFor(entry)) registered.push(name)
+    }
+    for (const name of registered) {
       assert.equal(typeof lib[name], "function", name + " has no body in after_write_lib")
       assert.equal(
         typeof dispatch.AFTER_WRITE_IMPL[name],
@@ -169,7 +175,7 @@ describe("assertWalkSubjectScope", () => {
     }
     for (const name of Object.keys(dispatch.AFTER_WRITE_IMPL)) {
       assert.ok(
-        Object.values(catalog.AFTER_WRITE).includes(name),
+        registered.includes(name),
         name + " is registered but no collection names it"
       )
     }

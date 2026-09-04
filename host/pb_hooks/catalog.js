@@ -221,7 +221,11 @@ module.exports = {
     // Brief 05 K4: outfits are not in PARENT_OF. Occasion must exist.
     outfits: "assertOutfitOccasionExists",
     packing_plans: "assertPackingPlanRefsExist",
-    artworks: "assertArtworkSubjectScope",
+    // TWO checks (TDD step 2.9). The scope match, and then likeness consent
+    // plus input provenance for a try-on. A list, because a collection can
+    // need more than one integrity rule and the second must be visible in this
+    // table rather than folded inside the first.
+    artworks: ["assertArtworkSubjectScope", "assertLikenessConsent"],
     captions: "assertCaptionSubjectScope",
     walks: "assertWalkSubjectScope",
     // A task's scope must equal its source document's scope; traveler is

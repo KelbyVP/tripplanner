@@ -349,10 +349,12 @@ describe("assertDayAshore is registered in dispatch, not in the kernel (K17)", (
     const names = Object.keys(catalog.AFTER_WRITE)
     assert.ok(names.indexOf("days") >= 0, "days must stay registered")
     for (const collectionName of names) {
-      assert.equal(
-        typeof dispatch.resolveAfterWriteCheck(catalog.AFTER_WRITE[collectionName]),
-        "function"
-      )
+      // A collection may register a LIST since TDD step 2.9 (`artworks` needs
+      // the scope match and the likeness consent), so the entry is read through
+      // checkNamesFor rather than as a bare name.
+      for (const name of dispatch.checkNamesFor(catalog.AFTER_WRITE[collectionName])) {
+        assert.equal(typeof dispatch.resolveAfterWriteCheck(name), "function")
+      }
     }
   })
 

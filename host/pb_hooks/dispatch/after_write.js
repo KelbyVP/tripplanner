@@ -39,6 +39,24 @@ var AFTER_WRITE_IMPL = {
   // a REQUEST_BODY entry, routed by dispatch/request_body.js - a model hook has
   // no request body to read.
   assertCheckinRefs: checks.assertCheckinRefs,
+  // TDD step 2.9: consent and input provenance for a likeness. Registered here
+  // like every other check; the body is after_write_lib's thin delegate over
+  // likeness_lib.js, the same shape assertDayAshore has over ashore_lib.js.
+  assertLikenessConsent: checks.assertLikenessConsent,
+}
+
+/**
+ * A collection's checks, as a list.
+ *
+ * The table took ONE name per collection, so a collection needing a second
+ * rule had to hide it inside the first - which is how a check stops being
+ * findable from the table that is supposed to name every check. `artworks`
+ * needs two: the scope match and the likeness consent. A bare string is still
+ * legal for the collections that have one.
+ */
+function checkNamesFor(entry) {
+  if (!entry) return []
+  return Array.isArray(entry) ? entry : [entry]
 }
 
 function resolveAfterWriteCheck(fnName) {
@@ -66,9 +84,10 @@ function resolveAfterWriteCheck(fnName) {
 function runAfterWriteChecks(app, collectionName, record) {
   checks.ensureCatalog(app)
   var map = catalog.AFTER_WRITE || {}
-  var fnName = map[collectionName]
-  if (!fnName) return
-  resolveAfterWriteCheck(fnName)(app, record)
+  var names = checkNamesFor(map[collectionName])
+  for (var i = 0; i < names.length; i++) {
+    resolveAfterWriteCheck(names[i])(app, record)
+  }
 }
 
 /**
@@ -81,7 +100,8 @@ function validateAfterWriteCatalog(app) {
   var map = catalog.AFTER_WRITE || {}
   for (var collectionName in map) {
     if (!Object.prototype.hasOwnProperty.call(map, collectionName)) continue
-    resolveAfterWriteCheck(map[collectionName])
+    var names = checkNamesFor(map[collectionName])
+    for (var i = 0; i < names.length; i++) resolveAfterWriteCheck(names[i])
   }
   if (app) {
     checks.validateCatalog(app)
@@ -90,6 +110,7 @@ function validateAfterWriteCatalog(app) {
 
 module.exports = {
   AFTER_WRITE_IMPL: AFTER_WRITE_IMPL,
+  checkNamesFor: checkNamesFor,
   resolveAfterWriteCheck: resolveAfterWriteCheck,
   runAfterWriteChecks: runAfterWriteChecks,
   validateAfterWriteCatalog: validateAfterWriteCatalog,

@@ -48,6 +48,11 @@ $files = @(
   # cash planner and its two companions. Ship all five or the first days write
   # on the destination throws at require time - the seed re-run included.
   "ashore_lib.js",
+  # TDD step 2.9: after_write_lib.js requires likeness_lib.js for
+  # assertLikenessConsent, which artworks now registers alongside its scope
+  # check. Missing here, the first artwork write on the destination throws at
+  # require time.
+  "likeness_lib.js",
   "timeline_lib.js",
   "cash_planner_lib.js",
   "cash_defaults_pack.js",

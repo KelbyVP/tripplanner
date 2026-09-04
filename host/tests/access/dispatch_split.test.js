@@ -115,11 +115,18 @@ describe("the dispatch engine lives under host/pb_hooks/dispatch/ (S3)", () => {
     const names = Object.keys(map)
     assert.ok(names.length > 0, "catalog.AFTER_WRITE is empty")
     for (const collection of names) {
-      assert.equal(
-        typeof mod.resolveAfterWriteCheck(map[collection]),
-        "function",
-        collection + " -> " + map[collection]
-      )
+      // A collection may name more than one check since TDD step 2.9
+      // (`artworks` needs the scope match AND likeness consent), so the entry
+      // is read through checkNamesFor rather than as a bare string.
+      const checks = mod.checkNamesFor(map[collection])
+      assert.ok(checks.length > 0, collection + " names no check")
+      for (const name of checks) {
+        assert.equal(
+          typeof mod.resolveAfterWriteCheck(name),
+          "function",
+          collection + " -> " + name
+        )
+      }
     }
   })
 
