@@ -61,15 +61,15 @@ const CONSTANTS = METHOD.constants
  * genuinely 0.604 and 0.595 apart in the table.
  */
 const EXPECTED = [
-  { country: "Canada", port_name: "Halifax", km: 0.98, walk_min: 17, taxi_min: 8 },
-  { country: "Canada", port_name: "Sydney NS", km: 0.41, walk_min: 8, taxi_min: 6 },
-  { country: "Portugal", port_name: "Ponta Delgada", km: 0.6, walk_min: 11, taxi_min: 6 },
-  { country: "Portugal", port_name: "Madeira", km: 0.6, walk_min: 11, taxi_min: 6 },
-  { country: "UK territory", port_name: "Gibraltar", km: 1.21, walk_min: 21, taxi_min: 8 },
-  { country: "Spain", port_name: "Motril", km: 3.37, walk_min: 59, taxi_min: 15 },
-  { country: "Spain", port_name: "Melilla", km: 0.9, walk_min: 16, taxi_min: 7 },
-  { country: "Spain", port_name: "Ibiza", km: 1.54, walk_min: 27, taxi_min: 9 },
-  { country: "Spain", port_name: "Palma de Mallorca", km: 2.19, walk_min: 38, taxi_min: 11 },
+  { country: "Canada", place_name: "Halifax", km: 0.98, walk_min: 17, taxi_min: 8 },
+  { country: "Canada", place_name: "Sydney NS", km: 0.41, walk_min: 8, taxi_min: 6 },
+  { country: "Portugal", place_name: "Ponta Delgada", km: 0.6, walk_min: 11, taxi_min: 6 },
+  { country: "Portugal", place_name: "Madeira", km: 0.6, walk_min: 11, taxi_min: 6 },
+  { country: "UK territory", place_name: "Gibraltar", km: 1.21, walk_min: 21, taxi_min: 8 },
+  { country: "Spain", place_name: "Motril", km: 3.37, walk_min: 59, taxi_min: 15 },
+  { country: "Spain", place_name: "Melilla", km: 0.9, walk_min: 16, taxi_min: 7 },
+  { country: "Spain", place_name: "Ibiza", km: 1.54, walk_min: 27, taxi_min: 9 },
+  { country: "Spain", place_name: "Palma de Mallorca", km: 2.19, walk_min: 38, taxi_min: 11 },
 ]
 
 /** A pack whose berth table and constants are the test's, not the shipped one's. */
@@ -90,7 +90,7 @@ function packWith(overrides = {}) {
 function tenderPort(extra = {}) {
   return {
     country: "Testland",
-    port_name: "Tenderville",
+    place_name: "Tenderville",
     berth_label: "anchorage tender pontoon",
     berth_lat: 0,
     berth_lon: 0,
@@ -182,14 +182,14 @@ describe("the shipped berth table", () => {
     const called = DAY_DEFS.filter((d) => d.kind === "port")
     assert.equal(called.length, 9)
     for (const day of called) {
-      const row = findBerth(methodPack.berths, day.country, day.port_name)
+      const row = findBerth(methodPack.berths, day.country, day.place_name)
       assert.ok(
         row,
-        "no berth row for " + day.port_name + ", " + day.country + " - the " +
+        "no berth row for " + day.place_name + ", " + day.country + " - the " +
           "itinerary calls there and the provider would fail closed"
       )
       assert.equal(row.country, day.country)
-      assert.equal(row.port_name, day.port_name)
+      assert.equal(row.place_name, day.place_name)
     }
     assert.equal(ports.length, 9)
   })
@@ -201,8 +201,8 @@ describe("the shipped berth table", () => {
     assert.equal(findBerth(methodPack.berths, "Spain", "Barcelona"), null)
   })
 
-  it("keys are unique on country and port_name (edge)", () => {
-    const keys = ports.map((p) => p.country + "|" + p.port_name)
+  it("keys are unique on country and place_name (edge)", () => {
+    const keys = ports.map((p) => p.country + "|" + p.place_name)
     assert.equal(new Set(keys).size, keys.length)
   })
 
@@ -215,16 +215,16 @@ describe("the shipped berth table", () => {
       )
       assert.ok(
         Math.abs(km - row.km) < 0.005,
-        row.port_name + " states km " + row.km + " but its coordinates give " + km
+        row.place_name + " states km " + row.km + " but its coordinates give " + km
       )
     }
   })
 
   it("every row carries labels and a confidence a reviewer can weigh (expected)", () => {
     for (const row of ports) {
-      assert.ok(row.berth_label.length > 3, row.port_name)
-      assert.ok(row.centre_label.length > 3, row.port_name)
-      assert.ok(["high", "medium", "low"].includes(row.confidence), row.port_name)
+      assert.ok(row.berth_label.length > 3, row.place_name)
+      assert.ok(row.centre_label.length > 3, row.place_name)
+      assert.ok(["high", "medium", "low"].includes(row.confidence), row.place_name)
     }
   })
 
@@ -241,12 +241,12 @@ describe("the shipped berth table", () => {
 
 describe("deriveWalk over the nine reference ports", () => {
   for (const want of EXPECTED) {
-    it(want.port_name + " derives " + want.walk_min + " walk / " + want.taxi_min + " taxi (expected)", () => {
+    it(want.place_name + " derives " + want.walk_min + " walk / " + want.taxi_min + " taxi (expected)", () => {
       const got = deriveWalk({
         pack: methodPack,
         method_name: METHOD_NAME,
         country: want.country,
-        port_name: want.port_name,
+        place_name: want.place_name,
       })
       assert.equal(got.ok, true, got.error)
       assert.equal(got.walk_min, want.walk_min)
@@ -258,7 +258,7 @@ describe("deriveWalk over the nine reference ports", () => {
       assert.equal(
         got.km,
         want.km,
-        want.port_name + " derived km " + got.km + " against the expected " + want.km
+        want.place_name + " derived km " + got.km + " against the expected " + want.km
       )
       assert.equal(got.route_km, Number((want.km * CONSTANTS.route_factor).toFixed(2)))
       // The gate the review CLI and the worker both read.
@@ -275,7 +275,7 @@ describe("deriveWalk over the nine reference ports", () => {
       pack: methodPack,
       method_name: METHOD_NAME,
       country: "Canada",
-      port_name: "Halifax",
+      place_name: "Halifax",
     })
     assert.match(got.basis, /Pier 22, Halifax Seaport/)
     assert.match(got.basis, /Barrington Street at Spring Garden Road/)
@@ -309,32 +309,32 @@ describe("deriveWalk over the nine reference ports", () => {
         pack: methodPack,
         method_name: METHOD_NAME,
         country: want.country,
-        port_name: want.port_name,
+        place_name: want.place_name,
       })
-      assert.equal(got.ok, true, want.port_name + ": " + got.error)
+      assert.equal(got.ok, true, want.place_name + ": " + got.error)
       const m = SENTENCE.exec(got.basis)
-      assert.ok(m, want.port_name + ": basis does not state its own derivation: " + got.basis)
+      assert.ok(m, want.place_name + ": basis does not state its own derivation: " + got.basis)
       const [, km, factor, routeKm, walkKmh, walkMin, taxiKmh, overhead, taxiMin] = m.map(Number)
       assert.equal(
         Number((km * factor).toFixed(2)),
         routeKm,
-        want.port_name + ": " + km + " x " + factor + " is not the stated " + routeKm
+        want.place_name + ": " + km + " x " + factor + " is not the stated " + routeKm
       )
       assert.equal(
         Math.ceil((routeKm / walkKmh) * 60),
         walkMin,
-        want.port_name + ": " + routeKm + " km at " + walkKmh + " km/h is not " + walkMin + " min"
+        want.place_name + ": " + routeKm + " km at " + walkKmh + " km/h is not " + walkMin + " min"
       )
       assert.equal(
         Math.ceil((routeKm / taxiKmh) * 60) + overhead,
         taxiMin,
-        want.port_name + ": taxi leg does not redo to " + taxiMin + " min"
+        want.place_name + ": taxi leg does not redo to " + taxiMin + " min"
       )
       // And the two the sentence states are the two the row carries: no
       // tender port among the nine, so there is no allowance to add back.
-      assert.equal(got.tender_min, 0, want.port_name)
-      assert.equal(walkMin, got.walk_min, want.port_name)
-      assert.equal(taxiMin, got.taxi_min, want.port_name)
+      assert.equal(got.tender_min, 0, want.place_name)
+      assert.equal(walkMin, got.walk_min, want.place_name)
+      assert.equal(taxiMin, got.taxi_min, want.place_name)
     }
   })
 
@@ -344,10 +344,10 @@ describe("deriveWalk over the nine reference ports", () => {
         pack: methodPack,
         method_name: METHOD_NAME,
         country: want.country,
-        port_name: want.port_name,
+        place_name: want.place_name,
       })
-      assert.ok(got.basis.length >= METHOD.basis_min_chars, want.port_name)
-      assert.ok(got.basis.indexOf(String(want.walk_min) + " min") > 0, want.port_name)
+      assert.ok(got.basis.length >= METHOD.basis_min_chars, want.place_name)
+      assert.ok(got.basis.indexOf(String(want.walk_min) + " min") > 0, want.place_name)
     }
   })
 
@@ -384,7 +384,7 @@ describe("deriveWalk fails closed", () => {
       pack: methodPack,
       method_name: METHOD_NAME,
       country: "USA",
-      port_name: "New York",
+      place_name: "New York",
     })
     assert.equal(got.ok, false)
     assert.match(got.error, /no berth coordinates/)
@@ -395,18 +395,18 @@ describe("deriveWalk fails closed", () => {
 
   it("an empty port or country is refused before any lookup (error)", () => {
     for (const bad of [
-      { country: "Canada", port_name: "" },
-      { country: "", port_name: "Halifax" },
+      { country: "Canada", place_name: "" },
+      { country: "", place_name: "Halifax" },
       {},
     ]) {
       const got = deriveWalk({ pack: methodPack, method_name: METHOD_NAME, ...bad })
       assert.equal(got.ok, false)
-      assert.match(got.error, /port_name and a country/)
+      assert.match(got.error, /place_name and a country/)
     }
   })
 
   it("a missing pack, method or constants block is named (error)", () => {
-    const noPack = deriveWalk({ method_name: METHOD_NAME, country: "Canada", port_name: "Halifax" })
+    const noPack = deriveWalk({ method_name: METHOD_NAME, country: "Canada", place_name: "Halifax" })
     assert.equal(noPack.ok, false)
     assert.match(noPack.error, /walk method pack is missing/)
 
@@ -414,7 +414,7 @@ describe("deriveWalk fails closed", () => {
       pack: methodPack,
       method_name: "pier-to-centre-2026.08",
       country: "Canada",
-      port_name: "Halifax",
+      place_name: "Halifax",
     })
     assert.equal(noMethod.ok, false)
     assert.match(noMethod.error, /carries no constants/)
@@ -423,7 +423,7 @@ describe("deriveWalk fails closed", () => {
       pack: methodPack,
       method_name: "no-such-method",
       country: "Canada",
-      port_name: "Halifax",
+      place_name: "Halifax",
     })
     assert.equal(unknown.ok, false)
     assert.match(unknown.error, /unknown walk method/)
@@ -436,7 +436,7 @@ describe("deriveWalk fails closed", () => {
       pack: packWith(),
       method_name: METHOD_NAME,
       country: "Testland",
-      port_name: "Tenderville",
+      place_name: "Tenderville",
     })
     assert.equal(got.ok, false)
     assert.match(got.error, /tender port/)
@@ -452,7 +452,7 @@ describe("deriveWalk fails closed", () => {
       pack,
       method_name: METHOD_NAME,
       country: "Testland",
-      port_name: "Tenderville",
+      place_name: "Tenderville",
     })
     assert.equal(got.ok, true, got.error)
     // 0.01 degrees of longitude at the equator is 1.1119 km; x1.3 = 1.4455 km,
@@ -475,7 +475,7 @@ describe("deriveWalk fails closed", () => {
       pack,
       method_name: METHOD_NAME,
       country: "Testland",
-      port_name: "Tenderville",
+      place_name: "Tenderville",
     })
     assert.equal(got.ok, false, "a zero-minute allowance derived a tender port")
     assert.match(got.error, /tender port/)
@@ -494,7 +494,7 @@ describe("deriveWalk fails closed", () => {
       pack,
       method_name: METHOD_NAME,
       country: "Testland",
-      port_name: "Tenderville",
+      place_name: "Tenderville",
     })
     assert.equal(got.ok, true, got.error)
     // 0.01 deg of longitude at the equator is 1.1119 km; x1.3 = 1.4455 km.
@@ -517,7 +517,7 @@ describe("deriveWalk fails closed", () => {
       pack,
       method_name: METHOD_NAME,
       country: "Testland",
-      port_name: "Tenderville",
+      place_name: "Tenderville",
     })
     assert.equal(got.ok, false)
     assert.match(got.error, /tender port/)
@@ -531,7 +531,7 @@ describe("deriveWalk fails closed", () => {
       pack,
       method_name: METHOD_NAME,
       country: "Testland",
-      port_name: "Tenderville",
+      place_name: "Tenderville",
     })
     assert.equal(got.ok, true, got.error)
     assert.equal(got.tender_min, 0)
@@ -550,7 +550,7 @@ describe("berth-position confidence reaches the reviewer", () => {
       pack: methodPack,
       method_name: METHOD_NAME,
       country: "Spain",
-      port_name: "Motril",
+      place_name: "Motril",
     })
     assert.equal(motril.ok, true, motril.error)
     assert.match(motril.basis, /berth position confidence: low/)
@@ -561,7 +561,7 @@ describe("berth-position confidence reaches the reviewer", () => {
       pack: methodPack,
       method_name: METHOD_NAME,
       country: "Canada",
-      port_name: "Halifax",
+      place_name: "Halifax",
     })
     assert.doesNotMatch(halifax.basis, /confidence/)
   })
@@ -572,16 +572,16 @@ describe("berth-position confidence reaches the reviewer", () => {
         pack: methodPack,
         method_name: METHOD_NAME,
         country: row.country,
-        port_name: row.port_name,
+        place_name: row.place_name,
       })
       assert.equal(got.ok, true, got.error)
       if (row.confidence === "high") {
-        assert.doesNotMatch(got.basis, /confidence/, row.port_name)
+        assert.doesNotMatch(got.basis, /confidence/, row.place_name)
       } else {
         assert.match(
           got.basis,
           new RegExp("berth position confidence: " + row.confidence),
-          row.port_name
+          row.place_name
         )
       }
     }
@@ -589,11 +589,11 @@ describe("berth-position confidence reaches the reviewer", () => {
 
   it("the provider echoes the confidence into params_json too (expected)", async () => {
     const low = await geoGenerate({
-      params: { port_name: "Melilla", country: "Spain" },
+      params: { place_name: "Melilla", country: "Spain" },
     })
     assert.equal(low.params.confidence, "low")
     const high = await geoGenerate({
-      params: { port_name: "Halifax", country: "Canada" },
+      params: { place_name: "Halifax", country: "Canada" },
     })
     assert.equal(high.params.confidence, "high")
   })
@@ -613,7 +613,7 @@ describe("the geodesic provider", () => {
     const out = await geoGenerate({
       prompt: "",
       seed: 1,
-      params: { port_name: "Halifax", country: "Canada" },
+      params: { place_name: "Halifax", country: "Canada" },
     })
     assert.equal(out.walk_min, 17)
     assert.equal(out.taxi_min, 8)
@@ -624,7 +624,7 @@ describe("the geodesic provider", () => {
   })
 
   it("gives the identical answer at two different seeds (expected)", async () => {
-    const input = { params: { port_name: "Palma de Mallorca", country: "Spain" } }
+    const input = { params: { place_name: "Palma de Mallorca", country: "Spain" } }
     const a = await geoGenerate({ ...input, prompt: "how far?", seed: 1234 })
     const b = await geoGenerate({ ...input, prompt: "how far?", seed: 987654321 })
     assert.deepEqual(a, b)
@@ -635,7 +635,7 @@ describe("the geodesic provider", () => {
   })
 
   it("ignores the prompt entirely (expected)", async () => {
-    const params = { port_name: "Gibraltar", country: "UK territory" }
+    const params = { place_name: "Gibraltar", country: "UK territory" }
     const plain = await geoGenerate({ prompt: "", seed: 0, params })
     const nonsense = await geoGenerate({
       prompt: "walk from Times Square to the Manhattan Cruise Terminal",
@@ -648,9 +648,9 @@ describe("the geodesic provider", () => {
 
   it("params echo the coordinates and constants that produced the number (expected)", async () => {
     const out = await geoGenerate({
-      params: { port_name: "Ibiza", country: "Spain" },
+      params: { place_name: "Ibiza", country: "Spain" },
     })
-    assert.equal(out.params.port_name, "Ibiza")
+    assert.equal(out.params.place_name, "Ibiza")
     assert.equal(out.params.country, "Spain")
     assert.equal(out.params.method, METHOD_NAME)
     assert.equal(out.params.pack_version, methodPack.pack_version)
@@ -672,7 +672,7 @@ describe("the geodesic provider", () => {
 
   it("an unknown port answers a named error, never minutes (error)", async () => {
     const out = await geoGenerate({
-      params: { port_name: "Barcelona", country: "Spain" },
+      params: { place_name: "Barcelona", country: "Spain" },
     })
     assert.equal(out.walk_min, undefined)
     assert.equal(out.taxi_min, undefined)
@@ -682,16 +682,16 @@ describe("the geodesic provider", () => {
 
   it("called with no input at all it errors rather than guessing (error)", async () => {
     const out = await geoGenerate()
-    assert.match(out.error, /port_name and a country/)
+    assert.match(out.error, /place_name and a country/)
   })
 
   it("params.method selects another curated method, and an unknown one fails (edge)", async () => {
     const out = await geoGenerate({
-      params: { port_name: "Halifax", country: "Canada", method: "no-such-method" },
+      params: { place_name: "Halifax", country: "Canada", method: "no-such-method" },
     })
     assert.match(out.error, /unknown walk method/)
     const injected = await geoGenerate(
-      { params: { port_name: "Tenderville", country: "Testland" } },
+      { params: { place_name: "Tenderville", country: "Testland" } },
       packWith({ constants: { tender_policy: "allowance", tender_allowance_min: 3 } })
     )
     assert.equal(injected.walk_min, 23)

@@ -29,7 +29,7 @@ const DEPS = { promptLib: promptLib, catalog: catalog }
 const HALIFAX = {
   id: "day4",
   trip: "trip1",
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
   kind: "port",
   date: "2026-09-29",
@@ -128,7 +128,7 @@ const SUBJECTS = [
 describe("buildFacts is catalog data, for every subject", () => {
   it("days carry their own facts and no parent (expected)", () => {
     const merged = engine.buildFacts(appWith(), D, "days", rec(HALIFAX, "days"), DEPS)
-    assert.equal(merged.port_name, "Halifax")
+    assert.equal(merged.place_name, "Halifax")
     assert.equal(merged.country, "Canada")
     assert.equal(merged.date, "2026-09-29")
     assert.equal(merged.kind, "port")
@@ -142,7 +142,7 @@ describe("buildFacts is catalog data, for every subject", () => {
     assert.equal(merged.dress_code, "casual")
     assert.equal(merged.id, "occ1", "the unique id, without a getUniqueID branch")
     assert.equal(merged.start, "08:00", "the context field the spec names")
-    assert.equal(merged.port_name, "Halifax", "parent merge, without an enrich branch")
+    assert.equal(merged.place_name, "Halifax", "parent merge, without an enrich branch")
     assert.equal(merged.country, "Canada")
     assert.equal(merged.date, "2026-09-29")
     assert.equal(merged.trip, "trip1")
@@ -173,7 +173,7 @@ describe("buildFacts is catalog data, for every subject", () => {
       DEPS
     )
     assert.equal(merged.label, "Breakfast")
-    assert.equal(merged.port_name, undefined)
+    assert.equal(merged.place_name, undefined)
   })
 
   it("merges into the base and no-ops without a record or a spec (boundary)", () => {
@@ -184,7 +184,7 @@ describe("buildFacts is catalog data, for every subject", () => {
     assert.deepEqual(engine.buildFacts(appWith(), D, "days", null, DEPS), {})
     assert.deepEqual(engine.buildFacts(appWith(), D, "places", rec(HALIFAX, "places"), DEPS), {})
     const noDeps = engine.buildFacts(appWith(), D, "days", rec(HALIFAX, "days"), null)
-    assert.equal(noDeps.port_name, "Halifax")
+    assert.equal(noDeps.place_name, "Halifax")
   })
 })
 

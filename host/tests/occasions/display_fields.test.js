@@ -159,7 +159,7 @@ describe("occasions rows carry the two K9 columns", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-09-28",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
     })
   })

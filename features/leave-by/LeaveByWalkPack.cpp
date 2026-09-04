@@ -105,7 +105,7 @@ const LeaveByWalkPack &LeaveByWalkPack::shipped()
 
 WalkPackEntry LeaveByWalkPack::lookup(const QString &portName) const
 {
-    // The key is the server's days.port_name, verbatim. QHash::value returns a
+    // The key is the server's days.place_name, verbatim. QHash::value returns a
     // default-constructed entry on a miss, and that default is hit=false with
     // all-zero minutes, so a miss cannot read as another port's numbers.
     return m_byPort.value(portName);

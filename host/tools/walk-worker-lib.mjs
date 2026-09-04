@@ -158,14 +158,14 @@ export async function processRow({
       // of row.prompt. A deterministic provider needs to know which port this
       // row is about; the prompt is a question written for a language model,
       // and a provider that read the place out of that sentence would depend
-      // on its wording. `port_name` and `country` are columns on the row
+      // on its wording. `place_name` and `country` are columns on the row
       // (015_walks.js), stamped at request time by fillWalkCreate, so the
       // provider contract does not widen - the params bag it already receives
       // carries two more keys. The columns win over anything params_json holds:
       // the column is the record of which port was asked.
       params: {
         ...parseParamsJson(row),
-        port_name: row.port_name,
+        place_name: row.place_name,
         country: row.country,
       },
     })

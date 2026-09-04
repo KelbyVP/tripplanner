@@ -42,7 +42,7 @@ function merged(over) {
     id: "occ1",
     day: "day4",
     date: "2026-09-28",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     start: "10:00",
     label: "Old Town walk",
@@ -144,14 +144,14 @@ describe("the engine refuses a key whose parent-merged part is missing", () => {
   it("still requests for a subject whose spec has no parent (expected)", () => {
     // The gate reads spec.parent.merge, so a subject with `parent: null` -
     // days, for artwork, captions and walks alike - is untouched by it. A sea
-    // day with no port_name keeps enqueueing exactly as before.
+    // day with no place_name keeps enqueueing exactly as before.
     const daysSpec = catalog.ARTWORK_OF.days
     assert.equal(daysSpec.parent, null)
     assert.equal(
       enqueue.shouldRequest(
         ARTWORK,
         "days",
-        { id: "d1", date: "2026-09-30", port_name: "", country: "" },
+        { id: "d1", date: "2026-09-30", place_name: "", country: "" },
         daysSpec,
         [],
         null,
@@ -171,7 +171,7 @@ describe("validateArtworkOf accepts a parent-merged key field", () => {
         hasScope: true,
         fields: ["day", "start", "label", "exposure", "dress_code", "kind"],
       },
-      days: { hasScope: true, fields: ["port_name", "country", "date", "trip"] },
+      days: { hasScope: true, fields: ["place_name", "country", "date", "trip"] },
       ...(over || {}),
     }
   }
@@ -211,7 +211,7 @@ describe("validateArtworkOf accepts a parent-merged key field", () => {
           merge: ["date"],
         },
       }),
-      schema({ days: { hasScope: true, fields: ["port_name", "country"] } }),
+      schema({ days: { hasScope: true, fields: ["place_name", "country"] } }),
       pack
     )
     assert.deepEqual(got.issues, ["unknown subjectKey field date on occasions"])

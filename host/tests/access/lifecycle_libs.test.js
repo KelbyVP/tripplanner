@@ -204,7 +204,7 @@ describe("artwork_lifecycle_lib.stampCreate", () => {
   it("fills the key, prompt, seed and status for a days postcard (expected)", () => {
     const day = rec({
       id: "day3",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-28",
@@ -243,7 +243,7 @@ describe("artwork_lifecycle_lib.stampCreate", () => {
     // clock-derived time of day and the place phrase are all catalog slots.
     const day = rec({
       id: "day3",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       date: "2026-09-28",
       trip: "trip1",
@@ -298,7 +298,7 @@ describe("artwork_lifecycle_lib.stampCreate", () => {
   it("tolerates a subject whose trip row is gone (boundary)", () => {
     const day = rec({
       id: "day3",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-28",
@@ -324,7 +324,7 @@ describe("artwork_lifecycle_lib.stampCreate", () => {
     const pack = require(join(hooksDir, "artwork_style_pack.js"))
     const day = rec({
       id: "day3",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-28",
@@ -475,7 +475,7 @@ describe("artwork_lifecycle_lib.stampCreate carries the request's own fields", (
   function halifaxApp() {
     const day = rec({
       id: "day3",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-28",
@@ -547,10 +547,10 @@ function captionDayApp() {
     id: "day3",
     date: "2026-09-28",
     kind: "port",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     currency: "CAD",
-    ship_time_offset_min: 0,
+    segment_time_offset_min: 0,
     trip: "trip1",
   })
   day.collection = () => ({ name: "days" })
@@ -558,7 +558,7 @@ function captionDayApp() {
     id: "day4",
     date: "2026-09-29",
     kind: "sea",
-    port_name: "",
+    place_name: "",
     country: "",
     currency: "",
     trip: "trip1",

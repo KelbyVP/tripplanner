@@ -82,7 +82,7 @@ CaptureRecord memoriesToRecord(const QJsonObject &row)
     rec.createdBy = row.value(QStringLiteral("created_by")).toString();
     rec.kind = row.value(QStringLiteral("kind")).toString();
     rec.caption = row.value(QStringLiteral("caption")).toString();
-    rec.shipAt = row.value(QStringLiteral("ship_time")).toString();
+    rec.shipAt = row.value(QStringLiteral("segment_time")).toString();
     rec.dayDate = dayDateOf(row);
     rec.source = QStringLiteral("app_capture");
     rec.screened = false;

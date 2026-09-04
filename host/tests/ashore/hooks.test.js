@@ -60,7 +60,7 @@ const migrationCode = migrationSrc
  * The seven columns, in migration order, with the types and constraints the
  * TREE's own convention gives them: `max: 32` like `occasions.start`
  * (002_collections.js:104) and NO `min` on the numbers like
- * `ship_time_offset_min` (002_collections.js:79). A schema `min` would answer a
+ * `segment_time_offset_min` (002_collections.js:79). A schema `min` would answer a
  * negative duration with PocketBase's message instead of assertDayAshore's,
  * splitting one rule across two enforcers.
  */
@@ -75,16 +75,16 @@ const ASHORE_FIELDS = [
 ]
 const ASHORE_NAMES = ASHORE_FIELDS.map((f) => f.name)
 
-/** What `days` carried before 013. `ship_time_offset_min` is the eighth. */
+/** What `days` carried before 013. `segment_time_offset_min` is the eighth. */
 const PRE_013_DAYS_FIELDS = [
   "id",
   "trip",
   "date",
   "kind",
-  "port_name",
+  "place_name",
   "country",
   "currency",
-  "ship_time_offset_min",
+  "segment_time_offset_min",
   "scope",
   "created_by",
   "created",
@@ -218,7 +218,7 @@ describe("013_day_ashore_window declares the seven call-time columns", () => {
       assert.ok(days.includes(kept), "013 dropped days." + kept)
     }
     // The eighth column. Brief 12 seeds its values (K13); it does not add it.
-    assert.doesNotMatch(migrationCode, /ship_time_offset_min/)
+    assert.doesNotMatch(migrationCode, /segment_time_offset_min/)
     assert.doesNotMatch(migrationCode, /"kind"/)
   })
 
@@ -289,7 +289,7 @@ describe("013_day_ashore_window declares the seven call-time columns", () => {
       PRE_013_DAYS_FIELDS,
       "down() must leave days exactly as 012 left it"
     )
-    assert.ok(fake.items.some((f) => f.name === "ship_time_offset_min"))
+    assert.ok(fake.items.some((f) => f.name === "segment_time_offset_min"))
     assert.deepEqual(fake.saves, ["days", "days"])
   })
 
@@ -750,7 +750,7 @@ describe("live days rows carry the ashore window", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-09-" + String(10 + seq).padStart(2, "0"),
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       ...extra,
     }
@@ -780,7 +780,7 @@ describe("live days rows carry the ashore window", { skip: !hasPb }, () => {
   })
 
   it("comes back empty when the seed omits the seven (edge)", async () => {
-    const written = await createDay(pb, body({ kind: "sea", port_name: "Atlantic" }))
+    const written = await createDay(pb, body({ kind: "sea", place_name: "Atlantic" }))
     const read = await pb.collection("days").getOne(written.id)
     assert.equal(read.arrival, "")
     assert.equal(read.gangway_open, "")
@@ -817,7 +817,7 @@ describe("live days rows carry the ashore window", { skip: !hasPb }, () => {
     )
     const renamed = await pb
       .collection("days")
-      .update(written.id, { port_name: "Halifax NS" })
+      .update(written.id, { place_name: "Halifax NS" })
     assert.equal(renamed.all_aboard, "16:30")
     const cleared = await pb.collection("days").update(written.id, { gangway_open: "" })
     assert.equal(cleared.gangway_open, "")

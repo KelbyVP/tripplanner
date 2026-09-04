@@ -108,8 +108,8 @@ TripData parseTripData(const QJsonObject &object, const TripData &fallback)
     data.allAboardHhmm = str(object, "allAboardHhmm", fallback.allAboardHhmm);
     // Absent or unreadable keeps the fallback, the same contract every other key
     // in this function has. What differs is that "absent" is representable here.
-    if (const std::optional<int> offset = optionalInteger(object, "shipTimeOffsetMin"))
-        data.shipTimeOffsetMin = offset;
+    if (const std::optional<int> offset = optionalInteger(object, "segmentTimeOffsetMin"))
+        data.segmentTimeOffsetMin = offset;
     data.postcardNote = str(object, "postcardNote", fallback.postcardNote);
     data.dayNumber = integer(object, "dayNumber", fallback.dayNumber);
     data.artworkKey = str(object, "artworkKey", fallback.artworkKey);

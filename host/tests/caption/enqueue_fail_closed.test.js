@@ -67,7 +67,7 @@ const halifax = {
   id: "day3",
   date: "2026-09-28",
   kind: "port",
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
   trip: TRIP,
   scope: "scopeA",
@@ -76,8 +76,8 @@ const halifax = {
 
 const siblings = [
   halifax,
-  { ...halifax, id: "day4", date: "2026-09-29", port_name: "Sydney" },
-  { ...halifax, id: "day5", date: "2026-09-30", kind: "sea", port_name: "Atlantic" },
+  { ...halifax, id: "day4", date: "2026-09-29", place_name: "Sydney" },
+  { ...halifax, id: "day5", date: "2026-09-30", kind: "sea", place_name: "Atlantic" },
 ]
 
 function rec(fields, collectionName) {

@@ -61,7 +61,7 @@ LeaveByInputs halifax()
     LeaveByInputs in;
     in.dayKind = QStringLiteral("port");
     in.date = kDay;
-    in.shipTimeOffsetMin = kOffsetMin;
+    in.segmentTimeOffsetMin = kOffsetMin;
     in.allAboardMin = 990;
     in.arrivalMin = 480;
     in.packHit = true;

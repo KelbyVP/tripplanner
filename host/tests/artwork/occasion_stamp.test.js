@@ -35,8 +35,8 @@ import {
 } from "../../tools/export-artwork-bundle-lib.mjs"
 
 const pbDays = [
-  { id: "day3", date: "2026-09-28", country: "Canada", port_name: "Halifax", kind: "port" },
-  { id: "day4", date: "2026-09-29", country: "Canada", port_name: "Sydney", kind: "port" },
+  { id: "day3", date: "2026-09-28", country: "Canada", place_name: "Halifax", kind: "port" },
+  { id: "day4", date: "2026-09-29", country: "Canada", place_name: "Sydney", kind: "port" },
 ]
 
 const pbOccasions = [

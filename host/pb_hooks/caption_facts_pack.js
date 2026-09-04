@@ -1,6 +1,6 @@
 /**
  * Caption facts pack twin (Brief 09).
- * Keep in sync with data/caption_facts/packs/2026.08.1.json via tools/sync-caption-facts.mjs
+ * Keep in sync with kit/data/caption_facts/packs/2026.08.1.json via host/tools/sync-caption-facts.mjs
  */
 module.exports = {
   "pack_version": "2026.08.1",

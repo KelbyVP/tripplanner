@@ -74,7 +74,7 @@ struct Harness {
         day.date = QDate(2026, 9, 28);
         day.id = QStringLiteral("day_02");
         day.portName = QStringLiteral("Halifax");
-        day.shipTimeOffsetMin = 0;
+        day.segmentTimeOffsetMin = 0;
         session.setDayStamp(dayStampFrom(&day));
     }
 };

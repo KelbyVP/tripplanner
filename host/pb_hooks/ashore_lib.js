@@ -111,7 +111,7 @@ function normalizeDayAshore(values) {
  *
  * Why this is a request-body rule and not `required: true` on the column.
  * PocketBase's `required` validator rejects the zero value for a number, so a
- * required `ship_time_offset_min` would refuse offset 0 - a legal UTC day -
+ * required `segment_time_offset_min` would refuse offset 0 - a legal UTC day -
  * while an ABSENT offset is still stored as 0, because the column is NOT NULL
  * with a zero default. The column therefore cannot tell "no offset" from
  * "offset zero", which is C13 exactly, and requiring it there forbids the one
@@ -130,23 +130,23 @@ function normalizeDayAshore(values) {
 function decideDayBody(body, event) {
   if (event !== "create") return []
   var v = body && typeof body === "object" && !Array.isArray(body) ? body : {}
-  if (!Object.prototype.hasOwnProperty.call(v, "ship_time_offset_min")) {
+  if (!Object.prototype.hasOwnProperty.call(v, "segment_time_offset_min")) {
     return [
-      "days.ship_time_offset_min must be named on create (C13): the column " +
+      "days.segment_time_offset_min must be named on create (C13): the column " +
         "cannot distinguish an absent offset from offset 0, so the request has " +
         "to say which one it means",
     ]
   }
-  var raw = v.ship_time_offset_min
+  var raw = v.segment_time_offset_min
   if (raw === null || raw === "" || typeof raw === "boolean") {
-    return ["days.ship_time_offset_min must be a number of minutes, not " + JSON.stringify(raw)]
+    return ["days.segment_time_offset_min must be a number of minutes, not " + JSON.stringify(raw)]
   }
   var minutes = Number(raw)
   if (!isFinite(minutes) || Math.floor(minutes) !== minutes) {
-    return ["days.ship_time_offset_min must be a whole number of minutes"]
+    return ["days.segment_time_offset_min must be a whole number of minutes"]
   }
   if (minutes < -720 || minutes > 840) {
-    return ["days.ship_time_offset_min " + minutes + " is outside -720..840"]
+    return ["days.segment_time_offset_min " + minutes + " is outside -720..840"]
   }
   return []
 }

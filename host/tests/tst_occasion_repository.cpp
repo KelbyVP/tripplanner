@@ -190,7 +190,7 @@ QJsonObject dayJson(const QString &id, const QString &date, const QString &kind,
     day.insert(QStringLiteral("id"), id);
     day.insert(QStringLiteral("date"), date);
     day.insert(QStringLiteral("kind"), kind);
-    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("place_name"), port);
     day.insert(QStringLiteral("country"), country);
     // Empty by default, which is the shape production wears until migration
     // 013 lands: the K10 rule then paints no red row rather than the wrong one.

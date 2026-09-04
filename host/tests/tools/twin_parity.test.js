@@ -313,7 +313,7 @@ export const GROUPS = [
         readExistingManifest:
           "Caption's empty answer is {entries:{}} and walk's is {by_port:{}}, " +
           "because the two manifests key their tables differently: captions are " +
-          "day-keyed, walks are keyed on days.port_name verbatim.",
+          "day-keyed, walks are keyed on days.place_name verbatim.",
         writeManifest:
           "Both go through asset-export-lib.writeJsonAtomic; what differs is the " +
           "body -- caption writes bundle_version/voice_version/entries, walk " +

@@ -260,7 +260,7 @@ DayStamp halifaxDay()
     day.date = QDate(2026, 9, 28);
     day.id = QStringLiteral("day_02");
     day.portName = QStringLiteral("Halifax");
-    day.shipTimeOffsetMin = 0;
+    day.segmentTimeOffsetMin = 0;
     return dayStampFrom(&day);
 }
 
@@ -437,7 +437,7 @@ void TstMediaImport::missingExifInstantUsesImportWallAndK9()
 
     DayIdentityRow absent;
     absent.date = QDate(2026, 9, 30);
-    absent.shipTimeOffsetMin = std::nullopt;
+    absent.segmentTimeOffsetMin = std::nullopt;
     h.importer.setDayStamp(dayStampFrom(&absent));
     QByteArray second = jpegNoExif();
     second.append('x');

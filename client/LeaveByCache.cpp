@@ -74,8 +74,8 @@ QJsonObject inputsObject(const LeaveByInputs &inputs)
     QJsonObject json;
     json.insert(QStringLiteral("day_kind"), inputs.dayKind);
     json.insert(QStringLiteral("date"), inputs.date.toString(Qt::ISODate));
-    json.insert(QStringLiteral("ship_time_offset_min"),
-                optionalMinutes(inputs.shipTimeOffsetMin));
+    json.insert(QStringLiteral("segment_time_offset_min"),
+                optionalMinutes(inputs.segmentTimeOffsetMin));
     json.insert(QStringLiteral("all_aboard_min"), optionalMinutes(inputs.allAboardMin));
     json.insert(QStringLiteral("arrival_min"), optionalMinutes(inputs.arrivalMin));
     json.insert(QStringLiteral("tender"), inputs.tender);
@@ -132,8 +132,8 @@ LeaveByInputs inputsFrom(const QJsonObject &json)
     inputs.dayKind = json.value(QStringLiteral("day_kind")).toString();
     inputs.date = QDate::fromString(json.value(QStringLiteral("date")).toString(),
                                     Qt::ISODate);
-    inputs.shipTimeOffsetMin =
-        optionalFrom(json.value(QStringLiteral("ship_time_offset_min")));
+    inputs.segmentTimeOffsetMin =
+        optionalFrom(json.value(QStringLiteral("segment_time_offset_min")));
     inputs.allAboardMin = optionalFrom(json.value(QStringLiteral("all_aboard_min")));
     inputs.arrivalMin = optionalFrom(json.value(QStringLiteral("arrival_min")));
     inputs.tender = json.value(QStringLiteral("tender")).toBool();

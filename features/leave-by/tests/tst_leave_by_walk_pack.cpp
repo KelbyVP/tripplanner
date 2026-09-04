@@ -303,7 +303,7 @@ void TstLeaveByWalkPack::anEmptyPortNameMisses()
 
 void TstLeaveByWalkPack::aWrongCasePortNameMisses()
 {
-    // The key is the server's days.port_name, verbatim. A case-insensitive
+    // The key is the server's days.place_name, verbatim. A case-insensitive
     // lookup would quietly accept a name no repository ever produces.
     const LeaveByWalkPack pack = LeaveByWalkPack::parse(readFile(shippedPackPath()));
     QVERIFY(!pack.lookup(QStringLiteral("halifax")).hit);

@@ -65,10 +65,10 @@ export function halifaxSnapshot(hash) {
       id: "day3",
       date: "2026-09-28",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       currency: "CAD",
-      ship_time_offset_min: -180,
+      segment_time_offset_min: -180,
     },
   }
 }

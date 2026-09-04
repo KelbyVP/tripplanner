@@ -32,7 +32,7 @@ function halifaxRow(over) {
     subject_collection: "days",
     subject_id: "day4",
     role: "ashore",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     kind: "port",
     date: "2026-09-29",
@@ -96,7 +96,7 @@ describe("fillWalkCreate", () => {
     assert.equal(filled.ok, true, (filled.errors || []).join(", "))
     assert.deepEqual(filled.errors, [])
     assert.equal(filled.subject_key, "days:canada/halifax")
-    assert.equal(filled.port_name, "Halifax")
+    assert.equal(filled.place_name, "Halifax")
     assert.equal(filled.country, "Canada")
     assert.equal(filled.status, "requested")
     assert.equal(filled.prompt_source, "derived")
@@ -118,10 +118,10 @@ describe("fillWalkCreate", () => {
     assert.equal(retry.attempt, 2)
     assert.notEqual(retry.seed, first.seed)
     const elsewhere = walk.fillWalkCreate(
-      halifaxRow({ port_name: "Sydney NS" }),
+      halifaxRow({ place_name: "Sydney NS" }),
       SPEC,
       METHOD,
-      walk.contextFromSubject(halifaxRow({ port_name: "Sydney NS" }), SPEC)
+      walk.contextFromSubject(halifaxRow({ place_name: "Sydney NS" }), SPEC)
     )
     assert.notEqual(elsewhere.seed, first.seed)
   })
@@ -135,7 +135,7 @@ describe("fillWalkCreate", () => {
       [{ subject_collection: "" }, /subject_collection is empty/],
       [{ subject_id: "" }, /subject_id is empty/],
       [{ role: "postcard" }, /role is not in spec.roles/],
-      [{ port_name: "" }, /port_name is empty/],
+      [{ place_name: "" }, /place_name is empty/],
       [{ country: "" }, /country is empty/],
     ]
     for (const [over, pattern] of cases) {

@@ -3,7 +3,7 @@
  */
 export const DAYS_SPEC = {
   roles: ["hero"],
-  facts: ["kind", "date", "port_name", "country", "currency", "ship_time_offset_min"],
+  facts: ["kind", "date", "place_name", "country", "currency", "segment_time_offset_min"],
   occasionFacts: ["id", "label", "kind", "start"],
   subjectKey: ["date"],
   voice: "journal-note",
@@ -52,10 +52,10 @@ export const FIXTURE_NOTES = [
 export const HALIFAX_DAY = {
   date: "2026-09-28",
   kind: "port",
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
   currency: "CAD",
-  ship_time_offset_min: -180,
+  segment_time_offset_min: -180,
 }
 
 export const HALIFAX_OCCASIONS = [
@@ -76,14 +76,14 @@ export const HALIFAX_ROW = {
   role: "hero",
   date: "2026-09-28",
   kind: "port",
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
 }
 
 export const CROSSING_DAY = {
   date: "2026-09-30",
   kind: "sea",
-  port_name: "Atlantic crossing",
+  place_name: "Atlantic crossing",
   country: "",
 }
 

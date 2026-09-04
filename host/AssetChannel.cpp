@@ -1222,7 +1222,7 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
 void AssetChannel::lookupDayThen(std::function<void(bool)> done)
 {
     QString filter = QStringLiteral("country = ") + ArtworkEnsure::quoteFilter(m_country)
-        + QStringLiteral(" && port_name = ")
+        + QStringLiteral(" && place_name = ")
         + ArtworkEnsure::quoteFilter(m_portName);
     if (m_visibleDate.isValid()) {
         filter += QStringLiteral(" && date ~ ")
@@ -1273,7 +1273,7 @@ void AssetChannel::lookupDayFromJob(
     QString country;
     parsePortTitle(job.portTitle, &portName, &country);
     QString filter = QStringLiteral("country = ") + ArtworkEnsure::quoteFilter(country)
-        + QStringLiteral(" && port_name = ")
+        + QStringLiteral(" && place_name = ")
         + ArtworkEnsure::quoteFilter(portName);
     if (job.date.isValid()) {
         filter += QStringLiteral(" && date ~ ")

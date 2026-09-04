@@ -18,7 +18,7 @@
  *
  * It owns exactly one thing the engine deliberately does not: `kind === "port"`.
  * The engine's eligibility gate is truthiness over `requiredValues`
- * ["trip","port_name","country","all_aboard"], and over the reference itinerary
+ * ["trip","place_name","country","all_aboard"], and over the reference itinerary
  * it enqueues NINE rows: every sea day carries no country, and New York
  * (embark) and Barcelona (disembark) carry a country but no all-aboard time, so
  * the fourth name drops them (tests/walk/enqueue.test.js pins the nine).
@@ -86,7 +86,7 @@ function dayLabel(day) {
   const bits = []
   const id = asId(day.id)
   if (id) bits.push("days:" + id)
-  const where = String(day.port_name || day.date || "")
+  const where = String(day.place_name || day.date || "")
   if (where) bits.push(where)
   return bits.length ? bits.join(" ") + ": " : ""
 }
@@ -252,7 +252,7 @@ async function requestOneDay(pb, day, createdBy, method) {
       subject_collection: "days",
       subject_id: day.id,
       role: DESCRIPTOR.role,
-      port_name: day.port_name,
+      place_name: day.place_name,
       country: day.country,
       date: day.date,
     },

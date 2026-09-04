@@ -700,7 +700,7 @@ describe("TripPlanner access isolation", () => {
         trip: tripB.id,
         date: "2027-01-01",
         kind: "sea",
-        ship_time_offset_min: -240,
+        segment_time_offset_min: -240,
       })
       const occA = (
         await adminPb.collection("occasions").getList(1, 1, {

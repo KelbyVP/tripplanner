@@ -117,10 +117,10 @@ QJsonObject dayJson(const QString &id, const QString &date, const QString &kind,
     day.insert(QStringLiteral("id"), id);
     day.insert(QStringLiteral("date"), date + QStringLiteral(" 00:00:00.000Z"));
     day.insert(QStringLiteral("kind"), kind);
-    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("place_name"), port);
     day.insert(QStringLiteral("country"), country);
     day.insert(QStringLiteral("scope"), QStringLiteral("scope-escape"));
-    day.insert(QStringLiteral("ship_time_offset_min"), offset);
+    day.insert(QStringLiteral("segment_time_offset_min"), offset);
     return day;
 }
 
@@ -486,8 +486,8 @@ void TstDayIdentityDescriptor::shipTimeOffsetReachesTheCacheFileAndTheProjectedR
 
     const DayIdentityRow *halifax = rowFor(channel.identitySnapshot(), kHalifax);
     QVERIFY(halifax != nullptr);
-    QVERIFY(halifax->shipTimeOffsetMin.has_value());
-    QCOMPARE(halifax->shipTimeOffsetMin.value(), 360);
+    QVERIFY(halifax->segmentTimeOffsetMin.has_value());
+    QCOMPARE(halifax->segmentTimeOffsetMin.value(), 360);
 
     // TDD step 3.5: the calendar is one record in the shared store now, so the
     // days sit under records[0], not under the file's own root.
@@ -502,7 +502,7 @@ void TstDayIdentityDescriptor::shipTimeOffsetReachesTheCacheFileAndTheProjectedR
     const QJsonArray stored =
         records.at(0).toObject().value(QStringLiteral("days")).toArray();
     QCOMPARE(stored.size(), 2);
-    QCOMPARE(stored.at(1).toObject().value(QStringLiteral("ship_time_offset_min")).toInt(),
+    QCOMPARE(stored.at(1).toObject().value(QStringLiteral("segment_time_offset_min")).toInt(),
              360);
 }
 

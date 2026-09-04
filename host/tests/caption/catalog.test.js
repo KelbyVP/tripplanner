@@ -19,9 +19,9 @@ function fieldNames(col) {
 }
 
 describe("CAPTION_OF vs ARTWORK_OF", () => {
-  it("caption subjectKey is date; artwork stays country+port_name (expected)", () => {
+  it("caption subjectKey is date; artwork stays country+place_name (expected)", () => {
     assert.deepEqual(catalog.CAPTION_OF.days.subjectKey, ["date"])
-    assert.deepEqual(catalog.ARTWORK_OF.days.subjectKey, ["country", "port_name"])
+    assert.deepEqual(catalog.ARTWORK_OF.days.subjectKey, ["country", "place_name"])
     assert.deepEqual(catalog.CAPTION_OF.days.roles, ["hero"])
     assert.equal(catalog.ARTWORK_OF.days.roles.includes("hero"), false)
     assert.equal(Object.prototype.hasOwnProperty.call(catalog.PARENT_OF, "captions"), false)

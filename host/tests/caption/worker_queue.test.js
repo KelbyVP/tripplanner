@@ -261,7 +261,7 @@ describe("generateLoop helpers", () => {
 
   it("snapshotFromDay hashes the day (expected)", () => {
     const snap = snapshotFromDay(
-      { date: "2026-09-28", kind: "port", port_name: "Halifax", country: "Canada" },
+      { date: "2026-09-28", kind: "port", place_name: "Halifax", country: "Canada" },
       [],
       [],
       "2026-09-26"

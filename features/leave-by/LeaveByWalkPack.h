@@ -50,7 +50,7 @@ public:
     /// the suite with an empty pack.
     static const LeaveByWalkPack &shipped();
 
-    /// Exact key, the server's days.port_name verbatim. An unknown or empty
+    /// Exact key, the server's days.place_name verbatim. An unknown or empty
     /// name misses.
     WalkPackEntry lookup(const QString &portName) const;
 

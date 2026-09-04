@@ -125,7 +125,7 @@ describe("generateEscapeCaptions", () => {
   it("generateDay reports a fill failure when the subject id is empty (error)", async () => {
     const { generateDay } = await import("../../tools/generate-escape-captions.mjs")
     const out = await generateDay(
-      { date: "", kind: "port", port_name: "Halifax", country: "Canada" },
+      { date: "", kind: "port", place_name: "Halifax", country: "Canada" },
       { days: [] },
       [],
       0,

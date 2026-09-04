@@ -101,7 +101,7 @@ export function formatWalkRow(row, leaveBy, allAboardMin) {
   const lines = [
     text(r.id) +
       " " +
-      text(r.port_name) +
+      text(r.place_name) +
       ", " +
       text(r.country) +
       "  walk " +

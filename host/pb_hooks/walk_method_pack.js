@@ -1,6 +1,6 @@
 /**
  * Walk method pack twin (walk minutes as pipeline output).
- * Keep in sync with data/walk_methods/packs/2026.08.1.json via tools/sync-walk-methods.mjs
+ * Keep in sync with kit/data/walk_methods/packs/2026.08.1.json via host/tools/sync-walk-methods.mjs
  */
 module.exports = {
   "pack_version": "2026.08.1",
@@ -66,7 +66,7 @@ module.exports = {
     "ports": [
       {
         "country": "Canada",
-        "port_name": "Halifax",
+        "place_name": "Halifax",
         "berth_label": "Pier 22, Halifax Seaport",
         "berth_lat": 44.6379,
         "berth_lon": -63.5646,
@@ -79,7 +79,7 @@ module.exports = {
       },
       {
         "country": "Canada",
-        "port_name": "Sydney NS",
+        "place_name": "Sydney NS",
         "berth_label": "Joan Harriss Cruise Pavilion berth, 74 Esplanade (quay face west of the pavilion)",
         "berth_lat": 46.1421,
         "berth_lon": -60.2007,
@@ -92,7 +92,7 @@ module.exports = {
       },
       {
         "country": "Portugal",
-        "port_name": "Ponta Delgada",
+        "place_name": "Ponta Delgada",
         "berth_label": "Portas do Mar cruise quay (south berthing face)",
         "berth_lat": 37.7383,
         "berth_lon": -25.6618,
@@ -105,7 +105,7 @@ module.exports = {
       },
       {
         "country": "Portugal",
-        "port_name": "Madeira",
+        "place_name": "Madeira",
         "berth_label": "Molhe da Pontinha north face at the Gare Maritima Internacional",
         "berth_lat": 32.6423,
         "berth_lon": -16.9105,
@@ -118,7 +118,7 @@ module.exports = {
       },
       {
         "country": "UK territory",
-        "port_name": "Gibraltar",
+        "place_name": "Gibraltar",
         "berth_label": "Gibraltar Cruise Terminal, Western Arm of the North Mole",
         "berth_lat": 36.1476,
         "berth_lon": -5.3658,
@@ -131,7 +131,7 @@ module.exports = {
       },
       {
         "country": "Spain",
-        "port_name": "Motril",
+        "place_name": "Motril",
         "berth_label": "Muelle del Dique, Puerto de Motril-Granada (inner face of the main breakwater)",
         "berth_lat": 36.715,
         "berth_lon": -3.518,
@@ -144,7 +144,7 @@ module.exports = {
       },
       {
         "country": "Spain",
-        "port_name": "Melilla",
+        "place_name": "Melilla",
         "berth_label": "Espigon Nordeste II/III, Puerto de Melilla",
         "berth_lat": 35.2947,
         "berth_lon": -2.9285,
@@ -157,7 +157,7 @@ module.exports = {
       },
       {
         "country": "Spain",
-        "port_name": "Ibiza",
+        "place_name": "Ibiza",
         "berth_label": "Dic de Botafoc cruise quay, Estacion Maritima Ibiza-Botafoc",
         "berth_lat": 38.9083,
         "berth_lon": 1.4515,
@@ -170,7 +170,7 @@ module.exports = {
       },
       {
         "country": "Spain",
-        "port_name": "Palma de Mallorca",
+        "place_name": "Palma de Mallorca",
         "berth_label": "Moll de Ponent cruise terminals, north berthing face",
         "berth_lat": 39.5546,
         "berth_lon": 2.6288,

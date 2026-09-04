@@ -69,7 +69,7 @@ DayIdentitySnapshot escapeSnapshot()
         row.portName = QString::fromLatin1(seed.portName);
         row.country = QString::fromLatin1(seed.country);
         row.scope = QStringLiteral("scope_escape");
-        row.shipTimeOffsetMin = 0;
+        row.segmentTimeOffsetMin = 0;
         row.portTitle = DayIdentityProject::composePortTitle(row.portName, row.country);
         row.dayNumber = DayIdentityProject::dayNumber(snap.trip.start, row.date);
         snap.days.append(row);
@@ -219,9 +219,9 @@ void TstDayIdentityCache::diskCarriesServerFieldsOnlyAndNoExtraBag()
     const QStringList dayKeys = halifax.keys();
     QCOMPARE(QSet<QString>(dayKeys.begin(), dayKeys.end()),
              QSet<QString>({QStringLiteral("id"), QStringLiteral("date"),
-                            QStringLiteral("kind"), QStringLiteral("port_name"),
+                            QStringLiteral("kind"), QStringLiteral("place_name"),
                             QStringLiteral("country"), QStringLiteral("scope"),
-                            QStringLiteral("ship_time_offset_min"),
+                            QStringLiteral("segment_time_offset_min"),
                             // Brief 12 K9: seven named, typed columns. No bag.
                             QStringLiteral("arrival"), QStringLiteral("gangway_open"),
                             QStringLiteral("all_aboard"), QStringLiteral("tender"),
@@ -230,9 +230,9 @@ void TstDayIdentityCache::diskCarriesServerFieldsOnlyAndNoExtraBag()
                             QStringLiteral("gangway_queue_min")}));
     QCOMPARE(dayKeys.size(), 14);
     QCOMPARE(halifax.value(QStringLiteral("date")).toString(), QStringLiteral("2026-09-28"));
-    QCOMPARE(halifax.value(QStringLiteral("port_name")).toString(), QStringLiteral("Halifax"));
+    QCOMPARE(halifax.value(QStringLiteral("place_name")).toString(), QStringLiteral("Halifax"));
     QCOMPARE(halifax.value(QStringLiteral("country")).toString(), QStringLiteral("Canada"));
-    QVERIFY(halifax.value(QStringLiteral("ship_time_offset_min")).isDouble());
+    QVERIFY(halifax.value(QStringLiteral("segment_time_offset_min")).isDouble());
 
     const QString raw = QString::fromUtf8(QJsonDocument(root).toJson());
     QVERIFY(!raw.contains(QStringLiteral("portTitle")));
@@ -252,24 +252,24 @@ void TstDayIdentityCache::shipTimeOffsetSurvivesAWriteThenRead()
     DayIdentityCache cache(tmp.path());
 
     DayIdentitySnapshot snap = escapeSnapshot();
-    snap.days[2].shipTimeOffsetMin = 360;
-    snap.days[16].shipTimeOffsetMin = -240;
+    snap.days[2].segmentTimeOffsetMin = 360;
+    snap.days[16].segmentTimeOffsetMin = -240;
     QVERIFY(cache.write(snap));
 
     const QJsonArray days = readRecord(cache.filePath()).value(QStringLiteral("days")).toArray();
-    QCOMPARE(days.at(2).toObject().value(QStringLiteral("ship_time_offset_min")).toInt(), 360);
-    QCOMPARE(days.at(16).toObject().value(QStringLiteral("ship_time_offset_min")).toInt(), -240);
+    QCOMPARE(days.at(2).toObject().value(QStringLiteral("segment_time_offset_min")).toInt(), 360);
+    QCOMPARE(days.at(16).toObject().value(QStringLiteral("segment_time_offset_min")).toInt(), -240);
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
-    QVERIFY(back.days.at(2).shipTimeOffsetMin.has_value());
-    QCOMPARE(back.days.at(2).shipTimeOffsetMin.value(), 360);
-    QVERIFY(back.days.at(16).shipTimeOffsetMin.has_value());
-    QCOMPARE(back.days.at(16).shipTimeOffsetMin.value(), -240);
+    QVERIFY(back.days.at(2).segmentTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(2).segmentTimeOffsetMin.value(), 360);
+    QVERIFY(back.days.at(16).segmentTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(16).segmentTimeOffsetMin.value(), -240);
     // The seed gives every other day an engaged 0, and a written 0 round-trips
     // as an engaged 0, not as an absence.
-    QVERIFY(back.days.at(3).shipTimeOffsetMin.has_value());
-    QCOMPARE(back.days.at(3).shipTimeOffsetMin.value(), 0);
+    QVERIFY(back.days.at(3).segmentTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(3).segmentTimeOffsetMin.value(), 0);
 }
 
 void TstDayIdentityCache::callWindowSurvivesAWriteThenRead()
@@ -339,10 +339,10 @@ void TstDayIdentityCache::aStoredDayWithoutTheCallWindowReadsBackAsDefaults()
     day.insert(QStringLiteral("id"), QStringLiteral("day_halifax"));
     day.insert(QStringLiteral("date"), QStringLiteral("2026-09-28"));
     day.insert(QStringLiteral("kind"), QStringLiteral("port"));
-    day.insert(QStringLiteral("port_name"), QStringLiteral("Halifax"));
+    day.insert(QStringLiteral("place_name"), QStringLiteral("Halifax"));
     day.insert(QStringLiteral("country"), QStringLiteral("Canada"));
     day.insert(QStringLiteral("scope"), QStringLiteral("scope_escape"));
-    day.insert(QStringLiteral("ship_time_offset_min"), 0);
+    day.insert(QStringLiteral("segment_time_offset_min"), 0);
     QJsonArray days;
     days.append(day);
     QJsonObject trip;
@@ -409,14 +409,14 @@ void TstDayIdentityCache::absentShipTimeOffsetWritesJsonNullUnderTheSameKey()
     DayIdentityCache cache(tmp.path());
 
     DayIdentitySnapshot snap = escapeSnapshot();
-    snap.days[2].shipTimeOffsetMin = 360;
-    snap.days[3].shipTimeOffsetMin = std::nullopt;
+    snap.days[2].segmentTimeOffsetMin = 360;
+    snap.days[3].segmentTimeOffsetMin = std::nullopt;
     QVERIFY(cache.write(snap));
 
     const QJsonArray days = readRecord(cache.filePath()).value(QStringLiteral("days")).toArray();
     const QJsonObject sydney = days.at(3).toObject();
-    QVERIFY(sydney.contains(QStringLiteral("ship_time_offset_min")));
-    QVERIFY(sydney.value(QStringLiteral("ship_time_offset_min")).isNull());
+    QVERIFY(sydney.contains(QStringLiteral("segment_time_offset_min")));
+    QVERIFY(sydney.value(QStringLiteral("segment_time_offset_min")).isNull());
     const QStringList sydneyKeys = sydney.keys();
     const QStringList halifaxKeys = days.at(2).toObject().keys();
     QCOMPARE(QSet<QString>(sydneyKeys.begin(), sydneyKeys.end()),
@@ -424,9 +424,9 @@ void TstDayIdentityCache::absentShipTimeOffsetWritesJsonNullUnderTheSameKey()
 
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
-    QVERIFY(!back.days.at(3).shipTimeOffsetMin.has_value());
-    QVERIFY(back.days.at(2).shipTimeOffsetMin.has_value());
-    QCOMPARE(back.days.at(2).shipTimeOffsetMin.value(), 360);
+    QVERIFY(!back.days.at(3).segmentTimeOffsetMin.has_value());
+    QVERIFY(back.days.at(2).segmentTimeOffsetMin.has_value());
+    QCOMPARE(back.days.at(2).segmentTimeOffsetMin.value(), 360);
     QCOMPARE(back.days.at(3).portName, QStringLiteral("Sydney NS"));
 }
 
@@ -440,7 +440,7 @@ void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsAbsent()
     day.insert(QStringLiteral("id"), QStringLiteral("day_halifax"));
     day.insert(QStringLiteral("date"), QStringLiteral("2026-09-28"));
     day.insert(QStringLiteral("kind"), QStringLiteral("port"));
-    day.insert(QStringLiteral("port_name"), QStringLiteral("Halifax"));
+    day.insert(QStringLiteral("place_name"), QStringLiteral("Halifax"));
     day.insert(QStringLiteral("country"), QStringLiteral("Canada"));
     day.insert(QStringLiteral("scope"), QStringLiteral("scope_escape"));
     QJsonArray days;
@@ -458,7 +458,7 @@ void TstDayIdentityCache::dayWithoutShipTimeOffsetReadsAbsent()
     DayIdentitySnapshot back;
     QVERIFY(cache.read(&back));
     QCOMPARE(back.days.size(), 1);
-    QVERIFY(!back.days.at(0).shipTimeOffsetMin.has_value());
+    QVERIFY(!back.days.at(0).segmentTimeOffsetMin.has_value());
     QCOMPARE(back.days.at(0).dayNumber, 3);
 }
 

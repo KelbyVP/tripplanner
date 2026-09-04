@@ -63,11 +63,11 @@ describe("assertConflictParticipants (step 1.9, gap C42)", () => {
 
   it("keeps the fields a row already contests (edge)", () => {
     const record = recordOf({
-      versions: [{ by: "u1", field: "port_name" }],
-      contested_fields: ["port_name"],
+      versions: [{ by: "u1", field: "place_name" }],
+      contested_fields: ["place_name"],
     })
     checks.assertConflictParticipants({}, record)
-    assert.deepEqual(record.data.contested_fields, ["port_name"])
+    assert.deepEqual(record.data.contested_fields, ["place_name"])
   })
 
   it("refuses a row the T6 rule would hide from everyone (error)", () => {

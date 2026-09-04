@@ -104,7 +104,7 @@ TripWindow tripWindowFrom(const QVector<DayRow> &days)
         BinderDay day;
         day.date = row.date;
         day.id = row.id;
-        day.shipOffsetMin = row.shipTimeOffsetMin;
+        day.shipOffsetMin = row.segmentTimeOffsetMin;
         trip.days.append(day);
     }
     const QDate close = days.last().date.addDays(1);
@@ -114,7 +114,7 @@ TripWindow tripWindowFrom(const QVector<DayRow> &days)
     }
     BinderDay closing;
     closing.date = close;
-    closing.shipOffsetMin = days.last().shipTimeOffsetMin;
+    closing.shipOffsetMin = days.last().segmentTimeOffsetMin;
     trip.days.append(closing);
     return trip;
 }

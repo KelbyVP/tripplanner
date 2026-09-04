@@ -58,11 +58,11 @@ describe("artwork_prompt_lib ids, facts, and attempts", () => {
   it("copySubjectFacts stringifies a Date and an id object (expected)", () => {
     const dest = promptLib.copySubjectFacts(
       {},
-      { date: new Date(Date.UTC(2026, 8, 29)), port_name: { id: "p1" } },
-      { facts: ["date", "port_name"], subjectKey: [] }
+      { date: new Date(Date.UTC(2026, 8, 29)), place_name: { id: "p1" } },
+      { facts: ["date", "place_name"], subjectKey: [] }
     )
     assert.equal(dest.date, "2026-09-29")
-    assert.equal(dest.port_name, "p1")
+    assert.equal(dest.place_name, "p1")
   })
 
   it("normalizeAttempt treats empty, zero, and non-numeric as 1 (boundary)", () => {
@@ -78,11 +78,11 @@ describe("artwork_prompt_lib ids, facts, and attempts", () => {
 describe("days and occasions artwork enqueue gaps", () => {
   it("asId and fieldValue tolerate a thrown get and a plain object (edge)", () => {
     const day = daysLib.project
-      ? daysLib.project(rec({ id: "d1", port_name: "Halifax", _getThrow: true }))
+      ? daysLib.project(rec({ id: "d1", place_name: "Halifax", _getThrow: true }))
       : daysLib.enqueue
     assert.ok(day)
     const fromPlain = daysLib.project
-      ? daysLib.project({ id: "d2", port_name: "Halifax", country: "Canada" })
+      ? daysLib.project({ id: "d2", place_name: "Halifax", country: "Canada" })
       : null
     if (fromPlain) assert.equal(fromPlain.id, "d2")
     const objId = daysLib.thinCreateBody({
@@ -122,7 +122,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       app,
       rec({
         id: "d1",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         kind: "port",
         date: "2026-09-29",
@@ -141,7 +141,7 @@ describe("days and occasions artwork enqueue gaps", () => {
         app,
         rec({
           id: "d1",
-          port_name: "Halifax",
+          place_name: "Halifax",
           country: "Canada",
           kind: "port",
           date: "2026-09-29",
@@ -167,7 +167,7 @@ describe("days and occasions artwork enqueue gaps", () => {
     }
     const row = rec({
       id: "d1",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",
@@ -212,7 +212,7 @@ describe("days and occasions artwork enqueue gaps", () => {
     // A reachable day. The occasion artwork key is date/start/label (TDD step
     // 2.7) and `date` rides in on this parent, so the engine will not enqueue
     // without it - see the gone-parent case below.
-    const day4 = rec({ id: "day4", date: "2026-09-28", port_name: "Halifax", country: "Canada" })
+    const day4 = rec({ id: "day4", date: "2026-09-28", place_name: "Halifax", country: "Canada" })
     const app = {
       findRecordsByFilter() {
         return []
@@ -307,7 +307,7 @@ describe("days and occasions artwork enqueue gaps", () => {
   it("live lookup skip, throw, and null rows (error)", () => {
     const dayFields = {
       id: "d1",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",
@@ -371,7 +371,7 @@ describe("days and occasions artwork enqueue gaps", () => {
           save() {},
         },
         rec(dayFields),
-        rec({ ...dayFields, country: "Portugal", port_name: "Lisbon" }),
+        rec({ ...dayFields, country: "Portugal", place_name: "Lisbon" }),
         promptLib,
         catalog
       )
@@ -393,7 +393,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       // below pass for the wrong reason.
       const day4 = rec({
         id: "day4",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         date: "2026-09-28",
       })
@@ -441,7 +441,7 @@ describe("days and occasions artwork enqueue gaps", () => {
       assert.equal(occThrow.ok, false)
       const dayRec = rec({
         id: "day4",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         kind: "port",
         date: "2026-09-29",
@@ -470,13 +470,13 @@ describe("days and occasions artwork enqueue gaps", () => {
     }
     assert.equal(daysLib.liveDuplicateExists([], "", "postcard"), false)
     assert.equal(daysLib.liveDuplicateExists([{ subject_key: "k", role: "postcard", status: "published" }], "k"), true)
-    assert.equal(daysLib.shouldRequest({ id: "d1", country: null, port_name: null }, catalog.ARTWORK_OF.days, [], { country: undefined, port_name: undefined }), false)
-    assert.equal(daysLib.shouldRequest({ id: "d1", country: "Canada", port_name: "X" }, catalog.ARTWORK_OF.days, [], { country: "Canada", port_name: "Y" }), true)
+    assert.equal(daysLib.shouldRequest({ id: "d1", country: null, place_name: null }, catalog.ARTWORK_OF.days, [], { country: undefined, place_name: undefined }), false)
+    assert.equal(daysLib.shouldRequest({ id: "d1", country: "Canada", place_name: "X" }, catalog.ARTWORK_OF.days, [], { country: "Canada", place_name: "Y" }), true)
     assert.equal(occLib.liveDuplicateExists([{ subject_key: "k", role: "postcard", status: "generating" }], "k"), true)
     assert.equal(occLib.shouldRequest({ id: "o1", day: null, start: null, label: null }, catalog.ARTWORK_OF.occasions, [], { day: undefined, start: undefined, label: undefined }), false)
     daysLib.project({
       id: "plain",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",

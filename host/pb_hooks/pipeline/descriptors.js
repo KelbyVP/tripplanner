@@ -243,10 +243,10 @@ var WALK_DESCRIPTOR = {
       "scope",
       "created_by",
     ],
-    subject: ["scope", "trip", "port_name", "country", "all_aboard"],
+    subject: ["scope", "trip", "place_name", "country", "all_aboard"],
   },
   // A shore stop, and only a shore stop. Truthiness, not a kind test.
-  requiredValues: ["trip", "port_name", "country", "all_aboard"],
+  requiredValues: ["trip", "place_name", "country", "all_aboard"],
   // A port key repeats across trips, so without the partition a second trip
   // would silently never enqueue.
   partitionField: "trip",
@@ -267,12 +267,12 @@ var WALK_DESCRIPTOR = {
     "created_by",
   ],
   bodyFields: ["trip"],
-  // port_name and country are stamped columns so the exporter keys on a column
+  // place_name and country are stamped columns so the exporter keys on a column
   // rather than doing subject_key string surgery.
   stampFields: [
     "trip",
     "subject_key",
-    "port_name",
+    "place_name",
     "country",
     "status",
     "prompt",

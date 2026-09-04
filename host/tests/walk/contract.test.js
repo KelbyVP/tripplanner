@@ -80,7 +80,7 @@ describe("the walk descriptor is a promise the migrations keep", () => {
     // a shore stop. ASHORE_NONE leaves all_aboard "" on every day nobody goes
     // ashore on, so the truthiness gate does the whole job and the engine
     // still never reads `kind`.
-    assert.deepEqual(D.requiredValues, ["trip", "port_name", "country", "all_aboard"])
+    assert.deepEqual(D.requiredValues, ["trip", "place_name", "country", "all_aboard"])
     for (const key of [D.order.key, D.publishOrder.key]) {
       assert.ok(D.requires.asset.includes(key), key + " is not in requires.asset")
     }
@@ -152,7 +152,7 @@ describe("015_walks.js builds what the descriptor promises", () => {
       "subject_key",
       "role",
       "trip",
-      "port_name",
+      "place_name",
       "country",
       "status",
       "walk_min",

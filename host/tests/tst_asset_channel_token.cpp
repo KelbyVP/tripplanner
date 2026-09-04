@@ -104,10 +104,10 @@ void scriptCalendar(FakeArtworkTransport &fake)
     day.insert(QStringLiteral("id"), QStringLiteral("day-03"));
     day.insert(QStringLiteral("date"), QStringLiteral("2026-09-28 00:00:00.000Z"));
     day.insert(QStringLiteral("kind"), QStringLiteral("port"));
-    day.insert(QStringLiteral("port_name"), QStringLiteral("Halifax"));
+    day.insert(QStringLiteral("place_name"), QStringLiteral("Halifax"));
     day.insert(QStringLiteral("country"), QStringLiteral("Canada"));
     day.insert(QStringLiteral("scope"), QStringLiteral("scope-escape"));
-    day.insert(QStringLiteral("ship_time_offset_min"), 0);
+    day.insert(QStringLiteral("segment_time_offset_min"), 0);
 
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(QJsonArray{trip}));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(QJsonArray{day}));

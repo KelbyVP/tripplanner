@@ -118,9 +118,9 @@ describe("a gap in the calendar is filled by the trip kind (G.6)", () => {
 
 describe("caption reads is_moving, not the word sea (G.6)", () => {
   const driveDays = [
-    { id: "d1", date: "2026-09-26", kind: "drive", port_name: "Route 66" },
-    { id: "d2", date: "2026-09-27", kind: "drive", port_name: "Route 66" },
-    { id: "d3", date: "2026-09-28", kind: "rest", port_name: "Flagstaff", country: "USA" },
+    { id: "d1", date: "2026-09-26", kind: "drive", place_name: "Route 66" },
+    { id: "d2", date: "2026-09-27", kind: "drive", place_name: "Route 66" },
+    { id: "d3", date: "2026-09-28", kind: "rest", place_name: "Flagstaff", country: "USA" },
   ]
 
   it("counts a run of driving days the way it counts a crossing (expected)", () => {
@@ -149,16 +149,16 @@ describe("caption reads is_moving, not the word sea (G.6)", () => {
 
   it("names the conveyance rather than a port when moving (expected)", () => {
     assert.equal(
-      caption.placeLine({ kind: "drive", port_name: "", country: "USA" }, []),
+      caption.placeLine({ kind: "drive", place_name: "", country: "USA" }, []),
       "USA"
     )
     assert.equal(
-      caption.placeLine({ kind: "drive", port_name: "Route 66", country: "USA" }, []),
+      caption.placeLine({ kind: "drive", place_name: "Route 66", country: "USA" }, []),
       "Route 66"
     )
     // The cruise reading is unchanged: a sea day with no name reads "at sea",
     // which is the voice pack's phrase for a nameless passage.
-    assert.equal(caption.placeLine({ kind: "sea", port_name: "", country: "" }, []), "at sea")
+    assert.equal(caption.placeLine({ kind: "sea", place_name: "", country: "" }, []), "at sea")
   })
 
   it("falls back to a declared slot for a kind the voice pack skips (error)", () => {

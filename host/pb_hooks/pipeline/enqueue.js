@@ -83,7 +83,7 @@ function hasRequiredValues(descriptor, row) {
  * dateless occasion from a dated one and from nothing else. So the engine
  * refuses instead. It reads the catalog and names no subject, and a spec with
  * `parent: null` - every other row in ARTWORK_OF, CAPTION_OF and WALK_OF -
- * cannot reach the loop, so a sea day with no port_name is untouched.
+ * cannot reach the loop, so a sea day with no place_name is untouched.
  */
 function hasParentKeyValues(spec, row) {
   var merge = (spec && spec.parent && spec.parent.merge) || []

@@ -59,7 +59,7 @@ function geoMethod(constants = {}) {
 function berthRow(extra = {}) {
   return {
     country: "Canada",
-    port_name: "Halifax",
+    place_name: "Halifax",
     berth_label: "Pier 22, Halifax Seaport",
     berth_lat: 44.6379,
     berth_lon: -63.5646,
@@ -478,7 +478,7 @@ describe("walk method pack: the deterministic method", () => {
   it("a berth row missing a label or a coordinate is refused (error)", () => {
     for (const key of [
       "country",
-      "port_name",
+      "place_name",
       "berth_label",
       "centre_label",
       "berth_lat",
@@ -533,7 +533,7 @@ describe("walk method pack: the deterministic method", () => {
   it("every shipped berth row declares tender explicitly (expected)", () => {
     const pack = require(join(root, "host/pb_hooks/walk_method_pack.js"))
     for (const row of pack.berths.ports) {
-      assert.equal(typeof row.tender, "boolean", row.port_name + " does not declare tender")
+      assert.equal(typeof row.tender, "boolean", row.place_name + " does not declare tender")
     }
   })
 

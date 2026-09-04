@@ -463,7 +463,7 @@ describe("the request half keeps the auth-dependent checks and only those", () =
       { trips: { t1: { scope: "s1" } } },
       // C13 (step 1.16): a `days` create names its offset in the BODY, which is
       // the one place absence is still visible.
-      { body: { ship_time_offset_min: -240 } }
+      { body: { segment_time_offset_min: -240 } }
     )
     runCreate(child)
     assert.equal(child.count(), registered.createRequest.length)

@@ -131,7 +131,7 @@ QString LeaveByNotifier::sync(const LeaveBySnapshot &snapshot,
     // whatever is standing belongs to a day this screen can no longer speak
     // for, so it goes. slackLive is what keeps an August desktop from firing
     // "Behind." the moment the app opens.
-    if (triggers.isEmpty() || !snapshot.slackLive || !inputs.shipTimeOffsetMin) {
+    if (triggers.isEmpty() || !snapshot.slackLive || !inputs.segmentTimeOffsetMin) {
         m_platform->cancelAll();
         return kNotScheduled;
     }
@@ -141,7 +141,7 @@ QString LeaveByNotifier::sync(const LeaveBySnapshot &snapshot,
     if (!m_platform->permitted())
         return kOffNoPermission;
 
-    const int offsetMin = *inputs.shipTimeOffsetMin;
+    const int offsetMin = *inputs.segmentTimeOffsetMin;
     const QString path = filePath(inputs.date);
 
     QSet<QString> fired;

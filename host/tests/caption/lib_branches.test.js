@@ -122,14 +122,14 @@ describe("fallback branches", () => {
       climate: {},
     })
     assert.equal(ctxUnsigned.distinctive, "warm")
-    const seaMissing = lib.placeTokens({ kind: "sea", port_name: "Atlantic crossing", country: "" }, null)
+    const seaMissing = lib.placeTokens({ kind: "sea", place_name: "Atlantic crossing", country: "" }, null)
     assert.ok(seaMissing.includes("atlantic"))
     const builtEcho = lib.buildWriterPrompt(
       [],
       {
         kind: "sea",
         date: "2026-09-27",
-        port_name: "Atlantic",
+        place_name: "Atlantic",
       },
       {
         voice: { "journal-note": { speaker: "us", register: "plain", form: "note", address: "none" } },

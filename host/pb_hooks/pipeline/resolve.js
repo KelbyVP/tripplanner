@@ -133,7 +133,7 @@ function textOf(row, name) {
 /**
  * Did anything the asset key or prompt depends on move? `dirtyOn` is a third
  * per-subject list, distinct from both `facts` and `subjectKey`: days re-enqueue
- * on country or port_name, not on a kind or date edit. A missing list reads as
+ * on country or place_name, not on a kind or date edit. A missing list reads as
  * dirty, so a half-built catalog row over-enqueues instead of going silent.
  */
 function dirty(row, previous, dirtyOn) {

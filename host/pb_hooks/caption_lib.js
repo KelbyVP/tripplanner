@@ -171,10 +171,10 @@ function placeTokens(day, siblingDays) {
   var list = []
   var seen = {}
   var passage = passageNameOf(day)
-  addToken(list, seen, day && day.port_name)
+  addToken(list, seen, day && day.place_name)
   addToken(list, seen, day && day.country)
   addToken(list, seen, passage)
-  var thisStrings = [day && day.port_name, day && day.country, passage]
+  var thisStrings = [day && day.place_name, day && day.country, passage]
   for (var i = 0; i < thisStrings.length; i++) {
     var raw = thisStrings[i]
     if (!raw) continue
@@ -186,7 +186,7 @@ function placeTokens(day, siblingDays) {
   }
   var siblings = siblingDays || []
   for (var s = 0; s < siblings.length; s++) {
-    addToken(list, seen, siblings[s] && siblings[s].port_name)
+    addToken(list, seen, siblings[s] && siblings[s].place_name)
     addToken(list, seen, siblings[s] && siblings[s].country)
   }
   return list
@@ -201,7 +201,7 @@ function ownPlaceTokens(day) {
   var list = placeTokens(day, [])
   var seen = {}
   for (var i = 0; i < list.length; i++) seen[list[i]] = true
-  var aliases = PLACE_ALIASES[stripAccents(day && day.port_name)] || []
+  var aliases = PLACE_ALIASES[stripAccents(day && day.place_name)] || []
   for (var a = 0; a < aliases.length; a++) addToken(list, seen, aliases[a])
   return list
 }
@@ -247,13 +247,13 @@ function mentionsToken(text, tokens) {
 /**
  * The name of the passage a moving day is spent on, or "".
  *
- * A moving day's `port_name` is not a place you stand in - it is the water or
+ * A moving day's `place_name` is not a place you stand in - it is the water or
  * the road you are crossing - so it is read through the day kind's `is_moving`
  * flag rather than through the word "sea" (C43).
  */
 function passageNameOf(day) {
   if (!day || !dayKindLib.isMoving(day.kind)) return ""
-  return day.port_name || ""
+  return day.place_name || ""
 }
 
 /**
@@ -331,7 +331,7 @@ function canonicalSnapshot(day, occasions, climate, token) {
     date: String((day && day.date) || ""),
     kind: String((day && day.kind) || ""),
     occasions: sortOccasions(occasions),
-    port_name: String((day && day.port_name) || ""),
+    place_name: String((day && day.place_name) || ""),
     signed_token: String(token || ""),
   }
 }
@@ -457,7 +457,7 @@ function deriveContext(input) {
     kind: row.kind,
     occasions: occasions,
     place_tokens: placeTokens(row, siblingDays),
-    port_name: row.port_name || "",
+    place_name: row.place_name || "",
     country: row.country || "",
     passage_name: passageNameOf(row),
     passage_run_index: run.index,
@@ -709,7 +709,7 @@ function displayDate(iso) {
 function placeLine(context, facts) {
   var ctx = context || {}
   var kind = ctx.kind || factNamed(facts, "kind")
-  var port = ctx.port_name || factNamed(facts, "port_name")
+  var port = ctx.place_name || factNamed(facts, "place_name")
   var country = ctx.country || factNamed(facts, "country")
   // A moving day has no place to name, so it reads the passage name and, when
   // the passage is nameless, the voice pack's phrase for one. `kind === "sea"`

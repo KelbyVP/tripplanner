@@ -41,7 +41,7 @@ const HALIFAX = {
   id: "day3",
   date: "2026-09-28",
   kind: "port",
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
   // WALK_DESCRIPTOR.requiredValues reads this: a day nobody goes ashore on
   // carries all_aboard "" and derives no walk. Neither the artwork nor the
@@ -54,13 +54,13 @@ const HALIFAX = {
 
 const SIBLINGS = [
   HALIFAX,
-  { ...HALIFAX, id: "day4", date: "2026-09-29", port_name: "Sydney" },
+  { ...HALIFAX, id: "day4", date: "2026-09-29", place_name: "Sydney" },
   {
     ...HALIFAX,
     id: "day5",
     date: "2026-09-30",
     kind: "sea",
-    port_name: "Atlantic",
+    place_name: "Atlantic",
     all_aboard: "",
   },
 ]
@@ -167,7 +167,7 @@ describe("the caption descriptor rides the shared engine", () => {
     assert.equal(written.get("subject_key"), KEY)
   })
 
-  it("keys the caption on the day date, not on country+port_name (expected)", () => {
+  it("keys the caption on the day date, not on country+place_name (expected)", () => {
     const app = fakeApp()
     const out = withRecordType(() => enqueue(app, rec(HALIFAX, "days")))
     assert.equal(out.ok, true, out.error)
@@ -175,7 +175,7 @@ describe("the caption descriptor rides the shared engine", () => {
     // Brief 09 K6: four Atlantic days share the artwork key and must not share
     // a caption key. The difference lives in the catalog table, not in code.
     assert.deepEqual(catalog.CAPTION_OF.days.subjectKey, ["date"])
-    assert.deepEqual(catalog.ARTWORK_OF.days.subjectKey, ["country", "port_name"])
+    assert.deepEqual(catalog.ARTWORK_OF.days.subjectKey, ["country", "place_name"])
   })
 
   it("stamps the context snapshot and its hash (expected)", () => {
@@ -370,7 +370,7 @@ describe("the trip-wide caption context is catalog data", () => {
     const app = fakeApp()
     const built = context.build(app, D, SPEC, "days", rec(HALIFAX, "days"), captionLib)
     const lone = captionLib.deriveContext({
-      row: { id: "day3", date: "2026-09-28", kind: "port", port_name: "Halifax" },
+      row: { id: "day3", date: "2026-09-28", kind: "port", place_name: "Halifax" },
       tripStart: "2026-09-26",
       siblingDays: [{ date: "2026-09-28" }],
       occasions: [],

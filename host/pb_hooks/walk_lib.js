@@ -52,7 +52,7 @@ function textOf(row, name) {
  */
 function contextFromSubject(row, spec) {
   return {
-    port: textOf(row, "port_name"),
+    port: textOf(row, "place_name"),
     country: textOf(row, "country"),
     date: textOf(row, "date"),
   }
@@ -96,7 +96,7 @@ function validateRequest(row, spec, method) {
   if (!nonEmpty(row.subject_id)) errors.push("subject_id is empty")
   var roles = (spec && spec.roles) || []
   if (!row.role || roles.indexOf(row.role) < 0) errors.push("role is not in spec.roles")
-  if (!nonEmpty(row.port_name)) errors.push("port_name is empty")
+  if (!nonEmpty(row.place_name)) errors.push("place_name is empty")
   if (!nonEmpty(row.country)) errors.push("country is empty")
   if (!method || typeof method !== "object") errors.push("method is missing from the pack")
   return { ok: errors.length === 0, errors: errors }
@@ -123,7 +123,7 @@ function fillWalkCreate(row, spec, method, context) {
     ok: true,
     errors: [],
     subject_key: key,
-    port_name: String(row.port_name),
+    place_name: String(row.place_name),
     country: String(row.country),
     status: "requested",
     prompt: prompt,

@@ -28,7 +28,7 @@ int dayNumber(const QDate &tripStart, const QDate &date);
 /// listed day count.
 int dayCount(const QDate &tripStart, const QDate &tripEnd);
 
-/// One days row. kind maps 1:1 to dayKind. ship_time_offset_min parses as an
+/// One days row. kind maps 1:1 to dayKind. segment_time_offset_min parses as an
 /// integer; missing, null or non-numeric is nullopt, never 0 (C13).
 DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJson);
 

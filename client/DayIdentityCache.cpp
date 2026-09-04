@@ -42,11 +42,11 @@ QJsonObject dayObject(const DayIdentityRow &row)
     json.insert(QStringLiteral("id"), row.id);
     json.insert(QStringLiteral("date"), isoOrEmpty(row.date));
     json.insert(QStringLiteral("kind"), row.kind);
-    json.insert(QStringLiteral("port_name"), row.portName);
+    json.insert(QStringLiteral("place_name"), row.portName);
     json.insert(QStringLiteral("country"), row.country);
     json.insert(QStringLiteral("scope"), row.scope);
-    json.insert(QStringLiteral("ship_time_offset_min"),
-                row.shipTimeOffsetMin.has_value() ? QJsonValue(row.shipTimeOffsetMin.value())
+    json.insert(QStringLiteral("segment_time_offset_min"),
+                row.segmentTimeOffsetMin.has_value() ? QJsonValue(row.segmentTimeOffsetMin.value())
                                                   : QJsonValue());
     // Brief 12 K9. Seven named keys under the SERVER column names, so read()'s
     // re-projection through projectRow needs no second deserializer and no

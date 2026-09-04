@@ -920,7 +920,7 @@ QByteArray dayPageBody()
 {
     return QStringLiteral(
                "{\"page\":1,\"totalPages\":1,\"items\":[{\"id\":\"%1\",\"date\":"
-               "\"2026-09-28 00:00:00.000Z\",\"kind\":\"port\",\"port_name\":\"Halifax\","
+               "\"2026-09-28 00:00:00.000Z\",\"kind\":\"port\",\"place_name\":\"Halifax\","
                "\"country\":\"Canada\",\"scope\":\"%2\"}]}")
         .arg(kDayId, kScope)
         .toUtf8();

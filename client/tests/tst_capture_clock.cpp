@@ -1,4 +1,4 @@
-// Brief 15 PR 1. K9 offset from DayIdentityRow::shipTimeOffsetMin (typed
+// Brief 15 PR 1. K9 offset from DayIdentityRow::segmentTimeOffsetMin (typed
 // optional, no extra bag) and K22 stamp math. No EXIF field on ClockInput.
 #include "TpNoModalDialogs.h"
 
@@ -34,7 +34,7 @@ void TstCaptureClock::presentZeroIsDayField()
     row.date = QDate(2026, 9, 28);
     row.id = QStringLiteral("day_02");
     row.portName = QStringLiteral("Halifax");
-    row.shipTimeOffsetMin = 0;
+    row.segmentTimeOffsetMin = 0;
 
     const DayStamp day = dayStampFrom(&row);
     QCOMPARE(day.date, QStringLiteral("2026-09-28"));
@@ -62,7 +62,7 @@ void TstCaptureClock::presentNonzeroIsDayField()
     row.date = QDate(2026, 10, 12);
     row.id = QStringLiteral("day_16");
     row.portName = QStringLiteral("Barcelona");
-    row.shipTimeOffsetMin = 360;
+    row.segmentTimeOffsetMin = 360;
 
     const DayStamp day = dayStampFrom(&row);
     QCOMPARE(day.shipOffsetMin, std::optional<int>{360});
@@ -84,7 +84,7 @@ void TstCaptureClock::absentIsUnknown()
     DayIdentityRow row;
     row.date = QDate(2026, 9, 30);
     row.id = QStringLiteral("day_04");
-    row.shipTimeOffsetMin = std::nullopt;
+    row.segmentTimeOffsetMin = std::nullopt;
 
     const DayStamp day = dayStampFrom(&row);
     QVERIFY(!day.shipOffsetMin.has_value());

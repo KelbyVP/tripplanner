@@ -38,7 +38,7 @@ const APPROVED = {
 const DAY = {
   date: "2026-09-28",
   country: "Canada",
-  port_name: "Halifax",
+  place_name: "Halifax",
   kind: "port",
 }
 

@@ -93,7 +93,7 @@ struct Harness {
         day.date = QDate(2026, 9, 28);
         day.id = QStringLiteral("day_02");
         day.portName = QStringLiteral("Halifax");
-        day.shipTimeOffsetMin = 0;
+        day.segmentTimeOffsetMin = 0;
         cap.setDayStamp(dayStampFrom(&day));
     }
 
@@ -214,7 +214,7 @@ void TstCaptureController::setDayStampZeroIsDayFieldAbsentUnknownNullEmptyDate()
     Harness h;
     DayIdentityRow zero;
     zero.date = QDate(2026, 9, 28);
-    zero.shipTimeOffsetMin = 0;
+    zero.segmentTimeOffsetMin = 0;
     h.cap.setDayStamp(dayStampFrom(&zero));
     h.cap.startVoice();
     h.cap.stopVoice();
@@ -223,7 +223,7 @@ void TstCaptureController::setDayStampZeroIsDayFieldAbsentUnknownNullEmptyDate()
 
     DayIdentityRow absent;
     absent.date = QDate(2026, 9, 30);
-    absent.shipTimeOffsetMin = std::nullopt;
+    absent.segmentTimeOffsetMin = std::nullopt;
     h.cap.setDayStamp(dayStampFrom(&absent));
     h.cap.startVoice();
     h.cap.stopVoice();

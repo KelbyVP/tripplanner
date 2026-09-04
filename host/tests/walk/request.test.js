@@ -8,7 +8,7 @@
  *
  * THE ELIGIBILITY SPLIT, stated once
  * ----------------------------------
- * The engine's gate is truthiness over `requiredValues ["trip","port_name",
+ * The engine's gate is truthiness over `requiredValues ["trip","place_name",
  * "country","all_aboard"]`. Every sea day carries no country; New York
  * (embark) and Barcelona (disembark) carry a country but no all-aboard time,
  * so the fourth name drops them too. The engine enqueues NINE rows over the
@@ -53,7 +53,7 @@ function referenceDays() {
     id: "day" + (i + 1),
     date: d.date,
     kind: d.kind,
-    port_name: d.port_name,
+    place_name: d.place_name,
     country: d.country,
     // Keyed on kind, exactly as the seed keys it: "" on every day nobody goes
     // ashore on, which is what WALK_DESCRIPTOR.requiredValues now reads.
@@ -68,7 +68,7 @@ function halifax(extras = {}) {
     id: "day3",
     date: "2026-09-28",
     kind: "port",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     all_aboard: "16:30",
     trip: TRIP,
@@ -164,7 +164,7 @@ describe("eligibleDays -- the tool's kind test", () => {
   it("the reference itinerary offers exactly nine ports (expected)", () => {
     const ports = eligibleDays(referenceDays())
     assert.equal(ports.length, 9)
-    assert.deepEqual(ports.map((d) => d.port_name), [
+    assert.deepEqual(ports.map((d) => d.place_name), [
       "Halifax",
       "Sydney NS",
       "Ponta Delgada",
@@ -185,8 +185,8 @@ describe("eligibleDays -- the tool's kind test", () => {
     )
     // New York and Barcelona carry a country. The engine drops them anyway,
     // on all_aboard; this filter drops them on what they are.
-    assert.ok(dropped.some((d) => d.port_name === "New York"))
-    assert.ok(dropped.some((d) => d.port_name === "Barcelona"))
+    assert.ok(dropped.some((d) => d.place_name === "New York"))
+    assert.ok(dropped.some((d) => d.place_name === "Barcelona"))
   })
 
   it("a missing list or a null day is dropped, not thrown on (boundary)", () => {
@@ -196,7 +196,7 @@ describe("eligibleDays -- the tool's kind test", () => {
 })
 
 describe("walkEligibility", () => {
-  it("a port day with trip, port_name and country passes (expected)", () => {
+  it("a port day with trip, place_name and country passes (expected)", () => {
     assert.equal(walkEligibility(halifax()).ok, true)
   })
 
@@ -209,7 +209,7 @@ describe("walkEligibility", () => {
   it("a port day with no trip quotes requiredValues (error)", () => {
     const got = walkEligibility(halifax({ trip: "" }))
     assert.equal(got.ok, false)
-    assert.match(got.error, /trip, port_name, country, all_aboard/)
+    assert.match(got.error, /trip, place_name, country, all_aboard/)
     assert.match(got.error, /missing trip/)
   })
 
@@ -227,7 +227,7 @@ describe("walkEligibility", () => {
   it("every missing required value is named, not just the first (edge)", () => {
     const got = walkEligibility({ id: "dayX", kind: "port" })
     assert.equal(got.ok, false)
-    assert.match(got.error, /missing trip, port_name, country, all_aboard/)
+    assert.match(got.error, /missing trip, place_name, country, all_aboard/)
   })
 
   it("the refusal names the day it means (error)", () => {
@@ -241,7 +241,7 @@ describe("walkEligibility", () => {
     assert.match(got.error, /missing all_aboard/)
   })
 
-  it("a day with no port_name falls back to its date (edge)", () => {
+  it("a day with no place_name falls back to its date (edge)", () => {
     const got = walkEligibility({ id: "day9", kind: "port", date: "2026-10-04" })
     assert.equal(got.ok, false)
     assert.match(got.error, /days:day9/)
@@ -263,7 +263,7 @@ describe("walkEligibility", () => {
     const day = halifax({
       id: "day1",
       kind: "embark",
-      port_name: "New York",
+      place_name: "New York",
       country: "USA",
     })
     const got = walkEligibility(day)
@@ -337,7 +337,7 @@ describe("buildWalkRecord", () => {
         subject_collection: "days",
         subject_id: day.id,
         role: "ashore",
-        port_name: day.port_name,
+        place_name: day.place_name,
         country: day.country,
         date: day.date,
       },
@@ -360,7 +360,7 @@ describe("buildWalkRecord", () => {
     assert.equal(body.created_by, ACTOR)
     assert.equal(body.status, "requested")
     assert.equal(body.subject_key, "days:canada/halifax")
-    assert.equal(body.port_name, "Halifax")
+    assert.equal(body.place_name, "Halifax")
     assert.equal(body.country, "Canada")
     assert.equal(body.method_version, methodPack.pack_version)
     assert.equal(body.prompt_version, methodPack.prompt_version)
@@ -382,7 +382,7 @@ describe("buildWalkRecord", () => {
         subject_collection: "days",
         subject_id: day.id,
         role: "ashore",
-        port_name: day.port_name,
+        place_name: day.place_name,
         country: day.country,
         date: day.date,
       },
@@ -462,7 +462,7 @@ describe("requestWalk -- one subject", () => {
       id: "day1",
       date: "2026-09-26",
       kind: "embark",
-      port_name: "New York",
+      place_name: "New York",
       country: "USA",
       trip: TRIP,
       scope: "scope1",
@@ -511,7 +511,7 @@ describe("requestWalk -- one subject", () => {
     const pb = fakePb([halifax({ trip: "" })])
     const out = await requestWalk(pb, { subject: "days:day3" }, ACTOR)
     assert.equal(out.ok, false)
-    assert.match(out.error, /trip, port_name, country/)
+    assert.match(out.error, /trip, place_name, country/)
     assert.equal(pb.walks.length, 0)
   })
 
@@ -563,7 +563,7 @@ describe("requestWalk -- a whole trip", () => {
     const out = await requestWalk(pb, { trip: TRIP }, ACTOR)
     assert.equal(out.ok, true, out.error)
     assert.equal(out.rows.length, 9)
-    assert.deepEqual(out.rows.map((r) => r.port_name), [
+    assert.deepEqual(out.rows.map((r) => r.place_name), [
       "Halifax",
       "Sydney NS",
       "Ponta Delgada",
@@ -594,7 +594,7 @@ describe("requestWalk -- a whole trip", () => {
     const out = await requestWalk(pb, { trip: TRIP, limit: 1 }, ACTOR)
     assert.equal(out.ok, true)
     assert.equal(out.rows.length, 1)
-    assert.equal(out.rows[0].port_name, "Halifax")
+    assert.equal(out.rows[0].place_name, "Halifax")
     assert.equal(pb.walks.length, 1)
   })
 
@@ -608,7 +608,7 @@ describe("requestWalk -- a whole trip", () => {
 
   it("one ineligible day fails the whole pass rather than half-writing (error)", async () => {
     const days = referenceDays().map((d) =>
-      d.port_name === "Gibraltar" ? { ...d, country: "" } : d
+      d.place_name === "Gibraltar" ? { ...d, country: "" } : d
     )
     const pb = fakePb(days)
     const out = await requestWalk(pb, { trip: TRIP }, ACTOR)
@@ -622,7 +622,7 @@ describe("requestWalk -- a whole trip", () => {
 
   it("a day row that omits its own trip takes it from --trip (edge)", async () => {
     const days = referenceDays()
-      .filter((d) => d.port_name === "Halifax")
+      .filter((d) => d.place_name === "Halifax")
       .map((d) => ({ ...d, trip: "" }))
     const pb = fakePb(days)
     const out = await requestWalk(pb, { trip: TRIP }, ACTOR)

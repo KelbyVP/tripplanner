@@ -120,7 +120,7 @@ export function buildEscapeDayDrafts() {
   const days = timeline.expandCalendar(ESCAPE_START, ESCAPE_END, DAY_DEFS, "cruise")
   return days.map((day) =>
     Object.assign({}, day, ashoreDefFor(day.kind), {
-      ship_time_offset_min: escapeShipTimeOffsetMin(day.date),
+      segment_time_offset_min: escapeShipTimeOffsetMin(day.date),
     })
   )
 }
@@ -136,10 +136,10 @@ export function escapeDayBodies(owner) {
     trip: owner.tripId,
     date: day.date,
     kind: day.kind,
-    port_name: day.port_name,
+    place_name: day.place_name,
     country: day.country,
     currency: day.currency,
-    ship_time_offset_min: day.ship_time_offset_min,
+    segment_time_offset_min: day.segment_time_offset_min,
     // Brief 12 K13: all seven, on every row, every upsert. Omitting the empty
     // ones would leave a stale window on a day that became a sea day.
     arrival: day.arrival,

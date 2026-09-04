@@ -17,13 +17,13 @@ struct DayIdentityRow {
     QString id;
     QDate date;
     QString kind;              // days.kind -> TripData.dayKind
-    QString portName;          // days.port_name
+    QString portName;          // days.place_name
     QString country;           // days.country
     QString scope;
-    // days.ship_time_offset_min - persisted, K26. Optional because a clock has
+    // days.segment_time_offset_min - persisted, K26. Optional because a clock has
     // no meaningful zero to spend on "absent": 0 is UTC. tdd-01 6.4.3 C13 wants
     // nullopt, never 0, and DayRow has always declared it that way.
-    std::optional<int> shipTimeOffsetMin;
+    std::optional<int> segmentTimeOffsetMin;
     // Brief 12 K9 - persisted on last-good. Empty string / 0 / false when
     // absent. Seven named, typed fields, never an untyped extra bag.
     //

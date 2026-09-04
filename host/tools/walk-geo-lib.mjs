@@ -75,7 +75,7 @@ export function roundTo(value, places) {
  * The berth row for one port, matched on BOTH halves of the key, verbatim.
  *
  * The subject key is country-then-port (catalog.js WALK_OF.days), and the seed
- * writes `port_name` and `country` as literal strings, so the table is keyed on
+ * writes `place_name` and `country` as literal strings, so the table is keyed on
  * exactly those two strings with no normalizing, no case folding and no
  * trimming. A near match is not a match: "halifax" resolving to Halifax would
  * be the same guess-a-plausible-answer behaviour in a different coat.
@@ -84,7 +84,7 @@ export function findBerth(berths, country, portName) {
   const ports = (berths && berths.ports) || []
   for (let i = 0; i < ports.length; i++) {
     const row = ports[i]
-    if (row.country === String(country) && row.port_name === String(portName)) {
+    if (row.country === String(country) && row.place_name === String(portName)) {
       return row
     }
   }
@@ -203,7 +203,7 @@ function tenderMinutes(row, constants, packVersion) {
   }
   return failed(
     'port "' +
-      row.port_name +
+      row.place_name +
       '" is a tender port and walk pack ' +
       packVersion +
       " curates no tender allowance (tender_policy " +
@@ -215,7 +215,7 @@ function tenderMinutes(row, constants, packVersion) {
 /**
  * Minutes for one port, or a named error.
  *
- * @param {object} input pack, method_name, country, port_name
+ * @param {object} input pack, method_name, country, place_name
  * @returns {object} {ok:true, walk_min, taxi_min, basis, km, route_km,
  *                    tender_min, berth} | {ok:false, error}
  */
@@ -233,9 +233,9 @@ export function deriveWalk(input) {
     return failed("walk method " + methodName + " carries no constants block")
   }
   const country = i.country == null ? "" : String(i.country)
-  const portName = i.port_name == null ? "" : String(i.port_name)
+  const portName = i.place_name == null ? "" : String(i.place_name)
   if (country === "" || portName === "") {
-    return failed("walk geodesic needs a port_name and a country, and was given neither")
+    return failed("walk geodesic needs a place_name and a country, and was given neither")
   }
   const row = findBerth(pack.berths, country, portName)
   if (!row) {

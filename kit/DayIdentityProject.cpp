@@ -25,7 +25,7 @@ std::optional<int> numberFrom(const QJsonValue &value)
     return parsed;
 }
 
-/// days.ship_time_offset_min. Absent is nullopt, never 0: 0 is the ship running
+/// days.segment_time_offset_min. Absent is nullopt, never 0: 0 is the ship running
 /// on UTC, and C13 (tdd-01 6.4.3) forbids spending that value on "the server
 /// never said".
 std::optional<int> offsetMinutesFrom(const QJsonValue &value)
@@ -114,11 +114,11 @@ DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJso
     row.id = dayJson.value(QStringLiteral("id")).toString();
     row.date = parsePbDate(dayJson.value(QStringLiteral("date")).toString());
     row.kind = dayJson.value(QStringLiteral("kind")).toString();
-    row.portName = dayJson.value(QStringLiteral("port_name")).toString();
+    row.portName = dayJson.value(QStringLiteral("place_name")).toString();
     row.country = dayJson.value(QStringLiteral("country")).toString();
     row.scope = dayJson.value(QStringLiteral("scope")).toString();
-    row.shipTimeOffsetMin =
-        offsetMinutesFrom(dayJson.value(QStringLiteral("ship_time_offset_min")));
+    row.segmentTimeOffsetMin =
+        offsetMinutesFrom(dayJson.value(QStringLiteral("segment_time_offset_min")));
     // Brief 12 K9, the seven call-time columns, under the locked server names.
     // The clock FORMAT is copied verbatim: normalizing "8:00" here would erase
     // the K5 hide one layer down. Absent reads exactly like empty (K9 rule 2) -

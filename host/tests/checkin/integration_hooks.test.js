@@ -452,8 +452,8 @@ describe("live checkins", { skip: !hasPb }, () => {
       trip: fx.trip.id,
       date: "2026-10-07",
       kind: "port",
-      port_name: "Gibraltar",
-      ship_time_offset_min: 60,
+      place_name: "Gibraltar",
+      segment_time_offset_min: 60,
     })
     otherTrip = await admin.collection("trips").create({
       scope: fx.scope.id,
@@ -469,7 +469,7 @@ describe("live checkins", { skip: !hasPb }, () => {
       trip: otherTrip.id,
       date: "2027-01-02",
       kind: "sea",
-      ship_time_offset_min: 0,
+      segment_time_offset_min: 0,
     })
 
     // The render account, as it really is: a member of the scope with every

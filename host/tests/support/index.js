@@ -73,7 +73,7 @@ export async function createTrip(pb, body) {
 /**
  * A `days` row.
  *
- * `ship_time_offset_min` is defaulted here when the caller does not name it,
+ * `segment_time_offset_min` is defaulted here when the caller does not name it,
  * because the C13 guard (step 1.16, `catalog.REQUEST_BODY.days`) refuses a
  * create that leaves the offset unsaid - the column cannot tell an absent
  * offset from offset 0, so the REQUEST has to say which one it means. A test
@@ -82,7 +82,7 @@ export async function createTrip(pb, body) {
  */
 export async function createDay(pb, body) {
   const values = { ...body }
-  if (!("ship_time_offset_min" in values)) values.ship_time_offset_min = -240
+  if (!("segment_time_offset_min" in values)) values.segment_time_offset_min = -240
   return pb.collection("days").create(values)
 }
 
@@ -121,7 +121,6 @@ export async function bootstrap(opts = {}) {
       end: tripSpec.end ?? "2026-10-12",
     }
     if (tripSpec.reservation) body.reservation = tripSpec.reservation
-    if (tripSpec.ship) body.ship = tripSpec.ship
     trip = await createTrip(admin, body)
     await admin.collection("scopes").update(scope.id, { trip: trip.id })
     scope = await admin.collection("scopes").getOne(scope.id)

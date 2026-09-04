@@ -57,7 +57,7 @@ function checkCoordinate(issues, name, row, key, limit) {
 /**
  * The coordinates the deterministic method derives from.
  *
- * Keyed on the seed's verbatim `country` and `port_name`, because that is what
+ * Keyed on the seed's verbatim `country` and `place_name`, because that is what
  * the walk row carries and the derivation matches both halves exactly. A
  * duplicate key is refused rather than resolved: two rows for one port means
  * two answers, and picking the first would make which one wins an accident of
@@ -76,8 +76,8 @@ function checkBerths(issues, berths) {
       issues.push("berths.ports[" + i + "] is not an object")
       continue
     }
-    const name = String(row.port_name) + ", " + String(row.country)
-    for (const key of ["country", "port_name", "berth_label", "centre_label"]) {
+    const name = String(row.place_name) + ", " + String(row.country)
+    for (const key of ["country", "place_name", "berth_label", "centre_label"]) {
       if (!row[key] || typeof row[key] !== "string") {
         issues.push("berth " + name + " " + key + " is missing")
       }
@@ -101,7 +101,7 @@ function checkBerths(issues, berths) {
     if (CONFIDENCE[row.confidence] !== true) {
       issues.push("berth " + name + " confidence must be high, medium or low")
     }
-    const key = row.country + "|" + row.port_name
+    const key = row.country + "|" + row.place_name
     if (seen[key]) issues.push("berth " + name + " appears twice")
     seen[key] = true
   }

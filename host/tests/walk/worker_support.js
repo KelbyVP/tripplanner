@@ -41,7 +41,7 @@ export function requestedWalk(id, extras = {}) {
     subject_key: "days:canada/halifax",
     role: "ashore",
     trip: "trip1",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     prompt:
       "At the cruise port of Halifax, Canada: how many whole minutes does it " +

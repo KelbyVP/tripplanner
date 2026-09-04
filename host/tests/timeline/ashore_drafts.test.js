@@ -10,7 +10,7 @@
  * empty keys would leave a stale 16:30 on a day that became a sea day, and a
  * kind key survives an itinerary edit that no date table would.
  *
- * The offset column is NOT re-derived here. `ship_time_offset_min` is the
+ * The offset column is NOT re-derived here. `segment_time_offset_min` is the
  * pre-existing eighth column and tests/timeline/ship_time_offset.test.js
  * already asserts its value for all 17 rows. What is new, and what this file
  * asserts, is that the seven ride in the SAME body as the offset - eight
@@ -160,7 +160,7 @@ describe("Escape day drafts carry the ashore window", () => {
 describe("Escape day seed bodies carry eight columns per row", () => {
   const bodies = escapeDayBodies(OWNER)
 
-  it("rides the seven beside ship_time_offset_min in one body (expected)", () => {
+  it("rides the seven beside segment_time_offset_min in one body (expected)", () => {
     assert.equal(bodies.length, 17)
     for (const body of bodies) {
       for (const key of ASHORE_KEYS) {
@@ -170,7 +170,7 @@ describe("Escape day seed bodies carry eight columns per row", () => {
         )
       }
       assert.equal(
-        typeof body.ship_time_offset_min,
+        typeof body.segment_time_offset_min,
         "number",
         `${body.date} seed body drops the offset`
       )

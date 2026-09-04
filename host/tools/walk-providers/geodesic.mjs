@@ -11,7 +11,7 @@
  * --------------------------------------------
  * `prompt` is a question written for a language model; parsing a port back out
  * of that sentence would make the answer depend on prose. The port arrives as
- * data instead: the worker merges the row's own `port_name` and `country`
+ * data instead: the worker merges the row's own `place_name` and `country`
  * columns into the params bag it already passes, so the contract
  * `generate({prompt, seed, params})` does not widen.
  *
@@ -49,7 +49,7 @@ export async function generate(input, pack) {
     pack: usedPack,
     method_name: methodName,
     country: params.country,
-    port_name: params.port_name,
+    place_name: params.place_name,
   })
   // A named error, never a default and never a guessed distance: the worker
   // writes it to the row's `error` column and the port stays unanswered.
@@ -66,7 +66,7 @@ export async function generate(input, pack) {
     params: {
       method: methodName,
       pack_version: usedPack.pack_version,
-      port_name: berth.port_name,
+      place_name: berth.place_name,
       country: berth.country,
       berth_label: berth.berth_label,
       berth_lat: berth.berth_lat,

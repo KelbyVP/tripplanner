@@ -14,7 +14,7 @@
  * in `requiredValues`, so the engine and the request tool agree on the same
  * nine days without the engine ever reading `kind`.
  *
- * The bound on that gate: `dirtyOn` stays ["country", "port_name"] on purpose,
+ * The bound on that gate: `dirtyOn` stays ["country", "place_name"] on purpose,
  * so a day that gains an all-aboard time later, with its port unmoved, is not
  * re-enqueued by the day write itself. A full pass of host/tools/walk-request.mjs
  * picks it up; walk minutes are a property of the place, and a Brief 12
@@ -74,7 +74,7 @@ function halifax(over) {
     trip: TRIP,
     date: "2026-09-28",
     kind: "port",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     all_aboard: "16:30",
     scope: "scopeA",
@@ -145,7 +145,7 @@ describe("a port day enqueues one walk row", () => {
       assert.equal(row.get("role"), "ashore")
       assert.equal(row.get("subject_key"), "days:canada/halifax")
       assert.equal(row.get("trip"), TRIP)
-      assert.equal(row.get("port_name"), "Halifax")
+      assert.equal(row.get("place_name"), "Halifax")
       assert.equal(row.get("country"), "Canada")
       assert.equal(row.get("scope"), "scopeA")
       assert.equal(row.get("created_by"), "user1")
@@ -172,13 +172,13 @@ describe("a port day enqueues one walk row", () => {
           created_by: "user1",
           date: def.date,
           kind: def.kind,
-          port_name: def.port_name,
+          place_name: def.place_name,
           country: def.country,
           // The seeded window, keyed on kind exactly as the seed keys it.
           all_aboard: ashoreDefFor(def.kind).all_aboard,
         })
       })
-      const ports = app.walks.map((w) => w.port_name).sort()
+      const ports = app.walks.map((w) => w.place_name).sort()
       assert.equal(app.walks.length, 9)
       assert.deepEqual(ports, [
         "Gibraltar",
@@ -198,13 +198,13 @@ describe("a port day enqueues one walk row", () => {
         assert.equal(ports.includes(name), false, "a non-call day enqueued: " + name)
       }
       // Not one sea day. Every one of them carries country "" as well.
-      const seaNames = DAY_DEFS.filter((d) => d.kind === "sea").map((d) => d.port_name)
+      const seaNames = DAY_DEFS.filter((d) => d.kind === "sea").map((d) => d.place_name)
       for (const name of seaNames) {
         assert.equal(ports.includes(name), false, "a sea day enqueued: " + name)
       }
       assert.equal(seaNames.length, 6)
       // The engine's nine and the request tool's nine are the same nine.
-      const toolPorts = DAY_DEFS.filter((d) => d.kind === "port").map((d) => d.port_name)
+      const toolPorts = DAY_DEFS.filter((d) => d.kind === "port").map((d) => d.place_name)
       assert.deepEqual(ports, toolPorts.slice().sort())
     })
   })
@@ -213,7 +213,7 @@ describe("a port day enqueues one walk row", () => {
     withRecordType(() => {
       const app = fakeApp()
       const previous = halifax()
-      // dirtyOn is ["country", "port_name"]. A Brief 12 ashore-time edit and a
+      // dirtyOn is ["country", "place_name"]. A Brief 12 ashore-time edit and a
       // date fix both leave the walk row alone; defaulting dirtyOn to `facts`
       // would have re-enqueued on both.
       const ashore = enqueueDay(app, halifax({ all_aboard: "17:00" }), previous)
@@ -223,7 +223,7 @@ describe("a port day enqueues one walk row", () => {
       assert.equal(dated.skipped, true)
       assert.equal(app.saved.length, 0)
       // A port rename is a different place, so that one does enqueue.
-      const moved = enqueueDay(app, halifax({ port_name: "Sydney NS" }), previous)
+      const moved = enqueueDay(app, halifax({ place_name: "Sydney NS" }), previous)
       assert.equal(moved.ok, true, moved.error)
       assert.equal(moved.action, "create")
     })
@@ -268,7 +268,7 @@ describe("a port day enqueues one walk row", () => {
       const app = fakeApp()
       // requiredValues truthiness, not a kind test: this row says kind "port".
       assert.equal(enqueueDay(app, halifax({ country: "" })).skipped, true)
-      assert.equal(enqueueDay(app, halifax({ port_name: "" })).skipped, true)
+      assert.equal(enqueueDay(app, halifax({ place_name: "" })).skipped, true)
       assert.equal(enqueueDay(app, halifax({ trip: "" })).skipped, true)
       assert.equal(enqueueDay(app, halifax({ id: "" })).skipped, true)
       assert.equal(app.saved.length, 0)
@@ -290,7 +290,7 @@ describe("a port day enqueues one walk row", () => {
       assert.equal(none.all_aboard, "")
       const embark = enqueueDay(
         app,
-        halifax({ id: "day0", kind: "embark", port_name: "New York", country: "USA", ...none })
+        halifax({ id: "day0", kind: "embark", place_name: "New York", country: "USA", ...none })
       )
       assert.equal(embark.skipped, true)
       assert.equal(app.saved.length, 0)
@@ -301,7 +301,7 @@ describe("a port day enqueues one walk row", () => {
         halifax({
           id: "day0",
           kind: "embark",
-          port_name: "New York",
+          place_name: "New York",
           country: "USA",
           ...ashoreDefFor("port"),
         })
@@ -426,7 +426,7 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-09-28",
       kind: "port",
-      port_name: `Halifax ${stamp}`,
+      place_name: `Halifax ${stamp}`,
       country: "Canada",
       // The fourth requiredValue. A day with no all-aboard time is not a shore
       // stop, so the live path needs it too.
@@ -438,7 +438,7 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
     assert.equal(rows[0].scope, scope.id)
     assert.equal(rows[0].trip, trip.id)
     assert.equal(rows[0].role, "ashore")
-    assert.equal(rows[0].port_name, `Halifax ${stamp}`)
+    assert.equal(rows[0].place_name, `Halifax ${stamp}`)
     assert.equal(rows[0].country, "Canada")
     // 012's autodate pair, on the collection the comparators will sort on.
     assert.ok(rows[0].created, "walks row has no created stamp")
@@ -452,7 +452,7 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-09-30",
       kind: "sea",
-      port_name: `Atlantic crossing ${stamp}`,
+      place_name: `Atlantic crossing ${stamp}`,
       country: "",
     })
     assert.deepEqual(await walksFor(day.id), [])
@@ -465,7 +465,7 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-10-06",
       kind: "port",
-      port_name: `Madeira ${stamp}`,
+      place_name: `Madeira ${stamp}`,
       country: "Portugal",
       all_aboard: "16:30",
     })
@@ -505,7 +505,7 @@ describe("a live day write enqueues a live walk row", { skip: !hasPb }, () => {
       trip: otherTrip.id,
       date: "2026-10-07",
       kind: "port",
-      port_name: `Gibraltar ${stamp}`,
+      place_name: `Gibraltar ${stamp}`,
       country: "UK territory",
       all_aboard: "16:30",
     })

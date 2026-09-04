@@ -87,7 +87,6 @@ export async function seedReferenceTrip(baseUrl, admin) {
     start: "2026-09-26",
     end: "2026-10-12",
     reservation: "65851725",
-    ship: "Norwegian Escape",
   })
   await pb.collection("scopes").update(scopeA.id, {
     trip: trip.id,
@@ -142,6 +141,9 @@ export async function seedReferenceTrip(baseUrl, admin) {
       start: "2026-09-26",
       end: "2026-10-12",
       operator: "Norwegian Cruise Line",
+      // The vehicle belongs to the segment, not the trip (step G.5). It was
+      // `trips.ship`, which could name only one of this trip's two conveyances.
+      vehicle_name: "Norwegian Escape",
     },
     {
       scope: sc("A"),
@@ -151,6 +153,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       start: "2026-10-12",
       end: "2026-10-13",
       operator: "TBD homebound",
+      vehicle_name: "",
     },
   ])
 
@@ -671,7 +674,7 @@ export async function seedReferenceTrip(baseUrl, admin) {
       scope: sc("A"),
       created_by: kelby.id,
       entity_ref: `days/${dayByDate(days, "2026-10-08").id}`,
-      field: "port_name",
+      field: "place_name",
       versions: [
         { by: kelby.id, value: "Motril" },
         { by: clint.id, value: "Motril Marina" },

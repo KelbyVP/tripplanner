@@ -51,7 +51,7 @@ LeaveByInputs halifax()
     LeaveByInputs in;
     in.dayKind = QStringLiteral("port");
     in.date = QDate(2026, 9, 28);
-    in.shipTimeOffsetMin = -180;
+    in.segmentTimeOffsetMin = -180;
     in.allAboardMin = 990;
     in.packHit = true;
     in.walkMin = 18;
@@ -348,7 +348,7 @@ void TstLeaveByEngine::anAbsentOffsetBlocksTheClockAndKeepsTheNumeral()
     // ship-time minute arithmetic with no clock read in it, so an unknown offset
     // cannot make it wrong.
     LeaveByInputs in = halifax();
-    in.shipTimeOffsetMin.reset();
+    in.segmentTimeOffsetMin.reset();
     const LeaveBySnapshot out = computeLeaveBy(in, shipClockAt(887), QDateTime());
     QVERIFY(out.hasLeaveBy);
     QCOMPARE(out.leaveByText, QStringLiteral("3:57"));
@@ -363,7 +363,7 @@ void TstLeaveByEngine::anAbsentOffsetOnASeaDayStillNamesTheUnknownClock()
 {
     LeaveByInputs in = halifax();
     in.dayKind = QStringLiteral("sea");
-    in.shipTimeOffsetMin.reset();
+    in.segmentTimeOffsetMin.reset();
     const LeaveBySnapshot out = computeLeaveBy(in, shipClockAt(887), QDateTime());
     QVERIFY(!out.hasLeaveBy);
     QVERIFY(!out.slackLive);
@@ -651,8 +651,8 @@ void TstLeaveByEngine::theInputsHashIsStableAndFieldSensitive()
     LeaveByInputs v = halifax();
     v.dayKind = QStringLiteral("sea");                       variants.append(v);
     v = halifax(); v.date = QDate(2026, 9, 29);              variants.append(v);
-    v = halifax(); v.shipTimeOffsetMin = -120;               variants.append(v);
-    v = halifax(); v.shipTimeOffsetMin.reset();              variants.append(v);
+    v = halifax(); v.segmentTimeOffsetMin = -120;               variants.append(v);
+    v = halifax(); v.segmentTimeOffsetMin.reset();              variants.append(v);
     v = halifax(); v.allAboardMin = 991;                     variants.append(v);
     v = halifax(); v.allAboardMin.reset();                   variants.append(v);
     v = halifax(); v.arrivalMin = 480;                       variants.append(v);
@@ -745,7 +745,7 @@ void TstLeaveByEngine::theInputsCarryNoGangwayOpenAndNoTenderOut()
     QVERIFY(!header.contains(QStringLiteral("tenderOut")));
     // And the terms that must be there, so a silent rename cannot pass the two
     // absences above.
-    for (const QString &field : {QStringLiteral("dayKind"), QStringLiteral("shipTimeOffsetMin"),
+    for (const QString &field : {QStringLiteral("dayKind"), QStringLiteral("segmentTimeOffsetMin"),
                                  QStringLiteral("allAboardMin"), QStringLiteral("arrivalMin"),
                                  QStringLiteral("tenderBackMin"),
                                  QStringLiteral("gangwayQueueMin"), QStringLiteral("packHit"),

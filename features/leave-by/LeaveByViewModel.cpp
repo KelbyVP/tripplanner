@@ -301,7 +301,7 @@ LeaveBySnapshot LeaveByViewModel::compute()
     if (const DayRow *day = m_repo ? m_repo->visibleDay() : nullptr) {
         in.dayKind = day->kind;
         in.date = day->date;
-        in.shipTimeOffsetMin = day->shipTimeOffsetMin;
+        in.segmentTimeOffsetMin = day->segmentTimeOffsetMin;
         in.allAboardMin = day->allAboardMin;
         in.arrivalMin = day->arrivalMin;
         in.tender = day->tender;

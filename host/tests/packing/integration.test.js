@@ -102,7 +102,7 @@ describe("packing integration (Brief 07)", { skip: !hasPb }, () => {
           trip: trip.id,
           date: d.date,
           kind: d.kind,
-          port_name: d.port_name || "",
+          place_name: d.place_name || "",
           country: d.country || "",
           currency: d.currency || "",
         })

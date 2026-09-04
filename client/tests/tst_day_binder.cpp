@@ -240,7 +240,7 @@ void TstDayBinder::tripWindowFromAppendsC45ClosingDay()
         DayRow row;
         row.date = d;
         row.id = QStringLiteral("day_") + d.toString(Qt::ISODate);
-        row.shipTimeOffsetMin = 120;
+        row.segmentTimeOffsetMin = 120;
         days.append(row);
     }
     QCOMPARE(days.size(), 17);
@@ -263,7 +263,7 @@ void TstDayBinder::tripWindowFromAppendsC45ClosingDay()
     DayRow already;
     already.date = QDate(2026, 10, 13);
     already.id = QStringLiteral("kept");
-    already.shipTimeOffsetMin = 90;
+    already.segmentTimeOffsetMin = 90;
     QVector<DayRow> withClose = days;
     withClose.insert(0, already);
     const TripWindow present = tripWindowFrom(withClose);

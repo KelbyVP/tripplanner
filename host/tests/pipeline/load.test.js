@@ -91,7 +91,7 @@ describe("mergeParent folds the named fields only", () => {
     const merged = load.mergeParent(
       { label: "Breakfast" },
       {
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "",
         date: new Date(Date.UTC(2026, 8, 29)),
         trip: { id: "trip9" },
@@ -100,7 +100,7 @@ describe("mergeParent folds the named fields only", () => {
     )
     assert.deepEqual(merged, {
       label: "Breakfast",
-      port_name: "Halifax",
+      place_name: "Halifax",
       date: "2026-09-29",
       trip: "trip9",
     })
@@ -108,8 +108,8 @@ describe("mergeParent folds the named fields only", () => {
 
   it("a null parent, a null target, and a non-list leave the facts alone (boundary)", () => {
     assert.deepEqual(load.mergeParent({ a: 1 }, null, PARENT.merge), { a: 1 })
-    assert.deepEqual(load.mergeParent(null, { port_name: "X" }, PARENT.merge), { port_name: "X" })
-    assert.deepEqual(load.mergeParent({ a: 1 }, { port_name: "X" }, "port_name"), { a: 1 })
+    assert.deepEqual(load.mergeParent(null, { place_name: "X" }, PARENT.merge), { place_name: "X" })
+    assert.deepEqual(load.mergeParent({ a: 1 }, { place_name: "X" }, "place_name"), { a: 1 })
   })
 })
 

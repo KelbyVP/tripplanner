@@ -1,7 +1,7 @@
 /**
  * Escape ship-time offset table (design brief 13 Q3 override).
  *
- * Product spec 6.4 derives ship time as UTC plus days.ship_time_offset_min.
+ * Product spec 6.4 derives ship time as UTC plus days.segment_time_offset_min.
  * A literal 0 makes every leave-by alarm compute against UTC. In Europe that
  * is two hours wrong. These tests pin the real table and both seed writers.
  */
@@ -39,11 +39,11 @@ describe("Escape ship time offset table", () => {
     const days = buildEscapeDayDrafts()
     assert.equal(days.length, 17)
     for (const day of days) {
-      const offset = day.ship_time_offset_min
+      const offset = day.segment_time_offset_min
       assert.equal(
         typeof offset,
         "number",
-        `${day.date} has no numeric ship_time_offset_min`
+        `${day.date} has no numeric segment_time_offset_min`
       )
       assert.ok(Number.isFinite(offset), `${day.date} offset is not finite`)
     }
@@ -91,7 +91,7 @@ describe("Escape ship time offset table", () => {
     for (const call of PORT_LOCAL_OFFSET_MIN) {
       const def = DAY_DEFS.find((d) => d.date === call.date)
       assert.ok(def, `no DAY_DEF for ${call.date}`)
-      assert.equal(def.port_name, call.port)
+      assert.equal(def.place_name, call.port)
     }
   })
 
@@ -99,7 +99,7 @@ describe("Escape ship time offset table", () => {
     const days = buildEscapeDayDrafts()
     for (let i = 1; i < days.length; i++) {
       assert.ok(
-        days[i].ship_time_offset_min >= days[i - 1].ship_time_offset_min,
+        days[i].segment_time_offset_min >= days[i - 1].segment_time_offset_min,
         `${days[i].date} moves the clock back`
       )
     }
@@ -107,8 +107,8 @@ describe("Escape ship time offset table", () => {
 
   it("advances 360 minutes in total, New York to Barcelona", () => {
     const days = buildEscapeDayDrafts()
-    const first = days[0].ship_time_offset_min
-    const last = days[days.length - 1].ship_time_offset_min
+    const first = days[0].segment_time_offset_min
+    const last = days[days.length - 1].segment_time_offset_min
     assert.equal(first, -240)
     assert.equal(last, 120)
     assert.equal(last - first, 360)
@@ -122,11 +122,11 @@ describe("Escape ship time offset table", () => {
       const before = CALL_DATES.filter((d) => d < day.date).pop()
       const after = CALL_DATES.find((d) => d > day.date)
       assert.ok(
-        day.ship_time_offset_min >= escapeShipTimeOffsetMin(before),
+        day.segment_time_offset_min >= escapeShipTimeOffsetMin(before),
         `${day.date} sits behind the port it left`
       )
       assert.ok(
-        day.ship_time_offset_min <= escapeShipTimeOffsetMin(after),
+        day.segment_time_offset_min <= escapeShipTimeOffsetMin(after),
         `${day.date} runs ahead of the port it reaches`
       )
     }
@@ -194,7 +194,7 @@ describe("Escape day seed bodies", () => {
       assert.equal(body.created_by, "kelby00000000000")
       assert.equal(body.trip, "trip000000000000")
       assert.equal(
-        body.ship_time_offset_min,
+        body.segment_time_offset_min,
         escapeShipTimeOffsetMin(body.date),
         `${body.date} seed row lost the offset`
       )
@@ -214,7 +214,7 @@ describe("Escape day seed bodies", () => {
     assert.equal(european.length, 7)
     for (const body of european) {
       assert.notEqual(
-        body.ship_time_offset_min,
+        body.segment_time_offset_min,
         0,
         `${body.date} still seeds UTC`
       )
@@ -229,7 +229,7 @@ describe("Escape day seed bodies", () => {
     })
     const gib = bodies.find((b) => b.date === "2026-10-07")
     assert.equal(gib.kind, "port")
-    assert.equal(gib.port_name, "Gibraltar")
+    assert.equal(gib.place_name, "Gibraltar")
     assert.equal(gib.country, "UK territory")
     assert.equal(gib.currency, "GBP")
   })

@@ -9,8 +9,8 @@ DayStamp dayStampFrom(const DayIdentityRow *day)
     out.date = day->date.toString(Qt::ISODate);
     out.dayId = day->id;
     out.portName = day->portName;
-    if (day->shipTimeOffsetMin.has_value()) {
-        out.shipOffsetMin = *day->shipTimeOffsetMin;
+    if (day->segmentTimeOffsetMin.has_value()) {
+        out.shipOffsetMin = *day->segmentTimeOffsetMin;
         out.offsetSource = QStringLiteral("day_field");
     }
     return out;

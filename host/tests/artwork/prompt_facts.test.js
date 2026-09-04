@@ -48,7 +48,7 @@ describe("subjectFacts", () => {
     const facts = lib.subjectFacts("days", HALIFAX_ROW, DAYS_SPEC)
     assert.deepEqual(
       facts.map((f) => f.name),
-      ["port_name", "country", "kind", "date"]
+      ["place_name", "country", "kind", "date"]
     )
     assert.equal(facts[0].value, "Halifax")
   })
@@ -56,10 +56,10 @@ describe("subjectFacts", () => {
   it("skips empty null and undefined values (edge)", () => {
     const facts = lib.subjectFacts(
       "days",
-      { port_name: "Halifax", country: "", kind: null, date: undefined },
+      { place_name: "Halifax", country: "", kind: null, date: undefined },
       DAYS_SPEC
     )
-    assert.deepEqual(facts, [{ name: "port_name", value: "Halifax" }])
+    assert.deepEqual(facts, [{ name: "place_name", value: "Halifax" }])
   })
 
   it("a field outside facts is absent (edge)", () => {
@@ -92,7 +92,7 @@ describe("subjectKey", () => {
     assert.equal(
       lib.subjectKey(
         "days",
-        { country: "", port_name: "Atlantic crossing", kind: "sea" },
+        { country: "", place_name: "Atlantic crossing", kind: "sea" },
         DAYS_SPEC
       ),
       "days:/atlantic-crossing"
@@ -100,7 +100,7 @@ describe("subjectKey", () => {
     assert.equal(
       lib.subjectKey(
         "days",
-        { country: "", port_name: "Atlantic", kind: "sea" },
+        { country: "", place_name: "Atlantic", kind: "sea" },
         DAYS_SPEC
       ),
       "days:/atlantic"
@@ -108,12 +108,12 @@ describe("subjectKey", () => {
   })
 
   it("accents and spaces become an ASCII slug, stable (edge)", () => {
-    const row = { country: "Portugal", port_name: "Ponta Delgada" }
+    const row = { country: "Portugal", place_name: "Ponta Delgada" }
     assert.equal(
       lib.subjectKey("days", row, DAYS_SPEC),
       "days:portugal/ponta-delgada"
     )
-    const accented = { country: "Portugal", port_name: "São Miguel" }
+    const accented = { country: "Portugal", place_name: "São Miguel" }
     const a = lib.subjectKey("days", accented, DAYS_SPEC)
     const b = lib.subjectKey("days", accented, DAYS_SPEC)
     assert.equal(a, "days:portugal/sao-miguel")
@@ -233,7 +233,7 @@ describe("derivePrompt", () => {
     assert.doesNotMatch(pool.prompt, /a ship dining room/)
   })
 
-  it("sea day with no port_name has no empty fragment and no double comma (edge)", () => {
+  it("sea day with no place_name has no empty fragment and no double comma (edge)", () => {
     const facts = lib.subjectFacts(
       "days",
       { country: "Atlantic", kind: "sea", date: "2026-10-01" },
@@ -255,7 +255,7 @@ describe("derivePrompt", () => {
     assert.equal(lib.renderFact("kind", "port"), "a harbour town")
     assert.equal(lib.renderFact("missing_fact", "x"), "")
     assert.equal(lib.renderFact("date", "2026-09-29"), "")
-    assert.equal(lib.renderFact("port_name", null), "")
+    assert.equal(lib.renderFact("place_name", null), "")
     pack.fact_phrases.bogus_mode = { mode: "other" }
     try {
       assert.equal(lib.renderFact("bogus_mode", "x"), "")
@@ -316,7 +316,7 @@ describe("derivePrompt", () => {
       date: "2026-09-29",
       start: "08:00",
       kind: "other",
-      port_name: "Halifax",
+      place_name: "Halifax",
     })
     assert.equal(ctx.season, "early autumn light")
     assert.equal(ctx.timeOfDay, "morning")
@@ -324,7 +324,7 @@ describe("derivePrompt", () => {
       occasionContext({
         start: "08:00",
         kind: "dinner",
-        port_name: "Halifax",
+        place_name: "Halifax",
       }).timeOfDay,
       "morning"
     )
@@ -332,29 +332,29 @@ describe("derivePrompt", () => {
       occasionContext({
         start: "10:00",
         kind: "pool",
-        port_name: "Atlantic",
+        place_name: "Atlantic",
       }).timeOfDay,
       "morning"
     )
     assert.equal(ctx.place, "set in Halifax on 2026-09-29")
     assert.equal(
-      occasionContext({ port_name: "Halifax" }).place,
+      occasionContext({ place_name: "Halifax" }).place,
       "set in Halifax"
     )
     assert.notEqual(
       occasionContext({
-        port_name: "Atlantic crossing",
+        place_name: "Atlantic crossing",
         date: "2026-10-01",
       }).place,
       occasionContext({
-        port_name: "Atlantic crossing",
+        place_name: "Atlantic crossing",
         date: "2026-10-02",
       }).place
     )
     assert.match(ctx.composition, /that event filling the frame/)
     assert.doesNotMatch(ctx.composition, /landmark/)
     assert.equal(occasionContext(null).place, undefined)
-    assert.equal(lib.contextFromSubject({ port_name: "Halifax", kind: "port" }).place, undefined)
+    assert.equal(lib.contextFromSubject({ place_name: "Halifax", kind: "port" }).place, undefined)
   })
 
   it("occasion prompt puts the event first, not a harbour landmark (expected)", () => {
@@ -366,7 +366,7 @@ describe("derivePrompt", () => {
       dress_code: "casual",
       date: "2026-09-29",
       start: "08:00",
-      port_name: "Halifax",
+      place_name: "Halifax",
     }
     const facts = lib.subjectFacts("occasions", row, spec)
     const ctx = occasionContext(row)
@@ -389,7 +389,7 @@ describe("derivePrompt", () => {
       dress_code: "casual",
       date: "2026-10-02",
       start: "21:00",
-      port_name: "Atlantic",
+      place_name: "Atlantic",
     }
     const facts = lib.subjectFacts("occasions", row, spec)
     const ctx = occasionContext(row)
@@ -531,7 +531,7 @@ describe("deriveBundleKey", () => {
     assert.equal(
       lib.deriveBundleKey({
         date: "2026-09-29",
-        port_name: "Halifax",
+        place_name: "Halifax",
         trip_start: "2026-09-26",
       }),
       "day4-halifax"
@@ -540,7 +540,7 @@ describe("deriveBundleKey", () => {
 
   it("keeps an explicit bundle_key (edge)", () => {
     assert.equal(
-      lib.deriveBundleKey({ bundle_key: "day4-halifax", port_name: "Other" }),
+      lib.deriveBundleKey({ bundle_key: "day4-halifax", place_name: "Other" }),
       "day4-halifax"
     )
   })
@@ -551,7 +551,7 @@ describe("copySubjectFacts and readPromptContext", () => {
     const subject = {
       get(name) {
         if (name === "date") return new Date("2026-09-29T15:00:00Z")
-        if (name === "port_name") return "Halifax"
+        if (name === "place_name") return "Halifax"
         if (name === "country") return "Canada"
         if (name === "kind") return "port"
         return ""
@@ -559,7 +559,7 @@ describe("copySubjectFacts and readPromptContext", () => {
     }
     const merged = { subject_collection: "days" }
     lib.copySubjectFacts(merged, subject, DAYS_SPEC)
-    assert.equal(merged.port_name, "Halifax")
+    assert.equal(merged.place_name, "Halifax")
     assert.equal(merged.date, "2026-09-29")
     assert.equal(merged.kind, "port")
   })
@@ -567,16 +567,16 @@ describe("copySubjectFacts and readPromptContext", () => {
   it("on a null subject leaves facts unset (boundary)", () => {
     const merged = { subject_collection: "days" }
     lib.copySubjectFacts(merged, null, DAYS_SPEC)
-    assert.equal(merged.port_name, undefined)
+    assert.equal(merged.place_name, undefined)
     const fromPlain = lib.copySubjectFacts(
       null,
-      { port_name: "Halifax", date: new Date("2026-09-29T00:00:00Z") },
+      { place_name: "Halifax", date: new Date("2026-09-29T00:00:00Z") },
       DAYS_SPEC
     )
-    assert.equal(fromPlain.port_name, "Halifax")
+    assert.equal(fromPlain.place_name, "Halifax")
     assert.equal(fromPlain.date, "2026-09-29")
-    const noFacts = lib.copySubjectFacts({}, { port_name: "Halifax" }, null)
-    assert.equal(noFacts.port_name, undefined)
+    const noFacts = lib.copySubjectFacts({}, { place_name: "Halifax" }, null)
+    assert.equal(noFacts.place_name, undefined)
   })
 
   it("copies subjectKey fields and relation ids (edge)", () => {
@@ -620,9 +620,9 @@ describe("copySubjectFacts and readPromptContext", () => {
     const mergeInto = (target, parent) => load.mergeParent(target, parent, parentSpec.merge)
     const merged = mergeInto(
       { label: "Breakfast" },
-      { port_name: "Halifax", country: "Canada", date: "2026-09-29", trip: "trip1" }
+      { place_name: "Halifax", country: "Canada", date: "2026-09-29", trip: "trip1" }
     )
-    assert.equal(merged.port_name, "Halifax")
+    assert.equal(merged.place_name, "Halifax")
     assert.equal(merged.country, "Canada")
     assert.equal(merged.date, "2026-09-29")
     assert.equal(merged.trip, "trip1")
@@ -631,14 +631,14 @@ describe("copySubjectFacts and readPromptContext", () => {
       {},
       {
         get(name) {
-          if (name === "port_name") return "Sydney"
+          if (name === "place_name") return "Sydney"
           if (name === "date") return new Date("2026-09-29T00:00:00Z")
           if (name === "trip") return { id: "trip9" }
           return ""
         },
       }
     )
-    assert.equal(fromGet.port_name, "Sydney")
+    assert.equal(fromGet.place_name, "Sydney")
     assert.equal(fromGet.date, "2026-09-29")
     assert.equal(fromGet.trip, "trip9")
   })

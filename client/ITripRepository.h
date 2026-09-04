@@ -54,7 +54,7 @@ struct DayRow {
     QString country;
     QString portTitle;
     int dayNumber{0};
-    std::optional<int> shipTimeOffsetMin;
+    std::optional<int> segmentTimeOffsetMin;
     std::optional<int> allAboardMin;
     std::optional<int> arrivalMin;
     std::optional<int> gangwayOpenMin;
@@ -108,7 +108,7 @@ inline DayRow dayRowFrom(const TripData &data)
     // Brief 13 C1. The offset arrives already as minutes, so it is a copy and
     // not a parse; only the Halifax day carries one, which is what lets the
     // other sixteen days exercise K7's blocked clock from the same fixture.
-    row.shipTimeOffsetMin = data.shipTimeOffsetMin;
+    row.segmentTimeOffsetMin = data.segmentTimeOffsetMin;
     // The fixture carries no arrival and no tender numbers, so arrivalMin stays
     // absent and the three durations stay 0 on this path.
     return row;

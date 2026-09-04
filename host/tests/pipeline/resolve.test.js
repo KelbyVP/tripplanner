@@ -43,11 +43,11 @@ describe("asId and fieldValue", () => {
 
   it("read through get, fall back on a throw, and read a plain object (edge)", () => {
     assert.equal(resolve.fieldValue(null, "x"), undefined)
-    assert.equal(resolve.fieldValue({ port_name: "Halifax" }, "port_name"), "Halifax")
-    assert.equal(resolve.fieldValue(rec({ id: "d1", port_name: "Halifax" }), "port_name"), "Halifax")
+    assert.equal(resolve.fieldValue({ place_name: "Halifax" }, "place_name"), "Halifax")
+    assert.equal(resolve.fieldValue(rec({ id: "d1", place_name: "Halifax" }), "place_name"), "Halifax")
     assert.equal(resolve.fieldValue(rec({ id: "d1" }), "id"), "d1")
-    const throwing = { id: "d9", port_name: "Sydney", get() { throw new Error("boom") } }
-    assert.equal(resolve.fieldValue(throwing, "port_name"), "Sydney")
+    const throwing = { id: "d9", place_name: "Sydney", get() { throw new Error("boom") } }
+    assert.equal(resolve.fieldValue(throwing, "place_name"), "Sydney")
     assert.equal(resolve.fieldValue({ get: () => "via get" }, "kind"), "via get")
   })
 })
@@ -83,7 +83,7 @@ describe("project is spec.project, not a per-subject function", () => {
     const row = resolve.project(
       rec({
         id: "day4",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         kind: "port",
         date: "2026-09-29",
@@ -98,7 +98,7 @@ describe("project is spec.project, not a per-subject function", () => {
       "date",
       "id",
       "kind",
-      "port_name",
+      "place_name",
       "scope",
     ])
     assert.equal(row.id, "day4")
@@ -154,14 +154,14 @@ describe("project is spec.project, not a per-subject function", () => {
 })
 
 describe("dirty is a third list, never facts", () => {
-  it("days move on country or port_name only (expected)", () => {
-    const day = { country: "Canada", port_name: "Halifax", kind: "port", date: "2026-09-29" }
+  it("days move on country or place_name only (expected)", () => {
+    const day = { country: "Canada", place_name: "Halifax", kind: "port", date: "2026-09-29" }
     assert.equal(resolve.dirty(day, null, DAYS.dirtyOn), true, "no previous is dirty")
     assert.equal(resolve.dirty(day, { ...day }, DAYS.dirtyOn), false)
     assert.equal(resolve.dirty(day, { ...day, kind: "sea" }, DAYS.dirtyOn), false)
     assert.equal(resolve.dirty(day, { ...day, date: "2026-10-01" }, DAYS.dirtyOn), false)
     assert.equal(resolve.dirty(day, { ...day, country: "Portugal" }, DAYS.dirtyOn), true)
-    assert.equal(resolve.dirty(day, { ...day, port_name: "Lisbon" }, DAYS.dirtyOn), true)
+    assert.equal(resolve.dirty(day, { ...day, place_name: "Lisbon" }, DAYS.dirtyOn), true)
     assert.notDeepEqual(DAYS.dirtyOn, DAYS.facts)
   })
 
@@ -178,7 +178,7 @@ describe("dirty is a third list, never facts", () => {
 
   it("null and undefined compare equal, a missing list reads dirty (boundary)", () => {
     assert.equal(
-      resolve.dirty({ country: null, port_name: null }, { country: undefined, port_name: undefined }, DAYS.dirtyOn),
+      resolve.dirty({ country: null, place_name: null }, { country: undefined, place_name: undefined }, DAYS.dirtyOn),
       false
     )
     assert.equal(resolve.dirty(null, { country: "" }, DAYS.dirtyOn), false)

@@ -31,7 +31,7 @@ describe("caption_lib fallbacks and transitions", () => {
 
   it("place display falls back to sea, country, or on holiday (edge)", () => {
     const sea = lib.deriveContext({
-      row: { date: "2026-09-27", kind: "sea", port_name: "" },
+      row: { date: "2026-09-27", kind: "sea", place_name: "" },
       climate: {},
     })
     assert.equal(sea.slot, "sea")
@@ -41,7 +41,7 @@ describe("caption_lib fallbacks and transitions", () => {
     })
     assert.equal(holiday.season, "summer light")
     const portOnly = lib.deriveContext({
-      row: { date: "2026-09-28", kind: "port", port_name: "Halifax" },
+      row: { date: "2026-09-28", kind: "port", place_name: "Halifax" },
       climate: { precip_likely: true, t_high_c: 12 },
     })
     assert.equal(portOnly.slot, "port")
@@ -62,10 +62,10 @@ describe("caption_lib fallbacks and transitions", () => {
     assert.ok(
       Array.isArray(
         lib.foreignPlaceTokens(
-          { date: "2026-09-28", port_name: "Halifax", country: "Canada" },
+          { date: "2026-09-28", place_name: "Halifax", country: "Canada" },
           [
-            { date: "2026-09-28", port_name: "Halifax" },
-            { date: "2026-10-04", port_name: "Ponta Delgada", country: "Portugal" },
+            { date: "2026-09-28", place_name: "Halifax" },
+            { date: "2026-10-04", place_name: "Ponta Delgada", country: "Portugal" },
             null,
           ]
         )

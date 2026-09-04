@@ -102,7 +102,7 @@ describe("request/review pure cores", () => {
   const spec = catalog.ARTWORK_OF.days
   const subject = {
     id: "day4",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     kind: "port",
     date: "2026-09-29",
@@ -202,7 +202,7 @@ describe("request/review pure cores", () => {
     const existing = []
     const subject = {
       id: "day4",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",
@@ -423,7 +423,7 @@ describe("request/review pure cores", () => {
     const updates = []
     const subject = {
       id: "day4",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",
@@ -492,7 +492,7 @@ describe("request/review pure cores", () => {
     const updates = []
     const subject = {
       id: "day4",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",
@@ -538,7 +538,7 @@ describe("request/review pure cores", () => {
         return {
           getOne: async () => ({
             id: "day4",
-            port_name: "Halifax",
+            place_name: "Halifax",
             country: "Canada",
             kind: "port",
             date: "2026-09-29",
@@ -606,7 +606,7 @@ describe("request/review pure cores", () => {
     const seen = []
     const subjectRow = {
       id: "day4",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       kind: "port",
       date: "2026-09-29",
@@ -648,7 +648,7 @@ describe("request/review pure cores", () => {
         return {
           getOne: async (id) => ({
             id,
-            port_name: id === "d1" ? "Halifax" : "At sea",
+            place_name: id === "d1" ? "Halifax" : "At sea",
             country: "Canada",
             kind: "port",
             date: "2026-09-29",
@@ -682,7 +682,7 @@ describe("request/review pure cores", () => {
     const days = [
       {
         id: "d-halifax",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         kind: "port",
         date: "2026-09-28",
@@ -690,7 +690,7 @@ describe("request/review pure cores", () => {
       },
       {
         id: "d-sydney",
-        port_name: "Sydney NS",
+        place_name: "Sydney NS",
         country: "Canada",
         kind: "port",
         date: "2026-09-29",
@@ -728,7 +728,7 @@ describe("request/review pure cores", () => {
     const days = [
       {
         id: "d-atl-1",
-        port_name: "Atlantic crossing",
+        place_name: "Atlantic crossing",
         country: "",
         kind: "sea",
         date: "2026-09-30",
@@ -736,7 +736,7 @@ describe("request/review pure cores", () => {
       },
       {
         id: "d-atl-2",
-        port_name: "Atlantic crossing",
+        place_name: "Atlantic crossing",
         country: "",
         kind: "sea",
         date: "2026-10-01",
@@ -744,7 +744,7 @@ describe("request/review pure cores", () => {
       },
       {
         id: "d-ponta",
-        port_name: "Ponta Delgada",
+        place_name: "Ponta Delgada",
         country: "Portugal",
         kind: "port",
         date: "2026-10-04",
@@ -790,7 +790,7 @@ describe("request/review pure cores", () => {
     const days = [
       {
         id: "d-a",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         kind: "port",
         date: "2026-09-28",
@@ -798,7 +798,7 @@ describe("request/review pure cores", () => {
       },
       {
         id: "d-b",
-        port_name: "Sydney NS",
+        place_name: "Sydney NS",
         country: "Canada",
         kind: "port",
         date: "2026-09-29",
@@ -845,11 +845,11 @@ describe("request/review pure cores", () => {
     assert.equal(empty.expected, omitted.expected)
   })
 
-  it("a quote in port_name cannot change the filter (error)", () => {
+  it("a quote in place_name cannot change the filter (error)", () => {
     const spec = catalog.ARTWORK_OF.days
     const key = lib.subjectKey(
       "days",
-      { country: "Canada", port_name: 'Halifax" || status = "published' },
+      { country: "Canada", place_name: 'Halifax" || status = "published' },
       spec
     )
     assert.equal(key.includes('"'), false)
@@ -934,7 +934,7 @@ describe("requestArtwork created_by", () => {
           getOne: async () => {
             return {
               id: "day4",
-              port_name: "Halifax",
+              place_name: "Halifax",
               country: "Canada",
               kind: "port",
               date: "2026-09-29",

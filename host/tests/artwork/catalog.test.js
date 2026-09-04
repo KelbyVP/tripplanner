@@ -125,7 +125,7 @@ describe("ARTWORK_OF.occasions pin", () => {
 describe("validateArtworkOf errors", () => {
   const schema = {
     days: {
-      fields: ["port_name", "country", "kind", "date", "scope"],
+      fields: ["place_name", "country", "kind", "date", "scope"],
       hasScope: true,
     },
     occasions: {
@@ -167,7 +167,7 @@ describe("validateArtworkOf errors", () => {
 
   it("facts entry that names no field fails (error)", () => {
     const table = {
-      days: { ...catalog.ARTWORK_OF.days, facts: ["port_name", "traveler_name"] },
+      days: { ...catalog.ARTWORK_OF.days, facts: ["place_name", "traveler_name"] },
     }
     const result = lib.validateArtworkOf(table, schema, pack)
     assert.equal(result.ok, false)

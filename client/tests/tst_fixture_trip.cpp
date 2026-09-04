@@ -766,9 +766,9 @@ void TstFixtureTrip::carriesTheHalifaxShipTimeOffset()
     FixtureTrip fixture(nullptr);
     QVERIFY(fixture.load(QStringLiteral(TP_FIXTURE_JSON)));
 
-    QCOMPARE(fixture.data().shipTimeOffsetMin, std::optional<int>(-180));
+    QCOMPARE(fixture.data().segmentTimeOffsetMin, std::optional<int>(-180));
     const DayRow row = dayRowFrom(fixture.data());
-    QCOMPARE(row.shipTimeOffsetMin, std::optional<int>(-180));
+    QCOMPARE(row.segmentTimeOffsetMin, std::optional<int>(-180));
 }
 
 void TstFixtureTrip::anAbsentShipTimeOffsetStaysAbsent()
@@ -781,18 +781,18 @@ void TstFixtureTrip::anAbsentShipTimeOffsetStaysAbsent()
     QVERIFY(fixture.selectPrevDay());
     QCOMPARE(fixture.data().dayKind, QStringLiteral("sea"));
 
-    QVERIFY(!fixture.data().shipTimeOffsetMin.has_value());
-    QVERIFY(!dayRowFrom(fixture.data()).shipTimeOffsetMin.has_value());
+    QVERIFY(!fixture.data().segmentTimeOffsetMin.has_value());
+    QVERIFY(!dayRowFrom(fixture.data()).segmentTimeOffsetMin.has_value());
 }
 
 void TstFixtureTrip::anUnreadableShipTimeOffsetStaysAbsent()
 {
     const QString path = writeTemp(QStringLiteral("tp-bad-offset.json"),
-                                   R"({"shipTimeOffsetMin":"minus three hours"})");
+                                   R"({"segmentTimeOffsetMin":"minus three hours"})");
     QVERIFY(!path.isEmpty());
     FixtureTrip fixture(nullptr);
     QVERIFY(fixture.load(path));
-    QVERIFY(!fixture.data().shipTimeOffsetMin.has_value());
+    QVERIFY(!fixture.data().segmentTimeOffsetMin.has_value());
     QFile::remove(path);
 }
 
@@ -801,12 +801,12 @@ void TstFixtureTrip::aZeroShipTimeOffsetIsPresent()
     // The boundary that forced a second helper: integer() conflates absent with
     // its fallback, and 0 is a legal offset that must read as present-and-zero.
     const QString path = writeTemp(QStringLiteral("tp-zero-offset.json"),
-                                   R"({"shipTimeOffsetMin":0})");
+                                   R"({"segmentTimeOffsetMin":0})");
     QVERIFY(!path.isEmpty());
     FixtureTrip fixture(nullptr);
     QVERIFY(fixture.load(path));
-    QCOMPARE(fixture.data().shipTimeOffsetMin, std::optional<int>(0));
-    QCOMPARE(dayRowFrom(fixture.data()).shipTimeOffsetMin, std::optional<int>(0));
+    QCOMPARE(fixture.data().segmentTimeOffsetMin, std::optional<int>(0));
+    QCOMPARE(dayRowFrom(fixture.data()).segmentTimeOffsetMin, std::optional<int>(0));
     QFile::remove(path);
 }
 
@@ -1087,7 +1087,7 @@ void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPortNameKeys()
     QVERIFY(doc.isObject());
     const QJsonObject root = doc.object();
     QVERIFY(!root.contains(QStringLiteral("country")));
-    QVERIFY(!root.contains(QStringLiteral("port_name")));
+    QVERIFY(!root.contains(QStringLiteral("place_name")));
     QVERIFY(root.contains(QStringLiteral("days")));
     const QJsonArray days = root.value(QStringLiteral("days")).toArray();
     QVERIFY(!days.isEmpty());
@@ -1096,7 +1096,7 @@ void TstFixtureTrip::fixtureAndTripDataHaveNoCountryOrPortNameKeys()
         const QJsonObject day = value.toObject();
         QVERIFY(day.contains(QStringLiteral("portTitle")));
         QVERIFY(!day.contains(QStringLiteral("country")));
-        QVERIFY(!day.contains(QStringLiteral("port_name")));
+        QVERIFY(!day.contains(QStringLiteral("place_name")));
     }
 
     FixtureTrip fixture(nullptr);

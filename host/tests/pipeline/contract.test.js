@@ -82,7 +82,7 @@ const WALKS_FIELDS = [
   "status",
   "scope",
   "created_by",
-  "port_name",
+  "place_name",
   "country",
   "prompt",
   "prompt_source",
@@ -99,10 +99,10 @@ const DAYS_FIELDS = [
   "trip",
   "date",
   "kind",
-  "port_name",
+  "place_name",
   "country",
   "currency",
-  "ship_time_offset_min",
+  "segment_time_offset_min",
 ]
 const OCCASIONS_FIELDS = [
   "scope",

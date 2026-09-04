@@ -7,7 +7,7 @@
  * row also name a walk method. One object literal is the cheaper and the
  * honest shape.
  *
- * The subject is `days`, keyed on ["country", "port_name"] - the identical key
+ * The subject is `days`, keyed on ["country", "place_name"] - the identical key
  * ARTWORK_OF.days already uses. `places` is referenced by zero hooks and zero
  * tools, so making it the subject would mean seeding a second entity first.
  */
@@ -55,7 +55,7 @@ describe("WALK_OF is a catalog row, not a hook file", () => {
     // Defaulting dirtyOn to facts is what would re-enqueue on every day write:
     // a Brief 12 ashore-time edit or a date fix would re-dirty a walk row whose
     // port has not moved.
-    assert.deepEqual(TABLE.days.dirtyOn, ["country", "port_name"])
+    assert.deepEqual(TABLE.days.dirtyOn, ["country", "place_name"])
     assert.notDeepEqual(TABLE.days.dirtyOn, TABLE.days.facts)
     assert.ok(Array.isArray(TABLE.days.dirtyOn) && TABLE.days.dirtyOn.length > 0)
   })

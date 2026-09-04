@@ -26,7 +26,7 @@ const TRIP = "trip1"
 function hashFor(occasions) {
   return caption.factsHash(
     caption.canonicalSnapshot(
-      { date: "2026-09-28", kind: "port", port_name: "Halifax", country: "Canada" },
+      { date: "2026-09-28", kind: "port", place_name: "Halifax", country: "Canada" },
       occasions,
       { t_low_c: 8, t_high_c: 15, precip_likely: true, port_tags: [] },
       ""
@@ -260,7 +260,7 @@ describe("enqueueHeroCaption", () => {
     id: "day3",
     date: "2026-09-28",
     kind: "port",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     trip: TRIP,
     scope: "scopeA",
@@ -398,7 +398,7 @@ describe("enqueueHeroCaption", () => {
       id: "day3",
       date: "2026-09-28",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       trip: { id: TRIP },
       scope: { id: "scopeA" },
@@ -482,7 +482,7 @@ describe("field helpers", () => {
     assert.equal(lib.dateIso(20260928), "20260928")
     assert.equal(lib.fieldValue(null, "id"), undefined)
     assert.equal(lib.fieldValue({ id: "a" }, "id"), "a")
-    assert.equal(lib.fieldValue({ port_name: "H" }, "port_name"), "H")
+    assert.equal(lib.fieldValue({ place_name: "H" }, "place_name"), "H")
     const throws = {
       get() {
         throw new Error("x")
@@ -530,7 +530,7 @@ describe("field helpers", () => {
       id: "day3",
       date: "2026-09-28",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
       trip: TRIP,
       scope: "scopeA",
@@ -768,7 +768,7 @@ describe("field helpers", () => {
         id: "day3",
         date: "2026-09-28",
         kind: "port",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         trip: TRIP,
         scope: "scopeA",

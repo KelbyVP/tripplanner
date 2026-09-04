@@ -23,9 +23,9 @@ export const TOY_TRIP = {
 }
 
 export const TOY_DAYS = [
-  { id: "d1", date: "2026-09-01", kind: "sea", port_name: "Sea" },
-  { id: "d2", date: "2026-09-02", kind: "port", port_name: "Halifax" },
-  { id: "d3", date: "2026-09-03", kind: "port", port_name: "Ibiza" },
+  { id: "d1", date: "2026-09-01", kind: "sea", place_name: "Sea" },
+  { id: "d2", date: "2026-09-02", kind: "port", place_name: "Halifax" },
+  { id: "d3", date: "2026-09-03", kind: "port", place_name: "Ibiza" },
 ]
 
 export const TOY_CLIMATE = {

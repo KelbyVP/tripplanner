@@ -111,7 +111,7 @@ DayRow halifaxRow()
     row.country = QStringLiteral("Canada");
     row.portTitle = QStringLiteral("Halifax, Canada");
     row.dayNumber = 3;
-    row.shipTimeOffsetMin = -180;
+    row.segmentTimeOffsetMin = -180;
     row.allAboardMin = 990;
     return row;
 }
@@ -589,7 +589,7 @@ void TstLeaveByViewModel::aPortDayWithoutAnOffsetStillPaintsTheNumeral()
     // C1. The numeral is ship-time minute arithmetic with no clock read in it,
     // so an unknown offset blocks the live half and never the leave-by.
     DayRow row = halifaxRow();
-    row.shipTimeOffsetMin.reset();
+    row.segmentTimeOffsetMin.reset();
     FakeTripRepository repo;
     repo.setVisible(m_fixture.data());
     repo.setVisibleRow(row);
@@ -808,7 +808,7 @@ void TstLeaveByViewModel::primaryActionFollowsTheLiveLadder()
     // An alert-shaped stale slack is not an alert: with no clock the ladder
     // stays calm (K10) and the control must not shout.
     DayRow noOffset = halifaxRow();
-    noOffset.shipTimeOffsetMin.reset();
+    noOffset.segmentTimeOffsetMin.reset();
     FakeTripRepository repo;
     repo.setVisible(m_fixture.data());
     repo.setVisibleRow(noOffset);
@@ -1607,7 +1607,7 @@ void TstLeaveByViewModel::groupRowAlertIsBehind()
     // leave-by paints no rows at all, so this fixture has to be a real port day
     // before it can say anything about a dot colour.
     f.write(R"({"date":"2026-09-28","dayKind":"port","portTitle":"Halifax, Canada",)"
-            R"("allAboardHhmm":"16:30","shipTimeOffsetMin":-180,)"
+            R"("allAboardHhmm":"16:30","segmentTimeOffsetMin":-180,)"
             R"("groupRows":[{"dot":"alert","line":"Late"},{"dot":"ok","line":"On time"}]})");
     f.close();
     QVERIFY(fixture.load(path));
@@ -1677,7 +1677,7 @@ void TstLeaveByViewModel::createWithNoAttachHookServesTheFixture()
 
 void TstLeaveByViewModel::aLiveRowDrivesTheEngineWithNoBranchOnSource()
 {
-    // K24. A live row carrying all_aboard and ship_time_offset_min reaches the
+    // K24. A live row carrying all_aboard and segment_time_offset_min reaches the
     // engine through the same DayRow the fixture uses. The ViewModel never asks
     // source(); this case asks it only to prove the row really is a live one.
     FakeTripRepository live;
@@ -2388,7 +2388,7 @@ void TstLeaveByViewModel::aSeaDayDoesNotReadHalifaxsFile()
     sea.date = QDate(2026, 9, 30);
     sea.kind = QStringLiteral("sea");
     sea.portName = QStringLiteral("Atlantic crossing");
-    sea.shipTimeOffsetMin = -180;
+    sea.segmentTimeOffsetMin = -180;
     live.setVisibleRow(sea);
     live.emitChanged();
 

@@ -110,10 +110,10 @@ QJsonObject dayJson(const QString &id, const QString &date, const QString &kind,
     day.insert(QStringLiteral("id"), id);
     day.insert(QStringLiteral("date"), date);
     day.insert(QStringLiteral("kind"), kind);
-    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("place_name"), port);
     day.insert(QStringLiteral("country"), country);
     day.insert(QStringLiteral("scope"), QStringLiteral("scope-escape"));
-    day.insert(QStringLiteral("ship_time_offset_min"), offset);
+    day.insert(QStringLiteral("segment_time_offset_min"), offset);
     return day;
 }
 
@@ -140,7 +140,7 @@ QJsonArray threeDaysNoOffsetOnHalifax()
 {
     QJsonArray items = threeDays();
     QJsonObject halifax = items.at(1).toObject();
-    halifax.remove(QStringLiteral("ship_time_offset_min"));
+    halifax.remove(QStringLiteral("segment_time_offset_min"));
     items.replace(1, halifax);
     return items;
 }
@@ -359,8 +359,8 @@ void TstDayTripRepository::liveRowCarriesShipTimeOffsetAndScope()
     QVERIFY(day != nullptr);
     QCOMPARE(day->id, QStringLiteral("day-03"));
     QCOMPARE(day->scope, QStringLiteral("scope-escape"));
-    QVERIFY(day->shipTimeOffsetMin.has_value());
-    QCOMPARE(day->shipTimeOffsetMin.value(), 360);
+    QVERIFY(day->segmentTimeOffsetMin.has_value());
+    QCOMPARE(day->segmentTimeOffsetMin.value(), 360);
 }
 
 void TstDayTripRepository::liveRowWithoutAServerOffsetLeavesItAbsent()
@@ -383,16 +383,16 @@ void TstDayTripRepository::liveRowWithoutAServerOffsetLeavesItAbsent()
     const DayRow *day = repo.visibleDay();
     QVERIFY(day != nullptr);
     QCOMPARE(day->id, QStringLiteral("day-03"));
-    QVERIFY(!day->shipTimeOffsetMin.has_value());
+    QVERIFY(!day->segmentTimeOffsetMin.has_value());
 
     // Boundary: the embark day was given an explicit 0, and that is a genuine
     // UTC offset. It must stay engaged, or the fix has traded one collision
     // for the other.
     const QVector<DayRow> days = repo.days();
     QCOMPARE(days.size(), 3);
-    QVERIFY(days.at(0).shipTimeOffsetMin.has_value());
-    QCOMPARE(days.at(0).shipTimeOffsetMin.value(), 0);
-    QVERIFY(!days.at(1).shipTimeOffsetMin.has_value());
+    QVERIFY(days.at(0).segmentTimeOffsetMin.has_value());
+    QCOMPARE(days.at(0).segmentTimeOffsetMin.value(), 0);
+    QVERIFY(!days.at(1).segmentTimeOffsetMin.has_value());
 }
 
 void TstDayTripRepository::lastGoodRowsTagTheSourceLastGoodOnAFailedFetch()
@@ -756,7 +756,7 @@ void TstDayTripRepository::daysServeTheLiveCalendarAsDomainRows()
     QCOMPARE(days.at(1).portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(days.at(1).portName, QStringLiteral("Halifax"));
     QCOMPARE(days.at(1).dayNumber, 3);
-    QCOMPARE(days.at(1).shipTimeOffsetMin.value_or(0), 360);
+    QCOMPARE(days.at(1).segmentTimeOffsetMin.value_or(0), 360);
     QCOMPARE(days.size(), repo.identityDays().size());
 }
 

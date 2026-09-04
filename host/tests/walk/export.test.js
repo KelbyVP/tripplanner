@@ -71,7 +71,7 @@ function row(over) {
       subject_collection: "days",
       subject_key: "days:spain:palma-de-mallorca",
       role: "ashore",
-      port_name: "Palma de Mallorca",
+      place_name: "Palma de Mallorca",
       country: "Spain",
       status: "approved",
       walk_min: 25,
@@ -113,7 +113,7 @@ function fakeFs(seed) {
 }
 
 describe("rows become a by_port table", () => {
-  it("keys on port_name verbatim and carries the provider's basis (expected)", () => {
+  it("keys on place_name verbatim and carries the provider's basis (expected)", () => {
     const plan = planWalkExport({
       approved: [row({})],
       published: [],
@@ -224,16 +224,16 @@ describe("the exporter refuses what would blank a leave-by", () => {
     assert.match(plan.issues.join(" "), /no walk rows to publish/)
   })
 
-  it("a blank port_name is named rather than keyed on an empty string (error)", () => {
+  it("a blank place_name is named rather than keyed on an empty string (error)", () => {
     const plan = planWalkExport({
-      approved: [row({ port_name: "" })],
+      approved: [row({ place_name: "" })],
       published: [],
       existingManifest: {},
       todayUtc: "2026-08-24",
       method: METHOD,
     })
     assert.equal(plan.ok, false)
-    assert.match(plan.issues.join(" "), /walk0000000001 has no port_name/)
+    assert.match(plan.issues.join(" "), /walk0000000001 has no place_name/)
   })
 
   it("minutes that walk_lib rejects are rejected here too (error)", () => {
@@ -277,7 +277,7 @@ describe("the exporter refuses what would blank a leave-by", () => {
     const plan = planWalkExport({
       approved: [
         row({ id: "walk0000000001" }),
-        row({ id: "walk0000000002", port_name: "Ibiza", subject_key: "days:spain:ibiza", method_version: "2026.09.9" }),
+        row({ id: "walk0000000002", place_name: "Ibiza", subject_key: "days:spain:ibiza", method_version: "2026.09.9" }),
       ],
       published: [],
       existingManifest: {},
@@ -516,11 +516,11 @@ describe("the shipped manifest covers the itinerary the LIVE lookup keys on", ()
   // client/tools/walk_pack_check.ps1 -TripPath reads the DESIGN FIXTURE's
   // portTitle fields. The live path never opens that file: LeaveByViewModel
   // looks the pack up by DayRow::portName, which arrives from the server's
-  // days.port_name verbatim, and days.port_name is seeded from DAY_DEFS here.
+  // days.place_name verbatim, and days.place_name is seeded from DAY_DEFS here.
   // So the fixture-side pass proves the look-lock screen and this pass proves
   // the ship. Without it a port call that exists only on the live trip ships a
   // blank leave-by with every gate green.
-  const portNames = DAY_DEFS.filter((d) => d.kind === "port").map((d) => d.port_name)
+  const portNames = DAY_DEFS.filter((d) => d.kind === "port").map((d) => d.place_name)
 
   it("every port call of the reference trip has a by_port row (expected)", () => {
     const manifest = JSON.parse(readFileSync(join(root, SHIPPED_MANIFEST), "utf8"))

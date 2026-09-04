@@ -30,17 +30,17 @@ export const ROADTRIP_END = "2027-05-15"
  * Six days: two driving days into Canada, a rest day, two driving days back,
  * and a last driving day.
  *
- * `port_name` on a moving day is not a port and never was - it is the road you
+ * `place_name` on a moving day is not a port and never was - it is the road you
  * are on, which is what `is_moving` makes the code say out loud. The column is
  * renamed by step G.4; the fixture uses the name the column has.
  */
 export const ROADTRIP_DAY_DEFS = [
-  { date: "2027-05-10", kind: "drive", port_name: "I-90 west", country: "USA", currency: "USD" },
-  { date: "2027-05-11", kind: "drive", port_name: "I-90 west", country: "USA", currency: "USD" },
-  { date: "2027-05-12", kind: "rest", port_name: "Bozeman", country: "USA", currency: "USD" },
-  { date: "2027-05-13", kind: "drive", port_name: "Highway 3", country: "Canada", currency: "CAD" },
-  { date: "2027-05-14", kind: "rest", port_name: "Banff", country: "Canada", currency: "CAD" },
-  { date: "2027-05-15", kind: "drive", port_name: "Highway 1", country: "Canada", currency: "CAD" },
+  { date: "2027-05-10", kind: "drive", place_name: "I-90 west", country: "USA", currency: "USD" },
+  { date: "2027-05-11", kind: "drive", place_name: "I-90 west", country: "USA", currency: "USD" },
+  { date: "2027-05-12", kind: "rest", place_name: "Bozeman", country: "USA", currency: "USD" },
+  { date: "2027-05-13", kind: "drive", place_name: "Highway 3", country: "Canada", currency: "CAD" },
+  { date: "2027-05-14", kind: "rest", place_name: "Banff", country: "Canada", currency: "CAD" },
+  { date: "2027-05-15", kind: "drive", place_name: "Highway 1", country: "Canada", currency: "CAD" },
 ]
 
 /**

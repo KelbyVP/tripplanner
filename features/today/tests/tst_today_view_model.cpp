@@ -675,7 +675,7 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply arts;
@@ -729,7 +729,7 @@ void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply occ;
@@ -792,7 +792,7 @@ void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply occ;
@@ -856,7 +856,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
     days.status = 200;
     days.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-        "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}");
+        "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/days/records"), days);
     ArtworkReply file;
@@ -1578,9 +1578,9 @@ void scriptHalifaxAndSydneyDays(FakeArtworkTransport &fake)
                 QByteArrayLiteral(
                     "{\"items\":["
                     "{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"},"
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"},"
                     "{\"id\":\"day-s\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Sydney NS\"}"
+                    "\"country\":\"Canada\",\"place_name\":\"Sydney NS\"}"
                     "]}"));
 }
 
@@ -1647,7 +1647,7 @@ void TstTodayViewModel::heroSourcePrefersChannelCachedFileUrl()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
@@ -1687,7 +1687,7 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
@@ -1830,7 +1830,7 @@ void TstTodayViewModel::pollTimerDrivesSecondListGet()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
@@ -2082,7 +2082,7 @@ void TstTodayViewModel::prefetchWalksADuplicateDateOnce()
         if (call.method != QStringLiteral("GET") || call.url.path() != kDaysPath)
             continue;
         const QString filter = QUrlQuery(call.url).queryItemValue(QStringLiteral("filter"));
-        if (filter.contains(QStringLiteral("port_name = \"Sydney NS\""))
+        if (filter.contains(QStringLiteral("place_name = \"Sydney NS\""))
             && filter.contains(QStringLiteral("date ~ \"2026-09-28\""))) {
             sydneyOnTheHalifaxDate = true;
         }
@@ -2223,7 +2223,7 @@ void TstTodayViewModel::attachPutsEachDayDateInLookup()
         }
         return lastFilter;
     };
-    QTRY_VERIFY(lastDaysFilter().contains(QStringLiteral("port_name = \"Atlantic crossing\"")));
+    QTRY_VERIFY(lastDaysFilter().contains(QStringLiteral("place_name = \"Atlantic crossing\"")));
     QTRY_VERIFY(lastDaysFilter().contains(QStringLiteral("date ~ \"2026-10-01\"")));
 }
 
@@ -2487,7 +2487,7 @@ void TstTodayViewModel::pollTimeoutWhileRequestingTicks()
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
-                    "\"country\":\"Canada\",\"port_name\":\"Halifax\"}]}"));
+                    "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
@@ -2973,10 +2973,10 @@ QJsonObject identityDayJson(const QString &id, const QString &date, const QStrin
     day.insert(QStringLiteral("id"), id);
     day.insert(QStringLiteral("date"), date);
     day.insert(QStringLiteral("kind"), kind);
-    day.insert(QStringLiteral("port_name"), port);
+    day.insert(QStringLiteral("place_name"), port);
     day.insert(QStringLiteral("country"), country);
     day.insert(QStringLiteral("scope"), QStringLiteral("scope-escape"));
-    day.insert(QStringLiteral("ship_time_offset_min"), 0);
+    day.insert(QStringLiteral("segment_time_offset_min"), 0);
     return day;
 }
 
@@ -3098,7 +3098,7 @@ void TstTodayViewModel::emptyLiveTitleIdlesArtworkAndStillKeysTheCaptionByDate()
     QVERIFY(art.portName().isEmpty());
     QCOMPARE(art.artworkState(), QStringLiteral("idle"));
     QCOMPARE(artFake.count(QStringLiteral("GET"), kDaysPath), 0);
-    QVERIFY(!daysFilterValues(artFake, QStringLiteral("port_name"))
+    QVERIFY(!daysFilterValues(artFake, QStringLiteral("place_name"))
                  .contains(QStringLiteral("Atlantic crossing")));
     // The caption is still keyed, by date (K12).
     QTRY_VERIFY(daysFilterValues(capFake, QStringLiteral("date"))
@@ -3145,9 +3145,9 @@ void TstTodayViewModel::heroMemoryKeysThePortNameFromTheRepository()
     QTRY_COMPARE(art.artworkState(), QStringLiteral("ready"));
     QVERIFY(art.cachedFileUrl().startsWith(QStringLiteral("file:")));
     // The request went out on the repository's row, not the parked fixture day.
-    QVERIFY(daysFilterValues(fake, QStringLiteral("port_name"))
+    QVERIFY(daysFilterValues(fake, QStringLiteral("place_name"))
                 .contains(QStringLiteral("Halifax")));
-    QVERIFY(!daysFilterValues(fake, QStringLiteral("port_name"))
+    QVERIFY(!daysFilterValues(fake, QStringLiteral("place_name"))
                  .contains(QStringLiteral("Atlantic crossing")));
     // And the hero memory kept it, because it keys the same portName. A
     // fixture first-comma split would compare Atlantic crossing against the
@@ -3211,9 +3211,9 @@ void TstTodayViewModel::prefetchWalksTheRepositoryCalendarNotTheFixture()
     // Reykjavik exists only on the server, so a fixture-keyed walk can never
     // ask for it; Ponta Delgada exists only in the fixture, so a live-keyed
     // walk never does.
-    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("place_name"))
                     .contains(QStringLiteral("Reykjavik")));
-    QVERIFY(!daysFilterValues(artFake, QStringLiteral("port_name"))
+    QVERIFY(!daysFilterValues(artFake, QStringLiteral("place_name"))
                  .contains(QStringLiteral("Ponta Delgada")));
     // K12 on the prefetch path: the empty 2026-10-05 title is skipped, and the
     // fixture's Atlantic crossing is not written over it.
@@ -3252,9 +3252,9 @@ void TstTodayViewModel::prefetchRewalksWhenTheLiveCalendarLands()
     vm.setTripRepository(&repo);
 
     // First paint is the fixture: the fixture calendar is what gets walked.
-    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("place_name"))
                     .contains(QStringLiteral("Ponta Delgada")));
-    QVERIFY(!daysFilterValues(artFake, QStringLiteral("port_name"))
+    QVERIFY(!daysFilterValues(artFake, QStringLiteral("place_name"))
                  .contains(QStringLiteral("Reykjavik")));
 
     // The live list lands. A prefetch that only remembers "already walked once"
@@ -3262,7 +3262,7 @@ void TstTodayViewModel::prefetchRewalksWhenTheLiveCalendarLands()
     idFake.setAutoDeliver(true);
     idFake.deliverAll();
     QTRY_COMPARE(repo.source(), Source::Live);
-    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("place_name"))
                     .contains(QStringLiteral("Reykjavik")));
 }
 
@@ -3292,7 +3292,7 @@ void TstTodayViewModel::fixtureSourceStillKeysTheFixturePortTitleAndDate()
     QCOMPARE(art.country(), QStringLiteral("Canada"));
     QTRY_VERIFY(daysFilterValues(capFake, QStringLiteral("date"))
                     .contains(QStringLiteral("2026-09-28")));
-    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("port_name"))
+    QTRY_VERIFY(daysFilterValues(artFake, QStringLiteral("place_name"))
                     .contains(QStringLiteral("Ponta Delgada")));
 }
 

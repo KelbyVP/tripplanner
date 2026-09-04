@@ -65,7 +65,7 @@ function reviewable(id, extras = {}) {
     subject_key: "days:canada/halifax",
     role: "ashore",
     trip: "trip1",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     walk_min: 18,
     taxi_min: 6,

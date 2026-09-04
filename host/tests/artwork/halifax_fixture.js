@@ -3,13 +3,13 @@
  */
 export const DAYS_SPEC = {
   roles: ["postcard"],
-  facts: ["port_name", "country", "kind", "date"],
-  subjectKey: ["country", "port_name"],
+  facts: ["place_name", "country", "kind", "date"],
+  subjectKey: ["country", "place_name"],
   style: "journal-watercolour",
 }
 
 export const HALIFAX_ROW = {
-  port_name: "Halifax",
+  place_name: "Halifax",
   country: "Canada",
   kind: "port",
   date: "2026-09-29",

@@ -21,7 +21,7 @@
  * unordered copies. There is no `.sort(` anywhere in this file.
  *
  * What is walk's own is the bundle CONTENTS: a `by_port` table keyed on
- * `port_name` verbatim, because LeaveByWalkPack::lookup keys on exactly that
+ * `place_name` verbatim, because LeaveByWalkPack::lookup keys on exactly that
  * (features/leave-by/LeaveByWalkPack.cpp), and a per-port `sha256` over the
  * canonical payload.
  *
@@ -136,9 +136,9 @@ export function planWalkExport({
   const versions = {}
   for (const row of publish) {
     const id = row && row.id
-    const portName = String((row && row.port_name) || "")
+    const portName = String((row && row.place_name) || "")
     if (!portName) {
-      issues.push("row " + id + " has no port_name")
+      issues.push("row " + id + " has no place_name")
       continue
     }
     const check = walkLib.minutesPresent(row, rules)
@@ -149,7 +149,7 @@ export function planWalkExport({
     const agent = String(row.port_agent || "")
     const basis = String(row.basis || "")
     const bad = [
-      ["port_name", portName],
+      ["place_name", portName],
       ["basis", basis],
       ["port_agent", agent],
     ].filter(([, value]) => !isHashSafe(value))

@@ -1003,7 +1003,7 @@ describe("request, review, pack-twin, and Escape draft helpers", () => {
       filter: (e) => e,
       collection(name) {
         return {
-          getOne: async () => ({ id: "d1", scope: "s1", country: "Canada", port_name: "Halifax" }),
+          getOne: async () => ({ id: "d1", scope: "s1", country: "Canada", place_name: "Halifax" }),
           getFullList: async () => [],
           create: async () => {
             throw new Error("create down")
@@ -1013,7 +1013,7 @@ describe("request, review, pack-twin, and Escape draft helpers", () => {
     }
     const caught = await requestArtwork(pb, { subject: "days:d1", role: "postcard" }, "u1")
     assert.equal(caught.ok, false)
-    const dayRow = { id: "d1", scope: "s1", country: "Canada", port_name: "Halifax" }
+    const dayRow = { id: "d1", scope: "s1", country: "Canada", place_name: "Halifax" }
     const tripPb = {
       filter: (e) => e,
       collection(name) {

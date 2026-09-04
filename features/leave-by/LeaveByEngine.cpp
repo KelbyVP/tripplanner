@@ -59,7 +59,7 @@ QString inputsHashOf(const LeaveByInputs &in)
         QString::number(kEngineVersion),
         in.dayKind,
         in.date.toString(Qt::ISODate),
-        hashPart(in.shipTimeOffsetMin),
+        hashPart(in.segmentTimeOffsetMin),
         hashPart(in.allAboardMin),
         hashPart(in.arrivalMin),
         QString::number(in.tender ? 1 : 0),
@@ -102,8 +102,8 @@ LeaveBySnapshot computeLeaveBy(const LeaveByInputs &in,
     // and never the device zone - an unknown offset blocks the live half and
     // says so, rather than borrowing a clock that would look right and be wrong.
     int nowShipMin = -1;
-    if (in.shipTimeOffsetMin) {
-        const QDateTime shipNow = TimeDomain::shipTime(nowUtc, *in.shipTimeOffsetMin);
+    if (in.segmentTimeOffsetMin) {
+        const QDateTime shipNow = TimeDomain::shipTime(nowUtc, *in.segmentTimeOffsetMin);
         nowShipMin = minutesOfDay(shipNow);
         if (nowShipMin >= 0) {
             out.clockLine =

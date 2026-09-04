@@ -1,6 +1,6 @@
 /**
  * Packing climate pack twin (Brief 07).
- * Keep in sync with data/packing_climate/packs/2026.08.1.json via tools/sync-packing-climate.mjs
+ * Keep in sync with kit/data/packing_climate/packs/2026.08.1.json via host/tools/sync-packing-climate.mjs
  */
 module.exports = {
   "pack_version": "2026.08.1",

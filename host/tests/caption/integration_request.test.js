@@ -131,7 +131,7 @@ describe("requestCaption", () => {
     id: "day3",
     date: "2026-09-28",
     kind: "port",
-    port_name: "Halifax",
+    place_name: "Halifax",
     country: "Canada",
     trip: "trip1",
     scope: "scopeA",

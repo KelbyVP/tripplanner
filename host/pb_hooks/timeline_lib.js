@@ -330,7 +330,7 @@ function expandCalendar(start, end, existingDays, tripType) {
       out.push({
         date: dt,
         kind: gapKind,
-        port_name: "",
+        place_name: "",
         country: "",
         currency: "",
       })

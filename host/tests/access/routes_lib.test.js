@@ -324,7 +324,7 @@ describe("POST /api/tp/sync/push", () => {
           id: "day1",
           scope: "scopeA",
           rev: rev,
-          port_name: values.port_name,
+          place_name: values.place_name,
           country: values.country,
         },
       ],
@@ -333,7 +333,7 @@ describe("POST /api/tp/sync/push", () => {
   }
 
   it("applies a sequential push (expected)", () => {
-    const app = seedForPush(4, { port_name: "Halifax" })
+    const app = seedForPush(4, { place_name: "Halifax" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
@@ -344,19 +344,19 @@ describe("POST /api/tp/sync/push", () => {
               uuid: "day1",
               user_id: "kelby",
               base_rev: 4,
-              changed: { port_name: { base: "Halifax", value: "Halifax NS" } },
+              changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
             },
           ],
         },
       })
     )
     assert.equal(out.payload.results[0].outcome, syncLib.SEQUENTIAL)
-    assert.equal(app.findRecordById("days", "day1").get("port_name"), "Halifax NS")
+    assert.equal(app.findRecordById("days", "day1").get("place_name"), "Halifax NS")
     assert.equal(app.list("conflicts").length, 0)
   })
 
   it("writes one conflict row per contested field and no participants (expected)", () => {
-    const app = seedForPush(9, { port_name: "Halifax", country: "Canada" })
+    const app = seedForPush(9, { place_name: "Halifax", country: "Canada" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("jill"),
@@ -369,7 +369,7 @@ describe("POST /api/tp/sync/push", () => {
               updated_at: "t",
               base_rev: 4,
               changed: {
-                port_name: { base: "Halifax old", value: "Halifax mine" },
+                place_name: { base: "Halifax old", value: "Halifax mine" },
                 country: { base: "Canada", value: "Canada" },
               },
             },
@@ -377,24 +377,24 @@ describe("POST /api/tp/sync/push", () => {
         },
       })
     )
-    assert.deepEqual(out.payload.results[0].contested, ["port_name"])
+    assert.deepEqual(out.payload.results[0].contested, ["place_name"])
     const conflicts = app.list("conflicts")
     assert.equal(conflicts.length, 1)
-    assert.equal(conflicts[0].get("field"), "port_name")
+    assert.equal(conflicts[0].get("field"), "place_name")
     assert.equal(conflicts[0].get("entity_ref"), "days/day1")
     // participants is NOT set here: assertConflictParticipants owns it, and two
     // authors of one field is the drift the AFTER_WRITE table exists to stop.
     assert.equal(conflicts[0].get("participants"), undefined)
     assert.deepEqual(
       app.findRecordById("days", "day1").get("contested_fields"),
-      ["port_name"]
+      ["place_name"]
     )
     // The server keeps its value while the field is contested.
-    assert.equal(app.findRecordById("days", "day1").get("port_name"), "Halifax")
+    assert.equal(app.findRecordById("days", "day1").get("place_name"), "Halifax")
   })
 
   it("deletes only on a rev the writer saw (expected)", () => {
-    const app = seedForPush(4, { port_name: "Halifax" })
+    const app = seedForPush(4, { place_name: "Halifax" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
@@ -409,7 +409,7 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("refuses a row in a scope the caller is not in (error)", () => {
-    const app = seedForPush(4, { port_name: "Halifax" })
+    const app = seedForPush(4, { place_name: "Halifax" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("stranger"),
@@ -423,7 +423,7 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("reports a row that is not there rather than creating one (edge)", () => {
-    const app = seedForPush(4, { port_name: "Halifax" })
+    const app = seedForPush(4, { place_name: "Halifax" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
@@ -434,7 +434,7 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("refuses an anonymous caller and a body with no collection (error)", () => {
-    const app = seedForPush(4, { port_name: "Halifax" })
+    const app = seedForPush(4, { place_name: "Halifax" })
     assert.throws(
       () => routes.postSyncPush(makeEvent(app, { body: {} })),
       /authentication required/
@@ -446,7 +446,7 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("answers an empty rows list with an empty result list (boundary)", () => {
-    const app = seedForPush(4, { port_name: "Halifax" })
+    const app = seedForPush(4, { place_name: "Halifax" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
@@ -479,7 +479,7 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
           owners: ["kelby"],
         },
       ],
-      days: [{ id: "day1", scope: "scopeA", rev: 1, port_name: "Halifax" }],
+      days: [{ id: "day1", scope: "scopeA", rev: 1, place_name: "Halifax" }],
       med_plans: [
         { id: "med1", scope: "scopeA", rev: 1, created_by: "kelby", note: "am" },
       ],
@@ -497,7 +497,7 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
           rev: 1,
           created_by: "kelby",
           participants: ["kelby"],
-          field: "port_name",
+          field: "place_name",
         },
       ],
     })
@@ -521,12 +521,12 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
   it("refuses a T1 edit from a member who is not an editor (error)", () => {
     const app = seedForTemplates()
     assert.equal(
-      push(app, "jill", "days", edit("day1", "port_name", "Halifax", "mine")).outcome,
+      push(app, "jill", "days", edit("day1", "place_name", "Halifax", "mine")).outcome,
       "forbidden"
     )
-    assert.equal(app.findRecordById("days", "day1").get("port_name"), "Halifax")
+    assert.equal(app.findRecordById("days", "day1").get("place_name"), "Halifax")
     assert.equal(
-      push(app, "kelby", "days", edit("day1", "port_name", "Halifax", "ours")).outcome,
+      push(app, "kelby", "days", edit("day1", "place_name", "Halifax", "ours")).outcome,
       syncLib.SEQUENTIAL
     )
   })
@@ -610,13 +610,13 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
               user_id: "jill",
               updated_at: "t",
               base_rev: 0,
-              changed: { port_name: { base: "old", value: "mine" } },
+              changed: { place_name: { base: "old", value: "mine" } },
             },
           ],
         },
       })
     ).payload.results[0]
-    assert.deepEqual(out.contested, ["port_name"])
+    assert.deepEqual(out.contested, ["place_name"])
     const rows = app.list("conflicts")
     const conflict = rows[rows.length - 1]
     assert.equal(conflict.get("created_by"), "kelby")

@@ -30,7 +30,7 @@ struct LeaveByInputs
 {
     QString dayKind;
     QDate date;
-    std::optional<int> shipTimeOffsetMin;
+    std::optional<int> segmentTimeOffsetMin;
     std::optional<int> allAboardMin;
     std::optional<int> arrivalMin;
     bool tender{false};

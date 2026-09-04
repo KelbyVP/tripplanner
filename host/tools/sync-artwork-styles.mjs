@@ -27,7 +27,7 @@ export var LICENSE_ALLOWED = [
 export var FACT_PHRASE_MODES = ["value", "empty", "map", "wrap"]
 
 export var REQUIRED_FACT_PHRASES = [
-  "port_name",
+  "place_name",
   "country",
   "name",
   "label",

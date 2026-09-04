@@ -143,7 +143,7 @@ describe("deriveContext", () => {
 
   it("crossing day is sea run 1 of 4 (expected)", () => {
     const ctx = lib.deriveContext({
-      row: { date: "2026-09-30", kind: "sea", port_name: "Atlantic crossing", country: "" },
+      row: { date: "2026-09-30", kind: "sea", place_name: "Atlantic crossing", country: "" },
       tripStart: "2026-09-26",
       siblingDays: DAY_DEFS,
       climate: { t_high_c: 17, precip_likely: false, port_tags: [] },
@@ -217,7 +217,7 @@ describe("deriveContext", () => {
 
   it("27 Sep is a sea run of 1 (edge)", () => {
     const ctx = lib.deriveContext({
-      row: { date: "2026-09-27", kind: "sea", port_name: "Atlantic", country: "" },
+      row: { date: "2026-09-27", kind: "sea", place_name: "Atlantic", country: "" },
       tripStart: "2026-09-26",
       siblingDays: DAY_DEFS,
       climate: {},
@@ -297,7 +297,7 @@ describe("deriveDistinctive", () => {
     const seen = new Set()
     for (const date of ["2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03"]) {
       const ctx = lib.deriveContext({
-        row: { date, kind: "sea", port_name: "Atlantic crossing", country: "" },
+        row: { date, kind: "sea", place_name: "Atlantic crossing", country: "" },
         tripStart: "2026-09-26",
         siblingDays: DAY_DEFS,
         climate: { t_high_c: 18, precip_likely: false, port_tags: [] },
@@ -439,7 +439,7 @@ describe("buildWriterPrompt", () => {
       {
         kind: "sea",
         date: "2026-09-30",
-        port_name: "Atlantic crossing",
+        place_name: "Atlantic crossing",
       },
       null,
       []
@@ -466,7 +466,7 @@ describe("buildWriterPrompt", () => {
       {
         kind: "port",
         date: "2026-09-28",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
         climate: ["wet"],
         distinctive: "wet granite",
@@ -485,7 +485,7 @@ describe("buildWriterPrompt", () => {
       {
         kind: "port",
         date: "2026-09-28",
-        port_name: "Halifax",
+        place_name: "Halifax",
         country: "Canada",
       },
       voice,
@@ -497,14 +497,14 @@ describe("buildWriterPrompt", () => {
   it("retry attempt asks for a shorter different line (edge)", () => {
     const first = lib.buildWriterPrompt(
       [],
-      { kind: "port", date: "2026-09-28", port_name: "Halifax", country: "Canada" },
+      { kind: "port", date: "2026-09-28", place_name: "Halifax", country: "Canada" },
       null,
       [],
       1
     )
     const retry = lib.buildWriterPrompt(
       [],
-      { kind: "port", date: "2026-09-28", port_name: "Halifax", country: "Canada" },
+      { kind: "port", date: "2026-09-28", place_name: "Halifax", country: "Canada" },
       null,
       [],
       2
@@ -521,7 +521,7 @@ describe("buildWriterPrompt", () => {
     const sea = lib.buildWriterPrompt([], { kind: "sea", date: "2026-09-27" }, null, [])
     assert.match(sea.prompt, /Place: at sea/)
     assert.match(sea.prompt, /27 September 2026/)
-    const portOnly = lib.buildWriterPrompt([], { kind: "port", port_name: "Sydney", date: "2026-09-29" }, null, [])
+    const portOnly = lib.buildWriterPrompt([], { kind: "port", place_name: "Sydney", date: "2026-09-29" }, null, [])
     assert.match(portOnly.prompt, /Place: Sydney\n/)
     const countryOnly = lib.buildWriterPrompt([], { kind: "port", country: "Spain", date: "2026-10-08" }, null, [])
     assert.match(countryOnly.prompt, /Place: Spain/)
@@ -530,7 +530,7 @@ describe("buildWriterPrompt", () => {
     assert.equal(/Date:/.test(empty.prompt), false)
     const embark = lib.buildWriterPrompt(
       [],
-      { kind: "embark", port_name: "New York", country: "USA", date: "2026-09-26" },
+      { kind: "embark", place_name: "New York", country: "USA", date: "2026-09-26" },
       null,
       []
     )
@@ -538,7 +538,7 @@ describe("buildWriterPrompt", () => {
     assert.equal(/feeling of leaving/.test(embark.prompt), false)
     const noSlot = lib.buildWriterPrompt(
       [],
-      { kind: "port", date: "2026-09-28", port_name: "Halifax" },
+      { kind: "port", date: "2026-09-28", place_name: "Halifax" },
       { min_words: 4, max_words: 6, max_chars: 28 },
       []
     )

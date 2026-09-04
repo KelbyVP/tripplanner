@@ -32,7 +32,7 @@ module.exports = {
    *   isoFields   projected fields narrowed to a calendar day
    *   dirtyOn     a THIRD list: what makes a re-write worth re-enqueueing.
    *               Never `facts`, never `subjectKey`. A day re-enqueues on
-   *               country or port_name; editing its date or kind does not
+   *               country or place_name; editing its date or kind does not
    *               move the postcard.
    *   context     how contextFromSubject reads this subject: which field
    *               carries the time of day, and whether it gets a place phrase
@@ -43,12 +43,12 @@ module.exports = {
   ARTWORK_OF: {
     days: {
       roles: ["postcard"],
-      facts: ["port_name", "country", "kind", "date"],
-      subjectKey: ["country", "port_name"],
+      facts: ["place_name", "country", "kind", "date"],
+      subjectKey: ["country", "place_name"],
       style: "journal-watercolour",
-      project: ["port_name", "country", "date"],
+      project: ["place_name", "country", "date"],
       isoFields: ["date"],
-      dirtyOn: ["country", "port_name"],
+      dirtyOn: ["country", "place_name"],
       context: { timeOfDay: null, place: false },
       parent: null,
       sources: [],
@@ -79,7 +79,7 @@ module.exports = {
         field: "day",
         collection: "days",
         onMissing: "open",
-        merge: ["port_name", "country", "date", "trip"],
+        merge: ["place_name", "country", "date", "trip"],
       },
       sources: [],
       dirtySignals: [],
@@ -103,17 +103,17 @@ module.exports = {
   CAPTION_OF: {
     days: {
       roles: ["hero"],
-      facts: ["kind", "date", "port_name", "country", "currency", "ship_time_offset_min"],
+      facts: ["kind", "date", "place_name", "country", "currency", "segment_time_offset_min"],
       occasionFacts: ["id", "label", "kind", "start"],
       subjectKey: ["date"],
       voice: "journal-note",
       project: [
         "date",
         "kind",
-        "port_name",
+        "place_name",
         "country",
         "currency",
-        "ship_time_offset_min",
+        "segment_time_offset_min",
         "trip",
       ],
       isoFields: ["date"],
@@ -172,14 +172,14 @@ module.exports = {
   WALK_OF: {
     days: {
       roles: ["ashore"],
-      facts: ["port_name", "country", "kind", "date"],
-      subjectKey: ["country", "port_name"],
+      facts: ["place_name", "country", "kind", "date"],
+      subjectKey: ["country", "place_name"],
       method: "pier-to-centre-2026.08",
       // all_aboard is projected for the eligibility gate, not for the prompt:
       // WALK_DESCRIPTOR.requiredValues reads it off this row, and hasRequiredValues
       // only sees what project copied. It is deliberately not in `facts` - the
       // walk method never reads a clock.
-      project: ["port_name", "country", "date", "trip", "all_aboard"],
+      project: ["place_name", "country", "date", "trip", "all_aboard"],
       isoFields: ["date"],
       // A THIRD list, never defaulted to `facts`. Walk minutes are a property
       // of the place, so a Brief 12 ashore-time edit or a date fix must not
@@ -187,7 +187,7 @@ module.exports = {
       // for that reason even though it gates eligibility: a day that gains an
       // all-aboard time with its port unmoved is picked up by a full pass of
       // tools/walk-request.mjs, not by churning the day write.
-      dirtyOn: ["country", "port_name"],
+      dirtyOn: ["country", "place_name"],
       context: { timeOfDay: null, place: false },
       parent: null,
       sources: [],

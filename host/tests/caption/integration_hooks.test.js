@@ -81,9 +81,9 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
       trip: trip.id,
       date: "2026-09-28",
       kind: "port",
-      port_name: "Halifax",
+      place_name: "Halifax",
       country: "Canada",
-      ship_time_offset_min: -180,
+      segment_time_offset_min: -180,
     })
 
     kelbyPb = await authUser(kelby.email, PASSWORD)
@@ -97,7 +97,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
       trip: trip.id,
       // C13 (step 1.16): a create must NAME the offset, and a caller that
       // cares passes its own through `fields`.
-      ship_time_offset_min: -180,
+      segment_time_offset_min: -180,
       ...fields,
     })
     await retirePending("days:" + String(fields.date).slice(0, 10))
@@ -183,7 +183,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
     const otherDay = await createDay({
       date: "2026-09-26",
       kind: "embark",
-      port_name: "New York",
+      place_name: "New York",
       country: "USA",
     })
     const row = await kelbyPb.collection("captions").create(
@@ -204,7 +204,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
           await createDay({
             date: "2026-10-06",
             kind: "port",
-            port_name: "Madeira",
+            place_name: "Madeira",
             country: "Portugal",
           })
         ).id,
@@ -225,7 +225,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
           await createDay({
             date: "2026-10-07",
             kind: "port",
-            port_name: "Gibraltar",
+            place_name: "Gibraltar",
             country: "UK territory",
           })
         ).id,
@@ -253,7 +253,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
           await createDay({
             date: "2026-10-08",
             kind: "port",
-            port_name: "Motril",
+            place_name: "Motril",
             country: "Spain",
           })
         ).id,
@@ -280,7 +280,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
           await createDay({
             date: "2026-10-09",
             kind: "port",
-            port_name: "Melilla",
+            place_name: "Melilla",
             country: "Spain",
           })
         ).id,
@@ -309,7 +309,7 @@ describe("captions hook to PocketBase", { skip: !hasPb }, () => {
           await createDay({
             date: "2026-10-10",
             kind: "port",
-            port_name: "Ibiza",
+            place_name: "Ibiza",
             country: "Spain",
           })
         ).id,

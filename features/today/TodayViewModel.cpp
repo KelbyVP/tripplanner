@@ -505,7 +505,7 @@ void TodayViewModel::notifyAll()
         ident.id = day->id;
         ident.date = day->date;
         ident.portName = day->portName;
-        ident.shipTimeOffsetMin = day->shipTimeOffsetMin;
+        ident.segmentTimeOffsetMin = day->segmentTimeOffsetMin;
     }
     CaptureController::instance()->setDayStamp(dayStampFrom(day ? &ident : nullptr));
     CaptureController::instance()->setTripWindow(

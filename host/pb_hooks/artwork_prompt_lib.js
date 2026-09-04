@@ -269,8 +269,8 @@ function contextFromSubject(row, spec) {
     if (!nonEmpty(tod)) tod = timeOfDayFromStart(row && row.start)
   }
   if (nonEmpty(tod)) out.timeOfDay = tod
-  if (ctx.place && nonEmpty(row && row.port_name)) {
-    out.place = "set in " + String(row.port_name)
+  if (ctx.place && nonEmpty(row && row.place_name)) {
+    out.place = "set in " + String(row.place_name)
     if (nonEmpty(row.date)) out.place += " on " + String(row.date)
   }
   if (spec && nonEmpty(spec.composition)) out.composition = String(spec.composition)
@@ -288,7 +288,7 @@ function dayNumber(tripStart, date) {
 function deriveBundleKey(row) {
   if (row && nonEmpty(row.bundle_key)) return String(row.bundle_key)
   var n = dayNumber(row && (row.trip_start || row.tripStart), row && row.date)
-  var slug = slugPart(row && row.port_name)
+  var slug = slugPart(row && row.place_name)
   if (!slug) slug = slugPart(row && row.kind)
   if (!slug && row && row.subject_key) {
     var sk = String(row.subject_key)
@@ -355,7 +355,7 @@ function fillArtworkCreate(row, spec, style, context, packOverride) {
     bundle_key: deriveBundleKey({
       bundle_key: row && row.bundle_key,
       date: row && row.date,
-      port_name: row && row.port_name,
+      place_name: row && row.place_name,
       kind: row && row.kind,
       trip_start: row && (row.trip_start || row.tripStart),
       subject_key: key,

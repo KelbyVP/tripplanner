@@ -405,7 +405,7 @@ describe("processRow", () => {
  * The geodesic provider cannot read a port out of `row.prompt` - that sentence
  * is a question written for a language model, and parsing prose to find out
  * which port a row is about would make the answer depend on wording. The
- * identity is already on the row as COLUMNS (`port_name`, `country`, stamped by
+ * identity is already on the row as COLUMNS (`place_name`, `country`, stamped by
  * fillWalkCreate), so the worker merges those two columns into the params bag
  * it already builds.
  *
@@ -431,16 +431,16 @@ describe("port identity reaches the provider through params", () => {
     taxi_min: 9,
     basis: "Pier 22 to Barrington at Spring Garden: great-circle 0.98 km",
     model_id: "geodesic/pier-to-centre-geo-2026.08",
-    params: { port_name: "Halifax" },
+    params: { place_name: "Halifax" },
   }
 
-  it("merges the row's port_name and country into params (expected)", async () => {
+  it("merges the row's place_name and country into params (expected)", async () => {
     const s = store([withParams("w1", { model: "qwen3:14b" })])
     const cap = capturing(goodAnswer)
     await processQueue(queueOpts(s, { generate: cap.generate }))
     assert.equal(cap.seen.length, 1)
     const input = cap.seen[0]
-    assert.equal(input.params.port_name, "Halifax")
+    assert.equal(input.params.place_name, "Halifax")
     assert.equal(input.params.country, "Canada")
     // The contract does not widen: still {prompt, seed, params}.
     assert.deepEqual(Object.keys(input).sort(), ["params", "prompt", "seed"])
@@ -451,10 +451,10 @@ describe("port identity reaches the provider through params", () => {
   })
 
   it("the columns beat a stale port name inside params_json (edge)", async () => {
-    const s = store([withParams("w1", { port_name: "Nowhere", country: "Atlantis" })])
+    const s = store([withParams("w1", { place_name: "Nowhere", country: "Atlantis" })])
     const cap = capturing(goodAnswer)
     await processQueue(queueOpts(s, { generate: cap.generate }))
-    assert.equal(cap.seen[0].params.port_name, "Halifax")
+    assert.equal(cap.seen[0].params.place_name, "Halifax")
     assert.equal(cap.seen[0].params.country, "Canada")
   })
 
@@ -462,7 +462,7 @@ describe("port identity reaches the provider through params", () => {
     const s = store([requestedWalk("w1", { params_json: "" })])
     const cap = capturing(goodAnswer)
     await processQueue(queueOpts(s, { generate: cap.generate }))
-    assert.equal(cap.seen[0].params.port_name, "Halifax")
+    assert.equal(cap.seen[0].params.place_name, "Halifax")
   })
 })
 
@@ -488,7 +488,7 @@ describe("the geodesic provider through the worker", () => {
 
   it("a port with no berth row fails the row with a named error (error)", async () => {
     const s = store([
-      requestedWalk("w1", { port_name: "New York", country: "USA", subject_key: "days:usa/new-york" }),
+      requestedWalk("w1", { place_name: "New York", country: "USA", subject_key: "days:usa/new-york" }),
     ])
     await processQueue(
       queueOpts(s, { generate: geoGenerate, method: methodPack.methods[GEO_METHOD] })

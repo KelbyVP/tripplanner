@@ -83,7 +83,7 @@ LeaveByInputs halifax()
     LeaveByInputs in;
     in.dayKind = QStringLiteral("port");
     in.date = QDate(2026, 9, 28);
-    in.shipTimeOffsetMin = -180;
+    in.segmentTimeOffsetMin = -180;
     in.allAboardMin = 990;
     in.arrivalMin = 480;
     in.tender = true;
@@ -153,7 +153,7 @@ void compareInputs(const LeaveByInputs &back, const LeaveByInputs &want)
 {
     QCOMPARE(back.dayKind, want.dayKind);
     QCOMPARE(back.date, want.date);
-    QCOMPARE(back.shipTimeOffsetMin, want.shipTimeOffsetMin);
+    QCOMPARE(back.segmentTimeOffsetMin, want.segmentTimeOffsetMin);
     QCOMPARE(back.allAboardMin, want.allAboardMin);
     QCOMPARE(back.arrivalMin, want.arrivalMin);
     QCOMPARE(back.tender, want.tender);
@@ -554,25 +554,25 @@ void TstLeaveByCache::theBodyNamesAndTypesEveryKeyAndCarriesNoBag()
                  QStringLiteral("contingency_walk_min"), QStringLiteral("date"),
                  QStringLiteral("day_kind"), QStringLiteral("gangway_queue_min"),
                  QStringLiteral("mode"), QStringLiteral("pack_hit"),
-                 QStringLiteral("port_agent"), QStringLiteral("ship_time_offset_min"),
+                 QStringLiteral("port_agent"), QStringLiteral("segment_time_offset_min"),
                  QStringLiteral("taxi_min"), QStringLiteral("tender"),
                  QStringLiteral("tender_back_min"), QStringLiteral("walk_min")}));
 
     // An absent optional writes JSON null under the same key, so the key set
     // never varies with the data and read() takes the null straight back.
     LeaveByInputs blind = halifax();
-    blind.shipTimeOffsetMin.reset();
+    blind.segmentTimeOffsetMin.reset();
     blind.arrivalMin.reset();
     QVERIFY(cache.write(QDate(2026, 9, 28), snap, blind));
     body = recordFor(cache.filePath(), QDate(2026, 9, 28));
     const QJsonObject inputs = body.value(QStringLiteral("inputs")).toObject();
-    QVERIFY(inputs.value(QStringLiteral("ship_time_offset_min")).isNull());
+    QVERIFY(inputs.value(QStringLiteral("segment_time_offset_min")).isNull());
     QVERIFY(inputs.value(QStringLiteral("arrival_min")).isNull());
 
     LeaveBySnapshot backSnap;
     LeaveByInputs backIn;
     QVERIFY(cache.read(QDate(2026, 9, 28), &backSnap, &backIn));
-    QVERIFY(!backIn.shipTimeOffsetMin.has_value());
+    QVERIFY(!backIn.segmentTimeOffsetMin.has_value());
     QVERIFY(!backIn.arrivalMin.has_value());
 }
 

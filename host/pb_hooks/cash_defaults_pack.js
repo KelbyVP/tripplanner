@@ -1,6 +1,6 @@
 /**
  * Cash defaults pack twin (Brief 04).
- * Keep in sync with data/cash_defaults/packs/2026.08.1.json via tools/sync-cash-defaults.mjs
+ * Keep in sync with kit/data/cash_defaults/packs/2026.08.1.json via host/tools/sync-cash-defaults.mjs
  */
 module.exports = {
   "pack_version": "2026.08.1",
@@ -200,7 +200,7 @@ module.exports = {
       ],
       "lines": [],
       "guidance": {
-        "where": "Home currency \u2014 not a foreign bank-order line by default.",
+        "where": "Home currency — not a foreign bank-order line by default.",
         "card_vs_cash": "",
         "tipping": "",
         "denom_note": ""

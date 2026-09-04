@@ -224,7 +224,7 @@ describe("the occasions-only pieces are ARTWORK_OF data (I3)", () => {
     assert.equal(spec.parent.collection, "days")
     assert.equal(spec.parent.field, "day")
     assert.equal(spec.parent.onMissing, "open")
-    assert.deepEqual(spec.parent.merge, ["port_name", "country", "date", "trip"])
+    assert.deepEqual(spec.parent.merge, ["place_name", "country", "date", "trip"])
     // contextFromOccasion -> contextFromSubject(row, spec).
     assert.equal(spec.context.timeOfDay, "start")
     assert.equal(spec.context.place, true)

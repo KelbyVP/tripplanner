@@ -41,7 +41,7 @@ DayRow rowFrom(const DayIdentityRow &row)
     out.country = row.country;
     out.portTitle = row.portTitle;  // composed by projection, K11
     out.dayNumber = row.dayNumber;  // from trips.start, K10
-    out.shipTimeOffsetMin = row.shipTimeOffsetMin;
+    out.segmentTimeOffsetMin = row.segmentTimeOffsetMin;
     out.tender = row.tender;
     out.tenderOutMin = row.tenderOutMin;
     out.tenderBackMin = row.tenderBackMin;
