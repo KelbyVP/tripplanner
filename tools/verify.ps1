@@ -353,6 +353,7 @@ try {
     "host/tests/tools/keel_leftover.test.js",
     "host/tests/tools/hook_boot_errors.test.js",
     "host/tests/docs/state_truth.test.js",
+    "host/tests/docs/phase4_capture.test.js",
     "host/tests/schema/comparator_fields.test.js",
     "host/tests/schema/hook_entry_shape.test.js",
     "host/tests/pipeline/contract.test.js",

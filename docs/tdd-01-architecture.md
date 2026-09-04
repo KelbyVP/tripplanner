@@ -641,7 +641,7 @@ C = correctness. S = structure. Identifier, not rank. C39 withdrawn (HMAC as fam
 | S3 | `scope_lib.js` mixes access and dispatch. **Closed in the tree.** The AFTER_WRITE engine is `host/pb_hooks/dispatch/after_write.js`; the Brief 01-05 check bodies joined 07-09's in `after_write_lib.js`; `scope_lib.js` is Plane 1 only. `host/tests/access/dispatch_split.test.js` fails if either half moves back. | Phase 1 |
 | S13 | No plane owned domain libraries | 2b |
 | S14 | Enrichment mis-assigned to Plane 3 | 1.19, §6.3b |
-| S15 | Media path unowned; no screening | Plane 8, Phase 4 |
+| S15 | Media path had no owner and screening had none either. **Owned since 2026-08-31: Brief 19 holds Screening.** Its PRs 1, 3, 4 and 5 are in the tree - `client/screening/` carries `ScreeningService`, `IScreenBackend`, `NullScreenBackend`, the Tier 0 metadata rules and the video sampler, and the verdict persists on the Brief 15 ledger row. What is left is the model itself: PR 2 waits on Kelby (K8, `docs/design-brief-19-screening.md`), and PR 6, which flips `MemoriesViewModel::shareDayEnabled()`, is last by design. Share stays disabled until both land - the designed behaviour, not a defect. The media plane's own remainder is Phase 4 rows 4.6 and 4.7 plus the `published_media` T1 row in Phase 1's migration table. | Brief 19; Plane 8, Phase 4 |
 | S18–S24 | Cash/entry twins; timeline pack; form-factor; conflicts unwritten | 2b / 3.7–3.10 / 5.3 |
 
 ### Medium / Low (open)
@@ -891,19 +891,31 @@ Renames ride Phase 1's window when they touch a column (K6).
 
 ### Phase 4 - capture (wave 9)
 
-Depends on 5.4 and 5.5, not on 3.5/3.6 (`CaptureIndex` is the sanctioned interim store).
+Brief 15 (PRs 1-10 plus the `36b0bb76` review-fix stack) built this phase ahead of libraries
+5.4 and 5.5, on three sanctioned interim seams: `CaptureIndex` for the store,
+`client/capture/CaptureSources.h` for the sensor seam, and `client/speech/SpeechController.cpp`
+for the recognizer. 5.4 and 5.5 are extractions of what is already here, not preconditions of
+it. Nothing in this phase waits on 3.5/3.6 except 4.7.
+
+`host/tests/docs/phase4_capture.test.js` holds this table to the tree: a Done row must cite a
+path that exists, an open row must be named in that test's `OPEN` table with the reason it is
+still open plus either a probe that fires the moment the tree gains what the row promises or a
+step id, itself checked as not-Done, that must land first.
 
 | Step | Then |
 |---|---|
-| 4.1 | Audio via `IMediaCapture` |
-| 4.2 | Photo, `screen_state = unscreened` |
-| 4.3 | Video as a table row, no new class (D16) |
-| 4.4 | `speech`. Recording is the memory (D17) |
-| 4.5 | Return-to-ship alert; missing offset blocks |
-| 4.6 | Radio off, four fixture days |
-| 4.7 | Serializer allow-list; no `screens[]` on the wire |
+| 4.1 | **Done.** Brief 15 PR 3. The sensor seam is `MediaSource` in `client/capture/CaptureSources.h`; `client/capture/QtMediaSource.cpp` implements it on the app target and `client/capture/CaptureSession.cpp` holds the voice path. This row named it `IMediaCapture`; the tree calls it `MediaSource`. |
+| 4.2 | **Done.** Brief 15 PR 4. Stills in `client/capture/CaptureSession.cpp`, which stamps `screen_state = unscreened` on every row it writes, as does `client/capture/MediaImport.cpp`. `canPromote` in `client/capture/CaptureIndex.cpp` admits `screened` and nothing else. |
+| 4.3 | **Done.** Brief 15 PR 5. Video is a value of the one `MediaKind` enum in `client/capture/CaptureSources.h` and a `kind` field on the ledger row in `client/capture/CaptureIndex.h`. There is no video class (D16). |
+| 4.4 | **Done.** Brief 15 PR 7. `client/speech/` holds `ISpeechController.h`, `SpeechController.cpp` and `NullSpeechBackend.cpp`. The file, the row and the clock stamp are written before the recognizer starts, and `setTranscript` only annotates a row that already exists, so a failed transcription loses no audio (D17). |
+| 4.5 | **Done, by Brief 13, not Brief 15.** `client/LeaveByNotifier.cpp` raises the four "Start back" alarms against ship time. `sync()` cancels everything standing and answers `not-scheduled` when `inputs.shipTimeOffsetMin` is empty, so a missing offset blocks the alert instead of firing it on the device clock. |
+| 4.6 | **Open, half shipped.** Radio-off is enforced: the no-network sweep in `tools/verify-ui.ps1` covers `client/capture`. Four fixture days are not: `client/fixtures/` holds one, `escape_day6.json`. |
+| 4.7 | **Open.** Nothing serializes a `CaptureRecord` outward yet - Brief 15 K13 keeps every row `backup = local_only` - so the allow-list guards nothing today. The inbound half already holds: `ingestRemote` in `client/capture/CaptureIndex.cpp` drops `screen` and `screen_state` off any row it takes. Ships with the sync push route, step 3.6. |
 
-Guards: G1 kernel refuses `memories.scope` change; G2 `memories` is T4; G3 every `tools/` entry in an allowlist, `--scope` where class ≠ `never`.
+Guards: G1 kernel refuses `memories.scope` change — **met**, `denorm.pb.js` enforces scope
+immutability on the model hook for every collection with a `scope` field, superuser included;
+G2 `memories` is T4 — **met**, `002_collections.js` defines it as T4; G3 every `tools/` entry in
+an allowlist, `--scope` where class ≠ `never` — **open**, that is step 2.6 (C17a/C17b).
 
 ### Phase 5 - shared libraries (waves 8 and 10)
 
@@ -938,7 +950,7 @@ product-spec §17.3:
 | 5 | Offline pre-download | not started (2.6 + 3.5) |
 | 6 | Port plans / excursions | not started (Phase G + briefs) |
 
-Must work at sea: voice, photo with DeviceClock, return-to-ship, offline consecutive sea days. Phase 4 steps 4.1, 4.2, 4.5, 4.6. D17 adds transcription. `CaptureIndex` is a sanctioned interim store. Capture does not wait for 3.5/3.6. `index.json` → `store` import is an exit of 5.1.
+Must work at sea: voice, photo with DeviceClock, return-to-ship, offline consecutive sea days. Phase 4 steps 4.1, 4.2, 4.5, 4.6 — the first three are in the tree (Brief 15 PRs 3 and 4, Brief 13's `LeaveByNotifier`); 4.6's offline-day half is not, because one fixture day exists and the step asks for four. D17 adds transcription, shipped as `client/speech/` in Brief 15 PR 7. `CaptureIndex` is a sanctioned interim store. Capture did not wait for 3.5/3.6. `index.json` → `store` import is an exit of 5.1.
 
 ---
 
@@ -989,7 +1001,7 @@ Must work at sea: voice, photo with DeviceClock, return-to-ship, offline consecu
 
 **Phase 3:** ViewModel tests vs fake `ITripRepository`; no `FixtureTrip` outside the repo impl; no `QEventLoop` under `client/`; Core/Domain declare no direct `Qt6::Network`; read with network disabled across four fixture days; offline write replays via `POST /api/tp/sync/push`; `LayoutService` three width classes; `Theme.qml` names no OS; five destinations in C++; persistent frame on every screen.
 
-**Phase 4:** P4.1–P4.6 as previously: one ledger path per medium; transcript never replaces audio; return-to-ship vs fixed clock; radio-off capture; G1–G3; serializer allow-list.
+**Phase 4:** P4.1–P4.6 as previously. **Met:** one ledger path per medium (one `MediaKind` enum, one `kind` field, no per-medium class); transcript never replaces audio (the file, row and clock stamp are written before the recognizer starts); return-to-ship vs fixed clock (`LeaveByNotifier` converts through the ship offset and refuses to schedule without one); radio-off capture (`verify-ui.ps1`'s no-network sweep covers `client/capture`); G1 and G2. **Open:** the four fixture days, G3 (step 2.6), and the serializer allow-list (step 4.7, which waits on 3.6). The §8 table is the live record and `host/tests/docs/phase4_capture.test.js` gates it.
 
 **Phase 5:** D3 coverage number on Diet (external). TripPlanner C++20/Qt 6.11 (**done**). Each library named by ≥2 build targets. No ComfyUI protocol outside `comfy-client`. `core-kernel` generic; `models.h` stays in Diet. `ISecretStore` fail-closed null or omitted (D12). `sync` ships pass 1 with a two-writer test. One four-layer manifest contract; both manifest shapes parse. `packaging` publishes both apps.
 
