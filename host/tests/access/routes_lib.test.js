@@ -311,7 +311,14 @@ describe("POST /api/tp/register", () => {
 describe("POST /api/tp/sync/push", () => {
   function seedForPush(rev, values) {
     return makeApp({
-      scopes: [{ id: "scopeA", members: ["kelby", "jill"], owners: ["kelby"] }],
+      scopes: [
+        {
+          id: "scopeA",
+          members: ["kelby", "jill"],
+          editors: ["kelby", "jill"],
+          owners: ["kelby"],
+        },
+      ],
       days: [
         {
           id: "day1",
@@ -447,6 +454,176 @@ describe("POST /api/tp/sync/push", () => {
       })
     )
     assert.deepEqual(out.payload.results, [])
+  })
+})
+
+/**
+ * The push gate (review of step 1.14).
+ *
+ * The route writes with server privilege, so no rule template runs on the save
+ * it makes and the route is the only gate there is. Checking membership alone
+ * is the T1 LIST rule, not any template's update rule, so every scope member
+ * held the edit and delete rights of a T2 author, a T3 owner, a T4 author and a
+ * T7 device owner - which contract 7.6 ruling 1 denies in so many words:
+ * "authorship decides who edits a T2 or T4 row", and "the row becomes read-only
+ * for the scope" once created_by names nobody in it.
+ */
+describe("POST /api/tp/sync/push honours the row's own template", () => {
+  function seedForTemplates() {
+    return makeApp({
+      scopes: [
+        {
+          id: "scopeA",
+          members: ["kelby", "jill"],
+          editors: ["kelby"],
+          owners: ["kelby"],
+        },
+      ],
+      days: [{ id: "day1", scope: "scopeA", rev: 1, port_name: "Halifax" }],
+      med_plans: [
+        { id: "med1", scope: "scopeA", rev: 1, created_by: "kelby", note: "am" },
+      ],
+      memories: [
+        { id: "mem1", scope: "scopeA", rev: 1, created_by: "kelby", caption: "a" },
+      ],
+      quota_targets: [{ id: "q1", scope: "scopeA", rev: 1, cap: 2 }],
+      devices: [{ id: "dev1", scope: "scopeA", rev: 1, user: "kelby", label: "x" }],
+      sources: [{ id: "src1", name: "Port" }],
+      scratch: [{ id: "s1", scope: "scopeA", rev: 1, created_by: "kelby" }],
+      conflicts: [
+        {
+          id: "c1",
+          scope: "scopeA",
+          rev: 1,
+          created_by: "kelby",
+          participants: ["kelby"],
+          field: "port_name",
+        },
+      ],
+    })
+  }
+
+  function push(app, caller, collection, row) {
+    return routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser(caller),
+        body: { collection: collection, rows: [row] },
+      })
+    ).payload.results[0]
+  }
+
+  function edit(uuid, field, base, value) {
+    const changed = {}
+    changed[field] = { base: base, value: value }
+    return { uuid: uuid, base_rev: 1, changed: changed }
+  }
+
+  it("refuses a T1 edit from a member who is not an editor (error)", () => {
+    const app = seedForTemplates()
+    assert.equal(
+      push(app, "jill", "days", edit("day1", "port_name", "Halifax", "mine")).outcome,
+      "forbidden"
+    )
+    assert.equal(app.findRecordById("days", "day1").get("port_name"), "Halifax")
+    assert.equal(
+      push(app, "kelby", "days", edit("day1", "port_name", "Halifax", "ours")).outcome,
+      syncLib.SEQUENTIAL
+    )
+  })
+
+  it("refuses a T2 edit by a member who did not author the row (error)", () => {
+    const app = seedForTemplates()
+    assert.equal(
+      push(app, "jill", "med_plans", edit("med1", "note", "am", "pm")).outcome,
+      "forbidden"
+    )
+    assert.equal(app.findRecordById("med_plans", "med1").get("note"), "am")
+    assert.equal(
+      push(app, "kelby", "med_plans", edit("med1", "note", "am", "pm")).outcome,
+      syncLib.SEQUENTIAL
+    )
+  })
+
+  it("refuses a T4 delete of another member's row (error)", () => {
+    const app = seedForTemplates()
+    const out = push(app, "jill", "memories", {
+      uuid: "mem1",
+      base_rev: 1,
+      deleted: true,
+    })
+    assert.equal(out.outcome, "forbidden")
+    assert.equal(app.deleted.length, 0)
+    assert.equal(
+      push(app, "kelby", "memories", { uuid: "mem1", base_rev: 1, deleted: true })
+        .outcome,
+      syncLib.DELETE
+    )
+  })
+
+  it("refuses a T3 edit by a member who does not own the scope (error)", () => {
+    const app = seedForTemplates()
+    assert.equal(
+      push(app, "jill", "quota_targets", edit("q1", "cap", 2, 9)).outcome,
+      "forbidden"
+    )
+    assert.equal(
+      push(app, "kelby", "quota_targets", edit("q1", "cap", 2, 9)).outcome,
+      syncLib.SEQUENTIAL
+    )
+  })
+
+  it("refuses a T7 device that names another user (error)", () => {
+    const app = seedForTemplates()
+    assert.equal(
+      push(app, "jill", "devices", edit("dev1", "label", "x", "y")).outcome,
+      "forbidden"
+    )
+    assert.equal(
+      push(app, "kelby", "devices", edit("dev1", "label", "x", "y")).outcome,
+      syncLib.SEQUENTIAL
+    )
+  })
+
+  it("refuses a T5 row, a T6 delete and a collection with no template (error)", () => {
+    const app = seedForTemplates()
+    assert.equal(push(app, "kelby", "sources", edit("src1", "name", "Port", "P")).outcome, "forbidden")
+    assert.equal(
+      push(app, "kelby", "conflicts", { uuid: "c1", base_rev: 1, deleted: true }).outcome,
+      "forbidden"
+    )
+    assert.equal(app.deleted.length, 0)
+    // A collection TEMPLATE_OF does not name has no rules to mirror, so the
+    // gate has nothing to read and refuses rather than defaulting to members.
+    assert.equal(push(app, "kelby", "scratch", edit("s1", "note", "a", "b")).outcome, "forbidden")
+  })
+
+  it("attributes a version to the token, not to the body's claim (error)", () => {
+    const app = seedForTemplates()
+    const out = routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser("kelby"),
+        body: {
+          collection: "days",
+          rows: [
+            {
+              uuid: "day1",
+              user_id: "jill",
+              updated_at: "t",
+              base_rev: 0,
+              changed: { port_name: { base: "old", value: "mine" } },
+            },
+          ],
+        },
+      })
+    ).payload.results[0]
+    assert.deepEqual(out.contested, ["port_name"])
+    const rows = app.list("conflicts")
+    const conflict = rows[rows.length - 1]
+    assert.equal(conflict.get("created_by"), "kelby")
+    assert.deepEqual(
+      conflict.get("versions").map((v) => v.by),
+      ["kelby"]
+    )
   })
 })
 

@@ -258,3 +258,63 @@ describe("participants and contested fields", () => {
     assert.deepEqual(sync.decideConflictRow(null).participants, [])
   })
 })
+
+/**
+ * The push gate (review of step 1.14).
+ *
+ * `POST /api/tp/sync/push` writes with server privilege, so no rule template
+ * runs on the save it makes. Membership alone is the T1 LIST rule, not any
+ * template's update rule, so a route that checks only membership hands every
+ * scope member the edit and delete rights of a T2 author, a T3 owner, a T4
+ * author and a T7 device owner. Contract 7.6 ruling 1 says the opposite in so
+ * many words: "authorship decides who edits a T2 or T4 row".
+ *
+ * The gate is therefore the template's own update and delete rules, read out of
+ * RULES rather than restated: each conjunct is a list of alternatives and the
+ * caller must satisfy one of each.
+ */
+describe("pushConjuncts (the update and delete rules, as a decision)", () => {
+  it("mirrors each template's update rule (expected)", () => {
+    assert.deepEqual(sync.pushConjuncts("T1", "update"), [["editors"]])
+    assert.deepEqual(sync.pushConjuncts("T2", "update"), [["members"], ["created_by"]])
+    assert.deepEqual(sync.pushConjuncts("T3", "update"), [["owners"]])
+    assert.deepEqual(sync.pushConjuncts("T4", "update"), [["created_by"]])
+    assert.deepEqual(sync.pushConjuncts("T6", "update"), [
+      ["members"],
+      ["participants", "owners"],
+    ])
+    assert.deepEqual(sync.pushConjuncts("T7", "update"), [["user"]])
+  })
+
+  it("refuses where the template publishes no rule (error)", () => {
+    assert.equal(sync.pushConjuncts("T5", "update"), null)
+    assert.equal(sync.pushConjuncts("T5", "delete"), null)
+    assert.equal(sync.pushConjuncts("T6", "delete"), null)
+    assert.equal(sync.pushConjuncts("special", "update"), null)
+    assert.equal(sync.pushConjuncts("", "update"), null)
+    assert.equal(sync.pushConjuncts("T1", "list"), null)
+  })
+
+  it("names a delete rule for every template that publishes one (expected)", () => {
+    assert.deepEqual(sync.pushConjuncts("T1", "delete"), [["editors"]])
+    assert.deepEqual(sync.pushConjuncts("T2", "delete"), [["members"], ["created_by"]])
+    assert.deepEqual(sync.pushConjuncts("T7", "delete"), [["user"]])
+  })
+
+  it("satisfiedBy needs one alternative of every conjunct (expected)", () => {
+    const t2 = sync.pushConjuncts("T2", "update")
+    assert.equal(sync.satisfiedBy(t2, { members: true, created_by: true }), true)
+    assert.equal(sync.satisfiedBy(t2, { members: true }), false)
+    assert.equal(sync.satisfiedBy(t2, { created_by: true }), false)
+    const t6 = sync.pushConjuncts("T6", "update")
+    assert.equal(sync.satisfiedBy(t6, { members: true, owners: true }), true)
+    assert.equal(sync.satisfiedBy(t6, { members: true, participants: true }), true)
+    assert.equal(sync.satisfiedBy(t6, { participants: true }), false)
+  })
+
+  it("satisfiedBy refuses a null rule and tolerates an empty bag (boundary)", () => {
+    assert.equal(sync.satisfiedBy(null, { members: true }), false)
+    assert.equal(sync.satisfiedBy([["editors"]], null), false)
+    assert.equal(sync.satisfiedBy([], { members: true }), false)
+  })
+})

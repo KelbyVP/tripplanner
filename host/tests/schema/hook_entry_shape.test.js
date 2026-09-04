@@ -138,3 +138,74 @@ describe("pb_hooks entry scripts hold no measurable logic (C9)", () => {
     ])
   })
 })
+
+/**
+ * Every route is named in access-control-contract.md 7.5.
+ *
+ * That section says of itself: "A route writes with server privilege, and that
+ * bypasses the rule templates by design. ... Every such bypass is named here,
+ * and nowhere else." It was prose with nothing structural behind it, and
+ * migration 020's commit registered three more routes without adding one word
+ * to it - so a bypass of the access-control contract existed that the
+ * access-control contract did not know about.
+ *
+ * The check is total in both directions: a route the section does not name
+ * fails, and a path the section names that no `.pb.js` registers fails too, so
+ * the list cannot rot into a record of routes that were removed.
+ */
+describe("routerAdd paths and access-control-contract.md 7.5", () => {
+  const contract = readFileSync(
+    join(root, "docs/access-control-contract.md"),
+    "utf8"
+  )
+
+  /** The body of section 7.5, from its heading to the next same-level one. */
+  function sectionSevenFive(text) {
+    const start = text.indexOf("### 7.5 ")
+    assert.ok(start >= 0, "access-control-contract.md has no section 7.5")
+    const end = text.indexOf("### 7.6", start)
+    assert.ok(end > start, "section 7.5 is not followed by 7.6")
+    return text.slice(start, end)
+  }
+
+  /** Every `routerAdd("METHOD", "path"` in the wired hooks, as "METHOD path". */
+  function registeredRoutes() {
+    const found = []
+    for (const rel of pbScriptsUnder(hooksDir, "")) {
+      const src = readFileSync(join(hooksDir, rel), "utf8")
+      const re = /routerAdd\(\s*"([A-Z]+)"\s*,\s*"([^"]+)"/g
+      let match
+      while ((match = re.exec(src)) !== null) {
+        found.push(match[1] + " " + match[2])
+      }
+    }
+    return found.sort()
+  }
+
+  it("names every registered route (expected)", () => {
+    const section = sectionSevenFive(contract)
+    const missing = registeredRoutes().filter(
+      (route) => section.indexOf("`" + route + "`") < 0
+    )
+    assert.deepEqual(
+      missing,
+      [],
+      "routes registered by a .pb.js and not named in contract 7.5: " +
+        missing.join(", ")
+    )
+  })
+
+  it("names no route that no hook registers (error)", () => {
+    const section = sectionSevenFive(contract)
+    const registered = registeredRoutes()
+    const named = []
+    const re = /`(GET|POST|PUT|PATCH|DELETE) (\/api\/[^`]+)`/g
+    let match
+    while ((match = re.exec(section)) !== null) {
+      named.push(match[1] + " " + match[2])
+    }
+    assert.ok(named.length > 0, "section 7.5 names no route at all")
+    const dead = named.filter((route) => registered.indexOf(route) < 0)
+    assert.deepEqual(dead, [], "contract 7.5 names routes nothing registers: " + dead.join(", "))
+  })
+})

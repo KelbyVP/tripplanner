@@ -220,6 +220,117 @@ function applyRev(record) {
   record.set("rev", nextRev(record.get("rev")))
 }
 
+/**
+ * The conjuncts `POST /api/tp/sync/push` must satisfy before it writes or
+ * deletes one row, READ OUT OF the row's own rule template.
+ *
+ * A route writes with server privilege, so no rule template runs on the save it
+ * makes and the route is the only gate there is. Checking membership alone is
+ * the T1 LIST rule and no template's update rule, so every scope member held
+ * the edit and delete rights of a T2 author, a T3 owner, a T4 author and a T7
+ * device owner - which access-control-contract.md 7.6 ruling 1 denies in so
+ * many words: "authorship decides who edits a T2 or T4 row", and "the row
+ * becomes read-only for the scope" once `created_by` names nobody in it.
+ *
+ * The rule strings are PARSED rather than restated, because a second copy of a
+ * template beside RULES is the shape that let the live rules drift from RULES
+ * (C8): edit a template and this gate follows it in the same commit.
+ *
+ * The shape is a list of conjuncts, each a list of alternatives; the caller
+ * must satisfy one alternative of every conjunct. `null` means refuse: no
+ * template (T5, or a collection TEMPLATE_OF does not name), no published rule
+ * for that action (T6 delete), an action that is not a write, or a rule whose
+ * only conjunct is the authentication one, which the route has already asked.
+ *
+ * An atom the table below does not know throws rather than being dropped: a
+ * conjunct nobody can read is a conjunct nobody enforces.
+ *
+ * @param {string} template a RULES key, e.g. "T2"
+ * @param {string} action "update" or "delete"
+ * @returns {string[][]|null}
+ */
+function pushConjuncts(template, action) {
+  if (action !== "update" && action !== "delete") return null
+  var rules = require("./collection_rules.js")
+  var spec = rules.RULES[template]
+  if (!spec) return null
+  var rule = action === "update" ? spec.updateRule : spec.deleteRule
+  if (!rule) return null
+  var atoms = pushAtoms(rules)
+  var out = []
+  var conjuncts = String(rule).split(" && ")
+  for (var i = 0; i < conjuncts.length; i++) {
+    var part = conjuncts[i].trim()
+    if (part.charAt(0) === "(") part = part.slice(1)
+    if (part.charAt(part.length - 1) === ")") part = part.slice(0, -1)
+    var alternatives = part.split(" || ")
+    var names = []
+    for (var j = 0; j < alternatives.length; j++) {
+      var atom = alternatives[j].trim()
+      if (!Object.prototype.hasOwnProperty.call(atoms, atom)) {
+        throw new Error(
+          "sync_lib: the push gate cannot read the conjunct '" +
+            atom +
+            "' of " +
+            template +
+            "." +
+            action +
+            "Rule; name it in pushAtoms or the route would ignore it"
+        )
+      }
+      if (atoms[atom]) names.push(atoms[atom])
+    }
+    if (names.length) out.push(names)
+  }
+  return out.length ? out : null
+}
+
+/**
+ * Rule atom -> the fact the route must establish about the caller.
+ *
+ * The authentication atom maps to nothing on purpose: `postSyncPush` refuses an
+ * anonymous caller before any row is read, so carrying it here would be a
+ * second author of one refusal.
+ */
+function pushAtoms(rules) {
+  var map = {}
+  map[rules.AUTH] = null
+  map[rules.SM] = "members"
+  map[rules.SE] = "editors"
+  map[rules.SO] = "owners"
+  map[rules.BY] = "created_by"
+  map[rules.PARTICIPANT] = "participants"
+  map[rules.OWN_USER] = "user"
+  return map
+}
+
+/**
+ * Does this caller satisfy the gate? One alternative of every conjunct.
+ *
+ * An empty or absent conjunct list is a refusal, never a pass: `pushConjuncts`
+ * answers `null` for every case it cannot read, and a gate that opened on a
+ * rule it could not parse would be worse than no gate at all.
+ *
+ * @param {string[][]|null} conjuncts
+ * @param {object} has facts about the caller, keyed by atom name
+ */
+function satisfiedBy(conjuncts, has) {
+  if (!Array.isArray(conjuncts) || !conjuncts.length) return false
+  var bag = has && typeof has === "object" ? has : {}
+  for (var i = 0; i < conjuncts.length; i++) {
+    var alternatives = conjuncts[i]
+    var met = false
+    for (var j = 0; j < alternatives.length; j++) {
+      if (bag[alternatives[j]]) {
+        met = true
+        break
+      }
+    }
+    if (!met) return false
+  }
+  return true
+}
+
 module.exports = {
   DELETED_FIELD: DELETED_FIELD,
   applyRev: applyRev,
@@ -235,4 +346,7 @@ module.exports = {
   participantsFrom: participantsFrom,
   contestedAfter: contestedAfter,
   decideConflictRow: decideConflictRow,
+  pushConjuncts: pushConjuncts,
+  pushAtoms: pushAtoms,
+  satisfiedBy: satisfiedBy,
 }

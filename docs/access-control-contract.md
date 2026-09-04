@@ -13,8 +13,8 @@ document, not the reverse. A collection that this document does not cover must n
 **Amendment, 2026-08-15.** This contract admits two templates and four collections. The
 templates are T6 (conflict) and T7 (own row, server create). The collections are `invites`,
 `published_media`, `backup_targets`, and `album_exclusions`. `devices` moves from T4 to T7,
-and `conflicts` moves from T1 to T6. Section 7.5 names the one route that writes with server
-privilege. Sections 4, 7.5, 9, and 11 carry the change.
+and `conflicts` moves from T1 to T6. Section 7.5 names the four routes that read or write with
+server privilege. Sections 4, 7.5, 9, and 11 carry the change.
 
 **The four collections and the two template moves landed with migration `020_phase1_schema.js`,
 in the tree on 2026-09-03 (TDD Phase 1 steps 1.4, 1.6, 1.7, 1.10, 1.11, 1.12).** They sit in §5
@@ -525,17 +525,49 @@ own T1 rules and its own file.
 Assertion 9 runs on every schema change. A PocketBase upgrade that changes file-token behavior
 fails the gate on the day of the upgrade.
 
-### 7.5 Registration is a route
+### 7.5 The routes that bypass the templates
 
 **A route writes with server privilege, and that bypasses the rule templates by design.** The
 templates in §4 answer one question: how does this row reach a scope the caller belongs to? A
 caller who holds no token has no scope, so no template can answer it. The route answers it
 instead. Every such bypass is named here, and nowhere else.
 
+There are four, all registered in `host/pb_hooks/routes.pb.js`. That list and this section are
+held to each other by `host/tests/schema/hook_entry_shape.test.js`, in both directions: a route
+this section does not name fails the gate, and so does a route this section names that nothing
+registers. The section said "every such bypass is named here" for two weeks while three of the
+four were missing from it, which is what a claim with nothing structural behind it is worth.
+
 **`POST /api/tp/register` is the only path that creates a `devices` row.** The route reads an
 `invites` row by `code`, checks `redeemed`, creates the `devices` row, and
 stamps `redeemed`. No client create rule opens on `devices` (§4, T7). No client reads
-`invites` at all (§5, T5).
+`invites` at all (§5, T5). It is the one route that admits an anonymous caller, because the
+device holds no token yet - which is the whole reason T7's `createRule` is null.
+
+**`POST /api/tp/invite` mints an invite and grants membership.** It creates a `users` row when
+the email is new, adds that user to `home_scope` and to every `granted_scopes` entry, and writes
+the `invites` row. The caller must be authenticated and must OWN every scope the body names,
+checked over all of them before anything is created, so a request naming one scope the caller
+does not own creates no user, no membership and no invite. This is the "owner grants membership
+at mint" path of §7.5 above and §3; there is no second path.
+
+**`GET /api/tp/reference` is the only client read of T5.** T5 publishes no read rule at all
+(§5), so a client reaches reference data through this route or not at all. The route reads the
+named subject FIRST, refuses unless the caller is a member of that subject's scope, and only
+then answers with the `facts` whose `subject_ref` matches. The ordering is the point: an open
+list on `facts` leaks scoped subjects through `subject_ref`.
+
+**`POST /api/tp/sync/push` writes an ordinary row, so it is held to that row's own rule.** The
+merge needs the value the writer started from, which a model hook has no request body to read,
+so §6.9's three-way merge runs here. No rule template runs on the save the route makes, which
+makes the route the only gate there is, so the gate IS the template: `sync_lib.pushConjuncts`
+reads the row's `updateRule` (and, for an incoming delete, its `deleteRule`) out of `RULES` and
+`routes_lib.mayPush` evaluates it against the caller. Membership alone would be the T1 LIST
+rule, and would have handed every scope member the edit and delete rights of a T2 author, a T3
+owner, a T4 author and a T7 device owner - which §7.6 ruling 1 denies in so many words. A
+collection `TEMPLATE_OF` does not name is refused, and so is any T5 row and any delete of a T6
+row. The envelope's `user_id` is a claim: the route overwrites it with the token's user before
+the merge decides anything, because `versions[].by` is what `participants` is derived from.
 
 **A redeemed invite never changes scope membership.** The invite carries `home_scope` and
 `granted_scopes` as a record of what the owner already granted. The route does not act on

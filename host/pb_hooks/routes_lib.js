@@ -212,6 +212,66 @@ function postSyncPush(e) {
   return e.json(200, { collection: collection, results: results })
 }
 
+/**
+ * The caller's standing against one row, keyed by the atom names the push gate
+ * asks about. A scope that cannot be read leaves every list empty, so the gate
+ * refuses rather than opening on a lookup that failed.
+ */
+function callerFacts(app, userId, record, scopeId) {
+  var scope = null
+  if (scopeId) {
+    try {
+      scope = app.findRecordById("scopes", scopeId)
+    } catch (err) {
+      scope = null
+    }
+  }
+  function inList(field) {
+    if (!scope) return false
+    return scopeLib.asIdList(scope.get(field)).indexOf(userId) >= 0
+  }
+  return {
+    members: inList("members"),
+    editors: inList("editors"),
+    owners: inList("owners"),
+    created_by: scopeLib.asId(record.get("created_by")) === userId,
+    user: scopeLib.asId(record.get("user")) === userId,
+    participants:
+      scopeLib.asIdList(record.get("participants")).indexOf(userId) >= 0,
+  }
+}
+
+/**
+ * May this caller take this action on this row?
+ *
+ * The answer is the row's own template rule, parsed by `sync_lib.pushConjuncts`
+ * out of RULES. A collection TEMPLATE_OF does not name, or a template that
+ * publishes no rule for the action, refuses.
+ */
+function mayPush(app, userId, collection, record, scopeId, action) {
+  var rules = require("./collection_rules.js")
+  var conjuncts = syncLib.pushConjuncts(rules.TEMPLATE_OF[collection], action)
+  if (!conjuncts) return false
+  return syncLib.satisfiedBy(
+    conjuncts,
+    callerFacts(app, userId, record, scopeId)
+  )
+}
+
+/**
+ * The envelope with its author set to the token's user.
+ *
+ * `user_id` arrives in the request body, so it is a claim and not evidence: a
+ * client that names somebody else would put that name in `versions[].by`, and
+ * `assertConflictParticipants` derives `participants` from exactly that field.
+ */
+function claimedBy(envelope, userId) {
+  var out = {}
+  for (var key in envelope) out[key] = envelope[key]
+  out.user_id = userId
+  return out
+}
+
 /** One envelope. Returns the line the caller gets back for it. */
 function pushOne(app, userId, collection, envelope) {
   var id = String(envelope.uuid || "")
@@ -224,7 +284,7 @@ function pushOne(app, userId, collection, envelope) {
   if (!record) return { uuid: id, outcome: "missing" }
 
   var scopeId = scopeLib.asId(record.get("scope"))
-  if (!scopeLib.userInMembers(app, scopeId, userId)) {
+  if (!mayPush(app, userId, collection, record, scopeId, "update")) {
     return { uuid: id, outcome: "forbidden" }
   }
 
@@ -234,13 +294,18 @@ function pushOne(app, userId, collection, envelope) {
   var serverValues = {}
   for (var field in changed) serverValues[field] = record.get(field)
 
-  var decided = syncLib.decideRow(envelope, {
+  var decided = syncLib.decideRow(claimedBy(envelope, userId), {
     rev: record.get("rev"),
     deleted: false,
     values: serverValues,
   })
 
   if (decided.outcome === syncLib.DELETE) {
+    // A delete is its own rule. T6 publishes none, because product-spec 13.2
+    // makes a conflict the record that preserves every version.
+    if (!mayPush(app, userId, collection, record, scopeId, "delete")) {
+      return { uuid: id, outcome: "forbidden" }
+    }
     app.delete(record)
     return { uuid: id, outcome: syncLib.DELETE }
   }
@@ -386,6 +451,9 @@ module.exports = {
   postInvite: postInvite,
   postRegister: postRegister,
   postSyncPush: postSyncPush,
+  callerFacts: callerFacts,
+  mayPush: mayPush,
+  claimedBy: claimedBy,
   pushOne: pushOne,
   writeConflicts: writeConflicts,
   getReference: getReference,
