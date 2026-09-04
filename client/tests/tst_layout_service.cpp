@@ -6,6 +6,8 @@
 
 #include <QtTest>
 
+#include <limits>
+
 #include "LayoutService.h"
 
 class TstLayoutService : public QObject
@@ -110,6 +112,12 @@ void TstLayoutService::densityRefusesZeroOrLess()
     QCOMPARE(layout.density(), 2.0);
     layout.setDensity(-1.0);
     QCOMPARE(layout.density(), 2.0);
+    // A comparison against NaN is false in both directions, so `density <= 0`
+    // waves it through and every dp() and sp() on the screen answers NaN from
+    // then on. clampTextScale and forWidth both name NaN; this guard did not.
+    layout.setDensity(std::numeric_limits<qreal>::quiet_NaN());
+    QCOMPARE(layout.density(), 2.0);
+    QCOMPARE(layout.dp(16), 32.0);
 }
 
 void TstLayoutService::spAppliesTextScaleOnTopOfDp()

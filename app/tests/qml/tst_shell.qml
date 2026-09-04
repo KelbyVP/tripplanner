@@ -192,6 +192,24 @@ TestCase {
         Skin.setSkin("programme")
     }
 
+    // The nav bar asks for its ink the same way, and for the same reason. It
+    // read it through Skin.tabInk(selected, dark) - a function call, which
+    // captures no notifying property, so the bar kept the previous skin's ink
+    // after Ctrl+T while its ground repainted.
+    function test_nav_ink_follows_the_skin() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        var hit = findNamed(f, "tabHit-today")
+        verify(hit)
+        Skin.setSkin("programme")
+        var before = hit.parent.tabColor.toString()
+        compare(before, Skin.navSelected.toString())
+        Skin.setSkin("night")
+        verify(hit.parent.tabColor.toString() !== before)
+        compare(hit.parent.tabColor.toString(), Skin.navSelected.toString())
+        Skin.setSkin("programme")
+    }
+
     // TDD 01 6.4.5, gap S29. The shell owned one hardcoded Shortcut. It builds
     // the whole set from the action table now, and every chord routes through
     // Actions.trigger, which refuses a disabled one.

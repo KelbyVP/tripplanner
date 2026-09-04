@@ -52,6 +52,14 @@ class SkinController : public QObject
     Q_PROPERTY(QColor frameGroundDark READ frameGroundDark NOTIFY skinChanged)
     Q_PROPERTY(QColor frameStatusInk READ frameStatusInk NOTIFY skinChanged)
     Q_PROPERTY(QColor frameStatusInkDark READ frameStatusInkDark NOTIFY skinChanged)
+    // The nav bar's four inks, for the same reason. They reached QML as
+    // tabInk(selected, dark) until the second review of step 3.11: a binding
+    // that calls a function captures no notifying property, so the bar kept the
+    // previous skin's ink after Ctrl+T while its ground repainted beneath it.
+    Q_PROPERTY(QColor navSelected READ navSelected NOTIFY skinChanged)
+    Q_PROPERTY(QColor navUnselected READ navUnselected NOTIFY skinChanged)
+    Q_PROPERTY(QColor navSelectedDark READ navSelectedDark NOTIFY skinChanged)
+    Q_PROPERTY(QColor navUnselectedDark READ navUnselectedDark NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -94,11 +102,19 @@ public:
     QColor scrim() const;
 
     /// A state word to a colour, through the one table (SemanticPalette).
-    /// QML asks with this rather than deriving a colour of its own.
-    Q_INVOKABLE QColor colorFor(const QString &state) const;
+    ///
+    /// NOT invokable, and no colour on this class ever may be: a QML binding
+    /// that calls a function records no dependency on skinChanged, so it paints
+    /// once and then goes stale on Ctrl+T. QML reads colours as properties.
+    /// tools/verify-ui.ps1 fails on any Q_INVOKABLE QColor.
+    QColor colorFor(const QString &state) const;
 
     /// One nav ink. The selected x dark pair is resolved in the palette.
-    Q_INVOKABLE QColor tabInk(bool selected, bool dark) const;
+    QColor tabInk(bool selected, bool dark) const;
+    QColor navSelected() const { return tabInk(true, false); }
+    QColor navUnselected() const { return tabInk(false, false); }
+    QColor navSelectedDark() const { return tabInk(true, true); }
+    QColor navUnselectedDark() const { return tabInk(false, true); }
 
     /// app-spec 4.2's persistent frame. PersistentFrame.qml composed these
     /// from two raw tokens until the review of step 3.10 - the gap S6 split

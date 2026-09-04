@@ -266,6 +266,40 @@ if ($tokenHits.Count -gt 0) {
 }
 Write-Host "PASS one-colour-owner cpp"
 
+# 1h) A colour never reaches QML as a function (TDD 01 6.4.10, gap S6). The
+# QML engine records a binding's dependencies while it evaluates, and a call
+# registers none, so `color: Skin.tabInk(selected, dark)` painted once and then
+# went stale: after Ctrl+T the bottom nav kept the previous skin's ink while its
+# ground repainted underneath it. The frame's review named this and fixed the
+# frame; the nav bar kept the shape until the second review. Expose a colour as
+# a NOTIFY property and this cannot happen; there is no exemption, because a
+# stale colour is silent on every screen that carries it.
+$invokableColorHits = @()
+foreach ($tokenRoot in $tokenRoots) {
+    if (-not (Test-Path $tokenRoot)) { continue }
+    Get-ChildItem -Path $tokenRoot -Recurse -Include *.cpp, *.h -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notmatch '[\\/](tests|_work|_local|vendor)[\\/]' -and $_.Name -notlike "tst_*"
+    } | ForEach-Object {
+        $hits = Select-String -Path $_.FullName -Pattern "Q_INVOKABLE\s+(const\s+)?QColor"
+        foreach ($h in $hits) {
+            # Comment lines are stripped, as step 1e does, so a header may state
+            # the rule in the words it forbids without tripping over itself.
+            $line = $h.Line.Trim()
+            if ($line.StartsWith("//") -or $line.StartsWith("*") -or $line.StartsWith("/*")) { continue }
+            $invokableColorHits += "$($h.Path):$($h.LineNumber):$line"
+        }
+    }
+}
+if ($invokableColorHits.Count -gt 0) {
+    Write-Host "FAIL one-colour-owner assert"
+    Write-Host "  A colour reached QML as a function. A binding that calls one records no"
+    Write-Host "  dependency on skinChanged and stops repainting on Ctrl+T. Make it a"
+    Write-Host "  Q_PROPERTY with NOTIFY skinChanged."
+    $invokableColorHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS one-colour-owner qml-call"
+
 # 1e) Capture monotonic clock (K39). mono_ms must keep counting while the
 # device sleeps. Four calls are refused.
 #

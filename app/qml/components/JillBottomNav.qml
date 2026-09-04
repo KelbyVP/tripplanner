@@ -32,7 +32,13 @@ Rectangle {
                 Layout.fillHeight: true
 
                 readonly property bool selected: tab.modelData.id === nav.activeTab
-                readonly property color tabColor: Skin.tabInk(tab.selected, nav.dark)
+                // Four palette states, read as properties. This was
+                // Skin.tabInk(tab.selected, nav.dark) - a function call, so the
+                // binding depended on nothing that skinChanged notifies and the
+                // bar stopped repainting on Ctrl+T.
+                readonly property color tabColor: tab.selected
+                    ? (nav.dark ? Skin.navSelectedDark : Skin.navSelected)
+                    : (nav.dark ? Skin.navUnselectedDark : Skin.navUnselected)
 
                 Column {
                     anchors.centerIn: parent

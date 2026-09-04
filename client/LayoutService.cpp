@@ -1,5 +1,7 @@
 #include "LayoutService.h"
 
+#include <cmath>
+
 LayoutService::LayoutService(QObject *parent)
     : QObject(parent)
 {
@@ -72,7 +74,12 @@ void LayoutService::setTextScale(qreal scale)
 
 void LayoutService::setDensity(qreal density)
 {
-    if (density <= 0)
+    // NaN compares false against everything, so `<= 0` alone lets it through
+    // and every dp() and sp() answers NaN from then on - a screen of unset
+    // sizes, with nothing to trace it back to. LayoutCatalogue::forWidth and
+    // clampTextScale both name NaN; this is the third input, and it is
+    // QML-writable, so it names it too.
+    if (std::isnan(density) || density <= 0)
         return;
     if (qFuzzyCompare(m_density, density))
         return;
