@@ -16,6 +16,7 @@ import {
   pickPublishSet as assetPickPublishSet,
   writeJsonAtomic,
 } from "./asset-export-lib.mjs"
+import { andScope } from "./lib/export-of.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
@@ -59,6 +60,7 @@ export function planCaptionExport({
   published,
   existingManifest,
   todayUtc,
+  scope,
 }) {
   const issues = []
   const live = [].concat(published || [], approved || [])
@@ -116,6 +118,7 @@ export function planCaptionExport({
     entries,
     bundle_version: nextBundleVersion(existingManifest, todayUtc),
     voice_version: voice.pack_version,
+    scope: scope || "",
   }
 }
 
@@ -146,6 +149,11 @@ export function writeManifest(destPath, plan, fsImpl = fs) {
     {
       bundle_version: plan.bundle_version,
       voice_version: plan.voice_version,
+      // The scope this bundle was exported from (TDD step 2.6, gap C17b): a
+      // flat manifest could not say which scope it carried, so a bundle from
+      // the wrong one was undetectable. Read leniently - a manifest written
+      // before 2.6 has no key.
+      scope: plan.scope || "",
       entries: plan.entries || {},
     },
     fsImpl
@@ -169,18 +177,21 @@ export function rowsFromEscapeItinerary(opts) {
   }
 }
 
-export async function runExport({ pb, destPath, dryRun, todayUtc }) {
+export async function runExport({ pb, destPath, dryRun, todayUtc, scope }) {
   const dest =
     destPath ||
     path.join(root, "client", "assets", "captions", "captions_manifest.json")
+  // Scoped since TDD step 2.6 (gap C17a). The tool logs in as _superusers, so
+  // an unfiltered read is a read across every scope on the instance.
   const published = await pb.collection("captions").getFullList({
-    filter: 'status = "published"',
+    filter: andScope('status = "published"', scope),
   })
   const approved = await pb.collection("captions").getFullList({
-    filter: 'status = "approved"',
+    filter: andScope('status = "approved"', scope),
   })
   const existing = readExistingManifest(dest)
   const plan = planCaptionExport({
+    scope,
     published,
     approved,
     existingManifest: existing,

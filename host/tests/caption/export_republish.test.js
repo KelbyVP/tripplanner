@@ -37,6 +37,10 @@ import {
 } from "../../tools/export-caption-bundle-lib.mjs"
 import { assertRowShape, schemaFields } from "../schema/row_shape.js"
 
+
+/** Every export is scoped since TDD step 2.6 (gap C17a, invariant I6). */
+const EXPORT_SCOPE = "scopeA"
+
 const require = createRequire(import.meta.url)
 const captionLib = require(join(repoRoot(), "host/pb_hooks/caption_lib.js"))
 
@@ -188,7 +192,7 @@ describe("caption republish with the real row shape", () => {
     const dest = join(dir, "captions_manifest.json")
     try {
       const pb = fakePb([oldPublished(), newApproved()])
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb,
         destPath: dest,
         todayUtc: "2026-08-22",

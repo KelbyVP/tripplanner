@@ -31,6 +31,10 @@ import {
   reviewCommand,
 } from "../../tools/caption-review-lib.mjs"
 
+
+/** Every export is scoped since TDD step 2.6 (gap C17a, invariant I6). */
+const EXPORT_SCOPE = "scopeA"
+
 const require = createRequire(import.meta.url)
 const captionLib = require(join(repoRoot(), "host/pb_hooks/caption_lib.js"))
 
@@ -263,7 +267,7 @@ describe("runExport", () => {
     const dest = join(dir, "captions_manifest.json")
     try {
       const pb = fakePb([liveRow("a1")])
-    const result = await runExport({ pb, destPath: dest, dryRun: false })
+    const result = await runExport({ scope: EXPORT_SCOPE, pb, destPath: dest, dryRun: false })
       assert.equal(result.ok, true, (result.issues || []).join("; "))
       const written = JSON.parse(readFileSync(dest, "utf8"))
       assert.equal(written.entries["2026-09-28"].caption_id, "a1")
@@ -278,7 +282,7 @@ describe("runExport", () => {
     const dest = join(dir, "captions_manifest.json")
     try {
       const pb = fakePb([liveRow("a1")])
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb,
         destPath: dest,
         dryRun: true,
@@ -301,7 +305,7 @@ describe("runExport", () => {
 
   it("omitted destPath is the client captions file on dry-run (edge)", async () => {
     const pb = fakePb([])
-    const result = await runExport({ pb, dryRun: true, todayUtc: "2026-08-14" })
+    const result = await runExport({ scope: EXPORT_SCOPE, pb, dryRun: true, todayUtc: "2026-08-14" })
     assert.equal(result.ok, true)
     assert.equal(result.dryRun, true)
   })
@@ -325,7 +329,7 @@ describe("runExport", () => {
           updated: "2026-08-14 12:00:00",
         }),
       ])
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb,
         destPath: dest,
         todayUtc: "2026-08-14",
@@ -372,7 +376,7 @@ describe("runExport", () => {
 
   it("refuses a live row that fails the length gate (error)", async () => {
     const pb = fakePb([liveRow("a1", { text: "Too few." })])
-    const result = await runExport({
+    const result = await runExport({ scope: EXPORT_SCOPE,
       pb,
       destPath: join(tmpdir(), "nope-captions.json"),
       todayUtc: "2026-08-14",
@@ -387,7 +391,7 @@ describe("runExport", () => {
       const pb = fakePb([
         liveRow("p1", { status: "published", updated: "" }),
       ])
-      const result = await runExport({ pb, destPath: dest, todayUtc: "2026-08-14" })
+      const result = await runExport({ scope: EXPORT_SCOPE, pb, destPath: dest, todayUtc: "2026-08-14" })
       assert.equal(result.ok, true, (result.issues || []).join("; "))
       assert.equal((await pb.collection().getOne("p1")).status, "published")
     } finally {

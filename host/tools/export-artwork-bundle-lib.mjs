@@ -9,6 +9,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
+import { andScope } from "./lib/export-of.mjs"
 import {
   nextBundleVersion,
   pickPublishSet as assetPickPublishSet,
@@ -54,6 +55,7 @@ export function planExport({
   existingManifest,
   fixtureKeys,
   todayUtc,
+  scope,
 }) {
   const issues = []
   const live = [].concat(published || [], approved || [])
@@ -124,6 +126,10 @@ export function planExport({
     manifest: {
       bundle_version: nextBundleVersion(existingManifest, todayUtc),
       style_version: pack.pack_version,
+      // The scope this bundle was exported from (gap C17b): a flat manifest
+      // could not say, so a bundle from the wrong scope was undetectable.
+      // Read leniently - a manifest written before 2.6 carries no key.
+      scope: scope || "",
       entries,
     },
   }
@@ -208,11 +214,6 @@ export function dayDateKey(date) {
 }
 
 /**
- * Map each PB day date to the published (or approved) bundle key for that stop.
- * A stop is subjectKey(days, day, ARTWORK_OF.days): country + port_name.
- * Days that share a stop share one key.
- */
-/**
  * subject_key -> published (or approved) bundle key. One pass over the live
  * rows, shared by the day map and the occasion map so neither holds its own
  * copy of the "published beats approved" rule.
@@ -278,6 +279,11 @@ export function occasionKeyMap(days, occasions, artworks) {
   return map
 }
 
+/**
+ * Map each PB day date to the published (or approved) bundle key for that stop.
+ * A stop is subjectKey(days, day, ARTWORK_OF.days): country + port_name.
+ * Days that share a stop share one key.
+ */
 export function dateToArtworkKeyMap(days, artworks) {
   const spec = catalog.ARTWORK_OF.days
   const bySubject = bundleKeyBySubject(artworks)
@@ -407,15 +413,20 @@ export async function runExport({
   existingFiles,
   existingManifest,
   fixtureKeys,
+  scope,
 }) {
+  // Every read is narrowed to one scope (TDD step 2.6, gap C17a). The tool
+  // authenticates as _superusers, which sees every scope on the instance, so
+  // an unfiltered read here is how a bundle would silently carry two - the I6
+  // boundary, with nothing enforcing it until now.
   const approved = await pb.collection("artworks").getFullList({
-    filter: 'status = "approved"',
+    filter: andScope('status = "approved"', scope),
   })
   const published = await pb.collection("artworks").getFullList({
-    filter: 'status = "published"',
+    filter: andScope('status = "published"', scope),
   })
   const review = await pb.collection("artworks").getFullList({
-    filter: 'status = "review"',
+    filter: andScope('status = "review"', scope),
   })
   const files =
     existingFiles || listDestFiles(destDir)
@@ -431,6 +442,7 @@ export async function runExport({
     existingManifest: manifest,
     fixtureKeys: fixtureKeys || loadFixtureKeys(),
     todayUtc,
+    scope,
   })
   if (!plan.ok) {
     return {

@@ -38,12 +38,19 @@ const DAY = {
   kind: "port",
 }
 
-function fakePb({ artworks, days }) {
+function fakePb({ artworks, days, occasions }) {
   return {
     collection(name) {
       if (name === "days") {
         return {
           getFullList: async () => (days || []).slice(),
+        }
+      }
+      // The export stamps occasion keys too since TDD step 2.8, so the fake
+      // has to answer for the collection it now reads.
+      if (name === "occasions") {
+        return {
+          getFullList: async () => (occasions || []).slice(),
         }
       }
       if (name !== "artworks") {
@@ -102,7 +109,7 @@ describe("exportAfterQueue", () => {
     const ws = tempWorkspace()
     try {
       const artworks = [{ ...APPROVED }]
-      const result = await exportAfterQueue({
+      const result = await exportAfterQueue({ scope: "scopeA",
         processed: 1,
         pb: fakePb({ artworks, days: [DAY] }),
         destDir: ws.destDir,
@@ -123,7 +130,7 @@ describe("exportAfterQueue", () => {
     let exported = 0
     let stamped = 0
     try {
-      const result = await exportAfterQueue({
+      const result = await exportAfterQueue({ scope: "scopeA",
         processed: 0,
         pb: fakePb({ artworks: [{ ...APPROVED }], days: [DAY] }),
         destDir: ws.destDir,
@@ -152,7 +159,7 @@ describe("exportAfterQueue", () => {
   it("does not export or stamp on dry-run (edge)", async () => {
     let exported = 0
     let stamped = 0
-    const result = await exportAfterQueue({
+    const result = await exportAfterQueue({ scope: "scopeA",
       processed: 2,
       dryRun: true,
       pb: {},
@@ -176,7 +183,7 @@ describe("exportAfterQueue", () => {
     const ws = tempWorkspace()
     let stamped = 0
     try {
-      const result = await exportAfterQueue({
+      const result = await exportAfterQueue({ scope: "scopeA",
         processed: 1,
         pb: fakePb({
           artworks: [{ ...APPROVED, image_sha256: "" }],
@@ -204,7 +211,7 @@ describe("exportAfterQueue", () => {
   it("returns ok:false and does not throw when pb collections are missing (boundary)", async () => {
     const ws = tempWorkspace()
     try {
-      const missing = await exportAfterQueue({
+      const missing = await exportAfterQueue({ scope: "scopeA",
         processed: 1,
         pb: {},
         destDir: ws.destDir,
@@ -213,7 +220,7 @@ describe("exportAfterQueue", () => {
       })
       assert.equal(missing.ok, false)
       assert.ok(Array.isArray(missing.issues) && missing.issues.length > 0)
-      const throws = await exportAfterQueue({
+      const throws = await exportAfterQueue({ scope: "scopeA",
         processed: 1,
         pb: {
           collection() {

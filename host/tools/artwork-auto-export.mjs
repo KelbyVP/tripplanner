@@ -10,6 +10,7 @@ import {
 } from "./export-artwork-bundle-lib.mjs"
 import { convertToDeliverWebp } from "./artwork-convert-image.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
+import { andScope } from "./lib/export-of.mjs"
 
 const root = repoRoot()
 
@@ -35,9 +36,17 @@ export async function exportAfterQueue({
   downloadImage,
   runExport,
   writeStampedFixture,
+  scope,
 } = {}) {
   if (dryRun || !processed || processed < 1) {
     return { ok: true, skipped: true }
+  }
+  // This is an EXPORT, run from inside the worker: it writes
+  // client/assets/artwork and stamps the fixture. It carries the same I6
+  // obligation as the standalone exporter, so it refuses to run unscoped
+  // rather than quietly widening to every scope (TDD step 2.6).
+  if (!String(scope || "").trim()) {
+    return { ok: false, issues: ["export after queue requires a scope (I6)"] }
   }
   const dest = destDir || DEFAULT_DEST_DIR
   const fixture = fixturePath || DEFAULT_FIXTURE_PATH
@@ -46,6 +55,7 @@ export async function exportAfterQueue({
   try {
     const result = await exportImpl({
       pb,
+      scope,
       destDir: dest,
       dryRun: false,
       downloadImage,
@@ -57,11 +67,16 @@ export async function exportAfterQueue({
         issues: (result && result.issues) || ["export failed"],
       }
     }
-    const days = await pb.collection("days").getFullList()
-    const live = await pb.collection("artworks").getFullList({
-      filter: 'status = "published" || status = "approved"',
+    const days = await pb.collection("days").getFullList({
+      filter: andScope("", scope),
     })
-    const stamped = stampImpl(fixture, days, live)
+    const live = await pb.collection("artworks").getFullList({
+      filter: andScope('status = "published" || status = "approved"', scope),
+    })
+    const occasions = await pb.collection("occasions").getFullList({
+      filter: andScope("", scope),
+    })
+    const stamped = stampImpl(fixture, days, live, occasions)
     if (stamped && stamped.ok === false) {
       return { ok: false, issues: [stamped.error || "fixture stamp failed"] }
     }

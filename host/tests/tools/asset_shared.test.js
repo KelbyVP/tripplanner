@@ -722,6 +722,10 @@ describe("caption export writes its manifest atomically", () => {
     assert.deepEqual(body, {
       bundle_version: "2026.08.22.1",
       voice_version: "v1",
+      // TDD step 2.6 (gap C17b): a bundle names the scope it came from. Empty
+      // here because this plan has none, which is the shape a manifest written
+      // before 2.6 has and the client must still read.
+      scope: "",
       entries: {},
     })
     assert.deepEqual(

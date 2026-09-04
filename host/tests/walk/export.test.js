@@ -39,6 +39,10 @@ import { methodPack } from "../../tools/walk-hooks.mjs"
 import { DAY_DEFS } from "../fixtures/reference-trip-data.js"
 import { repoRoot } from "../support/repo-root.js"
 
+
+/** Every export is scoped since TDD step 2.6 (gap C17a, invariant I6). */
+const EXPORT_SCOPE = "scopeA"
+
 const root = repoRoot()
 
 const SHIPPED_MANIFEST = "client/assets/leaveby/walk_manifest.json"
@@ -369,6 +373,8 @@ describe("the manifest reaches disk atomically", () => {
       "contingency",
       "default_buffer_min",
       "method_version",
+      // TDD step 2.6 (gap C17b): a bundle records the scope it came from.
+      "scope",
       "source",
     ])
   })
@@ -435,7 +441,7 @@ describe("runExport against a fake PocketBase", () => {
     ]
     const pb = fakePb(rows)
     const fs = fakeFs()
-    const out = await runExport({
+    const out = await runExport({ scope: EXPORT_SCOPE,
       pb,
       destPath: "/out/walk_manifest.json",
       todayUtc: "2026-08-24",
@@ -455,7 +461,7 @@ describe("runExport against a fake PocketBase", () => {
   it("--dry-run writes nothing and moves no row (edge)", async () => {
     const pb = fakePb([row({})])
     const fs = fakeFs()
-    const out = await runExport({
+    const out = await runExport({ scope: EXPORT_SCOPE,
       pb,
       destPath: "/out/walk_manifest.json",
       dryRun: true,
@@ -472,7 +478,7 @@ describe("runExport against a fake PocketBase", () => {
   it("an unusable row stops the whole export (error)", async () => {
     const pb = fakePb([row({ basis: "" })])
     const fs = fakeFs()
-    const out = await runExport({
+    const out = await runExport({ scope: EXPORT_SCOPE,
       pb,
       destPath: "/out/walk_manifest.json",
       todayUtc: "2026-08-24",

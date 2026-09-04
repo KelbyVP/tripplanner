@@ -1,0 +1,190 @@
+/**
+ * EXPORT_OF and mandatory --scope. TDD step 2.6, gaps C17a and C17b.
+ *
+ * The three export tools read `artworks`, `captions` and `walks` as
+ * `_superusers` - which sees every scope - and wrote the result into
+ * `client/assets/`. No read carried a scope filter and no manifest recorded
+ * one, so a second scope would have merged into one bundle with nothing to
+ * say it had. Invariant I6 says no derived artifact crosses a scope boundary;
+ * until now nothing enforced it on this path.
+ *
+ * Two halves are gated here. The TABLE must stay total, in both directions, so
+ * a new tool cannot be added unclassified and a name cannot rot after a
+ * rename. And every `required` tool must actually parse `--scope` and actually
+ * narrow its reads - a table entry that no code reads is the shape this repo
+ * keeps re-finding.
+ */
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync, readdirSync, existsSync } from "node:fs"
+import { join } from "node:path"
+import { repoRoot } from "../support/repo-root.js"
+import {
+  EXPORT_OF,
+  SCOPE_CLASSES,
+  scopeClassOf,
+  requireScope,
+  parseScopeArg,
+  andScope,
+} from "../../tools/lib/export-of.mjs"
+
+const root = repoRoot()
+const toolsDir = join(root, "host/tools")
+
+/** Top-level .mjs under host/tools/ that run as a CLI. */
+function cliEntryPoints() {
+  const out = []
+  for (const name of readdirSync(toolsDir)) {
+    if (!name.endsWith(".mjs")) continue
+    const src = readFileSync(join(toolsDir, name), "utf8")
+    if (/isCliMain|runCli\(|runTwinIfMain\(|process\.argv\[1\]/.test(src)) {
+      out.push(name)
+    }
+  }
+  return out.sort()
+}
+
+describe("EXPORT_OF is total in both directions", () => {
+  it("classifies every CLI entry point under host/tools (expected)", () => {
+    const missing = cliEntryPoints().filter((n) => !EXPORT_OF[n])
+    assert.deepEqual(missing, [], "add these to EXPORT_OF with a class and a reason")
+  })
+
+  it("names no tool that is not on disk (error)", () => {
+    const gone = Object.keys(EXPORT_OF).filter(
+      (n) => !existsSync(join(toolsDir, n))
+    )
+    assert.deepEqual(gone, [], "EXPORT_OF names files that no longer exist")
+  })
+
+  it("gives every entry a legal class and a reason (expected)", () => {
+    const bad = []
+    for (const [name, row] of Object.entries(EXPORT_OF)) {
+      if (!SCOPE_CLASSES.includes(row.scope)) bad.push(name + " class " + row.scope)
+      if (!row.why || row.why.length < 12) bad.push(name + " has no reason")
+    }
+    assert.deepEqual(bad, [])
+  })
+
+  it("finds entry points at all (error)", () => {
+    // An empty sweep would pass while classifying nothing.
+    assert.ok(cliEntryPoints().length >= 20)
+  })
+
+  it("classifies the three bundle exporters as required (expected)", () => {
+    assert.equal(scopeClassOf("export-artwork-bundle.mjs"), "required")
+    assert.equal(scopeClassOf("export-caption-bundle.mjs"), "required")
+    assert.equal(scopeClassOf("export-walk-bundle.mjs"), "required")
+  })
+
+  it("answers an empty class for a tool it does not name (boundary)", () => {
+    assert.equal(scopeClassOf("not-a-tool.mjs"), "")
+  })
+})
+
+describe("every required tool takes --scope and narrows its reads", () => {
+  const required = Object.keys(EXPORT_OF).filter(
+    (n) => EXPORT_OF[n].scope === "required"
+  )
+
+  it("each required tool parses --scope through requireScope (expected)", () => {
+    const offenders = required.filter((name) => {
+      const src = readFileSync(join(toolsDir, name), "utf8")
+      return !/requireScope\s*\(/.test(src)
+    })
+    assert.deepEqual(offenders, [])
+  })
+
+  it("no export lib reads a scope-bearing collection unfiltered (expected)", () => {
+    // The substance of C17a. A getFullList over artworks/captions/walks whose
+    // filter never mentions `scope` is a read across every scope on the
+    // instance, which is what the superuser login makes possible.
+    const libs = [
+      "export-artwork-bundle-lib.mjs",
+      "export-caption-bundle-lib.mjs",
+      "export-walk-bundle-lib.mjs",
+    ]
+    const offenders = []
+    for (const lib of libs) {
+      const src = readFileSync(join(toolsDir, lib), "utf8")
+      const calls = src.match(/getFullList\s*\(([^)]*)\)/g) || []
+      for (const call of calls) {
+        if (!/scope/.test(call)) offenders.push(lib + ": " + call.slice(0, 60))
+      }
+    }
+    assert.deepEqual(offenders, [])
+  })
+})
+
+describe("requireScope", () => {
+  it("returns the scope a required tool was given (expected)", () => {
+    assert.deepEqual(
+      requireScope(["--scope=scopeA"], "export-artwork-bundle.mjs"),
+      { ok: true, scope: "scopeA" }
+    )
+  })
+
+  it("refuses a required tool that was given none (error)", () => {
+    const got = requireScope(["--dry-run"], "export-walk-bundle.mjs")
+    assert.equal(got.ok, false)
+    assert.match(got.error, /export-walk-bundle\.mjs requires --scope/)
+    assert.match(got.error, /I6/)
+  })
+
+  it("refuses a tool whose class does not take one (boundary)", () => {
+    const got = requireScope(["--scope=scopeA"], "sync-entry-pack.mjs")
+    assert.equal(got.ok, false)
+    assert.match(got.error, /does not take --scope/)
+  })
+})
+
+describe("parseScopeArg", () => {
+  it("reads both spellings (expected)", () => {
+    assert.equal(parseScopeArg(["--scope=scopeA"]), "scopeA")
+    assert.equal(parseScopeArg(["--scope", "scopeA"]), "scopeA")
+  })
+
+  it("ignores an empty or flag-shaped value (error)", () => {
+    assert.equal(parseScopeArg(["--scope="]), "")
+    assert.equal(parseScopeArg(["--scope", "--dry-run"]), "")
+    assert.equal(parseScopeArg(["--scope"]), "")
+  })
+
+  it("takes the first usable value and no default (edge)", () => {
+    assert.equal(parseScopeArg(["--scope=", "--scope=scopeB"]), "scopeB")
+    assert.equal(parseScopeArg([]), "")
+    assert.equal(parseScopeArg(undefined), "")
+  })
+})
+
+describe("andScope", () => {
+  it("appends the clause to an existing filter (expected)", () => {
+    assert.equal(
+      andScope('status = "approved"', "scopeA"),
+      '(status = "approved") && scope = "scopeA"'
+    )
+  })
+
+  it("parenthesises so an || cannot widen past the scope (error)", () => {
+    // The whole reason it is not a string concat: `a || b && scope = x` binds
+    // the scope to `b` alone and lets every `a` row through.
+    assert.equal(
+      andScope('status = "published" || status = "approved"', "scopeA"),
+      '(status = "published" || status = "approved") && scope = "scopeA"'
+    )
+  })
+
+  it("is the whole filter when there was none (edge)", () => {
+    assert.equal(andScope("", "scopeA"), 'scope = "scopeA"')
+    assert.equal(andScope(undefined, "scopeA"), 'scope = "scopeA"')
+  })
+
+  it("escapes a quote in the scope id (boundary)", () => {
+    assert.equal(andScope("", 'a"b'), 'scope = "a\\"b"')
+  })
+
+  it("refuses an empty scope rather than reading every scope (error)", () => {
+    assert.throws(() => andScope("status = 1", ""), /andScope needs a scope id/)
+    assert.throws(() => andScope("status = 1", undefined), /andScope needs a scope id/)
+  })
+})

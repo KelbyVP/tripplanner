@@ -27,6 +27,10 @@ import {
   dayDateKey,
 } from "../../tools/export-artwork-bundle-lib.mjs"
 
+
+/** Every export is scoped since TDD step 2.6 (gap C17a, invariant I6). */
+const EXPORT_SCOPE = "scopeA"
+
 const root = repoRoot()
 
 describe("export CLI stamps the fixture", () => {
@@ -511,7 +515,7 @@ describe("runExport orchestrator", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-dry-"))
     const updates = []
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         dryRun: true,
@@ -536,7 +540,7 @@ describe("runExport orchestrator", () => {
     const rows = approved.map((r) => ({ ...r }))
     try {
       const bytes = Buffer.from("halifax-postcard")
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(rows, updates),
         destDir: dir,
         dryRun: false,
@@ -557,7 +561,7 @@ describe("runExport orchestrator", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-bad-"))
     const updates = []
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(
           [
             {
@@ -588,7 +592,7 @@ describe("runExport orchestrator", () => {
     const updates = []
     let wrote = 0
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -609,7 +613,7 @@ describe("runExport orchestrator", () => {
     const dir = mkdtempSync(join(tmpdir(), "tp-export-run-noconv-"))
     const updates = []
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -632,7 +636,7 @@ describe("runExport orchestrator", () => {
     const updates = []
     let converted = 0
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(approved.map((r) => ({ ...r })), updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -787,7 +791,7 @@ describe("runExport orchestrator", () => {
         ...fakePb(approved.map((r) => ({ ...r })), updates),
         files: { getURL: () => "http://pb.test/img" },
       }
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb,
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -827,7 +831,7 @@ describe("runExport orchestrator", () => {
       },
     ]
     try {
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(rows, updates),
         destDir: dir,
         todayUtc: "2026-08-13",
@@ -870,7 +874,7 @@ describe("runExport orchestrator", () => {
           },
         })
       )
-      const result = await runExport({
+      const result = await runExport({ scope: EXPORT_SCOPE,
         pb: fakePb(rows, updates),
         destDir: dir,
         todayUtc: "2026-08-13",

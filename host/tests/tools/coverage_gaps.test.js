@@ -245,7 +245,7 @@ describe("artwork-cli-bootstrap", () => {
 
 describe("export, convert, review, and worker helpers", () => {
   it("exportAfterQueue reports a stamp failure (error)", async () => {
-    const out = await exportAfterQueue({
+    const out = await exportAfterQueue({ scope: "scopeA",
       processed: 1,
       pb: {
         collection() {
@@ -261,19 +261,19 @@ describe("export, convert, review, and worker helpers", () => {
     assert.equal(skip.skipped, true)
     const none = await exportAfterQueue({ processed: 0 })
     assert.equal(none.skipped, true)
-    const bad = await exportAfterQueue({
+    const bad = await exportAfterQueue({ scope: "scopeA",
       processed: 1,
       runExport: async () => null,
     })
     assert.equal(bad.ok, false)
-    const boom = await exportAfterQueue({
+    const boom = await exportAfterQueue({ scope: "scopeA",
       processed: 1,
       runExport: async () => {
         throw new Error("export boom")
       },
     })
     assert.match(boom.issues[0], /export boom/)
-    const noMsg = await exportAfterQueue({
+    const noMsg = await exportAfterQueue({ scope: "scopeA",
       processed: 1,
       pb: {
         collection() {

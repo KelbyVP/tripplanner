@@ -42,6 +42,7 @@ import {
   pickPublishSet as assetPickPublishSet,
   writeJsonAtomic,
 } from "./asset-export-lib.mjs"
+import { andScope } from "./lib/export-of.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
@@ -124,6 +125,7 @@ export function planWalkExport({
   todayUtc,
   method,
   pack,
+  scope,
 }) {
   const issues = []
   const rules = method || methodFor(SPEC)
@@ -194,6 +196,7 @@ export function planWalkExport({
     contingency: curated.contingency,
     default_buffer_min: curated.default_buffer_min,
     bundle_version: nextBundleVersion(existingManifest, todayUtc),
+    scope: scope || "",
   }
 }
 
@@ -223,6 +226,12 @@ export function writeManifest(destPath, plan, fsImpl = fs) {
     {
       bundle_version: plan.bundle_version,
       method_version: plan.method_version,
+      // The scope this bundle was exported from (TDD step 2.6, gap C17b): a
+      // flat manifest could not say which scope it carried, so a bundle from
+      // the wrong one was undetectable. Read leniently - a manifest written
+      // before 2.6 has no key.
+      scope: plan.scope || "",
+
       source: plan.source,
       contingency: plan.contingency,
       default_buffer_min: plan.default_buffer_min,
@@ -232,12 +241,26 @@ export function writeManifest(destPath, plan, fsImpl = fs) {
   )
 }
 
-export async function runExport({ pb, destPath, dryRun, todayUtc, method, fsImpl }) {
+export async function runExport({
+  pb,
+  destPath,
+  dryRun,
+  todayUtc,
+  method,
+  fsImpl,
+  scope,
+}) {
   const dest = destPath || DEST
   const walks = pb.collection("walks")
-  const published = await walks.getFullList({ filter: 'status = "published"' })
-  const approved = await walks.getFullList({ filter: 'status = "approved"' })
+  // Scoped since TDD step 2.6 (gap C17a). See export-of.mjs for why.
+  const published = await walks.getFullList({
+    filter: andScope('status = "published"', scope),
+  })
+  const approved = await walks.getFullList({
+    filter: andScope('status = "approved"', scope),
+  })
   const plan = planWalkExport({
+    scope,
     approved,
     published,
     existingManifest: readExistingManifest(dest),
