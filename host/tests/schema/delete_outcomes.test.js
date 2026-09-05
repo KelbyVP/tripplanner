@@ -5,6 +5,19 @@
  * the relations the product actually has rather than a list anyone maintains.
  * Total in both directions: a relation with no outcome fails, and an outcome
  * naming a relation that does not exist fails too.
+ *
+ * THE SHAPES ARE HAND-WRITTEN, and that is not an oversight. `020_phase1_schema.js`
+ * writes `required` and `cascadeDelete` on every relation by calling
+ * `delete_outcomes.applyToCollection`, which asks `fieldShapeFor`. So the
+ * replayed schema carries whatever `fieldShapeFor` says, and comparing the
+ * replay to `fieldShapeFor` compares that function to itself: mutate it so
+ * every cascade returns `cascadeDelete: true` and both sides move together, all
+ * green (_work/logs/2026-09-03/mut-M1.txt: 21 of 22 pass, and the one failure is
+ * a hand-built fixture). `EXPECTED_SHAPE` below breaks the circle. It is a
+ * literal, one row per table row, and both sides are checked against it: the
+ * replayed schema on one side, `fieldShapeFor` on the other. Neither can move
+ * without the literal moving too, and moving the literal is a schema decision
+ * someone has to type.
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
@@ -34,6 +47,133 @@ function derivedRelations() {
 
 const relations = derivedRelations()
 
+/**
+ * The two field flags every relation must carry, WRITTEN OUT rather than
+ * computed, keyed exactly as `DELETE_OUTCOME` is (wildcards included).
+ *
+ * Each row was read off the outcome its table row names and the mechanism the
+ * hook's header states: a block is `required: true` so the parent delete fails
+ * with 400; a cascade is `required: true` as well, and its `cascadeDelete` is
+ * the row's `enabled` flag, which is `false` on every cascade until step 1.15
+ * and K4 turn one on against a cited orphan audit; a null-and-tolerate is
+ * `required: false` so the child outlives the parent.
+ *
+ * Cascade and block therefore read alike today, and that is the true state of
+ * the schema, not a shortcut here: with deletes disabled a cascade fails the
+ * parent delete exactly as a block does. Enabling one is two edits - the
+ * table's `enabled`, and the `cascadeDelete: true` on its row below - which is
+ * the friction K4 asks for.
+ */
+const EXPECTED_SHAPE = {
+  // ---- The scope spine ----
+  "*.scope": { required: true, cascadeDelete: false },
+  "*.created_by": { required: true, cascadeDelete: false },
+
+  // ---- tdd-01-architecture.md 6.1 ----
+  "devices.user": { required: true, cascadeDelete: false },
+  "segments.trip": { required: true, cascadeDelete: false },
+  "days.trip": { required: true, cascadeDelete: false },
+  "occasions.day": { required: true, cascadeDelete: false },
+  "activities.occasion": { required: true, cascadeDelete: false },
+  "activities.place": { required: false, cascadeDelete: false },
+  "travelers.user": { required: true, cascadeDelete: false },
+  "documents.traveler": { required: false, cascadeDelete: false },
+  "med_plans.traveler": { required: true, cascadeDelete: false },
+  "expenses.trip": { required: false, cascadeDelete: false },
+  "expenses.day": { required: false, cascadeDelete: false },
+  "expenses.payer": { required: false, cascadeDelete: false },
+  "cash_plans.trip": { required: true, cascadeDelete: false },
+  "items.traveler": { required: false, cascadeDelete: false },
+  "outfits.occasion": { required: true, cascadeDelete: false },
+  "outfits.traveler": { required: false, cascadeDelete: false },
+  "outfits.items": { required: false, cascadeDelete: false },
+  "quota_targets.pack": { required: true, cascadeDelete: false },
+  "memories.day": { required: false, cascadeDelete: false },
+  "memories.device": { required: false, cascadeDelete: false },
+  "memories.source_memory": { required: false, cascadeDelete: false },
+  "album_media.album": { required: true, cascadeDelete: false },
+  "album_media.memory": { required: true, cascadeDelete: false },
+  "share_proposals.memory": { required: true, cascadeDelete: false },
+  "share_proposals.target_scope": { required: true, cascadeDelete: false },
+  "conflicts.participants": { required: false, cascadeDelete: false },
+  "device_clocks.device": { required: true, cascadeDelete: false },
+  "device_clocks.segment": { required: false, cascadeDelete: false },
+  "facts.source": { required: false, cascadeDelete: false },
+  "sync_log.device": { required: false, cascadeDelete: false },
+
+  // ---- Relations the 6.1 table predates ----
+  "users.visible_peers": { required: false, cascadeDelete: false },
+  "scopes.members": { required: false, cascadeDelete: false },
+  "scopes.editors": { required: false, cascadeDelete: false },
+  "scopes.owners": { required: false, cascadeDelete: false },
+  "scopes.trip": { required: false, cascadeDelete: false },
+  "tasks.traveler": { required: false, cascadeDelete: false },
+  "tasks.document": { required: false, cascadeDelete: false },
+  "tasks.trip": { required: false, cascadeDelete: false },
+  "push_tokens.user": { required: true, cascadeDelete: false },
+  "notice_log.task": { required: false, cascadeDelete: false },
+  "notice_log.push_token": { required: false, cascadeDelete: false },
+  "notice_log.conflict": { required: false, cascadeDelete: false },
+  "packing_plans.trip": { required: true, cascadeDelete: false },
+  "packing_plans.traveler": { required: true, cascadeDelete: false },
+  "artworks.source_media": { required: false, cascadeDelete: false },
+  "captions.trip": { required: true, cascadeDelete: false },
+  "walks.trip": { required: true, cascadeDelete: false },
+  "checkins.trip": { required: true, cascadeDelete: false },
+  "checkins.day": { required: false, cascadeDelete: false },
+
+  // ---- Collections steps 1.6-1.20 add ----
+  "invites.user": { required: true, cascadeDelete: false },
+  "invites.home_scope": { required: true, cascadeDelete: false },
+  "published_media.source_memory": { required: false, cascadeDelete: false },
+  "published_media.day": { required: false, cascadeDelete: false },
+  "album_exclusions.album": { required: true, cascadeDelete: false },
+  "album_exclusions.memory": { required: true, cascadeDelete: false },
+  "claims.source": { required: true, cascadeDelete: false },
+  "cabins.ship": { required: true, cascadeDelete: false },
+  "decks.ship": { required: true, cascadeDelete: false },
+  "cabins.deck": { required: false, cascadeDelete: false },
+}
+
+/**
+ * The hand-written shape for `collection.field`, resolved the way the table
+ * resolves: exact row first, then the wildcard pair. This reads only
+ * `EXPECTED_SHAPE`, never `fieldShapeFor` - that is the whole point.
+ */
+function expectedShapeFor(collection, field) {
+  const exact = EXPECTED_SHAPE[collection + "." + field]
+  if (exact) return exact
+  if (outcomes.WILDCARD_FIELDS.includes(field)) {
+    return EXPECTED_SHAPE["*." + field] || null
+  }
+  return null
+}
+
+describe("hand-written shapes vs the outcome table (C6)", () => {
+  it("names a shape for every table row and no other (expected)", () => {
+    assert.deepEqual(
+      Object.keys(EXPECTED_SHAPE).sort(),
+      Object.keys(outcomes.DELETE_OUTCOME).sort()
+    )
+  })
+
+  it("is what fieldShapeFor computes, row by row (expected)", () => {
+    const drift = []
+    for (const [key, entry] of Object.entries(outcomes.DELETE_OUTCOME)) {
+      const want = EXPECTED_SHAPE[key]
+      const got = outcomes.fieldShapeFor(entry)
+      if (got.required !== want.required || got.cascadeDelete !== want.cascadeDelete) {
+        drift.push(
+          `${key}: ${entry.outcome} computes required ${got.required} ` +
+            `cascadeDelete ${got.cascadeDelete}, and the table above says ` +
+            `required ${want.required} cascadeDelete ${want.cascadeDelete}`
+        )
+      }
+    }
+    assert.deepEqual(drift, [])
+  })
+})
+
 describe("delete outcomes vs migrations (C6)", () => {
   it("names an outcome for every relation the schema has (expected)", () => {
     const missing = []
@@ -58,18 +198,25 @@ describe("delete outcomes vs migrations (C6)", () => {
     assert.deepEqual(stale, [])
   })
 
-  it("gives every relation the field shape its outcome demands (expected)", () => {
+  it("gives every relation the hand-written field shape (expected)", () => {
+    // Against EXPECTED_SHAPE, never against fieldShapeFor: 020 wrote these
+    // columns BY calling fieldShapeFor, so that comparison is the generator
+    // against itself.
     const drift = []
     for (const [key, field] of relations) {
       const [collection, name] = key.split(".")
-      const entry = outcomes.outcomeFor(collection, name)
-      if (!entry) continue
-      const shape = outcomes.fieldShapeFor(entry)
+      const shape = expectedShapeFor(collection, name)
+      if (!shape) {
+        // A skip here would be a hole: the relation would go unchecked in the
+        // one test that reads the schema's own columns.
+        drift.push(`${key}: no hand-written shape`)
+        continue
+      }
       if (!!field.required !== shape.required) {
-        drift.push(`${key}: ${entry.outcome} wants required ${shape.required}`)
+        drift.push(`${key}: the shape table wants required ${shape.required}`)
       }
       if (!!field.cascadeDelete !== shape.cascadeDelete) {
-        drift.push(`${key}: ${entry.outcome} wants cascadeDelete ${shape.cascadeDelete}`)
+        drift.push(`${key}: the shape table wants cascadeDelete ${shape.cascadeDelete}`)
       }
     }
     assert.deepEqual(drift, [])
