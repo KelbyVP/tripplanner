@@ -48,6 +48,12 @@ CollectionSchema tripCalendarSchema()
         object("trip"),
         text("live_date", false),
         array("days"),
+        // K-12. The trip's legs, as server rows, so the per-day vehicle name is
+        // re-derived on read by the one covering rule rather than trusted from
+        // a stored answer. Optional because a file written before K-12 carries
+        // no such key and must still be a hit: the calendar still paints, and
+        // every day simply names no vehicle until the next refresh.
+        array("segments", false),
     };
     return schema;
 }

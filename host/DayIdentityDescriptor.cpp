@@ -53,6 +53,23 @@ QUrl dayIdentityListUrl(const QUrl &base, const QString &tripId, int page)
     return url;
 }
 
+/// K-12. The trip's legs, one page at a time, sorted by start so the covering
+/// rule's tiebreak reads the same order a human would. Same pager as the days
+/// list above: a trip with more legs than a page must not lose the last of them
+/// silently, which is exactly what a single wide request would do.
+QUrl dayIdentitySegmentListUrl(const QUrl &base, const QString &tripId, int page)
+{
+    QUrl url = recordsUrl(base, QStringLiteral("segments"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("filter"),
+                       QStringLiteral("trip=") + ArtworkEnsure::quoteFilter(tripId));
+    query.addQueryItem(QStringLiteral("sort"), QStringLiteral("+start"));
+    query.addQueryItem(QStringLiteral("perPage"), QStringLiteral("50"));
+    query.addQueryItem(QStringLiteral("page"), QString::number(page));
+    url.setQuery(query);
+    return url;
+}
+
 /// K9 steps 2 and 3. A reservation match wins; otherwise only a single listed
 /// row is a pick. Never guess among many trips.
 QJsonObject dayIdentityPickTrip(const QJsonArray &items, const QString &reservation)
@@ -72,9 +89,10 @@ QJsonObject dayIdentityPickTrip(const QJsonArray &items, const QString &reservat
 
 DayIdentitySnapshot dayIdentityProjectAll(const QJsonObject &tripJson,
                                           const QJsonArray &items,
+                                          const QJsonArray &segmentItems,
                                           const QDate &liveDate)
 {
-    return DayIdentityProject::projectSnapshot(tripJson, items, liveDate);
+    return DayIdentityProject::projectSnapshot(tripJson, items, segmentItems, liveDate);
 }
 
 bool dayIdentityCacheRead(const QString &root, DayIdentitySnapshot *out)
@@ -107,6 +125,7 @@ const AssetDescriptor kDayIdentityDescriptor{
         dayIdentityTripByIdUrl,
         dayIdentityTripListUrl,
         dayIdentityListUrl,
+        dayIdentitySegmentListUrl,
         dayIdentityPickTrip,
         dayIdentityProjectAll,
         dayIdentityCacheRead,

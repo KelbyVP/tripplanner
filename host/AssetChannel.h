@@ -266,6 +266,7 @@ private:
     DayIdentitySnapshot m_identity;
     QJsonObject m_identityTrip;
     QJsonArray m_identityItems;
+    QJsonArray m_identitySegments; // K-12, the trip's legs for this refresh
     bool m_identityFromCache{false};
     bool m_identityInFlight{false};
     QDate m_occasionDate;
@@ -338,6 +339,7 @@ private:
     void loadIdentityLastGood();
     void resolveIdentityTrip();
     void listIdentityDays(int page);
+    void listIdentitySegments(int page);
     void applyIdentity();
     void finishIdentity(const QString &state, const QString &error);
     QString occasionDateKey() const;

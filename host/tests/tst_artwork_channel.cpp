@@ -1,5 +1,6 @@
 // Seam 1b: QNetworkArtworkTransport against a local QTcpServer.
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 
 #include <QtTest>
 #include <QDate>
@@ -3621,6 +3622,7 @@ void TstAssetChannel::staleReplyDoesNotOverwriteNewEnsure()
         "{\"items\":[{\"id\":\"day-s\",\"scope\":\"scope-1\","
         "\"country\":\"Canada\",\"place_name\":\"Sydney\"}]}");
     fake.script(QStringLiteral("GET"), kDaysPath, sydneyDay);
+    TpSegmentScript::scriptNone(fake);
     ArtworkReply sydneyArt;
     sydneyArt.status = 200;
     sydneyArt.body = QByteArrayLiteral(
@@ -3674,6 +3676,7 @@ void TstAssetChannel::occasionLabelDoesNotStickAfterPagingEnsure()
         "{\"items\":[{\"id\":\"day-s\",\"scope\":\"scope-1\","
         "\"country\":\"Canada\",\"place_name\":\"Sydney\"}]}");
     fake.script(QStringLiteral("GET"), kDaysPath, sydneyDay);
+    TpSegmentScript::scriptNone(fake);
     ArtworkReply sydneyArt;
     sydneyArt.status = 200;
     sydneyArt.body = QByteArrayLiteral(
@@ -3922,6 +3925,17 @@ const QByteArray kTripOneBody = QByteArrayLiteral(
     "\"ship\":\"Norwegian Escape\",\"reservation\":\"65851725\","
     "\"start\":\"2026-09-26 00:00:00.000Z\",\"end\":\"2026-10-12 00:00:00.000Z\"}");
 
+/// K-12. The trip's one leg, spanning the whole sailing, so every day of
+/// kThreeDaysBody names "Norwegian Escape" - the value `trips.ship` used to
+/// carry before migration 021 moved it to segments.vehicle_name.
+const QString kSegmentsPath = QStringLiteral("/api/collections/segments/records");
+
+const QByteArray kOneSegmentBody = QByteArrayLiteral(
+    "{\"page\":1,\"perPage\":50,\"totalPages\":1,\"items\":["
+    "{\"id\":\"seg-sail\",\"kind\":\"sail\","
+    "\"start\":\"2026-09-26 00:00:00.000Z\",\"end\":\"2026-10-12 00:00:00.000Z\","
+    "\"vehicle_name\":\"Norwegian Escape\"}]}");
+
 const QByteArray kThreeDaysBody = QByteArrayLiteral(
     "{\"page\":1,\"perPage\":50,\"totalPages\":1,\"items\":["
     "{\"id\":\"d1\",\"date\":\"2026-09-26 00:00:00.000Z\",\"kind\":\"embark\","
@@ -3979,6 +3993,7 @@ void scriptIdentityHost(LocalHttpServer &http)
     http.script(QStringLiteral("POST"), kAuthPath, 200, kAuthOkBody);
     http.script(QStringLiteral("GET"), kTripOnePath, 200, kTripOneBody);
     http.script(QStringLiteral("GET"), kDaysPath, 200, kThreeDaysBody);
+    http.script(QStringLiteral("GET"), kSegmentsPath, 200, kOneSegmentBody);
 }
 
 } // namespace
@@ -4140,6 +4155,7 @@ void TstAssetChannel::sessionReservationPicksTripAmongTwo()
         "{\"id\":\"trip-b\",\"reservation\":\"65851725\",\"ship\":\"Norwegian Escape\","
         "\"start\":\"2026-09-26\",\"end\":\"2026-10-12\"}]}"));
     http.script(QStringLiteral("GET"), kDaysPath, 200, kThreeDaysBody);
+    http.script(QStringLiteral("GET"), kSegmentsPath, 200, kOneSegmentBody);
 
     clearIdentityEnv();
     qputenv("TP_URL", http.url(QString()).toString().toUtf8());
@@ -4233,7 +4249,18 @@ void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
 
     const DayIdentitySnapshot &snap = channel.identitySnapshot();
     QCOMPARE(snap.days.size(), 3);
-    QCOMPARE(snap.trip.ship, QStringLiteral("Norwegian Escape"));
+    // K-12: the vehicle name is the day's, resolved from the segment that spans
+    // it. The production transport lists that collection too, with the same
+    // filter and the same pager as the day list.
+    QCOMPARE(snap.days.at(2).vehicleName, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(http.countFor(QStringLiteral("GET"), kSegmentsPath), 1);
+    const QUrlQuery segmentQuery = http.queryFor(QStringLiteral("GET"), kSegmentsPath);
+    QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-1\""));
+    QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
+             QStringLiteral("+start"));
+    QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("page"), QUrl::FullyDecoded),
+             QStringLiteral("1"));
     QCOMPARE(snap.days.at(2).portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(snap.days.at(2).dayNumber, 3);
     QVERIFY(snap.days.at(1).segmentTimeOffsetMin.has_value());

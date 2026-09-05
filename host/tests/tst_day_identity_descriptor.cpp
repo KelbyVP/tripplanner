@@ -1,6 +1,7 @@
 // Brief 10 seam 3: the day-identity descriptor run by AssetChannel.
 // Fake transport only. No Network module on this binary (K18).
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 
 #include <QtTest>
 #include <QDate>
@@ -56,6 +57,11 @@ private slots:
     void tripLookupFailuresKeepLastGood();
     void dayListFailuresKeepLastGood_data();
     void dayListFailuresKeepLastGood();
+    // K-12: the segment list is the fourth request of the refresh, and it fails
+    // the refresh rather than degrading a day's vehicle name to empty.
+    void segmentListFailuresKeepLastGood_data();
+    void segmentListFailuresKeepLastGood();
+    void segmentPagesConcatenateAndTheSecondGetIsPageTwo();
     void emptyDaysAfterTwoHundredDoesNotOverwriteLastGood();
     void everyRowUnusableIsAnEmptyCalendar();
     void anEmptyCacheRootNeitherReadsNorWritesAFile();
@@ -168,6 +174,30 @@ QByteArray listBody(const QJsonArray &items, int page = 1, int totalPages = 1)
     return QJsonDocument(body).toJson(QJsonDocument::Compact);
 }
 
+/// K-12. The Escape's one leg, as a `segments` item. Same rows the fake
+/// transport answers with, so the cached path and the live path agree.
+QJsonObject segmentJson(const QString &id, const QString &kind, const QString &start,
+                        const QString &end, const QString &vehicle)
+{
+    QJsonObject segment;
+    segment.insert(QStringLiteral("id"), id);
+    segment.insert(QStringLiteral("kind"), kind);
+    segment.insert(QStringLiteral("start"), start);
+    segment.insert(QStringLiteral("end"), end);
+    segment.insert(QStringLiteral("vehicle_name"), vehicle);
+    return segment;
+}
+
+QJsonArray escapeSegmentItems()
+{
+    QJsonArray items;
+    items.append(segmentJson(QStringLiteral("seg-sail"), QStringLiteral("sail"),
+                             QStringLiteral("2026-09-26 00:00:00.000Z"),
+                             QStringLiteral("2026-10-12 00:00:00.000Z"),
+                             QStringLiteral("Norwegian Escape")));
+    return items;
+}
+
 QByteArray tripListBody(const QJsonArray &items)
 {
     return listBody(items);
@@ -180,6 +210,8 @@ void scriptHappyPath(FakeArtworkTransport &fake)
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    // K-12: the sailing leg the whole calendar sits inside.
+    TpSegmentScript::scriptEscapeSail(fake);
 }
 
 void configure(AssetChannel &channel, const QString &cacheRoot)
@@ -195,7 +227,7 @@ void configure(AssetChannel &channel, const QString &cacheRoot)
 DayIdentitySnapshot writeLastGood(const QString &root)
 {
     const DayIdentitySnapshot snapshot = DayIdentityProject::projectSnapshot(
-        escapeTripJson(), escapeDayItems(), kHalifax);
+        escapeTripJson(), escapeDayItems(), escapeSegmentItems(), kHalifax);
     DayIdentityCache cache(root);
     const bool ok = cache.write(snapshot);
     Q_ASSERT(ok);
@@ -395,6 +427,7 @@ void TstDayIdentityDescriptor::aReadReturnsBeforeTheFakeTransportReplies()
     fake.deliverAll(); // auth
     fake.deliverAll(); // trip list
     fake.deliverAll(); // day list
+    fake.deliverAll(); // segment list (K-12)
     QCOMPARE(channel.identityState(), QStringLiteral("ready"));
     QCOMPARE(channel.identitySnapshot().days.size(), 17);
 }
@@ -420,6 +453,7 @@ void TstDayIdentityDescriptor::lastGoodPaintsBeforeTheNetworkAnswers()
     fake.deliverAll();
     fake.deliverAll();
     fake.deliverAll();
+    fake.deliverAll(); // segment list (K-12)
     QCOMPARE(channel.identityState(), QStringLiteral("ready"));
     QVERIFY(!channel.identityIsLastGood());
 }
@@ -438,7 +472,7 @@ void TstDayIdentityDescriptor::authOneTripAndSeventeenDaysProjectsHalifaxLive()
 
     const DayIdentitySnapshot &snapshot = channel.identitySnapshot();
     QCOMPARE(snapshot.days.size(), 17);
-    QCOMPARE(snapshot.trip.ship, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(snapshot.segments.size(), 1);
     QCOMPARE(snapshot.trip.start, kStart);
     QCOMPARE(snapshot.trip.dayCount, 17);
     QCOMPARE(snapshot.liveDate, kHalifax);
@@ -478,6 +512,7 @@ void TstDayIdentityDescriptor::shipTimeOffsetReachesTheCacheFileAndTheProjectedR
                          QStringLiteral("port"), QStringLiteral("Halifax"),
                          QStringLiteral("Canada"), 360));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(items));
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
@@ -515,6 +550,7 @@ void TstDayIdentityDescriptor::tripIdHitsTheRecordEndpointThenListsDays()
     scriptReply(fake, QStringLiteral("GET"), kTripPath, 200,
                 QJsonDocument(escapeTripJson()).toJson(QJsonDocument::Compact));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
@@ -542,6 +578,7 @@ void TstDayIdentityDescriptor::reservationPicksAmongTwoTrips()
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
@@ -579,6 +616,7 @@ void TstDayIdentityDescriptor::twoPagesConcatenateAndTheSecondGetIsPageTwo()
     page2.body = listBody(second, 2, 2);
     fake.scriptOnce(QStringLiteral("GET"), kDaysPath, page1);
     fake.scriptOnce(QStringLiteral("GET"), kDaysPath, page2);
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
@@ -591,7 +629,14 @@ void TstDayIdentityDescriptor::twoPagesConcatenateAndTheSecondGetIsPageTwo()
     QCOMPARE(snapshot.days.first().date, kStart);
     QCOMPARE(snapshot.days.last().date, QDate(2026, 10, 12));
 
-    const QUrlQuery secondQuery = queryOf(fake.calls().last().url);
+    // The last call is the segment list now (K-12), so the day pager's second
+    // page is the last call to the DAY path, named rather than counted.
+    QUrl secondDayUrl;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.method == QStringLiteral("GET") && call.url.path() == kDaysPath)
+            secondDayUrl = call.url;
+    }
+    const QUrlQuery secondQuery = queryOf(secondDayUrl);
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("page")), QStringLiteral("2"));
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("perPage")), QStringLiteral("50"));
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
@@ -637,6 +682,7 @@ void TstDayIdentityDescriptor::aSecondRefreshWhileOneIsInFlightMakesOneRequest()
     fake.deliverAll();
     fake.deliverAll();
     fake.deliverAll();
+    fake.deliverAll(); // segment list (K-12)
     QCOMPARE(channel.identityState(), QStringLiteral("ready"));
 
     // refresh() forces a list even when the channel is already ready.
@@ -663,6 +709,7 @@ void TstDayIdentityDescriptor::liveDateOverrideWinsOverTheStoredLiveDate()
     fake.deliverAll();
     fake.deliverAll();
     fake.deliverAll();
+    fake.deliverAll(); // segment list (K-12)
     QCOMPARE(channel.identitySnapshot().liveDate, QDate(2026, 10, 4));
 }
 
@@ -729,6 +776,7 @@ void TstDayIdentityDescriptor::tripIdMissMakesNoDaysGet()
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kTripPath, status, body);
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
@@ -783,6 +831,7 @@ void TstDayIdentityDescriptor::tripLookupFailuresKeepLastGood()
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, status, body);
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
@@ -828,6 +877,105 @@ void TstDayIdentityDescriptor::dayListFailuresKeepLastGood()
     QCOMPARE(channel.identitySnapshot().days.size(), 17);
 }
 
+void TstDayIdentityDescriptor::segmentListFailuresKeepLastGood_data()
+{
+    QTest::addColumn<int>("status");
+    QTest::addColumn<QByteArray>("body");
+    QTest::addColumn<QString>("state");
+
+    QTest::newRow("403") << 403 << QByteArrayLiteral("{}") << QStringLiteral("failed");
+    QTest::newRow("status 0") << 0 << QByteArray() << QStringLiteral("offline");
+}
+
+void TstDayIdentityDescriptor::segmentListFailuresKeepLastGood()
+{
+    // D5. Degrading to "no segments" would resolve every vehicle name to empty
+    // and then write that over a good last-good file - the same blanking the
+    // empty-days guard exists to stop, one collection along.
+    QFETCH(int, status);
+    QFETCH(QByteArray, body);
+    QFETCH(QString, state);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    scriptReply(fake, QStringLiteral("GET"), TpSegmentScript::path(), status, body);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), state);
+    QCOMPARE(channel.identityLastError(), QStringLiteral("segment list failed"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+    QVERIFY(channel.identityIsLastGood());
+    // The name the last-good file painted is still on the row.
+    const DayIdentityRow *halifax = rowFor(channel.identitySnapshot(), kHalifax);
+    QVERIFY(halifax != nullptr);
+    QCOMPARE(halifax->vehicleName, QStringLiteral("Norwegian Escape"));
+}
+
+void TstDayIdentityDescriptor::segmentPagesConcatenateAndTheSecondGetIsPageTwo()
+{
+    // A trip with more legs than one page must not lose the last of them
+    // silently, which is what a single wide request would do (D4).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+
+    QJsonArray firstPage;
+    firstPage.append(segmentJson(QStringLiteral("seg-sail"), QStringLiteral("sail"),
+                                 QStringLiteral("2026-09-26 00:00:00.000Z"),
+                                 QStringLiteral("2026-10-11 00:00:00.000Z"),
+                                 QStringLiteral("Norwegian Escape")));
+    QJsonArray secondPage;
+    secondPage.append(segmentJson(QStringLiteral("seg-drive"), QStringLiteral("drive"),
+                                  QStringLiteral("2026-10-12 00:00:00.000Z"),
+                                  QStringLiteral("2026-10-12 00:00:00.000Z"),
+                                  QStringLiteral("Airport transfer")));
+    ArtworkReply page1;
+    page1.status = 200;
+    page1.body = listBody(firstPage, 1, 2);
+    ArtworkReply page2;
+    page2.status = 200;
+    page2.body = listBody(secondPage, 2, 2);
+    fake.scriptOnce(QStringLiteral("GET"), TpSegmentScript::path(), page1);
+    fake.scriptOnce(QStringLiteral("GET"), TpSegmentScript::path(), page2);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+
+    QCOMPARE(fake.count(QStringLiteral("GET"), TpSegmentScript::path()), 2);
+    const DayIdentitySnapshot &snapshot = channel.identitySnapshot();
+    QCOMPARE(snapshot.segments.size(), 2);
+    const DayIdentityRow *halifax = rowFor(snapshot, kHalifax);
+    QVERIFY(halifax != nullptr);
+    QCOMPARE(halifax->vehicleName, QStringLiteral("Norwegian Escape"));
+    const DayIdentityRow *last = rowFor(snapshot, QDate(2026, 10, 12));
+    QVERIFY(last != nullptr);
+    QCOMPARE(last->vehicleName, QStringLiteral("Airport transfer"));
+
+    const QUrlQuery query = queryOf(fake.calls().last().url);
+    QCOMPARE(query.queryItemValue(QStringLiteral("page")), QStringLiteral("2"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
+             QStringLiteral("+start"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-escape\""));
+}
+
 void TstDayIdentityDescriptor::emptyDaysAfterTwoHundredDoesNotOverwriteLastGood()
 {
     QTemporaryDir dir;
@@ -840,6 +988,7 @@ void TstDayIdentityDescriptor::emptyDaysAfterTwoHundredDoesNotOverwriteLastGood(
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(QJsonArray()));
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());
@@ -868,6 +1017,7 @@ void TstDayIdentityDescriptor::everyRowUnusableIsAnEmptyCalendar()
                         QStringLiteral("port"), QStringLiteral("Halifax"),
                         QStringLiteral("Canada")));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(junk));
+    TpSegmentScript::scriptNone(fake);
 
     AssetChannel channel(fake, kDayIdentityDescriptor);
     configure(channel, dir.path());

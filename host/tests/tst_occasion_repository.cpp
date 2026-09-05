@@ -11,6 +11,7 @@
 //   K13  a day flip paints from what the prefetch already stored, on the flip
 //        stack, without waiting for - or issuing - another GET.
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 
 #include <QtTest>
 #include <QDate>
@@ -226,6 +227,7 @@ void scriptCalendar(FakeArtworkTransport &fake, const QJsonArray &days,
     trips.append(tripJson(tripEnd));
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(days));
+    TpSegmentScript::scriptNone(fake);
 }
 
 /// Halifax plus one Atlantic sea day: the flip target of the K13 pin.

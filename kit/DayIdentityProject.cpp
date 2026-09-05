@@ -70,6 +70,16 @@ bool earlierDay(const DayIdentityRow &a, const DayIdentityRow &b)
     return a.id < b.id; // total order: two rows on one date never tie
 }
 
+/// K-12's tiebreak between two segments that both cover one date. Earlier start
+/// wins; the id breaks a shared start, so the answer never depends on the order
+/// the server happened to list them in.
+bool earlierSegment(const TripSegment &a, const TripSegment &b)
+{
+    if (a.start != b.start)
+        return a.start < b.start;
+    return a.id < b.id;
+}
+
 } // namespace
 
 namespace DayIdentityProject {
@@ -108,7 +118,45 @@ int dayCount(const QDate &tripStart, const QDate &tripEnd)
     return span > 0 ? static_cast<int>(span) : 0;
 }
 
-DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJson)
+QVector<TripSegment> projectSegments(const QJsonArray &segmentItems)
+{
+    QVector<TripSegment> segments;
+    segments.reserve(static_cast<int>(segmentItems.size()));
+    for (const QJsonValue &item : segmentItems) {
+        if (!item.isObject())
+            continue;
+        const QJsonObject json = item.toObject();
+        TripSegment segment;
+        segment.id = json.value(QStringLiteral("id")).toString();
+        segment.kind = json.value(QStringLiteral("kind")).toString();
+        segment.start = parsePbDate(json.value(QStringLiteral("start")).toString());
+        segment.end = parsePbDate(json.value(QStringLiteral("end")).toString());
+        segment.vehicleName = json.value(QStringLiteral("vehicle_name")).toString();
+        segments.append(segment);
+    }
+    return segments;
+}
+
+QString vehicleNameFor(const QVector<TripSegment> &segments, const QDate &date)
+{
+    if (!date.isValid())
+        return {};
+    const TripSegment *winner = nullptr;
+    for (const TripSegment &segment : segments) {
+        // Both ends, or no cover. D2: an absent end is a missing fact, not an
+        // open-ended leg.
+        if (!segment.start.isValid() || !segment.end.isValid())
+            continue;
+        if (date < segment.start || date > segment.end)
+            continue;
+        if (!winner || earlierSegment(segment, *winner))
+            winner = &segment;
+    }
+    return winner ? winner->vehicleName : QString();
+}
+
+DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJson,
+                          const QVector<TripSegment> &segments)
 {
     DayIdentityRow row;
     row.id = dayJson.value(QStringLiteral("id")).toString();
@@ -143,25 +191,32 @@ DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJso
         durationMinutesFrom(dayJson.value(QStringLiteral("gangway_queue_min")));
     row.portTitle = composePortTitle(row.portName, row.country);
     row.dayNumber = dayNumber(trip.start, row.date);
+    row.vehicleName = vehicleNameFor(segments, row.date);
     return row;
 }
 
 DayIdentitySnapshot projectSnapshot(const QJsonObject &tripJson,
                                     const QJsonArray &dayItems,
+                                    const QJsonArray &segmentItems,
                                     const QDate &liveDate)
 {
     DayIdentitySnapshot snapshot;
     snapshot.trip.id = tripJson.value(QStringLiteral("id")).toString();
     snapshot.trip.name = tripJson.value(QStringLiteral("name")).toString();
-    snapshot.trip.ship = tripJson.value(QStringLiteral("ship")).toString();
+    // 021 G.5 dropped trips.ship. Nothing reads it here, deliberately: a server
+    // that still carries the column must not be able to paint a vehicle name
+    // no segment agreed to.
     snapshot.trip.reservation = tripJson.value(QStringLiteral("reservation")).toString();
     snapshot.trip.start = parsePbDate(tripJson.value(QStringLiteral("start")).toString());
     snapshot.trip.end = parsePbDate(tripJson.value(QStringLiteral("end")).toString());
 
+    snapshot.segments = projectSegments(segmentItems);
+
     for (const QJsonValue &item : dayItems) {
         if (!item.isObject())
             continue;
-        const DayIdentityRow row = projectRow(snapshot.trip, item.toObject());
+        const DayIdentityRow row =
+            projectRow(snapshot.trip, item.toObject(), snapshot.segments);
         if (!row.date.isValid())
             continue; // a row the calendar cannot place is not a day
         snapshot.days.append(row);

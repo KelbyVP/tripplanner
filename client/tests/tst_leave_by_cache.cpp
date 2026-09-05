@@ -175,7 +175,6 @@ DayIdentitySnapshot twoDayCalendar()
     DayIdentitySnapshot snap;
     snap.trip.id = QStringLiteral("trip_escape");
     snap.trip.name = QStringLiteral("Norwegian Escape");
-    snap.trip.ship = QStringLiteral("Norwegian Escape");
     snap.trip.start = QDate(2026, 9, 26);
     snap.trip.end = QDate(2026, 10, 12);
     const char *dates[] = {"2026-09-26", "2026-09-28"};

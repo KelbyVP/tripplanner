@@ -1,6 +1,7 @@
 // Brief 10 seam 3b: DayTripRepository owns source order (K5) and the pager.
 // Fake transport only. No Network module on this binary (K18).
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 #include "TpSyncPack.h"
 
 #include <QtTest>
@@ -218,6 +219,9 @@ void scriptCalendar(FakeArtworkTransport &fake, const QJsonArray &days)
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(days));
+    // K-12: the sailing leg every day of this calendar sits inside, so the
+    // journal names "Norwegian Escape" the way trips.ship used to say it.
+    TpSegmentScript::scriptEscapeSail(fake);
 }
 
 void configure(AssetChannel &channel, const QString &cacheRoot)
@@ -229,10 +233,23 @@ void configure(AssetChannel &channel, const QString &cacheRoot)
     channel.setLiveDateOverride(kHalifax);
 }
 
+QJsonArray escapeSegmentItems()
+{
+    QJsonObject sail;
+    sail.insert(QStringLiteral("id"), QStringLiteral("seg-sail"));
+    sail.insert(QStringLiteral("kind"), QStringLiteral("sail"));
+    sail.insert(QStringLiteral("start"), QStringLiteral("2026-09-26 00:00:00.000Z"));
+    sail.insert(QStringLiteral("end"), QStringLiteral("2026-10-12 00:00:00.000Z"));
+    sail.insert(QStringLiteral("vehicle_name"), QStringLiteral("Norwegian Escape"));
+    QJsonArray items;
+    items.append(sail);
+    return items;
+}
+
 void writeLastGood(const QString &root)
 {
-    const DayIdentitySnapshot snapshot =
-        DayIdentityProject::projectSnapshot(escapeTripJson(), threeDays(), kHalifax);
+    const DayIdentitySnapshot snapshot = DayIdentityProject::projectSnapshot(
+        escapeTripJson(), threeDays(), escapeSegmentItems(), kHalifax);
     DayIdentityCache cache(root);
     const bool ok = cache.write(snapshot);
     Q_ASSERT(ok);
@@ -318,7 +335,8 @@ void TstDayTripRepository::liveRowsBecomeTheVisibleDayAndTagTheSourceLive()
     QCOMPARE(repo.visibleDay()->country, QStringLiteral("Canada"));
     QCOMPARE(repo.visibleDay()->kind, QStringLiteral("port"));
     QCOMPARE(repo.identityDays().size(), 3);
-    QCOMPARE(repo.trip().ship, QStringLiteral("Norwegian Escape"));
+    // K-12: the vehicle name is the day's, from segments.vehicle_name.
+    QCOMPARE(repo.identityDays().at(2).vehicleName, QStringLiteral("Norwegian Escape"));
     QCOMPARE(repo.trip().dayCount, 17);
     QCOMPARE(repo.snapshot().isLiveDay, true);
     QCOMPARE(repo.snapshot().canGoPrev, true);
@@ -341,7 +359,8 @@ void TstDayTripRepository::liveRowsCarryTheJournalChromeAndEmptyTheBanner()
     (void)repo.snapshot();
     QTRY_COMPARE(repo.source(), Source::Live);
 
-    // trips.ship as stored, never the fixture short name (K10, Q1).
+    // The day's own segment names the vehicle (K-12), never the fixture short
+    // name (K10, Q1). Before 021 this read trips.ship.
     QCOMPARE(repo.snapshot().visible.shipShortName, QStringLiteral("Norwegian Escape"));
     QCOMPARE(repo.snapshot().visible.dayCount, 17);
     QCOMPARE(repo.snapshot().visible.date, kHalifax);
@@ -617,7 +636,7 @@ void TstDayTripRepository::pagerFallsBackToTheFixtureWhenIdle()
     QVERIFY(repo.selectLiveDay());
     QCOMPARE(repo.visibleDay()->date, kHalifax);
     QVERIFY(repo.identityDays().isEmpty());
-    QVERIFY(repo.trip().ship.isEmpty());
+    QVERIFY(repo.trip().id.isEmpty());
     QCOMPARE(fake.calls().size(), 0);
 }
 
@@ -664,6 +683,7 @@ void TstDayTripRepository::refreshJumpsToTheLiveDateWhenTheSelectedDayIsGone()
     without.append(threeDays().at(1));
     without.append(threeDays().at(2));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(without));
+    TpSegmentScript::scriptNone(fake);
     repo.refresh();
     QTRY_COMPARE(repo.identityDays().size(), 2);
     QCOMPARE(repo.visibleDay()->date, kHalifax); // K8 liveDate
@@ -709,6 +729,7 @@ void TstDayTripRepository::stateMapsTheChannelState()
         fake.deliverAll();
         fake.deliverAll();
         fake.deliverAll();
+        fake.deliverAll(); // segment list (K-12)
     }
     QCOMPARE(int(repo.state()), expected);
 }
@@ -1094,6 +1115,7 @@ void TstDayTripRepository::packingRefreshReadsPlansAndEditors()
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(threeDays()));
+    TpSegmentScript::scriptNone(fake);
 
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -1189,6 +1211,7 @@ void scriptPackingServer(FakeArtworkTransport &fake, const QString &state, int r
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(threeDays()));
+    TpSegmentScript::scriptNone(fake);
 }
 
 void pointPacking(AssetChannel &packing, const QString &root)

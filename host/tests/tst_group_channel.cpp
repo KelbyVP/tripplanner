@@ -15,6 +15,7 @@
 //   K6   append-only. One pending create per user, the newest tap replaces the
 //        one before it, and the tick is what sends it.
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 
 #include <QtTest>
 #include <QDate>
@@ -152,6 +153,7 @@ void scriptDayOk(FakeArtworkTransport &fake)
                                 .arg(kDayId, kTripId, kScope)
                                 .toUtf8();
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, body);
+    TpSegmentScript::scriptNone(fake);
 }
 
 QJsonObject checkinRow(const QString &id, const QString &author, const QString &name,
@@ -361,6 +363,7 @@ void TstGroupChannel::anEmptyDayListStopsBeforeTheFeed()
     scriptTravelerOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[]}"));
+    TpSegmentScript::scriptNone(fake);
 
     QTemporaryDir dir;
     AssetChannel channel(fake, kCheckinDescriptor);
@@ -933,6 +936,7 @@ void scriptIdentity(FakeArtworkTransport &fake)
                 QStringLiteral("/api/collections/trips/records/trip-1"), 200, tripBody());
     scriptReply(fake, QStringLiteral("GET"), QStringLiteral("/api/collections/days/records"),
                 200, dayPageBody());
+    TpSegmentScript::scriptNone(fake);
 }
 
 } // namespace
@@ -1020,6 +1024,7 @@ void TstGroupChannel::aDayRowMissingItsTripResolvesNothing()
     scriptTravelerOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[{\"id\":\"day-03\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     scriptFeed(fake, QJsonArray{});
 
     QTemporaryDir dir;
@@ -1288,7 +1293,7 @@ void TstGroupChannel::theRepositoryHandsOverTheSnapshotIdsAndNeverListsADay()
 
     DayTripRepository repo(&fixture, &identity, nullptr, &group);
     repo.refresh();
-    deliver(fake, 6);
+    deliver(fake, 7); // +1: the K-12 segment list
     QCOMPARE(repo.source(), Source::Live);
 
     const int daysBefore = fake.count(QStringLiteral("GET"), kDaysPath);
@@ -1401,7 +1406,7 @@ void TstGroupChannel::theRepositoryPassesTheTapStraightThrough()
 
     DayTripRepository repo(&fixture, &identity, nullptr, &group);
     repo.refresh();
-    deliver(fake, 6);
+    deliver(fake, 7); // +1: the K-12 segment list
     QCOMPARE(repo.source(), Source::Live);
 
     repo.shareCheckin(QStringLiteral("heading_back"), std::optional<int>(25));

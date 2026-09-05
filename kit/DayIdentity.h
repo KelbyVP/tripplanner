@@ -42,12 +42,31 @@ struct DayIdentityRow {
     int gangwayQueueMin{0};    // days.gangway_queue_min - the ONLY queue column
     QString portTitle;         // composed in memory only, K11
     int dayNumber{0};          // from trips.start, K10 - memory only
+    // K-12. segments.vehicle_name of the segment that spans this day's date,
+    // resolved in memory like portTitle and dayNumber and, like them, never
+    // written to the last-good file. Empty when no segment covers the day:
+    // an unknown vehicle paints nothing rather than the wrong thing.
+    //
+    // Per DAY, not per trip, because migration 021 moved the name off `trips`.
+    // A trip that sails and then flies home names two vehicles, and the column
+    // that held one of them for the whole trip could not say which.
+    QString vehicleName;
+};
+
+/// One `segments` row (002_collections.js), as the client needs to read it.
+/// `start` and `end` are optional columns, so either can arrive invalid; a
+/// segment that cannot state both ends of its span covers no date at all.
+struct TripSegment {
+    QString id;
+    QString kind;              // sail | flight | drive | stay
+    QDate start;
+    QDate end;                 // inclusive
+    QString vehicleName;       // segments.vehicle_name, 021 G.5
 };
 
 struct DayIdentityTrip {
     QString id;
     QString name;
-    QString ship;              // trips.ship, painted as the journal ship token
     QString reservation;
     QDate start;
     QDate end;
@@ -57,5 +76,10 @@ struct DayIdentityTrip {
 struct DayIdentitySnapshot {
     DayIdentityTrip trip;
     QVector<DayIdentityRow> days;
+    // The trip's legs, as server rows. They are carried rather than reduced to
+    // the per-day answer so the last-good file can store what the server sent
+    // and re-run the same resolution on read: one author of the covering rule,
+    // on the live path and the cached path alike.
+    QVector<TripSegment> segments;
     QDate liveDate;            // K8, not a server field
 };

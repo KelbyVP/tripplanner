@@ -13,6 +13,7 @@
 //   K16  the store is keyed by date, holds RAW server items, and is remapped
 //        on every load.
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 
 #include <QtTest>
 #include <QDate>
@@ -310,6 +311,7 @@ void scriptCalendar(FakeArtworkTransport &fake)
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(twoDays()));
+    TpSegmentScript::scriptNone(fake);
 }
 
 /// How many diary GETs named one particular day id in their filter. Brief 11

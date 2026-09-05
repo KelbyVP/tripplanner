@@ -347,6 +347,7 @@ void AssetChannel::startIdentity()
     m_identityInFlight = true;
     m_identityTrip = QJsonObject();
     m_identityItems = QJsonArray();
+    m_identitySegments = QJsonArray();
     loadIdentityLastGood(); // the cache paints before any request is made
     m_identityState = kChecking;
     notifyChanged();
@@ -427,6 +428,33 @@ void AssetChannel::listIdentityDays(int page)
             listIdentityDays(page + 1);
             return;
         }
+        listIdentitySegments(1);
+    });
+}
+
+/// K-12. The trip's legs, after its days and before the projection. A failure
+/// here fails the whole refresh exactly as a day-list failure does: degrading to
+/// "no segments" would resolve every vehicle name to empty and then write that
+/// over a good last-good file, which is the blanking `applyIdentity`'s
+/// empty-days guard exists to stop.
+void AssetChannel::listIdentitySegments(int page)
+{
+    const QUrl url = m_descriptor.identity.segmentListUrl(
+        QUrl(m_baseUrl), m_identityTrip.value(QStringLiteral("id")).toString(), page);
+    m_router.get(url, m_token, [this, page](const ArtworkReply &reply) {
+        if (reply.status != 200) {
+            finishIdentity(reply.status == 0 ? kOffline : kFailed,
+                           QStringLiteral("segment list failed"));
+            return;
+        }
+        const QJsonObject body = objectOf(reply);
+        const QJsonArray items = body.value(QStringLiteral("items")).toArray();
+        for (const QJsonValue &item : items)
+            m_identitySegments.append(item);
+        if (page < body.value(QStringLiteral("totalPages")).toInt()) {
+            listIdentitySegments(page + 1);
+            return;
+        }
         applyIdentity();
     });
 }
@@ -434,7 +462,7 @@ void AssetChannel::listIdentityDays(int page)
 void AssetChannel::applyIdentity()
 {
     const DayIdentitySnapshot next = m_descriptor.identity.projectAll(
-        m_identityTrip, m_identityItems, m_liveDateOverride);
+        m_identityTrip, m_identityItems, m_identitySegments, m_liveDateOverride);
     if (next.days.isEmpty()) {
         // A 200 that carries no usable day never overwrites last-good (K5).
         finishIdentity(kFailed, QStringLiteral("empty days"));
@@ -451,6 +479,7 @@ void AssetChannel::finishIdentity(const QString &state, const QString &error)
     m_identityInFlight = false;
     m_identityTrip = QJsonObject();
     m_identityItems = QJsonArray();
+    m_identitySegments = QJsonArray();
     m_identityState = state;
     m_identityError = error;
     logStep(QStringLiteral("day-identity"),

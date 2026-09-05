@@ -1,5 +1,6 @@
 // AssetChannel + kCaptionDescriptor last-good text. Fake transport. No Network module.
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 
 #include <QtTest>
 #include <QDate>
@@ -65,6 +66,7 @@ void scriptDays(FakeArtworkTransport &fake)
 {
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    TpSegmentScript::scriptNone(fake);
 }
 
 void scriptCaptions(FakeArtworkTransport &fake, const QByteArray &itemsJson)
@@ -367,6 +369,7 @@ void TstCaptionChannel::loginAndLookupFailures()
 
     scriptAuthOk(fake);
     fake.script(QStringLiteral("GET"), kDaysPath, down);
+    TpSegmentScript::scriptNone(fake);
     channel.ensureHeroCaption();
     QTRY_COMPARE(channel.captionState(), QStringLiteral("offline"));
 
@@ -377,6 +380,7 @@ void TstCaptionChannel::loginAndLookupFailures()
 
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[]}"));
+    TpSegmentScript::scriptNone(fake);
     channel.ensureHeroCaption();
     QTRY_COMPARE(channel.lastError(), QStringLiteral("no day"));
 

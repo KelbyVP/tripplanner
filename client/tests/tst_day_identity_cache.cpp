@@ -53,12 +53,21 @@ DayIdentitySnapshot escapeSnapshot()
     DayIdentitySnapshot snap;
     snap.trip.id = QStringLiteral("trip_escape");
     snap.trip.name = QStringLiteral("Norwegian Escape - New York to Barcelona");
-    snap.trip.ship = QStringLiteral("Norwegian Escape");
     snap.trip.reservation = QStringLiteral("65851725");
     snap.trip.start = QDate(2026, 9, 26);
     snap.trip.end = QDate(2026, 10, 12);
     snap.trip.dayCount = 17;
     snap.liveDate = QDate(2026, 9, 28);
+
+    // K-12. The trip's one leg. Every day of the sailing is inside it, so every
+    // row's vehicleName is the name this segment carries.
+    TripSegment sail;
+    sail.id = QStringLiteral("seg_sail");
+    sail.kind = QStringLiteral("sail");
+    sail.start = QDate(2026, 9, 26);
+    sail.end = QDate(2026, 10, 12);
+    sail.vehicleName = QStringLiteral("Norwegian Escape");
+    snap.segments.append(sail);
 
     int index = 0;
     for (const SeedDay &seed : kSeed) {
@@ -72,6 +81,7 @@ DayIdentitySnapshot escapeSnapshot()
         row.segmentTimeOffsetMin = 0;
         row.portTitle = DayIdentityProject::composePortTitle(row.portName, row.country);
         row.dayNumber = DayIdentityProject::dayNumber(snap.trip.start, row.date);
+        row.vehicleName = DayIdentityProject::vehicleNameFor(snap.segments, row.date);
         snap.days.append(row);
         ++index;
     }
@@ -134,6 +144,10 @@ private slots:
     void callWindowSurvivesAWriteThenRead();
     void aStoredDayWithoutTheCallWindowReadsBackAsDefaults();
     void aCorruptCallWindowValueDoesNotFailTheRead();
+    // K-12, seam 2: the trip's legs on the last-good file.
+    void segmentsRoundTripAsServerRowsAndTheVehicleIsDerivedOnRead();
+    void aFileWithNoSegmentsKeyReadsBackNamingNoVehicle();
+    void aStoredSegmentWithNoSpanNamesNoVehicleOnRead();
     void absentShipTimeOffsetWritesJsonNullUnderTheSameKey();
     void dayWithoutShipTimeOffsetReadsAbsent();
     void missingFileIsAMiss();
@@ -162,7 +176,6 @@ void TstDayIdentityCache::writeThenReadTheFullCalendarAndRecomputeDayThree()
     QVERIFY(cache.read(&back));
     QCOMPARE(back.days.size(), 17);
     QCOMPARE(back.trip.id, QStringLiteral("trip_escape"));
-    QCOMPARE(back.trip.ship, QStringLiteral("Norwegian Escape"));
     QCOMPARE(back.trip.name,
              QStringLiteral("Norwegian Escape - New York to Barcelona"));
     QCOMPARE(back.trip.reservation, QStringLiteral("65851725"));
@@ -198,7 +211,8 @@ void TstDayIdentityCache::diskCarriesServerFieldsOnlyAndNoExtraBag()
     const QStringList rootKeys = root.keys();
     QCOMPARE(QSet<QString>(rootKeys.begin(), rootKeys.end()),
              QSet<QString>({QStringLiteral("id"), QStringLiteral("trip"),
-                            QStringLiteral("live_date"), QStringLiteral("days")}));
+                            QStringLiteral("live_date"), QStringLiteral("days"),
+                            QStringLiteral("segments")}));
     QCOMPARE(root.value(QStringLiteral("id")).toString(), QStringLiteral("last-good"));
     QCOMPARE(root.value(QStringLiteral("live_date")).toString(),
              QStringLiteral("2026-09-28"));
@@ -207,8 +221,8 @@ void TstDayIdentityCache::diskCarriesServerFieldsOnlyAndNoExtraBag()
     const QStringList tripKeys = trip.keys();
     QCOMPARE(QSet<QString>(tripKeys.begin(), tripKeys.end()),
              QSet<QString>({QStringLiteral("id"), QStringLiteral("name"),
-                            QStringLiteral("ship"), QStringLiteral("reservation"),
-                            QStringLiteral("start"), QStringLiteral("end")}));
+                            QStringLiteral("reservation"), QStringLiteral("start"),
+                            QStringLiteral("end")}));
     QCOMPARE(trip.value(QStringLiteral("start")).toString(), QStringLiteral("2026-09-26"));
     QCOMPARE(trip.value(QStringLiteral("end")).toString(), QStringLiteral("2026-10-12"));
 
@@ -398,6 +412,82 @@ void TstDayIdentityCache::aCorruptCallWindowValueDoesNotFailTheRead()
     QCOMPARE(back.days.at(2).portName, QStringLiteral("Halifax"));
 }
 
+void TstDayIdentityCache::segmentsRoundTripAsServerRowsAndTheVehicleIsDerivedOnRead()
+{
+    // The file stores the SEGMENT ROWS, under the server column names, and not
+    // the resolved per-day answer. Storing the answer would make this writer a
+    // second author of it; storing the rows means read() re-runs the one rule.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+    QVERIFY(cache.write(escapeSnapshot()));
+
+    const QJsonArray segments =
+        readRecord(cache.filePath()).value(QStringLiteral("segments")).toArray();
+    QCOMPARE(segments.size(), 1);
+    const QJsonObject sail = segments.first().toObject();
+    const QStringList keys = sail.keys();
+    QCOMPARE(QSet<QString>(keys.begin(), keys.end()),
+             QSet<QString>({QStringLiteral("id"), QStringLiteral("kind"),
+                            QStringLiteral("start"), QStringLiteral("end"),
+                            QStringLiteral("vehicle_name")}));
+    QCOMPARE(sail.value(QStringLiteral("start")).toString(), QStringLiteral("2026-09-26"));
+    QCOMPARE(sail.value(QStringLiteral("end")).toString(), QStringLiteral("2026-10-12"));
+    QCOMPARE(sail.value(QStringLiteral("vehicle_name")).toString(),
+             QStringLiteral("Norwegian Escape"));
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    QCOMPARE(back.segments.size(), 1);
+    QCOMPARE(back.segments.at(0).start, QDate(2026, 9, 26));
+    QCOMPARE(back.days.at(2).vehicleName, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(back.days.at(16).vehicleName, QStringLiteral("Norwegian Escape"));
+}
+
+void TstDayIdentityCache::aFileWithNoSegmentsKeyReadsBackNamingNoVehicle()
+{
+    // A Brief 10 file, or one written before K-12. It is a HIT, not a miss: the
+    // calendar still paints. Every day simply names no vehicle until the next
+    // successful refresh writes the legs.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+    QVERIFY(cache.write(escapeSnapshot()));
+
+    QJsonObject record = readRecord(cache.filePath());
+    record.remove(QStringLiteral("segments"));
+    QVERIFY(writeRecord(cache.filePath(), record));
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    QCOMPARE(back.days.size(), 17);
+    QVERIFY(back.segments.isEmpty());
+    QVERIFY(back.days.at(2).vehicleName.isEmpty());
+    QCOMPARE(back.days.at(2).portTitle, QStringLiteral("Halifax, Canada"));
+}
+
+void TstDayIdentityCache::aStoredSegmentWithNoSpanNamesNoVehicleOnRead()
+{
+    // D2 on the cached path, not only the live one: the rule is one function.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    DayIdentityCache cache(tmp.path());
+
+    DayIdentitySnapshot snap = escapeSnapshot();
+    snap.segments[0].end = QDate();
+    QVERIFY(cache.write(snap));
+
+    QJsonObject stored = readRecord(cache.filePath());
+    QCOMPARE(stored.value(QStringLiteral("segments")).toArray().first().toObject()
+                 .value(QStringLiteral("end")).toString(),
+             QString());
+
+    DayIdentitySnapshot back;
+    QVERIFY(cache.read(&back));
+    QCOMPARE(back.segments.size(), 1);
+    QVERIFY(back.days.at(2).vehicleName.isEmpty());
+}
+
 void TstDayIdentityCache::absentShipTimeOffsetWritesJsonNullUnderTheSameKey()
 {
     // K26 pins the day object's key set as one literal list. An absent offset
@@ -540,7 +630,7 @@ void TstDayIdentityCache::corruptJsonIsAMissAndLeavesMemoryAlone()
     QVERIFY(!cache.read(&loaded));
     QCOMPARE(loaded.days.size(), 17);
     QCOMPARE(loaded.days.at(2).portTitle, QStringLiteral("Halifax, Canada"));
-    QCOMPARE(loaded.trip.ship, QStringLiteral("Norwegian Escape"));
+    QCOMPARE(loaded.days.at(2).vehicleName, QStringLiteral("Norwegian Escape"));
 }
 
 void TstDayIdentityCache::writeToANonWritablePathReturnsFalse()

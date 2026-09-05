@@ -15,6 +15,7 @@
 // sending.
 
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 
 #include <QtTest>
 #include <QDateTime>
@@ -111,6 +112,7 @@ void scriptCalendar(FakeArtworkTransport &fake)
 
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(QJsonArray{trip}));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(QJsonArray{day}));
+    TpSegmentScript::scriptNone(fake);
 }
 
 void configure(AssetChannel &channel, const QString &cacheRoot)

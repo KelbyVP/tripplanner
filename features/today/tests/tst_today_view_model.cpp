@@ -1,5 +1,6 @@
 // TodayViewModel: the fixture-to-Today seam.
 #include "TpNoModalDialogs.h"
+#include "TpSegmentScript.h"
 #include "TpWriteFile.h"
 #include "TpPropertySweep.h"
 
@@ -1590,6 +1591,7 @@ void scriptHalifaxAndSydneyDays(FakeArtworkTransport &fake)
                     "{\"id\":\"day-s\",\"scope\":\"scope-1\","
                     "\"country\":\"Canada\",\"place_name\":\"Sydney NS\"}"
                     "]}"));
+    TpSegmentScript::scriptNone(fake);
 }
 
 void scriptEmptyArtworks(FakeArtworkTransport &fake)
@@ -1656,6 +1658,7 @@ void TstTodayViewModel::heroSourcePrefersChannelCachedFileUrl()
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
                     "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
@@ -1696,6 +1699,7 @@ void TstTodayViewModel::todayHeroLogIncludesFilePathWhenReady()
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
                     "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"approved\","
@@ -1839,6 +1843,7 @@ void TstTodayViewModel::pollTimerDrivesSecondListGet()
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
                     "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
@@ -2496,6 +2501,7 @@ void TstTodayViewModel::pollTimeoutWhileRequestingTicks()
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\","
                     "\"country\":\"Canada\",\"place_name\":\"Halifax\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     scriptReply(fake, QStringLiteral("GET"), kArtworksPath, 200,
                 QByteArrayLiteral(
                     "{\"items\":[{\"id\":\"art-1\",\"status\":\"requested\","
@@ -2581,6 +2587,7 @@ void TstTodayViewModel::postcardCaptionPrefersChannelCache()
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     scriptReply(fake, QStringLiteral("GET"),
                 QStringLiteral("/api/collections/captions/records"), 200,
                 QByteArrayLiteral(
@@ -2605,6 +2612,7 @@ void TstTodayViewModel::captionChannelEnsurePollAndEnv()
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     ArtworkReply empty;
     empty.status = 200;
     empty.body = QByteArrayLiteral("{\"items\":[]}");
@@ -2641,6 +2649,7 @@ void TstTodayViewModel::captionPasswordComesFromAssetChannel()
     scriptAuthOk(capFake);
     scriptReply(capFake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    TpSegmentScript::scriptNone(capFake);
     scriptReply(capFake, QStringLiteral("GET"),
                 QStringLiteral("/api/collections/captions/records"), 200,
                 QByteArrayLiteral(
@@ -2964,6 +2973,7 @@ void scriptCaptionRound(FakeArtworkTransport &fake)
     scriptAuthOk(fake);
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200,
                 QByteArrayLiteral("{\"items\":[{\"id\":\"day-h\",\"scope\":\"scope-1\"}]}"));
+    TpSegmentScript::scriptNone(fake);
     scriptReply(fake, QStringLiteral("GET"),
                 QStringLiteral("/api/collections/captions/records"), 200,
                 QByteArrayLiteral("{\"items\":[]}"));
@@ -3024,6 +3034,7 @@ void scriptIdentityCalendar(FakeArtworkTransport &fake)
     days.append(identityDayJson(QStringLiteral("day-10"), QStringLiteral("2026-10-05"),
                                 QStringLiteral("sea"), QString(), QString()));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, identityListBody(days));
+    TpSegmentScript::scriptNone(fake);
 }
 
 } // namespace
@@ -3767,6 +3778,7 @@ void scriptOneDayCalendarAndDiary(FakeArtworkTransport &fake, const QJsonArray &
                                 QStringLiteral("port"), QStringLiteral("Halifax"),
                                 QStringLiteral("Canada")));
     scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, identityListBody(days));
+    TpSegmentScript::scriptNone(fake);
 
     ArtworkReply once;
     once.status = 200;

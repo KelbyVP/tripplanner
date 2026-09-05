@@ -636,15 +636,22 @@ void DayTripRepository::rebuild()
     m_snapshot.isLiveDay = m_selected == m_identity->identitySnapshot().liveDate;
 
     // The trip-level chrome the journal line paints. The ViewModel reads one
-    // answer and never asks which source produced it: on this path the ship is
-    // trips.ship as stored (K10), the span comes from trips.start/end, and the
-    // fixture banner is empty because these rows are not the design fixture.
+    // answer and never asks which source produced it: the span comes from
+    // trips.start/end, and the fixture banner is empty because these rows are
+    // not the design fixture.
+    //
+    // K-12: the vehicle name is the SELECTED DAY's, not the trip's. Migration
+    // 021 moved it to segments.vehicle_name, and a trip that sails and then
+    // flies home names two vehicles - `trips.ship` could only ever say one of
+    // them, and after 021 it says nothing at all. `shipShortName` keeps its
+    // name here because that is the fixture key and the FrameChrome input, and
+    // renaming it would force a look-lock re-capture for no painted change.
     const DayIdentityTrip trip = m_identity->identitySnapshot().trip;
     m_snapshot.visible.date = m_day.date;
     m_snapshot.visible.dayKind = m_day.kind;
     m_snapshot.visible.portTitle = m_day.portTitle;
     m_snapshot.visible.dayNumber = m_day.dayNumber;
-    m_snapshot.visible.shipShortName = trip.ship;
+    m_snapshot.visible.shipShortName = rows.at(index).vehicleName;
     m_snapshot.visible.dayCount = trip.dayCount;
     m_snapshot.visible.liveDate = m_identity->identitySnapshot().liveDate;
     m_snapshot.visible.label.clear(); // K10

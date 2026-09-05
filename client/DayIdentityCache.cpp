@@ -24,7 +24,6 @@ QJsonObject tripObject(const DayIdentityTrip &trip)
     QJsonObject json;
     json.insert(QStringLiteral("id"), trip.id);
     json.insert(QStringLiteral("name"), trip.name);
-    json.insert(QStringLiteral("ship"), trip.ship);
     json.insert(QStringLiteral("reservation"), trip.reservation);
     json.insert(QStringLiteral("start"), isoOrEmpty(trip.start));
     json.insert(QStringLiteral("end"), isoOrEmpty(trip.end));
@@ -63,6 +62,22 @@ QJsonObject dayObject(const DayIdentityRow &row)
     return json;
 }
 
+/// K-12. Server fields only, under the server column names, exactly like a day
+/// object - and deliberately NOT the resolved per-day vehicle name. Storing the
+/// answer would make this writer a second author of it: the live path would
+/// derive it from the segments and the cached path would trust a value nothing
+/// re-checks. Storing the rows means read() re-runs the one covering rule.
+QJsonObject segmentObject(const TripSegment &segment)
+{
+    QJsonObject json;
+    json.insert(QStringLiteral("id"), segment.id);
+    json.insert(QStringLiteral("kind"), segment.kind);
+    json.insert(QStringLiteral("start"), isoOrEmpty(segment.start));
+    json.insert(QStringLiteral("end"), isoOrEmpty(segment.end));
+    json.insert(QStringLiteral("vehicle_name"), segment.vehicleName);
+    return json;
+}
+
 } // namespace
 
 DayIdentityCache::DayIdentityCache(const QString &root)
@@ -84,11 +99,18 @@ bool DayIdentityCache::write(const DayIdentitySnapshot &snapshot)
     for (const DayIdentityRow &row : snapshot.days)
         days.append(dayObject(row));
 
+    QJsonArray segments;
+    for (const TripSegment &segment : snapshot.segments)
+        segments.append(segmentObject(segment));
+
     QJsonObject record;
     record.insert(QStringLiteral("id"), kRowId);
     record.insert(QStringLiteral("trip"), tripObject(snapshot.trip));
     record.insert(QStringLiteral("live_date"), isoOrEmpty(snapshot.liveDate));
     record.insert(QStringLiteral("days"), days);
+    // Always present, empty array included, so the record's key set never varies
+    // with the data - the same rule K26 pins for the day object's keys.
+    record.insert(QStringLiteral("segments"), segments);
 
     // Brief 13 F2, then TDD step 3.5. This used to open its own file with
     // QIODevice::Truncate, so a process killed mid-write left a truncated file
@@ -119,8 +141,12 @@ bool DayIdentityCache::read(DayIdentitySnapshot *out) const
 
     // Projection re-runs, so portTitle and dayNumber come back without ever
     // having been on disk (K26).
+    // A Brief 10 file, or one written before K-12, carries no `segments` key.
+    // toArray() answers empty for it, which is exactly right: no segment covers
+    // any day, so every row names no vehicle until the next successful refresh.
     const DayIdentitySnapshot projected = DayIdentityProject::projectSnapshot(
         record.value(QStringLiteral("trip")).toObject(), days,
+        record.value(QStringLiteral("segments")).toArray(),
         DayIdentityProject::parsePbDate(record.value(QStringLiteral("live_date")).toString()));
     if (projected.days.isEmpty())
         return false; // every stored row was unusable: a miss, not a blank day
