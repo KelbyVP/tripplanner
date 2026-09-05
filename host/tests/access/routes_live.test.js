@@ -350,6 +350,141 @@ describe("POST /api/tp/sync/push over the wire", () => {
   })
 })
 
+/**
+ * I-2. The one JSON column a client writes, over the live route.
+ *
+ * Every other case in this file pushes `push_tokens.label`, a text column, and
+ * a text column tells you nothing about the field Brief 17 actually writes:
+ * `packing_plans.item_states` is a JSON column, and `sync_lib.sameValue`
+ * decides INDEPENDENT and CONVERGENT by comparing `record.get(field)` - what
+ * the JSVM hands back for a live JSON column - against the base the client
+ * sent. A fake app answers that call with the plain object the test author put
+ * in; the real one does not have to.
+ */
+describe("POST /api/tp/sync/push carries packing_plans.item_states", () => {
+  let traveler
+
+  before(async () => {
+    traveler = await admin.collection("travelers").create({
+      scope: ctx.scope.id,
+      created_by: ctx.users.owner.id,
+      user: ctx.users.owner.id,
+    })
+  })
+
+  /** A plan row at a known `rev`, carrying the states the client would read. */
+  async function makePlan(states, rev) {
+    return admin.collection("packing_plans").create({
+      scope: ctx.scope.id,
+      created_by: ctx.users.owner.id,
+      trip: ctx.trip.id,
+      traveler: traveler.id,
+      status: "active",
+      item_states: states,
+      rev,
+    })
+  }
+
+  it("applies the whole map a tap sends and gives it back unchanged", async () => {
+    const row = await makePlan({ i1: "owned", i2: "owned" }, 4)
+    const answer = await post(ctx.sessions.owner, "/api/tp/sync/push", {
+      collection: "packing_plans",
+      rows: [
+        {
+          uuid: row.id,
+          base_rev: row.rev,
+          updated_at: "2026-09-28T12:00:00.000Z",
+          device_id: "dev-live",
+          changed: {
+            item_states: {
+              base: { i1: "owned", i2: "owned" },
+              value: { i1: "packed", i2: "owned" },
+            },
+          },
+        },
+      ],
+    })
+    assert.equal(answer.results[0].outcome, "sequential")
+    assert.deepEqual(answer.results[0].applied, ["item_states"])
+
+    const after = await admin.collection("packing_plans").getOne(row.id)
+    assert.deepEqual(after.item_states, { i1: "packed", i2: "owned" })
+    assert.ok(after.rev > row.rev, "the kernel bumped rev on the JSON write")
+  })
+
+  // The live half of `sameValue` over a JSON column. The writer is one rev
+  // behind, but the base it started from is still what the server holds, so
+  // 6.9 says INDEPENDENT and the map must land. This is the case a Go-typed
+  // `record.get` turns into a spurious conflict, and a tick that silently
+  // un-ticks itself is exactly what Brief 17 K9 is about.
+  it("takes an unseen-rev write whose base still matches the row", async () => {
+    const row = await makePlan({ i1: "owned" }, 7)
+    const answer = await post(ctx.sessions.owner, "/api/tp/sync/push", {
+      collection: "packing_plans",
+      rows: [
+        {
+          uuid: row.id,
+          base_rev: Number(row.rev) - 1,
+          updated_at: "2026-09-28T12:01:00.000Z",
+          device_id: "dev-live",
+          changed: {
+            item_states: {
+              base: { i1: "owned" },
+              value: { i1: "packed" },
+            },
+          },
+        },
+      ],
+    })
+    assert.equal(answer.results[0].outcome, "sequential")
+    assert.deepEqual(answer.results[0].applied, ["item_states"])
+    assert.deepEqual(answer.results[0].contested, [])
+
+    const after = await admin.collection("packing_plans").getOne(row.id)
+    assert.deepEqual(after.item_states, { i1: "packed" })
+  })
+
+  // The other side of the same comparison: two devices packed different items
+  // from the same starting map, and the second one's base is no longer what the
+  // server holds. The map is NOT overwritten and the field is contested.
+  it("contests a map written against a base the server no longer holds", async () => {
+    const row = await makePlan({ i1: "owned" }, 9)
+    const answer = await post(ctx.sessions.owner, "/api/tp/sync/push", {
+      collection: "packing_plans",
+      rows: [
+        {
+          uuid: row.id,
+          base_rev: Number(row.rev) - 1,
+          updated_at: "2026-09-28T12:02:00.000Z",
+          device_id: "dev-live",
+          changed: {
+            item_states: {
+              base: { i1: "to_buy" },
+              value: { i1: "packed" },
+            },
+          },
+        },
+      ],
+    })
+    assert.equal(answer.results[0].outcome, "conflict")
+    assert.deepEqual(answer.results[0].contested, ["item_states"])
+
+    const after = await admin.collection("packing_plans").getOne(row.id)
+    assert.deepEqual(after.item_states, { i1: "owned" }, "not overwritten")
+    assert.deepEqual(after.contested_fields, ["item_states"])
+  })
+
+  it("refuses the collection 020 took the state column off", async () => {
+    const status = await statusOfCall(() =>
+      post(ctx.sessions.owner, "/api/tp/sync/push", {
+        collection: "items",
+        rows: [],
+      })
+    )
+    assert.equal(status, 400)
+  })
+})
+
 describe("GET /api/tp/reference over the wire", () => {
   let sourceId
 

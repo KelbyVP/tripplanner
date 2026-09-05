@@ -44,6 +44,49 @@ describe("nextRev", () => {
   })
 })
 
+/**
+ * I-2. The contract `decideField` makes with whoever reads the server value.
+ *
+ * Every value here is compared by `sameValue`, which is `stableStringify`
+ * equality, so a caller must hand it the PLAIN value of a field. PocketBase
+ * hands a JSON column back as `types.JSONRaw` - a byte slice - and the JSVM
+ * sees an array of numbers, which is equal to no object a client ever sent.
+ * `pack_lib.normalizeJson` is the tree's one reader of a stored json column
+ * and `routes_lib` is what calls it; these two cases are why it has to.
+ */
+describe("decideField over a JSON column (I-2)", () => {
+  const packLib = require(join(repoRoot(), "host/pb_hooks/pack_lib.js"))
+  const bytes = [...'{"i1":"owned"}'].map((c) => c.charCodeAt(0))
+
+  it("says INDEPENDENT once the stored bytes are read as a value (expected)", () => {
+    assert.equal(
+      sync.decideField({
+        baseRev: 6,
+        serverRev: 7,
+        baseValue: { i1: "owned" },
+        serverValue: packLib.normalizeJson(bytes),
+        incomingValue: { i1: "packed" },
+      }),
+      sync.INDEPENDENT
+    )
+  })
+
+  it("says CONFLICT while the bytes are compared as bytes (error)", () => {
+    // The defect this closes: a tap nobody contested came back a conflict and
+    // the row kept the state the tap had just changed.
+    assert.equal(
+      sync.decideField({
+        baseRev: 6,
+        serverRev: 7,
+        baseValue: { i1: "owned" },
+        serverValue: bytes,
+        incomingValue: { i1: "packed" },
+      }),
+      sync.CONFLICT
+    )
+  })
+})
+
 describe("decideField - the 6.9 table", () => {
   const base = { baseRev: 4, serverRev: 7, baseValue: "a", serverValue: "b", incomingValue: "c" }
 

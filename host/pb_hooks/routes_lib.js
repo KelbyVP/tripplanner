@@ -25,6 +25,7 @@ var inviteWords = require("./invite_words.js")
 var referenceLib = require("./reference_lib.js")
 var syncLib = require("./sync_lib.js")
 var scopeLib = require("./scope_lib.js")
+var packLib = require("./pack_lib.js")
 
 /** A random integer in [0, n). Replaced in tests so a code is predictable. */
 function randomInt(n) {
@@ -280,6 +281,41 @@ function claimedBy(envelope, userId) {
   return out
 }
 
+/**
+ * The value of one field of a live record, as a VALUE (I-2).
+ *
+ * `sync_lib` compares by `stableStringify`, so it needs the plain value of a
+ * field. PocketBase hands a json column back as `types.JSONRaw` - raw bytes -
+ * and the JSVM sees an array of numbers, which equals no object a client ever
+ * sent. So INDEPENDENT and CONVERGENT were unreachable for every json column,
+ * and the two that matter are `packing_plans.item_states`, the one field a
+ * client screen writes (Brief 17 K9), and `contested_fields`. A tick made one
+ * rev behind came back as a conflict and left the row's state alone: the box
+ * un-ticked itself and a `conflicts` row was written for a contest nobody had.
+ *
+ * `pack_lib.normalizeJson` is the tree's one reader of a stored json column;
+ * this asks the collection which fields are json rather than sniffing values,
+ * because normalizing a TEXT field would parse the label "42" into the number
+ * 42 and make an equal value compare unequal - the same defect, one column
+ * over. A stand-in record with no live collection normalizes nothing, which is
+ * right: it holds plain values already.
+ */
+function serverValueOf(record, field) {
+  var value = record.get(field)
+  return isJsonField(record, field) ? packLib.normalizeJson(value) : value
+}
+
+/** Is `field` declared json on the record's own collection? */
+function isJsonField(record, field) {
+  try {
+    var rules = require("./collection_rules.js")
+    var collection = record.collection()
+    return rules.fieldType(collection.fields.getByName(field)) === "json"
+  } catch (err) {
+    return false
+  }
+}
+
 /** One envelope. Returns the line the caller gets back for it. */
 function pushOne(app, userId, collection, envelope) {
   var id = String(envelope.uuid || "")
@@ -303,7 +339,7 @@ function pushOne(app, userId, collection, envelope) {
     ? envelope.changed
     : {}
   var serverValues = {}
-  for (var field in changed) serverValues[field] = record.get(field)
+  for (var field in changed) serverValues[field] = serverValueOf(record, field)
 
   var decided = syncLib.decideRow(claimedBy(envelope, userId), {
     rev: record.get("rev"),

@@ -411,6 +411,7 @@ try {
     "host/tests/schema/schema_vocabulary.test.js",
     "host/tests/roadtrip/pipeline.test.js",
     "host/tests/schema/synced_collections_twin.test.js",
+    "host/tests/schema/client_collection_targets.test.js",
     "host/tests/schema/rule_exports_called.test.js",
     "host/tests/pipeline/contract.test.js",
     "host/tests/pipeline/resolve.test.js",
