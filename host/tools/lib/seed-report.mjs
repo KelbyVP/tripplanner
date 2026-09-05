@@ -15,7 +15,13 @@
  *   operator's shell) sees the partial failure without parsing JSON.
  */
 
-const COLLECTIONS = ["days", "occasions", "activities"]
+// K-12. `segments` joined the list when the Escape seed started writing the
+// trip's sailing leg: 021 moves `trips.ship` onto the segments of a trip that
+// HAS segments, and nothing under host/tools/ used to create one.
+const COLLECTIONS = ["days", "occasions", "activities", "segments"]
+
+/** A collection this run wrote nothing to. Not a skip: it still reconciles. */
+const NONE = Object.freeze({ total: 0, created: 0, updated: 0 })
 
 /**
  * @param {object} input
@@ -24,14 +30,15 @@ const COLLECTIONS = ["days", "occasions", "activities"]
  * @param {{total:number,created:number,updated:number}} input.days
  * @param {{total:number,created:number,updated:number}} input.occasions
  * @param {{total:number,created:number,updated:number}} input.activities
+ * @param {{total:number,created:number,updated:number}} [input.segments]
  * @param {{collection:string,key:string,reason:string}[]} input.failures
  * @returns {{report: object, exitCode: number}}
  */
-export function buildSeedReport({ trip, scope, days, occasions, activities, failures }) {
+export function buildSeedReport({ trip, scope, days, occasions, activities, segments, failures }) {
   if (!Array.isArray(failures)) {
     throw new Error("seed report: failures must be a list")
   }
-  const failedBy = { days: 0, occasions: 0, activities: 0 }
+  const failedBy = { days: 0, occasions: 0, activities: 0, segments: 0 }
   for (const f of failures) {
     if (!f || !f.collection || !f.key || !f.reason) {
       throw new Error(
@@ -44,7 +51,7 @@ export function buildSeedReport({ trip, scope, days, occasions, activities, fail
     failedBy[f.collection]++
   }
 
-  const byName = { days, occasions, activities }
+  const byName = { days, occasions, activities, segments: segments || NONE }
   const report = { ok: failures.length === 0, trip, scope }
   for (const name of COLLECTIONS) {
     const c = byName[name]

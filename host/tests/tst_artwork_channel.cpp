@@ -4242,7 +4242,7 @@ void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
     QCOMPARE(query.queryItemValue(QStringLiteral("perPage"), QUrl::FullyDecoded),
              QStringLiteral("50"));
     QCOMPARE(query.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
-             QStringLiteral("+date"));
+             QStringLiteral("+date,+id"));
     QCOMPARE(query.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
              QStringLiteral("trip=\"trip-1\""));
     QVERIFY(!query.hasQueryItem(QStringLiteral("offset")));
@@ -4258,7 +4258,7 @@ void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
     QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
              QStringLiteral("trip=\"trip-1\""));
     QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
-             QStringLiteral("+start"));
+             QStringLiteral("+start,+id"));
     QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("page"), QUrl::FullyDecoded),
              QStringLiteral("1"));
     QCOMPARE(snap.days.at(2).portTitle, QStringLiteral("Halifax, Canada"));

@@ -70,6 +70,30 @@ bool earlierDay(const DayIdentityRow &a, const DayIdentityRow &b)
     return a.id < b.id; // total order: two rows on one date never tie
 }
 
+/// The one segment kind that is not a conveyance (product-spec 3.1 lists
+/// sail | flight | drive | stay). A hotel night is a real leg of a trip and
+/// really does cover its dates, but it carries no vehicle - so it must not
+/// answer the question "what is this day's vehicle".
+///
+/// It would, and silently. A pre-cruise hotel night starts the day BEFORE the
+/// sailing it overlaps, so it wins the earlier-start tiebreak on embarkation
+/// day and hands back its own empty name: a 200, no error, a blank journal
+/// token, which is the failure K-12 exists to remove. Nor is the presence of a
+/// name a safe test instead - migration 021 copies the trip's one `trips.ship`
+/// onto EVERY segment of that trip, stays included, because it cannot know
+/// which leg the name belonged to, so on a migrated server the stay carries a
+/// ship's name over a hotel night.
+///
+/// A DENY-list, and only this one kind. D14 makes new trip vocabulary a pack
+/// row, so a train or a ferry added later is a conveyance and must be named
+/// without this file being edited; an allow-list would silence every one of
+/// them on the day it arrived. Only a kind known to carry no vehicle is
+/// refused.
+bool isConveyance(const TripSegment &segment)
+{
+    return segment.kind.trimmed().compare(QLatin1String("stay"), Qt::CaseInsensitive) != 0;
+}
+
 /// K-12's tiebreak between two segments that both cover one date. Earlier start
 /// wins; the id breaks a shared start, so the answer never depends on the order
 /// the server happened to list them in.
@@ -143,6 +167,11 @@ QString vehicleNameFor(const QVector<TripSegment> &segments, const QDate &date)
         return {};
     const TripSegment *winner = nullptr;
     for (const TripSegment &segment : segments) {
+        // A stay is a leg, not a conveyance: it covers its dates and still
+        // answers nothing. See isConveyance for why refusing it by KIND is not
+        // the same as refusing it for having no name.
+        if (!isConveyance(segment))
+            continue;
         // Both ends, or no cover. D2: an absent end is a missing fact, not an
         // open-ended leg.
         if (!segment.start.isValid() || !segment.end.isValid())

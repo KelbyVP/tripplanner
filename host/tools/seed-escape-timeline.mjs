@@ -22,6 +22,8 @@ import {
   buildEscapeDayDrafts,
   buildEscapeOccasionDrafts,
   escapeDayBodies,
+  escapeSegmentBodies,
+  segmentDraftKey,
   ESCAPE_ACTIVITY_SPECS,
 } from "./escape-timeline-drafts.mjs"
 import { upsertByKey, indexByKey } from "./pb-upsert.mjs"
@@ -220,6 +222,41 @@ for (const spec of ESCAPE_ACTIVITY_SPECS) {
   }
 }
 
+// --- segments: key = kind|start ---
+// K-12. Migration 021 (G.5) is a MOVE: it copies `trips.ship` onto this trip's
+// segments and then drops the column. A trip with no segment row gives the
+// move nowhere to land, and the journal's vehicle token goes empty on the
+// first server carrying 021 - a 200, no error, a blank line. Nothing under
+// host/tools/ created a segment row before this block; the only writer was the
+// reference fixture, which refuses to run against production. The seed that
+// owns this trip's days owns its legs.
+const segmentBodies = escapeSegmentBodies({
+  scopeId: scopeA,
+  createdBy,
+  tripId: trip.id,
+})
+const existingSegments = await pb.collection("segments").getFullList({
+  filter: pb.filter("trip = {:id}", { id: trip.id }),
+})
+const segmentIndex = indexByKey(existingSegments, segmentDraftKey)
+
+let segsCreated = 0
+let segsUpdated = 0
+for (const body of segmentBodies) {
+  const key = segmentDraftKey(body)
+  try {
+    const { created } = await upsertByKey(pb, "segments", segmentIndex, key, body)
+    if (created) segsCreated++
+    else segsUpdated++
+  } catch (err) {
+    failures.push({
+      collection: "segments",
+      key,
+      reason: "upsert failed: " + reasonOf(err),
+    })
+  }
+}
+
 const { report, exitCode } = buildSeedReport({
   trip: trip.id,
   scope: scopeA,
@@ -237,6 +274,11 @@ const { report, exitCode } = buildSeedReport({
     total: ESCAPE_ACTIVITY_SPECS.length,
     created: actCreated,
     updated: actUpdated,
+  },
+  segments: {
+    total: segmentBodies.length,
+    created: segsCreated,
+    updated: segsUpdated,
   },
   failures,
 })

@@ -40,13 +40,24 @@ QUrl dayIdentityTripListUrl(const QUrl &base)
 
 /// The whole calendar, one page at a time. page is 1-based, and no request
 /// carries an offset: the pager needs every row, in date order.
+///
+/// The sort names `id` as its final key, and that is not decoration. Neither
+/// `days.date` nor `segments.start` is unique - `start` is an OPTIONAL column,
+/// so a trip may hold several rows that tie on it - and a pager asks the server
+/// for the same ordering once per page. When the ordering is not total the
+/// server may answer a tie differently between two of those requests, and a row
+/// that moves across the page boundary is fetched twice or not at all. Not at
+/// all is the one that matters: a segment silently missing is a day that
+/// silently names no vehicle. `host/tests/schema/comparator_fields.test.js`
+/// holds every server-side comparator to the same final key; this is that rule
+/// at the wire, where the client is the one asking for the order.
 QUrl dayIdentityListUrl(const QUrl &base, const QString &tripId, int page)
 {
     QUrl url = recordsUrl(base, QStringLiteral("days"));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("filter"),
                        QStringLiteral("trip=") + ArtworkEnsure::quoteFilter(tripId));
-    query.addQueryItem(QStringLiteral("sort"), QStringLiteral("+date"));
+    query.addQueryItem(QStringLiteral("sort"), QStringLiteral("+date,+id"));
     query.addQueryItem(QStringLiteral("perPage"), QStringLiteral("50"));
     query.addQueryItem(QStringLiteral("page"), QString::number(page));
     url.setQuery(query);
@@ -54,16 +65,17 @@ QUrl dayIdentityListUrl(const QUrl &base, const QString &tripId, int page)
 }
 
 /// K-12. The trip's legs, one page at a time, sorted by start so the covering
-/// rule's tiebreak reads the same order a human would. Same pager as the days
-/// list above: a trip with more legs than a page must not lose the last of them
-/// silently, which is exactly what a single wide request would do.
+/// rule's tiebreak reads the same order a human would, with `id` as the final
+/// key for the reason the day list gives above. Same pager as the days list: a
+/// trip with more legs than a page must not lose the last of them silently,
+/// which is exactly what a single wide request would do.
 QUrl dayIdentitySegmentListUrl(const QUrl &base, const QString &tripId, int page)
 {
     QUrl url = recordsUrl(base, QStringLiteral("segments"));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("filter"),
                        QStringLiteral("trip=") + ArtworkEnsure::quoteFilter(tripId));
-    query.addQueryItem(QStringLiteral("sort"), QStringLiteral("+start"));
+    query.addQueryItem(QStringLiteral("sort"), QStringLiteral("+start,+id"));
     query.addQueryItem(QStringLiteral("perPage"), QStringLiteral("50"));
     query.addQueryItem(QStringLiteral("page"), QString::number(page));
     url.setQuery(query);

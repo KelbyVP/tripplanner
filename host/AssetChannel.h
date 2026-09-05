@@ -336,6 +336,8 @@ private:
 
     void notifyChanged();
     void startIdentity();
+    /// Every slot the identity path will call, present. See the .cpp.
+    bool identityOpsComplete() const;
     void loadIdentityLastGood();
     void resolveIdentityTrip();
     void listIdentityDays(int page);

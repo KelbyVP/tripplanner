@@ -37,7 +37,12 @@ QVector<TripSegment> projectSegments(const QJsonArray &segmentItems);
 /// The single author of that rule, called on the live path and on the last-good
 /// path alike.
 ///
-/// A segment covers `date` when both its ends parsed and start <= date <= end.
+/// A segment covers `date` when it is a conveyance, both its ends parsed, and
+/// start <= date <= end. A `stay` is the one kind that is not a conveyance: it
+/// covers its dates and still answers nothing, because a hotel night has no
+/// vehicle and would otherwise shadow the sailing it overlaps with an empty
+/// name (see isConveyance in the .cpp for why the KIND decides and not the
+/// presence of a name).
 /// An absent end is NOT an open-ended leg: naming a vehicle on every later day
 /// of a trip on the strength of a blank column is the guess K-12 forbids.
 /// Two segments covering one date resolve to the earlier start, then to the

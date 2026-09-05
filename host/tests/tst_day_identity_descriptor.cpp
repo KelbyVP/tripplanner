@@ -66,6 +66,13 @@ private slots:
     void everyRowUnusableIsAnEmptyCalendar();
     void anEmptyCacheRootNeitherReadsNorWritesAFile();
 
+    // Review round 1. Both paged identity lists sort on a column that is not
+    // unique, and a pager over a non-total order can drop a row between pages.
+    void bothPagedIdentityListsSortOnATotalOrder();
+    // Review round 1. AssetIdentityOps is eight slots now; the path is gated on
+    // one of them, so a descriptor that fills some is a null call.
+    void aHalfWiredIdentityDescriptorFailsByNameAndMakesNoRequest();
+
     void neitherNewTestBinaryLinksTheNetworkModule();
 };
 
@@ -265,6 +272,10 @@ void TstDayIdentityDescriptor::descriptorIsAValueNotAChannelClass()
     QVERIFY(kDayIdentityDescriptor.identity.tripByIdUrl != nullptr);
     QVERIFY(kDayIdentityDescriptor.identity.tripListUrl != nullptr);
     QVERIFY(kDayIdentityDescriptor.identity.listUrl != nullptr);
+    // K-12 added this slot and this hand-written census did not gain it, which
+    // is how a census rots. The all-or-nothing check below is the one that
+    // cannot: it is written against the size of the struct.
+    QVERIFY(kDayIdentityDescriptor.identity.segmentListUrl != nullptr);
     QVERIFY(kDayIdentityDescriptor.identity.pickTrip != nullptr);
     QVERIFY(kDayIdentityDescriptor.identity.projectAll != nullptr);
     QVERIFY(kDayIdentityDescriptor.identity.cacheRead != nullptr);
@@ -301,7 +312,7 @@ void TstDayIdentityDescriptor::dayListUrlFiltersTheTripSortsByDateAndPages()
     QCOMPARE(firstQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
              QStringLiteral("trip=\"trip-escape\""));
     QCOMPARE(firstQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
-             QStringLiteral("+date"));
+             QStringLiteral("+date,+id"));
     QCOMPARE(firstQuery.queryItemValue(QStringLiteral("perPage")), QStringLiteral("50"));
     QCOMPARE(firstQuery.queryItemValue(QStringLiteral("page")), QStringLiteral("1"));
     QVERIFY(!firstQuery.hasQueryItem(QStringLiteral("offset")));
@@ -640,7 +651,7 @@ void TstDayIdentityDescriptor::twoPagesConcatenateAndTheSecondGetIsPageTwo()
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("page")), QStringLiteral("2"));
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("perPage")), QStringLiteral("50"));
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
-             QStringLiteral("+date"));
+             QStringLiteral("+date,+id"));
     QCOMPARE(secondQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
              QStringLiteral("trip=\"trip-escape\""));
 }
@@ -971,7 +982,7 @@ void TstDayIdentityDescriptor::segmentPagesConcatenateAndTheSecondGetIsPageTwo()
     const QUrlQuery query = queryOf(fake.calls().last().url);
     QCOMPARE(query.queryItemValue(QStringLiteral("page")), QStringLiteral("2"));
     QCOMPARE(query.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
-             QStringLiteral("+start"));
+             QStringLiteral("+start,+id"));
     QCOMPARE(query.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
              QStringLiteral("trip=\"trip-escape\""));
 }
@@ -1046,6 +1057,65 @@ void TstDayIdentityDescriptor::anEmptyCacheRootNeitherReadsNorWritesAFile()
     QCOMPARE(channel.identitySnapshot().days.size(), 17);
     QVERIFY(!channel.identityIsLastGood());
     QVERIFY(!QFile::exists(stray));
+}
+
+void TstDayIdentityDescriptor::bothPagedIdentityListsSortOnATotalOrder()
+{
+    // `days.date` carries no unique index and `segments.start` is an OPTIONAL
+    // column, so a trip can hold several rows that tie on the sort key. A pager
+    // asks the server for the same ordering twice, once per page; when the
+    // ordering is not total the server is free to answer the tie differently
+    // each time, and a row that moves across the page boundary is fetched twice
+    // or not at all. Not at all is the one that matters: a segment silently
+    // missing is a day that silently names no vehicle, which is the whole of
+    // K-12. `host/tests/schema/comparator_fields.test.js` already holds every
+    // server-side comparator to an `id` final key; this is that same rule at
+    // the wire, where the client is the one asking for the order.
+    const QUrl days = kDayIdentityDescriptor.identity.listUrl(
+        QUrl(kHost), QStringLiteral("trip-escape"), 1);
+    QCOMPARE(queryOf(days).queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
+             QStringLiteral("+date,+id"));
+
+    const QUrl segments = kDayIdentityDescriptor.identity.segmentListUrl(
+        QUrl(kHost), QStringLiteral("trip-escape"), 1);
+    QCOMPARE(segments.path(), TpSegmentScript::path());
+    const QUrlQuery segmentQuery = queryOf(segments);
+    QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("sort"), QUrl::FullyDecoded),
+             QStringLiteral("+start,+id"));
+    QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("filter"), QUrl::FullyDecoded),
+             QStringLiteral("trip=\"trip-escape\""));
+    QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("perPage")), QStringLiteral("50"));
+    QCOMPARE(segmentQuery.queryItemValue(QStringLiteral("page")), QStringLiteral("1"));
+}
+
+void TstDayIdentityDescriptor::aHalfWiredIdentityDescriptorFailsByNameAndMakesNoRequest()
+{
+    // The identity path is gated on `listUrl` alone, which was safe while the
+    // ops were written all-or-nothing. K-12 added an eighth slot, and a
+    // descriptor that fills seven of eight now reaches a null function pointer
+    // at the moment the request is made - a crash naming neither the descriptor
+    // nor the slot. All-or-nothing is the contract, so it is stated once and
+    // fails by name.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptHappyPath(fake);
+
+    AssetDescriptor holed = kDayIdentityDescriptor;
+    holed.identity.segmentListUrl = nullptr;
+
+    AssetChannel channel(fake, holed);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QCOMPARE(channel.identityState(), QStringLiteral("failed"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("identity ops incomplete"));
+    QCOMPARE(fake.calls().size(), 0); // it never even logs in
+
+    // The fully wired descriptor is not caught by the same guard.
+    AssetChannel good(fake, kDayIdentityDescriptor);
+    configure(good, dir.path());
+    good.ensureIdentity();
+    QTRY_COMPARE(good.identityState(), QStringLiteral("ready"));
 }
 
 void TstDayIdentityDescriptor::neitherNewTestBinaryLinksTheNetworkModule()

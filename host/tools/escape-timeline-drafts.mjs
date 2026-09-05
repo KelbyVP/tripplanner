@@ -241,4 +241,58 @@ export function indexOccasionDraftsByTemplate(occasionDrafts) {
   return map
 }
 
+/**
+ * The trip's legs (`segments`), and the one place the Escape's vehicle name is
+ * written from.
+ *
+ * Migration 021 (G.5) is a MOVE: it copies `trips.ship` onto that trip's
+ * segments and then drops the column. A trip with no segment row gives the
+ * move nowhere to land, and nothing under host/tools/ ever created one - the
+ * only writer in the repository is host/tests/fixtures/reference-trip.js,
+ * which seed-local-trip.mjs runs and which refuses to run against production.
+ * So without this row the journal's vehicle token goes empty on the first
+ * server carrying 021: a 200, no error, a blank line, which is the failure
+ * K-12 exists to close. The seed that owns the trip's days owns its legs.
+ *
+ * One leg, not two. A homebound flight is a real thing, but its dates lie
+ * outside trips.start..end and no `days` row falls on them, so it would be a
+ * row nothing can ever read. The reference fixture carries a flight because it
+ * exercises the multi-leg case; production data is not a fixture.
+ */
+export const ESCAPE_SEGMENT_DRAFTS = Object.freeze([
+  Object.freeze({
+    kind: "sail",
+    start: ESCAPE_START,
+    end: ESCAPE_END,
+    operator: "Norwegian Cruise Line",
+    vehicle_name: "Norwegian Escape",
+  }),
+])
+
+/**
+ * The natural key a re-run upserts on. `kind|start`, with the date cut to ten
+ * characters because a server row spells the same date as a full datetime body
+ * and a key that told the two apart would create a second row on every run.
+ */
+export function segmentDraftKey(segment) {
+  return String(segment.kind || "") + "|" + String(segment.start || "").slice(0, 10)
+}
+
+/**
+ * Segment bodies for the upsert.
+ * @param {{ scopeId: string, createdBy: string, tripId: string }} owner
+ */
+export function escapeSegmentBodies(owner) {
+  return ESCAPE_SEGMENT_DRAFTS.map((segment) => ({
+    scope: owner.scopeId,
+    created_by: owner.createdBy,
+    trip: owner.tripId,
+    kind: segment.kind,
+    start: segment.start,
+    end: segment.end,
+    operator: segment.operator,
+    vehicle_name: segment.vehicle_name,
+  }))
+}
+
 export { DAY_DEFS, ESCAPE_RESERVATION, timeline }

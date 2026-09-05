@@ -316,10 +316,36 @@ bool AssetChannel::identityIsLastGood() const
     return m_identityFromCache;
 }
 
+/// All-or-nothing. The identity path is gated on `listUrl` alone below, which
+/// was safe while these ops were written by hand as a full set or as an empty
+/// one. K-12 added an eighth slot, and a descriptor that fills seven of eight
+/// reaches a null function pointer at the moment the request is made - a crash
+/// that names neither the descriptor nor the slot, and only on the path that
+/// happens to run first. The contract is stated once, here, and a half-wired
+/// descriptor fails by name instead.
+///
+/// The static_assert is the half that cannot rot: adding a ninth slot changes
+/// the size of the struct and stops this file compiling until the new slot is
+/// named below. A hand-written census with no such pin is exactly what
+/// `descriptorIsAValueNotAChannelClass` was when K-12 landed - it still listed
+/// seven.
+bool AssetChannel::identityOpsComplete() const
+{
+    const AssetIdentityOps &ops = m_descriptor.identity;
+    static_assert(sizeof(AssetIdentityOps) == 8 * sizeof(void (*)()),
+                  "AssetIdentityOps gained or lost a slot: name it here too");
+    return ops.tripByIdUrl && ops.tripListUrl && ops.listUrl && ops.segmentListUrl
+        && ops.pickTrip && ops.projectAll && ops.cacheRead && ops.cacheWrite;
+}
+
 void AssetChannel::ensureIdentity()
 {
     if (!m_descriptor.identity.listUrl)
         return; // artwork and caption carry no calendar
+    if (!identityOpsComplete()) {
+        finishIdentity(kFailed, QStringLiteral("identity ops incomplete"));
+        return;
+    }
     if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
         m_identityState = kIdle; // K6: an idle process never reads the file
         return;
@@ -333,6 +359,10 @@ void AssetChannel::refresh()
 {
     if (!m_descriptor.identity.listUrl)
         return;
+    if (!identityOpsComplete()) {
+        finishIdentity(kFailed, QStringLiteral("identity ops incomplete"));
+        return;
+    }
     if (m_baseUrl.isEmpty() || m_password.isEmpty()) {
         m_identityState = kIdle;
         return;

@@ -184,6 +184,10 @@ private slots:
     void aSegmentMissingEitherEndCoversNothing();
     void aSegmentThatEndsBeforeItStartsCoversNothing();
     void aSegmentWithNoVehicleNameCoversTheDayAndNamesNothing();
+    // Review round 1. `stay` is the one segment kind that is not a conveyance.
+    void aStayNeverAnswersTheVehicleQuestion();
+    void aStayIsRefusedEvenWhenItCarriesAVehicleName();
+    void theRefusedKindIsMatchedLooselyAndOnlyThatKind();
     void twoSegmentsCoveringOneDatePickTheEarlierStart();
     void twoSegmentsSharingAStartPickTheLowerId();
     void segmentsProjectOnceOntoTheSnapshot();
@@ -641,11 +645,14 @@ void TstDayIdentityProject::aSegmentThatEndsBeforeItStartsCoversNothing()
 
 void TstDayIdentityProject::aSegmentWithNoVehicleNameCoversTheDayAndNamesNothing()
 {
-    // A dated leg with no vehicle curated yet answers empty and still shadows a
-    // later-starting leg, because it IS the covering segment. Falling through to
-    // the next one would name the wrong vehicle.
+    // A CONVEYANCE leg with no vehicle curated yet answers empty and still
+    // shadows a later-starting leg, because it IS the covering segment.
+    // Falling through to the next one would name the wrong vehicle on days the
+    // first leg owns. The shadowing leg here is a flight, not a stay: the
+    // reason this rule is safe is "the name is not curated YET", and a stay is
+    // a kind whose name is never coming - see the three cases below.
     QJsonArray items;
-    items.append(segmentJson(QStringLiteral("seg_blank"), QStringLiteral("stay"),
+    items.append(segmentJson(QStringLiteral("seg_blank"), QStringLiteral("flight"),
                              QStringLiteral("2026-09-26 00:00:00.000Z"),
                              QStringLiteral("2026-10-12 00:00:00.000Z"), QString()));
     items.append(segmentJson(QStringLiteral("seg_late"), QStringLiteral("sail"),
@@ -655,6 +662,71 @@ void TstDayIdentityProject::aSegmentWithNoVehicleNameCoversTheDayAndNamesNothing
     QVERIFY(vehicleNameFor(projectSegments(items), QDate(2026, 9, 28)).isEmpty());
 }
 
+void TstDayIdentityProject::aStayNeverAnswersTheVehicleQuestion()
+{
+    // The ordinary shape of a cruise: a hotel night before embarkation. The
+    // stay starts a day earlier than the sailing, so it wins the earlier-start
+    // tiebreak, and it carries no vehicle because a hotel is not one. Reading
+    // it as the answer blanks the journal's ship token on embarkation day - a
+    // 200, no error, a blank line, which is the failure K-12 exists to remove,
+    // arriving through a different door.
+    QJsonArray items;
+    items.append(segmentJson(QStringLiteral("seg_hotel"), QStringLiteral("stay"),
+                             QStringLiteral("2026-09-25 00:00:00.000Z"),
+                             QStringLiteral("2026-09-27 00:00:00.000Z"), QString()));
+    items.append(segmentJson(QStringLiteral("seg_sail"), QStringLiteral("sail"),
+                             QStringLiteral("2026-09-26 00:00:00.000Z"),
+                             QStringLiteral("2026-10-12 00:00:00.000Z"),
+                             QStringLiteral("Norwegian Escape")));
+    const QVector<TripSegment> segments = projectSegments(items);
+    QCOMPARE(vehicleNameFor(segments, QDate(2026, 9, 26)),
+             QStringLiteral("Norwegian Escape"));
+    // The night before the sailing is still no vehicle: the stay does not
+    // become an answer just because nothing else covers the date.
+    QVERIFY(vehicleNameFor(segments, QDate(2026, 9, 25)).isEmpty());
+}
+
+void TstDayIdentityProject::aStayIsRefusedEvenWhenItCarriesAVehicleName()
+{
+    // Migration 021 copies the trip's one `trips.ship` onto EVERY segment of
+    // that trip, stays included, because it cannot know which leg the name
+    // belonged to. So a stay carrying a vehicle name is the normal state of a
+    // migrated server, and trusting it would paint a ship's name over a hotel
+    // night. The kind decides, never the presence of a name.
+    QJsonArray items;
+    items.append(segmentJson(QStringLiteral("seg_hotel"), QStringLiteral("stay"),
+                             QStringLiteral("2026-09-25 00:00:00.000Z"),
+                             QStringLiteral("2026-09-25 00:00:00.000Z"),
+                             QStringLiteral("Norwegian Escape")));
+    QVERIFY(vehicleNameFor(projectSegments(items), QDate(2026, 9, 25)).isEmpty());
+}
+
+void TstDayIdentityProject::theRefusedKindIsMatchedLooselyAndOnlyThatKind()
+{
+    const auto nameOn = [](const QString &kind) {
+        QJsonArray items;
+        items.append(segmentJson(QStringLiteral("seg_one"), kind,
+                                 QStringLiteral("2026-09-26 00:00:00.000Z"),
+                                 QStringLiteral("2026-10-12 00:00:00.000Z"),
+                                 QStringLiteral("Named")));
+        return vehicleNameFor(projectSegments(items), QDate(2026, 9, 28));
+    };
+    // The server's select column is lower case, but a hand-edited cache file is
+    // reachable data and every other reader in this projection tolerates its
+    // spelling rather than dropping the row.
+    QVERIFY(nameOn(QStringLiteral("stay")).isEmpty());
+    QVERIFY(nameOn(QStringLiteral(" Stay ")).isEmpty());
+    // A DENY-list, not an allow-list. D14 makes a new trip vocabulary a pack
+    // row, so a train or a ferry added later is a conveyance and must be named
+    // without this file being edited. Only the kind known to carry no vehicle
+    // is refused, and an unset kind is not that kind.
+    QCOMPARE(nameOn(QStringLiteral("sail")), QStringLiteral("Named"));
+    QCOMPARE(nameOn(QStringLiteral("flight")), QStringLiteral("Named"));
+    QCOMPARE(nameOn(QStringLiteral("drive")), QStringLiteral("Named"));
+    QCOMPARE(nameOn(QStringLiteral("train")), QStringLiteral("Named"));
+    QCOMPARE(nameOn(QString()), QStringLiteral("Named"));
+}
+
 void TstDayIdentityProject::twoSegmentsCoveringOneDatePickTheEarlierStart()
 {
     // The ids run OPPOSITE to the starts on purpose. Ordered by id alone - the
@@ -662,7 +734,9 @@ void TstDayIdentityProject::twoSegmentsCoveringOneDatePickTheEarlierStart()
     // the case can tell a two-key comparator from a one-key one. Ids that
     // happen to sort the same way as the dates cannot.
     QJsonArray items;
-    items.append(segmentJson(QStringLiteral("seg_a"), QStringLiteral("stay"),
+    // Two CONVEYANCE legs: a stay is refused outright and would leave one
+    // candidate, which no tiebreak can be read from.
+    items.append(segmentJson(QStringLiteral("seg_a"), QStringLiteral("flight"),
                              QStringLiteral("2026-09-28 00:00:00.000Z"),
                              QStringLiteral("2026-09-29 00:00:00.000Z"),
                              QStringLiteral("Later Start")));
@@ -679,7 +753,7 @@ void TstDayIdentityProject::twoSegmentsSharingAStartPickTheLowerId()
     // A total order, the way every comparator in this tree carries one: two rows
     // that tie on the sort key never resolve on arrival order.
     QJsonArray items;
-    items.append(segmentJson(QStringLiteral("seg_b"), QStringLiteral("stay"),
+    items.append(segmentJson(QStringLiteral("seg_b"), QStringLiteral("flight"),
                              QStringLiteral("2026-09-26 00:00:00.000Z"),
                              QStringLiteral("2026-10-12 00:00:00.000Z"),
                              QStringLiteral("Second By Id")));
