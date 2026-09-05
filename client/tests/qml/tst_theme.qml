@@ -64,25 +64,26 @@ TestCase {
         compare(Theme.phoneChrome, undefined)
     }
 
+    // Defect D-9. `sizeClass` and `compact` are the whole structural surface
+    // now. What a class implies is the table's, and
+    // kit/tests/tst_layout_catalogue.cpp asserts every column of it.
     function test_viewport_resolves_structure_from_width() {
         Viewport.setViewport(400, 900)
         compare(Viewport.sizeClass, "compact")
         compare(Viewport.compact, true)
-        compare(Viewport.navStyle, "bottom")
-        compare(Viewport.screenMarginDp, 16)
         Viewport.setViewport(1600, 900)
         compare(Viewport.sizeClass, "expanded")
-        compare(Viewport.paneCount, 3)
-        compare(Viewport.sheetStyle, "dialog")
-        compare(Viewport.screenMarginDp, 24)
+        compare(Viewport.compact, false)
         Viewport.setViewport(400, 700)
     }
 
-    function test_viewport_carries_the_dp_and_text_scale_units() {
+    function test_theme_carries_the_scaled_type_unit() {
+        // app-spec 2.3, gap S31. Theme.sp is the one unit a screen paints
+        // with, and it answers the viewport's density and text scale.
         Viewport.textScale = 1.0
-        compare(Viewport.dp(16), 16)
+        compare(Theme.sp(16), 16)
         Viewport.textScale = 2.0
-        compare(Viewport.sp(16), 32)
+        compare(Theme.sp(16), 32)
         // The catalogue clamps at the 200% ceiling app-spec 2.3 names.
         Viewport.textScale = 9.0
         compare(Viewport.textScale, 2.0)

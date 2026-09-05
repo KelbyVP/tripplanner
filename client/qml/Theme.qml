@@ -39,14 +39,14 @@ QtObject {
     // app-spec 2.3 / gap S31 / defect D-7. Every shipped font size goes
     // through here, so the user's text scale reaches the screen.
     //
-    // LayoutService::sp() computes the same product, but a Q_INVOKABLE reads
-    // its members directly and QML captures nothing, so `Viewport.sp(14)`
-    // would bind once and never move again. This body reads `Viewport.density`
-    // and `Viewport.textScale` as properties, which is what makes every
-    // `font.pixelSize: Theme.sp(n)` a live binding on metricsChanged and
-    // textScaleChanged. The C++ half stays the one home of the arithmetic and
-    // of the 200 percent clamp; this is its QML-capturable seam, not a second
-    // copy of the rule.
+    // This is the only home of the product. LayoutService used to carry an
+    // sp() of its own, but a Q_INVOKABLE reads its members directly and QML
+    // captures nothing, so `Viewport.sp(14)` bound once and never moved again
+    // - no screen could call it, and defect D-9 deleted it. This body reads
+    // `Viewport.density` and `Viewport.textScale` as properties, which is what
+    // makes every `font.pixelSize: Theme.sp(n)` a live binding on
+    // metricsChanged and textScaleChanged. The 200 percent clamp stays in C++,
+    // in LayoutService::setTextScale.
     function sp(units) {
         return units * Viewport.density * Viewport.textScale
     }

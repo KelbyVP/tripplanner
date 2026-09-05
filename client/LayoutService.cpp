@@ -33,34 +33,9 @@ void LayoutService::setViewport(qreal widthDp, qreal heightDp)
     emit viewportChanged();
 }
 
-QString LayoutService::sizeClassFor(qreal widthDp) const
-{
-    return LayoutCatalogue::forWidth(widthDp).sizeClass;
-}
-
-qreal LayoutService::dp(qreal units) const
-{
-    return units * m_density;
-}
-
-qreal LayoutService::sp(qreal units) const
-{
-    return dp(units) * m_textScale;
-}
-
 bool LayoutService::compact() const
 {
     return m_profile.sizeClass == QLatin1String("compact");
-}
-
-bool LayoutService::medium() const
-{
-    return m_profile.sizeClass == QLatin1String("medium");
-}
-
-bool LayoutService::expanded() const
-{
-    return m_profile.sizeClass == QLatin1String("expanded");
 }
 
 void LayoutService::setTextScale(qreal scale)
@@ -75,9 +50,9 @@ void LayoutService::setTextScale(qreal scale)
 void LayoutService::setDensity(qreal density)
 {
     // NaN compares false against everything, so `<= 0` alone lets it through
-    // and every dp() and sp() answers NaN from then on - a screen of unset
-    // sizes, with nothing to trace it back to. LayoutCatalogue::forWidth and
-    // clampTextScale both name NaN; this is the third input, and it is
+    // and every size Theme.sp() answers is NaN from then on - a screen of
+    // unset type, with nothing to trace it back to. LayoutCatalogue::forWidth
+    // and clampTextScale both name NaN; this is the third input, and it is
     // QML-writable, so it names it too.
     if (std::isnan(density) || density <= 0)
         return;

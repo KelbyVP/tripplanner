@@ -77,14 +77,16 @@ TestCase {
         Viewport.textScale = 1.0
     }
 
+    // Defect D-9. The rows carry the width and the class the shell must resolve
+    // to. What that class implies - pane count, nav style, sheet style, screen
+    // margin - is asserted in kit/tests/tst_layout_catalogue.cpp, against the
+    // table itself; `Viewport` no longer re-exports those columns, because
+    // nothing the shell paints read them.
     function test_width_class_data() {
         return [
-            { tag: "compact", w: 400, h: 900, panes: 1,
-              nav: "bottom", sheet: "bottom", margin: 16 },
-            { tag: "medium", w: 800, h: 900, panes: 2,
-              nav: "rail", sheet: "bottom", margin: 24 },
-            { tag: "expanded", w: 1600, h: 1000, panes: 3,
-              nav: "rail", sheet: "dialog", margin: 24 },
+            { tag: "compact", w: 400, h: 900 },
+            { tag: "medium", w: 800, h: 900 },
+            { tag: "expanded", w: 1600, h: 1000 },
         ]
     }
 
@@ -95,10 +97,6 @@ TestCase {
         waitForRendering(w.contentItem)
 
         compare(Viewport.sizeClass, data.tag)
-        compare(Viewport.paneCount, data.panes)
-        compare(Viewport.navStyle, data.nav)
-        compare(Viewport.sheetStyle, data.sheet)
-        compare(Viewport.screenMarginDp, data.margin)
         compare(Viewport.compact, data.tag === "compact")
 
         // Nothing the shell draws may run past the frame it was given. This is

@@ -108,7 +108,6 @@ TestCase {
         verify(f)
         compare(Viewport.sizeClass, "expanded")
         compare(f.onPhone, false)
-        compare(Viewport.paneCount, 3)
     }
 
     // TDD 01 6.4.13, gap S22. app-spec 4.2 gives every screen the same frame.
