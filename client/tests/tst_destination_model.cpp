@@ -16,8 +16,11 @@ private slots:
     void tabsProjectEveryColumnQmlReads();
     void tabsAreInBarOrder();
     void destinationsCarryTheirShortcutOrdinal();
-    void tabOfAnUnknownIdIsToday();
+    void tabOfAnUnknownIdIsEmpty();
     void hasIsTrueOnlyForATab();
+    void hasPageCoversOverlaysAndRefusesATypo();
+    void tabUnderIsTheTabTheStackRests();
+    void overlaysProjectTheirIds();
     void indexOfIsTheBarPosition();
     void tabForDestinationIsEmptyForMoney();
     void projectionMatchesTheCatalogue();
@@ -59,13 +62,44 @@ void TstDestinationModel::destinationsCarryTheirShortcutOrdinal()
              QStringLiteral("Money"));
 }
 
-void TstDestinationModel::tabOfAnUnknownIdIsToday()
+void TstDestinationModel::tabOfAnUnknownIdIsEmpty()
+{
+    // leaveby is a page, not a tab, and "nowhere" is neither. Both used to come
+    // back as the Today row, so QML could not tell either from a real tab.
+    DestinationModel model(nullptr);
+    QVERIFY(model.tabOf(QStringLiteral("leaveby"))
+                .value(QStringLiteral("id"))
+                .toString()
+                .isEmpty());
+    QVERIFY(model.tabOf(QStringLiteral("nowhere"))
+                .value(QStringLiteral("id"))
+                .toString()
+                .isEmpty());
+}
+
+void TstDestinationModel::hasPageCoversOverlaysAndRefusesATypo()
 {
     DestinationModel model(nullptr);
-    QCOMPARE(model.tabOf(QStringLiteral("leaveby"))
-                 .value(QStringLiteral("id"))
-                 .toString(),
-             QStringLiteral("today"));
+    QVERIFY(model.hasPage(QStringLiteral("today")));
+    QVERIFY(model.hasPage(QStringLiteral("leaveby")));
+    QVERIFY(model.hasPage(QStringLiteral("capture")));
+    QVERIFY(model.hasPage(QStringLiteral("screening")));
+    QVERIFY(!model.hasPage(QStringLiteral("screeening")));
+    QVERIFY(!model.hasPage(QString()));
+}
+
+void TstDestinationModel::tabUnderIsTheTabTheStackRests()
+{
+    DestinationModel model(nullptr);
+    QCOMPARE(model.tabUnder(QStringLiteral("ports")), QStringLiteral("ports"));
+    QCOMPARE(model.tabUnder(QStringLiteral("screening")), QStringLiteral("today"));
+    QCOMPARE(model.tabUnder(QStringLiteral("nowhere")), QString());
+}
+
+void TstDestinationModel::overlaysProjectTheirIds()
+{
+    DestinationModel model(nullptr);
+    QCOMPARE(model.overlays(), DestinationCatalogue::overlayIds());
 }
 
 void TstDestinationModel::hasIsTrueOnlyForATab()
@@ -80,7 +114,8 @@ void TstDestinationModel::indexOfIsTheBarPosition()
 {
     DestinationModel model(nullptr);
     QCOMPARE(model.indexOf(QStringLiteral("memories")), 3);
-    QCOMPARE(model.indexOf(QStringLiteral("capture")), 0);
+    QCOMPARE(model.indexOf(QStringLiteral("capture")), -1);
+    QCOMPARE(model.indexOf(QStringLiteral("nowhere")), -1);
 }
 
 void TstDestinationModel::tabForDestinationIsEmptyForMoney()

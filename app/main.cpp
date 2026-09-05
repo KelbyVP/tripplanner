@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 #include "ArtworkSession.h"
+#include "DestinationCatalogue.h"
 #include "BlockedQmlNetwork.h"
 #include "Fonts.h"
 #include "FrameViewModel.h"
@@ -167,6 +168,14 @@ int main(int argc, char *argv[])
     const int pageIndex = args.indexOf(QStringLiteral("--page"));
     if (pageIndex >= 0 && pageIndex + 1 < args.size())
         initialPage = args.at(pageIndex + 1);
+
+    // The one place a page id arrives from outside, so the one place it is
+    // checked. An id the catalogue does not know used to resolve to the first
+    // tab, so `--page screeening` opened Today and looked like a working build.
+    if (!DestinationCatalogue::hasPage(initialPage)) {
+        qWarning("%s", qPrintable(DestinationCatalogue::unknownPageMessage(initialPage)));
+        return 2;
+    }
 
     SkinController::setLookLock(args.contains(QStringLiteral("--look-lock")));
     if (SkinController::lookLock() && !journalFamiliesPresent()) {

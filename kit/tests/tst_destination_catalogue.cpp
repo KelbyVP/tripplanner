@@ -19,10 +19,14 @@ private slots:
     void shippedTabsAreTheFourOnScreen();
     void moneyHasNoTabAndSaysSo();
     void tabForDestinationResolvesTheOthers();
-    void unknownDestinationReadsAsToday();
-    void unknownTabReadsAsToday();
+    void unknownDestinationIsRefused();
+    void unknownTabIsRefused();
     void indexOfTabIsTheBarPosition();
     void hasTabIsFalseForAPageThatIsNotATab();
+    void overlaysAreTheDeclaredNonTabPages();
+    void everyOverlaySitsOverATab();
+    void tabUnderResolvesTabsAndOverlaysOnly();
+    void unknownPageMessageNamesTheIdAndTheKnownPages();
     void everyRowIsNamedOnce();
     void everyTabDeclaresAPage();
 };
@@ -93,22 +97,23 @@ void TstDestinationCatalogue::tabForDestinationResolvesTheOthers()
              QString());
 }
 
-void TstDestinationCatalogue::unknownDestinationReadsAsToday()
+void TstDestinationCatalogue::unknownDestinationIsRefused()
 {
-    QCOMPARE(DestinationCatalogue::destinationById(QStringLiteral("nope")).id,
-             QStringLiteral("today"));
-    QCOMPARE(DestinationCatalogue::destinationById(QString()).id,
-             QStringLiteral("today"));
+    // An id the table does not carry is answered as unknown, never as the first
+    // row. A silent Today made a mistyped destination look like a working one.
+    QVERIFY(DestinationCatalogue::destinationById(QStringLiteral("nope")).id.isEmpty());
+    QVERIFY(DestinationCatalogue::destinationById(QString()).id.isEmpty());
     QCOMPARE(DestinationCatalogue::destinationById(QStringLiteral("money")).ordinal, 4);
 }
 
-void TstDestinationCatalogue::unknownTabReadsAsToday()
+void TstDestinationCatalogue::unknownTabIsRefused()
 {
-    // The shell resolves --page through this, so leaveby and capture must land
-    // on Today rather than on a blank stack index.
-    QCOMPARE(DestinationCatalogue::tabById(QStringLiteral("leaveby")).id,
-             QStringLiteral("today"));
-    QCOMPARE(DestinationCatalogue::tabById(QString()).id, QStringLiteral("today"));
+    // leaveby is a declared overlay, not a tab: it is a page the build really
+    // has, so it resolves to the tab it sits over. "nowhere" is a typo and must
+    // not resolve to anything at all.
+    QVERIFY(DestinationCatalogue::tabById(QStringLiteral("leaveby")).id.isEmpty());
+    QVERIFY(DestinationCatalogue::tabById(QStringLiteral("nowhere")).id.isEmpty());
+    QVERIFY(DestinationCatalogue::tabById(QString()).id.isEmpty());
 }
 
 void TstDestinationCatalogue::indexOfTabIsTheBarPosition()
@@ -117,7 +122,10 @@ void TstDestinationCatalogue::indexOfTabIsTheBarPosition()
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("ports")), 1);
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("pack")), 2);
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("memories")), 3);
-    QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("leaveby")), 0);
+    // Not a bar position at all, and it must not read as the first one.
+    QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("leaveby")), -1);
+    QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("nowhere")), -1);
+    QCOMPARE(DestinationCatalogue::indexOfTab(QString()), -1);
 }
 
 void TstDestinationCatalogue::hasTabIsFalseForAPageThatIsNotATab()
@@ -126,6 +134,77 @@ void TstDestinationCatalogue::hasTabIsFalseForAPageThatIsNotATab()
     QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("leaveby")));
     QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("capture")));
     QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("screening")));
+    QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("nowhere")));
+    QVERIFY(!DestinationCatalogue::hasTab(QString()));
+}
+
+void TstDestinationCatalogue::overlaysAreTheDeclaredNonTabPages()
+{
+    // The table this defect was missing. Without it the catalogue could not
+    // tell a page that really exists and has no tab (leaveby) from an id that
+    // exists nowhere (a typo), so both answered Today.
+    const QStringList expected{
+        QStringLiteral("leaveby"),
+        QStringLiteral("capture"),
+        QStringLiteral("screening"),
+    };
+    QCOMPARE(DestinationCatalogue::overlayIds(), expected);
+
+    for (const QString &id : expected) {
+        QVERIFY2(DestinationCatalogue::hasOverlay(id), qPrintable(id));
+        QVERIFY2(DestinationCatalogue::hasPage(id), qPrintable(id));
+        QVERIFY2(!DestinationCatalogue::hasTab(id), qPrintable(id));
+    }
+    for (const QString &id : DestinationCatalogue::tabIds()) {
+        QVERIFY2(DestinationCatalogue::hasPage(id), qPrintable(id));
+        QVERIFY2(!DestinationCatalogue::hasOverlay(id), qPrintable(id));
+    }
+    QVERIFY(!DestinationCatalogue::hasPage(QStringLiteral("nowhere")));
+    QVERIFY(!DestinationCatalogue::hasPage(QStringLiteral("screeening")));
+    QVERIFY(!DestinationCatalogue::hasPage(QString()));
+    QVERIFY(!DestinationCatalogue::hasOverlay(QString()));
+}
+
+void TstDestinationCatalogue::everyOverlaySitsOverATab()
+{
+    QSet<QString> seen;
+    for (const OverlayRow &row : DestinationCatalogue::overlays()) {
+        QVERIFY2(!row.id.isEmpty(), "an overlay row named no page");
+        QVERIFY2(!seen.contains(row.id), qPrintable(row.id));
+        seen.insert(row.id);
+        // The page the stack shows under the overlay. A row naming a tab this
+        // build does not paint would leave the stack on no index at all.
+        QVERIFY2(DestinationCatalogue::hasTab(row.overTab), qPrintable(row.id));
+    }
+    QVERIFY(!DestinationCatalogue::overlays().isEmpty());
+}
+
+void TstDestinationCatalogue::tabUnderResolvesTabsAndOverlaysOnly()
+{
+    QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("ports")),
+             QStringLiteral("ports"));
+    QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("leaveby")),
+             QStringLiteral("today"));
+    QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("capture")),
+             QStringLiteral("today"));
+    QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("screening")),
+             QStringLiteral("today"));
+    QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("nowhere")), QString());
+    QCOMPARE(DestinationCatalogue::tabUnder(QString()), QString());
+}
+
+void TstDestinationCatalogue::unknownPageMessageNamesTheIdAndTheKnownPages()
+{
+    // The refusal --page prints. It has to name the id that was not understood,
+    // or a typo is refused as anonymously as it used to be accepted.
+    const QString message =
+            DestinationCatalogue::unknownPageMessage(QStringLiteral("screeening"));
+    QVERIFY(message.contains(QStringLiteral("screeening")));
+    for (const QString &id : DestinationCatalogue::tabIds())
+        QVERIFY2(message.contains(id), qPrintable(id));
+    for (const QString &id : DestinationCatalogue::overlayIds())
+        QVERIFY2(message.contains(id), qPrintable(id));
+    QVERIFY(!DestinationCatalogue::unknownPageMessage(QString()).isEmpty());
 }
 
 void TstDestinationCatalogue::everyRowIsNamedOnce()

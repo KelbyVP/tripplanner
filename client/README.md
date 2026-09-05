@@ -41,6 +41,11 @@ app\tools\launch.ps1
 Look-lock: `app\tools\launch.ps1 --page leaveby`. Add `--look-lock` to start on
 Programme and ignore the saved skin.
 
+`--page` takes a tab (`today`, `ports`, `pack`, `memories`) or an overlay
+(`leaveby`, `capture`, `screening`), and those are the rows of
+`kit/DestinationCatalogue`. Anything else exits 2, naming the id and the pages
+there are; a mistyped page used to open Today and look like a working build.
+
 ## Launch
 
 The build deploys the compile-kit Qt runtime beside `TripPlannerApp.exe` (`qt.conf` +

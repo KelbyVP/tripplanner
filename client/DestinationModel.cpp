@@ -61,6 +61,11 @@ QVariantList DestinationModel::destinations() const
     return rows;
 }
 
+QStringList DestinationModel::overlays() const
+{
+    return DestinationCatalogue::overlayIds();
+}
+
 QVariantMap DestinationModel::tabOf(const QString &id) const
 {
     return mapOf(DestinationCatalogue::tabById(id));
@@ -69,6 +74,16 @@ QVariantMap DestinationModel::tabOf(const QString &id) const
 bool DestinationModel::has(const QString &id) const
 {
     return DestinationCatalogue::hasTab(id);
+}
+
+bool DestinationModel::hasPage(const QString &id) const
+{
+    return DestinationCatalogue::hasPage(id);
+}
+
+QString DestinationModel::tabUnder(const QString &pageId) const
+{
+    return DestinationCatalogue::tabUnder(pageId);
 }
 
 int DestinationModel::indexOf(const QString &id) const

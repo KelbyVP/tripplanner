@@ -48,7 +48,24 @@ TestCase {
     function test_destinations_carry_every_tab() {
         compare(Destinations.tabs.length, 4)
         compare(Destinations.indexOf("memories"), 3)
-        compare(Destinations.indexOf("nowhere"), 0)
+        // Not a bar position. It read as 0 - Today - so a mistyped page landed
+        // on a real screen and looked like a working build.
+        compare(Destinations.indexOf("nowhere"), -1)
+        compare(Destinations.indexOf("leaveby"), -1)
+    }
+
+    // The table that tells a page which really exists and has no tab from an id
+    // that exists nowhere.
+    function test_destinations_name_every_page_and_refuse_a_typo() {
+        compare(Destinations.overlays, ["leaveby", "capture", "screening"])
+        compare(Destinations.hasPage("today"), true)
+        compare(Destinations.hasPage("leaveby"), true)
+        compare(Destinations.hasPage("screening"), true)
+        compare(Destinations.hasPage("screeening"), false)
+        compare(Destinations.hasPage("nowhere"), false)
+        compare(Destinations.tabUnder("screening"), "today")
+        compare(Destinations.tabUnder("pack"), "pack")
+        compare(Destinations.tabUnder("nowhere"), "")
     }
 
     function test_destinations_has_only_tab_ids() {
@@ -74,7 +91,8 @@ TestCase {
         compare(Destinations.tabs[3].page, "memories")
         compare(Destinations.tabs[3].stubLine, "")
         compare(Destinations.tabOf("today").page, "today")
-        compare(Destinations.tabOf("nowhere").id, "today")
+        compare(Destinations.tabOf("nowhere").id, "")
+        compare(Destinations.tabOf("leaveby").id, "")
     }
 
     Component {
@@ -340,6 +358,45 @@ TestCase {
         compare(f.destination, "today")
         compare(f.onDarkPage, false)
         verify(findNamed(f, "captureScreen"))
+    }
+
+    function test_page_screening_opens_overlay_not_a_tab() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "screening" })
+        verify(f)
+        compare(f.screeningOpen, true)
+        compare(f.destination, "today")
+        verify(findNamed(f, "screeningScreen"))
+    }
+
+    // A row added to the overlay table with no shell wiring, or a shell literal
+    // mistyped against it, fails here. Before the table existed, either one
+    // painted Today and looked like a working build.
+    function test_every_declared_overlay_opens_in_the_shell() {
+        var flag = { "leaveby": "leaveByOpen",
+                     "capture": "captureOpen",
+                     "screening": "screeningOpen" }
+        var ids = Destinations.overlays
+        verify(ids.length > 0)
+        for (var i = 0; i < ids.length; ++i) {
+            var id = ids[i]
+            verify(flag[id] !== undefined)
+            var f = createTemporaryObject(frameComponent, suite, { initialPage: id })
+            verify(f)
+            verify(f[flag[id]])
+            compare(f.destination, Destinations.tabUnder(id))
+        }
+    }
+
+    // main.cpp refuses an unknown --page before QML ever sees it, so this state
+    // is unreachable in the app. It is pinned so the silent Today cannot come
+    // back underneath that refusal.
+    function test_unknown_page_paints_no_tab() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "screeening" })
+        verify(f)
+        compare(f.destination, "")
+        compare(f.leaveByOpen, false)
+        compare(f.captureOpen, false)
+        compare(f.screeningOpen, false)
     }
 
     function test_back_closes_capture() {

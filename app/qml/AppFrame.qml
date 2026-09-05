@@ -16,8 +16,11 @@ Item {
     id: frame
 
     property string initialPage: "today"
-    property string destination: Destinations.has(frame.initialPage)
-                                 ? frame.initialPage : "today"
+    // The tab the stack rests on: the page itself when it is a tab, the tab an
+    // overlay sits over, and "" for an id the catalogue does not know. It read
+    // as Today for anything unknown, so a mistyped page painted a real screen.
+    // main.cpp refuses an unknown --page before this binding runs.
+    property string destination: Destinations.tabUnder(frame.initialPage)
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"
     // Brief 19 PR 5. The gallery is a page, not a tab: a traveler reaches it by

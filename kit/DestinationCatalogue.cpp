@@ -93,6 +93,37 @@ const QVector<TabRow> &DestinationCatalogue::tabs()
     return rows;
 }
 
+const QVector<OverlayRow> &DestinationCatalogue::overlays()
+{
+    static const QVector<OverlayRow> rows = [] {
+        QVector<OverlayRow> rows;
+
+        // Brief 13. Leave-by is a push from Today, never a tab.
+        OverlayRow leaveby;
+        leaveby.id = QStringLiteral("leaveby");
+        leaveby.overTab = QStringLiteral("today");
+        rows.push_back(leaveby);
+
+        // Brief 15. Capture is reached from Today's capture control.
+        OverlayRow capture;
+        capture.id = QStringLiteral("capture");
+        capture.overTab = QStringLiteral("today");
+        rows.push_back(capture);
+
+        // Brief 19 PR 5. The proposed-share gallery. PR 6 opens it from
+        // Memories' `Share this day with the trip`; until a model exists it is
+        // reachable only through --page, so it rests over Today like the other
+        // two. Moving it to memories is PR 6's row edit, not a branch.
+        OverlayRow screening;
+        screening.id = QStringLiteral("screening");
+        screening.overTab = QStringLiteral("today");
+        rows.push_back(screening);
+
+        return rows;
+    }();
+    return rows;
+}
+
 QStringList DestinationCatalogue::destinationIds()
 {
     QStringList ids;
@@ -111,13 +142,27 @@ QStringList DestinationCatalogue::tabIds()
     return ids;
 }
 
+QStringList DestinationCatalogue::overlayIds()
+{
+    QStringList ids;
+    ids.reserve(overlays().size());
+    for (const OverlayRow &row : overlays())
+        ids.append(row.id);
+    return ids;
+}
+
+// Every lookup below answers "not in this table" as an empty row, an empty
+// string or -1. It used to answer with the first row, which is Today, so a
+// mistyped id painted a real screen and nothing said otherwise. The caller that
+// wants a default now writes it where a reader can see it.
+
 DestinationRow DestinationCatalogue::destinationById(const QString &id)
 {
     for (const DestinationRow &row : destinations()) {
         if (row.id == id)
             return row;
     }
-    return destinations().first();
+    return {};
 }
 
 TabRow DestinationCatalogue::tabById(const QString &id)
@@ -126,7 +171,7 @@ TabRow DestinationCatalogue::tabById(const QString &id)
         if (row.id == id)
             return row;
     }
-    return tabs().first();
+    return {};
 }
 
 int DestinationCatalogue::indexOfTab(const QString &id)
@@ -135,12 +180,47 @@ int DestinationCatalogue::indexOfTab(const QString &id)
         if (tabs().at(i).id == id)
             return i;
     }
-    return 0;
+    return -1;
 }
 
 bool DestinationCatalogue::hasTab(const QString &id)
 {
-    return tabById(id).id == id;
+    // Walks the table rather than reading tabById(id).id, which now answers an
+    // empty row: an empty id would otherwise compare equal to its own miss.
+    return indexOfTab(id) >= 0;
+}
+
+bool DestinationCatalogue::hasOverlay(const QString &id)
+{
+    for (const OverlayRow &row : overlays()) {
+        if (row.id == id)
+            return true;
+    }
+    return false;
+}
+
+bool DestinationCatalogue::hasPage(const QString &id)
+{
+    return hasTab(id) || hasOverlay(id);
+}
+
+QString DestinationCatalogue::tabUnder(const QString &pageId)
+{
+    if (hasTab(pageId))
+        return pageId;
+    for (const OverlayRow &row : overlays()) {
+        if (row.id == pageId)
+            return row.overTab;
+    }
+    return {};
+}
+
+QString DestinationCatalogue::unknownPageMessage(const QString &id)
+{
+    QStringList pages = tabIds();
+    pages.append(overlayIds());
+    return QStringLiteral("--page %1 is not a page. Pages are: %2")
+            .arg(id, pages.join(QStringLiteral(", ")));
 }
 
 QString DestinationCatalogue::tabForDestination(const QString &destinationId)
