@@ -282,6 +282,44 @@ describe("assertPackingPlanRefsExist", () => {
   })
 })
 
+describe("validatePlanDraft names a row that has no name of its own", () => {
+  // Six short-circuits in this file were never taken by any test, and the gate
+  // could not see it: node's branch column kept whichever shape of the function
+  // it read first (defect D-20), and the coarse shape had no inner ranges to
+  // miss. Under the deterministic merge the file read 88.00 against a 94 floor.
+  it("reads a hole in leave_out as an empty entry, reported by index", () => {
+    const r = packing.validatePlanDraft({ leave_out: [null] })
+    assert.equal(r.ok, false)
+    assert.deepEqual(r.errors, ["leave-out missing reason: 0"])
+  })
+
+  it("names a leave-out row by its name when it has one", () => {
+    const r = packing.validatePlanDraft({ leave_out: [{ name: "Parka" }] })
+    assert.deepEqual(r.errors, ["leave-out missing reason: Parka"])
+  })
+
+  it("reads a hole in gaps as an empty entry, reported by index", () => {
+    const r = packing.validatePlanDraft({ gaps: [null] })
+    assert.equal(r.ok, false)
+    assert.deepEqual(r.errors, ["gap missing reason: 0"])
+  })
+
+  it("falls back from a gap's id to its kind, and then to the index", () => {
+    assert.deepEqual(
+      packing.validatePlanDraft({ gaps: [{ id: "g1", kind: "formal" }] }).errors,
+      ["gap missing reason: g1"],
+    )
+    assert.deepEqual(
+      packing.validatePlanDraft({ gaps: [{ kind: "formal" }] }).errors,
+      ["gap missing reason: formal"],
+    )
+    assert.deepEqual(
+      packing.validatePlanDraft({ gaps: [{}] }).errors,
+      ["gap missing reason: 0"],
+    )
+  })
+})
+
 describe("ncl prohibited stub", () => {
   const ncl = require(join(root, "host/pb_hooks/packing_ncl_stub.js"))
 

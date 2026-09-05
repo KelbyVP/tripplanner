@@ -251,6 +251,16 @@ const BINDINGS = {
     fields: [],
     why: "sorts the distinct method_version strings the published rows carry, to name them in one failure message; it orders no rows -- the walk publish order is asset-export-lib.pickPublishSet",
   },
+  "host/tools/coverage-branches.mjs#0": {
+    collection: null,
+    fields: [],
+    why: "readCoverageDir sorts the coverage FILE NAMES it is about to read, not rows",
+  },
+  "host/tools/coverage-branches.mjs#1": {
+    collection: null,
+    fields: [],
+    why: "branchTotals sorts the repo-relative source paths it reports, not rows",
+  },
   "host/tools/content-manifest-lib.mjs#0": {
     collection: null,
     fields: [],

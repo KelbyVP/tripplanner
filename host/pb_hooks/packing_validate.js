@@ -62,7 +62,10 @@ function validatePlanDraft(plan, opts) {
   try {
     assertNoPrivateLeak(p)
   } catch (err) {
-    errors.push(String(err.message || err))
+    // assertNoPrivateLeak throws an Error and nothing else can reach here, so
+    // there is no `|| err` fallback: a branch no input can take is a branch no
+    // test can honestly cover.
+    errors.push(String(err.message))
   }
   if (opts && opts.throwIfInvalid && errors.length) {
     throw new Error(errors.join("; "))

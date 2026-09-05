@@ -115,6 +115,10 @@ export const EXPORT_OF = {
   },
   "artwork-cli-bootstrap.mjs": { scope: "never", why: "connects and parses argv" },
   "content-manifest.mjs": { scope: "never", why: "read-only probe; counts and id hashes only" },
+  "coverage-branches.mjs": {
+    scope: "never",
+    why: "merges the gate's own V8 coverage files; opens no connection and reads no row",
+  },
   "content-manifest-lib.mjs": {
     scope: "never",
     why: "the read-only probe's body; counts and id hashes, writes no row and no bundle",
