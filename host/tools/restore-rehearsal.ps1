@@ -50,7 +50,11 @@ function Normalize-Dir([string]$p) {
   return (($p -replace '/', '\').TrimEnd('\')).ToLowerInvariant()
 }
 
-$Root = Resolve-Path (Join-Path $PSScriptRoot "..")
+# Two levels: this script lives in host\tools\, so the repository root is two
+# directories up. One level was right while it lived in tools\ and became
+# host\ at the Keel refile, which sent the default manifest to host\docs\ and
+# the PocketBase root to host\host\.
+$Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $Mjs = Join-Path $PSScriptRoot "restore-rehearsal.mjs"
 $Foundation = Join-Path $PSScriptRoot "check-foundation.ps1"
 

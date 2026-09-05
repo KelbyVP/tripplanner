@@ -57,7 +57,10 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "pb-local.ps1")
 
-$Root = Resolve-Path (Join-Path $PSScriptRoot "..")
+# Two levels: this script lives in host\tools\, so the repository root is two
+# directories up. One level was right while it lived in tools\ and became
+# host\ at the Keel refile, which put every path below a directory too deep.
+$Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $PbExe = Join-Path $Root "host\pocketbase.exe"
 $MigDir = Join-Path $Root "host\pb_migrations"
 $HookDir = Join-Path $Root "host\pb_hooks"

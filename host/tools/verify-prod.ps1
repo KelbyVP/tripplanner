@@ -22,7 +22,11 @@ function Write-Fail([string]$msg) {
   exit 1
 }
 
-$Root = Resolve-Path (Join-Path $PSScriptRoot "..")
+# Two levels: this script lives in host\tools\, so the repository root is two
+# directories up. One level was right while it lived in tools\ and became
+# host\ at the Keel refile, which sent the secrets lookup to host\host\ and so
+# fell back to the environment without ever saying it had.
+$Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $Mjs = Join-Path $PSScriptRoot "verify-prod.mjs"
 
 if (-not $Url) { $Url = [string]$env:TP_URL }
