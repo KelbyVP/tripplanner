@@ -163,6 +163,7 @@ private slots:
     void anAnswerThisBuildCannotReadHoldsTheWriteAndSaysWhy();
     void aWriteDoesNotClobberAnEnvelopeTheServerRefused();
     void settlingAnUndeclaredCollectionIsRefused();
+    void settleTellsAnUndeclaredCollectionApartFromAStoreThatFailed();
 
     // WriteQueue - what this device is still asserting, for a screen to paint.
     void theWaitingValueIsReadableAndUndefinedWhenNothingWaits();
@@ -407,7 +408,7 @@ void TstWriteQueue::aStoreThatCannotWriteRefusesRatherThanReportsSuccess()
     PushResult result;
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("sequential");
-    QVERIFY(!queue.settle(m_synced, result));
+    QCOMPARE(queue.settle(m_synced, result).outcome, SettleOutcome::StoreFailed);
 }
 
 // D-11. One broken queue file is ONE fact. `pending()` walked the registry and
@@ -616,7 +617,7 @@ void TstWriteQueue::aMergedAnswerDropsTheEnvelope()
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("sequential");
     result.applied = QStringList{QStringLiteral("note")};
-    QVERIFY(queue.settle(m_synced, result));
+    QCOMPARE(queue.settle(m_synced, result).outcome, SettleOutcome::Settled);
     QVERIFY(queue.pending().isEmpty());
     QVERIFY(queue.contested(m_synced, QStringLiteral("row-1")).isEmpty());
 }
@@ -632,7 +633,7 @@ void TstWriteQueue::aConflictLeavesTheContestedFieldsBehind()
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("conflict");
     result.contested = QStringList{QStringLiteral("note")};
-    QVERIFY(queue.settle(m_synced, result));
+    QCOMPARE(queue.settle(m_synced, result).outcome, SettleOutcome::Settled);
     QVERIFY(queue.pending().isEmpty());
     QCOMPARE(queue.contested(m_synced, QStringLiteral("row-1")),
              QStringList{QStringLiteral("note")});
@@ -652,7 +653,7 @@ void TstWriteQueue::anAnswerThisBuildCannotReadHoldsTheWriteAndSaysWhy()
     PushResult result;
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("forbidden");
-    QVERIFY(queue.settle(m_synced, result));
+    QCOMPARE(queue.settle(m_synced, result).outcome, SettleOutcome::Settled);
 
     const QVector<WriteReceipt> waiting = queue.pending();
     QCOMPARE(waiting.size(), 1);
@@ -681,7 +682,7 @@ void TstWriteQueue::aWriteDoesNotClobberAnEnvelopeTheServerRefused()
     PushResult result;
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("forbidden");
-    QVERIFY(queue.settle(m_synced, result));
+    QCOMPARE(queue.settle(m_synced, result).outcome, SettleOutcome::Settled);
 
     QVERIFY(queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4),
                                                  QStringLiteral("other"),
@@ -710,7 +711,46 @@ void TstWriteQueue::settlingAnUndeclaredCollectionIsRefused()
     PushResult result;
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("sequential");
-    QVERIFY(!queue.settle(QStringLiteral("days"), result));
+    const SettleResult settled = queue.settle(QStringLiteral("days"), result);
+    QCOMPARE(settled.outcome, SettleOutcome::NotSynced);
+    // No store was asked, so there is no store sentence to carry.
+    QVERIFY(settled.detail.isEmpty());
+}
+
+// D-13. Two different facts were arriving as one `false`. Nothing declares
+// `days` as a synced collection, so that call is a mistake in the caller's own
+// source and no store was ever asked; a store that would not take the answer is
+// this device's disk, the answer is still unapplied, and the fix is a retry or
+// a report, not an edit. A caller handed one bool cannot tell them apart, so it
+// must either retry a call that will never work or drop an answer it should
+// have kept.
+void TstWriteQueue::settleTellsAnUndeclaredCollectionApartFromAStoreThatFailed()
+{
+    DeviceStore nowhere{QString()};
+    WriteQueue queue(nowhere.records(), m_registry, QStringLiteral("dev-a"));
+
+    PushResult result;
+    result.uuid = QStringLiteral("row-1");
+    result.outcome = QStringLiteral("sequential");
+
+    const SettleResult undeclared = queue.settle(QStringLiteral("days"), result);
+    const SettleResult broken = queue.settle(m_synced, result);
+
+    // The two failures are different answers, and neither is the success.
+    QVERIFY(undeclared.outcome != broken.outcome);
+    QCOMPARE(undeclared.outcome, SettleOutcome::NotSynced);
+    QCOMPARE(broken.outcome, SettleOutcome::StoreFailed);
+    QVERIFY(undeclared.outcome != SettleOutcome::Settled);
+    QVERIFY(broken.outcome != SettleOutcome::Settled);
+
+    // Only the store failure carries a sentence, and it is the store's own
+    // rather than one written here - a caller reporting it has something to
+    // point at, and a caller that got `NotSynced` has nothing to report.
+    QVERIFY(!broken.detail.isEmpty());
+    QVERIFY(undeclared.detail.isEmpty());
+
+    // Fail-closed by construction: a result nobody assigned says nothing landed.
+    QCOMPARE(SettleResult{}.outcome, SettleOutcome::NotSynced);
 }
 
 // D-1. A screen has to paint what this device wrote, not what the server last

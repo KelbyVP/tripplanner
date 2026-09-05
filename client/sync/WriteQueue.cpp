@@ -185,11 +185,20 @@ QVector<WriteReceipt> WriteQueue::pending() const
     return out;
 }
 
-bool WriteQueue::settle(const QString &collection, const PushResult &result)
+SettleResult WriteQueue::settle(const QString &collection, const PushResult &result)
 {
+    // A precondition, and it reads as one: nothing declares this collection, so
+    // there is no queue for the answer to land in and no store is asked. It is
+    // not an I/O failure and a caller must not retry it - that is the whole of
+    // D-13, and it is why this returns a named outcome rather than a `false`
+    // the caller has to interpret.
     if (!m_registry.syncs(collection))
-        return false;
-    return m_queue.applyResult(collection, result).ok();
+        return SettleResult{SettleOutcome::NotSynced, QString()};
+
+    const kvp::Result<void> applied = m_queue.applyResult(collection, result);
+    if (!applied.ok())
+        return SettleResult{SettleOutcome::StoreFailed, applied.error().message};
+    return SettleResult{SettleOutcome::Settled, QString()};
 }
 
 QJsonValue WriteQueue::pendingValue(const QString &collection, const QString &uuid,

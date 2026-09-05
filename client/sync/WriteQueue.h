@@ -39,6 +39,33 @@
 /// the fail-open `baseRev` was made optional to close. And a held envelope
 /// shares its store key with a new one, so writing over it drops both the
 /// write the server refused and the reason it gave. Both are refused.
+/// What `WriteQueue::settle` did with one line of the server's answer.
+///
+/// D-13. A bool carried two facts that need different answers from a caller.
+/// `NotSynced` is a mistake in the caller's own source - nothing declares that
+/// collection, no store was asked, and no retry can ever make it land. A
+/// `StoreFailed` answer is still unapplied and the collection is fine: this
+/// device's disk refused, and the caller retries or reports it. Told apart,
+/// a caller can do the right one; collapsed, it must guess.
+enum class SettleOutcome {
+    /// The server's answer was applied to the queue.
+    Settled,
+    /// Nothing declares that collection as synced. No store was touched.
+    NotSynced,
+    /// The store refused. `SettleResult::detail` carries its own sentence.
+    StoreFailed,
+};
+
+struct SettleResult {
+    /// Fail-closed: a default-constructed result says nothing landed.
+    SettleOutcome outcome{SettleOutcome::NotSynced};
+    /// The store's own sentence when `outcome` is `StoreFailed`, else empty.
+    /// It is carried here rather than in a member read by a later call,
+    /// because a second call would overwrite it and the caller could not tell
+    /// which answer the sentence belonged to - the same collapse D-13 is.
+    QString detail;
+};
+
 class WriteQueue
 {
 public:
@@ -99,7 +126,10 @@ public:
     /// Applies one line of the server's answer - the rest of section 6.9's
     /// pass 1 on the writer's side. Without it a queue can only grow, and
     /// `pending()` could never report anything but `Queued`.
-    bool settle(const QString &collection, const kvp::sync::PushResult &result);
+    ///
+    /// Returns which of the three things happened, never a bare bool: see
+    /// `SettleOutcome` for why the two failures are not one fact.
+    SettleResult settle(const QString &collection, const kvp::sync::PushResult &result);
 
     /// The value this device is still asserting for one field of one row, or
     /// an Undefined value when nothing is waiting for it.
