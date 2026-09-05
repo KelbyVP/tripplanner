@@ -238,6 +238,75 @@ if ($colorHits.Count -gt 0) {
 }
 Write-Host "PASS one-colour-owner"
 
+# 1f2) The other half of the same QML rule (TDD 01 6.4.10, gap S6; defect D-8).
+# Step 1f above bans deriving a colour arithmetically. It said nothing about
+# picking one of two RAW roles from a state - `nav.dark ? Skin.navy :
+# Skin.kraft` - which is the same split, and it shipped on ten live sites while
+# step 1g refused byte-for-byte that shape in C++. A screen may still ask a
+# condition WHICH STATE it is in; what it may not do is name the token, because
+# then the state-to-token map has a second author.
+#
+# The role list is READ from the catalogue, never copied here, so a sixteenth
+# token joins the ban with no edit to this file. Fails closed if the header
+# stops parsing.
+$rolePath = Join-Path $RepoRoot "kit\SkinCatalogue.h"
+$roleMemberPattern = 'QColor\s+([A-Za-z_][A-Za-z0-9_]*)\s*;'
+if (-not (Test-Path $rolePath)) {
+    Write-Host "FAIL one-colour-owner assert"
+    Write-Host "  kit\SkinCatalogue.h is missing; the raw-role list has no source."
+    exit 1
+}
+$rawRoles = @()
+foreach ($m in [regex]::Matches((Get-Content -Raw $rolePath), $roleMemberPattern)) {
+    $rawRoles += $m.Groups[1].Value
+}
+if ($rawRoles.Count -lt 10) {
+    Write-Host "FAIL one-colour-owner assert"
+    Write-Host "  read $($rawRoles.Count) raw roles from kit\SkinCatalogue.h; the"
+    Write-Host "  member pattern no longer matches SkinTokens."
+    exit 1
+}
+# Both branches of the conditional, as written. A branch that is a bare
+# `Skin.<rawRole>` is the defect; a named state, a number or a geometry value
+# is not. A nested ternary is reached at its own question mark, so
+# `selected ? (dark ? Skin.navSelectedDark : Skin.navSelected) : ...` is read
+# as the two named states it actually picks between.
+$stateBranchPattern = '\?\s*(?<a>Skin\.[A-Za-z_][A-Za-z0-9_]*|"[^"]*")\s*:\s*(?<b>Skin\.[A-Za-z_][A-Za-z0-9_]*|"[^"]*")'
+$stateHits = @()
+foreach ($colorRoot in $colorRoots) {
+    if (-not (Test-Path $colorRoot)) { continue }
+    Get-ChildItem -Path $colorRoot -Recurse -Include *.qml -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notmatch '[\\/]tests[\\/]'
+    } | ForEach-Object {
+        $text = Get-Content -Raw $_.FullName
+        if (-not $text) { return }
+        # Comments are blanked rather than removed, so a doc comment may state
+        # the rule in the words it forbids and the reported line still counts.
+        $text = [regex]::Replace($text, '/\*[\s\S]*?\*/',
+            { param($c) ($c.Value -replace '[^\r\n]', '') })
+        $text = [regex]::Replace($text, '(?m)//.*$', '')
+        foreach ($m in [regex]::Matches($text, $stateBranchPattern)) {
+            $branches = @($m.Groups['a'].Value, $m.Groups['b'].Value)
+            foreach ($branch in $branches) {
+                if ($branch -notlike "Skin.*") { continue }
+                if ($rawRoles -contains $branch.Substring(5)) {
+                    $line = ($text.Substring(0, $m.Index) -split "`n").Count
+                    $stateHits += "$($_.FullName):${line}:$($m.Value.Trim())"
+                    break
+                }
+            }
+        }
+    }
+}
+if ($stateHits.Count -gt 0) {
+    Write-Host "FAIL one-colour-owner assert"
+    Write-Host "  A screen picked a raw skin role from a state. Name the state in"
+    Write-Host "  kit/SemanticPalette.cpp, expose it on SkinController, and read it."
+    $stateHits | ForEach-Object { Write-Host "  $_" }
+    exit 1
+}
+Write-Host "PASS one-colour-owner qml-state"
+
 # 1g) The same rule on the C++ side (TDD 01 6.4.10, gap S6). The QML sweep above
 # reads .qml only, so a ViewModel that turns a state into a colour with a
 # ternary over two raw skin tokens walked straight through it - which is how

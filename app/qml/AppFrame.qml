@@ -76,7 +76,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: frame.onPhone ? Skin.kraft : Skin.navy
+        color: frame.onPhone ? Skin.shellSurroundPhone : Skin.shellSurround
     }
 
     Item {
@@ -88,9 +88,9 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: frame.onPhone ? 0 : 28
-            color: frame.onDarkPage ? Skin.navy : Skin.kraft
+            color: frame.onDarkPage ? Skin.frameGroundDark : Skin.frameGround
             clip: true
-            border.color: frame.onPhone ? "transparent" : Skin.ink
+            border.color: frame.onPhone ? Skin.shellEdgePhone : Skin.shellEdge
             border.width: frame.onPhone ? 0 : 1
 
             Loader {

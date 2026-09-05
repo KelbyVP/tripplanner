@@ -12,8 +12,8 @@ Rectangle {
     property bool dark: false
     signal tabClicked(string tab)
 
-    color: nav.dark ? Skin.navy : Skin.kraft
-    border.color: nav.dark ? Skin.ink : Skin.rule
+    color: nav.dark ? Skin.navGroundDark : Skin.navGround
+    border.color: nav.dark ? Skin.navEdgeDark : Skin.navEdge
     border.width: 1
 
     RowLayout {

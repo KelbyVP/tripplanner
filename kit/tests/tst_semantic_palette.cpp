@@ -24,6 +24,7 @@ private slots:
     void theDiaryRowNamesAndMeridiemsAreStatesToo();
     void theFrameStatesAnswerBothGrounds();
     void navInkResolvesSelectionAndGround();
+    void theStatesQmlUsedToComposeAreRows();
     void everyFrameInkReadsOnTheGroundItSitsOn();
     void derivedAlphasCarryTheirOwnAlpha();
     void anUnknownStateIsInk();
@@ -123,6 +124,47 @@ void TstSemanticPalette::navInkResolvesSelectionAndGround()
     QCOMPARE(SemanticPalette::navInk(skin, false, false), skin.navy);
     QCOMPARE(SemanticPalette::navInk(skin, true, true), skin.frame);
     QCOMPARE(SemanticPalette::navInk(skin, false, true), skin.card);
+}
+
+void TstSemanticPalette::theStatesQmlUsedToComposeAreRows()
+{
+    // Defect D-8. Ten QML sites picked one of two RAW roles from a state with
+    // a ternary - the same gap S6 split the C++ sweep already refused, wearing
+    // a QML expression. The shell ground, the shell edge, the nav ground, the
+    // nav edge, the camera chooser and the capture button are states now, so
+    // the token behind each one is decided here.
+    const SkinTokens skin = SkinCatalogue::byId(QStringLiteral("programme"));
+
+    // app-spec 4.2. On a phone the shell fills the screen, so the surround is
+    // the page ground; on a desktop it is the letterbox behind the phone-shaped
+    // frame, and the frame draws an edge only there.
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shellSurround")),
+             skin.navy);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shellSurroundPhone")),
+             skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shellEdge")), skin.ink);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("shellEdgePhone")).alpha(),
+             0);
+
+    // The nav bar's ground and its edge, on the same two grounds its four inks
+    // already answer for.
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("navGround")), skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("navGroundDark")),
+             skin.navy);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("navEdge")), skin.rule);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("navEdgeDark")), skin.ink);
+
+    // The camera's mode and quality choosers, over the viewfinder.
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("cameraChoiceOn")),
+             skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("cameraChoiceOff")),
+             skin.rule);
+
+    // The capture bar's buttons, at rest and held down.
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("captureButton")),
+             skin.card);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("captureButtonDown")),
+             skin.rule);
 }
 
 namespace {

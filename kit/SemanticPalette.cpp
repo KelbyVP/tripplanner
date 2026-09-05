@@ -64,6 +64,39 @@ const QHash<QString, TokenOf> &table()
         // reads there - the same one the rest of the dark frame uses.
         {QStringLiteral("frameStatusDark"), [](const SkinTokens &t) { return t.card; }},
 
+        // Defect D-8. Ten QML sites picked one of two RAW roles from a state
+        // with a ternary, which is the gap S6 split wearing a QML expression -
+        // the C++ sweep had refused exactly that shape since step 3.11, and the
+        // QML sweep only ever refused Qt.rgba / darker / lighter / tint. A
+        // screen may still ask a condition WHICH STATE it is in; the token
+        // behind each state is decided here.
+
+        // app-spec 4.2's shell. On a phone the shell fills the screen, so its
+        // surround is the page ground and it draws no edge; on a desktop the
+        // surround is the letterbox behind the phone-shaped frame.
+        {QStringLiteral("shellSurround"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("shellSurroundPhone"),
+         [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("shellEdge"), [](const SkinTokens &t) { return t.ink; }},
+        {QStringLiteral("shellEdgePhone"),
+         [](const SkinTokens &) { return QColor(Qt::transparent); }},
+
+        // The nav bar's ground and edge, on the two grounds its four inks
+        // already answer for.
+        {QStringLiteral("navGround"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("navGroundDark"), [](const SkinTokens &t) { return t.navy; }},
+        {QStringLiteral("navEdge"), [](const SkinTokens &t) { return t.rule; }},
+        {QStringLiteral("navEdgeDark"), [](const SkinTokens &t) { return t.ink; }},
+
+        // The camera's mode and quality choosers, over the viewfinder.
+        {QStringLiteral("cameraChoiceOn"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("cameraChoiceOff"), [](const SkinTokens &t) { return t.rule; }},
+
+        // The capture bar's buttons, at rest and held down.
+        {QStringLiteral("captureButton"), [](const SkinTokens &t) { return t.card; }},
+        {QStringLiteral("captureButtonDown"),
+         [](const SkinTokens &t) { return t.rule; }},
+
         // Derived alphas. Both carry no glyph, so contrast_check.py skips them
         // and the alpha is stated here rather than in a QML expression.
         {QStringLiteral("marginRule"),

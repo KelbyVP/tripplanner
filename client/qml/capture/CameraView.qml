@@ -46,7 +46,7 @@ Item {
         spacing: 16
         Text {
             text: "Smooth"
-            color: Capture.quality === "smooth" ? Skin.kraft : Skin.rule
+            color: Capture.quality === "smooth" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(12)
             font.weight: Font.DemiBold
@@ -58,7 +58,7 @@ Item {
         }
         Text {
             text: "Standard"
-            color: Capture.quality === "standard" ? Skin.kraft : Skin.rule
+            color: Capture.quality === "standard" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(12)
             font.weight: Font.DemiBold
@@ -77,7 +77,7 @@ Item {
         spacing: 20
         Text {
             text: "Photo"
-            color: Capture.mode === "photo" ? Skin.kraft : Skin.rule
+            color: Capture.mode === "photo" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(14)
             font.weight: Font.DemiBold
@@ -89,7 +89,7 @@ Item {
         }
         Text {
             text: "Video"
-            color: Capture.mode === "video" ? Skin.kraft : Skin.rule
+            color: Capture.mode === "video" ? Skin.cameraChoiceOn : Skin.cameraChoiceOff
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(14)
             font.weight: Font.DemiBold

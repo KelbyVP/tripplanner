@@ -60,6 +60,23 @@ class SkinController : public QObject
     Q_PROPERTY(QColor navUnselected READ navUnselected NOTIFY skinChanged)
     Q_PROPERTY(QColor navSelectedDark READ navSelectedDark NOTIFY skinChanged)
     Q_PROPERTY(QColor navUnselectedDark READ navUnselectedDark NOTIFY skinChanged)
+    // Defect D-8. Ten QML sites composed a colour from a state with a ternary
+    // over two RAW roles - `nav.dark ? Skin.navy : Skin.kraft` and its kin. The
+    // C++ sweep had refused that shape since step 3.11; the QML sweep only ever
+    // refused Qt.rgba / darker / lighter / tint, so the split came back on the
+    // side nobody was watching. These are the states those sites now name.
+    Q_PROPERTY(QColor shellSurround READ shellSurround NOTIFY skinChanged)
+    Q_PROPERTY(QColor shellSurroundPhone READ shellSurroundPhone NOTIFY skinChanged)
+    Q_PROPERTY(QColor shellEdge READ shellEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor shellEdgePhone READ shellEdgePhone NOTIFY skinChanged)
+    Q_PROPERTY(QColor navGround READ navGround NOTIFY skinChanged)
+    Q_PROPERTY(QColor navGroundDark READ navGroundDark NOTIFY skinChanged)
+    Q_PROPERTY(QColor navEdge READ navEdge NOTIFY skinChanged)
+    Q_PROPERTY(QColor navEdgeDark READ navEdgeDark NOTIFY skinChanged)
+    Q_PROPERTY(QColor cameraChoiceOn READ cameraChoiceOn NOTIFY skinChanged)
+    Q_PROPERTY(QColor cameraChoiceOff READ cameraChoiceOff NOTIFY skinChanged)
+    Q_PROPERTY(QColor captureButton READ captureButton NOTIFY skinChanged)
+    Q_PROPERTY(QColor captureButtonDown READ captureButtonDown NOTIFY skinChanged)
 
 public:
     // No default argument: Qt would pick it over create() for the singleton.
@@ -126,6 +143,30 @@ public:
     QColor frameGroundDark() const;
     QColor frameStatusInk() const;
     QColor frameStatusInkDark() const;
+
+    /// Defect D-8's twelve states. Each is one `colorFor()` row, so the token
+    /// behind it is named in kit/SemanticPalette.cpp and nowhere else.
+    QColor shellSurround() const { return colorFor(QStringLiteral("shellSurround")); }
+    QColor shellSurroundPhone() const
+    {
+        return colorFor(QStringLiteral("shellSurroundPhone"));
+    }
+    QColor shellEdge() const { return colorFor(QStringLiteral("shellEdge")); }
+    QColor shellEdgePhone() const { return colorFor(QStringLiteral("shellEdgePhone")); }
+    QColor navGround() const { return colorFor(QStringLiteral("navGround")); }
+    QColor navGroundDark() const { return colorFor(QStringLiteral("navGroundDark")); }
+    QColor navEdge() const { return colorFor(QStringLiteral("navEdge")); }
+    QColor navEdgeDark() const { return colorFor(QStringLiteral("navEdgeDark")); }
+    QColor cameraChoiceOn() const { return colorFor(QStringLiteral("cameraChoiceOn")); }
+    QColor cameraChoiceOff() const
+    {
+        return colorFor(QStringLiteral("cameraChoiceOff"));
+    }
+    QColor captureButton() const { return colorFor(QStringLiteral("captureButton")); }
+    QColor captureButtonDown() const
+    {
+        return colorFor(QStringLiteral("captureButtonDown"));
+    }
 
     Q_INVOKABLE void setSkin(const QString &id);
     Q_INVOKABLE void cycle();

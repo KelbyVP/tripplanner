@@ -4,8 +4,10 @@
 #include "TpPropertySweep.h"
 
 #include <QtTest>
+#include <QFile>
 #include <QMetaMethod>
 #include <QMetaProperty>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSignalSpy>
 
@@ -33,6 +35,8 @@ private slots:
     void tabInkFollowsSelectedAndDark();
     void everyColourReachesQmlAsANotifyingProperty();
     void tokensMatchTheCatalogue();
+    void theStatesQmlUsedToComposeReachQml();
+    void theQmlGateRefusesARawRoleInAConditionalBranch();
     void fontSansIsInter();
     void fontScriptIsDancingScript();
 };
@@ -187,6 +191,108 @@ void TstSkinController::tokensMatchTheCatalogue()
     c.setSkin(QStringLiteral("night"));
     QCOMPARE(c.tokens().id, QStringLiteral("night"));
     QCOMPARE(c.tokens().ink, SkinCatalogue::byId(QStringLiteral("night")).ink);
+}
+
+void TstSkinController::theStatesQmlUsedToComposeReachQml()
+{
+    // Defect D-8. Each of these was a QML ternary over two raw roles. They are
+    // read as properties, not composed, and read through property() so the
+    // Q_PROPERTY itself is what this pins - a plain getter would pass while
+    // QML still could not see it.
+    SkinController c(nullptr);
+    c.setSkin(QStringLiteral("programme"));
+    const SkinTokens t = SkinCatalogue::byId(QStringLiteral("programme"));
+
+    const auto read = [&c](const char *name) {
+        return c.property(name).value<QColor>();
+    };
+    QCOMPARE(read("shellSurround"), t.navy);
+    QCOMPARE(read("shellSurroundPhone"), t.kraft);
+    QCOMPARE(read("shellEdge"), t.ink);
+    QCOMPARE(read("shellEdgePhone").alpha(), 0);
+    QCOMPARE(read("navGround"), t.kraft);
+    QCOMPARE(read("navGroundDark"), t.navy);
+    QCOMPARE(read("navEdge"), t.rule);
+    QCOMPARE(read("navEdgeDark"), t.ink);
+    QCOMPARE(read("cameraChoiceOn"), t.kraft);
+    QCOMPARE(read("cameraChoiceOff"), t.rule);
+    QCOMPARE(read("captureButton"), t.card);
+    QCOMPARE(read("captureButtonDown"), t.rule);
+}
+
+void TstSkinController::theQmlGateRefusesARawRoleInAConditionalBranch()
+{
+    // Defect D-8. The QML colour sweep in tools/verify-ui.ps1 banned only
+    // Qt.rgba / darker / lighter / tint, so a ternary picking one of two raw
+    // roles from a state walked through it on ten live sites while the C++ half
+    // of the same rule refused exactly that shape. The gate owns the sweep;
+    // this pins the two things about it that can rot silently - the ban itself,
+    // and that its role list is READ from kit/SkinCatalogue.h rather than
+    // copied, so a sixteenth token joins the ban without an edit here.
+    QFile gateFile(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/tools/verify-ui.ps1"));
+    QVERIFY2(gateFile.open(QIODevice::ReadOnly), "tools/verify-ui.ps1 is missing");
+    const QString gate = QString::fromUtf8(gateFile.readAll());
+
+    QVERIFY2(gate.contains(QStringLiteral("PASS one-colour-owner qml-state")),
+             "verify-ui.ps1 has no QML raw-role sweep");
+    QVERIFY2(gate.contains(QStringLiteral("kit\\SkinCatalogue.h")),
+             "the QML raw-role sweep does not read the roles from the catalogue");
+
+    // Both patterns are lifted out of the script, so this test cannot hold a
+    // second copy of the rule and drift away from the one that runs.
+    const auto literal = [&gate](const QString &name) {
+        const QRegularExpression assign(
+            QStringLiteral("\\$%1\\s*=\\s*'([^']*)'").arg(name));
+        const QRegularExpressionMatch m = assign.match(gate);
+        return m.hasMatch() ? m.captured(1) : QString();
+    };
+
+    const QString memberPattern = literal(QStringLiteral("roleMemberPattern"));
+    QVERIFY2(!memberPattern.isEmpty(), "the gate names no role-member pattern");
+    QFile header(QStringLiteral(TP_REPO_ROOT) + QStringLiteral("/kit/SkinCatalogue.h"));
+    QVERIFY(header.open(QIODevice::ReadOnly));
+    const QString headerText = QString::fromUtf8(header.readAll());
+    QStringList roles;
+    const QRegularExpression member(memberPattern);
+    QVERIFY2(member.isValid(), qPrintable(memberPattern));
+    auto it = member.globalMatch(headerText);
+    while (it.hasNext())
+        roles << it.next().captured(1);
+    // Every raw role SkinTokens declares, and nothing invented.
+    QCOMPARE(roles.size(), 15);
+    for (const char *role : {"kraft", "card", "ink", "navy", "rule", "alert"})
+        QVERIFY2(roles.contains(QLatin1String(role)), role);
+
+    const QString branchPattern = literal(QStringLiteral("stateBranchPattern"));
+    QVERIFY2(!branchPattern.isEmpty(), "the gate names no conditional-branch pattern");
+    const QRegularExpression branch(branchPattern);
+    QVERIFY2(branch.isValid(), qPrintable(branchPattern));
+
+    // The shape that shipped: two raw roles, and a role beside a literal.
+    const QRegularExpressionMatch raw =
+        branch.match(QStringLiteral("color: nav.dark ? Skin.navy : Skin.kraft"));
+    QVERIFY(raw.hasMatch());
+    QCOMPARE(raw.captured(QStringLiteral("a")), QStringLiteral("Skin.navy"));
+    QCOMPARE(raw.captured(QStringLiteral("b")), QStringLiteral("Skin.kraft"));
+
+    const QRegularExpressionMatch mixed = branch.match(
+        QStringLiteral("border.color: frame.onPhone ? \"transparent\" : Skin.ink"));
+    QVERIFY(mixed.hasMatch());
+    QCOMPARE(mixed.captured(QStringLiteral("b")), QStringLiteral("Skin.ink"));
+
+    // A ternary over two NAMED states is the shape the fix leaves behind, and
+    // it must keep passing: the state-to-token map stays in one file either
+    // way. So must a conditional that carries no colour at all.
+    const QRegularExpressionMatch named = branch.match(
+        QStringLiteral("color: nav.dark ? Skin.navGroundDark : Skin.navGround"));
+    QVERIFY(named.hasMatch());
+    for (const QString &captured : {named.captured(QStringLiteral("a")),
+                                    named.captured(QStringLiteral("b"))}) {
+        for (const QString &role : std::as_const(roles))
+            QVERIFY2(captured != QStringLiteral("Skin.") + role, qPrintable(captured));
+    }
+    QVERIFY(!branch.match(QStringLiteral("border.width: frame.onPhone ? 0 : 1"))
+                 .hasMatch());
 }
 
 void TstSkinController::fontSansIsInter()

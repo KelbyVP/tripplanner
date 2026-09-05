@@ -24,7 +24,7 @@ Item {
             implicitWidth: 48
             implicitHeight: 48
             radius: 8
-            color: (button.down || button.forceDown) ? Skin.rule : Skin.card
+            color: (button.down || button.forceDown) ? Skin.captureButtonDown : Skin.captureButton
             border.width: 1
             border.color: Skin.navy
         }
