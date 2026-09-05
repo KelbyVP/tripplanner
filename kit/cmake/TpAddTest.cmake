@@ -87,6 +87,7 @@ function(tp_add_trip_qml_resources target)
         BASE "${_tp_client}"
         FILES
             "${_tp_client}/fixtures/escape_day6.json"
+            "${_tp_client}/fixtures/roadtrip_west.json"
             "${_tp_client}/assets/leaveby/walk_manifest.json"
             "${_tp_client}/assets/artwork/artwork_manifest.json"
             "${_tp_client}/assets/artwork/day4-halifax.830fb332.webp"
@@ -94,7 +95,9 @@ function(tp_add_trip_qml_resources target)
             "${_tp_client}/assets/placeholders/plate_port.webp"
             "${_tp_client}/assets/placeholders/plate_sea.webp"
             "${_tp_client}/assets/placeholders/plate_embark.webp"
-            "${_tp_client}/assets/placeholders/plate_disembark.webp")
+            "${_tp_client}/assets/placeholders/plate_disembark.webp"
+            "${_tp_client}/assets/placeholders/plate_drive.webp"
+            "${_tp_client}/assets/placeholders/plate_rest.webp")
     qt_add_resources(${target} tp_app_qml_fonts
         PREFIX "/qt/qml/TripPlanner"
         BASE "${_tp_app}"

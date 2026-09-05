@@ -1,0 +1,147 @@
+{
+  "label": "design fixture - not sync",
+  "dayCount": 6,
+  "liveDate": "2027-05-13",
+  "days": [
+    {
+      "dayNumber": 1,
+      "date": "2027-05-10",
+      "dayKind": "drive",
+      "portTitle": "I-90 west, USA",
+      "postcardNote": "the morning we left Chicago",
+      "occasions": [
+        {
+          "time": "7:00 AM",
+          "name": "Load the car",
+          "note": "cooler in the back",
+          "detail": "Load the car and set out. Cooler goes in the back where it can be reached."
+        },
+        {
+          "time": "12:30 PM",
+          "name": "Lunch stop",
+          "note": "anywhere off the interstate",
+          "detail": "Lunch at whatever looks good off the interstate."
+        },
+        {
+          "time": "6:00 PM",
+          "name": "Motel, Sioux Falls",
+          "note": "booked",
+          "detail": "Motel in Sioux Falls. The room is booked and paid."
+        }
+      ]
+    },
+    {
+      "dayNumber": 2,
+      "date": "2027-05-11",
+      "dayKind": "drive",
+      "portTitle": "I-90 west, USA",
+      "postcardNote": "a long day across the plains",
+      "occasions": [
+        {
+          "time": "8:00 AM",
+          "name": "Back on the road",
+          "note": "fill up first",
+          "detail": "Fill the tank before leaving town. The next stretch is thin on stations."
+        },
+        {
+          "time": "5:30 PM",
+          "name": "Motel, Billings",
+          "note": "booked",
+          "detail": "Motel in Billings for the night."
+        }
+      ]
+    },
+    {
+      "dayNumber": 3,
+      "date": "2027-05-12",
+      "dayKind": "rest",
+      "portTitle": "Bozeman, USA",
+      "postcardNote": "a day off the road",
+      "occasions": [
+        {
+          "time": "9:30 AM",
+          "name": "Slow breakfast",
+          "note": "downtown",
+          "detail": "A slow breakfast downtown. Nothing booked today."
+        },
+        {
+          "time": "2:00 PM",
+          "name": "Laundry and a walk",
+          "note": "casual",
+          "detail": "Laundry, then a walk through town."
+        }
+      ]
+    },
+    {
+      "dayNumber": 4,
+      "date": "2027-05-13",
+      "dayKind": "drive",
+      "portTitle": "Highway 3, Canada",
+      "postcardNote": "the day we crossed the border",
+      "segmentTimeOffsetMin": -360,
+      "occasions": [
+        {
+          "time": "7:30 AM",
+          "name": "North to the border",
+          "note": "passports on top",
+          "detail": "North toward the crossing. Keep the passports where they can be handed over."
+        },
+        {
+          "time": "11:00 AM",
+          "name": "Border crossing",
+          "note": "Roosville",
+          "detail": "Cross at Roosville. Have the plate number and the return date ready.",
+          "kind": "transit"
+        },
+        {
+          "time": "6:30 PM",
+          "name": "Cabin, Fernie",
+          "note": "keys in the box",
+          "detail": "Cabin in Fernie. The keys are in the box by the door."
+        }
+      ]
+    },
+    {
+      "dayNumber": 5,
+      "date": "2027-05-14",
+      "dayKind": "rest",
+      "portTitle": "Banff, Canada",
+      "postcardNote": "a day in the mountains",
+      "occasions": [
+        {
+          "time": "10:00 AM",
+          "name": "Bow Valley walk",
+          "note": "walking shoes",
+          "detail": "A walk along the Bow Valley. Take a layer, it turns cold in shade."
+        },
+        {
+          "time": "7:00 PM",
+          "name": "Dinner in town",
+          "note": "booked",
+          "detail": "Dinner in Banff townsite. The table is booked."
+        }
+      ]
+    },
+    {
+      "dayNumber": 6,
+      "date": "2027-05-15",
+      "dayKind": "drive",
+      "portTitle": "Highway 1, Canada",
+      "postcardNote": "the last stretch",
+      "occasions": [
+        {
+          "time": "8:30 AM",
+          "name": "West on Highway 1",
+          "note": "coffee first",
+          "detail": "West on Highway 1. Coffee before the pass."
+        },
+        {
+          "time": "4:00 PM",
+          "name": "Arrive",
+          "note": "unload",
+          "detail": "Arrive and unload. That is the trip."
+        }
+      ]
+    }
+  ]
+}

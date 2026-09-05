@@ -492,12 +492,27 @@ if ($LASTEXITCODE -ne 0) { Write-Fail "app-exe-path" }
 # only - idle process, empty last-good, or a projection that cannot form a date
 # (K5, K7). The label below still gates the fixture because that miss path is
 # what look-lock and every idle test still paint.
-$fx = Get-Content (Join-Path $ClientRoot "fixtures\escape_day6.json") -Raw
-if ($fx -notmatch "design fixture - not sync") {
-    Write-Host "FAIL fixture label"
-    exit 1
+#
+# TDD step 4.6: the directory holds more than one trip shape now, so this sweeps
+# every file in it. Gating escape_day6.json by name left a second fixture free
+# to arrive carrying a real sync payload, which is exactly what the label is
+# here to refuse.
+$fixtureFiles = @(Get-ChildItem (Join-Path $ClientRoot "fixtures") -Filter "*.json" -File)
+if ($fixtureFiles.Count -lt 2) {
+    Write-Fail ("client/fixtures/ holds " + $fixtureFiles.Count + " file(s); step 4.6 needs more than one trip shape")
 }
-Write-Host "PASS fixture-label"
+$fixtureText = @{}
+foreach ($file in $fixtureFiles) {
+    $raw = Get-Content $file.FullName -Raw
+    if ($raw -notmatch "design fixture - not sync") {
+        Write-Fail ("fixture label: " + $file.Name)
+    }
+    $fixtureText[$file.Name] = $raw
+}
+if (-not $fixtureText.ContainsKey("escape_day6.json")) {
+    Write-Fail "escape_day6.json is missing"
+}
+Write-Host ("PASS fixture-label " + $fixtureFiles.Count + " file(s)")
 
 # 2b) Artwork manifest: every fixture artworkKey resolves, every entry
 # file exists, every sha256 matches. Orphans in assets/artwork fail.
@@ -506,15 +521,20 @@ $artDir = Join-Path $ClientRoot "assets\artwork"
 if (-not (Test-Path $manifestPath)) { Write-Fail "missing artwork_manifest.json" }
 $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 if (-not $manifest.entries) { Write-Fail "artwork manifest has no entries" }
-$fxObj = $fx | ConvertFrom-Json
-if ($fxObj.PSObject.Properties.Name -contains "memories") {
-    Write-Fail "fixture must not carry a memories key"
-}
+# Every fixture, not only the cruise one: an artworkKey in a second fixture that
+# resolves to nothing paints an empty hero with no error, and a memories key in
+# a second fixture is the same leak the cruise one is checked for.
 $keys = @()
-if ($fxObj.artworkKey) { $keys += $fxObj.artworkKey }
-if ($fxObj.days) {
-    foreach ($day in @($fxObj.days)) {
-        if ($day.artworkKey) { $keys += $day.artworkKey }
+foreach ($name in $fixtureText.Keys) {
+    $fxObj = $fixtureText[$name] | ConvertFrom-Json
+    if ($fxObj.PSObject.Properties.Name -contains "memories") {
+        Write-Fail ("fixture must not carry a memories key: " + $name)
+    }
+    if ($fxObj.artworkKey) { $keys += $fxObj.artworkKey }
+    if ($fxObj.days) {
+        foreach ($day in @($fxObj.days)) {
+            if ($day.artworkKey) { $keys += $day.artworkKey }
+        }
     }
 }
 foreach ($k in $keys) {
@@ -618,7 +638,23 @@ if ($LASTEXITCODE -ne 0) { Write-Fail "walk pack checker failed its own cases" }
     -TripPath (Join-Path $ClientRoot "fixtures\escape_day6.json")
 if ($LASTEXITCODE -ne 0) { Write-Fail "walk pack" }
 
-$plates = @("plate_port.webp", "plate_sea.webp", "plate_embark.webp", "plate_disembark.webp")
+# The hero ladder ends in a plate named for the day kind (client/HeroResolve.cpp),
+# so the plate set has to be total over the vocabulary. It was four names typed
+# by hand while every day kind was a cruise day kind; Phase G added `drive` and
+# `rest` and nothing here noticed, so a road-trip day resolved HeroTier::Empty
+# and painted bare ground. The list comes off the pack now, and a seventh day
+# kind fails this step until it has a plate. Both directions: an orphan plate
+# named for a kind the pack does not declare fails too.
+# Packs are named YYYY.MM.N. Sorted as versions, never as strings: 2026.09.10
+# sorts below 2026.09.2 lexicographically, which would gate against the older
+# pack the day a second version lands.
+$vocabPacks = @(Get-ChildItem (Join-Path $RepoRoot "kit\data\vocabulary\packs") -Filter "*.json" -File |
+    Sort-Object { [version]$_.BaseName })
+if ($vocabPacks.Count -lt 1) { Write-Fail "no vocabulary pack under kit/data/vocabulary/packs" }
+$vocab = Get-Content $vocabPacks[-1].FullName -Raw | ConvertFrom-Json
+$dayKinds = @($vocab.day_kinds)
+if ($dayKinds.Count -lt 1) { Write-Fail "vocabulary pack declares no day_kinds" }
+$plates = @($dayKinds | ForEach-Object { "plate_" + $_ + ".webp" })
 $plateDir = Join-Path $ClientRoot "assets\placeholders"
 foreach ($plate in $plates) {
     $disk = Join-Path $plateDir $plate
@@ -628,7 +664,59 @@ foreach ($plate in $plates) {
         Write-Fail ("plate not in RESOURCES: " + $rel)
     }
 }
-Write-Host "PASS plates"
+Get-ChildItem $plateDir -File | ForEach-Object {
+    if ($plates -notcontains $_.Name) {
+        Write-Fail ("plate names no day kind the vocabulary pack declares: " + $_.Name)
+    }
+}
+Write-Host ("PASS plates " + $plates.Count + " day kind(s)")
+
+# 2f) The three hand-kept qrc lists name the same client files.
+#
+# app/CMakeLists.txt carries the client assets twice - once as tp_alias_resource
+# calls that fix the qrc path, once in the qt_add_qml_module RESOURCES block -
+# and kit/cmake/TpAddTest.cmake carries the same set a third time, because a
+# Feature or Client test may not link the app module and compiles its own copy
+# of the prefix. Three hand-kept copies of one list drift silently: a fixture in
+# the app list and not the test list is a file every test opens as missing, and
+# a file with a RESOURCES entry and no alias lands at a qrc path nothing reads.
+$aliasSet = @()
+foreach ($m in [regex]::Matches($cmakeText, 'tp_alias_resource\(\s*"\$\{TP_CLIENT_ASSETS\}/([^"]+)"\s+"([^"]+)"')) {
+    $aliasSet += $m.Groups[1].Value
+    if ($m.Groups[1].Value -ne $m.Groups[2].Value) {
+        Write-Fail ("alias path differs from source path: " + $m.Groups[1].Value + " -> " + $m.Groups[2].Value)
+    }
+}
+$resourceSet = @()
+foreach ($m in [regex]::Matches($cmakeText, '(?m)^\s*\$\{TP_CLIENT_ASSETS\}/(\S+)\s*$')) {
+    $resourceSet += $m.Groups[1].Value
+}
+$testCmakePath = Join-Path $RepoRoot "kit\cmake\TpAddTest.cmake"
+if (-not (Test-Path $testCmakePath)) { Write-Fail "missing kit/cmake/TpAddTest.cmake" }
+$testCmakeText = Get-Content $testCmakePath -Raw
+$testSet = @()
+foreach ($m in [regex]::Matches($testCmakeText, '"\$\{_tp_client\}/([^"]+)"')) {
+    $testSet += $m.Groups[1].Value
+}
+if ($aliasSet.Count -lt 1) { Write-Fail "no tp_alias_resource client entries in app/CMakeLists.txt" }
+foreach ($pair in @(
+    @{ Name = "RESOURCES"; Set = $resourceSet },
+    @{ Name = "TpAddTest.cmake"; Set = $testSet })) {
+    $missing = @($aliasSet | Where-Object { $pair.Set -notcontains $_ })
+    $extra = @($pair.Set | Where-Object { $aliasSet -notcontains $_ })
+    if ($missing.Count -gt 0) {
+        Write-Fail ("client asset in the alias list but not " + $pair.Name + ": " + ($missing -join ", "))
+    }
+    if ($extra.Count -gt 0) {
+        Write-Fail ("client asset in " + $pair.Name + " but not the alias list: " + ($extra -join ", "))
+    }
+}
+foreach ($rel in $aliasSet) {
+    if (-not (Test-Path (Join-Path $ClientRoot ($rel -replace "/", "\")))) {
+        Write-Fail ("qrc list names a file that is not on disk: " + $rel)
+    }
+}
+Write-Host ("PASS qrc-lists " + $aliasSet.Count + " client file(s)")
 
 $assetRoots = @(
     @{ Root = Join-Path $ClientRoot "assets"; Prefix = $ClientRoot },

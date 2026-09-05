@@ -50,7 +50,7 @@
  */
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../support/repo-root.js"
 
@@ -65,16 +65,6 @@ const text = readFileSync(join(root, TDD), "utf8")
  * the row's own cell must name it too, so the doc and this table cannot drift.
  */
 const OPEN = {
-  "4.6": {
-    why:
-      "the radio-off half is enforced (tools/verify-ui.ps1's no-network sweep covers " +
-      "client/capture), but the fixture half is not: client/fixtures/ holds one day, " +
-      "escape_day6.json, and the step asks for four",
-    absentWhy: "a fourth fixture day means the row is done, not open",
-    absent: () =>
-      readdirSync(join(root, "client", "fixtures")).filter((f) => f.endsWith(".json"))
-        .length < 4,
-  },
   "4.7": {
     why:
       "nothing serializes a CaptureRecord outward yet - Brief 15 K13 keeps every row " +

@@ -28,6 +28,7 @@ endfunction()
 
 set(TP_CLIENT_ASSETS "${CMAKE_SOURCE_DIR}/client")
 tp_alias_resource("${TP_CLIENT_ASSETS}/fixtures/escape_day6.json" "fixtures/escape_day6.json")
+tp_alias_resource("${TP_CLIENT_ASSETS}/fixtures/roadtrip_west.json" "fixtures/roadtrip_west.json")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json" "assets/leaveby/walk_manifest.json")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/artwork/artwork_manifest.json" "assets/artwork/artwork_manifest.json")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/artwork/day4-halifax.830fb332.webp" "assets/artwork/day4-halifax.830fb332.webp")
@@ -36,6 +37,8 @@ tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_port.webp" "ass
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_sea.webp" "assets/placeholders/plate_sea.webp")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_embark.webp" "assets/placeholders/plate_embark.webp")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_disembark.webp" "assets/placeholders/plate_disembark.webp")
+tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_drive.webp" "assets/placeholders/plate_drive.webp")
+tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_rest.webp" "assets/placeholders/plate_rest.webp")
 qt_add_qml_module(TripPlannerCore
     URI TripPlanner
     VERSION 1.0
@@ -62,6 +65,7 @@ qt_add_qml_module(TripPlannerCore
         qml/components/ReviewBanner.qml
     RESOURCES
         ${TP_CLIENT_ASSETS}/fixtures/escape_day6.json
+        ${TP_CLIENT_ASSETS}/fixtures/roadtrip_west.json
         ${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json
         ${TP_CLIENT_ASSETS}/assets/artwork/artwork_manifest.json
         ${TP_CLIENT_ASSETS}/assets/captions/captions_manifest.json
@@ -70,6 +74,8 @@ qt_add_qml_module(TripPlannerCore
         ${TP_CLIENT_ASSETS}/assets/placeholders/plate_sea.webp
         ${TP_CLIENT_ASSETS}/assets/placeholders/plate_embark.webp
         ${TP_CLIENT_ASSETS}/assets/placeholders/plate_disembark.webp
+        ${TP_CLIENT_ASSETS}/assets/placeholders/plate_drive.webp
+        ${TP_CLIENT_ASSETS}/assets/placeholders/plate_rest.webp
         assets/icons/capture_mic.png
         assets/icons/capture_camera.png
         assets/icons/capture_video.png

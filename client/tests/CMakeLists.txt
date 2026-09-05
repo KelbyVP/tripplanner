@@ -6,6 +6,10 @@ tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp
     RESOURCES
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_fixture_shapes tst_fixture_shapes.cpp
+    RESOURCES
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_trip_repository tst_trip_repository.cpp
     RESOURCES
     LIBRARIES TripPlannerClient
