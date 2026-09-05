@@ -115,22 +115,22 @@ kvp::Result<CaptureImportSummary> importCaptureIndex(const QString &indexPath,
     if (!collectRows(body, QStringLiteral("clocks"), *clockSchema, &clocks, &reason))
         return parseFailure(reason);
 
-    // Only now does anything land. Everything above is a decision about the
-    // whole file, so a REFUSED ledger leaves the store byte for byte as it was.
-    // A write that fails here is a different thing and this does not undo it:
-    // rows already upserted stay, the call reports the failure, and a re-run
-    // heals it because upsert is keyed and idempotent. Making that half atomic
-    // needs a batch on IRecordStore, which the shared library does not have.
-    for (const QJsonObject &row : media) {
-        const kvp::Result<void> wrote = store.upsert(CaptureSchema::media(), row);
-        if (!wrote.ok())
-            return Summary::failure(wrote.error());
-    }
-    for (const QJsonObject &row : clocks) {
-        const kvp::Result<void> wrote = store.upsert(CaptureSchema::clocks(), row);
-        if (!wrote.ok())
-            return Summary::failure(wrote.error());
-    }
+    // Only now does anything land, and it lands as one batch. Everything above
+    // is a decision about the whole file, so a REFUSED ledger leaves the store
+    // byte for byte as it was - and `upsertAll` is what makes the WRITE half
+    // say the same thing. A loop over `upsert` could not: a write that failed
+    // on the fifth of ten rows left four behind, reported a failure, and left
+    // a half import that reads as a success to whoever looks next.
+    QVector<kvp::store::RecordWrite> writes;
+    writes.reserve(media.size() + clocks.size());
+    for (const QJsonObject &row : media)
+        writes.append(kvp::store::RecordWrite{CaptureSchema::media(), row});
+    for (const QJsonObject &row : clocks)
+        writes.append(kvp::store::RecordWrite{CaptureSchema::clocks(), row});
+
+    const kvp::Result<void> wrote = store.upsertAll(writes);
+    if (!wrote.ok())
+        return Summary::failure(wrote.error());
 
     CaptureImportSummary summary;
     summary.media = int(media.size());

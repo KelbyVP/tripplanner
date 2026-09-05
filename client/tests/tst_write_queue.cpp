@@ -54,6 +54,11 @@ public:
         return kvp::Result<void>::failure(kvp::ErrorCode::Database,
                                           QStringLiteral("no space left"));
     }
+    kvp::Result<void> upsertAll(const QVector<kvp::store::RecordWrite> &) override
+    {
+        return kvp::Result<void>::failure(kvp::ErrorCode::Database,
+                                          QStringLiteral("no space left"));
+    }
     kvp::Result<QJsonObject> get(const QString &, const QString &) const override
     {
         return kvp::Result<QJsonObject>::failure(kvp::ErrorCode::NotFound, QStringLiteral("none"));
@@ -87,6 +92,10 @@ public:
     kvp::Result<void> upsert(const QString &collection, const QJsonObject &row) override
     {
         return m_inner.upsert(collection, row);
+    }
+    kvp::Result<void> upsertAll(const QVector<kvp::store::RecordWrite> &writes) override
+    {
+        return m_inner.upsertAll(writes);
     }
     kvp::Result<QJsonObject> get(const QString &collection, const QString &key) const override
     {

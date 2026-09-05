@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/core-kernel/include/kvp/core/atomicfile.h
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          517db0d98208c0e7bfa1da3d51097d70ddd81ec373e21c2ec39b257d2f12fa54
+ * sha256:          d10377562d8a5c3ffa7db4a2db16a402a34614d6500b3c6f8f30070d302910ad
  */
 #pragma once
 
@@ -42,6 +42,35 @@ QString AtomicScratchPath(const QString &path);
 /// last-good answer under these names and none of them means to replace one
 /// with nothing.
 bool WriteFileAtomic(const QString &path, const QByteArray &bytes);
+
+/// The first half of `WriteFileAtomic`: fills the scratch file, and does not
+/// touch `path`.
+///
+/// Split out for the caller that has to land SEVERAL files or none. One file at
+/// a time, tmp-then-rename is already all or nothing; several files at a time
+/// is not, and a caller that stages every one of them before committing any
+/// moves the failure everybody actually hits - no room, no permission, a
+/// blocked scratch name - to a point where no destination has been touched.
+///
+/// Same refusals as the whole write: an empty path, empty bytes, a parent
+/// directory that cannot be made, a scratch file that cannot be opened or
+/// written. A refusal leaves no scratch file behind and the destination as it
+/// was, byte for byte.
+bool StageFileAtomic(const QString &path, const QByteArray &bytes);
+
+/// The second half: moves a staged scratch file onto `path`.
+///
+/// False when nothing is staged, and when the move cannot land - and a move
+/// that cannot land takes the scratch file with it, so a caller never inherits
+/// a stray file under a name it did not ask for.
+bool CommitStagedFile(const QString &path);
+
+/// Throws away a staged scratch file. Safe when there is none.
+///
+/// What a several-file caller calls on the ones it staged but will not commit,
+/// so an abandoned batch leaves the directory as it found it rather than
+/// seeding scratch files that a later read would recover as last-good.
+void DiscardStagedFile(const QString &path);
 
 /// Reads `path`, falling back to its scratch file when - and only when -
 /// nothing at all occupies `path`.

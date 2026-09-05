@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/core-kernel/src/atomicfile.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          04c243e002d93205ac4492f09ef816be7bfe28ccb94dd8a82fa69cadc7039207
+ * sha256:          2f3ca8fa86aab63aee01090e815682be4e94b7e1bd7ac52b695963461048328e
  */
 #include "kvp/core/atomicfile.h"
 
@@ -46,7 +46,7 @@ QString AtomicScratchPath(const QString &path)
     return path + QStringLiteral(".tmp");
 }
 
-bool WriteFileAtomic(const QString &path, const QByteArray &bytes)
+bool StageFileAtomic(const QString &path, const QByteArray &bytes)
 {
     if (path.isEmpty() || bytes.isEmpty())
         return false;
@@ -70,10 +70,34 @@ bool WriteFileAtomic(const QString &path, const QByteArray &bytes)
         QFile::remove(scratch);
         return false;
     }
-    // The whole point of the two steps: nothing touches the name a reader looks
-    // under until the bytes are complete somewhere else. A short write returns
-    // above, with the destination still holding the last good answer.
+    return true;
+}
+
+bool CommitStagedFile(const QString &path)
+{
+    if (path.isEmpty())
+        return false;
+    const QString scratch = AtomicScratchPath(path);
+    if (!QFileInfo::exists(scratch))
+        return false;
     return commit(scratch, path);
+}
+
+void DiscardStagedFile(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+    QFile::remove(AtomicScratchPath(path));
+}
+
+bool WriteFileAtomic(const QString &path, const QByteArray &bytes)
+{
+    // The whole point of the two steps: nothing touches the name a reader looks
+    // under until the bytes are complete somewhere else. A short write refuses
+    // in the first half, with the destination still holding the last good
+    // answer. This entry point is those two halves in order and no third body,
+    // so a caller that stages and commits by hand gets exactly what this does.
+    return StageFileAtomic(path, bytes) && CommitStagedFile(path);
 }
 
 bool ReadFileWithScratchFallback(const QString &path, QByteArray *out)

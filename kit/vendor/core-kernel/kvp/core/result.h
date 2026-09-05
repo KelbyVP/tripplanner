@@ -3,10 +3,11 @@
  *
  * Source of truth: kvp-shared/core-kernel/include/kvp/core/result.h
  * Regenerate:      node host/tools/sync-vendored.mjs core-kernel --write
- * sha256:          47bea55e0f1047dce87a948a4e7cc32ebf73e8f0c56ae4c4320ff2750328b9b8
+ * sha256:          a9f21f7bc169b83b6a4b7d67f9fb5fdc26a9085ac92ae3252b51ad5cde588add
  */
 #pragma once
 
+#include <QList>
 #include <QString>
 
 #include <functional>
@@ -15,19 +16,49 @@
 
 namespace kvp {
 
-/// Error taxonomy shared by every layer (data, services, sync, viewmodels).
+/// Error taxonomy shared by every layer (data, services, sync, viewmodels)
+/// and by the kvp_ai library: one enum, so an app and the library cannot drift
+/// into two lists that merely look alike. The transport codes carry the
+/// distinctions a caller acts on differently: a rate limit is waited out, an
+/// exhausted quota is not, and a missing backend is a configuration fact.
 enum class ErrorCode {
-    None,           ///< No error (unused inside Error; Result::ok() is the check).
-    Network,        ///< Transport failure (DNS, timeout, connection reset).
-    Auth,           ///< Missing/invalid credentials or expired token.
-    Parse,          ///< Response/JSON/schema did not match expectations.
-    NotFound,       ///< Requested entity does not exist.
-    FileMissing,    ///< Local file path missing (e.g. meal image upload source).
-    RateLimited,    ///< Upstream quota exceeded; retry later.
-    Database,       ///< Local SQLite failure.
-    Cancelled,      ///< Operation cancelled by caller or shutdown.
-    NotImplemented, ///< Contracts-wave stub; real implementation pending.
+    // --- kept from the first core-kernel list, because Diet uses all three ---
+    None,           ///< No error. Result::ok() is the check; never inside an Error.
+    Database,       ///< Local SQLite failure. Diet-side only, but one enum means one list.
+    NotImplemented, ///< A stub with no implementation behind it.
+    // --- transport and provider ---
+    Network,        ///< Socket, DNS, TLS, connection reset. Transient.
+    Timeout,        ///< This rung's wall clock expired. Descend, do not retry.
+    RateLimited,    ///< 429 or an explicit "later". `Error::retryAfterMs` may be set. Transient.
+    QuotaExhausted, ///< The account's allowance for the period is spent. NOT transient.
+                    ///< Distinct from RateLimited because the user action differs:
+                    ///< wait vs. change key / wait for the reset / use another rung.
+    Auth,           ///< Credential missing, invalid, expired. Stops a ladder.
+    Unavailable,    ///< No backend wired for this cell on this device. A configuration
+                    ///< fact, never a transport fact.
+    NotFound,       ///< The requested entity, model or endpoint does not exist.
+    ServerError,    ///< Provider 5xx.
+    // --- request and content ---
+    Parse,          ///< The reply was not the format claimed at all.
+    Schema,         ///< Valid JSON, wrong shape.
+    Refused,        ///< The provider declined on content policy.
+    TooLarge,       ///< A declared budget would be exceeded. Raised before any I/O.
+    FileMissing,    ///< A local input path does not exist.
+    Unsupported,    ///< This rung cannot take this modality or option.
+    // --- lifecycle ---
+    Cancelled,      ///< The caller cancelled. Never surfaces to a user.
+    Exhausted,      ///< Every rung on the ladder was tried; none answered.
     Unknown,        ///< Anything else; message carries detail.
+};
+
+/// One rung tried on a ladder. Defined here, not in a telemetry header:
+/// `Error` carries a list of these and `Attempt` carries an `ErrorCode`, so
+/// a definition elsewhere would make the two headers include each other.
+struct Attempt
+{
+    QString rung;                      ///< Opaque label, e.g. "ollama/qwen3-vl:4b", "cli/grok-4.6".
+    ErrorCode code = ErrorCode::Unknown;
+    int elapsedMs = 0;
 };
 
 /// A failure: machine-readable code plus a human-readable message suitable
@@ -35,7 +66,9 @@ enum class ErrorCode {
 struct Error
 {
     ErrorCode code = ErrorCode::Unknown;
-    QString message;
+    QString message;            ///< For a log, never for a user.
+    int retryAfterMs = -1;      ///< From `Retry-After`; -1 = the provider said nothing.
+    QList<Attempt> attempts;    ///< One entry per rung tried; empty for a non-ladder failure.
 };
 
 /// Value-or-error return type used by every fallible API in the app.

@@ -15,10 +15,12 @@ struct CaptureImportSummary
 /// TDD 01 Phase 5 step 5.1's exit condition: a Brief 15 `index.json` into the
 /// shared store.
 ///
-/// All or nothing. Every row is checked against the injected schema before any
-/// row is written, so a ledger with one bad entry leaves the store exactly as
-/// it was rather than half imported - a half import is the worst of the three
-/// outcomes, because it looks like a success to the next caller.
+/// All or nothing, on both halves. Every row is checked against the injected
+/// schema before any row is written, and the rows that pass go in as one
+/// `IRecordStore::upsertAll` batch, so neither a ledger with one bad entry nor
+/// a store that cannot take the write leaves anything behind - a half import is
+/// the worst of the three outcomes, because it looks like a success to the next
+/// caller.
 ///
 /// Idempotent: rows are upserted on the ledger's own id, so importing twice
 /// leaves one row per id.

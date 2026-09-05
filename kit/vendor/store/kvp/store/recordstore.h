@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/store/include/kvp/store/recordstore.h
  * Regenerate:      node host/tools/sync-vendored.mjs store --write
- * sha256:          b740f882466e2bd8b5af2edce944d5491b6235693d51d028fe49dbe614773cd7
+ * sha256:          093de7e23940e332752e7c53d4704f5829285cffc2c0fd0a7c96d4e552a17081
  */
 #pragma once
 
@@ -17,6 +17,18 @@
 
 namespace kvp {
 namespace store {
+
+/// One upsert, named by the collection it belongs to.
+///
+/// The unit `upsertAll` moves. A batch names its collection per row rather than
+/// once, because the callers that need all-or-nothing write more than one
+/// collection at a time - a ledger import moves its media rows and its clock
+/// rows in the same breath, and half of that is the outcome worth preventing.
+struct RecordWrite
+{
+    QString collection;
+    QJsonObject record;
+};
 
 /// A collection of schema-checked records, addressed by the declared key field.
 ///
@@ -33,6 +45,21 @@ public:
     /// anything the schema does not admit, and writes nothing when it refuses.
     virtual Result<void> upsert(const QString &collection, const QJsonObject &record) = 0;
 
+    /// Upserts every write, or writes nothing at all.
+    ///
+    /// The seam a caller needs when its OWN contract is all or nothing. A loop
+    /// over `upsert` cannot offer one: a refusal on the fifth of ten rows
+    /// leaves four written and returns a failure the caller has no way to undo,
+    /// and a half-written batch reads as a success to whoever looks next.
+    ///
+    /// Pure on purpose. A default that looped here would let every
+    /// implementation inherit that half-write silently, which is the defect
+    /// this call exists to end.
+    ///
+    /// Writes apply in order, so two writes to one key leave the last. An empty
+    /// batch is a success that touches nothing.
+    virtual Result<void> upsertAll(const QVector<RecordWrite> &writes) = 0;
+
     /// One record by key. ErrorCode::NotFound when the collection holds none.
     virtual Result<QJsonObject> get(const QString &collection, const QString &key) const = 0;
 
@@ -44,7 +71,12 @@ public:
 };
 
 /// One JSON document per collection under a caller-supplied root, every write
-/// through `kvp::WriteFileAtomic`.
+/// through the tmp-then-rename in core-kernel.
+///
+/// `upsertAll` uses both halves of that write rather than the whole one: it
+/// stages every collection it touches, and only then moves each staged file
+/// onto its name. Staging is where a write realistically fails, so a batch that
+/// cannot land refuses with no destination touched at all.
 ///
 /// There is no in-memory authority: each call reads the file it needs. A store
 /// whose truth lives in a process cannot survive the crash it exists to survive,
@@ -68,6 +100,7 @@ public:
     QString pathFor(const QString &collection) const;
 
     Result<void> upsert(const QString &collection, const QJsonObject &record) override;
+    Result<void> upsertAll(const QVector<RecordWrite> &writes) override;
     Result<QJsonObject> get(const QString &collection, const QString &key) const override;
     Result<QVector<QJsonObject>> list(const QString &collection) const override;
     Result<void> remove(const QString &collection, const QString &key) override;
@@ -75,6 +108,8 @@ public:
 private:
     Result<CollectionSchema> schemaFor(const QString &collection) const;
     Result<QVector<QJsonObject>> load(const CollectionSchema &schema) const;
+    QByteArray bodyFor(const CollectionSchema &schema,
+                       const QVector<QJsonObject> &records) const;
     Result<void> save(const CollectionSchema &schema,
                       const QVector<QJsonObject> &records) const;
 

@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/store/src/recordstore.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs store --write
- * sha256:          da5b30a408dbfacf876f77816d5589e4c231353c423f61132b6736cbad23c87f
+ * sha256:          c693df785f1cfb9f09d827e3293debeddcb6b19b079d92821d3717502615495c
  */
 #include "kvp/store/recordstore.h"
 
@@ -11,6 +11,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -105,8 +106,8 @@ Result<QVector<QJsonObject>> FileRecordStore::load(const CollectionSchema &schem
     return Result<QVector<QJsonObject>>::success(rows);
 }
 
-Result<void> FileRecordStore::save(const CollectionSchema &schema,
-                                   const QVector<QJsonObject> &records) const
+QByteArray FileRecordStore::bodyFor(const CollectionSchema &schema,
+                                    const QVector<QJsonObject> &records) const
 {
     QJsonArray array;
     for (const QJsonObject &row : records)
@@ -116,9 +117,14 @@ Result<void> FileRecordStore::save(const CollectionSchema &schema,
     body.insert(kVersionKey, 1);
     body.insert(kCollectionKey, schema.name);
     body.insert(kRecordsKey, array);
+    return QJsonDocument(body).toJson(QJsonDocument::Indented);
+}
 
+Result<void> FileRecordStore::save(const CollectionSchema &schema,
+                                   const QVector<QJsonObject> &records) const
+{
     const QString path = pathFor(schema.name);
-    if (!WriteFileAtomic(path, QJsonDocument(body).toJson(QJsonDocument::Indented))) {
+    if (!WriteFileAtomic(path, bodyFor(schema, records))) {
         return Result<void>::failure(ErrorCode::Database,
                                      QStringLiteral("%1 could not be written").arg(path));
     }
@@ -151,6 +157,97 @@ Result<void> FileRecordStore::upsert(const QString &collection, const QJsonObjec
     }
     rows.append(record);
     return save(schema.value(), rows);
+}
+
+Result<void> FileRecordStore::upsertAll(const QVector<RecordWrite> &writes)
+{
+    if (writes.isEmpty())
+        return Result<void>::success();
+
+    // 1. Every decision first, so a refusal has touched nothing at all. This is
+    //    the half a loop over upsert() already had; the three steps below are
+    //    the half it did not, and a half-written batch reads as a success to
+    //    whoever looks at the store next.
+    QVector<QString> order;
+    QHash<QString, CollectionSchema> schemas;
+    for (const RecordWrite &write : writes) {
+        if (!schemas.contains(write.collection)) {
+            const Result<CollectionSchema> found = schemaFor(write.collection);
+            if (!found.ok())
+                return Result<void>::failure(found.error());
+            schemas.insert(write.collection, found.value());
+            order.append(write.collection);
+        }
+        const QStringList wrong = validateRecord(schemas.value(write.collection), write.record);
+        if (!wrong.isEmpty()) {
+            return Result<void>::failure(
+                parse(QStringLiteral("record refused: %1").arg(wrong.join(QStringLiteral("; ")))));
+        }
+    }
+
+    // 2. One read per collection, however many writes name it, and then every
+    //    merge in memory. A read that fails is a refusal for the same reason it
+    //    is everywhere else here: "could not read" is not "nothing there".
+    QHash<QString, QVector<QJsonObject>> rows;
+    for (const QString &name : order) {
+        const Result<QVector<QJsonObject>> existing = load(schemas.value(name));
+        if (!existing.ok())
+            return Result<void>::failure(existing.error());
+        rows.insert(name, existing.value());
+    }
+    for (const RecordWrite &write : writes) {
+        const CollectionSchema schema = schemas.value(write.collection);
+        const QString key = recordKey(schema, write.record);
+        QVector<QJsonObject> &into = rows[write.collection];
+        bool replaced = false;
+        for (int i = 0; i < into.size(); ++i) {
+            if (recordKey(schema, into.at(i)) == key) {
+                into[i] = write.record;
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced)
+            into.append(write.record);
+    }
+
+    // 3. Stage every file before committing any. The failure a caller actually
+    //    meets - no room, no permission, a directory standing on a scratch name
+    //    - happens here, where no destination has been touched, so the batch
+    //    refuses whole rather than landing part of itself.
+    QVector<QString> staged;
+    for (const QString &name : order) {
+        const QString path = pathFor(name);
+        if (StageFileAtomic(path, bodyFor(schemas.value(name), rows.value(name)))) {
+            staged.append(name);
+            continue;
+        }
+        for (const QString &done : staged)
+            DiscardStagedFile(pathFor(done));
+        return Result<void>::failure(ErrorCode::Database,
+                                     QStringLiteral("%1 could not be written").arg(path));
+    }
+
+    // 4. Only moves left, each onto a name whose bytes are already complete on
+    //    the same volume. One that cannot land says so, and says what it left,
+    //    because upsert is keyed: running the same batch again heals it, and a
+    //    caller told nothing would not know to.
+    for (int i = 0; i < staged.size(); ++i) {
+        if (CommitStagedFile(pathFor(staged.at(i))))
+            continue;
+        QStringList unwritten;
+        for (int j = i; j < staged.size(); ++j) {
+            DiscardStagedFile(pathFor(staged.at(j)));
+            unwritten.append(staged.at(j));
+        }
+        return Result<void>::failure(
+            ErrorCode::Database,
+            QStringLiteral("%1 could not be moved into place; %2 stayed unwritten and every "
+                           "collection before it landed - upsert is keyed, so running the "
+                           "same batch again heals it")
+                .arg(pathFor(staged.at(i)), unwritten.join(QStringLiteral(", "))));
+    }
+    return Result<void>::success();
 }
 
 Result<QJsonObject> FileRecordStore::get(const QString &collection, const QString &key) const

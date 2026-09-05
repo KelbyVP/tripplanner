@@ -20,6 +20,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <kvp/core/atomicfile.h>
 #include <kvp/store/recordstore.h>
 
 #include "capture/CaptureIndex.h"
@@ -111,6 +112,7 @@ private slots:
     void anUndeclaredKeyFailsTheImportAndNamesTheField();
     void aRowWithNoIdIsRefused();
     void nothingIsWrittenWhenARowIsRefused();
+    void nothingIsWrittenWhenTheSecondCollectionCannotBeWritten();
 
     void aTombstoneRowIsRefusedRatherThanSilentlyDropped();
     void aConflictRowIsRefusedRatherThanSilentlyDropped();
@@ -363,6 +365,30 @@ void TstCaptureIndexImport::nothingIsWrittenWhenARowIsRefused()
     const auto media = store.list(CaptureSchema::media());
     QVERIFY(media.ok());
     QVERIFY(media.value().isEmpty());
+}
+
+void TstCaptureIndexImport::nothingIsWrittenWhenTheSecondCollectionCannotBeWritten()
+{
+    // The other half of all or nothing, and the half a validated-then-looped
+    // import never had. Every row here is legal, so the refusal comes from the
+    // WRITE: the clock rows cannot land, and the media rows that would have
+    // gone in ahead of them must not be left behind either. A half import is
+    // the worst of the three outcomes, because it looks like a success to the
+    // next caller, and it looks that way whether validation or the disk was
+    // what stopped it.
+    const ClockObservation obs = sampleObservation();
+    writeLedger(samplePhoto(), &obs);
+
+    FileRecordStore store(m_store.path(), m_schemas);
+    QVERIFY(QDir().mkpath(
+        kvp::AtomicScratchPath(store.pathFor(CaptureSchema::clocks()))));
+
+    const auto refused = runImport(store);
+    QVERIFY(!refused.ok());
+    const auto media = store.list(CaptureSchema::media());
+    QVERIFY(media.ok());
+    QVERIFY(media.value().isEmpty());
+    QVERIFY(!QFile::exists(store.pathFor(CaptureSchema::media())));
 }
 
 void TstCaptureIndexImport::aTombstoneRowIsRefusedRatherThanSilentlyDropped()
