@@ -375,6 +375,7 @@ try {
     "host/tests/tools/ops_file_list.test.js",
     "host/tests/tools/test_list.test.js",
     "host/tests/tools/gate_summary_parse.test.js",
+    "host/tests/tools/verify_ui_native_calls.test.js",
     "host/tests/tools/domain_pack_validators.test.js",
     "host/tests/tools/duplication_gate.test.js",
     "host/tests/tools/local_instance.test.js",

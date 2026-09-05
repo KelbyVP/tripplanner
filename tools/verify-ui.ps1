@@ -64,6 +64,43 @@ function Write-Fail([string]$msg) {
     exit 1
 }
 
+# Every native command this gate runs goes through this. Defect D-17.
+#
+# $ErrorActionPreference is "Stop" above, and Windows PowerShell 5.1 turns a
+# native command's stderr into an ErrorRecord whenever the enclosing pipeline
+# redirects a stream. `verify-ui.ps1 *>&1 | Tee-Object` and
+# `$out = & verify-ui.ps1 2>&1` are how every logged run of this gate is
+# invoked, so under "Stop" the first stderr line out of cmake, of python, or of
+# a child powershell.exe is a TERMINATING error. The gate then dies mid-step
+# with no FAIL line at all. cmake writes ordinary warnings to stderr, so the
+# run ended inside the configure step and read exactly like a build failure the
+# tree never had - a gate accusing the code of its own fault.
+#
+# Four steps used to save and restore the preference by hand, each carrying its
+# own copy of that reason, and eleven other native calls carried nothing. One
+# helper owns it now, and host/tests/tools/verify_ui_native_calls.test.js fails
+# the server gate if a native call is written outside it, or if a second
+# save-and-restore appears.
+#
+# The engine sets $LASTEXITCODE in the global scope, so it survives the call
+# and every step below still reads it exactly as it did before.
+#
+# The save-and-restore below is deliberately belt AND braces, and a mutation run
+# says so: deleting the restore changes nothing, because a bare assignment
+# writes a FUNCTION-scoped variable that PowerShell unwinds on return anyway.
+# It is here for the next edit, not for this one - anyone who reaches for
+# $script: or $global: (which is what a person tries first when the scoping
+# surprises them) would otherwise leave the whole rest of the gate running
+# under "Continue", and a gate that stops failing closed is worse than the
+# defect this helper fixes. The test pins the PROPERTY - the preference is
+# "Stop" again on return, throw or no throw - not the implementation, and it
+# does go red on a $script: relax with no restore.
+function Invoke-Native([scriptblock]$Body) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { & $Body } finally { $ErrorActionPreference = $prev }
+}
+
 Write-Host "TripPlanner client verify-ui (Briefs 06, 08, 09, and 10)"
 Write-Host "Qt kit: $QtPrefix"
 
@@ -430,34 +467,22 @@ Write-Host "PASS capture-monotonic"
 # than inheriting the value this script has already pinned.
 $pinTest = Join-Path $ClientTools "tst_module_path_pin.ps1"
 if (-not (Test-Path $pinTest)) { Write-Fail "missing tst_module_path_pin.ps1" }
-$prevEapPin = $ErrorActionPreference
-$ErrorActionPreference = "Continue"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pinTest
-$pinTestExit = $LASTEXITCODE
-$ErrorActionPreference = $prevEapPin
-if ($pinTestExit -ne 0) { Write-Fail "module-path-pin" }
+Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pinTest }
+if ($LASTEXITCODE -ne 0) { Write-Fail "module-path-pin" }
 
 # 1b) Artwork channel env loader. Isolated; does not read User env.
 $envTest = Join-Path $ClientTools "tst_artwork_channel_env.ps1"
 if (-not (Test-Path $envTest)) { Write-Fail "missing tst_artwork_channel_env.ps1" }
-$prevEapEnv = $ErrorActionPreference
-$ErrorActionPreference = "Continue"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $envTest
-$envTestExit = $LASTEXITCODE
-$ErrorActionPreference = $prevEapEnv
-if ($envTestExit -ne 0) { Write-Fail "artwork-channel-env" }
+Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $envTest }
+if ($LASTEXITCODE -ne 0) { Write-Fail "artwork-channel-env" }
 
 # 1c) Build-tree resolution. One home for "which TripPlannerApp.exe", and a
 # structural check that every consumer is on it. A second copy is what let the
 # Start Menu tile sit on a 2026-08-26 binary while this gate printed PASS.
 $exePathTest = Join-Path $ClientTools "tst_app_exe_path.ps1"
 if (-not (Test-Path $exePathTest)) { Write-Fail "missing tst_app_exe_path.ps1" }
-$prevEapExePath = $ErrorActionPreference
-$ErrorActionPreference = "Continue"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $exePathTest
-$exePathTestExit = $LASTEXITCODE
-$ErrorActionPreference = $prevEapExePath
-if ($exePathTestExit -ne 0) { Write-Fail "app-exe-path" }
+Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $exePathTest }
+if ($LASTEXITCODE -ne 0) { Write-Fail "app-exe-path" }
 
 # 2) Fixture labeling
 #
@@ -622,11 +647,11 @@ foreach ($ar in $assetRoots) {
 Write-Host "PASS asset-references"
 
 # 3) Word budget
-python (Join-Path $ClientTools "word_budget_check.py")
+Invoke-Native { python (Join-Path $ClientTools "word_budget_check.py") }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 4) Contrast
-python (Join-Path $ClientTools "contrast_check.py")
+Invoke-Native { python (Join-Path $ClientTools "contrast_check.py") }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 5) Configure + build
@@ -648,7 +673,7 @@ if errorlevel 1 exit /b 1
 $cmdPath = Join-Path $env:TEMP "tp-verify-ui-build.cmd"
 $script:TempFiles += $cmdPath
 Set-Content -Path $cmdPath -Value $configure -Encoding ASCII
-cmd /c $cmdPath
+Invoke-Native { cmd /c $cmdPath }
 if ($LASTEXITCODE -ne 0) {
     Write-Host "FAIL build"
     Remove-TempFiles
@@ -667,7 +692,7 @@ if errorlevel 1 exit /b 1
 $lintPath = Join-Path $env:TEMP "tp-verify-ui-qmllint.cmd"
 $script:TempFiles += $lintPath
 Set-Content -Path $lintPath -Value $lint -Encoding ASCII
-cmd /c $lintPath
+Invoke-Native { cmd /c $lintPath }
 if ($LASTEXITCODE -ne 0) { Write-Fail "qmllint" }
 Write-Host "PASS qmllint"
 
@@ -682,19 +707,19 @@ Write-Host "PASS exe-present"
 # local runtime, ambient PATH can load Perforce 6.5.3 or another C:\Qt kit.
 # Invoke with -File so the child exit code reaches LASTEXITCODE.
 $runtimeScript = Join-Path $ClientTools "check-qt-runtime.ps1"
-$prevEapRt = $ErrorActionPreference
-$ErrorActionPreference = "Continue"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeScript -Exe $exe -QtPrefix $QtPrefix
-$runtimeExit = $LASTEXITCODE
-$ErrorActionPreference = $prevEapRt
-if ($runtimeExit -ne 0) { Write-Fail "qt-runtime" }
+Invoke-Native {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeScript -Exe $exe -QtPrefix $QtPrefix
+}
+if ($LASTEXITCODE -ne 0) { Write-Fail "qt-runtime" }
 
 $shortcutScript = Join-Path $ClientTools "repair-start-menu-shortcut.ps1"
 if (Test-Path $shortcutScript) {
     # -Exe is not optional here. Without it the shortcut writer resolved its own
     # build tree, found client/_work/build, and pinned the Start Menu tile to a
     # binary this gate never built - while printing PASS.
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shortcutScript -QtPrefix $QtPrefix -Exe $exe
+    Invoke-Native {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shortcutScript -QtPrefix $QtPrefix -Exe $exe
+    }
     if ($LASTEXITCODE -ne 0) { Write-Fail "start-menu-shortcut" }
     Write-Host "PASS start-menu-shortcut"
 }
@@ -713,7 +738,7 @@ if errorlevel 1 exit /b 1
 $testCmdPath = Join-Path $env:TEMP "tp-verify-ui-testbuild.cmd"
 $script:TempFiles += $testCmdPath
 Set-Content -Path $testCmdPath -Value $testBuild -Encoding ASCII
-cmd /c $testCmdPath
+Invoke-Native { cmd /c $testCmdPath }
 if ($LASTEXITCODE -ne 0) { Write-Fail "test build" }
 Write-Host "PASS test-build"
 
@@ -723,10 +748,12 @@ Write-Host "PASS test-build"
 # it covers against the normative table in kit/LayoutCatalogue.cpp, so a class
 # cannot leave the matrix quietly. -SelfTest runs its own rejection cases first.
 $widthCheck = Join-Path $ClientTools "width_class_check.ps1"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $widthCheck -SelfTest
+Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $widthCheck -SelfTest }
 if ($LASTEXITCODE -ne 0) { Write-Fail "width class checker failed its own cases" }
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $widthCheck `
-    -RepoRoot $RepoRoot -TestBuildDir $TestBuildDir -CTestExe $CTestExe
+Invoke-Native {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $widthCheck `
+        -RepoRoot $RepoRoot -TestBuildDir $TestBuildDir -CTestExe $CTestExe
+}
 if ($LASTEXITCODE -ne 0) { Write-Fail "width-class-matrix" }
 
 # 6c) Text-scale routing (app-spec 2.3, gap S31, defect D-7). The matrix above
@@ -734,9 +761,9 @@ if ($LASTEXITCODE -ne 0) { Write-Fail "width-class-matrix" }
 # QML file opted a label out with a literal size, on a screen the matrix does not
 # happen to have open. -SelfTest runs its own rejection cases first.
 $textScaleCheck = Join-Path $ClientTools "text_scale_check.ps1"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $textScaleCheck -SelfTest
+Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $textScaleCheck -SelfTest }
 if ($LASTEXITCODE -ne 0) { Write-Fail "text scale checker failed its own cases" }
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $textScaleCheck -RepoRoot $RepoRoot
+Invoke-Native { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $textScaleCheck -RepoRoot $RepoRoot }
 if ($LASTEXITCODE -ne 0) { Write-Fail "text-scale" }
 
 # 7) Tests + line coverage in one run.
@@ -796,13 +823,13 @@ $covArgs += @(
     "--", $CTestExe, "--test-dir", $TestBuildDir, "--output-on-failure"
 )
 # A failing ctest writes to stderr. Under "Stop" that would raise NativeCommandError
-# and kill the script before it can name the reason, so relax the preference here.
-$prevEap = $ErrorActionPreference
-$ErrorActionPreference = "Continue"
+# and kill the script before it can name the reason, which is why this runs inside
+# Invoke-Native like every other native call.
 # ToString() keeps stderr lines as plain text; otherwise they print as error records.
-$ctestText = ((& $CoverageExe $covArgs 2>&1 | ForEach-Object { $_.ToString() }) -join "`r`n")
+$ctestText = ((Invoke-Native {
+    & $CoverageExe $covArgs 2>&1 | ForEach-Object { $_.ToString() }
+}) -join "`r`n")
 $ctestExit = $LASTEXITCODE
-$ErrorActionPreference = $prevEap
 Write-Host $ctestText
 
 # Fail closed: require a parseable ctest summary. Never assume the suite ran.
