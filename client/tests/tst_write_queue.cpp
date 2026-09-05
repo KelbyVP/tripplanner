@@ -22,6 +22,9 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <cmath>
+#include <limits>
+
 #include <kvp/store/recordstore.h>
 #include <kvp/sync/queue.h>
 #include <kvp/sync/registry.h>
@@ -132,6 +135,7 @@ private slots:
     void aRevOnTheWireIsRead();
     void zeroIsARevAndNotAnAbsence();
     void anUnusableRevIsAbsentRatherThanZero();
+    void aNonFiniteRevIsRefusedBeforeItIsNarrowed();
     void theWriteCarriesTheValueItWasChangedFrom();
     void aRowWithNoIdNamesNoRow();
 
@@ -226,6 +230,46 @@ void TstWriteQueue::anUnusableRevIsAbsentRatherThanZero()
     QJsonObject huge = wireRow(3);
     huge.insert(QStringLiteral("rev"), 4.0e9);
     QVERIFY(!WriteProject::readRev(huge).has_value());
+}
+
+// A double carries three values that are not numbers a rev could ever be, and
+// `isDouble()` is true for all three. Infinity in either direction is caught by
+// the range and sign tests, but NaN compares false against every bound, so an
+// order that tests integrality by casting first reaches `static_cast<int>` with
+// a NaN in hand - undefined behaviour, whatever the answer that falls out of it
+// happens to be on this compiler. The rev is decided on the double, and the
+// cast is reached only by a value already known to be a whole number in range.
+//
+// QJsonDocument::fromJson cannot parse any of the three (JSON has no literal
+// for them), so this is unreachable from the wire and the case is stated
+// directly against the function. A second wire - a device file, a pack, a
+// QJsonValue built in code - is one insert away from carrying one.
+void TstWriteQueue::aNonFiniteRevIsRefusedBeforeItIsNarrowed()
+{
+    QJsonObject nan = wireRow(3);
+    nan.insert(QStringLiteral("rev"), QJsonValue(std::numeric_limits<double>::quiet_NaN()));
+    QVERIFY(nan.value(QStringLiteral("rev")).isDouble());
+    QVERIFY(std::isnan(nan.value(QStringLiteral("rev")).toDouble()));
+    QVERIFY(!WriteProject::readRev(nan).has_value());
+
+    QJsonObject positive = wireRow(3);
+    positive.insert(QStringLiteral("rev"), QJsonValue(std::numeric_limits<double>::infinity()));
+    QVERIFY(!WriteProject::readRev(positive).has_value());
+
+    QJsonObject negative = wireRow(3);
+    negative.insert(QStringLiteral("rev"), QJsonValue(-std::numeric_limits<double>::infinity()));
+    QVERIFY(!WriteProject::readRev(negative).has_value());
+
+    // The bound itself is a rev, and one step past it is not. A cast is safe on
+    // one side of that line and narrows on the other, so the line is where the
+    // decision has to be made rather than after it.
+    QJsonObject atMax = wireRow(3);
+    atMax.insert(QStringLiteral("rev"), QJsonValue(2147483647.0));
+    QCOMPARE(WriteProject::readRev(atMax).value_or(-1), 2147483647);
+
+    QJsonObject pastMax = wireRow(3);
+    pastMax.insert(QStringLiteral("rev"), QJsonValue(2147483648.0));
+    QVERIFY(!WriteProject::readRev(pastMax).has_value());
 }
 
 void TstWriteQueue::theWriteCarriesTheValueItWasChangedFrom()

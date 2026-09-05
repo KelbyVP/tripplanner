@@ -1,5 +1,6 @@
 #include "sync/WriteProject.h"
 
+#include <cmath>
 #include <limits>
 
 namespace WriteProject {
@@ -19,17 +20,24 @@ std::optional<int> readRev(const QJsonObject &row)
     if (!raw.isDouble())
         return std::nullopt;
     const double value = raw.toDouble();
-    if (value < 0.0)
-        return std::nullopt;
+    // Every test below is made on the double, and the cast is reached only by a
+    // value already known to be a whole number in range.
+    //
+    // NaN is why the order matters. It compares false against every bound, so
+    // an order that narrows first and checks integrality afterwards hands
+    // `static_cast<int>` a NaN - undefined behaviour, whatever answer happens to
+    // fall out of it on this compiler. `isfinite` names it here instead, and
+    // takes both infinities with it.
+    //
     // The library's envelope carries `base_rev` as an int, so a value this
     // build could not put on the wire is no rev at all rather than a truncated
     // one. A truncated rev would name some other row's revision.
-    if (value > static_cast<double>(std::numeric_limits<int>::max()))
+    const bool isARev = std::isfinite(value) && value >= 0.0
+        && value <= static_cast<double>(std::numeric_limits<int>::max())
+        && value == std::floor(value);
+    if (!isARev)
         return std::nullopt;
-    const int whole = static_cast<int>(value);
-    if (static_cast<double>(whole) != value)
-        return std::nullopt;
-    return whole;
+    return static_cast<int>(value);
 }
 
 FieldWrite writeFor(const QString &collection,
