@@ -204,6 +204,17 @@ function postSyncPush(e) {
   var body = bodyOf(e)
   var collection = String(body.collection || "").trim()
   if (!collection) badRequest(["push: collection is required"])
+  // D-4. The prior question to the per-row template gate: does this collection
+  // sync at all? A name the pack holds back has no declared row identity, so
+  // there is nothing for a three-way merge to be a merge ON, and `devices` in
+  // particular is written by POST /api/tp/register alone.
+  if (!syncLib.isPushable(collection)) {
+    badRequest([
+      "push: " +
+        collection +
+        " does not sync (host/pb_hooks/synced_collections_pack.js)",
+    ])
+  }
   var rows = Array.isArray(body.rows) ? body.rows : []
   var results = []
   for (var i = 0; i < rows.length; i++) {

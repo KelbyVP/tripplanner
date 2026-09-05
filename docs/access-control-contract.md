@@ -566,7 +566,13 @@ reads the row's `updateRule` (and, for an incoming delete, its `deleteRule`) out
 rule, and would have handed every scope member the edit and delete rights of a T2 author, a T3
 owner, a T4 author and a T7 device owner - which §7.6 ruling 1 denies in so many words. A
 collection `TEMPLATE_OF` does not name is refused, and so is any T5 row and any delete of a T6
-row. The envelope's `user_id` is a claim: the route overwrites it with the token's user before
+row. **Before any of that, the route asks whether the collection syncs at all**, and the answer is
+the twinned pack `kit/data/sync_collections/packs/` (`sync_lib.isPushable`), which is the same list
+the client's own registry reads: three collections sync today, every other one is refused with a
+400, and a name in neither of the pack's two lists is refused as well. Without that question the
+template gate answered a narrower one - `devices` is T7 and passes its own update rule for its own
+owner, so a route with no allow-list let a handset merge into a row that `POST /api/tp/register`
+is the only writer of. The envelope's `user_id` is a claim: the route overwrites it with the token's user before
 the merge decides anything, because `versions[].by` is what `participants` is derived from.
 
 **A redeemed invite never changes scope membership.** The invite carries `home_scope` and

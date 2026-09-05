@@ -131,9 +131,13 @@ $files = @(
   "packing_climate_pack.js",
   # TDD Phase 1. denorm.pb.js -> dispatch/kernel.js requires delete_outcomes.js
   # at boot (assertTable) and sync_lib.js on every scoped write (applyRev), and
-  # sync_lib.js reads pack_lib.js for the stored-json normaliser.
+  # sync_lib.js reads pack_lib.js for the stored-json normaliser, and
+  # synced_collections_pack.js for the collections POST /api/tp/sync/push will
+  # merge into at all (D-4). Missing here, every scoped write raises at require
+  # time, so the pack ships with the lib and not on its own schedule.
   "delete_outcomes.js",
   "sync_lib.js",
+  "synced_collections_pack.js",
   # TDD step 1.18 (gap C28): after_write_lib.js requires license_lib.js for
   # assertSourceLicense.
   "license_lib.js",

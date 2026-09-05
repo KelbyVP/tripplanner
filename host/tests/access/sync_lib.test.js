@@ -273,6 +273,43 @@ describe("participants and contested fields", () => {
  * RULES rather than restated: each conjunct is a list of alternatives and the
  * caller must satisfy one of each.
  */
+/**
+ * D-4: the question PRIOR to the template gate.
+ *
+ * `pushConjuncts` answers "may this caller write this row?". It never answered
+ * "does this collection sync at all?", so `POST /api/tp/sync/push` merged into
+ * whatever the body named - `devices` included, whose only writer is
+ * POST /api/tp/register. The answer is the step 3.6 pack the client's own
+ * registry reads, so this suite asserts the reading rather than a list of
+ * names: a pack row that moves moves the gate with it.
+ */
+describe("isPushable (does this collection sync at all)", () => {
+  const pack = require(join(repoRoot(), "host/pb_hooks/synced_collections_pack.js"))
+
+  it("names exactly the collections the pack lists (expected)", () => {
+    assert.deepEqual(
+      sync.pushableCollections().slice().sort(),
+      pack.syncs.map((row) => row.name).sort()
+    )
+    for (const row of pack.syncs) assert.equal(sync.isPushable(row.name), true)
+  })
+
+  it("refuses every collection the pack holds back (error)", () => {
+    assert.ok(pack.not_yet.length > 0)
+    for (const row of pack.not_yet) {
+      assert.equal(sync.isPushable(row.name), false, row.name + " must not sync")
+    }
+  })
+
+  it("refuses a name the pack does not carry, and an empty one (boundary)", () => {
+    assert.equal(sync.isPushable("scratch"), false)
+    assert.equal(sync.isPushable(""), false)
+    assert.equal(sync.isPushable(null), false)
+    assert.equal(sync.isPushable(undefined), false)
+    assert.equal(sync.isPushable("  packing_plans  "), true)
+  })
+})
+
 describe("pushConjuncts (the update and delete rules, as a decision)", () => {
   it("mirrors each template's update rule (expected)", () => {
     assert.deepEqual(sync.pushConjuncts("T1", "update"), [["editors"]])

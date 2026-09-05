@@ -22,6 +22,7 @@
 
 var hashLib = require("./hash_lib.js")
 var packLib = require("./pack_lib.js")
+var syncedPack = require("./synced_collections_pack.js")
 
 /** The pseudo-field a whole-row delete contests under. */
 var DELETED_FIELD = "__deleted"
@@ -340,6 +341,42 @@ function applyRev(record) {
 }
 
 /**
+ * The collections a device may push, from the one pack that answers it.
+ *
+ * The question PRIOR to `pushConjuncts`. That one reads the ROW's own update
+ * rule and closed the cross-traveler write; it never asked whether the
+ * collection syncs at all, so the merge route accepted whatever the body named
+ * - `devices`, whose only writer is POST /api/tp/register (contract 7.5), and
+ * every other scoped collection besides. A merge is a three-way merge against a
+ * declared row identity, and most collections have none.
+ *
+ * The answer is NOT restated here. Step 3.6's twinned pack
+ * `kit/data/sync_collections/packs/` is what the client's own registry reads,
+ * and `synced_collections_twin.test.js` holds it to the schema in both
+ * directions - so reading the same pack is what makes the two ends of a push
+ * agree, the way `pushConjuncts` parses RULES rather than restating a template.
+ *
+ * A name in neither list answers false, which is the pack's own rule: "a
+ * collection in neither list fails the gate".
+ */
+function pushableCollections() {
+  var out = []
+  var rows = Array.isArray(syncedPack.syncs) ? syncedPack.syncs : []
+  for (var i = 0; i < rows.length; i++) {
+    var name = String((rows[i] || {}).name || "").trim()
+    if (name) out.push(name)
+  }
+  return out
+}
+
+/** Does this collection sync at all? */
+function isPushable(collection) {
+  var name = String(collection || "").trim()
+  if (!name) return false
+  return pushableCollections().indexOf(name) >= 0
+}
+
+/**
  * The conjuncts `POST /api/tp/sync/push` must satisfy before it writes or
  * deletes one row, READ OUT OF the row's own rule template.
  *
@@ -469,6 +506,8 @@ module.exports = {
   RESOLUTION_MAX: RESOLUTION_MAX,
   resolutionNote: resolutionNote,
   decideConflictRow: decideConflictRow,
+  pushableCollections: pushableCollections,
+  isPushable: isPushable,
   pushConjuncts: pushConjuncts,
   pushAtoms: pushAtoms,
   satisfiedBy: satisfiedBy,

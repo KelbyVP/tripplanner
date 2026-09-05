@@ -20,6 +20,7 @@ const root = repoRoot()
 const routes = require(join(root, "host/pb_hooks/routes_lib.js"))
 const inviteLib = require(join(root, "host/pb_hooks/invite_lib.js"))
 const syncLib = require(join(root, "host/pb_hooks/sync_lib.js"))
+const syncedPack = require(join(root, "host/pb_hooks/synced_collections_pack.js"))
 
 /** A record stand-in: a values bag with the PocketBase getters. */
 function makeRecord(collection, values) {
@@ -320,13 +321,13 @@ describe("POST /api/tp/sync/push", () => {
           owners: ["kelby"],
         },
       ],
-      days: [
+      packing_plans: [
         {
-          id: "day1",
+          id: "plan1",
           scope: "scopeA",
           rev: rev,
-          place_name: values.place_name,
-          country: values.country,
+          notes: values.notes,
+          status: values.status,
           contested_fields: was.contested_fields,
         },
       ],
@@ -335,74 +336,74 @@ describe("POST /api/tp/sync/push", () => {
   }
 
   it("applies a sequential push (expected)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" })
+    const app = seedForPush(4, { notes: "packing" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
         body: {
-          collection: "days",
+          collection: "packing_plans",
           rows: [
             {
-              uuid: "day1",
+              uuid: "plan1",
               user_id: "kelby",
               base_rev: 4,
-              changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+              changed: { notes: { base: "packing", value: "ready to pack" } },
             },
           ],
         },
       })
     )
     assert.equal(out.payload.results[0].outcome, syncLib.SEQUENTIAL)
-    assert.equal(app.findRecordById("days", "day1").get("place_name"), "Halifax NS")
+    assert.equal(app.findRecordById("packing_plans", "plan1").get("notes"), "ready to pack")
     assert.equal(app.list("conflicts").length, 0)
   })
 
   it("writes one conflict row per contested field and no participants (expected)", () => {
-    const app = seedForPush(9, { place_name: "Halifax", country: "Canada" })
+    const app = seedForPush(9, { notes: "packing", status: "active" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("jill"),
         body: {
-          collection: "days",
+          collection: "packing_plans",
           rows: [
             {
-              uuid: "day1",
+              uuid: "plan1",
               user_id: "jill",
               updated_at: "t",
               base_rev: 4,
               changed: {
-                place_name: { base: "Halifax old", value: "Halifax mine" },
-                country: { base: "Canada", value: "Canada" },
+                notes: { base: "draft old", value: "draft mine" },
+                status: { base: "active", value: "active" },
               },
             },
           ],
         },
       })
     )
-    assert.deepEqual(out.payload.results[0].contested, ["place_name"])
+    assert.deepEqual(out.payload.results[0].contested, ["notes"])
     const conflicts = app.list("conflicts")
     assert.equal(conflicts.length, 1)
-    assert.equal(conflicts[0].get("field"), "place_name")
-    assert.equal(conflicts[0].get("entity_ref"), "days/day1")
+    assert.equal(conflicts[0].get("field"), "notes")
+    assert.equal(conflicts[0].get("entity_ref"), "packing_plans/plan1")
     // participants is NOT set here: assertConflictParticipants owns it, and two
     // authors of one field is the drift the AFTER_WRITE table exists to stop.
     assert.equal(conflicts[0].get("participants"), undefined)
     assert.deepEqual(
-      app.findRecordById("days", "day1").get("contested_fields"),
-      ["place_name"]
+      app.findRecordById("packing_plans", "plan1").get("contested_fields"),
+      ["notes"]
     )
     // The server keeps its value while the field is contested.
-    assert.equal(app.findRecordById("days", "day1").get("place_name"), "Halifax")
+    assert.equal(app.findRecordById("packing_plans", "plan1").get("notes"), "packing")
   })
 
   it("deletes only on a rev the writer saw (expected)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" })
+    const app = seedForPush(4, { notes: "packing" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
         body: {
-          collection: "days",
-          rows: [{ uuid: "day1", user_id: "kelby", base_rev: 4, deleted: true }],
+          collection: "packing_plans",
+          rows: [{ uuid: "plan1", user_id: "kelby", base_rev: 4, deleted: true }],
         },
       })
     )
@@ -411,11 +412,11 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("refuses a row in a scope the caller is not in (error)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" })
+    const app = seedForPush(4, { notes: "packing" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("stranger"),
-        body: { collection: "days", rows: [{ uuid: "day1", base_rev: 4, changed: {} }] },
+        body: { collection: "packing_plans", rows: [{ uuid: "plan1", base_rev: 4, changed: {} }] },
       })
     )
     // A route has no request hook behind it, so it asks the membership question
@@ -425,18 +426,18 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("reports a row that is not there rather than creating one (edge)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" })
+    const app = seedForPush(4, { notes: "packing" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
-        body: { collection: "days", rows: [{ uuid: "gone" }] },
+        body: { collection: "packing_plans", rows: [{ uuid: "gone" }] },
       })
     )
     assert.equal(out.payload.results[0].outcome, "missing")
   })
 
   it("refuses an anonymous caller and a body with no collection (error)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" })
+    const app = seedForPush(4, { notes: "packing" })
     assert.throws(
       () => routes.postSyncPush(makeEvent(app, { body: {} })),
       /authentication required/
@@ -448,11 +449,11 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("answers an empty rows list with an empty result list (boundary)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" })
+    const app = seedForPush(4, { notes: "packing" })
     const out = routes.postSyncPush(
       makeEvent(app, {
         auth: authUser("kelby"),
-        body: { collection: "days", rows: "not a list" },
+        body: { collection: "packing_plans", rows: "not a list" },
       })
     )
     assert.deepEqual(out.payload.results, [])
@@ -473,7 +474,7 @@ describe("POST /api/tp/sync/push", () => {
       id: "c_" + field,
       scope: "scopeA",
       created_by: by,
-      entity_ref: "days/day1",
+      entity_ref: "packing_plans/plan1",
       field: field,
       versions: [{ field: field, by: by, at: "t1", value: value }],
       resolution: "",
@@ -484,146 +485,146 @@ describe("POST /api/tp/sync/push", () => {
     return routes.postSyncPush(
       makeEvent(app, {
         auth: authUser(who),
-        body: { collection: "days", rows: [row] },
+        body: { collection: "packing_plans", rows: [row] },
       })
     )
   }
 
   it("the contester agreeing with the server value clears the flag (expected)", () => {
-    const app = seedForPush(4, { place_name: "Halifax", country: "Canada" }, {
-      contested_fields: ["country", "place_name"],
+    const app = seedForPush(4, { notes: "packing", status: "active" }, {
+      contested_fields: ["notes", "status"],
       conflicts: [
-        openConflict("place_name", "jill", "Halifax mine"),
-        openConflict("country", "jill", "Canada mine"),
+        openConflict("notes", "jill", "draft mine"),
+        openConflict("status", "jill", "active mine"),
       ],
     })
     const out = pushOne(app, "jill", {
-      uuid: "day1",
+      uuid: "plan1",
       user_id: "jill",
       updated_at: "t2",
       base_rev: 4,
-      changed: { place_name: { base: "Halifax", value: "Halifax" } },
+      changed: { notes: { base: "packing", value: "packing" } },
     })
-    assert.deepEqual(out.payload.results[0].proposed, ["__deleted", "place_name"])
-    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "place_name"])
+    assert.deepEqual(out.payload.results[0].proposed, ["__deleted", "notes"])
+    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "notes"])
     // The field jill answered is no longer contested; the one she never touched is.
     assert.deepEqual(
-      app.findRecordById("days", "day1").get("contested_fields"),
-      ["country"]
+      app.findRecordById("packing_plans", "plan1").get("contested_fields"),
+      ["status"]
     )
     // The fake app runs no model hook, so `rev` is still the one the route read.
     assert.equal(
-      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      app.findRecordById("conflicts", "c_notes").get("resolution"),
       "settled by jill at rev 4"
     )
-    assert.equal(app.findRecordById("conflicts", "c_country").get("resolution"), "")
+    assert.equal(app.findRecordById("conflicts", "c_status").get("resolution"), "")
     // Her standing version is replaced, not appended to.
-    assert.deepEqual(app.findRecordById("conflicts", "c_place_name").get("versions"), [
-      { field: "place_name", by: "jill", at: "t2", value: "Halifax" },
+    assert.deepEqual(app.findRecordById("conflicts", "c_notes").get("versions"), [
+      { field: "notes", by: "jill", at: "t2", value: "packing" },
     ])
   })
 
   it("the token signs the proposal, never the claimed user_id (expected)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" }, {
-      contested_fields: ["place_name"],
-      conflicts: [openConflict("place_name", "jill", "Halifax mine")],
+    const app = seedForPush(4, { notes: "packing" }, {
+      contested_fields: ["notes"],
+      conflicts: [openConflict("notes", "jill", "draft mine")],
     })
     const out = pushOne(app, "jill", {
-      uuid: "day1",
+      uuid: "plan1",
       user_id: "someone_else",
       updated_at: "t2",
       base_rev: 4,
-      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+      changed: { notes: { base: "packing", value: "ready to pack" } },
     })
     // A claimed author would otherwise add a participant nobody authenticated,
     // and sign a settlement in that name.
-    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "place_name"])
-    const row = app.findRecordById("conflicts", "c_place_name")
+    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "notes"])
+    const row = app.findRecordById("conflicts", "c_notes")
     assert.equal(row.get("versions").length, 1)
     assert.equal(row.get("versions")[0].by, "jill")
     assert.equal(row.get("resolution"), "settled by jill at rev 4")
   })
 
   it("a non-owner leaves another participant's disagreement standing (expected)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" }, {
-      contested_fields: ["place_name"],
-      conflicts: [openConflict("place_name", "jill", "Halifax mine")],
+    const app = seedForPush(4, { notes: "packing" }, {
+      contested_fields: ["notes"],
+      conflicts: [openConflict("notes", "jill", "draft mine")],
     })
     // scopeA's members are kelby and jill; only kelby owns it. Take the override
     // away so this is an ordinary participant's write.
     app.findRecordById("scopes", "scopeA").set("owners", [])
     const out = pushOne(app, "kelby", {
-      uuid: "day1",
+      uuid: "plan1",
       user_id: "kelby",
       updated_at: "t2",
       base_rev: 4,
-      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+      changed: { notes: { base: "packing", value: "ready to pack" } },
     })
     assert.deepEqual(out.payload.results[0].settled, ["__deleted"])
     assert.deepEqual(
-      app.findRecordById("days", "day1").get("contested_fields"),
-      ["place_name"]
+      app.findRecordById("packing_plans", "plan1").get("contested_fields"),
+      ["notes"]
     )
-    assert.equal(app.findRecordById("conflicts", "c_place_name").get("resolution"), "")
+    assert.equal(app.findRecordById("conflicts", "c_notes").get("resolution"), "")
     // The proposal is recorded even though it did not settle: 6.9's sheet shows
     // both faces, so a write that answers nothing still has to appear.
     assert.equal(
-      app.findRecordById("conflicts", "c_place_name").get("versions").length,
+      app.findRecordById("conflicts", "c_notes").get("versions").length,
       2
     )
   })
 
   it("a scope owner overrides an outstanding disagreement (expected)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" }, {
-      contested_fields: ["place_name"],
-      conflicts: [openConflict("place_name", "jill", "Halifax mine")],
+    const app = seedForPush(4, { notes: "packing" }, {
+      contested_fields: ["notes"],
+      conflicts: [openConflict("notes", "jill", "draft mine")],
     })
     const out = pushOne(app, "kelby", {
-      uuid: "day1",
+      uuid: "plan1",
       user_id: "kelby",
       updated_at: "t2",
       base_rev: 4,
-      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+      changed: { notes: { base: "packing", value: "ready to pack" } },
     })
-    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "place_name"])
-    assert.deepEqual(app.findRecordById("days", "day1").get("contested_fields"), [])
+    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "notes"])
+    assert.deepEqual(app.findRecordById("packing_plans", "plan1").get("contested_fields"), [])
     assert.equal(
-      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      app.findRecordById("conflicts", "c_notes").get("resolution"),
       "settled by kelby at rev 4"
     )
   })
 
   it("keeps the author who settled a contest already over (edge)", () => {
-    const settled = openConflict("place_name", "jill", "Halifax mine")
+    const settled = openConflict("notes", "jill", "draft mine")
     settled.resolution = "settled by jill at rev 2"
-    const app = seedForPush(4, { place_name: "Halifax" }, {
-      contested_fields: ["place_name"],
+    const app = seedForPush(4, { notes: "packing" }, {
+      contested_fields: ["notes"],
       conflicts: [settled],
     })
     pushOne(app, "kelby", {
-      uuid: "day1",
+      uuid: "plan1",
       user_id: "kelby",
       base_rev: 4,
-      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+      changed: { notes: { base: "packing", value: "ready to pack" } },
     })
     assert.equal(
-      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      app.findRecordById("conflicts", "c_notes").get("resolution"),
       "settled by jill at rev 2"
     )
     // Nothing is left open on that field, so the flag goes with it.
-    assert.deepEqual(app.findRecordById("days", "day1").get("contested_fields"), [])
+    assert.deepEqual(app.findRecordById("packing_plans", "plan1").get("contested_fields"), [])
   })
 
   it("a delete closes the conflicts it leaves behind (edge)", () => {
-    const app = seedForPush(4, { place_name: "Halifax" }, {
-      contested_fields: ["place_name"],
+    const app = seedForPush(4, { notes: "packing" }, {
+      contested_fields: ["notes"],
       conflicts: [
-        openConflict("place_name", "jill", "Halifax mine"),
+        openConflict("notes", "jill", "draft mine"),
         openConflict("__deleted", "jill", true),
       ],
     })
     const out = pushOne(app, "kelby", {
-      uuid: "day1",
+      uuid: "plan1",
       user_id: "kelby",
       base_rev: 4,
       deleted: true,
@@ -632,7 +633,7 @@ describe("POST /api/tp/sync/push", () => {
     // The row is gone, so a conflict left open would point at nothing and could
     // never be answered by any later write.
     assert.equal(
-      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      app.findRecordById("conflicts", "c_notes").get("resolution"),
       "settled by kelby at rev 4"
     )
     assert.equal(
@@ -642,18 +643,18 @@ describe("POST /api/tp/sync/push", () => {
   })
 
   it("an uninformed write proposes nothing and settles nothing (edge)", () => {
-    const app = seedForPush(9, { place_name: "Halifax", country: "Canada" }, {
-      contested_fields: ["country", "place_name"],
+    const app = seedForPush(9, { notes: "packing", status: "active" }, {
+      contested_fields: ["notes", "status"],
       conflicts: [
-        openConflict("place_name", "jill", "Halifax mine"),
-        openConflict("country", "jill", "Canada mine"),
+        openConflict("notes", "jill", "draft mine"),
+        openConflict("status", "jill", "active mine"),
       ],
     })
     const out = pushOne(app, "kelby", {
-      uuid: "day1",
+      uuid: "plan1",
       user_id: "kelby",
       base_rev: 4,
-      changed: { country: { base: "elsewhere", value: "Canada CA" } },
+      changed: { status: { base: "elsewhere", value: "archived" } },
     })
     // INDEPENDENT: this writer never saw rev 9, so its write answers nothing -
     // not even for an owner, who has nothing to override without knowing what
@@ -661,10 +662,10 @@ describe("POST /api/tp/sync/push", () => {
     assert.deepEqual(out.payload.results[0].proposed, [])
     assert.deepEqual(out.payload.results[0].settled, [])
     assert.deepEqual(
-      app.findRecordById("days", "day1").get("contested_fields"),
-      ["country", "place_name"]
+      app.findRecordById("packing_plans", "plan1").get("contested_fields"),
+      ["notes", "status"]
     )
-    assert.equal(app.findRecordById("conflicts", "c_country").get("resolution"), "")
+    assert.equal(app.findRecordById("conflicts", "c_status").get("resolution"), "")
   })
 })
 
@@ -691,26 +692,14 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
           owners: ["kelby"],
         },
       ],
-      days: [{ id: "day1", scope: "scopeA", rev: 1, place_name: "Halifax" }],
-      med_plans: [
-        { id: "med1", scope: "scopeA", rev: 1, created_by: "kelby", note: "am" },
+      // The three collections the pack lists, and between them the three
+      // templates a push can reach: T1 (editors), T3 (owners), T4 (author).
+      packing_plans: [{ id: "plan1", scope: "scopeA", rev: 1, notes: "packing" }],
+      push_tokens: [
+        { id: "tok1", scope: "scopeA", rev: 1, created_by: "kelby", label: "handset" },
       ],
-      memories: [
-        { id: "mem1", scope: "scopeA", rev: 1, created_by: "kelby", caption: "a" },
-      ],
-      quota_targets: [{ id: "q1", scope: "scopeA", rev: 1, cap: 2 }],
-      devices: [{ id: "dev1", scope: "scopeA", rev: 1, user: "kelby", label: "x" }],
-      sources: [{ id: "src1", name: "Port" }],
-      scratch: [{ id: "s1", scope: "scopeA", rev: 1, created_by: "kelby" }],
-      conflicts: [
-        {
-          id: "c1",
-          scope: "scopeA",
-          rev: 1,
-          created_by: "kelby",
-          participants: ["kelby"],
-          field: "place_name",
-        },
+      backup_targets: [
+        { id: "bt1", scope: "scopeA", rev: 1, folder_id: "f1" },
       ],
     })
   }
@@ -733,80 +722,67 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
   it("refuses a T1 edit from a member who is not an editor (error)", () => {
     const app = seedForTemplates()
     assert.equal(
-      push(app, "jill", "days", edit("day1", "place_name", "Halifax", "mine")).outcome,
+      push(app, "jill", "packing_plans", edit("plan1", "notes", "packing", "mine"))
+        .outcome,
       "forbidden"
     )
-    assert.equal(app.findRecordById("days", "day1").get("place_name"), "Halifax")
     assert.equal(
-      push(app, "kelby", "days", edit("day1", "place_name", "Halifax", "ours")).outcome,
+      app.findRecordById("packing_plans", "plan1").get("notes"),
+      "packing"
+    )
+    assert.equal(
+      push(app, "kelby", "packing_plans", edit("plan1", "notes", "packing", "ours"))
+        .outcome,
       syncLib.SEQUENTIAL
     )
   })
 
-  it("refuses a T2 edit by a member who did not author the row (error)", () => {
+  it("refuses a T4 edit by a member who did not author the row (error)", () => {
     const app = seedForTemplates()
     assert.equal(
-      push(app, "jill", "med_plans", edit("med1", "note", "am", "pm")).outcome,
+      push(app, "jill", "push_tokens", edit("tok1", "label", "handset", "hers"))
+        .outcome,
       "forbidden"
     )
-    assert.equal(app.findRecordById("med_plans", "med1").get("note"), "am")
+    assert.equal(app.findRecordById("push_tokens", "tok1").get("label"), "handset")
     assert.equal(
-      push(app, "kelby", "med_plans", edit("med1", "note", "am", "pm")).outcome,
+      push(app, "kelby", "push_tokens", edit("tok1", "label", "handset", "his"))
+        .outcome,
       syncLib.SEQUENTIAL
     )
   })
 
   it("refuses a T4 delete of another member's row (error)", () => {
     const app = seedForTemplates()
-    const out = push(app, "jill", "memories", {
-      uuid: "mem1",
+    const out = push(app, "jill", "push_tokens", {
+      uuid: "tok1",
       base_rev: 1,
       deleted: true,
     })
     assert.equal(out.outcome, "forbidden")
     assert.equal(app.deleted.length, 0)
+    // The tombstone the pack asks for: a revoked token that arrives as an
+    // absence is indistinguishable from one this device never saw.
     assert.equal(
-      push(app, "kelby", "memories", { uuid: "mem1", base_rev: 1, deleted: true })
+      push(app, "kelby", "push_tokens", { uuid: "tok1", base_rev: 1, deleted: true })
         .outcome,
       syncLib.DELETE
     )
+    assert.equal(app.deleted.length, 1)
   })
 
   it("refuses a T3 edit by a member who does not own the scope (error)", () => {
     const app = seedForTemplates()
     assert.equal(
-      push(app, "jill", "quota_targets", edit("q1", "cap", 2, 9)).outcome,
+      push(app, "jill", "backup_targets", edit("bt1", "folder_id", "f1", "f2"))
+        .outcome,
       "forbidden"
     )
     assert.equal(
-      push(app, "kelby", "quota_targets", edit("q1", "cap", 2, 9)).outcome,
+      push(app, "kelby", "backup_targets", edit("bt1", "folder_id", "f1", "f2"))
+        .outcome,
       syncLib.SEQUENTIAL
     )
-  })
-
-  it("refuses a T7 device that names another user (error)", () => {
-    const app = seedForTemplates()
-    assert.equal(
-      push(app, "jill", "devices", edit("dev1", "label", "x", "y")).outcome,
-      "forbidden"
-    )
-    assert.equal(
-      push(app, "kelby", "devices", edit("dev1", "label", "x", "y")).outcome,
-      syncLib.SEQUENTIAL
-    )
-  })
-
-  it("refuses a T5 row, a T6 delete and a collection with no template (error)", () => {
-    const app = seedForTemplates()
-    assert.equal(push(app, "kelby", "sources", edit("src1", "name", "Port", "P")).outcome, "forbidden")
-    assert.equal(
-      push(app, "kelby", "conflicts", { uuid: "c1", base_rev: 1, deleted: true }).outcome,
-      "forbidden"
-    )
-    assert.equal(app.deleted.length, 0)
-    // A collection TEMPLATE_OF does not name has no rules to mirror, so the
-    // gate has nothing to read and refuses rather than defaulting to members.
-    assert.equal(push(app, "kelby", "scratch", edit("s1", "note", "a", "b")).outcome, "forbidden")
   })
 
   it("attributes a version to the token, not to the body's claim (error)", () => {
@@ -815,20 +791,20 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
       makeEvent(app, {
         auth: authUser("kelby"),
         body: {
-          collection: "days",
+          collection: "packing_plans",
           rows: [
             {
-              uuid: "day1",
+              uuid: "plan1",
               user_id: "jill",
               updated_at: "t",
               base_rev: 0,
-              changed: { place_name: { base: "old", value: "mine" } },
+              changed: { notes: { base: "old", value: "mine" } },
             },
           ],
         },
       })
     ).payload.results[0]
-    assert.deepEqual(out.contested, ["place_name"])
+    assert.deepEqual(out.contested, ["notes"])
     const rows = app.list("conflicts")
     const conflict = rows[rows.length - 1]
     assert.equal(conflict.get("created_by"), "kelby")
@@ -836,6 +812,93 @@ describe("POST /api/tp/sync/push honours the row's own template", () => {
       conflict.get("versions").map((v) => v.by),
       ["kelby"]
     )
+  })
+})
+
+
+/**
+ * D-4: the push route accepted any collection name.
+ *
+ * The template gate above reads the ROW's own update rule, which closed the
+ * cross-traveler write. It never asked the prior question - whether this
+ * collection syncs at all - so `devices` (T7, route-owned: POST /api/tp/register
+ * is its only writer) and every other scoped collection stayed reachable through
+ * the merge route, and a merge needs a declared row identity that most of them
+ * do not have.
+ *
+ * The answer has one author and it is not this route: the step 3.6 pack
+ * `kit/data/sync_collections/packs/` is what the client's own registry reads,
+ * and `synced_collections_twin.test.js` holds it to the schema in both
+ * directions. This suite is driven off that pack rather than off a list of
+ * names, so a collection that starts or stops syncing moves this gate with it.
+ */
+describe("POST /api/tp/sync/push accepts only the collections that sync", () => {
+  it("accepts every collection the pack lists (expected)", () => {
+    assert.ok(syncedPack.syncs.length > 0)
+    for (const row of syncedPack.syncs) {
+      const app = makeApp({ [row.name]: [] })
+      const out = routes.postSyncPush(
+        makeEvent(app, {
+          auth: authUser("kelby"),
+          body: { collection: row.name, rows: [] },
+        })
+      )
+      assert.deepEqual(out.payload, { collection: row.name, results: [] })
+    }
+  })
+
+  it("refuses every collection the pack holds back (error)", () => {
+    assert.ok(syncedPack.not_yet.length > 0)
+    for (const row of syncedPack.not_yet) {
+      const app = makeApp({
+        scopes: [{ id: "scopeA", members: ["kelby"], editors: ["kelby"], owners: ["kelby"] }],
+        [row.name]: [{ id: "x1", scope: "scopeA", rev: 1, created_by: "kelby", user: "kelby" }],
+      })
+      assert.throws(
+        () =>
+          routes.postSyncPush(
+            makeEvent(app, {
+              auth: authUser("kelby"),
+              body: {
+                collection: row.name,
+                rows: [{ uuid: "x1", base_rev: 1, deleted: true }],
+              },
+            })
+          ),
+        new RegExp(row.name + " does not sync"),
+        row.name + " must not be reachable through the merge route"
+      )
+      assert.equal(app.deleted.length, 0, row.name + " must not be deleted")
+      assert.equal(app.saved.length, 0, row.name + " must not be written")
+    }
+  })
+
+  it("refuses a collection the pack does not name at all (boundary)", () => {
+    const app = makeApp({ scratch: [] })
+    assert.throws(
+      () =>
+        routes.postSyncPush(
+          makeEvent(app, {
+            auth: authUser("kelby"),
+            body: { collection: "scratch", rows: [] },
+          })
+        ),
+      /scratch does not sync/
+    )
+  })
+
+  /**
+   * The template gate keeps its own refusals, asked directly: no pushable
+   * collection carries T5, T6 or a template TEMPLATE_OF does not name, so the
+   * route can no longer reach those branches and only a direct call can.
+   */
+  it("mayPush refuses a rule-less template and an unnamed collection (error)", () => {
+    assert.equal(routes.mayPush("sources", "update", { members: true }), false)
+    assert.equal(
+      routes.mayPush("conflicts", "delete", { members: true, owners: true }),
+      false
+    )
+    assert.equal(routes.mayPush("scratch", "update", { members: true }), false)
   })
 })
 
