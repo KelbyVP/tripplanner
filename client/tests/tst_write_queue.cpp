@@ -65,6 +65,49 @@ public:
     }
 };
 
+/// A store that reads for a while and then stops.
+///
+/// It exists because no real store shape can read one collection's queue and
+/// refuse the next - every collection reads the same `sync_queue` file one layer
+/// down - and that is exactly why `pending()` must not hand back the rows it
+/// gathered before the failure. A caller cannot tell a short list from a
+/// complete one, so the short list would be painted as the whole truth.
+class ListsThenStopsStore final : public kvp::store::IRecordStore
+{
+public:
+    ListsThenStopsStore(kvp::store::IRecordStore &inner, int readsAllowed)
+        : m_inner(inner)
+        , m_allowed(readsAllowed)
+    {
+    }
+
+    kvp::Result<void> upsert(const QString &collection, const QJsonObject &row) override
+    {
+        return m_inner.upsert(collection, row);
+    }
+    kvp::Result<QJsonObject> get(const QString &collection, const QString &key) const override
+    {
+        return m_inner.get(collection, key);
+    }
+    kvp::Result<QVector<QJsonObject>> list(const QString &collection) const override
+    {
+        if (m_seen++ >= m_allowed) {
+            return kvp::Result<QVector<QJsonObject>>::failure(
+                kvp::ErrorCode::Database, QStringLiteral("the queue file stopped part way"));
+        }
+        return m_inner.list(collection);
+    }
+    kvp::Result<void> remove(const QString &collection, const QString &key) override
+    {
+        return m_inner.remove(collection, key);
+    }
+
+private:
+    kvp::store::IRecordStore &m_inner;
+    int m_allowed;
+    mutable int m_seen = 0;
+};
+
 /// A wire row as the server sends one: an id, a rev, and a field to change.
 QJsonObject wireRow(int rev)
 {
@@ -99,6 +142,8 @@ private slots:
     void anEmptyUuidOrFieldIsRefused();
     void aQueueWithNoDeviceIdRefusesEveryWrite();
     void aStoreThatCannotWriteRefusesRatherThanReportsSuccess();
+    void oneUnreadableQueueIsOneReceiptAndNotOnePerCollection();
+    void aQueueThatStopsPartWayReportsTheFailureAndNoPartialList();
     void aStoreThatTakesNoWriteAnswersWithNoWriteId();
     void aFieldTheRowDoesNotCarryStatesThatItHadNone();
 
@@ -319,6 +364,62 @@ void TstWriteQueue::aStoreThatCannotWriteRefusesRatherThanReportsSuccess()
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("sequential");
     QVERIFY(!queue.settle(m_synced, result));
+}
+
+// D-11. One broken queue file is ONE fact. `pending()` walked the registry and
+// appended a receipt per collection, so the three collections the shipped pack
+// declares turned a single unreadable file into three "queue unreadable"
+// receipts - and every caller of `pending()` in the tree counts them
+// (`FrameViewModel`, `TodayViewModel`, `LeaveByViewModel` all paint
+// `pending().size()` into the sync chip), so the device reported three writes
+// waiting when it could not read one.
+void TstWriteQueue::oneUnreadableQueueIsOneReceiptAndNotOnePerCollection()
+{
+    // More than one collection, or this case proves nothing.
+    QVERIFY(m_registry.collections().size() > 1);
+
+    DeviceStore nowhere{QString()};
+    WriteQueue queue(nowhere.records(), m_registry, QStringLiteral("dev-a"));
+
+    const QVector<WriteReceipt> waiting = queue.pending();
+    QCOMPARE(waiting.size(), 1);
+    QCOMPARE(waiting.at(0).state, WriteState::Rejected);
+    QCOMPARE(waiting.at(0).error.code, QStringLiteral("queue unreadable"));
+    QVERIFY(waiting.at(0).writeId.isEmpty());
+    QVERIFY(!waiting.at(0).error.detail.isEmpty());
+    // The subject names the read that failed, so a log can point at something.
+    QVERIFY(m_registry.collections().contains(waiting.at(0).error.subject));
+}
+
+// The other half of D-11: the rows gathered before the failure go with it.
+// `pending()` promises everything this device is still holding, and a caller
+// cannot tell a short list from a complete one - so a queued receipt beside an
+// unreadable one would be painted as the whole truth.
+void TstWriteQueue::aQueueThatStopsPartWayReportsTheFailureAndNoPartialList()
+{
+    DeviceStore store(m_dir.path());
+    {
+        WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+        QVERIFY(!queue.enqueue(WriteProject::writeFor(m_synced, wireRow(4),
+                                                      QStringLiteral("note"),
+                                                      QJsonValue(QStringLiteral("after"))))
+                     .isEmpty());
+        QCOMPARE(queue.pending().size(), 1);
+        QCOMPARE(queue.pending().at(0).state, WriteState::Queued);
+    }
+
+    // `pending()` and `held()` are one read each, so the first collection is
+    // read in full and the second one fails.
+    ListsThenStopsStore stopping(store.records(), 2);
+    WriteQueue queue(stopping, m_registry, QStringLiteral("dev-a"));
+
+    const QVector<WriteReceipt> waiting = queue.pending();
+    QCOMPARE(waiting.size(), 1);
+    QCOMPARE(waiting.at(0).state, WriteState::Rejected);
+    QCOMPARE(waiting.at(0).error.code, QStringLiteral("queue unreadable"));
+    QVERIFY(waiting.at(0).writeId.isEmpty());
+    QCOMPARE(waiting.at(0).error.detail, QStringLiteral("the queue file stopped part way"));
+    QCOMPARE(waiting.at(0).error.subject, m_registry.collections().at(1));
 }
 
 void TstWriteQueue::aStoreThatTakesNoWriteAnswersWithNoWriteId()

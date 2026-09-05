@@ -80,10 +80,20 @@ public:
     /// and publishes no way to enumerate them, and reading its own collection
     /// from this file to build one would make a second author of its layout.
     ///
-    /// A collection this device cannot READ answers with a `Rejected` receipt
-    /// carrying no writeId and the code `queue unreadable`, never with silence:
-    /// an empty list would say nothing is waiting, which is the one thing a
-    /// broken store must not be allowed to claim.
+    /// A queue this device cannot READ answers with ONE `Rejected` receipt
+    /// carrying no writeId and the code `queue unreadable`, and with nothing
+    /// else at all.
+    ///
+    /// Never silence: an empty list would say nothing is waiting, which is the
+    /// one thing a broken store must not be allowed to claim. Never more than
+    /// one either, and never beside a partial list. Every collection reads the
+    /// same `sync_queue` store one layer down, so one broken file is one fact,
+    /// and a receipt per collection reported three failures for it - a number
+    /// every caller here counts into the sync chip. The gathered rows are
+    /// dropped with it, because this method promises everything the device is
+    /// holding and a caller cannot tell a short list from a whole one. The
+    /// receipt's `subject` names the read that failed and its `detail` carries
+    /// the store's own sentence.
     QVector<WriteReceipt> pending() const;
 
     /// Applies one line of the server's answer - the rest of section 6.9's

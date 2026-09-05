@@ -156,10 +156,21 @@ QVector<WriteReceipt> WriteQueue::pending() const
             // Never an empty answer: "nothing is waiting" and "this device
             // cannot read what is waiting" are different facts, and reporting
             // the second as the first is how a queue loses a write in silence.
+            //
+            // One receipt, and only that one. Every collection reads the same
+            // `sync_queue` store one layer down, so a read that failed for one
+            // has failed for all, and a receipt per collection turned one broken
+            // file into three failures - which every caller of this method
+            // counts (`FrameViewModel`, `TodayViewModel` and `LeaveByViewModel`
+            // all paint `pending().size()` into the sync chip). The rows already
+            // gathered go with it: this method promises everything the device is
+            // holding, and a caller cannot tell a short list from a whole one,
+            // so a partial list beside a failure marker would be painted as the
+            // truth. The subject names the read that actually failed, so a log
+            // has something to point at.
             const kvp::Error why = waiting.ok() ? held.error() : waiting.error();
-            out.append(WriteReceipt{QString(), WriteState::Rejected,
-                                    RepoError{QString(kUnreadable), collection, why.message}});
-            continue;
+            return {WriteReceipt{QString(), WriteState::Rejected,
+                                 RepoError{QString(kUnreadable), collection, why.message}}};
         }
         for (const PushEnvelope &envelope : waiting.value()) {
             out.append(WriteReceipt{writeIdFor(collection, envelope.uuid),
