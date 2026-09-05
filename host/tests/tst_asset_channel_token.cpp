@@ -131,6 +131,7 @@ class TstAssetChannelToken : public QObject
 private slots:
     void aLiveTokenIsReusedAndNotReAuthenticated();
     void anExpiredTokenIsReAuthenticatedRatherThanResentForever();
+    void aTokenIsReplacedBeforeItDiesNotAsItDies();
     void theReAuthenticatedTokenIsTheOneSentOnTheNextRequest();
     void anOpaqueTokenWithNoExpiryStillWorks();
     void aFailedLoginLeavesNoTokenToSend();
@@ -180,6 +181,80 @@ void TstAssetChannelToken::anExpiredTokenIsReAuthenticatedRatherThanResentForeve
     channel.setNowForTest(kEmbark.addDays(15));
     channel.refresh();
     QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+}
+
+void TstAssetChannelToken::aTokenIsReplacedBeforeItDiesNotAsItDies()
+{
+    // Defect D-15. The session answered `authenticated` yes right up to the
+    // instant of expiry, so a request the channel issued a second before it
+    // reached the server after it and came back 401. The next job
+    // re-authenticated, so the voyage healed itself - but that job's work was
+    // already lost. The session gives the token up a minute early now, and the
+    // channel inherits that margin without asking for it.
+    //
+    // Two channels rather than two refreshes on one: `startIdentity` drops a
+    // refresh while one is in flight, so a second refresh on the same channel
+    // proves nothing about the clock.
+    const QDateTime dies = kEmbark.addDays(1);
+    const QString first = tokenExpiringAt(dies);
+    const QString second = tokenExpiringAt(kEmbark.addDays(30));
+
+    // Ninety seconds of life left is more than the margin: the token still has
+    // time to arrive, so nothing re-authenticates.
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeArtworkTransport fake;
+        fake.scriptOnce(QStringLiteral("POST"), kAuthPath, [&] {
+            ArtworkReply reply;
+            reply.status = 200;
+            reply.body = authBody(first);
+            return reply;
+        }());
+        scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200, authBody(second));
+        scriptCalendar(fake);
+
+        AssetChannel channel(fake, kDayIdentityDescriptor);
+        configure(channel, dir.path());
+        channel.setNowForTest(kEmbark);
+        channel.ensureIdentity();
+        QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+        QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+
+        channel.setNowForTest(dies.addSecs(-90));
+        channel.refresh();
+        QTRY_VERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= 2);
+        QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+        QCOMPARE(channel.token(), first);
+    }
+
+    // Thirty seconds of life left is inside it. The old behaviour sent `first`
+    // here and took the 401.
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeArtworkTransport fake;
+        fake.scriptOnce(QStringLiteral("POST"), kAuthPath, [&] {
+            ArtworkReply reply;
+            reply.status = 200;
+            reply.body = authBody(first);
+            return reply;
+        }());
+        scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200, authBody(second));
+        scriptCalendar(fake);
+
+        AssetChannel channel(fake, kDayIdentityDescriptor);
+        configure(channel, dir.path());
+        channel.setNowForTest(kEmbark);
+        channel.ensureIdentity();
+        QTRY_COMPARE(channel.identityState(), QStringLiteral("ready"));
+        QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+
+        channel.setNowForTest(dies.addSecs(-30));
+        channel.refresh();
+        QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+        QTRY_COMPARE(channel.token(), second);
+    }
 }
 
 void TstAssetChannelToken::theReAuthenticatedTokenIsTheOneSentOnTheNextRequest()

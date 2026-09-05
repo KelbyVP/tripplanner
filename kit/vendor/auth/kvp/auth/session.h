@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/auth/include/kvp/auth/session.h
  * Regenerate:      node host/tools/sync-vendored.mjs auth --write
- * sha256:          6258976588a2112c9fbcde1f594111c460030d1544b125855a36e97486e4056f
+ * sha256:          23d04cd81ca8994252fdfb0b5df30ae2fa1368f080bb2fd9f7af9212db057efc
  */
 #pragma once
 
@@ -54,24 +54,45 @@ std::optional<qint64> TokenExpirySeconds(const QString &token);
 /// QString and re-used it whenever it was "not empty", so a token that expired
 /// during a seventeen-day voyage was resent forever, every call came back 401,
 /// and nothing on the client could tell that from a server that had gone away.
+///
+/// It gives the token up a MARGIN before that expiry, because a request is not
+/// instantaneous: the first cut answered `authenticated` yes until the instant
+/// of expiry, so a call issued a second before it arrived after it and 401'd
+/// (defect D-15). The margin is how long the last call this session authorises
+/// is given to reach the server.
 class AuthSession
 {
 public:
+    /// The margin an application gets when it does not name one. A minute is
+    /// far longer than any request this library's callers make and far shorter
+    /// than any token lifetime they are issued.
+    static constexpr int kDefaultRefreshMarginSeconds = 60;
+
     /// @param allowed the methods this application accepts. An EMPTY list
     ///        accepts none - fail-closed, because a caller that forgot to say
     ///        what it takes should get nothing rather than everything.
-    explicit AuthSession(QVector<AuthMethod> allowed);
+    /// @param refreshMarginSeconds how long before the token's own `exp` this
+    ///        session stops calling itself authenticated. A NEGATIVE value is
+    ///        clamped to zero: "keep using it past expiry" is the defect the
+    ///        margin exists to stop, so it is not expressible.
+    explicit AuthSession(QVector<AuthMethod> allowed,
+                         int refreshMarginSeconds = kDefaultRefreshMarginSeconds);
 
     /// Takes a token an application flow obtained.
     ///
     /// Refuses an empty token, `AuthMethod::None`, a method this session does
-    /// not permit, and a token whose `exp` has already passed. A refusal leaves
-    /// the session exactly as it was.
+    /// not permit, a token whose `exp` has already passed, and a token that
+    /// dies inside the refresh margin - the last of those because a successful
+    /// adopt whose session answers `authenticated` false is a silent nothing,
+    /// and a caller cannot tell it from a session it never filled. A refusal
+    /// leaves the session exactly as it was.
     Result<void> adopt(const QString &token, const AuthIdentity &identity, AuthMethod method,
                        const QDateTime &now);
 
     void clear();
 
+    /// False once `now` has reached `expiresAt()` LESS the refresh margin, so a
+    /// caller re-authenticates while the token it holds is still good.
     bool authenticated(const QDateTime &now) const;
 
     /// The token, or empty once it has expired - so a caller that reads this
@@ -82,6 +103,14 @@ public:
     QString email() const;
     AuthMethod method() const;
 
+    /// Never negative; zero means this session hands the token over right up to
+    /// the instant it dies.
+    int refreshMarginSeconds() const;
+
+    /// The token's OWN expiry, unmoved by the margin. The margin is this
+    /// session's policy about when to stop using the token; `exp` is a fact
+    /// about the token, and a reader of one should not be handed the other.
+    ///
     /// Invalid when the token carried no readable `exp`. An opaque token is not
     /// refused: this cannot invent an expiry it was never told, and refusing
     /// one would refuse every scheme that hands back something other than a JWT.
@@ -100,7 +129,12 @@ public:
 private:
     bool permits(AuthMethod method) const;
 
+    /// The moment this session stops handing the token out: `exp` less the
+    /// margin. Invalid when the token carried no `exp`.
+    QDateTime usableUntil() const;
+
     QVector<AuthMethod> m_allowed;
+    int m_refreshMarginSeconds;
     QString m_token;
     AuthIdentity m_identity;
     AuthMethod m_method = AuthMethod::None;

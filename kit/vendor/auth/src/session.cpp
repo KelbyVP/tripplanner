@@ -3,7 +3,7 @@
  *
  * Source of truth: kvp-shared/auth/src/session.cpp
  * Regenerate:      node host/tools/sync-vendored.mjs auth --write
- * sha256:          d4f7944d5acf5a98ccf41757f307c9f2d6b3117b235d536d836a427ed289c0f3
+ * sha256:          6e3c0bd37eae0daa0734a04c6be766efeeacd0dfebed3a2904ecc203cf4e3479
  */
 #include "kvp/auth/session.h"
 
@@ -83,7 +83,9 @@ std::optional<qint64> TokenExpirySeconds(const QString &token)
     return qint64(seconds);
 }
 
-AuthSession::AuthSession(QVector<AuthMethod> allowed) : m_allowed(std::move(allowed))
+AuthSession::AuthSession(QVector<AuthMethod> allowed, int refreshMarginSeconds)
+    : m_allowed(std::move(allowed)),
+      m_refreshMarginSeconds(refreshMarginSeconds > 0 ? refreshMarginSeconds : 0)
 {
 }
 
@@ -112,6 +114,15 @@ Result<void> AuthSession::adopt(const QString &token, const AuthIdentity &identi
             return refuse(QStringLiteral("this token expired at ")
                           + expires.toString(Qt::ISODate));
         }
+        // Adopting a token already inside the margin would succeed and leave a
+        // session that answers `authenticated` false - a silent nothing the
+        // caller cannot tell from a session it never filled.
+        if (expires.addSecs(-qint64(m_refreshMarginSeconds)) <= now) {
+            return refuse(QStringLiteral("this token expires at %1, inside the %2 s refresh "
+                                         "margin, so it is already spent")
+                              .arg(expires.toString(Qt::ISODate))
+                              .arg(m_refreshMarginSeconds));
+        }
     }
 
     m_token = token;
@@ -129,13 +140,21 @@ void AuthSession::clear()
     m_expiresAt = QDateTime();
 }
 
+QDateTime AuthSession::usableUntil() const
+{
+    if (!m_expiresAt.isValid())
+        return QDateTime();
+    return m_expiresAt.addSecs(-qint64(m_refreshMarginSeconds));
+}
+
 bool AuthSession::authenticated(const QDateTime &now) const
 {
     if (m_token.isEmpty())
         return false;
-    if (!m_expiresAt.isValid())
+    const QDateTime until = usableUntil();
+    if (!until.isValid())
         return true;
-    return now < m_expiresAt;
+    return now < until;
 }
 
 QString AuthSession::token(const QDateTime &now) const
@@ -156,6 +175,11 @@ QString AuthSession::email() const
 AuthMethod AuthSession::method() const
 {
     return m_method;
+}
+
+int AuthSession::refreshMarginSeconds() const
+{
+    return m_refreshMarginSeconds;
 }
 
 QDateTime AuthSession::expiresAt() const
