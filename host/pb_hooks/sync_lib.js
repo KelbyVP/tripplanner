@@ -78,9 +78,23 @@ function decideField(args) {
  * writer has not seen contests `__deleted` rather than removing the row, and an
  * incoming edit against a server row already deleted contests the same field.
  *
+ * `proposed` is the other half of the mechanism, and D-3 is what its absence
+ * cost: the merge unioned `contested_fields` and nothing ever subtracted from
+ * it, so the first conflict on a row flagged it for the life of the trip.
+ *
+ * It names the fields this push spoke to with KNOWLEDGE, and exactly two rows
+ * of the table above carry knowledge. SEQUENTIAL: the writer's `base_rev` is
+ * the server rev, so it saw every version. CONVERGENT: both sides already hold
+ * that value. INDEPENDENT does not, because its writer never saw the rev that
+ * made the row contested. An informed write speaks to `__deleted` too: a writer
+ * at the current rev saw the delete contest and declined to delete.
+ *
+ * A proposal is NOT a resolution - 6.9 pass 1 is explicit, and
+ * `decideConflictClose` is where a proposal becomes one.
+ *
  * @param {object} envelope
  * @param {object} server { rev, deleted, values }
- * @returns {{ outcome: string, apply: object, conflicts: string[], versions: object[] }}
+ * @returns {{ outcome: string, apply: object, conflicts: string[], versions: object[], proposed: string[] }}
  */
 function decideRow(envelope, server) {
   var env = envelope && typeof envelope === "object" ? envelope : {}
@@ -96,13 +110,17 @@ function decideRow(envelope, server) {
 
   if (env.deleted) {
     if (baseRev === serverRev) {
-      return { outcome: DELETE, apply: {}, conflicts: [], versions: [] }
+      // The row is about to go, so it has no contested fields to settle. The
+      // conflict ROWS it leaves behind are closed by the wired half, which is
+      // the only place that knows they exist.
+      return { outcome: DELETE, apply: {}, conflicts: [], versions: [], proposed: [] }
     }
     return {
       outcome: CONFLICT,
       apply: {},
       conflicts: [DELETED_FIELD],
       versions: [{ field: DELETED_FIELD, by: by, at: at, value: true }],
+      proposed: [],
     }
   }
 
@@ -112,6 +130,7 @@ function decideRow(envelope, server) {
       apply: {},
       conflicts: [DELETED_FIELD],
       versions: [{ field: DELETED_FIELD, by: by, at: at, value: false }],
+      proposed: [],
     }
   }
 
@@ -119,6 +138,7 @@ function decideRow(envelope, server) {
   var apply = {}
   var conflicts = []
   var versions = []
+  var proposed = baseRev === serverRev ? [DELETED_FIELD] : []
   var names = Object.keys(changed).sort()
   for (var i = 0; i < names.length; i++) {
     var field = names[i]
@@ -135,6 +155,7 @@ function decideRow(envelope, server) {
       versions.push({ field: field, by: by, at: at, value: entry.value })
       continue
     }
+    if (outcome === CONVERGENT || outcome === SEQUENTIAL) proposed.push(field)
     // Convergent means both sides already agree, so there is nothing to write.
     if (outcome === CONVERGENT) continue
     apply[field] = entry.value
@@ -144,6 +165,7 @@ function decideRow(envelope, server) {
     apply: apply,
     conflicts: conflicts,
     versions: versions,
+    proposed: proposed.sort(),
   }
 }
 
@@ -181,6 +203,103 @@ function contestedAfter(existing, added) {
     }
   }
   return out.sort()
+}
+
+/**
+ * The fields a row still contests once the settled ones are taken out.
+ *
+ * The subtraction D-3 found missing. `contestedAfter` alone is a union with no
+ * inverse, and a flag with no inverse is a warning nobody can dismiss.
+ */
+function contestedWithout(existing, resolved) {
+  var settled = {}
+  var list = Array.isArray(resolved) ? resolved : []
+  for (var i = 0; i < list.length; i++) {
+    var name = String(list[i] || "").trim()
+    if (name) settled[name] = true
+  }
+  var was = contestedAfter(existing, [])
+  var out = []
+  for (var j = 0; j < was.length; j++) {
+    if (!settled[was[j]]) out.push(was[j])
+  }
+  return out
+}
+
+/**
+ * One conflict row, one proposal: the versions it stands on afterwards, and
+ * whether the contest is over.
+ *
+ * 6.9 pass 1 sets the rule and this function is its only author: "A tap is a
+ * PROPOSAL, not a resolution. Agreement of all participants, or owner override,
+ * clears contested." A proposal is a write that landed, so its value is the
+ * value the server now holds - there is no third value to carry. The proposer's
+ * earlier version of this field is REPLACED rather than appended to, because a
+ * person holds one position at a time and an append would make them
+ * permanently disagree with themselves.
+ *
+ * Agreement is measured against the server's value, which is the standing
+ * answer: every version of this field must be it. A row nobody signed does not
+ * settle - that is the same fail-closed reading `decideConflictRow` takes of an
+ * empty `participants`.
+ *
+ * Versions of OTHER fields ride through untouched: one conflict row is one
+ * field, but a stored list is a stored list and dropping what this decision
+ * does not understand is how a version disappears.
+ *
+ * @param {object} args versions, field, by, at, serverValue, ownerOverride
+ * @returns {{ versions: object[], settled: boolean }}
+ */
+function decideConflictClose(args) {
+  var a = args && typeof args === "object" ? args : {}
+  var field = String(a.field || "")
+  var by = String(a.by || "").trim()
+  var was = packLib.normalizeJson(a.versions)
+  var list = Array.isArray(was) ? was : []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var version = list[i] || {}
+    var isMine =
+      String(version.field || "") === field && String(version.by || "").trim() === by
+    if (by && isMine) continue
+    out.push(list[i])
+  }
+  // An unsigned proposal settles nothing, override or not: `resolution` names
+  // the person who ended the contest, and a settlement nobody signed is the
+  // unreadable conflict row `decideConflictRow` already refuses.
+  if (!by) return { versions: out, settled: false }
+  out.push({ field: field, by: by, at: String(a.at || ""), value: a.serverValue })
+  if (a.ownerOverride) return { versions: out, settled: true }
+
+  var settled = false
+  for (var j = 0; j < out.length; j++) {
+    var held = out[j] || {}
+    if (String(held.field || "") !== field) continue
+    if (!String(held.by || "").trim()) continue
+    if (!sameValue(held.value, a.serverValue)) return { versions: out, settled: false }
+    settled = true
+  }
+  return { versions: out, settled: settled }
+}
+
+/** The longest string `conflicts.resolution` may hold (migration 002). */
+var RESOLUTION_MAX = 200
+
+/**
+ * What goes in `conflicts.resolution` when a contest ends.
+ *
+ * Author and rev, and deliberately no timestamp: the row carries `updated`
+ * already, and a second copy of a time is the duplication class this tree
+ * fixes rather than adds. An empty author answers "" so the caller leaves the
+ * row open - a resolution nobody signed is not a resolution.
+ */
+function resolutionNote(args) {
+  var a = args && typeof args === "object" ? args : {}
+  var by = String(a.by || "").trim()
+  if (!by) return ""
+  var rev = Number(a.rev)
+  if (!isFinite(rev)) rev = 0
+  return ("settled by " + by + " at rev " + Math.floor(rev)).slice(0, RESOLUTION_MAX)
 }
 
 /**
@@ -345,6 +464,10 @@ module.exports = {
   decideRow: decideRow,
   participantsFrom: participantsFrom,
   contestedAfter: contestedAfter,
+  contestedWithout: contestedWithout,
+  decideConflictClose: decideConflictClose,
+  RESOLUTION_MAX: RESOLUTION_MAX,
+  resolutionNote: resolutionNote,
   decideConflictRow: decideConflictRow,
   pushConjuncts: pushConjuncts,
   pushAtoms: pushAtoms,

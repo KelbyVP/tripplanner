@@ -118,6 +118,11 @@ const BINDINGS = {
   "host/pb_hooks/sync_lib.js#1": {
     collection: null,
     fields: [],
+    why: "decideRow sorts the field names it proposed on, not rows",
+  },
+  "host/pb_hooks/sync_lib.js#2": {
+    collection: null,
+    fields: [],
     why: "contestedAfter sorts contested field names, not rows",
   },
   "host/pb_hooks/caption_lib.js#0": {

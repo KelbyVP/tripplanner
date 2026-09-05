@@ -372,6 +372,7 @@ try {
     "host/tests/tools/twin_parity.test.js",
     "host/tests/tools/ops_file_list.test.js",
     "host/tests/tools/test_list.test.js",
+    "host/tests/tools/gate_summary_parse.test.js",
     "host/tests/tools/domain_pack_validators.test.js",
     "host/tests/tools/duplication_gate.test.js",
     "host/tests/tools/local_instance.test.js",
@@ -439,12 +440,15 @@ try {
   if (Test-Path $testErr) { $outText += "`n" + (Get-Content $testErr -Raw) }
 
   # Fail closed: require parseable pass/fail counts. Never invent "15".
+  # Anchored to a whole TAP comment line at both ends, because -match is
+  # case-insensitive and an optional prefix let any prose win: a suite NAMED
+  # "... 6.9 pass 1" once set $passAssert to 1 over a green 3150/3150 run.
   $passAssert = $null
   $failAssert = $null
   $testsRun = $null
-  if ($outText -match '(?m)(?:^#\s*)?pass\s+(\d+)') { $passAssert = [int]$Matches[1] }
-  if ($outText -match '(?m)(?:^#\s*)?fail\s+(\d+)') { $failAssert = [int]$Matches[1] }
-  if ($outText -match '(?m)(?:^#\s*)?tests\s+(\d+)') { $testsRun = [int]$Matches[1] }
+  if ($outText -match '(?m)^#\s*pass\s+(\d+)\s*$') { $passAssert = [int]$Matches[1] }
+  if ($outText -match '(?m)^#\s*fail\s+(\d+)\s*$') { $failAssert = [int]$Matches[1] }
+  if ($outText -match '(?m)^#\s*tests\s+(\d+)\s*$') { $testsRun = [int]$Matches[1] }
 
   if ($null -eq $passAssert -or $null -eq $failAssert -or $null -eq $testsRun) {
     try { Stop-Process -Id $pbProc.Id -Force } catch {}
@@ -459,10 +463,12 @@ try {
     $testsRun -lt 1 -or
     $passAssert -ne $testsRun
   ) {
+    # The first failing TAP line, or the counts. NOT the first "Error: " in the
+    # output: that scrape once reported a diagnostic printed by a test that
+    # PASSED as the reason the run failed, and sent the reader after a fault
+    # that was not there.
     $reason = "tests failed (pass=$passAssert fail=$failAssert tests=$testsRun exit=$($testProc.ExitCode))"
     if ($outText -match "not ok \d+ - ([^\r\n]+)") {
-      $reason = $Matches[1].Trim()
-    } elseif ($outText -match "Error: ([^\r\n]+)") {
       $reason = $Matches[1].Trim()
     }
     try { Stop-Process -Id $pbProc.Id -Force } catch {}

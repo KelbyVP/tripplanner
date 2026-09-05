@@ -294,8 +294,12 @@ K-4 deploy of `021`.
 Recorded here so they are not mistaken for Kelby's list. All are buildable and are open findings on
 already-landed work:
 
-- `contested_fields` is unioned and never cleared, because no conflict-resolution path exists yet
-  (B-7 review).
+- ~~`contested_fields` is unioned and never cleared, because no conflict-resolution path exists yet
+  (B-7 review).~~ **Fixed 2026-09-04 (defect D-3):** a push reports the fields it wrote with
+  knowledge as proposals, `sync_lib.decideConflictClose` applies 6.9 pass 1's rule (agreement of
+  all participants, or a scope owner's override), the route stamps `conflicts.resolution` and
+  subtracts the settled fields, and a delete closes the conflict rows it would otherwise abandon.
+  The client half stays open: nothing paints `contested_fields` yet (TDD step 5.3).
 - The four sync routes have no live-server test (B-7 review).
 - The 200% text-scale matrix case cannot fail, because nothing paints with `Viewport.sp` (B-8
   review).

@@ -309,7 +309,8 @@ describe("POST /api/tp/register", () => {
 })
 
 describe("POST /api/tp/sync/push", () => {
-  function seedForPush(rev, values) {
+  function seedForPush(rev, values, standing) {
+    const was = standing || {}
     return makeApp({
       scopes: [
         {
@@ -326,9 +327,10 @@ describe("POST /api/tp/sync/push", () => {
           rev: rev,
           place_name: values.place_name,
           country: values.country,
+          contested_fields: was.contested_fields,
         },
       ],
-      conflicts: [],
+      conflicts: was.conflicts || [],
     })
   }
 
@@ -455,7 +457,217 @@ describe("POST /api/tp/sync/push", () => {
     )
     assert.deepEqual(out.payload.results, [])
   })
+
+  /**
+   * D-3. The merge shipped without its resolution half: `contested_fields` was
+   * unioned and never cleared and no code path ever wrote `conflicts.resolution`,
+   * so one conflict flagged a row for the life of the trip and every screen
+   * painting the flag painted a warning nobody could dismiss.
+   *
+   * 6.9 pass 1 owns the rule the route now applies: a write with knowledge is a
+   * PROPOSAL, and the contest ends on agreement of all participants or on a
+   * scope owner's override. `kelby` owns scopeA here and `jill` does not.
+   */
+  function openConflict(field, by, value) {
+    return {
+      id: "c_" + field,
+      scope: "scopeA",
+      created_by: by,
+      entity_ref: "days/day1",
+      field: field,
+      versions: [{ field: field, by: by, at: "t1", value: value }],
+      resolution: "",
+    }
+  }
+
+  function pushOne(app, who, row) {
+    return routes.postSyncPush(
+      makeEvent(app, {
+        auth: authUser(who),
+        body: { collection: "days", rows: [row] },
+      })
+    )
+  }
+
+  it("the contester agreeing with the server value clears the flag (expected)", () => {
+    const app = seedForPush(4, { place_name: "Halifax", country: "Canada" }, {
+      contested_fields: ["country", "place_name"],
+      conflicts: [
+        openConflict("place_name", "jill", "Halifax mine"),
+        openConflict("country", "jill", "Canada mine"),
+      ],
+    })
+    const out = pushOne(app, "jill", {
+      uuid: "day1",
+      user_id: "jill",
+      updated_at: "t2",
+      base_rev: 4,
+      changed: { place_name: { base: "Halifax", value: "Halifax" } },
+    })
+    assert.deepEqual(out.payload.results[0].proposed, ["__deleted", "place_name"])
+    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "place_name"])
+    // The field jill answered is no longer contested; the one she never touched is.
+    assert.deepEqual(
+      app.findRecordById("days", "day1").get("contested_fields"),
+      ["country"]
+    )
+    // The fake app runs no model hook, so `rev` is still the one the route read.
+    assert.equal(
+      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      "settled by jill at rev 4"
+    )
+    assert.equal(app.findRecordById("conflicts", "c_country").get("resolution"), "")
+    // Her standing version is replaced, not appended to.
+    assert.deepEqual(app.findRecordById("conflicts", "c_place_name").get("versions"), [
+      { field: "place_name", by: "jill", at: "t2", value: "Halifax" },
+    ])
+  })
+
+  it("the token signs the proposal, never the claimed user_id (expected)", () => {
+    const app = seedForPush(4, { place_name: "Halifax" }, {
+      contested_fields: ["place_name"],
+      conflicts: [openConflict("place_name", "jill", "Halifax mine")],
+    })
+    const out = pushOne(app, "jill", {
+      uuid: "day1",
+      user_id: "someone_else",
+      updated_at: "t2",
+      base_rev: 4,
+      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+    })
+    // A claimed author would otherwise add a participant nobody authenticated,
+    // and sign a settlement in that name.
+    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "place_name"])
+    const row = app.findRecordById("conflicts", "c_place_name")
+    assert.equal(row.get("versions").length, 1)
+    assert.equal(row.get("versions")[0].by, "jill")
+    assert.equal(row.get("resolution"), "settled by jill at rev 4")
+  })
+
+  it("a non-owner leaves another participant's disagreement standing (expected)", () => {
+    const app = seedForPush(4, { place_name: "Halifax" }, {
+      contested_fields: ["place_name"],
+      conflicts: [openConflict("place_name", "jill", "Halifax mine")],
+    })
+    // scopeA's members are kelby and jill; only kelby owns it. Take the override
+    // away so this is an ordinary participant's write.
+    app.findRecordById("scopes", "scopeA").set("owners", [])
+    const out = pushOne(app, "kelby", {
+      uuid: "day1",
+      user_id: "kelby",
+      updated_at: "t2",
+      base_rev: 4,
+      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+    })
+    assert.deepEqual(out.payload.results[0].settled, ["__deleted"])
+    assert.deepEqual(
+      app.findRecordById("days", "day1").get("contested_fields"),
+      ["place_name"]
+    )
+    assert.equal(app.findRecordById("conflicts", "c_place_name").get("resolution"), "")
+    // The proposal is recorded even though it did not settle: 6.9's sheet shows
+    // both faces, so a write that answers nothing still has to appear.
+    assert.equal(
+      app.findRecordById("conflicts", "c_place_name").get("versions").length,
+      2
+    )
+  })
+
+  it("a scope owner overrides an outstanding disagreement (expected)", () => {
+    const app = seedForPush(4, { place_name: "Halifax" }, {
+      contested_fields: ["place_name"],
+      conflicts: [openConflict("place_name", "jill", "Halifax mine")],
+    })
+    const out = pushOne(app, "kelby", {
+      uuid: "day1",
+      user_id: "kelby",
+      updated_at: "t2",
+      base_rev: 4,
+      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+    })
+    assert.deepEqual(out.payload.results[0].settled, ["__deleted", "place_name"])
+    assert.deepEqual(app.findRecordById("days", "day1").get("contested_fields"), [])
+    assert.equal(
+      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      "settled by kelby at rev 4"
+    )
+  })
+
+  it("keeps the author who settled a contest already over (edge)", () => {
+    const settled = openConflict("place_name", "jill", "Halifax mine")
+    settled.resolution = "settled by jill at rev 2"
+    const app = seedForPush(4, { place_name: "Halifax" }, {
+      contested_fields: ["place_name"],
+      conflicts: [settled],
+    })
+    pushOne(app, "kelby", {
+      uuid: "day1",
+      user_id: "kelby",
+      base_rev: 4,
+      changed: { place_name: { base: "Halifax", value: "Halifax NS" } },
+    })
+    assert.equal(
+      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      "settled by jill at rev 2"
+    )
+    // Nothing is left open on that field, so the flag goes with it.
+    assert.deepEqual(app.findRecordById("days", "day1").get("contested_fields"), [])
+  })
+
+  it("a delete closes the conflicts it leaves behind (edge)", () => {
+    const app = seedForPush(4, { place_name: "Halifax" }, {
+      contested_fields: ["place_name"],
+      conflicts: [
+        openConflict("place_name", "jill", "Halifax mine"),
+        openConflict("__deleted", "jill", true),
+      ],
+    })
+    const out = pushOne(app, "kelby", {
+      uuid: "day1",
+      user_id: "kelby",
+      base_rev: 4,
+      deleted: true,
+    })
+    assert.equal(out.payload.results[0].outcome, syncLib.DELETE)
+    // The row is gone, so a conflict left open would point at nothing and could
+    // never be answered by any later write.
+    assert.equal(
+      app.findRecordById("conflicts", "c_place_name").get("resolution"),
+      "settled by kelby at rev 4"
+    )
+    assert.equal(
+      app.findRecordById("conflicts", "c___deleted").get("resolution"),
+      "settled by kelby at rev 4"
+    )
+  })
+
+  it("an uninformed write proposes nothing and settles nothing (edge)", () => {
+    const app = seedForPush(9, { place_name: "Halifax", country: "Canada" }, {
+      contested_fields: ["country", "place_name"],
+      conflicts: [
+        openConflict("place_name", "jill", "Halifax mine"),
+        openConflict("country", "jill", "Canada mine"),
+      ],
+    })
+    const out = pushOne(app, "kelby", {
+      uuid: "day1",
+      user_id: "kelby",
+      base_rev: 4,
+      changed: { country: { base: "elsewhere", value: "Canada CA" } },
+    })
+    // INDEPENDENT: this writer never saw rev 9, so its write answers nothing -
+    // not even for an owner, who has nothing to override without knowing what
+    // is being overridden.
+    assert.deepEqual(out.payload.results[0].proposed, [])
+    assert.deepEqual(out.payload.results[0].settled, [])
+    assert.deepEqual(
+      app.findRecordById("days", "day1").get("contested_fields"),
+      ["country", "place_name"]
+    )
+    assert.equal(app.findRecordById("conflicts", "c_country").get("resolution"), "")
+  })
 })
+
 
 /**
  * The push gate (review of step 1.14).

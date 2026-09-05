@@ -248,14 +248,11 @@ function callerFacts(app, userId, record, scopeId) {
  * out of RULES. A collection TEMPLATE_OF does not name, or a template that
  * publishes no rule for the action, refuses.
  */
-function mayPush(app, userId, collection, record, scopeId, action) {
+function mayPush(collection, action, facts) {
   var rules = require("./collection_rules.js")
   var conjuncts = syncLib.pushConjuncts(rules.TEMPLATE_OF[collection], action)
   if (!conjuncts) return false
-  return syncLib.satisfiedBy(
-    conjuncts,
-    callerFacts(app, userId, record, scopeId)
-  )
+  return syncLib.satisfiedBy(conjuncts, facts)
 }
 
 /**
@@ -284,7 +281,10 @@ function pushOne(app, userId, collection, envelope) {
   if (!record) return { uuid: id, outcome: "missing" }
 
   var scopeId = scopeLib.asId(record.get("scope"))
-  if (!mayPush(app, userId, collection, record, scopeId, "update")) {
+  // Read once. The gate asks about members, editors, authorship and the device
+  // owner; 6.9's conflict override asks the same lookup about owners.
+  var facts = callerFacts(app, userId, record, scopeId)
+  if (!mayPush(collection, "update", facts)) {
     return { uuid: id, outcome: "forbidden" }
   }
 
@@ -300,12 +300,26 @@ function pushOne(app, userId, collection, envelope) {
     values: serverValues,
   })
 
+  var who = {
+    by: userId,
+    at: String(envelope.updated_at || ""),
+    // The rev the writer saw and decided against, read before the save that
+    // bumps it. `base_rev` equals it on every push that can settle anything.
+    rev: record.get("rev"),
+    owner: !!facts.owners,
+  }
+
   if (decided.outcome === syncLib.DELETE) {
     // A delete is its own rule. T6 publishes none, because product-spec 13.2
     // makes a conflict the record that preserves every version.
-    if (!mayPush(app, userId, collection, record, scopeId, "delete")) {
+    if (!mayPush(collection, "delete", facts)) {
       return { uuid: id, outcome: "forbidden" }
     }
+    // Close first: after the delete the row is gone, and a conflict row left
+    // open would point at nothing and could never be answered by any later
+    // write, since every proposal is a write to the row that no longer exists.
+    // That is the D-3 defect in its permanent form.
+    closeAllConflicts(app, entityRef(collection, record), who)
     app.delete(record)
     return { uuid: id, outcome: syncLib.DELETE }
   }
@@ -314,12 +328,20 @@ function pushOne(app, userId, collection, envelope) {
   for (var j = 0; j < applied.length; j++) {
     record.set(applied[j], decided.apply[applied[j]])
   }
-  if (decided.conflicts.length) {
-    record.set(
-      "contested_fields",
-      syncLib.contestedAfter(record.get("contested_fields"), decided.conflicts)
+  // Settle before the save, not after: the conflict rows are separate records,
+  // and a second save of this one would be a second server-incremented rev for
+  // one push.
+  var settled = settleProposed(app, entityRef(collection, record), decided, who, record)
+  // Union in what this push contests, subtract what it settled. The union
+  // shipped without the subtraction (D-3), so one conflict flagged a row for
+  // the life of the trip and the warning could not be dismissed.
+  record.set(
+    "contested_fields",
+    syncLib.contestedWithout(
+      syncLib.contestedAfter(record.get("contested_fields"), decided.conflicts),
+      settled
     )
-  }
+  )
   app.save(record)
 
   if (decided.conflicts.length) {
@@ -330,6 +352,99 @@ function pushOne(app, userId, collection, envelope) {
     outcome: decided.outcome,
     applied: applied,
     contested: decided.conflicts,
+    proposed: decided.proposed,
+    settled: settled,
+  }
+}
+
+/** The `conflicts.entity_ref` of one row, written in exactly one place. */
+function entityRef(collection, record) {
+  return collection + "/" + String(record.id)
+}
+
+/**
+ * The conflict rows on one entity that nobody has settled yet.
+ *
+ * The filter asks by `entity_ref` alone and narrows in JS, because a
+ * hand-built multi-clause filter string would be a second place for the shape
+ * of a conflict row to live.
+ */
+function openConflicts(app, ref) {
+  var rows = app.findRecordsByFilter(
+    "conflicts",
+    "entity_ref = {:r}",
+    "field",
+    500,
+    0,
+    { r: ref }
+  )
+  var out = []
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].get("resolution") || "").trim()) continue
+    out.push(rows[i])
+  }
+  return out
+}
+
+/**
+ * Record this push's proposals, and answer which fields are no longer
+ * contested.
+ *
+ * 6.9 pass 1: a write with knowledge is a PROPOSAL, and the contest ends on
+ * agreement of all participants or on a scope owner's override.
+ * `sync_lib.decideConflictClose` is the only author of that rule; this function
+ * finds the rows it applies to and writes its answer.
+ *
+ * A proposed field with no open conflict row left is settled by definition -
+ * there is nothing contesting it - which is also what clears a flag whose rows
+ * somebody else already resolved.
+ */
+function settleProposed(app, ref, decided, who, record) {
+  if (!decided.proposed.length) return []
+  var note = syncLib.resolutionNote({ by: who.by, rev: who.rev })
+  var wanted = {}
+  for (var i = 0; i < decided.proposed.length; i++) wanted[decided.proposed[i]] = true
+  var rows = openConflicts(app, ref)
+  var stillOpen = {}
+  for (var j = 0; j < rows.length; j++) {
+    var row = rows[j]
+    var field = String(row.get("field") || "")
+    if (!wanted[field]) continue
+    var close = syncLib.decideConflictClose({
+      versions: row.get("versions"),
+      field: field,
+      by: who.by,
+      at: who.at,
+      // The row is not deleted on this path, so the standing answer to the
+      // delete question is "no", and every other field's is the value the
+      // record now carries.
+      serverValue: field === syncLib.DELETED_FIELD ? false : record.get(field),
+      ownerOverride: who.owner,
+    })
+    row.set("versions", close.versions)
+    if (close.settled && note) row.set("resolution", note)
+    else stillOpen[field] = true
+    app.save(row)
+  }
+  var settled = []
+  for (var k = 0; k < decided.proposed.length; k++) {
+    if (!stillOpen[decided.proposed[k]]) settled.push(decided.proposed[k])
+  }
+  return settled
+}
+
+/**
+ * Close every open conflict on an entity that is about to stop existing.
+ *
+ * No proposal is recorded, because there is nothing left to propose about.
+ */
+function closeAllConflicts(app, ref, who) {
+  var note = syncLib.resolutionNote({ by: who.by, rev: who.rev })
+  if (!note) return
+  var rows = openConflicts(app, ref)
+  for (var i = 0; i < rows.length; i++) {
+    rows[i].set("resolution", note)
+    app.save(rows[i])
   }
 }
 
@@ -347,7 +462,7 @@ function writeConflicts(app, collection, record, decided) {
     var row = new Record(conflictsCollection)
     row.set("scope", scopeLib.asId(record.get("scope")))
     row.set("created_by", decided.versions[i].by)
-    row.set("entity_ref", collection + "/" + String(record.id))
+    row.set("entity_ref", entityRef(collection, record))
     row.set("field", field)
     row.set("versions", decided.versions.filter(byField(field)))
     app.save(row)

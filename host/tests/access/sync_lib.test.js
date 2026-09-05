@@ -318,3 +318,201 @@ describe("pushConjuncts (the update and delete rules, as a decision)", () => {
     assert.equal(sync.satisfiedBy([], { members: true }), false)
   })
 })
+
+/**
+ * D-3: the resolution half of the conflict mechanism.
+ *
+ * Phase 1 built the merge and stopped. `contested_fields` was unioned and never
+ * cleared and nothing ever wrote `conflicts.resolution`, so the first conflict
+ * on a row flagged it for the life of the trip and a screen painting that flag
+ * painted a warning nobody could dismiss.
+ *
+ * The rule is 6.9 pass 1, not an invention: "A tap is a PROPOSAL, not a
+ * resolution. Agreement of all participants, or owner override, clears
+ * contested." So a push proposes on the fields it wrote with knowledge -
+ * SEQUENTIAL (its base_rev is the server rev, so it saw every version) and
+ * CONVERGENT (both sides already hold that value) - and the contest ends only
+ * when every standing proposal is the value the server now holds, or a scope
+ * owner overrides. INDEPENDENT proposes nothing: its writer never saw the rev
+ * that made the row contested.
+ */
+describe("resolution - what ends a contest (D-3, 6.9 pass 1)", () => {
+  it("an informed write proposes on every field it names, and on the delete question (expected)", () => {
+    const out = sync.decideRow(
+      {
+        user_id: "u1",
+        base_rev: 7,
+        changed: {
+          place_name: { base: "Halifax", value: "Halifax NS" },
+          country: { base: "Canada", value: "Canada CA" },
+        },
+      },
+      { rev: 7, values: { place_name: "Halifax", country: "Canada" } }
+    )
+    assert.equal(out.outcome, sync.SEQUENTIAL)
+    // A writer at the current rev saw the delete contest and did not delete, so
+    // it has spoken to `__deleted` as well.
+    assert.deepEqual(out.proposed, [sync.DELETED_FIELD, "country", "place_name"])
+  })
+
+  it("a convergent field is a proposal and an independent one is not (expected)", () => {
+    const out = sync.decideRow(
+      {
+        user_id: "u1",
+        base_rev: 4,
+        changed: {
+          place_name: { base: "old", value: "Halifax" },
+          country: { base: "Canada", value: "Canada NS" },
+        },
+      },
+      { rev: 9, values: { place_name: "Halifax", country: "Canada" } }
+    )
+    assert.deepEqual(out.proposed, ["place_name"])
+    assert.deepEqual(Object.keys(out.apply), ["country"])
+    assert.deepEqual(out.conflicts, [])
+  })
+
+  it("a contested push and a delete propose nothing (edge)", () => {
+    const contested = sync.decideRow(
+      { user_id: "u1", base_rev: 4, changed: { place_name: { base: "old", value: "mine" } } },
+      { rev: 9, values: { place_name: "theirs" } }
+    )
+    assert.deepEqual(contested.conflicts, ["place_name"])
+    assert.deepEqual(contested.proposed, [])
+    assert.deepEqual(
+      sync.decideRow({ user_id: "u1", base_rev: 4, deleted: true }, { rev: 9, values: {} }).proposed,
+      []
+    )
+    assert.deepEqual(
+      sync.decideRow(
+        { user_id: "u1", base_rev: 9, changed: { place_name: { base: "a", value: "b" } } },
+        { rev: 9, deleted: true, values: {} }
+      ).proposed,
+      []
+    )
+    const informedDelete = sync.decideRow(
+      { user_id: "u1", base_rev: 9, deleted: true },
+      { rev: 9, values: {} }
+    )
+    assert.equal(informedDelete.outcome, sync.DELETE)
+    assert.deepEqual(informedDelete.proposed, [])
+  })
+
+  it("the contester agreeing with the server value ends the contest (expected)", () => {
+    const out = sync.decideConflictClose({
+      versions: [{ field: "place_name", by: "jill", at: "t1", value: "Halifax mine" }],
+      field: "place_name",
+      by: "jill",
+      at: "t2",
+      serverValue: "Halifax",
+    })
+    // Latest proposal wins: jill has one standing version, not two.
+    assert.deepEqual(out.versions, [
+      { field: "place_name", by: "jill", at: "t2", value: "Halifax" },
+    ])
+    assert.equal(out.settled, true)
+  })
+
+  it("a third party's proposal leaves the other participant's disagreement standing (expected)", () => {
+    const out = sync.decideConflictClose({
+      versions: [{ field: "place_name", by: "jill", at: "t1", value: "Halifax mine" }],
+      field: "place_name",
+      by: "kelby",
+      at: "t2",
+      serverValue: "Halifax NS",
+    })
+    assert.equal(out.settled, false)
+    assert.equal(out.versions.length, 2)
+    // A tap is a proposal: kelby's write is recorded so the sheet can show it.
+    assert.deepEqual(out.versions[1], {
+      field: "place_name",
+      by: "kelby",
+      at: "t2",
+      value: "Halifax NS",
+    })
+  })
+
+  it("a scope owner overrides an outstanding disagreement (expected)", () => {
+    const out = sync.decideConflictClose({
+      versions: [{ field: "place_name", by: "jill", at: "t1", value: "Halifax mine" }],
+      field: "place_name",
+      by: "kelby",
+      at: "t2",
+      serverValue: "Halifax NS",
+      ownerOverride: true,
+    })
+    assert.equal(out.settled, true)
+  })
+
+  it("leaves another field's versions alone and refuses to settle an unsigned row (edge)", () => {
+    const other = { field: "country", by: "jill", at: "t0", value: "Canada" }
+    const out = sync.decideConflictClose({
+      versions: [other, { field: "place_name", by: "jill", at: "t1", value: "mine" }],
+      field: "place_name",
+      by: "jill",
+      at: "t2",
+      serverValue: "mine",
+    })
+    assert.deepEqual(out.versions[0], other)
+    assert.equal(out.settled, true)
+
+    // A proposal with no author signs nothing, so nothing is settled by it.
+    const unsigned = sync.decideConflictClose({
+      versions: [{ field: "place_name", by: "jill", at: "t1", value: "mine" }],
+      field: "place_name",
+      by: "  ",
+      serverValue: "mine",
+    })
+    assert.equal(unsigned.versions.length, 1)
+    assert.equal(unsigned.settled, false)
+    // A row carrying no version of this field at all settles nothing either.
+    assert.equal(
+      sync.decideConflictClose({ versions: [], field: "f", by: "", serverValue: 1 }).settled,
+      false
+    )
+  })
+
+  it("reads the stored versions in every json shape and tolerates junk (edge)", () => {
+    const stored = '[{"field":"place_name","by":"jill","at":"t1","value":"mine"}]'
+    assert.equal(
+      sync.decideConflictClose({
+        versions: stored,
+        field: "place_name",
+        by: "jill",
+        at: "t2",
+        serverValue: "mine",
+      }).settled,
+      true
+    )
+    const out = sync.decideConflictClose({
+      versions: [null, { by: "  " }],
+      field: "place_name",
+      by: "jill",
+      at: "t2",
+      serverValue: "mine",
+    })
+    assert.equal(out.settled, true)
+    assert.equal(out.versions.length, 3)
+    assert.equal(sync.decideConflictClose(null).settled, false)
+  })
+
+  it("contestedWithout drops the settled names in every stored json shape (edge)", () => {
+    assert.deepEqual(sync.contestedWithout(["b", "a"], ["a"]), ["b"])
+    assert.deepEqual(sync.contestedWithout('["a","b"]', ["b", "", null]), ["a"])
+    assert.deepEqual(sync.contestedWithout(["a"], ["a"]), [])
+    assert.deepEqual(sync.contestedWithout(null, ["a"]), [])
+    assert.deepEqual(sync.contestedWithout(["a"], null), ["a"])
+    const bytes = [...'["a","b"]'].map((c) => c.charCodeAt(0))
+    assert.deepEqual(sync.contestedWithout(bytes, ["a"]), ["b"])
+  })
+
+  it("resolutionNote names the author and the rev, and refuses no author (error)", () => {
+    assert.equal(sync.resolutionNote({ by: "u1", rev: 7 }), "settled by u1 at rev 7")
+    // No second copy of the time: the conflicts row carries `updated`.
+    assert.ok(sync.resolutionNote({ by: "u1", rev: 7 }).indexOf("T") < 0)
+    assert.equal(sync.resolutionNote({ by: "  ", rev: 7 }), "")
+    assert.equal(sync.resolutionNote({ by: "u1", rev: "junk" }), "settled by u1 at rev 0")
+    assert.equal(sync.resolutionNote(null), "")
+    assert.ok(sync.resolutionNote({ by: "u".repeat(400), rev: 7 }).length <= 200)
+  })
+})
