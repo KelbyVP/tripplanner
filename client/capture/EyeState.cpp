@@ -4,9 +4,53 @@
 
 #include <QBuffer>
 #include <QImage>
+#include <QImageReader>
 #include <QRect>
+#include <QSize>
 
 #include <algorithm>
+
+// The detector letterboxes its input to the model's own tensor edge -- 320x320 for the
+// vendored yunet.onnx (OnnxFaceBackend::detect). The scan used to hand this stage
+// `LibraryItem::thumbnail`, 64 px on the long edge and JPEG 70, a replica built for the block
+// hash and the chip; by the time YuNet saw it, it was a 5x upscale of that replica. W1
+// measured the cost over 413 photographs on 2026-09-03: a face was found on the thumbnail in
+// 33 frames (8.0%) against 248 (60.0%) on the frame itself. 320 is the whole of what the
+// detector reads and not one pixel more -- going past it only decodes detail the letterbox is
+// about to throw away.
+int eyeStageMinLongEdge()
+{
+    return 320;
+}
+
+QByteArray eyeStageImage(const QByteArray &full)
+{
+    if (full.isEmpty())
+        return {};
+    const int edge = eyeStageMinLongEdge();
+    QBuffer source;
+    source.setData(full);
+    source.open(QIODevice::ReadOnly);
+    QImageReader reader(&source);
+    const QSize size = reader.size();
+    // Already at or under the detector's edge, or bytes no reader can size at all: this is a
+    // resizer, not a validator. Passing them straight through spends no JPEG generation and
+    // leaves the detector answering exactly as it would have.
+    if (qMax(size.width(), size.height()) <= edge)
+        return full;
+    QSize want = size;
+    want.scale(edge, edge, Qt::KeepAspectRatio);
+    reader.setScaledSize(QSize(qMax(1, want.width()), qMax(1, want.height())));
+    const QImage img = reader.read();
+    // Whatever the reader recovers goes over at the edge. A read that recovers nothing at all
+    // saves nothing, and hasClosedEye() reads empty bytes as no face -- fail-closed, and the
+    // same answer the oversized original would have earned.
+    QByteArray out;
+    QBuffer sink(&out);
+    sink.open(QIODevice::WriteOnly);
+    img.save(&sink, "JPEG", 92);
+    return out;
+}
 
 void EyeState::setDetector(FaceDetector *detector)
 {

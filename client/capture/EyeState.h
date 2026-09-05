@@ -12,6 +12,12 @@ public:
     virtual bool isClosed(const QByteArray &crop) const = 0;
 };
 
+/// The long edge the face detector's own letterbox pads to.
+int eyeStageMinLongEdge();
+
+/// The image stage 1 must hand the detector.
+QByteArray eyeStageImage(const QByteArray &full);
+
 class EyeState
 {
 public:

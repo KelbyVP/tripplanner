@@ -3,6 +3,7 @@
 #include "JsonFileStore.h"
 #include "capture/CaptureClock.h"
 #include "capture/CaptureHash.h"
+#include "capture/EyeState.h"
 
 #include <QDir>
 #include <QHash>
@@ -58,6 +59,21 @@ bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState 
         return item.dateAddedMs > mark - k48hMs;
     }
     return item.generationAdded > state.generationAdded();
+}
+
+/// D-19. Stage 1 reads the frame, never `LibraryItem::thumbnail`: that is a 64 px JPEG-70
+/// replica built for the block hash and the chip, and W1 measured YuNet finding a face on it
+/// in 33 of 413 frames (8.0%) against 248 of 413 (60.0%) on the frame. `eyeStageImage` decodes
+/// only as far as the detector's own letterbox edge, so the second decode this costs is a
+/// fraction of a full one. K38: enumerate is allowed to leave bytes empty, so the frame comes
+/// through the same seam approve opens.
+QByteArray eyeStageBytesFor(const ScanOffer &offer, LibraryScanner *scanner)
+{
+    if (!offer.item.bytes.isEmpty())
+        return eyeStageImage(offer.item.bytes);
+    if (!scanner)
+        return {};
+    return eyeStageImage(scanner->loadBytes(offer.key));
 }
 
 DayStamp stampFrom(const BindResult &bind, const MediaInstant &instant)
@@ -239,17 +255,24 @@ ScanGateResult LibraryScan::open()
     for (const DuplicateGroup &g : groups) {
         QVector<FrameScoreInput> scores;
         QHash<QString, ScanOffer> byKey;
+        // The eye stage costs a decode of the frame per member and can only ever move a
+        // winner inside a set that has a rival: suggestFrames on one input returns that
+        // input whatever the flag says. A group of one is charged nothing.
+        const bool eyeCanMove = m_eye && g.ids.size() > 1;
         for (const ScanOffer &offer : m_offers) {
             if (!g.ids.contains(offer.key))
                 continue;
             byKey.insert(offer.key, offer);
             FrameScoreInput s;
             s.id = offer.key;
+            // Sharpness stays on the thumbnail. It is a comparison inside one group, every
+            // member of which is measured at the same scale, and W1's 41-group reading of the
+            // ranking was taken there; moving it is a change no measurement covers yet.
             s.laplacian = laplacianVariance(QImage::fromData(offer.item.thumbnail));
             s.bytes = offer.item.bytesSize;
             s.instant = offer.instant.utc;
-            if (m_eye)
-                s.closedEye = m_eye->hasClosedEye(offer.item.thumbnail);
+            if (eyeCanMove)
+                s.closedEye = m_eye->hasClosedEye(eyeStageBytesFor(offer, m_scanner));
             scores.append(s);
         }
         const FrameSuggestion sug = suggestFrames(scores);

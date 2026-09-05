@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QImageReader>
 #include <QTimeZone>
 
 #include "capture/EyeState.h"
@@ -24,6 +25,31 @@ const char kOcecModelPath[] = "app/assets/models/ocec.onnx";
 QDateTime utcAt(int s)
 {
     return QDateTime(QDate(2026, 9, 28), QTime(14, 3, s), QTimeZone::UTC);
+}
+
+QByteArray encoded(const QImage &img, const char *format, int quality = -1)
+{
+    QByteArray bytes;
+    QBuffer buf(&bytes);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, format, quality);
+    return bytes;
+}
+
+QByteArray jpegOf(int w, int h)
+{
+    QImage img(w, h, QImage::Format_RGB32);
+    img.fill(Qt::darkCyan);
+    for (int y = 0; y < h; y += 3)
+        img.setPixel(0, y, 0xFFFFFF);
+    return encoded(img, "JPEG", 92);
+}
+
+QByteArray pngOf(int w, int h)
+{
+    QImage img(w, h, QImage::Format_RGB32);
+    img.fill(Qt::blue);
+    return encoded(img, "PNG");
 }
 
 QByteArray readRepo(const QString &relative)
@@ -49,6 +75,8 @@ private slots:
     void ctestNeverLoadsOcec();
     void ocecBackendIsAppOnly();
     void theModelAnswersOpenNotClosed();
+    void theEyeStageDecodesAtTheDetectorEdge();
+    void theDetectorEdgeIsTheModelInputEdge();
     void coverageEdges();
 };
 
@@ -73,6 +101,69 @@ void TstEyeState::theModelAnswersOpenNotClosed()
              "closed is the complement of prob_open");
     QVERIFY2(!backend.contains("data[0] > 0.5f"),
              "returning prob_open from isClosed() inverts the eye stage");
+}
+
+// D-19. The scan handed this stage `offer.item.thumbnail` -- 64 px on the long edge, JPEG 70,
+// a replica built for the block hash and the chip. The detector letterboxes to 320, so that is
+// a 5x upscale of a thumbnail by the time YuNet sees it, and W1 measured what it costs over 413
+// photographs on 2026-09-03: a face found on the thumbnail in 33 frames (8.0%) against 248
+// (60.0%) on the frame itself. Stage 1 gets the detector's whole input now.
+void TstEyeState::theEyeStageDecodesAtTheDetectorEdge()
+{
+    const QByteArray big = jpegOf(1024, 768);
+    const QImage staged = QImage::fromData(eyeStageImage(big));
+    QVERIFY2(!staged.isNull(), "the eye stage handed the detector bytes it cannot decode");
+    QCOMPARE(qMax(staged.width(), staged.height()), eyeStageMinLongEdge());
+    QCOMPARE(staged.width(), 320);
+    QCOMPARE(staged.height(), 240);
+
+    // Never an upscale. A frame already at or under the edge is its own input, and
+    // re-encoding it would spend a JPEG generation on pixels the letterbox pads anyway.
+    const QByteArray small = jpegOf(64, 48);
+    QCOMPARE(eyeStageImage(small), small);
+    const QByteArray exact = jpegOf(320, 320);
+    QCOMPARE(eyeStageImage(exact), exact);
+
+    QVERIFY(eyeStageImage({}).isEmpty());
+
+    // A resizer, not a validator: bytes no reader can size pass through untouched and the
+    // detector answers on them exactly as it does today.
+    const QByteArray junk = QByteArrayLiteral("not an image");
+    QCOMPARE(eyeStageImage(junk), junk);
+
+    // A header that sizes over a body that will not fully decode. A JPEG carries its
+    // dimensions in SOF0, so the reader sizes it before it ever touches the entropy-coded
+    // scan; cutting the file just inside SOS leaves exactly that split. Whatever libjpeg
+    // recovers is handed over at the edge -- the oversized original never passes through.
+    QByteArray sosMarker;
+    sosMarker.append(char(0xFF));
+    sosMarker.append(char(0xDA));
+    const int sos = big.indexOf(sosMarker);
+    QVERIFY2(sos > 0, "the fixture JPEG has no start-of-scan marker");
+    QByteArray broken = big.left(sos + 16);
+    QBuffer brokenBuf(&broken);
+    QVERIFY(brokenBuf.open(QIODevice::ReadOnly));
+    QCOMPARE(QImageReader(&brokenBuf).size(), QSize(1024, 768));
+    const QByteArray staged2 = eyeStageImage(broken);
+    QVERIFY2(staged2 != broken, "a damaged frame must not pass through at its own size");
+    const QImage recovered = QImage::fromData(staged2);
+    QVERIFY2(!recovered.isNull(), "the reader recovered nothing from the truncated scan");
+    QCOMPARE(qMax(recovered.width(), recovered.height()), eyeStageMinLongEdge());
+}
+
+// The edge is the detector's, not a number of this file's own choosing. A model swap that
+// moves the letterbox has to move this with it, and the gate says so.
+void TstEyeState::theDetectorEdgeIsTheModelInputEdge()
+{
+    const QByteArray backend = readRepo(QStringLiteral("client/faces/OnnxFaceBackend.cpp"));
+    QVERIFY2(!backend.isEmpty(), "the detector source is missing");
+    QVERIFY2(backend.contains("int inH = 320;") && backend.contains("int inW = 320;"),
+             "the detector letterbox edge moved; eyeStageMinLongEdge() must follow it");
+    QCOMPARE(eyeStageMinLongEdge(), 320);
+
+    const QByteArray source = readRepo(QStringLiteral("client/capture/EyeState.cpp"));
+    QVERIFY2(source.contains("8.0%") && source.contains("60.0%"),
+             "the measurement that set the edge must be cited where the edge lives");
 }
 
 void TstEyeState::closedEyeLosesToOpenEvenIfLessSharp()

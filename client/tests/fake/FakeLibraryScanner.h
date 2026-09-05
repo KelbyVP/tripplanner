@@ -2,6 +2,8 @@
 
 #include "capture/LibraryScanner.h"
 
+#include <QHash>
+
 /// Injectable LibraryScanner. ctest never talks to MediaStore.
 class FakeLibraryScanner : public LibraryScanner
 {
@@ -29,10 +31,16 @@ public:
     int apiLevel() const override { return api; }
     QVector<LibraryItem> enumerate() const override { return all; }
 
+    /// K38: enumerate may hand back metadata with empty bytes. This is what opening the
+    /// URI would then yield, keyed by item key.
+    QHash<QString, QByteArray> fullBytes;
+
     QByteArray loadBytes(const QString &key) const override
     {
         ++loadCount;
         lastLoadKey = key;
+        if (fullBytes.contains(key))
+            return fullBytes.value(key);
         for (const LibraryItem &item : all) {
             if (item.key == key)
                 return item.bytes;

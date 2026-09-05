@@ -9,10 +9,13 @@ class FakeFaceDetector : public FaceDetector
 public:
     int calls{0};
     QVector<DetectedFace> next;
+    /// Every image the detector was handed, so a caller can be held to the size it fed.
+    QVector<QByteArray> seen;
 
-    QVector<DetectedFace> detect(const QByteArray &) override
+    QVector<DetectedFace> detect(const QByteArray &image) override
     {
         ++calls;
+        seen.append(image);
         return next;
     }
 };

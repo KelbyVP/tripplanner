@@ -18,6 +18,7 @@
 #include "capture/AndroidLibraryScanner.h"
 #include "capture/CaptureController.h"
 #include "capture/CaptureSources.h"
+#include "capture/EyeState.h"
 #include "capture/FolderLibraryScanner.h"
 #include "capture/LibraryScanner.h"
 #include "capture/MediaInstant.h"
@@ -324,6 +325,9 @@ private slots:
     void scanOnOpenToastsOnCapture();
     void androidDeniedFallsBackToPicker();
     void rankFillsShortlistOnEveryNeedsDayOffer();
+    void theEyeStageReadsTheFrameNotTheThumbnail();
+    void aLoneFrameNeverPaysForTheEyeStage();
+    void theEyeStageOpensTheFrameEnumerateLeftEmpty();
     void coverageEdges();
 };
 
@@ -1178,6 +1182,106 @@ void TstLibraryScan::rankFillsShortlistOnEveryNeedsDayOffer()
     const QByteArray hdr = readRepo(QStringLiteral("client/capture/CaptureController.h"));
     QVERIFY(!hdr.contains("shortlistChips"));
     QVERIFY(!hdr.contains("applyShortlist"));
+}
+
+
+namespace {
+
+/// Two frames three seconds apart off one solid ground: the block hash puts them in one
+/// group, so the eye stage has a winner it can actually move.
+struct EyeRig {
+    FakeFaceDetector detector;
+    FakeEyeClassifier eyes;
+    EyeState eye;
+
+    EyeRig()
+    {
+        DetectedFace face;
+        face.w = 10;
+        face.h = 10;
+        detector.next = {face};
+        eye.setDetector(&detector);
+        eye.setClassifier(&eyes);
+    }
+};
+
+} // namespace
+
+// D-19. `LibraryScan::open()` scored the eye stage on `offer.item.thumbnail`, 64 px on the
+// long edge and JPEG 70. The detector letterboxes to 320, so that thumbnail reached YuNet as
+// a 5x upscale, and W1 measured a face found on it in 33 of 413 frames (8.0%) against 248 of
+// 413 (60.0%) on the frame. Stage 1 reads the frame now, decoded at the detector's own edge.
+void TstLibraryScan::theEyeStageReadsTheFrameNotTheThumbnail()
+{
+    Harness h;
+    LibraryItem a = photoItem(QStringLiteral("a"), 3, utc(9, 28),
+                              jpegFill(Qt::red, 900, 675, "a"));
+    LibraryItem b = photoItem(QStringLiteral("b"), 4, utc(9, 28),
+                              jpegFill(Qt::red, 900, 675, "b"));
+    a.thumbnail = jpegFill(Qt::red, 64, 48, "a");
+    b.thumbnail = jpegFill(Qt::red, 64, 48, "b");
+    h.scanner.all = {a, b};
+
+    EyeRig rig;
+    h.scan.setEye(&rig.eye);
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+
+    QCOMPARE(rig.detector.calls, 2);
+    for (const QByteArray &seen : rig.detector.seen) {
+        const QImage img = QImage::fromData(seen);
+        QVERIFY2(!img.isNull(), "the eye stage was handed bytes it could not decode");
+        QCOMPARE(qMax(img.width(), img.height()), eyeStageMinLongEdge());
+    }
+}
+
+// The stage only ever moves a winner inside a set that has a rival, and it costs a decode of
+// the frame per member. A group of one is charged nothing.
+void TstLibraryScan::aLoneFrameNeverPaysForTheEyeStage()
+{
+    Harness h;
+    LibraryItem solo = photoItem(QStringLiteral("solo"), 3, utc(9, 28),
+                                 jpegFill(Qt::green, 900, 675, "solo"));
+    solo.thumbnail = jpegFill(Qt::green, 64, 48, "solo");
+    h.scanner.all = {solo};
+
+    EyeRig rig;
+    h.scan.setEye(&rig.eye);
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    QCOMPARE(rig.detector.calls, 0);
+    QCOMPARE(h.scanner.loadCount, 0);
+}
+
+// K38: enumerate is allowed to hand back metadata with no bytes at all. The eye stage opens
+// the frame through the same seam approve uses rather than falling back to the thumbnail.
+void TstLibraryScan::theEyeStageOpensTheFrameEnumerateLeftEmpty()
+{
+    Harness h;
+    LibraryItem a = photoItem(QStringLiteral("a"), 3, utc(9, 28),
+                              jpegFill(Qt::red, 900, 675, "a"));
+    LibraryItem b = photoItem(QStringLiteral("b"), 4, utc(9, 28),
+                              jpegFill(Qt::red, 900, 675, "b"));
+    h.scanner.fullBytes.insert(a.key, a.bytes);
+    h.scanner.fullBytes.insert(b.key, b.bytes);
+    a.thumbnail = jpegFill(Qt::red, 64, 48, "a");
+    b.thumbnail = jpegFill(Qt::red, 64, 48, "b");
+    a.bytes.clear();
+    b.bytes.clear();
+    h.scanner.all = {a, b};
+
+    EyeRig rig;
+    h.scan.setEye(&rig.eye);
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+
+    QCOMPARE(rig.detector.calls, 2);
+    QCOMPARE(h.scanner.loadCount, 2);
+    for (const QByteArray &seen : rig.detector.seen) {
+        const QImage img = QImage::fromData(seen);
+        QVERIFY2(!img.isNull(), "the eye stage was handed bytes it could not decode");
+        QCOMPARE(qMax(img.width(), img.height()), eyeStageMinLongEdge());
+    }
 }
 
 void TstLibraryScan::coverageEdges()

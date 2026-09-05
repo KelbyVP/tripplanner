@@ -29,6 +29,8 @@ struct LibraryItem {
     QString filename;
     QString mime;
     QString kind;
+    /// The block-hash and chip replica: 64 px on the long edge, JPEG 70. Never a detector
+    /// input -- see eyeStageImage() and D-19.
     QByteArray thumbnail;
     QByteArray bytes;
     qint64 bytesSize{0};
