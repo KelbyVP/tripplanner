@@ -328,7 +328,7 @@ is pre-existing and it does **not** route through `TimeDomain`, deliberately:
   body: no h12 wrap, no strict index-2 parse. It is not a copy of `parseShipHhmm` or of
   `formatShip12`, and it stays banned from both of those shapes.
 - Its output is not painted. It is slugged into the artwork subject key
-  `occasions:<dayId>/<start>/<label>` (`ArtworkEnsure.cpp:163-168`) that `ArtworkCache` stores
+  `occasions:<date>/<start>/<label>` (`ArtworkEnsure.cpp`) that `ArtworkCache` stores
   files under. `TimeDomain::parseShipHhmm` is strict by design (**K4**, Brief 05 K12) and answers
   `-1` for exactly the values `startFromTime` tolerates, so routing it through would silently
   change subject keys and orphan every cached occasion plate. Tolerance is this function's

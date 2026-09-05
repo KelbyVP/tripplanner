@@ -2,6 +2,7 @@
 
 #include "IAssetTransport.h"
 
+#include <QDate>
 #include <QHash>
 #include <QJsonObject>
 #include <QString>
@@ -64,7 +65,14 @@ public:
     /// Record-id slug. Production occasion keys use the content overload.
     static QString getUniqueID(const QString &occasionId);
     static QString occasionSubjectKey(const QString &uniqueId);
-    static QString occasionSubjectKey(const QString &dayId, const QString &start,
+    /// The content key, and the one production uses. It names the day's
+    /// CALENDAR DATE, never its record id, because that is what the server
+    /// stamps: ARTWORK_OF.occasions.subjectKey is ["date", "start", "label"]
+    /// (host/pb_hooks/catalog.js). A QDate rather than a QString so a day id
+    /// can no longer be handed to it by mistake - which is exactly how the two
+    /// halves drifted a token apart and never matched. An invalid date yields
+    /// an empty key, and an empty key asks for nothing (gap C40, client half).
+    static QString occasionSubjectKey(const QDate &date, const QString &start,
                                       const QString &label);
     static QString startFromTime(const QString &time);
     static bool uniqueConflict(const ArtworkReply &reply);

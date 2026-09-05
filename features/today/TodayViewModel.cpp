@@ -723,9 +723,10 @@ QString TodayViewModel::detailHeroSource() const
 
     QString cached;
     if (m_channel) {
-        QString dayId = occasion->dayId;
-        if (dayId.isEmpty())
-            dayId = m_channel->dayId();
+        // C40: the plate is keyed on the visible day's calendar date, the same
+        // day this occasion is painted under, never on that day's record id.
+        const DayRow *day = visibleDayRow();
+        const QDate date = day ? day->date : QDate();
         const QString start = occasion->start.isEmpty()
             ? ArtworkEnsure::startFromTime(occasion->time)
             : occasion->start;
@@ -734,9 +735,9 @@ QString TodayViewModel::detailHeroSource() const
                 m_channel->cachedFileUrlFor(
                     ArtworkEnsure::occasionSubjectKey(
                         ArtworkEnsure::getUniqueID(occasion->id))));
-        if (cached.isEmpty() && !dayId.isEmpty() && !occasion->name.isEmpty())
+        if (cached.isEmpty() && date.isValid() && !occasion->name.isEmpty())
             cached = usableCacheFileUrl(
-                m_channel->cachedFileUrlForOccasion(dayId, start, occasion->name));
+                m_channel->cachedFileUrlForOccasion(date, start, occasion->name));
     }
     if (!cached.isEmpty())
         return cached;
@@ -765,12 +766,14 @@ void TodayViewModel::maybeEnsureSelectedOccasion()
         m_channel->setBaseUrl(url);
     const QString dayId =
         occasion->dayId.isEmpty() ? m_channel->dayId() : occasion->dayId;
+    const DayRow *day = visibleDayRow();
     const QString start = occasion->start.isEmpty()
         ? ArtworkEnsure::startFromTime(occasion->time)
         : occasion->start;
     m_channel->ensureOccasion(
         occasion->id,
         dayId,
+        day ? day->date : QDate(),
         start,
         occasion->name,
         m_channel->dayScope());

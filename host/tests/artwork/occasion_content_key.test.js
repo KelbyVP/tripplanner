@@ -11,11 +11,14 @@
  *      fixture occasion to its bundle entry, which is why step 2.8 is blocked
  *      behind this one and why `loadFixtureKeys` reads an `occ.artworkKey` the
  *      exporter has never been able to write.
- *   2. The client and the server had never agreed. The client's live path asks
+ *   2. The client and the server had never agreed. The client's live path asked
  *      for `occasions:<dayId>/<start>/<label>` (`ArtworkEnsure.cpp`), the server
  *      stored `occasions:<occasion id>`, so an occasion artwork request could
  *      not match its own row. The shipped artwork manifest carries exactly one
- *      entry, `day4-halifax`, and no occasion at all.
+ *      entry, `day4-halifax`, and no occasion at all. Moving the server to
+ *      `date/start/label` left the client half one token apart rather than
+ *      agreed; that half is closed too now, and `ArtworkEnsure::occasionSubjectKey`
+ *      takes a `QDate` so a day id cannot be handed to it again.
  *   3. A re-seed changes every record id, so every rendered occasion plate is
  *      orphaned by a re-seed of data that did not change.
  *

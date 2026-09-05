@@ -431,7 +431,7 @@ void TstTodayViewModel::detailHeroSourcePrefersOccasionCache()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-occ-art.json"));
     QFile f(path);
     QVERIFY(f.open(tpWrite | QIODevice::Truncate));
-    f.write(R"({"dayKind":"port","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
+    f.write(R"({"dayKind":"port","date":"2026-09-28","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
     f.close();
     QVERIFY(fixture.load(path));
 
@@ -461,7 +461,7 @@ void TstTodayViewModel::detailHeroSourceEmptyOnLiveChannelWhenCacheEmpty()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-occ-live.json"));
     QFile f(path);
     QVERIFY(f.open(tpWrite | QIODevice::Truncate));
-    f.write(R"({"dayKind":"port","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
+    f.write(R"({"dayKind":"port","date":"2026-09-28","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
     f.close();
     QVERIFY(fixture.load(path));
 
@@ -500,7 +500,7 @@ void TstTodayViewModel::selectingOccasionWithIdCallsEnsure()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-occ-id.json"));
     QFile f(path);
     QVERIFY(f.open(tpWrite | QIODevice::Truncate));
-    f.write(R"({"dayKind":"port","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
+    f.write(R"({"dayKind":"port","date":"2026-09-28","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
     f.close();
     QVERIFY(fixture.load(path));
 
@@ -545,7 +545,7 @@ void TstTodayViewModel::selectingOccasionWithoutIdLooksUpWhenLive()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-occ-lookup.json"));
     QFile f(path);
     QVERIFY(f.open(tpWrite | QIODevice::Truncate));
-    f.write(R"({"dayKind":"port","occasions":[{"time":"8:00 AM","name":"Breakfast","dayId":"day4"}]})");
+    f.write(R"({"dayKind":"port","date":"2026-09-28","occasions":[{"time":"8:00 AM","name":"Breakfast","dayId":"day4"}]})");
     f.close();
     QVERIFY(fixture.load(path));
 
@@ -591,7 +591,7 @@ void TstTodayViewModel::selectingOccasionWithoutUrlStillEnsures()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-occ-nourl.json"));
     QFile f(path);
     QVERIFY(f.open(tpWrite | QIODevice::Truncate));
-    f.write(R"({"dayKind":"port","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
+    f.write(R"({"dayKind":"port","date":"2026-09-28","occasions":[{"time":"8:00 AM","name":"Breakfast","start":"08:00","dayId":"day4","id":"occ1"}]})");
     f.close();
     QVERIFY(fixture.load(path));
 
@@ -635,8 +635,10 @@ void TstTodayViewModel::detailHeroSourceParsesTimeWhenStartMissing()
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     ArtworkCache cache(tmp.path());
+    // C40: the plate is keyed on the day's DATE, so the fixture day below
+    // carries one and the cache is primed under it.
     const QString key = ArtworkEnsure::occasionSubjectKey(
-        QStringLiteral("day4"), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
+        QDate(2026, 9, 28), QStringLiteral("08:00"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"),
                          QByteArrayLiteral("RIFF....WEBP"), QStringLiteral("abc"),
                          QStringLiteral("art-b"), 1080, 720).isEmpty());
@@ -645,7 +647,7 @@ void TstTodayViewModel::detailHeroSourceParsesTimeWhenStartMissing()
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("tp-occ-time.json"));
     QFile f(path);
     QVERIFY(f.open(tpWrite | QIODevice::Truncate));
-    f.write(R"({"dayKind":"port","occasions":[{"time":"8:00 AM","name":"Breakfast","dayId":"day4"}]})");
+    f.write(R"({"dayKind":"port","date":"2026-09-28","occasions":[{"time":"8:00 AM","name":"Breakfast","dayId":"day4"}]})");
     f.close();
     QVERIFY(fixture.load(path));
 
@@ -706,8 +708,10 @@ void TstTodayViewModel::detailHeroSourceUsesChannelDayId()
     vm.setTripRepository(wrap(&m_fixture));
     QTRY_VERIFY(!channel.dayId().isEmpty());
 
+    // The fixture's live day is 2026-09-28; the key names that date, not the
+    // day id the channel resolved (C40).
     const QString key = ArtworkEnsure::occasionSubjectKey(
-        channel.dayId(), QStringLiteral("07:30"), QStringLiteral("Breakfast"));
+        QDate(2026, 9, 28), QStringLiteral("07:30"), QStringLiteral("Breakfast"));
     QVERIFY(!cache.write(key, QStringLiteral("postcard"),
                          QByteArrayLiteral("RIFF....WEBP"), QStringLiteral("abc"),
                          QStringLiteral("art-b"), 1080, 720).isEmpty());
@@ -750,6 +754,8 @@ void TstTodayViewModel::detailHeroSourceUsesPrefetchedLabel()
     channel.setCacheRoot(tmp.path());
     channel.setPortTitle(QStringLiteral("Halifax, Canada"));
     channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
+    // C40: the occasion walk keys on the visible day's date, so it needs one.
+    channel.setVisibleDate(QDate(2026, 9, 28));
     ArtworkReply dayArt;
     dayArt.status = 200;
     dayArt.body = QByteArrayLiteral(
@@ -813,6 +819,8 @@ void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
     channel.setCacheRoot(tmp.path());
     channel.setPortTitle(QStringLiteral("Halifax, Canada"));
     channel.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
+    // C40: the occasion walk keys on the visible day's date, so it needs one.
+    channel.setVisibleDate(QDate(2026, 9, 28));
     ArtworkReply dayArt;
     dayArt.status = 200;
     dayArt.body = QByteArrayLiteral(
@@ -833,7 +841,7 @@ void TstTodayViewModel::detailHeroSourceIgnoresOtherLabelAtSameIndex()
                 QStringLiteral("/api/collections/artworks/records"), occArt);
     channel.prefetchDayOccasions();
     QTRY_VERIFY(channel.cachedFileUrlForDayOccasion(0).startsWith(QStringLiteral("file:")));
-    QVERIFY(channel.cachedFileUrlForOccasion(QStringLiteral("day-h"), QStringLiteral("07:30"),
+    QVERIFY(channel.cachedFileUrlForOccasion( QDate(2026, 9, 28), QStringLiteral("07:30"),
                                              QStringLiteral("Breakfast"))
                 .isEmpty());
 
@@ -896,7 +904,7 @@ void TstTodayViewModel::pollTimerRunsWhenOccasionPollingAndHeroReady()
     inflight.status = 200;
     inflight.body = QByteArrayLiteral(
         "{\"items\":[{\"id\":\"art-new\",\"status\":\"requested\",\"role\":\"postcard\","
-        "\"subject_key\":\"occasions:day-h/07-30/breakfast\"}]}");
+        "\"subject_key\":\"occasions:2026-09-28/07-30/breakfast\"}]}");
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/artworks/records"), inflight);
     vm.setSelectedOccasion(0);
@@ -3685,7 +3693,8 @@ void TstTodayViewModel::aKeptSelectionReEnsuresItsOwnOccasionArt()
     // The sheet was opened before any channel existed, so nothing has asked for
     // that row's art yet.
     const QString subject = ArtworkEnsure::occasionSubjectKey(
-        kDiaryDayId, QStringLiteral("15:00"), QStringLiteral("Return to ship"));
+        overlayHalifax().date, QStringLiteral("15:00"),
+        QStringLiteral("Return to ship"));
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     QVERIFY(!sawSubjectKey(fake, subject));

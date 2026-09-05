@@ -37,7 +37,7 @@ QString artworkFilter(const AssetJob &job)
 QString artworkSubjectKey(const AssetJob &job)
 {
     if (!job.occasionId.isEmpty() || !job.label.isEmpty() || !job.start.isEmpty())
-        return ArtworkEnsure::occasionSubjectKey(job.dayId, job.start, job.label);
+        return ArtworkEnsure::occasionSubjectKey(job.date, job.start, job.label);
     return ArtworkEnsure::daySubjectKey(job.country, job.portName);
 }
 

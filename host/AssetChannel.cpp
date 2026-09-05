@@ -1068,6 +1068,10 @@ void AssetChannel::onEnsureFinished()
         AssetJob occ;
         occ.kind = AssetJob::Kind::PrefetchOccasionList;
         occ.dayId = m_dayId;
+        // The date of the day this hero just resolved - m_dayId was looked up
+        // with `date ~ m_runningJob.date`. Without it every occasion in the
+        // walk is keyed on nothing and refused (C40).
+        occ.date = m_runningJob.date;
         occ.scope = m_dayScope;
         m_queue.append(occ);
     }
@@ -1400,6 +1404,16 @@ void AssetChannel::startPrefetchHero(const AssetJob &job)
 
 void AssetChannel::startOccasion(const AssetJob &job)
 {
+    // C40: an occasion plate is keyed on the day's DATE, so a job that carries
+    // no date can only ask for a key the server never writes. The server
+    // refuses the same case rather than keying on an empty segment
+    // (hasParentKeyValues, host/pb_hooks/pipeline/enqueue.js), so this leg
+    // refuses too: no request, no row, no plate cached under a key nothing
+    // will ever match.
+    if (!job.date.isValid()) {
+        finishChain();
+        return;
+    }
     m_runningOccasionLabel = job.label;
     bindHeroHost();
     const QString resolvedDay = job.dayId.trimmed().isEmpty() ? m_dayId : job.dayId;
@@ -1410,7 +1424,7 @@ void AssetChannel::startOccasion(const AssetJob &job)
         ArtworkEnsure::Job ej;
         ej.collection = QStringLiteral("occasions");
         ej.subjectId = occId;
-        ej.subjectKey = ArtworkEnsure::occasionSubjectKey(resolvedDay, occStart, occLabel);
+        ej.subjectKey = ArtworkEnsure::occasionSubjectKey(job.date, occStart, occLabel);
         ej.role = kPostcard;
         ej.scope = m_dayScope;
         ej.primary = false;
@@ -1506,6 +1520,7 @@ void AssetChannel::startPrefetchOccasionList(const AssetJob &job)
             occ.kind = AssetJob::Kind::Occasion;
             occ.occasionId = id;
             occ.dayId = job.dayId;
+            occ.date = job.date;
             occ.start = row.value(QStringLiteral("start")).toString();
             occ.label = row.value(QStringLiteral("label")).toString();
             occ.scope = row.value(QStringLiteral("scope")).toString();
@@ -1580,18 +1595,19 @@ void AssetChannel::ensureHeroCaption()
 }
 
 QString AssetChannel::ensureOccasion(const QString &occasionId, const QString &dayId,
-                                       const QString &start, const QString &label,
-                                       const QString &scope)
+                                       const QDate &date, const QString &start,
+                                       const QString &label, const QString &scope)
 {
     const QString resolvedDay = dayId.trimmed().isEmpty() ? m_dayId : dayId;
     AssetJob job;
     job.kind = AssetJob::Kind::Occasion;
     job.occasionId = occasionId;
     job.dayId = resolvedDay;
+    job.date = date;
     job.start = start;
     job.label = label;
     job.scope = scope;
-    const QString key = ArtworkEnsure::occasionSubjectKey(resolvedDay, start, label);
+    const QString key = ArtworkEnsure::occasionSubjectKey(date, start, label);
     m_queue.append(job);
     pump();
     return key;
@@ -1604,6 +1620,9 @@ void AssetChannel::prefetchDayOccasions()
     AssetJob job;
     job.kind = AssetJob::Kind::PrefetchOccasionList;
     job.dayId = m_dayId;
+    // lookupDayThen resolved m_dayId with `date ~ m_visibleDate`, so this is
+    // that day's own date - the one its occasion plates are keyed on.
+    job.date = m_visibleDate;
     job.scope = m_dayScope;
     m_queue.append(job);
     pump();
@@ -1660,10 +1679,10 @@ QString AssetChannel::cachedFileUrlFor(const QString &subjectKey) const
     return ArtworkCache::fileUrl(cache.pathIfPresent(subjectKey, kPostcard));
 }
 
-QString AssetChannel::cachedFileUrlForOccasion(const QString &dayId, const QString &start,
+QString AssetChannel::cachedFileUrlForOccasion(const QDate &date, const QString &start,
                                                  const QString &label) const
 {
-    const QString exact = ArtworkEnsure::occasionSubjectKey(dayId, start, label);
+    const QString exact = ArtworkEnsure::occasionSubjectKey(date, start, label);
     const QString hit = cachedFileUrlFor(exact);
     if (!hit.isEmpty())
         return hit;

@@ -160,10 +160,13 @@ QString ArtworkEnsure::occasionSubjectKey(const QString &uniqueId)
     return QStringLiteral("occasions:") + getUniqueID(uniqueId);
 }
 
-QString ArtworkEnsure::occasionSubjectKey(const QString &dayId, const QString &start,
+QString ArtworkEnsure::occasionSubjectKey(const QDate &date, const QString &start,
                                           const QString &label)
 {
-    return QStringLiteral("occasions:") + slugPart(dayId) + QLatin1Char('/')
+    if (!date.isValid())
+        return {};
+    return QStringLiteral("occasions:")
+        + slugPart(date.toString(QStringLiteral("yyyy-MM-dd"))) + QLatin1Char('/')
         + slugPart(start) + QLatin1Char('/') + slugPart(label);
 }
 

@@ -174,9 +174,16 @@ public:
     void ensurePostcard();
     void prefetchPostcard();
     /// Queue a unique postcard for one occasion. Offline POSTs are persisted.
+    ///
+    /// `dayId` names the day to LOOK the occasion up in; `date` is that same
+    /// day's calendar date, and it is what the subject key is built from,
+    /// because the server keys an occasion plate on the date and not on the id
+    /// (gap C40). Both arrive from the caller rather than off the channel's
+    /// visible day, so the id and the date it is paired with cannot drift.
+    /// An invalid date asks for nothing.
     QString ensureOccasion(const QString &occasionId, const QString &dayId,
-                           const QString &start, const QString &label,
-                           const QString &scope);
+                           const QDate &date, const QString &start,
+                           const QString &label, const QString &scope);
     /// List the day's occasions on the server and ensure each one.
     void prefetchDayOccasions();
     /// Retry creates that were saved while the app or Dad2023 was unreachable.
@@ -191,7 +198,7 @@ public:
     bool isBusy() const;
     QString cachedFileUrl() const;
     QString cachedFileUrlFor(const QString &subjectKey) const;
-    QString cachedFileUrlForOccasion(const QString &dayId, const QString &start,
+    QString cachedFileUrlForOccasion(const QDate &date, const QString &start,
                                      const QString &label) const;
     QString cachedFileUrlForDayOccasion(int index) const;
     QString cachedText() const;

@@ -39,7 +39,7 @@ This brief adds a thin **read descriptor**, not a channel class. The visible day
 | Detail sheet | `D:\projects\tripplanner\features/today/qml/OccasionSheet.qml` binds `Today.detailTime`, `Today.detailName`, `Today.detailBody`. |
 | ViewModel | `D:\projects\tripplanner\features\today\TodayViewModel.h` `OccasionModel`. `notifyAll()` copies `m_fixture->data().occasions` and resets `selectedOccasion` to `-1`. |
 | Detail body | `TodayViewModel::detailBody()` at `D:\projects\tripplanner\features\today\TodayViewModel.cpp:517–523` returns `detail` if set, else `note`. |
-| Occasion-card art | `detailHeroSource()` and `maybeEnsureSelectedOccasion()` at `TodayViewModel.cpp:525–568` need `Occasion.id`, `dayId`, raw `start`, and `name`. `ArtworkChannel::occasionSubjectKey` is `occasions:<dayId>/<start>/<label>`. |
+| Occasion-card art | `detailHeroSource()` and `maybeEnsureSelectedOccasion()` at `TodayViewModel.cpp:525–568` need `Occasion.id`, raw `start`, and `name`, plus the VISIBLE DAY'S DATE off the repository. `ArtworkEnsure::occasionSubjectKey` is `occasions:<date>/<start>/<label>` - the day's calendar date, never its record id, matching `ARTWORK_OF.occasions.subjectKey` (gap C40, closed both halves). |
 | Fixture struct | `D:\projects\tripplanner\kit/TripData.h` `Occasion` already has `id`, `start`, `dayId`, and `artworkKey` (lines 38–41). Parser reads them at `TripDataParser.cpp:133–136`. Tests already author them (`tst_today_view_model.cpp:286`). The struct has no `kind` and no `end`. |
 | Halifax | Five authored rows (Breakfast, Off the ship, Old Town walk, Back aboard `critical`, Dinner). |
 | Other days | Thin templates: "Breakfast" / "Ashore" / "Dinner onboard" or sea "Pool / open deck" / "Dinner onboard". **47 rows** across 17 days. |
