@@ -141,6 +141,10 @@ private:
     AssetChannel *m_group{nullptr};
     AssetChannel *m_packing{nullptr};
     WriteQueue *m_writes{nullptr};
+    /// D-1. Why the last pack tap did not stick, in one sentence, or empty.
+    /// It lives here rather than on the channel because the write does: the
+    /// channel decides, the queue takes it, and this is what the screen reads.
+    QString m_packWriteMessage;
     /// The one clock this class reads. Invalid means the wall clock.
     QDateTime m_nowOverride;
     TripRepositorySignals m_notifier;

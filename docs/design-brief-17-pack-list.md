@@ -6,7 +6,7 @@
 | **Project** | TripPlanner — Android + Windows (Qt/QML/C++), PocketBase, offline-first |
 | **Author** | TripPlanner design (for Kelby) |
 | **Date** | 2026-08-14 |
-| **Status** | Locked. **Built, on origin, 2026-09-02** (`6dac79b`). `PackViewModel` lives in `client/`, no Feature folder. Waves 3–4 done; `ITripRepository` is on master (this brief is its first write consumer). |
+| **Status** | Locked. **Built, on origin, 2026-09-02** (`6dac79b`). **K9 superseded 2026-09-04 by defect D-1** - check-off writes `packing_plans.item_states` through the offline queue, not `items.state`; see the K9 note below. `PackViewModel` lives in `client/`, no Feature folder. Waves 3–4 done; `ITripRepository` is on master (this brief is its first write consumer). |
 | **Depends on** | Brief 07 packing engine and `packing_plans` in tree. Brief 06 fixture client. Brief 06b / 09 transport. Brief 10 day identity for live `trip` id (the descriptor accepts an explicit setter until 10 lands). **TDD 01 Phase 3 step 3.1** for `ITripRepository`; this brief is its **first consumer**. **Step 3.2** for the asynchronous transport. |
 | **Immediate use** | Replace the Pack stub. Show the recommended list. Check items off. |
 | **Generation host** | None. The client does not run `packing_lib.js`. Ops seed stays Brief 07. |
@@ -126,7 +126,7 @@ App-spec §8.5 full vision (photo grid, bag bar, laundry toggle, lock-and-regene
 | **K6** | **Trip id is an explicit setter `setTripId`.** Brief 10 supplies the live id. Empty trip id → idle. The channel does not parse `escape_day6.json`. | Tracker: Brief 17 needs trip id from 10. |
 | **K7** | **Show `status` in `{draft, active, packed}`.** Skip `archived`. Prefer `active`, then `packed`, then `draft` when two rows share a traveler. | Archived is history, not the suitcase. |
 | **K8** | **Traveler switch is couple T1, not a leak.** Kelby may see Jill's plan on Scope B (**Brief 07 K3**). Default: plan whose `traveler.user` equals the **packing** auth user id. Else first plan by `traveler` id. Label is `users.display_name` via `expand=traveler.user`. Empty expand → numeric index. **Do not hardcode `Kelby` or `Jill`.** | Agents do not author names. |
-| **K9** | **Check-off is `PATCH items.state`.** `owned` → `packed` on check. `packed` → `owned` on uncheck. `worn` stays checked and is not writable here. Never write `to_buy`. **Never `PATCH packing_plans`.** Never set `user_edited`. | Schema already has `state`. Brief 07 overview names later `packed` → `worn`. **Brief 07 K10** would freeze the plan if we wrote the JSON body. **Brief 07 K21** keeps wardrobe on B. |
+| **K9** | **SUPERSEDED 2026-09-04 by D-1 — see the K9 note below.** Check-off *was* `PATCH items.state`. `owned` → `packed` on check. `packed` → `owned` on uncheck. `worn` stays checked and is not writable here. Never write `to_buy`. **Never `PATCH packing_plans`.** Never set `user_edited`. | Schema already has `state`. Brief 07 overview names later `packed` → `worn`. **Brief 07 K10** would freeze the plan if we wrote the JSON body. **Brief 07 K21** keeps wardrobe on B. |
 | **K10** | **Add `ArtworkTransport::patch`.** Fake and `QNetworkArtworkTransport` implement it. Artwork and caption channels do not call it. PATCH sets `Content-Type: application/json` like POST. | PocketBase updates are PATCH. |
 | **K11** | **Last-good is keyed by `TP_PACKING_EMAIL` (known before auth) and trip.** File: `{AppData}/packing/last-good-{sanitizedEmail}.json`. Sanitize: trim, lower-case, replace every character that is not `[a-z0-9]` with `_`. Paint only when the file email matches the current packing email **and** `tripId` matches. Empty email or `artwork-client@tripplanner.local` → idle, **do not open** any last-good file. Mid-Atlantic restart: auth POST status 0 still opens that email's file and paints the list. Eligible 200 `[]` clears **that email's** file only. | Auth user id is missing when the first POST is status 0. Email is already on the channel. A trip-only file would leak Scope B to another identity. |
 | **K12** | **Honest empty chrome is locked:** `No plan on the server.` (5 words) when zero rows. `No items in this plan.` (5 words) when a row exists with empty `lines` and empty `gaps`. Do not keep the Brief 07 stub. | Production seed is deferred. |
@@ -352,6 +352,27 @@ client must then say so rather than swallow the refusal.
 **Why not a `packed` flag on `lines[]`:** that PATCH rewrites the plan JSON. **Brief 07 K10** would then require `user_edited=true` and freeze regenerates. Check-off is progress against the plan, not an edit of the recommendation.
 
 **Multi-trip note:** `items.state` is multi-trip-hostile. Escape is the only live trip. A later brief that adds a second trip must move check-off off `items.state`. Do not solve that here.
+
+**K9 note, 2026-09-04 (defect D-1).** That later brief arrived as TDD 01 Phase 1: migration
+`020_phase1_schema.js` step 1.20 **deletes `items.state`** and moves per-trip state to
+`packing_plans.item_states`, at the `(trip, traveler)` grain the plan already has. So the day `020`
+reaches `:8091`, every K9 PATCH 400s and every row paints unpacked. K9 now reads:
+
+- **The state is a field of the plan.** `packing_plans.item_states` is a map of item id to state,
+  read off the row `plansUrl` already fetched. There is no `items` GET and no `items` PATCH; both
+  existed only to reach the deleted column.
+- **The write goes on the shared offline queue**, not out of the channel. `DayTripRepository::setPacked`
+  builds one `FieldWrite` on `packing_plans` / the plan id / `item_states`, carrying the whole new
+  map, the value it was changed FROM, and the `rev` it was read against, and hands it to
+  `client/sync/WriteQueue`.
+- **K9's own rules are unchanged and still live in the descriptor**: `owned` <-> `packed`, `worn`
+  and `to_buy` not writable here, an item the plan does not include refused, a no-op refused.
+- **"Never `PATCH packing_plans`" is honoured, and more strictly than before.** Nothing PATCHes
+  anything: `packing_plans.item_states` reaches the server as a merged field write through
+  section 6.9, which is what stops a whole-object write freezing the plan (Brief 07 K10).
+- **A build with no queue paints Pack read-only** rather than accepting a tap that reaches nothing.
+  That is Brief 10 K3's answer one screen over, and it is where the shipped app stands until TDD
+  step 3.6's transport lands.
 
 ### Transport change
 

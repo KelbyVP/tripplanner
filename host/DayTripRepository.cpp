@@ -3,11 +3,13 @@
 #include "AssetChannel.h"
 #include "FixtureRepository.h"
 #include "TimeDomain.h"
+#include "sync/WriteProject.h"
 #include "sync/WriteQueue.h"
 
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>
 
 namespace {
@@ -134,10 +136,6 @@ DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *i
     if (m_packing) {
         QObject::connect(m_packing->channelSignals(), &AssetChannelSignals::changed,
                          &m_notifier, [this] { onPackingChanged(); });
-        QObject::connect(m_packing->channelSignals(), &AssetChannelSignals::writeRefused,
-                         &m_notifier, [this](const QString &itemId, int status) {
-                             emit m_notifier.writeRefused(itemId, status);
-                         });
     }
     rebuild();
 }
@@ -322,8 +320,12 @@ bool DayTripRepository::isChecklistMember() const
 
 bool DayTripRepository::canEditChecklist() const
 {
+    // D-1. Two things have to be true, not one: the server says this login may
+    // edit the wardrobe, AND this build has somewhere durable to put the write.
+    // Brief 10 K3's answer, one screen over - a tap that reaches nothing is
+    // worse than a screen that never offered it.
     if (m_packing)
-        return m_packing->packCanEdit();
+        return m_packing->packCanEdit() && m_writes != nullptr;
     return m_fixture->canEditChecklist();
 }
 
@@ -334,7 +336,22 @@ QJsonArray DayTripRepository::packingPlans() const
 
 QJsonObject DayTripRepository::packingItemStates() const
 {
-    return m_packing ? m_packing->packItemStates() : QJsonObject();
+    if (!m_packing)
+        return {};
+    const QJsonObject states = m_packing->packItemStates();
+    if (!m_writes)
+        return states;
+    // D-1. The server's answer, with whatever this device is still holding for
+    // that row laid over it. This is what `m_packPending` used to do inside the
+    // channel, done by the queue instead - so it survives a refetch, a restart,
+    // and a screen that never asked.
+    const QString planId =
+        m_packing->selectedPackPlan().value(QStringLiteral("id")).toString();
+    if (planId.isEmpty())
+        return states;
+    const QJsonValue queued = m_writes->pendingValue(QStringLiteral("packing_plans"), planId,
+                                                     QStringLiteral("item_states"));
+    return queued.isObject() ? queued.toObject() : states;
 }
 
 QString DayTripRepository::packState() const
@@ -349,7 +366,7 @@ QString DayTripRepository::packingTravelerId() const
 
 QString DayTripRepository::packingWriteMessage() const
 {
-    return m_packing ? m_packing->packWriteMessage() : QString();
+    return m_packWriteMessage;
 }
 
 void DayTripRepository::setPackingTravelerId(const QString &travelerId)
@@ -360,8 +377,29 @@ void DayTripRepository::setPackingTravelerId(const QString &travelerId)
 
 void DayTripRepository::setPacked(const QString &itemId, bool packed)
 {
-    if (m_packing)
-        m_packing->setPacked(itemId, packed);
+    if (!m_packing || !m_writes)
+        return;
+    // The states ON SCREEN, so two taps in a row compose rather than the second
+    // one deciding against a value the traveler has already changed.
+    const QJsonObject next = m_packing->packTapStates(packingItemStates(), itemId, packed);
+    if (next.isEmpty())
+        return;
+    // The whole wire row goes in, so the write cannot state where a field is
+    // going and forget where it came from, or which rev it read.
+    const QString writeId =
+        enqueue(WriteProject::writeFor(QStringLiteral("packing_plans"),
+                                       m_packing->selectedPackPlan(),
+                                       QStringLiteral("item_states"), next));
+    if (writeId.isEmpty()) {
+        // The refusal is the queue's - no rev on the row (a server that predates
+        // migration 020), no device id, a row whose last write the server held.
+        // Whatever it was, the tap did not stick and the traveler is told so.
+        m_packWriteMessage = QStringLiteral("That change could not be saved.");
+        emit m_notifier.writeRefused(itemId, 0);
+        return;
+    }
+    m_packWriteMessage.clear();
+    emit m_notifier.changed();
 }
 
 void DayTripRepository::refreshPack()

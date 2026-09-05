@@ -6,6 +6,7 @@
 #include <kvp/sync/queue.h>
 #include <kvp/sync/registry.h>
 
+#include <QJsonValue>
 #include <QString>
 #include <QVector>
 
@@ -89,6 +90,17 @@ public:
     /// pass 1 on the writer's side. Without it a queue can only grow, and
     /// `pending()` could never report anything but `Queued`.
     bool settle(const QString &collection, const kvp::sync::PushResult &result);
+
+    /// The value this device is still asserting for one field of one row, or
+    /// an Undefined value when nothing is waiting for it.
+    ///
+    /// It exists so a screen can paint what the device wrote rather than what
+    /// the server last said, without keeping a second copy of the write beside
+    /// this one - which is exactly the hand-rolled queue D-1 deleted. `Null`
+    /// is a real answer here (a field cleared to nothing), so Undefined is the
+    /// only "nothing waiting", and a caller must tell the two apart.
+    QJsonValue pendingValue(const QString &collection, const QString &uuid,
+                            const QString &field) const;
 
     /// The fields this device is still contesting on one row.
     QStringList contested(const QString &collection, const QString &uuid) const;

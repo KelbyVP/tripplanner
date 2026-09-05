@@ -142,13 +142,21 @@ struct AssetGroupOps {
 /// Artwork, caption, day identity, occasions and check-ins leave every slot
 /// null, so AssetChannel's packing path is inert for them. A sixth asset type
 /// is a descriptor rather than a PackingChannel class. Credentials, last-good
-/// file, wardrobe gates and the items PATCH all arrive here as VALUES.
+/// file, wardrobe gates and the tap rules all arrive here as VALUES.
+///
+/// D-1: there is no items URL and no PATCH body. Migration 020 step 1.20
+/// deleted `items.state` and moved per-trip state onto the plan, so the read is
+/// a field of the row `plansUrl` already fetched and the write is one envelope
+/// on the shared offline queue, which `DayTripRepository` owns.
 struct AssetPackOps {
     QUrl (*scopesUrl)(const QUrl &base);
     QUrl (*plansUrl)(const QUrl &base, const QString &tripId);
-    QUrl (*itemsUrl)(const QUrl &base, const QStringList &ids);
-    QUrl (*itemPatchUrl)(const QUrl &base, const QString &itemId);
-    QJsonObject (*patchBody)(const QString &state);
+    /// `packing_plans.item_states` off one plan row: item id to state.
+    QJsonObject (*statesOf)(const QJsonObject &plan);
+    /// K9's rules over the states on screen, answering with the whole new map
+    /// or with nothing when the tap is refused. It decides; it never writes.
+    QJsonObject (*tapStates)(const QJsonObject &states, const QStringList &includeIds,
+                             const QString &itemId, bool packed);
     /// K4 / K25. Empty and artwork-client are idle before any packing call.
     bool (*emailAllowed)(const QString &email);
     QString (*sanitizeEmail)(const QString &email);

@@ -29,42 +29,28 @@ private slots:
     void kelbyListsVisiblePlansWithoutAScopeFilter();
     void lastGoodPaintsBeforeTheReply();
     void artworkClientDoesNotReadLastGood();
-    void setPackedPatchesStateOnly();
-    void canEditFalseMakesNoPatch();
-    void wornTapMakesNoPatch();
-    void packingPlansPatchNeverHappens();
-    void pendingFileHoldsOnlyItemIdAndState();
+    void canEditFalseDecidesNothing();
+    void thePackChannelPatchesNothingAtAll();
     void descriptorOpsCoverTheWardrobeAndCacheEdges();
     void archivedIsDroppedAndActiveBeatsDraft();
     void lastGoodSurvivesAuthStatusZero();
     void emptyPlanListIsHonestEmptyAndClearsLastGood();
     void nonWardrobeMemberMakesNoPlansCall();
-    void writeRefusedSurfacesAMessage();
-    void fiveXxRetriesFromPendingOnRefresh();
-    void toBuyAndForeignIdMakeNoPatch();
-    void uncheckPatchesOwned();
     void setTravelerIdReloadsTheSelectedPlan();
-    void patch404RevertsWithoutAMessage();
     void errorRepliesFinishThePack();
-    void emptyIncludeIdsSkipTheItemsGet();
-    void alreadyPackedAndEmptyIdAreNoOps();
     void artworkDescriptorEnsurePackIsANoOp();
     void inFlightEnsureDoesNotDoubleStart();
     void expandUserPicksTheMatchingTraveler();
     void unmatchedUserFallsBackToFirstPlan();
     void packLastErrorNamesAFailedLogin();
     void emptyLinesAndGapsAreEmpty();
-    void retryPendingRefusesAndDrops();
-    void travelerStringAndEmptyItemIds();
-    void twoPendingDropsOneAndKeepsTheOther();
-    void missingStateRevertsByRemoval();
     void scopesArrayBodyStaysIdle();
     void travelerBoolAndBareUserObject();
     void artworkSetTravelerWritesNothing();
-    void retryPendingSkipsBlanksAndRevertsOnZero();
-    void setPackedStatusZeroReverts();
     void unmatchedTravelerStillIncludesFirstPlan();
     void emptyDecisionLineIsIncluded();
+    void itemStatesComeFromThePlanAndNoItemsGetIsMade();
+    void packTapStatesDecidesAndWritesNothing();
 };
 
 namespace {
@@ -143,14 +129,18 @@ QJsonObject onePlan()
     return body;
 }
 
-QJsonObject itemsBody(const QString &state)
+/// `onePlan()` with the D-1 column on it: `packing_plans.item_states`, the
+/// per-trip map migration 020 step 1.20 moved the state onto.
+QJsonObject planBodyWithStates(const QString &state)
 {
-    QJsonObject item;
-    item.insert(QStringLiteral("id"), QStringLiteral("i1"));
-    item.insert(QStringLiteral("state"), state);
-    QJsonObject body;
-    QJsonArray items;
-    items.append(item);
+    QJsonObject body = onePlan();
+    QJsonArray items = body.value(QStringLiteral("items")).toArray();
+    QJsonObject plan = items.at(0).toObject();
+    QJsonObject states;
+    states.insert(QStringLiteral("i1"), state);
+    plan.insert(QStringLiteral("item_states"), states);
+    plan.insert(QStringLiteral("rev"), 3);
+    items.replace(0, plan);
     body.insert(QStringLiteral("items"), items);
     return body;
 }
@@ -164,9 +154,7 @@ void scriptHappyPath(FakeArtworkTransport *fake, bool editor = true)
                  jsonReply(200, wardrobeScopes(editor)));
     fake->script(QStringLiteral("GET"),
                  QStringLiteral("/api/collections/packing_plans/records"),
-                 jsonReply(200, onePlan()));
-    fake->script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                 jsonReply(200, itemsBody(QStringLiteral("owned"))));
+                 jsonReply(200, planBodyWithStates(QStringLiteral("owned"))));
 }
 
 void point(AssetChannel *channel, const QTemporaryDir &dir)
@@ -234,7 +222,7 @@ void TstPackingChannel::artworkClientStaysIdleAndMakesNoCall()
     channel.ensurePack();
     QCOMPARE(channel.packState(), QStringLiteral("idle"));
     QCOMPARE(fake.calls().size(), 0);
-    QVERIFY(!channel.setPacked(QStringLiteral("i1"), true));
+    QVERIFY(channel.packTapStates(QJsonObject(), QStringLiteral("i1"), true).isEmpty());
 }
 
 void TstPackingChannel::kelbyListsVisiblePlansWithoutAScopeFilter()
@@ -311,31 +299,8 @@ void TstPackingChannel::artworkClientDoesNotReadLastGood()
     QCOMPARE(idle.packState(), QStringLiteral("idle"));
 }
 
-void TstPackingChannel::setPackedPatchesStateOnly()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    ArtworkReply patched;
-    patched.status = 200;
-    patched.body = QByteArrayLiteral("{\"id\":\"i1\",\"state\":\"packed\"}");
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), patched);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    QTRY_VERIFY(fake.count(QStringLiteral("PATCH"),
-                            QStringLiteral("/api/collections/items/records/i1"))
-                >= 1);
-    QTRY_COMPARE(lastGoodDoc(dir).value(QStringLiteral("pendingPatches")).toArray().size(),
-                 0);
-    QCOMPARE(QJsonDocument::fromJson(fake.calls().last().json).object().keys(),
-             QStringList{QStringLiteral("state")});
-}
 
-void TstPackingChannel::canEditFalseMakesNoPatch()
+void TstPackingChannel::canEditFalseDecidesNothing()
 {
     FakeArtworkTransport fake;
     scriptHappyPath(&fake, false);
@@ -345,73 +310,34 @@ void TstPackingChannel::canEditFalseMakesNoPatch()
     channel.ensurePack();
     QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
     QVERIFY(!channel.packCanEdit());
-    QVERIFY(!channel.setPacked(QStringLiteral("i1"), true));
-    QCOMPARE(fake.count(QStringLiteral("PATCH"),
-                         QStringLiteral("/api/collections/items/records/i1")),
-             0);
+    QVERIFY(channel.packTapStates(channel.packItemStates(), QStringLiteral("i1"), true)
+                .isEmpty());
 }
 
-void TstPackingChannel::wornTapMakesNoPatch()
+
+// D-1. The pack channel is a READ channel now. Brief 17 K9 forbade a PATCH of
+// `packing_plans`; the `items.state` write it allowed instead went with the
+// column, so nothing but GET (and the login POST) may leave here.
+void TstPackingChannel::thePackChannelPatchesNothingAtAll()
 {
     FakeArtworkTransport fake;
     scriptHappyPath(&fake);
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("worn"))));
     AssetChannel channel(fake, kPackingDescriptor);
     QTemporaryDir dir;
     point(&channel, dir);
     channel.ensurePack();
     QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(!channel.setPacked(QStringLiteral("i1"), false));
-    QCOMPARE(fake.count(QStringLiteral("PATCH"),
-                         QStringLiteral("/api/collections/items/records/i1")),
-             0);
-}
-
-void TstPackingChannel::packingPlansPatchNeverHappens()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    ArtworkReply patched;
-    patched.status = 200;
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), patched);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    channel.setPacked(QStringLiteral("i1"), true);
-    QTRY_VERIFY(fake.calls().size() > 0);
+    QVERIFY(!channel.packTapStates(channel.packItemStates(), QStringLiteral("i1"), true)
+                 .isEmpty());
+    QVERIFY(fake.calls().size() > 0);
     for (const ArtworkCall &call : fake.calls()) {
-        QVERIFY(!(call.method == QLatin1String("PATCH")
-                  && call.url.path().contains(QLatin1String("packing_plans"))));
+        QVERIFY2(call.method != QLatin1String("PATCH"),
+                 qPrintable(call.method + QLatin1Char(' ') + call.url.path()));
+        QVERIFY2(call.method != QLatin1String("PUT"),
+                 qPrintable(call.method + QLatin1Char(' ') + call.url.path()));
     }
 }
 
-void TstPackingChannel::pendingFileHoldsOnlyItemIdAndState()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    fake.setAutoDeliver(false);
-    ArtworkReply hang;
-    hang.status = 500;
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), hang);
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    const QJsonObject doc = lastGoodDoc(dir);
-    const QJsonArray pending = doc.value(QStringLiteral("pendingPatches")).toArray();
-    QCOMPARE(pending.size(), 1);
-    const QJsonObject row = pending.at(0).toObject();
-    QCOMPARE(row.size(), 2);
-    QCOMPARE(row.value(QStringLiteral("itemId")).toString(), QStringLiteral("i1"));
-    QCOMPARE(row.value(QStringLiteral("state")).toString(), QStringLiteral("packed"));
-}
 
 void TstPackingChannel::descriptorOpsCoverTheWardrobeAndCacheEdges()
 {
@@ -450,15 +376,22 @@ void TstPackingChannel::descriptorOpsCoverTheWardrobeAndCacheEdges()
     scopes.append(other);
     QVERIFY(pack.isWardrobeMember(scopes, QStringLiteral("u1")));
 
-    const QUrl itemsEmpty = pack.itemsUrl(QUrl(kHost), QStringList());
-    QVERIFY(!QUrlQuery(itemsEmpty).hasQueryItem(QStringLiteral("filter")));
-    const QUrl itemsOne = pack.itemsUrl(QUrl(kHost), QStringList{QStringLiteral("i1")});
-    QVERIFY(QUrlQuery(itemsOne).queryItemValue(QStringLiteral("filter")).contains(
-        QStringLiteral("i1")));
-    QCOMPARE(pack.patchBody(QStringLiteral("packed")).value(QStringLiteral("state")).toString(),
+    // D-1. The state is a field of the plan row, and a plan carrying none says
+    // so with an empty map rather than a guess.
+    QJsonObject planStates;
+    planStates.insert(QStringLiteral("i1"), QStringLiteral("packed"));
+    QJsonObject planRow;
+    planRow.insert(QStringLiteral("item_states"), planStates);
+    QCOMPARE(pack.statesOf(planRow).value(QStringLiteral("i1")).toString(),
              QStringLiteral("packed"));
-    QVERIFY(pack.itemPatchUrl(QUrl(kHost), QStringLiteral("i1")).path().endsWith(
-        QStringLiteral("/i1")));
+    QVERIFY(pack.statesOf(QJsonObject()).isEmpty());
+    const QStringList include{QStringLiteral("i1")};
+    QCOMPARE(pack.tapStates(QJsonObject(), include, QStringLiteral("i1"), true)
+                 .value(QStringLiteral("i1"))
+                 .toString(),
+             QStringLiteral("packed"));
+    QVERIFY(pack.tapStates(planStates, include, QStringLiteral("i1"), true).isEmpty());
+    QVERIFY(pack.tapStates(planStates, include, QStringLiteral("i9"), true).isEmpty());
 
     QTemporaryDir dir;
     QJsonObject doc;
@@ -486,11 +419,6 @@ void TstPackingChannel::descriptorOpsCoverTheWardrobeAndCacheEdges()
                         kTrip);
     pack.cacheClearTrip(dir.path(), kEmail, QString());
     pack.cacheClearTrip(QStringLiteral("/no/such/packing-cache"), kEmail, kTrip);
-
-    const QUrl skipEmpty = pack.itemsUrl(QUrl(kHost),
-                                         QStringList{QString(), QStringLiteral("i1")});
-    QVERIFY(QUrlQuery(skipEmpty).queryItemValue(QStringLiteral("filter")).contains(
-        QStringLiteral("i1")));
 
     QJsonArray stringMembers;
     stringMembers.append(QStringLiteral("u1"));
@@ -626,7 +554,7 @@ void TstPackingChannel::emptyPlanListIsHonestEmptyAndClearsLastGood()
     second.ensurePack();
     QTRY_COMPARE(second.packState(), QStringLiteral("empty"));
     QVERIFY(!QFile::exists(lastGoodPath(dir)));
-    QVERIFY(!second.setPacked(QStringLiteral("i1"), true));
+    QVERIFY(second.packTapStates(QJsonObject(), QStringLiteral("i1"), true).isEmpty());
 }
 
 void TstPackingChannel::nonWardrobeMemberMakesNoPlansCall()
@@ -649,100 +577,9 @@ void TstPackingChannel::nonWardrobeMemberMakesNoPlansCall()
              0);
 }
 
-void TstPackingChannel::writeRefusedSurfacesAMessage()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    ArtworkReply refused;
-    refused.status = 403;
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), refused);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QSignalSpy spy(channel.channelSignals(), &AssetChannelSignals::writeRefused);
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    QTRY_COMPARE(spy.count(), 1);
-    QCOMPARE(channel.packWriteMessage(), QStringLiteral("The server refused that."));
-    QCOMPARE(channel.packItemStates().value(QStringLiteral("i1")).toString(),
-             QStringLiteral("owned"));
-}
 
-void TstPackingChannel::fiveXxRetriesFromPendingOnRefresh()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    ArtworkReply fail;
-    fail.status = 500;
-    fake.scriptOnce(QStringLiteral("PATCH"),
-                    QStringLiteral("/api/collections/items/records/i1"), fail);
-    ArtworkReply ok;
-    ok.status = 200;
-    ok.body = QByteArrayLiteral("{\"id\":\"i1\",\"state\":\"packed\"}");
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), ok);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    QTRY_COMPARE(fake.count(QStringLiteral("PATCH"),
-                             QStringLiteral("/api/collections/items/records/i1")),
-                 1);
-    QCOMPARE(lastGoodDoc(dir).value(QStringLiteral("pendingPatches")).toArray().size(), 1);
-    channel.ensurePack();
-    QTRY_COMPARE(fake.count(QStringLiteral("PATCH"),
-                             QStringLiteral("/api/collections/items/records/i1")),
-                 2);
-    QTRY_COMPARE(lastGoodDoc(dir).value(QStringLiteral("pendingPatches")).toArray().size(), 0);
-}
 
-void TstPackingChannel::toBuyAndForeignIdMakeNoPatch()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("to_buy"))));
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(!channel.setPacked(QStringLiteral("i1"), true));
-    QVERIFY(!channel.setPacked(QStringLiteral("other"), true));
-    QCOMPARE(fake.count(QStringLiteral("PATCH"),
-                         QStringLiteral("/api/collections/items/records/i1")),
-             0);
-}
 
-void TstPackingChannel::uncheckPatchesOwned()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("packed"))));
-    ArtworkReply patched;
-    patched.status = 200;
-    patched.body = QByteArrayLiteral("{\"id\":\"i1\",\"state\":\"owned\"}");
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), patched);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), false));
-    QTRY_VERIFY(fake.count(QStringLiteral("PATCH"),
-                            QStringLiteral("/api/collections/items/records/i1"))
-                >= 1);
-    QCOMPARE(QJsonDocument::fromJson(fake.calls().last().json).object()
-                 .value(QStringLiteral("state"))
-                 .toString(),
-             QStringLiteral("owned"));
-}
 
 void TstPackingChannel::setTravelerIdReloadsTheSelectedPlan()
 {
@@ -761,44 +598,22 @@ void TstPackingChannel::setTravelerIdReloadsTheSelectedPlan()
     QCOMPARE(channel.packTravelerId(), QStringLiteral("t-other"));
 }
 
-void TstPackingChannel::patch404RevertsWithoutAMessage()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    ArtworkReply gone;
-    gone.status = 404;
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), gone);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    QTRY_COMPARE(channel.packItemStates().value(QStringLiteral("i1")).toString(),
-                 QStringLiteral("owned"));
-    QVERIFY(channel.packWriteMessage().isEmpty());
-}
 
 void TstPackingChannel::errorRepliesFinishThePack()
 {
     struct Case {
         int scopes;
         int plans;
-        int items;
         const char *state;
     };
     const Case cases[] = {
-        {0, 200, 200, "offline"},
-        {401, 200, 200, "failed"},
-        {500, 200, 200, "failed"},
-        {200, 0, 200, "offline"},
-        {200, 401, 200, "failed"},
-        {200, 404, 200, "empty"},
-        {200, 500, 200, "failed"},
-        {200, 200, 0, "offline"},
-        {200, 200, 401, "failed"},
-        {200, 200, 500, "failed"},
+        {0, 200, "offline"},
+        {401, 200, "failed"},
+        {500, 200, "failed"},
+        {200, 0, "offline"},
+        {200, 401, "failed"},
+        {200, 404, "empty"},
+        {200, 500, "failed"},
     };
     for (const Case &row : cases) {
         FakeArtworkTransport fake;
@@ -809,9 +624,7 @@ void TstPackingChannel::errorRepliesFinishThePack()
                     jsonReply(row.scopes, wardrobeScopes(true)));
         fake.script(QStringLiteral("GET"),
                     QStringLiteral("/api/collections/packing_plans/records"),
-                    jsonReply(row.plans, onePlan()));
-        fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                    jsonReply(row.items, itemsBody(QStringLiteral("owned"))));
+                    jsonReply(row.plans, planBodyWithStates(QStringLiteral("owned"))));
         AssetChannel channel(fake, kPackingDescriptor);
         QTemporaryDir dir;
         point(&channel, dir);
@@ -820,60 +633,7 @@ void TstPackingChannel::errorRepliesFinishThePack()
     }
 }
 
-void TstPackingChannel::emptyIncludeIdsSkipTheItemsGet()
-{
-    FakeArtworkTransport fake;
-    fake.script(QStringLiteral("POST"),
-                QStringLiteral("/api/collections/users/auth-with-password"),
-                jsonReply(200, authBody()));
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
-                jsonReply(200, wardrobeScopes(true)));
-    QJsonObject plan = onePlan().value(QStringLiteral("items")).toArray().at(0).toObject();
-    QJsonObject skip;
-    skip.insert(QStringLiteral("name"), QStringLiteral("Skip"));
-    skip.insert(QStringLiteral("decision"), QStringLiteral("leave"));
-    QJsonArray lines;
-    lines.append(skip);
-    plan.insert(QStringLiteral("lines"), lines);
-    QJsonObject gap;
-    gap.insert(QStringLiteral("reason"), QStringLiteral("Need a shell."));
-    QJsonArray gaps;
-    gaps.append(gap);
-    plan.insert(QStringLiteral("gaps"), gaps);
-    QJsonObject body;
-    QJsonArray items;
-    items.append(plan);
-    body.insert(QStringLiteral("items"), items);
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/packing_plans/records"),
-                jsonReply(200, body));
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QCOMPARE(fake.count(QStringLiteral("GET"),
-                         QStringLiteral("/api/collections/items/records")),
-             0);
-}
 
-void TstPackingChannel::alreadyPackedAndEmptyIdAreNoOps()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("packed"))));
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(!channel.setPacked(QString(), true));
-    QVERIFY(!channel.setPacked(QStringLiteral("i1"), true));
-    QCOMPARE(fake.count(QStringLiteral("PATCH"),
-                         QStringLiteral("/api/collections/items/records/i1")),
-             0);
-}
 
 void TstPackingChannel::artworkDescriptorEnsurePackIsANoOp()
 {
@@ -933,8 +693,6 @@ void TstPackingChannel::expandUserPicksTheMatchingTraveler()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/packing_plans/records"),
                 jsonReply(200, body));
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("owned"))));
     AssetChannel channel(fake, kPackingDescriptor);
     QTemporaryDir dir;
     point(&channel, dir);
@@ -965,8 +723,6 @@ void TstPackingChannel::unmatchedUserFallsBackToFirstPlan()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/packing_plans/records"),
                 jsonReply(200, body));
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("owned"))));
     AssetChannel channel(fake, kPackingDescriptor);
     QTemporaryDir dir;
     point(&channel, dir);
@@ -1012,156 +768,12 @@ void TstPackingChannel::emptyLinesAndGapsAreEmpty()
     point(&channel, dir);
     channel.ensurePack();
     QTRY_COMPARE(channel.packState(), QStringLiteral("empty"));
-    QVERIFY(!channel.setPacked(QStringLiteral("i1"), true));
+    QVERIFY(channel.packTapStates(QJsonObject(), QStringLiteral("i1"), true).isEmpty());
 }
 
-void TstPackingChannel::retryPendingRefusesAndDrops()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    AssetChannel first(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&first, dir);
-    first.ensurePack();
-    QTRY_COMPARE(first.packState(), QStringLiteral("ready"));
-    fake.setAutoDeliver(false);
-    ArtworkReply hang;
-    hang.status = 500;
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), hang);
-    QVERIFY(first.setPacked(QStringLiteral("i1"), true));
 
-    FakeArtworkTransport secondFake;
-    scriptHappyPath(&secondFake);
-    ArtworkReply refused;
-    refused.status = 403;
-    secondFake.script(QStringLiteral("PATCH"),
-                      QStringLiteral("/api/collections/items/records/i1"), refused);
-    AssetChannel second(secondFake, kPackingDescriptor);
-    point(&second, dir);
-    QSignalSpy spy(second.channelSignals(), &AssetChannelSignals::writeRefused);
-    second.ensurePack();
-    QTRY_COMPARE(spy.count(), 1);
-    QCOMPARE(second.packWriteMessage(), QStringLiteral("The server refused that."));
-}
 
-void TstPackingChannel::travelerStringAndEmptyItemIds()
-{
-    FakeArtworkTransport fake;
-    fake.script(QStringLiteral("POST"),
-                QStringLiteral("/api/collections/users/auth-with-password"),
-                jsonReply(200, authBody()));
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
-                jsonReply(200, wardrobeScopes(true)));
-    QJsonObject plan = onePlan().value(QStringLiteral("items")).toArray().at(0).toObject();
-    plan.insert(QStringLiteral("traveler"), QStringLiteral("t-str"));
-    QJsonObject body;
-    QJsonArray items;
-    items.append(plan);
-    body.insert(QStringLiteral("items"), items);
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/packing_plans/records"),
-                jsonReply(200, body));
-    QJsonObject blank;
-    blank.insert(QStringLiteral("id"), QString());
-    blank.insert(QStringLiteral("state"), QStringLiteral("owned"));
-    QJsonObject item;
-    item.insert(QStringLiteral("id"), QStringLiteral("i1"));
-    item.insert(QStringLiteral("state"), QStringLiteral("owned"));
-    QJsonObject itemsBody;
-    QJsonArray itemItems;
-    itemItems.append(blank);
-    itemItems.append(item);
-    itemsBody.insert(QStringLiteral("items"), itemItems);
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody));
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QCOMPARE(channel.packTravelerId(), QStringLiteral("t-str"));
-    channel.setEmail(QStringLiteral("artwork-client@tripplanner.local"));
-    QVERIFY(!channel.setPacked(QStringLiteral("i1"), true));
-}
 
-void TstPackingChannel::twoPendingDropsOneAndKeepsTheOther()
-{
-    FakeArtworkTransport fake;
-    fake.script(QStringLiteral("POST"),
-                QStringLiteral("/api/collections/users/auth-with-password"),
-                jsonReply(200, authBody()));
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
-                jsonReply(200, wardrobeScopes(true)));
-    QJsonObject line2;
-    line2.insert(QStringLiteral("item_id"), QStringLiteral("i2"));
-    line2.insert(QStringLiteral("name"), QStringLiteral("Hat"));
-    line2.insert(QStringLiteral("decision"), QStringLiteral("include"));
-    line2.insert(QStringLiteral("reason"), QStringLiteral("Sun."));
-    QJsonObject plan = onePlan().value(QStringLiteral("items")).toArray().at(0).toObject();
-    QJsonArray lines = plan.value(QStringLiteral("lines")).toArray();
-    lines.append(line2);
-    plan.insert(QStringLiteral("lines"), lines);
-    QJsonObject body;
-    QJsonArray items;
-    items.append(plan);
-    body.insert(QStringLiteral("items"), items);
-    fake.script(QStringLiteral("GET"),
-                QStringLiteral("/api/collections/packing_plans/records"),
-                jsonReply(200, body));
-    QJsonObject i1;
-    i1.insert(QStringLiteral("id"), QStringLiteral("i1"));
-    i1.insert(QStringLiteral("state"), QStringLiteral("owned"));
-    QJsonObject i2;
-    i2.insert(QStringLiteral("id"), QStringLiteral("i2"));
-    i2.insert(QStringLiteral("state"), QStringLiteral("owned"));
-    QJsonObject itemsBody;
-    QJsonArray itemItems;
-    itemItems.append(i1);
-    itemItems.append(i2);
-    itemsBody.insert(QStringLiteral("items"), itemItems);
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody));
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    fake.setAutoDeliver(false);
-    ArtworkReply ok;
-    ok.status = 200;
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), ok);
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i2"), ok);
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    QVERIFY(channel.setPacked(QStringLiteral("i2"), true));
-    QCOMPARE(lastGoodDoc(dir).value(QStringLiteral("pendingPatches")).toArray().size(), 2);
-    fake.deliverAll();
-    QTRY_COMPARE(lastGoodDoc(dir).value(QStringLiteral("pendingPatches")).toArray().size(),
-                 0);
-}
-
-void TstPackingChannel::missingStateRevertsByRemoval()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    QJsonObject emptyItems;
-    emptyItems.insert(QStringLiteral("items"), QJsonArray());
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, emptyItems));
-    ArtworkReply gone;
-    gone.status = 404;
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), gone);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    QTRY_VERIFY(!channel.packItemStates().contains(QStringLiteral("i1")));
-}
 
 void TstPackingChannel::scopesArrayBodyStaysIdle()
 {
@@ -1214,8 +826,6 @@ void TstPackingChannel::travelerBoolAndBareUserObject()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/packing_plans/records"),
                 jsonReply(200, body));
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("owned"))));
     AssetChannel channel(fake, kPackingDescriptor);
     QTemporaryDir dir;
     point(&channel, dir);
@@ -1235,70 +845,7 @@ void TstPackingChannel::artworkSetTravelerWritesNothing()
     QVERIFY(!QFile::exists(lastGoodPath(dir)));
 }
 
-void TstPackingChannel::retryPendingSkipsBlanksAndRevertsOnZero()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    QTemporaryDir dir;
-    AssetChannel first(fake, kPackingDescriptor);
-    point(&first, dir);
-    first.ensurePack();
-    QTRY_COMPARE(first.packState(), QStringLiteral("ready"));
-    QJsonObject doc = lastGoodDoc(dir);
-    QJsonObject itemStates;
-    itemStates.insert(QStringLiteral("i1"), QStringLiteral("packed"));
-    doc.insert(QStringLiteral("itemStates"), itemStates);
-    QJsonArray pending;
-    QJsonObject blankId;
-    blankId.insert(QStringLiteral("itemId"), QString());
-    blankId.insert(QStringLiteral("state"), QStringLiteral("packed"));
-    QJsonObject blankState;
-    blankState.insert(QStringLiteral("itemId"), QStringLiteral("i1"));
-    blankState.insert(QStringLiteral("state"), QString());
-    QJsonObject real;
-    real.insert(QStringLiteral("itemId"), QStringLiteral("i1"));
-    real.insert(QStringLiteral("state"), QStringLiteral("packed"));
-    pending.append(blankId);
-    pending.append(blankState);
-    pending.append(real);
-    doc.insert(QStringLiteral("pendingPatches"), pending);
-    QVERIFY(JsonFileStore::write(lastGoodPath(dir), doc));
 
-    FakeArtworkTransport secondFake;
-    scriptHappyPath(&secondFake);
-    secondFake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                      jsonReply(200, itemsBody(QStringLiteral("packed"))));
-    ArtworkReply down;
-    down.status = 0;
-    down.error = QStringLiteral("timeout");
-    secondFake.script(QStringLiteral("PATCH"),
-                      QStringLiteral("/api/collections/items/records/i1"), down);
-    AssetChannel second(secondFake, kPackingDescriptor);
-    point(&second, dir);
-    second.ensurePack();
-    QTRY_COMPARE(second.packItemStates().value(QStringLiteral("i1")).toString(),
-                 QStringLiteral("owned"));
-}
-
-void TstPackingChannel::setPackedStatusZeroReverts()
-{
-    FakeArtworkTransport fake;
-    scriptHappyPath(&fake);
-    ArtworkReply down;
-    down.status = 0;
-    down.error = QStringLiteral("timeout");
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), down);
-    AssetChannel channel(fake, kPackingDescriptor);
-    QTemporaryDir dir;
-    point(&channel, dir);
-    channel.ensurePack();
-    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
-    QTRY_COMPARE(channel.packItemStates().value(QStringLiteral("i1")).toString(),
-                 QStringLiteral("owned"));
-    QVERIFY(channel.packWriteMessage().isEmpty());
-}
 
 void TstPackingChannel::unmatchedTravelerStillIncludesFirstPlan()
 {
@@ -1311,7 +858,8 @@ void TstPackingChannel::unmatchedTravelerStillIncludesFirstPlan()
     QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
     fake.setAutoDeliver(false);
     channel.setPackTravelerId(QStringLiteral("no-such"));
-    QVERIFY(channel.setPacked(QStringLiteral("i1"), true));
+    QVERIFY(!channel.packTapStates(channel.packItemStates(), QStringLiteral("i1"), true)
+                 .isEmpty());
 }
 
 void TstPackingChannel::emptyDecisionLineIsIncluded()
@@ -1338,16 +886,91 @@ void TstPackingChannel::emptyDecisionLineIsIncluded()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/packing_plans/records"),
                 jsonReply(200, body));
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                jsonReply(200, itemsBody(QStringLiteral("owned"))));
     AssetChannel channel(fake, kPackingDescriptor);
     QTemporaryDir dir;
     point(&channel, dir);
     channel.ensurePack();
     QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
+    QCOMPARE(channel.packIncludeIds(), QStringList{QStringLiteral("i1")});
+}
+
+// D-1. Migration 020 step 1.20 deletes `items.state` and moves per-trip state
+// to `packing_plans.item_states`. The plan row is the only source now, so the
+// GET that existed to read the deleted column is gone with it.
+void TstPackingChannel::itemStatesComeFromThePlanAndNoItemsGetIsMade()
+{
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/users/auth-with-password"),
+                jsonReply(200, authBody()));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
+                jsonReply(200, wardrobeScopes(true)));
+    fake.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/packing_plans/records"),
+                jsonReply(200, planBodyWithStates(QStringLiteral("packed"))));
+    AssetChannel channel(fake, kPackingDescriptor);
+    QTemporaryDir dir;
+    point(&channel, dir);
+    channel.ensurePack();
+    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
+
+    QCOMPARE(channel.packItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("packed"));
     QCOMPARE(fake.count(QStringLiteral("GET"),
-                         QStringLiteral("/api/collections/items/records")),
-             1);
+                        QStringLiteral("/api/collections/items/records")),
+             0);
+}
+
+// The tap is a DECISION now, not a write: Brief 17 K9's rules over the states
+// on screen, answering with the whole new map. Who carries it to a server is
+// `DayTripRepository`'s question, and the answer is the shared write queue.
+void TstPackingChannel::packTapStatesDecidesAndWritesNothing()
+{
+    FakeArtworkTransport fake;
+    fake.script(QStringLiteral("POST"),
+                QStringLiteral("/api/collections/users/auth-with-password"),
+                jsonReply(200, authBody()));
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
+                jsonReply(200, wardrobeScopes(true)));
+    fake.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/packing_plans/records"),
+                jsonReply(200, planBodyWithStates(QStringLiteral("owned"))));
+    AssetChannel channel(fake, kPackingDescriptor);
+    QTemporaryDir dir;
+    point(&channel, dir);
+    channel.ensurePack();
+    QTRY_COMPARE(channel.packState(), QStringLiteral("ready"));
+    const int before = channel.packItemStates().size();
+    QCOMPARE(before, 1);
+
+    const QJsonObject states = channel.packItemStates();
+    const QJsonObject packed =
+        channel.packTapStates(states, QStringLiteral("i1"), true);
+    QCOMPARE(packed.value(QStringLiteral("i1")).toString(), QStringLiteral("packed"));
+    // The whole map, so the caller writes one JSON field rather than a patch of it.
+    QCOMPARE(packed.size(), 1);
+    // Unchanged: a decision writes nothing, here or anywhere.
+    QCOMPARE(channel.packItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("owned"));
+
+    // Refusals, each answering with nothing at all.
+    QVERIFY(channel.packTapStates(packed, QStringLiteral("i1"), true).isEmpty());
+    QVERIFY(channel.packTapStates(states, QStringLiteral("i9"), true).isEmpty());
+    QVERIFY(channel.packTapStates(states, QString(), true).isEmpty());
+    QJsonObject worn;
+    worn.insert(QStringLiteral("i1"), QStringLiteral("worn"));
+    QVERIFY(channel.packTapStates(worn, QStringLiteral("i1"), false).isEmpty());
+    QJsonObject toBuy;
+    toBuy.insert(QStringLiteral("i1"), QStringLiteral("to_buy"));
+    QVERIFY(channel.packTapStates(toBuy, QStringLiteral("i1"), true).isEmpty());
+
+    QCOMPARE(channel.packTapStates(packed, QStringLiteral("i1"), false)
+                 .value(QStringLiteral("i1"))
+                 .toString(),
+             QStringLiteral("owned"));
+    QCOMPARE(fake.count(QStringLiteral("PATCH"),
+                        QStringLiteral("/api/collections/items/records/i1")),
+             0);
 }
 
 QTEST_MAIN(TstPackingChannel)

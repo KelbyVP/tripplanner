@@ -38,8 +38,6 @@ public:
 
 signals:
     void changed();
-    /// Brief 17 K18. 401 / 403 on items.state. The row reverts AND this fires.
-    void writeRefused(QString itemId, int status);
 };
 
 class AssetChannel
@@ -137,7 +135,8 @@ public:
     QString shareOutcome() const;
 
     // Brief 17 packing. Inert unless the descriptor carries pack ops.
-    /// Paint last-good then start auth/scopes/plans/items. Returns before any reply.
+    /// Paint last-good then start auth, scopes and plans. Returns before any
+    /// reply. There is no items call: D-1 moved item state onto the plan row.
     void ensurePack();
     QString packState() const;
     QString packLastError() const;
@@ -147,9 +146,22 @@ public:
     void setPackTravelerId(const QString &travelerId);
     bool packCanEdit() const;
     bool packCanRead() const;
-    QString packWriteMessage() const;
-    /// Optimistic check-off. Returns false when the tap is a no-op.
-    bool setPacked(const QString &itemId, bool packed);
+    /// The plan on screen: the traveler's, or the first one when that traveler
+    /// has none. It is the WIRE row, so a writer reads its `id`, its `rev` and
+    /// the value it is changing FROM off one object.
+    QJsonObject selectedPackPlan() const;
+    /// The item ids this plan includes. A tap on anything else is refused.
+    QStringList packIncludeIds() const;
+    /// D-1. Brief 17 K9's rules over the states ON SCREEN, answering with the
+    /// whole new `packing_plans.item_states` map - or nothing at all when the
+    /// tap is refused: not an editor, an item this plan does not include, an
+    /// empty id, a `worn` or `to_buy` item, or a state it already holds.
+    ///
+    /// A decision, never a write. What reaches the server is the shared offline
+    /// queue's business (`DayTripRepository::setPacked`), because a second
+    /// writer-side queue beside that one is the shape this replaced.
+    QJsonObject packTapStates(const QJsonObject &states, const QString &itemId,
+                              bool packed) const;
 
     // Brief 18 memories. Inert unless the descriptor carries memories ops.
     /// Auth then GET list (paged) and file-token GET. Idle without traveler email.
@@ -284,10 +296,7 @@ private:
     QString m_packState{QStringLiteral("idle")};
     QString m_packError;
     QJsonArray m_packPlans;
-    QJsonObject m_packItemStates;
     QString m_packTravelerId;
-    QString m_packWriteMessage;
-    QJsonArray m_packPending;
     bool m_packCanEdit{false};
     bool m_packCanRead{false};
     bool m_packInFlight{false};
@@ -358,16 +367,10 @@ private:
     void loadPackLastGood();
     void listPackScopes();
     void listPackPlans();
-    void listPackItems(const QStringList &ids);
-    void applyPackLive(const QJsonArray &plans, const QJsonObject &states);
+    void applyPackLive(const QJsonArray &plans);
     void persistPackLastGood();
     void finishPack(const QString &state, const QString &error);
-    void revertPackItem(const QString &itemId, const QString &previous);
-    void dropPackPending(const QString &itemId);
-    void retryPackPending();
     QJsonObject packCacheDoc() const;
-    QStringList packIncludeIds() const;
-    QJsonObject selectedPackPlan() const;
     void listMemories(int page);
     void downloadMemoryFiles();
     void finishMemories(const QString &state, const QString &error);

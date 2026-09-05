@@ -115,6 +115,9 @@ private slots:
     void aWriteDoesNotClobberAnEnvelopeTheServerRefused();
     void settlingAnUndeclaredCollectionIsRefused();
 
+    // WriteQueue - what this device is still asserting, for a screen to paint.
+    void theWaitingValueIsReadableAndUndefinedWhenNothingWaits();
+
 private:
     QJsonObject m_pack;
     QString m_synced;
@@ -563,6 +566,45 @@ void TstWriteQueue::settlingAnUndeclaredCollectionIsRefused()
     result.uuid = QStringLiteral("row-1");
     result.outcome = QStringLiteral("sequential");
     QVERIFY(!queue.settle(QStringLiteral("days"), result));
+}
+
+// D-1. A screen has to paint what this device wrote, not what the server last
+// said, while the write is still waiting - and it must do it by asking the
+// queue rather than keeping a second copy of the write beside it, which is the
+// hand-rolled optimistic list D-1 deleted from the packing channel.
+void TstWriteQueue::theWaitingValueIsReadableAndUndefinedWhenNothingWaits()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+
+    // Nothing queued yet: undefined, and not the Null a cleared field would be.
+    const QJsonValue before =
+        queue.pendingValue(m_synced, QStringLiteral("row-1"), QStringLiteral("note"));
+    QVERIFY(before.isUndefined());
+
+    QVERIFY(!queue.enqueue(WriteProject::writeFor(m_synced, wireRow(2), QStringLiteral("note"),
+                                                  QJsonValue(QStringLiteral("after"))))
+                 .isEmpty());
+    QCOMPARE(queue.pendingValue(m_synced, QStringLiteral("row-1"), QStringLiteral("note"))
+                 .toString(),
+             QStringLiteral("after"));
+
+    // A row this device is not holding, a field it never wrote, and a
+    // collection nothing declares all answer the same way: nothing is waiting.
+    QVERIFY(queue.pendingValue(m_synced, QStringLiteral("row-9"), QStringLiteral("note"))
+                .isUndefined());
+    QVERIFY(queue.pendingValue(m_synced, QStringLiteral("row-1"), QStringLiteral("other"))
+                .isUndefined());
+    QVERIFY(queue.pendingValue(QStringLiteral("days"), QStringLiteral("row-1"),
+                               QStringLiteral("kind"))
+                .isUndefined());
+
+    // A store that cannot be read says nothing is waiting rather than guessing,
+    // and the caller falls back to the server's answer.
+    DeviceStore nowhere{QString()};
+    WriteQueue blind(nowhere.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(blind.pendingValue(m_synced, QStringLiteral("row-1"), QStringLiteral("note"))
+                .isUndefined());
 }
 
 QTEST_MAIN(TstWriteQueue)

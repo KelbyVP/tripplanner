@@ -78,6 +78,9 @@ private slots:
 
     void packingWithoutAChannelStaysIdle();
     void packingRefreshReadsPlansAndEditors();
+    void aPackTapQueuesAnItemStatesWriteOnThePlanRow();
+    void theQueuedStateSurvivesTheServersNextAnswer();
+    void withNoWriteQueueThePackIsReadOnly();
 
 private:
     FixtureTrip *m_trip{nullptr};
@@ -1073,6 +1076,10 @@ void TstDayTripRepository::packingRefreshReadsPlansAndEditors()
     plan.insert(QStringLiteral("lines"), lines);
     plan.insert(QStringLiteral("leave_out"), QJsonArray());
     plan.insert(QStringLiteral("gaps"), QJsonArray());
+    // D-1: per-trip state, on the plan. `items.state` is gone at migration 020.
+    QJsonObject itemStates;
+    itemStates.insert(QStringLiteral("i1"), QStringLiteral("owned"));
+    plan.insert(QStringLiteral("item_states"), itemStates);
     QJsonObject plansBody;
     QJsonArray planItems;
     planItems.append(plan);
@@ -1083,18 +1090,6 @@ void TstDayTripRepository::packingRefreshReadsPlansAndEditors()
     fake.script(QStringLiteral("GET"),
                 QStringLiteral("/api/collections/packing_plans/records"), plans);
 
-    QJsonObject item;
-    item.insert(QStringLiteral("id"), QStringLiteral("i1"));
-    item.insert(QStringLiteral("state"), QStringLiteral("owned"));
-    QJsonObject itemsBody;
-    QJsonArray itemItems;
-    itemItems.append(item);
-    itemsBody.insert(QStringLiteral("items"), itemItems);
-    ArtworkReply items;
-    items.status = 200;
-    items.body = QJsonDocument(itemsBody).toJson(QJsonDocument::Compact);
-    fake.script(QStringLiteral("GET"), QStringLiteral("/api/collections/items/records"),
-                items);
     QJsonArray trips;
     trips.append(escapeTripJson());
     scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
@@ -1113,6 +1108,12 @@ void TstDayTripRepository::packingRefreshReadsPlansAndEditors()
 
     FixtureRepository fixture(m_trip);
     DayTripRepository repo(&fixture, &identity, nullptr, nullptr, &packing);
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")));
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+
     QCOMPARE(repo.canEditChecklist(), false);
     (void)repo.snapshot();
     QTRY_COMPARE(repo.source(), Source::Live);
@@ -1123,14 +1124,199 @@ void TstDayTripRepository::packingRefreshReadsPlansAndEditors()
     QVERIFY(repo.isChecklistMember());
     QCOMPARE(repo.packingTravelerId(), QStringLiteral("t1"));
     repo.setPackingTravelerId(QStringLiteral("t1"));
-    ArtworkReply patched;
-    patched.status = 200;
-    patched.body = QByteArrayLiteral("{\"id\":\"i1\",\"state\":\"packed\"}");
-    fake.script(QStringLiteral("PATCH"),
-                QStringLiteral("/api/collections/items/records/i1"), patched);
+    QCOMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("owned"));
+}
+
+namespace {
+
+/// D-1. A packing server whose plan row carries the 020 column: `item_states`
+/// per (trip, traveler), and the `rev` a merge is decided against. No `items`
+/// collection is scripted at all, because nothing may ask for one.
+void scriptPackingServer(FakeArtworkTransport &fake, const QString &state, int rev)
+{
+    QJsonObject rec;
+    rec.insert(QStringLiteral("id"), QStringLiteral("u1"));
+    QJsonObject auth;
+    auth.insert(QStringLiteral("token"), QStringLiteral("tok"));
+    auth.insert(QStringLiteral("record"), rec);
+    scriptReply(fake, QStringLiteral("POST"),
+                QStringLiteral("/api/collections/users/auth-with-password"), 200,
+                QJsonDocument(auth).toJson(QJsonDocument::Compact));
+
+    QJsonObject scope;
+    QJsonArray modules;
+    modules.append(QStringLiteral("wardrobe"));
+    scope.insert(QStringLiteral("enabled_modules"), modules);
+    QJsonArray one;
+    one.append(QStringLiteral("u1"));
+    scope.insert(QStringLiteral("members"), one);
+    scope.insert(QStringLiteral("editors"), one);
+    QJsonArray scopeItems;
+    scopeItems.append(scope);
+    scriptReply(fake, QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
+                200, listBody(scopeItems));
+
+    QJsonObject line;
+    line.insert(QStringLiteral("item_id"), QStringLiteral("i1"));
+    line.insert(QStringLiteral("name"), QStringLiteral("Hat"));
+    line.insert(QStringLiteral("decision"), QStringLiteral("include"));
+    QJsonObject user;
+    user.insert(QStringLiteral("id"), QStringLiteral("u1"));
+    QJsonObject traveler;
+    traveler.insert(QStringLiteral("id"), QStringLiteral("t1"));
+    traveler.insert(QStringLiteral("user"), user);
+    QJsonArray lines;
+    lines.append(line);
+    QJsonObject states;
+    states.insert(QStringLiteral("i1"), state);
+    QJsonObject plan;
+    plan.insert(QStringLiteral("id"), QStringLiteral("p1"));
+    plan.insert(QStringLiteral("status"), QStringLiteral("active"));
+    plan.insert(QStringLiteral("rev"), rev);
+    plan.insert(QStringLiteral("traveler"), traveler);
+    plan.insert(QStringLiteral("lines"), lines);
+    plan.insert(QStringLiteral("leave_out"), QJsonArray());
+    plan.insert(QStringLiteral("gaps"), QJsonArray());
+    plan.insert(QStringLiteral("item_states"), states);
+    QJsonArray planItems;
+    planItems.append(plan);
+    scriptReply(fake, QStringLiteral("GET"),
+                QStringLiteral("/api/collections/packing_plans/records"), 200,
+                listBody(planItems));
+
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(threeDays()));
+}
+
+void pointPacking(AssetChannel &packing, const QString &root)
+{
+    packing.setBaseUrl(kHost);
+    packing.setEmail(QStringLiteral("kelby@example.com"));
+    packing.setPassword(QStringLiteral("secret"));
+    packing.setTripId(QStringLiteral("trip1"));
+    packing.setCacheRoot(root);
+}
+
+} // namespace
+
+// D-1. The one client writer in the tree targeted `items.state`, which 020 step
+// 1.20 deletes. It goes on the shared offline queue now, as the whole
+// `packing_plans.item_states` map, carrying the base and the rev a merge needs.
+void TstDayTripRepository::aPackTapQueuesAnItemStatesWriteOnThePlanRow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptPackingServer(fake, QStringLiteral("owned"), 3);
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    configure(identity, dir.path());
+    AssetChannel packing(fake, kPackingDescriptor);
+    pointPacking(packing, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &identity, nullptr, nullptr, &packing);
+
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")));
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    repo.refreshPack();
+    QTRY_COMPARE(repo.packState(), QStringLiteral("ready"));
+    QVERIFY(repo.canEditChecklist());
+
     repo.setPacked(QStringLiteral("i1"), true);
-    QTRY_COMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
-                 QStringLiteral("packed"));
+
+    const QVector<WriteReceipt> waiting = repo.pending();
+    QCOMPARE(waiting.size(), 1);
+    QCOMPARE(waiting.at(0).writeId, QStringLiteral("packing_plans/p1"));
+    QCOMPARE(waiting.at(0).state, WriteState::Queued);
+    QCOMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("packed"));
+    QVERIFY(repo.packingWriteMessage().isEmpty());
+
+    // Neither half of the deleted column is touched, ever.
+    QCOMPARE(fake.count(QStringLiteral("GET"),
+                        QStringLiteral("/api/collections/items/records")),
+             0);
+    QCOMPARE(fake.count(QStringLiteral("PATCH"),
+                        QStringLiteral("/api/collections/items/records/i1")),
+             0);
+}
+
+// What `m_packPending` was for, done by the thing that is actually durable. The
+// hand-rolled list lived in a channel field and died with the process; the
+// queue is on DeviceStore, so a refetch cannot paint over a write still waiting.
+void TstDayTripRepository::theQueuedStateSurvivesTheServersNextAnswer()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptPackingServer(fake, QStringLiteral("owned"), 3);
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    configure(identity, dir.path());
+    AssetChannel packing(fake, kPackingDescriptor);
+    pointPacking(packing, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &identity, nullptr, nullptr, &packing);
+
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")));
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    repo.refreshPack();
+    QTRY_COMPARE(repo.packState(), QStringLiteral("ready"));
+    repo.setPacked(QStringLiteral("i1"), true);
+    QCOMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("packed"));
+
+    // The server has not seen the write - nothing carries one yet - so it keeps
+    // answering `owned`. The screen must not un-tick.
+    repo.refreshPack();
+    QTRY_COMPARE(repo.packState(), QStringLiteral("ready"));
+    QCOMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("packed"));
+    QCOMPARE(repo.pending().size(), 1);
+}
+
+// Brief 10 K3's answer, one screen over: with nowhere to put a write, the pack
+// is read-only rather than a tap that goes nowhere and says nothing.
+void TstDayTripRepository::withNoWriteQueueThePackIsReadOnly()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptPackingServer(fake, QStringLiteral("owned"), 3);
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    configure(identity, dir.path());
+    AssetChannel packing(fake, kPackingDescriptor);
+    pointPacking(packing, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &identity, nullptr, nullptr, &packing);
+
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    repo.refreshPack();
+    QTRY_COMPARE(repo.packState(), QStringLiteral("ready"));
+
+    QVERIFY(repo.isChecklistMember());
+    QVERIFY(!repo.canEditChecklist());
+    repo.setPacked(QStringLiteral("i1"), true);
+    QCOMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("owned"));
+    QVERIFY(repo.pending().isEmpty());
 }
 
 QTEST_MAIN(TstDayTripRepository)

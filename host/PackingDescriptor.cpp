@@ -15,9 +15,15 @@
 #include <QVector>
 
 // Brief 17 K1, K4, K5, K7, K11, K25. Every packing-specific is a value here:
-// the four endpoint shapes, the wardrobe gates, the last-good file keyed on
-// sanitized TP_PACKING_EMAIL, and the items.state PATCH body. AssetChannel
+// the two endpoint shapes, the wardrobe gates, the last-good file keyed on
+// sanitized TP_PACKING_EMAIL, and the tap rules over item state. AssetChannel
 // runs them and learns nothing about travelers or suitcases.
+//
+// D-1: K9 used to read "PATCH items.state". Migration 020 step 1.20 deletes
+// that column - one item's state was shared by every trip (S12) - and
+// `packing_plans.item_states` carries it per (trip, traveler). So the state is
+// a field of the plan row this file already fetches, and the write is an
+// envelope on the shared offline queue rather than a PATCH from here.
 
 namespace {
 
@@ -25,8 +31,6 @@ const QLatin1StringView kServiceEmail("artwork-client@tripplanner.local");
 const QLatin1StringView kPackingEmailKey("packingEmail");
 const QLatin1StringView kTripIdKey("tripId");
 const QLatin1StringView kPlansKey("plans");
-const QLatin1StringView kItemStatesKey("itemStates");
-const QLatin1StringView kPendingKey("pendingPatches");
 const QLatin1StringView kTravelerKey("selectedTravelerId");
 
 QUrl recordsUrl(const QUrl &base, const QString &collection)
@@ -58,38 +62,31 @@ QUrl packingPlansUrl(const QUrl &base, const QString &tripId)
     return url;
 }
 
-QUrl packingItemsUrl(const QUrl &base, const QStringList &ids)
+QJsonObject packingStatesOf(const QJsonObject &plan)
 {
-    QUrl url = recordsUrl(base, QStringLiteral("items"));
-    QStringList clauses;
-    clauses.reserve(ids.size());
-    for (const QString &id : ids) {
-        if (id.isEmpty())
-            continue;
-        clauses.append(QStringLiteral("id=") + ArtworkEnsure::quoteFilter(id));
-    }
-    QUrlQuery query;
-    if (!clauses.isEmpty())
-        query.addQueryItem(QStringLiteral("filter"),
-                           QLatin1Char('(') + clauses.join(QStringLiteral("||"))
-                               + QLatin1Char(')'));
-    query.addQueryItem(QStringLiteral("perPage"), QStringLiteral("200"));
-    url.setQuery(query);
-    return url;
+    return plan.value(QStringLiteral("item_states")).toObject();
 }
 
-QUrl packingItemPatchUrl(const QUrl &base, const QString &itemId)
+QJsonObject packingTapStates(const QJsonObject &states, const QStringList &includeIds,
+                             const QString &itemId, bool packed)
 {
-    QUrl url = recordsUrl(base, QStringLiteral("items"));
-    url.setPath(url.path() + QLatin1Char('/') + itemId);
-    return url;
-}
-
-QJsonObject packingPatchBody(const QString &state)
-{
-    QJsonObject body;
-    body.insert(QStringLiteral("state"), state);
-    return body;
+    // An item this plan does not include has no state to change, and an empty
+    // id names none at all. Both answer with nothing rather than a map.
+    if (itemId.isEmpty() || !includeIds.contains(itemId))
+        return {};
+    const QString current = states.value(itemId).toString();
+    // K9: `worn` and `to_buy` are not a packed/unpacked axis, so a tap on one
+    // is not an edit the screen may make.
+    if (current == QLatin1String("worn") || current == QLatin1String("to_buy"))
+        return {};
+    const QString target = packed ? QStringLiteral("packed") : QStringLiteral("owned");
+    if (current == target)
+        return {};
+    // The WHOLE map, because `packing_plans.item_states` is one JSON field and
+    // section 6.9 merges a field, not a key inside one.
+    QJsonObject next = states;
+    next.insert(itemId, target);
+    return next;
 }
 
 bool packingEmailAllowed(const QString &email)
@@ -283,7 +280,7 @@ void packingCacheClearTrip(const QString &root, const QString &email, const QStr
 const AssetDescriptor kPackingDescriptor{
     QLatin1StringView("packing"),
     QLatin1StringView("packing_plans"),
-    false, // K9: PATCH items.state. Never PATCH packing_plans.
+    false, // D-1: the client writes packing_plans.item_states, and only via the queue.
     false,
     nullptr,
     nullptr,
@@ -297,9 +294,8 @@ const AssetDescriptor kPackingDescriptor{
     {
         packingScopesUrl,
         packingPlansUrl,
-        packingItemsUrl,
-        packingItemPatchUrl,
-        packingPatchBody,
+        packingStatesOf,
+        packingTapStates,
         packingEmailAllowed,
         packingSanitizeEmail,
         packingIsWardrobeMember,

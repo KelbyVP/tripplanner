@@ -181,6 +181,28 @@ bool WriteQueue::settle(const QString &collection, const PushResult &result)
     return m_queue.applyResult(collection, result).ok();
 }
 
+QJsonValue WriteQueue::pendingValue(const QString &collection, const QString &uuid,
+                                    const QString &field) const
+{
+    // Undefined, never Null: a field cleared to nothing is a write this device
+    // really is asserting, and a caller that could not tell the two apart would
+    // paint the server's old value over it.
+    const QJsonValue nothing(QJsonValue::Undefined);
+    if (!m_registry.syncs(collection))
+        return nothing;
+    const kvp::Result<QVector<PushEnvelope>> waiting = m_queue.pending(collection);
+    if (!waiting.ok())
+        return nothing;
+    for (const PushEnvelope &envelope : waiting.value()) {
+        if (envelope.uuid != uuid)
+            continue;
+        const auto changed = envelope.changed.constFind(field);
+        if (changed != envelope.changed.constEnd())
+            return changed->value;
+    }
+    return nothing;
+}
+
 QStringList WriteQueue::contested(const QString &collection, const QString &uuid) const
 {
     if (!m_registry.syncs(collection))
