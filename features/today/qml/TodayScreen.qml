@@ -57,7 +57,7 @@ Item {
                 text: Today.journalLine
                 color: Skin.navy
                 font.family: Skin.fontSerif
-                font.pixelSize: 17
+                font.pixelSize: Theme.sp(17)
             }
 
             // app-spec 5.2 sync strip: a glyph at the trailing edge, absent when
@@ -72,7 +72,7 @@ Item {
                 visible: Today.syncChip.length > 0
                 color: Skin.penRed
                 font.family: Skin.fontSans
-                font.pixelSize: 14
+                font.pixelSize: Theme.sp(14)
             }
 
             MouseArea {
@@ -101,7 +101,7 @@ Item {
                         text: screen.leaveByLabel
                         color: Skin.penRed
                         font.family: Skin.fontSans
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.sp(10)
                         font.weight: Font.DemiBold
                         font.letterSpacing: 1.0
                         anchors.verticalCenter: parent.verticalCenter
@@ -110,7 +110,7 @@ Item {
                         text: screen.leaveBy
                         color: Skin.penRed
                         font.family: Skin.fontSerif
-                        font.pixelSize: 16
+                        font.pixelSize: Theme.sp(16)
                         font.weight: Font.Bold
                     }
                 }
@@ -174,7 +174,7 @@ Item {
                         text: Today.dateLabel
                         color: Skin.ink
                         font.family: Skin.fontSerif
-                        font.pixelSize: 20
+                        font.pixelSize: Theme.sp(20)
                         font.weight: Font.Bold
                         elide: Text.ElideRight
                     }
@@ -203,7 +203,7 @@ Item {
                         text: Today.ashoreRange
                         color: Skin.muted
                         font.family: Skin.fontSerif
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.sp(14)
                         visible: Today.hasAshoreRange
                     }
                     Rectangle {

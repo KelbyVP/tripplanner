@@ -30,7 +30,7 @@ Item {
         text: "Close"
         color: Skin.kraft
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
         font.weight: Font.DemiBold
         MouseArea {
             anchors.fill: parent
@@ -48,7 +48,7 @@ Item {
             text: "Smooth"
             color: Capture.quality === "smooth" ? Skin.kraft : Skin.rule
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
             font.weight: Font.DemiBold
             MouseArea {
                 anchors.fill: parent
@@ -60,7 +60,7 @@ Item {
             text: "Standard"
             color: Capture.quality === "standard" ? Skin.kraft : Skin.rule
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
             font.weight: Font.DemiBold
             MouseArea {
                 anchors.fill: parent
@@ -79,7 +79,7 @@ Item {
             text: "Photo"
             color: Capture.mode === "photo" ? Skin.kraft : Skin.rule
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             font.weight: Font.DemiBold
             MouseArea {
                 anchors.fill: parent
@@ -91,7 +91,7 @@ Item {
             text: "Video"
             color: Capture.mode === "video" ? Skin.kraft : Skin.rule
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             font.weight: Font.DemiBold
             MouseArea {
                 anchors.fill: parent

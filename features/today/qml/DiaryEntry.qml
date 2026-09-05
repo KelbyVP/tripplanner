@@ -38,7 +38,7 @@ Item {
             text: entry.clock
             color: entry.timeColor
             font.family: Skin.fontSerif
-            font.pixelSize: entry.critical ? 19 : 17
+            font.pixelSize: entry.critical ? Theme.sp(19) : Theme.sp(17)
             font.weight: Font.Bold
         }
         Text {
@@ -48,7 +48,7 @@ Item {
             text: entry.meridiem
             color: entry.meridiemColor
             font.family: Skin.fontSerif
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
         }
     }
 
@@ -63,7 +63,7 @@ Item {
             text: entry.eyebrow
             color: Skin.penRed
             font.family: Skin.fontSans
-            font.pixelSize: 10
+            font.pixelSize: Theme.sp(10)
             font.weight: Font.Bold
             font.letterSpacing: 1.5
         }
@@ -72,7 +72,7 @@ Item {
             text: entry.name
             color: entry.nameColor
             font.family: Skin.fontSerif
-            font.pixelSize: entry.critical ? 24 : 20
+            font.pixelSize: entry.critical ? Theme.sp(24) : Theme.sp(20)
             font.weight: Font.Bold
             elide: Text.ElideRight
         }
@@ -81,7 +81,7 @@ Item {
             text: entry.note
             color: Skin.muted
             font.family: Skin.fontSerif
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             elide: Text.ElideRight
         }
     }

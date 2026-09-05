@@ -660,6 +660,16 @@ if ($LASTEXITCODE -ne 0) { Write-Fail "width class checker failed its own cases"
     -RepoRoot $RepoRoot -TestBuildDir $TestBuildDir -CTestExe $CTestExe
 if ($LASTEXITCODE -ne 0) { Write-Fail "width-class-matrix" }
 
+# 6c) Text-scale routing (app-spec 2.3, gap S31, defect D-7). The matrix above
+# proves the type it can see doubles at 200 percent. This step proves no shipped
+# QML file opted a label out with a literal size, on a screen the matrix does not
+# happen to have open. -SelfTest runs its own rejection cases first.
+$textScaleCheck = Join-Path $ClientTools "text_scale_check.ps1"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $textScaleCheck -SelfTest
+if ($LASTEXITCODE -ne 0) { Write-Fail "text scale checker failed its own cases" }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $textScaleCheck -RepoRoot $RepoRoot
+if ($LASTEXITCODE -ne 0) { Write-Fail "text-scale" }
+
 # 7) Tests + line coverage in one run.
 # OpenCppCoverage drives ctest with --cover_children, so the per-test environment
 # that tests\CMakeLists.txt sets (offscreen platform, Qt bin on PATH) still applies

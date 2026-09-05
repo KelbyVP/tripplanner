@@ -51,7 +51,7 @@ Item {
             text: Today.postcardCaption
             color: Skin.muted
             font.family: Skin.fontScript
-            font.pixelSize: 20
+            font.pixelSize: Theme.sp(20)
             elide: Text.ElideRight
         }
     }
@@ -124,7 +124,7 @@ Item {
                 text: Today.stampPlace
                 color: Skin.penRed
                 font.family: Skin.fontSans
-                font.pixelSize: 15
+                font.pixelSize: Theme.sp(15)
                 font.weight: Font.Bold
                 font.letterSpacing: 1.6
                 wrapMode: Text.WordWrap
@@ -136,7 +136,7 @@ Item {
                 text: Today.stampRegion
                 color: Skin.penRed
                 font.family: Skin.fontSans
-                font.pixelSize: 9
+                font.pixelSize: Theme.sp(9)
                 font.weight: Font.Bold
                 font.letterSpacing: 2.6
                 wrapMode: Text.WordWrap
@@ -148,7 +148,7 @@ Item {
                 text: Today.stampDate
                 color: Skin.penRed
                 font.family: Skin.fontSans
-                font.pixelSize: 10
+                font.pixelSize: Theme.sp(10)
                 font.weight: Font.Bold
                 font.letterSpacing: 0.8
                 wrapMode: Text.WordWrap

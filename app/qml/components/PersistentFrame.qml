@@ -47,7 +47,7 @@ Column {
             text: Chrome.tripLine
             color: bar.ink
             font.family: Skin.fontSerif
-            font.pixelSize: 15
+            font.pixelSize: Theme.sp(15)
             // app-spec 4.2. With exactly one trip this is plain text, because a
             // control that opens a list of one teaches that controls are
             // useless.
@@ -71,7 +71,7 @@ Column {
                 visible: Chrome.scopeLabel.length > 0
                 color: bar.ink
                 font.family: Skin.fontSans
-                font.pixelSize: 13
+                font.pixelSize: Theme.sp(13)
             }
 
             // The lock is drawn, not written, so no device can fall back to a
@@ -92,7 +92,7 @@ Column {
                 visible: Chrome.badgeText.length > 0
                 color: bar.ink
                 font.family: Skin.fontSans
-                font.pixelSize: 12
+                font.pixelSize: Theme.sp(12)
             }
         }
 
@@ -124,7 +124,7 @@ Column {
             text: Chrome.statusLine
             color: bar.statusInk
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
         }
     }
 }

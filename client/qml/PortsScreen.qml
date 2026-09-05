@@ -26,7 +26,7 @@ Item {
         text: Ports.emptyLine
         color: Skin.muted
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
     }
 
     ListView {
@@ -70,7 +70,7 @@ Item {
                     text: row.name
                     color: Skin.ink
                     font.family: Skin.fontSans
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.sp(16)
                     elide: Text.ElideRight
                 }
                 Text {
@@ -78,7 +78,7 @@ Item {
                     text: row.dateLine
                     color: Skin.muted
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
                 Text {
                     width: parent.width
@@ -86,7 +86,7 @@ Item {
                     text: row.window
                     color: Skin.ink
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
             }
 

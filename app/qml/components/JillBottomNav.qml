@@ -41,6 +41,9 @@ Rectangle {
                     : (nav.dark ? Skin.navUnselectedDark : Skin.navUnselected)
 
                 Column {
+                    // Named so the width matrix can assert the bar makes room
+                    // for the type it carries at 200 percent (app-spec 2.3).
+                    objectName: "tabColumn"
                     anchors.centerIn: parent
                     spacing: 3
 
@@ -54,7 +57,7 @@ Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: tab.modelData.label
                         color: tab.tabColor
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.sp(12)
                         font.family: Skin.fontSerif
                         font.weight: tab.selected ? Font.Bold : Font.Normal
                     }
@@ -64,7 +67,7 @@ Rectangle {
                         text: Memories.pendingBadge
                         visible: tab.modelData.id === "memories" && Memories.pendingBadge.length > 0
                         color: tab.tabColor
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.sp(10)
                         font.family: Skin.fontSans
                     }
                 }

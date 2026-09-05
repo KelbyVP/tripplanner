@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import TripPlanner.Skin
 
 // Geometry and motion. TDD 01 6.4.10 / gap S6: this file resolves no colour
 // at all now. The two derived alphas it used to compose - the soft margin rule
@@ -34,4 +35,19 @@ QtObject {
     // compact shell. Geometry, so it stays here. Which chrome to draw is
     // Viewport's question, and whether a camera exists is Platform's.
     readonly property int phoneWidth: 400
+
+    // app-spec 2.3 / gap S31 / defect D-7. Every shipped font size goes
+    // through here, so the user's text scale reaches the screen.
+    //
+    // LayoutService::sp() computes the same product, but a Q_INVOKABLE reads
+    // its members directly and QML captures nothing, so `Viewport.sp(14)`
+    // would bind once and never move again. This body reads `Viewport.density`
+    // and `Viewport.textScale` as properties, which is what makes every
+    // `font.pixelSize: Theme.sp(n)` a live binding on metricsChanged and
+    // textScaleChanged. The C++ half stays the one home of the arithmetic and
+    // of the 200 percent clamp; this is its QML-capturable seam, not a second
+    // copy of the rule.
+    function sp(units) {
+        return units * Viewport.density * Viewport.textScale
+    }
 }

@@ -23,7 +23,7 @@ Item {
             text: stub.title
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 22
+            font.pixelSize: Theme.sp(22)
             font.weight: Font.Bold
         }
         Text {
@@ -33,7 +33,7 @@ Item {
             text: stub.line
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
         }
         Text {
             width: parent.width
@@ -41,7 +41,7 @@ Item {
             text: Today.fixtureBanner
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 11
+            font.pixelSize: Theme.sp(11)
         }
     }
 }

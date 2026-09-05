@@ -16,7 +16,7 @@ Item {
         text: Memories.bannerLine
         color: Skin.ink
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
         verticalAlignment: Text.AlignVCenter
     }
 

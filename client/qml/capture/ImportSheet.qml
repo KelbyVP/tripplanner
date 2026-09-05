@@ -21,7 +21,7 @@ Item {
         text: "Close"
         color: Skin.ink
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
         font.weight: Font.DemiBold
         MouseArea {
             anchors.fill: parent
@@ -37,7 +37,7 @@ Item {
         text: "Pick photos"
         color: Skin.ink
         font.family: Skin.fontSans
-        font.pixelSize: 16
+        font.pixelSize: Theme.sp(16)
         font.weight: Font.DemiBold
         MouseArea {
             anchors.fill: parent

@@ -118,7 +118,7 @@ Item {
             anchors.centerIn: parent
             color: Skin.kraft
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
         }
         Timer {
             id: hideTimer

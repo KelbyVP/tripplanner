@@ -36,7 +36,7 @@ Item {
             text: Screening.pageTitle
             color: Skin.ink
             font.family: Skin.fontSerif
-            font.pixelSize: 22
+            font.pixelSize: Theme.sp(22)
         }
 
         // The one place the app says it cannot classify. Said here, once, for
@@ -49,7 +49,7 @@ Item {
             text: Screening.notReadyLine
             color: Skin.penRed
             font.family: Skin.fontSans
-            font.pixelSize: 13
+            font.pixelSize: Theme.sp(13)
         }
 
         Text {
@@ -58,7 +58,7 @@ Item {
             text: Screening.proposedTitle
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 15
+            font.pixelSize: Theme.sp(15)
         }
 
         Text {
@@ -68,7 +68,7 @@ Item {
             text: Screening.proposedEmptyLine
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 13
+            font.pixelSize: Theme.sp(13)
         }
 
         ListView {
@@ -97,7 +97,7 @@ Item {
                     text: proposedRow.caption
                     color: Skin.ink
                     font.family: Skin.fontSans
-                    font.pixelSize: 15
+                    font.pixelSize: Theme.sp(15)
                     elide: Text.ElideRight
                 }
 
@@ -113,7 +113,7 @@ Item {
                     text: Screening.overriddenLabel
                     color: Skin.muted
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
 
                 Text {
@@ -124,7 +124,7 @@ Item {
                     text: Screening.undoLabel
                     color: Skin.navy
                     font.family: Skin.fontSans
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.sp(13)
 
                     MouseArea {
                         anchors.fill: parent
@@ -140,7 +140,7 @@ Item {
             text: Screening.heldBackTitle
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 15
+            font.pixelSize: Theme.sp(15)
         }
 
         Text {
@@ -150,7 +150,7 @@ Item {
             text: Screening.heldBackEmptyLine
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 13
+            font.pixelSize: Theme.sp(13)
         }
 
         ListView {
@@ -177,7 +177,7 @@ Item {
                     text: heldRow.caption
                     color: Skin.ink
                     font.family: Skin.fontSans
-                    font.pixelSize: 15
+                    font.pixelSize: Theme.sp(15)
                     elide: Text.ElideRight
                 }
 
@@ -189,7 +189,7 @@ Item {
                     text: heldRow.reasonLine
                     color: Skin.muted
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                     elide: Text.ElideRight
                 }
 
@@ -203,7 +203,7 @@ Item {
                     text: Screening.overrideLabel
                     color: Skin.navy
                     font.family: Skin.fontSans
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.sp(13)
 
                     MouseArea {
                         anchors.fill: parent

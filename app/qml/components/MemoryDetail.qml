@@ -26,7 +26,7 @@ Item {
             text: Memories.selectedKind
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 16
+            font.pixelSize: Theme.sp(16)
         }
 
         Text {
@@ -34,7 +34,7 @@ Item {
             text: Memories.durationLine
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
             visible: Memories.durationLine.length > 0
         }
 
@@ -43,7 +43,7 @@ Item {
             text: Memories.captionLabel
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
         }
 
         TextInput {
@@ -52,14 +52,14 @@ Item {
             text: Memories.selectedCaption
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 16
+            font.pixelSize: Theme.sp(16)
             onEditingFinished: Memories.setSelectedCaption(text)
         }
 
         Text {
             text: Memories.keepLabel
             color: Skin.ink
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             MouseArea {
                 anchors.fill: parent
                 onClicked: Memories.clearSelection()
@@ -70,7 +70,7 @@ Item {
             objectName: "memoryTrashAction"
             text: Memories.trashAction
             color: Skin.penRed
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             MouseArea {
                 anchors.fill: parent
                 onClicked: Memories.openConfirm()
@@ -81,7 +81,7 @@ Item {
             visible: Memories.confirmOpen
             text: Memories.confirmLabel
             color: Skin.penRed
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             MouseArea {
                 anchors.fill: parent
                 onClicked: Memories.confirmTrashSelected()
@@ -92,7 +92,7 @@ Item {
             visible: Memories.trashOpen
             text: Memories.restoreLabel
             color: Skin.ink
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             MouseArea {
                 anchors.fill: parent
                 onClicked: Memories.restoreSelected()
@@ -103,7 +103,7 @@ Item {
             visible: Memories.trashLeaveLine.length > 0
             text: Memories.trashLeaveLine
             color: Skin.muted
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
         }
     }
 }

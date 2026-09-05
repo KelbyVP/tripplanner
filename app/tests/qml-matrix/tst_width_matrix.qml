@@ -41,6 +41,26 @@ TestCase {
         return null
     }
 
+
+    // Every item that paints type, in the live shell. `text !== undefined`
+    // keeps the walk to real labels rather than to every object that happens
+    // to expose a font group.
+    function collectType(root, out) {
+        if (!root)
+            return out
+        if (root.text !== undefined && root.font !== undefined
+                && root.font.pixelSize > 0)
+            out.push(root)
+        var kids = root.children
+        if (kids) {
+            for (var i = 0; i < kids.length; ++i)
+                collectType(kids[i], out)
+        }
+        if (root.contentItem)
+            collectType(root.contentItem, out)
+        return out
+    }
+
     Component {
         id: hostWindow
         Window {
@@ -102,19 +122,66 @@ TestCase {
         var w = createTemporaryObject(hostWindow, suite,
                                       { width: data.w, height: data.h })
         verify(w)
-        Viewport.textScale = 2.0
-        compare(Viewport.textScale, 2.0)
         waitForRendering(w.contentItem)
 
         var frame = w.frameItem
         var nav = findNamed(w, "bottomNav")
         verify(nav)
+        var col = findNamed(w, "tabColumn")
+        verify(col)
+        var colAtOne = col.height
+        verify(colAtOne > 0)
+
+        Viewport.textScale = 2.0
+        compare(Viewport.textScale, 2.0)
+        waitForRendering(w.contentItem)
+
+        verify(nav.width > 0)
         verify(nav.width <= frame.width)
         var bar = findNamed(w, "persistentFrame")
         verify(bar)
         verify(bar.width <= frame.width)
+        // The nav's label column has to answer the text scale - a literal size
+        // in the bar leaves it exactly as tall as it was - and having answered
+        // it, it still has to fit the bar. That second half is the no-clipped-
+        // screen claim of app-spec 2.3, measured on the shipped 64 dp bar.
+        verify(col.height > colAtOne)
+        verify(col.height <= nav.height)
         // The structural answer is a width question and must not move when
         // type grows.
         compare(Viewport.sizeClass, data.tag)
+    }
+
+    function test_type_reaches_two_hundred_percent_data() {
+        return test_width_class_data()
+    }
+
+    function test_type_reaches_two_hundred_percent(data) {
+        // app-spec 2.3, gap S31 / defect D-7. The width half of this matrix
+        // answers width questions, which hold at any text scale, so it could
+        // never fail on type. This case reads the type the shell actually
+        // paints: a literal font.pixelSize cannot move, so nothing but a size
+        // routed through Viewport's scale passes it.
+        var w = createTemporaryObject(hostWindow, suite,
+                                      { width: data.w, height: data.h })
+        verify(w)
+        waitForRendering(w.contentItem)
+
+        var items = collectType(w, [])
+        verify(items.length >= 6)
+        var before = []
+        for (var i = 0; i < items.length; ++i)
+            before.push(items[i].font.pixelSize)
+
+        Viewport.textScale = 2.0
+        compare(Viewport.textScale, 2.0)
+        waitForRendering(w.contentItem)
+
+        for (var j = 0; j < items.length; ++j) {
+            // pixelSize is an int, so a scaled odd size loses at most one
+            // pixel to truncation. Unrouted type answers `before[j]`, which
+            // fails for every size of one pixel or more.
+            verify(items[j].font.pixelSize >= 2 * before[j] - 1)
+        }
     }
 }

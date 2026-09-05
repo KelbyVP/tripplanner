@@ -36,7 +36,7 @@ Item {
                     text: LeaveBy.clockLine
                     color: Skin.frame
                     font.family: Skin.fontSans
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.sp(11)
                     font.weight: Font.DemiBold
                 }
                 // app-spec 5.2's strip sits beside the fix, so a stale screen
@@ -51,14 +51,14 @@ Item {
                         visible: LeaveBy.syncChip !== ""
                         color: Skin.frame
                         font.family: Skin.fontSans
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.sp(11)
                         font.weight: Font.DemiBold
                     }
                     Text {
                         text: LeaveBy.positionLabel
                         color: Skin.frame
                         font.family: Skin.fontSans
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.sp(11)
                         font.weight: Font.DemiBold
                     }
                 }
@@ -73,13 +73,13 @@ Item {
                     text: LeaveBy.liveLine
                     color: Skin.frame
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
                 Text {
                     text: LeaveBy.pageTitle
                     color: Skin.frame
                     font.family: Skin.fontSans
-                    font.pixelSize: 22
+                    font.pixelSize: Theme.sp(22)
                     font.weight: Font.Bold
                 }
             }
@@ -109,7 +109,7 @@ Item {
                             text: LeaveBy.leaveByLabel
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.sp(10)
                             font.weight: Font.DemiBold
                             font.letterSpacing: 1.2
                         }
@@ -118,7 +118,7 @@ Item {
                             text: LeaveBy.leaveBy
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 36
+                            font.pixelSize: Theme.sp(36)
                             font.weight: Font.DemiBold
                         }
                         Text {
@@ -127,7 +127,7 @@ Item {
                             visible: LeaveBy.leaveByMeta !== ""
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.sp(12)
                         }
                         // K6. A screen with no leave-by says why rather than
                         // leaving a blank numeral to be read as a zero.
@@ -137,7 +137,7 @@ Item {
                             visible: LeaveBy.unavailableReason !== ""
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.sp(12)
                         }
                         // K18. A denied alarm permission is a painted state,
                         // not a log line: a traveller who believes an alarm
@@ -150,7 +150,7 @@ Item {
                             visible: LeaveBy.alarmState === "off-no-permission"
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.sp(11)
                             font.weight: Font.DemiBold
                         }
                         // app-spec 6.2's subtraction column, behind a disclosure
@@ -166,7 +166,7 @@ Item {
                             visible: subRepeater.count > 0
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.sp(13)
                             font.weight: Font.DemiBold
                             MouseArea {
                                 anchors.fill: parent
@@ -198,7 +198,7 @@ Item {
                                         text: subRow.label
                                         color: Skin.frame
                                         font.family: Skin.fontSans
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.sp(11)
                                     }
                                     Text {
                                         anchors.right: parent.right
@@ -206,7 +206,7 @@ Item {
                                         text: subRow.text
                                         color: Skin.frame
                                         font.family: Skin.fontSans
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.sp(11)
                                         font.weight: Font.DemiBold
                                     }
                                 }
@@ -236,7 +236,7 @@ Item {
                             height: visible ? implicitHeight : 0
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.sp(14)
                             font.weight: Font.Bold
                         }
                         Text {
@@ -245,7 +245,7 @@ Item {
                             text: LeaveBy.locationMeta
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.sp(12)
                         }
                         Rectangle {
                             id: track
@@ -264,7 +264,7 @@ Item {
                             text: LeaveBy.slackLine
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.sp(11)
                         }
                     }
                 }
@@ -289,7 +289,7 @@ Item {
                             text: LeaveBy.groupTitle
                             color: Skin.navy
                             font.family: Skin.fontSans
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.sp(10)
                             font.weight: Font.DemiBold
                             font.letterSpacing: 1.0
                             bottomPadding: 4
@@ -315,7 +315,7 @@ Item {
                                     text: groupRow.line
                                     color: Skin.ink
                                     font.family: Skin.fontSans
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.sp(12)
                                 }
                             }
                         }
@@ -356,7 +356,7 @@ Item {
                             elide: Text.ElideRight
                             color: Skin.navy
                             font.family: Skin.fontSans
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.sp(11)
                             font.weight: Font.DemiBold
                         }
                         MouseArea {
@@ -392,7 +392,7 @@ Item {
                         wrapMode: Text.WordWrap
                         color: Skin.penRed
                         font.family: Skin.fontSans
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.sp(11)
                     }
                 }
 
@@ -413,7 +413,7 @@ Item {
                             text: LeaveBy.standbyTitle
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.sp(13)
                             font.weight: Font.Bold
                         }
                         Text {
@@ -421,7 +421,7 @@ Item {
                             text: LeaveBy.standbyMeta
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.sp(12)
                         }
                         // K11. The agent the curated pack names for this port,
                         // and nothing when it names none.
@@ -431,7 +431,7 @@ Item {
                             visible: LeaveBy.portAgent !== ""
                             color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.sp(12)
                             font.weight: Font.DemiBold
                         }
                     }
@@ -450,7 +450,7 @@ Item {
                         text: LeaveBy.primaryAction
                         color: Skin.navy
                         font.family: Skin.fontSans
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.sp(14)
                         font.weight: Font.Bold
                     }
                 }
@@ -464,7 +464,7 @@ Item {
                         text: LeaveBy.backLabel
                         color: Skin.frame
                         font.family: Skin.fontSans
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.sp(14)
                         font.weight: Font.DemiBold
                         MouseArea {
                             anchors.fill: parent
@@ -478,7 +478,7 @@ Item {
                         text: LeaveBy.fixtureBanner
                         color: Skin.frame
                         font.family: Skin.fontSans
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.sp(10)
                     }
                 }
 
@@ -495,7 +495,7 @@ Item {
                         visible: LeaveBy.deviceClockLine !== ""
                         color: Skin.frame
                         font.family: Skin.fontSans
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.sp(10)
                     }
                 }
 

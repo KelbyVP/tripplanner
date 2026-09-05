@@ -46,12 +46,12 @@ Item {
                 Text {
                     text: row.dayDate
                     color: Skin.ink
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.sp(14)
                 }
                 Text {
                     text: Memories.approveDayLabel
                     color: Skin.ink
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.sp(14)
                     MouseArea {
                         anchors.fill: parent
                         onClicked: Memories.approveDay(row.dayDate)
@@ -60,7 +60,7 @@ Item {
                 Text {
                     text: Memories.shareDayLabel
                     color: Skin.muted
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.sp(14)
                     opacity: Memories.shareDayEnabled ? 1 : 0.4
                     MouseArea {
                         anchors.fill: parent
@@ -71,7 +71,7 @@ Item {
                     visible: !Memories.shareDayEnabled
                     text: Memories.shareDayBlockedLine
                     color: Skin.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
             }
 
@@ -82,17 +82,17 @@ Item {
                 Text {
                     text: row.confidenceWord
                     color: Skin.ink
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.sp(14)
                 }
                 Text {
                     text: row.reasonLine
                     color: Skin.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
                 Text {
                     text: row.groupExtraLine
                     color: Skin.ink
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.sp(14)
                     visible: row.groupExtraLine.length > 0
                     MouseArea {
                         anchors.fill: parent
@@ -102,7 +102,7 @@ Item {
                 Text {
                     text: Memories.useForNextLabel
                     color: Skin.ink
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                     visible: row.needsDay
                     MouseArea {
                         anchors.fill: parent

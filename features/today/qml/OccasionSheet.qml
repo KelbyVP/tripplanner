@@ -156,7 +156,7 @@ Popup {
                         text: Today.detailTime
                         color: Skin.navy
                         font.family: Skin.fontSerif
-                        font.pixelSize: 16
+                        font.pixelSize: Theme.sp(16)
                         font.weight: Font.Bold
                     }
                     Text {
@@ -164,7 +164,7 @@ Popup {
                         text: Today.detailName
                         color: Skin.ink
                         font.family: Skin.fontSerif
-                        font.pixelSize: 22
+                        font.pixelSize: Theme.sp(22)
                         font.weight: Font.Bold
                         wrapMode: Text.WordWrap
                     }
@@ -173,7 +173,7 @@ Popup {
                         text: Today.detailBody
                         color: Skin.muted
                         font.family: Skin.fontSerif
-                        font.pixelSize: 15
+                        font.pixelSize: Theme.sp(15)
                         wrapMode: Text.WordWrap
                     }
 
@@ -189,7 +189,7 @@ Popup {
                             text: Today.closeLabel
                             color: Skin.frame
                             font.family: Skin.fontSerif
-                            font.pixelSize: 16
+                            font.pixelSize: Theme.sp(16)
                             font.weight: Font.DemiBold
                         }
                         MouseArea {

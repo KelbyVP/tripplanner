@@ -15,28 +15,28 @@ Item {
             text: Memories.scopeLabel
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
         }
 
         Text {
             text: Memories.enrollLabel
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
         }
 
         Text {
             text: Memories.enrollPromptLine
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
         }
 
         Text {
             text: Memories.confirmMatchLabel
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
         }
 
         Text {
@@ -44,7 +44,7 @@ Item {
             text: Memories.noMatchLine
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             visible: Memories.noMatchLine.length > 0
         }
 
@@ -59,7 +59,7 @@ Item {
                 width: parent.width
                 text: kindLabel
                 color: Skin.ink
-                font.pixelSize: 14
+                font.pixelSize: Theme.sp(14)
             }
         }
     }

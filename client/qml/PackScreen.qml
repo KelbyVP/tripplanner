@@ -26,7 +26,7 @@ Item {
         text: Pack.emptyLine
         color: Skin.muted
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
     }
 
     Column {
@@ -42,7 +42,7 @@ Item {
             text: Pack.travelerLabel
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             visible: Pack.travelerLabel.length > 0
         }
 
@@ -52,7 +52,7 @@ Item {
             text: Pack.writeMessage
             color: Skin.rule
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
             visible: Pack.writeMessage.length > 0
         }
 
@@ -62,7 +62,7 @@ Item {
             text: Pack.takeLabel
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 16
+            font.pixelSize: Theme.sp(16)
         }
 
         ListView {
@@ -84,7 +84,7 @@ Item {
                     text: Pack.gapBanner
                     color: Skin.muted
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                     visible: Pack.gapCount > 0
                 }
 
@@ -98,7 +98,7 @@ Item {
                         text: reason
                         color: Skin.ink
                         font.family: Skin.fontSans
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.sp(12)
                         wrapMode: Text.WordWrap
                         MouseArea {
                             anchors.fill: parent
@@ -117,7 +117,7 @@ Item {
                     text: Pack.leaveLabel
                     color: Skin.muted
                     font.family: Skin.fontSans
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.sp(14)
                     MouseArea {
                         anchors.fill: parent
                         onClicked: Pack.toggleLeave()
@@ -131,7 +131,7 @@ Item {
                         text: name
                         color: Skin.muted
                         font.family: Skin.fontSans
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.sp(14)
                     }
                 }
             }
@@ -154,7 +154,7 @@ Item {
                     width: 24
                     text: row.packed ? "✓" : ""
                     color: Skin.ink
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.sp(16)
                     opacity: (!Pack.canEdit || row.worn) ? 0.4 : 1
                 }
 
@@ -167,7 +167,7 @@ Item {
                     text: row.name
                     color: Skin.ink
                     font.family: Skin.fontSans
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.sp(16)
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
@@ -180,7 +180,7 @@ Item {
                     text: row.coverCount
                     color: Skin.muted
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
 
                 Text {
@@ -190,7 +190,7 @@ Item {
                     text: row.whyLead.length > 0 ? "?" : ""
                     color: Skin.ink
                     opacity: 0.4
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.sp(16)
                 }
 
                 MouseArea {
@@ -225,7 +225,7 @@ Item {
                 text: Pack.whyLead
                 color: Skin.ink
                 font.family: Skin.fontSans
-                font.pixelSize: 16
+                font.pixelSize: Theme.sp(16)
                 wrapMode: Text.WordWrap
             }
             Text {
@@ -233,7 +233,7 @@ Item {
                 text: Pack.whyRest
                 color: Skin.muted
                 font.family: Skin.fontSans
-                font.pixelSize: 14
+                font.pixelSize: Theme.sp(14)
                 wrapMode: Text.WordWrap
                 visible: Pack.whyRest.length > 0
             }

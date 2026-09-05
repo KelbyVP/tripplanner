@@ -26,7 +26,7 @@ Item {
         text: Memories.emptyLine
         color: Skin.muted
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
     }
 
     Column {
@@ -42,7 +42,7 @@ Item {
             text: Memories.trashLabel
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             visible: Memories.trashLabel.length > 0
             MouseArea {
                 anchors.fill: parent
@@ -56,7 +56,7 @@ Item {
             text: Memories.pickerFallbackLine
             color: Skin.muted
             font.family: Skin.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.sp(12)
             visible: Memories.pickerFallbackLine.length > 0
         }
 
@@ -87,7 +87,7 @@ Item {
                     text: row.dayDate
                     color: Skin.muted
                     font.family: Skin.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                 }
 
                 Text {
@@ -97,7 +97,7 @@ Item {
                     text: row.caption
                     color: Skin.ink
                     font.family: Skin.fontSans
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.sp(16)
                     elide: Text.ElideRight
                 }
 

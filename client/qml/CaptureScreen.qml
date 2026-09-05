@@ -22,7 +22,7 @@ Item {
         text: Capture.backLabel
         color: Skin.ink
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
         font.weight: Font.DemiBold
         MouseArea {
             anchors.fill: parent
@@ -39,7 +39,7 @@ Item {
         text: "Import"
         color: Skin.ink
         font.family: Skin.fontSans
-        font.pixelSize: 14
+        font.pixelSize: Theme.sp(14)
         font.weight: Font.DemiBold
         MouseArea {
             anchors.fill: parent
@@ -61,7 +61,7 @@ Item {
             text: kind
             color: Skin.ink
             font.family: Skin.fontSans
-            font.pixelSize: 14
+            font.pixelSize: Theme.sp(14)
             leftPadding: Theme.pageInset
         }
     }
