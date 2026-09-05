@@ -125,9 +125,11 @@ describe("the quota grammar (C36)", () => {
   })
 
   it("cannot reach a non-finite value, so no guard pretends to (boundary)", () => {
-    // The only route to Infinity or NaN is a division by zero, and that throws
-    // inside walk(); a profile value that is not a finite number reads as 0.
-    assert.throws(() => quota.evaluate("1 / 0", PROFILE), /divide by zero/)
+    // The only route to Infinity or NaN is a division by zero: a constant one
+    // never gets past parse(), and a variable one throws inside walk(). A
+    // profile value that is not a finite number reads as 0.
+    assert.throws(() => quota.evaluate("1 / 0", PROFILE), /divides by a constant zero/)
+    assert.throws(() => quota.evaluate("1 / party_size", { party_size: 0 }), /divide by zero/)
     assert.equal(quota.evaluate("party_size", { party_size: Infinity }), 0)
     assert.equal(quota.evaluate("party_size", { party_size: NaN }), 0)
     assert.equal(quota.evaluate("party_size", { party_size: "4" }), 0)
@@ -146,9 +148,34 @@ describe("the quota grammar (C36)", () => {
     }
   })
 
+  it("refuses a divisor that names no variable and folds to zero (error)", () => {
+    // D-18. A divisor built only from constants has the same value on every
+    // trip, so a zero there is not "an evaluation that failed on this profile"
+    // - it is a row that can never evaluate on any profile. parse() is the ONE
+    // author of what is a legal expression, so it is the half that must refuse
+    // it; leaving it to the engine accepts curated data at write time that
+    // throws months later, on a screen, with nobody left to correct the row.
+    for (const bad of ["3 / 0", "3 / (2 - 2)", "1 / (2 * 0)", "3 / (1 / 0)", "1 / 0.0"]) {
+      const result = quota.parse(bad)
+      assert.equal(result.ok, false, bad + " parsed")
+      assert.match(result.errors.join("|"), /divides by a constant zero/)
+      assert.equal(result.ast, null, bad + " returned an ast")
+    }
+  })
+
+  it("still accepts a divisor a profile could make zero (expected)", () => {
+    // Only the constant case is decidable at write time. `x / formal_nights`
+    // is legitimate curated data - a trip with no formal night is a fact about
+    // that trip, not about the row - so it parses, and the throw stays where
+    // the profile is known.
+    assert.equal(quota.parse("port_days / formal_nights").ok, true)
+    assert.equal(quota.parse("port_days / (party_size - 2)").ok, true)
+    assert.equal(quota.evaluate("port_days / formal_nights", PROFILE), 5)
+  })
+
   it("refuses a division by zero at evaluation (error)", () => {
-    assert.throws(() => quota.evaluate("3 / 0", PROFILE), /divide by zero/)
-    assert.throws(() => quota.evaluate("3 / (2 - 2)", PROFILE), /divide by zero/)
+    assert.throws(() => quota.evaluate("3 / formal_nights", { formal_nights: 0 }), /divide by zero/)
+    assert.throws(() => quota.evaluate("3 / (party_size - 2)", PROFILE), /divide by zero/)
   })
 
   it("refuses to evaluate an expression it could not parse (error)", () => {
@@ -213,6 +240,18 @@ describe("assertQuotaTarget is the single author of the 400 (C36)", () => {
       /unknown quota variable/
     )
     assert.throws(() => checks.assertQuotaTarget({}, recordWith("1 +")), /target_expr/)
+  })
+
+  it("refuses a constant divide by zero at write time, not at read time (error)", () => {
+    // D-18: the row used to be admitted here and throw whenever the engine
+    // first evaluated it.
+    assert.throws(
+      () => checks.assertQuotaTarget({}, recordWith("3 / 0")),
+      /target_expr.*divides by a constant zero/
+    )
+    assert.doesNotThrow(() =>
+      checks.assertQuotaTarget({}, recordWith("port_days / formal_nights"))
+    )
   })
 
   it("refuses an expression longer than the column (boundary)", () => {

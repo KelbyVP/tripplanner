@@ -12,7 +12,13 @@
  * engine that will read these rows cannot disagree about either.
  *
  * The grammar is deliberately tiny - four operators, parentheses, numbers and
- * declared names - because it is curated data a person types, not a language:
+ * declared names - because it is curated data a person types, not a language.
+ *
+ * "Legal" is a statement about the row, not about one trip: `parse` refuses an
+ * expression that cannot evaluate on ANY profile, which is why it constant-folds
+ * divisors (D-18). A divisor that depends on a profile is legal and is judged at
+ * evaluation, where the profile is known.
+ *
  *
  *   expr   := term (('+' | '-') term)*
  *   term   := factor (('*' | '/') factor)*
@@ -137,6 +143,39 @@ function parseFactor(state) {
 }
 
 /**
+ * Constant-fold a subtree to decide whether it names a variable, and what it
+ * is worth when it does not.
+ *
+ * D-18: a divisor built only from numbers has the same value on every trip, so
+ * a zero there is not an evaluation that failed on one profile - it is a row
+ * that can never evaluate on any profile, and `parse` is the half that has to
+ * refuse it. A divisor that names a variable is left alone: `x / formal_nights`
+ * is legitimate curated data, and only the profile can say whether it divides
+ * by zero, so that case still throws in `walk`.
+ *
+ * The zero divisor is reported bottom-up and the offending node reports itself
+ * non-constant afterwards, so `3 / (1 / 0)` names the inner division once
+ * rather than twice.
+ *
+ * @returns {{constant: boolean, value: number}}
+ */
+function foldConstant(node, errors) {
+  if (node.op === "const") return { constant: true, value: node.value }
+  if (node.op === "var") return { constant: false, value: 0 }
+  var a = foldConstant(node.left, errors)
+  var b = foldConstant(node.right, errors)
+  if (node.op === "/" && b.constant && b.value === 0) {
+    errors.push("quota target divides by a constant zero")
+    return { constant: false, value: 0 }
+  }
+  if (!a.constant || !b.constant) return { constant: false, value: 0 }
+  if (node.op === "+") return { constant: true, value: a.value + b.value }
+  if (node.op === "-") return { constant: true, value: a.value - b.value }
+  if (node.op === "*") return { constant: true, value: a.value * b.value }
+  return { constant: true, value: a.value / b.value }
+}
+
+/**
  * @returns {{ok: boolean, ast: object|null, errors: string[]}}
  */
 function parse(expression) {
@@ -162,6 +201,9 @@ function parse(expression) {
     errors.push("trailing input after a complete expression")
     return { ok: false, ast: null, errors: errors }
   }
+  var before = errors.length
+  foldConstant(ast, errors)
+  if (errors.length !== before) return { ok: false, ast: null, errors: errors }
   return { ok: true, ast: ast, errors: errors }
 }
 
@@ -196,9 +238,10 @@ function evaluate(expression, profile) {
     throw new Error("quota target is not a legal expression: " + parsed.errors.join("; "))
   }
   // No non-finite guard either. The grammar's only route to Infinity or NaN is
-  // a division by zero, and walk() throws on that before returning; a profile
-  // value that is not a finite number is read as 0. So a guard here would be
-  // unreachable, and an unreachable guard reads as a handled case.
+  // a division by zero: a constant one never gets past parse(), and a variable
+  // one throws inside walk() before returning; a profile value that is not a
+  // finite number is read as 0. So a guard here would be unreachable, and an
+  // unreachable guard reads as a handled case.
   return Math.max(0, Math.ceil(walk(parsed.ast, profile)))
 }
 
