@@ -1,0 +1,430 @@
+/**
+ * The four Phase 1 routes, against a LIVE PocketBase (D-5).
+ *
+ * `routes_lib.test.js` runs the same four bodies against an in-memory fake app
+ * and says so in its own header. A fake app answers every call the way the test
+ * author expected it to, so everything these bodies do that only the real
+ * server can answer was unproven: `new Record(collection)` on a live schema,
+ * `record.setRandomPassword()` on the built-in auth collection, `e.json`,
+ * `e.requestInfo().query` on a GET, the six-argument `findRecordsByFilter`, and
+ * `BadRequestError` / `ForbiddenError` reaching the client as 400 and 403.
+ *
+ * Two defects of exactly that class (`fields.get(i)`, `field.type`) were green
+ * against a stand-in and red against a real server. CLAUDE.md agreement 2 asks
+ * for integration coverage of every seam, and a route is a seam.
+ *
+ * This suite therefore asserts nothing about the pure decisions - `invite_lib`,
+ * `sync_lib`, `reference_lib` and `license_lib` own those and have their own
+ * suites. What it asserts is that the wired half crosses the PocketBase seam:
+ * the rows land, the fields carry what the body set, and the two error classes
+ * arrive as the status codes a client branches on.
+ *
+ * Needs TP_URL / TP_ADMIN_EMAIL / TP_ADMIN_PASSWORD. tools/verify.ps1 sets all
+ * three against its own temp instance, serving host/pb_hooks, so routes.pb.js
+ * is registered there.
+ */
+import { describe, it, before } from "node:test"
+import assert from "node:assert/strict"
+import {
+  hasPb,
+  client as makeClient,
+  authAdmin,
+  authUser,
+  createUser,
+  createScope,
+  createDay,
+  makeStamp,
+  bootstrap,
+  errStatus as statusOf,
+  errText,
+  DEFAULT_PASSWORD,
+} from "../support/index.js"
+
+const PREFIX = "routes-live"
+
+/** Anonymous session - no token, so every route but register must refuse. */
+function anon() {
+  return makeClient()
+}
+
+/** POST a JSON body to one of the four routes. */
+function post(pb, path, body) {
+  return pb.send(path, { method: "POST", body })
+}
+
+/** The status a thrown ClientResponseError carries, with the text on failure. */
+async function statusOfCall(fn) {
+  try {
+    await fn()
+  } catch (err) {
+    const status = statusOf(err)
+    if (!status) throw new Error("no status on: " + errText(err))
+    return status
+  }
+  throw new Error("the call was expected to fail and did not")
+}
+
+let admin
+let stamp
+let ctx
+let outsider
+let outsiderPb
+let outsiderScope
+let day
+
+before(async () => {
+  if (!hasPb) {
+    throw new Error(
+      "routes_live needs TP_URL / TP_ADMIN_EMAIL / TP_ADMIN_PASSWORD - it is a " +
+        "live-seam suite and has nothing to prove without a server"
+    )
+  }
+  ctx = await bootstrap({
+    prefix: PREFIX,
+    users: ["owner", "member"],
+    owners: ["owner"],
+    trip: true,
+    sessions: true,
+  })
+  admin = ctx.admin
+  stamp = ctx.stamp
+
+  // A person outside ctx.scope entirely, with a scope of their own. The invite
+  // route's ownership check and the reference route's membership check both
+  // need somebody who is not a member to mean anything.
+  outsider = await createUser(admin, {
+    key: "outsider",
+    email: `${PREFIX}-outsider-${stamp}@tripplanner.test`,
+    displayName: "routes outsider",
+  })
+  outsiderPb = await authUser(outsider.email, DEFAULT_PASSWORD)
+  outsiderScope = await createScope(admin, {
+    label: `${PREFIX}-outside-${stamp}`,
+    members: [outsider.id],
+    editors: [outsider.id],
+    owners: [outsider.id],
+    enabled_modules: ["timeline"],
+  })
+
+  day = await createDay(admin, {
+    scope: ctx.scope.id,
+    created_by: ctx.users.owner.id,
+    trip: ctx.trip.id,
+    date: "2026-09-28",
+    kind: "port",
+    port_name: "Halifax",
+    country: "Canada",
+  })
+})
+
+describe("POST /api/tp/invite over the wire", () => {
+  it("refuses an anonymous caller with 403", async () => {
+    const status = await statusOfCall(() =>
+      post(anon(), "/api/tp/invite", {
+        email: `nobody-${stamp}@tripplanner.test`,
+        home_scope: ctx.scope.id,
+      })
+    )
+    assert.equal(status, 403)
+  })
+
+  it("creates the user, the membership and the invite row", async () => {
+    const email = `${PREFIX}-invitee-${stamp}@tripplanner.test`
+    const answer = await post(ctx.sessions.owner, "/api/tp/invite", {
+      email,
+      name: "Routes Invitee",
+      home_scope: ctx.scope.id,
+    })
+    assert.equal(answer.home_scope, ctx.scope.id)
+    assert.equal(typeof answer.code, "string")
+    assert.equal(answer.code.split("-").length, 4, "four words, D13")
+
+    // `new Record(users)` plus `setRandomPassword()` - the half a fake app
+    // cannot answer for, because the live users collection is an auth
+    // collection and refuses a row with no password hash.
+    const created = await admin
+      .collection("users")
+      .getFirstListItem(`email = "${email}"`)
+    assert.equal(created.id, answer.user)
+    assert.equal(created.display_name, "Routes Invitee")
+
+    const scope = await admin.collection("scopes").getOne(ctx.scope.id)
+    assert.ok(
+      scope.members.includes(created.id),
+      "membership is granted at mint (contract 7.5)"
+    )
+
+    const invite = await admin
+      .collection("invites")
+      .getFirstListItem(`code = "${answer.code}"`)
+    assert.equal(invite.user, created.id)
+    assert.equal(invite.home_scope, ctx.scope.id)
+    assert.equal(invite.created_by, ctx.users.owner.id)
+    assert.equal(invite.redeemed, false)
+  })
+
+  it("refuses a scope the caller does not own with 400, and creates nothing", async () => {
+    const email = `${PREFIX}-notmine-${stamp}@tripplanner.test`
+    const status = await statusOfCall(() =>
+      post(ctx.sessions.owner, "/api/tp/invite", {
+        email,
+        home_scope: outsiderScope.id,
+      })
+    )
+    assert.equal(status, 400, "BadRequestError reaches the client as 400")
+
+    const users = await admin
+      .collection("users")
+      .getList(1, 1, { filter: `email = "${email}"` })
+    assert.equal(users.totalItems, 0, "the ownership check runs before any create")
+  })
+})
+
+describe("POST /api/tp/register over the wire", () => {
+  let code
+  let inviteeId
+
+  before(async () => {
+    const answer = await post(ctx.sessions.owner, "/api/tp/invite", {
+      email: `${PREFIX}-device-${stamp}@tripplanner.test`,
+      home_scope: ctx.scope.id,
+    })
+    code = answer.code
+    inviteeId = answer.user
+  })
+
+  it("creates the device from an unauthenticated caller and redeems the code", async () => {
+    // Deliberately anonymous: the device holds no token yet, which is the whole
+    // reason T7's createRule is null and this route exists.
+    const answer = await post(anon(), "/api/tp/register", {
+      code,
+      label: "Pixel in the cabin",
+      platform: "android",
+    })
+    assert.equal(answer.user, inviteeId)
+
+    const device = await admin.collection("devices").getOne(answer.device)
+    assert.equal(device.user, inviteeId)
+    assert.equal(device.scope, ctx.scope.id)
+    assert.equal(device.created_by, inviteeId)
+    assert.equal(device.label, "Pixel in the cabin")
+    assert.equal(device.platform, "android")
+
+    const invite = await admin
+      .collection("invites")
+      .getFirstListItem(`code = "${code}"`)
+    assert.equal(invite.redeemed, true)
+    // A live date column, written from `new Date().toISOString()`. A fake app
+    // stores whatever string it is handed; PocketBase parses it or refuses it.
+    assert.ok(invite.redeemed_on, "redeemed_on is stored, not dropped")
+  })
+
+  it("refuses the same code a second time with 400", async () => {
+    const status = await statusOfCall(() =>
+      post(anon(), "/api/tp/register", { code })
+    )
+    assert.equal(status, 400)
+  })
+
+  it("refuses a code no invite carries with 400", async () => {
+    const status = await statusOfCall(() =>
+      post(anon(), "/api/tp/register", { code: "no-such-invite-code-here" })
+    )
+    assert.equal(status, 400)
+  })
+})
+
+describe("POST /api/tp/sync/push over the wire", () => {
+  /** A `push_tokens` row owned by `key`. T4, so update is keyed on created_by. */
+  async function makeToken(key, label) {
+    return admin.collection("push_tokens").create({
+      scope: ctx.scope.id,
+      created_by: ctx.users[key].id,
+      user: ctx.users[key].id,
+      token: `tok-${stamp}-${makeStamp()}`,
+      platform: "android",
+      label,
+      enabled: true,
+    })
+  }
+
+  it("refuses an anonymous caller with 403", async () => {
+    const status = await statusOfCall(() =>
+      post(anon(), "/api/tp/sync/push", { collection: "push_tokens", rows: [] })
+    )
+    assert.equal(status, 403)
+  })
+
+  it("refuses a collection the pack holds back with 400", async () => {
+    const status = await statusOfCall(() =>
+      post(ctx.sessions.owner, "/api/tp/sync/push", {
+        collection: "days",
+        rows: [],
+      })
+    )
+    assert.equal(status, 400)
+  })
+
+  it("applies a sequential change and lets the kernel bump rev", async () => {
+    const row = await makeToken("owner", "cabin")
+    const answer = await post(ctx.sessions.owner, "/api/tp/sync/push", {
+      collection: "push_tokens",
+      rows: [
+        {
+          uuid: row.id,
+          base_rev: row.rev,
+          updated_at: "2026-09-28T12:00:00.000Z",
+          changed: { label: { base: "cabin", value: "balcony" } },
+        },
+      ],
+    })
+    assert.equal(answer.collection, "push_tokens")
+    assert.equal(answer.results.length, 1)
+    assert.equal(answer.results[0].outcome, "sequential")
+    assert.deepEqual(answer.results[0].applied, ["label"])
+
+    const after = await admin.collection("push_tokens").getOne(row.id)
+    assert.equal(after.label, "balcony")
+    assert.ok(after.rev > row.rev, "the model kernel applied a new rev")
+    assert.deepEqual(after.contested_fields, [])
+  })
+
+  it("answers `missing` for a row that is not there", async () => {
+    const answer = await post(ctx.sessions.owner, "/api/tp/sync/push", {
+      collection: "push_tokens",
+      rows: [{ uuid: "0000000000000000", changed: {} }],
+    })
+    assert.equal(answer.results[0].outcome, "missing")
+  })
+
+  it("refuses a push from somebody the row's own rule refuses", async () => {
+    const row = await makeToken("owner", "cabin")
+    const answer = await post(ctx.sessions.member, "/api/tp/sync/push", {
+      collection: "push_tokens",
+      rows: [
+        {
+          uuid: row.id,
+          base_rev: row.rev,
+          updated_at: "2026-09-28T12:00:00.000Z",
+          changed: { label: { base: "cabin", value: "hijacked" } },
+        },
+      ],
+    })
+    assert.equal(answer.results[0].outcome, "forbidden")
+    const after = await admin.collection("push_tokens").getOne(row.id)
+    assert.equal(after.label, "cabin")
+  })
+
+  it("writes a conflicts row a live rule and AFTER_WRITE both accept", async () => {
+    const row = await makeToken("owner", "cabin")
+    const answer = await post(ctx.sessions.owner, "/api/tp/sync/push", {
+      collection: "push_tokens",
+      rows: [
+        {
+          uuid: row.id,
+          // One behind, and the base the writer saw is not what the server
+          // holds - the definition of a contest.
+          base_rev: Number(row.rev) - 1,
+          updated_at: "2026-09-28T12:05:00.000Z",
+          changed: { label: { base: "stale", value: "mine" } },
+        },
+      ],
+    })
+    assert.equal(answer.results[0].outcome, "conflict")
+    assert.deepEqual(answer.results[0].contested, ["label"])
+
+    const after = await admin.collection("push_tokens").getOne(row.id)
+    assert.deepEqual(after.contested_fields, ["label"])
+    assert.equal(after.label, "cabin", "a contested field is not applied")
+
+    const conflict = await admin
+      .collection("conflicts")
+      .getFirstListItem(`entity_ref = "push_tokens/${row.id}"`)
+    assert.equal(conflict.field, "label")
+    assert.equal(conflict.scope, ctx.scope.id)
+    assert.equal(conflict.created_by, ctx.users.owner.id)
+    assert.ok(
+      conflict.participants.includes(ctx.users.owner.id),
+      "assertConflictParticipants owns the field and ran"
+    )
+  })
+})
+
+describe("GET /api/tp/reference over the wire", () => {
+  let sourceId
+
+  before(async () => {
+    const source = await admin.collection("sources").create({
+      name: `Halifax Port Authority ${stamp}`,
+      url: "https://example.test/halifax",
+      class: "official",
+      license: "cc_by",
+      // assertSourceLicense refuses cc_by with no licence URL, which is the
+      // store-time half of C28 and is a live rule this fixture must satisfy.
+      license_url: "https://creativecommons.org/licenses/by/4.0/",
+      attribution: "Halifax Port Authority",
+    })
+    sourceId = source.id
+    await admin.collection("facts").create({
+      subject_ref: `days/${day.id}`,
+      key: "berth",
+      value: { pier: 21 },
+      source: [sourceId],
+      observed_on: "2026-09-01 00:00:00.000Z",
+      confidence: 0.9,
+    })
+  })
+
+  it("refuses an anonymous caller with 403", async () => {
+    const status = await statusOfCall(() =>
+      anon().send("/api/tp/reference", {
+        method: "GET",
+        query: { subject_collection: "days", subject_id: day.id },
+      })
+    )
+    assert.equal(status, 403)
+  })
+
+  it("refuses a subject_collection outside the list with 400", async () => {
+    const status = await statusOfCall(() =>
+      ctx.sessions.owner.send("/api/tp/reference", {
+        method: "GET",
+        query: { subject_collection: "memories", subject_id: day.id },
+      })
+    )
+    assert.equal(status, 400)
+  })
+
+  it("refuses a subject in a scope the caller does not read with 403", async () => {
+    const status = await statusOfCall(() =>
+      outsiderPb.send("/api/tp/reference", {
+        method: "GET",
+        query: { subject_collection: "days", subject_id: day.id },
+      })
+    )
+    assert.equal(status, 403)
+  })
+
+  it("answers a member with the projected facts of that subject", async () => {
+    // The query bag arrives through `e.requestInfo().query` - a GET has no
+    // body, so this is the one route whose input a fake app cannot stand in
+    // for at all.
+    const answer = await ctx.sessions.member.send("/api/tp/reference", {
+      method: "GET",
+      query: { subject_collection: "days", subject_id: day.id },
+    })
+    assert.equal(answer.subject_ref, `days/${day.id}`)
+    assert.equal(answer.facts.length, 1)
+    const fact = answer.facts[0]
+    assert.equal(fact.key, "berth")
+    assert.deepEqual(fact.value, { pier: 21 })
+    assert.equal(fact.confidence, 0.9)
+    assert.equal(fact.redistributable, true)
+    assert.equal(
+      fact.attribution,
+      "Halifax Port Authority (https://creativecommons.org/licenses/by/4.0/)",
+      "license_lib.attributionFor built the line from the stored source row"
+    )
+    assert.equal(fact.source, `Halifax Port Authority ${stamp}`)
+  })
+})
