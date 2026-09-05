@@ -305,3 +305,34 @@ already-landed work:
 - Pack's write PATCHes `items.state`, which `020` deletes (B-10).
 - Server branch coverage varies in the last two digits over identical code, cause unchased
   (`CLAUDE.md`, Current tree).
+
+---
+
+# Decided 2026-09-04
+
+Kelby's standing order for the 2026-09-04 run, verbatim: *"Nothing stops with me. If you have to
+make decisions, make decisions. Fix all defects. I want the whole thing as a shippable,
+publishable, completed, fully functioning, fully enjoyable, fully reviewed app. Just get it done."*
+
+Every item above is ruled below. Nothing is left pending a further answer. The full rulings, with
+the alternatives weighed and the reasoning, are `_work/logs/2026-09-04/decisions.md`.
+
+| # | Ruling | Class |
+|---|---|---|
+| **K-1** | **Zero-shot CLIP ViT-B/32 image encoder (OpenAI weights, MIT), int8 ONNX, fetched by a pinned-sha256 `app/tools/fetch-models.ps1` and gitignored** — plus a committed `screen_prompts.json` of pre-computed text prototypes, one set per `ScreenCategory`. An unsafe-content classifier was rejected: it answers 2 of K8's 4 minimum categories, and under **K7** that leaves `ready()` false anyway. MobileCLIP-S0 was rejected on licence. Absent the file: `NullScreenBackend`, share disabled, both gates green — today's state. | Buildable |
+| **K-2** | **Build PR 6 now.** The gate flips on `ScreeningService::ready()`, a runtime question, so PR 6 does not depend on the model file being on disk. Verdicts **do** persist, keyed on `model_id` + `model_sha256` + `prompts_version`. App-target `IScreenMediaSource` decodes video via `QVideoSink`. | Buildable |
+| **K-3** | **Push; close #67; open per-phase PRs** (Phase 1, 2, 2b, 3, 5, G, Brief 19, record). One PR carrying all of it is unreviewable, which defeats the PR contract. kvp-shared pushes first. | Ship workflow |
+| **K-4** | **Deploy `017`–`021` as one window** on SERVER-2019 over RDP: native backup, **stop the service**, copy hooks + migrations + the four ops files, `migrate-up.mjs` with libs-only hooks, `register-and-start.ps1 -Restart`, re-seed, live capture, `docs/phase-a-depth6-2026-09-04.md`, `verify-prod.ps1`. K-12's fix must be in the tree **first**. Expect all 17 captions to regenerate. | Ship workflow |
+| **K-5** | **Populate `walks` in the same session as K-4, before the depth-6 capture** — `walks` is pinned, so baselining after the write costs one manifest instead of two. | Ship workflow |
+| **K-6** | **Close #25–#33**, after verifying the numbers live. | Ship workflow |
+| **K-7** | **Make the app collect W4.** A startup/resume probe records both interrupt-time counters and the delta to the device store; `clockJumpRungsAvailable()` reads the recording. Gate removal and W4 result land in one change, as the brief requires; with no recording it still evaluates false. Waiting on a machine that has slept is struck. | Buildable |
+| **K-8** | **Struck as a work item.** No phone exists here; the emulator's `PARTIAL` is not a toolchain failure and Phase P's package proof is done. Recorded as a standing hardware note. K-9 and K-10 are ruled without the device. | Struck |
+| **K-9** | **Add the second guard unconditionally.** Either a `MediaStore.getVersion()` change **or** a non-monotonic `GENERATION_ADDED` forces a full rescan. The measurement could only tell us whether we needed it; the guard costs one comparison per scan. Brief 15 §2 gains it, decided rather than measured. | Buildable |
+| **K-10** | **Strike the gnss-timestamp rung on Android.** `QGeoPositionInfo::timestamp()` carries the platform `Location` time, which Android fills from the system clock; Qt exposes no raw GNSS clock. Rung A2 stays the only GPS route — a fallback already in the design. A device could not have changed this answer. | Buildable |
+| **K-11** | **Out of scope. The skills corpus is not touched.** The standing order is about TripPlanner; the council brief's lock requires a specific literal sentence, which has not been said, and reading a product order as that sentence is the scope creep the lock exists to prevent. **Root `handoff.md` stays untracked and ignored** — everything durable in it already lives in `docs/HANDOFF.md`, and a second home for project state is the defect `state_truth.test.js` exists to catch. | Out of scope |
+| **K-12** | **The day's own segment, resolved by date span.** No new relation and no new migration: `days` has **no** `segment` relation (`002_collections.js:319` puts it on `device_clocks`), and `segments.start`/`end` already answer the question from dates the client holds. `DayIdentitySnapshot.trip.ship` becomes per-day `DayIdentityRow::vehicleName`; the descriptor gains one `segments` request; no covering segment means an **empty** token, never a guess; a tie resolves to the earlier-starting segment. The fixture key `shipShortName` is left alone so the look-lock plates do not have to be re-captured. Lands **before or with** K-4. | Buildable |
+
+Ordering after this ruling: **K-12 → K-3 → K-4 → K-5** (the client must stop reading `trips.ship`
+before a server drops it, and the server must run code that is on origin). **K-1 and K-2 are no
+longer ordered** — PR 6 flips on a runtime `ready()`, so it lands whether or not the model file is
+on this machine.
