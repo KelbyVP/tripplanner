@@ -104,6 +104,12 @@ public:
     virtual CaptureRecord get(const QString &id) const = 0;
     virtual bool setCaption(const QString &id, const QString &text) = 0;
     virtual bool setTranscript(const QString &id, const QString &text) = 0;
+    /// Brief 19 PR 6, K10. Record what the screening pass decided about one row,
+    /// on this device only. It also settles the Brief 15 `screened` /
+    /// `screen_state` pair, which had no writer at all until screening had an
+    /// owner - `canPromote` asked about a state nothing ever set, so it was
+    /// false for every row that has ever existed.
+    virtual bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) = 0;
     virtual bool confirmTrash(const QString &id) = 0;
     virtual bool restore(const QString &id) = 0;
     virtual int purgeExpired() = 0;
@@ -139,6 +145,7 @@ public:
     CaptureRecord get(const QString &id) const override;
     bool setCaption(const QString &id, const QString &text) override;
     bool setTranscript(const QString &id, const QString &text) override;
+    bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) override;
     bool confirmTrash(const QString &id) override;
     bool restore(const QString &id) override;
     int purgeExpired() override;

@@ -20,9 +20,9 @@
 #include "capture/OcecEyeBackend.h"
 #include "capture/QtLocationSource.h"
 #include "capture/QtMediaSource.h"
+#include "capture/QtScreenMedia.h"
 #include "faces/FaceIndex.h"
 #include "faces/OnnxFaceBackend.h"
-#include "screening/FileScreenMedia.h"
 #include "screening/OnnxScreenBackend.h"
 #include "screening/ScreeningService.h"
 #include "screening/ScreeningViewModel.h"
@@ -150,8 +150,17 @@ int main(int argc, char *argv[])
     tier0.setEyeState(&eye);
     static ScreeningService screening(screenBackend);
     screening.setTier0(&tier0);
-    static FileScreenMedia screenMedia;
+    // Brief 19 PR 6, K9. The decoding source. The read-only source PR 5 shipped
+    // holds every clip back for want of a frame, which was honest while nothing
+    // in the tree decoded video and is not the product now that something does.
+    // Its class is deliberately not named here: tst_qt_capture_sources pins this
+    // choice with a plain string search, the way tst_models pins the backend.
+    static QtScreenMedia screenMedia;
     ScreeningViewModel::setProductionParts(&screening, &screenMedia);
+    // Brief 19 PR 6, K4. The share control and the gallery it opens read the
+    // same service. Two services would let the control claim a readiness the
+    // page then contradicts.
+    MemoriesViewModel::setProductionScreening(&screening);
 #ifdef Q_OS_ANDROID
     static AndroidPhotoPicker androidPicker;
     CaptureController::instance()->setPicker(&androidPicker);

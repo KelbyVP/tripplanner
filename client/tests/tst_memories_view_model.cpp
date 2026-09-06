@@ -13,7 +13,10 @@
 #include "fake/FakeCaptureIndex.h"
 #include "fake/FakeFaceBackend.h"
 #include "fake/FakeFaceIndex.h"
+#include "fake/FakeScreenBackend.h"
 #include "memories/MemoriesViewModel.h"
+#include "screening/NullScreenBackend.h"
+#include "screening/ScreeningService.h"
 
 class TstMemoriesViewModel : public QObject
 {
@@ -25,7 +28,10 @@ private slots:
     void mixedSourcesAreOneList();
     void sourceHasNoForbiddenIncludes();
     void noApproveAllOrTagFace();
-    void shareDayIsNoOp();
+    void shareDayStaysShutWithNoScreeningService();
+    void anUnreadyScreeningServiceLeavesShareShut();
+    void aReadyScreeningServiceOpensShareAndDropsTheLine();
+    void shareDayAsksForTheGalleryOnlyWhenTheGateIsOpen();
     void captionCapAndKeep();
     void protectedTrashIsNoOp();
     void noteKindPaints();
@@ -117,18 +123,78 @@ void TstMemoriesViewModel::noApproveAllOrTagFace()
     QVERIFY(!text.contains("tagFace"));
 }
 
-void TstMemoriesViewModel::shareDayIsNoOp()
+void TstMemoriesViewModel::shareDayStaysShutWithNoScreeningService()
 {
+    // The state a build with no composition root is in. Brief 19 K4: the
+    // control reads readiness, and nothing installed cannot be ready.
     FakeCaptureIndex fake;
     fake.append(photo(QStringLiteral("a"), QStringLiteral("app_capture"),
                       QStringLiteral("2026-10-01")));
     MemoriesViewModel vm(nullptr);
     vm.setIndex(&fake);
     const int before = vm.count();
+    QSignalSpy spy(&vm, &MemoriesViewModel::shareDayRequested);
     vm.shareDay(QStringLiteral("2026-10-01"));
     QCOMPARE(vm.count(), before);
+    QCOMPARE(spy.count(), 0);
     QVERIFY(!vm.shareDayEnabled());
     QCOMPARE(vm.shareDayBlockedLine(), QStringLiteral("Screening is not ready."));
+}
+
+void TstMemoriesViewModel::anUnreadyScreeningServiceLeavesShareShut()
+{
+    // The state that ships on a clone with no model file: a real service over a
+    // backend that answers false. The control stays disabled and keeps its
+    // sentence - the same four words, unchanged by this brief.
+    NullScreenBackend backend;
+    ScreeningService service(backend);
+    MemoriesViewModel vm(nullptr);
+    vm.setScreening(&service);
+    QVERIFY(!vm.shareDayEnabled());
+    QCOMPARE(vm.shareDayBlockedLine(), QStringLiteral("Screening is not ready."));
+}
+
+void TstMemoriesViewModel::aReadyScreeningServiceOpensShareAndDropsTheLine()
+{
+    FakeScreenBackend backend;
+    backend.isReady = true;
+    ScreeningService service(backend);
+    MemoriesViewModel vm(nullptr);
+    QSignalSpy changed(&vm, &MemoriesViewModel::screeningChanged);
+    vm.setScreening(&service);
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(vm.shareDayEnabled());
+    // Nothing to say once the control works. A blocked line beside a live
+    // control is the app arguing with itself.
+    QCOMPARE(vm.shareDayBlockedLine(), QString());
+
+    // Installing the same service twice says nothing a second time.
+    vm.setScreening(&service);
+    QCOMPARE(changed.count(), 1);
+}
+
+void TstMemoriesViewModel::shareDayAsksForTheGalleryOnlyWhenTheGateIsOpen()
+{
+    FakeScreenBackend backend;
+    ScreeningService service(backend);
+    MemoriesViewModel vm(nullptr);
+    vm.setScreening(&service);
+
+    // The refusal lives with the rule. A caller that ignores shareDayEnabled -
+    // a second QML control, a shortcut, a test - still gets nothing.
+    QSignalSpy spy(&vm, &MemoriesViewModel::shareDayRequested);
+    vm.shareDay(QStringLiteral("2026-10-01"));
+    QCOMPARE(spy.count(), 0);
+
+    backend.isReady = true;
+    vm.shareDay(QStringLiteral("2026-10-01"));
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().first().toString(), QStringLiteral("2026-10-01"));
+
+    // A day nobody named opens nothing: screenDay("") would screen no row and
+    // paint an empty gallery, which reads as "everything is fine".
+    vm.shareDay(QString());
+    QCOMPARE(spy.count(), 1);
 }
 
 void TstMemoriesViewModel::captionCapAndKeep()

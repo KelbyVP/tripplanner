@@ -87,6 +87,7 @@ class ScreeningViewModel : public QObject
     Q_PROPERTY(QString overrideLabel READ overrideLabel CONSTANT)
     Q_PROPERTY(QString undoLabel READ undoLabel CONSTANT)
     Q_PROPERTY(QString overriddenLabel READ overriddenLabel CONSTANT)
+    Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
     Q_PROPERTY(QString notReadyLine READ notReadyLine NOTIFY groupsChanged)
 
 public:
@@ -123,6 +124,9 @@ public:
     QString overrideLabel() const;
     QString undoLabel() const;
     QString overriddenLabel() const;
+    /// Brief 19 PR 6. The way out. The gallery is opened from Memories now, so
+    /// it needs one; `--page screening` never did, which is why there was none.
+    QString backLabel() const;
     /// The page-level reason, said once at the top while the app cannot
     /// classify. Empty when it can.
     QString notReadyLine() const;
@@ -132,9 +136,11 @@ public:
     /// The line for an item the app is ready to judge and could not read.
     QString unreadableLine() const;
 
-    /// K11. Screen the set the traveler is promoting, now. Both of these
-    /// re-screen from scratch; neither reads a stored verdict, because a
-    /// verdict cached against no model version could only go stale into a pass.
+    /// K11. Screen the set the traveler is promoting, now. A verdict already on
+    /// the row is reused only when the live backend names the same model, the
+    /// same weights and the same prompt table; anything else is screened again.
+    /// `screenDay` is what `Share this day with the trip` opens; `screenAll` is
+    /// the `--page screening` developer route.
     Q_INVOKABLE void screenAll();
     Q_INVOKABLE void screenDay(const QString &dayDate);
     /// Leaving the gallery. The verdicts and the overrides go with it.

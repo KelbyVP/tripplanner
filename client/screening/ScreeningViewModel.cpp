@@ -204,6 +204,12 @@ QString ScreeningViewModel::overriddenLabel() const
     return QStringLiteral("Overridden");
 }
 
+QString ScreeningViewModel::backLabel() const
+{
+    // Leave-by's word, not a second one for the same idea.
+    return QStringLiteral("Back");
+}
+
 QString ScreeningViewModel::notReadyLine() const
 {
     if (ready())
@@ -287,16 +293,30 @@ void ScreeningViewModel::undoOverride(const QString &id)
 
 void ScreeningViewModel::screenSet(const QString &dayDate, bool everyDay)
 {
-    // K11. This is the promotion-time run, on the set being promoted. It never
-    // reads a stored verdict: PR 1's index row is written by nobody, because a
-    // cache keyed against no model version could only ever go stale into a pass
-    // once PR 2 lands one.
+    // K11. This is the promotion-time run, on the set being promoted.
+    //
+    // PR 6 gave the verdict a model to be keyed against, so it is now both read
+    // and written. The whole of the caching rule is the three lines below, and
+    // it fails closed in every direction it can: a backend that names no model
+    // has an incomplete key, an incomplete key equals nothing, so nothing on
+    // disk is reused and nothing is written. That is exactly PR 5's behaviour,
+    // which is what a build with no model still gets.
     m_items.clear();
     if (m_index && m_service && m_media) {
+        const ScreenModelKey live = m_service->modelKey();
+        const bool keyed = live.isComplete();
         for (const CaptureRecord &row : m_index->listVisible()) {
             if (!everyDay && row.dayDate != dayDate)
                 continue;
-            m_items.append(ScreenedItem{row, screenRow(row)});
+            if (keyed && row.screen.has_value() && row.screen->model == live) {
+                m_items.append(ScreenedItem{row, *row.screen});
+                continue;
+            }
+            ScreenVerdict verdict = screenRow(row);
+            verdict.model = live;
+            if (keyed)
+                m_index->setScreenVerdict(row.id, verdict);
+            m_items.append(ScreenedItem{row, verdict});
         }
     }
     rebuild();

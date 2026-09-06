@@ -166,7 +166,8 @@ tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
 target_sources(tst_qt_capture_sources PRIVATE
-    "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp")
+    "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp"
+    "${CMAKE_SOURCE_DIR}/client/capture/QtScreenMedia.cpp")
 target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::Multimedia)
 
 tp_add_cpp_test(tst_ports_view_model tst_ports_view_model.cpp

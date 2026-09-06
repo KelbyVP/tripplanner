@@ -63,7 +63,8 @@ TestCase {
         compare(Destinations.hasPage("screening"), true)
         compare(Destinations.hasPage("screeening"), false)
         compare(Destinations.hasPage("nowhere"), false)
-        compare(Destinations.tabUnder("screening"), "today")
+        compare(Destinations.tabUnder("screening"), "memories")
+        compare(Destinations.tabUnder("capture"), "today")
         compare(Destinations.tabUnder("pack"), "pack")
         compare(Destinations.tabUnder("nowhere"), "")
     }
@@ -360,12 +361,42 @@ TestCase {
         verify(findNamed(f, "captureScreen"))
     }
 
-    function test_page_screening_opens_overlay_not_a_tab() {
+    function test_page_screening_opens_overlay_over_memories() {
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "screening" })
         verify(f)
         compare(f.screeningOpen, true)
-        compare(f.destination, "today")
+        // Brief 19 PR 6. The gallery is a promotion of a Memories day now, so
+        // the bar beneath it says Memories.
+        compare(f.destination, "memories")
         verify(findNamed(f, "screeningScreen"))
+        // --page screening names no day, and that route screens everything. It
+        // is the developer way in and it survives PR 6 on purpose.
+        compare(f.screeningDay, "")
+    }
+
+    // Brief 19 PR 6. `Share this day with the trip` opens the gallery on ONE
+    // day. The shell is what opens it: the ViewModel asks, and the day it names
+    // is the day the gallery screens.
+    function test_share_opens_the_gallery_on_one_day() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "memories" })
+        verify(f)
+        compare(f.screeningOpen, false)
+        f.openScreening("2026-10-01")
+        compare(f.screeningOpen, true)
+        compare(f.screeningDay, "2026-10-01")
+        compare(f.destination, "memories")
+        verify(findNamed(f, "screeningScreen"))
+    }
+
+    function test_closing_the_gallery_returns_to_memories() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "screening" })
+        verify(f)
+        var screen = findNamed(f, "screeningScreen")
+        verify(screen)
+        screen.backRequested()
+        compare(f.screeningOpen, false)
+        compare(f.screeningDay, "")
+        compare(f.destination, "memories")
     }
 
     // A row added to the overlay table with no shell wiring, or a shell literal

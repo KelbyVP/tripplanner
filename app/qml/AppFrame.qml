@@ -23,11 +23,29 @@ Item {
     property string destination: Destinations.tabUnder(frame.initialPage)
     property bool leaveByOpen: frame.initialPage === "leaveby"
     property bool captureOpen: frame.initialPage === "capture"
-    // Brief 19 PR 5. The gallery is a page, not a tab: a traveler reaches it by
-    // promoting a set, never by browsing to it. PR 6 opens it from
-    // `Share this day with the trip` once a model makes that control live; until
-    // then `--page screening` is the only way in, which is deliberate.
+    // Brief 19 PR 5/PR 6. The gallery is a page, not a tab: a traveler reaches
+    // it by promoting a set, never by browsing to it. `Share this day with the
+    // trip` opens it on one day; `--page screening` still reaches it with no day
+    // named and stays the developer route.
     property bool screeningOpen: frame.initialPage === "screening"
+    // The day being promoted, or "" for the whole set. It decides which of the
+    // two screening calls the page makes, so it is set BEFORE the loader runs.
+    property string screeningDay: ""
+
+    // Brief 19 PR 6. The one way the gallery is opened from inside the app.
+    // Memories asks; the shell decides where the page goes.
+    function openScreening(dayDate) {
+        frame.screeningDay = dayDate
+        frame.destination = Destinations.tabUnder("screening")
+        frame.leaveByOpen = false
+        frame.captureOpen = false
+        frame.screeningOpen = true
+    }
+
+    function closeScreening() {
+        frame.screeningOpen = false
+        frame.screeningDay = ""
+    }
 
     // Brief 16 K6. Today.create() must run before Ports.refresh(), including
     // --page ports, so the one repository is already configured.
@@ -73,7 +91,7 @@ Item {
             frame.destination = tab
             frame.leaveByOpen = false
             frame.captureOpen = false
-            frame.screeningOpen = false
+            frame.closeScreening()
         }
     }
 
@@ -196,6 +214,7 @@ Item {
                         frame.destination = tab
                         frame.leaveByOpen = false
                         frame.captureOpen = false
+                        frame.closeScreening()
                     }
                 }
             }
@@ -268,14 +287,36 @@ Item {
         id: screeningPage
         ScreeningScreen {
             // K11. The screen runs on open, over the set being promoted, and
-            // never on the capture path.
-            Component.onCompleted: Screening.screenAll()
+            // never on the capture path. A named day is the set the traveler is
+            // promoting; no day is the whole library, which only the developer
+            // route asks for.
+            Component.onCompleted: {
+                if (frame.screeningDay === "")
+                    Screening.screenAll()
+                else
+                    Screening.screenDay(frame.screeningDay)
+            }
+            onBackRequested: {
+                // The verdicts and the overrides go with the gallery (K10).
+                Screening.clear()
+                frame.closeScreening()
+            }
         }
     }
 
     Component {
         id: cameraViewPage
         CameraView {}
+    }
+
+    // Brief 19 PR 6, K4. `Share this day with the trip` is live only while the
+    // classifier is ready, and the ViewModel refuses the call otherwise, so this
+    // handler runs only for a day the app is actually able to screen.
+    Connections {
+        target: Memories
+        function onShareDayRequested(dayDate) {
+            frame.openScreening(dayDate)
+        }
     }
 
     Connections {

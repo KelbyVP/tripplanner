@@ -148,6 +148,7 @@ CHROME = {
     "Screening.undoLabel",
     "Screening.overriddenLabel",
     "Screening.notReadyLine",
+    "Screening.backLabel",
     # TDD 01 6.4.13 / step 3.10. app-spec 4.2's persistent frame. Four binds,
     # every one of them silent when the client has nothing to say: no trip, no
     # scope row, no inbox, a synced day. They are binds rather than literals so

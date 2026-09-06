@@ -76,6 +76,7 @@ private slots:
     void everyStillIsCannotClassify();
     void anOracleCannotTalkItIntoClassifying();
     void theServiceHoldsBackEveryItemBehindIt();
+    void anUnreadyBackendNamesNoModelToKeyAVerdictOn();
 
     // the table half, which loads in every build
     void theShippedTableLoadsWithNoRuntime();
@@ -148,6 +149,23 @@ void TstScreenBackend::theServiceHoldsBackEveryItemBehindIt()
     const ScreenVerdict verdict = screening.screen(passportBytes());
     QCOMPARE(verdict.outcome, ScreenOutcome::HeldBack);
     QVERIFY(!verdict.classified);
+}
+
+void TstScreenBackend::anUnreadyBackendNamesNoModelToKeyAVerdictOn()
+{
+    // Brief 19 PR 6. The shipped arm again, from the caching side: with no
+    // model there is no key, an incomplete key matches nothing, and a Proposed
+    // verdict lying on an index.json row can therefore never be read as clean
+    // by this build.
+    OnnxScreenBackend backend(modelsDir());
+    QVERIFY(!backend.ready());
+    const ScreenModelKey key = backend.modelKey();
+    QVERIFY(!key.isComplete());
+    QVERIFY(key.modelSha256.isEmpty());
+    ScreeningService screening(backend);
+    QVERIFY(!screening.modelKey().isComplete());
+    // And a key is never equal to itself while it is incomplete.
+    QVERIFY(!(key == key));
 }
 
 void TstScreenBackend::theShippedTableLoadsWithNoRuntime()

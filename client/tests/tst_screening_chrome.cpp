@@ -34,7 +34,8 @@ QStringList allStrings(const ScreeningViewModel &vm)
 {
     QStringList out{vm.pageTitle(),      vm.proposedTitle(),     vm.heldBackTitle(),
                     vm.proposedEmptyLine(), vm.heldBackEmptyLine(), vm.overrideLabel(),
-                    vm.undoLabel(),      vm.overriddenLabel(),   vm.unreadableLine()};
+                    vm.undoLabel(),      vm.overriddenLabel(),   vm.unreadableLine(),
+                    vm.backLabel()};
     // notReadyLine is empty while a ready backend is installed, and this
     // ViewModel has none, so it is the shipping line here.
     out.append(vm.notReadyLine());

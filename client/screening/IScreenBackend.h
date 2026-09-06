@@ -30,4 +30,12 @@ public:
 
     /// One decoded still. Bytes only - no path, no file handle, no network.
     virtual ScreenReading classify(const QByteArray &image) = 0;
+
+    /// Brief 19 PR 6. Which classifier this is, for invalidating a verdict
+    /// stored beside a capture. Empty by default, and empty is the fail-safe
+    /// answer: an incomplete key is never trusted and never written, so a
+    /// backend that does not answer re-screens every time - which is what every
+    /// backend did before verdicts were persisted at all. It is not pure virtual
+    /// for exactly that reason: forgetting it costs work, never correctness.
+    virtual ScreenModelKey modelKey() const { return {}; }
 };

@@ -16,6 +16,7 @@
 #include <QVector>
 
 class CaptureController;
+class ScreeningService;
 
 struct MemoryRowView {
     QString id;
@@ -124,8 +125,8 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QString bannerLine READ bannerLine CONSTANT)
     Q_PROPERTY(QString approveDayLabel READ approveDayLabel CONSTANT)
     Q_PROPERTY(QString shareDayLabel READ shareDayLabel CONSTANT)
-    Q_PROPERTY(bool shareDayEnabled READ shareDayEnabled CONSTANT)
-    Q_PROPERTY(QString shareDayBlockedLine READ shareDayBlockedLine CONSTANT)
+    Q_PROPERTY(bool shareDayEnabled READ shareDayEnabled NOTIFY screeningChanged)
+    Q_PROPERTY(QString shareDayBlockedLine READ shareDayBlockedLine NOTIFY screeningChanged)
     Q_PROPERTY(QString needsDayLabel READ needsDayLabel CONSTANT)
     Q_PROPERTY(QString pickerFallbackLine READ pickerFallbackLine NOTIFY trayChanged)
     Q_PROPERTY(QString confidenceWord READ confidenceWord NOTIFY selectionChanged)
@@ -191,7 +192,7 @@ public:
     QString bannerLine() const;
     QString approveDayLabel() const;
     QString shareDayLabel() const;
-    bool shareDayEnabled() const { return false; }
+    bool shareDayEnabled() const;
     QString shareDayBlockedLine() const;
     QString needsDayLabel() const;
     QString pickerFallbackLine() const;
@@ -224,12 +225,33 @@ public:
     Q_INVOKABLE void togglePreselect(const QString &id);
     Q_INVOKABLE void expandGroup(const QString &groupId);
     Q_INVOKABLE void approveDay(const QString &dayDate);
+    /// Brief 19 K4 / PR 6. Ask the shell for the proposed-share gallery on one
+    /// day. It refuses whenever the gate is shut, so a caller that never read
+    /// `shareDayEnabled` cannot get past it either, and it refuses a day nobody
+    /// named - an unnamed day would screen no row and paint an empty gallery,
+    /// which reads as "nothing to worry about".
     Q_INVOKABLE void shareDay(const QString &dayDate);
     Q_INVOKABLE void chooseDay(const QString &id, const QString &dayDate);
     Q_INVOKABLE void useForNext(const QString &id, const QString &dayDate);
 
+    /// Brief 19 K4 / PR 6. The screening service, installed by the composition
+    /// root. `Share this day with the trip` reads its readiness and nothing
+    /// else: a bool set from outside would be a second author of the one
+    /// statement this brief allows only the classifier to make.
+    void setScreening(const ScreeningService *screening);
+
+    /// The screening service the production composition root owns, installed
+    /// once in `app/main.cpp` and applied by `create`. It mirrors
+    /// ScreeningViewModel::setProductionParts, which is the same seam for the
+    /// gallery: the two singletons must read one classifier, or the control and
+    /// the page it opens could disagree about whether the app can judge at all.
+    static void setProductionScreening(const ScreeningService *screening);
+
 signals:
     void itemsChanged();
+    void screeningChanged();
+    /// The shell opens the gallery. This ViewModel knows no pages.
+    void shareDayRequested(const QString &dayDate);
     void trashChanged();
     void matchesChanged();
     void trayChanged();
@@ -254,6 +276,7 @@ private:
     CaptureIndex *m_index{nullptr};
     FaceIndex *m_faces{nullptr};
     CaptureController *m_capture{nullptr};
+    const ScreeningService *m_screening{nullptr};
     MemoryListModel m_items;
     MemoryListModel m_trash;
     MemoryListModel m_matches;

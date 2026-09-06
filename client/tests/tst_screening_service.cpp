@@ -70,6 +70,7 @@ private slots:
     void everyFiredCategoryIsCarriedAndDeduped();
     void cannotClassifyWithFindingsStillHoldsBack();
     void serviceReadyMirrorsTheBackendAndPassesBytesThrough();
+    void aModelKeyIsCompleteOnlyWithAllThreePartsAndNeverMatchesAnUnknown();
 };
 
 // K3. Nothing here is set by a caller. A struct that forgets to say anything
@@ -322,6 +323,50 @@ void TstScreeningService::serviceReadyMirrorsTheBackendAndPassesBytesThrough()
     service.screen(bytes);
     QCOMPARE(backend.calls, 1);
     QCOMPARE(backend.lastImage, bytes);
+}
+
+void TstScreeningService::aModelKeyIsCompleteOnlyWithAllThreePartsAndNeverMatchesAnUnknown()
+{
+    // Brief 19 PR 6. A stored verdict is only as trustworthy as the key beside
+    // it, so the key is strict about what counts as knowing which model ran.
+    ScreenModelKey full;
+    full.modelId = QStringLiteral("clip_vision_int8");
+    full.modelSha256 = QString(64, QLatin1Char('a'));
+    full.promptsVersion = QStringLiteral("2026.09.1");
+    QVERIFY(full.isComplete());
+    QVERIFY(full == full);
+
+    // Any one part missing is not knowing.
+    for (int missing = 0; missing < 3; ++missing) {
+        ScreenModelKey partial = full;
+        if (missing == 0)
+            partial.modelId.clear();
+        else if (missing == 1)
+            partial.modelSha256.clear();
+        else
+            partial.promptsVersion.clear();
+        QVERIFY(!partial.isComplete());
+        QVERIFY(partial != full);
+        // And not equal to itself either: two rows that both say "I do not know"
+        // must not be read as agreeing.
+        QVERIFY(!(partial == partial));
+    }
+
+    // Any one part different is a different model.
+    for (int moved = 0; moved < 3; ++moved) {
+        ScreenModelKey other = full;
+        if (moved == 0)
+            other.modelId = QStringLiteral("something_else");
+        else if (moved == 1)
+            other.modelSha256 = QString(64, QLatin1Char('b'));
+        else
+            other.promptsVersion = QStringLiteral("2026.09.2");
+        QVERIFY(other.isComplete());
+        QVERIFY(other != full);
+    }
+
+    // The default a zeroed verdict carries.
+    QVERIFY(!ScreenVerdict{}.model.isComplete());
 }
 
 QTEST_MAIN(TstScreeningService)

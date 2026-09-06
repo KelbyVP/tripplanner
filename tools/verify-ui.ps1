@@ -948,6 +948,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "features\today\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "features\leave-by\tests"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtMediaSource.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\capture\QtScreenMedia.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OnnxFaceBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\faces\OrtSession.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
@@ -1031,6 +1032,14 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # main.cpp defines main(), so no test binary can link it.
 # FaceProbe.cpp is the device-only arm64 probe; no ctest binary can link it.
 # QtMediaSource.cpp is the Multimedia wrapper; hardware lines are not a ctest path.
+# QtScreenMedia.cpp is the Brief 19 clip decoder, the same class of file: a real
+# decode needs a real video file and a decoder on the machine, and neither is a
+# ctest path. What CAN be executed is executed - client/tests/tst_qt_capture_sources.cpp
+# runs the shipped arm offscreen (a file that is not a video decodes to no
+# frames, which holds the clip back) and pins the shape of the file, including
+# that it never plays, never pumps the caller's event loop and bounds every
+# wait. Everything that decides anything lives in VideoSampler.cpp and
+# ScreeningService.cpp, which ARE measured.
 # OnnxFaceBackend.cpp is the ONNX wrapper; ctest never loads yunet/sface.
 # OrtSession.cpp is the shared ORT bootstrap; ctest never loads models.
 # blockhash.c is vendored MIT C; malloc-fail arms are not a ctest path.
@@ -1050,6 +1059,7 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "main.cpp") { return }
         if ($_.Name -ieq "FaceProbe.cpp") { return }
         if ($_.Name -ieq "QtMediaSource.cpp") { return }
+        if ($_.Name -ieq "QtScreenMedia.cpp") { return }
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
         if ($_.Name -ieq "OrtSession.cpp") { return }
         if ($_.Name -ieq "OcecEyeBackend.cpp") { return }

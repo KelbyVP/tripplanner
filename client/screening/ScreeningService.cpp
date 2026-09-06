@@ -15,6 +15,11 @@ bool ScreeningService::ready() const
     return m_backend.ready();
 }
 
+ScreenModelKey ScreeningService::modelKey() const
+{
+    return m_backend.modelKey();
+}
+
 ScreenVerdict ScreeningService::screen(const QByteArray &image) const
 {
     return screen(image, ScreenMetadata{});

@@ -92,7 +92,11 @@ void TstDestinationModel::tabUnderIsTheTabTheStackRests()
 {
     DestinationModel model(nullptr);
     QCOMPARE(model.tabUnder(QStringLiteral("ports")), QStringLiteral("ports"));
-    QCOMPARE(model.tabUnder(QStringLiteral("screening")), QStringLiteral("today"));
+    // Brief 19 PR 6. The gallery is reached from Memories' share control, so
+    // the bar under it is Memories. It rested over Today while --page screening
+    // was the only way in.
+    QCOMPARE(model.tabUnder(QStringLiteral("screening")), QStringLiteral("memories"));
+    QCOMPARE(model.tabUnder(QStringLiteral("capture")), QStringLiteral("today"));
     QCOMPARE(model.tabUnder(QStringLiteral("nowhere")), QString());
 }
 

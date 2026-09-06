@@ -110,13 +110,13 @@ const QVector<OverlayRow> &DestinationCatalogue::overlays()
         capture.overTab = QStringLiteral("today");
         rows.push_back(capture);
 
-        // Brief 19 PR 5. The proposed-share gallery. PR 6 opens it from
-        // Memories' `Share this day with the trip`; until a model exists it is
-        // reachable only through --page, so it rests over Today like the other
-        // two. Moving it to memories is PR 6's row edit, not a branch.
+        // Brief 19 PR 6. The proposed-share gallery, opened from Memories'
+        // `Share this day with the trip`. It rests over Memories because that
+        // is the tab the traveler left to promote a day; `--page screening`
+        // still reaches it, and lands on the same bar.
         OverlayRow screening;
         screening.id = QStringLiteral("screening");
-        screening.overTab = QStringLiteral("today");
+        screening.overTab = QStringLiteral("memories");
         rows.push_back(screening);
 
         return rows;

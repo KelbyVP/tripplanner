@@ -248,6 +248,8 @@ private slots:
     void listVisibleReturnsImportedAndAppCaptureTogether();
     void importedIndexJsonStoresNoUrlOrPickedId();
     void promotionRefusesUnscreenedAndScanDoesNotScreen();
+    void aScreenedVerdictRoundTripsWithTheModelItWasTakenUnder();
+    void aVerdictOnARowThatIsNotThereWritesNothing();
     void commitFilePosterOkMediaWriteFailsRemovesPoster();
     void commitFileSaveFalseRemovesMediaAndPoster();
     void commitFileSaveFalseAfterRenameRestoresSrc();
@@ -1560,6 +1562,76 @@ void TstCaptureIndex::promotionRefusesUnscreenedAndScanDoesNotScreen()
     QVERIFY(!idx.canPromote(QStringLiteral("missing")));
 }
 
+void TstCaptureIndex::aScreenedVerdictRoundTripsWithTheModelItWasTakenUnder()
+{
+    // Brief 19 PR 6, K10. The verdict is persisted on the device, and it carries
+    // the three-part key of the model that took it. Without the key a stored
+    // verdict has nothing to be invalidated against, which is the one reason PR
+    // 5 refused to write one at all.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        CaptureRecord row = samplePhoto();
+        QVERIFY(idx.append(row));
+
+        ScreenVerdict verdict;
+        verdict.outcome = ScreenOutcome::HeldBack;
+        verdict.classified = true;
+        verdict.categories = {ScreenCategory::Document, ScreenCategory::Screenshot};
+        screenApplyWorstWins(verdict);
+        verdict.model.modelId = QStringLiteral("clip_vision_int8");
+        verdict.model.modelSha256 = QString(64, QLatin1Char('a'));
+        verdict.model.promptsVersion = QStringLiteral("2026.09.1");
+        QVERIFY(idx.setScreenVerdict(kPhotoId, verdict));
+
+        // Brief 15's own screening fields are the state this closes: nothing had
+        // ever written them, so canPromote() was false for every row that ever
+        // existed. A held-back item is still not promotable.
+        QVERIFY(!idx.canPromote(kPhotoId));
+    }
+
+    FileCaptureIndex reopened(tmp.path(), platform);
+    const CaptureRecord back = reopened.get(kPhotoId);
+    QVERIFY(back.screen.has_value());
+    QCOMPARE(back.screen->outcome, ScreenOutcome::HeldBack);
+    QCOMPARE(back.screen->classified, true);
+    QCOMPARE(back.screen->reason.has_value(), true);
+    QCOMPARE(*back.screen->reason, ScreenCategory::Document);
+    QCOMPARE(back.screen->model.modelId, QStringLiteral("clip_vision_int8"));
+    QCOMPARE(back.screen->model.modelSha256, QString(64, QLatin1Char('a')));
+    QCOMPARE(back.screen->model.promptsVersion, QStringLiteral("2026.09.1"));
+    QVERIFY(back.screen->model.isComplete());
+    QCOMPARE(back.screened, true);
+    QCOMPARE(back.screenState, QStringLiteral("held_back"));
+
+    // A proposed item is the one shape canPromote() was always asking about.
+    ScreenVerdict clean;
+    clean.outcome = ScreenOutcome::Proposed;
+    clean.classified = true;
+    clean.model = back.screen->model;
+    QVERIFY(reopened.setScreenVerdict(kPhotoId, clean));
+    QVERIFY(reopened.canPromote(kPhotoId));
+    QCOMPARE(reopened.get(kPhotoId).screenState, QStringLiteral("screened"));
+}
+
+void TstCaptureIndex::aVerdictOnARowThatIsNotThereWritesNothing()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    QVERIFY(idx.append(samplePhoto()));
+    ScreenVerdict verdict;
+    verdict.model.modelId = QStringLiteral("m");
+    verdict.model.modelSha256 = QString(64, QLatin1Char('b'));
+    verdict.model.promptsVersion = QStringLiteral("v");
+    QVERIFY(!idx.setScreenVerdict(QStringLiteral("missing"), verdict));
+    QVERIFY(!idx.setScreenVerdict(QString(), verdict));
+    QVERIFY(!idx.get(kPhotoId).screen.has_value());
+}
+
 void TstCaptureIndex::ingestTakesRemoteCaptionWhenLocalEmpty()
 {
     QTemporaryDir tmp;
@@ -1629,6 +1701,7 @@ public:
     CaptureRecord get(const QString &) const override { return {}; }
     bool setCaption(const QString &, const QString &) override { return false; }
     bool setTranscript(const QString &, const QString &) override { return false; }
+    bool setScreenVerdict(const QString &, const ScreenVerdict &) override { return false; }
     bool confirmTrash(const QString &) override { return false; }
     bool restore(const QString &) override { return false; }
     int purgeExpired() override { return 0; }

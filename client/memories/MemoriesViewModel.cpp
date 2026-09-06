@@ -3,6 +3,7 @@
 #include "capture/CaptureController.h"
 #include "faces/FaceSignature.h"
 #include "platform/IPlatformServices.h"
+#include "screening/ScreeningService.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -17,6 +18,7 @@
 namespace {
 
 MemoriesViewModel::CreateAttach g_createAttach = nullptr;
+const ScreeningService *g_productionScreening = nullptr;
 
 QString wordCountEmpty()
 {
@@ -131,6 +133,7 @@ MemoriesViewModel *MemoriesViewModel::create(QQmlEngine *engine, QJSEngine *)
     static MemoriesViewModel *instance = nullptr;
     if (!instance) {
         instance = new MemoriesViewModel(nullptr);
+        instance->setScreening(g_productionScreening);
         if (g_createAttach)
             g_createAttach(instance);
     }
@@ -141,6 +144,11 @@ MemoriesViewModel *MemoriesViewModel::create(QQmlEngine *engine, QJSEngine *)
 void MemoriesViewModel::setCreateAttach(CreateAttach fn)
 {
     g_createAttach = fn;
+}
+
+void MemoriesViewModel::setProductionScreening(const ScreeningService *screening)
+{
+    g_productionScreening = screening;
 }
 
 void MemoriesViewModel::setIndex(CaptureIndex *index)
@@ -347,8 +355,21 @@ QString MemoriesViewModel::shareDayLabel() const
     return QStringLiteral("Share this day with the trip");
 }
 
+bool MemoriesViewModel::shareDayEnabled() const
+{
+    // Brief 19 K4. One question, asked of the classifier through the service
+    // that mirrors it (K7). There is no second condition here and no local
+    // override: the control is live exactly when the app can actually judge
+    // what it is about to propose.
+    return m_screening && m_screening->ready();
+}
+
 QString MemoriesViewModel::shareDayBlockedLine() const
 {
+    // Silent once the control works. The same four words otherwise - the line
+    // was true before a model existed and is still true on a build without one.
+    if (shareDayEnabled())
+        return {};
     return QStringLiteral("Screening is not ready.");
 }
 
@@ -601,8 +622,19 @@ void MemoriesViewModel::approveDay(const QString &dayDate)
     rebuild();
 }
 
-void MemoriesViewModel::shareDay(const QString &)
+void MemoriesViewModel::setScreening(const ScreeningService *screening)
 {
+    if (m_screening == screening)
+        return;
+    m_screening = screening;
+    emit screeningChanged();
+}
+
+void MemoriesViewModel::shareDay(const QString &dayDate)
+{
+    if (!shareDayEnabled() || dayDate.isEmpty())
+        return;
+    emit shareDayRequested(dayDate);
 }
 
 void MemoriesViewModel::chooseDay(const QString &id, const QString &dayDate)

@@ -162,6 +162,21 @@ public:
         return true;
     }
 
+    bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) override
+    {
+        for (CaptureRecord &row : m_entries) {
+            if (row.id != id)
+                continue;
+            row.screen = verdict;
+            row.screened = true;
+            row.screenState = verdict.outcome == ScreenOutcome::Proposed
+                ? QStringLiteral("screened")
+                : QStringLiteral("held_back");
+            return true;
+        }
+        return false;
+    }
+
     bool confirmTrash(const QString &id) override
     {
         const int at = indexOf(id);

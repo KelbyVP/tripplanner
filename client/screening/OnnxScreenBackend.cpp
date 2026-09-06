@@ -131,6 +131,17 @@ bool OnnxScreenBackend::ready() const
 #endif
 }
 
+ScreenModelKey OnnxScreenBackend::modelKey() const
+{
+    if (!ready())
+        return {};
+    ScreenModelKey key;
+    key.modelId = QString::fromLatin1(kModel);
+    key.modelSha256 = m_prompts->modelSha256();
+    key.promptsVersion = m_prompts->promptsVersion();
+    return key;
+}
+
 ScreenReading OnnxScreenBackend::classify(const QByteArray &image)
 {
     ScreenReading reading;

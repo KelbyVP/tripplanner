@@ -27,6 +27,12 @@ public:
     /// reads this (K4).
     bool ready() const;
 
+    /// Brief 19 PR 6. The backend's model key, and only the backend's. A stored
+    /// verdict is reused when this is complete and equal to the one on the row;
+    /// Tier 0 is not part of it, because Tier 0 cannot move a verdict toward
+    /// Proposed and so cannot make a stale one wrong in the dangerous direction.
+    ScreenModelKey modelKey() const;
+
     /// Screen one still with no metadata read. Tier 0's eye rule still runs on
     /// the bytes; its screenshot rule needs a header nobody read, so it cannot
     /// fire, which is the safe direction for a caller that skipped the read.

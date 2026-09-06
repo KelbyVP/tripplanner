@@ -48,6 +48,14 @@ QJsonObject verdictToJson(const ScreenVerdict &verdict)
     for (ScreenCategory category : verdict.categories)
         categories.append(screenCategoryToken(category));
     json.insert(QStringLiteral("categories"), categories);
+    // Brief 19 PR 6. Which classifier said so. Absent or partial on the way back
+    // in means the row cannot be matched against any live backend, so it is
+    // re-screened rather than trusted.
+    QJsonObject model;
+    model.insert(QStringLiteral("model_id"), verdict.model.modelId);
+    model.insert(QStringLiteral("model_sha256"), verdict.model.modelSha256);
+    model.insert(QStringLiteral("prompts_version"), verdict.model.promptsVersion);
+    json.insert(QStringLiteral("model"), model);
     return json;
 }
 
@@ -67,6 +75,10 @@ ScreenVerdict verdictFromJson(const QJsonObject &json)
         if (!verdict.categories.contains(*parsed))
             verdict.categories.append(*parsed);
     }
+    const QJsonObject model = json.value(QStringLiteral("model")).toObject();
+    verdict.model.modelId = model.value(QStringLiteral("model_id")).toString();
+    verdict.model.modelSha256 = model.value(QStringLiteral("model_sha256")).toString();
+    verdict.model.promptsVersion = model.value(QStringLiteral("prompts_version")).toString();
     screenApplyWorstWins(verdict);
     // A category this build cannot name means a newer build wrote the file, and
     // a Proposed row that also carries a category contradicts itself. Neither
@@ -628,6 +640,25 @@ bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
     if (at < 0)
         return false;
     m_entries[at].caption = trimmed;
+    return save();
+}
+
+bool FileCaptureIndex::setScreenVerdict(const QString &id, const ScreenVerdict &verdict)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return false;
+    const int at = indexOfId(m_entries, id);
+    if (at < 0)
+        return false;
+    m_entries[at].screen = verdict;
+    m_entries[at].screened = true;
+    // Only a proposed item is promotable. `held_back` is a screened row too -
+    // this device looked at it and said no - so `screened` is true either way,
+    // and the difference lives in the state canPromote() reads.
+    m_entries[at].screenState = verdict.outcome == ScreenOutcome::Proposed
+        ? QStringLiteral("screened")
+        : QStringLiteral("held_back");
     return save();
 }
 

@@ -13,6 +13,9 @@ Item {
     id: screen
     objectName: "screeningScreen"
     readonly property bool showingEmpty: !Screening.hasItems
+    // Brief 19 PR 6. The gallery is opened from Memories now, so there has to be
+    // a way back to it. The shell owns where back goes; this page only says so.
+    signal backRequested()
 
     Rectangle {
         anchors.fill: parent
@@ -29,6 +32,20 @@ Item {
         anchors.rightMargin: Theme.pageInset
         anchors.topMargin: Theme.pageInset
         spacing: 10
+
+        Text {
+            objectName: "screeningBack"
+            text: Screening.backLabel
+            color: Skin.navy
+            font.family: Skin.fontSans
+            font.pixelSize: Theme.sp(14)
+            font.weight: Font.DemiBold
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -8
+                onClicked: screen.backRequested()
+            }
+        }
 
         Text {
             objectName: "screeningTitle"

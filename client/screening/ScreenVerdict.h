@@ -51,6 +51,31 @@ struct ScreenReading {
     QVector<ScreenFinding> findings;
 };
 
+/// Brief 19 PR 6. Which classifier took a decision, in three parts: the model's
+/// own id, the sha256 of the weights, and the version of the prompt table it was
+/// scored against. All three, because all three can move independently and any
+/// one of them moving changes what the app would say about the same photograph.
+///
+/// It is the invalidation key for a stored verdict, and it is why PR 5 refused
+/// to store one at all: a cached decision with nothing to compare against can
+/// only go stale into a pass, and a pass is the one direction that cannot be
+/// walked back.
+///
+/// Incomplete is the default, and an incomplete key is never equal to anything,
+/// never trusted and never written.
+struct ScreenModelKey {
+    QString modelId;
+    QString modelSha256;
+    QString promptsVersion;
+
+    /// All three parts present. A backend with no model answers false here.
+    bool isComplete() const;
+    /// Exact, part for part. Two incomplete keys are NOT equal: an empty key
+    /// means "nobody knows", and two unknowns are not a match.
+    bool operator==(const ScreenModelKey &other) const;
+    bool operator!=(const ScreenModelKey &other) const { return !(*this == other); }
+};
+
 /// The decision, persisted beside the Brief 15 index.json row. Device only,
 /// never on the wire (K10). Absent means never screened, which is not clean.
 struct ScreenVerdict {
@@ -60,6 +85,9 @@ struct ScreenVerdict {
     std::optional<ScreenCategory> reason;
     /// Every category that fired, severity descending, deduped.
     QVector<ScreenCategory> categories;
+    /// The classifier that took this decision. Empty on a verdict taken with no
+    /// model, which is exactly the verdict nobody may cache.
+    ScreenModelKey model;
 };
 
 /// Higher is worse. A strict total order over the seven, so worst-wins has

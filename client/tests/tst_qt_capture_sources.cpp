@@ -7,8 +7,10 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QRegularExpression>
+#include <QTemporaryDir>
 
 #include "capture/QtMediaSource.h"
+#include "capture/QtScreenMedia.h"
 
 namespace {
 
@@ -47,6 +49,10 @@ private slots:
     void photoSourcePinsJpegOrientationNoClockExif();
     void videoHarvestLeavesTempAndDoesNotReadAll();
     void abortRemovesActualLocationAndKeepsPreviewCamera();
+    void screenMediaReadsAFileAndDecodesNoFrameFromOne();
+    void screenMediaAsksNothingWhenNoTimeIsNamed();
+    void screenMediaSourcePinsTheSinkAndTheFailClosedShape();
+    void screenMediaIsOnTheAppTargetAndNotOnTheClientLibrary();
 };
 
 void TstQtCaptureSources::probeIsFalseOffscreen()
@@ -152,6 +158,20 @@ void TstQtCaptureSources::verifyUiExemptsExactMediaSourceFile()
     QVERIFY2(text.contains("-ieq \"QtMediaSource.cpp\"")
                  || text.contains("-eq \"QtMediaSource.cpp\""),
              "exemption is not an exact file name compare");
+
+    // Brief 19 PR 6. The clip decoder is exempt on the same grounds and by the
+    // same shape: an exact file name, twice - once so the file is not reported
+    // as never loaded, and once so its lines are not measured.
+    QVERIFY2(QFileInfo(QDir(QStringLiteral(TP_REPO_ROOT))
+                           .filePath(QStringLiteral("client/capture/QtScreenMedia.cpp")))
+                 .isFile(),
+             "QtScreenMedia.cpp is missing; exemption is untestable");
+    QVERIFY2(text.contains("-ieq \"QtScreenMedia.cpp\""),
+             "the clip decoder exemption is not an exact file name compare");
+    // Named twice on purpose: once in --excluded_sources so its lines are not
+    // measured, once in the never-loaded sweep so it is not reported missing.
+    QVERIFY2(text.count(QByteArrayLiteral("QtScreenMedia.cpp")) >= 2,
+             "the clip decoder is not excluded from the coverage measurement");
 }
 
 void TstQtCaptureSources::exemptionIsNotAWildcard()
@@ -160,6 +180,8 @@ void TstQtCaptureSources::exemptionIsNotAWildcard()
     QVERIFY2(!text.isEmpty(), "verify-ui.ps1 is missing");
     QVERIFY2(!text.contains("QtMedia*.cpp"), "exemption uses a QtMedia* wildcard");
     QVERIFY2(!text.contains("*MediaSource*"), "exemption uses a *MediaSource* wildcard");
+    QVERIFY2(!text.contains("QtScreen*.cpp"), "exemption uses a QtScreen* wildcard");
+    QVERIFY2(!text.contains("*ScreenMedia*"), "exemption uses a *ScreenMedia* wildcard");
 }
 
 void TstQtCaptureSources::doesNotFinalizeOnApplicationState()
@@ -291,6 +313,98 @@ void TstQtCaptureSources::abortRemovesActualLocationAndKeepsPreviewCamera()
                        "[\\s\\S]{0,400}dropRecorder"));
     QVERIFY2(abortKeepPreview.match(text).hasMatch(),
              "abort must drop the hung recorder without resetting a live preview camera");
+}
+
+void TstQtCaptureSources::screenMediaReadsAFileAndDecodesNoFrameFromOne()
+{
+    // Brief 19 PR 6, K9. Offscreen, with no camera and no decoder for a file
+    // that is not a video, every answer is the fail-closed one: bytes come back
+    // because reading a file is reading a file, and no frame comes back, which
+    // is what holds a clip back.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("clip.mp4"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArrayLiteral("this is not a video container"));
+    file.close();
+
+    QtScreenMedia media;
+    QCOMPARE(media.bytes(path), QByteArrayLiteral("this is not a video container"));
+    QVERIFY(media.frames(path, {0, 1000}).isEmpty());
+
+    // A path that is not there at all, and one that is empty.
+    const QString missing = QDir(dir.path()).filePath(QStringLiteral("gone.mp4"));
+    QVERIFY(media.frames(missing, {0}).isEmpty());
+    QVERIFY(media.frames(QString(), {0}).isEmpty());
+    QVERIFY(media.bytes(missing).isEmpty());
+
+    // The scene-change hint is inherited and still says nothing, which costs
+    // samples and can never cost a hold.
+    QVERIFY(media.sceneChangesMs(path).isEmpty());
+}
+
+void TstQtCaptureSources::screenMediaAsksNothingWhenNoTimeIsNamed()
+{
+    // VideoSampler answers no times for a duration it will not sample - a
+    // negative one, or one longer than four hours. Nothing is opened for those.
+    QtScreenMedia media;
+    QVERIFY(media.frames(QStringLiteral("anything.mp4"), {}).isEmpty());
+}
+
+void TstQtCaptureSources::screenMediaSourcePinsTheSinkAndTheFailClosedShape()
+{
+    const QByteArray source =
+        readRepo(QStringLiteral("client/capture/QtScreenMedia.cpp"));
+    QVERIFY(!source.isEmpty());
+    // It decodes through a sink, and it never plays: playing would decode every
+    // frame between the sample times, which is the cost K9's cadence avoids.
+    QVERIFY(source.contains("QVideoSink"));
+    QVERIFY(source.contains("player->pause()"));
+    QVERIFY2(!source.contains("->play()"), "a screening decode never plays");
+    // TDD 01 Phase 3 item 15 / C7: no nested event loop. The decode runs on a
+    // worker thread that owns its own loop and is joined before this call
+    // returns; it never pumps the caller's queue. verify-ui step 1c is the
+    // gate, and this is the reason written down beside the code.
+    QVERIFY(source.contains("QThread"));
+    QVERIFY2(!source.contains("processEvents"), "a synchronous getter never pumps the caller");
+    QVERIFY2(!source.contains("QEventLoop"), "C7: no nested event loop in production code");
+    // Every wait is bounded. An unbounded one hangs the gallery on exactly the
+    // machines that cannot decode at all.
+    QVERIFY(source.contains("kClipBudgetMs"));
+    QVERIFY(source.contains("kQuitBudgetMs"));
+    QVERIFY(source.contains("tryAcquire"));
+    // No network anywhere near a decoder.
+    QVERIFY(!source.contains("QNetwork"));
+
+    const QByteArray header =
+        readRepo(QStringLiteral("client/capture/QtScreenMedia.h"));
+    QVERIFY(!header.isEmpty());
+    // bytes() is inherited, not re-implemented: one read of a file, one story
+    // about what an unreadable one looks like.
+    QVERIFY(header.contains("public FileScreenMedia"));
+    QVERIFY2(!header.contains("QByteArray bytes("),
+             "bytes() must stay FileScreenMedia's");
+}
+
+void TstQtCaptureSources::screenMediaIsOnTheAppTargetAndNotOnTheClientLibrary()
+{
+    const QByteArray appCmake = readRepo(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY(appCmake.contains("client/capture/QtScreenMedia.cpp"));
+
+    const QByteArray clientCmake = readRepo(QStringLiteral("client/CMakeLists.txt"));
+    QVERIFY2(!clientCmake.contains("QtScreenMedia"),
+             "TripPlannerClient must not compile the Multimedia decoder");
+    QVERIFY2(!clientCmake.contains("Qt6::Multimedia"),
+             "TripPlannerClient must not link Qt6::Multimedia");
+
+    // The production root installs the decoder, not the read-only source. With
+    // FileScreenMedia in main.cpp every clip is held back forever, which is safe
+    // and is not the product.
+    const QByteArray main = readRepo(QStringLiteral("app/main.cpp"));
+    QVERIFY(main.contains("static QtScreenMedia screenMedia;"));
+    QVERIFY2(!main.contains("FileScreenMedia"),
+             "the app root installs the decoding source");
 }
 
 QTEST_MAIN(TstQtCaptureSources)

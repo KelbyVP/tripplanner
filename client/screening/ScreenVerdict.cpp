@@ -17,6 +17,23 @@ const char *const kCategoryTokens[kScreenCategoryCount] = {
 
 } // namespace
 
+bool ScreenModelKey::isComplete() const
+{
+    return !modelId.isEmpty() && !modelSha256.isEmpty() && !promptsVersion.isEmpty();
+}
+
+bool ScreenModelKey::operator==(const ScreenModelKey &other) const
+{
+    // Completeness is part of the comparison on purpose. Two rows that both say
+    // "I do not know which model judged me" are not a match, and treating them
+    // as one would let an unkeyed verdict be reused by an unkeyed backend - the
+    // exact fail-open path the key exists to close.
+    if (!isComplete() || !other.isComplete())
+        return false;
+    return modelId == other.modelId && modelSha256 == other.modelSha256
+        && promptsVersion == other.promptsVersion;
+}
+
 int screenSeverity(ScreenCategory category)
 {
     // The enum is declared worst first, so the rank is the ordinal read

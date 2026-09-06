@@ -45,6 +45,13 @@ public:
     bool ready() const override;
     ScreenReading classify(const QByteArray &image) override;
 
+    /// Brief 19 PR 6. The three parts a stored verdict is keyed on: the weights
+    /// file's name, the sha256 the prompt table was built against (which
+    /// `ready()` has already proved is the sha of the weights actually on this
+    /// device), and the table's own version. Empty unless ready, so a build that
+    /// cannot classify can never validate a verdict somebody else left behind.
+    ScreenModelKey modelKey() const override;
+
     /// The face half of OtherChildren (K8). Optional; with none installed the
     /// category fires on the image alone.
     void setFaceOracle(const IScreenFaceOracle *oracle);

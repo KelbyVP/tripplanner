@@ -18,6 +18,7 @@
 #include <QTemporaryDir>
 
 #include "fake/FakeCaptureIndex.h"
+#include "fake/FakeScreenBackend.h"
 #include "screening/FileScreenMedia.h"
 #include "screening/IScreenMediaSource.h"
 #include "screening/NullScreenBackend.h"
@@ -47,7 +48,11 @@ private slots:
     void aRowWithNoPathIsHeldBackAndReadsNothing();
     void aStillTheSourceCouldNotReadIsHeldBack();
     void screenDayNarrowsTheSetToOneDay();
-    void screeningNeverWritesAVerdictToTheIndex();
+    void anUnkeyedBackendWritesNoVerdict();
+    void aKeyedVerdictIsWrittenToTheIndexRow();
+    void aStoredVerdictTakenUnderTheLiveModelIsReused();
+    void aStoredVerdictFromAnotherModelIsScreenedAgain();
+    void aStoredVerdictIsNeverTrustedWhileTheBackendIsUnready();
     void overridingMovesTheItemIntoProposed();
     void theReasonIsStatedOnceAndNotAgainAfterAnOverride();
     void overridingTwiceChangesNothingAndSaysNothing();
@@ -63,22 +68,6 @@ private slots:
 };
 
 namespace {
-
-/// Answers per image when the test says so, and the same thing otherwise.
-class FakeScreenBackend : public IScreenBackend
-{
-public:
-    bool isReady{false};
-    ScreenReading reading;
-    QHash<QByteArray, ScreenReading> perImage;
-
-    bool ready() const override { return isReady; }
-
-    ScreenReading classify(const QByteArray &image) override
-    {
-        return perImage.contains(image) ? perImage.value(image) : reading;
-    }
-};
 
 /// The decode seam. The real one that ships reads a file and decodes no video;
 /// this one hands back whatever the test staged and records what was asked for.
@@ -491,10 +480,20 @@ void TstScreeningGallery::screenDayNarrowsTheSetToOneDay()
     QCOMPARE(rig.vm.heldBackCount(), 0);
 }
 
-void TstScreeningGallery::screeningNeverWritesAVerdictToTheIndex()
+ScreenModelKey liveKey()
 {
-    // K10. The label is as sensitive as the photo, and this ViewModel is not a
-    // writer: it holds the verdicts for as long as the gallery is open.
+    ScreenModelKey key;
+    key.modelId = QStringLiteral("clip_vision_int8");
+    key.modelSha256 = QString(64, QLatin1Char('a'));
+    key.promptsVersion = QStringLiteral("2026.09.1");
+    return key;
+}
+
+void TstScreeningGallery::anUnkeyedBackendWritesNoVerdict()
+{
+    // K10 with teeth. A backend that names no model has nothing to invalidate a
+    // stored verdict against, so nothing is stored: re-screening every time is
+    // the honest cost of not knowing what took the decision.
     Rig rig;
     rig.backend.isReady = true;
     rig.backend.reading = classified({ScreenCategory::Document});
@@ -508,6 +507,99 @@ void TstScreeningGallery::screeningNeverWritesAVerdictToTheIndex()
     QCOMPARE(after.first().screen.has_value(), false);
     QCOMPARE(after.first().screened, false);
     QCOMPARE(after.first().screenState, QString());
+}
+
+void TstScreeningGallery::aKeyedVerdictIsWrittenToTheIndexRow()
+{
+    Rig rig;
+    rig.backend.isReady = true;
+    rig.backend.key = liveKey();
+    rig.backend.reading = classified({ScreenCategory::Document});
+    rig.stage(photoRow(QStringLiteral("a"), QStringLiteral("2026-10-01")), QByteArray("bytes"));
+
+    rig.vm.screenAll();
+
+    const CaptureRecord row = rig.index.get(QStringLiteral("a"));
+    QVERIFY(row.screen.has_value());
+    QCOMPARE(row.screen->outcome, ScreenOutcome::HeldBack);
+    QCOMPARE(row.screen->model.modelSha256, liveKey().modelSha256);
+    QCOMPARE(row.screen->model.promptsVersion, liveKey().promptsVersion);
+}
+
+void TstScreeningGallery::aStoredVerdictTakenUnderTheLiveModelIsReused()
+{
+    Rig rig;
+    rig.backend.isReady = true;
+    rig.backend.key = liveKey();
+    rig.backend.reading = classified({ScreenCategory::Document});
+    rig.stage(photoRow(QStringLiteral("a"), QStringLiteral("2026-10-01")), QByteArray("bytes"));
+
+    rig.vm.screenAll();
+    QCOMPARE(rig.vm.heldBackCount(), 1);
+    const int firstPass = rig.backend.classifyCalls;
+    QVERIFY(firstPass > 0);
+
+    // Second open of the same gallery, same model. The verdict on disk is the
+    // answer this model already gave, so the classifier is not asked again.
+    rig.vm.clear();
+    rig.vm.screenAll();
+    QCOMPARE(rig.backend.classifyCalls, firstPass);
+    QCOMPARE(rig.vm.heldBackCount(), 1);
+    QCOMPARE(reasonAt(rig.vm.heldBack(), 0),
+             rig.vm.reasonLineFor(ScreenCategory::Document));
+}
+
+void TstScreeningGallery::aStoredVerdictFromAnotherModelIsScreenedAgain()
+{
+    // The whole reason the key exists. A verdict taken by a different model - or
+    // by the same weights against a different prompt table - is discarded, not
+    // trusted, so a pass a previous model gave cannot outlive it.
+    Rig rig;
+    CaptureRecord row = photoRow(QStringLiteral("a"), QStringLiteral("2026-10-01"));
+    ScreenVerdict stale;
+    stale.outcome = ScreenOutcome::Proposed;
+    stale.classified = true;
+    stale.model = liveKey();
+    stale.model.modelSha256 = QString(64, QLatin1Char('b'));
+    row.screen = stale;
+    rig.stage(row, QByteArray("bytes"));
+
+    rig.backend.isReady = true;
+    rig.backend.key = liveKey();
+    rig.backend.reading = classified({ScreenCategory::Nudity});
+
+    rig.vm.screenAll();
+
+    QCOMPARE(rig.backend.classifyCalls, 1);
+    QCOMPARE(rig.vm.proposedCount(), 0);
+    QCOMPARE(rig.vm.heldBackCount(), 1);
+    // The row on disk now carries the live model's answer, not the old one.
+    const CaptureRecord after = rig.index.get(QStringLiteral("a"));
+    QVERIFY(after.screen.has_value());
+    QCOMPARE(after.screen->outcome, ScreenOutcome::HeldBack);
+    QCOMPARE(after.screen->model.modelSha256, liveKey().modelSha256);
+}
+
+void TstScreeningGallery::aStoredVerdictIsNeverTrustedWhileTheBackendIsUnready()
+{
+    // K3 and K7. An unready backend names no model, so a Proposed verdict lying
+    // on disk - hand-edited, or left by a build whose model has since been
+    // removed - cannot read back as clean.
+    Rig rig;
+    CaptureRecord row = photoRow(QStringLiteral("a"), QStringLiteral("2026-10-01"));
+    ScreenVerdict clean;
+    clean.outcome = ScreenOutcome::Proposed;
+    clean.classified = true;
+    clean.model = liveKey();
+    row.screen = clean;
+    rig.stage(row, QByteArray("bytes"));
+
+    rig.vm.screenAll();
+
+    QCOMPARE(rig.vm.proposedCount(), 0);
+    QCOMPARE(rig.vm.heldBackCount(), 1);
+    // Nothing was written either: an unready backend has no key to stamp.
+    QCOMPARE(rig.index.get(QStringLiteral("a")).screen->outcome, ScreenOutcome::Proposed);
 }
 
 void TstScreeningGallery::overridingMovesTheItemIntoProposed()

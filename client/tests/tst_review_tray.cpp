@@ -1,9 +1,12 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QFile>
 
 #include "capture/LibraryScanner.h"
+#include "fake/FakeScreenBackend.h"
 #include "memories/MemoriesViewModel.h"
+#include "screening/ScreeningService.h"
 
 class TstReviewTray : public QObject
 {
@@ -15,6 +18,8 @@ private slots:
     void cannotTellHasZeroChips();
     void useForNextAppliesSeven();
     void shareDayDisabled();
+    void shareDayEnabledOpensTheGallery();
+    void trayPaintsTheGateItIsGiven();
 };
 
 void TstReviewTray::emptyTrayWhenNoOffers()
@@ -84,6 +89,44 @@ void TstReviewTray::shareDayDisabled()
     QVERIFY(!vm.shareDayEnabled());
     vm.shareDay(QStringLiteral("2026-10-01"));
     QVERIFY(!vm.shareDayEnabled());
+}
+
+void TstReviewTray::shareDayEnabledOpensTheGallery()
+{
+    FakeScreenBackend backend;
+    backend.isReady = true;
+    ScreeningService service(backend);
+    MemoriesViewModel vm(nullptr);
+    vm.setScreening(&service);
+    QSignalSpy spy(&vm, &MemoriesViewModel::shareDayRequested);
+    QVERIFY(vm.shareDayEnabled());
+    vm.shareDay(QStringLiteral("2026-10-02"));
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().first().toString(), QStringLiteral("2026-10-02"));
+}
+
+void TstReviewTray::trayPaintsTheGateItIsGiven()
+{
+    // The tray row reads shareDayEnabled and shareDayBlockedLine, and both used
+    // to be declared CONSTANT while one of them was a literal false. A property
+    // that changes and says it never does is a defect QML cannot report, so the
+    // declaration is pinned here.
+    QFile header(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/memories/MemoriesViewModel.h"));
+    QVERIFY(header.open(QIODevice::ReadOnly));
+    const QByteArray text = header.readAll();
+    QVERIFY2(text.contains("bool shareDayEnabled READ shareDayEnabled NOTIFY screeningChanged"),
+             "shareDayEnabled must notify: it changes when the service arrives");
+    QVERIFY2(text.contains("QString shareDayBlockedLine READ shareDayBlockedLine "
+                           "NOTIFY screeningChanged"),
+             "shareDayBlockedLine must notify: it empties when the gate opens");
+
+    QFile tray(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/components/ReviewTray.qml"));
+    QVERIFY(tray.open(QIODevice::ReadOnly));
+    const QByteArray qml = tray.readAll();
+    QVERIFY2(qml.contains("Memories.shareDay(row.dayDate)"),
+             "the tray control must call shareDay, not open a page itself");
 }
 
 QTEST_MAIN(TstReviewTray)

@@ -187,8 +187,9 @@ void TstDestinationCatalogue::tabUnderResolvesTabsAndOverlaysOnly()
              QStringLiteral("today"));
     QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("capture")),
              QStringLiteral("today"));
+    // Brief 19 PR 6. The gallery is opened from Memories' share control.
     QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("screening")),
-             QStringLiteral("today"));
+             QStringLiteral("memories"));
     QCOMPARE(DestinationCatalogue::tabUnder(QStringLiteral("nowhere")), QString());
     QCOMPARE(DestinationCatalogue::tabUnder(QString()), QString());
 }
