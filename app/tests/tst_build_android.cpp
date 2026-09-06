@@ -20,6 +20,7 @@ private slots:
     void scriptPassesGradleProperty();
     void scriptNeverInvokesAdb();
     void scriptRunsStage1Steps();
+    void scriptFindsDeploymentSettingsRecursively();
     void scriptSearchesUtf16InAppLibrary();
     void failClosedOnMissingPin();
     void failClosedOnEmptyPin();
@@ -134,6 +135,43 @@ void TstBuildAndroid::scriptRunsStage1Steps()
     QVERIFY(text.contains("sface.onnx"));
     QVERIFY(text.contains("ocec.onnx"));
     QVERIFY(text.contains("PASS  stage 1"));
+}
+
+void TstBuildAndroid::scriptFindsDeploymentSettingsRecursively()
+{
+    // Qt writes android-TripPlannerApp-deployment-settings.json under the
+    // app/ subdirectory of the Ninja tree, not at $BuildDir itself. A
+    // non-recursive Get-ChildItem on the root reports the file missing
+    // after a green cmake build.
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+
+    const QByteArray needle = QByteArrayLiteral("android-*-deployment-settings.json");
+    const int json = text.indexOf(needle);
+    QVERIFY2(json >= 0, "deployment-settings json search is missing");
+
+    const int start = text.lastIndexOf("Get-ChildItem", json);
+    QVERIFY2(start >= 0, "Get-ChildItem for deployment-settings json is missing");
+
+    int end = json + needle.size();
+    int lines = 0;
+    while (end < text.size() && lines < 8) {
+        if (text.at(end) == '\n')
+            ++lines;
+        ++end;
+    }
+    const QByteArray window = text.mid(start, end - start);
+    const bool recurse = window.contains("-Recurse");
+    const bool underApp = window.contains("$BuildDir\\app")
+        || window.contains("$BuildDir/app")
+        || window.contains("Join-Path $BuildDir \"app\"");
+    QVERIFY2(recurse || underApp, window.constData());
+
+    const int failAt = text.indexOf("android deployment settings json missing");
+    QVERIFY2(failAt >= 0, "missing-json fail is gone");
+    QVERIFY2(failAt > start, "missing-json fail precedes the search");
+    const QByteArray pick = text.mid(start, failAt - start);
+    QVERIFY2(pick.contains("TripPlannerApp"), pick.constData());
 }
 
 void TstBuildAndroid::scriptSearchesUtf16InAppLibrary()

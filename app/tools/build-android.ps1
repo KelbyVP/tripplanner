@@ -202,8 +202,15 @@ Invoke-Step -Name "cmake build" -File $CMake -ArgList @(
     "--build", $BuildDir
 )
 
-$deployJson = Get-ChildItem -LiteralPath $BuildDir -Filter "android-*-deployment-settings.json" |
-    Select-Object -First 1
+$deployJsons = @(Get-ChildItem -LiteralPath $BuildDir -Recurse -Filter "android-*-deployment-settings.json")
+$preferred = @($deployJsons | Where-Object { $_.Name -like "*TripPlannerApp*" })
+if ($preferred.Count -ge 1) {
+    $deployJson = $preferred[0]
+} elseif ($deployJsons.Count -ge 1) {
+    $deployJson = $deployJsons[0]
+} else {
+    $deployJson = $null
+}
 if (-not $deployJson) {
     Write-Fail "android deployment settings json missing"
 }
