@@ -575,7 +575,15 @@ describe("reminder cron rejects a failed evaluation", () => {
 })
 
 describe("runEvaluation today", () => {
+  // The JSVM hands a json column as the BYTES of its text, not the value.
+  // A stand-in `[30]` is the shape a live server never sends: it is what
+  // left sweep 1-1's unit tests green while a passport watched at 180/90/30
+  // produced eight reminders on character-code dates. This app is the live
+  // path — runEvaluation → recordToPlainDoc → watchOffsets — so the document
+  // it holds has to be that shape, with a collection that declares the
+  // column json, or this case stays green after the one reader is deleted.
   function watchDocApp() {
+    const watchRuleBytes = [...JSON.stringify([30])].map((c) => c.charCodeAt(0))
     return {
       findAllRecords(name) {
         if (name !== "documents") return []
@@ -585,9 +593,20 @@ describe("runEvaluation today", () => {
             get(field) {
               if (field === "kind") return "other"
               if (field === "expires_on") return "2026-09-10"
-              if (field === "watch_rule") return [30]
+              if (field === "watch_rule") return watchRuleBytes
               if (field === "traveler") return "t1"
               return ""
+            },
+            collection() {
+              return {
+                name: "documents",
+                fields: {
+                  getByName(name) {
+                    if (name !== "watch_rule") throw new Error("no field " + name)
+                    return { name: name, type: "json" }
+                  },
+                },
+              }
             },
           },
         ]

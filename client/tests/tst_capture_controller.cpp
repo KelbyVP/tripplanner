@@ -125,6 +125,7 @@ private slots:
     void lockVoiceKeepsRecording();
     void recentModelIsReverseChronological();
     void anEmptyTakeListSaysSoAndAFullOneDoesNot();
+    void theEmptyLineIsTheOneTheScreenPaints();
     void clipCapToastsLimit();
     void createReturnsIdleSingleton();
     void createWithoutProductionMediaDoesNotSaveFixtureBytes();
@@ -404,6 +405,32 @@ void TstCaptureController::anEmptyTakeListSaysSoAndAFullOneDoesNot()
     QCOMPARE(h.cap.recentModel()->rowCount(), 1);
     QVERIFY(h.cap.emptyLine().isEmpty());
     QVERIFY(empty.count() > 0);
+}
+
+void TstCaptureController::theEmptyLineIsTheOneTheScreenPaints()
+{
+    // ViewModel → QML. Ports, Pack and Memories each have a QML case that
+    // the empty Text's `text` is the ViewModel line. Capture had only the
+    // C++ property: deleting `text: Capture.emptyLine` from CaptureScreen.qml
+    // left every C++ test green and shipped the blank overlay again. Word
+    // budget lists the bind in CHROME so a rename of an existing bind fails,
+    // and does not fail a bind that is simply gone.
+    const QByteArray screen =
+        readRepo(QStringLiteral("client/qml/CaptureScreen.qml"));
+    QVERIFY2(!screen.isEmpty(), "CaptureScreen.qml is missing");
+    QString body;
+    const QStringList lines = QString::fromUtf8(screen).split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const int slashes = line.indexOf(QStringLiteral("//"));
+        body += (slashes < 0 ? line : line.left(slashes));
+        body += QLatin1Char('\n');
+    }
+    QVERIFY2(body.contains(QStringLiteral("objectName: \"captureEmpty\"")),
+             "the empty plate has no objectName to bind a test to");
+    QVERIFY2(body.contains(QStringLiteral("text: Capture.emptyLine")),
+             "CaptureScreen must paint Capture.emptyLine, not a literal");
+    QVERIFY2(body.contains(QStringLiteral("visible: Capture.emptyLine.length > 0")),
+             "the empty plate must hide once a take exists");
 }
 
 void TstCaptureController::clipCapToastsLimit()
