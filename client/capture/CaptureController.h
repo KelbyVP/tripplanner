@@ -30,6 +30,7 @@ class CaptureController : public QObject
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QAbstractItemModel *recentModel READ recentModel CONSTANT)
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
+    Q_PROPERTY(QString emptyLine READ emptyLine NOTIFY recentChanged)
     Q_PROPERTY(bool importOpen READ importOpen NOTIFY importOpenChanged)
 
 public:
@@ -54,6 +55,7 @@ public:
     double level() const;
     QAbstractItemModel *recentModel() const;
     QString backLabel() const;
+    QString emptyLine() const;
     bool importOpen() const;
     QVector<ScanOffer> rankedOffers() const;
 
@@ -103,6 +105,11 @@ signals:
     void clipRemainSChanged();
     void levelChanged();
     void importOpenChanged();
+    /// The take list gained or lost a row. `emptyLine` is the only
+    /// thing that reads it: recentModel is CONSTANT, so a screen that
+    /// binds the line needs a notification the model itself does not
+    /// give it.
+    void recentChanged();
 
 private:
     void wireProduction();

@@ -48,6 +48,21 @@ Item {
         }
     }
 
+    // Before the first take this page was a blank field with a word in each
+    // top corner and nothing between them, which reads as a screen that failed
+    // to load. Every other list in the app answers empty with a sentence.
+    Text {
+        objectName: "captureEmpty"
+        anchors.centerIn: parent
+        width: parent.width - 48
+        horizontalAlignment: Text.AlignHCenter
+        visible: Capture.emptyLine.length > 0
+        text: Capture.emptyLine
+        color: Skin.muted
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+    }
+
     ListView {
         id: list
         anchors.fill: parent

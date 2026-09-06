@@ -124,6 +124,7 @@ private slots:
     void videoTakeToastsVideoSaved();
     void lockVoiceKeepsRecording();
     void recentModelIsReverseChronological();
+    void anEmptyTakeListSaysSoAndAFullOneDoesNot();
     void clipCapToastsLimit();
     void createReturnsIdleSingleton();
     void createWithoutProductionMediaDoesNotSaveFixtureBytes();
@@ -382,6 +383,27 @@ void TstCaptureController::recentModelIsReverseChronological()
              QStringLiteral("photo"));
     QCOMPARE(model->index(1, 0).data(CaptureRecentModel::KindRole).toString(),
              QStringLiteral("voice"));
+}
+
+void TstCaptureController::anEmptyTakeListSaysSoAndAFullOneDoesNot()
+{
+    // The capture overlay painted a blank kraft field before the first take:
+    // a back word, an import word, and nothing between them. Every other
+    // screen in the app answers an empty list with a sentence - Ports, Pack,
+    // Memories, both halves of the screening gallery - and this one answered
+    // with silence, which reads as a screen that failed to load.
+    Harness h;
+    QCOMPARE(h.cap.recentModel()->rowCount(), 0);
+    QVERIFY(!h.cap.emptyLine().isEmpty());
+
+    // And it goes quiet once there is something to show, so the line never
+    // sits above a list that contradicts it.
+    QSignalSpy empty(&h.cap, &CaptureController::recentChanged);
+    h.cap.startVoice();
+    h.cap.stopVoice();
+    QCOMPARE(h.cap.recentModel()->rowCount(), 1);
+    QVERIFY(h.cap.emptyLine().isEmpty());
+    QVERIFY(empty.count() > 0);
 }
 
 void TstCaptureController::clipCapToastsLimit()

@@ -1,0 +1,28 @@
+{
+    "note":  "Written by client/tools/capture-look-lock.ps1 in the same run that took the plates. Do not hand-edit: re-run the capture.",
+    "capturedOn":  "2026-09-06",
+    "liveDate":  "2026-09-28",
+    "fields":  {
+                   "artworkKey":  "day4-halifax",
+                   "ashoreRange":  "ashore 8:00 – 4:30",
+                   "date":  "2026-09-28",
+                   "dayKind":  "port",
+                   "dayNumber":  "3",
+                   "portTitle":  "Halifax, Canada",
+                   "postcardNote":  "the morning we went ashore"
+               },
+    "plates":  [
+                   "today-deck.png",
+                   "today-night.png",
+                   "today-plain.png",
+                   "today-port.png",
+                   "today-programme.png"
+               ],
+    "occasions":  [
+                      "Breakfast",
+                      "Off the ship",
+                      "Old Town walk",
+                      "Back aboard",
+                      "Dinner"
+                  ]
+}

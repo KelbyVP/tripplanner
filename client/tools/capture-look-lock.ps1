@@ -1,4 +1,4 @@
-# Re-capture the leave-by look-lock plates, and record the fixture they paint.
+# Re-capture one page's look-lock plates, and record the fixture they paint.
 #
 # Why this is a script and not a paragraph in README.md: the plates were
 # captured by hand, differently each time, and it showed. The six on disk before
@@ -14,8 +14,9 @@
 #   1. Every capture asserts which skin it got. The leave-by page ground is
 #      Skin.navy (LeaveByScreen.qml:13), so one pixel names the skin exactly.
 #      A dropped Ctrl+T is retried, not silently absorbed.
-#   2. The same run writes docs/look-lock/leaveby-fixture.json, the verbatim
-#      record of the leave-by strings the capture painted. tst_look_lock_plates
+#   2. On a page that paints the fixture's live day, the same run writes
+#      docs/look-lock/<page>-fixture.json, the verbatim record of the day-row
+#      strings the capture painted. tst_look_lock_plates
 #      compares that record against the live fixture, so a fixture edit fails
 #      the client gate until the plates are re-captured. Because the record is
 #      only ever written beside a fresh set of PNGs, the gate cannot be greened
@@ -29,7 +30,7 @@ param(
     # differs is the launch argument, the plate prefix, and which pixel names the
     # skin. A second copy of this script per page is exactly the shape the header
     # argues against, so the difference is a table, not a file.
-    [ValidateSet("leaveby", "ports", "pack", "memories", "screening")]
+    [ValidateSet("today", "leaveby", "ports", "pack", "memories", "screening")]
     [string]$Page = "leaveby",
     [string]$ClientRoot,
     [string]$QtBin = "C:\Qt\6.11.1\msvc2022_64\bin"
@@ -94,8 +95,27 @@ if (Test-Path $QtBin) { $env:PATH = $QtBin + ";" + $env:PATH }
 # any of the four, so its icon is navy on every one of them. (64,878) is inside
 # it. That is a nav coordinate rather than a page one, which is the point: it
 # does not move when a page's layout does.
+# Today is the exception to (64,878): that pixel is inside the Today icon, and
+# on the Today page the Today icon is the SELECTED one, drawn in penRed. The
+# sample moves to the middle bar of the Ports glyph, which is navy on every page
+# where Ports is not selected - and Ports is never selected here.
+#
+# `record` names the day-row keys the page paints and the list it paints beside
+# them, or is absent when the page paints no fixture day. That is the difference
+# between the pages, so it is a column in this table rather than a branch below.
 $pages = @{
-    leaveby  = @{ prefix = "leaveby";   x = 250; y = 750 }
+    today    = @{ prefix = "today";     x = 186; y = 886
+                  record = @{ file = "today-fixture.json"
+                              fieldKeys = @("artworkKey", "ashoreRange", "date", "dayKind",
+                                       "dayNumber", "portTitle", "postcardNote")
+                              listKey = "occasions"; listField = "name" } }
+    leaveby  = @{ prefix = "leaveby";   x = 250; y = 750
+                  record = @{ file = "leaveby-fixture.json"
+                              fieldKeys = @("allAboard", "clockLabel", "groupTitle", "leaveBy",
+                                       "locationMeta", "locationTitle", "portTitle",
+                                       "positionLabel", "shipTimeLabel", "slackLine",
+                                       "travelMeta")
+                              listKey = "groupRows"; listField = "line" } }
     ports    = @{ prefix = "ports";     x = 64;  y = 878 }
     pack     = @{ prefix = "pack";      x = 64;  y = 878 }
     memories = @{ prefix = "memories";  x = 64;  y = 878 }
@@ -227,11 +247,11 @@ try {
 # what it is for. That it equals what the plates painted holds because look-lock
 # binds these keys from the fixture (LeaveByViewModel::applyLookLock), and THAT
 # half is gated separately, by tst_look_lock_plates' binding case.
-# Only leave-by writes a fixture record. The record pins the leave-by day-row
-# strings and is read back by tst_look_lock_plates; the tab pages paint an empty
-# plate off no fixture day, so a record written from them would pin data their
-# plates never showed. They stop here, having written their PNGs.
-if ($Page -ne "leaveby") {
+# A page writes a fixture record when it paints the fixture's live day - today
+# and leave-by do; the three tab pages and the gallery paint an empty plate off
+# no fixture day, so a record written from them would pin data their plates
+# never showed. They stop here, having written their PNGs.
+if (-not $pageSpec.record) {
     Write-Host ("PASS capture-look-lock  page {0}  plates {1}" -f $Page, ($written | Sort-Object -Unique).Count)
     exit 0
 }
@@ -243,29 +263,28 @@ if (-not $day) {
     exit 1
 }
 
-# Every day-row string the leave-by screen paints. Mirrored by paintedKeys() in
-# features/leave-by/tests/tst_look_lock_plates.cpp; the test fails if the two lists differ.
-$keys = @(
-    "allAboard", "clockLabel", "groupTitle", "leaveBy", "locationMeta",
-    "locationTitle", "portTitle", "positionLabel", "shipTimeLabel",
-    "slackLine", "travelMeta"
-)
+# Every day-row string this page paints, from the table above. Mirrored by
+# paintedKeys() in features/leave-by/tests/tst_look_lock_plates.cpp; the test
+# fails if the two lists differ.
+$spec = $pageSpec.record
 $fields = [ordered]@{}
-foreach ($key in ($keys | Sort-Object)) { $fields[$key] = [string]$day.$key }
+foreach ($key in ($spec.fieldKeys | Sort-Object)) { $fields[$key] = [string]$day.$key }
 
+$listField = $spec.listField
 $record = [ordered]@{
     note       = "Written by client/tools/capture-look-lock.ps1 in the same run that took the plates. Do not hand-edit: re-run the capture."
     capturedOn = (Get-Date -Format "yyyy-MM-dd")
     liveDate   = [string]$trip.liveDate
     fields     = $fields
-    groupRows  = @($day.groupRows | ForEach-Object { [string]$_.line })
     plates     = @($written | Sort-Object -Unique)
 }
+$record[$spec.listKey] = @($day.($spec.listKey) | ForEach-Object { [string]$_.$listField })
 
-$recordPath = Join-Path $outDir "leaveby-fixture.json"
+$recordPath = Join-Path $outDir $spec.file
 $tmpPath = $recordPath + ".tmp"
 $json = $record | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($tmpPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 Move-Item $tmpPath $recordPath -Force
-Write-Host ("PASS record {0} travelMeta={1}" -f (Split-Path -Leaf $recordPath), $fields["travelMeta"])
+Write-Host ("PASS record {0} {1} field(s) {2} {3} row(s)" -f (Split-Path -Leaf $recordPath),
+    $fields.Count, $spec.listKey, $record[$spec.listKey].Count)
 Write-Host ("PASS capture-look-lock  plates {0}" -f ($written | Sort-Object -Unique).Count)

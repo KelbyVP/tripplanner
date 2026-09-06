@@ -63,6 +63,21 @@ QString fingerprintPath()
     return QDir(lookLockDir()).filePath(QStringLiteral("leaveby-fixture.json"));
 }
 
+/// A json value as the capture script's `[string]$day.$key` would have written
+/// it. The fixture's `dayNumber` is a number, and QJsonValue::toString() answers
+/// an empty string for one, so without this every numeric field would read as
+/// permanently stale.
+QString asText(const QJsonValue &value)
+{
+    if (value.isDouble()) {
+        const double d = value.toDouble();
+        return QString::number(d, 'g', 15);
+    }
+    if (value.isBool())
+        return value.toBool() ? QStringLiteral("True") : QStringLiteral("False");
+    return value.toString();
+}
+
 QByteArray readFile(const QString &path)
 {
     QFile file(path);
@@ -123,6 +138,52 @@ QStringList unpaintedKeys()
     return QStringList{QStringLiteral("portTitle")};
 }
 
+/// The same list for Today, which joined the plated pages on 2026-09-06. Its
+/// five plates had sat here since 2026-08-12 - a desktop sidebar layout, on the
+/// wrong skin - because the capture script could not take a `today` plate and
+/// nothing looked for a plate the script could not take.
+///
+/// Today paints these off the day row with no look-lock substitution of its own
+/// (LeaveByViewModel::applyLookLock is the only one in the tree), so the record
+/// equals what the plate painted by construction, and there is no binding half
+/// for it to be independently wrong about. `artworkKey` is here because it
+/// chooses the plate's hero image, and `dayKind` because it chooses the
+/// placeholder behind it.
+QStringList todayPaintedKeys()
+{
+    return QStringList{
+        QStringLiteral("artworkKey"),   // which hero the postcard shows
+        QStringLiteral("ashoreRange"),  // "ashore 8:00 - 4:30"
+        QStringLiteral("date"),         // "Monday, September 28"
+        QStringLiteral("dayKind"),      // the placeholder behind a missing hero
+        QStringLiteral("dayNumber"),    // "Escape . day 3 of 17"
+        QStringLiteral("portTitle"),    // the stamp
+        QStringLiteral("postcardNote"), // the caption under the photograph
+    };
+}
+
+/// Every page that paints the fixture's live day, and the record the capture
+/// script writes beside that page's plates. The key list is declared here; the
+/// script writes the record from its own table; itRecordsExactlyThePaintedKeys
+/// compares the two, so neither side can drift alone.
+struct RecordSpec {
+    QString page;
+    QString file;
+    QStringList keys;
+    QString listKey;   // the list in the fixture day, and its key in the record
+    QString listField; // the field of each list row the record keeps
+};
+
+QVector<RecordSpec> recordSpecs()
+{
+    return {
+        {QStringLiteral("today"), QStringLiteral("today-fixture.json"), todayPaintedKeys(),
+         QStringLiteral("occasions"), QStringLiteral("name")},
+        {QStringLiteral("leaveby"), QStringLiteral("leaveby-fixture.json"), paintedKeys(),
+         QStringLiteral("groupRows"), QStringLiteral("line")},
+    };
+}
+
 /// Every recorded key mapped to the string the look-locked page actually paints
 /// it into. Two keys share one property on purpose: `clockLabel` and
 /// `shipTimeLabel` are joined into the header line, and `allAboard` and
@@ -159,14 +220,51 @@ QHash<QString, QString> paintedValues(const LeaveByViewModel &vm,
     return out;
 }
 
+/// The five skins every plated page carries, in SkinCatalogue::ids() order.
+QStringList plateSkins()
+{
+    return QStringList{QStringLiteral("programme"), QStringLiteral("port"),
+                       QStringLiteral("deck"), QStringLiteral("night"),
+                       QStringLiteral("plain")};
+}
+
+/// The pages client/tools/capture-look-lock.ps1 can plate, read out of the
+/// script's own ValidateSet. Read rather than copied: a page added there is
+/// gated here with no edit, and a page NOT there cannot have plates that
+/// anything in this tree could refresh.
+QStringList platablePages(QString *why)
+{
+    const QString script = QDir(QStringLiteral(TP_REPO_ROOT))
+                               .filePath(QStringLiteral("client/tools/capture-look-lock.ps1"));
+    QFile file(script);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        *why = QStringLiteral("cannot read ") + script;
+        return {};
+    }
+    const QString text = QString::fromUtf8(file.readAll());
+    const QRegularExpression set(QStringLiteral("ValidateSet[(]([^)]*)[)]"));
+    const QRegularExpressionMatch found = set.match(text);
+    if (!found.hasMatch()) {
+        *why = QStringLiteral("capture-look-lock.ps1 declares no page set");
+        return {};
+    }
+    QStringList pages;
+    const QRegularExpression quoted(QStringLiteral("\"([a-z]+)\""));
+    QRegularExpressionMatchIterator it = quoted.globalMatch(found.captured(1));
+    while (it.hasNext())
+        pages.append(it.next().captured(1));
+    return pages;
+}
+
 /// The one comparison this guard is made of, factored out so the rejection
 /// case can run it against a planted stale value instead of asserting about
 /// the assertion.
-QStringList staleKeys(const QJsonObject &fields, const QJsonObject &day)
+QStringList staleKeys(const QJsonObject &fields, const QJsonObject &day,
+                      const QStringList &keys)
 {
     QStringList stale;
-    for (const QString &key : paintedKeys()) {
-        if (fields.value(key).toString() != day.value(key).toString())
+    for (const QString &key : keys) {
+        if (fields.value(key).toString() != asText(day.value(key)))
             stale.append(key);
     }
     return stale;
@@ -187,6 +285,8 @@ private slots:
     void everyRecordedKeyStillReachesThePaintedPage();
     void aChangedFixtureValueIsCaught();
     void everyPlatedPageHasFiveDistinctPlates();
+    void everyPlateOnDiskNamesAPageTheScriptCanTake();
+    void everyPageThatWritesARecordIsCoveredHere();
 
 private slots:
     void cleanup();
@@ -205,25 +305,13 @@ void TstLookLockPlates::everyPlatedPageHasFiveDistinctPlates()
     // this tree, so the assertion could not have been running against what the
     // app paints. The page list is read out of the script, so a page added there
     // and never plated fails here.
-    const QString script = QDir(QStringLiteral(TP_REPO_ROOT))
-                               .filePath(QStringLiteral("client/tools/capture-look-lock.ps1"));
-    QFile file(script);
-    QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(script));
-    const QString text = QString::fromUtf8(file.readAll());
-    const QRegularExpression set(QStringLiteral("ValidateSet[(]([^)]*)[)]"));
-    const QRegularExpressionMatch found = set.match(text);
-    QVERIFY2(found.hasMatch(), "capture-look-lock.ps1 declares no page set");
-    QStringList pages;
-    const QRegularExpression quoted(QStringLiteral("\"([a-z]+)\""));
-    QRegularExpressionMatchIterator it = quoted.globalMatch(found.captured(1));
-    while (it.hasNext())
-        pages.append(it.next().captured(1));
+    QString why;
+    const QStringList pages = platablePages(&why);
+    QVERIFY2(why.isEmpty(), qPrintable(why));
     QVERIFY2(pages.size() >= 5, qPrintable(QStringLiteral("page set is %1").arg(pages.join(','))));
     QVERIFY(pages.contains(QStringLiteral("screening")));
 
-    const QStringList skins{QStringLiteral("programme"), QStringLiteral("port"),
-                            QStringLiteral("deck"), QStringLiteral("night"),
-                            QStringLiteral("plain")};
+    const QStringList skins = plateSkins();
     for (const QString &page : pages) {
         QSet<QByteArray> seen;
         for (const QString &skin : skins) {
@@ -241,6 +329,70 @@ void TstLookLockPlates::everyPlatedPageHasFiveDistinctPlates()
     }
 }
 
+void TstLookLockPlates::everyPlateOnDiskNamesAPageTheScriptCanTake()
+{
+    // The other direction, and the one that was missing. The case above walks
+    // the script's page list and checks each page has plates; nothing walked
+    // the plates and checked each names a page. So `today-*.png` sat in this
+    // directory from 2026-08-12 - a desktop sidebar layout, on the wrong skin,
+    // captured before the script existed - through nine briefs that rebuilt the
+    // screen, invisible to both halves: the script cannot take a `today` plate,
+    // and the gate never looked for a page it could not take.
+    //
+    // A plate is a page-and-skin name. Everything else in this directory - the
+    // brochure stills, Jill's mockups, the animation frames, the reference
+    // shots - is named some other way and is not a look-lock plate.
+    QString why;
+    const QStringList pages = platablePages(&why);
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+
+    const QRegularExpression plate(
+        QStringLiteral("^([a-z]+)-(%1)\\.png$").arg(plateSkins().join(QLatin1Char('|'))));
+    QStringList orphans;
+    const QFileInfoList files =
+        QDir(lookLockDir()).entryInfoList(QStringList{QStringLiteral("*.png")}, QDir::Files);
+    for (const QFileInfo &file : files) {
+        const QRegularExpressionMatch named = plate.match(file.fileName());
+        if (!named.hasMatch())
+            continue;
+        if (!pages.contains(named.captured(1)))
+            orphans.append(file.fileName());
+    }
+    QVERIFY2(orphans.isEmpty(),
+             qPrintable(QStringLiteral("look-lock plates for a page capture-look-lock.ps1 "
+                                       "cannot take, so nothing can refresh them and nothing "
+                                       "gates them: %1. Pages are: %2.")
+                            .arg(orphans.join(QStringLiteral(", ")),
+                                 pages.join(QStringLiteral(", ")))));
+}
+
+void TstLookLockPlates::everyPageThatWritesARecordIsCoveredHere()
+{
+    // The script decides which pages write a fixture record; this file decides
+    // what each record must contain. A page that starts recording and is not
+    // listed in recordSpecs() would write a file nothing ever compares - which
+    // is a record that cannot go stale, and therefore no record at all.
+    const QString script = QDir(QStringLiteral(TP_REPO_ROOT))
+                               .filePath(QStringLiteral("client/tools/capture-look-lock.ps1"));
+    QFile file(script);
+    QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(script));
+    const QString text = QString::fromUtf8(file.readAll());
+
+    QStringList declared;
+    const QRegularExpression record(QStringLiteral("record\\s*=\\s*@\\{\\s*file\\s*=\\s*\"([^\"]+)\""));
+    QRegularExpressionMatchIterator it = record.globalMatch(text);
+    while (it.hasNext())
+        declared.append(it.next().captured(1));
+    declared.sort();
+
+    QStringList covered;
+    for (const RecordSpec &spec : recordSpecs())
+        covered.append(spec.file);
+    covered.sort();
+
+    QCOMPARE(declared, covered);
+}
+
 void TstLookLockPlates::cleanup()
 {
     // Look-lock is a process static. A case that set it would otherwise decide
@@ -250,80 +402,103 @@ void TstLookLockPlates::cleanup()
 
 void TstLookLockPlates::theFingerprintSitsBesideThePlates()
 {
-    QVERIFY2(QFile::exists(fingerprintPath()),
-             "client/docs/look-lock/leaveby-fixture.json is missing: the plates "
-             "carry no record of the fixture they were captured from");
-    const QJsonObject fingerprint = readObject(fingerprintPath());
-    QVERIFY2(!fingerprint.isEmpty(), "leaveby-fixture.json is not a JSON object");
-    QVERIFY(!fingerprint.value(QStringLiteral("capturedOn")).toString().isEmpty());
+    for (const RecordSpec &spec : recordSpecs()) {
+        const QString path = QDir(lookLockDir()).filePath(spec.file);
+        QVERIFY2(QFile::exists(path),
+                 qPrintable(QStringLiteral("client/docs/look-lock/%1 is missing: the %2 plates "
+                                           "carry no record of the fixture they were captured "
+                                           "from")
+                                .arg(spec.file, spec.page)));
+        const QJsonObject fingerprint = readObject(path);
+        QVERIFY2(!fingerprint.isEmpty(), qPrintable(spec.file + QStringLiteral(" is not a JSON object")));
+        QVERIFY(!fingerprint.value(QStringLiteral("capturedOn")).toString().isEmpty());
+    }
 }
 
 void TstLookLockPlates::everyPlateItNamesExists()
 {
-    const QJsonObject fingerprint = readObject(fingerprintPath());
-    const QJsonArray plates = fingerprint.value(QStringLiteral("plates")).toArray();
-    QVERIFY2(plates.size() >= 5, "the fingerprint names fewer plates than there are skins");
-    for (const QJsonValue &value : plates) {
-        const QString name = value.toString();
-        const QString path = QDir(lookLockDir()).filePath(name);
-        QVERIFY2(QFile::exists(path), qPrintable(QStringLiteral("plate missing: ") + name));
-        QVERIFY2(QFileInfo(path).size() > 1024,
-                 qPrintable(QStringLiteral("plate is too small to be a capture: ") + name));
+    for (const RecordSpec &spec : recordSpecs()) {
+        const QJsonObject fingerprint = readObject(QDir(lookLockDir()).filePath(spec.file));
+        const QJsonArray plates = fingerprint.value(QStringLiteral("plates")).toArray();
+        QVERIFY2(plates.size() >= 5, qPrintable(spec.file + QStringLiteral(
+                     " names fewer plates than there are skins")));
+        for (const QJsonValue &value : plates) {
+            const QString name = value.toString();
+            const QString path = QDir(lookLockDir()).filePath(name);
+            QVERIFY2(QFile::exists(path), qPrintable(QStringLiteral("plate missing: ") + name));
+            QVERIFY2(QFileInfo(path).size() > 1024,
+                     qPrintable(QStringLiteral("plate is too small to be a capture: ") + name));
+        }
     }
 }
 
 void TstLookLockPlates::itRecordsExactlyThePaintedKeys()
 {
-    const QJsonObject fields =
-        readObject(fingerprintPath()).value(QStringLiteral("fields")).toObject();
-    QStringList recorded = fields.keys();
-    recorded.sort();
-    QStringList expected = paintedKeys();
-    expected.sort();
-    QCOMPARE(recorded, expected);
+    // The two halves of the key list: this file declares it, the capture script
+    // writes the record from its own table. They are compared here, so a key
+    // added on one side and not the other fails rather than going unrecorded.
+    for (const RecordSpec &spec : recordSpecs()) {
+        const QJsonObject fields = readObject(QDir(lookLockDir()).filePath(spec.file))
+                                       .value(QStringLiteral("fields"))
+                                       .toObject();
+        QStringList recorded = fields.keys();
+        recorded.sort();
+        QStringList expected = spec.keys;
+        expected.sort();
+        QCOMPARE(recorded, expected);
+    }
 }
 
 void TstLookLockPlates::everyRecordedValueMatchesTheLiveFixture()
 {
-    const QJsonObject fields =
-        readObject(fingerprintPath()).value(QStringLiteral("fields")).toObject();
     const QJsonObject day = liveDay(readObject(QStringLiteral(TP_FIXTURE_JSON)));
     QVERIFY2(!day.isEmpty(), "the fixture has no day on its own liveDate");
 
-    const QStringList stale = staleKeys(fields, day);
-    QStringList detail;
-    for (const QString &key : stale) {
-        detail.append(QStringLiteral("%1: captured \"%2\", fixture now \"%3\"")
-                          .arg(key, fields.value(key).toString(), day.value(key).toString()));
+    for (const RecordSpec &spec : recordSpecs()) {
+        const QJsonObject fields = readObject(QDir(lookLockDir()).filePath(spec.file))
+                                       .value(QStringLiteral("fields"))
+                                       .toObject();
+        const QStringList stale = staleKeys(fields, day, spec.keys);
+        QStringList detail;
+        for (const QString &key : stale) {
+            detail.append(QStringLiteral("%1: captured \"%2\", fixture now \"%3\"")
+                              .arg(key, fields.value(key).toString(), asText(day.value(key))));
+        }
+        QVERIFY2(stale.isEmpty(),
+                 qPrintable(QStringLiteral("look-lock plates are stale for %1. %2. Re-capture "
+                                           "with capture-look-lock.ps1 -Page %1.")
+                                .arg(spec.page, detail.join(QStringLiteral("; ")))));
     }
-    QVERIFY2(stale.isEmpty(),
-             qPrintable(QStringLiteral("look-lock plates are stale. %1. Re-capture the "
-                                       "plates and update docs/look-lock/leaveby-fixture.json.")
-                            .arg(detail.join(QStringLiteral("; ")))));
 }
 
 void TstLookLockPlates::itRecordsTheGroupRowsThePlatesPaint()
 {
-    // The group card is a list, so it cannot ride in `fields`. A row added,
-    // dropped or reworded changes the plate just as surely as travelMeta does.
-    const QJsonArray recorded =
-        readObject(fingerprintPath()).value(QStringLiteral("groupRows")).toArray();
+    // A page's list - leave-by's group card, Today's diary - cannot ride in
+    // `fields`. A row added, dropped or reworded changes the plate just as
+    // surely as travelMeta does.
     const QJsonObject day = liveDay(readObject(QStringLiteral(TP_FIXTURE_JSON)));
-    const QJsonArray live = day.value(QStringLiteral("groupRows")).toArray();
+    for (const RecordSpec &spec : recordSpecs()) {
+        const QJsonArray recorded = readObject(QDir(lookLockDir()).filePath(spec.file))
+                                        .value(spec.listKey)
+                                        .toArray();
+        const QJsonArray live = day.value(spec.listKey).toArray();
 
-    QStringList recordedLines;
-    for (const QJsonValue &value : recorded)
-        recordedLines.append(value.toString());
-    QStringList liveLines;
-    for (const QJsonValue &value : live)
-        liveLines.append(value.toObject().value(QStringLiteral("line")).toString());
+        QStringList recordedLines;
+        for (const QJsonValue &value : recorded)
+            recordedLines.append(value.toString());
+        QStringList liveLines;
+        for (const QJsonValue &value : live)
+            liveLines.append(asText(value.toObject().value(spec.listField)));
 
-    QVERIFY2(!liveLines.isEmpty(), "the live day has no group rows");
-    QVERIFY2(recordedLines == liveLines,
-             qPrintable(QStringLiteral("look-lock plates are stale on the group card: "
-                                       "captured [%1], fixture now [%2]")
-                            .arg(recordedLines.join(QStringLiteral(" | ")),
-                                 liveLines.join(QStringLiteral(" | ")))));
+        QVERIFY2(!liveLines.isEmpty(),
+                 qPrintable(QStringLiteral("the live day has no %1").arg(spec.listKey)));
+        QVERIFY2(recordedLines == liveLines,
+                 qPrintable(QStringLiteral("look-lock plates are stale for %1 on %2: "
+                                           "captured [%3], fixture now [%4]")
+                                .arg(spec.page, spec.listKey,
+                                     recordedLines.join(QStringLiteral(" | ")),
+                                     liveLines.join(QStringLiteral(" | ")))));
+    }
 }
 
 void TstLookLockPlates::everyRecordedKeyStillReachesThePaintedPage()
@@ -376,14 +551,26 @@ void TstLookLockPlates::aChangedFixtureValueIsCaught()
     const QJsonObject day = liveDay(readObject(QStringLiteral(TP_FIXTURE_JSON)));
     QJsonObject planted =
         readObject(fingerprintPath()).value(QStringLiteral("fields")).toObject();
-    QVERIFY(staleKeys(planted, day).isEmpty());
+    QVERIFY(staleKeys(planted, day, paintedKeys()).isEmpty());
 
     planted.insert(QStringLiteral("travelMeta"), QStringLiteral("18 min walk + buffer"));
-    QCOMPARE(staleKeys(planted, day), QStringList{QStringLiteral("travelMeta")});
+    QCOMPARE(staleKeys(planted, day, paintedKeys()), QStringList{QStringLiteral("travelMeta")});
 
     // A dropped key is a mismatch too, not a silent pass.
     planted.remove(QStringLiteral("travelMeta"));
-    QCOMPARE(staleKeys(planted, day), QStringList{QStringLiteral("travelMeta")});
+    QCOMPARE(staleKeys(planted, day, paintedKeys()), QStringList{QStringLiteral("travelMeta")});
+
+    // And the numeric case, which is Today's. `dayNumber` is a JSON number, so
+    // a reader that used QJsonValue::toString() on it would compare "" against
+    // "3" and call a fresh capture stale on every run.
+    QJsonObject todayPlanted = readObject(QDir(lookLockDir())
+                                              .filePath(QStringLiteral("today-fixture.json")))
+                                   .value(QStringLiteral("fields"))
+                                   .toObject();
+    QVERIFY(staleKeys(todayPlanted, day, todayPaintedKeys()).isEmpty());
+    todayPlanted.insert(QStringLiteral("dayNumber"), QStringLiteral("4"));
+    QCOMPARE(staleKeys(todayPlanted, day, todayPaintedKeys()),
+             QStringList{QStringLiteral("dayNumber")});
 }
 
 QTEST_MAIN(TstLookLockPlates)

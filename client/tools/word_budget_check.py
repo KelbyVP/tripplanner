@@ -35,23 +35,23 @@ SCAN = sorted(
     for d in _qml_dirs if d.is_dir()
     for p in d.rglob("*.qml")
 )
-# PortsScreen lives under client/qml with Capture, but Capture literals are not
-# at-rest chrome. Scan this one file so Ports.emptyLine is gated.
-_ports = ROOT / "client" / "qml" / "PortsScreen.qml"
-if _ports.is_file():
-    SCAN.append(_ports.relative_to(ROOT).as_posix())
-_pack = ROOT / "client" / "qml" / "PackScreen.qml"
-if _pack.is_file():
-    SCAN.append(_pack.relative_to(ROOT).as_posix())
-_memories = ROOT / "client" / "qml" / "MemoriesScreen.qml"
-if _memories.is_file():
-    SCAN.append(_memories.relative_to(ROOT).as_posix())
-# Brief 19 PR 5. The proposed-share gallery is the highest-consequence copy in
-# the product, so every string on it is a bind and this gate names them.
-_screening = ROOT / "client" / "qml" / "ScreeningScreen.qml"
-if _screening.is_file():
-    SCAN.append(_screening.relative_to(ROOT).as_posix())
-SCAN.sort()
+# Every screen under client/qml, read off the directory rather than named one
+# file at a time. It WAS four hand-typed filenames - PortsScreen, PackScreen,
+# MemoriesScreen, ScreeningScreen - each appended as its brief landed, and
+# CaptureScreen.qml was never appended: its `text: "Import"` sat outside the
+# word count and its `Capture.backLabel` outside the bind check, on a shipped
+# overlay. A list of screens beside a growing set of screens drifts; the
+# directory does not.
+#
+# client/qml/capture/ is the one exclusion and it is a rule, not an omission:
+# CameraView and ImportSheet exist only while the camera or the picker is open,
+# so their words are not at-rest chrome, exactly as the toast strings are not.
+# Non-screen files in the directory (Theme.qml, JournalGrain.qml) carry no text
+# and cost nothing to scan.
+_client_qml = ROOT / "client" / "qml"
+if _client_qml.is_dir():
+    SCAN.extend(p.relative_to(ROOT).as_posix() for p in _client_qml.glob("*.qml"))
+SCAN = sorted(set(SCAN))
 
 # Names a screen may bind. Unknown bind name fails the gate.
 # Today at rest: journalLine, dateLabel, ashoreRange, postcardCaption,
@@ -149,6 +149,11 @@ CHROME = {
     "Screening.overriddenLabel",
     "Screening.notReadyLine",
     "Screening.backLabel",
+    # Brief 15. The capture overlay's list of local takes. Both binds were
+    # invisible to this gate until 2026-09-06: the file was not scanned and
+    # `Capture` was not a name BIND_RE knew, so a rename here failed nothing.
+    "Capture.backLabel",
+    "Capture.emptyLine",
     # TDD 01 6.4.13 / step 3.10. app-spec 4.2's persistent frame. Four binds,
     # every one of them silent when the client has nothing to say: no trip, no
     # scope row, no inbox, a synced day. They are binds rather than literals so
@@ -183,7 +188,13 @@ ALLOWED = CHROME | CONTENT
 # component's property is still a bind the screen paints. The destination
 # table's own labels are C++ literals now, so they never reach this pattern - it
 # requires a Today. or LeaveBy. prefix - and they stay counted by NAV_RE below.
-BIND_RE = re.compile(r"(?:text|label):\s*(Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome)\.([A-Za-z_][A-Za-z0-9_]*)")
+# Any capitalised singleton, not a hand-typed alternation of the ones that
+# existed when this line was last edited. It WAS
+# `Today|LeaveBy|Ports|Pack|Memories|Screening|Chrome`, so a screen bound to a
+# singleton missing from that list had every one of its binds vanish from this
+# gate rather than fail it - which is what happened to `Capture.backLabel`. An
+# unknown name is now a failure, and the failure names it.
+BIND_RE = re.compile(r"(?:text|label):\s*([A-Z][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
 LITERAL_RE = re.compile(r'text:\s*"([^"]+)"')
 # TDD 01 step 3.8. The destination table moved from app/qml/Destinations.qml to
 # kit/DestinationCatalogue.cpp, so the nav words are read there. The assignment

@@ -27,6 +27,14 @@ CaptureController::CaptureController(QObject *parent)
     connect(&m_session, &CaptureSession::clipRemainSChanged, this,
             &CaptureController::clipRemainSChanged);
     connect(&m_session, &CaptureSession::levelChanged, this, &CaptureController::levelChanged);
+    // The recent model is CONSTANT, so nothing downstream of it is
+    // notified when its rows move. emptyLine is, through here.
+    connect(&m_recent, &QAbstractItemModel::modelReset, this,
+            &CaptureController::recentChanged);
+    connect(&m_recent, &QAbstractItemModel::rowsInserted, this,
+            &CaptureController::recentChanged);
+    connect(&m_recent, &QAbstractItemModel::rowsRemoved, this,
+            &CaptureController::recentChanged);
 }
 
 CaptureController *CaptureController::instance()
@@ -60,6 +68,19 @@ void CaptureController::setProductionRootForTest(const QString &root)
 QString CaptureController::backLabel() const
 {
     return QStringLiteral("Back");
+}
+
+QString CaptureController::emptyLine() const
+{
+    if (m_recent.rowCount() > 0)
+        return {};
+    // Deliberately Memories' sentence with `yet` on it, not a second wording
+    // for the same fact: the two screens list different sets of the same
+    // thing, and a traveler who reads both should not have to work out
+    // whether they mean different things. It names the capture, not the
+    // camera - this overlay is reached on a desktop build with no camera at
+    // all, where "no camera" would be the wrong sentence.
+    return QStringLiteral("Nothing captured yet.");
 }
 
 bool CaptureController::importOpen() const
