@@ -250,6 +250,7 @@ private slots:
     void promotionRefusesUnscreenedAndScanDoesNotScreen();
     void aScreenedVerdictRoundTripsWithTheModelItWasTakenUnder();
     void aVerdictOnARowThatIsNotThereWritesNothing();
+    void aBatchOfVerdictsIsOneWriteAndSkipsWhatIsNotThere();
     void commitFilePosterOkMediaWriteFailsRemovesPoster();
     void commitFileSaveFalseRemovesMediaAndPoster();
     void commitFileSaveFalseAfterRenameRestoresSrc();
@@ -1630,6 +1631,48 @@ void TstCaptureIndex::aVerdictOnARowThatIsNotThereWritesNothing()
     QVERIFY(!idx.setScreenVerdict(QStringLiteral("missing"), verdict));
     QVERIFY(!idx.setScreenVerdict(QString(), verdict));
     QVERIFY(!idx.get(kPhotoId).screen.has_value());
+}
+
+void TstCaptureIndex::aBatchOfVerdictsIsOneWriteAndSkipsWhatIsNotThere()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+    FileCaptureIndex idx(tmp.path(), platform);
+    CaptureRecord second = samplePhoto();
+    second.id = QStringLiteral("c0ffee00-0000-4000-8000-0000000000a1");
+    QVERIFY(idx.append(samplePhoto()));
+    QVERIFY(idx.append(second));
+
+    ScreenVerdict held;
+    held.classified = true;
+    held.categories = {ScreenCategory::Medical};
+    screenApplyWorstWins(held);
+    held.model.modelId = QStringLiteral("m");
+    held.model.modelSha256 = QString(64, QLatin1Char('c'));
+    held.model.promptsVersion = QStringLiteral("v1");
+    ScreenVerdict clean;
+    clean.outcome = ScreenOutcome::Proposed;
+    clean.classified = true;
+    clean.model = held.model;
+
+    QCOMPARE(idx.setScreenVerdicts({{kPhotoId, held},
+                                    {QStringLiteral("missing"), clean},
+                                    {second.id, clean}}),
+             2);
+    QCOMPARE(idx.get(kPhotoId).screenState, QStringLiteral("held_back"));
+    QCOMPARE(idx.get(second.id).screenState, QStringLiteral("screened"));
+    QVERIFY(idx.canPromote(second.id));
+
+    // Nothing to write is not a write.
+    QCOMPARE(idx.setScreenVerdicts({}), 0);
+    QCOMPARE(idx.setScreenVerdicts({{QStringLiteral("missing"), clean}}), 0);
+
+    // An index with no root does no I/O at all, batch included.
+    FakePlatformServices emptyPlatform;
+    FileCaptureIndex empty(QString(), emptyPlatform);
+    QCOMPARE(empty.setScreenVerdicts({{kPhotoId, clean}}), 0);
+    QVERIFY(!empty.setScreenVerdict(kPhotoId, clean));
 }
 
 void TstCaptureIndex::ingestTakesRemoteCaptionWhenLocalEmpty()

@@ -162,6 +162,18 @@ public:
         return true;
     }
 
+    /// How many times a screening pass was handed to this index, and how many
+    /// rows each of those passes touched. A gallery that writes once per item
+    /// instead of once per pass shows up here as a count, not as a slow run
+    /// nobody measures.
+    int verdictPasses{0};
+
+    int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts) override
+    {
+        ++verdictPasses;
+        return CaptureIndex::setScreenVerdicts(verdicts);
+    }
+
     bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) override
     {
         for (CaptureRecord &row : m_entries) {

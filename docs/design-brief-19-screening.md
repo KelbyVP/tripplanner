@@ -4,9 +4,12 @@ Status: **written 2026-08-31. PRs 1, 3, 4, 5 built 2026-09-03** (`2dd81c0` PR 1 
 seam, `d1b2ef2` PR 3 Tier 0, `e97d5a7` PR 4 video, `a607b02` PR 5 the proposed-share gallery).
 **PR 2 built 2026-09-05** (`f8af903`, reviewed and extended in `I-3 review 1`): zero-shot CLIP
 ViT-B/32 int8 against a committed prompt table, fetched under a pinned sha256 and gitignored.
-**PR 6 remains unbuilt**, and `Share this day with the trip` is still disabled and still reads
-"Screening is not ready.": PR 6 owns that control, and the desktop build has no ONNX Runtime, so
-`ready()` is false there in any case. This brief exists to end the ownership loop recorded in
+**PR 6 built 2026-09-05** (`c4d5419` the share gate, the verdict cache and the clip decoder;
+`1811210` the look-lock plates). Every PR of this brief is built. `Share this day with the trip`
+now reads `ScreeningService::ready()`, so on a machine with a runtime and the weights it is live
+and on one without either it is disabled and still reads "Screening is not ready." - the desktop
+build defines no `TP_HAS_ORT`, so that is what a desktop run shows today, and the one thing left
+between the traveler and a working control is the named follow-up below. This brief exists to end the ownership loop recorded in
 TDD 01 §6.6: Brief 15 handed Screening to Brief 18 (**Brief 15 K10**), Brief 18 handed it back
 (**Brief 18 K5**), and both handed it to a brief nobody had written. **Brief 19 is that brief.
 Screening now has an owner.**
@@ -107,7 +110,7 @@ worst-wins rule. It never opens a file itself; it is handed bytes, exactly as `F
 | 3 | Tier 0: metadata screenshot rule plus OCEC eye reuse (**K6**). | Screenshot, unflattering. | **Built** `d1b2ef2`. |
 | 4 | `VideoSampler` (**K9**) and the worst-frame rule. | Video clips screened. | **Built** `e97d5a7`. |
 | 5 | The proposed-share gallery: two groups, reason lines, the override path (§10.7). | The screen itself. | **Built** `a607b02`. Reachable today only via `--page screening`. |
-| 6 | Flip `Share this day with the trip` on `ready()` (**K4**). Look-lock crops. | Sharing becomes possible. | **Unbuilt, transitively blocked on PR 2.** Must be last. |
+| 6 | Flip `Share this day with the trip` on `ready()` (**K4**). Look-lock crops. | Sharing becomes possible. | **Built** `c4d5419` + `1811210`. The control reads the service; it opens the gallery on ONE day through `screenDay()`; the overlay rests over Memories; verdicts persist keyed on `model_id` + `model_sha256` + `prompts_version`, and a verdict whose key differs from the live backend's is discarded and re-screened; `QtScreenMedia` decodes clips through `QVideoSink` on the app target. Five screening plates, five skins. |
 
 **PR 6 must be last.** Any other order ships a share path over media the app cannot classify.
 
@@ -124,12 +127,18 @@ worst-wins rule. It never opens a file itself; it is handed bytes, exactly as `F
 ## What this brief does not unblock on its own
 
 Writing this brief gives Screening an owner, which is what **Brief 15 K10** names as the
-condition. PR 2 has now landed the model, so **K8 is closed**. `Share this day with the trip` is
-still disabled, and two separate things have to happen before it is not:
+condition. PR 2 landed the model, so **K8 is closed**, and PR 6 landed the control. One thing
+still stands between a desktop traveler and a live share control:
 
-- **PR 6** flips that control from a hard-coded refusal to `ScreeningService::ready()`, opens the
-  gallery from it rather than from `--page screening`, and captures the look-lock crops.
 - **ONNX Runtime is wired for Windows.** `TP_HAS_ORT` is set only inside `if(ANDROID)` today, so
   the desktop app cannot run the image encoder however many weights are on disk. Defining it also
   switches on YuNet, SFace and OCEC in the desktop app for the first time, which is a change to
-  Brief 15's capture stack and belongs in its own item with its own gate.
+  Brief 15's capture stack and belongs in its own item with its own gate. Nothing in PR 6 waits
+  on it: the gate is a runtime question, so the same binary answers it differently on a machine
+  that has the runtime and the weights.
+
+PR 6 also closed a Brief 15 hole it ran into. `canPromote` reads
+`screen_state == "screened"`, and nothing had ever written that state - screening had no owner,
+so the state had no writer, and the method was false for every row that has ever existed.
+`CaptureIndex::setScreenVerdict` writes it now: `screened` for a proposed item, `held_back` for
+one the app held back.

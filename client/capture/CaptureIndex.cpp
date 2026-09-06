@@ -643,6 +643,34 @@ bool FileCaptureIndex::setCaption(const QString &id, const QString &text)
     return save();
 }
 
+int CaptureIndex::setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts)
+{
+    int written = 0;
+    for (const QPair<QString, ScreenVerdict> &pair : verdicts) {
+        if (setScreenVerdict(pair.first, pair.second))
+            ++written;
+    }
+    return written;
+}
+
+namespace {
+
+/// The one place a verdict becomes fields on a row, so the single and the batch
+/// form cannot come to disagree about what a screened row looks like.
+void applyVerdict(CaptureRecord &row, const ScreenVerdict &verdict)
+{
+    row.screen = verdict;
+    row.screened = true;
+    // Only a proposed item is promotable. `held_back` is a screened row too -
+    // this device looked at it and said no - so `screened` is true either way,
+    // and the difference lives in the state canPromote() reads.
+    row.screenState = verdict.outcome == ScreenOutcome::Proposed
+        ? QStringLiteral("screened")
+        : QStringLiteral("held_back");
+}
+
+} // namespace
+
 bool FileCaptureIndex::setScreenVerdict(const QString &id, const ScreenVerdict &verdict)
 {
     ensureLoaded();
@@ -651,15 +679,30 @@ bool FileCaptureIndex::setScreenVerdict(const QString &id, const ScreenVerdict &
     const int at = indexOfId(m_entries, id);
     if (at < 0)
         return false;
-    m_entries[at].screen = verdict;
-    m_entries[at].screened = true;
-    // Only a proposed item is promotable. `held_back` is a screened row too -
-    // this device looked at it and said no - so `screened` is true either way,
-    // and the difference lives in the state canPromote() reads.
-    m_entries[at].screenState = verdict.outcome == ScreenOutcome::Proposed
-        ? QStringLiteral("screened")
-        : QStringLiteral("held_back");
+    applyVerdict(m_entries[at], verdict);
     return save();
+}
+
+int FileCaptureIndex::setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts)
+{
+    ensureLoaded();
+    if (m_blocked || m_root.isEmpty())
+        return 0;
+    int written = 0;
+    for (const QPair<QString, ScreenVerdict> &pair : verdicts) {
+        const int at = indexOfId(m_entries, pair.first);
+        if (at < 0)
+            continue;
+        applyVerdict(m_entries[at], pair.second);
+        ++written;
+    }
+    // One write for the whole pass, and none at all when the pass changed
+    // nothing. A failed save is no rows written: the file on disk is what a
+    // later run reads back, so reporting a count the disk does not carry would
+    // be the same lie the verdict key exists to prevent.
+    if (written < 1)
+        return 0;
+    return save() ? written : 0;
 }
 
 bool FileCaptureIndex::setTranscript(const QString &id, const QString &text)

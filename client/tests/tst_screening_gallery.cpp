@@ -50,6 +50,7 @@ private slots:
     void screenDayNarrowsTheSetToOneDay();
     void anUnkeyedBackendWritesNoVerdict();
     void aKeyedVerdictIsWrittenToTheIndexRow();
+    void theWholePassIsOneWriteAndACachedPassIsNone();
     void aStoredVerdictTakenUnderTheLiveModelIsReused();
     void aStoredVerdictFromAnotherModelIsScreenedAgain();
     void aStoredVerdictIsNeverTrustedWhileTheBackendIsUnready();
@@ -524,6 +525,32 @@ void TstScreeningGallery::aKeyedVerdictIsWrittenToTheIndexRow()
     QCOMPARE(row.screen->outcome, ScreenOutcome::HeldBack);
     QCOMPARE(row.screen->model.modelSha256, liveKey().modelSha256);
     QCOMPARE(row.screen->model.promptsVersion, liveKey().promptsVersion);
+}
+
+void TstScreeningGallery::theWholePassIsOneWriteAndACachedPassIsNone()
+{
+    // The ledger is one file. Writing it once per item is quadratic in the size
+    // of the library for a result that is a single pass, and the gallery opens
+    // on the highest-consequence screen in the product.
+    Rig rig;
+    rig.backend.isReady = true;
+    rig.backend.key = liveKey();
+    rig.backend.reading = classified({ScreenCategory::Document});
+    for (int i = 0; i < 4; ++i) {
+        rig.stage(photoRow(QStringLiteral("id%1").arg(i), QStringLiteral("2026-10-01")),
+                  QByteArray("bytes") + QByteArray::number(i));
+    }
+
+    rig.vm.screenAll();
+
+    QCOMPARE(rig.index.verdictPasses, 1);
+    QCOMPARE(rig.vm.heldBackCount(), 4);
+
+    // A second open has nothing new to say, so it says nothing at all.
+    rig.vm.clear();
+    rig.vm.screenAll();
+    QCOMPARE(rig.index.verdictPasses, 1);
+    QCOMPARE(rig.vm.heldBackCount(), 4);
 }
 
 void TstScreeningGallery::aStoredVerdictTakenUnderTheLiveModelIsReused()

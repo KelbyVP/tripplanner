@@ -4,6 +4,7 @@
 #include "screening/VideoSampler.h"
 
 #include <QDir>
+#include <QPair>
 #include <QUrl>
 
 namespace {
@@ -305,6 +306,7 @@ void ScreeningViewModel::screenSet(const QString &dayDate, bool everyDay)
     if (m_index && m_service && m_media) {
         const ScreenModelKey live = m_service->modelKey();
         const bool keyed = live.isComplete();
+        QVector<QPair<QString, ScreenVerdict>> fresh;
         for (const CaptureRecord &row : m_index->listVisible()) {
             if (!everyDay && row.dayDate != dayDate)
                 continue;
@@ -315,9 +317,13 @@ void ScreeningViewModel::screenSet(const QString &dayDate, bool everyDay)
             ScreenVerdict verdict = screenRow(row);
             verdict.model = live;
             if (keyed)
-                m_index->setScreenVerdict(row.id, verdict);
+                fresh.append({row.id, verdict});
             m_items.append(ScreenedItem{row, verdict});
         }
+        // One write for the pass, not one per item: the ledger is a single file
+        // and rewriting it per item is quadratic in the size of the library.
+        if (!fresh.isEmpty())
+            m_index->setScreenVerdicts(fresh);
     }
     rebuild();
 }

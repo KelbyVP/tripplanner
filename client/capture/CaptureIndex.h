@@ -6,6 +6,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QJsonObject>
+#include <QPair>
 #include <QString>
 #include <QVector>
 
@@ -110,6 +111,12 @@ public:
     /// owner - `canPromote` asked about a state nothing ever set, so it was
     /// false for every row that has ever existed.
     virtual bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) = 0;
+    /// Record a whole screening pass at once, and answer how many rows it
+    /// reached. The default is a loop over the one above, which is correct; the
+    /// disk ledger overrides it to write the file once. A gallery opening on a
+    /// day screens every item on it, and one full rewrite of index.json per item
+    /// is quadratic in the size of the library for a result that is one pass.
+    virtual int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts);
     virtual bool confirmTrash(const QString &id) = 0;
     virtual bool restore(const QString &id) = 0;
     virtual int purgeExpired() = 0;
@@ -146,6 +153,7 @@ public:
     bool setCaption(const QString &id, const QString &text) override;
     bool setTranscript(const QString &id, const QString &text) override;
     bool setScreenVerdict(const QString &id, const ScreenVerdict &verdict) override;
+    int setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>> &verdicts) override;
     bool confirmTrash(const QString &id) override;
     bool restore(const QString &id) override;
     int purgeExpired() override;
