@@ -21,6 +21,7 @@ private slots:
     void scriptNeverInvokesAdb();
     void scriptRunsStage1Steps();
     void scriptFindsDeploymentSettingsRecursively();
+    void scriptDerivesAndroidBuildFromJsonDir();
     void scriptSearchesUtf16InAppLibrary();
     void failClosedOnMissingPin();
     void failClosedOnEmptyPin();
@@ -172,6 +173,28 @@ void TstBuildAndroid::scriptFindsDeploymentSettingsRecursively()
     QVERIFY2(failAt > start, "missing-json fail precedes the search");
     const QByteArray pick = text.mid(start, failAt - start);
     QVERIFY2(pick.contains("TripPlannerApp"), pick.constData());
+}
+
+void TstBuildAndroid::scriptDerivesAndroidBuildFromJsonDir()
+{
+    // CMake copies libTripPlannerApp_*.so into
+    // $BuildDir/app/android-build/libs/<abi>/. --output $BuildDir/android-build
+    // is a second tree that never received the .so, so androiddeployqt exits 2:
+    // Cannot find application binary in .../android-build//libs/...
+    // Output is the android-build next to the deployment-settings json.
+    const QByteArray text = readScript();
+    QVERIFY2(!text.isEmpty(), "build-android.ps1 is missing");
+
+    const int jsonFail = text.indexOf("android deployment settings json missing");
+    QVERIFY2(jsonFail >= 0, "missing-json fail is gone");
+    const int outputAt = text.indexOf("--output", jsonFail);
+    QVERIFY2(outputAt >= 0, "--output after json lookup is missing");
+
+    const QByteArray window = text.mid(jsonFail, outputAt - jsonFail);
+    QVERIFY2(window.contains("DirectoryName"), window.constData());
+
+    const QByteArray hard = QByteArrayLiteral("Join-Path $BuildDir \"android-build\"");
+    QVERIFY2(!window.contains(hard), window.constData());
 }
 
 void TstBuildAndroid::scriptSearchesUtf16InAppLibrary()

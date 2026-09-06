@@ -215,7 +215,9 @@ if (-not $deployJson) {
     Write-Fail "android deployment settings json missing"
 }
 
-$androidBuild = Join-Path $BuildDir "android-build"
+# CMake copies the .so into <json-dir>/android-build/libs. A second
+# android-build at $BuildDir never receives it, so androiddeployqt exits 2.
+$androidBuild = Join-Path $deployJson.DirectoryName "android-build"
 
 # Full deploy writes gradle.properties. Env var covers its nested gradle.
 # We still pass -P ourselves so the pin is an explicit gradle argument.
