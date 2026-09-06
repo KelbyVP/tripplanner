@@ -73,6 +73,12 @@ private slots:
     // one of them, so a descriptor that fills some is a null call.
     void aHalfWiredIdentityDescriptorFailsByNameAndMakesNoRequest();
 
+    // Review round 2. Both pagers read `items` by coercion, so a 200 that is
+    // not a list page at all reads as a page with no rows.
+    void aTwoHundredThatIsNotAListPageFailsTheSegmentWalk_data();
+    void aTwoHundredThatIsNotAListPageFailsTheSegmentWalk();
+    void aTwoHundredThatIsNotAListPageFailsTheDayWalkMidPage();
+
     void neitherNewTestBinaryLinksTheNetworkModule();
 };
 
@@ -1116,6 +1122,117 @@ void TstDayIdentityDescriptor::aHalfWiredIdentityDescriptorFailsByNameAndMakesNo
     configure(good, dir.path());
     good.ensureIdentity();
     QTRY_COMPARE(good.identityState(), QStringLiteral("ready"));
+}
+
+void TstDayIdentityDescriptor::aTwoHundredThatIsNotAListPageFailsTheSegmentWalk_data()
+{
+    QTest::addColumn<QByteArray>("body");
+
+    // Every one of these is a 200 whose body is not a PocketBase list page. The
+    // pager used to reach them through `value("items").toArray()`, which
+    // answers an EMPTY array for all three - and an empty segment list is a
+    // legitimate answer (a trip really can list no legs), so nothing
+    // downstream can tell this apart. The result is every vehicle name
+    // resolved to empty and then written over a good last-good file, which is
+    // verbatim what this walk's own comment says it refuses to do.
+    QTest::newRow("no items key") << QByteArrayLiteral("{\"totalPages\":1}");
+    QTest::newRow("items is not an array")
+        << QByteArrayLiteral("{\"totalPages\":1,\"items\":{}}");
+    QTest::newRow("no totalPages") << QByteArrayLiteral("{\"items\":[]}");
+    QTest::newRow("not an object at all") << QByteArrayLiteral("[]");
+    // The realistic shape: a proxy or captive portal answering 200 with HTML.
+    QTest::newRow("html") << QByteArrayLiteral("<html>sign in</html>");
+}
+
+void TstDayIdentityDescriptor::aTwoHundredThatIsNotAListPageFailsTheSegmentWalk()
+{
+    QFETCH(QByteArray, body);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    scriptReply(fake, QStringLiteral("GET"), TpSegmentScript::path(), 200, body);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("failed"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("segment list failed"));
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+    QVERIFY(channel.identityIsLastGood());
+    const DayIdentityRow *halifax = rowFor(channel.identitySnapshot(), kHalifax);
+    QVERIFY(halifax != nullptr);
+    QCOMPARE(halifax->vehicleName, QStringLiteral("Norwegian Escape"));
+
+    // An answered EMPTY page is still a hit: the trip lists no legs, every day
+    // names no vehicle, and the refresh is ready. The guard above is about the
+    // shape of the envelope, never about the number of rows in it.
+    FakeArtworkTransport empty;
+    scriptAuthOk(empty);
+    scriptReply(empty, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    scriptReply(empty, QStringLiteral("GET"), kDaysPath, 200, listBody(escapeDayItems()));
+    scriptReply(empty, QStringLiteral("GET"), TpSegmentScript::path(), 200,
+                listBody(QJsonArray()));
+    QTemporaryDir emptyDir;
+    QVERIFY(emptyDir.isValid());
+    AssetChannel none(empty, kDayIdentityDescriptor);
+    configure(none, emptyDir.path());
+    none.ensureIdentity();
+    QTRY_COMPARE(none.identityState(), QStringLiteral("ready"));
+    QCOMPARE(none.identitySnapshot().segments.size(), 0);
+    const DayIdentityRow *unnamed = rowFor(none.identitySnapshot(), kHalifax);
+    QVERIFY(unnamed != nullptr);
+    QVERIFY(unnamed->vehicleName.isEmpty());
+}
+
+void TstDayIdentityDescriptor::aTwoHundredThatIsNotAListPageFailsTheDayWalkMidPage()
+{
+    // The same coercion on the days walk, and worse: page 1 announces two
+    // pages, page 2 comes back a 200 that is not a list page, and the walk
+    // ends with HALF the calendar - non-empty, so the empty-days guard never
+    // fires and the truncated calendar is written over the good file. A day
+    // that is simply gone is a day the pager can never be asked about again.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeLastGood(dir.path());
+
+    const QJsonArray all = escapeDayItems();
+    QJsonArray firstPage;
+    for (int i = 0; i < 9; ++i)
+        firstPage.append(all.at(i));
+
+    FakeArtworkTransport fake;
+    scriptAuthOk(fake);
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, tripListBody(trips));
+    ArtworkReply page1;
+    page1.status = 200;
+    page1.body = listBody(firstPage, 1, 2);
+    ArtworkReply page2;
+    page2.status = 200;
+    page2.body = QByteArrayLiteral("{\"message\":\"try again\"}");
+    fake.scriptOnce(QStringLiteral("GET"), kDaysPath, page1);
+    fake.scriptOnce(QStringLiteral("GET"), kDaysPath, page2);
+    TpSegmentScript::scriptEscapeSail(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    channel.ensureIdentity();
+    QTRY_COMPARE(channel.identityState(), QStringLiteral("failed"));
+    QCOMPARE(channel.identityLastError(), QStringLiteral("day list failed"));
+    // The whole 17-day calendar is still painted, from the file.
+    QCOMPARE(channel.identitySnapshot().days.size(), 17);
+    QVERIFY(channel.identityIsLastGood());
+    // The walk stopped: it never went on to ask for the segments.
+    QCOMPARE(fake.count(QStringLiteral("GET"), TpSegmentScript::path()), 0);
 }
 
 void TstDayIdentityDescriptor::neitherNewTestBinaryLinksTheNetworkModule()

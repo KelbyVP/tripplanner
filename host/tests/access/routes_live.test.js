@@ -112,7 +112,10 @@ before(async () => {
     trip: ctx.trip.id,
     date: "2026-09-28",
     kind: "port",
-    port_name: "Halifax",
+    // 021 (G.4) renamed this column: a place is not a port. The old spelling
+    // was still written here and PocketBase dropped it without a word, so this
+    // day had no place name at all.
+    place_name: "Halifax",
     country: "Canada",
   })
 })

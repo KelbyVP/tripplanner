@@ -2,6 +2,7 @@
  * Shared live-PocketBase helpers so each suite does not copy auth and creates.
  */
 import PocketBase from "pocketbase"
+import { assertRowShape } from "../schema/row_shape.js"
 
 export const URL = process.env.TP_URL
 export const ADMIN_EMAIL = process.env.TP_ADMIN_EMAIL
@@ -66,7 +67,20 @@ export async function createScope(pb, body) {
   return pb.collection("scopes").create(body)
 }
 
+/**
+ * A `trips` row.
+ *
+ * The body is checked against the schema the migrations derive before it is
+ * sent. PocketBase drops an unknown field on a create in silence, so a suite
+ * that kept writing `ship:` after 021 moved the vehicle onto the segment went
+ * on passing while storing nothing - the schema sweep in
+ * `host/tests/schema/schema_vocabulary.test.js` reads the COLUMNS and could
+ * never see it. This is the write side of that rule, at the seam every live
+ * suite already comes through, so the next retired column fails by name on the
+ * first body that names it instead of being dropped.
+ */
 export async function createTrip(pb, body) {
+  assertRowShape("trips", body)
   return pb.collection("trips").create(body)
 }
 
@@ -81,6 +95,10 @@ export async function createTrip(pb, body) {
  * embarkation offset, so the fixture reads like a real day rather than UTC.
  */
 export async function createDay(pb, body) {
+  // Shape-checked before the default is applied, for the reason `createTrip`
+  // gives: `days.ship_time_offset_min` is one of the columns 021 retired, and
+  // a body still spelling it would otherwise be dropped without a word.
+  assertRowShape("days", body)
   const values = { ...body }
   if (!("segment_time_offset_min" in values)) values.segment_time_offset_min = -240
   return pb.collection("days").create(values)

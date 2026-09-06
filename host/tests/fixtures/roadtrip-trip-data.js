@@ -54,12 +54,28 @@ export const ROADTRIP_TRIP = {
   end: ROADTRIP_END,
 }
 
-/** One segment, kind `drive`. The cruise fixture's is kind `sail`. */
+/**
+ * One segment, kind `drive`. The cruise fixture's is kind `sail`.
+ *
+ * It names its vehicle. K-12 made `segments.vehicle_name` the column the
+ * journal's vehicle token reads - per day, from the segment that spans the
+ * day's date - and this row is the only non-cruise conveyance in the
+ * repository. Without a name it resolved to empty on every one of this trip's
+ * days, so the one fixture that exists to prove the app is not cruise-only
+ * produced the exact blank K-12 exists to close, and said nothing about it
+ * because the column is optional.
+ *
+ * `operator` is not that name and does not stand in for it: the operator is
+ * who runs the conveyance, the vehicle name is which one it is (product spec
+ * 3.1 - the ship, the flight, or the car). The span covers every day of
+ * ROADTRIP_DAY_DEFS, because the covering rule names nothing outside it.
+ */
 export const ROADTRIP_SEGMENT = {
   kind: "drive",
   start: ROADTRIP_START,
   end: ROADTRIP_END,
   operator: "Own car",
+  vehicle_name: "Silver Outback",
 }
 
 /**

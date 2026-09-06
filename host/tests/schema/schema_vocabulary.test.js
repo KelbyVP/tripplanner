@@ -19,6 +19,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { deriveCollectionFields } from "./derive_fields.js"
+import { createDay, createTrip } from "../support/index.js"
 
 const { collections } = deriveCollectionFields()
 
@@ -109,5 +110,77 @@ describe("the columns Phase G moved to are actually there (G.3-G.5)", () => {
 
   it("leaves the trip with no vehicle column of its own (boundary)", () => {
     assert.ok(!collections.get("trips").includes("ship"))
+  })
+})
+
+/**
+ * The sweep above reads the SCHEMA, and a retired column leaves the schema the
+ * moment its migration lands. It says nothing about the bodies that write rows,
+ * and PocketBase drops an unknown field on a create without a word - so a test
+ * that kept writing `ship: "Norwegian Escape"` on a trip went on passing after
+ * 021 removed the column, while asserting against data it never stored. That is
+ * the same silence this file's header describes, one layer out: `row_shape.js`
+ * exists to make it loud, and a suite that builds its body inline never called
+ * it.
+ *
+ * So the check moves to the seam every live suite already goes through. A hand
+ * census of write sites is what let `ship` survive; `createTrip` and `createDay`
+ * assert the shape themselves, and the next retired column fails by name on the
+ * first suite that writes it.
+ */
+describe("the shared create helpers refuse a body the schema cannot hold", () => {
+  /** A pb double: no server, and it records what it was asked to create. */
+  function recorder() {
+    const seen = []
+    return {
+      seen,
+      collection: (name) => ({
+        create: async (body) => {
+          seen.push({ name, body })
+          return { id: "rec_1", ...body }
+        },
+      }),
+    }
+  }
+
+  it("refuses a trip body naming a column Phase G retired (error)", async () => {
+    const pb = recorder()
+    await assert.rejects(
+      () =>
+        createTrip(pb, {
+          type: "cruise",
+          name: "Cash Escape",
+          start: "2026-09-26",
+          end: "2026-10-12",
+          ship: "Norwegian Escape",
+        }),
+      /row_shape: fixture invents field\(s\) \[ship\] on a 'trips' row/
+    )
+    assert.equal(pb.seen.length, 0) // it never reached the server
+  })
+
+  it("refuses a day body naming a column Phase G retired (error)", async () => {
+    const pb = recorder()
+    await assert.rejects(
+      () => createDay(pb, { date: "2026-09-28", kind: "port", ship_time_offset_min: -180 }),
+      /row_shape: fixture invents field\(s\) \[ship_time_offset_min\] on a 'days' row/
+    )
+    assert.equal(pb.seen.length, 0)
+  })
+
+  it("passes a body of real columns straight through (expected)", async () => {
+    const pb = recorder()
+    const trip = await createTrip(pb, {
+      type: "road",
+      name: "Two weeks west",
+      start: "2027-05-02",
+      end: "2027-05-15",
+    })
+    assert.equal(trip.type, "road")
+    assert.equal(pb.seen[0].name, "trips")
+    // createDay still defaults the offset the C13 guard requires.
+    const day = await createDay(pb, { date: "2026-09-28", kind: "port" })
+    assert.equal(day.segment_time_offset_min, -240)
+    assert.equal(pb.seen[1].name, "days")
   })
 })

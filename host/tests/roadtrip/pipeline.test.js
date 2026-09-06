@@ -75,6 +75,31 @@ describe("the road-trip fixture is a trip the schema can hold (G.7)", () => {
     }
   })
 
+  it("names the car, and names it over every day of the trip (expected)", () => {
+    // K-12 made `segments.vehicle_name` load-bearing: the journal names the
+    // vehicle of the segment that spans the day, and no covering segment
+    // paints nothing. This fixture is the only non-cruise conveyance in the
+    // repository, and it carried `operator` and no name - so the one thing in
+    // the suite that proves the app is not cruise-only produced exactly the
+    // blank journal token K-12 exists to close, and passed, because the column
+    // is optional and nothing asked. Product spec 3.1: `Segment.vehicle_name`
+    // names "the ship, the flight, or the car". The operator is WHO runs the
+    // conveyance; the vehicle name is WHICH one it is. They are not the same
+    // column and one must not stand in for the other.
+    assert.ok(ROADTRIP_SEGMENT.vehicle_name)
+    assert.notEqual(ROADTRIP_SEGMENT.vehicle_name, ROADTRIP_SEGMENT.operator)
+    // The client rule resolves a name only for a date inside start..end, both
+    // ends inclusive. Every day of this trip must be inside this one leg, or
+    // the trip has days that name nothing.
+    for (const day of ROADTRIP_DAY_DEFS) {
+      assert.ok(day.date >= ROADTRIP_SEGMENT.start, day.date)
+      assert.ok(day.date <= ROADTRIP_SEGMENT.end, day.date)
+    }
+    // And it is a conveyance. `stay` is the one kind the covering rule refuses,
+    // because a hotel night carries no vehicle.
+    assert.notEqual(ROADTRIP_SEGMENT.kind, "stay")
+  })
+
   it("spells no cruise day kind at all (boundary)", () => {
     // The point of the fixture. If it ever grows a port or a sea day it stops
     // being a trip the cruise branches could not describe.
@@ -277,6 +302,9 @@ describe("the live server admits a road trip (G.7)", { skip: !hasPb }, () => {
       trip: ctx.trip.id,
     })
     assert.equal(segment.kind, "drive")
+    // The write side of K-12 on a trip that is not a cruise: 021 added the
+    // column and the road trip's car is stored in it like a ship's name.
+    assert.equal(segment.vehicle_name, ROADTRIP_SEGMENT.vehicle_name)
     for (const place of ROADTRIP_PLACES) {
       const row = await admin.collection("places").create(place)
       assert.equal(row.type, place.type)

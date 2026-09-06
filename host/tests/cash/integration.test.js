@@ -73,7 +73,8 @@ describe("cash planner integration (Brief 04)", { skip: !hasPb }, () => {
       start: "2026-09-26",
       end: "2026-10-12",
       reservation: "65851725",
-      ship: "Norwegian Escape",
+      // No `ship`: 021 (G.5) moved the vehicle onto `segments.vehicle_name`.
+      // This body kept writing it and PocketBase kept dropping it in silence.
     })
     await pb.collection("scopes").update(scopeA.id, { trip: trip.id })
 

@@ -103,6 +103,40 @@ QJsonArray itemsOf(const ArtworkReply &reply)
     return objectOf(reply).value(QStringLiteral("items")).toArray();
 }
 
+/// One page of a records-API list response, or nothing. The two identity walks
+/// below - days, then segments - are the only pagers on this channel, and this
+/// is the only place either of them learns the shape of a page.
+///
+/// They used to read `body.value("items").toArray()` and
+/// `body.value("totalPages").toInt()` straight, and BOTH of those coercions
+/// answer for a body that carries no such key: an empty array, and zero. So a
+/// 200 that is not a list page at all - a proxy's sign-in page, a captive
+/// portal, an error envelope, a body that is not even an object - read as "a
+/// page with no rows, and there are no more pages". Nothing downstream can
+/// tell that apart from the real thing, because both of those ARE legitimate
+/// answers: a trip may genuinely list no legs, and a one-page answer genuinely
+/// has no page two. The consequences differ only in how bad they are. On the
+/// segment walk every vehicle name resolves to empty and is written over a
+/// good last-good file. On the day walk a mid-walk page vanishes and the
+/// calendar is written back SHORT - non-empty, so `applyIdentity`'s empty-days
+/// guard never fires, and the days on the lost page are gone from the device.
+///
+/// The envelope is the only signal there is, so it is checked rather than
+/// coerced: a page must carry an `items` array and a numeric `totalPages`.
+/// This is deliberately not about the number of rows - an answered empty page
+/// is a hit, and the walk goes on to project a trip that names no vehicle.
+bool listPageOf(const ArtworkReply &reply, QJsonArray *items, int *totalPages)
+{
+    const QJsonObject body = objectOf(reply);
+    const QJsonValue rows = body.value(QStringLiteral("items"));
+    const QJsonValue pages = body.value(QStringLiteral("totalPages"));
+    if (!rows.isArray() || !pages.isDouble())
+        return false;
+    *items = rows.toArray();
+    *totalPages = pages.toInt();
+    return true;
+}
+
 void logStep(const QString &step, const QString &detail = QString())
 {
     ArtworkPipelineLog::instance().write(step, detail);
@@ -474,11 +508,18 @@ void AssetChannel::listIdentityDays(int page)
                            QStringLiteral("day list failed"));
             return;
         }
-        const QJsonObject body = objectOf(reply);
-        const QJsonArray items = body.value(QStringLiteral("items")).toArray();
+        QJsonArray items;
+        int totalPages = 0;
+        if (!listPageOf(reply, &items, &totalPages)) {
+            // A 200 that is not a list page. Read by coercion it was a page
+            // with no rows and no page after it, so a walk that lost its
+            // second page still wrote a half calendar over the good file.
+            finishIdentity(kFailed, QStringLiteral("day list failed"));
+            return;
+        }
         for (const QJsonValue &item : items)
             m_identityItems.append(item);
-        if (page < body.value(QStringLiteral("totalPages")).toInt()) {
+        if (page < totalPages) {
             listIdentityDays(page + 1);
             return;
         }
@@ -501,11 +542,19 @@ void AssetChannel::listIdentitySegments(int page)
                            QStringLiteral("segment list failed"));
             return;
         }
-        const QJsonObject body = objectOf(reply);
-        const QJsonArray items = body.value(QStringLiteral("items")).toArray();
+        QJsonArray items;
+        int totalPages = 0;
+        if (!listPageOf(reply, &items, &totalPages)) {
+            // An EMPTY page is a hit - a trip may list no legs at all. What is
+            // refused here is a body that is not a page: read by coercion it
+            // is indistinguishable from that empty answer, and it would blank
+            // every vehicle name and write the blank over a good file.
+            finishIdentity(kFailed, QStringLiteral("segment list failed"));
+            return;
+        }
         for (const QJsonValue &item : items)
             m_identitySegments.append(item);
-        if (page < body.value(QStringLiteral("totalPages")).toInt()) {
+        if (page < totalPages) {
             listIdentitySegments(page + 1);
             return;
         }
