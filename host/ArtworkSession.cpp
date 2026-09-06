@@ -12,12 +12,18 @@
 #include "OccasionDescriptor.h"
 #include "PackingDescriptor.h"
 #include "QNetworkArtworkTransport.h"
-
-#include <array>
+#include "SyncPushChannel.h"
+#include "platform/IPlatformServices.h"
+#include "store/DeviceStore.h"
+#include "sync/SyncedCollections.h"
+#include "sync/WriteQueue.h"
 
 #include <QLatin1StringView>
 #include <QStandardPaths>
 #include <QString>
+
+#include <array>
+#include <optional>
 
 class ArtworkSession::Impl
 {
@@ -38,6 +44,17 @@ public:
     AssetChannel memories{transport, kMemoriesDescriptor};
     DayTripRepository repository{FixtureRepository::instance(), &identity, &occasions,
                                  &group, &packing};
+
+    // I-2 / TDD step 3.6. This device's write queue and the thing that carries
+    // what is in it. Built in configureFromEnvironment rather than here,
+    // because all three need a path and a URL that only the environment knows,
+    // and an empty root would have the store write beside the working
+    // directory. Held by value in order: the store outlives the queue that
+    // holds its records by reference, and the queue outlives the push channel.
+    kvp::sync::CollectionRegistry registry{SyncedCollections::shipped()};
+    std::optional<DeviceStore> writeStore;
+    std::optional<WriteQueue> writes;
+    std::optional<SyncPushChannel> push;
 
     /// Every channel this session owns. Defect D-16 wires them onto `logins`
     /// through this list, and `ArtworkSession::channel(descriptor)` resolves
@@ -159,6 +176,26 @@ void ArtworkSession::configureFromEnvironment()
         qEnvironmentVariable("TP_TRIP_RESERVATION").trimmed());
     m_impl->identity.setLiveDateOverride(DayIdentityProject::parsePbDate(
         qEnvironmentVariable("TP_LIVE_DATE").trimmed()));
+
+    // I-2. The write side of the repository, wired here because this is the one
+    // place that knows the server, the device and the disk. Without it every
+    // Pack tap was refused by `canEditChecklist()` and the screen shipped
+    // read-only - the write half of Brief 17 existed and reached nothing.
+    //
+    // The device id is `platformServices()`, never a second minting: K21 says
+    // one device has one id, and the server tells two devices' pushes apart by
+    // it. The bearer is asked for at send time and is the PACKING channel's
+    // token, because packing is its own identity (Brief 17 K4) and a copy taken
+    // here would be the stale one by the first flush.
+    m_impl->writeStore.emplace(appData + QLatin1StringView("/sync/"));
+    m_impl->writes.emplace(m_impl->writeStore->records(), m_impl->registry,
+                           platformServices()->deviceId());
+    m_impl->push.emplace(m_impl->transport,
+                         [this] { return m_impl->packing.token(); });
+    m_impl->push->setBaseUrl(url);
+    m_impl->push->setQueue(&*m_impl->writes);
+    m_impl->repository.setWriteQueue(&*m_impl->writes);
+    m_impl->repository.setWritePush(&*m_impl->push);
 
     ArtworkPipelineLog::instance().setPath(ArtworkPipelineLog::defaultPath());
 }

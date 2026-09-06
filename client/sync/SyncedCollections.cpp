@@ -1,6 +1,8 @@
 #include "sync/SyncedCollections.h"
 
+#include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonValue>
 
 using kvp::sync::CollectionRegistry;
@@ -16,6 +18,13 @@ void refuse(QStringList *refusals, const QString &reason)
     if (refusals)
         refusals->append(reason);
 }
+
+/// The qrc path of the shipped pack, aliased the way the walk manifest is: the
+/// version lives in `pack_version` INSIDE the file, never in the path, so a
+/// pack bump does not silently leave this reader pointing at a file that is no
+/// longer there.
+const char *const kShippedPackPath =
+    ":/qt/qml/TripPlanner/assets/sync/synced_collections.json";
 
 } // namespace
 
@@ -77,6 +86,19 @@ CollectionRegistry fromPack(const QJsonObject &pack, QStringList *refusals)
         for (const QString &reason : wrong)
             refuse(refusals, reason);
     }
+    return registry;
+}
+
+CollectionRegistry shipped()
+{
+    // Parsed once: the pack is immutable curated data, and every enqueue asks
+    // the registry whether the collection may leave the device.
+    static const CollectionRegistry registry = [] {
+        QFile file{QString::fromLatin1(kShippedPackPath)};
+        if (!file.open(QIODevice::ReadOnly))
+            return CollectionRegistry();
+        return fromPack(QJsonDocument::fromJson(file.readAll()).object());
+    }();
     return registry;
 }
 

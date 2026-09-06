@@ -2,6 +2,7 @@
 
 #include "AssetChannel.h"
 #include "FixtureRepository.h"
+#include "SyncPushChannel.h"
 #include "TimeDomain.h"
 #include "sync/WriteProject.h"
 #include "sync/WriteQueue.h"
@@ -399,6 +400,11 @@ void DayTripRepository::setPacked(const QString &itemId, bool packed)
         return;
     }
     m_packWriteMessage.clear();
+    // I-2. The write is durable now; this is what carries it. A device with no
+    // server, no token or no push channel keeps it, and the next refresh that
+    // comes back sends it.
+    if (m_push)
+        m_push->flush();
     emit m_notifier.changed();
 }
 
@@ -414,12 +420,34 @@ void DayTripRepository::refreshPack()
 
 void DayTripRepository::onPackingChanged()
 {
+    // I-2, the reconnect. The channel just answered, so this device has a
+    // server and a token; anything a crossing left waiting goes now. A flush
+    // with nothing waiting sends no request at all, so this costs a poll
+    // nothing.
+    if (m_push)
+        m_push->flush();
     emit m_notifier.changed();
 }
 
 void DayTripRepository::setWriteQueue(WriteQueue *queue)
 {
     m_writes = queue;
+}
+
+void DayTripRepository::setWritePush(SyncPushChannel *push)
+{
+    m_push = push;
+    if (!m_push)
+        return;
+    // The row the tap was decided against is stale the moment the server takes
+    // the write: it holds the value that was replaced and a rev the server has
+    // bumped. Re-listing is what makes the NEXT tap a merge rather than a
+    // conflict, and it is why the tick stays on rather than reverting when the
+    // save succeeds.
+    m_push->setSettledHook([this](const QString &collection) {
+        if (collection == QLatin1String("packing_plans"))
+            refreshPack();
+    });
 }
 
 void DayTripRepository::setNowForTest(const QDateTime &now)

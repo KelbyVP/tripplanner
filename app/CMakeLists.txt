@@ -39,6 +39,11 @@ tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_embark.webp" "a
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_disembark.webp" "assets/placeholders/plate_disembark.webp")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_drive.webp" "assets/placeholders/plate_drive.webp")
 tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_rest.webp" "assets/placeholders/plate_rest.webp")
+# I-2. The synced-collection pack, from kit/data where the curated packs live.
+# `SyncedCollections::shipped()` reads it at this alias: a device has no source
+# tree, and with no registry nothing may leave it.
+set(TP_SYNC_PACK "${CMAKE_SOURCE_DIR}/kit/data/sync_collections/packs/2026.09.1.json")
+tp_alias_resource("${TP_SYNC_PACK}" "assets/sync/synced_collections.json")
 qt_add_qml_module(TripPlannerCore
     URI TripPlanner
     VERSION 1.0
@@ -67,6 +72,7 @@ qt_add_qml_module(TripPlannerCore
         ${TP_CLIENT_ASSETS}/fixtures/escape_day6.json
         ${TP_CLIENT_ASSETS}/fixtures/roadtrip_west.json
         ${TP_CLIENT_ASSETS}/assets/leaveby/walk_manifest.json
+        ${TP_SYNC_PACK}
         ${TP_CLIENT_ASSETS}/assets/artwork/artwork_manifest.json
         ${TP_CLIENT_ASSETS}/assets/captions/captions_manifest.json
         ${TP_CLIENT_ASSETS}/assets/artwork/day4-halifax.830fb332.webp

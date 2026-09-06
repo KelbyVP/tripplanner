@@ -82,6 +82,17 @@ endfunction()
 function(tp_add_trip_qml_resources target)
     set(_tp_client "${CMAKE_SOURCE_DIR}/client")
     set(_tp_app "${CMAKE_SOURCE_DIR}/app")
+    # I-2. The synced-collection pack the write queue's registry is built from.
+    # It lives under kit/data with the other curated packs, so it is aliased to
+    # the same path the app publishes it under - one qrc path, whichever target
+    # the reader was linked into. The version stays inside the file.
+    set(_tp_sync_pack
+        "${CMAKE_SOURCE_DIR}/kit/data/sync_collections/packs/2026.09.1.json")
+    set_source_files_properties("${_tp_sync_pack}" PROPERTIES
+        QT_RESOURCE_ALIAS "assets/sync/synced_collections.json")
+    qt_add_resources(${target} tp_sync_pack
+        PREFIX "/qt/qml/TripPlanner"
+        FILES "${_tp_sync_pack}")
     qt_add_resources(${target} tp_client_qml_assets
         PREFIX "/qt/qml/TripPlanner"
         BASE "${_tp_client}"

@@ -31,6 +31,24 @@ namespace SyncedCollections {
 ///                 sentence each. Empty means every row was taken.
 kvp::sync::CollectionRegistry fromPack(const QJsonObject &pack, QStringList *refusals = nullptr);
 
+/// The registry of the pack this build SHIPS (I-2).
+///
+/// `fromPack` needs the pack, and a device has no source tree to read it out
+/// of, so the same file is compiled in as a Qt resource - the idiom the walk
+/// manifest, the captions manifest and the fixture already use. The resource
+/// is the pack file itself rather than a hand-written C++ edition of it, so
+/// there is nothing to keep in step: `sync-synced-collections.mjs` and
+/// `synced_collections_twin.test.js` gate the one file both sides read.
+///
+/// Parsed once. The pack is immutable curated data and this is called on every
+/// write the queue takes.
+///
+/// An empty registry is the answer when the resource is missing or unreadable,
+/// and it is fail-closed: a collection nothing declares does not leave the
+/// device, so a build that lost the pack writes nothing rather than writing
+/// blind.
+kvp::sync::CollectionRegistry shipped();
+
 /// The policy word the pack uses, as the library's enum. `remote-envelope-wins`
 /// is Health Tracker's; TripPlanner's rows all take `preserve-every-version`,
 /// because product-spec 13.2 forbids a winner. An unknown word is no policy at

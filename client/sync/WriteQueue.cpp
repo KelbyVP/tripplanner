@@ -223,6 +223,25 @@ QJsonValue WriteQueue::pendingValue(const QString &collection, const QString &uu
     return nothing;
 }
 
+QStringList WriteQueue::collections() const
+{
+    return m_registry.collections();
+}
+
+QVector<QJsonObject> WriteQueue::outbound(const QString &collection) const
+{
+    if (!m_registry.syncs(collection))
+        return {};
+    const kvp::Result<QVector<PushEnvelope>> waiting = m_queue.pending(collection);
+    if (!waiting.ok())
+        return {};
+    QVector<QJsonObject> rows;
+    rows.reserve(waiting.value().size());
+    for (const PushEnvelope &envelope : waiting.value())
+        rows.append(kvp::sync::ToJson(envelope));
+    return rows;
+}
+
 QStringList WriteQueue::contested(const QString &collection, const QString &uuid) const
 {
     if (!m_registry.syncs(collection))

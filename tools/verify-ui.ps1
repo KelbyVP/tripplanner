@@ -718,6 +718,55 @@ foreach ($rel in $aliasSet) {
 }
 Write-Host ("PASS qrc-lists " + $aliasSet.Count + " client file(s)")
 
+# 2b2) The synced-collection pack ships (I-2). `SyncedCollections::shipped()`
+# opens ONE qrc path and answers an EMPTY registry when the resource is not
+# there - fail-closed, and silent: a collection nothing declares may not leave
+# the device, so a build that lost this file paints Pack read-only and says
+# nothing about why. The pack is not under client/assets, so the alias
+# cross-check above cannot see it; three places have to name the same file and
+# the same alias, and this compares all three rather than trusting one.
+$syncAlias = "assets/sync/synced_collections.json"
+$syncQrc = ":/qt/qml/TripPlanner/" + $syncAlias
+$appPackMatch = [regex]::Match($cmakeText,
+    'set\(TP_SYNC_PACK\s*"\$\{CMAKE_SOURCE_DIR\}/([^"]+)"\s*\)')
+if (-not $appPackMatch.Success) { Write-Fail "app/CMakeLists.txt does not set TP_SYNC_PACK" }
+$appPack = $appPackMatch.Groups[1].Value
+if (-not (Test-Path (Join-Path $RepoRoot ($appPack -replace "/", "\")))) {
+    Write-Fail ("TP_SYNC_PACK names a file that is not on disk: " + $appPack)
+}
+if (-not $cmakeText.Contains('tp_alias_resource("${TP_SYNC_PACK}" "' + $syncAlias + '")')) {
+    Write-Fail ("app/CMakeLists.txt does not alias the sync pack to " + $syncAlias)
+}
+if ($cmakeText -notmatch '(?m)^\s*\$\{TP_SYNC_PACK\}\s*$') {
+    Write-Fail "TP_SYNC_PACK is not in the app qt_add_qml_module RESOURCES list"
+}
+# The test CMake carries its own copy, because a Client or Feature test may not
+# link the app module and compiles its own resources.
+$testPackMatch = [regex]::Match($testCmakeText,
+    'set\(_tp_sync_pack\s*"\$\{CMAKE_SOURCE_DIR\}/([^"]+)"\s*\)')
+if (-not $testPackMatch.Success) { Write-Fail "kit/cmake/TpAddTest.cmake does not set _tp_sync_pack" }
+if ($testPackMatch.Groups[1].Value -ne $appPack) {
+    Write-Fail ("the app ships " + $appPack + " and the tests compile " +
+        $testPackMatch.Groups[1].Value)
+}
+if (-not $testCmakeText.Contains('QT_RESOURCE_ALIAS "' + $syncAlias + '"')) {
+    Write-Fail ("kit/cmake/TpAddTest.cmake does not alias the sync pack to " + $syncAlias)
+}
+if ($testCmakeText -notmatch 'qt_add_resources\(\$\{target\} tp_sync_pack\s*PREFIX "/qt/qml/TripPlanner"') {
+    Write-Fail "kit/cmake/TpAddTest.cmake does not add the sync pack under /qt/qml/TripPlanner"
+}
+# And the one reader. A prefix or an alias that moves without this constant is a
+# device with no registry, which is the failure this whole step exists to catch.
+$syncReaderPath = Join-Path $ClientRoot "sync\SyncedCollections.cpp"
+if (-not (Test-Path $syncReaderPath)) { Write-Fail "missing client/sync/SyncedCollections.cpp" }
+$syncReaderText = Get-Content $syncReaderPath -Raw
+$readerMatch = [regex]::Match($syncReaderText, 'kShippedPackPath\s*=\s*"([^"]+)"')
+if (-not $readerMatch.Success) { Write-Fail "client/sync/SyncedCollections.cpp names no kShippedPackPath" }
+if ($readerMatch.Groups[1].Value -ne $syncQrc) {
+    Write-Fail ("SyncedCollections reads " + $readerMatch.Groups[1].Value + ", the pack ships at " + $syncQrc)
+}
+Write-Host ("PASS sync-pack " + $appPack)
+
 $assetRoots = @(
     @{ Root = Join-Path $ClientRoot "assets"; Prefix = $ClientRoot },
     @{ Root = Join-Path $RepoRoot "app\assets"; Prefix = (Join-Path $RepoRoot "app") }

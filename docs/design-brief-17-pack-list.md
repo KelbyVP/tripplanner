@@ -371,8 +371,14 @@ reaches `:8091`, every K9 PATCH 400s and every row paints unpacked. K9 now reads
   anything: `packing_plans.item_states` reaches the server as a merged field write through
   section 6.9, which is what stops a whole-object write freezing the plan (Brief 07 K10).
 - **A build with no queue paints Pack read-only** rather than accepting a tap that reaches nothing.
-  That is Brief 10 K3's answer one screen over, and it is where the shipped app stands until TDD
-  step 3.6's transport lands.
+  That is Brief 10 K3's answer one screen over.
+- **The tap reaches the server as of 2026-09-05 (I-2).** `ArtworkSession` builds the store, the
+  queue and `host/SyncPushChannel`, which POSTs the waiting envelopes to `/api/tp/sync/push` under
+  the packing identity's own token (K4) and applies the answer. It flushes on the tap and on every
+  pack refresh, which is the one moment this screen learns it has a server again, so a tap made
+  mid-Atlantic goes out when Pack is next opened. A settled write re-lists the plan: the row the
+  tap was decided against holds the value that was replaced and a rev the server has bumped, so
+  painting it would un-tick the box and the next tap would carry a base nobody holds.
 
 ### Transport change
 

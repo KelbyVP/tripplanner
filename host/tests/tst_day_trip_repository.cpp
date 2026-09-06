@@ -24,6 +24,7 @@
 #include "FixtureRepository.h"
 #include "FixtureTrip.h"
 #include "PackingDescriptor.h"
+#include "SyncPushChannel.h"
 #include "fake/FakeArtworkTransport.h"
 #include "store/DeviceStore.h"
 #include "sync/SyncedCollections.h"
@@ -82,6 +83,8 @@ private slots:
     void aPackTapQueuesAnItemStatesWriteOnThePlanRow();
     void theQueuedStateSurvivesTheServersNextAnswer();
     void withNoWriteQueueThePackIsReadOnly();
+    void aPackTapReachesTheServerAndSettles();
+    void aTapMadeOfflineGoesOutOnTheNextRefresh();
 
 private:
     FixtureTrip *m_trip{nullptr};
@@ -1340,6 +1343,129 @@ void TstDayTripRepository::withNoWriteQueueThePackIsReadOnly()
     QCOMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
              QStringLiteral("owned"));
     QVERIFY(repo.pending().isEmpty());
+}
+
+namespace {
+
+/// The push route's answer for the one plan row: the whole map applied.
+void scriptPushAccepts(FakeArtworkTransport &fake)
+{
+    QJsonObject result;
+    result.insert(QStringLiteral("uuid"), QStringLiteral("p1"));
+    result.insert(QStringLiteral("outcome"), QStringLiteral("sequential"));
+    QJsonArray applied;
+    applied.append(QStringLiteral("item_states"));
+    result.insert(QStringLiteral("applied"), applied);
+    QJsonArray results;
+    results.append(result);
+    QJsonObject body;
+    body.insert(QStringLiteral("collection"), QStringLiteral("packing_plans"));
+    body.insert(QStringLiteral("results"), results);
+    scriptReply(fake, QStringLiteral("POST"), QStringLiteral("/api/tp/sync/push"), 200,
+                QJsonDocument(body).toJson(QJsonDocument::Compact));
+}
+
+} // namespace
+
+// I-2. The whole path, end to end: a tap becomes an envelope on this device's
+// disk, the envelope reaches the merge route, and the server's answer settles
+// it. Before this the write reached the disk and stopped there.
+void TstDayTripRepository::aPackTapReachesTheServerAndSettles()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptPackingServer(fake, QStringLiteral("owned"), 3);
+    scriptPushAccepts(fake);
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    configure(identity, dir.path());
+    AssetChannel packing(fake, kPackingDescriptor);
+    pointPacking(packing, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &identity, nullptr, nullptr, &packing);
+
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")));
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+    // The bearer is the packing channel's own token (Brief 17 K4: packing is a
+    // separate identity), asked for at send time rather than copied.
+    SyncPushChannel push(fake, [&packing] { return packing.token(); });
+    push.setBaseUrl(kHost);
+    push.setQueue(&queue);
+    repo.setWritePush(&push);
+
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    repo.refreshPack();
+    QTRY_COMPARE(repo.packState(), QStringLiteral("ready"));
+    QVERIFY(repo.canEditChecklist());
+
+    // A server that took the write answers its next list with the new value and
+    // the rev it bumped to. Scripted now, so the re-list the settle triggers
+    // reads what a real server would say rather than the row the tap replaced.
+    scriptPackingServer(fake, QStringLiteral("packed"), 4);
+
+    repo.setPacked(QStringLiteral("i1"), true);
+
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/tp/sync/push")), 1);
+    QTRY_VERIFY(repo.pending().isEmpty());
+    // The tick stays on after the save, and it is now the SERVER's answer
+    // rather than this device's overlay. A settle that did not re-list would
+    // paint `owned` here - the value the write replaced - and the next tap
+    // would push a rev the server had already moved past.
+    QTRY_COMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+                 QStringLiteral("packed"));
+}
+
+// Mid-Atlantic and back. The send fails, the tick stays on the screen because
+// the envelope is still this device's, and the next time Pack is opened - the
+// one moment the app knows it has a server again - it goes out.
+void TstDayTripRepository::aTapMadeOfflineGoesOutOnTheNextRefresh()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptPackingServer(fake, QStringLiteral("owned"), 3);
+    ArtworkReply offline;
+    offline.status = 0;
+    offline.error = QStringLiteral("host unreachable");
+    fake.scriptOnce(QStringLiteral("POST"), QStringLiteral("/api/tp/sync/push"), offline);
+    scriptPushAccepts(fake);
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    configure(identity, dir.path());
+    AssetChannel packing(fake, kPackingDescriptor);
+    pointPacking(packing, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &identity, nullptr, nullptr, &packing);
+
+    const kvp::sync::CollectionRegistry registry =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    DeviceStore store(dir.filePath(QStringLiteral("queue")));
+    WriteQueue queue(store.records(), registry, QStringLiteral("dev-a"));
+    repo.setWriteQueue(&queue);
+    SyncPushChannel push(fake, [&packing] { return packing.token(); });
+    push.setBaseUrl(kHost);
+    push.setQueue(&queue);
+    repo.setWritePush(&push);
+
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+    repo.refreshPack();
+    QTRY_COMPARE(repo.packState(), QStringLiteral("ready"));
+
+    repo.setPacked(QStringLiteral("i1"), true);
+    QTRY_COMPARE(repo.pending().size(), 1);
+    QCOMPARE(repo.pending().at(0).state, WriteState::Queued);
+    QCOMPARE(repo.packingItemStates().value(QStringLiteral("i1")).toString(),
+             QStringLiteral("packed"));
+
+    repo.refreshPack();
+    QTRY_VERIFY(repo.pending().isEmpty());
+    QCOMPARE(fake.count(QStringLiteral("POST"), QStringLiteral("/api/tp/sync/push")), 2);
 }
 
 QTEST_MAIN(TstDayTripRepository)

@@ -73,6 +73,7 @@ private slots:
     void theQueueCollectionsComposeWithTripPlannersOwn();
     void noQueueCollectionCollidesWithACaptureCollection();
     void theRegistryIsTheShippedPack();
+    void theBuiltAppCarriesThePackWithoutTheTree();
     void aPackRowThisBuildCannotResolveIsRefusedRatherThanDeclared();
     void anEnvelopeSurvivesTheDiskAndTheProcess();
     void tripPlannerTakesThePolicyThatNeverPicksAWinner();
@@ -155,6 +156,35 @@ void TstSyncQueueWiring::theRegistryIsTheShippedPack()
         const QString name = value.toObject().value(QStringLiteral("name")).toString();
         QVERIFY2(!registry.syncs(name), qPrintable(name));
     }
+}
+
+// I-2. Everything above reads the pack out of the source tree, which a shipped
+// build does not have. A device that cannot read the pack syncs NOTHING - the
+// registry is what says a collection may leave at all - so the app has to carry
+// it, the way it carries the walk manifest and the fixture.
+void TstSyncQueueWiring::theBuiltAppCarriesThePackWithoutTheTree()
+{
+    const CollectionRegistry shipped = SyncedCollections::shipped();
+    QVERIFY(!shipped.collections().isEmpty());
+
+    // The same registry the tree's pack builds, row for row: one pack, and the
+    // resource is a copy of it rather than a second edition.
+    const CollectionRegistry fromTree =
+        SyncedCollections::fromPack(TpSyncPack::shippedSyncPack());
+    QCOMPARE(shipped.collections(), fromTree.collections());
+    for (const QString &name : fromTree.collections()) {
+        const std::optional<SyncedCollection> mine = shipped.lookup(name);
+        QVERIFY2(mine.has_value(), qPrintable(name));
+        QCOMPARE(mine->naturalKey, fromTree.lookup(name)->naturalKey);
+        QCOMPARE(mine->tombstones, fromTree.lookup(name)->tombstones);
+        QCOMPARE(mine->policy, fromTree.lookup(name)->policy);
+    }
+
+    // The one collection a screen writes today. Named here rather than left to
+    // the generic loop, because Pack is read-only on a device whose registry
+    // does not carry it and the screen would say nothing about why.
+    QVERIFY(shipped.syncs(QStringLiteral("packing_plans")));
+    QVERIFY(!shipped.syncs(QStringLiteral("items")));
 }
 
 void TstSyncQueueWiring::aPackRowThisBuildCannotResolveIsRefusedRatherThanDeclared()

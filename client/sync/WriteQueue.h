@@ -145,6 +145,32 @@ public:
     /// The fields this device is still contesting on one row.
     QStringList contested(const QString &collection, const QString &uuid) const;
 
+    /// The collections this device may push, in the pack's declaration order.
+    ///
+    /// A transport drains by asking for these rather than by naming one:
+    /// `SyncedCollections` builds the registry out of the twinned pack, and a
+    /// hand-written list here would be a second author of what may leave the
+    /// device (I1).
+    QStringList collections() const;
+
+    /// Everything waiting to go out for one collection, as the wire objects of
+    /// section 6.9 - `{uuid, user_id, updated_at, deleted, device_id,
+    /// base_rev, changed}`, built by `kvp::sync::ToJson`.
+    ///
+    /// `pending()` answers a SCREEN (how many writes is this device holding,
+    /// and did any come back refused); this answers a TRANSPORT. It is read off
+    /// the queue rather than rebuilt from whatever row the caller has in hand,
+    /// because the envelope on disk carries the base and the rev the writer
+    /// saw, and those two are what make the server's answer a merge rather
+    /// than an overwrite.
+    ///
+    /// Fail-closed the same way `pendingValue` is: a collection nothing
+    /// declares, and a queue this device cannot read, both offer NOTHING. An
+    /// envelope the server already refused is not offered again either - the
+    /// library holds it, and re-sending it would ask the same question that was
+    /// already answered.
+    QVector<QJsonObject> outbound(const QString &collection) const;
+
     /// Why the last `enqueue` refused. Empty after one that was taken.
     QString lastRefusal() const;
 

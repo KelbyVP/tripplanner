@@ -177,6 +177,11 @@ private slots:
     // WriteQueue - what this device is still asserting, for a screen to paint.
     void theWaitingValueIsReadableAndUndefinedWhenNothingWaits();
 
+    // WriteQueue - what a transport picks up (I-2).
+    void theWaitingEnvelopeIsReadableAsTheWireObject();
+    void anUnreadableOrUndeclaredQueueOffersNothingToSend();
+    void theCollectionsToDrainAreTheOnesThePackDeclares();
+
 private:
     QJsonObject m_pack;
     QString m_synced;
@@ -799,6 +804,73 @@ void TstWriteQueue::theWaitingValueIsReadableAndUndefinedWhenNothingWaits()
     WriteQueue blind(nowhere.records(), m_registry, QStringLiteral("dev-a"));
     QVERIFY(blind.pendingValue(m_synced, QStringLiteral("row-1"), QStringLiteral("note"))
                 .isUndefined());
+}
+
+// I-2. `pending()` answers a screen ("how many writes am I holding"); a
+// transport needs the envelopes themselves. It reads them here rather than
+// building its own from the row it happens to have, because the envelope on
+// disk carries the base and the rev the WRITER saw - which is the whole of what
+// makes the server's answer a merge rather than an overwrite.
+void TstWriteQueue::theWaitingEnvelopeIsReadableAsTheWireObject()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(queue.outbound(m_synced).isEmpty());
+
+    QVERIFY(!queue
+                 .enqueue(WriteProject::writeFor(m_synced, wireRow(4), QStringLiteral("note"),
+                                                 QJsonValue(QStringLiteral("after"))),
+                          QStringLiteral("2026-09-28 14:05:00.000Z"))
+                 .isEmpty());
+
+    const QVector<QJsonObject> rows = queue.outbound(m_synced);
+    QCOMPARE(rows.size(), 1);
+    const QJsonObject row = rows.at(0);
+    QCOMPARE(row.value(QStringLiteral("uuid")).toString(), QStringLiteral("row-1"));
+    QCOMPARE(row.value(QStringLiteral("base_rev")).toInt(), 4);
+    QCOMPARE(row.value(QStringLiteral("device_id")).toString(), QStringLiteral("dev-a"));
+    QCOMPARE(row.value(QStringLiteral("updated_at")).toString(),
+             QStringLiteral("2026-09-28 14:05:00.000Z"));
+    const QJsonObject changed = row.value(QStringLiteral("changed")).toObject();
+    const QJsonObject note = changed.value(QStringLiteral("note")).toObject();
+    QCOMPARE(note.value(QStringLiteral("value")).toString(), QStringLiteral("after"));
+    QCOMPARE(note.value(QStringLiteral("base")).toString(), QStringLiteral("before"));
+
+    // The keys are the library's, never this file's: a rename on either side
+    // merges nothing and looks like it worked.
+    for (const QString &key : kvp::sync::EnvelopeKeys())
+        QVERIFY2(row.contains(key), qPrintable(key));
+
+    // Settled, and there is nothing left to send.
+    kvp::sync::PushResult answer;
+    answer.uuid = QStringLiteral("row-1");
+    answer.outcome = QStringLiteral("sequential");
+    answer.applied = QStringList{QStringLiteral("note")};
+    QCOMPARE(queue.settle(m_synced, answer).outcome, SettleOutcome::Settled);
+    QVERIFY(queue.outbound(m_synced).isEmpty());
+}
+
+void TstWriteQueue::anUnreadableOrUndeclaredQueueOffersNothingToSend()
+{
+    // Fail-closed: a store this device cannot read offers nothing rather than
+    // an envelope it made up, and a collection nothing declares is not sent at
+    // all - the same refusal `enqueue` makes, on the way out.
+    DeviceStore nowhere{QString()};
+    WriteQueue blind(nowhere.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(blind.outbound(m_synced).isEmpty());
+
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(queue.outbound(QStringLiteral("days")).isEmpty());
+}
+
+void TstWriteQueue::theCollectionsToDrainAreTheOnesThePackDeclares()
+{
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    QCOMPARE(queue.collections(), m_registry.collections());
+    QVERIFY(queue.collections().contains(m_synced));
+    QVERIFY(!queue.collections().contains(QStringLiteral("days")));
 }
 
 QTEST_MAIN(TstWriteQueue)

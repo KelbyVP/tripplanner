@@ -14,6 +14,7 @@ set(TP_SOURCES
     AssetReplyRouter.cpp
     ArtworkPipelineLog.cpp
     DayTripRepository.cpp
+    SyncPushChannel.cpp
 )
 qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
 target_include_directories(TripPlannerHost PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

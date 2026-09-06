@@ -7,6 +7,7 @@
 
 class AssetChannel;
 class FixtureRepository;
+class SyncPushChannel;
 class WriteQueue;
 
 /// Brief 10 K5: one source order, one source tag, one pager.
@@ -54,6 +55,17 @@ public:
     /// registry the queue holds, so there is no second gate here to disagree
     /// with it.
     void setWriteQueue(WriteQueue *queue);
+
+    /// What carries a queued write to the server (I-2). Not owned; may be null,
+    /// which leaves the write on the disk where the queue put it.
+    ///
+    /// The repository asks it to flush at the two moments it knows something
+    /// changed - a tap it just queued, and a pack refresh that came back, which
+    /// is the only evidence this class has that the device can reach a server
+    /// again. It never asks on a timer: a queue with nothing in it costs a
+    /// flush nothing, and a queue with something in it is already waiting for
+    /// one of those two.
+    void setWritePush(SyncPushChannel *push);
 
     /// Redirects the one wall clock this class reads - the moment it stamps on
     /// an outgoing envelope. `AssetChannel::setNowForTest` is the same seam for
@@ -141,6 +153,7 @@ private:
     AssetChannel *m_group{nullptr};
     AssetChannel *m_packing{nullptr};
     WriteQueue *m_writes{nullptr};
+    SyncPushChannel *m_push{nullptr};
     /// D-1. Why the last pack tap did not stick, in one sentence, or empty.
     /// It lives here rather than on the channel because the write does: the
     /// channel decides, the queue takes it, and this is what the screen reads.

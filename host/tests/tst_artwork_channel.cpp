@@ -343,6 +343,7 @@ private slots:
     void sessionConfiguresIdentityFromEnvAndCachesUnderDays();
     void sessionReservationPicksTripAmongTwo();
     void sessionInvalidLiveDateFallsBackToTheFirstDay();
+    void sessionCarriesAPackTapToThePushRoute();
     void dayIdentityLoopbackAuthThenDaysPageOne();
     void verifyUiNamesBriefTenAndKeepsTheChannelAllowList();
 
@@ -4210,6 +4211,83 @@ void TstAssetChannel::sessionInvalidLiveDateFallsBackToTheFirstDay()
 
     QFile::remove(paths.lastGoodPath());
     clearIdentityEnv();
+}
+
+// I-2. The production composition, end to end, over a real socket: a tap on the
+// Pack screen becomes an envelope on this device's disk and reaches
+// `POST /api/tp/sync/push` carrying the packing identity's token.
+//
+// This is the test that would have caught the shipped state: `ArtworkSession`
+// installed no write queue, so `canEditChecklist()` was false and the screen
+// took no taps at all. Nothing below reaches into the session for a pointer -
+// it drives the repository the way the screen does and watches the wire.
+void TstAssetChannel::sessionCarriesAPackTapToThePushRoute()
+{
+    TestModePaths paths;
+    QFile::remove(paths.lastGoodPath());
+    // Both of this session's other roots under the test-mode AppData, from
+    // whatever ran before. A left-over packing last-good answers `ready` off
+    // the disk before the live list arrives - and a cached pack carries no
+    // scope, so the screen is read-only until it does. A left-over sync store
+    // would hold an envelope for the same row and push it again.
+    const QString appData =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir(appData + QStringLiteral("/packing/")).removeRecursively();
+    QDir(appData + QStringLiteral("/sync/")).removeRecursively();
+
+    LocalHttpServer http;
+    QVERIFY(http.start());
+    QVERIFY(http.server.serverPort() != 8091);
+    scriptIdentityHost(http);
+    http.script(QStringLiteral("GET"), QStringLiteral("/api/collections/scopes/records"),
+                200,
+                QByteArrayLiteral("{\"items\":[{\"enabled_modules\":[\"wardrobe\"],"
+                                  "\"members\":[\"u1\"],\"editors\":[\"u1\"]}]}"));
+    http.script(QStringLiteral("GET"),
+                QStringLiteral("/api/collections/packing_plans/records"), 200,
+                QByteArrayLiteral(
+                    "{\"items\":[{\"id\":\"p1\",\"status\":\"active\",\"rev\":3,"
+                    "\"traveler\":{\"id\":\"t1\",\"user\":{\"id\":\"u1\"}},"
+                    "\"lines\":[{\"item_id\":\"i1\",\"name\":\"Hat\","
+                    "\"decision\":\"include\"}],\"leave_out\":[],\"gaps\":[],"
+                    "\"item_states\":{\"i1\":\"owned\"}}]}"));
+    http.script(QStringLiteral("POST"), QStringLiteral("/api/tp/sync/push"), 200,
+                QByteArrayLiteral("{\"collection\":\"packing_plans\",\"results\":["
+                                  "{\"uuid\":\"p1\",\"outcome\":\"sequential\","
+                                  "\"applied\":[\"item_states\"],\"contested\":[]}]}"));
+
+    clearIdentityEnv();
+    qputenv("TP_URL", http.url(QString()).toString().toUtf8());
+    qputenv("TP_ARTWORK_PASSWORD", "env-secret");
+    qputenv("TP_TRIP_ID", "trip-1");
+    // Brief 17 K4: packing has its own login, and artwork-client is a hard deny.
+    qputenv("TP_PACKING_EMAIL", "kelby@example.com");
+    qputenv("TP_PACKING_PASSWORD", "packing-secret");
+
+    ArtworkSession session;
+    session.configureFromEnvironment();
+    ITripRepository *repo = session.tripRepository();
+    QVERIFY(repo);
+
+    repo->refreshPack();
+    QTRY_COMPARE(repo->packState(), QStringLiteral("ready"));
+    // The queue is installed AND the live list said this login may edit the
+    // wardrobe. Both are required (Brief 10 K3, one screen over), and the wait
+    // is on the pair rather than on `ready` alone - a pack served from
+    // last-good is ready and read-only.
+    QTRY_VERIFY(repo->canEditChecklist());
+
+    repo->setPacked(QStringLiteral("i1"), true);
+    QTRY_COMPARE(http.countFor(QStringLiteral("POST"), QStringLiteral("/api/tp/sync/push")),
+                 1);
+    QTRY_VERIFY(repo->pending().isEmpty());
+
+    QDir(appData + QStringLiteral("/packing/")).removeRecursively();
+    QDir(appData + QStringLiteral("/sync/")).removeRecursively();
+    QFile::remove(paths.lastGoodPath());
+    clearIdentityEnv();
+    qunsetenv("TP_PACKING_EMAIL");
+    qunsetenv("TP_PACKING_PASSWORD");
 }
 
 void TstAssetChannel::dayIdentityLoopbackAuthThenDaysPageOne()
