@@ -17,6 +17,14 @@ bool ScreeningService::ready() const
 
 ScreenModelKey ScreeningService::modelKey() const
 {
+    // K7, and the whole of the verdict cache's fail-closed argument. The cache
+    // decides on the key alone, so an unready app must name no model here -
+    // leaving that to each backend's good manners is a rule in prose that the
+    // next backend has nothing stopping it from breaking, and the cost of
+    // breaking it is a stored Proposed verdict handed back by an app that
+    // cannot classify anything.
+    if (!ready())
+        return {};
     return m_backend.modelKey();
 }
 

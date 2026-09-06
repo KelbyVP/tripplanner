@@ -80,12 +80,32 @@ ScreenVerdict verdictFromJson(const QJsonObject &json)
     verdict.model.modelSha256 = model.value(QStringLiteral("model_sha256")).toString();
     verdict.model.promptsVersion = model.value(QStringLiteral("prompts_version")).toString();
     screenApplyWorstWins(verdict);
-    // A category this build cannot name means a newer build wrote the file, and
-    // a Proposed row that also carries a category contradicts itself. Neither
-    // is safe to read as clean (K3).
-    if (unknown || !verdict.categories.isEmpty())
+    // A category this build cannot name means a newer build wrote the file; a
+    // Proposed row that also carries a category contradicts itself; and so does
+    // a Proposed row that says nothing classified it, because the only path to
+    // Proposed runs through `classified`. None of the three is safe to read as
+    // clean (K3).
+    if (unknown || !verdict.categories.isEmpty() || !verdict.classified)
         verdict.outcome = ScreenOutcome::HeldBack;
     return verdict;
+}
+
+/// The one place a verdict becomes fields on a row, so the single write, the
+/// batch write and the read cannot come to disagree about what a screened row
+/// looks like. It runs on the way in as well as on the way out: the loader can
+/// refuse a verdict the file claimed, and a `screen_state` left saying
+/// `screened` beside a verdict that was just refused is a row that reads as
+/// held back and promotable at once.
+void applyVerdict(CaptureRecord &row, const ScreenVerdict &verdict)
+{
+    row.screen = verdict;
+    row.screened = true;
+    // Only a proposed item is promotable. `held_back` is a screened row too -
+    // this device looked at it and said no - so `screened` is true either way,
+    // and the difference lives in the state canPromote() reads.
+    row.screenState = verdict.outcome == ScreenOutcome::Proposed
+        ? QStringLiteral("screened")
+        : QStringLiteral("held_back");
 }
 
 QJsonObject recordToJson(const CaptureRecord &row)
@@ -182,8 +202,12 @@ CaptureRecord recordFromJson(const QJsonObject &json)
     row.transcript = json.value(QStringLiteral("transcript")).toString();
     row.screened = json.value(QStringLiteral("screened")).toBool();
     row.screenState = json.value(QStringLiteral("screen_state")).toString();
-    if (json.value(QStringLiteral("screen")).isObject())
-        row.screen = verdictFromJson(json.value(QStringLiteral("screen")).toObject());
+    if (json.value(QStringLiteral("screen")).isObject()) {
+        // The verdict decides the Brief 15 pair, here as at every write site. A
+        // file that carries a verdict this build refuses must not also carry
+        // the state that says the item may be shared.
+        applyVerdict(row, verdictFromJson(json.value(QStringLiteral("screen")).toObject()));
+    }
     row.importRoute = json.value(QStringLiteral("import_route")).toString();
     row.reviewState = json.value(QStringLiteral("review_state")).toString();
     row.trashAfter = json.value(QStringLiteral("trash_after")).toString();
@@ -652,24 +676,6 @@ int CaptureIndex::setScreenVerdicts(const QVector<QPair<QString, ScreenVerdict>>
     }
     return written;
 }
-
-namespace {
-
-/// The one place a verdict becomes fields on a row, so the single and the batch
-/// form cannot come to disagree about what a screened row looks like.
-void applyVerdict(CaptureRecord &row, const ScreenVerdict &verdict)
-{
-    row.screen = verdict;
-    row.screened = true;
-    // Only a proposed item is promotable. `held_back` is a screened row too -
-    // this device looked at it and said no - so `screened` is true either way,
-    // and the difference lives in the state canPromote() reads.
-    row.screenState = verdict.outcome == ScreenOutcome::Proposed
-        ? QStringLiteral("screened")
-        : QStringLiteral("held_back");
-}
-
-} // namespace
 
 bool FileCaptureIndex::setScreenVerdict(const QString &id, const ScreenVerdict &verdict)
 {

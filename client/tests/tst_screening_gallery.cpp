@@ -10,6 +10,8 @@
 #include <QtTest>
 #include <QAbstractItemModel>
 #include <QBuffer>
+#include <QFile>
+#include <QFileInfo>
 #include <QDir>
 #include <QHash>
 #include <QImage>
@@ -54,6 +56,7 @@ private slots:
     void aStoredVerdictTakenUnderTheLiveModelIsReused();
     void aStoredVerdictFromAnotherModelIsScreenedAgain();
     void aStoredVerdictIsNeverTrustedWhileTheBackendIsUnready();
+    void aBackendThatNamesAModelItCannotRunIsStillNotTrusted();
     void overridingMovesTheItemIntoProposed();
     void theReasonIsStatedOnceAndNotAgainAfterAnOverride();
     void overridingTwiceChangesNothingAndSaysNothing();
@@ -64,6 +67,7 @@ private slots:
     void everyRoleIsPaintedAndEveryKindIsNamed();
     void reinstallingTheSameSeamChangesNothing();
     void modelGuardsHold();
+    void oneFakeBackendServesEverySuite();
     void fileScreenMediaReadsAFileAndRefusesAMissingOne();
     void fileScreenMediaDecodesNoFrameAndSeesNoSceneChange();
 };
@@ -629,6 +633,35 @@ void TstScreeningGallery::aStoredVerdictIsNeverTrustedWhileTheBackendIsUnready()
     QCOMPARE(rig.index.get(QStringLiteral("a")).screen->outcome, ScreenOutcome::Proposed);
 }
 
+void TstScreeningGallery::aBackendThatNamesAModelItCannotRunIsStillNotTrusted()
+{
+    // Review round 1. The cache asks the key, never readiness, and the argument
+    // that this is safe was "an unready backend names no model" - a convention
+    // OnnxScreenBackend keeps and that nothing in the seam required. A backend
+    // that goes on naming its model after its runtime is gone would have handed
+    // a stored Proposed verdict straight back to the gallery, which is the one
+    // direction K3 exists to close. The service is the K7 mirror, so it is the
+    // service that empties the key.
+    Rig rig;
+    rig.backend.isReady = false;
+    rig.backend.key = liveKey();
+    CaptureRecord row = photoRow(QStringLiteral("a"), QStringLiteral("2026-10-01"));
+    ScreenVerdict clean;
+    clean.outcome = ScreenOutcome::Proposed;
+    clean.classified = true;
+    clean.model = liveKey();
+    row.screen = clean;
+    rig.stage(row, QByteArray("bytes"));
+
+    rig.vm.screenAll();
+
+    QCOMPARE(rig.vm.proposedCount(), 0);
+    QCOMPARE(rig.vm.heldBackCount(), 1);
+    // And nothing was written back over it: an unready app stamps no verdict.
+    QCOMPARE(rig.index.verdictPasses, 0);
+    QCOMPARE(rig.index.get(QStringLiteral("a")).screen->outcome, ScreenOutcome::Proposed);
+}
+
 void TstScreeningGallery::overridingMovesTheItemIntoProposed()
 {
     Rig rig;
@@ -813,6 +846,35 @@ void TstScreeningGallery::modelGuardsHold()
     QVERIFY(!model->data(model->index(9, 0), Qt::UserRole + 1).isValid());
     QVERIFY(!model->data(model->index(0, 0), Qt::UserRole + 99).isValid());
     QVERIFY(!model->roleNames().isEmpty());
+}
+
+void TstScreeningGallery::oneFakeBackendServesEverySuite()
+{
+    // Review round 1. client/tests/fake/FakeScreenBackend.h was written with
+    // the reason on it - "a second copy of a fake is how two suites start
+    // disagreeing about what a backend does" - and shipped beside three copies
+    // of the same class that were left standing. None of the three answered
+    // modelKey(), so three suites were measuring a backend shape the shipped
+    // fake does not have. A reason in a comment is not a guard; this is.
+    const QDir tests(QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("client/tests")));
+    QVERIFY(tests.exists());
+    const QStringList files = tests.entryList({QStringLiteral("*.cpp")}, QDir::Files);
+    QVERIFY(files.size() > 10);
+    QStringList offenders;
+    for (const QString &name : files) {
+        QFile file(tests.filePath(name));
+        QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(name));
+        // Built in two pieces so the sweep does not report the file it lives in.
+        const QString needle = QStringLiteral("class ") + QStringLiteral("FakeScreenBackend");
+        if (QString::fromUtf8(file.readAll()).contains(needle))
+            offenders.append(name);
+    }
+    QVERIFY2(offenders.isEmpty(),
+             qPrintable(QStringLiteral("a second FakeScreenBackend lives in: ")
+                        + offenders.join(QStringLiteral(", "))));
+    QVERIFY(QFileInfo(QDir(QStringLiteral(TP_REPO_ROOT))
+                          .filePath(QStringLiteral("client/tests/fake/FakeScreenBackend.h")))
+                .isFile());
 }
 
 void TstScreeningGallery::fileScreenMediaReadsAFileAndRefusesAMissingOne()

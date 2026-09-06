@@ -7,6 +7,7 @@ import TripPlanner.LeaveBy
 import TripPlanner.Ports
 import TripPlanner.Pack
 import TripPlanner.Memories
+import TripPlanner.Screening
 import TripPlanner.Skin
 
 TestCase {
@@ -350,6 +351,45 @@ TestCase {
         nav.tabClicked("ports")
         compare(f.leaveByOpen, false)
         compare(f.destination, "ports")
+    }
+
+    // Brief 19 PR 6 review round 1. K10: the verdicts and the overrides go with
+    // the gallery. Back honoured that and the bottom nav did not, so a traveler
+    // who left the gallery by tapping a tab kept both - and an override taken on
+    // one day was still standing the next time the gallery opened, with nothing
+    // asked again. Clearing lives in closeScreening() now, which is the one
+    // function that means the gallery is going away, so every exit clears.
+    SignalSpy {
+        id: screeningSpy
+        target: Screening
+        signalName: "groupsChanged"
+    }
+
+    function test_tab_click_closes_and_clears_the_gallery() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "screening" })
+        verify(f)
+        compare(f.screeningOpen, true)
+        var nav = findNamed(f, "bottomNav")
+        verify(nav)
+        screeningSpy.clear()
+        nav.tabClicked("ports")
+        compare(f.screeningOpen, false)
+        compare(f.screeningDay, "")
+        compare(f.destination, "ports")
+        verify(screeningSpy.count > 0)
+    }
+
+    // Closing a gallery that was never open asks the singleton nothing, so a
+    // tab tap on an ordinary page does not build a screening model to clear.
+    function test_tab_click_with_no_gallery_open_clears_nothing() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        var nav = findNamed(f, "bottomNav")
+        verify(nav)
+        screeningSpy.clear()
+        nav.tabClicked("ports")
+        compare(f.destination, "ports")
+        compare(screeningSpy.count, 0)
     }
 
     function test_page_capture_opens_overlay_not_a_tab() {

@@ -43,6 +43,15 @@ Item {
     }
 
     function closeScreening() {
+        // K10. The verdicts and the overrides go with the gallery, by every way
+        // out of it and not only the one the page owns. The bottom nav and the
+        // action table close it too, and while the clearing lived in Back an
+        // override taken on one day was still standing the next time the
+        // gallery opened. Nothing to close asks the singleton nothing, so an
+        // ordinary tab tap does not build a screening model in order to empty
+        // it.
+        if (frame.screeningOpen)
+            Screening.clear()
         frame.screeningOpen = false
         frame.screeningDay = ""
     }
@@ -296,11 +305,9 @@ Item {
                 else
                     Screening.screenDay(frame.screeningDay)
             }
-            onBackRequested: {
-                // The verdicts and the overrides go with the gallery (K10).
-                Screening.clear()
-                frame.closeScreening()
-            }
+            // The verdicts and the overrides go with the gallery (K10), and
+            // closeScreening() is where that happens for every exit.
+            onBackRequested: frame.closeScreening()
         }
     }
 

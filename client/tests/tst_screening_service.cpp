@@ -12,6 +12,8 @@
 #include "screening/NullScreenBackend.h"
 #include "screening/ScreeningService.h"
 
+#include "fake/FakeScreenBackend.h"
+
 namespace {
 
 QVector<ScreenCategory> allCategories()
@@ -21,25 +23,6 @@ QVector<ScreenCategory> allCategories()
         all.append(static_cast<ScreenCategory>(i));
     return all;
 }
-
-/// Answers exactly what the test told it to, and never opens a file.
-class FakeScreenBackend : public IScreenBackend
-{
-public:
-    bool isReady{false};
-    ScreenReading reading;
-    int calls{0};
-    QByteArray lastImage;
-
-    bool ready() const override { return isReady; }
-
-    ScreenReading classify(const QByteArray &image) override
-    {
-        ++calls;
-        lastImage = image;
-        return reading;
-    }
-};
 
 ScreenReading classified(const QVector<ScreenCategory> &fired)
 {
@@ -71,6 +54,7 @@ private slots:
     void cannotClassifyWithFindingsStillHoldsBack();
     void serviceReadyMirrorsTheBackendAndPassesBytesThrough();
     void aModelKeyIsCompleteOnlyWithAllThreePartsAndNeverMatchesAnUnknown();
+    void anUnreadyServiceNamesNoModelHoweverLoudlyTheBackendNamesOne();
 };
 
 // K3. Nothing here is set by a caller. A struct that forgets to say anything
@@ -321,7 +305,7 @@ void TstScreeningService::serviceReadyMirrorsTheBackendAndPassesBytesThrough()
 
     const QByteArray bytes = QByteArrayLiteral("\x89PNG\r\n\x1a\n");
     service.screen(bytes);
-    QCOMPARE(backend.calls, 1);
+    QCOMPARE(backend.classifyCalls, 1);
     QCOMPARE(backend.lastImage, bytes);
 }
 
@@ -367,6 +351,29 @@ void TstScreeningService::aModelKeyIsCompleteOnlyWithAllThreePartsAndNeverMatche
 
     // The default a zeroed verdict carries.
     QVERIFY(!ScreenVerdict{}.model.isComplete());
+}
+
+void TstScreeningService::anUnreadyServiceNamesNoModelHoweverLoudlyTheBackendNamesOne()
+{
+    // Review round 1. The verdict cache decides on the key alone, so the key
+    // has to carry readiness with it or the two answers can disagree. Leaving
+    // that to each backend's good manners is a rule in prose: OnnxScreenBackend
+    // keeps it, and the next backend - one whose weights were deleted after it
+    // read their sha, say - has nothing stopping it naming a model it can no
+    // longer run. The service is the K7 mirror, so it owns the coupling.
+    FakeScreenBackend backend;
+    backend.key.modelId = QStringLiteral("clip_vision_int8");
+    backend.key.modelSha256 = QString(64, QLatin1Char('a'));
+    backend.key.promptsVersion = QStringLiteral("2026.09.1");
+    ScreeningService service(backend);
+
+    QVERIFY(!service.ready());
+    QVERIFY(!service.modelKey().isComplete());
+    QCOMPARE(service.modelKey().modelId, QString());
+
+    backend.isReady = true;
+    QVERIFY(service.modelKey().isComplete());
+    QCOMPARE(service.modelKey().modelSha256, backend.key.modelSha256);
 }
 
 QTEST_MAIN(TstScreeningService)

@@ -19,6 +19,8 @@
 #include "screening/ScreeningService.h"
 #include "screening/Tier0Screen.h"
 
+#include "fake/FakeScreenBackend.h"
+
 namespace {
 
 /// The nine screens the rule table names, plus the two desktop grabs. The test
@@ -123,23 +125,6 @@ ScreenMetadata screenGrab()
     meta.heightPx = 2532;
     return meta;
 }
-
-/// Answers what the test told it to. Same shape as the PR 1 fake.
-class FakeScreenBackend : public IScreenBackend
-{
-public:
-    bool isReady{false};
-    ScreenReading reading;
-    int calls{0};
-
-    bool ready() const override { return isReady; }
-
-    ScreenReading classify(const QByteArray &) override
-    {
-        ++calls;
-        return reading;
-    }
-};
 
 bool hasCategory(const ScreenVerdict &verdict, ScreenCategory category)
 {
@@ -416,7 +401,7 @@ void TstScreenTier0::tier0NeverUpgradesTheBackendState()
     QVERIFY(!verdict.classified);
     QVERIFY(verdict.outcome == ScreenOutcome::HeldBack);
     QVERIFY(hasCategory(verdict, ScreenCategory::Screenshot));
-    QCOMPARE(backend.calls, 1);
+    QCOMPARE(backend.classifyCalls, 1);
 }
 
 // K5. Tier 0's findings go through the one worst-wins path, so a document the

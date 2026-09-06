@@ -250,6 +250,7 @@ private slots:
     void promotionRefusesUnscreenedAndScanDoesNotScreen();
     void aScreenedVerdictRoundTripsWithTheModelItWasTakenUnder();
     void aVerdictOnARowThatIsNotThereWritesNothing();
+    void aVerdictThatContradictsItselfReadsBackHeldBackAndNotPromotable();
     void aBatchOfVerdictsIsOneWriteAndSkipsWhatIsNotThere();
     void commitFilePosterOkMediaWriteFailsRemovesPoster();
     void commitFileSaveFalseRemovesMediaAndPoster();
@@ -1615,6 +1616,67 @@ void TstCaptureIndex::aScreenedVerdictRoundTripsWithTheModelItWasTakenUnder()
     QVERIFY(reopened.setScreenVerdict(kPhotoId, clean));
     QVERIFY(reopened.canPromote(kPhotoId));
     QCOMPARE(reopened.get(kPhotoId).screenState, QStringLiteral("screened"));
+}
+
+void TstCaptureIndex::aVerdictThatContradictsItselfReadsBackHeldBackAndNotPromotable()
+{
+    // Review round 1. Two facts about the same decision live on the row: the
+    // verdict under `screen`, and the Brief 15 `screened` / `screen_state` pair
+    // that canPromote() reads. The loader already refuses a Proposed verdict
+    // that carries a category - and refused it while leaving `screen_state`
+    // saying `screened`, so the row read as held back and promotable at the
+    // same time. Whichever of the two a later caller believed decided whether
+    // the item could be shared.
+    //
+    // The pair is derived from the verdict on the way in now, by the same
+    // function that derives it on the way out, so there is one home for the
+    // rule and no way for the two to disagree. A Proposed verdict that nothing
+    // classified is the same contradiction as a Proposed verdict that fired:
+    // ScreeningService can produce neither, so a file carrying one was written
+    // by something else, and something else is not a reason to call an item
+    // clean.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakePlatformServices platform;
+
+    ScreenModelKey key;
+    key.modelId = QStringLiteral("clip_vision_int8");
+    key.modelSha256 = QString(64, QLatin1Char('d'));
+    key.promptsVersion = QStringLiteral("2026.09.1");
+
+    CaptureRecord second = samplePhoto();
+    second.id = QStringLiteral("c0ffee00-0000-4000-8000-0000000000b2");
+    {
+        FileCaptureIndex idx(tmp.path(), platform);
+        QVERIFY(idx.append(samplePhoto()));
+        QVERIFY(idx.append(second));
+
+        // Proposed, and nothing ever classified it.
+        ScreenVerdict unclassified;
+        unclassified.outcome = ScreenOutcome::Proposed;
+        unclassified.classified = false;
+        unclassified.model = key;
+        QVERIFY(idx.setScreenVerdict(kPhotoId, unclassified));
+
+        // Proposed, and a category fired.
+        ScreenVerdict contradictory;
+        contradictory.outcome = ScreenOutcome::Proposed;
+        contradictory.classified = true;
+        contradictory.categories = {ScreenCategory::Medical};
+        contradictory.model = key;
+        QVERIFY(idx.setScreenVerdict(second.id, contradictory));
+    }
+
+    FileCaptureIndex reopened(tmp.path(), platform);
+    for (const QString &id : {kPhotoId, second.id}) {
+        const CaptureRecord back = reopened.get(id);
+        QVERIFY2(back.screen.has_value(), qPrintable(id));
+        QCOMPARE(back.screen->outcome, ScreenOutcome::HeldBack);
+        // The pair follows the verdict, so nothing reads this row as shareable.
+        QCOMPARE(back.screenState, QStringLiteral("held_back"));
+        QCOMPARE(back.screened, true);
+        QVERIFY(!reopened.canPromote(id));
+    }
 }
 
 void TstCaptureIndex::aVerdictOnARowThatIsNotThereWritesNothing()

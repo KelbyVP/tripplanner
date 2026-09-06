@@ -19,27 +19,9 @@
 #include "screening/Tier0Screen.h"
 #include "screening/VideoSampler.h"
 
+#include "fake/FakeScreenBackend.h"
+
 namespace {
-
-/// Answers per image when the test says so, and the same thing otherwise.
-class FakeScreenBackend : public IScreenBackend
-{
-public:
-    bool isReady{false};
-    ScreenReading reading;
-    QHash<QByteArray, ScreenReading> perImage;
-    int calls{0};
-    QVector<QByteArray> seen;
-
-    bool ready() const override { return isReady; }
-
-    ScreenReading classify(const QByteArray &image) override
-    {
-        ++calls;
-        seen.append(image);
-        return perImage.contains(image) ? perImage.value(image) : reading;
-    }
-};
 
 ScreenReading classified(const QVector<ScreenCategory> &fired)
 {
@@ -322,7 +304,7 @@ void TstVideoSampler::everySampledFrameReachesTheBackendOnce()
     ScreeningService service(backend);
 
     const ScreenVerdict clip = service.screenClip(frames, ScreenMetadata{});
-    QCOMPARE(backend.calls, times.size());
+    QCOMPARE(backend.classifyCalls, times.size());
     QCOMPARE(backend.seen, frames);
     QVERIFY(clip.outcome == ScreenOutcome::Proposed);
 }
@@ -427,7 +409,7 @@ void TstVideoSampler::anEmptyFrameSetStillNamesTheClipsOwnReason()
     const ScreenVerdict grab = service.screenClip({}, screenGrab());
     QVERIFY(grab.outcome == ScreenOutcome::HeldBack);
     QVERIFY(!grab.classified);
-    QCOMPARE(backend.calls, 0);
+    QCOMPARE(backend.classifyCalls, 0);
     QVERIFY(grab.reason.has_value());
     QVERIFY(*grab.reason == ScreenCategory::Screenshot);
 
@@ -468,7 +450,7 @@ void TstVideoSampler::anUnreadyBackendNeverProposesAClip()
     QVERIFY(clip.outcome == ScreenOutcome::HeldBack);
     QVERIFY(clip.classified);
     QVERIFY(clip.categories.isEmpty());
-    QCOMPARE(backend.calls, 6);
+    QCOMPARE(backend.classifyCalls, 6);
     QVERIFY(!service.ready());
 }
 
