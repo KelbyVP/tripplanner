@@ -5,6 +5,7 @@
 #include "platform/IPlatformServices.h"
 #include "screening/ScreeningService.h"
 
+#include <QDate>
 #include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
@@ -23,6 +24,11 @@ const ScreeningService *g_productionScreening = nullptr;
 QString wordCountEmpty()
 {
     return QStringLiteral("Nothing captured.");
+}
+
+bool isIsoDay(const QString &dayDate)
+{
+    return dayDate.size() == 10 && QDate::fromString(dayDate, Qt::ISODate).isValid();
 }
 
 } // namespace
@@ -470,12 +476,14 @@ void MemoriesViewModel::openTrash()
 {
     m_trashOpen = true;
     emit trashOpenChanged();
+    clearSelection();
 }
 
 void MemoriesViewModel::closeTrash()
 {
     m_trashOpen = false;
     emit trashOpenChanged();
+    clearSelection();
 }
 
 void MemoriesViewModel::openConfirm()
@@ -672,6 +680,8 @@ void MemoriesViewModel::shareDay(const QString &dayDate)
 
 void MemoriesViewModel::chooseDay(const QString &id, const QString &dayDate)
 {
+    if (id.isEmpty() || !isIsoDay(dayDate))
+        return;
     for (ScanOffer &offer : m_offers) {
         if (offer.key != id)
             continue;
@@ -687,6 +697,8 @@ void MemoriesViewModel::chooseDay(const QString &id, const QString &dayDate)
 
 void MemoriesViewModel::useForNext(const QString &id, const QString &dayDate)
 {
+    if (!isIsoDay(dayDate))
+        return;
     m_useForNextDay = dayDate;
     m_useForNextLeft = 7;
     chooseDay(id, dayDate);
@@ -756,6 +768,10 @@ void MemoriesViewModel::rebuild()
         row.kind = rec.kind;
         row.isTrash = true;
         row.kindLabel = kindLabelOf(rec.kind);
+        row.caption = rec.caption;
+        if (row.caption.isEmpty())
+            row.caption = row.kindLabel;
+        row.dayDate = rec.dayDate;
         row.trashLeaveLine = leaveLineOf(rec.trashAfter);
         trashRows.append(row);
     }

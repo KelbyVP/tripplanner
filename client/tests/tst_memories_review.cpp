@@ -2,6 +2,7 @@
 
 #include <QtTest>
 #include <QDateTime>
+#include <QFile>
 #include <QTimeZone>
 
 #include "fake/FakeCaptureIndex.h"
@@ -15,6 +16,8 @@ private slots:
     void confirmTrashThenRestore();
     void refreshPurgesExpired();
     void fileUrlRejectsNonFile();
+    void trashOpenBindsTrashItems();
+    void restoreActsOnATrashRow();
 };
 
 void TstMemoriesReview::confirmTrashThenRestore()
@@ -77,6 +80,35 @@ void TstMemoriesReview::fileUrlRejectsNonFile()
     QVERIFY(vm.selectedSource().startsWith(QLatin1String("file:"))
             || vm.selectedSource().isEmpty());
     QVERIFY(!vm.selectedSource().startsWith(QLatin1String("http")));
+}
+
+void TstMemoriesReview::trashOpenBindsTrashItems()
+{
+    QFile screen(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/client/qml/MemoriesScreen.qml"));
+    QVERIFY(screen.open(QIODevice::ReadOnly));
+    const QByteArray qml = screen.readAll();
+    QVERIFY2(qml.contains("Memories.trashItems"),
+             "when trashOpen the list must bind trashItems, not items");
+    QVERIFY2(qml.contains("Memories.closeTrash()"),
+             "closeTrash must be reachable from QML");
+}
+
+void TstMemoriesReview::restoreActsOnATrashRow()
+{
+    QFile detail(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/app/qml/components/MemoryDetail.qml"));
+    QVERIFY(detail.open(QIODevice::ReadOnly));
+    const QByteArray qml = detail.readAll();
+    const int at = qml.indexOf("Memories.restoreLabel");
+    QVERIFY(at >= 0);
+    const int clicked = qml.indexOf("restoreSelected()", at);
+    QVERIFY(clicked > at);
+    const QByteArray block = qml.mid(at - 120, clicked - (at - 120));
+    QVERIFY2(!block.contains("visible: Memories.trashOpen"),
+             "restore on trashOpen shows on a visible row, not a trash row");
+    QVERIFY2(block.contains("Memories.trashLeaveLine"),
+             "restore must follow a trash row");
 }
 
 QTEST_MAIN(TstMemoriesReview)

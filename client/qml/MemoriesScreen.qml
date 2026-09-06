@@ -6,7 +6,7 @@ import TripPlanner.Skin
 Item {
     id: screen
     objectName: "memoriesScreen"
-    readonly property bool showingEmpty: !Memories.hasItems
+    readonly property bool showingEmpty: !Memories.hasItems && !Memories.trashOpen
 
     Rectangle {
         anchors.fill: parent
@@ -52,7 +52,7 @@ Item {
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
         anchors.topMargin: 32
-        visible: !screen.showingEmpty
+        visible: Memories.hasItems || Memories.trashOpen || Memories.trashLabel.length > 0
         spacing: 8
 
         Text {
@@ -64,8 +64,9 @@ Item {
             font.pixelSize: Theme.sp(14)
             visible: Memories.trashLabel.length > 0
             MouseArea {
+                objectName: "memoriesTrashTap"
                 anchors.fill: parent
-                onClicked: Memories.openTrash()
+                onClicked: Memories.trashOpen ? Memories.closeTrash() : Memories.openTrash()
             }
         }
 
@@ -85,7 +86,7 @@ Item {
             width: parent.width
             height: parent.height - y
             clip: true
-            model: Memories.items
+            model: Memories.trashOpen ? Memories.trashItems : Memories.items
             boundsBehavior: Flickable.StopAtBounds
 
             delegate: Item {
@@ -97,6 +98,7 @@ Item {
                 required property string dayDate
                 required property bool isHeader
                 required property string durationLine
+                required property string trashLeaveLine
 
                 width: list.width
                 height: row.isHeader ? 28 : Theme.diaryRowHeight
@@ -113,7 +115,7 @@ Item {
                     visible: !row.isHeader
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
-                    text: row.caption
+                    text: row.trashLeaveLine.length > 0 ? row.trashLeaveLine : row.caption
                     color: Skin.ink
                     font.family: Skin.fontSans
                     font.pixelSize: Theme.sp(16)
@@ -124,6 +126,26 @@ Item {
                     anchors.fill: parent
                     enabled: !row.isHeader
                     onClicked: Memories.select(row.id)
+                }
+
+                Text {
+                    objectName: "memoriesRestore"
+                    visible: Memories.trashOpen && !row.isHeader
+                    z: 1
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Memories.restoreLabel
+                    color: Skin.ink
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(14)
+                    MouseArea {
+                        objectName: "memoriesRestoreTap"
+                        anchors.fill: parent
+                        onClicked: {
+                            Memories.select(row.id)
+                            Memories.restoreSelected()
+                        }
+                    }
                 }
             }
         }

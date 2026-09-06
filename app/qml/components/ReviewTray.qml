@@ -78,18 +78,6 @@ Item {
                     color: Skin.muted
                     font.pixelSize: Theme.sp(12)
                 }
-                Text {
-                    objectName: "chooseDayControl"
-                    visible: row.needsDay
-                    text: Memories.chooseDayLabel
-                    color: Skin.ink
-                    font.pixelSize: Theme.sp(14)
-                    MouseArea {
-                        objectName: "chooseDayTap"
-                        anchors.fill: parent
-                        onClicked: Memories.chooseDay(row.id, row.dayDate)
-                    }
-                }
             }
 
             Row {
@@ -135,7 +123,7 @@ Item {
                     text: Memories.useForNextLabel
                     color: Skin.ink
                     font.pixelSize: Theme.sp(12)
-                    visible: row.needsDay
+                    visible: row.dayDate.length === 10
                     MouseArea {
                         anchors.fill: parent
                         onClicked: Memories.useForNext(row.id, row.dayDate)

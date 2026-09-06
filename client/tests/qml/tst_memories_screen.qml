@@ -12,6 +12,7 @@ TestCase {
 
     function cleanup() {
         Memories.closeSearch()
+        Memories.closeTrash()
     }
 
     Component {
@@ -65,5 +66,28 @@ TestCase {
         var list = findNamed(item, "memoriesList")
         verify(list)
         compare(list.model, Memories.items)
+    }
+
+    function test_trash_open_binds_trash_items() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var list = findNamed(item, "memoriesList")
+        verify(list)
+        compare(list.model, Memories.items)
+        Memories.openTrash()
+        compare(list.model, Memories.trashItems)
+        Memories.closeTrash()
+        compare(list.model, Memories.items)
+    }
+
+    function test_close_trash_is_reachable() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var tap = findNamed(item, "memoriesTrashTap")
+        verify(tap)
+        Memories.openTrash()
+        compare(Memories.trashOpen, true)
+        tap.clicked(null)
+        compare(Memories.trashOpen, false)
     }
 }

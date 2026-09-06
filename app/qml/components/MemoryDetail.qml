@@ -68,6 +68,7 @@ Item {
 
         Text {
             objectName: "memoryTrashAction"
+            visible: Memories.trashLeaveLine.length === 0
             text: Memories.trashAction
             color: Skin.penRed
             font.pixelSize: Theme.sp(14)
@@ -89,7 +90,8 @@ Item {
         }
 
         Text {
-            visible: Memories.trashOpen
+            objectName: "memoryRestore"
+            visible: Memories.trashLeaveLine.length > 0
             text: Memories.restoreLabel
             color: Skin.ink
             font.pixelSize: Theme.sp(14)

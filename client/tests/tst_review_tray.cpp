@@ -26,6 +26,10 @@ private slots:
     void bannerAndMemoriesTabOpenTheTray();
     void dayChipsIsAModelRole();
     void needsDayHeaderChoosesADay();
+    void needsDayHeaderDoesNotStampNeedsADay();
+    void chooseDayWithIsoStampsTheOffer();
+    void useForNextWithEmptyDayLeavesNeedsDay();
+    void useForNextStaysHiddenUntilADayExists();
     void singletonListViewsCarryObjectName();
 };
 
@@ -210,10 +214,8 @@ void TstReviewTray::needsDayHeaderChoosesADay()
                + QStringLiteral("/app/qml/components/ReviewTray.qml"));
     QVERIFY(tray.open(QIODevice::ReadOnly));
     const QByteArray qml = tray.readAll();
-    QVERIFY2(qml.contains("Memories.chooseDayLabel"),
-             "Needs-a-day header must bind Choose-a-day, not a QML literal");
-    QVERIFY2(qml.contains("Memories.chooseDay("),
-             "the Choose-a-day control must call chooseDay");
+    QVERIFY2(qml.contains("Memories.chooseDay(row.id, modelData)"),
+             "a chip tap with ISO must call chooseDay");
     QVERIFY2(qml.contains("row.dayChips"),
              "Needs-a-day tiles must paint the dayChips role");
     QVERIFY2(qml.contains("row.preselected"),
@@ -222,6 +224,120 @@ void TstReviewTray::needsDayHeaderChoosesADay()
              "Approve/Share must not paint on the Needs-a-day header");
     QVERIFY2(qml.contains("Memories.approveDay(row.dayDate)"),
              "dated headers still approve");
+}
+
+void TstReviewTray::needsDayHeaderDoesNotStampNeedsADay()
+{
+    QFile tray(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/components/ReviewTray.qml"));
+    QVERIFY(tray.open(QIODevice::ReadOnly));
+    const QByteArray qml = tray.readAll();
+    const int headerAt = qml.indexOf("visible: row.isHeader");
+    QVERIFY(headerAt >= 0);
+    const int tilesAt = qml.indexOf("visible: !row.isHeader", headerAt);
+    QVERIFY(tilesAt > headerAt);
+    const QByteArray header = qml.mid(headerAt, tilesAt - headerAt);
+    QVERIFY2(!header.contains("Memories.chooseDay("),
+             "the Needs-a-day header cannot name an offer; chips choose the day");
+    QVERIFY2(!header.contains("chooseDayTap"),
+             "do not leave a header button that looks live and writes nothing");
+
+    ScanOffer offer;
+    offer.key = QStringLiteral("k1");
+    offer.bind.needsDay = true;
+    MemoriesViewModel vm(nullptr);
+    vm.setOffers({offer});
+    vm.chooseDay(QStringLiteral(""), QStringLiteral("Needs a day"));
+    vm.chooseDay(QStringLiteral(""), QStringLiteral("2026-10-01"));
+    vm.chooseDay(QStringLiteral("k1"), QStringLiteral("Needs a day"));
+    QAbstractItemModel *model = vm.tray();
+    bool stillNeeds = false;
+    QString stamped;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const QModelIndex idx = model->index(i, 0);
+        if (model->data(idx, MemoryListModel::IsHeaderRole).toBool())
+            continue;
+        if (model->data(idx, MemoryListModel::IdRole).toString() != QLatin1String("k1"))
+            continue;
+        stillNeeds = model->data(idx, MemoryListModel::NeedsDayRole).toBool();
+        stamped = model->data(idx, MemoryListModel::DayDateRole).toString();
+    }
+    QVERIFY2(stillNeeds, "chooseDay must not stamp Needs a day onto an offer");
+    QVERIFY(stamped != QStringLiteral("Needs a day"));
+}
+
+void TstReviewTray::chooseDayWithIsoStampsTheOffer()
+{
+    ScanOffer offer;
+    offer.key = QStringLiteral("k1");
+    offer.bind.needsDay = true;
+    ShortlistChip chip;
+    chip.dayDate = QStringLiteral("2026-10-01");
+    offer.shortlist.chips.append(chip);
+    MemoriesViewModel vm(nullptr);
+    vm.setOffers({offer});
+    vm.chooseDay(QStringLiteral("k1"), QStringLiteral("2026-10-01"));
+    QAbstractItemModel *model = vm.tray();
+    bool stillNeeds = true;
+    QString stamped;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const QModelIndex idx = model->index(i, 0);
+        if (model->data(idx, MemoryListModel::IsHeaderRole).toBool())
+            continue;
+        if (model->data(idx, MemoryListModel::IdRole).toString() != QLatin1String("k1"))
+            continue;
+        stillNeeds = model->data(idx, MemoryListModel::NeedsDayRole).toBool();
+        stamped = model->data(idx, MemoryListModel::DayDateRole).toString();
+    }
+    QVERIFY(!stillNeeds);
+    QCOMPARE(stamped, QStringLiteral("2026-10-01"));
+}
+
+void TstReviewTray::useForNextWithEmptyDayLeavesNeedsDay()
+{
+    QVector<ScanOffer> offers;
+    for (int i = 0; i < 10; ++i) {
+        ScanOffer offer;
+        offer.key = QStringLiteral("k%1").arg(i);
+        offer.bind.needsDay = true;
+        offers.append(offer);
+    }
+    MemoriesViewModel vm(nullptr);
+    vm.setOffers(offers);
+    vm.useForNext(QStringLiteral("k0"), QString());
+    int stillNeeds = 0;
+    int datedEmpty = 0;
+    for (int i = 0; i < vm.tray()->rowCount(); ++i) {
+        const QModelIndex idx = vm.tray()->index(i, 0);
+        if (vm.tray()->data(idx, MemoryListModel::IsHeaderRole).toBool())
+            continue;
+        if (vm.tray()->data(idx, MemoryListModel::NeedsDayRole).toBool())
+            ++stillNeeds;
+        else if (vm.tray()->data(idx, MemoryListModel::DayDateRole).toString().isEmpty())
+            ++datedEmpty;
+    }
+    QCOMPARE(stillNeeds, 10);
+    QCOMPARE(datedEmpty, 0);
+}
+
+void TstReviewTray::useForNextStaysHiddenUntilADayExists()
+{
+    QFile tray(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/components/ReviewTray.qml"));
+    QVERIFY(tray.open(QIODevice::ReadOnly));
+    const QByteArray qml = tray.readAll();
+    const int useAt = qml.indexOf("Memories.useForNextLabel");
+    QVERIFY(useAt >= 0);
+    const int clicked = qml.indexOf("useForNext(", useAt);
+    QVERIFY(clicked > useAt);
+    const QByteArray block = qml.mid(useAt, qml.indexOf('}', clicked) - useAt + 1);
+    QVERIFY2(block.contains("row.dayDate.length"),
+             "useForNext must stay hidden until the tile has a real day");
+    QVERIFY2(block.contains("Memories.useForNext(row.id, row.dayDate)"),
+             "useForNext must pass the tile's day, not a QML-computed date");
+    QVERIFY2(!block.contains("visible: row.needsDay\n")
+                 && !block.contains("visible: row.needsDay\r"),
+             "a needs-day tile has an empty dayDate; that control would stamp empty");
 }
 
 void TstReviewTray::singletonListViewsCarryObjectName()
