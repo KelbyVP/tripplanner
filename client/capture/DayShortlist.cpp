@@ -81,6 +81,13 @@ void finishSurface(DayShortlist *o, bool jumpSplit)
     o->preselected = leader;
 }
 
+// Reader only, and the one place in the app that may still name `gnss`. W5 was
+// struck on 2026-09-06, so nothing writes that value any more; rows an earlier
+// build already appended to clocks[] carry it, and demoting them to untrusted
+// on read would rewrite history the ledger actually recorded. The ranking also
+// still has to order `network_time` and `user_confirmed` against `none`.
+// tst_clock_anchor::noCapturePathCanSetGnssTrust cites this file by path and
+// fails if the literal leaves it, or if any producer names it again.
 int trustRank(const QString &src)
 {
     if (src == QLatin1String("gnss"))

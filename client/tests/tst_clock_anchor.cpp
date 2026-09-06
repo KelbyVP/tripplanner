@@ -103,8 +103,7 @@ private slots:
     void escapeWorkedExampleIsPlusOneHour();
     void constantBootWallAcrossTenAnchors();
     void oneRowPerOpenCaptureAndFix();
-    void gnssEchoEqualIsNone();
-    void gnssOffset250IsGnss();
+    void noCapturePathCanSetGnssTrust();
     void windowsJumpRungsUnavailable();
     void unbiasedCallIsForbiddenEverywhere();
     void stubMonotonicUsesInterruptTime();
@@ -211,33 +210,71 @@ void TstClockAnchor::oneRowPerOpenCaptureAndFix()
 
     CaptureCoords c{44.65, -63.57};
     h.location.setCoords(c);
-    h.location.setFixTimestampMs(h.clock.utc.toMSecsSinceEpoch() + 250);
     h.cap.notePositionFix();
     QCOMPARE(anchorCount(h.index), 3);
 }
 
-void TstClockAnchor::gnssEchoEqualIsNone()
+// W5, struck on 2026-09-06 rather than measured. A position fix reaches this
+// app through QGeoPositionInfo::timestamp(), which on Android carries the
+// Location object's getTime() -- a field the platform fills from the system
+// clock. Qt Positioning exposes no raw GNSS clock, so that stamp confirms the
+// wall clock against itself and can never corroborate it. No capture path may
+// stamp `gnss` on an anchor, and the API surface that carried the value is
+// gone, so there is nothing left to pass. Rung A2 (EXIF GPSDateStamp with
+// GPSTimeStamp, GPS time by definition) stays the GPS route, and evidence 5b
+// rides on A2, never on Qt Positioning.
+//
+// The old echo guard -- reject a fix whose stamp equals wall_ms to the
+// millisecond -- went with it. It was a millisecond-exact equality against a
+// field that is a SNAPSHOT of the system clock taken at fix time, so it read
+// as corroboration precisely when the copy was a few seconds stale, which is
+// the ordinary case. A guard that passes the case it exists to catch is worse
+// than no rung at all.
+void TstClockAnchor::noCapturePathCanSetGnssTrust()
 {
     Harness h;
-    const qint64 wall = h.clock.utc.toMSecsSinceEpoch();
-    h.location.setFixTimestampMs(wall);
     CaptureCoords c{44.65, -63.57};
     h.location.setCoords(c);
     h.cap.notePositionFix();
     QCOMPARE(anchorCount(h.index), 1);
-    QCOMPARE(h.index.listClocks().at(0).trustedSource, QStringLiteral("none"));
-}
+    const ClockObservation row = h.index.listClocks().at(0);
+    QCOMPARE(row.trustedSource, QStringLiteral("none"));
+    QCOMPARE(row.trustedMs, qint64(0));
+    QCOMPARE(row.uncertaintyMs, qint64(0));
 
-void TstClockAnchor::gnssOffset250IsGnss()
-{
-    Harness h;
-    const qint64 wall = h.clock.utc.toMSecsSinceEpoch();
-    h.location.setFixTimestampMs(wall + 250);
-    CaptureCoords c{44.65, -63.57};
-    h.location.setCoords(c);
-    h.cap.notePositionFix();
-    QCOMPARE(anchorCount(h.index), 1);
-    QCOMPARE(h.index.listClocks().at(0).trustedSource, QStringLiteral("gnss"));
+    // Asserted off the source, not off the comment above. One reader keeps the
+    // value, because a row an earlier build already wrote must still rank; a
+    // producer anywhere is a regression.
+    const QString allowed = QStringLiteral("client/capture/DayShortlist.cpp");
+    QVERIFY2(readRepo(allowed).contains("\"gnss\""),
+             "the cited reader must still name the value it is cited for");
+    const QStringList dirs{QStringLiteral("client/capture"),
+                           QStringLiteral("client/platform"),
+                           QStringLiteral("app")};
+    const QDir repo(QStringLiteral(TP_REPO_ROOT));
+    for (const QString &dir : dirs) {
+        QDirIterator it(repo.filePath(dir),
+                        QStringList() << QStringLiteral("*.cpp") << QStringLiteral("*.h"),
+                        QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            const QString rel = repo.relativeFilePath(path);
+            if (rel == allowed)
+                continue;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+                continue;
+            QVERIFY2(!file.readAll().contains("\"gnss\""),
+                     qPrintable(rel + QStringLiteral(" names the struck trusted source")));
+        }
+    }
+
+    QVERIFY2(!readRepo(QStringLiteral("client/capture/CaptureSources.h"))
+                  .contains("fixTimestampMs"),
+             "no seam may carry a position timestamp into the ledger");
+    QVERIFY2(!readRepo(QStringLiteral("client/capture/QtLocationSource.cpp"))
+                  .contains("getTime"),
+             "the Android build must not read the system-filled fix time");
 }
 
 // The SHIPPED state: a build that has recorded no sleep runs R0, R3, R4, R6.
@@ -298,8 +335,13 @@ void TstClockAnchor::fileIndexRoundTripsAnchor()
     platform.setBootId(QStringLiteral("boot-a"));
     platform.setMonotonicMs(51'240'000);
     FileCaptureIndex idx(tmp.path(), platform);
-    ClockAnchor a = sampleAnchor(platform, 1'791'668'400'000, -180, -180,
-                                 1'791'668'399'750, QStringLiteral("gnss"), 250);
+    // A row an earlier build wrote, carrying the struck source. The ledger must
+    // still read it back exactly: W5 stops the app producing `gnss`, it does
+    // not license rewriting rows that already say it.
+    ClockAnchor a = sampleAnchor(platform, 1'791'668'400'000, -180, -180);
+    a.trustedMs = 1'791'668'399'750;
+    a.trustedSource = QStringLiteral("gnss");
+    a.uncertaintyMs = 250;
     QVERIFY(idx.appendClock(clockFromAnchor(a)));
     FileCaptureIndex loaded(tmp.path(), platform);
     const QVector<ClockAnchor> back = anchorsFromClocks(loaded.listClocks());
@@ -327,7 +369,6 @@ void TstClockAnchor::coverageControllerAndIndex()
 
     CaptureCoords c{44.65, -63.57};
     h.location.setCoords(c);
-    h.location.setFixTimestampMs(0);
     h.cap.setSources(&h.media, nullptr, &h.location, &h.storage);
     h.cap.setPlatform(&h.platform);
     h.cap.notePositionFix();

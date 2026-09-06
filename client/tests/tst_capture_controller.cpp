@@ -485,7 +485,8 @@ void TstCaptureController::wireProductionPlantsNoFakeAndMainConstructsGraph()
     QVERIFY(!gnss.coords().has_value());
     QCOMPARE(gnss.accuracyM(), 0.0);
     QVERIFY(gnss.placeName().isEmpty());
-    QCOMPARE(gnss.fixTimestampMs(), 0);
+    // The source reports a place, not an instant. W5 struck the timestamp seam
+    // on 2026-09-06; tst_clock_anchor::noCapturePathCanSetGnssTrust guards it.
 
     CaptureController bare(nullptr);
     FakeLocationSource stored;

@@ -403,9 +403,9 @@ every row the traveler declined.
       "boot_id": "b7f2c1d0-...",
       "mono_ms": 51240000,
       "wall_ms": 1791668400000,
-      "trusted_ms": 1791668399820,
-      "trusted_source": "gnss",
-      "uncertainty_ms": 250,
+      "trusted_ms": 0,
+      "trusted_source": "none",
+      "uncertainty_ms": 0,
       "tz_offset_min": -180,
       "ship_offset_min": -180
     }
@@ -418,8 +418,11 @@ and it omits `row_kind` or sets it to `observation`. An **anchor** row sets `row
 and carries the eight fields above. **This is the same array and the same ledger. K39 adds no
 store**, so the Phase 5 step 5.4 import still asserts one `clocks[]` count before and after.
 
-`trusted_source`: `gnss` | `network_time` | `user_confirmed` | `none`. `mono_ms` counts time while
-the device sleeps; the forbidden calls are named in **K39** section 1.
+`trusted_source`: `gnss` | `network_time` | `user_confirmed` | `none`. **The app writes only `none`**
+— W5 struck `gnss` on 2026-09-06 and the other two have no producer — so the anchor above shows what
+a real row looks like. The full set stays in the reader, because a row an earlier build wrote may
+say `gnss` and the ranking of section 3 still has to order it. `mono_ms` counts time while the
+device sleeps; the forbidden calls are named in **K39** section 1.
 
 `backup` enum: `local_only` | `pending` | `uploaded` | `pending_too_large` | `failed`. This brief writes **`local_only` only**. `pending_too_large` is reserved for a later traveler drain of video. Do not write `pending` here (that would imply a drain).
 
@@ -1289,9 +1292,11 @@ vendor claim. A handset test would restate a question the research already answe
 handles the handsets nobody tested**, and section 8 gives that argument in full. Nothing in the
 ladder changed to permit this closure.
 
-**Ranking of the remaining work. W5 is the only one left, and it decides how strong the GNSS anchor
-can be.** W1 closed on 2026-09-03; it tuned a suggestion and found two shipped defects on the way.
-W3 closed on 2026-09-06 by taking the guard rather than waiting for a purge.
+**No work item remains. W5 closed on 2026-09-06 by striking its rung**, which is the answer the row
+itself predicted: Qt Positioning hands back the platform's system-clock copy and no raw GNSS clock,
+so `trusted_source = gnss` leaves the app and **rung A2 is the only GPS route**. W1 closed on
+2026-09-03; it tuned a suggestion and found two shipped defects on the way. W3 closed on 2026-09-06
+by taking the guard rather than waiting for a purge.
 
 **W4 closed on 2026-09-06, and it closed by mechanism rather than by a lab step.** The documented
 half settled on 2026-09-03 — `QueryInterruptTime` includes sleep, which is what K39 needs — and three
@@ -1335,7 +1340,7 @@ An anchor row carries eight fields:
 | `mono_ms` | Monotonic milliseconds since boot. **It must count time while the device sleeps.** |
 | `wall_ms` | The device wall clock, in milliseconds since the Unix epoch. |
 | `trusted_ms` | The last instant the device knew for certain, or 0. |
-| `trusted_source` | `gnss` \| `network_time` \| `user_confirmed` \| `none`. |
+| `trusted_source` | `gnss` \| `network_time` \| `user_confirmed` \| `none`. **This app writes `none` and nothing else** (W5, 2026-09-06); the rest is read-side vocabulary. |
 | `uncertainty_ms` | The bound on `trusted_ms`. Larger means less trust. |
 | `tz_offset_min` | The device zone offset at the moment of the anchor. |
 | `ship_offset_min` | The **K9** ship offset for the visible day, or absent. |
@@ -1433,7 +1438,7 @@ on 2026-08-15, and **K38** section 8 carries the risk as a design guarantee inst
 | Rung | What answers | Result |
 |---|---|---|
 | **R0** | **A self-dating file.** EXIF `DateTimeOriginal` with `OffsetTimeOriginal`; or `GPSDateStamp` with `GPSTimeStamp`; or a container key that carries an explicit offset. | **Exact.** The ledger is never consulted, because the file carries its own offset. |
-| **R1** | **An epoch timestamp inside a trusted no-jump bracket.** Two anchors with equal `boot_wall`, and at least one of them with a trusted source. | **Exact to the recorded `uncertainty_ms`.** |
+| **R1** | **An epoch timestamp inside a trusted no-jump bracket.** Two anchors with equal `boot_wall`, and at least one of them with a trusted source. **No producer writes a trusted source today** — W5 struck the only candidate on 2026-09-06 — so a bracket that would reach R1 reaches R2 instead, and this rung waits on a future source. See section 9. | **Exact to the recorded `uncertainty_ms`.** |
 | **R2** | **An epoch timestamp inside an untrusted no-jump bracket.** The clock did not move; nothing proves it was right. | **An estimate.** |
 | **R3** | **The invariant-day test.** Map the reading under every candidate offset. | When every candidate lands on one trip day, **publish the day as a fact and leave the ship-clock hour blank**. |
 | **R4** | **The anchor-recorded zone.** The zones the bracketing anchors recorded. | Agreeing zones give one candidate. Differing zones give two. |
@@ -1467,7 +1472,9 @@ Weight order, applied in sequence:
 
 1. The larger share of the bracket's monotonic span that produces this day.
 2. The lower `uncertainty_ms` on the anchor that produced it.
-3. `trusted_source` ranked `gnss` > `network_time` > `user_confirmed` > `none`.
+3. `trusted_source` ranked `gnss` > `network_time` > `user_confirmed` > `none`. Read-side only since
+   W5 (2026-09-06): this app writes `none`, so today the step is a no-op that a row from an older
+   build, or a later trusted source, can still make matter.
 4. The earlier day, so a tie resolves the same way on every run.
 
 ##### The candidate offsets come from the anchors, never from the itinerary
@@ -1702,13 +1709,41 @@ met.
 | # | Question | Why it matters |
 |---|---|---|
 | **W4** | **CLOSED 2026-09-06.** ~~Does `QueryInterruptTime()` include suspend time on Windows?~~ Documented yes (2026-09-03); the question read *"exclude"* until that date, and that was inverted. The measurement is no longer owed to a person: the app takes it. | The whole design of section 1 rests on a monotonic clock that counts sleep. The discriminating test needs no suspend — `QueryInterruptTime` minus `QueryUnbiasedInterruptTime` *is* the sleep accumulated since boot — and `SleepProbe` now runs exactly that at startup and on every resume, keeps the largest reading it has ever seen in `sleep_evidence`, and `clockJumpRungsAvailable()` answers from it. **R1, R2 and R5 open on a machine the first time it sleeps for a minute, and not before.** See "W4, as closed" below. |
-| **W5** | **What is the Qt Positioning path to a satellite-derived timestamp on Android?** | Evidence **5b** and `trusted_source = gnss` both need a timestamp that came from the satellites, not from the system clock. If Qt Positioning exposes only the system-filled field, the strongest evidence in this section is unavailable and rung A2 stays the only GPS route. |
+| **W5** | **CLOSED on 2026-09-06, decided rather than measured. The rung is struck.** ~~What is the Qt Positioning path to a satellite-derived timestamp on Android?~~ There is none. `QGeoPositionInfo::timestamp()` on Android carries the `Location` object's time field, which the platform fills from the **system clock**, and Qt exposes no raw GNSS clock anywhere on its API surface. That is a property of the API, not of a handset, so **no device could ever have answered this** — the item had been sitting behind hardware that could not resolve it. | `trusted_source = gnss` is removed from the app. **Rung A2 stays the only GPS route, which is what this row always said would happen.** Evidence **5b** is **unaffected and stays**: it reads `GPSDateStamp` / `GPSTimeStamp` off the file — GPS time by definition, written by the camera from the fix — and never touches Qt Positioning. This row conflated the two; they are separate paths and only the Positioning one is struck. |
 
-**The guard, and it is not optional.** **Reject a GNSS reading whose timestamp equals the wall clock
-to the millisecond.** Some devices echo system time into the position timestamp rather than the
-satellite value. An echoed reading looks like the strongest evidence the app can get, and it is
-worth nothing: it confirms the clock against itself. A reading that agrees to the millisecond is
-not corroboration, it is a copy. Set `trusted_source = none` for that fix and move on.
+**What "struck" means in the tree.** `LocationSource` declares no fix-timestamp accessor,
+`QtLocationSource` never reads the `Location` time field over JNI, and
+`CaptureSession::writeClockAnchor()` / `ScanSession::writeClockAnchor()` take **no parameters** —
+there is no argument through which any build could pass a trusted source. Every anchor the app
+writes is `trusted_source = none`, `trusted_ms = 0`, `uncertainty_ms = 0`. The value survives in
+exactly one **reader**, `trustRank` in `client/capture/DayShortlist.cpp`, because rows an earlier
+build already appended to `clocks[]` say `gnss` and demoting them on read would rewrite what the
+ledger recorded. `tst_clock_anchor.cpp::noCapturePathCanSetGnssTrust` asserts all of this **off the
+source files**, not off a comment: it sweeps every `.cpp` / `.h` under `client/capture`,
+`client/platform` and `app/` for the string literal, allows only that one cited reader, fails if
+the cited reader stops naming it, and fails if the accessor's name reappears in
+`QtLocationSource.cpp`.
+
+**What this costs, stated plainly.** Rung **R1** — "an epoch timestamp inside a trusted no-jump
+bracket" — has no producer left, because `network_time` and `user_confirmed` were never wired
+either. A bracket that would have reached R1 now reaches **R2**, which is the same day arithmetic
+carrying an estimate marker instead of an exactness claim. That is the honest surface: nothing in
+the app can currently prove the clock was right, so nothing in the app should say it was. R1 and
+the ranking stay in the ladder, because a later trusted source is a new argument and a new
+producer, not a revived one.
+
+**The condition that brings the rung back, as a new row and never as a reopened one.** A Qt
+release that exposes a **raw GNSS clock** — a satellite-derived instant distinct from the
+platform's system-clock copy — makes this answerable, and a `network_time` or `user_confirmed`
+source is a separate question that reaches R1 by its own route. Either arrives as a fresh work
+item with its own evidence. **W5 does not reopen.**
+
+**The echo guard went with the rung, and this is why.** The guard rejected a fix whose timestamp
+equalled the wall clock **to the millisecond**. The field it guarded is a *snapshot* of the system
+clock taken at the moment of the fix, so it is normally a few seconds stale by the time the app
+reads it — the guard therefore passed exactly the case it existed to catch, and passing it meant
+filing a copy as the strongest evidence in the section. A guard that fails open on its own
+scenario is worse than no rung, and with no producer left there is nothing for it to guard.
 
 ##### W4, as measured on 2026-09-03
 
@@ -1859,14 +1894,15 @@ exemption cannot creep from a measurement into an implementation.
 **That is the correct shipped state and it is unchanged from 2026-09-03** — what changed is that it
 is now a measured answer that can revise itself, rather than a constant waiting on a person.
 
-Section 15 records **W1**, **W2**, **W3** and **W4** as closed, and **W5** as the one open item.
-The guard above ships with **PR 10** rather than waiting on that answer.
+Section 15 records **W1**, **W2**, **W3**, **W4** and **W5** as closed. Nothing in this brief is
+waiting on a person, a handset or a lab step.
 
 **The one that carried the ladder is closed.** **W4** decided whether Windows may run rungs R1, R2,
 and R5 at all, and it closed on 2026-09-06 by mechanism. **W2 is closed and takes no rank**: the
 research of 2026-08-15 answered the vendor question, Kelby closed the handset check, and section 8
 carries the residual risk as a design guarantee. **W3 is closed too**, on 2026-09-06, by taking the
-second guard instead of waiting for a purge. **W5 alone remains.**
+second guard instead of waiting for a purge. **W5 closed the same day by striking its rung**, so
+nothing remains.
 
 **Gap C45 is not on this list, and it never was a work item. It was a defect with a date, and it is
 closed.** The `ESCAPE_SHIP_TIME_OFFSET_MIN` table gained the row for **2026-10-13** on 2026-08-15,
@@ -2439,7 +2475,7 @@ Document defaults below. Reopen one only with a new argument.
 | A sleep-stopping monotonic call reports every night as an eight-hour jump | **Critical** | **K39** section 1. `QElapsedTimer`, `uptimeMillis()`, and `GetTickCount64` are forbidden, and a grep test fails all three. A fake-clock test advances through a simulated sleep and expects **zero** jump. The failure would widen the shortlist on the sea days that need it most. |
 | The shortlist interpolates across a clock jump | **High** | **K39** section 3. A jump is a step. A bracket that holds a jump returns **two** candidates, never a blended third. A test pins that no path averages two skews. |
 | A wide shortlist is trimmed to three chips and shown as a narrow one | **High** | **K39** section 8. Fail closed to `Cannot tell` plus the plain list. A nine-day case asserts a chip count of zero. Gap C13: an assumption printed as an answer. |
-| A device echoes system time into the GNSS timestamp and the app trusts it | **High** | **K39** section 9. A fix equal to the wall clock to the millisecond sets `trusted_source = none`. It confirms the clock against itself, so it is a copy, never corroboration. |
+| A device echoes system time into the GNSS timestamp and the app trusts it | **Closed 2026-09-06 by removing the path, W5** | **K39** section 9. The millisecond-equality guard this row used to name has been struck with the rung it guarded: the Android field is a *snapshot* of the system clock, normally seconds stale by the time the app reads it, so the guard passed the very case it existed to catch. The app now reads no position timestamp at all and writes no `gnss` anchor, and a source sweep in `tst_clock_anchor.cpp` fails if any producer names the value again. Every fix is an untrusted anchor. |
 | `QueryInterruptTime()` does **not** count suspend time on Windows | **High → measured per device, W4 closed 2026-09-06** | **K39** **W4**. **This row read "counts suspend time" until 2026-09-03, which named the correct behaviour as the risk.** A call that stops during sleep reads every night as an eight-hour jump. Microsoft documents `QueryInterruptTime` as including sleep and hibernation, and the unbiased pair as excluding it, so the tree calls the right one; the discriminating measurement returned a null on 2026-09-03 (the probe machine had never slept). It is no longer waiting on a person: `SleepProbe` takes the reading at startup and on every resume, and **rungs R1, R2, and R5 stay disabled on Windows until that reading shows the machine sleeping for at least 60 s.** This was never closed on the documentation alone, and Modern Standby needs no separate answer now — a machine that accumulates the bias shows it, and one that does not keeps the rungs off. See section 9, "W4, as closed". |
 | A Windows implementer reaches for `QueryUnbiasedInterruptTime` because it sounds neutral | **High** | **K39** **W4**, 2026-09-03. It is one word from the correct call and it is the exact call that breaks the design. It was banned nowhere until W4. `tools/verify-ui.ps1` now refuses it by name across `client/capture` **and** `client/platform`, comments stripped, and `tst_clock_anchor.cpp::unbiasedCallIsForbiddenEverywhere` pins both the ban and the sweep's reach. The sweep stopped at `client/capture` before, which never contained the clock read. |
 | The 2026-10-13 offset row is deleted again, and the photographs of 2026-10-12 take no day | Medium | **Gap C45 is closed.** The `ESCAPE_SHIP_TIME_OFFSET_MIN` table of `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs` gained the 2026-10-13 row on 2026-08-15, two tests pin it, and the server gate passes. The residual risk is deletion: Step B closes day `D` with `offset(D+1)`, so losing that row refuses every instant on 2026-10-12, the disembarkation day. The row carries a comment saying not to delete it, and the two tests fail if anyone does. |
@@ -2828,8 +2864,8 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
     items". **No percentage.** Preselection highlights, and it still takes the tap.
   - **Fail closed:** empty shortlist, span over three days, or a missing offset at either day
     boundary → `Cannot tell` plus the plain day list, no chips.
-  - **GNSS echo guard:** a fix whose timestamp equals the wall clock to the millisecond sets
-    `trusted_source = none`.
+  - **No GNSS trust at all (W5, 2026-09-06).** The app reads no position timestamp; every anchor is
+    `trusted_source = none`. Rung A2 is the GPS route, and evidence 5b rides on A2.
 - **Tests:** expected, edge, and error on every seam.
   - **Anchors:** one row per open, per capture, and per fix. A grep test fails `QElapsedTimer`,
     `uptimeMillis`, and `GetTickCount64` under `client\capture\`. A pin that no anchor path
@@ -2882,8 +2918,9 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
     ViewModel. `word_budget_check.py` passes with the reason lines bound, not literal.
   - **Fail closed:** each of the three conditions yields `Cannot tell` and a chip count of **zero**.
     A nine-day shortlist is **never** returned as three chips; the test asserts the plain list.
-  - **GNSS echo:** a fix equal to the wall clock to the millisecond yields `trusted_source = none`.
-    A fix differing by 250 ms yields `gnss`.
+  - **No GNSS trust:** a position fix writes an anchor whose `trusted_source` is `none` with
+    `trusted_ms` and `uncertainty_ms` both **0**, and a sweep of `client/capture`,
+    `client/platform` and `app/` fails if any file but the one cited reader names the value.
 
 Traveler-auth drain is a later brief.
 

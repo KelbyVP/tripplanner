@@ -61,9 +61,9 @@ public:
     virtual std::optional<CaptureCoords> coords() const = 0;
     virtual double accuracyM() const = 0;
     virtual QString placeName() const = 0;
-    /// GNSS timestamp, Unix ms. 0 means none. Echo-equal to wall_ms is
-    /// rejected (K39 section 9).
-    virtual qint64 fixTimestampMs() const { return 0; }
+    // There is no fix timestamp here on purpose. W5 struck it on 2026-09-06:
+    // the only stamp Qt Positioning can hand back is the platform's own
+    // system-clock copy, and a clock cannot corroborate itself.
 };
 
 class StorageSource
@@ -248,14 +248,11 @@ public:
     void setCoords(std::optional<CaptureCoords> coords) { m_coords = coords; }
     void setAccuracyM(double m) { m_accuracyM = m; }
     void setPlaceName(QString name) { m_placeName = std::move(name); }
-    void setFixTimestampMs(qint64 ms) { m_fixMs = ms; }
-    qint64 fixTimestampMs() const override { return m_fixMs; }
 
 private:
     std::optional<CaptureCoords> m_coords;
     double m_accuracyM{0};
     QString m_placeName;
-    qint64 m_fixMs{0};
 };
 
 class FakeStorageSource : public StorageSource

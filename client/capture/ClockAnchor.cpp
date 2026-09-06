@@ -14,13 +14,6 @@ qint64 jumpMs(const ClockAnchor &a, const ClockAnchor &b)
     return bootWallMs(b) - bootWallMs(a);
 }
 
-QString gnssTrustedSource(qint64 fixMs, qint64 wallMs)
-{
-    if (fixMs == wallMs)
-        return QStringLiteral("none");
-    return QStringLiteral("gnss");
-}
-
 namespace {
 
 /// The one slot. Function-local so it is initialised before any caller can
@@ -115,21 +108,19 @@ QVector<ClockAnchor> anchorsFromClocks(const QVector<ClockObservation> &clocks)
 }
 
 ClockAnchor sampleAnchor(IPlatformServices &platform, qint64 wallMs,
-                         int tzOffsetMin, std::optional<int> shipOffsetMin,
-                         qint64 trustedMs, const QString &trustedSource,
-                         qint64 uncertaintyMs)
+                         int tzOffsetMin, std::optional<int> shipOffsetMin)
 {
     ClockAnchor a;
     a.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     a.bootId = platform.bootId();
     a.monoMs = platform.monotonicMs();
     a.wallMs = wallMs;
-    a.trustedMs = trustedMs;
-    a.trustedSource = trustedSource.isEmpty() ? QStringLiteral("none")
-                                              : trustedSource;
-    if (a.trustedSource == QLatin1String("gnss"))
-        a.trustedSource = gnssTrustedSource(trustedMs, wallMs);
-    a.uncertaintyMs = uncertaintyMs;
+    // W5 struck the only source this app could have named. An anchor still
+    // earns its place - boot_wall, the zone and the ship offset are what rungs
+    // R2 through R5 bracket on - but it claims no trusted instant.
+    a.trustedMs = 0;
+    a.trustedSource = QStringLiteral("none");
+    a.uncertaintyMs = 0;
     a.tzOffsetMin = tzOffsetMin;
     a.shipOffsetMin = shipOffsetMin;
     return a;

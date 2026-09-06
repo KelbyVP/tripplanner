@@ -129,16 +129,14 @@ QString ScanSession::deviceId() const
     return stubPlatformServices()->deviceId();
 }
 
-void ScanSession::writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
-                                   qint64 uncertaintyMs)
+void ScanSession::writeClockAnchor()
 {
     if (!m_index)
         return;
     IPlatformServices *p = m_platform ? m_platform : stubPlatformServices();
     const QDateTime wall = m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
     const ClockAnchor a = sampleAnchor(*p, wall.toMSecsSinceEpoch(),
-                                       wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin,
-                                       trustedMs, trustedSource, uncertaintyMs);
+                                       wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin);
     m_index->appendClock(clockFromAnchor(a));
 }
 
@@ -181,7 +179,7 @@ void ScanSession::rankScanOffers(QVector<ScanOffer> offers)
 
 void ScanSession::open()
 {
-    writeClockAnchor(QStringLiteral("none"), 0, 0);
+    writeClockAnchor();
     const ScanGateResult gate = m_scan.open();
     Q_UNUSED(gate);
     rankScanOffers(m_scan.offers());

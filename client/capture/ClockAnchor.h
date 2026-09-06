@@ -27,8 +27,6 @@ struct ClockAnchor {
 qint64 bootWallMs(const ClockAnchor &a);
 /// Signed jump in one boot session. Different boot_id has no arithmetic.
 qint64 jumpMs(const ClockAnchor &a, const ClockAnchor &b);
-/// Echo guard: a GNSS stamp equal to wall_ms is a copy, not corroboration.
-QString gnssTrustedSource(qint64 fixMs, qint64 wallMs);
 /// The W4 reading this process answers from. `SleepProbe::sample` installs it;
 /// nothing else writes it. Absent evidence is the starting state and is what a
 /// device that has never been seen to sleep looks like.
@@ -50,8 +48,11 @@ ClockObservation clockFromAnchor(const ClockAnchor &a);
 ClockAnchor anchorFromClock(const ClockObservation &obs);
 QVector<ClockAnchor> anchorsFromClocks(const QVector<ClockObservation> &clocks);
 
+/// Every anchor this app writes is untrusted: `trusted_source = none`,
+/// `trusted_ms = 0`, `uncertainty_ms = 0`. W5 struck the one source that could
+/// have filled them - see the note on `trustRank` in DayShortlist.cpp. There is
+/// deliberately no parameter to pass a trusted source through, so no build can
+/// stamp one. A future source arrives as a new argument and a new rung, not by
+/// reviving this one.
 ClockAnchor sampleAnchor(IPlatformServices &platform, qint64 wallMs,
-                         int tzOffsetMin, std::optional<int> shipOffsetMin,
-                         qint64 trustedMs = 0,
-                         const QString &trustedSource = QString(),
-                         qint64 uncertaintyMs = 0);
+                         int tzOffsetMin, std::optional<int> shipOffsetMin);

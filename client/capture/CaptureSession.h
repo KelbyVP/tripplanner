@@ -116,8 +116,7 @@ private:
     QString deviceId() const;
     void onCaptureTick();
     void finishHarvest(const MediaTake &take);
-    void writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
-                          qint64 uncertaintyMs);
+    void writeClockAnchor();
 
     CaptureRecentModel *m_recent{nullptr};
     CaptureIndex *m_index{nullptr};

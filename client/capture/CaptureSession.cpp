@@ -223,16 +223,14 @@ void CaptureSession::setPlatform(IPlatformServices *platform)
     m_platform = platform;
 }
 
-void CaptureSession::writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
-                                      qint64 uncertaintyMs)
+void CaptureSession::writeClockAnchor()
 {
     if (!m_index)
         return;
     IPlatformServices *p = m_platform ? m_platform : stubPlatformServices();
     const QDateTime wall = m_clock ? m_clock->wallNow() : QDateTime::currentDateTime();
     const ClockAnchor a = sampleAnchor(*p, wall.toMSecsSinceEpoch(),
-                                       wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin,
-                                       trustedMs, trustedSource, uncertaintyMs);
+                                       wall.offsetFromUtc() / 60, m_stamp.shipOffsetMin);
     m_index->appendClock(clockFromAnchor(a));
 }
 
@@ -240,12 +238,10 @@ void CaptureSession::notePositionFix()
 {
     if (!m_location || !m_location->coords().has_value())
         return;
-    const qint64 wall = m_clock ? m_clock->utcNow().toMSecsSinceEpoch()
-                                : QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
-    writeClockAnchor(QStringLiteral("gnss"), m_location->fixTimestampMs() == 0
-                                                 ? wall
-                                                 : m_location->fixTimestampMs(),
-                     250);
+    // K39 wants an anchor on every fix, and this one still records boot_wall
+    // and the zone. What it no longer records is a trusted instant: W5 struck
+    // that, so a fix reaching here carries no clock the ledger may believe.
+    writeClockAnchor();
 }
 
 void CaptureSession::setToast(const QString &text)
@@ -423,7 +419,7 @@ bool CaptureSession::commitTake(const QString &kind, const MediaTake &take)
     obs.observedAt = row.wallAt;
     if (!m_index->commitFile(row, bytes, poster, srcPath, obs))
         return false;
-    writeClockAnchor(QStringLiteral("none"), 0, 0);
+    writeClockAnchor();
 
     const bool first = !firstUseDone();
     persistFirstUse();

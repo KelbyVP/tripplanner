@@ -41,8 +41,7 @@ public:
 
 private:
     void rankScanOffers(QVector<ScanOffer> offers);
-    void writeClockAnchor(const QString &trustedSource, qint64 trustedMs,
-                          qint64 uncertaintyMs);
+    void writeClockAnchor();
     QString deviceId() const;
 
     LibraryScan m_scan;

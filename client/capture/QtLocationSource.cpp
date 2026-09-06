@@ -38,7 +38,12 @@ void QtLocationSource::refresh() const
             continue;
         m_coords = c;
         m_accuracyM = loc.callMethod<jfloat>("getAccuracy");
-        m_fixMs = loc.callMethod<jlong>("getTime");
+        // The Location object's time field is deliberately never read here.
+        // W5, struck 2026-09-06: Android fills it from the system clock and Qt
+        // exposes no raw GNSS clock, so the value would confirm the wall clock
+        // against itself. Reading it at all is what let a copy be filed as
+        // corroboration. tst_clock_anchor::noCapturePathCanSetGnssTrust fails
+        // on the accessor's name appearing anywhere in this file.
         env.checkAndClearExceptions();
         return;
     }
@@ -62,10 +67,4 @@ double QtLocationSource::accuracyM() const
 QString QtLocationSource::placeName() const
 {
     return {};
-}
-
-qint64 QtLocationSource::fixTimestampMs() const
-{
-    refresh();
-    return m_fixMs;
 }
