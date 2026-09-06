@@ -295,6 +295,7 @@ Item {
                             bottomPadding: 4
                         }
                         Repeater {
+                            objectName: "groupRows"
                             model: LeaveBy.groupRows
                             delegate: Row {
                                 id: groupRow

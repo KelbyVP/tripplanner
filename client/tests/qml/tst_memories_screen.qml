@@ -44,4 +44,12 @@ TestCase {
         compare(empty.text, Memories.emptyLine)
         compare(Memories.emptyLine, "Nothing captured.")
     }
+
+    function test_the_list_binds_memories_items() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var list = findNamed(item, "memoriesList")
+        verify(list)
+        compare(list.model, Memories.items)
+    }
 }

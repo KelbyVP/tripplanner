@@ -65,6 +65,7 @@ Item {
 
     ListView {
         id: list
+        objectName: "captureRecent"
         anchors.fill: parent
         anchors.topMargin: 36
         clip: true
