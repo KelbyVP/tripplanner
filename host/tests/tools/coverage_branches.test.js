@@ -19,10 +19,20 @@
  * two different shapes for one script depends on the order the files are read.
  * That order follows the pid in the filename, which the OS assigns.
  *
- * So the merge is done here instead, by UNION: functions keyed by name and
- * root offsets, ranges keyed by their own offsets, counts summed. A union is
- * commutative. Reading the same files in any order gives the same number, and
- * that is what the first test below pins - it is the defect, written down.
+ * So the merge is done here instead, in two commutative passes: pass 1 takes
+ * the FINEST shape any process reported for a function as that function's
+ * canonical shape, ties broken on the shape's own boundaries; pass 2 asks
+ * every process what count was in force over each canonical range - the count
+ * of the smallest range containing it - and sums. Reading the same files in
+ * any order gives the same number, and that is what the first describe below
+ * pins - it is the defect, written down.
+ *
+ * A plain union of raw ranges was the first cut and is wrong, not merely
+ * different: it double-counts a coarse process's enclosing range against a
+ * fine process's split of it, and reads a coarse process's silence about an
+ * inner block as a miss. It scored the tree 91.46 where node scored 95.02.
+ * The second describe below pins that distinction so the union cannot come
+ * back as a simplification.
  *
  * Node's branch metric is every range in every function, covered when
  * count > 0. That is reproduced exactly (a two-file subset node scored 71.94
@@ -107,7 +117,8 @@ describe("coverage-branches: the merge is order-independent", () => {
     const forward = branchTotals([coarse, detailed], includes)
     const backward = branchTotals([detailed, coarse], includes)
     assert.deepEqual(backward, forward)
-    // Union of the two shapes: 3 distinct ranges, 2 of them taken.
+    // The detailed shape is the finer of the two, so it is the denominator:
+    // 3 ranges, 2 of them taken.
     assert.equal(forward.total, 3)
     assert.equal(forward.covered, 2)
   })
@@ -539,6 +550,60 @@ describe("coverage-branches: the CLI the gate calls", () => {
   })
 })
 
+describe("coverage-branches: the header describes the merge that shipped", () => {
+  // The first cut of this tool WAS a plain union of raw ranges, and its header
+  // said so. The union is wrong, not merely different - it counts a coarse
+  // process's [100,400) alongside a fine process's [100,180) + [180,400), and
+  // reads a coarse process's silence about an inner block as a miss. It scored
+  // the tree 91.46 where node scored 95.02. The union was replaced by the two
+  // passes below, and a header still promising a union sends the next person to
+  // reimplement the wrong algorithm and hands them a red gate they cannot
+  // explain. So the header is pinned to the mechanism that actually runs.
+  const tool = readFileSync(join(root, "host/tools/coverage-branches.mjs"), "utf8")
+  // The header is everything above the first import. If that marker ever goes
+  // missing, `indexOf` returns -1 and `slice(0, -1)` would hand the whole file
+  // to the assertions below - which would keep passing on prose that is no
+  // longer a header at all. So the boundary is asserted, not assumed.
+  const firstImport = tool.indexOf("\nimport ")
+  const header = firstImport > 0 ? tool.slice(0, firstImport) : ""
+
+  it("has a header block above the first import", () => {
+    assert.ok(firstImport > 0, "no import found: the header boundary is gone")
+    assert.match(header, /^\/\*\*/)
+    assert.match(header, /\*\/\s*$/)
+  })
+
+  it("does not promise a plain union of ranges", () => {
+    // An alternation, not the one phrasing that happened to be there. The first
+    // cut of the matching guard on verify.ps1 was written against a single
+    // passage and was blind to a second copy three hundred lines away, which is
+    // how the stale text reached four files. The header must still be free to
+    // say a union was TRIED and is wrong - that record is the point - so the ban
+    // is on asserting the merge does one, not on the word.
+    assert.doesNotMatch(header, /\bmerge\b[^.]{0,40}\bis a union\b/i)
+    assert.doesNotMatch(header, /\bunions the\b/i)
+    assert.doesNotMatch(header, /\bby union\b/i)
+  })
+
+  it("says in as many words that the merge is not a union", () => {
+    // The 91.46 below survives on its own if someone rewrites the paragraph
+    // around it. The rejection has to be a sentence, not a number.
+    assert.match(header, /not a plain union/i)
+  })
+
+  it("names pass 1: the finest shape any process produced", () => {
+    assert.match(header, /finest/i)
+  })
+
+  it("names pass 2: the count of the smallest range containing a region", () => {
+    assert.match(header, /smallest range containing/i)
+  })
+
+  it("records what the rejected union measured, so it is not re-derived", () => {
+    assert.match(header, /91\.46/)
+  })
+})
+
 describe("coverage-branches: the gate actually uses it", () => {
   const src = readFileSync(join(root, "tools/verify.ps1"), "utf8")
 
@@ -559,5 +624,20 @@ describe("coverage-branches: the gate actually uses it", () => {
 
   it("verify.ps1 states why node's own branch column is not the gated one", () => {
     assert.match(src, /D-20/)
+  })
+
+  it("verify.ps1 does not describe the merge as a union either", () => {
+    // The same false description lived in FOUR places at once: this script
+    // twice (the help block and the comment beside the call), the tool, and the
+    // tool's own test. A reader who opens the gate first is the one most likely
+    // to act on it, so the gate's comments are pinned too - and the ban is on
+    // the phrase anywhere in the file, not on one passage, because the first
+    // cut of this guard was written against one passage and missed the other.
+    assert.doesNotMatch(src, /by union/i)
+  })
+
+  it("verify.ps1 names both passes of the merge it gates on", () => {
+    assert.match(src, /finest shape/i)
+    assert.match(src, /by containment|smallest range containing|count was in force/i)
   })
 })

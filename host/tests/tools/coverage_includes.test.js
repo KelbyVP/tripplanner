@@ -276,7 +276,10 @@ describe("coverage include list matches the production tree", () => {
     // and usually reported the coarsest shape measured. The gate now merges the
     // same raw data itself, finest shape wins, counts resolved by containment -
     // reproducible and stricter. The tree that scored 95.02 under node scores
-    // 94.03 under it, every run.
+    // 94.10 under it, every run - three consecutive runs of that tree are
+    // quoted in the D-20 commit. (This comment read 94.03 when it landed, a
+    // number measured before packing_validate.js was brought up to the floor in
+    // the same commit; the three quoted PASS lines are the ones that count.)
     assert.match(src, /\[double\]\$MinBranchCoverage\s*=\s*94\b/)
   })
 

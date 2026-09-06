@@ -23,10 +23,11 @@
   between 95.00 and 95.04 on an unchanged tree, and the shape it kept was often
   the coarsest one measured. host/tools/coverage-branches.mjs re-merges the same
   raw data by taking the FINEST shape each run produced and resolving every
-  count by containment. That is both reproducible and stricter: the same tree
-  that scored 95.02 under node scores 94.03 under it, and 94.03 is the same
-  number every run. A floor of 94 against a number that cannot move on its own
-  is a tighter gate than 95 against one that can.
+  count by containment. That is both reproducible and stricter: on the tree that
+  closed D-20, 95.02 under node became 94.10 under it, three runs out of three.
+  A floor of 94 against a number that cannot move on its own is a tighter gate
+  than 95 against one that can. Read that pair as the measurement that set the
+  floor, not as today's tree.
 #>
 param(
   [int]$Port = 18091,
@@ -451,8 +452,12 @@ try {
   # reports the blocks inside them, and node's merge of two shapes for one
   # script depends on which it reads first. That moved the branch column between
   # 95.00 and 95.04 on an unchanged tree, with the floor at 95.
-  # host/tools/coverage-branches.mjs re-merges these files by union, which is
-  # commutative, so the BRANCH number below is the same number twice.
+  # host/tools/coverage-branches.mjs re-merges these files in two commutative
+  # passes - the finest shape any process reported wins the denominator, then
+  # every process is asked what count was in force over each of that shape's
+  # ranges - so the BRANCH number below is the same number twice. It is NOT a
+  # plain union of raw ranges; that was tried, double-counts a coarse process's
+  # enclosing range against a fine one's split of it, and scored the tree 91.46.
   # Line and funcs still come from node's table: both were stable across every
   # run of the investigation.
   $covRaw = Join-Path $TmpRoot "v8-coverage"
@@ -530,9 +535,11 @@ try {
     Write-Fail "could not parse coverage 'all files' row (fail closed)"
   }
 
-  # Deterministic branch coverage, merged by union from the raw per-process V8
-  # files the run just wrote. Clear NODE_V8_COVERAGE first: this node process
-  # would otherwise drop its own coverage file into the directory it is reading.
+  # Deterministic branch coverage, re-merged in two commutative passes from the
+  # raw per-process V8 files the run just wrote (finest shape, then counts
+  # resolved by containment - see the block above and the tool's own header).
+  # Clear NODE_V8_COVERAGE first: this node process would otherwise drop its own
+  # coverage file into the directory it is reading.
   Remove-Item Env:NODE_V8_COVERAGE -ErrorAction SilentlyContinue
   $covOut = Join-Path $TmpRoot "coverage-branches-out.txt"
   $covErr = Join-Path $TmpRoot "coverage-branches-err.txt"

@@ -21,19 +21,41 @@
  * node's merge of two shapes for one script depends on which it sees first.
  * The read order follows the pid in the filename, which the OS assigns.
  *
- * The merge here is a UNION, and a union is commutative:
+ * The merge here re-reads the same raw files in TWO passes, and both passes are
+ * commutative, so the read order cannot reach the answer:
  *
  *   script    keyed by repo-relative path, filtered by the gate's include list
  *   function  keyed by (name, root startOffset, root endOffset)
- *   range     keyed by (startOffset, endOffset), counts summed
+ *   pass 1    the canonical shape of each function is the FINEST shape any
+ *             process produced, ties broken on the shape's own boundaries -
+ *             a maximum under a total order over the data
+ *   pass 2    every process is asked what count was in force over each
+ *             canonical range - the count of the smallest range containing
+ *             it, which is what V8 nesting means - and those counts are summed
  *
  * Read the same files in any order and the answer is the same, which is the
  * defect closed at its cause rather than resampled away.
+ *
+ * This is NOT A PLAIN UNION of raw ranges, and it must not be simplified into
+ * one. That was the first cut and it is wrong, not merely different: it counts
+ * a coarse process's [100,400) as well as a fine process's [100,180) +
+ * [180,400), and it reads a coarse process's silence about an inner block as a
+ * miss when that silence means the block ran as often as the block around it.
+ * It scored the tree 91.46 where node scored 95.02. The two passes above exist
+ * precisely so that does not happen.
  *
  * The metric is node's own: EVERY range in every function is a branch, covered
  * when its count is greater than zero. That was checked against node rather
  * than assumed - node scored `reminders_lib.js` 71.94 over a two-file subset,
  * and that data holds 100 covered ranges of 139 (100/139 = 71.94).
+ *
+ * The gate's branch floor reads 94, not the 95 CLAUDE.md names. The standard
+ * did not move; the number did. Node's column was whichever shape it read
+ * first, usually the coarsest measured, so it counted fewer branch regions than
+ * exist and scored the same tree higher - on the tree that closed D-20, 95.02
+ * under node against 94.10 here. A floor of 94 against a number that cannot
+ * move on its own is a tighter gate than 95 against one that can. Do not read
+ * that pair as today's tree; it is the one measurement that set the floor.
  *
  * Line and function coverage are deliberately NOT computed here. Both were
  * stable across every run of the D-20 investigation, node already prints them,
