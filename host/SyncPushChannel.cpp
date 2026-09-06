@@ -41,12 +41,15 @@ void SyncPushChannel::setSettledHook(std::function<void(QString)> hook)
 
 QString SyncPushChannel::lastError() const
 {
-    return m_lastError;
-}
-
-int SyncPushChannel::inFlight() const
-{
-    return m_inFlight.size();
+    // The attempt first: with no address or no token nothing was sent at all,
+    // and that is the whole of what went wrong.
+    if (!m_flushError.isEmpty())
+        return m_flushError;
+    for (auto it = m_trouble.cbegin(); it != m_trouble.cend(); ++it) {
+        if (!it.value().isEmpty())
+            return it.value();
+    }
+    return QString();
 }
 
 void SyncPushChannel::flush()
@@ -54,16 +57,19 @@ void SyncPushChannel::flush()
     if (!m_queue)
         return;
     if (m_baseUrl.trimmed().isEmpty()) {
-        m_lastError = QStringLiteral("no server address; the writes are still here");
+        m_flushError = QStringLiteral("no server address; the writes are still here");
         return;
     }
     const QString bearer = m_bearer ? m_bearer() : QString();
     if (bearer.isEmpty()) {
         // Not an error the writer made: the device has not signed in yet. The
         // envelopes stay, and the next flush after an auth sends them.
-        m_lastError = QStringLiteral("not signed in yet; the writes are still here");
+        m_flushError = QStringLiteral("not signed in yet; the writes are still here");
         return;
     }
+    // This attempt has an address and a token, so whatever stopped the last one
+    // is answered. What a collection's own answer said is not, and stays.
+    m_flushError.clear();
 
     for (const QString &collection : m_queue->collections()) {
         if (m_inFlight.contains(collection))
@@ -98,10 +104,11 @@ void SyncPushChannel::finish(const QString &collection, const ArtworkReply &repl
     if (reply.status != 200) {
         // Every non-200 is the same fact for the WRITE: it did not land. The
         // envelope stays queued and the next flush offers it again.
-        m_lastError = reply.error.isEmpty()
-            ? QStringLiteral("the server answered %1; the writes are still here")
-                  .arg(reply.status)
-            : reply.error;
+        m_trouble.insert(collection,
+                         reply.error.isEmpty()
+                             ? QStringLiteral("the server answered %1; the writes are still here")
+                                   .arg(reply.status)
+                             : reply.error);
         return;
     }
 
@@ -111,8 +118,9 @@ void SyncPushChannel::finish(const QString &collection, const ArtworkReply &repl
     if (results.isEmpty()) {
         // A 200 whose body says nothing is not "everything landed". Dropping
         // the envelope here would lose the write on a proxy's error page.
-        m_lastError =
-            QStringLiteral("the server's answer named no row; the writes are still here");
+        m_trouble.insert(
+            collection,
+            QStringLiteral("the server's answer named no row; the writes are still here"));
         return;
     }
 
@@ -128,7 +136,12 @@ void SyncPushChannel::finish(const QString &collection, const ArtworkReply &repl
             ? QStringLiteral("this device could not record the server's answer")
             : settled.detail;
     }
-    m_lastError = trouble;
+    // This collection's own answer is the only thing that clears this
+    // collection's reason. A sibling's clean answer says nothing about it.
+    if (trouble.isEmpty())
+        m_trouble.remove(collection);
+    else
+        m_trouble.insert(collection, trouble);
 
     // The server answered for this collection, so every row it named has moved
     // on - a new value, a new rev, or both. Whoever holds those rows re-reads

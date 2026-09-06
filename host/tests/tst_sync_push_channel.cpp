@@ -94,9 +94,11 @@ private slots:
     void ananswerForARowThisDeviceIsNotHoldingIsReported();
     void aFailedStatusIsNotSettledEvenWhenItsBodyLooksLikeAnAnswer();
     void aSecondFlushWhileTheFirstIsInFlightSendsNothingTwice();
+    void aFailureOnOneCollectionSurvivesASiblingsCleanAnswer();
 
 private:
     QString queueWrite(WriteQueue &queue, int rev);
+    QString queueTokenWrite(WriteQueue &queue);
 
     QJsonObject m_pack;
     QString m_synced;
@@ -121,6 +123,21 @@ QString TstSyncPushChannel::queueWrite(WriteQueue &queue, int rev)
         WriteProject::writeFor(m_synced, planRow(rev), QStringLiteral("item_states"),
                                QJsonValue(packedStates()));
     return queue.enqueue(write, QStringLiteral("2026-09-28 14:05:00.000Z"));
+}
+
+/// A write on the pack's SECOND synced collection. Nothing on this device
+/// writes a `push_tokens` row today, and that is the point: what a flush drains
+/// is the registry's list, not the one collection a screen happens to use.
+QString TstSyncPushChannel::queueTokenWrite(WriteQueue &queue)
+{
+    QJsonObject row;
+    row.insert(QStringLiteral("id"), QStringLiteral("t1"));
+    row.insert(QStringLiteral("rev"), 2);
+    row.insert(QStringLiteral("token"), QStringLiteral("old"));
+    return queue.enqueue(WriteProject::writeFor(QStringLiteral("push_tokens"), row,
+                                                QStringLiteral("token"),
+                                                QJsonValue(QStringLiteral("new"))),
+                         QStringLiteral("2026-09-28 14:06:00.000Z"));
 }
 
 void TstSyncPushChannel::nothingWaitingSendsNothing()
@@ -387,6 +404,61 @@ void TstSyncPushChannel::aSecondFlushWhileTheFirstIsInFlightSendsNothingTwice()
 
     fake.deliverAll();
     QTRY_COMPARE(queue.pending().size(), 0);
+}
+
+// Review round 1. Two properties this class claims and nothing held it to.
+//
+// The collections come from the REGISTRY, never from a name written in this
+// file: a transport that named one would be a second author of what may leave
+// the device (I1), and the pack declares three. Hard-coding the one collection
+// a screen writes left every case above green.
+//
+// And a flush drains all of them in one pass, so the LAST reply must not be
+// allowed to speak for the whole flush. A send that never landed was reported
+// to nobody the moment a sibling collection answered cleanly - the same
+// "refusal reported to nobody" hole this class closed for the settle path, one
+// level out, and `lastError()` is the only thing that says a flush did not
+// finish.
+void TstSyncPushChannel::aFailureOnOneCollectionSurvivesASiblingsCleanAnswer()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply offline;
+    offline.status = 0;
+    offline.error = QStringLiteral("host unreachable");
+    fake.scriptOnce(QStringLiteral("POST"), kPushPath, offline);
+    fake.script(QStringLiteral("POST"), kPushPath,
+                answer(QStringLiteral("push_tokens"), QStringLiteral("sequential"),
+                       QStringList{QStringLiteral("token")}, {}, QStringLiteral("t1")));
+
+    DeviceStore store(m_dir.path());
+    WriteQueue queue(store.records(), m_registry, QStringLiteral("dev-a"));
+    QVERIFY(!queueWrite(queue, 4).isEmpty());
+    QVERIFY(!queueTokenWrite(queue).isEmpty());
+
+    SyncPushChannel push(fake, [] { return QStringLiteral("tok"); });
+    push.setBaseUrl(kHost);
+    push.setQueue(&queue);
+    push.flush();
+
+    // One request per collection with something waiting, in the pack's own
+    // declaration order, and none at all for the collection with nothing.
+    QCOMPARE(fake.count(QStringLiteral("POST"), kPushPath), 2);
+    QCOMPARE(QJsonDocument::fromJson(fake.calls().at(0).json)
+                 .object()
+                 .value(QStringLiteral("collection"))
+                 .toString(),
+             m_synced);
+    QCOMPARE(QJsonDocument::fromJson(fake.calls().at(1).json)
+                 .object()
+                 .value(QStringLiteral("collection"))
+                 .toString(),
+             QStringLiteral("push_tokens"));
+
+    // The token write settled; the packing write did not, and still says so.
+    QTRY_COMPARE(queue.pending().size(), 1);
+    QCOMPARE(queue.pending().at(0).state, WriteState::Queued);
+    QVERIFY2(!push.lastError().isEmpty(),
+             "a clean sibling answer buried the send that never landed");
 }
 
 QTEST_MAIN(TstSyncPushChannel)

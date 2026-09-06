@@ -2,6 +2,7 @@
 
 #include "AssetReplyRouter.h"
 
+#include <QMap>
 #include <QSet>
 #include <QString>
 #include <functional>
@@ -77,10 +78,15 @@ public:
 
     /// Why the last flush did not finish, or empty when it did. A sentence for
     /// a person, never a code a caller branches on.
+    ///
+    /// It is kept PER COLLECTION, because a flush drains every collection the
+    /// registry declares and their answers come back independently. One string
+    /// meant the last reply spoke for the whole flush: a packing write that
+    /// never landed was reported to nobody the moment a sibling collection
+    /// answered cleanly - the same "refusal reported to nobody" this class
+    /// closed for the settle path, one level out. A collection's own next
+    /// answer is the only thing that clears its reason.
     QString lastError() const;
-
-    /// Collections whose answer has not come back yet.
-    int inFlight() const;
 
 private:
     void finish(const QString &collection, const ArtworkReply &reply);
@@ -91,5 +97,11 @@ private:
     QString m_baseUrl;
     WriteQueue *m_queue{nullptr};
     QSet<QString> m_inFlight;
-    QString m_lastError;
+    /// Why this flush never got as far as a request - no address, no token.
+    /// Cleared by the first flush that does send, because it is a fact about
+    /// the attempt rather than about any one collection.
+    QString m_flushError;
+    /// Why each collection's last answer did not finish, by collection. A
+    /// QMap so `lastError()` picks the same one every time.
+    QMap<QString, QString> m_trouble;
 };
