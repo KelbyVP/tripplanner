@@ -4113,13 +4113,19 @@ void TstAssetChannel::sessionConfiguresIdentityFromEnvAndCachesUnderDays()
 
     // TP_URL, the shared password, and TP_TRIP_ID all reached the channel.
     QCOMPARE(identity->password(), QStringLiteral("env-secret"));
-    // Brief 11: the session now wires a fourth channel, the occasion diary, and
-    // the repository hands it the visible day as soon as the calendar resolves.
-    // Two auths is that wiring working - one login per channel, as K16 of Brief
-    // 10 already had it, on one transport and one Network stack. The diary asks
-    // for its own list and for no calendar of its own.
-    QTRY_COMPARE(http.countFor(QStringLiteral("POST"), kAuthPath), 2);
+    // Brief 11: the session wires a fourth channel, the occasion diary, and the
+    // repository hands it the visible day as soon as the calendar resolves. The
+    // diary asks for its own list and for no calendar of its own.
+    //
+    // ONE auth, not two. This assertion read 2 until defect D-16, and the
+    // comment above it called that "the wiring working - one login per
+    // channel": K16 of Brief 10 shares the credentials across these channels,
+    // and each one then signed the same traveler in for itself. Five channels
+    // carry that login, so a cold start sent five, and production logged each.
+    // The diary's list below is what proves the joining channel was told the
+    // result rather than merely spared the request.
     QTRY_COMPARE(http.countFor(QStringLiteral("GET"), kOccasionsPath), 1);
+    QCOMPARE(http.countFor(QStringLiteral("POST"), kAuthPath), 1);
     QCOMPARE(http.countFor(QStringLiteral("GET"), kTripOnePath), 1);
     QCOMPARE(http.countFor(QStringLiteral("GET"), kTripsPath), 0);
 

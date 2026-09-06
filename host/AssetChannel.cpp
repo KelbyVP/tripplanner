@@ -1,5 +1,9 @@
 #include "AssetChannel.h"
 
+#include "AssetLoginPool.h"
+
+#include <memory>
+
 #include "ArtworkCache.h"
 #include "ArtworkPipelineLog.h"
 
@@ -248,6 +252,26 @@ void AssetChannel::setEmail(const QString &email)
 void AssetChannel::setPassword(const QString &password)
 {
     m_password = password;
+}
+
+void AssetChannel::setLoginPool(AssetLoginPool *pool)
+{
+    m_logins = pool ? pool : &m_ownLogins;
+}
+
+AssetLoginPool *AssetChannel::loginPool() const
+{
+    return m_logins;
+}
+
+QString AssetChannel::loginEmail() const
+{
+    return m_email.isEmpty() ? QStringLiteral("artwork-client@tripplanner.local") : m_email;
+}
+
+AssetLogin &AssetChannel::loginState()
+{
+    return m_logins->loginFor(m_baseUrl, loginEmail(), m_password);
 }
 
 void AssetChannel::setNowForTest(const QDateTime &now)
@@ -1086,6 +1110,10 @@ void AssetChannel::setPollTimeoutMs(int ms)
 void AssetChannel::resetPipeline()
 {
     m_running = false;
+    // The chain this replaces is over, including any login continuation it was
+    // waiting on. The login itself is kept: other channels of this session are
+    // waiting on the same one, and dropping it would strand them (D-16).
+    ++m_pipelineGeneration;
     m_router.cancelAll();
     m_queue.clear();
     m_ensure.endPoll();
@@ -1196,60 +1224,77 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
     // while it is still alive: the server's auth tokens expire, the voyage runs
     // seventeen days, and the guard this replaced re-sent a dead token forever
     // because the only line that clears it sits inside the callback below.
-    if (m_session.authenticated(now())) {
-        done(true);
+    AssetLogin *const login = &loginState();
+    if (login->session.authenticated(now())) {
+        m_token = login->session.token(now());
+        m_userId = login->session.userId();
+        if (done)
+            done(true);
         return;
     }
+
+    // Defect D-16. Nothing recorded that a login was already in the air, so
+    // every channel that asked started its own - and five of the seven channels
+    // an ArtworkSession runs carry the same credentials. A cold start signed
+    // one traveler in five times, and production logged each attempt.
+    //
+    // The waiter adopts the ONE result as its OWN: the bearer it sends, the
+    // author it stamps, and - only if this caller asked for it - the hero
+    // chrome. K4 makes that state the channel's, never the login's: two
+    // channels on one login paint two screens, and a gate that swallowed the
+    // result would leave the joiner at `checking` with no request in the air
+    // and no error, which is a hang no retry clears.
+    const int generation = m_pipelineGeneration;
+    const std::weak_ptr<int> alive = m_alive;
+    auto adopt = [this, login, affectHero, done, generation, alive](bool ok) {
+        if (alive.expired())
+            return; // the channel that asked for this login is gone
+        if (generation != m_pipelineGeneration)
+            return; // a later ensure replaced the chain that asked for this login
+        m_token = login->session.token(now());
+        m_userId = login->session.userId();
+        if (!ok) {
+            m_authOutcome = login->outcome;
+            if (affectHero) {
+                m_state = login->outcome;
+                m_lastError = login->error;
+                notifyChanged();
+            }
+        }
+        if (done)
+            done(ok);
+    };
+    if (!login->gate.join(adopt))
+        return; // this identity is already signing in; `adopt` runs on its result
+
     m_token.clear();
 
     QUrl authUrl(m_baseUrl);
     authUrl.setPath(QStringLiteral("/api/collections/users/auth-with-password"));
     QJsonObject body;
-    body.insert(QStringLiteral("identity"),
-                m_email.isEmpty()
-                    ? QStringLiteral("artwork-client@tripplanner.local")
-                    : m_email);
+    body.insert(QStringLiteral("identity"), loginEmail());
     body.insert(QStringLiteral("password"), m_password);
     m_router.post(
         authUrl, QString(), QJsonDocument(body).toJson(QJsonDocument::Compact),
-        [this, affectHero, done](const ArtworkReply &auth) {
+        [this, login](const ArtworkReply &auth) {
             if (auth.status == 0) {
-                m_authOutcome = kOffline;
-                if (affectHero) {
-                    m_state = kOffline;
-                    m_lastError = auth.error;
-                    notifyChanged();
-                }
-                done(false);
-                return;
-            }
-            if (auth.status == 401) {
-                m_authOutcome = kFailed;
-                m_session.clear();
-                m_token.clear();
-                m_userId.clear();
-                if (affectHero) {
-                    m_state = kFailed;
-                    m_lastError = QStringLiteral("login failed");
-                    notifyChanged();
-                }
-                done(false);
+                // Offline keeps the identity: nothing said the credentials were
+                // wrong, and the next attempt is the same traveler.
+                login->outcome = kOffline;
+                login->error = auth.error;
+                login->gate.settle(false);
                 return;
             }
             if (auth.status != 200) {
-                m_authOutcome = kFailed;
-                m_session.clear();
-                m_token.clear();
-                // A failed login leaves no identity either: m_userId is stamped
-                // into `created_by` on a caption request, and a stale one would
+                // 401 and every other refusal end the same way, and always did:
+                // the two branches this replaces differed by a comment. A failed
+                // login leaves no identity either - userId is stamped into
+                // `created_by` on a caption request, and a stale one would
                 // author a row as whoever logged in last.
-                m_userId.clear();
-                if (affectHero) {
-                    m_state = kFailed;
-                    m_lastError = QStringLiteral("login failed");
-                    notifyChanged();
-                }
-                done(false);
+                login->session.clear();
+                login->outcome = kFailed;
+                login->error = QStringLiteral("login failed");
+                login->gate.settle(false);
                 return;
             }
             const QJsonObject rec = objectOf(auth);
@@ -1260,26 +1305,21 @@ void AssetChannel::authenticateThen(bool affectHero, std::function<void(bool)> d
             // empty one, a method this channel does not permit, and a token
             // whose `exp` has already passed - so a server handing back
             // something dead is a failed login here rather than a 401 later.
-            const kvp::Result<void> taken = m_session.adopt(
-                token, kvp::auth::AuthIdentity{userId, m_email},
+            const kvp::Result<void> taken = login->session.adopt(
+                token, kvp::auth::AuthIdentity{userId, loginEmail()},
                 kvp::auth::AuthMethod::Password, now());
             if (!taken.ok()) {
-                m_session.clear();
-                m_token.clear();
-                m_userId.clear();
-                m_authOutcome = kFailed;
-                if (affectHero) {
-                    m_state = kFailed;
-                    m_lastError = QStringLiteral("login failed");
-                    notifyChanged();
-                }
-                done(false);
+                login->session.clear();
+                login->outcome = kFailed;
+                login->error = QStringLiteral("login failed");
+                login->gate.settle(false);
                 return;
             }
-            m_token = token;
-            m_userId = userId;
-            done(true);
-        });
+            login->outcome.clear();
+            login->error.clear();
+            login->gate.settle(true);
+        },
+        AssetReplyRouter::Lifetime::Kept);
 }
 
 void AssetChannel::lookupDayThen(std::function<void(bool)> done)

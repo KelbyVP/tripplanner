@@ -1,6 +1,7 @@
 set(TP_SOURCES
     AssetChannel.cpp
     AssetChannelPack.cpp
+    AssetLoginPool.cpp
     AssetDescriptor.cpp
     ArtworkEnsure.cpp
     DayIdentityDescriptor.cpp

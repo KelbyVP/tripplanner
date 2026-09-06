@@ -44,8 +44,10 @@ export const LIBRARIES = {
     ["include/kvp/core/result.h", "kit/vendor/core-kernel/kvp/core/result.h"],
     ["include/kvp/core/deviceid.h", "kit/vendor/core-kernel/kvp/core/deviceid.h"],
     ["include/kvp/core/atomicfile.h", "kit/vendor/core-kernel/kvp/core/atomicfile.h"],
+    ["include/kvp/core/singleflight.h", "kit/vendor/core-kernel/kvp/core/singleflight.h"],
     ["src/deviceid.cpp", "kit/vendor/core-kernel/src/deviceid.cpp"],
     ["src/atomicfile.cpp", "kit/vendor/core-kernel/src/atomicfile.cpp"],
+    ["src/singleflight.cpp", "kit/vendor/core-kernel/src/singleflight.cpp"],
   ],
   store: [
     ["include/kvp/store/keyvaluestore.h", "kit/vendor/store/kvp/store/keyvaluestore.h"],

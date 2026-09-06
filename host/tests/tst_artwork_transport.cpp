@@ -32,6 +32,9 @@ private slots:
     void destroyBeforeDeliverDoesNotCrash();
     void routerGetInvokesContinuationAfterSignal();
     void routerCancelDropsCallback();
+    void routerCancelAllKeepsALoginRequest();
+    void routerPendingCountIgnoresAKeptRequest();
+    void routerCancelStillDropsAKeptRequest();
     void routerUnknownIdIsIgnored();
     void scripted200JsonBodyParses();
     void scripted401DoesNotThrow();
@@ -209,6 +212,79 @@ void TstArtworkTransport::routerCancelDropsCallback()
     QTRY_COMPARE(seen, 0);
     QCoreApplication::processEvents();
     QCOMPARE(seen, 0);
+}
+
+// Defect D-16. A login is no longer one chain's request: the channels of a
+// session share it, and a waiter's continuation only runs when the leader's
+// reply arrives. `AssetChannel::resetPipeline` cancels the chain's requests when
+// a second ensure replaces a first, and cancelling the login there strands every
+// waiter on a run that will never settle - the caption channel's three-ensure
+// path found exactly that, and made no request at all.
+//
+// So a request can be marked kept: `cancelAll` leaves it alone, and it does not
+// count towards the pending count `pump()` reads, because a login in the air is
+// not a chain in the air.
+void TstArtworkTransport::routerCancelAllKeepsALoginRequest()
+{
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/login"), scripted);
+
+    AssetReplyRouter router(fake);
+    int chain = 0;
+    int login = 0;
+    router.get(QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString(),
+               [&](const ArtworkReply &) { ++chain; });
+    router.post(QUrl(QStringLiteral("http://artwork-channel.test/api/login")), QString(),
+                QByteArray(), [&](const ArtworkReply &) { ++login; },
+                AssetReplyRouter::Lifetime::Kept);
+    router.cancelAll();
+    QTRY_COMPARE(login, 1);
+    QCOMPARE(chain, 0);
+}
+
+void TstArtworkTransport::routerPendingCountIgnoresAKeptRequest()
+{
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("GET"), QStringLiteral("/api/ping"), scripted);
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/login"), scripted);
+
+    AssetReplyRouter router(fake);
+    router.post(QUrl(QStringLiteral("http://artwork-channel.test/api/login")), QString(),
+                QByteArray(), [](const ArtworkReply &) {},
+                AssetReplyRouter::Lifetime::Kept);
+    QCOMPARE(router.pendingCount(), 0);
+    router.get(QUrl(QStringLiteral("http://artwork-channel.test/api/ping")), QString(),
+               [](const ArtworkReply &) {});
+    QCOMPARE(router.pendingCount(), 1);
+    router.cancelAll();
+    QCOMPARE(router.pendingCount(), 0);
+}
+
+void TstArtworkTransport::routerCancelStillDropsAKeptRequest()
+{
+    // Kept means "a chain reset does not touch it", not "it cannot be dropped".
+    // The router's destructor and a named cancel still reach it, or a channel
+    // torn down mid-login would call a continuation that no longer exists.
+    FakeArtworkTransport fake;
+    ArtworkReply scripted;
+    scripted.status = 200;
+    fake.script(QStringLiteral("POST"), QStringLiteral("/api/login"), scripted);
+
+    AssetReplyRouter router(fake);
+    int login = 0;
+    const QString id = router.post(
+        QUrl(QStringLiteral("http://artwork-channel.test/api/login")), QString(), QByteArray(),
+        [&](const ArtworkReply &) { ++login; }, AssetReplyRouter::Lifetime::Kept);
+    router.cancel(id);
+    QTRY_COMPARE(login, 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(login, 0);
 }
 
 void TstArtworkTransport::routerUnknownIdIsIgnored()

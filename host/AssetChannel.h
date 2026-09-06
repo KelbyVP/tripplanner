@@ -2,6 +2,7 @@
 
 #include "ArtworkEnsure.h"
 #include "AssetDescriptor.h"
+#include "AssetLoginPool.h"
 #include "AssetReplyRouter.h"
 #include "GroupFeed.h"
 #include "IAssetTransport.h"
@@ -21,6 +22,7 @@
 #include <QUrl>
 #include <QVector>
 #include <functional>
+#include <memory>
 
 struct MemoryFetch {
     CaptureRecord record;
@@ -52,6 +54,13 @@ public:
     void setBaseUrl(const QString &url);
     void setEmail(const QString &email);
     void setPassword(const QString &password);
+    /// Puts this channel's login in a pool the other channels of a session
+    /// share, so one identity signs in once (defect D-16). Passing nullptr
+    /// returns the channel to the private login it starts with.
+    void setLoginPool(AssetLoginPool *pool);
+    /// The pool this channel's login lives in - its own until a session
+    /// puts it on a shared one.
+    AssetLoginPool *loginPool() const;
     /// TDD 01 Phase 5 step 5.2. The one clock this class reads, injectable so a
     /// token's expiry is a test's decision rather than the wall clock's.
     /// Invalid (the default) reads UTC now.
@@ -239,11 +248,34 @@ private:
     /// "is this still worth sending" belongs to the session, which knows the
     /// token's expiry. Cleared the moment the session stops answering yes.
     QString m_token;
-    /// TDD 01 Phase 5 step 5.2. Password because that is what this channel does
-    /// - an env-configured service identity, not a person: app-spec 3.5 has no
-    /// password anywhere a traveller can see. Naming it means an invite-redeemed
-    /// token becomes one more entry here rather than a silent widening.
-    kvp::auth::AuthSession m_session{{kvp::auth::AuthMethod::Password}};
+    /// Where this channel's login lives. Defect D-16: seven channels each held
+    /// their own session, so the five that share one traveler's credentials
+    /// signed that traveler in five times on a cold start. A channel that
+    /// nobody wired to a session-wide pool keeps m_ownLogins, which behaves
+    /// exactly as the private session it replaces.
+    ///
+    /// TDD 01 Phase 5 step 5.2 stands unchanged inside the entry: password,
+    /// because that is what this channel does - an env-configured service
+    /// identity, not a person; app-spec 3.5 has no password anywhere a
+    /// traveller can see, and naming the method means an invite-redeemed token
+    /// becomes one more entry there rather than a silent widening.
+    AssetLoginPool m_ownLogins;
+    AssetLoginPool *m_logins{&m_ownLogins};
+    /// Which pipeline a waiting login continuation belongs to. `resetPipeline`
+    /// bumps it, so a chain replaced while its login was in the air paints
+    /// nothing when that login lands - the same "the pair travels with the
+    /// callbacks" rule the occasion legs follow. Only the chain callers reset a
+    /// pipeline, so an identity or diary continuation is never stale.
+    int m_pipelineGeneration{0};
+    /// Alive-marker for a continuation parked on a SHARED login.
+    ///
+    /// A waiter's callback used to sit in this channel's own router, which the
+    /// destructor clears. On a pooled login it does not: the request belongs to
+    /// whichever channel led, so a channel destroyed while it waits is still on
+    /// the list that settle walks. The continuation holds a weak reference to
+    /// this and does nothing once it expires - which happens when this member
+    /// dies with the channel, so there is no destructor to remember to write.
+    std::shared_ptr<int> m_alive{std::make_shared<int>(0)};
     QDateTime m_nowOverride;
     QString m_country;
     QString m_portName;
@@ -398,6 +430,14 @@ private:
     void bindHeroHost();
     void bindPrefetchHost();
     void authenticateThen(bool affectHero, std::function<void(bool)> done);
+    /// This channel's entry in whichever pool it is on. Never held across
+    /// a turn of the event loop: the credentials can be re-set, and the
+    /// entry that answers then is a different identity's.
+    AssetLogin &loginState();
+    /// The address the login is actually made with, defaulted the one place
+    /// it was defaulted before - so the pool key and the POST body cannot
+    /// name two different identities.
+    QString loginEmail() const;
     void lookupDayThen(std::function<void(bool)> done);
     void lookupDayFromJob(const AssetJob &job,
                           std::function<void(bool, QString, QString, QString, QString)> done);

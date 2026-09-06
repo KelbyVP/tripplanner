@@ -22,10 +22,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #include "AssetChannel.h"
+#include "AssetLoginPool.h"
 #include "DayIdentityDescriptor.h"
+#include "OccasionDescriptor.h"
 #include "fake/FakeArtworkTransport.h"
 
 namespace {
@@ -34,6 +37,7 @@ const QString kAuthPath = QStringLiteral("/api/collections/users/auth-with-passw
 const QString kTripsPath = QStringLiteral("/api/collections/trips/records");
 const QString kDaysPath = QStringLiteral("/api/collections/days/records");
 const QString kCaptionsPath = QStringLiteral("/api/collections/captions/records");
+const QString kOccasionsPath = QStringLiteral("/api/collections/occasions/records");
 const QString kHost = QStringLiteral("http://token.test");
 const QDate kHalifax(2026, 9, 28);
 
@@ -139,6 +143,15 @@ private slots:
     void aFailedLoginLeavesNoTokenToSend();
     void tokenIsEmptyBeforeAnyLogin();
     void theCaptionChainAlsoStopsResendingADeadToken();
+    void twoChannelsOnOneIdentitySendOneLogin();
+    void everyChannelSharingALoginGetsItsOwnResult();
+    void channelsOnDifferentIdentitiesNeverShareALogin();
+    void aSharedLoginFailureReachesEveryChannel();
+    void aChannelWithNoPoolStillLogsInAlone();
+    void aSharedLoginIsRemintedOnceWhenItDies();
+    void aWaiterIsNotStrandedWhenTheLeaderResetsItsPipeline();
+    void aReplacedChainDoesNotResumeWhenItsLoginLands();
+    void aDestroyedWaiterIsNotCalledBackWhenTheLoginLands();
 };
 
 void TstAssetChannelToken::aLiveTokenIsReusedAndNotReAuthenticated()
@@ -399,6 +412,367 @@ void TstAssetChannelToken::theCaptionChainAlsoStopsResendingADeadToken()
             lastBearer = call.bearer;
     }
     QCOMPARE(lastBearer, reminted);
+}
+
+// Defect D-16. One AssetChannel per asset type, seven of them on one session,
+// and the login was a private act of each: every channel asked its own session
+// "am I authenticated?", every one answered no, and every one POSTed. Five of
+// the seven carry the SAME credentials (artwork, captions, identity, occasions,
+// group - ArtworkSession only splits packing and memories off, Brief 17 K4 and
+// Brief 18), so a cold start signed the same traveler in five times. Production
+// logged each one, which is why /api/logs carries a run of "Failed to send
+// login alert" rows where a person signed in once.
+//
+// Nothing here queues a channel behind another channel's work. The channels
+// share the ONE login for an identity and nothing else, and a channel whose
+// credentials differ still logs in for itself - that is the next test but one,
+// and it is the reason the pool is keyed by identity rather than being one
+// session for the whole app.
+
+/// The occasions channel of ArtworkSession's wiring: same host, same traveler,
+/// its own descriptor.
+void configureOccasions(AssetChannel &channel, const QString &cacheRoot)
+{
+    configure(channel, cacheRoot);
+    channel.setOccasionDay(kHalifax, QStringLiteral("day-03"), QString());
+}
+
+void TstAssetChannelToken::twoChannelsOnOneIdentitySendOneLogin()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                authBody(tokenExpiringAt(kEmbark.addDays(14))));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(QJsonArray{}));
+
+    AssetLoginPool pool;
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel occasions(fake, kOccasionDescriptor);
+    identity.setLoginPool(&pool);
+    occasions.setLoginPool(&pool);
+    configure(identity, dir.path());
+    configureOccasions(occasions, dir.path());
+    identity.setNowForTest(kEmbark);
+    occasions.setNowForTest(kEmbark);
+
+    // Both start in the same turn of the event loop, which is what a cold start
+    // does: neither reply has arrived when the second channel asks.
+    identity.ensureIdentity();
+    occasions.ensureOccasions();
+
+    QTRY_COMPARE(identity.identityState(), QStringLiteral("ready"));
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kOccasionsPath) >= 1);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    QCOMPARE(pool.identities(), 1);
+}
+
+void TstAssetChannelToken::everyChannelSharingALoginGetsItsOwnResult()
+{
+    // The joining channel is not merely spared a POST: it holds the token, so
+    // its own request carries the bearer. A gate that swallowed the result
+    // would leave the second channel silent, which is worse than the duplicate.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    const QString minted = tokenExpiringAt(kEmbark.addDays(14));
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200, authBody(minted));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(QJsonArray{}));
+
+    AssetLoginPool pool;
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel occasions(fake, kOccasionDescriptor);
+    identity.setLoginPool(&pool);
+    occasions.setLoginPool(&pool);
+    configure(identity, dir.path());
+    configureOccasions(occasions, dir.path());
+    identity.setNowForTest(kEmbark);
+    occasions.setNowForTest(kEmbark);
+
+    identity.ensureIdentity();
+    occasions.ensureOccasions();
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kOccasionsPath) >= 1);
+
+    QString occasionBearer;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.url.path() == kOccasionsPath)
+            occasionBearer = call.bearer;
+    }
+    QCOMPARE(occasionBearer, minted);
+}
+
+void TstAssetChannelToken::channelsOnDifferentIdentitiesNeverShareALogin()
+{
+    // Brief 17 K4 and Brief 18: packing and memories are separate identities,
+    // and `checkinActorAllowed` reads the email off the login. A channel that
+    // rode another channel's token would act as the wrong traveler - the exact
+    // scope-crossing accident the access-control contract exists to stop. The
+    // pool is keyed by identity for that reason, and one entry per identity is
+    // the assertion.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                authBody(tokenExpiringAt(kEmbark.addDays(14))));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(QJsonArray{}));
+
+    AssetLoginPool pool;
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel occasions(fake, kOccasionDescriptor);
+    identity.setLoginPool(&pool);
+    occasions.setLoginPool(&pool);
+    configure(identity, dir.path());
+    configureOccasions(occasions, dir.path());
+    occasions.setEmail(QStringLiteral("packing-client@tripplanner.local"));
+    identity.setNowForTest(kEmbark);
+    occasions.setNowForTest(kEmbark);
+
+    identity.ensureIdentity();
+    occasions.ensureOccasions();
+    QTRY_COMPARE(identity.identityState(), QStringLiteral("ready"));
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kOccasionsPath) >= 1);
+
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+    QCOMPARE(pool.identities(), 2);
+
+    // And the second identity's request is signed by its own login, not by
+    // whichever channel happened to reach the server first.
+    QStringList identities;
+    for (const ArtworkCall &call : fake.calls()) {
+        if (call.url.path() == kAuthPath)
+            identities.append(QJsonDocument::fromJson(call.json).object()
+                                  .value(QStringLiteral("identity")).toString());
+    }
+    identities.sort();
+    QCOMPARE(identities, QStringList({QStringLiteral("artwork-client@tripplanner.local"),
+                                      QStringLiteral("packing-client@tripplanner.local")}));
+}
+
+void TstAssetChannelToken::aSharedLoginFailureReachesEveryChannel()
+{
+    // K4: a failed login is a state each channel paints for itself. The waiter
+    // must be told, or it sits at `checking` forever with no request in the air
+    // and no error - a hang no retry ever clears.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 401,
+                QByteArrayLiteral("{\"message\":\"Failed to authenticate.\"}"));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(QJsonArray{}));
+
+    AssetLoginPool pool;
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel occasions(fake, kOccasionDescriptor);
+    identity.setLoginPool(&pool);
+    occasions.setLoginPool(&pool);
+    configure(identity, dir.path());
+    configureOccasions(occasions, dir.path());
+    identity.setNowForTest(kEmbark);
+    occasions.setNowForTest(kEmbark);
+
+    identity.ensureIdentity();
+    occasions.ensureOccasions();
+
+    QTRY_COMPARE(identity.identityState(), QStringLiteral("failed"));
+    QTRY_COMPARE(occasions.occasionState(), QStringLiteral("failed"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
+}
+
+void TstAssetChannelToken::aChannelWithNoPoolStillLogsInAlone()
+{
+    // A channel nobody wired to a pool keeps its own login. Every test in this
+    // tree builds one that way, and so does any caller that holds a channel
+    // outside ArtworkSession.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                authBody(tokenExpiringAt(kEmbark.addDays(14))));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(QJsonArray{}));
+
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel occasions(fake, kOccasionDescriptor);
+    configure(identity, dir.path());
+    configureOccasions(occasions, dir.path());
+    identity.setNowForTest(kEmbark);
+    occasions.setNowForTest(kEmbark);
+
+    identity.ensureIdentity();
+    occasions.ensureOccasions();
+    QTRY_COMPARE(identity.identityState(), QStringLiteral("ready"));
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kOccasionsPath) >= 1);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+}
+
+void TstAssetChannelToken::aSharedLoginIsRemintedOnceWhenItDies()
+{
+    // The shared entry expires like any other session, and the re-mint is one
+    // POST for every channel on it - the D-15 margin and the D-16 gate on the
+    // same token, which is where a gate that never reopened would show up.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.scriptOnce(QStringLiteral("POST"), kAuthPath, [&] {
+        ArtworkReply reply;
+        reply.status = 200;
+        reply.body = authBody(tokenExpiringAt(kEmbark.addDays(1)));
+        return reply;
+    }());
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                authBody(tokenExpiringAt(kEmbark.addDays(30))));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(QJsonArray{}));
+
+    AssetLoginPool pool;
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    AssetChannel occasions(fake, kOccasionDescriptor);
+    identity.setLoginPool(&pool);
+    occasions.setLoginPool(&pool);
+    configure(identity, dir.path());
+    configureOccasions(occasions, dir.path());
+    identity.setNowForTest(kEmbark);
+    occasions.setNowForTest(kEmbark);
+
+    identity.ensureIdentity();
+    occasions.ensureOccasions();
+    QTRY_COMPARE(identity.identityState(), QStringLiteral("ready"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+
+    // Two days on: the first token is dead, and both channels ask again.
+    identity.setNowForTest(kEmbark.addDays(2));
+    occasions.setNowForTest(kEmbark.addDays(2));
+    identity.refresh();
+    occasions.refreshOccasions();
+    QTRY_COMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kDaysPath) >= 2);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 2);
+}
+
+void TstAssetChannelToken::aWaiterIsNotStrandedWhenTheLeaderResetsItsPipeline()
+{
+    // The hazard the coalescing introduces, and the reason the login is kept
+    // across a chain reset. `resetPipeline` drops every request of the chain it
+    // replaces, and the login used to be one of them. Once N channels wait on
+    // one login, cancelling it strands all of them on a run that never settles:
+    // no request in the air, no error, no retry. The caption channel's own
+    // three-ensure path made no request at all under the first cut of this fix.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                authBody(tokenExpiringAt(kEmbark.addDays(14))));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kCaptionsPath, 200, listBody(QJsonArray{}));
+
+    AssetLoginPool pool;
+    AssetChannel captions(fake, kCaptionDescriptor);
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    captions.setLoginPool(&pool);
+    identity.setLoginPool(&pool);
+    configure(captions, dir.path());
+    configure(identity, dir.path());
+    captions.setVisibleDate(kHalifax);
+    captions.setNowForTest(kEmbark);
+    identity.setNowForTest(kEmbark);
+
+    // The caption channel leads the login; the identity channel joins it.
+    captions.ensureHeroCaption();
+    identity.ensureIdentity();
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+
+    // A second ensure replaces the first chain, and takes the whole chain's
+    // requests with it - but not the login the other channel is waiting on.
+    captions.ensureHeroCaption();
+    fake.setAutoDeliver(true);
+    fake.deliverAll();
+
+    QTRY_COMPARE(identity.identityState(), QStringLiteral("ready"));
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+}
+
+void TstAssetChannelToken::aReplacedChainDoesNotResumeWhenItsLoginLands()
+{
+    // The other half of keeping the login across a chain reset. The login now
+    // outlives the chain that started it, so its continuation has to know the
+    // chain is gone: three ensures in one turn of the event loop are three
+    // continuations on one login, and without the check all three resume and
+    // three chains walk the same channel's state at once. Only the last ensure
+    // is a live chain, which is what `resetPipeline` has always meant.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                authBody(tokenExpiringAt(kEmbark.addDays(14))));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kCaptionsPath, 200, listBody(QJsonArray{}));
+
+    AssetChannel captions(fake, kCaptionDescriptor);
+    configure(captions, dir.path());
+    captions.setVisibleDate(kHalifax);
+    captions.setNowForTest(kEmbark);
+
+    captions.ensureHeroCaption();
+    captions.ensureHeroCaption();
+    captions.ensureHeroCaption();
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+
+    fake.setAutoDeliver(true);
+    fake.deliverAll();
+
+    QTRY_VERIFY(fake.count(QStringLiteral("GET"), kCaptionsPath) >= 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kDaysPath), 1);
+    QCOMPARE(fake.count(QStringLiteral("GET"), kCaptionsPath), 1);
+}
+
+void TstAssetChannelToken::aDestroyedWaiterIsNotCalledBackWhenTheLoginLands()
+{
+    // A waiter's continuation used to live in that channel's own router, which
+    // its destructor clears. Parked on a SHARED login it does not: the request
+    // belongs to whichever channel led, so a channel destroyed while it waits is
+    // still on the list the settle walks, and the callback would reach through a
+    // pointer to an object that is gone. The pool is what created that, so the
+    // guard belongs beside it.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    fake.setAutoDeliver(false);
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                authBody(tokenExpiringAt(kEmbark.addDays(14))));
+    scriptCalendar(fake);
+    scriptReply(fake, QStringLiteral("GET"), kOccasionsPath, 200, listBody(QJsonArray{}));
+
+    AssetLoginPool pool;
+    AssetChannel identity(fake, kDayIdentityDescriptor);
+    identity.setLoginPool(&pool);
+    configure(identity, dir.path());
+    identity.setNowForTest(kEmbark);
+
+    {
+        AssetChannel occasions(fake, kOccasionDescriptor);
+        occasions.setLoginPool(&pool);
+        configureOccasions(occasions, dir.path());
+        occasions.setNowForTest(kEmbark);
+
+        identity.ensureIdentity();   // leads the login
+        occasions.ensureOccasions(); // joins it
+        QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
+    } // and is gone before the reply arrives
+
+    fake.setAutoDeliver(true);
+    fake.deliverAll();
+
+    QTRY_COMPARE(identity.identityState(), QStringLiteral("ready"));
+    // The dead waiter issued nothing: it is not merely un-crashed, it is not run.
+    QCOMPARE(fake.count(QStringLiteral("GET"), kOccasionsPath), 0);
+    QCOMPARE(fake.count(QStringLiteral("POST"), kAuthPath), 1);
 }
 
 QTEST_MAIN(TstAssetChannelToken)

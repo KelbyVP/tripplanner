@@ -15,8 +15,16 @@
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join, dirname } from "node:path"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { join, dirname, relative, sep } from "node:path"
 import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 
@@ -36,6 +44,7 @@ import {
   libraryBanner,
   libraryFiles,
   libraryRegenerate,
+  sharedRoot,
 } from "../../tools/lib/vendor-sync.mjs"
 
 import {
@@ -251,17 +260,60 @@ test("every vendored library is a row in the table, not a tool of its own", () =
   }
 })
 
-test("core-kernel names its five sources, atomicfile included", () => {
+test("core-kernel names its seven sources, singleflight included", () => {
   const targets = libraryFiles("core-kernel").map((f) => f.targetPath.replace(/\\/g, "/"))
-  assert.equal(targets.length, 5)
+  assert.equal(targets.length, 7)
   for (const rel of [
     "kit/vendor/core-kernel/kvp/core/result.h",
     "kit/vendor/core-kernel/kvp/core/deviceid.h",
     "kit/vendor/core-kernel/kvp/core/atomicfile.h",
+    // Defect D-16. The gate that keeps one identity to one login at a time.
+    "kit/vendor/core-kernel/kvp/core/singleflight.h",
     "kit/vendor/core-kernel/src/deviceid.cpp",
     "kit/vendor/core-kernel/src/atomicfile.cpp",
+    "kit/vendor/core-kernel/src/singleflight.cpp",
   ]) {
     assert.ok(targets.some((t) => t.endsWith(rel)), rel + " is not a vendored target")
+  }
+})
+
+// Every count above is a number a person types, and it is the only thing
+// standing between a shared library gaining a file and TripPlanner compiling
+// against a stale subset of it. Defect D-16 added two files to core-kernel, and
+// the four counts here would all still have passed had the LIBRARIES table been
+// left alone: the row and the count are edited together, or neither is.
+//
+// So the table is checked against the checkout it copies FROM, not against
+// itself. Every header under include/ and every source under src/ of a vendored
+// library must be a row. VENDOR_SKIP carries a cited exemption for a file
+// TripPlanner deliberately does not take, and is empty today.
+const VENDOR_SKIP = {}
+
+test("no file of a vendored library is missing from the table", () => {
+  const walk = (dir) => {
+    if (!existsSync(dir)) return []
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]
+    )
+  }
+  for (const name of Object.keys(LIBRARIES)) {
+    const root = join(sharedRoot(), name)
+    assert.equal(existsSync(root), true, "no kvp-shared checkout at " + root)
+    const onDisk = [...walk(join(root, "include")), ...walk(join(root, "src"))]
+      .filter((f) => f.endsWith(".h") || f.endsWith(".cpp"))
+      .map((f) => relative(root, f).split(sep).join("/"))
+    const rows = new Set(LIBRARIES[name].map(([from]) => from))
+    const skip = new Set(VENDOR_SKIP[name] || [])
+    for (const rel of onDisk) {
+      assert.ok(
+        rows.has(rel) || skip.has(rel),
+        "kvp-shared/" + name + "/" + rel + " is not vendored and is not in VENDOR_SKIP"
+      )
+    }
+    // A cited exemption that no longer names a file on disk is rot.
+    for (const rel of skip) {
+      assert.ok(onDisk.includes(rel), "VENDOR_SKIP names " + name + "/" + rel + ", which is gone")
+    }
   }
 })
 

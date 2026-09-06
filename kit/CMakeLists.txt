@@ -22,6 +22,7 @@ qt_add_library(TripPlannerKit STATIC
 qt_add_library(TripPlannerCoreKernel STATIC
     vendor/core-kernel/src/deviceid.cpp
     vendor/core-kernel/src/atomicfile.cpp
+    vendor/core-kernel/src/singleflight.cpp
 )
 target_include_directories(TripPlannerCoreKernel PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/vendor/core-kernel)

@@ -1,6 +1,7 @@
 #include "ArtworkSession.h"
 
 #include "AssetChannel.h"
+#include "AssetLoginPool.h"
 #include "ArtworkPipelineLog.h"
 #include "CheckinDescriptor.h"
 #include "DayIdentityDescriptor.h"
@@ -12,6 +13,8 @@
 #include "PackingDescriptor.h"
 #include "QNetworkArtworkTransport.h"
 
+#include <array>
+
 #include <QLatin1StringView>
 #include <QStandardPaths>
 #include <QString>
@@ -20,6 +23,11 @@ class ArtworkSession::Impl
 {
 public:
     QNetworkArtworkTransport transport;
+    /// Defect D-16. One login per identity for the whole session, rather
+    /// than one per channel: five of the seven below carry the same
+    /// credentials, and a cold start signed that traveler in five times.
+    /// Declared before the channels, so it outlives the pointers they hold.
+    AssetLoginPool logins;
     AssetChannel channel{transport, kArtworkDescriptor};
     AssetChannel captions{transport, kCaptionDescriptor};
     AssetChannel identity{transport, kDayIdentityDescriptor};
@@ -30,6 +38,15 @@ public:
     AssetChannel memories{transport, kMemoriesDescriptor};
     DayTripRepository repository{FixtureRepository::instance(), &identity, &occasions,
                                  &group, &packing};
+
+    /// Every channel this session owns. Defect D-16 wires them onto `logins`
+    /// through this list, and `ArtworkSession::channel(descriptor)` resolves
+    /// through it too: an eighth descriptor added to one and not the other
+    /// would sign its traveler in twice, silently.
+    std::array<AssetChannel *, 7> everyChannel()
+    {
+        return {&channel, &captions, &identity, &occasions, &group, &packing, &memories};
+    }
 };
 
 namespace {
@@ -55,6 +72,11 @@ ArtworkSession::ArtworkSession(QObject *parent)
     : QObject(parent)
     , m_impl(new Impl)
 {
+    // Before anything is configured, because a channel that logs in is not
+    // always one this session configured: the descriptor tests drive a channel
+    // straight off `channel(descriptor)`.
+    for (AssetChannel *channel : m_impl->everyChannel())
+        channel->setLoginPool(&m_impl->logins);
 }
 
 ArtworkSession::~ArtworkSession()
@@ -153,10 +175,7 @@ AssetChannel *ArtworkSession::captionChannel()
 
 AssetChannel *ArtworkSession::channel(const AssetDescriptor &descriptor)
 {
-    AssetChannel *const all[] = {&m_impl->channel, &m_impl->captions, &m_impl->identity,
-                                 &m_impl->occasions, &m_impl->group, &m_impl->packing,
-                                 &m_impl->memories};
-    for (AssetChannel *candidate : all) {
+    for (AssetChannel *candidate : m_impl->everyChannel()) {
         if (candidate->descriptor().name == descriptor.name)
             return candidate;
     }

@@ -11,6 +11,9 @@ tp_add_cpp_test(tst_day_identity_descriptor tst_day_identity_descriptor.cpp
 tp_add_cpp_test(tst_asset_channel_token tst_asset_channel_token.cpp
     LIBRARIES TripPlannerHost
     INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_asset_login_pool tst_asset_login_pool.cpp
+    LIBRARIES TripPlannerNetwork Qt6::Network Qt6::Qml
+    INCLUDES ${TP_HOST_FAKES})
 tp_add_cpp_test(tst_day_trip_repository tst_day_trip_repository.cpp
     RESOURCES
     LIBRARIES TripPlannerHost
