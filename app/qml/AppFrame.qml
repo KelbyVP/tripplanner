@@ -224,6 +224,10 @@ Item {
                         frame.leaveByOpen = false
                         frame.captureOpen = false
                         frame.closeScreening()
+                        // The numeral badge is otherwise a dead badge: tapping
+                        // Memories with a pending scan must open import review.
+                        if (tab === "memories" && Memories.pendingCount > 0)
+                            Memories.openTray()
                     }
                 }
             }
@@ -244,6 +248,12 @@ Item {
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
+                onOpenRequested: {
+                    frame.destination = "memories"
+                    frame.leaveByOpen = false
+                    frame.captureOpen = false
+                    frame.closeScreening()
+                }
             }
         }
     }

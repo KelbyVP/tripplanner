@@ -281,6 +281,9 @@ void TstMemoriesViewModel::remainingSlotsCoverChromeAndTray()
     QVERIFY(vm.trayOpen());
     QCOMPARE(vm.pickerFallbackLine(), QStringLiteral("Pick photos yourself."));
     vm.closeTray();
+    QVERIFY(!vm.trayOpen());
+    vm.closeTray();
+    QVERIFY(!vm.trayOpen());
     vm.dismissBanner();
     QVERIFY(!vm.bannerVisible());
     vm.setScope(QStringLiteral("s1"));

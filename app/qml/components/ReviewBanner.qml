@@ -8,6 +8,7 @@ Item {
     objectName: "reviewBanner"
     visible: Memories.bannerVisible
     height: visible ? 36 : 0
+    signal openRequested()
 
     Text {
         anchors.fill: parent
@@ -21,7 +22,11 @@ Item {
     }
 
     MouseArea {
+        objectName: "reviewBannerTap"
         anchors.fill: parent
-        onClicked: Memories.dismissBanner()
+        onClicked: {
+            Memories.openTray()
+            banner.openRequested()
+        }
     }
 }

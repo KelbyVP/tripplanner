@@ -23,6 +23,7 @@ TestCase {
 
     function cleanup() {
         Today.selectLiveDay()
+        Memories.closeTray()
     }
 
     function findNamed(root, name) {
@@ -498,6 +499,31 @@ TestCase {
         var card = findNamed(f, "leaveByCard")
         verify(card)
         compare(card.color.toString(), LeaveBy.borderColor.toString())
+    }
+
+    function test_banner_tap_shows_the_tray_on_memories() {
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        compare(f.destination, "today")
+        compare(Memories.trayOpen, false)
+        var tap = findNamed(f, "reviewBannerTap")
+        verify(tap)
+        tap.clicked(null)
+        compare(Memories.trayOpen, true)
+        compare(f.destination, "memories")
+        waitForRendering(f)
+        verify(findNamed(f, "reviewTray"))
+    }
+
+    function test_memories_tab_without_pending_does_not_open_the_tray() {
+        compare(Memories.pendingCount, 0)
+        var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
+        verify(f)
+        var nav = findNamed(f, "bottomNav")
+        verify(nav)
+        nav.tabClicked("memories")
+        compare(f.destination, "memories")
+        compare(Memories.trayOpen, false)
     }
 
     function test_today_cue_opens_leaveby() {

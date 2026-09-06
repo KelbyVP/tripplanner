@@ -578,6 +578,8 @@ void MemoriesViewModel::openTray()
 
 void MemoriesViewModel::closeTray()
 {
+    if (!m_trayOpen)
+        return;
     m_trayOpen = false;
     emit trayOpenChanged();
 }

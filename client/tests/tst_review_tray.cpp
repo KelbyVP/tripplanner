@@ -20,6 +20,7 @@ private slots:
     void shareDayDisabled();
     void shareDayEnabledOpensTheGallery();
     void trayPaintsTheGateItIsGiven();
+    void bannerAndMemoriesTabOpenTheTray();
 };
 
 void TstReviewTray::emptyTrayWhenNoOffers()
@@ -103,6 +104,27 @@ void TstReviewTray::shareDayEnabledOpensTheGallery()
     vm.shareDay(QStringLiteral("2026-10-02"));
     QCOMPARE(spy.count(), 1);
     QCOMPARE(spy.first().first().toString(), QStringLiteral("2026-10-02"));
+}
+
+void TstReviewTray::bannerAndMemoriesTabOpenTheTray()
+{
+    QFile banner(QStringLiteral(TP_REPO_ROOT)
+                 + QStringLiteral("/app/qml/components/ReviewBanner.qml"));
+    QVERIFY(banner.open(QIODevice::ReadOnly));
+    const QByteArray bannerQml = banner.readAll();
+    QVERIFY2(bannerQml.contains("Memories.openTray()"),
+             "the banner tap must open the tray");
+    QVERIFY2(!bannerQml.contains("dismissBanner()"),
+             "the banner tap must not dismiss the tray it exists to open");
+
+    QFile frame(QStringLiteral(TP_REPO_ROOT)
+                + QStringLiteral("/app/qml/AppFrame.qml"));
+    QVERIFY(frame.open(QIODevice::ReadOnly));
+    const QByteArray frameQml = frame.readAll();
+    QVERIFY2(frameQml.contains("Memories.pendingCount > 0"),
+             "the Memories tab must ask pendingCount before opening the tray");
+    QVERIFY2(frameQml.contains("Memories.openTray()"),
+             "the Memories tab must open the tray when the count is pending");
 }
 
 void TstReviewTray::trayPaintsTheGateItIsGiven()
