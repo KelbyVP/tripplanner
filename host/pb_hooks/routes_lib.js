@@ -293,27 +293,13 @@ function claimedBy(envelope, userId) {
  * rev behind came back as a conflict and left the row's state alone: the box
  * un-ticked itself and a `conflicts` row was written for a contest nobody had.
  *
- * `pack_lib.normalizeJson` is the tree's one reader of a stored json column;
- * this asks the collection which fields are json rather than sniffing values,
- * because normalizing a TEXT field would parse the label "42" into the number
- * 42 and make an equal value compare unequal - the same defect, one column
- * over. A stand-in record with no live collection normalizes nothing, which is
- * right: it holds plain values already.
+ * `pack_lib.recordValue` is the tree's ONE reader of a live record's field, and
+ * this is a name for it rather than a second copy - the first cut of this file
+ * held the copy, `settleProposed` did not get it, and no contest on a json
+ * column could be settled by agreement.
  */
 function serverValueOf(record, field) {
-  var value = record.get(field)
-  return isJsonField(record, field) ? packLib.normalizeJson(value) : value
-}
-
-/** Is `field` declared json on the record's own collection? */
-function isJsonField(record, field) {
-  try {
-    var rules = require("./collection_rules.js")
-    var collection = record.collection()
-    return rules.fieldType(collection.fields.getByName(field)) === "json"
-  } catch (err) {
-    return false
-  }
+  return packLib.recordValue(record, field)
 }
 
 /** One envelope. Returns the line the caller gets back for it. */
@@ -385,7 +371,10 @@ function pushOne(app, userId, collection, envelope) {
   record.set(
     "contested_fields",
     syncLib.contestedWithout(
-      syncLib.contestedAfter(record.get("contested_fields"), decided.conflicts),
+      syncLib.contestedAfter(
+        packLib.recordValue(record, "contested_fields"),
+        decided.conflicts
+      ),
       settled
     )
   )
@@ -458,14 +447,19 @@ function settleProposed(app, ref, decided, who, record) {
     var field = String(row.get("field") || "")
     if (!wanted[field]) continue
     var close = syncLib.decideConflictClose({
-      versions: row.get("versions"),
+      versions: packLib.recordValue(row, "versions"),
       field: field,
       by: who.by,
       at: who.at,
       // The row is not deleted on this path, so the standing answer to the
       // delete question is "no", and every other field's is the value the
-      // record now carries.
-      serverValue: field === syncLib.DELETED_FIELD ? false : record.get(field),
+      // record now carries - read through `serverValueOf`, the one reader,
+      // because a json column comes back as bytes on both paths and a bare
+      // `record.get` here compared bytes against the maps `versions` holds.
+      // No contest on a json column could then end, and the proposal this
+      // writes stored a byte array where a map belongs.
+      serverValue:
+        field === syncLib.DELETED_FIELD ? false : serverValueOf(record, field),
       ownerOverride: who.owner,
     })
     row.set("versions", close.versions)
@@ -567,7 +561,7 @@ function getReference(e) {
     }
     plain.push({
       key: fact.get("key"),
-      value: fact.get("value"),
+      value: packLib.recordValue(fact, "value"),
       observed_on: fact.get("observed_on"),
       confidence: fact.get("confidence"),
       source: ids,

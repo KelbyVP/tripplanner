@@ -9,6 +9,7 @@ var rem = require("./reminders_lib.js")
 var entry = require("./entry_rules_lib.js")
 var cashLib = require("./cash_planner_lib.js")
 var bundle = require("./prompt_bundle_lib.js")
+var packLib = require("./pack_lib.js")
 
 function asId(v) {
   return rem.asId(v)
@@ -24,7 +25,11 @@ function recordToPlainDoc(rec, u) {
     id: rec.id,
     kind: rec.get("kind"),
     expires_on: sliceDay(rec.get("expires_on")),
-    watch_rule: rec.get("watch_rule"),
+    // The one reader. A json column reaches the JSVM as the bytes of its
+    // text, so a bare get handed watchOffsets character codes and a
+    // 180/90/30 passport was watched at 93, 91, 57, 56, 51, 49, 48 and 44
+    // days - eight reminders on wrong dates, and no error anywhere.
+    watch_rule: packLib.recordValue(rec, "watch_rule"),
     last_confirmed_on: sliceDay(rec.get("last_confirmed_on")),
     traveler: u.asId(rec.get("traveler")),
     traveler_id: u.asId(rec.get("traveler")),

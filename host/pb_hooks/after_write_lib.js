@@ -613,14 +613,17 @@ function ensureCatalog(app) {
  */
 function assertConflictParticipants(app, record) {
   var sync = require(`${__hooks}/sync_lib.js`)
-  var decided = sync.decideConflictRow({ versions: record.get("versions") })
+  var packLib = require(`${__hooks}/pack_lib.js`)
+  var decided = sync.decideConflictRow({
+    versions: packLib.recordValue(record, "versions"),
+  })
   if (decided.errors.length) {
     throw new BadRequestError(decided.errors.join("; "))
   }
   record.set("participants", decided.participants)
   record.set(
     "contested_fields",
-    sync.contestedAfter(record.get("contested_fields"), [])
+    sync.contestedAfter(packLib.recordValue(record, "contested_fields"), [])
   )
 }
 
@@ -660,7 +663,9 @@ function assertPackingItemStates(app, record) {
   // behind it, and a boot-time hook has no business loading a packing engine to
   // check four strings.
   var packLib = require(`${__hooks}/pack_lib.js`)
-  var errors = packLib.decideItemStates({ item_states: record.get("item_states") })
+  var errors = packLib.decideItemStates({
+    item_states: packLib.recordValue(record, "item_states"),
+  })
   if (errors.length) throw new BadRequestError(errors.join("; "))
 }
 

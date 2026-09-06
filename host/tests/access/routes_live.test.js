@@ -477,6 +477,71 @@ describe("POST /api/tp/sync/push carries packing_plans.item_states", () => {
     assert.deepEqual(after.contested_fields, ["item_states"])
   })
 
+  // The settle half of the same seam. `pushOne` reads a server field through
+  // `serverValueOf`, which normalizes a json column; `settleProposed` read the
+  // same field with a bare `record.get` and handed the bytes to the agreement
+  // test, so no contest on a json column could ever end and every proposal
+  // recorded on one stored a byte array where a map belongs. The one field a
+  // client screen writes is `packing_plans.item_states`, so this is that field.
+  //
+  // The second writer must not be a scope owner: `ownerOverride` settles a row
+  // outright and would answer this question without ever making the comparison.
+  it("settles a contested map once a second writer agrees with it", async () => {
+    const row = await makePlan({ i1: "owned" }, 12)
+    const contest = await post(ctx.sessions.owner, "/api/tp/sync/push", {
+      collection: "packing_plans",
+      rows: [
+        {
+          uuid: row.id,
+          base_rev: Number(row.rev) - 1,
+          updated_at: "2026-09-28T12:03:00.000Z",
+          device_id: "dev-live",
+          changed: {
+            item_states: { base: { i1: "to_buy" }, value: { i1: "packed" } },
+          },
+        },
+      ],
+    })
+    assert.deepEqual(contest.results[0].contested, ["item_states"])
+
+    const mid = await admin.collection("packing_plans").getOne(row.id)
+    const agree = await post(ctx.sessions.member, "/api/tp/sync/push", {
+      collection: "packing_plans",
+      rows: [
+        {
+          uuid: row.id,
+          base_rev: mid.rev,
+          updated_at: "2026-09-28T12:04:00.000Z",
+          device_id: "dev-live-2",
+          changed: {
+            item_states: { base: { i1: "owned" }, value: { i1: "packed" } },
+          },
+        },
+      ],
+    })
+    assert.deepEqual(agree.results[0].applied, ["item_states"])
+    assert.ok(
+      agree.results[0].settled.includes("item_states"),
+      "both writers hold one map, so 6.9 pass 1 ends the contest"
+    )
+
+    const after = await admin.collection("packing_plans").getOne(row.id)
+    assert.deepEqual(after.contested_fields, [])
+
+    const conflicts = await admin.collection("conflicts").getFullList({
+      filter: `entity_ref = "packing_plans/${row.id}"`,
+    })
+    assert.equal(conflicts.length, 1)
+    assert.ok(String(conflicts[0].resolution || "").length, "somebody signed it")
+    for (const version of conflicts[0].versions) {
+      assert.deepEqual(
+        version.value,
+        { i1: "packed" },
+        "a version holds the map, not the bytes it is stored as"
+      )
+    }
+  })
+
   it("refuses the collection 020 took the state column off", async () => {
     const status = await statusOfCall(() =>
       post(ctx.sessions.owner, "/api/tp/sync/push", {

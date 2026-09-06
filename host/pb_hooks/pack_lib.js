@@ -2,7 +2,8 @@
 /**
  * The shapes the cash planner and the entry-rules library both had (TDD step
  * 2b.3, gap S18).
- * No database, no network, no clock.
+ * No database, no network, no clock. `recordValue` reads a live record's own
+ * field, which is a value read and not a query.
  *
  * S18 read: "`cash_planner_lib.js` and `entry_rules_lib.js` are the same
  * program twice", and listed the pieces - a pack-loading validator, a country
@@ -179,6 +180,42 @@ function normalizeJson(value) {
   return value
 }
 
+/**
+ * The plain value of one field of a LIVE record. The one reader.
+ *
+ * Measured on PocketBase 0.39.5, not assumed: the JSVM is handed the BYTES of
+ * a json column's text, and `Array.isArray` answers true for them. So
+ * `documents.watch_rule` written as `[180, 90, 30]` reads back as
+ * `[91, 49, 56, ...]`, and a caller that looks at the value is reading
+ * character codes. That is not a corner case - it silently gave the reminder
+ * engine eight offsets on wrong dates for a document that named three, and it
+ * made a contest on `packing_plans.item_states` impossible to settle.
+ *
+ * The type comes from the record's own collection, never from sniffing the
+ * value: normalizing a TEXT column would parse the label "42" into the number
+ * 42 and make an equal value compare unequal - the same defect, one column
+ * over. A stand-in record with no live collection normalizes nothing, which is
+ * right: it holds plain values already.
+ *
+ * `host/tests/schema/stored_json.test.js` sweeps `host/pb_hooks` for any other
+ * reader and fails the gate on one.
+ */
+function recordValue(record, field) {
+  if (!record || typeof record.get !== "function") return undefined
+  var value = record.get(field)
+  return isJsonField(record, field) ? normalizeJson(value) : value
+}
+
+/** Is `field` declared json on the record's own collection? */
+function isJsonField(record, field) {
+  try {
+    var rules = require("./collection_rules.js")
+    var collection = record.collection()
+    return rules.fieldType(collection.fields.getByName(field)) === "json"
+  } catch (err) {
+    return false
+  }
+}
 
 /**
  * The per-trip packing states (TDD step 1.20, gap S12).
@@ -221,6 +258,8 @@ function decideItemStates(values) {
 
 module.exports = {
   normalizeJson: normalizeJson,
+  recordValue: recordValue,
+  isJsonField: isJsonField,
   PACKING_ITEM_STATES: PACKING_ITEM_STATES,
   decideItemStates: decideItemStates,
   requirePack: requirePack,

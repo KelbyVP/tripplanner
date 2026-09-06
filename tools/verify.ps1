@@ -289,6 +289,7 @@ try {
     "host/tests/access/routes_lib.test.js",
     "host/tests/access/routes_live.test.js",
     "host/tests/schema/delete_outcomes.test.js",
+    "host/tests/schema/stored_json.test.js",
     "host/tests/schema/source_encoding.test.js",
     "host/tests/tools/orphan_audit.test.js",
     "host/tests/tools/script_repo_root.test.js",
