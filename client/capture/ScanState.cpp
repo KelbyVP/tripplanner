@@ -30,6 +30,7 @@ bool ScanState::load()
     m_watermarkKind = body.value(QStringLiteral("watermark_kind")).toString(m_watermarkKind);
     m_mediaStoreVersion = body.value(QStringLiteral("media_store_version")).toString();
     m_generationAdded = qint64(body.value(QStringLiteral("generation_added")).toDouble());
+    m_generationSeen = qint64(body.value(QStringLiteral("generation_seen")).toDouble());
     m_dateAddedMark = qint64(body.value(QStringLiteral("date_added_mark")).toDouble());
     m_windowsFolders.clear();
     const QJsonArray folders = body.value(QStringLiteral("windows_folders")).toArray();
@@ -62,6 +63,7 @@ bool ScanState::save() const
     body.insert(QStringLiteral("watermark_kind"), m_watermarkKind);
     body.insert(QStringLiteral("media_store_version"), m_mediaStoreVersion);
     body.insert(QStringLiteral("generation_added"), double(m_generationAdded));
+    body.insert(QStringLiteral("generation_seen"), double(m_generationSeen));
     body.insert(QStringLiteral("date_added_mark"), double(m_dateAddedMark));
     QJsonArray folders;
     for (const WindowsFolderState &folder : m_windowsFolders) {
@@ -135,6 +137,16 @@ qint64 ScanState::generationAdded() const
 void ScanState::setGenerationAdded(qint64 mark)
 {
     m_generationAdded = mark;
+}
+
+qint64 ScanState::generationSeen() const
+{
+    return m_generationSeen;
+}
+
+void ScanState::setGenerationSeen(qint64 mark)
+{
+    m_generationSeen = mark;
 }
 
 qint64 ScanState::dateAddedMark() const

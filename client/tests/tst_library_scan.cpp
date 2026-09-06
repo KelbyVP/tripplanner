@@ -288,6 +288,11 @@ private slots:
     void versionChangeFullPass();
     void versionChangePersistsWithoutApprove();
     void backdatedNewGenerationOffered();
+    void purgedRowBelowTheHighWaterForcesAFullPass();
+    void monotonicAppendKeepsTheCursor();
+    void theHighWaterMarkPersistsAcrossRuns();
+    void anEmptyLibraryDoesNotVoidTheCursor();
+    void theBriefStatesBothGuards();
     void api29MarginReoffersAbsorbedBySha();
     void api29DateAddedMarkAdvancesOnApprove();
     void folderThumbnailNotFullDecode();
@@ -419,6 +424,116 @@ void TstLibraryScan::backdatedNewGenerationOffered()
     h.scanner.all.append(item);
     h.scan.open();
     QCOMPARE(h.scan.offers().size(), 1);
+}
+
+// W3, decided 2026-09-06 without a device. A Google Photos purge deletes and re-inserts
+// library rows. If that reset the generation counter without moving MediaStore.getVersion(),
+// every re-inserted row would sit below the import watermark and be skipped in silence.
+void TstLibraryScan::purgedRowBelowTheHighWaterForcesAFullPass()
+{
+    Harness h;
+    h.state.setGenerationAdded(50);
+    h.state.setGenerationSeen(100);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.version = QStringLiteral("v1");
+    h.scanner.all.append(photoItem(QStringLiteral("reinserted"), 7, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "re")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    QCOMPARE(h.scan.offers().at(0).key, QStringLiteral("reinserted"));
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.generationSeen(), qint64(7));
+}
+
+// The other half of the same guard: an ordinary append leaves the cursor alone, so a row the
+// traveler declined at gen 20 stays declined instead of coming back on every open.
+void TstLibraryScan::monotonicAppendKeepsTheCursor()
+{
+    Harness h;
+    h.state.setGenerationAdded(50);
+    h.state.setGenerationSeen(100);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.version = QStringLiteral("v1");
+    h.scanner.all.append(photoItem(QStringLiteral("declined"), 20, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "declined")));
+    h.scanner.all.append(photoItem(QStringLiteral("fresh"), 101, utc(9, 28),
+                                   jpegFill(Qt::blue, 16, 16, "fresh")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    QCOMPARE(h.scan.offers().at(0).key, QStringLiteral("fresh"));
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.generationSeen(), qint64(101));
+}
+
+void TstLibraryScan::theHighWaterMarkPersistsAcrossRuns()
+{
+    Harness h;
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.all.append(photoItem(QStringLiteral("a"), 12, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "a")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.state.generationSeen(), qint64(12));
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.generationSeen(), qint64(12));
+    // K38: a scan approves nothing, so the import watermark stays where it was.
+    QCOMPARE(disk.generationAdded(), qint64(0));
+}
+
+void TstLibraryScan::anEmptyLibraryDoesNotVoidTheCursor()
+{
+    GenerationCursorInput in;
+    in.liveVersion = QStringLiteral("v1");
+    in.storedVersion = QStringLiteral("v1");
+    in.generationPlatform = true;
+    in.seenHighWater = 100;
+    in.liveMax = 0;
+    in.sawRows = false;
+    QVERIFY(!generationCursorVoid(in));
+    in.sawRows = true;
+    QVERIFY(generationCursorVoid(in));
+    in.liveMax = 100;
+    QVERIFY(!generationCursorVoid(in));
+    in.liveMax = 0;
+    in.generationPlatform = false;
+    QVERIFY(!generationCursorVoid(in));
+    in.seenHighWater = 0;
+    in.generationPlatform = true;
+    QVERIFY(!generationCursorVoid(in));
+    in.storedVersion.clear();
+    in.liveVersion = QStringLiteral("v2");
+    QVERIFY(!generationCursorVoid(in));
+    in.storedVersion = QStringLiteral("v1");
+    QVERIFY(generationCursorVoid(in));
+
+    Harness h;
+    h.state.setGenerationSeen(100);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 0);
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.generationSeen(), qint64(100));
+}
+
+// The lesson of the artwork/caption twinning and of the model-tier table: a rule that lives only
+// in prose drifts out of the code in silence. Section 2 states two guards, so it must keep
+// stating two.
+void TstLibraryScan::theBriefStatesBothGuards()
+{
+    const QByteArray brief = readRepo(QStringLiteral("docs/design-brief-15-capture.md"));
+    QVERIFY(!brief.isEmpty());
+    QVERIFY(brief.contains("Two guards void the cursor, and either alone is sufficient."));
+    QVERIFY(brief.contains("non-monotonic `GENERATION_ADDED`"));
+    QVERIFY(brief.contains("\"generation_seen\""));
+    // W3 asked the question this guard answers, so it may no longer read as open.
+    QVERIFY(!brief.contains("`getVersion()` is the **only** stated guard"));
 }
 
 void TstLibraryScan::api29MarginReoffersAbsorbedBySha()
@@ -1342,6 +1457,7 @@ void TstLibraryScan::coverageEdges()
     QVERIFY(emptyLoad.promptRefusedAt().isEmpty());
     QCOMPARE(emptyLoad.watermarkKind(), QStringLiteral("generation"));
     QCOMPARE(emptyLoad.dateAddedMark(), 0);
+    QCOMPARE(emptyLoad.generationSeen(), 0);
     QVERIFY(emptyLoad.windowsFolders().isEmpty());
     emptyLoad.setWatermarkKind(QStringLiteral("identity"));
     QCOMPARE(emptyLoad.watermarkKind(), QStringLiteral("identity"));
@@ -1418,6 +1534,7 @@ void TstLibraryScan::coverageEdges()
     wrote.setWatermarkKind(QStringLiteral("identity"));
     wrote.setMediaStoreVersion(QStringLiteral("v9"));
     wrote.setGenerationAdded(3);
+    wrote.setGenerationSeen(9);
     wrote.setDateAddedMark(4);
     wrote.markWindowsSeen(QStringLiteral("r"), QStringLiteral("a.jpg"), 1, 2, QStringLiteral("aa"));
     QVERIFY(wrote.save());
@@ -1428,6 +1545,7 @@ void TstLibraryScan::coverageEdges()
     QCOMPARE(readBack.watermarkKind(), QStringLiteral("identity"));
     QCOMPARE(readBack.mediaStoreVersion(), QStringLiteral("v9"));
     QCOMPARE(readBack.generationAdded(), qint64(3));
+    QCOMPARE(readBack.generationSeen(), qint64(9));
     QCOMPARE(readBack.dateAddedMark(), qint64(4));
     QCOMPARE(readBack.windowsFolders().size(), 1);
 

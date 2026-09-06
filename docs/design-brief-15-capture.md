@@ -316,6 +316,7 @@ one full pass over the trip window, which is the same recovery a `getVersion()` 
   "watermark_kind": "generation",
   "media_store_version": "abc123...",
   "generation_added": 48213,
+  "generation_seen": 48297,
   "date_added_mark": 0,
   "windows_folders": [
     {
@@ -331,8 +332,12 @@ one full pass over the trip window, which is the same recovery a `getVersion()` 
 `access_level`: `full` | `partial` | `denied` (**K38** section 1). `prompt_refused_at` stops the
 re-ask on every open; an empty string means the app has not asked yet. `watermark_kind` is
 `generation` on API 30 and later, else `date_added`. `windows_folders` is empty on Android, and
-`generation_added` / `media_store_version` are empty on Windows. Neither platform reads the
-other's keys.
+`generation_added` / `generation_seen` / `media_store_version` are empty on Windows. Neither
+platform reads the other's keys. `generation_added` is the **import** watermark and only an
+approval advances it; `generation_seen` is the highest `GENERATION_ADDED` any **pass** enumerated,
+approved or not, and it is the second guard of section 2. The two are separate on purpose: an
+approval and an enumeration are different events, and conflating them would fire the guard on
+every row the traveler declined.
 
 ### `index.json` schema
 
@@ -582,14 +587,54 @@ carry an old capture time and a new generation. A capture-time cursor misses bot
 traveler never learns that it did. `GENERATION_ADDED` rises on every insert, so it catches an item
 whatever instant that item claims.
 
-Guard the mark with `MediaStore.getVersion()`:
+**Two guards void the cursor, and either alone is sufficient.** A void cursor forces **one full
+pass over the trip window**. The pass is bounded by the window, not by the library, so it stays
+cheap, and the already-imported rows fall out on the `sha256` check.
+
+Guard one, `MediaStore.getVersion()`:
 
 - Store `media_store_version` beside `generation_added` in `scan_state.json`.
 - On each open, compare the live version with the stored one.
 - **A changed version resets generations.** Generation numbers are only meaningful inside one
-  version. Treat the whole generation cursor as void, and force **one full pass over the trip
-  window**. The pass is bounded by the window, not by the library, so it stays cheap.
+  version. Treat the whole generation cursor as void.
 - Write the new version and the new mark together, after the pass ends.
+
+Guard two, **a non-monotonic `GENERATION_ADDED`. Decided 2026-09-06, and decided rather than
+measured:**
+
+- Store `generation_seen` beside the two above: the highest `GENERATION_ADDED` any pass has
+  **enumerated**, approved or not. An approval advances `generation_added`; a pass advances
+  `generation_seen`. They are different marks because they record different events.
+- On each open, take the highest `GENERATION_ADDED` the live library reports. **If it is below
+  `generation_seen`, the counter moved backwards and the cursor is void**, exactly as a changed
+  version voids it.
+- Re-baseline `generation_seen` to the live maximum after a void pass, so the guard heals itself
+  instead of firing forever. Otherwise it only ever rises.
+- An `enumerate()` that returns nothing measures nothing: leave the mark alone, and do not fire.
+  A permission race must not be able to retire the guard.
+
+**Why this is decided and not measured. W3 asked whether a Google Photos purge can move generation
+numbers without moving the version.** The measurement can return one of two answers, and both lead
+here. If the hole exists, section 2 needs a second guard. If it does not, the second guard costs
+one integer in a cursor file and one comparison on a path that runs once per pass. That asymmetry
+decides it without a device, so a later real purge **confirms** this guard rather than unblocking
+it.
+
+**Why a falling maximum is the right signature.** A purge deletes and re-inserts rows. Either the
+re-inserted rows get fresh generations, in which case they sit above the mark, the existing
+watermark already catches them, and there was never a hole; or the purge reset the counter, in
+which case every re-inserted row sits below the mark and is skipped in silence. A reset is exactly
+what a falling live maximum reports. An insert only raises that maximum. A plain delete of the
+newest rows lowers it too, and costs one bounded pass that offers nothing new, which is the cheap
+side of the trade.
+
+**The guard is deliberately not "a row below the mark that the index does not already hold".** Two
+reasons, and either is enough. **K38** lets `enumerate()` hand back metadata with empty bytes, so
+on Android -- the one platform where `GENERATION_ADDED` exists at all -- there is often no `sha256`
+to test the index with, and the guard would be inert exactly where it is needed. And a row the
+traveler declined, or a row that lies outside the trip window and so can never advance
+`generation_added`, sits below the mark and outside the index forever, so that rule would fire on
+every open and make the watermark inert.
 
 On API below 30 there is no `GENERATION_ADDED`. Fall back to `DATE_ADDED`, and apply a **48-hour
 re-check margin**: query `DATE_ADDED > (mark − 48 h)` and drop what the index already holds by
@@ -1212,18 +1257,18 @@ These figures rest on two kinds of input. The encode settings are this brief's o
 stated above. The volumes are Kelby's confirmed upper bounds, dated 2026-08-15. Every input
 above is named, so a reader who measures a different figure can find which one moved.
 
-#### 15. One open item, and two closed
+#### 15. One open item, and four closed
 
 **Record the open items as work, not as caveats.** Each one has an owner, an action, and a done
 condition. None of them blocks PR 9 from merging, and the remaining one lands before the sailing on
-2026-09-26. **W1 and W2 are both closed.** Each row states its result and the reason.
+2026-09-26. **W1, W2, W3 and W4 are all closed.** Each row states its result and the reason.
 
 | # | Work | Done when |
 |---|---|---|
 | **W1** | **CLOSED on 2026-09-03.** Measured on **413 photographs** from Kelby's own camera roll on OneDrive, no new photograph asked of anyone. **Section 6: measured on 41 groups** — the score's frame differs from the reference pick **19 times in 41, 46.3%**, worse than the one-in-three estimate it replaces. **Section 4: both thresholds measured on 84 pairs** — the scaled 24/40 pair missed 26 of 74 near-duplicate pairs, one limit of **64** replaces them, and the filename-prefix relaxation is struck as measured inert. Two shipped defects fell out: the eye stage read `prob_open` as "closed", and it ran on a 64 px thumbnail where YuNet finds a face 8% of the time against 60% at full size (**D-19, fixed 2026-09-04**). | **Closed.** Section 4 and section 6 carry the numbers and the method; `client/capture/DuplicateGrouper.cpp`, `client/capture/OcecEyeBackend.cpp` and — for D-19 —
 `client/capture/EyeState.cpp` plus `client/capture/LibraryScanner.cpp` carry the fixes. The reference pick is a blind vision-model pass, not Kelby's hand — section 6 says so, because W1 asked for his and the 2026-08-15 ruling forbids asking. |
 | **W2** | **CLOSED on 2026-08-15. Nobody takes a photograph.** Kelby ruled it: *"No, I already told you to just look at one of my photos that's already on my one drive. You don't need any more pictures from me. And I'm not having Clint and Dawnell take pictures. use your research."* **The research already answers the vendor question.** Three of Kelby's own files off a **Pixel 10 Pro XL** carry all seven timing tags, and a GPS cross-check on one file agrees within **twelve seconds**. An agent read **61** Samsung files, and **sixteen of sixteen** with an intact SEF trailer carry the tag, across **eleven** models from the S22 to the S25. See "Vendor evidence for the offset tag" in section 8. | **Closed. No later list carries it, and no item replaces it.** The uncertainty did not vanish; it moved from a test to a design guarantee. Section 8 states that guarantee under "What stays unknown, and why no test is needed". |
-| **W3** | **Confirm `GENERATION_ADDED` behaviour across a Google Photos purge.** A purge or a "free up space" pass deletes and re-inserts library items. Confirm whether generation numbers survive it, and whether `MediaStore.getVersion()` changes. | The behaviour is recorded. `getVersion()` is the **only** stated guard in section 2, so if a purge changes generations without changing the version, section 2 has a hole and needs a second guard. |
+| **W3** | **CLOSED on 2026-09-06, by decision rather than by measurement.** The question was whether a Google Photos purge can move generation numbers without moving `MediaStore.getVersion()`. It can return one of two answers, and both end at the same guard: if the hole exists section 2 needs a second guard, and if it does not the second guard costs one integer in `scan_state.json` and one comparison per pass. **Section 2 now states two guards, either alone sufficient** -- a changed `getVersion()`, or a **non-monotonic `GENERATION_ADDED`**, detected as a live maximum below the `generation_seen` high-water mark an earlier pass recorded. | **Closed.** Section 2 carries the rule and the reasoning; `client/capture/LibraryScanner.cpp` (`generationCursorVoid`) and `client/capture/ScanState.cpp` (`generation_seen`) carry it in code, with four tests in `client/tests/tst_library_scan.cpp`. A later real purge **confirms** the guard; it no longer unblocks anything. |
 
 **Why W2 could close, in one paragraph.** Rev 9 demoted rung A3, so the exact timestamp path
 depends on one condition: the camera writes `OffsetTimeOriginal`, or it writes GPS time. Rev 10
@@ -1232,9 +1277,9 @@ vendor claim. A handset test would restate a question the research already answe
 handles the handsets nobody tested**, and section 8 gives that argument in full. Nothing in the
 ladder changed to permit this closure.
 
-**Ranking of the remaining work. W3 ranks first now that W4 is closed.** W3 guards a cursor, and W5
-decides how strong the GNSS anchor can be. W1 closed on 2026-09-03; it tuned a suggestion and found
-two shipped defects on the way.
+**Ranking of the remaining work. W5 is the only one left, and it decides how strong the GNSS anchor
+can be.** W1 closed on 2026-09-03; it tuned a suggestion and found two shipped defects on the way.
+W3 closed on 2026-09-06 by taking the guard rather than waiting for a purge.
 
 **W4 closed on 2026-09-06, and it closed by mechanism rather than by a lab step.** The documented
 half settled on 2026-09-03 — `QueryInterruptTime` includes sleep, which is what K39 needs — and three
@@ -1802,15 +1847,14 @@ exemption cannot creep from a measurement into an implementation.
 **That is the correct shipped state and it is unchanged from 2026-09-03** — what changed is that it
 is now a measured answer that can revise itself, rather than a constant waiting on a person.
 
-Section 15 records **W1** and **W3** for the scan, and it records **W2** as closed. **W4** and
-**W5** extend the open list to four, and the guard above ships with **PR 10** rather than waiting
-on either answer.
+Section 15 records **W1**, **W2**, **W3** and **W4** as closed, and **W5** as the one open item.
+The guard above ships with **PR 10** rather than waiting on that answer.
 
-**One of the four carries the ladder.** **W4** decides whether Windows may run rungs R1, R2, and R5
-at all. **Rank it first, and it is still first**: the 2026-09-03 run answered the documented half
-and left the measured half open. **W2 is closed and takes no rank**: the research of 2026-08-15 answered
-the vendor question, Kelby closed the handset check, and section 8 carries the residual risk as a
-design guarantee. W1, W3, and W5 follow W4 in that order.
+**The one that carried the ladder is closed.** **W4** decided whether Windows may run rungs R1, R2,
+and R5 at all, and it closed on 2026-09-06 by mechanism. **W2 is closed and takes no rank**: the
+research of 2026-08-15 answered the vendor question, Kelby closed the handset check, and section 8
+carries the residual risk as a design guarantee. **W3 is closed too**, on 2026-09-06, by taking the
+second guard instead of waiting for a purge. **W5 alone remains.**
 
 **Gap C45 is not on this list, and it never was a work item. It was a defect with a date, and it is
 closed.** The `ESCAPE_SHIP_TIME_OFFSET_MIN` table gained the row for **2026-10-13** on 2026-08-15,
@@ -2367,7 +2411,8 @@ Document defaults below. Reopen one only with a new argument.
 | The scan reads the device time zone to fill a missing offset | **Critical** | **K38** section 8. TDD 01 gap C13 is that failure. A grep test fails a system-zone call inside `MediaInstant` and `DayBinder`, and a test pins that a missing offset yields "Needs a day", never `0` and never UTC. |
 | A day binder adds 24 hours and mis-files an eastbound sea day | **Critical** | **K38** section 8 Step B. Each end of the interval carries its own offset. A test pins a 23-hour day at both ends. The crossing advances about six hours, so this error hits about six days of sixteen. |
 | An implementer uses `GROUP_ID` for burst grouping | **High** | **K38** section 2. It is annotated removed and it is not public. A grep test fails the symbol. Section 4 needs no platform support. |
-| A `getVersion()` change voids the generation cursor and the scan misses a trip | **High** | **K38** section 2. The version is stored beside the mark, and a change forces one full pass over the trip window. **W3** confirms the behaviour across a Google Photos purge, because `getVersion()` is the only stated guard. |
+| A `getVersion()` change voids the generation cursor and the scan misses a trip | **High** | **K38** section 2. The version is stored beside the mark, and a change forces one full pass over the trip window. |
+| A Google Photos purge resets `GENERATION_ADDED` without moving `getVersion()`, and every re-inserted row is skipped in silence | **High** | **K38** section 2, second guard, decided 2026-09-06 (**W3**, closed). `generation_seen` records the highest generation any pass enumerated; a live maximum below it voids the cursor exactly as a version change does. `generationCursorVoid` in `client/capture/LibraryScanner.cpp`, four tests. |
 | The scan re-asks for permission on every open, and the traveler denies it permanently | **High** | **K38** section 1. Persist `prompt_refused_at`. Ask again only when the traveler opens the import control by hand. |
 | The suggested frame becomes the only frame | **High** | **K38** section 6. It preselects and nothing else. Tests pin that every non-suggested frame is listed and reachable, and that the group count never falls. |
 | A later session reads a poor suggestion rate as a reason to hide frames | **High** | **K41** and section 6. A purpose-built burst ranker trained on human preferences still misses about one time in three (arXiv 1803.07212). No method is reliably right, so a worse score argues for showing more, never less. Tests pin that no model removes, hides, or trashes a frame. |
@@ -2651,9 +2696,10 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
   - **Gate.** The four-step order of section 1. Partial access and denial are one outcome: fall
     back to the **PR 8** picker, say `Pick photos yourself.` once, persist the refusal, and never
     re-ask on open. Re-read the live permission each open; the stored value governs the prompt only.
-  - **Watermark.** `GENERATION_ADDED > mark`, guarded by `MediaStore.getVersion()`. A changed
-    version forces one full pass over the trip window. `DATE_ADDED` with a 48-hour margin below
-    API 30. **Do not reference `GROUP_ID`.**
+  - **Watermark.** `GENERATION_ADDED > mark`, guarded twice: by `MediaStore.getVersion()` and by
+    a **non-monotonic `GENERATION_ADDED`** -- a live maximum below the `generation_seen` high-water
+    mark. Either alone forces one full pass over the trip window. `DATE_ADDED` with a 48-hour
+    margin below API 30. **Do not reference `GROUP_ID`.**
   - **Relevance.** Trip window widened one day each side. **Location never filters.**
   - **Grouping.** 256-bit `blockhash.c` at 16 by 16 blocks on the **thumbnail** (**K40**). Never a
     full decode. Group on instants within 3 s **and** Hamming ≤ 64 of 256 (measured by W1;

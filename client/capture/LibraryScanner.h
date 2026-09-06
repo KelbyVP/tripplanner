@@ -24,6 +24,24 @@ enum class LibraryAccess { Full, Partial, Legacy, Denied };
 LibraryAccess resolveLibraryAccess(bool readMediaImages, bool readMediaVideo,
                                    bool visualUserSelected, bool readExternalStorage);
 
+/// W3. What one pass knows about the MediaStore generation counter before it filters a row.
+struct GenerationCursorInput {
+    QString liveVersion;
+    QString storedVersion;
+    /// The highest GENERATION_ADDED this pass enumerated, over the whole library.
+    qint64 liveMax{0};
+    /// The highest GENERATION_ADDED any earlier pass enumerated (ScanState::generationSeen).
+    qint64 seenHighWater{0};
+    /// False when enumerate() handed back nothing, so liveMax measures nothing.
+    bool sawRows{false};
+    /// API 30 and later, where GENERATION_ADDED exists at all.
+    bool generationPlatform{false};
+};
+
+/// True when the generation cursor is void and the pass must cover the whole trip window.
+/// Two conditions, either alone sufficient (Brief 15 section 2, W3).
+bool generationCursorVoid(const GenerationCursorInput &in);
+
 struct LibraryItem {
     QString key;
     QString filename;

@@ -222,12 +222,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$env:TP_ANDROID_SERI
 
 ## K-9 — W3: `GENERATION_ADDED` across a Google Photos purge
 
-**Decision:** none. Needs the device from K-8 and a real purge.
-`docs/design-brief-15-capture.md:1165`.
+**Decision, taken 2026-09-06: add the second guard unconditionally. Do not wait for a purge.**
+Brief 15 §2 now treats either a `MediaStore.getVersion()` change **or** a non-monotonic
+`GENERATION_ADDED` as full-rescan invalidation, whichever fires first.
 
-`MediaStore.getVersion()` is the only stated guard in Brief 15 §2. **If a purge moves generations
-without moving the version, §2 has a hole and needs a second guard** — that outcome is a design
-change and comes back as a decision.
+**Alternatives, and why they lost.** *Wait for a device and a real purge* — the measurement can
+return one of two answers, and both end at the same guard: if generations can move under an
+unchanged version, §2 has a hole and needs the guard; if they cannot, the guard costs one integer
+in `scan_state.json` and one comparison on a path that runs once per pass. The asymmetry decides it
+with no device, so a real purge now confirms the guard rather than unblocking it. *Detect the hole
+as "a row below the mark the index does not already hold"* — rejected: K38 lets `enumerate()` return
+metadata with empty bytes, so on Android there is often no `sha256` to test the index with, and a
+declined row or a row outside the trip window sits below the mark and outside the index forever, so
+the rule would fire on every open and make the watermark inert. *Detect it as a falling live
+maximum* — taken: an insert only raises the maximum, so a fall is exactly the counter reset that
+produces the hole.
+
+`client/capture/LibraryScanner.cpp` (`generationCursorVoid`), `client/capture/ScanState.cpp`
+(`generation_seen`), four tests in `client/tests/tst_library_scan.cpp`.
 
 ---
 

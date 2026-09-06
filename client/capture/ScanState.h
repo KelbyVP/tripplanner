@@ -36,6 +36,11 @@ public:
     void setMediaStoreVersion(const QString &version);
     qint64 generationAdded() const;
     void setGenerationAdded(qint64 mark);
+    /// W3. The highest GENERATION_ADDED any pass has enumerated, approved or not. It is not
+    /// the import watermark: `generationAdded` is what an approval advanced, this is what the
+    /// library showed. A live maximum below it means the counter moved backwards.
+    qint64 generationSeen() const;
+    void setGenerationSeen(qint64 mark);
     qint64 dateAddedMark() const;
     void setDateAddedMark(qint64 mark);
 
@@ -53,6 +58,7 @@ private:
     QString m_watermarkKind{QStringLiteral("generation")};
     QString m_mediaStoreVersion;
     qint64 m_generationAdded{0};
+    qint64 m_generationSeen{0};
     qint64 m_dateAddedMark{0};
     QVector<WindowsFolderState> m_windowsFolders;
     mutable bool m_loaded{false};

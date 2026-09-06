@@ -43,7 +43,8 @@ bool indexHasSha(CaptureIndex *index, const QString &sha)
     return false;
 }
 
-bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState &state)
+bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState &state,
+                    bool cursorVoid)
 {
     if (scanner.apiLevel() == 0 || scanner.mediaStoreVersion().isEmpty()) {
         const QString sha = item.bytes.isEmpty() ? QString() : sha256Hex(item.bytes);
@@ -51,8 +52,7 @@ bool watermarkKeeps(const LibraryItem &item, LibraryScanner &scanner, ScanState 
         return state.windowsIsNew(QString(), item.relativePath, size,
                                   item.mtime.isValid() ? item.mtime.toMSecsSinceEpoch() : 0, sha);
     }
-    const QString live = scanner.mediaStoreVersion();
-    if (live != state.mediaStoreVersion() && !state.mediaStoreVersion().isEmpty())
+    if (cursorVoid)
         return true;
     if (scanner.apiLevel() < 30) {
         const qint64 mark = state.dateAddedMark();
@@ -88,6 +88,29 @@ DayStamp stampFrom(const BindResult &bind, const MediaInstant &instant)
 }
 
 } // namespace
+
+/// W3, decided 2026-09-06 without a device. `MediaStore.getVersion()` was section 2's only
+/// guard, and a Google Photos purge deletes and re-inserts rows. Either the re-inserted rows
+/// get fresh generations, in which case the watermark already catches them, or the purge reset
+/// the counter, in which case every re-inserted row sits below the mark and is skipped in
+/// silence. The second condition costs one comparison on a path that runs once per pass, so it
+/// is added rather than measured -- a later real purge confirms it and does not unblock it.
+///
+/// The signature of a reset is that the library's own highest generation falls below the
+/// highest an earlier pass enumerated. Nothing else can produce that: an insert only raises the
+/// live maximum, and a plain delete of the newest rows lowers it too but costs only one bounded
+/// pass whose already-imported rows the sha check drops. The test is deliberately not "a row
+/// below the mark the index does not hold": K38 lets `enumerate()` return metadata with no
+/// bytes, so on the one platform this guard exists for there is no sha to test with, and a row
+/// declined by the traveler or lying outside the trip window would fire it on every open.
+bool generationCursorVoid(const GenerationCursorInput &in)
+{
+    if (!in.storedVersion.isEmpty() && in.liveVersion != in.storedVersion)
+        return true;
+    if (!in.generationPlatform || !in.sawRows || in.seenHighWater <= 0)
+        return false;
+    return in.liveMax < in.seenHighWater;
+}
 
 LibraryAccess resolveLibraryAccess(bool readMediaImages, bool readMediaVideo,
                                    bool visualUserSelected, bool readExternalStorage)
@@ -195,14 +218,23 @@ ScanGateResult LibraryScan::open()
         return gate;
     m_state->setAccessLevel(accessName(live));
     const QVector<LibraryItem> raw = m_scanner->enumerate();
+    const bool windows = m_scanner->apiLevel() == 0
+        || m_scanner->mediaStoreVersion().isEmpty();
+    GenerationCursorInput cursor;
+    cursor.liveVersion = m_scanner->mediaStoreVersion();
+    cursor.storedVersion = m_state->mediaStoreVersion();
+    cursor.seenHighWater = m_state->generationSeen();
+    cursor.sawRows = !raw.isEmpty();
+    cursor.generationPlatform = m_scanner->apiLevel() >= 30;
+    for (const LibraryItem &item : raw)
+        cursor.liveMax = qMax(cursor.liveMax, item.generationAdded);
+    const bool cursorVoid = !windows && generationCursorVoid(cursor);
     QVector<LibraryItem> kept;
     for (const LibraryItem &item : raw) {
-        const bool windows = m_scanner->apiLevel() == 0
-            || m_scanner->mediaStoreVersion().isEmpty();
         if (!windows && !item.bytes.isEmpty()
             && indexHasSha(m_index, sha256Hex(item.bytes)))
             continue;
-        if (!watermarkKeeps(item, *m_scanner, *m_state))
+        if (!watermarkKeeps(item, *m_scanner, *m_state, cursorVoid))
             continue;
         MediaInstantInput in;
         in.kind = item.isVideo ? QStringLiteral("video") : QStringLiteral("photo");
@@ -285,6 +317,14 @@ ScanGateResult LibraryScan::open()
         grouped.append(winner);
     }
     m_offers = grouped;
+    // The high water is what the library showed this pass, not what the traveler approved,
+    // so it is written whether or not anything is approved. A void cursor re-baselines it
+    // downward; otherwise it only ever rises. An empty enumerate measures nothing and is
+    // left alone, so a permission race cannot silently retire the guard.
+    if (!windows && cursor.generationPlatform && cursor.sawRows
+        && (cursorVoid || cursor.liveMax > m_state->generationSeen())) {
+        m_state->setGenerationSeen(cursor.liveMax);
+    }
     if (!m_scanner->mediaStoreVersion().isEmpty())
         m_state->setMediaStoreVersion(m_scanner->mediaStoreVersion());
     m_state->save();
