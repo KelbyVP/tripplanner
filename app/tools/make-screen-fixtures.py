@@ -12,6 +12,15 @@ Brief 19 PR 2. Two things come out of this script:
       The 512-d CLIP image embedding of that page and of a handful of ordinary
       photos already in the tree, recorded once.
 
+  client/fixtures/screening/passport_crop_224.png
+      The exact 224x224 crop this script fed the model for the passport page.
+      There are two CLIP preprocessors in this repository - this one, on PIL's
+      bicubic resize, and client/screening/ScreenImagePrep.cpp on Qt's
+      SmoothTransformation - and only the second one ships. Writing the crop
+      out lets tst_screen_prompts compare one resampler against the other, so
+      the thresholds calibrated here cannot drift away from the pixels a device
+      actually sees.
+
 The recording is what lets tst_screen_prompts assert the shipped thresholds
 against real model output on a Windows ctest run that has no ONNX Runtime at
 all - TP_HAS_ORT is Android-only in this tree, so the image encoder cannot run
@@ -100,8 +109,7 @@ def draw_passport(path: Path) -> Path:
     return path
 
 
-def preprocess(path: Path):
-    import numpy as np
+def crop224(path: Path):
     from PIL import Image
 
     img = Image.open(path).convert("RGB")
@@ -113,7 +121,13 @@ def preprocess(path: Path):
     )
     width, height = img.size
     left, top = (width - 224) // 2, (height - 224) // 2
-    img = img.crop((left, top, left + 224, top + 224))
+    return img.crop((left, top, left + 224, top + 224))
+
+
+def preprocess(path: Path):
+    import numpy as np
+
+    img = crop224(path)
     arr = np.asarray(img, dtype="float32") / 255.0
     arr = (arr - np.asarray(MEAN, dtype="float32")) / np.asarray(STD, dtype="float32")
     return np.transpose(arr, (2, 0, 1))[None, ...].astype("float32")
@@ -144,7 +158,16 @@ def main(argv=None) -> int:
     cats = [(c["category"], unit(c["centroid"]), c["threshold"]) for c in table["categories"]]
 
     session = ort.InferenceSession(str(vision), providers=["CPUExecutionProvider"])
-    samples = [("passport_specimen.jpg", draw_passport(FIXTURES / "passport_specimen.jpg"))] + ORDINARY
+    passport = draw_passport(FIXTURES / "passport_specimen.jpg")
+    samples = [("passport_specimen.jpg", passport)] + ORDINARY
+
+    # The crop this script fed the model, so the shipped Qt preprocessor can be
+    # held against it by client/tests/tst_screen_prompts.cpp. Written before the
+    # run, not after, so a run that dies mid-model still leaves the two halves
+    # of the fixture describing the same image.
+    crop_out = FIXTURES / "passport_crop_224.png"
+    crop224(passport).save(crop_out)
+    print("wrote %s" % crop_out)
 
     recorded = {}
     names = [c[0] for c in cats]

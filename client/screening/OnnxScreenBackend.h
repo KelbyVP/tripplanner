@@ -23,6 +23,14 @@
 /// as the other two ORT backends are. Anything moved into here stops being
 /// measured, so nothing should be.
 ///
+/// Coverage-skipped is not the same as unexecuted, and for one commit it was
+/// both. client/tests/tst_screen_backend.cpp compiles this file with NEITHER
+/// define and runs the arm that ships: ready() false, CannotClassify for every
+/// still, and a refusal sentence that names the fault. Without it, turning that
+/// `return false` into `return true` left the whole gate green while making
+/// Proposed reachable with no model behind it. Keep that test building this
+/// file - it is the only thing standing under the no-model arm.
+///
 /// Every failure is ready() == false or CannotClassify, never a lower score.
 /// A missing model, a model whose sha256 does not match the table's, a table
 /// that will not parse, a still that will not decode, an embedding of the wrong

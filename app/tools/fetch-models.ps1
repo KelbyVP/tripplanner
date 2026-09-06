@@ -119,6 +119,11 @@ foreach ($row in $Fetch) {
     }
     Move-Item -Force -Path $part -Destination $path
     Write-Host ("OK   {0} ({1} bytes)" -f $row.Name, (Get-Item $path).Length)
+    # app/CMakeLists.txt answers "is the model here" at configure time, so a
+    # build directory generated before this download still carries
+    # TP_HAS_SCREEN_MODEL off and will keep holding every item back with no
+    # line of output saying why.
+    Write-Host "     Now configure again (cmake -S .) - the model is only looked for at configure time."
 }
 
 if ($failures.Count -gt 0) {

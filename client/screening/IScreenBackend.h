@@ -5,9 +5,15 @@
 #include <QByteArray>
 
 /// Brief 19 K2. The classifier is a seam, not a class. This half is pure and
-/// lives in Core; OnnxScreenBackend is app-target only, behind TP_HAS_ORT,
-/// exactly as OnnxFaceBackend and OcecEyeBackend already are. Tests inject a
-/// fake, and NullScreenBackend is the default that ships until PR 2 (K3).
+/// lives in Core; OnnxScreenBackend is app-target only, behind TP_HAS_ORT and
+/// TP_HAS_SCREEN_MODEL, exactly as OnnxFaceBackend and OcecEyeBackend already
+/// are. Tests inject a fake.
+///
+/// PR 2 made OnnxScreenBackend the one app/main.cpp builds. NullScreenBackend
+/// is not dead: it is the implementation that answers false and CannotClassify
+/// with no build flags in it at all, which is what the pure tests in
+/// client/tests need and what any new caller should reach for before it has a
+/// model (K3).
 ///
 /// A backend is handed bytes and never opens a file, exactly as FaceIndex is.
 /// It reports what it saw and decides nothing: severity, worst-wins and the

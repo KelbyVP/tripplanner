@@ -26,9 +26,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QPainter>
 #include <QString>
 #include <QVector>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -241,6 +243,10 @@ private slots:
     void theTensorRefusesBytesThatAreNotAnImage();
     void theTensorRefusesANonPositiveSide();
     void thePassportFixtureDecodes();
+    void theTensorCentreCropsAWideFrameAndATallOne();
+    void theShippedPreprocessingAgreesWithTheRecordingPipeline();
+    // the recording
+    void theRecordedEmbeddingsNameTheTableTheyWereRecordedBeside();
 
     // the normalizer
     void normalizeMakesAUnitVector();
@@ -739,6 +745,110 @@ void TstScreenPrompts::thePassportFixtureDecodes()
     const QByteArray bytes = readAll(fixturePath(QStringLiteral("passport_specimen.jpg")));
     QVERIFY(!bytes.isEmpty());
     QCOMPARE(screenClipTensor(bytes, 224).size(), 3 * 224 * 224);
+}
+
+void TstScreenPrompts::theTensorCentreCropsAWideFrameAndATallOne()
+{
+    // A panorama and a tall portrait are both ordinary things to import, and
+    // both are the shape where a crop that took the top-left corner instead of
+    // the centre would still produce a 224x224 tensor and still score - just
+    // over the wrong quarter of the photograph. Nothing above would notice.
+    //
+    // Each frame is blue everywhere except a 224-wide band at its exact
+    // centre, which is red. A centre crop sees only red.
+    const auto banded = [](int width, int height) {
+        QImage image(width, height, QImage::Format_RGB888);
+        image.fill(QColor(0, 0, 255));
+        QPainter painter(&image);
+        if (width > height)
+            painter.fillRect((width - 224) / 2, 0, 224, height, QColor(255, 0, 0));
+        else
+            painter.fillRect(0, (height - 224) / 2, width, 224, QColor(255, 0, 0));
+        painter.end();
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "PNG");
+        return bytes;
+    };
+
+    // Pure red under CLIP's own constants, which is what the crop must contain.
+    const float red[3] = {(1.0f - 0.48145466f) / 0.26862954f,
+                          (0.0f - 0.4578275f) / 0.26130258f,
+                          (0.0f - 0.40821073f) / 0.27577711f};
+    const QVector<QByteArray> frames{banded(2240, 224), banded(224, 2240)};
+    for (const QByteArray &frame : frames) {
+        const QVector<float> tensor = screenClipTensor(frame, 224);
+        QCOMPARE(tensor.size(), 3 * 224 * 224);
+        for (int channel = 0; channel < 3; ++channel) {
+            // The band edges resample against the blue either side, so the
+            // centre of the crop is what is asserted, not its corners.
+            const int middle = channel * 224 * 224 + 112 * 224 + 112;
+            QVERIFY2(std::abs(tensor.at(middle) - red[channel]) < 0.01f,
+                     qPrintable(QStringLiteral("channel %1 got %2 want %3")
+                                    .arg(channel)
+                                    .arg(double(tensor.at(middle)))
+                                    .arg(double(red[channel]))));
+        }
+    }
+}
+
+void TstScreenPrompts::theShippedPreprocessingAgreesWithTheRecordingPipeline()
+{
+    // The seam nothing measured. There are two CLIP preprocessors in this
+    // repository and only one of them ships: make-screen-fixtures.py resizes
+    // with PIL's bicubic filter and recorded the embeddings every threshold
+    // above is calibrated against, and screenClipTensor resizes with Qt's
+    // SmoothTransformation and is what runs on a device. If those two ever
+    // stop seeing the same pixels, the calibration proved by the assertions
+    // above stops applying to the thing that ships, and nothing else in the
+    // gate would say so.
+    //
+    // passport_crop_224.png is the 224x224 crop the Python side fed the model,
+    // written by the same script beside the embeddings. Running it back through
+    // screenClipTensor is the identity - a 224x224 image scales and crops to
+    // itself - so what is compared is one resampler against the other over the
+    // same photograph, in the model's own units.
+    //
+    // The bounds are the measured divergence with headroom, not a guess. Round
+    // one of the I-3 review put both crops through the real int8 encoder:
+    // the Python crop scores Document +0.0848 and the Qt crop +0.0821, against
+    // a threshold of 0.045. Pixel divergence was 1.35/255 mean and 29/255 peak,
+    // which is 0.020 and 0.43 in these normalized units.
+    const QVector<float> shipped =
+        screenClipTensor(readAll(fixturePath(QStringLiteral("passport_specimen.jpg"))), 224);
+    const QVector<float> recorded =
+        screenClipTensor(readAll(fixturePath(QStringLiteral("passport_crop_224.png"))), 224);
+    QCOMPARE(shipped.size(), 3 * 224 * 224);
+    QCOMPARE(recorded.size(), shipped.size());
+
+    double total = 0.0;
+    double peak = 0.0;
+    for (int i = 0; i < shipped.size(); ++i) {
+        const double delta = std::abs(double(shipped.at(i)) - double(recorded.at(i)));
+        total += delta;
+        peak = std::max(peak, delta);
+    }
+    const double mean = total / double(shipped.size());
+    QVERIFY2(mean < 0.05, qPrintable(QStringLiteral("mean %1").arg(mean)));
+    QVERIFY2(peak < 1.0, qPrintable(QStringLiteral("peak %1").arg(peak)));
+}
+
+void TstScreenPrompts::theRecordedEmbeddingsNameTheTableTheyWereRecordedBeside()
+{
+    // Every acceptance assertion in this file reads a recording rather than a
+    // model, so the recording has to name what it was recorded from. Without
+    // this, regenerating screen_prompts.json against different weights and
+    // forgetting to re-run make-screen-fixtures.py leaves the gate asserting a
+    // new table against the old model's answers, and passing.
+    const auto table = ScreenPrompts::parse(shippedTable());
+    QVERIFY(table.has_value());
+    const QJsonObject recording =
+        QJsonDocument::fromJson(readAll(fixturePath(QStringLiteral("screen_embeddings.json"))))
+            .object();
+    QCOMPARE(recording.value(QStringLiteral("model_sha256")).toString(), table->modelSha256());
+    QCOMPARE(recording.value(QStringLiteral("prompts_version")).toString(),
+             table->promptsVersion());
 }
 
 void TstScreenPrompts::normalizeMakesAUnitVector()

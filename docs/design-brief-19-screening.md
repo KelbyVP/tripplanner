@@ -2,8 +2,11 @@
 
 Status: **written 2026-08-31. PRs 1, 3, 4, 5 built 2026-09-03** (`2dd81c0` PR 1 the screening
 seam, `d1b2ef2` PR 3 Tier 0, `e97d5a7` PR 4 video, `a607b02` PR 5 the proposed-share gallery).
-**PR 2 (K8, Kelby's model choice) and PR 6 remain unbuilt**, so `Share this day with the trip`
-stays disabled and still reads "Screening is not ready." This brief exists to end the ownership loop recorded in
+**PR 2 built 2026-09-05** (`f8af903`, reviewed and extended in `I-3 review 1`): zero-shot CLIP
+ViT-B/32 int8 against a committed prompt table, fetched under a pinned sha256 and gitignored.
+**PR 6 remains unbuilt**, and `Share this day with the trip` is still disabled and still reads
+"Screening is not ready.": PR 6 owns that control, and the desktop build has no ONNX Runtime, so
+`ready()` is false there in any case. This brief exists to end the ownership loop recorded in
 TDD 01 §6.6: Brief 15 handed Screening to Brief 18 (**Brief 15 K10**), Brief 18 handed it back
 (**Brief 18 K5**), and both handed it to a brief nobody had written. **Brief 19 is that brief.
 Screening now has an owner.**
@@ -100,7 +103,7 @@ worst-wins rule. It never opens a file itself; it is handed bytes, exactly as `F
 | PR | What | Ships | State |
 |---|---|---|---|
 | 1 | `IScreenBackend`, `NullScreenBackend`, `ScreeningService`, severity + worst-wins, `ScreenVerdict` on the index row. **Nothing user-visible.** | Everything held back, share still disabled. | **Built** `2dd81c0`. |
-| 2 | **Kelby chooses the model (K8).** `OnnxScreenBackend` app-only behind `TP_HAS_ORT`. `ready()` becomes true when the model loads. | Nudity, intimate context, document, medical. | **Blocked on Kelby (K8).** No model enters the tree without that decision. |
+| 2 | **The model (K8): zero-shot CLIP ViT-B/32, int8, MIT.** `OnnxScreenBackend` app-only behind `TP_HAS_ORT` **and** `TP_HAS_SCREEN_MODEL`. `ready()` becomes true only when the weights on disk hash to the prompt table's own `model_sha256`. | Nudity, intimate context, document, medical, other children. | **Built** `f8af903`. Weights are fetched by `app/tools/fetch-models.ps1`, never committed. The desktop build defines no `TP_HAS_ORT`, so `ready()` is false there - see "wire ONNX Runtime for Windows", the named follow-up. |
 | 3 | Tier 0: metadata screenshot rule plus OCEC eye reuse (**K6**). | Screenshot, unflattering. | **Built** `d1b2ef2`. |
 | 4 | `VideoSampler` (**K9**) and the worst-frame rule. | Video clips screened. | **Built** `e97d5a7`. |
 | 5 | The proposed-share gallery: two groups, reason lines, the override path (§10.7). | The screen itself. | **Built** `a607b02`. Reachable today only via `--page screening`. |
@@ -121,6 +124,12 @@ worst-wins rule. It never opens a file itself; it is handed bytes, exactly as `F
 ## What this brief does not unblock on its own
 
 Writing this brief gives Screening an owner, which is what **Brief 15 K10** names as the
-condition. It does **not** ship screening. `Share this day with the trip` stays disabled until
-PR 2 lands a real model and PR 6 flips the gate. The blocking dependency is **K8**, and it is a
-decision for Kelby, not a task an agent can complete alone.
+condition. PR 2 has now landed the model, so **K8 is closed**. `Share this day with the trip` is
+still disabled, and two separate things have to happen before it is not:
+
+- **PR 6** flips that control from a hard-coded refusal to `ScreeningService::ready()`, opens the
+  gallery from it rather than from `--page screening`, and captures the look-lock crops.
+- **ONNX Runtime is wired for Windows.** `TP_HAS_ORT` is set only inside `if(ANDROID)` today, so
+  the desktop app cannot run the image encoder however many weights are on disk. Defining it also
+  switches on YuNet, SFace and OCEC in the desktop app for the first time, which is a change to
+  Brief 15's capture stack and belongs in its own item with its own gate.

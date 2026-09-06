@@ -61,7 +61,20 @@ tp_alias_resource("${TP_SYNC_PACK}" "assets/sync/synced_collections.json")
 set(TP_SCREEN_PROMPTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/screen_prompts.json")
 set(TP_SCREEN_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/clip_vision_int8.onnx")
 set(TP_SCREEN_RESOURCES "assets/models/screen_prompts.json")
+#
+# EXISTS is answered once, here, when the build system is generated. Fetching
+# the weights afterwards and building again therefore changes nothing at all,
+# because nothing re-runs this block - so the absent case says so out loud
+# rather than staying silent, which is how a developer who did everything right
+# ends up staring at a share control that will not turn on.
 set(TP_HAS_SCREEN_MODEL OFF)
+if(NOT EXISTS "${TP_SCREEN_MODEL}")
+    message(STATUS
+        "No screening model: app/assets/models/clip_vision_int8.onnx is absent. "
+        "Every item is held back and share stays unavailable, which is a shipped "
+        "state. To enable it, run app/tools/fetch-models.ps1 and then configure again "
+        "- the model is only looked for at configure time, so building again is not enough.")
+endif()
 if(EXISTS "${TP_SCREEN_MODEL}" AND EXISTS "${TP_SCREEN_PROMPTS}")
     file(SHA256 "${TP_SCREEN_MODEL}" _tp_screen_model_sha)
     file(READ "${TP_SCREEN_PROMPTS}" _tp_screen_prompts_json)

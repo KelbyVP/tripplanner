@@ -142,6 +142,24 @@ tp_add_cpp_test(tst_video_sampler tst_video_sampler.cpp
 tp_add_cpp_test(tst_screen_prompts tst_screen_prompts.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+# The production screening backend, executed rather than read as text.
+#
+# OnnxScreenBackend.cpp stays out of TripPlannerClient - adding it there would
+# hand every ctest binary in this tree an ONNX Runtime dependency, which is why
+# the two face backends are app-target sources too. It is compiled into THIS
+# target only, with neither TP_HAS_ORT nor TP_HAS_SCREEN_MODEL defined, which
+# is the arm a clean clone and the desktop app both ship. OrtSession.cpp comes
+# with it because that is where ortLoadModelBytes lives.
+#
+# It stays coverage-EXCLUDED in tools/verify-ui.ps1 all the same: the tensor run
+# it wraps has no runtime to execute here, so a coverage number over this file
+# would be a number about the half that cannot fail.
+tp_add_cpp_test(tst_screen_backend tst_screen_backend.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+target_sources(tst_screen_backend PRIVATE
+    "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp"
+    "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp")
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Multimedia)
 tp_add_cpp_test(tst_qt_capture_sources tst_qt_capture_sources.cpp

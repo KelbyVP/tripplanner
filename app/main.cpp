@@ -138,6 +138,14 @@ int main(int argc, char *argv[])
     // A second OcecEyeBackend would load the same model twice and let the two
     // halves of the app disagree about the same frame.
     static OnnxScreenBackend screenBackend;
+    // Say why, once, at startup. A false ready() is the shipped state on a
+    // clean clone and there is nothing wrong with it - but it is also what a
+    // missing download, a stale model beside a fresh table and a table that
+    // will not parse all look like, and those three are indistinguishable to
+    // anyone who only sees a share control that stays unavailable.
+    // refuseReason() is the sentence that tells them apart.
+    if (!screenBackend.ready())
+        qInfo("Screening unavailable: %s", qUtf8Printable(screenBackend.refuseReason()));
     static Tier0Screen tier0;
     tier0.setEyeState(&eye);
     static ScreeningService screening(screenBackend);

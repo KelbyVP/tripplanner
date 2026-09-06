@@ -37,6 +37,12 @@ private slots:
     void theScreenBackendDelegatesEveryDecisionToThePureHalf();
     void verifyUiSkipsTheScreenBackendByName();
     void theProductionRootInstallsTheRealBackend();
+    // Review round 1.
+    void theScreenBackendIsExecutedBySomething();
+    void theProductionRootReportsWhyScreeningIsUnavailable();
+    void cmakeSaysHowToGetTheScreenModelWhenItIsAbsent();
+    void fetchScriptSaysToConfigureAgainAfterADownload();
+    void fixtureBuilderRecordsTheCropItFedTheModel();
 
 private:
     static QString clientRoot();
@@ -308,6 +314,68 @@ void TstModels::theProductionRootInstallsTheRealBackend()
     // is the stronger gate, and it is why the comment above that line in
     // main.cpp says "the null backend" rather than naming the class.
     QVERIFY(!root.contains(QStringLiteral("NullScreenBackend")));
+}
+
+void TstModels::theScreenBackendIsExecutedBySomething()
+{
+    // Review round 1's finding. For one commit this backend was compiled into
+    // TripPlannerApp alone and constructed by one line of main.cpp, so no test
+    // ran a statement of it: changing its no-runtime `return false` to
+    // `return true` left tst_models and tst_screen_prompts both green while
+    // making `Proposed` reachable with no model behind it. Text checks about a
+    // file are not a substitute for running it.
+    //
+    // client/tests/tst_screen_backend.cpp compiles it, with neither define, and
+    // pins that arm. It is named here so dropping the test target is a gate
+    // failure rather than a silent return to an unexecuted backend.
+    const QString tests = readText(QStringLiteral("client/tests/CMakeLists.txt"));
+    QVERIFY(tests.contains(QStringLiteral("tst_screen_backend")));
+    QVERIFY(tests.contains(QStringLiteral("screening/OnnxScreenBackend.cpp")));
+    QVERIFY(QFileInfo(QDir(clientRoot())
+                          .filePath(QStringLiteral("client/tests/tst_screen_backend.cpp")))
+                .isFile());
+}
+
+void TstModels::theProductionRootReportsWhyScreeningIsUnavailable()
+{
+    // refuseReason() exists so a false ready() is a fixable sentence rather
+    // than a support call. Until review round 1 nothing in the product read
+    // it, which is the same shape as an export nothing imports: it compiles,
+    // it reads like working code, and it does nothing.
+    const QString root = readText(QStringLiteral("app/main.cpp"));
+    QVERIFY(root.contains(QStringLiteral("refuseReason()")));
+}
+
+void TstModels::cmakeSaysHowToGetTheScreenModelWhenItIsAbsent()
+{
+    // The absent case used to be silent, and EXISTS() is evaluated once at
+    // configure time. Fetching the weights and rebuilding therefore changes
+    // nothing at all, with no line of output anywhere saying why. The message
+    // is the only thing that closes that loop.
+    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY(cmake.contains(QStringLiteral("fetch-models.ps1")));
+    QVERIFY(cmake.contains(QStringLiteral("configure again")));
+}
+
+void TstModels::fetchScriptSaysToConfigureAgainAfterADownload()
+{
+    // Same loop from the other end. A successful download is not a build that
+    // can screen until CMake has looked at the file.
+    const QString script = readText(QStringLiteral("app/tools/fetch-models.ps1"));
+    QVERIFY(script.contains(QStringLiteral("configure again")));
+}
+
+void TstModels::fixtureBuilderRecordsTheCropItFedTheModel()
+{
+    // Two CLIP preprocessors, one of which ships. The crop the Python side fed
+    // the model is written beside the embeddings so the Qt side can be held
+    // against it; without the recording, the calibration and the shipped
+    // pixels could drift apart with no gate saying so.
+    const QString builder = readText(QStringLiteral("app/tools/make-screen-fixtures.py"));
+    QVERIFY(builder.contains(QStringLiteral("passport_crop_224.png")));
+    QVERIFY(QFileInfo(QDir(clientRoot())
+                          .filePath(QStringLiteral("client/fixtures/screening/passport_crop_224.png")))
+                .isFile());
 }
 
 QTEST_MAIN(TstModels)
