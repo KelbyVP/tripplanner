@@ -29,7 +29,7 @@ param(
     # differs is the launch argument, the plate prefix, and which pixel names the
     # skin. A second copy of this script per page is exactly the shape the header
     # argues against, so the difference is a table, not a file.
-    [ValidateSet("leaveby", "ports", "pack", "memories")]
+    [ValidateSet("leaveby", "ports", "pack", "memories", "screening")]
     [string]$Page = "leaveby",
     [string]$ClientRoot,
     [string]$QtBin = "C:\Qt\6.11.1\msvc2022_64\bin"
@@ -78,16 +78,30 @@ if (Test-Path $QtBin) { $env:PATH = $QtBin + ";" + $env:PATH }
 # paired with each skin's `navy` - the leave-by page ground. Restated here on
 # purpose: if a skin's navy changes in SkinCatalogue.cpp this script stops
 # reaching that skin and fails loudly, rather than mislabelling a plate.
-# The tab pages paint Skin.kraft, and kraft cannot name a skin: port and plain are
-# both #ffffff. So every page samples a NAVY pixel - unique across all five - and
-# the pages differ only in where that navy sits. Leave-by is a full-bleed navy
-# page; Ports/Pack/Memories are kraft cards inside navy chrome, so the sample
-# moves right into the surround.
+#
+# Every page samples a NAVY pixel, because kraft cannot name a skin - port and
+# plain are both #ffffff - and navy is unique across all five. What differs is
+# where that navy sits.
+#
+# Leave-by is a full-bleed navy page and samples its own ground.
+#
+# The other four pages paint kraft edge to edge. (450,750) used to be navy on
+# them, and is not: it reads #e8dcc6 on a build from this tree, on all four. The
+# plates that pixel was chosen for came from the stale client\_workuild binary
+# this script's own header warns about, so the sample was measuring a page the
+# app no longer paints. The navy that IS on those pages is the bottom nav, whose
+# inactive icons are drawn in Skin.navy - and Today is never the active tab on
+# any of the four, so its icon is navy on every one of them. (64,878) is inside
+# it. That is a nav coordinate rather than a page one, which is the point: it
+# does not move when a page's layout does.
 $pages = @{
-    leaveby  = @{ prefix = "leaveby";  x = 250; y = 750 }
-    ports    = @{ prefix = "ports";    x = 450; y = 750 }
-    pack     = @{ prefix = "pack";     x = 450; y = 750 }
-    memories = @{ prefix = "memories"; x = 450; y = 750 }
+    leaveby  = @{ prefix = "leaveby";   x = 250; y = 750 }
+    ports    = @{ prefix = "ports";     x = 64;  y = 878 }
+    pack     = @{ prefix = "pack";      x = 64;  y = 878 }
+    memories = @{ prefix = "memories";  x = 64;  y = 878 }
+    # Brief 19 PR 6. The proposed-share gallery. An overlay rather than a tab,
+    # resting over Memories, so the same nav is beneath it and names the skin.
+    screening = @{ prefix = "screening"; x = 64; y = 878 }
 }
 $pageSpec = $pages[$Page]
 
@@ -152,9 +166,9 @@ function Get-WindowShot {
 }
 
 function Get-PageGround([System.Drawing.Bitmap]$bmp) {
-    # A navy pixel, per the page table: on leave-by the page ground itself, on a
-    # tab page the navy chrome beside the kraft card. Nothing else sits at these
-    # coordinates, and navy is the one colour that names a skin uniquely.
+    # A navy pixel, per the page table: on leave-by the page ground itself, on
+    # every other page the bottom nav's inactive Today icon. Navy is the one
+    # colour that names a skin uniquely.
     $px = $bmp.GetPixel($pageSpec.x, $pageSpec.y)
     return "#{0:x2}{1:x2}{2:x2}" -f $px.R, $px.G, $px.B
 }

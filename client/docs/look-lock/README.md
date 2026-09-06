@@ -17,12 +17,20 @@
 `leaveby-plain.png` — one per skin, in `SkinCatalogue::ids()` order.
 `jill-leaveby-live.png` and `live-now.png` are the Programme capture.
 
-## Ports, Pack and Memories plates
+## Ports, Pack, Memories and Screening plates
 
-`ports-*.png`, `pack-*.png`, `memories-*.png` — five skins each, captured 2026-08-31, same
-`SkinCatalogue::ids()` order. Each shows its screen's honest empty plate: `No ports yet`,
-`No plan on the server.`, `Nothing captured.` Look-lock has no live repository, so these
-screens paint empty by design (Brief 16 K8), and that empty state is what the plates lock.
+`ports-*.png`, `pack-*.png`, `memories-*.png`, `screening-*.png` — five skins each,
+re-captured 2026-09-05, same `SkinCatalogue::ids()` order. Each shows its screen's honest
+empty plate: `No ports yet`, `No plan on the server.`, `Nothing captured.`, and for the
+Brief 19 proposed-share gallery `No screening model yet, so nothing is proposed.` beside two
+empty groups. Look-lock has no live repository, so these screens paint empty by design
+(Brief 16 K8), and that empty state is what the plates lock.
+
+The 2026-08-31 set of the first three was captured from the stale `client\_workuild`
+binary. Its skin-assertion pixel, `(450,750)`, was navy on that build and is kraft on this
+tree, so the assertion those plates passed was not run against the app that ships. The page
+table samples the bottom nav's inactive Today icon now — a nav coordinate, not a page one,
+so it does not move when a page's layout does.
 
 These pages write **no** fixture record. They paint no fixture day, so a record taken from
 them would pin data their plates never showed. Only leave-by writes one.
@@ -33,7 +41,8 @@ them would pin data their plates never showed. Only leave-by writes one.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\projects\tripplanner\client\tools\capture-look-lock.ps1 -Page leaveby
 ```
 
-`-Page` takes `leaveby` (the default), `ports`, `pack` or `memories`. One script, one page
+`-Page` takes `leaveby` (the default), `ports`, `pack`, `memories` or `screening`. One
+script, one page
 table — a second copy per page is the exact shape this script exists to prevent.
 
 Build the client first. The script opens a real window, drives Ctrl+T to walk the skins,

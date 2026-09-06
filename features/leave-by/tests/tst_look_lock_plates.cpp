@@ -26,6 +26,8 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QRegularExpression>
+#include <QSet>
 #include <QByteArray>
 #include <QChar>
 #include <QDir>
@@ -184,10 +186,60 @@ private slots:
     void itRecordsTheGroupRowsThePlatesPaint();
     void everyRecordedKeyStillReachesThePaintedPage();
     void aChangedFixtureValueIsCaught();
+    void everyPlatedPageHasFiveDistinctPlates();
 
 private slots:
     void cleanup();
 };
+
+void TstLookLockPlates::everyPlatedPageHasFiveDistinctPlates()
+{
+    // Every page client/tools/capture-look-lock.ps1 can plate has one PNG per
+    // skin, and no two of them are the same bytes.
+    //
+    // Both halves have failed before. Five of the six leave-by plates were once
+    // mislabelled, two of them byte-identical, because a dropped Ctrl+T was
+    // absorbed in a hand capture. And on 2026-09-05 the ports, pack and memories
+    // plates were found to have been captured from the stale client/_work/build
+    // binary: their skin-assertion pixel was navy on that build and is kraft on
+    // this tree, so the assertion could not have been running against what the
+    // app paints. The page list is read out of the script, so a page added there
+    // and never plated fails here.
+    const QString script = QDir(QStringLiteral(TP_REPO_ROOT))
+                               .filePath(QStringLiteral("client/tools/capture-look-lock.ps1"));
+    QFile file(script);
+    QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(script));
+    const QString text = QString::fromUtf8(file.readAll());
+    const QRegularExpression set(QStringLiteral("ValidateSet[(]([^)]*)[)]"));
+    const QRegularExpressionMatch found = set.match(text);
+    QVERIFY2(found.hasMatch(), "capture-look-lock.ps1 declares no page set");
+    QStringList pages;
+    const QRegularExpression quoted(QStringLiteral("\"([a-z]+)\""));
+    QRegularExpressionMatchIterator it = quoted.globalMatch(found.captured(1));
+    while (it.hasNext())
+        pages.append(it.next().captured(1));
+    QVERIFY2(pages.size() >= 5, qPrintable(QStringLiteral("page set is %1").arg(pages.join(','))));
+    QVERIFY(pages.contains(QStringLiteral("screening")));
+
+    const QStringList skins{QStringLiteral("programme"), QStringLiteral("port"),
+                            QStringLiteral("deck"), QStringLiteral("night"),
+                            QStringLiteral("plain")};
+    for (const QString &page : pages) {
+        QSet<QByteArray> seen;
+        for (const QString &skin : skins) {
+            const QString name = page + QLatin1Char('-') + skin + QStringLiteral(".png");
+            const QString path = QDir(lookLockDir()).filePath(name);
+            QVERIFY2(QFile::exists(path), qPrintable(name + QStringLiteral(" is not on disk")));
+            QFile plate(path);
+            QVERIFY2(plate.open(QIODevice::ReadOnly), qPrintable(name));
+            const QByteArray bytes = plate.readAll();
+            QVERIFY2(!bytes.isEmpty(), qPrintable(name + QStringLiteral(" is empty")));
+            QVERIFY2(!seen.contains(bytes),
+                     qPrintable(name + QStringLiteral(" is a byte copy of another skin's plate")));
+            seen.insert(bytes);
+        }
+    }
+}
 
 void TstLookLockPlates::cleanup()
 {
