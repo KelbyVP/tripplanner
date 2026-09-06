@@ -33,20 +33,78 @@ QByteArray readRepo(const QString &relative)
     return file.readAll();
 }
 
-QByteArray captureTreeBlob()
-{
-    const QString root =
-        QDir(QStringLiteral(TP_REPO_ROOT)).filePath(QStringLiteral("client/capture"));
-    QByteArray blob;
-    QDirIterator it(root, QStringList() << QStringLiteral("*.cpp")
-                                       << QStringLiteral("*.h"),
-                    QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        QFile file(it.next());
-        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
-            blob += file.readAll();
+/// Every `.cpp` / `.h` under one or more repo-relative roots, read once. A file
+/// it cannot open is RECORDED, never skipped: a source guard that shrugs at an
+/// unreadable file is a guard with a door in it, and every assertion below is a
+/// negative one that an empty read satisfies. Two skips, each carrying its
+/// reason: a path segment named `tests`, because a test builds the legacy
+/// `gnss` row on purpose (fileIndexRoundTripsAnchor is exactly that), and any
+/// segment starting with `_`, which is build scratch (`_work/`,
+/// `client/_work/`) holding generated copies of the tree.
+struct TreeScan {
+    QVector<QPair<QString, QByteArray>> files;
+    QStringList unreadable;
+
+    int countUnder(const QString &root) const
+    {
+        int n = 0;
+        for (const auto &f : files) {
+            if (f.first == root || f.first.startsWith(root + QLatin1Char('/')))
+                ++n;
+        }
+        return n;
     }
-    return blob;
+
+    QByteArray blob() const
+    {
+        QByteArray out;
+        for (const auto &f : files)
+            out += f.second;
+        return out;
+    }
+};
+
+TreeScan scanTree(const QStringList &roots)
+{
+    TreeScan out;
+    const QDir repo(QStringLiteral(TP_REPO_ROOT));
+    for (const QString &root : roots) {
+        QDirIterator it(repo.filePath(root),
+                        QStringList() << QStringLiteral("*.cpp") << QStringLiteral("*.h"),
+                        QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            const QString rel = QDir::fromNativeSeparators(repo.relativeFilePath(path));
+            bool skip = false;
+            for (const QString &part : rel.split(QLatin1Char('/'))) {
+                if (part == QLatin1String("tests") || part.startsWith(QLatin1Char('_')))
+                    skip = true;
+            }
+            if (skip)
+                continue;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                out.unreadable << rel;
+                continue;
+            }
+            out.files.append({rel, file.readAll()});
+        }
+    }
+    return out;
+}
+
+/// The unique homes and both Feature folders. Narrower is not enough: a
+/// ClockAnchor carries public fields and ICaptureIndex::appendClock is public,
+/// so any translation unit that links Client can write a row. A sweep of the
+/// capture folder alone passes a producer planted one directory away, which is
+/// how this list was arrived at (mutation, `_work/logs/2026-09-04/I-7-review-1.md`).
+const QStringList kSweepRoots{QStringLiteral("client"), QStringLiteral("kit"),
+                              QStringLiteral("features"), QStringLiteral("app"),
+                              QStringLiteral("host")};
+
+TreeScan captureTree()
+{
+    return scanTree(QStringList() << QStringLiteral("client/capture"));
 }
 
 int anchorCount(const FakeCaptureIndex &index)
@@ -115,7 +173,12 @@ private slots:
 
 void TstClockAnchor::grepFailsSleepStoppingClocks()
 {
-    const QByteArray blob = captureTreeBlob();
+    const TreeScan tree = captureTree();
+    QVERIFY2(tree.unreadable.isEmpty(),
+             qPrintable(QStringLiteral("unread, so ungated: ")
+                        + tree.unreadable.join(QStringLiteral(", "))));
+    const QByteArray blob = tree.blob();
+    QVERIFY2(!blob.isEmpty(), "a root that reads nothing passes every ban below");
     QVERIFY2(!blob.contains("QElapsedTimer"), "stops during sleep");
     QVERIFY2(!blob.contains("uptimeMillis"), "stops during sleep");
     QVERIFY2(!blob.contains("GetTickCount64"), "stops during sleep");
@@ -123,7 +186,12 @@ void TstClockAnchor::grepFailsSleepStoppingClocks()
 
 void TstClockAnchor::grepFailsPositioningStart()
 {
-    const QByteArray blob = captureTreeBlob();
+    const TreeScan tree = captureTree();
+    QVERIFY2(tree.unreadable.isEmpty(),
+             qPrintable(QStringLiteral("unread, so ungated: ")
+                        + tree.unreadable.join(QStringLiteral(", "))));
+    const QByteArray blob = tree.blob();
+    QVERIFY2(!blob.isEmpty(), "a root that reads nothing passes every ban below");
     QVERIFY2(!blob.contains("startUpdates"), "anchors never start a radio");
     QVERIFY2(!blob.contains("requestUpdate"), "anchors never start a radio");
     QVERIFY2(!blob.contains("QGeoPosition"), "anchors never start a radio");
@@ -244,36 +312,46 @@ void TstClockAnchor::noCapturePathCanSetGnssTrust()
 
     // Asserted off the source, not off the comment above. One reader keeps the
     // value, because a row an earlier build already wrote must still rank; a
-    // producer anywhere is a regression.
+    // producer ANYWHERE the app links is a regression, so the sweep is the
+    // unique homes and both Feature folders, not the capture folder alone.
     const QString allowed = QStringLiteral("client/capture/DayShortlist.cpp");
     QVERIFY2(readRepo(allowed).contains("\"gnss\""),
              "the cited reader must still name the value it is cited for");
-    const QStringList dirs{QStringLiteral("client/capture"),
-                           QStringLiteral("client/platform"),
-                           QStringLiteral("app")};
-    const QDir repo(QStringLiteral(TP_REPO_ROOT));
-    for (const QString &dir : dirs) {
-        QDirIterator it(repo.filePath(dir),
-                        QStringList() << QStringLiteral("*.cpp") << QStringLiteral("*.h"),
-                        QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            const QString path = it.next();
-            const QString rel = repo.relativeFilePath(path);
-            if (rel == allowed)
-                continue;
-            QFile file(path);
-            if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-                continue;
-            QVERIFY2(!file.readAll().contains("\"gnss\""),
-                     qPrintable(rel + QStringLiteral(" names the struck trusted source")));
-        }
-    }
 
-    QVERIFY2(!readRepo(QStringLiteral("client/capture/CaptureSources.h"))
-                  .contains("fixTimestampMs"),
+    const TreeScan tree = scanTree(kSweepRoots);
+    QVERIFY2(tree.unreadable.isEmpty(),
+             qPrintable(QStringLiteral("unread, so ungated: ")
+                        + tree.unreadable.join(QStringLiteral(", "))));
+    for (const QString &root : kSweepRoots) {
+        QVERIFY2(tree.countUnder(root) > 0,
+                 qPrintable(root + QStringLiteral(" read no file: a root that")
+                            + QStringLiteral(" matches nothing passes everything")));
+    }
+    bool sawAllowed = false;
+    for (const auto &file : tree.files) {
+        if (file.first == allowed) {
+            sawAllowed = true;
+            continue;
+        }
+        QVERIFY2(!file.second.contains("\"gnss\""),
+                 qPrintable(file.first + QStringLiteral(" names the struck trusted source")));
+        QVERIFY2(!file.second.contains("fixTimestampMs"),
+                 qPrintable(file.first + QStringLiteral(" carries a position timestamp seam")));
+    }
+    QVERIFY2(sawAllowed,
+             "the sweep never reached the allowlisted file, so it proved nothing");
+
+    // The two cited seams, by name. An empty read is a MISSING file, and a
+    // missing file would satisfy both bans silently, so existence is asserted
+    // first: renaming either one has to fail here, not pass quietly.
+    const QByteArray seam = readRepo(QStringLiteral("client/capture/CaptureSources.h"));
+    QVERIFY2(!seam.isEmpty(), "client/capture/CaptureSources.h is cited and must exist");
+    QVERIFY2(!seam.contains("fixTimestampMs"),
              "no seam may carry a position timestamp into the ledger");
-    QVERIFY2(!readRepo(QStringLiteral("client/capture/QtLocationSource.cpp"))
-                  .contains("getTime"),
+    const QByteArray android = readRepo(QStringLiteral("client/capture/QtLocationSource.cpp"));
+    QVERIFY2(!android.isEmpty(),
+             "client/capture/QtLocationSource.cpp is cited and must exist");
+    QVERIFY2(!android.contains("getTime"),
              "the Android build must not read the system-filled fix time");
 }
 

@@ -1719,10 +1719,20 @@ writes is `trusted_source = none`, `trusted_ms = 0`, `uncertainty_ms = 0`. The v
 exactly one **reader**, `trustRank` in `client/capture/DayShortlist.cpp`, because rows an earlier
 build already appended to `clocks[]` say `gnss` and demoting them on read would rewrite what the
 ledger recorded. `tst_clock_anchor.cpp::noCapturePathCanSetGnssTrust` asserts all of this **off the
-source files**, not off a comment: it sweeps every `.cpp` / `.h` under `client/capture`,
-`client/platform` and `app/` for the string literal, allows only that one cited reader, fails if
-the cited reader stops naming it, and fails if the accessor's name reappears in
-`QtLocationSource.cpp`.
+source files**, not off a comment: it sweeps every `.cpp` / `.h` under the unique homes and both
+Feature folders — `client/`, `kit/`, `features/`, `app/`, `host/` — for the string literal and for
+the removed accessor's name, allows only that one cited reader, fails if the cited reader stops
+naming it, and fails if the accessor's name reappears in `QtLocationSource.cpp`. **The sweep is
+that wide because a narrower one is a guard with a door in it**: `ClockAnchor` carries public
+fields and `ICaptureIndex::appendClock` is public, so any translation unit that links Client can
+write a row. The first cut swept `client/capture`, `client/platform` and `app/` only, and a
+producer planted in `client/memories/` passed it (2026-09-06 review, mutation recorded in
+`_work/logs/2026-09-04/I-7-review-1.md`). It skips two things, each with its reason: a path
+segment named `tests`, because a test builds the legacy `gnss` row on purpose, and any segment
+starting with `_`, which is build scratch holding generated copies of the tree. **Every negative
+assertion in it is paired with a positive one**, because an unread file satisfies a ban silently:
+a file the sweep cannot open fails it, a root that matches no file fails it, and each of the two
+cited seam files must exist before its ban is read.
 
 **What this costs, stated plainly.** Rung **R1** — "an epoch timestamp inside a trusted no-jump
 bracket" — has no producer left, because `network_time` and `user_confirmed` were never wired
