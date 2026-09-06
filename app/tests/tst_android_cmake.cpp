@@ -17,6 +17,7 @@ class TstAndroidCmake : public QObject
 
 private slots:
     void cmakeListsExists();
+    void aCommentCannotMoveTheAndroidBlock();
     void cmakeHasAndroidBlockBesideWin32();
     void cmakeSetsPackageSourceDir();
     void cmakeSetsAbiArm64V8aOnly();
@@ -28,6 +29,7 @@ private:
     static QString clientRoot();
     static QString cmakeListsPath();
     static QByteArray readCmake();
+    static QByteArray codeOnly(const QByteArray &text);
     static QByteArray androidBlock(const QByteArray &text);
 };
 
@@ -46,7 +48,30 @@ QByteArray TstAndroidCmake::readCmake()
     QFile f(cmakeListsPath());
     if (!f.open(QIODevice::ReadOnly))
         return {};
-    return f.readAll();
+    return codeOnly(f.readAll());
+}
+
+/// Every line CMake would act on, with the comments removed.
+///
+/// The five assertions below locate the deployment block by searching for its
+/// condition as plain text, and take the first hit in the file. That made a
+/// COMMENT mentioning the condition enough to move all five onto some other
+/// stretch of the file - which is how a paragraph explaining ONNX Runtime
+/// discovery, added a hundred lines above, turned "the Android block sets
+/// QT_ANDROID_PACKAGE_NAME" into a failure about a model runtime. The
+/// searches now read code, so a comment can say anything it likes.
+QByteArray TstAndroidCmake::codeOnly(const QByteArray &text)
+{
+    QByteArray out;
+    out.reserve(text.size());
+    const QList<QByteArray> lines = text.split('\n');
+    for (const QByteArray &line : lines) {
+        // Blank rather than dropped, so a line number in a failure message
+        // still points at the right place in the file on disk.
+        out += line.trimmed().startsWith('#') ? QByteArray() : line;
+        out += '\n';
+    }
+    return out;
 }
 
 QByteArray TstAndroidCmake::androidBlock(const QByteArray &text)
@@ -58,6 +83,29 @@ QByteArray TstAndroidCmake::androidBlock(const QByteArray &text)
     if (end < 0)
         return {};
     return text.mid(start, end - start);
+}
+
+void TstAndroidCmake::aCommentCannotMoveTheAndroidBlock()
+{
+    // The trap, written down. Before codeOnly() existed this passed the
+    // comment back as the block and every assertion after it described the
+    // wrong thing.
+    const QByteArray withComment = QByteArrayLiteral(
+        "# a note about if(ANDROID) and if(WIN32)\n"
+        "if(WIN32)\n"
+        "    set(X 1)\n"
+        "endif()\n"
+        "if(ANDROID)\n"
+        "    set(QT_ANDROID_PACKAGE_NAME \"com.kelbyvp.tripplanner\")\n"
+        "endif()\n");
+    const QByteArray code = codeOnly(withComment);
+    QVERIFY(!code.contains("a note about"));
+    QVERIFY(androidBlock(code).contains("QT_ANDROID_PACKAGE_NAME"));
+    QVERIFY(code.indexOf("if(ANDROID)") > code.indexOf("if(WIN32)"));
+    // And the real file's block is the deployment one, named rather than
+    // assumed: five assertions keyed on position deserve one that says what
+    // they think they found.
+    QVERIFY(androidBlock(readCmake()).contains("QT_ANDROID_PACKAGE_NAME"));
 }
 
 void TstAndroidCmake::cmakeListsExists()

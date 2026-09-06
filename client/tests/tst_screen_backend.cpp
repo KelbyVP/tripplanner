@@ -104,10 +104,17 @@ void TstScreenBackend::refuseReasonNamesTheBuildThatCarriesNoModel()
 {
     // A silent false is a support call. ready() leaves a sentence behind it,
     // and app/main.cpp prints that sentence.
+    //
+    // It has to name the half that is actually missing. This target compiles
+    // with neither define, and for a fortnight the sentence said "this build
+    // carries no screening model" on a desktop build that was carrying 89 MB
+    // of model and no runtime - so the one person who could fix it was sent to
+    // re-download a file that was already there.
     OnnxScreenBackend backend(modelsDir());
     QVERIFY(!backend.ready());
     QVERIFY(!backend.refuseReason().isEmpty());
-    QVERIFY(backend.refuseReason().contains(QStringLiteral("screening model")));
+    QVERIFY2(backend.refuseReason().contains(QStringLiteral("model runtime")),
+             qPrintable(backend.refuseReason()));
 }
 
 void TstScreenBackend::everyStillIsCannotClassify()

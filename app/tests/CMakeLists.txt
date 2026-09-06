@@ -26,6 +26,33 @@ tp_app_cpp_test(tst_fonts)
 tp_app_cpp_test(tst_session_attach)
 target_link_libraries(tst_session_attach PRIVATE TripPlannerNetwork TripPlannerAttach)
 
+# The screening backend with a runtime under it. Registered only on a build
+# that found one, because there is nothing honest for it to assert otherwise -
+# the no-runtime arm is client/tests/tst_screen_backend.cpp's, and that one
+# always builds. app/tests/tst_models.cpp fails if this registration goes away,
+# so a build that CAN run the model cannot quietly stop proving that it does.
+#
+# It compiles OnnxScreenBackend and OrtSession itself, with both defines, for
+# the same reason the app target does: TripPlannerClient must not acquire an
+# ONNX Runtime dependency, or every ctest binary in this tree needs one.
+if(TP_HAS_ORT_RUNTIME AND TP_HAS_SCREEN_MODEL)
+    tp_app_cpp_test(tst_screen_runtime TIMEOUT 240)
+    target_sources(tst_screen_runtime PRIVATE
+        "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp"
+        "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp")
+    target_include_directories(tst_screen_runtime PRIVATE "${TP_ORT_INCLUDE_DIR}")
+    target_compile_definitions(tst_screen_runtime PRIVATE TP_HAS_ORT TP_HAS_SCREEN_MODEL)
+    if(ANDROID)
+        target_compile_definitions(tst_screen_runtime PRIVATE ORT_API_MANUAL_INIT)
+    else()
+        target_link_libraries(tst_screen_runtime PRIVATE "${TP_ORT_IMPORT_LIB}")
+        add_custom_command(TARGET tst_screen_runtime POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${TP_ORT_SHARED_LIB}" "$<TARGET_FILE_DIR:tst_screen_runtime>"
+            COMMENT "onnxruntime.dll beside tst_screen_runtime.exe")
+    endif()
+endif()
+
 tp_add_qml_test(tst_qml_app
     SOURCES tst_qml_main.cpp
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"

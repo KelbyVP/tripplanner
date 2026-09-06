@@ -44,6 +44,14 @@ private slots:
     void fetchScriptSaysToConfigureAgainAfterADownload();
     void fixtureBuilderRecordsTheCropItFedTheModel();
 
+    // Sweep 1, lens 0. The Windows runtime, which the brief names as the one
+    // thing standing between a desktop traveler and a live share control.
+    void theWindowsRuntimePinHasAConsumer();
+    void fetchScriptFetchesTheWindowsRuntimeUnderThatPin();
+    void cmakeWiresTheWindowsRuntimeAndShipsItsLibrary();
+    void cmakeDoesNotEmbedWeightsNothingCanRun();
+    void aRuntimeBuildIsProvedByATestThatRunsTheModel();
+
 private:
     static QString clientRoot();
     static QString modelsDir();
@@ -180,9 +188,13 @@ void TstModels::fetchScriptRefusesAnUnsetPin()
 {
     // The state the brief allows when no network was ever available: ship the
     // pin unset. An unset pin must refuse every write, not fetch unverified.
+    // The check is inside Save-PinnedFile now, which is the one download body
+    // both the weights and the runtime archive route through - so the refusal
+    // this test names covers both rather than only the model row.
     const QString script = readText(QStringLiteral("app/tools/fetch-models.ps1"));
-    QVERIFY(script.contains(QStringLiteral("IsNullOrWhiteSpace($row.Sha)")));
+    QVERIFY(script.contains(QStringLiteral("IsNullOrWhiteSpace($sha)")));
     QVERIFY(script.contains(QStringLiteral("no pinned sha256")));
+    QCOMPARE(script.count(QStringLiteral("Invoke-WebRequest")), 1);
 }
 
 void TstModels::promptsTableNamesTheSamePinTheFetchScriptUses()
@@ -375,6 +387,89 @@ void TstModels::fixtureBuilderRecordsTheCropItFedTheModel()
     QVERIFY(builder.contains(QStringLiteral("passport_crop_224.png")));
     QVERIFY(QFileInfo(QDir(clientRoot())
                           .filePath(QStringLiteral("client/fixtures/screening/passport_crop_224.png")))
+                .isFile());
+}
+
+void TstModels::theWindowsRuntimePinHasAConsumer()
+{
+    // TP_ONNXRUNTIME_WIN_X64_SHA256 was recorded in the root CMakeLists and in
+    // app/CMakeLists, and cmakeRecordsWinX64ZipSha256 above asserted it was
+    // written down - but nothing read it. A pin nobody consumes is the C46
+    // shape: it compiles, it reads like wiring, and it does nothing. The
+    // consumer is the fetch script, and it must use this exact value.
+    const QString rootCmake = readText(QStringLiteral("CMakeLists.txt"));
+    const QRegularExpressionMatch pin =
+        QRegularExpression(
+            QStringLiteral("TP_ONNXRUNTIME_WIN_X64_SHA256 \"([0-9a-f]{64})\""))
+            .match(rootCmake);
+    QVERIFY(pin.hasMatch());
+
+    const QString script = readText(QStringLiteral("app/tools/fetch-models.ps1"));
+    QVERIFY2(script.contains(pin.captured(1)),
+             "the recorded win-x64 sha256 is used by nothing");
+}
+
+void TstModels::fetchScriptFetchesTheWindowsRuntimeUnderThatPin()
+{
+    // The archive follows the weights' rule, not the face models': pinned URL,
+    // pinned sha256, never in the tree. It lands in a machine cache rather than
+    // app/assets/models, because it is a build dependency and not an asset.
+    const QString script = readText(QStringLiteral("app/tools/fetch-models.ps1"));
+    QVERIFY(script.contains(QStringLiteral("onnxruntime-win-x64")));
+    QVERIFY(script.contains(QStringLiteral("ort-cache")));
+    // The same refusal the model row gets. An archive is more opaque than a
+    // model, not less: a wrong runtime links and then computes.
+    QVERIFY(script.contains(QStringLiteral("sha256 mismatch")));
+    QVERIFY(script.contains(QStringLiteral("onnxruntime.dll")));
+}
+
+void TstModels::cmakeWiresTheWindowsRuntimeAndShipsItsLibrary()
+{
+    // TP_HAS_ORT lived inside `if(ANDROID)`, so the desktop app could not run
+    // the image encoder however many weights were on disk - and the desktop is
+    // one of this project's two shipping platforms. Discovery is now one block
+    // for both platforms, and the Windows arm has to carry the import library
+    // and put the DLL beside the exe, or the app builds and will not start.
+    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY(cmake.contains(QStringLiteral("TP_HAS_ORT_RUNTIME")));
+    QVERIFY(cmake.contains(QStringLiteral("onnxruntime.lib")));
+    QVERIFY(cmake.contains(QStringLiteral("onnxruntime.dll")));
+    QVERIFY(cmake.contains(QStringLiteral("ort-cache")));
+    // ORT_API_MANUAL_INIT is the Android arm's contract with dlopen. A Windows
+    // build links the import library, so defining it there would leave
+    // Ort::GetApi() pointing at nothing.
+    const int manual = cmake.count(QStringLiteral("PRIVATE ORT_API_MANUAL_INIT"));
+    QCOMPARE(manual, 1);
+    QVERIFY(cmake.contains(QStringLiteral("target_compile_definitions(TripPlannerApp PRIVATE TP_HAS_ORT)")));
+}
+
+void TstModels::cmakeDoesNotEmbedWeightsNothingCanRun()
+{
+    // 89 MB into every binary, keyed on the file being present and on nothing
+    // else. A desktop build with the weights fetched carried all of them into
+    // TripPlannerApp.exe and could not read one byte, and said
+    // "this build carries no screening model" while holding it.
+    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    const int runtimeGate = cmake.indexOf(QStringLiteral("TP_HAS_ORT_RUNTIME"));
+    const int modelGate = cmake.indexOf(QStringLiteral("set(TP_HAS_SCREEN_MODEL OFF)"));
+    QVERIFY(runtimeGate >= 0);
+    QVERIFY(modelGate >= 0);
+    // Discovery first, or the model block cannot ask the question.
+    QVERIFY(runtimeGate < modelGate);
+    QVERIFY(cmake.contains(QStringLiteral("if(NOT TP_HAS_ORT_RUNTIME)")));
+}
+
+void TstModels::aRuntimeBuildIsProvedByATestThatRunsTheModel()
+{
+    // The one assertion in this file that is about behaviour rather than text.
+    // A build that links ORT must be held to producing the recorded embedding
+    // for the recorded crop, because everything else here would stay green if
+    // the runtime linked and computed nonsense.
+    const QString tests = readText(QStringLiteral("app/tests/CMakeLists.txt"));
+    QVERIFY(tests.contains(QStringLiteral("tst_screen_runtime")));
+    QVERIFY(tests.contains(QStringLiteral("TP_HAS_ORT_RUNTIME")));
+    QVERIFY(QFileInfo(QDir(clientRoot())
+                          .filePath(QStringLiteral("app/tests/tst_screen_runtime.cpp")))
                 .isFile());
 }
 

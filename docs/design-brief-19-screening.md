@@ -127,15 +127,29 @@ worst-wins rule. It never opens a file itself; it is handed bytes, exactly as `F
 ## What this brief does not unblock on its own
 
 Writing this brief gives Screening an owner, which is what **Brief 15 K10** names as the
-condition. PR 2 landed the model, so **K8 is closed**, and PR 6 landed the control. One thing
-still stands between a desktop traveler and a live share control:
+condition. PR 2 landed the model, so **K8 is closed**, PR 6 landed the control, and sweep 1
+closed the last item, so nothing now stands between a desktop traveler and a live share control.
 
-- **ONNX Runtime is wired for Windows.** `TP_HAS_ORT` is set only inside `if(ANDROID)` today, so
-  the desktop app cannot run the image encoder however many weights are on disk. Defining it also
-  switches on YuNet, SFace and OCEC in the desktop app for the first time, which is a change to
-  Brief 15's capture stack and belongs in its own item with its own gate. Nothing in PR 6 waits
-  on it: the gate is a runtime question, so the same binary answers it differently on a machine
-  that has the runtime and the weights.
+- **ONNX Runtime is wired for Windows. Done, sweep 1 lens 0.** `TP_HAS_ORT` was set only inside
+  the Android deployment branch, so the desktop app could not run the image encoder however many
+  weights were on disk - while the screen-model block, which asked only whether the file existed,
+  embedded all 89 MB of them into `TripPlannerApp.exe` and then reported "this build carries no
+  screening model". Discovery is now one block for both platforms, ahead of the block that
+  decides what to ship, and a build that cannot run the weights does not carry them. The Windows
+  runtime arrives the way the weights do - `app/tools/fetch-models.ps1`, the pinned sha256 that
+  had been recorded in `CMakeLists.txt` since Phase P and read by nothing, a machine cache, never
+  in the tree - and `onnxruntime.dll` is copied beside the exe on every build. Defining it also
+  switches YuNet, SFace and OCEC on in the desktop app for the first time, as this paragraph
+  predicted.
+  Two defects fell out of the wiring, both of them the same shape as the wiring itself - an arm
+  no build ever compiled. `OnnxScreenBackend::classify` did not compile at all: `QVector<float>
+  embedding(int(count))` is a function declaration, not a vector, so the tensor path had been
+  sitting there reading like working code. And the refusal sentence named the wrong half, sending
+  the one person who could fix it to re-download a file that was already on disk.
+  `app/tests/tst_screen_runtime.cpp` is the structural fix: on any build that found a runtime it
+  runs the shipped weights over the shipped passport fixture and holds the margin to 0.0848 plus
+  or minus 0.005, which is the number `app/tools/make-screen-fixtures.py` recorded from the
+  Python side of the same model.
 
 PR 6 also closed a Brief 15 hole it ran into. `canPromote` reads
 `screen_state == "screened"`, and nothing had ever written that state - screening had no owner,

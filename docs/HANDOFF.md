@@ -224,15 +224,18 @@ data-model call goes to Kelby, not back to the implementer as a silent widening.
 - Gap rows C2, C4, C5, C18, C45, S8 are Resolved in TDD §7. C39 withdrawn.
   C31 is Kelby's D11 ruling.
 
-Open verification, all in `docs/design-brief-15-capture.md`. All three are blocked; the
-`K` column names the row in the blocked table above that owns each one. This table holds exactly
-the `W` rows that brief marks open — `host/tests/docs/state_truth.test.js` fails the gate if it
-lists one the brief has closed, or drops one the brief still leaves open.
+**No verification item is open.** Every `W` row in
+`docs/design-brief-15-capture.md` is closed: W1 measured on 2026-09-03 (413 photographs, and code
+shipped with it), W2 and V4 closed by Kelby's 2026-08-15 ruling, W4 on 2026-09-06 when the app
+started recording its own clock-jump evidence, and W3 and W5 on 2026-09-06 by decision rather
+than by measurement — the closing arguments are in the K-9 and K-10 rows above.
 
-| # | K | Work |
-|---|---|---|
-| **W3** | K-9 | **Closed 2026-09-06.** The second guard was taken rather than measured: a non-monotonic `GENERATION_ADDED` voids the cursor exactly as a `getVersion()` change does, and a void re-bases the import watermark so the pass after it still sees the library. |
-| **W5** | K-10 | **Closed 2026-09-06.** The rung was struck rather than measured: Qt Positioning hands back the platform's system-clock copy and no raw GNSS clock, so `trusted_source = gnss` leaves the app and rung A2 is the only GPS route. The GNSS-equals-wall-clock reject went with it - it passed the stale-copy case it existed to catch. |
+This section holds exactly the `W` rows that brief marks open, which is now none of them.
+`host/tests/docs/state_truth.test.js` fails the gate if it lists one the brief has closed, or
+drops one the brief still leaves open. It was red from the two commits that closed W3 and W5:
+both rewrote the row text here to say "Closed" and left the row standing, and the parser reads
+the row's presence rather than its prose, so the gate had been failing since. Sweep 1 lens 0
+found it and removed the rows.
 
 ---
 

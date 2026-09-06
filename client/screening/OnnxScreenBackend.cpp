@@ -121,10 +121,21 @@ bool OnnxScreenBackend::ready() const
     const bool open = sessionFor(m_modelPath, *m_prompts, &why) != nullptr;
     const_cast<OnnxScreenBackend *>(this)->m_why = open ? QString() : why;
     return open;
+#elif !defined(TP_HAS_ORT)
+    // The shipped state of a clean clone: the app builds, the gate is green,
+    // every item is held back and `Share this day with the trip` stays
+    // unavailable.
+    //
+    // Which half is missing is the whole value of this sentence, and saying
+    // "model" for both is what made it useless. A desktop build fetched the
+    // 89 MB of weights, embedded them, defined no TP_HAS_ORT, and reported
+    // that it carried no model - so the fix it pointed at was the file that
+    // was already on disk. app/CMakeLists.txt now refuses to embed weights
+    // this build cannot run, and this arm names the runtime.
+    const_cast<OnnxScreenBackend *>(this)->m_why =
+        QStringLiteral("this build has no on-device model runtime");
+    return false;
 #else
-    // No runtime, or no weights. The shipped state of a clean clone: the app
-    // builds, the gate is green, every item is held back and
-    // `Share this day with the trip` stays unavailable.
     const_cast<OnnxScreenBackend *>(this)->m_why =
         QStringLiteral("this build carries no screening model");
     return false;
@@ -180,9 +191,15 @@ ScreenReading OnnxScreenBackend::classify(const QByteArray &image)
         const float *data = outputs[0].GetTensorData<float>();
         if (!data)
             return reading;
-        QVector<float> embedding(int(count));
+        // static_cast rather than `int(count)`: the functional-cast spelling
+        // makes this line a function DECLARATION returning QVector<float> and
+        // taking an int named count, and `score(embedding, ...)` below then
+        // passes a function pointer. Nothing in the tree compiled this arm
+        // until app/tests/tst_screen_runtime.cpp did, so the whole tensor path
+        // sat here reading exactly like working code and would not build.
+        QVector<float> embedding(static_cast<qsizetype>(count));
         for (size_t i = 0; i < count; ++i)
-            embedding[int(i)] = data[i];
+            embedding[qsizetype(i)] = data[i];
         if (!screenL2Normalize(embedding))
             return reading;
 
