@@ -76,3 +76,12 @@ __pycache__/
 # untracked, unignored file at the root is picked up by every `git add -A`.
 # Ignoring it is the fix that stops the third time.
 /handoff.md
+
+# Brief 19 PR 2. The CLIP image encoder used by the screening backend is 89 MB,
+# so it follows the ONNX Runtime zip's rule rather than the three small face
+# models': pinned URL, pinned sha256, never committed. Fetch it with
+# app\tools\fetch-models.ps1. Without it CMake omits TP_HAS_SCREEN_MODEL,
+# OnnxScreenBackend reports ready() == false and every item is held back, which
+# is a shipped state and not a broken one.
+app/assets/models/clip_vision_int8.onnx
+app/assets/models/*.onnx.part

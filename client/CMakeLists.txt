@@ -49,6 +49,8 @@ qt_add_library(TripPlannerClient STATIC
     capture/blockhash.c
     faces/FaceIndex.cpp
     screening/ScreenVerdict.cpp
+    screening/ScreenImagePrep.cpp
+    screening/ScreenPrompts.cpp
     screening/NullScreenBackend.cpp
     screening/MetadataScreenRule.cpp
     screening/Tier0Screen.cpp

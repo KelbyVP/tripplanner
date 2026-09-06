@@ -953,6 +953,7 @@ $covArgs += @(
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\blockhash.c"),
     "--excluded_sources", (Join-Path $RepoRoot "kit\vendor"),
     "--excluded_sources", (Join-Path $RepoRoot "client\capture\OcecEyeBackend.cpp"),
+    "--excluded_sources", (Join-Path $RepoRoot "client\screening\OnnxScreenBackend.cpp"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_hooks"),
     "--excluded_sources", (Join-Path $RepoRoot "host\pb_migrations"),
     "--excluded_sources", $QtPrefix,
@@ -1038,6 +1039,10 @@ if ($known.Keys.Count -lt 1) { Write-Fail "coverage report named no source file 
 # host/tools/sync-vendored.mjs proves every copy here is the text that gate
 # measured, byte for byte.
 # OcecEyeBackend.cpp is the ONNX wrapper; ctest never loads ocec.onnx.
+# OnnxScreenBackend.cpp is the ONNX wrapper for Brief 19 screening; ctest never
+# loads clip_vision_int8.onnx, which is not even in git. Everything it would
+# otherwise decide lives in ScreenPrompts.cpp and ScreenImagePrep.cpp, which
+# ARE measured, and app/tests/tst_models.cpp fails if a decision moves in here.
 $missing = @()
 $rootPrefix = $RepoRoot.ToLower()
 foreach ($d in $SrcDirs) {
@@ -1048,6 +1053,7 @@ foreach ($d in $SrcDirs) {
         if ($_.Name -ieq "OnnxFaceBackend.cpp") { return }
         if ($_.Name -ieq "OrtSession.cpp") { return }
         if ($_.Name -ieq "OcecEyeBackend.cpp") { return }
+        if ($_.Name -ieq "OnnxScreenBackend.cpp") { return }
         if ($_.FullName -match '[\\/]vendor[\\/]') { return }
         if ($_.FullName -match '[\\/]tests[\\/]') { return }
         if ($_.FullName -match '[\\/]pb_hooks[\\/]') { return }

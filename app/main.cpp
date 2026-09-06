@@ -23,7 +23,7 @@
 #include "faces/FaceIndex.h"
 #include "faces/OnnxFaceBackend.h"
 #include "screening/FileScreenMedia.h"
-#include "screening/NullScreenBackend.h"
+#include "screening/OnnxScreenBackend.h"
 #include "screening/ScreeningService.h"
 #include "screening/ScreeningViewModel.h"
 #include "screening/Tier0Screen.h"
@@ -117,17 +117,27 @@ int main(int argc, char *argv[])
     eye.setClassifier(&ocec);
     CaptureController::instance()->setEye(&eye);
 
-    // Brief 19 PR 5, the screening composition root.
+    // Brief 19, the screening composition root.
     //
-    // K3: the backend that ships is the null one. It is not a placeholder to be
-    // swapped in a hurry - it is what makes `Proposed` empty and share
-    // unavailable by construction until PR 2 lands a real model (K8, Kelby's
-    // choice). Nothing here flips `ready()`.
+    // PR 2 replaced the null backend here with the real one. On a clean clone
+    // that changes nothing anybody can see: with no ONNX Runtime and no
+    // weights, OnnxScreenBackend reports ready() == false and CannotClassify
+    // for every still - the same two answers the null backend gave - so
+    // `Proposed` stays empty and share stays unavailable (K3, K7). What it
+    // changes is that a build carrying both starts screening with no further
+    // edit to this file.
+    //
+    // No face oracle is installed. K8's OtherChildren rule is an AND with the
+    // face index, and with no oracle the category fires on the image alone,
+    // which is the fail-closed half of that AND. An oracle built on a face
+    // stack that cannot run here would answer "no unmatched face" for every
+    // still and quietly switch the category off, which is the one direction
+    // this brief must never drift in - see IScreenFaceOracle.h.
     //
     // The eye is the one built above for the capture path, passed by pointer.
     // A second OcecEyeBackend would load the same model twice and let the two
     // halves of the app disagree about the same frame.
-    static NullScreenBackend screenBackend;
+    static OnnxScreenBackend screenBackend;
     static Tier0Screen tier0;
     tier0.setEyeState(&eye);
     static ScreeningService screening(screenBackend);

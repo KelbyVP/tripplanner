@@ -44,6 +44,41 @@ tp_alias_resource("${TP_CLIENT_ASSETS}/assets/placeholders/plate_rest.webp" "ass
 # tree, and with no registry nothing may leave it.
 set(TP_SYNC_PACK "${CMAKE_SOURCE_DIR}/kit/data/sync_collections/packs/2026.09.1.json")
 tp_alias_resource("${TP_SYNC_PACK}" "assets/sync/synced_collections.json")
+# Brief 19 PR 2. The screening model, and the one condition under which this
+# build may claim to have one.
+#
+# The prompt table is committed and always ships: without it the backend has
+# nothing to refuse with, and its refusal is the shipped behaviour. The weights
+# are 89 MB, gitignored, and fetched by app/tools/fetch-models.ps1 under a
+# pinned sha256, so a clean clone has the table and no model.
+#
+# TP_HAS_SCREEN_MODEL is defined only when the file is present AND the table's
+# own model_sha256 is the hash of that exact file. Present-and-wrong is the
+# dangerous state, not the absent one: a stale download beside a fresh table
+# would produce scores, and scores from the wrong weights look exactly like
+# scores from the right ones. Refusing the pair is `ready() == false`, which
+# holds every item back, which is the same as having no model at all.
+set(TP_SCREEN_PROMPTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/screen_prompts.json")
+set(TP_SCREEN_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/clip_vision_int8.onnx")
+set(TP_SCREEN_RESOURCES "assets/models/screen_prompts.json")
+set(TP_HAS_SCREEN_MODEL OFF)
+if(EXISTS "${TP_SCREEN_MODEL}" AND EXISTS "${TP_SCREEN_PROMPTS}")
+    file(SHA256 "${TP_SCREEN_MODEL}" _tp_screen_model_sha)
+    file(READ "${TP_SCREEN_PROMPTS}" _tp_screen_prompts_json)
+    string(JSON _tp_screen_pin ERROR_VARIABLE _tp_screen_json_error
+        GET "${_tp_screen_prompts_json}" "model_sha256")
+    if(_tp_screen_json_error)
+        message(WARNING "screen_prompts.json names no model_sha256; screening stays unavailable")
+    elseif(_tp_screen_pin STREQUAL _tp_screen_model_sha)
+        set(TP_HAS_SCREEN_MODEL ON)
+        list(APPEND TP_SCREEN_RESOURCES "assets/models/clip_vision_int8.onnx")
+    else()
+        message(WARNING
+            "clip_vision_int8.onnx does not match screen_prompts.json's model_sha256; "
+            "screening stays unavailable. Re-run app/tools/fetch-models.ps1.")
+    endif()
+endif()
+
 qt_add_qml_module(TripPlannerCore
     URI TripPlanner
     VERSION 1.0
@@ -97,6 +132,7 @@ qt_add_qml_module(TripPlannerCore
         assets/models/sface.onnx
         assets/models/ocec.onnx
         assets/models/probe_face.jpg
+        ${TP_SCREEN_RESOURCES}
 )
 
 qt_add_library(TripPlannerAttach STATIC SessionAttach.cpp)
@@ -109,7 +145,11 @@ target_sources(TripPlannerApp PRIVATE
     "${CMAKE_SOURCE_DIR}/client/capture/QtMediaSource.cpp"
     "${CMAKE_SOURCE_DIR}/client/faces/OnnxFaceBackend.cpp"
     "${CMAKE_SOURCE_DIR}/client/faces/OrtSession.cpp"
-    "${CMAKE_SOURCE_DIR}/client/capture/OcecEyeBackend.cpp")
+    "${CMAKE_SOURCE_DIR}/client/capture/OcecEyeBackend.cpp"
+    "${CMAKE_SOURCE_DIR}/client/screening/OnnxScreenBackend.cpp")
+if(TP_HAS_SCREEN_MODEL)
+    target_compile_definitions(TripPlannerApp PRIVATE TP_HAS_SCREEN_MODEL)
+endif()
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
     TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin

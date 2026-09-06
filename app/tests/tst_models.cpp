@@ -6,6 +6,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
+#include <QString>
 
 class TstModels : public QObject
 {
@@ -19,11 +21,37 @@ private slots:
     void cmakePinsOnnxRuntimeVersion();
     void cmakeRecordsWinX64ZipSha256();
 
+    // Brief 19 PR 2. The screening model is the first asset in this project
+    // that is fetched rather than committed, so the things that would normally
+    // be proved by its bytes sitting in git have to be proved here instead.
+    void clipLicenceIsCommitted();
+    void clipModelIsGitignored();
+    void fetchScriptPinsTheClipModelAndRefusesOnMismatch();
+    void fetchScriptRefusesAnUnsetPin();
+    void promptsTableNamesTheSamePinTheFetchScriptUses();
+    void promptsBuilderWritesNothingWithoutTheModel();
+    void fixtureBuilderIsCommitted();
+    void cmakeShipsThePromptsTable();
+    void cmakeDefinesTheScreenModelOnlyWhenBothHalvesAgree();
+    void cmakeCompilesTheScreenBackendOnlyIntoTheApp();
+    void theScreenBackendDelegatesEveryDecisionToThePureHalf();
+    void verifyUiSkipsTheScreenBackendByName();
+    void theProductionRootInstallsTheRealBackend();
+
 private:
     static QString clientRoot();
     static QString modelsDir();
     static QString cmakeListsPath();
+    static QString readText(const QString &relative);
 };
+
+QString TstModels::readText(const QString &relative)
+{
+    QFile file(QDir(clientRoot()).filePath(relative));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QString::fromUtf8(file.readAll());
+}
 
 QString TstModels::clientRoot()
 {
@@ -104,6 +132,182 @@ void TstModels::cmakeRecordsWinX64ZipSha256()
     QVERIFY(text.contains(
         "set(TP_ONNXRUNTIME_WIN_X64_SHA256 \""
         "5c07bb2805cd666dda75fa9bfa60e75f2f90d478b952298dd9d55c00740d81bf"));
+}
+
+void TstModels::clipLicenceIsCommitted()
+{
+    // The model file is not in git, so its licence has to be, or a clean clone
+    // carries no record of what it is about to download.
+    const QString licence = readText(QStringLiteral("app/assets/models/LICENSE-clip"));
+    QVERIFY(!licence.isEmpty());
+    QVERIFY(licence.contains(QStringLiteral("MIT License")));
+    QVERIFY(licence.contains(QStringLiteral("CLIP")));
+    QVERIFY(licence.contains(QStringLiteral("fetch-models.ps1")));
+}
+
+void TstModels::clipModelIsGitignored()
+{
+    // 89 MB. It follows the ONNX Runtime archive's rule, not the three small
+    // face models'. If this line ever disappears the next `git add -A` commits
+    // the weights, and nothing else in the tree would notice.
+    const QString ignore = readText(QStringLiteral(".gitignore"));
+    QVERIFY(ignore.contains(QStringLiteral("app/assets/models/clip_vision_int8.onnx")));
+}
+
+void TstModels::fetchScriptPinsTheClipModelAndRefusesOnMismatch()
+{
+    const QString script = readText(QStringLiteral("app/tools/fetch-models.ps1"));
+    QVERIFY(!script.isEmpty());
+    QVERIFY(script.contains(QStringLiteral("clip_vision_int8.onnx")));
+    // A 64-hex pin, and the refusal that makes it mean anything.
+    QVERIFY(QRegularExpression(QStringLiteral("Sha\\s*=\\s*\"[0-9a-f]{64}\""))
+                .match(script)
+                .hasMatch());
+    QVERIFY(script.contains(QStringLiteral("sha256 mismatch")));
+    QVERIFY(script.contains(QStringLiteral("Nothing was written")));
+    // The download lands on a .part and is hashed there, so a bad file can
+    // never replace a good one at the real path.
+    QVERIFY(script.contains(QStringLiteral("$path.part")));
+}
+
+void TstModels::fetchScriptRefusesAnUnsetPin()
+{
+    // The state the brief allows when no network was ever available: ship the
+    // pin unset. An unset pin must refuse every write, not fetch unverified.
+    const QString script = readText(QStringLiteral("app/tools/fetch-models.ps1"));
+    QVERIFY(script.contains(QStringLiteral("IsNullOrWhiteSpace($row.Sha)")));
+    QVERIFY(script.contains(QStringLiteral("no pinned sha256")));
+}
+
+void TstModels::promptsTableNamesTheSamePinTheFetchScriptUses()
+{
+    // The one pairing that matters. The table's arithmetic is only meaningful
+    // against the weights it was built from, so these two strings agreeing is
+    // what TP_HAS_SCREEN_MODEL is a check on.
+    const QString table = readText(QStringLiteral("app/assets/models/screen_prompts.json"));
+    QVERIFY(!table.isEmpty());
+    const QRegularExpressionMatch inTable =
+        QRegularExpression(QStringLiteral("\"model_sha256\"\\s*:\\s*\"([0-9a-f]{64})\""))
+            .match(table);
+    QVERIFY(inTable.hasMatch());
+
+    const QString script = readText(QStringLiteral("app/tools/fetch-models.ps1"));
+    const QRegularExpressionMatch inScript =
+        QRegularExpression(QStringLiteral("Sha\\s*=\\s*\"([0-9a-f]{64})\""))
+            .match(script);
+    QVERIFY(inScript.hasMatch());
+    QCOMPARE(inTable.captured(1), inScript.captured(1));
+}
+
+void TstModels::promptsBuilderWritesNothingWithoutTheModel()
+{
+    const QString builder = readText(QStringLiteral("app/tools/build-screen-prompts.py"));
+    QVERIFY(!builder.isEmpty());
+    QVERIFY(builder.contains(QStringLiteral("Nothing was written")));
+    // The text encoder is a build dependency and never ships. If this ever
+    // becomes a runtime download the app grows 64 MB and a tokenizer.
+    QVERIFY(builder.contains(QStringLiteral("text_model_quantized.onnx")));
+    QVERIFY(!readText(QStringLiteral("app/CMakeLists.txt"))
+                 .contains(QStringLiteral("text_model")));
+}
+
+void TstModels::fixtureBuilderIsCommitted()
+{
+    // The recorded embeddings the client gate asserts against are only
+    // believable if the run that produced them can be repeated.
+    const QString builder = readText(QStringLiteral("app/tools/make-screen-fixtures.py"));
+    QVERIFY(!builder.isEmpty());
+    QVERIFY(builder.contains(QStringLiteral("screen_embeddings.json")));
+    QVERIFY(builder.contains(QStringLiteral("passport_specimen.jpg")));
+    QVERIFY(QFileInfo(QDir(clientRoot())
+                          .filePath(QStringLiteral("client/fixtures/screening/passport_specimen.jpg")))
+                .isFile());
+    QVERIFY(QFileInfo(QDir(clientRoot())
+                          .filePath(QStringLiteral("client/fixtures/screening/screen_embeddings.json")))
+                .isFile());
+}
+
+void TstModels::cmakeShipsThePromptsTable()
+{
+    // The table is committed and always ships. The weights are conditional; the
+    // table is not, because without it the backend has nothing to refuse with.
+    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY(cmake.contains(QStringLiteral("assets/models/screen_prompts.json")));
+}
+
+void TstModels::cmakeDefinesTheScreenModelOnlyWhenBothHalvesAgree()
+{
+    const QString cmake = readText(QStringLiteral("app/CMakeLists.txt"));
+    QVERIFY(cmake.contains(QStringLiteral("TP_HAS_SCREEN_MODEL")));
+    // Present is not enough: CMake hashes the file on disk and compares it to
+    // the table's own model_sha256, so a stale download and a fresh table
+    // cannot be paired by accident.
+    QVERIFY(cmake.contains(QStringLiteral("file(SHA256")));
+    QVERIFY(cmake.contains(QStringLiteral("model_sha256")));
+}
+
+void TstModels::cmakeCompilesTheScreenBackendOnlyIntoTheApp()
+{
+    // Same rule as the two ORT backends already in this tree: the app target
+    // compiles them, Client must not, or TripPlannerClient acquires an ONNX
+    // Runtime dependency and every ctest binary needs one.
+    QVERIFY(readText(QStringLiteral("app/CMakeLists.txt"))
+                .contains(QStringLiteral("screening/OnnxScreenBackend.cpp")));
+    QVERIFY(!readText(QStringLiteral("client/CMakeLists.txt"))
+                 .contains(QStringLiteral("OnnxScreenBackend")));
+}
+
+void TstModels::theScreenBackendDelegatesEveryDecisionToThePureHalf()
+{
+    const QString backend = readText(QStringLiteral("client/screening/OnnxScreenBackend.cpp"));
+    QVERIFY(!backend.isEmpty());
+    // This file is coverage-skipped by name, so anything decided inside it is
+    // decided where no test measures it. The table, the preprocessing and the
+    // normalizing all live in files the client gate covers, and this one is
+    // only allowed to call them.
+    QVERIFY(backend.contains(QStringLiteral("ScreenPrompts")));
+    QVERIFY(backend.contains(QStringLiteral("screenClipTensor")));
+    QVERIFY(backend.contains(QStringLiteral("screenL2Normalize")));
+    // Both halves, or ready() is false. Neither define alone is enough: ORT
+    // with no weights has nothing to run, and weights with no ORT cannot be run.
+    QVERIFY(backend.contains(QStringLiteral("defined(TP_HAS_ORT) && defined(TP_HAS_SCREEN_MODEL)")));
+}
+
+void TstModels::verifyUiSkipsTheScreenBackendByName()
+{
+    // Named in three places, as the two ORT backends already in this tree are:
+    // the coverage exclusion, the comment that says why, and the
+    // never-loaded-by-a-test sweep, which would otherwise fail the gate for a
+    // file no ctest binary links. Comparing the count against OcecEyeBackend's
+    // rather than pinning a literal is the assertion that actually holds: it
+    // says this backend is treated exactly as the existing ones are, and it
+    // survives someone adding a fourth mention to all of them.
+    const QString gate = readText(QStringLiteral("tools/verify-ui.ps1"));
+    QVERIFY(!gate.isEmpty());
+    const int existing = gate.count(QStringLiteral("OcecEyeBackend.cpp"));
+    QVERIFY(existing >= 2);
+    QCOMPARE(gate.count(QStringLiteral("OnnxScreenBackend.cpp")), existing);
+    QCOMPARE(gate.count(QStringLiteral("OnnxFaceBackend.cpp")), existing);
+}
+
+void TstModels::theProductionRootInstallsTheRealBackend()
+{
+    // A backend nothing constructs is dead code, and dead code that compiles
+    // reads exactly like working code. The production root must build the ONNX
+    // backend, not the null one.
+    //
+    // Swapping them changes nothing on a clean clone, which is the point:
+    // OnnxScreenBackend with no runtime and no weights reports ready() == false
+    // and CannotClassify for every still, the same two answers
+    // NullScreenBackend gives. What it adds is that a build WITH both starts
+    // screening, with no further edit to main.cpp.
+    const QString root = readText(QStringLiteral("app/main.cpp"));
+    QVERIFY(!root.isEmpty());
+    QVERIFY(root.contains(QStringLiteral("static OnnxScreenBackend screenBackend;")));
+    // Not "no `static NullScreenBackend`" - a plain string with no escape hatch
+    // is the stronger gate, and it is why the comment above that line in
+    // main.cpp says "the null backend" rather than naming the class.
+    QVERIFY(!root.contains(QStringLiteral("NullScreenBackend")));
 }
 
 QTEST_MAIN(TstModels)
