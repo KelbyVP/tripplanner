@@ -1,0 +1,92 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Window
+import QtTest
+import TripPlanner.Skin
+
+// K18: Photo/Video strip must change the shutter. A tap in video mode
+// starts or stops video; it must not take a photo. Capture has no
+// camera in this engine, so takePhoto from preview goes denied and
+// startVideo from preview stays preview.
+TestCase {
+    name: "CameraView"
+    when: windowShown
+    width: 400
+    height: 700
+
+    function cleanup() {
+        Capture.closeCamera()
+        Capture.mode = "photo"
+    }
+
+    function findNamed(root, name) {
+        if (!root)
+            return null
+        if (root.objectName === name)
+            return root
+        var kids = root.children
+        if (kids) {
+            for (var i = 0; i < kids.length; ++i) {
+                var hit = findNamed(kids[i], name)
+                if (hit)
+                    return hit
+            }
+        }
+        if (root.contentItem) {
+            var viaContent = findNamed(root.contentItem, name)
+            if (viaContent)
+                return viaContent
+        }
+        return null
+    }
+
+    function shutterTap(root) {
+        var shutter = findNamed(root, "cameraShutter")
+        if (!shutter)
+            return null
+        var kids = shutter.children
+        for (var i = 0; i < kids.length; ++i) {
+            if (kids[i].pressed !== undefined)
+                return kids[i]
+        }
+        return null
+    }
+
+    Component {
+        id: hosted
+        Window {
+            width: 400
+            height: 700
+            visible: true
+            CameraView {
+                anchors.fill: parent
+            }
+        }
+    }
+
+    function test_video_mode_shutter_tap_is_not_a_photo() {
+        var w = createTemporaryObject(hosted, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        Capture.openCamera()
+        compare(Capture.state, "preview")
+        Capture.mode = "video"
+        var tap = shutterTap(w)
+        verify(tap)
+        tap.clicked(null)
+        compare(Capture.state, "preview")
+    }
+
+    function test_photo_mode_shutter_tap_still_takes_a_photo() {
+        var w = createTemporaryObject(hosted, this)
+        verify(w)
+        waitForRendering(w.contentItem)
+        Capture.openCamera()
+        compare(Capture.mode, "photo")
+        compare(Capture.state, "preview")
+        var tap = shutterTap(w)
+        verify(tap)
+        tap.clicked(null)
+        compare(Capture.state, "denied")
+    }
+}

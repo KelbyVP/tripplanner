@@ -80,6 +80,7 @@ class TstCaptureVideo : public QObject
 
 private slots:
     void cameraViewExistsAndPinsHoldToVideo();
+    void videoModeShutterTapDoesNotTakePhoto();
     void noVideoCaptureLibraryTarget();
     void fakeEncodeCommitWritesPosterAndDuration();
     void smoothRequests60StandardRequests30();
@@ -133,6 +134,25 @@ void TstCaptureVideo::cameraViewExistsAndPinsHoldToVideo()
     QVERIFY2(!qml.contains("WebSocket"), "no WebSocket under qml/capture");
     QVERIFY2(!qml.contains("PocketBase"), "no PocketBase under qml/capture");
     QVERIFY2(!qml.contains(":8091"), "no :8091 under qml/capture");
+}
+
+void TstCaptureVideo::videoModeShutterTapDoesNotTakePhoto()
+{
+    const QByteArray qml = readRepo(QStringLiteral("client/qml/capture/CameraView.qml"));
+    const int shutter = qml.indexOf("objectName: \"cameraShutter\"");
+    QVERIFY2(shutter >= 0, "cameraShutter stays");
+    const QByteArray block = qml.mid(shutter);
+    const int clicked = block.indexOf("onClicked:");
+    const int hold = block.indexOf("onPressAndHold:");
+    QVERIFY2(clicked >= 0, "shutter still has onClicked");
+    QVERIFY2(hold > clicked, "hold follows tap");
+    const QByteArray tap = block.mid(clicked, hold - clicked);
+    QVERIFY2(tap.contains("Capture.mode"),
+             "K18: Video strip must change the shutter tap");
+    QVERIFY2(tap.contains("startVideo()"),
+             "video-mode tap starts video, not a photo");
+    QVERIFY2(tap.contains("stopVideo()"),
+             "video-mode tap stops a recording");
 }
 
 void TstCaptureVideo::noVideoCaptureLibraryTarget()

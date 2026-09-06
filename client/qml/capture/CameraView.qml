@@ -120,7 +120,14 @@ Item {
             onClicked: {
                 if (held)
                     return
-                Capture.takePhoto()
+                if (Capture.mode === "video") {
+                    if (Capture.state === "recording")
+                        Capture.stopVideo()
+                    else
+                        Capture.startVideo()
+                } else {
+                    Capture.takePhoto()
+                }
             }
             onPressAndHold: {
                 held = true
