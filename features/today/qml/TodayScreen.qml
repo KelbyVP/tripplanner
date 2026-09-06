@@ -11,6 +11,9 @@ Item {
     property bool hasLeaveBy: false
     property string leaveByLabel: ""
     property string leaveBy: ""
+    // AppFrame reparents ReviewBanner here so the banner sits on Today, never
+    // as an overlay sibling that covers journalLine / leaveByCue.
+    readonly property alias bannerSlot: bannerSlotItem
 
     Rectangle {
         anchors.fill: parent
@@ -32,10 +35,27 @@ Item {
         sourceComponent: CaptureBar { }
     }
 
+    Item {
+        id: bannerSlotItem
+        objectName: "todayBannerSlot"
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 0
+        onChildrenChanged: {
+            if (bannerSlotItem.children.length > 0)
+                bannerSlotItem.height = Qt.binding(function() {
+                    return bannerSlotItem.children[0].height
+                })
+            else
+                bannerSlotItem.height = 0
+        }
+    }
+
     // One flickable for the whole page, so nothing nests and nothing clips.
     Flickable {
         id: flick
-        anchors.top: parent.top
+        anchors.top: bannerSlotItem.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: captureBar.top
@@ -52,6 +72,7 @@ Item {
 
             Text {
                 id: journalHead
+                objectName: "journalLine"
                 x: Theme.pageInset
                 y: 16
                 text: Today.journalLine
@@ -223,6 +244,7 @@ Item {
                     spacing: 0
 
                     Repeater {
+                        objectName: "occasionsList"
                         model: Today.occasions
 
                         delegate: DiaryEntry {

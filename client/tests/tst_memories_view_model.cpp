@@ -380,6 +380,7 @@ void TstMemoriesViewModel::enrollFindAndTrashChrome()
     QCOMPARE(vm.restoreLabel(), QStringLiteral("Restore"));
     QCOMPARE(vm.captionLabel(), QStringLiteral("Note"));
     QCOMPARE(vm.approveDayLabel(), QStringLiteral("Approve day"));
+    QCOMPARE(vm.chooseDayLabel(), QStringLiteral("Choose a day"));
     QCOMPARE(vm.needsDayLabel(), QStringLiteral("Needs a day"));
 
     ScanOffer extra;
@@ -418,7 +419,7 @@ void TstMemoriesViewModel::enrollFindAndTrashChrome()
     vm.select(QStringLiteral("j"));
     QVERIFY(vm.trashLeaveLine().isEmpty());
     if (vm.tray()->rowCount() > 0) {
-        for (int role = MemoryListModel::IdRole; role <= MemoryListModel::ReasonLineRole; ++role)
+        for (int role = MemoryListModel::IdRole; role <= MemoryListModel::PlainDaysRole; ++role)
             (void)vm.tray()->data(vm.tray()->index(0, 0), role);
     }
 }
@@ -503,7 +504,7 @@ void TstMemoriesViewModel::coversRolesApproveFindAndToggle()
     QVERIFY(items->rowCount() >= 2);
     for (int r = 0; r < items->rowCount(); ++r) {
         const QModelIndex idx = items->index(r, 0);
-        for (int role = MemoryListModel::IdRole; role <= MemoryListModel::ReasonLineRole; ++role)
+        for (int role = MemoryListModel::IdRole; role <= MemoryListModel::PlainDaysRole; ++role)
             (void)items->data(idx, role);
         QVERIFY(!items->data(idx, Qt::DisplayRole).isValid());
     }
@@ -511,7 +512,7 @@ void TstMemoriesViewModel::coversRolesApproveFindAndToggle()
     vm.confirmTrashSelected();
     QAbstractItemModel *trash = vm.trashItems();
     QVERIFY(trash->rowCount() >= 1);
-    for (int role = MemoryListModel::IdRole; role <= MemoryListModel::ReasonLineRole; ++role)
+    for (int role = MemoryListModel::IdRole; role <= MemoryListModel::PlainDaysRole; ++role)
         (void)trash->data(trash->index(0, 0), role);
     vm.select(QStringLiteral("a"));
     vm.restoreSelected();

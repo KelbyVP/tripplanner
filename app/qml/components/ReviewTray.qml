@@ -18,6 +18,7 @@ Item {
 
     ListView {
         id: list
+        objectName: "reviewTrayList"
         anchors.fill: parent
         anchors.margins: Theme.pageInset
         clip: true
@@ -35,6 +36,8 @@ Item {
             required property bool needsDay
             required property string confidenceWord
             required property string reasonLine
+            required property var dayChips
+            required property var plainDays
 
             width: list.width
             height: row.isHeader ? 64 : Theme.diaryRowHeight
@@ -49,6 +52,7 @@ Item {
                     font.pixelSize: Theme.sp(14)
                 }
                 Text {
+                    visible: !row.needsDay
                     text: Memories.approveDayLabel
                     color: Skin.ink
                     font.pixelSize: Theme.sp(14)
@@ -58,6 +62,7 @@ Item {
                     }
                 }
                 Text {
+                    visible: !row.needsDay
                     text: Memories.shareDayLabel
                     color: Skin.muted
                     font.pixelSize: Theme.sp(14)
@@ -68,10 +73,22 @@ Item {
                     }
                 }
                 Text {
-                    visible: !Memories.shareDayEnabled
+                    visible: !row.needsDay && !Memories.shareDayEnabled
                     text: Memories.shareDayBlockedLine
                     color: Skin.muted
                     font.pixelSize: Theme.sp(12)
+                }
+                Text {
+                    objectName: "chooseDayControl"
+                    visible: row.needsDay
+                    text: Memories.chooseDayLabel
+                    color: Skin.ink
+                    font.pixelSize: Theme.sp(14)
+                    MouseArea {
+                        objectName: "chooseDayTap"
+                        anchors.fill: parent
+                        onClicked: Memories.chooseDay(row.id, row.dayDate)
+                    }
                 }
             }
 
@@ -88,6 +105,21 @@ Item {
                     text: row.reasonLine
                     color: Skin.muted
                     font.pixelSize: Theme.sp(12)
+                }
+                Repeater {
+                    model: row.needsDay
+                           ? (row.dayChips.length > 0 ? row.dayChips : row.plainDays)
+                           : []
+                    delegate: Text {
+                        required property string modelData
+                        text: modelData
+                        color: Skin.ink
+                        font.pixelSize: Theme.sp(12)
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: Memories.chooseDay(row.id, modelData)
+                        }
+                    }
                 }
                 Text {
                     text: row.groupExtraLine
@@ -110,9 +142,23 @@ Item {
                     }
                 }
                 MouseArea {
+                    objectName: "preselectToggle"
                     width: 24
                     height: 24
                     onClicked: Memories.togglePreselect(row.id)
+                    Rectangle {
+                        anchors.fill: parent
+                        border.color: Skin.ink
+                        border.width: 1
+                        color: Skin.kraft
+                        radius: 2
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 5
+                        color: Skin.ink
+                        visible: row.preselected
+                    }
                 }
             }
         }

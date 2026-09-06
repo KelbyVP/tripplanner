@@ -15,6 +15,7 @@ private slots:
     void nullFaceIndexIsEmpty();
     void enrollThenFind();
     void noMatchLine();
+    void searchOpensAndNullIndexStaysEmpty();
 };
 
 namespace {
@@ -76,6 +77,27 @@ void TstMemoriesPersonSearch::noMatchLine()
     vm.setFaceIndex(&faces);
     vm.findPerson(QStringLiteral("nobody"));
     QCOMPARE(vm.noMatchLine(), QStringLiteral("Nobody matched."));
+}
+
+void TstMemoriesPersonSearch::searchOpensAndNullIndexStaysEmpty()
+{
+    MemoriesViewModel vm(nullptr);
+    QVERIFY(!vm.searchOpen());
+    vm.openSearch();
+    QVERIFY(vm.searchOpen());
+    QCOMPARE(vm.matches()->rowCount(), 0);
+    QCOMPARE(vm.noMatchLine(), QString());
+    vm.closeSearch();
+    QVERIFY(!vm.searchOpen());
+    vm.closeSearch();
+    QVERIFY(!vm.searchOpen());
+    vm.openSearch();
+    vm.openTray();
+    QVERIFY(vm.trayOpen());
+    QVERIFY(!vm.searchOpen());
+    vm.openSearch();
+    QVERIFY(vm.searchOpen());
+    QVERIFY(!vm.trayOpen());
 }
 
 QTEST_MAIN(TstMemoriesPersonSearch)

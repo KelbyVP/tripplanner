@@ -1,7 +1,10 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
 
 #include "capture/LibraryScanner.h"
 #include "fake/FakeScreenBackend.h"
@@ -21,6 +24,9 @@ private slots:
     void shareDayEnabledOpensTheGallery();
     void trayPaintsTheGateItIsGiven();
     void bannerAndMemoriesTabOpenTheTray();
+    void dayChipsIsAModelRole();
+    void needsDayHeaderChoosesADay();
+    void singletonListViewsCarryObjectName();
 };
 
 void TstReviewTray::emptyTrayWhenNoOffers()
@@ -114,7 +120,19 @@ void TstReviewTray::bannerAndMemoriesTabOpenTheTray()
     const QByteArray bannerQml = banner.readAll();
     QVERIFY2(bannerQml.contains("Memories.openTray()"),
              "the banner tap must open the tray");
-    QVERIFY2(!bannerQml.contains("dismissBanner()"),
+    QVERIFY2(bannerQml.contains("objectName: \"reviewBannerTap\""),
+             "the tap that opens the tray must be a named control");
+    QVERIFY2(bannerQml.contains("objectName: \"reviewBannerDismiss\""),
+             "a separate dismiss control must exist");
+    QVERIFY2(bannerQml.contains("Memories.dismissBanner()"),
+             "the dismiss control must call dismissBanner");
+    const int tapAt = bannerQml.indexOf("objectName: \"reviewBannerTap\"");
+    const int dismissAt = bannerQml.indexOf("objectName: \"reviewBannerDismiss\"");
+    QVERIFY(tapAt >= 0);
+    QVERIFY(dismissAt >= 0);
+    const int tapBlockEnd = bannerQml.indexOf('}', tapAt);
+    QVERIFY(tapBlockEnd > tapAt);
+    QVERIFY2(!bannerQml.mid(tapAt, tapBlockEnd - tapAt).contains("dismissBanner()"),
              "the banner tap must not dismiss the tray it exists to open");
 
     QFile frame(QStringLiteral(TP_REPO_ROOT)
@@ -125,6 +143,8 @@ void TstReviewTray::bannerAndMemoriesTabOpenTheTray()
              "the Memories tab must ask pendingCount before opening the tray");
     QVERIFY2(frameQml.contains("Memories.openTray()"),
              "the Memories tab must open the tray when the count is pending");
+    QVERIFY2(frameQml.contains("parent: todayScreen.bannerSlot"),
+             "the banner must live in Today's slot, not as an overlay sibling");
 }
 
 void TstReviewTray::trayPaintsTheGateItIsGiven()
@@ -149,6 +169,111 @@ void TstReviewTray::trayPaintsTheGateItIsGiven()
     const QByteArray qml = tray.readAll();
     QVERIFY2(qml.contains("Memories.shareDay(row.dayDate)"),
              "the tray control must call shareDay, not open a page itself");
+}
+
+void TstReviewTray::dayChipsIsAModelRole()
+{
+    ScanOffer offer;
+    offer.key = QStringLiteral("k1");
+    offer.bind.needsDay = true;
+    offer.shortlist.confidenceWord = QStringLiteral("Probably");
+    ShortlistChip chip;
+    chip.dayDate = QStringLiteral("2026-10-01");
+    offer.shortlist.chips.append(chip);
+    offer.shortlist.plainDays = QStringList{QStringLiteral("2026-10-02")};
+    MemoriesViewModel vm(nullptr);
+    vm.setOffers({offer});
+    QAbstractItemModel *tray = vm.tray();
+    QVERIFY(tray);
+    const QHash<int, QByteArray> names = tray->roleNames();
+    QVERIFY2(names.values().contains("dayChips"),
+             "dayChips must be a model role so the tray can paint chips");
+    QVERIFY2(names.values().contains("plainDays"),
+             "plainDays must be a model role when chips are empty");
+    bool sawItem = false;
+    for (int i = 0; i < tray->rowCount(); ++i) {
+        const QModelIndex idx = tray->index(i, 0);
+        if (tray->data(idx, MemoryListModel::IsHeaderRole).toBool())
+            continue;
+        sawItem = true;
+        QCOMPARE(tray->data(idx, names.key("dayChips")).toStringList(),
+                 QStringList{QStringLiteral("2026-10-01")});
+        QCOMPARE(tray->data(idx, names.key("plainDays")).toStringList(),
+                 QStringList{QStringLiteral("2026-10-02")});
+    }
+    QVERIFY(sawItem);
+}
+
+void TstReviewTray::needsDayHeaderChoosesADay()
+{
+    QFile tray(QStringLiteral(TP_REPO_ROOT)
+               + QStringLiteral("/app/qml/components/ReviewTray.qml"));
+    QVERIFY(tray.open(QIODevice::ReadOnly));
+    const QByteArray qml = tray.readAll();
+    QVERIFY2(qml.contains("Memories.chooseDayLabel"),
+             "Needs-a-day header must bind Choose-a-day, not a QML literal");
+    QVERIFY2(qml.contains("Memories.chooseDay("),
+             "the Choose-a-day control must call chooseDay");
+    QVERIFY2(qml.contains("row.dayChips"),
+             "Needs-a-day tiles must paint the dayChips role");
+    QVERIFY2(qml.contains("row.preselected"),
+             "the checkbox must bind the preselected role");
+    QVERIFY2(qml.contains("!row.needsDay"),
+             "Approve/Share must not paint on the Needs-a-day header");
+    QVERIFY2(qml.contains("Memories.approveDay(row.dayDate)"),
+             "dated headers still approve");
+}
+
+void TstReviewTray::singletonListViewsCarryObjectName()
+{
+    const QStringList roots = {
+        QStringLiteral("/app/qml"),
+        QStringLiteral("/client/qml"),
+        QStringLiteral("/features/today/qml"),
+        QStringLiteral("/features/leave-by/qml"),
+    };
+    QStringList offenders;
+    const QRegularExpression modelRe(
+            QStringLiteral("model:\\s*[A-Z][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*"));
+    for (const QString &rel : roots) {
+        QDir dir(QStringLiteral(TP_REPO_ROOT) + rel);
+        const QFileInfoList files = dir.entryInfoList({QStringLiteral("*.qml")}, QDir::Files);
+        for (const QFileInfo &fi : files) {
+            QFile f(fi.absoluteFilePath());
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            const QString text = QString::fromUtf8(f.readAll());
+            int from = 0;
+            while (true) {
+                const int viewAt = text.indexOf(QStringLiteral("ListView"), from);
+                if (viewAt < 0)
+                    break;
+                const int brace = text.indexOf(QLatin1Char('{'), viewAt);
+                if (brace < 0)
+                    break;
+                int depth = 0;
+                int end = brace;
+                for (; end < text.size(); ++end) {
+                    if (text.at(end) == QLatin1Char('{'))
+                        ++depth;
+                    else if (text.at(end) == QLatin1Char('}')) {
+                        --depth;
+                        if (depth == 0)
+                            break;
+                    }
+                }
+                const QString block = text.mid(brace, end - brace + 1);
+                from = end + 1;
+                if (!modelRe.match(block).hasMatch())
+                    continue;
+                if (block.contains(QStringLiteral("objectName:")))
+                    continue;
+                offenders.append(fi.fileName());
+            }
+        }
+    }
+    QVERIFY2(offenders.isEmpty(),
+             qPrintable(QStringLiteral("ListView model: Singleton.x without objectName: ")
+                        + offenders.join(QLatin1Char(' '))));
 }
 
 QTEST_MAIN(TstReviewTray)

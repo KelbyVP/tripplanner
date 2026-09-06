@@ -24,6 +24,17 @@ TestCase {
     function cleanup() {
         Today.selectLiveDay()
         Memories.closeTray()
+        Memories.closeSearch()
+    }
+
+    function mapRect(item, space) {
+        var p = item.mapToItem(space, 0, 0)
+        return { x: p.x, y: p.y, width: item.width, height: item.height }
+    }
+
+    function rectsOverlap(a, b) {
+        return a.x < b.x + b.width && b.x < a.x + a.width
+                && a.y < b.y + b.height && b.y < a.y + a.height
     }
 
     function findNamed(root, name) {
@@ -499,6 +510,51 @@ TestCase {
         var card = findNamed(f, "leaveByCard")
         verify(card)
         compare(card.color.toString(), LeaveBy.borderColor.toString())
+    }
+
+    function test_review_banner_does_not_cover_journal_line() {
+        var w = createTemporaryObject(windowFrame, suite, { initialPage: "today" })
+        verify(w)
+        waitForRendering(w.contentItem)
+        var banner = findNamed(w, "reviewBanner")
+        var journal = findNamed(w, "journalLine")
+        var slot = findNamed(w, "todayBannerSlot")
+        verify(banner)
+        verify(journal)
+        verify(slot)
+        var walk = banner
+        var inSlot = false
+        while (walk) {
+            if (walk === slot) {
+                inSlot = true
+                break
+            }
+            walk = walk.parent
+        }
+        compare(inSlot, true)
+        banner.visible = true
+        waitForRendering(w.contentItem)
+        compare(banner.height, 36)
+        verify(journal.height > 0)
+        var br = mapRect(banner, w.contentItem)
+        var jr = mapRect(journal, w.contentItem)
+        compare(rectsOverlap(br, jr), false)
+        verify(jr.y >= br.y + br.height)
+        verify(findNamed(w, "reviewBannerDismiss"))
+    }
+
+    function test_person_search_opens_from_memories() {
+        var w = createTemporaryObject(windowFrame, suite, { initialPage: "memories" })
+        verify(w)
+        waitForRendering(w.contentItem)
+        compare(Memories.searchOpen, false)
+        var tap = findNamed(w, "memoriesEnrollTap")
+        verify(tap)
+        tap.clicked(null)
+        compare(Memories.searchOpen, true)
+        var sheet = findNamed(w, "personSearch")
+        verify(sheet)
+        compare(sheet.visible, true)
     }
 
     function test_banner_tap_shows_the_tray_on_memories() {

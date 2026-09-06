@@ -5,6 +5,17 @@ import TripPlanner.Memories
 
 Item {
     id: search
+    objectName: "personSearch"
+    visible: Memories.searchOpen
+
+    Rectangle {
+        anchors.fill: parent
+        color: Skin.kraft
+        MouseArea {
+            anchors.fill: parent
+            onClicked: Memories.closeSearch()
+        }
+    }
 
     Column {
         anchors.fill: parent
@@ -49,6 +60,7 @@ Item {
         }
 
         ListView {
+            objectName: "personMatches"
             width: parent.width
             height: 120
             clip: true

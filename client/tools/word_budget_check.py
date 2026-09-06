@@ -132,6 +132,7 @@ CHROME = {
     "Memories.bannerLine",
     "Memories.approveDayLabel",
     "Memories.shareDayLabel",
+    "Memories.chooseDayLabel",
     "Memories.needsDayLabel",
     "Memories.useForNextLabel",
     "Memories.pendingBadge",

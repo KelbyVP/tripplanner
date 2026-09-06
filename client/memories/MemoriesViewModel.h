@@ -65,7 +65,9 @@ public:
         GroupExtraLineRole,
         NeedsDayRole,
         ConfidenceWordRole,
-        ReasonLineRole
+        ReasonLineRole,
+        DayChipsRole,
+        PlainDaysRole
     };
     explicit MemoryListModel(QObject *parent = nullptr);
     void setRows(const QVector<MemoryRowView> &rows);
@@ -124,6 +126,7 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(bool bannerVisible READ bannerVisible NOTIFY bannerChanged)
     Q_PROPERTY(QString bannerLine READ bannerLine CONSTANT)
     Q_PROPERTY(QString approveDayLabel READ approveDayLabel CONSTANT)
+    Q_PROPERTY(QString chooseDayLabel READ chooseDayLabel CONSTANT)
     Q_PROPERTY(QString shareDayLabel READ shareDayLabel CONSTANT)
     Q_PROPERTY(bool shareDayEnabled READ shareDayEnabled NOTIFY screeningChanged)
     Q_PROPERTY(QString shareDayBlockedLine READ shareDayBlockedLine NOTIFY screeningChanged)
@@ -135,6 +138,7 @@ class MemoriesViewModel : public QObject
     Q_PROPERTY(QStringList dayChips READ dayChips NOTIFY selectionChanged)
     Q_PROPERTY(int groupExtraCount READ groupExtraCount NOTIFY selectionChanged)
     Q_PROPERTY(bool trayOpen READ trayOpen NOTIFY trayOpenChanged)
+    Q_PROPERTY(bool searchOpen READ searchOpen NOTIFY searchOpenChanged)
 
 public:
     explicit MemoriesViewModel(QObject *parent);
@@ -191,6 +195,7 @@ public:
     bool bannerVisible() const { return m_bannerVisible; }
     QString bannerLine() const;
     QString approveDayLabel() const;
+    QString chooseDayLabel() const;
     QString shareDayLabel() const;
     bool shareDayEnabled() const;
     QString shareDayBlockedLine() const;
@@ -202,6 +207,7 @@ public:
     QStringList dayChips() const { return m_dayChips; }
     int groupExtraCount() const { return m_groupExtraCount; }
     bool trayOpen() const { return m_trayOpen; }
+    bool searchOpen() const { return m_searchOpen; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void select(const QString &id);
@@ -221,6 +227,8 @@ public:
     Q_INVOKABLE void clearFind();
     Q_INVOKABLE void openTray();
     Q_INVOKABLE void closeTray();
+    Q_INVOKABLE void openSearch();
+    Q_INVOKABLE void closeSearch();
     Q_INVOKABLE void dismissBanner();
     Q_INVOKABLE void togglePreselect(const QString &id);
     Q_INVOKABLE void expandGroup(const QString &groupId);
@@ -261,6 +269,7 @@ signals:
     void scopeChanged();
     void bannerChanged();
     void trayOpenChanged();
+    void searchOpenChanged();
 
 private:
     void rebuild();
@@ -308,6 +317,7 @@ private:
     bool m_trashOpen{false};
     bool m_confirmOpen{false};
     bool m_trayOpen{false};
+    bool m_searchOpen{false};
     QString m_scopeName;
     QString m_findUserId;
 };

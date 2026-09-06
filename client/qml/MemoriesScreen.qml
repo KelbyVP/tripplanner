@@ -29,10 +29,29 @@ Item {
         font.pixelSize: Theme.sp(14)
     }
 
+    Text {
+        objectName: "memoriesEnroll"
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.pageInset
+        y: 8
+        z: 1
+        text: Memories.enrollLabel
+        color: Skin.ink
+        font.family: Skin.fontSans
+        font.pixelSize: Theme.sp(14)
+        MouseArea {
+            objectName: "memoriesEnrollTap"
+            anchors.fill: parent
+            anchors.margins: -8
+            onClicked: Memories.openSearch()
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.leftMargin: Theme.pageInset
         anchors.rightMargin: Theme.pageInset
+        anchors.topMargin: 32
         visible: !screen.showingEmpty
         spacing: 8
 

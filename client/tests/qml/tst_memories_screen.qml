@@ -10,6 +10,10 @@ TestCase {
     width: 400
     height: 700
 
+    function cleanup() {
+        Memories.closeSearch()
+    }
+
     Component {
         id: screen
         MemoriesScreen {
@@ -43,6 +47,16 @@ TestCase {
         verify(empty)
         compare(empty.text, Memories.emptyLine)
         compare(Memories.emptyLine, "Nothing captured.")
+    }
+
+    function test_enroll_opens_search() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var tap = findNamed(item, "memoriesEnrollTap")
+        verify(tap)
+        compare(Memories.searchOpen, false)
+        tap.clicked(null)
+        compare(Memories.searchOpen, true)
     }
 
     function test_the_list_binds_memories_items() {

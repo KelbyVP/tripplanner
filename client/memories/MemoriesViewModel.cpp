@@ -88,6 +88,10 @@ QVariant MemoryListModel::data(const QModelIndex &index, int role) const
         return row.confidenceWord;
     case ReasonLineRole:
         return row.reasonLine;
+    case DayChipsRole:
+        return row.dayChips;
+    case PlainDaysRole:
+        return row.plainDays;
     default:
         return {};
     }
@@ -115,6 +119,8 @@ QHash<int, QByteArray> MemoryListModel::roleNames() const
         {NeedsDayRole, "needsDay"},
         {ConfidenceWordRole, "confidenceWord"},
         {ReasonLineRole, "reasonLine"},
+        {DayChipsRole, "dayChips"},
+        {PlainDaysRole, "plainDays"},
     };
 }
 
@@ -350,6 +356,11 @@ QString MemoriesViewModel::approveDayLabel() const
     return QStringLiteral("Approve day");
 }
 
+QString MemoriesViewModel::chooseDayLabel() const
+{
+    return QStringLiteral("Choose a day");
+}
+
 QString MemoriesViewModel::shareDayLabel() const
 {
     return QStringLiteral("Share this day with the trip");
@@ -570,6 +581,10 @@ void MemoriesViewModel::clearFind()
 
 void MemoriesViewModel::openTray()
 {
+    if (m_searchOpen) {
+        m_searchOpen = false;
+        emit searchOpenChanged();
+    }
     m_trayOpen = true;
     m_pickerFallbackShown = true;
     emit trayOpenChanged();
@@ -582,6 +597,22 @@ void MemoriesViewModel::closeTray()
         return;
     m_trayOpen = false;
     emit trayOpenChanged();
+}
+
+void MemoriesViewModel::openSearch()
+{
+    if (m_trayOpen)
+        closeTray();
+    m_searchOpen = true;
+    emit searchOpenChanged();
+}
+
+void MemoriesViewModel::closeSearch()
+{
+    if (!m_searchOpen)
+        return;
+    m_searchOpen = false;
+    emit searchOpenChanged();
 }
 
 void MemoriesViewModel::dismissBanner()
@@ -773,6 +804,7 @@ void MemoriesViewModel::rebuildTray()
         row.needsDay = needsDay;
         row.confidenceWord = offer.shortlist.confidenceWord;
         row.reasonLine = offer.shortlist.reasonLine;
+        row.plainDays = offer.shortlist.plainDays;
         if (offer.shortlist.confidenceWord == QLatin1String("Cannot tell"))
             row.confidenceWord = QStringLiteral("Cannot tell");
         else {

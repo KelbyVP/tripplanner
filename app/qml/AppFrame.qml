@@ -236,16 +236,14 @@ Item {
 
     Component {
         id: todayPage
-        Item {
-            TodayScreen {
-                anchors.fill: parent
-                hasLeaveBy: LeaveBy.hasLeaveBy
-                leaveByLabel: LeaveBy.leaveByLabel
-                leaveBy: LeaveBy.leaveBy
-                onLeaveByRequested: frame.leaveByOpen = true
-            }
+        TodayScreen {
+            id: todayScreen
+            hasLeaveBy: LeaveBy.hasLeaveBy
+            leaveByLabel: LeaveBy.leaveByLabel
+            leaveBy: LeaveBy.leaveBy
+            onLeaveByRequested: frame.leaveByOpen = true
             ReviewBanner {
-                anchors.top: parent.top
+                parent: todayScreen.bannerSlot
                 anchors.left: parent.left
                 anchors.right: parent.right
                 onOpenRequested: {
@@ -279,7 +277,6 @@ Item {
             }
             PersonSearch {
                 anchors.fill: parent
-                visible: false
             }
             ReviewTray {
                 anchors.fill: parent
