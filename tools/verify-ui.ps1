@@ -450,10 +450,17 @@ Write-Host "PASS one-colour-owner qml-call"
 # the rungs could only ever be opened by a person with a laptop that had slept.
 #
 # An entry names one file and the ONE token that file may spell. Every other
-# token still fails there. Three rot checks follow: an entry whose file is gone
-# fails, an entry whose file no longer spells its token fails, and an
-# allowlisted file that defines monotonicMs fails - which is the use the ban is
-# actually about.
+# token still fails there, INCLUDING on a line that also spells the allowed one.
+# That last word is why the sweep asks for -AllMatches: Select-String without it
+# fills Matches with the FIRST hit on the line only, so comparing Matches[0]
+# exempted the whole line rather than the one token, and
+# `QueryUnbiasedInterruptTime(&w); GetTickCount64();` passed the guard with a
+# banned call on it. The exemption is per token, so every match on the line must
+# be the allowed one.
+#
+# Three rot checks follow: an entry whose file is gone fails, an entry whose
+# file no longer spells its token fails, and an allowlisted file that defines
+# monotonicMs fails - which is the use the ban is actually about.
 $monoAllow = @{
     "client/platform/SleepCounters.cpp" = "QueryUnbiasedInterruptTime"
 }
@@ -465,12 +472,14 @@ foreach ($d in $monoDirs) {
     if (-not (Test-Path $monoDir)) { continue }
     Get-ChildItem -Path $monoDir -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
         $rel = ($_.FullName.Substring($RepoRoot.Length).TrimStart("\", "/") -replace "\\", "/")
-        $hits = Select-String -Path $_.FullName -Pattern $monoPattern
+        $hits = Select-String -Path $_.FullName -Pattern $monoPattern -AllMatches
         foreach ($h in $hits) {
             $line = $h.Line.Trim()
             if ($line.StartsWith("//") -or $line.StartsWith("*") -or $line.StartsWith("/*")) { continue }
-            if ($monoAllow.ContainsKey($rel) -and $h.Matches[0].Value -eq $monoAllow[$rel]) { continue }
-            $monoHits += "$($h.Path):$($h.LineNumber):$line"
+            $banned = @($h.Matches | ForEach-Object { $_.Value } |
+                Where-Object { -not ($monoAllow.ContainsKey($rel) -and $_ -eq $monoAllow[$rel]) })
+            if ($banned.Count -eq 0) { continue }
+            $monoHits += "$($h.Path):$($h.LineNumber):$($banned -join ',' ):$line"
         }
     }
 }

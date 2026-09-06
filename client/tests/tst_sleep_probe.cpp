@@ -9,8 +9,10 @@
 #include "TpNoModalDialogs.h"
 
 #include <QtTest>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -146,6 +148,7 @@ private slots:
     void theRecordSurvivesTheProbeThatWroteIt();
     void aSecondRunKeepsTheLargerReading();
     void countersThatDoNotAnswerChangeNothing();
+    void aSampleThatLearnsNothingRewritesNothing();
     void theProbeInstallsWhatItRecorded();
 
     // The gate
@@ -405,6 +408,50 @@ void TstSleepProbe::countersThatDoNotAnswerChangeNothing()
     QVERIFY(!QFile::exists(blank.filePath()));
 }
 
+void TstSleepProbe::aSampleThatLearnsNothingRewritesNothing()
+{
+    // The `learnt` guard in SleepProbe::sample exists so that resuming a
+    // hundred times without sleeping in between does not put the app's
+    // foregrounding history where an observation belongs. Nothing observed it:
+    // a rewrite lays down the SAME bytes, so it is invisible in the record and
+    // in every field read back. It is visible at the file, because the write is
+    // a tmp-then-rename and that always moves the modification time.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    FakeSleepCounters counters;
+    counters.setReading(4 * 3600 * 1000, kEightHours);
+    FakeMonotonicClock platform;
+    platform.setBootId(QStringLiteral("boot-a"));
+    SleepProbe probe(tmp.path(), counters, platform);
+    probe.sample(kNow);
+    QVERIFY(QFile::exists(probe.filePath()));
+
+    // Backdated so a rewrite cannot land on the same stamp by being quick.
+    {
+        QFile file(probe.filePath());
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addDays(-2),
+                                 QFileDevice::FileModificationTime));
+    }
+    const QDateTime stamped = QFileInfo(probe.filePath()).lastModified();
+    QVERIFY(stamped < QDateTime::currentDateTime().addSecs(-3600));
+
+    // Same reading, a later instant, a different boot: nothing new is known.
+    FakeMonotonicClock rebooted;
+    rebooted.setBootId(QStringLiteral("boot-b"));
+    SleepProbe again(tmp.path(), counters, rebooted);
+    QCOMPARE(again.sample(kNow + kEightHours).recordedAtMs, kNow);
+    QCOMPARE(QFileInfo(probe.filePath()).lastModified(), stamped);
+    QCOMPARE(again.recorded().bootId, QStringLiteral("boot-a"));
+
+    // A reading that DOES move still rewrites it, so the guard is not a mute.
+    FakeSleepCounters longer;
+    longer.setReading(4 * 3600 * 1000, kEightHours + 1000);
+    SleepProbe third(tmp.path(), longer, rebooted);
+    QCOMPARE(third.sample(kNow + kEightHours).divergenceMs, kEightHours + 1000);
+    QVERIFY(QFileInfo(probe.filePath()).lastModified() > stamped);
+}
+
 void TstSleepProbe::theProbeInstallsWhatItRecorded()
 {
     QTemporaryDir tmp;
@@ -500,6 +547,7 @@ void TstSleepProbe::theProbeIsSampledAtStartupAndOnResume()
     QVERIFY(!main.isEmpty());
     QVERIFY2(main.contains("SleepProbe"), "startup must build the probe");
     QVERIFY2(main.contains("osSleepCounters"), "it must read the real counters");
+    QVERIFY2(main.contains(".sample("), "and it must take a reading, not just hold one");
     QVERIFY2(main.contains("applicationStateChanged"),
              "and sample again on resume");
     QVERIFY2(main.contains("ApplicationActive"), "resume is becoming active");
@@ -518,6 +566,24 @@ void TstSleepProbe::theGateAllowsTheProbeFileAlone()
              "the probe is the one file the list may name");
     QVERIFY2(!gate.contains("client/platform/PlatformServices.cpp"),
              "the clock itself is never exempt");
+
+    // One entry. The list is a citation, not a category: a second file would
+    // pass every assertion above while widening the exemption silently.
+    const int open = gate.indexOf("$monoAllow = @{");
+    QVERIFY(open >= 0);
+    const int close = gate.indexOf("}", open);
+    QVERIFY(close > open);
+    QCOMPARE(gate.mid(open, close - open).count(" = \""), 1);
+
+    // The exemption is per TOKEN, not per line. Select-String without
+    // -AllMatches fills Matches with the first hit on the line only, so
+    // comparing Matches[0] exempted the whole line and a banned call riding
+    // along on it - `QueryUnbiasedInterruptTime(&w); GetTickCount64();` -
+    // passed the guard. Proven red, then green, on 2026-09-06.
+    QVERIFY2(gate.contains("-Pattern $monoPattern -AllMatches"),
+             "the sweep must see every match on the line");
+    QVERIFY2(!gate.contains("$h.Matches[0]"),
+             "an exemption that reads only the first match exempts the line");
 
     // The exempted file is the probe and nothing else: it reads both counters
     // and it does not implement the monotonic clock, which is the use the ban
