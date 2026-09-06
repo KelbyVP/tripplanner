@@ -317,11 +317,22 @@ ScanGateResult LibraryScan::open()
         grouped.append(winner);
     }
     m_offers = grouped;
+    // A void cursor voids the whole cursor, and `generation_added` is part of it. It counts on
+    // the counter that just reset, so leaving it standing hides the library again on the very
+    // next pass -- one full pass, then the same silence, which is the hole rather than its
+    // repair. Re-baselining to zero is not an advance, so K38 is untouched: an approval is
+    // still the only thing that moves this mark forward, and the rows below it are re-offered
+    // exactly as they are on a first run, which is what the device state now is.
+    if (cursorVoid && cursor.generationPlatform)
+        m_state->setGenerationAdded(0);
     // The high water is what the library showed this pass, not what the traveler approved,
     // so it is written whether or not anything is approved. A void cursor re-baselines it
     // downward; otherwise it only ever rises. An empty enumerate measures nothing and is
-    // left alone, so a permission race cannot silently retire the guard.
-    if (!windows && cursor.generationPlatform && cursor.sawRows
+    // left alone, so a permission race cannot silently retire the guard -- and neither can a
+    // library whose highest generation reads zero, which is a counter saying nothing rather
+    // than a counter that fell: writing that zero would leave `seenHighWater <= 0` and disarm
+    // guard two for good.
+    if (!windows && cursor.generationPlatform && cursor.sawRows && cursor.liveMax > 0
         && (cursorVoid || cursor.liveMax > m_state->generationSeen())) {
         m_state->setGenerationSeen(cursor.liveMax);
     }

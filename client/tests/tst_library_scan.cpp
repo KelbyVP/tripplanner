@@ -292,6 +292,9 @@ private slots:
     void monotonicAppendKeepsTheCursor();
     void theHighWaterMarkPersistsAcrossRuns();
     void anEmptyLibraryDoesNotVoidTheCursor();
+    void theSecondPassAfterAPurgeStillSeesTheLibrary();
+    void aZeroLiveMaximumDoesNotRetireTheGuard();
+    void api29VersionChangeLeavesTheGenerationMarkAlone();
     void theBriefStatesBothGuards();
     void api29MarginReoffersAbsorbedBySha();
     void api29DateAddedMarkAdvancesOnApprove();
@@ -397,6 +400,11 @@ void TstLibraryScan::versionChangeFullPass()
     QCOMPARE(h.scan.offers().size(), 1);
 }
 
+// The version is written at the end of the pass, so the void fires once. That is only a repair if
+// the mark it voided goes with it: generation numbers are meaningful inside one version, so a mark
+// carried across a version change is a number about a counter that no longer exists, and the pass
+// after the change would hide the library behind it. Re-baselining is not advancing -- K38's rule
+// that only an approval advances this watermark is pinned by monotonicAppendKeepsTheCursor.
 void TstLibraryScan::versionChangePersistsWithoutApprove()
 {
     Harness h;
@@ -407,11 +415,14 @@ void TstLibraryScan::versionChangePersistsWithoutApprove()
     h.scanner.all.append(photoItem(QStringLiteral("old"), 1, utc(9, 28), jpegFill(Qt::red, 16, 16, "old")));
     QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
     QCOMPARE(h.scan.offers().size(), 1);
-    QCOMPARE(h.state.generationAdded(), 50);
+    QCOMPARE(h.state.generationAdded(), 0);
     ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
     QVERIFY(disk.load());
     QCOMPARE(disk.mediaStoreVersion(), QStringLiteral("v2"));
-    QCOMPARE(disk.generationAdded(), 50);
+    QCOMPARE(disk.generationAdded(), 0);
+    // The second pass is the one that used to go silent: the row is still below the old mark.
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
 }
 
 void TstLibraryScan::backdatedNewGenerationOffered()
@@ -467,6 +478,9 @@ void TstLibraryScan::monotonicAppendKeepsTheCursor()
     ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
     QVERIFY(disk.load());
     QCOMPARE(disk.generationSeen(), qint64(101));
+    // K38, and the guard against the re-baseline over-firing: a pass that does not void the
+    // cursor leaves the import watermark exactly where the last approval put it.
+    QCOMPARE(disk.generationAdded(), qint64(50));
 }
 
 void TstLibraryScan::theHighWaterMarkPersistsAcrossRuns()
@@ -522,6 +536,80 @@ void TstLibraryScan::anEmptyLibraryDoesNotVoidTheCursor()
     QCOMPARE(disk.generationSeen(), qint64(100));
 }
 
+// The guard closes the hole only if it closes it for good. `generation_added` counts on the very
+// counter the purge reset, so a void pass that re-baselines only `generation_seen` leaves the
+// import watermark standing at a number the new counter will not reach for as many inserts as the
+// old one took. The pass after the purge then hides the whole library again, in silence -- which
+// is the failure W3 named, deferred by exactly one pass.
+void TstLibraryScan::theSecondPassAfterAPurgeStillSeesTheLibrary()
+{
+    Harness h;
+    h.state.setGenerationAdded(50);
+    h.state.setGenerationSeen(100);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.version = QStringLiteral("v1");
+    h.scanner.all.append(photoItem(QStringLiteral("reinserted"), 7, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "re")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    // Second open on the same device store. The purge is over, the counter is running again from
+    // its new base, and the traveler has taken one more photograph.
+    h.scanner.all.append(photoItem(QStringLiteral("after"), 8, utc(9, 29),
+                                   jpegFill(Qt::blue, 16, 16, "after")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QStringList keys;
+    for (const ScanOffer &offer : h.scan.offers())
+        keys.append(offer.key);
+    QVERIFY2(keys.contains(QStringLiteral("after")),
+             qPrintable(QStringLiteral("second pass offered: ") + keys.join(QLatin1Char(','))));
+    ScanState afterVoid(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(afterVoid.load());
+    // A mark on a counter that no longer exists is not a mark. K38 is untouched: an approval is
+    // still the only thing that *advances* this watermark, and neither pass approved anything.
+    QCOMPARE(afterVoid.generationAdded(), qint64(0));
+}
+
+// A library whose highest generation reads zero is a counter that says nothing, not a counter that
+// fell. Lowering the mark to zero would leave `seenHighWater <= 0`, which disarms guard two
+// permanently -- the silent retirement the rule says cannot happen.
+void TstLibraryScan::aZeroLiveMaximumDoesNotRetireTheGuard()
+{
+    Harness h;
+    h.state.setGenerationSeen(100);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.version = QStringLiteral("v1");
+    h.scanner.all.append(photoItem(QStringLiteral("nogen"), 0, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "nogen")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.generationSeen(), qint64(100));
+}
+
+// Below API 30 the cursor is `date_added_mark`; `generation_added` belongs to a cursor this
+// platform does not run. Zeroing it there would destroy a mark that becomes meaningful again the
+// moment the device is upgraded past API 30 -- and the void it would be answering said nothing
+// about a counter this pass never read.
+void TstLibraryScan::api29VersionChangeLeavesTheGenerationMarkAlone()
+{
+    Harness h;
+    h.scanner.api = 29;
+    h.state.setGenerationAdded(50);
+    h.state.setMediaStoreVersion(QStringLiteral("v1"));
+    QVERIFY(h.state.save());
+    h.scanner.version = QStringLiteral("v2");
+    h.scanner.all.append(photoItem(QStringLiteral("legacy"), 1, utc(9, 28),
+                                   jpegFill(Qt::red, 16, 16, "legacy")));
+    QCOMPARE(h.scan.open().outcome, ScanOutcome::Scanned);
+    QCOMPARE(h.scan.offers().size(), 1);
+    ScanState disk(QDir(h.tmp.path()).filePath(QStringLiteral("captures")));
+    QVERIFY(disk.load());
+    QCOMPARE(disk.generationAdded(), qint64(50));
+}
+
 // The lesson of the artwork/caption twinning and of the model-tier table: a rule that lives only
 // in prose drifts out of the code in silence. Section 2 states two guards, so it must keep
 // stating two.
@@ -532,6 +620,10 @@ void TstLibraryScan::theBriefStatesBothGuards()
     QVERIFY(brief.contains("Two guards void the cursor, and either alone is sufficient."));
     QVERIFY(brief.contains("non-monotonic `GENERATION_ADDED`"));
     QVERIFY(brief.contains("\"generation_seen\""));
+    // The void has to reach both marks. A brief that states the guard without stating the
+    // re-base states a repair that lasts one open.
+    QVERIFY(brief.contains("A void cursor re-bases `generation_added` to zero."));
+    QVERIFY(brief.contains("that is a counter saying nothing, not a counter that fell"));
     // W3 asked the question this guard answers, so it may no longer read as open.
     QVERIFY(!brief.contains("`getVersion()` is the **only** stated guard"));
 }

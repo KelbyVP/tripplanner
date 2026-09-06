@@ -238,8 +238,20 @@ the rule would fire on every open and make the watermark inert. *Detect it as a 
 maximum* — taken: an insert only raises the maximum, so a fall is exactly the counter reset that
 produces the hole.
 
+**Amended 2026-09-06 by adversarial review: a void cursor re-bases `generation_added` to zero.**
+The first cut voided only `generation_seen`, so the guard bought exactly one full pass and then
+handed the library back to a watermark standing on the counter that had just reset -- and the pass
+after the purge offered nothing at all, in silence, which is the failure W3 named. *Re-base to the
+live maximum instead* was rejected: that advances the import watermark with no approval behind it
+and drops every row the traveler had not answered, which K38 forbids. *Clamp to `min(mark,
+liveMax)`* was rejected: it hides precisely the re-inserted rows the guard exists to surface.
+Zero is the honest value, because after a counter reset nothing has been approved on the counter
+now running. The same review found that a live maximum of zero would be written over
+`generation_seen` and disarm guard two permanently; a zero maximum is now read as no measurement,
+like an empty `enumerate()`.
+
 `client/capture/LibraryScanner.cpp` (`generationCursorVoid`), `client/capture/ScanState.cpp`
-(`generation_seen`), four tests in `client/tests/tst_library_scan.cpp`.
+(`generation_seen`), seven tests in `client/tests/tst_library_scan.cpp`.
 
 ---
 
@@ -343,7 +355,7 @@ the alternatives weighed and the reasoning, are `_work/logs/2026-09-04/decisions
 | **K-6** | **Close #25–#33**, after verifying the numbers live. | Ship workflow |
 | **K-7** | **Make the app collect W4.** A startup/resume probe records both interrupt-time counters and the delta to the device store; `clockJumpRungsAvailable()` reads the recording. Gate removal and W4 result land in one change, as the brief requires; with no recording it still evaluates false. Waiting on a machine that has slept is struck. | Buildable |
 | **K-8** | **Struck as a work item.** No phone exists here; the emulator's `PARTIAL` is not a toolchain failure and Phase P's package proof is done. Recorded as a standing hardware note. K-9 and K-10 are ruled without the device. | Struck |
-| **K-9** | **Add the second guard unconditionally.** Either a `MediaStore.getVersion()` change **or** a non-monotonic `GENERATION_ADDED` forces a full rescan. The measurement could only tell us whether we needed it; the guard costs one comparison per scan. Brief 15 §2 gains it, decided rather than measured. | Buildable |
+| **K-9** | **Add the second guard unconditionally.** Either a `MediaStore.getVersion()` change **or** a non-monotonic `GENERATION_ADDED` forces a full rescan, **and the void re-bases `generation_added` to zero** so the repair outlives one open. The measurement could only tell us whether we needed it; the guard costs one comparison per scan. Brief 15 §2 gains it, decided rather than measured. | Buildable |
 | **K-10** | **Strike the gnss-timestamp rung on Android.** `QGeoPositionInfo::timestamp()` carries the platform `Location` time, which Android fills from the system clock; Qt exposes no raw GNSS clock. Rung A2 stays the only GPS route — a fallback already in the design. A device could not have changed this answer. | Buildable |
 | **K-11** | **Out of scope. The skills corpus is not touched.** The standing order is about TripPlanner; the council brief's lock requires a specific literal sentence, which has not been said, and reading a product order as that sentence is the scope creep the lock exists to prevent. **Root `handoff.md` stays untracked and ignored** — everything durable in it already lives in `docs/HANDOFF.md`, and a second home for project state is the defect `state_truth.test.js` exists to catch. | Out of scope |
 | **K-12** (BUILT 2026-09-05) | **The day's own segment, resolved by date span.** No new relation and no new migration: `days` has **no** `segment` relation (`002_collections.js:319` puts it on `device_clocks`), and `segments.start`/`end` already answer the question from dates the client holds. `DayIdentitySnapshot.trip.ship` becomes per-day `DayIdentityRow::vehicleName`; the descriptor gains one `segments` request; no covering segment means an **empty** token, never a guess; a tie resolves to the earlier-starting segment. The fixture key `shipShortName` is left alone so the look-lock plates do not have to be re-captured. Lands **before or with** K-4. | Buildable |
