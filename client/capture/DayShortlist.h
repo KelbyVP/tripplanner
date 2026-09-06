@@ -68,7 +68,8 @@ struct ShortlistInput {
     QVector<NeighbourDay> neighbours;
     QVector<NeedsDayItem> sessionItems;
     QString confirmedDay;
-    /// nullopt follows clockJumpRungsAvailable() (off on Windows until W4).
+    /// nullopt follows clockJumpRungsAvailable(), which on Windows answers from
+    /// the recorded W4 reading: off until this device has been seen to sleep.
     std::optional<bool> jumpRungsOverride;
     QSet<QDate> scheduledJumpNights;
 };

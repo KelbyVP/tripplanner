@@ -108,6 +108,26 @@ CollectionSchema captionLastGoodSchema()
     return schema;
 }
 
+/// The W4 reading. Every field required: a record missing its divergence, or
+/// its instant, is not evidence, and `sleepEvidenceFromRecord` refuses it in
+/// the same direction. Nothing here is optional because nothing here has a
+/// meaningful absent state - an unread counter has no record at all.
+CollectionSchema sleepEvidenceSchema()
+{
+    CollectionSchema schema;
+    schema.name = sleepEvidence();
+    schema.keyField = QStringLiteral("id");
+    schema.fields = {
+        text("id"),
+        text("boot_id"),
+        whole("sleep_counting_ms"),
+        whole("working_only_ms"),
+        whole("divergence_ms"),
+        whole("recorded_at_ms"),
+    };
+    return schema;
+}
+
 } // namespace
 
 QString tripCalendar()
@@ -130,6 +150,11 @@ QString captionLastGood()
     return QStringLiteral("caption_last_good");
 }
 
+QString sleepEvidence()
+{
+    return QStringLiteral("sleep_evidence");
+}
+
 QStringList syncBookkeeping()
 {
     QStringList names;
@@ -145,6 +170,7 @@ QStringList Provider::collections() const
     names.append(leaveByAnswers());
     names.append(occasionDays());
     names.append(captionLastGood());
+    names.append(sleepEvidence());
     names.append(syncBookkeeping());
     return names;
 }
@@ -159,6 +185,8 @@ std::optional<CollectionSchema> Provider::schemaFor(const QString &collection) c
         return occasionDaysSchema();
     if (collection == captionLastGood())
         return captionLastGoodSchema();
+    if (collection == sleepEvidence())
+        return sleepEvidenceSchema();
     for (const CollectionSchema &schema : kvp::sync::OfflineQueue::schemas()) {
         if (schema.name == collection)
             return schema;

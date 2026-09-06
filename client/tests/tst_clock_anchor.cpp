@@ -240,12 +240,21 @@ void TstClockAnchor::gnssOffset250IsGnss()
     QCOMPARE(h.index.listClocks().at(0).trustedSource, QStringLiteral("gnss"));
 }
 
+// The SHIPPED state: a build that has recorded no sleep runs R0, R3, R4, R6.
+// W4 closed on 2026-09-06 by making the app take the reading itself, so this
+// no longer pins a constant - it pins what the recording says on a machine that
+// has not slept, which is what a clean install looks like. The reading, the
+// floor, and the enabling direction live in tst_sleep_probe.
 void TstClockAnchor::windowsJumpRungsUnavailable()
 {
 #ifdef Q_OS_WIN
     QCOMPARE(clockJumpRungsAvailable(), false);
     const QByteArray body = readRepo(QStringLiteral("client/capture/ClockAnchor.cpp"));
     QVERIFY(body.contains("W4"));
+    // And it is an answer, not a constant. A build that went back to a hard
+    // false would pass every assertion above and could never open the rungs.
+    QVERIFY2(body.contains("sleepObserved(installedSleepEvidence())"),
+             "the gate must read the recording, not a literal");
 #endif
 }
 

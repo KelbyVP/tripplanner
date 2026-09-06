@@ -51,6 +51,13 @@ QString occasionDays();
 /// nothing named this third store.
 QString captionLastGood();
 
+/// One record - `id` is always "device" - carrying what this device's two
+/// interrupt-time counters last read and the largest sleep it has ever been
+/// seen to accumulate (Brief 15 W4). One row rather than one per boot, because
+/// the fact it holds is a fact about the machine, not about a session: see
+/// `mergeSleepEvidence`.
+QString sleepEvidence();
+
 /// The queue's own three collections, by name, so a caller can ask for one
 /// without reaching into the library's list. They are `kvp::sync`'s, not this
 /// file's: `OfflineQueue::schemas()` is what declares their fields.

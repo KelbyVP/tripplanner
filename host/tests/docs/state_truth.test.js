@@ -188,9 +188,25 @@ function outsideFences(blockLines, offset) {
   return out
 }
 
-/** `| K-3 |` row ids from the blocked-on-Kelby table. */
+/**
+ * `| K-3 |` row ids from the blocked-on-Kelby table, INCLUDING closed rows.
+ *
+ * A struck id (`| ~~**K-7**~~ |`) counts. It did not until 2026-09-06, and that
+ * made the contiguity assertion below unable to express the ordinary case of an
+ * item closing in the MIDDLE of the list: striking K-7 dropped it out of the id
+ * set, so 1..11 became 1..6, 8..11 and the gate failed on a ledger that was
+ * correct. It happened to work for K-12 only because K-12 sits last, where a
+ * missing id looks like a shorter list rather than a gap.
+ *
+ * Ids are stable and closure is orthogonal to them. Renumbering on a closure is
+ * the alternative and it is worse: every reference to K-n elsewhere in the tree
+ * would move, silently, and `docs/HANDOFF.md` is cited by id from CLAUDE.md,
+ * the design briefs and the run logs.
+ */
 function blockedIds(text) {
-  return [...text.matchAll(/^\|\s*\*{0,2}K-(\d+)\*{0,2}\s*\|/gm)].map((m) => Number(m[1]))
+  return [...text.matchAll(/^\|\s*(?:~~)?\*{0,2}K-(\d+)\*{0,2}(?:~~)?\s*\|/gm)].map((m) =>
+    Number(m[1])
+  )
 }
 
 /**

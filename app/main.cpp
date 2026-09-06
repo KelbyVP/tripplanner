@@ -19,6 +19,7 @@
 #include "capture/FolderPhotoPicker.h"
 #include "capture/OcecEyeBackend.h"
 #include "capture/QtLocationSource.h"
+#include "capture/SleepProbe.h"
 #include "capture/QtMediaSource.h"
 #include "capture/QtScreenMedia.h"
 #include "faces/FaceIndex.h"
@@ -27,8 +28,10 @@
 #include "screening/ScreeningService.h"
 #include "screening/ScreeningViewModel.h"
 #include "screening/Tier0Screen.h"
+#include "platform/ISleepCounters.h"
 #include "speech/SpeechController.h"
 
+#include <QDateTime>
 #include <QStandardPaths>
 
 #ifdef Q_OS_ANDROID
@@ -111,6 +114,28 @@ int main(int argc, char *argv[])
     faces.setDetector(&onnx);
     faces.setEmbedder(&onnx);
     CaptureController::instance()->setFaceIndex(&faces);
+    // Brief 15 W4 (K-7). The measurement the ladder was waiting for, taken by
+    // the app rather than by a person with a laptop that has slept.
+    //
+    // Both interrupt-time counters, read now and read again every time the app
+    // comes to the front; their difference is how long this machine has slept
+    // since it booted, and clockJumpRungsAvailable() answers from the record.
+    // Sampling on activation rather than on a native power event is deliberate:
+    // the difference is cumulative since boot, so a sample taken minutes - or
+    // launches - after a suspend reads the same number, and a WM_POWERBROADCAST
+    // filter would add a platform seam that buys nothing.
+    //
+    // Until this machine sleeps the record shows nought, R1, R2 and R5 stay
+    // off, and the ladder answers R3, R4 and R6 exactly as it does today.
+    static SleepProbe sleepProbe(appData + QStringLiteral("/clocks"),
+                                 osSleepCounters(), *platformServices());
+    sleepProbe.sample(QDateTime::currentMSecsSinceEpoch());
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app,
+                     [](Qt::ApplicationState state) {
+                         if (state == Qt::ApplicationActive)
+                             sleepProbe.sample(QDateTime::currentMSecsSinceEpoch());
+                     });
+
     static OcecEyeBackend ocec;
     static EyeState eye;
     eye.setDetector(&onnx);

@@ -28,6 +28,8 @@ qt_add_library(TripPlannerClient STATIC
     capture/CaptureHash.cpp
     capture/CaptureClock.cpp
     capture/ClockAnchor.cpp
+    capture/SleepEvidence.cpp
+    capture/SleepProbe.cpp
     capture/DayShortlist.cpp
     capture/CaptureController.cpp
     capture/CaptureSession.cpp
@@ -58,6 +60,7 @@ qt_add_library(TripPlannerClient STATIC
     screening/ScreeningService.cpp
     screening/FileScreenMedia.cpp
     platform/PlatformServices.cpp
+    platform/SleepCounters.cpp
     platform/PlatformCapabilities.cpp
     TripRepositorySignals.h
 )

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "capture/CaptureIndex.h"
+#include "capture/SleepEvidence.h"
 #include "platform/IPlatformServices.h"
 
 #include <QString>
@@ -28,7 +29,21 @@ qint64 bootWallMs(const ClockAnchor &a);
 qint64 jumpMs(const ClockAnchor &a, const ClockAnchor &b);
 /// Echo guard: a GNSS stamp equal to wall_ms is a copy, not corroboration.
 QString gnssTrustedSource(qint64 fixMs, qint64 wallMs);
-/// R1/R2/R5 stay off on Windows until W4 measures QueryInterruptTime.
+/// The W4 reading this process answers from. `SleepProbe::sample` installs it;
+/// nothing else writes it. Absent evidence is the starting state and is what a
+/// device that has never been seen to sleep looks like.
+///
+/// A process-wide value rather than an argument threaded through the ladder,
+/// because the ladder asks the question deep inside `rankNeedsDay` and the
+/// answer is one fact about the machine, not per call. Written on the GUI
+/// thread at startup and on resume, and read on it; not synchronised.
+void installSleepEvidence(const SleepEvidence &evidence);
+SleepEvidence installedSleepEvidence();
+
+/// Whether rungs R1, R2 and R5 may run. Windows answers from the installed W4
+/// reading - see SleepEvidence.h; everywhere else it is true, because Android's
+/// elapsedRealtimeNanos counts sleep by documented contract and W4 was only
+/// ever a Windows question.
 bool clockJumpRungsAvailable();
 
 ClockObservation clockFromAnchor(const ClockAnchor &a);

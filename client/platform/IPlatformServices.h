@@ -21,9 +21,12 @@
 /// GetTickCount or GetTickCount64 function" - it is refused for resolution and
 /// for one named call per platform, not because it stalls.
 ///
-/// W4 stays open on measurement: see design-brief-15-capture section 9. The
-/// documented direction is settled; the discriminating measurement is not, so
-/// clockJumpRungsAvailable() still returns false on Windows.
+/// W4 closed on 2026-09-06: see design-brief-15-capture section 9, "W4, as
+/// closed". The documented direction was settled on 2026-09-03; the
+/// discriminating measurement is now taken by the app itself - SleepProbe reads
+/// both counters at startup and on every resume and records their difference -
+/// and clockJumpRungsAvailable() answers from that recording. On a machine that
+/// has not slept it still answers false, which is what this desktop shows.
 class IPlatformServices
 {
 public:

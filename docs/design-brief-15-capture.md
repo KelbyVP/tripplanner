@@ -12,7 +12,7 @@
 | **Generation host** | None. Capture is local sensors plus the filesystem. dad2023 does not see media. |
 | **Numbering** | This brief is **15**. Cross-brief references use the full form, for example **Brief 15 K9** or **Brief 06b K1**. |
 
-This document locks capture. K table and PR Plan are the contract. Phase P (wave 1) owns Android package proof and the three ONNX models. PR 0 is struck. Migration is `015_face_enrollment.js`. **K38**/**K39** ladder is R0–R6; Windows keeps R1/R2/R5 disabled until W4. **W1 closed 2026-09-03**: sections 4 and 6 carry measured numbers, and the grouping limit and the eye-stage polarity changed with them.
+This document locks capture. K table and PR Plan are the contract. Phase P (wave 1) owns Android package proof and the three ONNX models. PR 0 is struck. Migration is `015_face_enrollment.js`. **K38**/**K39** ladder is R0–R6; Windows keeps R1/R2/R5 disabled until the app records a discriminating W4 reading, which **W4 closed 2026-09-06** made it able to do for itself. **W1 closed 2026-09-03**: sections 4 and 6 carry measured numbers, and the grouping limit and the eye-stage polarity changed with them.
 
 **Key Decision numbering:** all **K1–K41** below are **Brief 15** decisions.
 
@@ -1232,15 +1232,20 @@ vendor claim. A handset test would restate a question the research already answe
 handles the handsets nobody tested**, and section 8 gives that argument in full. Nothing in the
 ladder changed to permit this closure.
 
-**Ranking of the remaining work. W4 ranks first**, because it decides whether Windows may run rungs
-R1, R2, and R5 at all. W3 guards a cursor, and W5 decides how strong the GNSS anchor can be. W1
-closed on 2026-09-03; it tuned a suggestion and found two shipped defects on the way.
+**Ranking of the remaining work. W3 ranks first now that W4 is closed.** W3 guards a cursor, and W5
+decides how strong the GNSS anchor can be. W1 closed on 2026-09-03; it tuned a suggestion and found
+two shipped defects on the way.
 
-**W4 was worked on 2026-09-03 and did not close.** The documented half settled — `QueryInterruptTime`
-includes sleep, which is what K39 needs — and three sentences that had the question backwards were
-corrected. The measured half returned a null on a machine with 96.25 h of uptime and no sleep in it.
-**The gate did not move.** Section 9, "W4, as measured", carries the numbers. It now needs one
-reading on a Windows laptop that has slept, ideally one using Modern Standby.
+**W4 closed on 2026-09-06, and it closed by mechanism rather than by a lab step.** The documented
+half settled on 2026-09-03 — `QueryInterruptTime` includes sleep, which is what K39 needs — and three
+sentences that had the question backwards were corrected. The measured half returned a null on a
+machine with 96.25 h of uptime and no sleep in it, and no reading was ever going to arrive from a
+person with a laptop. **So the app takes the reading.** `SleepProbe` samples both interrupt-time
+counters at startup and on every resume, records their difference — which *is* the sleep accumulated
+since boot — through the device store, and `clockJumpRungsAvailable()` answers from that recording.
+Section 9, "W4, as closed", carries the design; "W4, as measured" keeps the 2026-09-03 numbers.
+**The shipped behaviour on a machine that has not slept is unchanged**: no reading, or one below the
+60 s floor, and R1, R2 and R5 stay off.
 
 **The V4 phone test of section 9 is closed by the same ruling**, on 2026-08-15. V4 stays **low**
 confidence permanently. Section 9 records the closure and the reason.
@@ -1565,9 +1570,10 @@ here. The day is permanent, and a confident wrong chip gets tapped.
 
 Those three conditions are rung **R6** of section 3.
 
-##### Windows: rungs R1, R2, and R5 stay disabled until W4 passes
+##### Windows: rungs R1, R2, and R5 stay disabled until this machine has been seen to sleep
 
-**Ship Windows with those three rungs off. Do not assume the Windows call is correct.** W4 asks
+**Ship Windows with those three rungs off until the app has measured otherwise. Do not assume the
+Windows call is correct.** W4 asks
 whether `QueryInterruptTime()` **includes** suspend time, which is what K39 needs. If that call
 counts sleep wrongly, then **every night reads as an eight-hour jump**, and the ladder answers R5
 on items that R1 should settle. Windows therefore runs R0, R3, R4, and R6 only, until W4 returns a
@@ -1589,15 +1595,24 @@ time the system spends in sleep or hibernation"*
 biased pair. `client/platform/PlatformServices.cpp` already calls `QueryInterruptTime`, so the tree
 holds the correct call, and the unbiased pair is now refused by name in `tools/verify-ui.ps1`.
 
-**The other half is not settled, and that is why the gate stays shut.** The measurement returned a
-null on the probe machine — it had not slept once since boot, so the biased and unbiased counters
-agreed and could not discriminate. Section 9 carries the raw numbers and names the measurement that
-would settle it.
+**The other half was not settled on 2026-09-03, and the gate stayed shut.** The measurement returned
+a null on the probe machine — it had not slept once since boot, so the biased and unbiased counters
+agreed and could not discriminate. Section 9 carries the raw numbers.
 
-**A wrong rung is worse than a missing rung.** A missing rung shows the plain day list. A wrong
-rung shows a confident chip on the wrong day. **Documentation is not the measurement W4 asked for.**
-Enable the three rungs on Windows in the same change that records a *discriminating* W4
-measurement, and never before.
+**Since 2026-09-06 the app measures it itself, and that is what opens the gate.** `SleepProbe` reads
+both counters at startup and again whenever the app comes to the front, records the pair, their
+difference and the instant in the `sleep_evidence` record of the device store, and keeps the largest
+difference this device has ever shown — a fact about the machine does not un-happen on reboot.
+`clockJumpRungsAvailable()` returns true only when that record shows at least **60 s** of
+accumulated sleep. The floor is four orders of magnitude above the microseconds between the two
+calls and far below the overnight jump the rungs exist for; move it **down** only with a reason
+written beside it.
+
+**A wrong rung is still worse than a missing rung.** A missing rung shows the plain day list. A
+wrong rung shows a confident chip on the wrong day. **Documentation is still not the measurement W4
+asked for, and nothing here closes the gate on documentation.** With no reading, or a reading below
+the floor, Windows runs R0, R3, R4 and R6 exactly as it did before — the same conservative state,
+reached by a mechanism that can close on its own.
 
 ##### Gap C45: closed on 2026-08-15
 
@@ -1629,7 +1644,7 @@ met.
 
 | # | Question | Why it matters |
 |---|---|---|
-| **W4** | **Does `QueryInterruptTime()` include suspend time on Windows?** **Half answered on 2026-09-03: documented yes, measured null.** The question read *"exclude"* until that date, and that was inverted — see "W4, as measured" below. | The whole design of section 1 rests on a monotonic clock that counts sleep. If the Windows call stops during suspend, Windows needs a different call, and until then Windows anchors are unsound. **Until W4 passes, rungs R1, R2, and R5 stay disabled on Windows** (section 8), and they still are. Test: sample the call, suspend the machine for a measured interval, resume, and sample again. **The cheaper form of that test, which needs no suspend, is `QueryInterruptTime` minus `QueryUnbiasedInterruptTime` — that difference *is* the sleep accumulated since boot.** It returned zero on the probe machine because that machine had never slept, so the test still wants a real suspend. |
+| **W4** | **CLOSED 2026-09-06.** ~~Does `QueryInterruptTime()` include suspend time on Windows?~~ Documented yes (2026-09-03); the question read *"exclude"* until that date, and that was inverted. The measurement is no longer owed to a person: the app takes it. | The whole design of section 1 rests on a monotonic clock that counts sleep. The discriminating test needs no suspend — `QueryInterruptTime` minus `QueryUnbiasedInterruptTime` *is* the sleep accumulated since boot — and `SleepProbe` now runs exactly that at startup and on every resume, keeps the largest reading it has ever seen in `sleep_evidence`, and `clockJumpRungsAvailable()` answers from it. **R1, R2 and R5 open on a machine the first time it sleeps for a minute, and not before.** See "W4, as closed" below. |
 | **W5** | **What is the Qt Positioning path to a satellite-derived timestamp on Android?** | Evidence **5b** and `trusted_source = gnss` both need a timestamp that came from the satellites, not from the system clock. If Qt Positioning exposes only the system-filled field, the strongest evidence in this section is unavailable and rung A2 stays the only GPS route. |
 
 **The guard, and it is not optional.** **Reject a GNSS reading whose timestamp equals the wall clock
@@ -1640,10 +1655,11 @@ not corroboration, it is a copy. Set `trusted_source = none` for that fix and mo
 
 ##### W4, as measured on 2026-09-03
 
-**Verdict: W4 stays open. The documented half passes, the measured half is a null, and the gate
-does not move.** `clockJumpRungsAvailable()` in
-`D:\projects\tripplanner\client\capture\ClockAnchor.cpp` still returns `false` under `Q_OS_WIN`, so
-Windows still runs R0, R3, R4, and R6 only.
+**Verdict on the day: W4 stayed open. The documented half passed, the measured half was a null, and
+the gate did not move.** `clockJumpRungsAvailable()` in
+`D:\projects\tripplanner\client\capture\ClockAnchor.cpp` returned a hard `false` under `Q_OS_WIN`,
+so Windows ran R0, R3, R4, and R6 only. **"W4, as closed" below supersedes that verdict**; the
+numbers in this subsection stand as the reading that produced the null.
 
 **1. The documented semantics, and the correct call.** The bias in "unbiased" is sleep and
 hibernation, and Microsoft states the direction in one sentence on
@@ -1726,6 +1742,65 @@ across four days; and the arithmetic `PlatformServices.cpp` performs on the resu
 **Do not close W4 on the documentation alone.** The direction is settled and the right call is in
 the tree; the residual is whether Modern Standby accumulates the bias the same way, and that is
 measurable in one reading on the right machine.
+
+##### W4, as closed on 2026-09-06
+
+**W4 is closed, and it is closed by the third of the three settling options above — automated.**
+Option 2 was "sample once on any machine that has already slept since boot". It stayed unrun for
+three days because it needed a person, a second machine, and a moment. So the app runs it, on every
+machine it is ever installed on, at every startup and every resume, for as long as it is installed.
+
+**What ships.**
+
+| Piece | Where | What it does |
+|---|---|---|
+| `ISleepCounters` | `client/platform/ISleepCounters.h` | The seam. One call returning both counters in milliseconds since boot. A test needs no suspend. |
+| `osSleepCounters()` | `client/platform/SleepCounters.cpp` | The one real reader. Windows only; every other platform answers false, because Android's `elapsedRealtimeNanos` counts sleep by documented contract and W4 was only ever a Windows question. |
+| `SleepEvidence` | `client/capture/SleepEvidence.h/.cpp` | Pure. The record, the floor, the decision, and the merge. |
+| `SleepProbe` | `client/capture/SleepProbe.h/.cpp` | Samples, merges with what is stored, persists the survivor, installs it. |
+| `sleep_evidence` | `client/store/DeviceSchema.cpp` | One record, `id = "device"`, six declared fields. The same tmp-then-rename every durable store on this device uses, and an empty root writes nothing. |
+| `clockJumpRungsAvailable()` | `client/capture/ClockAnchor.cpp` | On Windows, `sleepObserved(installedSleepEvidence())`. The hard `false` is gone. |
+
+**The rule, stated once.** The rungs open when a reading has been taken **and** it shows at least
+**60 s** of accumulated sleep. Absent evidence is false. A reading of nought is false — that is a
+null, not a pass, and it is exactly the 2026-09-03 result. A negative reading is false; the
+2026-09-03 probe read −1 ms, so that case is not hypothetical. The floor is four orders of
+magnitude above the microseconds between the two calls and far below any suspend the ladder cares
+about; **move it down only with a reason written beside it.**
+
+**The record keeps the largest divergence it has ever seen, across boots.** The question the rungs
+ask is whether this machine's sleep-counting counter really counts sleep, and that is a fact about
+the machine: once observed it does not un-happen because the machine rebooted. Resetting per boot
+would throw the answer away every morning and re-open W4 on every restart.
+
+**Sampling on resume, not on a power event.** The divergence is cumulative since boot, so a sample
+taken minutes — or launches — after a suspend reads the same number. `QGuiApplication`'s
+`applicationStateChanged` → `ApplicationActive` is therefore enough, and a `WM_POWERBROADCAST`
+filter would add a platform seam that buys nothing.
+
+**Modern Standby needs no separate answer now.** The 2026-09-03 residual was that Microsoft's
+interrupt-time pages do not name connected standby, so an S0 laptop was documented nowhere and
+measured nowhere. A per-device reading dissolves that: a machine that accumulates the bias shows it
+and gets the rungs, a machine that does not keeps them off. The unknown case fails closed instead
+of being guessed at.
+
+**The guard that had to move, and why moving it is the fix rather than a loophole.**
+`tools/verify-ui.ps1` step 1e refused the token `QueryUnbiasedInterruptTime` anywhere under
+`client/capture` and `client/platform`. Written as a bare token ban it also forbade the one thing
+that could ever answer W4, so the measurement could not be taken inside the app at all. **That is a
+guard banning a token where it means to ban a use:** the monotonic clock K39 reads must never be
+built on a counter that stops during sleep. The sweep now carries `$monoAllow`, a cited allowlist
+naming **one** file and the **one** token that file may spell. Every other token still fails there.
+Three rot checks follow: an entry whose file is gone fails, an entry whose file no longer spells its
+token fails, and an allowlisted file that names the monotonic clock accessor fails — so the
+exemption cannot creep from a measurement into an implementation.
+`tst_sleep_probe.cpp::theGateAllowsTheProbeFileAlone` pins all of it, including that
+`PlatformServices.cpp` is never on the list.
+
+**What is measured on this machine, today.** Nothing. This desktop still has not slept, so
+`sleep_evidence` records a divergence below the floor and Windows still runs R0, R3, R4 and R6.
+**That is the correct shipped state and it is unchanged from 2026-09-03** — what changed is that it
+is now a measured answer that can revise itself, rather than a constant waiting on a person.
 
 Section 15 records **W1** and **W3** for the scan, and it records **W2** as closed. **W4** and
 **W5** extend the open list to four, and the guard above ships with **PR 10** rather than waiting
@@ -2308,7 +2383,7 @@ Document defaults below. Reopen one only with a new argument.
 | The shortlist interpolates across a clock jump | **High** | **K39** section 3. A jump is a step. A bracket that holds a jump returns **two** candidates, never a blended third. A test pins that no path averages two skews. |
 | A wide shortlist is trimmed to three chips and shown as a narrow one | **High** | **K39** section 8. Fail closed to `Cannot tell` plus the plain list. A nine-day case asserts a chip count of zero. Gap C13: an assumption printed as an answer. |
 | A device echoes system time into the GNSS timestamp and the app trusts it | **High** | **K39** section 9. A fix equal to the wall clock to the millisecond sets `trusted_source = none`. It confirms the clock against itself, so it is a copy, never corroboration. |
-| `QueryInterruptTime()` does **not** count suspend time on Windows | **High** | **K39** **W4**, still unverified by measurement. **This row read "counts suspend time" until 2026-09-03, which named the correct behaviour as the risk.** A call that stops during sleep reads every night as an eight-hour jump. Microsoft documents `QueryInterruptTime` as including sleep and hibernation, and the unbiased pair as excluding it, so the tree calls the right one; the discriminating measurement returned a null (the probe machine had never slept), so **rungs R1, R2, and R5 stay disabled on Windows.** Do not close this on the documentation alone — Modern Standby is documented nowhere for this counter. See section 9, "W4, as measured". |
+| `QueryInterruptTime()` does **not** count suspend time on Windows | **High → measured per device, W4 closed 2026-09-06** | **K39** **W4**. **This row read "counts suspend time" until 2026-09-03, which named the correct behaviour as the risk.** A call that stops during sleep reads every night as an eight-hour jump. Microsoft documents `QueryInterruptTime` as including sleep and hibernation, and the unbiased pair as excluding it, so the tree calls the right one; the discriminating measurement returned a null on 2026-09-03 (the probe machine had never slept). It is no longer waiting on a person: `SleepProbe` takes the reading at startup and on every resume, and **rungs R1, R2, and R5 stay disabled on Windows until that reading shows the machine sleeping for at least 60 s.** This was never closed on the documentation alone, and Modern Standby needs no separate answer now — a machine that accumulates the bias shows it, and one that does not keeps the rungs off. See section 9, "W4, as closed". |
 | A Windows implementer reaches for `QueryUnbiasedInterruptTime` because it sounds neutral | **High** | **K39** **W4**, 2026-09-03. It is one word from the correct call and it is the exact call that breaks the design. It was banned nowhere until W4. `tools/verify-ui.ps1` now refuses it by name across `client/capture` **and** `client/platform`, comments stripped, and `tst_clock_anchor.cpp::unbiasedCallIsForbiddenEverywhere` pins both the ban and the sweep's reach. The sweep stopped at `client/capture` before, which never contained the clock read. |
 | The 2026-10-13 offset row is deleted again, and the photographs of 2026-10-12 take no day | Medium | **Gap C45 is closed.** The `ESCAPE_SHIP_TIME_OFFSET_MIN` table of `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs` gained the 2026-10-13 row on 2026-08-15, two tests pin it, and the server gate passes. The residual risk is deletion: Step B closes day `D` with `offset(D+1)`, so losing that row refuses every instant on 2026-10-12, the disembarkation day. The row carries a comment saying not to delete it, and the two tests fail if anyone does. |
 | `DATE_TAKEN` is read as an independent medium-confidence source | **High** | **K38** Step A, rung A3. Android derives it from the file modification time when the EXIF offset is absent, so the row records `offset_source = mtime_derived` and the value is re-derivable. A test pins the string, and a second test pins that a file touch can change it. |
@@ -2680,11 +2755,13 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
     `D:\projects\tripplanner\host\tools\escape-timeline-drafts.mjs` changes the reason
     line and the weight. **It never adjusts a displayed time, and it never narrows when inside the
     bracket the jump happened.**
-  - **Windows ships with rungs R1, R2, and R5 disabled** until **W4** returns a measured answer.
-    **It has not.** The 2026-09-03 run settled the documented direction and corrected three inverted
-    sentences, but the discriminating measurement was a null: the probe machine had 96.25 h of
-    uptime and zero accumulated sleep, so biased minus unbiased read −1 ms. Section 9, "W4, as
-    measured", carries the numbers and the measurement that would settle it.
+  - **Windows ships with rungs R1, R2, and R5 disabled** until **W4** returns a measured answer —
+    and since 2026-09-06 the app returns it itself. The 2026-09-03 run settled the documented
+    direction and corrected three inverted sentences, but the discriminating measurement was a null:
+    the probe machine had 96.25 h of uptime and zero accumulated sleep, so biased minus unbiased
+    read −1 ms. `SleepProbe` now samples both counters at startup and on every resume and records
+    the difference; the rungs open the first time the machine sleeps for at least 60 s. Section 9,
+    "W4, as closed", carries the design.
   - **Cheaper evidence first:** library order by `GENERATION_ADDED` over camera-written items on one
     device; one GPS photograph anchors its boot session retroactively; a traveler confirmation pins
     the skew and re-ranks the bracket.
@@ -2723,11 +2800,16 @@ is not a broken toolchain.** Attach a phone; do not debug the build.
     itinerary read changes any displayed time.
   - **Candidate offsets:** a phone on a stale port zone still yields the anchor-recorded candidates.
     A pin that the candidate set is never built from the itinerary alone.
-  - **Windows gating:** on the Windows build, R1, R2, and R5 return "not available", and the ladder
-    falls to R3, R4, or R6. Removing the gate needs the W4 result in the same change, and **a
-    documented answer is not that result** — it needs a measurement that discriminates, taken on a
-    machine that has actually slept. `tst_clock_anchor.cpp::windowsJumpRungsUnavailable` and
-    `tst_day_shortlist_rungs.cpp::windowsFallsPastR1R2R5` pin the gate shut.
+  - **Windows gating:** with no recorded sleep, R1, R2, and R5 return "not available" on the Windows
+    build and the ladder falls to R3, R4, or R6. Removing the gate needed the W4 result in the same
+    change, and **a documented answer was not that result** — it needed a measurement that
+    discriminates, taken on a machine that has actually slept. The change that removed the hard
+    `false` is the change that reads the recording, which satisfies that requirement literally.
+    `tst_clock_anchor.cpp::windowsJumpRungsUnavailable` and
+    `tst_day_shortlist_rungs.cpp::windowsFallsPastR1R2R5` pin the shipped state shut;
+    `tst_sleep_probe.cpp::theThreeRungsFollowTheRecording` runs the ladder with no override and
+    asserts both directions — no recording reaches neither R1, R2 nor R5, and an eight-hour
+    recording reaches R1.
   - **The wrong call:** `tst_clock_anchor.cpp::unbiasedCallIsForbiddenEverywhere` asserts that
     `QueryUnbiasedInterruptTime` appears in no production source, and that the `verify-ui.ps1` sweep
     both names it and reaches `client/platform`. The sweep covered `client/capture` only until

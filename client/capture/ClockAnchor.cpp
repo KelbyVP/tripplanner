@@ -21,19 +21,54 @@ QString gnssTrustedSource(qint64 fixMs, qint64 wallMs)
     return QStringLiteral("gnss");
 }
 
+namespace {
+
+/// The one slot. Function-local so it is initialised before any caller can
+/// reach it, whatever order the translation units run in.
+SleepEvidence &slot()
+{
+    static SleepEvidence evidence;
+    return evidence;
+}
+
+} // namespace
+
+void installSleepEvidence(const SleepEvidence &evidence)
+{
+    slot() = evidence;
+}
+
+SleepEvidence installedSleepEvidence()
+{
+    return slot();
+}
+
 bool clockJumpRungsAvailable()
 {
 #ifdef Q_OS_WIN
-    // W4, 2026-09-03. K39 needs a counter that INCLUDES sleep, and Microsoft
-    // documents QueryInterruptTime as exactly that (the unbiased pair is the
-    // one that excludes it). The documented direction is settled. What is not
-    // settled is the measurement: the probe machine had 96.25 h of uptime and
-    // zero accumulated sleep, so biased minus unbiased read -1 ms and could not
-    // discriminate. A null is not a pass, so the gate stays shut.
-    // See design-brief-15-capture section 9 for the numbers and the measurement
-    // that would settle it.
-    return false;
+    // W4, closed 2026-09-06 by making the app take its own reading.
+    //
+    // K39 needs a counter that INCLUDES sleep, and Microsoft documents
+    // QueryInterruptTime as exactly that (the unbiased pair is the one that
+    // excludes it). That half was settled by documentation. The other half
+    // never could be: whether a GIVEN machine's counter really behaves that way
+    // shows up only on a machine that has slept, and the probe run on
+    // 2026-09-03 had 96.25 h of uptime and zero accumulated sleep, so biased
+    // minus unbiased read -1 ms and could not discriminate. A null is not a
+    // pass, so the gate stayed shut and there was nothing in the app that could
+    // ever open it.
+    //
+    // There is now. `SleepProbe` reads both counters at startup and on every
+    // resume and records their difference, which IS accumulated sleep since
+    // boot. This answers from that recording: no reading, or a reading below
+    // the floor, and the rungs stay off - the same conservative state as
+    // before, reached by a mechanism that closes on its own the first time this
+    // machine sleeps. A wrong rung is still worse than a missing rung, and
+    // nothing here guesses.
+    return sleepObserved(installedSleepEvidence());
 #else
+    // Android reads elapsedRealtimeNanos, documented to count sleep. W4 was
+    // only ever a Windows question.
     return true;
 #endif
 }

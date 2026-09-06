@@ -440,6 +440,23 @@ Write-Host "PASS one-colour-owner qml-call"
 # PlatformServices.cpp is the one file that actually reads the clock and it sat
 # outside this guard until W4. Comment lines are stripped, so a doc comment may
 # name a forbidden call while a call site may not.
+#
+# One cited exemption, and it is not a loophole. Until W4 closed (2026-09-06)
+# this guard banned a TOKEN where it means to ban a USE: monotonicMs() must
+# never be built on a counter that stops during sleep. Written as a bare token
+# ban it also forbade the one thing that could ever ANSWER W4 - reading both
+# counters in one breath and recording their difference, which is accumulated
+# sleep since boot - so the measurement could not be taken inside the app and
+# the rungs could only ever be opened by a person with a laptop that had slept.
+#
+# An entry names one file and the ONE token that file may spell. Every other
+# token still fails there. Three rot checks follow: an entry whose file is gone
+# fails, an entry whose file no longer spells its token fails, and an
+# allowlisted file that defines monotonicMs fails - which is the use the ban is
+# actually about.
+$monoAllow = @{
+    "client/platform/SleepCounters.cpp" = "QueryUnbiasedInterruptTime"
+}
 $monoHits = @()
 $monoDirs = @("capture", "platform")
 $monoPattern = "QElapsedTimer|uptimeMillis|GetTickCount64|QueryUnbiasedInterruptTime"
@@ -447,12 +464,28 @@ foreach ($d in $monoDirs) {
     $monoDir = Join-Path $ClientRoot $d
     if (-not (Test-Path $monoDir)) { continue }
     Get-ChildItem -Path $monoDir -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+        $rel = ($_.FullName.Substring($RepoRoot.Length).TrimStart("\", "/") -replace "\\", "/")
         $hits = Select-String -Path $_.FullName -Pattern $monoPattern
         foreach ($h in $hits) {
             $line = $h.Line.Trim()
             if ($line.StartsWith("//") -or $line.StartsWith("*") -or $line.StartsWith("/*")) { continue }
+            if ($monoAllow.ContainsKey($rel) -and $h.Matches[0].Value -eq $monoAllow[$rel]) { continue }
             $monoHits += "$($h.Path):$($h.LineNumber):$line"
         }
+    }
+}
+foreach ($rel in $monoAllow.Keys) {
+    $allowed = Join-Path $RepoRoot $rel
+    if (-not (Test-Path $allowed)) {
+        $monoHits += "allowlist names a file that is gone: $rel"
+        continue
+    }
+    $body = Get-Content -Path $allowed -Raw
+    if ($body -notmatch [regex]::Escape($monoAllow[$rel])) {
+        $monoHits += "allowlist entry no longer needed: $rel does not spell $($monoAllow[$rel])"
+    }
+    if ($body -match "monotonicMs") {
+        $monoHits += "an exempt file must not implement the monotonic clock: $rel"
     }
 }
 if ($monoHits.Count -gt 0) {
