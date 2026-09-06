@@ -184,6 +184,7 @@ Item {
                             visible: disclosure.open && disclosure.visible
                             Repeater {
                                 id: subRepeater
+                                objectName: "subtractionRows"
                                 model: LeaveBy.subtractionRows
                                 delegate: Item {
                                     id: subRow

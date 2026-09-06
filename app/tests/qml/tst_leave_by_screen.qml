@@ -49,4 +49,12 @@ TestCase {
         verify(rows)
         compare(rows.model, LeaveBy.groupRows)
     }
+
+    function test_subtraction_repeater_binds_subtraction_rows() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var rows = findNamed(item, "subtractionRows")
+        verify(rows)
+        compare(rows.model, LeaveBy.subtractionRows)
+    }
 }

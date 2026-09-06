@@ -76,6 +76,13 @@ TestCase {
 
     // Brief 10 K6 / K24: with no TP_URL the channel is idle, so the strip says
     // nothing and the banner still names the fixture.
+    function test_the_diary_repeater_binds_occasions() {
+        var page = openToday()
+        var list = findNamed(page, "occasionsList")
+        verify(list)
+        compare(list.model, Today.occasions)
+    }
+
     function test_sync_chip_is_silent_on_the_idle_fixture_path() {
         var page = openToday()
         compare(Today.syncChip, "")

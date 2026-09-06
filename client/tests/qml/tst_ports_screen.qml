@@ -43,7 +43,9 @@ TestCase {
         var empty = findNamed(item, "portsEmpty")
         verify(empty)
         compare(empty.text, Ports.emptyLine)
-        verify(findNamed(item, "portsList"))
+        var list = findNamed(item, "portsList")
+        verify(list)
+        compare(list.model, Ports.ports)
     }
 
     function test_screen_has_no_fixture_banner_and_no_empty_literal() {

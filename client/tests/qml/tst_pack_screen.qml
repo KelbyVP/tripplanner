@@ -44,4 +44,12 @@ TestCase {
         compare(empty.text, Pack.emptyLine)
         compare(Pack.emptyLine, "No plan on the server.")
     }
+
+    function test_the_list_binds_pack_lines() {
+        var item = createTemporaryObject(screen, this)
+        verify(item)
+        var list = findNamed(item, "packList")
+        verify(list)
+        compare(list.model, Pack.lines)
+    }
 }
