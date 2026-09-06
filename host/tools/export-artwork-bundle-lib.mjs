@@ -6,6 +6,7 @@
  */
 import fs from "node:fs"
 import path from "node:path"
+import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { catalog, pack, promptLib, roleRecipe } from "./artwork-hooks.mjs"
 import { repoRoot } from "./lib/repo-root.mjs"
@@ -24,6 +25,8 @@ export function sha256Bytes(buf) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = repoRoot()
+const require = createRequire(import.meta.url)
+const resolve = require(path.join(root, "host/pb_hooks/pipeline/resolve.js"))
 
 export function deliverName(key, sha256) {
   return String(key) + "." + String(sha256).slice(0, 8) + ".webp"
@@ -210,7 +213,7 @@ export function loadFixtureKeys(fixturePath) {
 }
 
 export function dayDateKey(date) {
-  return String(date == null ? "" : date).slice(0, 10)
+  return resolve.dateIso(date)
 }
 
 /**

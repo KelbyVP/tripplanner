@@ -2,12 +2,14 @@
 /**
  * Pure artwork prompt library (Brief 08).
  * No database, no clock, no network, no randomness.
- * Requires only artwork_style_pack.js, catalog.js and hash_lib.js.
+ * Requires artwork_style_pack.js, catalog.js, hash_lib.js, ident_lib.js
+ * and pipeline/resolve.js (the one date coercer).
  */
 
 var catalog = require("./catalog.js")
 var hashLib = require("./hash_lib.js")
 var ident = require("./ident_lib.js")
+var resolve = require("./pipeline/resolve.js")
 
 var ACTIVE_ARTWORK_PACK_VERSION = "2026.08.1"
 
@@ -200,13 +202,7 @@ function copySubjectFacts(target, subject, spec) {
   for (var n = 0; n < names.length; n++) {
     var name = names[n]
     var v = name === "id" ? getUniqueID(subject) : fieldValue(subject, name)
-    if (v && typeof v.toISOString === "function") {
-      dest[name] = String(v.toISOString()).slice(0, 10)
-    } else if (v && typeof v === "object" && v.id) {
-      dest[name] = String(v.id)
-    } else {
-      dest[name] = v
-    }
+    dest[name] = resolve.coerceDate(v)
   }
   return dest
 }

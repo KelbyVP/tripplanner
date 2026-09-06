@@ -21,6 +21,7 @@ const root = repoRoot()
 const coalesce = require(join(root, "host/pb_hooks/pipeline/coalesce.js"))
 const load = require(join(root, "host/pb_hooks/pipeline/load.js"))
 const descriptors = require(join(root, "host/pb_hooks/pipeline/descriptors.js"))
+const resolve = require(join(root, "host/pb_hooks/pipeline/resolve.js"))
 
 /**
  * The coalescing decision is the HOOK's, not a second copy of it (invariant
@@ -131,7 +132,7 @@ export async function requestCaption(pb, flags, createdBy) {
     return { ok: false, error: "subject not found" }
   }
   const spec = catalog.CAPTION_OF.days
-  const key = captionLib.subjectKey("days", { date: String(day.date || "").slice(0, 10) }, spec)
+  const key = captionLib.subjectKey("days", { date: resolve.dateIso(day.date) }, spec)
   const tripId = typeof day.trip === "string" ? day.trip : day.trip && day.trip.id
   const filter = applyPbFilter(
     pb,
@@ -142,7 +143,7 @@ export async function requestCaption(pb, flags, createdBy) {
   if (flags.override) {
     const tokens = captionLib.placeTokens(
       {
-        date: String(day.date || "").slice(0, 10),
+        date: resolve.dateIso(day.date),
         kind: day.kind,
         place_name: day.place_name,
         country: day.country,

@@ -7,6 +7,9 @@
  * Default is one pass, then exit. --interval-seconds N>0 loops.
  * --hold is caption-only. First Escape batch does not pass it.
  */
+import { createRequire } from "node:module"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { captionLib } from "./caption-hooks.mjs"
 import { getProvider } from "./caption-providers/index.mjs"
 import {
@@ -18,19 +21,10 @@ import {
 } from "./caption-worker-lib.mjs"
 import { logQueueResult, runCli, runWorkerMain } from "./artwork-cli-bootstrap.mjs"
 
-function asId(val) {
-  if (!val) return ""
-  if (typeof val === "string") return val
-  if (val.id) return String(val.id)
-  return ""
-}
-
-function dateIso(val) {
-  if (val == null || val === "") return ""
-  if (typeof val === "string") return String(val).slice(0, 10)
-  if (typeof val.toISOString === "function") return val.toISOString().slice(0, 10)
-  return String(val).slice(0, 10)
-}
+const require = createRequire(import.meta.url)
+const resolve = require(join(dirname(fileURLToPath(import.meta.url)), "../pb_hooks/pipeline/resolve.js"))
+const dateIso = resolve.dateIso
+const asId = resolve.asId
 
 async function loadSnapshot(pb, row) {
   const dayRow = await pb.collection("days").getOne(row.subject_id)

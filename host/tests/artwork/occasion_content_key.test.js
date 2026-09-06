@@ -36,6 +36,8 @@ const require = createRequire(import.meta.url)
 const root = repoRoot()
 const catalog = require(join(root, "host/pb_hooks/catalog.js"))
 const promptLib = require(join(root, "host/pb_hooks/artwork_prompt_lib.js"))
+const load = require(join(root, "host/pb_hooks/pipeline/load.js"))
+const enqueue = require(join(root, "host/pb_hooks/pipeline/enqueue.js"))
 
 const spec = catalog.ARTWORK_OF.occasions
 
@@ -67,6 +69,52 @@ describe("ARTWORK_OF.occasions.subjectKey", () => {
 
   it("builds the key from the three content fields (expected)", () => {
     assert.equal(keyOf(merged()), "occasions:2026-09-28/10-00/old-town-walk")
+  })
+
+  it("keeps a JSVM DateTime parent date as yyyy-mm-dd so the client key matches (error)", () => {
+    // Live days.date is a DateTime object: String(v) is
+    // "2026-09-28 00:00:00.000Z", no toISOString, not {id}. mergeParent used
+    // to store the object; slugPart then wrote
+    // occasions:2026-09-28-00-00-00-000z/... which Today never asks for.
+    const dateTime = {
+      toString() {
+        return "2026-09-28 00:00:00.000Z"
+      },
+    }
+    assert.equal(typeof dateTime.toISOString, "undefined")
+    const row = load.mergeParent(
+      { id: "occ1", start: "10:00", label: "Old Town walk" },
+      { date: dateTime },
+      spec.parent.merge
+    )
+    assert.equal(row.date, "2026-09-28")
+    assert.equal(keyOf(row), "occasions:2026-09-28/10-00/old-town-walk")
+
+    const keyed = enqueue.keyedRow(
+      {
+        findRecordById() {
+          return {
+            get(name) {
+              if (name === "date") return dateTime
+              return ""
+            },
+          }
+        },
+      },
+      {
+        id: "occ1",
+        get(name) {
+          if (name === "id") return "occ1"
+          if (name === "day") return "day4"
+          if (name === "start") return "10:00"
+          if (name === "label") return "Old Town walk"
+          return undefined
+        },
+      },
+      spec
+    )
+    assert.equal(keyed.date, "2026-09-28")
+    assert.equal(keyOf(keyed), "occasions:2026-09-28/10-00/old-town-walk")
   })
 
   it("answers the same key after a re-seed moved every id (expected)", () => {

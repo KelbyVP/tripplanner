@@ -106,6 +106,21 @@ describe("mergeParent folds the named fields only", () => {
     })
   })
 
+  it("narrows a JSVM DateTime parent date to yyyy-mm-dd, not the clock (error)", () => {
+    const dateTime = {
+      toString() {
+        return "2026-09-28 00:00:00.000Z"
+      },
+    }
+    const merged = load.mergeParent(
+      { label: "Old Town walk" },
+      { date: dateTime, place_name: "Halifax" },
+      PARENT.merge
+    )
+    assert.equal(merged.date, "2026-09-28")
+    assert.equal(merged.place_name, "Halifax")
+  })
+
   it("a null parent, a null target, and a non-list leave the facts alone (boundary)", () => {
     assert.deepEqual(load.mergeParent({ a: 1 }, null, PARENT.merge), { a: 1 })
     assert.deepEqual(load.mergeParent(null, { place_name: "X" }, PARENT.merge), { place_name: "X" })

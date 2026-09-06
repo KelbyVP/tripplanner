@@ -53,9 +53,10 @@ function valueOf(row, name) {
 }
 
 /**
- * A calendar day, however the field arrived: a PocketBase Date, an ISO string
- * with a time on it, or a number. `dateIso` always answers yyyy-mm-dd, which
- * is what a day-keyed subject key needs (Brief 09 K6) and what the caption
+ * A calendar day, however the field arrived: a PocketBase Date, a JSVM
+ * DateTime (Stringer form `yyyy-mm-dd hh:mm:ss.sssZ`, no toISOString), an
+ * ISO string with a time on it, or a number. Always yyyy-mm-dd, which is
+ * what a day-keyed subject key needs (Brief 09 K6) and what the caption
  * facts snapshot hashes.
  */
 function dateIso(value) {
@@ -67,12 +68,15 @@ function dateIso(value) {
   return String(value).slice(0, 10)
 }
 
-/** A PocketBase date reads back as a Date; the prompt wants yyyy-mm-dd. */
+/**
+ * Parent-merge coercer. Relations unwrap to an id. Dates — JS Date and
+ * JSVM DateTime alike — go through `dateIso`. Other values pass through so
+ * mergeParent can copy place_name without slicing it to ten characters.
+ */
 function coerceDate(value) {
-  if (value && typeof value.toISOString === "function") {
-    return String(value.toISOString()).slice(0, 10)
-  }
   if (value && typeof value === "object" && value.id) return String(value.id)
+  if (value == null || value === "") return value
+  if (typeof value === "object") return dateIso(value)
   return value
 }
 

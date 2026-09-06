@@ -76,6 +76,20 @@ describe("coerceDate", () => {
     assert.equal(resolve.coerceDate(""), "")
     assert.equal(resolve.coerceDate(null), null)
   })
+
+  it("narrows a JSVM DateTime (no toISOString) to a calendar day (error)", () => {
+    // PocketBase DateTime Stringer: String(v) is "2026-09-28 00:00:00.000Z",
+    // there is no toISOString, and it is not {id}. The old body returned the
+    // object; slugPart then wrote the clock into the occasion artwork key.
+    const dateTime = {
+      toString() {
+        return "2026-09-28 00:00:00.000Z"
+      },
+    }
+    assert.equal(typeof dateTime.toISOString, "undefined")
+    assert.equal(resolve.coerceDate(dateTime), "2026-09-28")
+    assert.equal(resolve.dateIso(dateTime), "2026-09-28")
+  })
 })
 
 describe("project is spec.project, not a per-subject function", () => {
@@ -134,6 +148,26 @@ describe("project is spec.project, not a per-subject function", () => {
     ])
     assert.equal(row.day, "day4xyz", "a relation-shaped parent flattens to its id")
     assert.equal(row.scope, "scope1")
+  })
+
+  it("isoFields narrow a JSVM DateTime so a caption key is yyyy-mm-dd (error)", () => {
+    const dateTime = {
+      toString() {
+        return "2026-09-28 00:00:00.000Z"
+      },
+    }
+    const row = resolve.project(
+      rec({
+        id: "day4",
+        date: dateTime,
+        kind: "port",
+        place_name: "Halifax",
+        country: "Canada",
+        trip: "trip1",
+      }),
+      catalog.CAPTION_OF.days
+    )
+    assert.equal(row.date, "2026-09-28")
   })
 
   it("a null record projects null and a spec-less call keeps the base (boundary)", () => {

@@ -63,6 +63,18 @@ describe("artwork_prompt_lib ids, facts, and attempts", () => {
     )
     assert.equal(dest.date, "2026-09-29")
     assert.equal(dest.place_name, "p1")
+    const fromDateTime = promptLib.copySubjectFacts(
+      {},
+      {
+        date: {
+          toString() {
+            return "2026-09-28 00:00:00.000Z"
+          },
+        },
+      },
+      { facts: ["date"], subjectKey: [] }
+    )
+    assert.equal(fromDateTime.date, "2026-09-28")
   })
 
   it("normalizeAttempt treats empty, zero, and non-numeric as 1 (boundary)", () => {
