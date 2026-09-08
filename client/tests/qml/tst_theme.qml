@@ -17,7 +17,7 @@ TestCase {
     }
 
     function test_ladder_fills_are_distinct() {
-        var ids = ["programme", "port", "deck", "night", "plain"]
+        var ids = ["programme", "port", "deck", "night", "chartroom"]
         for (var i = 0; i < ids.length; ++i) {
             Skin.setSkin(ids[i])
             verify(Skin.ok.toString() !== Skin.warn.toString())

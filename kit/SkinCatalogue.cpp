@@ -95,27 +95,28 @@ const QVector<SkinTokens> &SkinCatalogue::all()
     night.alert = QColor::fromString("#8a2e1c");
     skins.push_back(night);
 
-    // Plain: black ink on white paper. ink is lifted so Leave-by cards
-    // sit off the black page. rule stays visible on that card.
-    SkinTokens plain;
-    plain.id = QStringLiteral("plain");
-    plain.name = QStringLiteral("Plain");
-    plain.kraft = QColor::fromString("#ffffff");
-    plain.card = QColor::fromString("#ffffff");
-    plain.frame = QColor::fromString("#ffffff");
-    plain.ink = QColor::fromString("#1a1a1a");
-    plain.muted = QColor::fromString("#000000");
-    plain.penRed = QColor::fromString("#000000");
-    plain.stampFill = QColor::fromString("#ffffff");
-    plain.navy = QColor::fromString("#000000");
-    plain.rule = QColor::fromString("#5a5a5a");
-    plain.tape = QColor::fromString("#000000");
-    plain.grainLight = QColor::fromString("#ffffff");
-    plain.grainDark = QColor::fromString("#000000");
-    plain.ok = QColor::fromString("#2f6b4f");
-    plain.warn = QColor::fromString("#8a4b00");
-    plain.alert = QColor::fromString("#a31400");
-    skins.push_back(plain);
+    // Chartroom: high-contrast navigational chart palette. Sea ivory ground,
+    // crisp white card, deep midnight ink, nautical crimson, brass measuring tape,
+    // abyssal navy leave-by ground.
+    SkinTokens chartroom;
+    chartroom.id = QStringLiteral("chartroom");
+    chartroom.name = QStringLiteral("Chartroom");
+    chartroom.kraft = QColor::fromString("#f4f1ea");
+    chartroom.card = QColor::fromString("#ffffff");
+    chartroom.frame = QColor::fromString("#ffffff");
+    chartroom.ink = QColor::fromString("#0c1829");
+    chartroom.muted = QColor::fromString("#1e324d");
+    chartroom.penRed = QColor::fromString("#9e1b1b");
+    chartroom.stampFill = QColor::fromString("#f4f1ea");
+    chartroom.navy = QColor::fromString("#061325");
+    chartroom.rule = QColor::fromString("#5c6b7d");
+    chartroom.tape = QColor::fromString("#c29b38");
+    chartroom.grainLight = QColor::fromString("#ffffff");
+    chartroom.grainDark = QColor::fromString("#0c1829");
+    chartroom.ok = QColor::fromString("#1e6b42");
+    chartroom.warn = QColor::fromString("#8a4b00");
+    chartroom.alert = QColor::fromString("#a8201a");
+    skins.push_back(chartroom);
 
     return skins;
     }();

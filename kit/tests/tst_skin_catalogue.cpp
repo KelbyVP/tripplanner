@@ -28,7 +28,7 @@ void TstSkinCatalogue::listsFiveSkins()
         QStringLiteral("port"),
         QStringLiteral("deck"),
         QStringLiteral("night"),
-        QStringLiteral("plain"),
+        QStringLiteral("chartroom"),
     };
     QCOMPARE(SkinCatalogue::ids(), expected);
     QCOMPARE(SkinCatalogue::all().size(), 5);

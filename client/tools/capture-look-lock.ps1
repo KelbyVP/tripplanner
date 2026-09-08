@@ -130,7 +130,7 @@ $skins = @(
     @{ id = "port";      navy = "#00408a" },
     @{ id = "deck";      navy = "#0b1b2e" },
     @{ id = "night";     navy = "#05070b" },
-    @{ id = "plain";     navy = "#000000" }
+    @{ id = "chartroom"; navy = "#061325" }
 )
 
 $proc = Start-Process -FilePath $exe `

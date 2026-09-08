@@ -110,7 +110,7 @@ void TstSemanticPalette::theFrameStatesAnswerBothGrounds()
 
 void TstSemanticPalette::navInkResolvesSelectionAndGround()
 {
-    const SkinTokens skin = SkinCatalogue::byId(QStringLiteral("plain"));
+    const SkinTokens skin = SkinCatalogue::byId(QStringLiteral("chartroom"));
     QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("navSelected")),
              skin.penRed);
     QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("navUnselected")),

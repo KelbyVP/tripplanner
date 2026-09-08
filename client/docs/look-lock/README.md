@@ -14,7 +14,7 @@
 ## Today plates
 
 `today-programme.png`, `today-port.png`, `today-deck.png`, `today-night.png`,
-`today-plain.png` - five skins, re-captured 2026-09-06.
+`today-chartroom.png` - five skins, re-captured 2026-09-06.
 
 The set they replaced was written on 2026-08-12, before this script existed. It did not
 show the Programme skin and it did not show this screen: `today-programme.png` was
@@ -32,7 +32,7 @@ every page where Ports is not selected.
 ## Leave-by plates
 
 `leaveby-programme.png`, `leaveby-port.png`, `leaveby-deck.png`, `leaveby-night.png`,
-`leaveby-plain.png` — one per skin, in `SkinCatalogue::ids()` order.
+`leaveby-chartroom.png` — one per skin, in `SkinCatalogue::ids()` order.
 `jill-leaveby-live.png` and `live-now.png` are the Programme capture.
 
 ## Ports, Pack, Memories and Screening plates

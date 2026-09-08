@@ -225,7 +225,7 @@ QStringList plateSkins()
 {
     return QStringList{QStringLiteral("programme"), QStringLiteral("port"),
                        QStringLiteral("deck"), QStringLiteral("night"),
-                       QStringLiteral("plain")};
+                       QStringLiteral("chartroom")};
 }
 
 /// The pages client/tools/capture-look-lock.ps1 can plate, read out of the

@@ -72,7 +72,7 @@ Models: `app/assets/models/` (`yunet.onnx`, `sface.onnx`, `ocec.onnx`, `probe_fa
 
 ## Skins
 
-Programme (Journal), Port, Deck, Night ashore, Plain — **Ctrl+T** cycles. The choice
+Programme (Journal), Port, Deck, Night ashore, Chartroom — **Ctrl+T** cycles. The choice
 persists. `--look-lock` ignores it and starts on Programme.
 
 ## Verify
