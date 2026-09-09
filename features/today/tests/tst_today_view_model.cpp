@@ -4137,6 +4137,12 @@ void TstTodayViewModel::todayNotifiesWhenFakeEmitsChanged()
     fake.emitChanged();
     QCOMPARE(journal.count(), 1);
     QCOMPARE(vm.journalLine(), QStringLiteral("Prima · day 2 of 10"));
+
+    next.shipShortName.clear();
+    fake.setVisible(next);
+    fake.emitChanged();
+    QCOMPARE(journal.count(), 2);
+    QCOMPARE(vm.journalLine(), QStringLiteral("Day 2 of 10"));
 }
 
 void TstTodayViewModel::todayCreateWiresFixtureRepository()

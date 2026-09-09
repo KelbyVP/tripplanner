@@ -1,7 +1,7 @@
 /**
  * Verify (and optionally rewrite) the vendored comfy-client copy.
  *
- * The source of truth is D:\projects\kvp-shared\js\comfy-client\comfy-client.js.
+ * The source of truth is D:\projects\kvp-shared\ai\js\comfy-client\comfy-client.js.
  * TripPlanner keeps a vendored copy at kit/vendor/comfy-client.cjs, because
  * a PocketBase hook loads plain files and cannot resolve an external package,
  * and both applications must hold the same text.
@@ -32,11 +32,11 @@ export { HEADER_END, normalizeText, parseVendored, sourceHash } from "./lib/vend
 
 export const BANNER = "sync-comfy-client"
 export const REGENERATE_COMMAND = "node host/tools/sync-comfy-client.mjs --write"
-export const SOURCE_LABEL = "kvp-shared/js/comfy-client/comfy-client.js"
+export const SOURCE_LABEL = "kvp-shared/ai/js/comfy-client/comfy-client.js"
 
 export function defaultPaths() {
   return {
-    sourcePath: path.join(sharedRoot(), "js", "comfy-client", "comfy-client.js"),
+    sourcePath: path.join(sharedRoot(), "ai", "js", "comfy-client", "comfy-client.js"),
     targetPath: path.join(repoRoot(), "kit", "vendor", "comfy-client.cjs"),
   }
 }

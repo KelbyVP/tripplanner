@@ -3,6 +3,7 @@
 #include "AssetChannel.h"
 #include "FixtureRepository.h"
 #include "SyncPushChannel.h"
+#include "SyncPullChannel.h"
 #include "TimeDomain.h"
 #include "sync/WriteProject.h"
 #include "sync/WriteQueue.h"
@@ -103,8 +104,10 @@ DayTripRepository::DayTripRepository(FixtureRepository *fixture, AssetChannel *i
                          rebuild();
                          emit m_notifier.changed();
                      });
-    QObject::connect(m_identity->channelSignals(), &AssetChannelSignals::changed,
-                     &m_notifier, [this] { onIdentityChanged(); });
+    if (m_identity) {
+        QObject::connect(m_identity->channelSignals(), &AssetChannelSignals::changed,
+                         &m_notifier, [this] { onIdentityChanged(); });
+    }
     if (m_occasions) {
         // Brief 11 K24: the diary answers on its own schedule, and the
         // ViewModel repaints on this one signal. It starts nothing itself.
@@ -158,7 +161,7 @@ void DayTripRepository::setOccasionRefreshMs(int ms)
 
 QVector<DayIdentityRow> DayTripRepository::identityDays() const
 {
-    return m_identity->identitySnapshot().days;
+    return m_identity ? m_identity->identitySnapshot().days : QVector<DayIdentityRow>{};
 }
 
 /// K5 again, for the calendar: one answer, and the caller never asks which
@@ -178,7 +181,7 @@ QVector<DayRow> DayTripRepository::days() const
 
 DayIdentityTrip DayTripRepository::trip() const
 {
-    return m_identity->identitySnapshot().trip;
+    return m_identity ? m_identity->identitySnapshot().trip : DayIdentityTrip{};
 }
 
 TripRepositorySignals &DayTripRepository::notifier()
@@ -282,19 +285,20 @@ bool DayTripRepository::selectLiveDay()
 void DayTripRepository::refresh()
 {
     m_started = true;
-    m_identity->refresh();
+    if (m_identity)
+        m_identity->refresh();
 }
 
 Source DayTripRepository::source() const
 {
     if (identityDays().isEmpty())
         return Source::Fixture;
-    return m_identity->identityIsLastGood() ? Source::LastGood : Source::Live;
+    return (m_identity && m_identity->identityIsLastGood()) ? Source::LastGood : Source::Live;
 }
 
 SyncState DayTripRepository::state() const
 {
-    return stateOf(m_identity->identityState());
+    return m_identity ? stateOf(m_identity->identityState()) : SyncState::Idle;
 }
 
 QDateTime DayTripRepository::asOf() const
@@ -304,7 +308,7 @@ QDateTime DayTripRepository::asOf() const
 
 RepoError DayTripRepository::lastError() const
 {
-    if (state() != SyncState::Failed)
+    if (state() != SyncState::Failed || !m_identity)
         return {};
     RepoError error;
     error.code = m_identity->identityLastError();
@@ -412,10 +416,15 @@ void DayTripRepository::refreshPack()
 {
     if (!m_packing)
         return;
-    const QString tripId = m_identity->identitySnapshot().trip.id;
-    if (!tripId.isEmpty())
-        m_packing->setTripId(tripId);
-    m_packing->ensurePack();
+    if (m_identity) {
+        const QString tripId = m_identity->identitySnapshot().trip.id;
+        if (!tripId.isEmpty())
+            m_packing->setTripId(tripId);
+    }
+    if (m_pull)
+        m_pull->pull();
+    else
+        m_packing->ensurePack();
 }
 
 void DayTripRepository::onPackingChanged()
@@ -432,6 +441,11 @@ void DayTripRepository::onPackingChanged()
 void DayTripRepository::setWriteQueue(WriteQueue *queue)
 {
     m_writes = queue;
+}
+
+void DayTripRepository::setWritePull(SyncPullChannel *pull)
+{
+    m_pull = pull;
 }
 
 void DayTripRepository::setWritePush(SyncPushChannel *push)
@@ -680,6 +694,8 @@ void DayTripRepository::rebuild()
     m_snapshot.visible.portTitle = m_day.portTitle;
     m_snapshot.visible.dayNumber = m_day.dayNumber;
     m_snapshot.visible.shipShortName = rows.at(index).vehicleName;
+    if (m_snapshot.visible.shipShortName.isEmpty() && m_fixture)
+        m_snapshot.visible.shipShortName = m_fixture->snapshot().visible.shipShortName;
     m_snapshot.visible.dayCount = trip.dayCount;
     m_snapshot.visible.liveDate = m_identity->identitySnapshot().liveDate;
     m_snapshot.visible.label.clear(); // K10

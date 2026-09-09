@@ -147,6 +147,7 @@ public:
     /// Paint last-good then start auth, scopes and plans. Returns before any
     /// reply. There is no items call: D-1 moved item state onto the plan row.
     void ensurePack();
+    bool packInFlight() const { return m_packInFlight; }
     QString packState() const;
     QString packLastError() const;
     QJsonArray packPlans() const;
@@ -212,6 +213,7 @@ public:
     QString cachedFileUrlForDayOccasion(int index) const;
     QString cachedText() const;
     QString lastError() const;
+    QString baseUrl() const { return m_baseUrl; }
     QString password() const;
     QString token() const;
     QString country() const;

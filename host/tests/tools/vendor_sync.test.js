@@ -433,7 +433,7 @@ test("every vendored copy in the tree carries a generated header", () => {
 test("comfy-client still rides the same engine and keeps its own banner", () => {
   assert.equal(COMFY_BANNER, "sync-comfy-client")
   const paths = comfyPaths()
-  assert.match(paths.sourcePath.replace(/\\/g, "/"), /kvp-shared\/js\/comfy-client\/comfy-client\.js$/)
+  assert.match(paths.sourcePath.replace(/\\/g, "/"), /kvp-shared\/ai\/js\/comfy-client\/comfy-client\.js$/)
   assert.match(paths.targetPath.replace(/\\/g, "/"), /kit\/vendor\/comfy-client\.cjs$/)
   const dir = tempDir("comfy")
   try {

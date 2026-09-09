@@ -13,6 +13,7 @@
 #include "PackingDescriptor.h"
 #include "QNetworkArtworkTransport.h"
 #include "SyncPushChannel.h"
+#include "SyncPullChannel.h"
 #include "platform/IPlatformServices.h"
 #include "store/DeviceStore.h"
 #include "sync/SyncedCollections.h"
@@ -55,6 +56,7 @@ public:
     std::optional<DeviceStore> writeStore;
     std::optional<WriteQueue> writes;
     std::optional<SyncPushChannel> push;
+    std::optional<SyncPullChannel> pull;
 
     /// Every channel this session owns. Defect D-16 wires them onto `logins`
     /// through this list, and `ArtworkSession::channel(descriptor)` resolves
@@ -196,6 +198,12 @@ void ArtworkSession::configureFromEnvironment()
     m_impl->push->setQueue(&*m_impl->writes);
     m_impl->repository.setWriteQueue(&*m_impl->writes);
     m_impl->repository.setWritePush(&*m_impl->push);
+    m_impl->pull.emplace(m_impl->transport,
+                         [this] { return m_impl->packing.token(); },
+                         &m_impl->packing);
+    m_impl->pull->setBaseUrl(url);
+    m_impl->repository.setWritePull(&*m_impl->pull);
+    m_impl->pull->pull();
 
     ArtworkPipelineLog::instance().setPath(ArtworkPipelineLog::defaultPath());
 }

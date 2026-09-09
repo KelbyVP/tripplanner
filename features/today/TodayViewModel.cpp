@@ -548,8 +548,14 @@ QString TodayViewModel::journalLine() const
     if (!day)
         return QString();
     const TripData &trip = m_repo->snapshot().visible;
+    const QString ship = trip.shipShortName.trimmed();
+    if (ship.isEmpty()) {
+        return QStringLiteral("Day %1 of %2")
+            .arg(day->dayNumber)
+            .arg(trip.dayCount);
+    }
     return QStringLiteral("%1 %2 day %3 of %4")
-        .arg(trip.shipShortName)
+        .arg(ship)
         .arg(kMiddleDot)
         .arg(day->dayNumber)
         .arg(trip.dayCount);

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import TripPlanner.Skin
 
 // Every string arrives finished from the ViewModel.
@@ -86,14 +87,27 @@ Item {
             Text {
                 id: syncChip
                 objectName: "syncChip"
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.pageInset
+                anchors.right: screen.hasLeaveBy ? leaveByCue.left : parent.right
+                anchors.rightMargin: screen.hasLeaveBy ? 8 : Theme.pageInset
                 anchors.baseline: journalHead.baseline
                 text: Today.syncChip
                 visible: Today.syncChip.length > 0
                 color: Skin.penRed
                 font.family: Skin.fontSans
                 font.pixelSize: Theme.sp(14)
+
+                MouseArea {
+                    id: syncChipArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    ToolTip.visible: containsMouse || pressed
+                    ToolTip.text: Today.syncChip.indexOf("\u26A0") !== -1
+                        ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
+                        : (Today.syncChip.indexOf("\u26C5") !== -1
+                            ? qsTr("Offline: Showing cached data.")
+                            : Today.syncChip)
+                    ToolTip.delay: 300
+                }
             }
 
             MouseArea {

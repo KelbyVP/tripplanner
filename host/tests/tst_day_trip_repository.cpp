@@ -44,6 +44,7 @@ private slots:
     void firstConfiguredReadStartsOneRefreshAndNoMore();
     void liveRowsBecomeTheVisibleDayAndTagTheSourceLive();
     void liveRowsCarryTheJournalChromeAndEmptyTheBanner();
+    void liveRowsWithoutVehicleNameFallBackToFixture();
     void liveRowCarriesShipTimeOffsetAndScope();
     void liveRowWithoutAServerOffsetLeavesItAbsent();
     void lastGoodRowsTagTheSourceLastGoodOnAFailedFetch();
@@ -376,6 +377,30 @@ void TstDayTripRepository::liveRowsCarryTheJournalChromeAndEmptyTheBanner()
     // The projected day carries the same two values, so a getter reads one row.
     QCOMPARE(repo.visibleDay()->portTitle, QStringLiteral("Halifax, Canada"));
     QCOMPARE(repo.visibleDay()->dayNumber, 3);
+}
+
+void TstDayTripRepository::liveRowsWithoutVehicleNameFallBackToFixture()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeArtworkTransport fake;
+    scriptReply(fake, QStringLiteral("POST"), kAuthPath, 200,
+                QByteArrayLiteral("{\"token\":\"tok-1\",\"record\":{\"id\":\"u1\"}}"));
+    QJsonArray trips;
+    trips.append(escapeTripJson());
+    scriptReply(fake, QStringLiteral("GET"), kTripsPath, 200, listBody(trips));
+    scriptReply(fake, QStringLiteral("GET"), kDaysPath, 200, listBody(threeDays()));
+    TpSegmentScript::scriptNone(fake);
+
+    AssetChannel channel(fake, kDayIdentityDescriptor);
+    configure(channel, dir.path());
+    FixtureRepository fixture(m_trip);
+    DayTripRepository repo(&fixture, &channel);
+    (void)repo.snapshot();
+    QTRY_COMPARE(repo.source(), Source::Live);
+
+    // Vehicle name falls back to fixture's shipShortName ("Escape")
+    QCOMPARE(repo.snapshot().visible.shipShortName, QStringLiteral("Escape"));
 }
 
 void TstDayTripRepository::liveRowCarriesShipTimeOffsetAndScope()

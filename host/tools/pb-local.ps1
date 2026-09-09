@@ -197,7 +197,7 @@ function Start-LocalPocketBase {
     } catch {}
   }
   if (-not $healthy) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    try { Stop-Process -Id $pbProc.Id -Force; Start-Sleep -Milliseconds 300 } catch {}
     throw "pocketbase did not become healthy on $baseUrl"
   }
 
@@ -209,7 +209,7 @@ function Start-LocalPocketBase {
   # that executes a *.pb.js the way PocketBase does.
   $hookErrors = Get-HookLoadErrors -LogFile $LogFile -ErrFile $ErrFile
   if ($hookErrors.Count -gt 0) {
-    try { Stop-Process -Id $pbProc.Id -Force } catch {}
+    try { Stop-Process -Id $pbProc.Id -Force; Start-Sleep -Milliseconds 300 } catch {}
     throw ("hook failed to load at boot: " + ($hookErrors -join " | "))
   }
 

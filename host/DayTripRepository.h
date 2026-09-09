@@ -8,6 +8,7 @@
 class AssetChannel;
 class FixtureRepository;
 class SyncPushChannel;
+class SyncPullChannel;
 class WriteQueue;
 
 /// Brief 10 K5: one source order, one source tag, one pager.
@@ -66,6 +67,7 @@ public:
     /// flush nothing, and a queue with something in it is already waiting for
     /// one of those two.
     void setWritePush(SyncPushChannel *push);
+    void setWritePull(SyncPullChannel *pull);
 
     /// Redirects the one wall clock this class reads - the moment it stamps on
     /// an outgoing envelope. `AssetChannel::setNowForTest` is the same seam for
@@ -154,6 +156,7 @@ private:
     AssetChannel *m_packing{nullptr};
     WriteQueue *m_writes{nullptr};
     SyncPushChannel *m_push{nullptr};
+    SyncPullChannel *m_pull{nullptr};
     /// D-1. Why the last pack tap did not stick, in one sentence, or empty.
     /// It lives here rather than on the channel because the write does: the
     /// channel decides, the queue takes it, and this is what the screen reads.

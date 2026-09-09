@@ -192,10 +192,15 @@ DayIdentityRow projectRow(const DayIdentityTrip &trip, const QJsonObject &dayJso
     row.date = parsePbDate(dayJson.value(QStringLiteral("date")).toString());
     row.kind = dayJson.value(QStringLiteral("kind")).toString();
     row.portName = dayJson.value(QStringLiteral("place_name")).toString();
+    if (row.portName.isEmpty())
+        row.portName = dayJson.value(QStringLiteral("port_name")).toString();
     row.country = dayJson.value(QStringLiteral("country")).toString();
     row.scope = dayJson.value(QStringLiteral("scope")).toString();
     row.segmentTimeOffsetMin =
         offsetMinutesFrom(dayJson.value(QStringLiteral("segment_time_offset_min")));
+    if (!row.segmentTimeOffsetMin.has_value())
+        row.segmentTimeOffsetMin =
+            offsetMinutesFrom(dayJson.value(QStringLiteral("ship_time_offset_min")));
     // Brief 12 K9, the seven call-time columns, under the locked server names.
     // The clock FORMAT is copied verbatim: normalizing "8:00" here would erase
     // the K5 hide one layer down. Absent reads exactly like empty (K9 rule 2) -

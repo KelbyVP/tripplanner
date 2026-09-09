@@ -563,7 +563,7 @@ describe("comfy-client: the vendored copy tracks the source of truth", () => {
     const paths = defaultPaths()
     assert.equal(path.basename(paths.sourcePath), "comfy-client.js")
     assert.equal(
-      paths.sourcePath.replace(/\\/g, "/").endsWith("kvp-shared/js/comfy-client/comfy-client.js"),
+      paths.sourcePath.replace(/\\/g, "/").endsWith("kvp-shared/ai/js/comfy-client/comfy-client.js"),
       true
     )
     assert.equal(

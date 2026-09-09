@@ -138,6 +138,13 @@ void AssetChannel::persistPackLastGood()
 {
     if (!m_descriptor.pack.cacheWrite)
         return;
+    for (const QJsonValue &val : m_packPlans) {
+        const QJsonObject plan = val.toObject();
+        if (!plan.contains(QStringLiteral("rev")) || !plan.value(QStringLiteral("rev")).isDouble())
+            return;
+        if (!plan.contains(QStringLiteral("item_states")))
+            return;
+    }
     m_descriptor.pack.cacheWrite(m_cacheRoot, m_email, packCacheDoc());
 }
 

@@ -384,6 +384,7 @@ describe("POST /api/tp/sync/push carries packing_plans.item_states", () => {
       traveler: traveler.id,
       status: "active",
       item_states: states,
+      contested_fields: [],
       rev,
     })
   }
@@ -540,6 +541,14 @@ describe("POST /api/tp/sync/push carries packing_plans.item_states", () => {
         "a version holds the map, not the bytes it is stored as"
       )
     }
+  })
+
+  it("returns item_states, numeric rev, and contested_fields on member GET", async () => {
+    const row = await makePlan({ i1: "packed" }, 15)
+    const res = await ctx.sessions.owner.collection("packing_plans").getOne(row.id)
+    assert.deepEqual(res.item_states, { i1: "packed" })
+    assert.equal(typeof res.rev, "number")
+    assert.ok(Array.isArray(res.contested_fields))
   })
 
   it("refuses the collection 020 took the state column off", async () => {

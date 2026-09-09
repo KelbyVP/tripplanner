@@ -163,6 +163,7 @@ private slots:
     void shipTimeOffsetZeroProjectsAsAnEngagedZero();
     void missingShipTimeOffsetIsAbsent();
     void nonNumericShipTimeOffsetIsAbsentAndRowKept();
+    void portNameAndShipTimeOffsetFallbacks();
     // Brief 12 PR 6, seam 1: the seven call-time keys.
     void callWindowProjectsTheSevenServerKeys();
     void aTenderCallCarriesItsThreeDurations();
@@ -357,6 +358,23 @@ void TstDayIdentityProject::nonNumericShipTimeOffsetIsAbsentAndRowKept()
     row = projectRow(escapeTrip(), day, {});
     QVERIFY(!row.segmentTimeOffsetMin.has_value());
     QCOMPARE(row.id, QStringLiteral("day_halifax"));
+}
+
+void TstDayIdentityProject::portNameAndShipTimeOffsetFallbacks()
+{
+    QJsonObject legacyDay;
+    legacyDay.insert(QStringLiteral("id"), QStringLiteral("day_legacy"));
+    legacyDay.insert(QStringLiteral("date"), QStringLiteral("2026-09-28"));
+    legacyDay.insert(QStringLiteral("kind"), QStringLiteral("port"));
+    legacyDay.insert(QStringLiteral("port_name"), QStringLiteral("Funchal"));
+    legacyDay.insert(QStringLiteral("country"), QStringLiteral("Madeira"));
+    legacyDay.insert(QStringLiteral("ship_time_offset_min"), 60);
+
+    const DayIdentityRow row = projectRow(escapeTrip(), legacyDay, {});
+    QCOMPARE(row.portName, QStringLiteral("Funchal"));
+    QCOMPARE(row.portTitle, QStringLiteral("Funchal, Madeira"));
+    QVERIFY(row.segmentTimeOffsetMin.has_value());
+    QCOMPARE(row.segmentTimeOffsetMin.value(), 60);
 }
 
 void TstDayIdentityProject::callWindowProjectsTheSevenServerKeys()

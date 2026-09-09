@@ -30,6 +30,10 @@ tp_add_cpp_test(tst_sync_push_channel tst_sync_push_channel.cpp
     RESOURCES
     LIBRARIES TripPlannerHost
     INCLUDES ${TP_HOST_FAKES})
+tp_add_cpp_test(tst_sync_pull_channel tst_sync_pull_channel.cpp
+    RESOURCES
+    LIBRARIES TripPlannerHost
+    INCLUDES ${TP_HOST_FAKES})
 tp_add_cpp_test(tst_memories_channel tst_memories_channel.cpp
     RESOURCES
     LIBRARIES TripPlannerHost

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import TripPlanner.Skin
 
 // app-spec 4.2, the top bar and the status strip. One component over every
@@ -125,6 +126,19 @@ Column {
             color: bar.statusInk
             font.family: Skin.fontSans
             font.pixelSize: Theme.sp(12)
+        }
+
+        MouseArea {
+            id: statusMouseArea
+            anchors.fill: parent
+            hoverEnabled: true
+            ToolTip.visible: containsMouse || pressed
+            ToolTip.text: Chrome.statusLine.indexOf("\u26A0") !== -1
+                ? qsTr("Sync failed: Unable to reach server. Showing cached data.")
+                : (Chrome.statusLine.indexOf("\u26C5") !== -1
+                    ? qsTr("Offline: Showing cached data.")
+                    : Chrome.statusLine)
+            ToolTip.delay: 300
         }
     }
 }

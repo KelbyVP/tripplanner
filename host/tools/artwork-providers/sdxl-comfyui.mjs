@@ -18,7 +18,7 @@ export const MODEL_ID = "sdxl-illustration-checkpoint + style LoRA"
 /**
  * Graph slots, history parsing, and image-header reading are shared with the
  * KVP Health Tracker. They live in kit/vendor/comfy-client.cjs, a vendored
- * copy of kvp-shared/js/comfy-client/comfy-client.js. Re-export them so this
+ * copy of kvp-shared/ai/js/comfy-client/comfy-client.js. Re-export them so this
  * module keeps the surface its callers and tests already use.
  */
 export const buildGraph = comfy.buildGraph
