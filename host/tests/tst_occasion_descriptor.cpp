@@ -564,7 +564,7 @@ void TstOccasionDescriptor::sixSeedRowsLandReadyAndTheFileIsWritten()
     QCOMPARE(rows.at(0).eyebrow, QStringLiteral("TENDER PORT"));
     QCOMPARE(rows.at(5).name, QStringLiteral("Evening entertainment"));
     // K10: the red return-to-ship row survives the live swap.
-    QCOMPARE(rows.at(3).name, QStringLiteral("Return to ship"));
+    QCOMPARE(rows.at(3).name, QStringLiteral("All aboard"));
     QVERIFY(rows.at(3).critical);
     QVERIFY(!rows.at(5).critical);
     QCOMPARE(channel.occasionSource(), QStringLiteral("live"));
@@ -784,7 +784,7 @@ void TstOccasionDescriptor::theChannelPaintsOneRedRowOnASeededPortDay()
             ++red;
     }
     QCOMPARE(red, 1);
-    QCOMPARE(rows.at(3).name, QStringLiteral("Return to ship"));
+    QCOMPARE(rows.at(3).name, QStringLiteral("All aboard"));
     QVERIFY(rows.at(3).critical);
     QCOMPARE(rows.at(0).name, QStringLiteral("Ashore / tender"));
     QVERIFY(!rows.at(0).critical);

@@ -367,7 +367,7 @@ void TstOccasionRepository::theRepositoryHandsTheDaysAllAboardToTheDiary()
             ++red;
     }
     QCOMPARE(red, 1);
-    QCOMPARE(rows.at(3).name, QStringLiteral("Return to ship"));
+    QCOMPARE(rows.at(3).name, QStringLiteral("All aboard"));
     QVERIFY(rows.at(3).critical);
     // Same kind, 08:00-09:00. Two red rows on one day is the defect K10 names.
     QCOMPARE(rows.at(0).name, QStringLiteral("Ashore / tender"));

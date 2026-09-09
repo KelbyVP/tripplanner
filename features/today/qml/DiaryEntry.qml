@@ -14,6 +14,7 @@ Item {
     required property color timeColor
     required property color nameColor
     required property color meridiemColor
+    property string leaveByNote: ""
 
     height: entry.critical ? Theme.diaryCriticalRowHeight : Theme.diaryRowHeight
 
@@ -78,7 +79,7 @@ Item {
         }
         Text {
             width: parent.width
-            text: entry.note
+            text: entry.leaveByNote.length > 0 ? (entry.leaveByNote + " · " + entry.note) : entry.note
             color: Skin.muted
             font.family: Skin.fontSerif
             font.pixelSize: Theme.sp(14)

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import TripPlanner.Skin
 
-// Page ground is Skin.navy. Numbers come from LeaveBy.
+// Page ground matches the active skin. Numbers and copy come from LeaveBy.
 Item {
     id: leave
     objectName: "leaveByScreen"
@@ -10,53 +10,109 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Skin.navy
+        color: Skin.kraft
+    }
+
+    JournalGrain {
+        anchors.fill: parent
     }
 
     Flickable {
         id: flick
         anchors.fill: parent
         contentWidth: width
-        contentHeight: col.height + 24
+        contentHeight: col.height + 32
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
         Column {
             id: col
             width: flick.width
-            spacing: 0
+            spacing: 12
 
+            // Top Navigation & Header Bar
             Item {
                 width: parent.width
-                height: 28
-                Text {
+                height: 44
+
+                // Top-left prominent Back button
+                MouseArea {
+                    id: backButton
                     anchors.left: parent.left
                     anchors.leftMargin: Theme.pageInset
                     anchors.verticalCenter: parent.verticalCenter
-                    text: LeaveBy.clockLine
-                    color: Skin.frame
-                    font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(11)
-                    font.weight: Font.DemiBold
+                    width: backRow.width + 16
+                    height: 36
+                    onClicked: leave.backRequested()
+
+                    Row {
+                        id: backRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+
+                        Item {
+                            width: 10
+                            height: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            Rectangle {
+                                width: 8
+                                height: 2
+                                radius: 1
+                                color: Skin.ink
+                                rotation: -40
+                                x: 1
+                                y: 3
+                            }
+                            Rectangle {
+                                width: 8
+                                height: 2
+                                radius: 1
+                                color: Skin.ink
+                                rotation: 40
+                                x: 1
+                                y: 8
+                            }
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: LeaveBy.backLabel
+                            color: Skin.ink
+                            font.family: Skin.fontSerif
+                            font.pixelSize: Theme.sp(16)
+                            font.weight: Font.Bold
+                        }
+                    }
                 }
-                // app-spec 5.2's strip sits beside the fix, so a stale screen
-                // says so where the traveller is already reading the clock.
+
+                // Right indicators: Sync chip, fixture banner, position (hidden when "No fix")
                 Row {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.pageInset
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
+
                     Text {
                         text: LeaveBy.syncChip
                         visible: LeaveBy.syncChip !== ""
-                        color: Skin.frame
+                        color: Skin.penRed
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(11)
                         font.weight: Font.DemiBold
                     }
+
+                    Text {
+                        text: LeaveBy.fixtureBanner
+                        visible: LeaveBy.fixtureBanner !== ""
+                        color: Skin.muted
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(10)
+                    }
+
                     Text {
                         text: LeaveBy.positionLabel
-                        color: Skin.frame
+                        visible: LeaveBy.positionLabel !== "" && LeaveBy.positionLabel !== "No fix"
+                        color: Skin.muted
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(11)
                         font.weight: Font.DemiBold
@@ -64,445 +120,455 @@ Item {
                 }
             }
 
+            // Side-by-side Dual Clock Comparison Card
+            Item {
+                width: parent.width
+                height: 40
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: Theme.leaveByCardInset
+                    anchors.rightMargin: Theme.leaveByCardInset
+                    anchors.fill: parent
+                    radius: Skin.radiusCard
+                    color: Skin.card
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 16
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: LeaveBy.clockLine
+                            color: Skin.ink
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(12)
+                            font.weight: Font.DemiBold
+                        }
+
+                        Rectangle {
+                            width: 1
+                            height: 16
+                            color: Skin.rule
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: LeaveBy.deviceClockLine !== ""
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: LeaveBy.deviceClockLine
+                            visible: LeaveBy.deviceClockLine !== ""
+                            color: Skin.muted
+                            font.family: Skin.fontSans
+                            font.pixelSize: Theme.sp(12)
+                        }
+                    }
+                }
+            }
+
+            // Page Title
             Column {
                 x: Theme.leaveByInset
                 width: parent.width - 2 * Theme.leaveByInset
-                spacing: 4
-                topPadding: 8
+                spacing: 2
+
                 Text {
                     text: LeaveBy.liveLine
-                    color: Skin.frame
+                    color: Skin.penRed
                     font.family: Skin.fontSans
-                    font.pixelSize: Theme.sp(12)
+                    font.pixelSize: Theme.sp(10)
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.0
                 }
                 Text {
                     text: LeaveBy.pageTitle
-                    color: Skin.frame
-                    font.family: Skin.fontSans
+                    color: Skin.ink
+                    font.family: Skin.fontSerif
                     font.pixelSize: Theme.sp(22)
                     font.weight: Font.Bold
                 }
             }
 
-            Item { width: parent.width; height: 14 }
-
-            Column {
+            // Consolidated Departure & Travel Card
+            Rectangle {
+                id: departureCard
                 x: Theme.leaveByCardInset
                 width: parent.width - 2 * Theme.leaveByCardInset
-                spacing: 10
+                height: cardCol.implicitHeight + 36
+                radius: Skin.radiusCard
+                color: Skin.card
+                border.color: Skin.rule
+                border.width: 1
 
                 Rectangle {
                     id: leaveByCard
                     objectName: "leaveByCard"
-                    width: parent.width
-                    height: coralCol.implicitHeight + 40
-                    radius: Skin.radiusCard
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 4
                     color: LeaveBy.borderColor
+                    radius: Skin.radiusCard
+                }
 
+                Column {
+                    id: cardCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 18
+                    spacing: 12
+
+                    // Primary Departure Block
                     Column {
-                        id: coralCol
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        width: parent.width
+                        spacing: 4
+
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: LeaveBy.leaveByLabel
-                            color: Skin.frame
+                            color: Skin.penRed
                             font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(10)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 1.2
+                            font.pixelSize: Theme.sp(11)
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1.5
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: LeaveBy.leaveBy
-                            color: Skin.frame
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(36)
-                            font.weight: Font.DemiBold
+                            color: Skin.ink
+                            font.family: Skin.fontSerif
+                            font.pixelSize: Theme.sp(42)
+                            font.weight: Font.Bold
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: LeaveBy.leaveByMeta
                             visible: LeaveBy.leaveByMeta !== ""
-                            color: Skin.frame
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(12)
+                            color: Skin.muted
+                            font.family: Skin.fontSerif
+                            font.pixelSize: Theme.sp(13)
                         }
-                        // K6. A screen with no leave-by says why rather than
-                        // leaving a blank numeral to be read as a zero.
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: LeaveBy.unavailableReason
                             visible: LeaveBy.unavailableReason !== ""
-                            color: Skin.frame
+                            color: Skin.penRed
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(12)
                         }
-                        // K18. A denied alarm permission is a painted state,
-                        // not a log line: a traveller who believes an alarm
-                        // will fire, and gets none, is worse off than one who
-                        // never expected it. Silent when an alarm is standing
-                        // and on a build that raises none.
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: LeaveBy.alarmState
                             visible: LeaveBy.alarmState === "off-no-permission"
-                            color: Skin.frame
+                            color: Skin.penRed
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(11)
                             font.weight: Font.DemiBold
                         }
-                        // app-spec 6.2's subtraction column, behind a disclosure
-                        // so the numeral keeps the card at rest. The affordance
-                        // is a bind, never a literal: the word-budget gate
-                        // measures exactly its budget today.
-                        Text {
-                            id: disclosure
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            property bool open: false
+                    }
 
-                            text: LeaveBy.subtractionLabel
-                            visible: subRepeater.count > 0
-                            color: Skin.frame
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(13)
-                            font.weight: Font.DemiBold
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -10
-                                onClicked: disclosure.open = !disclosure.open
+                    // Rule Divider
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: Skin.rule
+                    }
+
+                    // Step-by-step Subtraction Breakdown
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Row {
+                            width: parent.width
+                            spacing: 6
+
+                            Text {
+                                text: LeaveBy.subtractionLabel
+                                color: Skin.penRed
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
+                                font.weight: Font.Bold
                             }
                         }
-                        Column {
-                            id: subCol
-                            // Sized off the card, never off coralCol: the card's
-                            // own height is coralCol's implicit height, so a
-                            // width read the other way would be a binding loop.
-                            width: leaveByCard.width - 2 * Theme.leaveByCardInset
-                            spacing: 2
-                            visible: disclosure.open && disclosure.visible
-                            Repeater {
-                                id: subRepeater
-                                objectName: "subtractionRows"
-                                model: LeaveBy.subtractionRows
-                                delegate: Item {
-                                    id: subRow
-                                    required property string label
-                                    required property string text
 
-                                    width: subCol.width
-                                    height: 18
-                                    Text {
-                                        anchors.left: parent.left
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: subRow.label
-                                        color: Skin.frame
-                                        font.family: Skin.fontSans
-                                        font.pixelSize: Theme.sp(11)
-                                    }
-                                    Text {
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: subRow.text
-                                        color: Skin.frame
-                                        font.family: Skin.fontSans
-                                        font.pixelSize: Theme.sp(11)
-                                        font.weight: Font.DemiBold
-                                    }
+                        Repeater {
+                            id: subRepeater
+                            objectName: "subtractionRows"
+                            model: LeaveBy.subtractionRows
+                            delegate: Item {
+                                id: subRow
+                                required property string label
+                                required property string text
+                                required property int index
+
+                                width: cardCol.width - 36
+                                height: 20
+
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: subRow.label
+                                    color: Skin.muted
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(12)
+                                    font.weight: subRow.index === 3 ? Font.Bold : Font.Normal
+                                }
+                                Text {
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: subRow.text
+                                    color: Skin.ink
+                                    font.family: Skin.fontSans
+                                    font.pixelSize: Theme.sp(12)
+                                    font.weight: subRow.index === 3 ? Font.Bold : Font.DemiBold
                                 }
                             }
                         }
                     }
-                }
 
-                Rectangle {
-                    width: parent.width
-                    height: locCol.implicitHeight + 28
-                    radius: Skin.radiusCard
-                    color: Skin.ink
+                    // Rule Divider
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: Skin.rule
+                    }
+
+                    // Location, Route & Travel Progress
                     Column {
-                        id: locCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 14
+                        width: parent.width
                         spacing: 6
-                        // K16. The engine names no last-known place yet, so an
-                        // empty title collapses rather than leaving a gap that
-                        // reads as a missing word.
+
                         Text {
                             text: LeaveBy.locationTitle
                             visible: LeaveBy.locationTitle !== ""
-                            height: visible ? implicitHeight : 0
-                            color: Skin.frame
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(14)
+                            color: Skin.ink
+                            font.family: Skin.fontSerif
+                            font.pixelSize: Theme.sp(15)
                             font.weight: Font.Bold
                         }
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             text: LeaveBy.locationMeta
-                            color: Skin.frame
+                            color: Skin.muted
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(12)
                         }
                         Rectangle {
                             id: track
                             width: parent.width
-                            height: 8
-                            radius: 4
+                            height: 6
+                            radius: 3
                             color: Skin.rule
                             Rectangle {
                                 width: track.width * LeaveBy.journeyProgress
                                 height: parent.height
-                                radius: 4
-                                color: Skin.frame
+                                radius: 3
+                                color: Skin.ink
                             }
                         }
                         Text {
                             text: LeaveBy.slackLine
-                            color: Skin.frame
+                            color: Skin.ink
                             font.family: Skin.fontSans
                             font.pixelSize: Theme.sp(11)
                         }
                     }
-                }
 
-                // Brief 14 K17. Nobody has shared, so there is no card - not a
-                // heading over blank space, which reads as a card that failed
-                // to load rather than as a group nobody has joined.
-                Rectangle {
-                    width: parent.width
-                    height: groupCol.implicitHeight + 20
-                    visible: LeaveBy.hasGroup
-                    radius: Skin.radiusCard
-                    color: Skin.card
-                    Column {
-                        id: groupCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 14
-                        spacing: 0
+                    // Primary Action Button
+                    Rectangle {
+                        objectName: "leaveByPrimaryAction"
+                        width: parent.width
+                        height: 42
+                        radius: Skin.radiusCard
+                        color: LeaveBy.borderColor
+
                         Text {
-                            text: LeaveBy.groupTitle
-                            color: Skin.navy
+                            anchors.centerIn: parent
+                            text: LeaveBy.primaryAction
+                            color: Skin.frame
                             font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(10)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 1.0
-                            bottomPadding: 4
+                            font.pixelSize: Theme.sp(14)
+                            font.weight: Font.Bold
                         }
-                        Repeater {
-                            objectName: "groupRows"
-                            model: LeaveBy.groupRows
-                            delegate: Row {
-                                id: groupRow
-                                required property color dotColor
-                                required property string line
+                    }
+                }
+            }
 
-                                width: groupCol.width
-                                spacing: 10
-                                topPadding: 8
-                                bottomPadding: 8
-                                Rectangle {
-                                    width: 10; height: 10; radius: 5
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    color: groupRow.dotColor
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: groupRow.line
-                                    color: Skin.ink
-                                    font.family: Skin.fontSans
-                                    font.pixelSize: Theme.sp(12)
-                                }
+            // Group Positions Section
+            Rectangle {
+                x: Theme.leaveByCardInset
+                width: parent.width - 2 * Theme.leaveByCardInset
+                height: groupCol.implicitHeight + 24
+                visible: LeaveBy.hasGroup
+                radius: Skin.radiusCard
+                color: Skin.card
+                border.color: Skin.rule
+                border.width: 1
+
+                Column {
+                    id: groupCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 14
+                    spacing: 6
+
+                    Text {
+                        text: LeaveBy.groupTitle
+                        color: Skin.ink
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.0
+                    }
+                    Repeater {
+                        objectName: "groupRows"
+                        model: LeaveBy.groupRows
+                        delegate: Row {
+                            id: groupRow
+                            required property color dotColor
+                            required property string line
+
+                            width: groupCol.width
+                            spacing: 10
+                            topPadding: 4
+                            bottomPadding: 4
+                            Rectangle {
+                                width: 8
+                                height: 8
+                                radius: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: groupRow.dotColor
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: groupRow.line
+                                color: Skin.ink
+                                font.family: Skin.fontSans
+                                font.pixelSize: Theme.sp(12)
                             }
                         }
                     }
                 }
+            }
 
-                // Brief 14 K17, K19, K25. Four share slots and the one line a
-                // refused tap paints. It follows the leave-by cue rather than
-                // the card above it: a sea day has nothing to be near or late
-                // for, so it offers no tap at all. The refusal is absent until
-                // something is refused, so the row costs no at-rest word.
-                Column {
-                    id: shareCol
-                    width: parent.width
-                    visible: LeaveBy.hasLeaveBy
-                    spacing: 6
+            // Group Share Action Row
+            Column {
+                id: shareCol
+                x: Theme.leaveByCardInset
+                width: parent.width - 2 * Theme.leaveByCardInset
+                visible: LeaveBy.hasLeaveBy
+                spacing: 6
 
-                    // One slot body, four slots. The label is a bind rather than
-                    // a literal for the same reason subtractionLabel is: the
-                    // word gate counts what a screen paints, and these four are
-                    // the nine words K22 spends.
-                    component ShareSlot: Rectangle {
-                        id: slot
-                        property alias label: caption.text
-                        property string verb
+                component ShareSlot: Rectangle {
+                    id: slot
+                    property alias label: caption.text
+                    property string verb
 
-                        width: (shareCol.width - 24) / 4
-                        height: 34
-                        radius: Skin.radiusCard
-                        color: Skin.card
-                        border.color: Skin.rule
-                        border.width: 1
-                        Text {
-                            id: caption
-                            anchors.centerIn: parent
-                            width: slot.width - 8
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                            color: Skin.navy
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(11)
-                            font.weight: Font.DemiBold
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: LeaveBy.shareStatus(slot.verb)
-                        }
+                    width: (shareCol.width - 24) / 4
+                    height: 32
+                    radius: Skin.radiusCard
+                    color: Skin.card
+                    border.color: Skin.rule
+                    border.width: 1
+
+                    Text {
+                        id: caption
+                        anchors.centerIn: parent
+                        width: slot.width - 6
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        color: Skin.ink
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(10)
+                        font.weight: Font.DemiBold
                     }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: LeaveBy.shareStatus(slot.verb)
+                    }
+                }
 
-                    Row {
-                        width: parent.width
-                        spacing: 8
-                        ShareSlot {
-                            label: LeaveBy.shareHeadingBackLabel
-                            verb: "heading_back"
-                        }
-                        ShareSlot {
-                            label: LeaveBy.shareAtPierLabel
-                            verb: "at_pier"
-                        }
-                        ShareSlot {
-                            label: LeaveBy.shareStillOutLabel
-                            verb: "still_out"
-                        }
-                        ShareSlot {
-                            label: LeaveBy.shareStopLabel
-                            verb: "stopped"
-                        }
+                Row {
+                    width: parent.width
+                    spacing: 8
+                    ShareSlot {
+                        label: LeaveBy.shareHeadingBackLabel
+                        verb: "heading_back"
+                    }
+                    ShareSlot {
+                        label: LeaveBy.shareAtPierLabel
+                        verb: "at_pier"
+                    }
+                    ShareSlot {
+                        label: LeaveBy.shareStillOutLabel
+                        verb: "still_out"
+                    }
+                    ShareSlot {
+                        label: LeaveBy.shareStopLabel
+                        verb: "stopped"
+                    }
+                }
+                Text {
+                    width: parent.width
+                    text: LeaveBy.shareRefusalLine
+                    visible: text.length > 0
+                    wrapMode: Text.WordWrap
+                    color: Skin.penRed
+                    font.family: Skin.fontSans
+                    font.pixelSize: Theme.sp(11)
+                }
+            }
+
+            // Port Agent Standby Card
+            Rectangle {
+                x: Theme.leaveByCardInset
+                width: parent.width - 2 * Theme.leaveByCardInset
+                height: standCol.implicitHeight + 20
+                visible: LeaveBy.portAgent !== ""
+                radius: Skin.radiusCard
+                color: Skin.card
+                border.color: Skin.rule
+                border.width: 1
+
+                Column {
+                    id: standCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 12
+                    spacing: 2
+
+                    Text {
+                        text: LeaveBy.standbyTitle
+                        color: Skin.ink
+                        font.family: Skin.fontSans
+                        font.pixelSize: Theme.sp(11)
+                        font.weight: Font.Bold
                     }
                     Text {
-                        width: parent.width
-                        text: LeaveBy.shareRefusalLine
-                        visible: text.length > 0
-                        wrapMode: Text.WordWrap
-                        color: Skin.penRed
+                        text: LeaveBy.standbyMeta
+                        color: Skin.muted
                         font.family: Skin.fontSans
                         font.pixelSize: Theme.sp(11)
                     }
-                }
-
-                Rectangle {
-                    width: parent.width
-                    height: standCol.implicitHeight + 28
-                    radius: Skin.radiusCard
-                    color: Skin.ink
-                    border.color: Skin.muted
-                    border.width: 1
-                    Column {
-                        id: standCol
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: LeaveBy.standbyTitle
-                            color: Skin.frame
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(13)
-                            font.weight: Font.Bold
-                        }
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: LeaveBy.standbyMeta
-                            color: Skin.frame
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(12)
-                        }
-                        // K11. The agent the curated pack names for this port,
-                        // and nothing when it names none.
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: LeaveBy.portAgent
-                            visible: LeaveBy.portAgent !== ""
-                            color: Skin.frame
-                            font.family: Skin.fontSans
-                            font.pixelSize: Theme.sp(12)
-                            font.weight: Font.DemiBold
-                        }
-                    }
-                }
-
-                // R5. One control, and the engine decides what it says: a taxi
-                // against a live alert, otherwise the walk back.
-                Rectangle {
-                    objectName: "leaveByPrimaryAction"
-                    width: parent.width
-                    height: 44
-                    radius: Skin.radiusCard
-                    color: Skin.card
                     Text {
-                        anchors.centerIn: parent
-                        text: LeaveBy.primaryAction
-                        color: Skin.navy
+                        text: LeaveBy.portAgent
+                        color: Skin.ink
                         font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(14)
-                        font.weight: Font.Bold
-                    }
-                }
-
-                Item {
-                    width: parent.width
-                    height: 36
-                    Text {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: LeaveBy.backLabel
-                        color: Skin.frame
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(14)
+                        font.pixelSize: Theme.sp(12)
                         font.weight: Font.DemiBold
-                        MouseArea {
-                            anchors.fill: parent
-                            anchors.margins: -8
-                            onClicked: leave.backRequested()
-                        }
-                    }
-                    Text {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: LeaveBy.fixtureBanner
-                        color: Skin.frame
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(10)
                     }
                 }
-
-                // K16. The phone's own clock at the foot, so the traveller can
-                // see which of the two the numeral above is in. Absent under
-                // look-lock, where a running clock would move every screenshot.
-                Item {
-                    width: parent.width
-                    height: LeaveBy.deviceClockLine === "" ? 0 : 18
-                    Text {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: LeaveBy.deviceClockLine
-                        visible: LeaveBy.deviceClockLine !== ""
-                        color: Skin.frame
-                        font.family: Skin.fontSans
-                        font.pixelSize: Theme.sp(10)
-                    }
-                }
-
-                Item { width: parent.width; height: 8 }
             }
+
+            Item { width: parent.width; height: 16 }
         }
     }
 }

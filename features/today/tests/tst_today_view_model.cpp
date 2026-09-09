@@ -3535,12 +3535,13 @@ void TstTodayViewModel::lastGoodPaintsSixSeedRowsAndKeepsTheReturnRowRed()
     QCOMPARE(first->start, QStringLiteral("08:00"));
     QCOMPARE(first->dayId, kDiaryDayId);
 
-    // K10: the return-to-ship row is still red after the swap.
-    const int returnRow = rowOfName(vm.occasions(), QStringLiteral("Return to ship"));
+    // K10: the return-to-ship row is promoted to All aboard and is still red.
+    const int returnRow = rowOfName(vm.occasions(), QStringLiteral("All aboard"));
     QVERIFY(returnRow >= 0);
     const SkinTokens &tokens = SkinController::instance()->tokens();
     QCOMPARE(roleAt(vm.occasions(), returnRow, "critical").toBool(), true);
     QCOMPARE(roleAt(vm.occasions(), returnRow, "nameColor").value<QColor>(), tokens.penRed);
+    QCOMPARE(roleAt(vm.occasions(), returnRow, "time").toString(), QStringLiteral("4:30 PM"));
     const int dinnerRow = rowOfName(vm.occasions(), QStringLiteral("Dinner onboard"));
     QCOMPARE(roleAt(vm.occasions(), dinnerRow, "critical").toBool(), false);
     // And it is the ONLY red row: the ashore leg shares kind `transit` but
@@ -3617,10 +3618,10 @@ void TstTodayViewModel::aSameDayRefreshKeepsTheSelectedOccasionById()
 
     TodayViewModel vm(nullptr);
     vm.setTripRepository(&repo);
-    const int returnRow = rowOfName(vm.occasions(), QStringLiteral("Return to ship"));
+    const int returnRow = rowOfName(vm.occasions(), QStringLiteral("All aboard"));
     QCOMPARE(returnRow, 3);
     vm.setSelectedOccasion(returnRow);
-    QCOMPARE(vm.detailName(), QStringLiteral("Return to ship"));
+    QCOMPARE(vm.detailName(), QStringLiteral("All aboard"));
 
     // K22: a silent 60 s refresh must not close an open sheet. The curator
     // cancelled the excursion, so the kept row moves up one index - the ViewModel
@@ -3632,7 +3633,7 @@ void TstTodayViewModel::aSameDayRefreshKeepsTheSelectedOccasionById()
 
     QCOMPARE(vm.occasions()->rowCount(), 5);
     QCOMPARE(vm.selectedOccasion(), 2);
-    QCOMPARE(vm.detailName(), QStringLiteral("Return to ship"));
+    QCOMPARE(vm.detailName(), QStringLiteral("All aboard"));
 }
 
 void TstTodayViewModel::aVisibleDayChangeResetsTheSelection()
@@ -3699,13 +3700,13 @@ void TstTodayViewModel::aKeptSelectionReEnsuresItsOwnOccasionArt()
     TodayViewModel vm(nullptr);
     vm.setTripRepository(&repo);
     vm.setSelectedOccasion(3);
-    QCOMPARE(vm.detailName(), QStringLiteral("Return to ship"));
+    QCOMPARE(vm.detailName(), QStringLiteral("All aboard"));
 
     // The sheet was opened before any channel existed, so nothing has asked for
     // that row's art yet.
     const QString subject = ArtworkEnsure::occasionSubjectKey(
         overlayHalifax().date, QStringLiteral("15:00"),
-        QStringLiteral("Return to ship"));
+        QStringLiteral("All aboard"));
     vm.setArtworkChannel(&channel);
     vm.setBaseUrl(QStringLiteral("http://artwork-channel.test"));
     QVERIFY(!sawSubjectKey(fake, subject));

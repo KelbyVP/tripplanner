@@ -186,7 +186,21 @@ QVector<Occasion> mapOccasions(QVector<OccasionDraft> drafts)
     rows.reserve(drafts.size());
     for (int i = 0; i < drafts.size(); ++i) {
         rows.append(paintedRow(drafts.at(i)));
-        rows.last().critical = (i == critical);
+        const bool isCritical = (i == critical);
+        rows.last().critical = isCritical;
+        if (isCritical && matchesAllAboard(drafts.at(i).end, drafts.at(i).allAboard)) {
+            const QString allAboardTime = OccasionMapper::formatShipTime(drafts.at(i).allAboard);
+            if (!allAboardTime.isEmpty()) {
+                rows.last().time = allAboardTime;
+                rows.last().clock = clockOf(rows.last().time);
+                rows.last().meridiem = meridiemOf(rows.last().time);
+            }
+            rows.last().name = QStringLiteral("All aboard");
+            if (rows.last().eyebrow.isEmpty())
+                rows.last().eyebrow = QStringLiteral("RETURN TO SHIP");
+            if (rows.last().note.isEmpty() || rows.last().note == QStringLiteral("casual"))
+                rows.last().note = QStringLiteral("Gangway closes · ship departs");
+        }
     }
     return rows;
 }

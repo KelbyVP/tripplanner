@@ -12,6 +12,7 @@ Item {
     property bool hasLeaveBy: false
     property string leaveByLabel: ""
     property string leaveBy: ""
+    property string leaveByMeta: ""
     // AppFrame reparents ReviewBanner here so the banner sits on Today, never
     // as an overlay sibling that covers journalLine / leaveByCue.
     readonly property alias bannerSlot: bannerSlotItem
@@ -263,9 +264,16 @@ Item {
 
                         delegate: DiaryEntry {
                             width: entries.width
+                            leaveByNote: (critical && screen.hasLeaveBy && screen.leaveBy.length > 0)
+                                ? (screen.leaveByLabel + " " + screen.leaveBy)
+                                : ""
                             onActivated: {
-                                Today.selectedOccasion = index
-                                detailSheet.openFrom(this)
+                                if (critical && screen.hasLeaveBy) {
+                                    screen.leaveByRequested()
+                                } else {
+                                    Today.selectedOccasion = index
+                                    detailSheet.openFrom(this)
+                                }
                             }
                         }
                     }

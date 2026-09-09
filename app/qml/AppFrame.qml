@@ -241,6 +241,7 @@ Item {
             hasLeaveBy: LeaveBy.hasLeaveBy
             leaveByLabel: LeaveBy.leaveByLabel
             leaveBy: LeaveBy.leaveBy
+            leaveByMeta: LeaveBy.leaveByMeta
             onLeaveByRequested: frame.leaveByOpen = true
             ReviewBanner {
                 parent: todayScreen.bannerSlot

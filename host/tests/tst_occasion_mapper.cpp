@@ -760,11 +760,12 @@ void TstOccasionMapper::itemsMapThroughTheSameRules()
     const Occasion &row = mapped.at(1);
     QCOMPARE(row.id, QStringLiteral("o-return"));
     QCOMPARE(row.dayId, kDay);
-    QCOMPARE(row.time, QStringLiteral("3:00 PM"));
+    QCOMPARE(row.name, QStringLiteral("All aboard"));
+    QCOMPARE(row.time, QStringLiteral("4:30 PM"));
     QCOMPARE(row.start, QStringLiteral("15:00"));
     QCOMPARE(row.end, QStringLiteral("16:30"));
     QCOMPARE(row.kind, QStringLiteral("transit"));
-    QCOMPARE(row.note, QStringLiteral("casual"));
+    QCOMPARE(row.note, QStringLiteral("Gangway closes · ship departs"));
     QCOMPARE(row.eyebrow, QStringLiteral("BACK ABOARD"));
     QCOMPARE(row.detail, QStringLiteral("The gangway closes early today."));
     QVERIFY(row.critical);
