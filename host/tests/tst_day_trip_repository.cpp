@@ -44,7 +44,7 @@ private slots:
     void firstConfiguredReadStartsOneRefreshAndNoMore();
     void liveRowsBecomeTheVisibleDayAndTagTheSourceLive();
     void liveRowsCarryTheJournalChromeAndEmptyTheBanner();
-    void liveRowsWithoutVehicleNameFallBackToFixture();
+    void liveRowsWithoutVehicleNameLeaveVehicleNameEmpty();
     void liveRowCarriesShipTimeOffsetAndScope();
     void liveRowWithoutAServerOffsetLeavesItAbsent();
     void lastGoodRowsTagTheSourceLastGoodOnAFailedFetch();
@@ -379,7 +379,7 @@ void TstDayTripRepository::liveRowsCarryTheJournalChromeAndEmptyTheBanner()
     QCOMPARE(repo.visibleDay()->dayNumber, 3);
 }
 
-void TstDayTripRepository::liveRowsWithoutVehicleNameFallBackToFixture()
+void TstDayTripRepository::liveRowsWithoutVehicleNameLeaveVehicleNameEmpty()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -399,8 +399,9 @@ void TstDayTripRepository::liveRowsWithoutVehicleNameFallBackToFixture()
     (void)repo.snapshot();
     QTRY_COMPARE(repo.source(), Source::Live);
 
-    // Vehicle name falls back to fixture's shipShortName ("Escape")
-    QCOMPARE(repo.snapshot().visible.shipShortName, QStringLiteral("Escape"));
+    // K-12: without segments, live rows have no vehicle name; never fall back to fixture
+    QVERIFY(repo.snapshot().visible.shipShortName.isEmpty());
+    QVERIFY(repo.visibleDay()->vehicleName.isEmpty());
 }
 
 void TstDayTripRepository::liveRowCarriesShipTimeOffsetAndScope()

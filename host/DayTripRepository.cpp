@@ -38,7 +38,7 @@ const int kPrefetchDayCap = 17;
 /// An unusable clock stays ABSENT rather than becoming 0: 00:00 is midnight,
 /// not "no time given" (C13's shape one column over). The three durations copy
 /// straight through, because a duration's zero is a real answer.
-DayRow rowFrom(const DayIdentityRow &row)
+DayRow rowFrom(const DayIdentityRow &row, int dayCount = 0)
 {
     DayRow out;
     out.date = row.date;
@@ -47,6 +47,8 @@ DayRow rowFrom(const DayIdentityRow &row)
     out.country = row.country;
     out.portTitle = row.portTitle;  // composed by projection, K11
     out.dayNumber = row.dayNumber;  // from trips.start, K10
+    out.dayCount = dayCount;
+    out.vehicleName = row.vehicleName;
     out.segmentTimeOffsetMin = row.segmentTimeOffsetMin;
     out.tender = row.tender;
     out.tenderOutMin = row.tenderOutMin;
@@ -172,10 +174,11 @@ QVector<DayRow> DayTripRepository::days() const
     const QVector<DayIdentityRow> rows = identityDays();
     if (rows.isEmpty())
         return m_fixture->days();
+    const int count = trip().dayCount;
     QVector<DayRow> out;
     out.reserve(rows.size());
     for (const DayIdentityRow &row : rows)
-        out.append(rowFrom(row));
+        out.append(rowFrom(row, count));
     return out;
 }
 
@@ -670,7 +673,8 @@ void DayTripRepository::rebuild()
     if (index < 0)
         index = 0; // K8 last leg: the first day in the active list
     m_selected = rows.at(index).date;
-    m_day = rowFrom(rows.at(index));
+    const DayIdentityTrip trip = m_identity->identitySnapshot().trip;
+    m_day = rowFrom(rows.at(index), trip.dayCount);
     m_dayAllAboard = rows.at(index).allAboardHhmm;
     m_hasDay = true;
     m_snapshot.canGoPrev = index > 0;
@@ -688,14 +692,11 @@ void DayTripRepository::rebuild()
     // them, and after 021 it says nothing at all. `shipShortName` keeps its
     // name here because that is the fixture key and the FrameChrome input, and
     // renaming it would force a look-lock re-capture for no painted change.
-    const DayIdentityTrip trip = m_identity->identitySnapshot().trip;
     m_snapshot.visible.date = m_day.date;
     m_snapshot.visible.dayKind = m_day.kind;
     m_snapshot.visible.portTitle = m_day.portTitle;
     m_snapshot.visible.dayNumber = m_day.dayNumber;
     m_snapshot.visible.shipShortName = rows.at(index).vehicleName;
-    if (m_snapshot.visible.shipShortName.isEmpty() && m_fixture)
-        m_snapshot.visible.shipShortName = m_fixture->snapshot().visible.shipShortName;
     m_snapshot.visible.dayCount = trip.dayCount;
     m_snapshot.visible.liveDate = m_identity->identitySnapshot().liveDate;
     m_snapshot.visible.label.clear(); // K10

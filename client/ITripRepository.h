@@ -65,6 +65,8 @@ struct DayRow {
     QString country;
     QString portTitle;
     int dayNumber{0};
+    int dayCount{0};
+    QString vehicleName;
     std::optional<int> segmentTimeOffsetMin;
     std::optional<int> allAboardMin;
     std::optional<int> arrivalMin;
@@ -99,6 +101,8 @@ inline DayRow dayRowFrom(const TripData &data)
     row.slackMinutes = data.slackMinutes;
     row.portTitle = data.portTitle;
     row.dayNumber = data.dayNumber;
+    row.dayCount = data.dayCount;
+    row.vehicleName = data.shipShortName;
     const int comma = data.portTitle.indexOf(QLatin1Char(','));
     if (comma < 0) {
         row.portName = data.portTitle;

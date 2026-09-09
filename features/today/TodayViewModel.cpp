@@ -547,18 +547,18 @@ QString TodayViewModel::journalLine() const
     const DayRow *day = visibleDayRow();
     if (!day)
         return QString();
-    const TripData &trip = m_repo->snapshot().visible;
-    const QString ship = trip.shipShortName.trimmed();
+    const QString ship = day->vehicleName.trimmed();
+    const int dayCount = day->dayCount > 0 ? day->dayCount : m_repo->snapshot().visible.dayCount;
     if (ship.isEmpty()) {
         return QStringLiteral("Day %1 of %2")
             .arg(day->dayNumber)
-            .arg(trip.dayCount);
+            .arg(dayCount);
     }
     return QStringLiteral("%1 %2 day %3 of %4")
         .arg(ship)
         .arg(kMiddleDot)
         .arg(day->dayNumber)
-        .arg(trip.dayCount);
+        .arg(dayCount);
 }
 
 QString TodayViewModel::stampPlace() const
