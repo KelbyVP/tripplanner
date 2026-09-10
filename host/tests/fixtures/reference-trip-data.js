@@ -47,7 +47,7 @@ export const DAY_DEFS = [
   { date: "2026-10-02", kind: "sea", place_name: "Atlantic crossing", country: "", currency: "" },
   { date: "2026-10-03", kind: "sea", place_name: "Atlantic crossing", country: "", currency: "" },
   { date: "2026-10-04", kind: "port", place_name: "Ponta Delgada", country: "Portugal", currency: "EUR" },
-  { date: "2026-10-05", kind: "sea", place_name: "", country: "", currency: "" },
+  { date: "2026-10-05", kind: "sea", place_name: "Atlantic crossing", country: "", currency: "" },
   { date: "2026-10-06", kind: "port", place_name: "Madeira", country: "Portugal", currency: "EUR" },
   { date: "2026-10-07", kind: "port", place_name: "Gibraltar", country: "UK territory", currency: "GBP" },
   { date: "2026-10-08", kind: "port", place_name: "Motril", country: "Spain", currency: "EUR" },

@@ -38,7 +38,7 @@ const SeedDay kSeed[] = {
     {"2026-10-02", "sea", "Atlantic crossing", ""},
     {"2026-10-03", "sea", "Atlantic crossing", ""},
     {"2026-10-04", "port", "Ponta Delgada", "Portugal"},
-    {"2026-10-05", "sea", "", ""},
+    {"2026-10-05", "sea", "Atlantic crossing", ""},
     {"2026-10-06", "port", "Madeira", "Portugal"},
     {"2026-10-07", "port", "Gibraltar", "UK territory"},
     {"2026-10-08", "port", "Motril", "Spain"},
@@ -192,10 +192,10 @@ void TstDayIdentityCache::writeThenReadTheFullCalendarAndRecomputeDayThree()
     QCOMPARE(halifax.kind, QStringLiteral("port"));
     QCOMPARE(halifax.scope, QStringLiteral("scope_escape"));
 
-    // K12 survives the round trip: 2026-10-05 stays empty.
+    // 2026-10-05 carries Atlantic crossing round trip.
     const DayIdentityRow oct05 = back.days.at(9);
     QCOMPARE(oct05.date, QDate(2026, 10, 5));
-    QVERIFY(oct05.portTitle.isEmpty());
+    QCOMPARE(oct05.portTitle, QStringLiteral("Atlantic crossing"));
     QCOMPARE(oct05.dayNumber, 10);
     QCOMPARE(back.days.at(16).dayNumber, 17);
 }

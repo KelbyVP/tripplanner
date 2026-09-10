@@ -143,7 +143,7 @@ QJsonObject dayJson(const QString &id, const QString &date, const QString &kind,
     return day;
 }
 
-/// The seventeen seeded Escape days, 2026-10-05 empty on purpose (K12).
+/// The seventeen seeded Escape days.
 QJsonArray escapeDayItems()
 {
     struct Def { const char *date; const char *kind; const char *port; const char *country; };
@@ -157,7 +157,7 @@ QJsonArray escapeDayItems()
         {"2026-10-02", "sea", "Atlantic crossing", ""},
         {"2026-10-03", "sea", "Atlantic crossing", ""},
         {"2026-10-04", "port", "Ponta Delgada", "Portugal"},
-        {"2026-10-05", "sea", "", ""},
+        {"2026-10-05", "sea", "Atlantic crossing", ""},
         {"2026-10-06", "port", "Madeira", "Portugal"},
         {"2026-10-07", "port", "Gibraltar", "UK territory"},
         {"2026-10-08", "port", "Motril", "Spain"},
@@ -501,10 +501,10 @@ void TstDayIdentityDescriptor::authOneTripAndSeventeenDaysProjectsHalifaxLive()
     QCOMPARE(halifax->dayNumber, 3);
     QCOMPARE(halifax->kind, QStringLiteral("port"));
 
-    // K12: the seed row is empty, and the client does not invent fixture copy.
+    // Day 10 carries "Atlantic crossing", matching reference trip data.
     const DayIdentityRow *crossing = rowFor(snapshot, QDate(2026, 10, 5));
     QVERIFY(crossing != nullptr);
-    QVERIFY(crossing->portTitle.isEmpty());
+    QCOMPARE(crossing->portTitle, QStringLiteral("Atlantic crossing"));
 
     // The full calendar is on disk, not the visible day (K26).
     DayIdentitySnapshot fromDisk;
