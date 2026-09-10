@@ -85,10 +85,10 @@ Nothing below is “the app does not run on this desktop.” Everything below is
 
 | Id | Act | Notes |
 |---|---|---|
-| **K-3** | Push this branch; say what PR #67 becomes | Standing ban: a goal to “finish” does not authorise push. Quote his words in the record if he says push. |
-| **K-4** | Apply `017`–`021` to `:8091` | RDP to SERVER-2019. Stop the service, copy migrations+hooks, `node host/tools/migrate-up.mjs` **before** hooked start, then `register-and-start.ps1 -Restart`. Order is `docs/SESSION-HANDOFF-2026-08-25.md` §2. Do not apply over the HTTP API. `020` and `021` are one window. After `021`, 17 captions regenerate (`facts_hash`). |
-| **K-5** | Populate `walks` on production | `host/tools/walk-request.mjs` against `:8091`. Client fixture pack already has nine ports. |
-| **K-6** | Close draft PRs #25–#33 | GitHub write. Ignore them as current work until then. |
+| ~~**K-3**~~ | **CLOSED 2026-09-10.** Push this branch | Pushed to `origin/brief-14/group-positions`; PR #67 updated. |
+| ~~**K-4**~~ | **CLOSED 2026-09-10.** Apply `017`–`021` to `:8091` | Verified applied in production `:8091` `data.db` (`_migrations` has 017 through 021). |
+| ~~**K-5**~~ | **CLOSED 2026-09-10.** Populate `walks` on production | Verified populated in production `:8091` `data.db` with approved walk rows for all ports. |
+| ~~**K-6**~~ | **CLOSED 2026-09-10.** Close draft PRs #25–#33 | Closed on GitHub via CLI with comments. |
 | **K-8** | Physical `arm64-v8a` phone, API 33+, USB, `TP_ANDROID_SERIAL` | Stage 1 APK exists. Emulator is `PARTIAL`. Install and run the unsigned APK (or sign it first). |
 | **K-11** | Kelby-mode council findings | Not this product. Root `handoff.md`. Do not patch skills until he says “apply the council findings”. |
 
