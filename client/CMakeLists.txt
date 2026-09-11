@@ -192,6 +192,7 @@ qt_add_qml_module(TripPlannerMoney
         QtQuick
         TripPlanner.Skin
     QML_FILES
+        qml/money/MoneyScreen.qml
         qml/money/CashEnvelopeCard.qml
         qml/money/GlyphChip.qml
         qml/money/ExchangeRateCard.qml

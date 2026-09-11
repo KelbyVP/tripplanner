@@ -8,6 +8,7 @@ import TripPlanner.Ports
 import TripPlanner.Pack
 import TripPlanner.Memories
 import TripPlanner.Screening
+import TripPlanner.Money
 import TripPlanner.Skin
 
 // The phone shell: one tab stack over one bottom nav. Leave-by is a stack
@@ -174,12 +175,15 @@ Item {
                                         Pack.refresh()
                                     if (pageLoader.current && pageLoader.modelData.page === "memories")
                                         Memories.refresh()
+                                    if (pageLoader.current && pageLoader.modelData.page === "money")
+                                        Money.refresh()
                                 }
                                 active: pageLoader.current || pageLoader.everVisited
 
                                 sourceComponent: pageLoader.modelData.page === "today" ? todayPage
                                                  : pageLoader.modelData.page === "ports" ? portsPage
                                                  : pageLoader.modelData.page === "pack" ? packPage
+                                                 : pageLoader.modelData.page === "money" ? moneyPage
                                                  : pageLoader.modelData.page === "memories" ? memoriesPage
                                                  : stubPage
 
@@ -265,6 +269,11 @@ Item {
     Component {
         id: packPage
         PackScreen {}
+    }
+
+    Component {
+        id: moneyPage
+        MoneyScreen {}
     }
 
     Component {
