@@ -3,6 +3,7 @@ add_subdirectory(speech)
 enable_language(C)
 
 qt_add_library(TripPlannerClient STATIC
+    PortAgentDirectory.cpp
     JsonFileStore.cpp
     FixtureRepository.cpp
     FixtureTrip.cpp
@@ -16,6 +17,10 @@ qt_add_library(TripPlannerClient STATIC
     DestinationModel.cpp
     LayoutService.cpp
     ActionRegistry.cpp
+    prepare/PrepareViewModel.cpp
+    CurrencyConverterService.cpp
+    PortPhrasebookService.cpp
+    ShipClockHorizonService.cpp
     FrameViewModel.cpp
     store/CaptureSchema.cpp
     store/CaptureIndexImport.cpp
@@ -89,8 +94,29 @@ target_link_libraries(TripPlannerPorts PUBLIC
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 tp_forbid_network(TripPlannerPorts)
 
+qt_add_library(TripPlannerPlan STATIC
+    PlanViewModel.cpp
+)
+target_include_directories(TripPlannerPlan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(TripPlannerPlan PUBLIC
+    TripPlannerClient
+    TripPlannerKit
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+tp_forbid_network(TripPlannerPlan)
+
+qt_add_library(TripPlannerMoney STATIC
+    money/money_view_model.cpp
+)
+target_include_directories(TripPlannerMoney PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(TripPlannerMoney PUBLIC
+    TripPlannerClient
+    Qt6::Core Qt6::Gui Qt6::Qml)
+tp_forbid_network(TripPlannerMoney)
+
 qt_add_library(TripPlannerPack STATIC
     PackViewModel.cpp
+    pack/LuggageBalanceCalculator.cpp
+    pack/PortClimateAdvisoryService.cpp
 )
 target_include_directories(TripPlannerPack PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerPack PUBLIC
@@ -101,6 +127,7 @@ tp_forbid_network(TripPlannerPack)
 qt_add_library(TripPlannerMemories STATIC
     memories/MemoriesViewModel.cpp
     memories/BannerPolicy.cpp
+    memories/VoyageStatsService.cpp
 )
 target_include_directories(TripPlannerMemories PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -146,6 +173,14 @@ qt_add_qml_module(TripPlannerPorts
         TripPlanner.Skin
     QML_FILES
         qml/PortsScreen.qml
+)
+
+qt_add_qml_module(TripPlannerPlan
+    URI TripPlanner.Plan
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        TripPlanner.Skin
 )
 
 qt_add_qml_module(TripPlannerPack

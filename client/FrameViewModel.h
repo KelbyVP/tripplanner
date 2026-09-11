@@ -34,7 +34,7 @@ class FrameViewModel : public QObject
 
     Q_PROPERTY(QString tripLine READ tripLine NOTIFY frameChanged)
     Q_PROPERTY(bool tripIsButton READ tripIsButton NOTIFY frameChanged)
-    Q_PROPERTY(QString scopeLabel READ scopeLabel NOTIFY frameChanged)
+    Q_PROPERTY(QString scopeLabel READ scopeLabel NOTIFY scopeLabelChanged)
     Q_PROPERTY(bool scopeLocked READ scopeLocked NOTIFY frameChanged)
     Q_PROPERTY(QString badgeText READ badgeText NOTIFY frameChanged)
     Q_PROPERTY(QString statusLine READ statusLine NOTIFY frameChanged)
@@ -70,6 +70,7 @@ public:
 
 signals:
     void frameChanged();
+    void scopeLabelChanged();
 
 private:
     void applySnapshot();

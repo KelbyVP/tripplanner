@@ -17,3 +17,6 @@ tp_add_cpp_test(tst_look_lock_plates tst_look_lock_plates.cpp
     RESOURCES
     LIBRARIES TripPlannerLeaveBy
     INCLUDES ${TP_LEAVEBY_FAKES})
+
+tp_add_cpp_test(tst_route_metrics tst_route_metrics.cpp
+    LIBRARIES TripPlannerLeaveBy)

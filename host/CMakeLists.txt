@@ -16,6 +16,7 @@ set(TP_SOURCES
     DayTripRepository.cpp
     SyncPushChannel.cpp
     SyncPullChannel.cpp
+    DeviceRegisterChannel.cpp
 )
 qt_add_library(TripPlannerHost STATIC ${TP_SOURCES})
 target_include_directories(TripPlannerHost PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

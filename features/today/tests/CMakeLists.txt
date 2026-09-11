@@ -14,6 +14,8 @@ tp_add_cpp_test(tst_hero_chrome tst_hero_chrome.cpp
     INCLUDES ${TP_TODAY_FAKES})
 tp_add_cpp_test(tst_ashore_window tst_ashore_window.cpp
     LIBRARIES TripPlannerToday)
+tp_add_cpp_test(tst_occasion_filter tst_occasion_filter.cpp
+    LIBRARIES TripPlannerToday)
 
 tp_add_qml_test(tst_qml_today
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"

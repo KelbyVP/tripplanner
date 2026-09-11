@@ -178,12 +178,23 @@ public:
     /// is the truth of it rather than a shortcut: the server answers per row.
     static QString writeIdFor(const QString &collection, const QString &uuid);
 
+    /// Updates the baseline for a row from a remote push.
+    void applyRemote(const QString &collection, const QString &uuid, int remoteRev, const QJsonObject &remoteValues);
+    int baseRev(const QString &collection, const QString &uuid) const;
+    QJsonObject baseValues(const QString &collection, const QString &uuid) const;
+
 private:
     QString refuse(const QString &reason);
+
+    struct BaselineEntry {
+        int rev{0};
+        QJsonObject values;
+    };
 
     const kvp::sync::CollectionRegistry &m_registry;
     kvp::sync::OfflineQueue m_queue;
     QString m_deviceId;
     QString m_userId;
     QString m_refusal;
+    QHash<QString, BaselineEntry> m_baselines;
 };

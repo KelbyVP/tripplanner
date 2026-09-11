@@ -21,7 +21,10 @@ private slots:
     void theStatusStripFollowsTheSyncState();
     void aRepositoryChangeRepaintsTheFrame();
     void detachingTheRepositoryClearsTheFrame();
-    void theScopeChipStaysAbsentUntilAScopeArrives();
+    void anEmptyTripProducesAnEmptyScopeLabel();
+    void theScopeLabelComesFromTheVisibleDayScope();
+    void theScopeLabelStaysEmptyWhenScopeIsEmpty();
+    void settingTheScopeEmitsScopeLabelChanged();
     void theBellFollowsTheUnreadCount();
     void anIdenticalSnapshotEmitsNothing();
 };
@@ -129,17 +132,61 @@ void TstFrameViewModel::detachingTheRepositoryClearsTheFrame()
     QCOMPARE(frame.tripLine(), QString());
 }
 
-void TstFrameViewModel::theScopeChipStaysAbsentUntilAScopeArrives()
+void TstFrameViewModel::anEmptyTripProducesAnEmptyScopeLabel()
 {
-    // No scope row reaches the client until the adopted store lands (steps
-    // 3.5 / 5.1). An invented chip would state a privacy boundary that does
-    // not exist, which app-spec 4.3 forbids.
     FakeTripRepository repo;
-    repo.setVisible(escapeDaySix());
+    TripData data;
+    repo.setVisible(data);
     FrameViewModel frame(nullptr);
     frame.setTripRepository(&repo);
     QCOMPARE(frame.scopeLabel(), QString());
-    QVERIFY(!frame.scopeLocked());
+}
+
+void TstFrameViewModel::theScopeLabelComesFromTheVisibleDayScope()
+{
+    FakeTripRepository repo;
+    TripData data = escapeDaySix();
+    data.label = QStringLiteral("Fixture Label");
+    repo.setVisible(data);
+    DayRow row = dayRowFrom(data);
+    row.scope = QStringLiteral("Private Scope");
+    repo.setVisibleRow(row);
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QCOMPARE(frame.scopeLabel(), QStringLiteral("Private Scope"));
+}
+
+void TstFrameViewModel::theScopeLabelStaysEmptyWhenScopeIsEmpty()
+{
+    FakeTripRepository repo;
+    TripData data;
+    data.shipShortName = QStringLiteral("Escape");
+    data.label = QStringLiteral("My Trip");
+    repo.setVisible(data);
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QCOMPARE(frame.scopeLabel(), QString());
+}
+
+void TstFrameViewModel::settingTheScopeEmitsScopeLabelChanged()
+{
+    FakeTripRepository repo;
+    TripData data = escapeDaySix();
+    repo.setVisible(data);
+    DayRow row = dayRowFrom(data);
+    row.scope = QStringLiteral("Scope A");
+    repo.setVisibleRow(row);
+
+    FrameViewModel frame(nullptr);
+    frame.setTripRepository(&repo);
+    QSignalSpy spy(&frame, &FrameViewModel::scopeLabelChanged);
+
+    row.scope = QStringLiteral("Scope B");
+    repo.setVisibleRow(row);
+    emit repo.notifier().changed();
+
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(frame.scopeLabel(), QStringLiteral("Scope B"));
 }
 
 void TstFrameViewModel::theBellFollowsTheUnreadCount()

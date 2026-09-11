@@ -249,3 +249,46 @@ QStringList WriteQueue::contested(const QString &collection, const QString &uuid
     const kvp::Result<QStringList> fields = m_queue.contestedFields(collection, uuid);
     return fields.ok() ? fields.value() : QStringList();
 }
+
+void WriteQueue::applyRemote(const QString &collection, const QString &uuid, int remoteRev, const QJsonObject &remoteValues)
+{
+    if (!m_registry.syncs(collection))
+        return;
+
+    const kvp::Result<QVector<PushEnvelope>> waiting = m_queue.pending(collection);
+    if (waiting.ok()) {
+        PushEnvelope envelope;
+        bool joining = false;
+        for (const PushEnvelope &queued : waiting.value()) {
+            if (queued.uuid == uuid) {
+                envelope = queued;
+                joining = true;
+                break;
+            }
+        }
+
+        if (joining) {
+            envelope.baseRev = remoteRev;
+            for (auto it = envelope.changed.begin(); it != envelope.changed.end(); ++it) {
+                if (remoteValues.contains(it.key())) {
+                    it->base = remoteValues.value(it.key());
+                } else {
+                    it->base = QJsonValue(QJsonValue::Null);
+                }
+            }
+            m_queue.enqueue(collection, envelope);
+        }
+    }
+
+    m_baselines.insert(writeIdFor(collection, uuid), {remoteRev, remoteValues});
+}
+
+int WriteQueue::baseRev(const QString &collection, const QString &uuid) const
+{
+    return m_baselines.value(writeIdFor(collection, uuid)).rev;
+}
+
+QJsonObject WriteQueue::baseValues(const QString &collection, const QString &uuid) const
+{
+    return m_baselines.value(writeIdFor(collection, uuid)).values;
+}

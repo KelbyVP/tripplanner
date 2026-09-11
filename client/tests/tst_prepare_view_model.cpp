@@ -1,0 +1,193 @@
+#include "TpNoModalDialogs.h"
+
+#include <QtTest>
+#include <QDate>
+#include <QSignalSpy>
+
+#include "prepare/PrepareViewModel.h"
+#include "fake/FakeTripRepository.h"
+
+namespace {
+DayRow day(const QDate &date, const QString &kind, const QString &portName,
+           const QString &country)
+{
+    DayRow row;
+    row.date = date;
+    row.kind = kind;
+    row.portName = portName;
+    row.country = country;
+    return row;
+}
+
+QVector<DayRow> escapeDays()
+{
+    return {
+        day(QDate(2026, 9, 26), QStringLiteral("embark"), QStringLiteral("New York"), QStringLiteral("USA")),
+        day(QDate(2026, 9, 27), QStringLiteral("sea"), QStringLiteral("Atlantic"), QString()),
+        day(QDate(2026, 9, 28), QStringLiteral("port"), QStringLiteral("Halifax"), QStringLiteral("Canada")),
+        day(QDate(2026, 9, 29), QStringLiteral("port"), QStringLiteral("Sydney NS"), QStringLiteral("Canada")),
+        day(QDate(2026, 9, 30), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
+        day(QDate(2026, 10, 1), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
+        day(QDate(2026, 10, 2), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
+        day(QDate(2026, 10, 3), QStringLiteral("sea"), QStringLiteral("Atlantic crossing"), QString()),
+        day(QDate(2026, 10, 4), QStringLiteral("port"), QStringLiteral("Ponta Delgada"), QStringLiteral("Portugal")),
+        day(QDate(2026, 10, 5), QStringLiteral("sea"), QString(), QString()),
+        day(QDate(2026, 10, 6), QStringLiteral("port"), QStringLiteral("Madeira"), QStringLiteral("Portugal")),
+        day(QDate(2026, 10, 7), QStringLiteral("port"), QStringLiteral("Gibraltar"), QStringLiteral("UK territory")),
+        day(QDate(2026, 10, 8), QStringLiteral("port"), QStringLiteral("Motril"), QStringLiteral("Spain")),
+        day(QDate(2026, 10, 9), QStringLiteral("port"), QStringLiteral("Melilla"), QStringLiteral("Spain")),
+        day(QDate(2026, 10, 10), QStringLiteral("port"), QStringLiteral("Ibiza"), QStringLiteral("Spain")),
+        day(QDate(2026, 10, 11), QStringLiteral("port"), QStringLiteral("Palma de Mallorca"), QStringLiteral("Spain")),
+        day(QDate(2026, 10, 12), QStringLiteral("disembark"), QStringLiteral("Barcelona"), QStringLiteral("Spain")),
+    };
+}
+} // namespace
+
+class TstPrepareViewModel : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void emptyTripHasNoRequirements();
+    void escapeItineraryExtractsFourCountries();
+    void passportExpiryFailsSixMonthRule();
+    void passportExpiryPassesSixMonthRule();
+    void testNonUsNationalityAndOtherCountries();
+    void testModelEdgeCasesAndNullRepo();
+};
+
+void TstPrepareViewModel::emptyTripHasNoRequirements()
+{
+    FakeTripRepository fake;
+    PrepareViewModel prepare(&fake);
+    QCOMPARE(prepare.requirementModel()->rowCount(), 0);
+}
+
+void TstPrepareViewModel::escapeItineraryExtractsFourCountries()
+{
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    PrepareViewModel prepare(&fake);
+    
+    auto model = prepare.requirementModel();
+    // 1 passport req + 4 countries (Canada, Portugal, UK territory, Spain) = 5
+    QCOMPARE(model->rowCount(), 5);
+
+    bool foundCanada = false;
+    bool foundPortugal = false;
+    bool foundGibraltar = false;
+    bool foundSpain = false;
+
+    for (int i = 0; i < model->rowCount(); ++i) {
+        QString c = model->data(model->index(i, 0), RequirementListModel::CountryRole).toString();
+        if (c == "Canada") foundCanada = true;
+        if (c == "Portugal") foundPortugal = true;
+        if (c == "UK territory") foundGibraltar = true;
+        if (c == "Spain") foundSpain = true;
+    }
+
+    QVERIFY(foundCanada);
+    QVERIFY(foundPortugal);
+    QVERIFY(foundGibraltar);
+    QVERIFY(foundSpain);
+}
+
+void TstPrepareViewModel::passportExpiryFailsSixMonthRule()
+{
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    PrepareViewModel prepare(&fake);
+    // Escape ends on 2026-10-12
+    // 6 months later is 2027-04-12
+    prepare.setPassportExpiry(QDate(2027, 4, 11)); // One day short
+    
+    auto model = prepare.requirementModel();
+    QString status = model->data(model->index(0, 0), RequirementListModel::StatusRole).toString();
+    QCOMPARE(status, QStringLiteral("action_needed"));
+}
+
+void TstPrepareViewModel::passportExpiryPassesSixMonthRule()
+{
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    PrepareViewModel prepare(&fake);
+    // Escape ends on 2026-10-12
+    // 6 months later is 2027-04-12
+    prepare.setPassportExpiry(QDate(2027, 4, 12)); // Exact
+    
+    auto model = prepare.requirementModel();
+    QString status = model->data(model->index(0, 0), RequirementListModel::StatusRole).toString();
+    QCOMPARE(status, QStringLiteral("valid"));
+}
+
+void TstPrepareViewModel::testNonUsNationalityAndOtherCountries()
+{
+    FakeTripRepository fake;
+    QVector<DayRow> days = {
+        day(QDate(2026, 5, 1), "port", "St. George", "Bermuda"),
+        day(QDate(2026, 5, 3), "port", "Halifax", "Canada"),
+        day(QDate(2026, 5, 5), "port", "Gibraltar", "Gibraltar")
+    };
+    fake.setDayRows(days);
+
+    PrepareViewModel prepare(&fake);
+    prepare.setNationality("FR"); // Non-US
+    prepare.refresh();
+
+    auto model = prepare.requirementModel();
+    // 1 passport + 3 countries = 4
+    QCOMPARE(model->rowCount(), 4);
+
+    bool checkedCanadaEta = false;
+    bool checkedBermudaOther = false;
+    bool checkedGibraltar = false;
+
+    for (int i = 0; i < model->rowCount(); ++i) {
+        QString details = model->data(model->index(i, 0), RequirementListModel::DetailsRole).toString();
+        if (details.contains("Check Canada entry documents (eTA)")) checkedCanadaEta = true;
+        if (details.contains("Verify entry requirements.")) checkedBermudaOther = true;
+        if (details.contains("Gibraltar entry rules")) checkedGibraltar = true;
+    }
+
+    QVERIFY(checkedCanadaEta);
+    QVERIFY(checkedBermudaOther);
+    QVERIFY(checkedGibraltar);
+}
+
+void TstPrepareViewModel::testModelEdgeCasesAndNullRepo()
+{
+    PrepareViewModel prepareNull(nullptr);
+    prepareNull.refresh();
+    prepareNull.setPassportExpiry(QDate(2027, 1, 1));
+    prepareNull.setNationality("CA");
+    QCOMPARE(prepareNull.requirementModel()->rowCount(), 0);
+
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    PrepareViewModel prepare(&fake);
+    auto model = prepare.requirementModel();
+
+    // rowCount with parent
+    QCOMPARE(model->rowCount(model->index(0, 0)), 0);
+
+    // data with invalid index or out of bounds
+    QCOMPARE(model->data(QModelIndex(), RequirementListModel::CountryRole), QVariant());
+    QCOMPARE(model->data(model->index(999, 0), RequirementListModel::CountryRole), QVariant());
+
+    // data with all roles
+    QModelIndex idx = model->index(0, 0);
+    QVERIFY(model->data(idx, RequirementListModel::CountryRole).isValid());
+    QVERIFY(model->data(idx, RequirementListModel::RequirementTypeRole).isValid());
+    QVERIFY(model->data(idx, RequirementListModel::StatusRole).isValid());
+    QVERIFY(model->data(idx, RequirementListModel::DeadlineDateRole).isValid());
+    QVERIFY(model->data(idx, RequirementListModel::DetailsRole).isValid());
+    QCOMPARE(model->data(idx, 9999), QVariant());
+
+    // roleNames
+    auto roles = model->roleNames();
+    QCOMPARE(roles.value(RequirementListModel::CountryRole), QByteArray("country"));
+    QCOMPARE(roles.value(RequirementListModel::DetailsRole), QByteArray("details"));
+}
+
+QTEST_MAIN(TstPrepareViewModel)
+#include "tst_prepare_view_model.moc"

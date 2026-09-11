@@ -6,6 +6,10 @@ tp_add_cpp_test(tst_fixture_trip tst_fixture_trip.cpp
     RESOURCES
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_port_agent_directory tst_port_agent_directory.cpp
+    LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_port_phrasebook tst_port_phrasebook.cpp
+    LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_fixture_shapes tst_fixture_shapes.cpp
     RESOURCES
     LIBRARIES TripPlannerClient
@@ -18,6 +22,12 @@ tp_add_cpp_test(tst_device_store tst_device_store.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_day_identity_cache tst_day_identity_cache.cpp
     LIBRARIES TripPlannerClient)
+tp_add_cpp_test(tst_currency_converter tst_currency_converter.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_ship_clock_horizon tst_ship_clock_horizon.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_leave_by_cache tst_leave_by_cache.cpp
     LIBRARIES TripPlannerClient)
 tp_add_cpp_test(tst_leave_by_notifier tst_leave_by_notifier.cpp
@@ -176,7 +186,16 @@ target_link_libraries(tst_qt_capture_sources PRIVATE Qt6::Multimedia)
 tp_add_cpp_test(tst_ports_view_model tst_ports_view_model.cpp
     LIBRARIES TripPlannerPorts
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_money_view_model tst_money_view_model.cpp
+    LIBRARIES TripPlannerMoney
+    INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_pack_view_model tst_pack_view_model.cpp
+    LIBRARIES TripPlannerPack
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_luggage_balance tst_luggage_balance.cpp
+    LIBRARIES TripPlannerPack
+    INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_port_climate_advisory tst_port_climate_advisory.cpp
     LIBRARIES TripPlannerPack
     INCLUDES ${TP_CLIENT_FAKES})
 tp_add_cpp_test(tst_pack_chrome tst_pack_chrome.cpp
@@ -206,6 +225,17 @@ tp_add_cpp_test(tst_banner_policy tst_banner_policy.cpp
 tp_add_cpp_test(tst_review_tray tst_review_tray.cpp
     LIBRARIES TripPlannerMemories
     INCLUDES ${TP_CLIENT_FAKES})
+tp_add_cpp_test(tst_voyage_stats tst_voyage_stats.cpp
+    LIBRARIES TripPlannerMemories
+    INCLUDES ${TP_CLIENT_FAKES})
+
+tp_add_cpp_test(tst_plan_view_model tst_plan_view_model.cpp
+    LIBRARIES TripPlannerPlan
+    INCLUDES ${TP_CLIENT_FAKES})
+
 tp_add_qml_test(tst_qml_client
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-    LIBRARIES TripPlannerClientplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin)
+    LIBRARIES TripPlannerClientplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin)
+tp_add_cpp_test(tst_prepare_view_model tst_prepare_view_model.cpp
+    LIBRARIES TripPlannerClient
+    INCLUDES ${TP_CLIENT_FAKES})

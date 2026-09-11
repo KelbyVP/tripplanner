@@ -84,12 +84,19 @@ void FrameViewModel::applySnapshot()
         // that shows it; the frame is now the third caller, not a third copy.
         in.syncLine = SyncChip::compose(m_trips->state(), m_trips->occasionState(),
                                         int(m_trips->pending().size()));
+
+        if (const DayRow *day = m_trips->visibleDay()) {
+            in.scopeLabel = day->scope;
+        }
     }
-    // The scope chip has no input yet, and composeFrameChrome turns the absence
-    // into an absent chip rather than a placeholder.
     const FrameChromeRow row = composeFrameChrome(in);
     if (sameRow(row, m_row))
         return;
+
+    const bool scopeChanged = (row.scopeLabel != m_row.scopeLabel);
     m_row = row;
     emit frameChanged();
+    if (scopeChanged) {
+        emit scopeLabelChanged();
+    }
 }

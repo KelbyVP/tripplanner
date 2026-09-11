@@ -12,6 +12,7 @@ target_include_directories(TripPlannerCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(TripPlannerCore PUBLIC
     TripPlannerToday
     TripPlannerLeaveBy
+    TripPlannerPlan
     TripPlannerPorts
     TripPlannerPack
     TripPlannerMemories
@@ -215,6 +216,7 @@ qt_add_qml_module(TripPlannerCore
         QtQuick.Controls
         TripPlanner.Today
         TripPlanner.LeaveBy
+        TripPlanner.Plan
         TripPlanner.Ports
         TripPlanner.Pack
         TripPlanner.Memories
@@ -281,7 +283,7 @@ if(TP_HAS_SCREEN_MODEL)
 endif()
 target_link_libraries(TripPlannerApp PRIVATE
     TripPlannerCore TripPlannerCoreplugin
-    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
+    TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPlanplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerScreeningplugin TripPlannerClientplugin
     TripPlannerNetwork TripPlannerAttach
     Qt6::Multimedia)
 

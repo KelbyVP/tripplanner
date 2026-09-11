@@ -1,0 +1,73 @@
+#include <QtTest>
+#include "pack/LuggageBalanceCalculator.h"
+
+using namespace TripPlanner;
+
+class tst_luggage_balance : public QObject {
+    Q_OBJECT
+
+private slots:
+    void testAddingItems()
+    {
+        LuggageBalanceCalculator calc;
+        calc.addBag("bag1", "Carry-on", 10.0, 2.0); // 10kg limit, 2kg tare
+        
+        calc.addItemWeight("bag1", 1.5, 2); // 3.0 kg
+        calc.addItemWeight("bag1", 0.5, 1); // 0.5 kg
+        
+        // Total should be 2.0 (tare) + 3.0 + 0.5 = 5.5 kg
+        QCOMPARE(calc.totalWeightKg("bag1"), 5.5);
+    }
+
+    void testOverweight()
+    {
+        LuggageBalanceCalculator calc;
+        calc.addBag("bag2", "Checked", 23.0, 4.0);
+        
+        QVERIFY(!calc.isOverweight("bag2"));
+        
+        calc.addItemWeight("bag2", 10.0, 2); // 20.0 kg contents
+        // Total is 24.0 kg, which is > 23.0
+        
+        QVERIFY(calc.isOverweight("bag2"));
+        QCOMPARE(calc.totalWeightKg("bag2"), 24.0);
+    }
+
+    void testRemainingAllowance()
+    {
+        LuggageBalanceCalculator calc;
+        calc.addBag("bag3", "Personal", 5.0, 1.0);
+        
+        // 5.0 - 1.0 = 4.0
+        QCOMPARE(calc.remainingAllowanceKg("bag3"), 4.0);
+        
+        calc.addItemWeight("bag3", 2.0, 1); // +2.0
+        QCOMPARE(calc.remainingAllowanceKg("bag3"), 2.0);
+        
+        calc.addItemWeight("bag3", 5.0, 1); // +5.0 => total 8.0, remaining 0
+        QCOMPARE(calc.remainingAllowanceKg("bag3"), 0.0);
+    }
+
+    void testConversions()
+    {
+        // 1 kg = 2.20462 lbs
+        double kg = 10.0;
+        double lbs = LuggageBalanceCalculator::kgToLbs(kg);
+        QVERIFY(qAbs(lbs - 22.0462) < 0.001);
+        
+        double backToKg = LuggageBalanceCalculator::lbsToKg(lbs);
+        QVERIFY(qAbs(backToKg - 10.0) < 0.001);
+    }
+
+    void testNonexistentBag()
+    {
+        LuggageBalanceCalculator calc;
+        calc.addItemWeight("missing", 5.0, 1);
+        QCOMPARE(calc.totalWeightKg("missing"), 0.0);
+        QVERIFY(!calc.isOverweight("missing"));
+        QCOMPARE(calc.remainingAllowanceKg("missing"), 0.0);
+    }
+};
+
+QTEST_MAIN(tst_luggage_balance)
+#include "tst_luggage_balance.moc"
