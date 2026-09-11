@@ -194,6 +194,8 @@ qt_add_qml_module(TripPlannerMoney
     QML_FILES
         qml/money/CashEnvelopeCard.qml
         qml/money/GlyphChip.qml
+        qml/money/ExchangeRateCard.qml
+        qml/money/TipCalculatorCard.qml
 )
 
 qt_add_qml_module(TripPlannerPack
