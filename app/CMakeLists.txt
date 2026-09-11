@@ -15,6 +15,7 @@ target_link_libraries(TripPlannerCore PUBLIC
     TripPlannerPlan
     TripPlannerPorts
     TripPlannerPack
+    TripPlannerMoney
     TripPlannerMemories
     TripPlannerScreening
     TripPlannerHost

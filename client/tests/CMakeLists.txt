@@ -239,3 +239,5 @@ tp_add_qml_test(tst_qml_client
 tp_add_cpp_test(tst_prepare_view_model tst_prepare_view_model.cpp
     LIBRARIES TripPlannerClient
     INCLUDES ${TP_CLIENT_FAKES})
+
+

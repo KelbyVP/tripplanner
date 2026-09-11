@@ -107,7 +107,9 @@ tp_forbid_network(TripPlannerPlan)
 qt_add_library(TripPlannerMoney STATIC
     money/money_view_model.cpp
 )
-target_include_directories(TripPlannerMoney PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(TripPlannerMoney PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/money)
 target_link_libraries(TripPlannerMoney PUBLIC
     TripPlannerClient
     Qt6::Core Qt6::Gui Qt6::Qml)
@@ -177,6 +179,14 @@ qt_add_qml_module(TripPlannerPorts
 
 qt_add_qml_module(TripPlannerPlan
     URI TripPlanner.Plan
+    VERSION 1.0
+    DEPENDENCIES
+        QtQuick
+        TripPlanner.Skin
+)
+
+qt_add_qml_module(TripPlannerMoney
+    URI TripPlanner.Money
     VERSION 1.0
     DEPENDENCIES
         QtQuick

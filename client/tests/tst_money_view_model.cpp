@@ -14,6 +14,9 @@ private slots:
     void groupPortDestinationsByCurrency();
     void handlesEscapeFixture();
     void testNullRepoAndUsPortDay();
+    void testEmptyLineProperty();
+    void testBreakdownKeysAndPortDays();
+    void testSingletonCreateAndSetRepo();
 };
 
 namespace {
@@ -134,13 +137,17 @@ void TstMoneyViewModel::handlesEscapeFixture()
     QCOMPARE(model.totalEur(), 525); // 7 days * 75
     
     QVariantList plans = model.currencyPlans();
-    // USA (USD), Canada (CAD), Portugal+Spain (EUR), UK territory (GBP)
-    QCOMPARE(plans.size(), 4);
+    // USA (USD) is filtered out; foreign cash plans are CAD, EUR, GBP (size 3)
+    QCOMPARE(plans.size(), 3);
+    for (const QVariant &p : plans) {
+        QVariantMap pm = p.toMap();
+        QVERIFY(pm["currencyCode"].toString() != "USD");
+    }
 }
 
 void TstMoneyViewModel::testNullRepoAndUsPortDay()
 {
-    MoneyViewModel nullModel(nullptr);
+    MoneyViewModel nullModel(static_cast<ITripRepository *>(nullptr));
     QCOMPARE(nullModel.totalGbp(), 0);
     QCOMPARE(nullModel.totalEur(), 0);
     QVERIFY(!nullModel.hasForeignCashNeeds());
@@ -160,6 +167,75 @@ void TstMoneyViewModel::testNullRepoAndUsPortDay()
     fake.setDayRows({});
     fake.emitChanged();
     QCOMPARE(model.totalGbp(), 0);
+}
+
+void TstMoneyViewModel::testEmptyLineProperty()
+{
+    MoneyViewModel model;
+    QCOMPARE(model.emptyLine(), QStringLiteral("No foreign cash needed"));
+}
+
+void TstMoneyViewModel::testBreakdownKeysAndPortDays()
+{
+    FakeTripRepository fake;
+    fake.setDayRows({
+        day(QDate(2026, 10, 4), QStringLiteral("port"), QStringLiteral("Ponta Delgada"), QStringLiteral("Portugal")),
+        day(QDate(2026, 10, 6), QStringLiteral("port"), QStringLiteral("Madeira"), QStringLiteral("Portugal"))
+    });
+
+    MoneyViewModel model(&fake);
+    QVariantList plans = model.currencyPlans();
+    QCOMPARE(plans.size(), 1);
+
+    QVariantMap plan = plans.first().toMap();
+    QCOMPARE(plan["currencyCode"].toString(), QStringLiteral("EUR"));
+    QCOMPARE(plan["currencySymbol"].toString(), QStringLiteral("€"));
+    QCOMPARE(plan["portDays"].toInt(), 2);
+    int est = plan["estimatedAmount"].toInt();
+    QCOMPARE(est, 150); // 2 * 75
+
+    QVariantMap bd = plan["breakdown"].toMap();
+    QVERIFY(bd.contains("tours"));
+    QVERIFY(bd.contains("taxis"));
+    QVERIFY(bd.contains("tips"));
+    QVERIFY(bd.contains("reserve"));
+
+    int tours = bd["tours"].toInt();
+    int taxis = bd["taxis"].toInt();
+    int tips = bd["tips"].toInt();
+    int reserve = bd["reserve"].toInt();
+
+    QCOMPARE(tours + taxis + tips + reserve, est);
+}
+
+void TstMoneyViewModel::testSingletonCreateAndSetRepo()
+{
+    bool hookCalled = false;
+    MoneyViewModel::setCreateAttach([](MoneyViewModel *) {
+        // test hook
+    });
+
+    MoneyViewModel *vm = MoneyViewModel::create(nullptr, nullptr);
+    QVERIFY(vm != nullptr);
+
+    FakeTripRepository fake;
+    fake.setDayRows(escapeDays());
+    vm->setTripRepository(&fake);
+    QCOMPARE(vm->tripRepository(), &fake);
+    QVERIFY(vm->hasForeignCashNeeds());
+    QCOMPARE(vm->totalGbp(), 100);
+
+    // Calling refresh delegates to repo
+    vm->refresh();
+
+    // Setting same repo does nothing
+    vm->setTripRepository(&fake);
+    QCOMPARE(vm->tripRepository(), &fake);
+
+    // Setting nullptr repo clears state
+    vm->setTripRepository(nullptr);
+    QCOMPARE(vm->tripRepository(), nullptr);
+    QCOMPARE(vm->totalGbp(), 0);
 }
 
 QTEST_MAIN(TstMoneyViewModel)

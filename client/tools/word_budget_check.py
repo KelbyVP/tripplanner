@@ -155,6 +155,8 @@ CHROME = {
     # `Capture` was not a name BIND_RE knew, so a rename here failed nothing.
     "Capture.backLabel",
     "Capture.emptyLine",
+    # Brief 21 K8. Cash envelope empty copy.
+    "Money.emptyLine",
     # TDD 01 6.4.13 / step 3.10. app-spec 4.2's persistent frame. Four binds,
     # every one of them silent when the client has nothing to say: no trip, no
     # scope row, no inbox, a synced day. They are binds rather than literals so

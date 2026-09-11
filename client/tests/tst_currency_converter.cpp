@@ -8,8 +8,11 @@ class tst_CurrencyConverter : public QObject
 
 private slots:
     void testConversions();
+    void testCadConversions();
     void testTipSuggestions();
+    void testEtiquetteRules();
     void testEdgeCases();
+    void testSingletonCreate();
 };
 
 void tst_CurrencyConverter::testConversions()
@@ -33,6 +36,23 @@ void tst_CurrencyConverter::testConversions()
     
     // Same currency
     QCOMPARE(svc.convert(50.0, "USD", "USD"), 50.0);
+}
+
+void tst_CurrencyConverter::testCadConversions()
+{
+    CurrencyConverterService svc;
+
+    // USD -> CAD (1 USD = 1.35 CAD)
+    QCOMPARE_LE(std::abs(svc.convert(100.0, "USD", "CAD") - 135.0), 0.01);
+
+    // CAD -> USD (135 CAD = 100 USD)
+    QCOMPARE_LE(std::abs(svc.convert(135.0, "CAD", "USD") - 100.0), 0.01);
+
+    // EUR -> CAD (100 EUR = 110 USD = 148.5 CAD)
+    QCOMPARE_LE(std::abs(svc.convert(100.0, "EUR", "CAD") - 148.5), 0.01);
+
+    // CAD -> EUR (148.5 CAD = 110 USD = 100 EUR)
+    QCOMPARE_LE(std::abs(svc.convert(148.5, "CAD", "EUR") - 100.0), 0.01);
 }
 
 void tst_CurrencyConverter::testTipSuggestions()
@@ -59,6 +79,23 @@ void tst_CurrencyConverter::testTipSuggestions()
     QCOMPARE_LE(std::abs(svc.suggestedTip(100.0, "USD", "dining") - 18.0), 0.01);
 }
 
+void tst_CurrencyConverter::testEtiquetteRules()
+{
+    CurrencyConverterService svc;
+
+    QCOMPARE(svc.etiquetteRule("EUR", "taxi"), QStringLiteral("Round up to the next euro/pound"));
+    QCOMPARE(svc.etiquetteRule("GBP", "taxi"), QStringLiteral("Round up to the next euro/pound"));
+    QCOMPARE(svc.etiquetteRule("EUR", "dining"), QStringLiteral("5-10% for good table service; discretionary"));
+    QCOMPARE(svc.etiquetteRule("GBP", "dining"), QStringLiteral("5-10% for good table service; discretionary"));
+    QCOMPARE(svc.etiquetteRule("USD", "taxi"), QStringLiteral("15-20% standard"));
+    QCOMPARE(svc.etiquetteRule("USD", "dining"), QStringLiteral("18-20% standard"));
+
+    // Fallbacks
+    QVERIFY(svc.etiquetteRule("CAD", "taxi").isEmpty());
+    QVERIFY(svc.etiquetteRule("EUR", "other").isEmpty());
+    QVERIFY(svc.etiquetteRule("USD", "other").isEmpty());
+}
+
 void tst_CurrencyConverter::testEdgeCases()
 {
     CurrencyConverterService svc;
@@ -83,6 +120,13 @@ void tst_CurrencyConverter::testEdgeCases()
     // Parent constructor
     CurrencyConverterService svcWithParent(this);
     QCOMPARE(svcWithParent.convert(10.0, "USD", "USD"), 10.0);
+}
+
+void tst_CurrencyConverter::testSingletonCreate()
+{
+    CurrencyConverterService *svc = CurrencyConverterService::create(nullptr, nullptr);
+    QVERIFY(svc != nullptr);
+    QCOMPARE_LE(std::abs(svc->convert(100.0, "USD", "CAD") - 135.0), 0.01);
 }
 
 QTEST_MAIN(tst_CurrencyConverter)
