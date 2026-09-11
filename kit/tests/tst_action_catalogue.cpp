@@ -126,12 +126,11 @@ void TstActionCatalogue::nothingIsEnabledWithoutAKeyboard()
 
 void TstActionCatalogue::aDestinationWithNoScreenHasADisabledShortcut()
 {
-    // Money is an app-spec destination this build has no screen for, so Ctrl+4
-    // exists, is listed, and does nothing. It becomes live when a tab files
-    // under it - a table row, not a code change.
+    // Brief 21 K1 / PR 1: Money is now registered as a tab under destination
+    // "money", so Ctrl+4 is enabled when keyboard is available.
     const ActionRow money = ActionCatalogue::byId(QStringLiteral("nav.money"));
     QCOMPARE(money.defaultSequence, QStringLiteral("Ctrl+4"));
-    QVERIFY(!ActionCatalogue::isEnabled(money, true));
+    QVERIFY(ActionCatalogue::isEnabled(money, true));
 
     const ActionRow plan = ActionCatalogue::byId(QStringLiteral("nav.plan"));
     QVERIFY(ActionCatalogue::isEnabled(plan, true));

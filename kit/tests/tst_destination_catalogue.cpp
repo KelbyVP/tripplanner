@@ -70,6 +70,7 @@ void TstDestinationCatalogue::shippedTabsAreTheFourOnScreen()
         QStringLiteral("today"),
         QStringLiteral("ports"),
         QStringLiteral("pack"),
+        QStringLiteral("money"),
         QStringLiteral("memories"),
     };
     QCOMPARE(DestinationCatalogue::tabIds(), expected);
@@ -77,10 +78,10 @@ void TstDestinationCatalogue::shippedTabsAreTheFourOnScreen()
 
 void TstDestinationCatalogue::moneyHasNoTabAndSaysSo()
 {
-    // Money is an app-spec destination with no screen built. The table answers
-    // with an empty string rather than pretending some other tab is Money.
+    // Brief 21 K1: Money is now the fifth tab in DestinationCatalogue::tabs()
+    // at index 3, resolving tabForDestination("money") to "money".
     QCOMPARE(DestinationCatalogue::tabForDestination(QStringLiteral("money")),
-             QString());
+             QStringLiteral("money"));
 }
 
 void TstDestinationCatalogue::tabForDestinationResolvesTheOthers()
@@ -91,6 +92,8 @@ void TstDestinationCatalogue::tabForDestinationResolvesTheOthers()
              QStringLiteral("ports"));
     QCOMPARE(DestinationCatalogue::tabForDestination(QStringLiteral("prepare")),
              QStringLiteral("pack"));
+    QCOMPARE(DestinationCatalogue::tabForDestination(QStringLiteral("money")),
+             QStringLiteral("money"));
     QCOMPARE(DestinationCatalogue::tabForDestination(QStringLiteral("memories")),
              QStringLiteral("memories"));
     QCOMPARE(DestinationCatalogue::tabForDestination(QStringLiteral("nope")),
@@ -121,7 +124,8 @@ void TstDestinationCatalogue::indexOfTabIsTheBarPosition()
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("today")), 0);
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("ports")), 1);
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("pack")), 2);
-    QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("memories")), 3);
+    QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("money")), 3);
+    QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("memories")), 4);
     // Not a bar position at all, and it must not read as the first one.
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("leaveby")), -1);
     QCOMPARE(DestinationCatalogue::indexOfTab(QStringLiteral("nowhere")), -1);

@@ -73,8 +73,9 @@ void TstActionRegistry::enabledActionsAppearWhenAKeyboardDoes()
         ids.append(row.toMap().value(QStringLiteral("id")).toString());
     QVERIFY(ids.contains(QStringLiteral("skin.cycle")));
     QVERIFY(ids.contains(QStringLiteral("nav.plan")));
-    // Money has no screen and Ctrl+K has no implementation.
-    QVERIFY(!ids.contains(QStringLiteral("nav.money")));
+    // Brief 21: Money tab is registered, so nav.money is enabled.
+    QVERIFY(ids.contains(QStringLiteral("nav.money")));
+    // Ctrl+K has no implementation.
     QVERIFY(!ids.contains(QStringLiteral("search.command")));
 }
 
@@ -103,13 +104,16 @@ void TstActionRegistry::triggerEmitsTheActivatedId()
 void TstActionRegistry::triggerRefusesADisabledAction()
 {
     // A disabled action that still fires is worse than no action at all: the
-    // shell would move to a destination that has no screen.
+    // shell would move to an unbuilt action.
     QObject owner;
     ActionRegistry registry(withKeyboard(true, &owner), nullptr);
     QSignalSpy spy(&registry, &ActionRegistry::activated);
-    QVERIFY(!registry.trigger(QStringLiteral("nav.money")));
+    // Brief 21: nav.money is enabled, search.command and create.item are disabled.
+    QVERIFY(registry.trigger(QStringLiteral("nav.money")));
+    QCOMPARE(spy.count(), 1);
     QVERIFY(!registry.trigger(QStringLiteral("search.command")));
-    QCOMPARE(spy.count(), 0);
+    QVERIFY(!registry.trigger(QStringLiteral("create.item")));
+    QCOMPARE(spy.count(), 1);
 
     ActionRegistry noKeyboard(withKeyboard(false, &owner), nullptr);
     QSignalSpy quiet(&noKeyboard, &ActionRegistry::activated);

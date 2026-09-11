@@ -21,8 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Measured after stubLine joined the count.
-CHROME_BUDGET = 23
+# Measured after stubLine joined the count; incremented to 24 with Money tab (Brief 21 K8).
+CHROME_BUDGET = 24
 LITERAL_WORD_CAP = 12
 
 _qml_dirs = [

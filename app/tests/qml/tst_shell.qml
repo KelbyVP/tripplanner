@@ -59,8 +59,9 @@ TestCase {
     }
 
     function test_destinations_carry_every_tab() {
-        compare(Destinations.tabs.length, 4)
-        compare(Destinations.indexOf("memories"), 3)
+        compare(Destinations.tabs.length, 5)
+        compare(Destinations.indexOf("money"), 3)
+        compare(Destinations.indexOf("memories"), 4)
         // Not a bar position. It read as 0 - Today - so a mistyped page landed
         // on a real screen and looked like a working build.
         compare(Destinations.indexOf("nowhere"), -1)
@@ -79,6 +80,7 @@ TestCase {
         compare(Destinations.tabUnder("screening"), "memories")
         compare(Destinations.tabUnder("capture"), "today")
         compare(Destinations.tabUnder("pack"), "pack")
+        compare(Destinations.tabUnder("money"), "money")
         compare(Destinations.tabUnder("nowhere"), "")
     }
 
@@ -86,6 +88,7 @@ TestCase {
         compare(Destinations.has("today"), true)
         compare(Destinations.has("ports"), true)
         compare(Destinations.has("pack"), true)
+        compare(Destinations.has("money"), true)
         compare(Destinations.has("memories"), true)
         compare(Destinations.has("leaveby"), false)
         compare(Destinations.has("capture"), false)
@@ -102,9 +105,12 @@ TestCase {
         compare(Destinations.tabOf("ports").page, "ports")
         compare(Destinations.tabs[2].page, "pack")
         compare(Destinations.tabs[2].stubLine, "")
-        compare(Destinations.tabs[3].page, "memories")
+        compare(Destinations.tabs[3].page, "money")
         compare(Destinations.tabs[3].stubLine, "")
+        compare(Destinations.tabs[4].page, "memories")
+        compare(Destinations.tabs[4].stubLine, "")
         compare(Destinations.tabOf("today").page, "today")
+        compare(Destinations.tabOf("money").page, "money")
         compare(Destinations.tabOf("nowhere").id, "")
         compare(Destinations.tabOf("leaveby").id, "")
     }
@@ -262,11 +268,11 @@ TestCase {
         compare(f.destination, "today")
     }
 
-    function test_nav_action_for_a_destination_with_no_screen_does_nothing() {
+    function test_nav_action_for_money_moves_destination_to_money() {
         var f = createTemporaryObject(frameComponent, suite, { initialPage: "today" })
         verify(f)
-        compare(Actions.trigger("nav.money"), false)
-        compare(f.destination, "today")
+        compare(Actions.trigger("nav.money"), true)
+        compare(f.destination, "money")
     }
 
     function test_nav_action_closes_an_open_overlay() {

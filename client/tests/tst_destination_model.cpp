@@ -117,15 +117,17 @@ void TstDestinationModel::hasIsTrueOnlyForATab()
 void TstDestinationModel::indexOfIsTheBarPosition()
 {
     DestinationModel model(nullptr);
-    QCOMPARE(model.indexOf(QStringLiteral("memories")), 3);
+    QCOMPARE(model.indexOf(QStringLiteral("money")), 3);
+    QCOMPARE(model.indexOf(QStringLiteral("memories")), 4);
     QCOMPARE(model.indexOf(QStringLiteral("capture")), -1);
     QCOMPARE(model.indexOf(QStringLiteral("nowhere")), -1);
 }
 
 void TstDestinationModel::tabForDestinationIsEmptyForMoney()
 {
+    // Brief 21: tabForDestination("money") now resolves to "money".
     DestinationModel model(nullptr);
-    QCOMPARE(model.tabForDestination(QStringLiteral("money")), QString());
+    QCOMPARE(model.tabForDestination(QStringLiteral("money")), QStringLiteral("money"));
     QCOMPARE(model.tabForDestination(QStringLiteral("plan")),
              QStringLiteral("ports"));
 }

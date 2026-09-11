@@ -80,6 +80,15 @@ const QVector<TabRow> &DestinationCatalogue::tabs()
         pack.destination = QStringLiteral("prepare");
         rows.push_back(pack);
 
+        // Brief 21. Money destination and cash planner.
+        TabRow money;
+        money.id = QStringLiteral("money");
+        money.label = QStringLiteral("Money");
+        money.page = QStringLiteral("money");
+        money.stubLine = QStringLiteral("");
+        money.destination = QStringLiteral("money");
+        rows.push_back(money);
+
         TabRow memories;
         memories.id = QStringLiteral("memories");
         memories.label = QStringLiteral("Memories");

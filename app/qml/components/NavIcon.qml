@@ -87,4 +87,26 @@ Item {
         border.color: icon.ink
         border.width: 2
     }
+
+    // Money: a banknote with an inner coin circle (Brief 21 K7).
+    Rectangle {
+        visible: icon.dest === "money"
+        width: 20
+        height: 14
+        radius: 2
+        anchors.centerIn: parent
+        color: "transparent"
+        border.color: icon.ink
+        border.width: 2
+    }
+    Rectangle {
+        visible: icon.dest === "money"
+        width: 6
+        height: 6
+        radius: 3
+        anchors.centerIn: parent
+        color: "transparent"
+        border.color: icon.ink
+        border.width: 1
+    }
 }
