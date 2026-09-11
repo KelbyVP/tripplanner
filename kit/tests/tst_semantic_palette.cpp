@@ -160,6 +160,16 @@ void TstSemanticPalette::theStatesQmlUsedToComposeAreRows()
     QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("cameraChoiceOff")),
              skin.rule);
 
+    // Choice / tab selectors on cards (e.g. currency rail).
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("tabChoiceOn")),
+             skin.ink);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("tabChoiceOff")),
+             skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("tabChoiceOnText")),
+             skin.kraft);
+    QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("tabChoiceOffText")),
+             skin.ink);
+
     // The capture bar's buttons, at rest and held down.
     QCOMPARE(SemanticPalette::colorFor(skin, QStringLiteral("captureButton")),
              skin.card);

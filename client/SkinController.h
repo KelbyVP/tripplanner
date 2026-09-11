@@ -75,6 +75,10 @@ class SkinController : public QObject
     Q_PROPERTY(QColor navEdgeDark READ navEdgeDark NOTIFY skinChanged)
     Q_PROPERTY(QColor cameraChoiceOn READ cameraChoiceOn NOTIFY skinChanged)
     Q_PROPERTY(QColor cameraChoiceOff READ cameraChoiceOff NOTIFY skinChanged)
+    Q_PROPERTY(QColor tabChoiceOn READ tabChoiceOn NOTIFY skinChanged)
+    Q_PROPERTY(QColor tabChoiceOff READ tabChoiceOff NOTIFY skinChanged)
+    Q_PROPERTY(QColor tabChoiceOnText READ tabChoiceOnText NOTIFY skinChanged)
+    Q_PROPERTY(QColor tabChoiceOffText READ tabChoiceOffText NOTIFY skinChanged)
     Q_PROPERTY(QColor captureButton READ captureButton NOTIFY skinChanged)
     Q_PROPERTY(QColor captureButtonDown READ captureButtonDown NOTIFY skinChanged)
 
@@ -162,6 +166,10 @@ public:
     {
         return colorFor(QStringLiteral("cameraChoiceOff"));
     }
+    QColor tabChoiceOn() const { return colorFor(QStringLiteral("tabChoiceOn")); }
+    QColor tabChoiceOff() const { return colorFor(QStringLiteral("tabChoiceOff")); }
+    QColor tabChoiceOnText() const { return colorFor(QStringLiteral("tabChoiceOnText")); }
+    QColor tabChoiceOffText() const { return colorFor(QStringLiteral("tabChoiceOffText")); }
     QColor captureButton() const { return colorFor(QStringLiteral("captureButton")); }
     QColor captureButtonDown() const
     {

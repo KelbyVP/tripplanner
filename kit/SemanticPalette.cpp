@@ -92,6 +92,12 @@ const QHash<QString, TokenOf> &table()
         {QStringLiteral("cameraChoiceOn"), [](const SkinTokens &t) { return t.kraft; }},
         {QStringLiteral("cameraChoiceOff"), [](const SkinTokens &t) { return t.rule; }},
 
+        // Choice / tab selectors on cards (e.g. currency rail).
+        {QStringLiteral("tabChoiceOn"), [](const SkinTokens &t) { return t.ink; }},
+        {QStringLiteral("tabChoiceOff"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("tabChoiceOnText"), [](const SkinTokens &t) { return t.kraft; }},
+        {QStringLiteral("tabChoiceOffText"), [](const SkinTokens &t) { return t.ink; }},
+
         // The capture bar's buttons, at rest and held down.
         {QStringLiteral("captureButton"), [](const SkinTokens &t) { return t.card; }},
         {QStringLiteral("captureButtonDown"),

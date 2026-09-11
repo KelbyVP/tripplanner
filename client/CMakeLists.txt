@@ -191,6 +191,9 @@ qt_add_qml_module(TripPlannerMoney
     DEPENDENCIES
         QtQuick
         TripPlanner.Skin
+    QML_FILES
+        qml/money/CashEnvelopeCard.qml
+        qml/money/GlyphChip.qml
 )
 
 qt_add_qml_module(TripPlannerPack
