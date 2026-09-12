@@ -207,6 +207,7 @@ qt_add_qml_module(TripPlannerPack
         TripPlanner.Skin
     QML_FILES
         qml/PackScreen.qml
+        qml/prepare/PrepareScreen.qml
 )
 
 qt_add_qml_module(TripPlannerMemories

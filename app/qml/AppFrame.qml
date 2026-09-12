@@ -29,6 +29,7 @@ Item {
     // trip` opens it on one day; `--page screening` still reaches it with no day
     // named and stays the developer route.
     property bool screeningOpen: frame.initialPage === "screening"
+    property bool readinessOpen: frame.initialPage === "readiness"
     // The day being promoted, or "" for the whole set. It decides which of the
     // two screening calls the page makes, so it is set BEFORE the loader runs.
     property string screeningDay: ""
@@ -268,7 +269,9 @@ Item {
 
     Component {
         id: packPage
-        PackScreen {}
+        PrepareScreen {
+            activeSubTab: frame.initialPage === "readiness" ? "readiness" : "pack"
+        }
     }
 
     Component {

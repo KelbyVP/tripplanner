@@ -71,13 +71,15 @@ TestCase {
     // The table that tells a page which really exists and has no tab from an id
     // that exists nowhere.
     function test_destinations_name_every_page_and_refuse_a_typo() {
-        compare(Destinations.overlays, ["leaveby", "capture", "screening"])
+        compare(Destinations.overlays, ["leaveby", "capture", "screening", "readiness"])
         compare(Destinations.hasPage("today"), true)
         compare(Destinations.hasPage("leaveby"), true)
         compare(Destinations.hasPage("screening"), true)
+        compare(Destinations.hasPage("readiness"), true)
         compare(Destinations.hasPage("screeening"), false)
         compare(Destinations.hasPage("nowhere"), false)
         compare(Destinations.tabUnder("screening"), "memories")
+        compare(Destinations.tabUnder("readiness"), "pack")
         compare(Destinations.tabUnder("capture"), "today")
         compare(Destinations.tabUnder("pack"), "pack")
         compare(Destinations.tabUnder("money"), "money")
@@ -463,7 +465,8 @@ TestCase {
     function test_every_declared_overlay_opens_in_the_shell() {
         var flag = { "leaveby": "leaveByOpen",
                      "capture": "captureOpen",
-                     "screening": "screeningOpen" }
+                     "screening": "screeningOpen",
+                     "readiness": "readinessOpen" }
         var ids = Destinations.overlays
         verify(ids.length > 0)
         for (var i = 0; i < ids.length; ++i) {

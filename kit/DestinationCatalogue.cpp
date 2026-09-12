@@ -128,6 +128,15 @@ const QVector<OverlayRow> &DestinationCatalogue::overlays()
         screening.overTab = QStringLiteral("memories");
         rows.push_back(screening);
 
+        // Brief 22 K1. Pre-trip readiness is the second half of the Prepare
+        // destination, reached by the segmented control on the pack tab or
+        // directly by `--page readiness`. It sits over Pack because that is the
+        // base tab that already paints the Prepare destination.
+        OverlayRow readiness;
+        readiness.id = QStringLiteral("readiness");
+        readiness.overTab = QStringLiteral("pack");
+        rows.push_back(readiness);
+
         return rows;
     }();
     return rows;

@@ -138,6 +138,7 @@ void TstDestinationCatalogue::hasTabIsFalseForAPageThatIsNotATab()
     QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("leaveby")));
     QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("capture")));
     QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("screening")));
+    QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("readiness")));
     QVERIFY(!DestinationCatalogue::hasTab(QStringLiteral("nowhere")));
     QVERIFY(!DestinationCatalogue::hasTab(QString()));
 }
@@ -151,6 +152,7 @@ void TstDestinationCatalogue::overlaysAreTheDeclaredNonTabPages()
         QStringLiteral("leaveby"),
         QStringLiteral("capture"),
         QStringLiteral("screening"),
+        QStringLiteral("readiness"),
     };
     QCOMPARE(DestinationCatalogue::overlayIds(), expected);
 
