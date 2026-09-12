@@ -4,13 +4,16 @@
 #include <QCoreApplication>
 #include <QSettings>
 
+#include <QRegularExpression>
+#include <QStringList>
+
 namespace {
 
 QString normalized(const QString &raw)
 {
-    QString s = raw.trimmed();
-    s.replace(QLatin1Char(' '), QLatin1Char('-'));
-    return s.toLower();
+    const QStringList parts = raw.trimmed().toLower().split(
+        QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    return parts.join(QLatin1Char('-'));
 }
 
 QString envCode()
@@ -35,7 +38,7 @@ QString translateError(const QString &error)
     if (e.compare(QLatin1String("no invite code provided"), Qt::CaseInsensitive) == 0)
         return QStringLiteral("Enter all 4 words of your invite code.");
     if (e.contains(QLatin1String("redeem"), Qt::CaseInsensitive)
-        || e.contains(QLatin1String("used"), Qt::CaseInsensitive))
+        || e.contains(QRegularExpression(QStringLiteral("\\bused\\b"), QRegularExpression::CaseInsensitiveOption)))
         return QStringLiteral("That code was already used.");
     if (e.contains(QLatin1String("know"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("carries that code"), Qt::CaseInsensitive)
