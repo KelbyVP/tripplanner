@@ -4,16 +4,27 @@
 #include <QCoreApplication>
 #include <QSettings>
 
-#include <QRegularExpression>
 #include <QStringList>
 
 namespace {
 
 QString normalized(const QString &raw)
 {
-    const QStringList parts = raw.trimmed().toLower().split(
-        QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-    return parts.join(QLatin1Char('-'));
+    const QString trimmed = raw.trimmed().toLower();
+    QString result;
+    bool inSpace = false;
+    for (const QChar ch : trimmed) {
+        if (ch.isSpace()) {
+            if (!inSpace) {
+                result.append(QLatin1Char('-'));
+                inSpace = true;
+            }
+        } else {
+            result.append(ch);
+            inSpace = false;
+        }
+    }
+    return result;
 }
 
 QString envCode()
@@ -31,6 +42,17 @@ QString inviteFromArguments()
     return {};
 }
 
+bool hasWordUsed(const QString &error)
+{
+    const QString lower = error.toLower();
+    const QStringList words = lower.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QString &w : words) {
+        if (w == QLatin1String("used") || w.startsWith(QLatin1String("used,")) || w.startsWith(QLatin1String("used.")))
+            return true;
+    }
+    return false;
+}
+
 // Maps a DeviceRegisterChannel error to the app-spec §3.5 copy contract.
 QString translateError(const QString &error)
 {
@@ -38,7 +60,7 @@ QString translateError(const QString &error)
     if (e.compare(QLatin1String("no invite code provided"), Qt::CaseInsensitive) == 0)
         return QStringLiteral("Enter all 4 words of your invite code.");
     if (e.contains(QLatin1String("redeem"), Qt::CaseInsensitive)
-        || e.contains(QRegularExpression(QStringLiteral("\\bused\\b"), QRegularExpression::CaseInsensitiveOption)))
+        || hasWordUsed(e))
         return QStringLiteral("That code was already used.");
     if (e.contains(QLatin1String("know"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("carries that code"), Qt::CaseInsensitive)
