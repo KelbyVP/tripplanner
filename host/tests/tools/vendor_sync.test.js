@@ -193,6 +193,101 @@ test("runVendorSync refuses an empty file list rather than reporting success", (
   assert.match(errs.join("\n"), /no files/)
 })
 
+test("a bare clone with a stamped vendored copy is OK", () => {
+  // `.github/workflows/ci.yml` is a bare checkout. The sibling is how a
+  // machine WITH kvp-shared detects drift; its absence is not drift.
+  // The root itself must not exist: an empty directory is still a checkout.
+  const shared = join(tmpdir(), "tp-vendor-bare-src-" + Date.now() + "-missing")
+  const dest = tempDir("bare-dst")
+  const before = process.env.KVP_SHARED_ROOT
+  process.env.KVP_SHARED_ROOT = shared
+  try {
+    const sourcePath = join(shared, "lib", "a.h")
+    const targetPath = join(dest, "a.h")
+    writeFileSync(
+      targetPath,
+      renderVendored("int x;\n", { label: "a.h", regenerate: "x" }),
+      "utf8"
+    )
+    const logs = []
+    assert.equal(
+      runVendorSync({
+        banner: "t",
+        files: [{ sourcePath, targetPath, label: "a.h" }],
+        log: (m) => logs.push(m),
+        error() {},
+      }),
+      0
+    )
+    assert.match(logs.join("\n"), /^OK t files=1 sha256=/)
+  } finally {
+    if (before === undefined) delete process.env.KVP_SHARED_ROOT
+    else process.env.KVP_SHARED_ROOT = before
+    rmSync(dest, { recursive: true, force: true })
+  }
+})
+
+test("a bare clone without a vendored copy still fails closed", () => {
+  const shared = join(tmpdir(), "tp-vendor-bare-gone-" + Date.now() + "-missing")
+  const before = process.env.KVP_SHARED_ROOT
+  process.env.KVP_SHARED_ROOT = shared
+  try {
+    const errs = []
+    assert.equal(
+      runVendorSync({
+        banner: "t",
+        files: [
+          {
+            sourcePath: join(shared, "lib", "a.h"),
+            targetPath: join(tmpdir(), "no-such-vendored-a.h"),
+            label: "a.h",
+          },
+        ],
+        log() {},
+        error: (m) => errs.push(m),
+      }),
+      1
+    )
+    assert.match(errs.join("\n"), /missing vendored copy/)
+  } finally {
+    if (before === undefined) delete process.env.KVP_SHARED_ROOT
+    else process.env.KVP_SHARED_ROOT = before
+  }
+})
+
+test("--write on a bare clone still needs the source of truth", () => {
+  const shared = tempDir("bare-write-src")
+  const dest = tempDir("bare-write-dst")
+  const before = process.env.KVP_SHARED_ROOT
+  process.env.KVP_SHARED_ROOT = shared
+  try {
+    const sourcePath = join(shared, "lib", "a.h")
+    const targetPath = join(dest, "a.h")
+    writeFileSync(
+      targetPath,
+      renderVendored("int x;\n", { label: "a.h", regenerate: "x" }),
+      "utf8"
+    )
+    const errs = []
+    assert.equal(
+      runVendorSync({
+        banner: "t",
+        files: [{ sourcePath, targetPath, label: "a.h" }],
+        write: true,
+        log() {},
+        error: (m) => errs.push(m),
+      }),
+      1
+    )
+    assert.match(errs.join("\n"), /missing source of truth/)
+  } finally {
+    if (before === undefined) delete process.env.KVP_SHARED_ROOT
+    else process.env.KVP_SHARED_ROOT = before
+    rmSync(shared, { recursive: true, force: true })
+    rmSync(dest, { recursive: true, force: true })
+  }
+})
+
 test("the generated header terminator is the line the parser looks for", () => {
   assert.equal(HEADER_END, " */")
 })
@@ -289,7 +384,11 @@ test("core-kernel names its seven sources, singleflight included", () => {
 // TripPlanner deliberately does not take, and is empty today.
 const VENDOR_SKIP = {}
 
-test("no file of a vendored library is missing from the table", () => {
+test("no file of a vendored library is missing from the table", (t) => {
+  if (!existsSync(sharedRoot())) {
+    t.skip("kvp-shared sibling is not checked out (bare clone)")
+    return
+  }
   const walk = (dir) => {
     if (!existsSync(dir)) return []
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -389,13 +488,13 @@ test("sync-vendored isMainModule answers for its own path only", () => {
   assert.equal(vendoredIsMainModule(["node", self]), true)
 })
 
-test("sync-vendored fails closed when the shared checkout is absent", () => {
+test("sync-vendored on a bare clone accepts the stamped vendored copies", () => {
   const before = process.env.KVP_SHARED_ROOT
   process.env.KVP_SHARED_ROOT = join(tmpdir(), "kvp-shared-that-is-not-here")
-  const errs = []
+  const logs = []
   try {
-    assert.equal(vendoredRunSync({ log() {}, error: (m) => errs.push(m) }), 1)
-    assert.match(errs.join("\n"), /missing source of truth/)
+    assert.equal(vendoredRunSync({ log: (m) => logs.push(m), error() {} }), 0)
+    assert.match(logs.join("\n"), /^OK sync-core-kernel files=/)
   } finally {
     if (before === undefined) delete process.env.KVP_SHARED_ROOT
     else process.env.KVP_SHARED_ROOT = before
