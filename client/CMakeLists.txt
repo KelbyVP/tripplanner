@@ -17,7 +17,6 @@ qt_add_library(TripPlannerClient STATIC
     DestinationModel.cpp
     LayoutService.cpp
     ActionRegistry.cpp
-    prepare/PrepareViewModel.cpp
     CurrencyConverterService.cpp
     PortPhrasebookService.cpp
     ShipClockHorizonService.cpp
@@ -117,10 +116,14 @@ tp_forbid_network(TripPlannerMoney)
 
 qt_add_library(TripPlannerPack STATIC
     PackViewModel.cpp
+    prepare/PrepareViewModel.cpp
     pack/LuggageBalanceCalculator.cpp
     pack/PortClimateAdvisoryService.cpp
 )
-target_include_directories(TripPlannerPack PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(TripPlannerPack PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/pack
+    ${CMAKE_CURRENT_SOURCE_DIR}/prepare)
 target_link_libraries(TripPlannerPack PUBLIC
     TripPlannerClient
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)

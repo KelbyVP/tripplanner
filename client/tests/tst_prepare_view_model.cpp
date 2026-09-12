@@ -54,6 +54,7 @@ private slots:
     void passportExpiryPassesSixMonthRule();
     void testNonUsNationalityAndOtherCountries();
     void testModelEdgeCasesAndNullRepo();
+    void testEmptyLineAndSingletonAccess();
 };
 
 void TstPrepareViewModel::emptyTripHasNoRequirements()
@@ -156,7 +157,7 @@ void TstPrepareViewModel::testNonUsNationalityAndOtherCountries()
 
 void TstPrepareViewModel::testModelEdgeCasesAndNullRepo()
 {
-    PrepareViewModel prepareNull(nullptr);
+    PrepareViewModel prepareNull(static_cast<ITripRepository *>(nullptr));
     prepareNull.refresh();
     prepareNull.setPassportExpiry(QDate(2027, 1, 1));
     prepareNull.setNationality("CA");
@@ -187,6 +188,17 @@ void TstPrepareViewModel::testModelEdgeCasesAndNullRepo()
     auto roles = model->roleNames();
     QCOMPARE(roles.value(RequirementListModel::CountryRole), QByteArray("country"));
     QCOMPARE(roles.value(RequirementListModel::DetailsRole), QByteArray("details"));
+}
+
+void TstPrepareViewModel::testEmptyLineAndSingletonAccess()
+{
+    PrepareViewModel prepareDefault;
+    QCOMPARE(prepareDefault.emptyLine(), QStringLiteral("No entry requirements pending"));
+    QVERIFY(prepareDefault.tripRepository() == nullptr);
+
+    FakeTripRepository fake;
+    prepareDefault.setTripRepository(&fake);
+    QCOMPARE(prepareDefault.tripRepository(), &fake);
 }
 
 QTEST_MAIN(TstPrepareViewModel)

@@ -2,7 +2,23 @@
 
 namespace TripPlanner {
 
-LuggageBalanceCalculator::LuggageBalanceCalculator() = default;
+LuggageBalanceCalculator::LuggageBalanceCalculator(QObject *parent)
+    : QObject(parent)
+{
+    // Initialize default bags for transatlantic cruise (23 kg checked, 10 kg carry-on)
+    addBag(QStringLiteral("checked"), QStringLiteral("Checked Bag"), 23.0, 3.5);
+    addBag(QStringLiteral("carryon"), QStringLiteral("Carry-on"), 10.0, 2.0);
+}
+
+LuggageBalanceCalculator *LuggageBalanceCalculator::create(QQmlEngine *engine, QJSEngine *)
+{
+    static LuggageBalanceCalculator *instance = nullptr;
+    if (!instance) {
+        instance = new LuggageBalanceCalculator(engine);
+    }
+    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
+}
 
 void LuggageBalanceCalculator::addBag(const QString &bagId, const QString &label, double limitKg, double tareWeightKg)
 {
@@ -15,6 +31,7 @@ void LuggageBalanceCalculator::addBag(const QString &bagId, const QString &label
     if (!m_contentsWeightKg.contains(bagId)) {
         m_contentsWeightKg.insert(bagId, 0.0);
     }
+    emit weightsChanged();
 }
 
 void LuggageBalanceCalculator::addItemWeight(const QString &bagId, double itemWeightKg, int quantity)
@@ -25,6 +42,7 @@ void LuggageBalanceCalculator::addItemWeight(const QString &bagId, double itemWe
     double current = m_contentsWeightKg.value(bagId, 0.0);
     current += (itemWeightKg * quantity);
     m_contentsWeightKg.insert(bagId, current);
+    emit weightsChanged();
 }
 
 double LuggageBalanceCalculator::totalWeightKg(const QString &bagId) const

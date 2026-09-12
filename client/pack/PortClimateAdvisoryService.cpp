@@ -1,6 +1,21 @@
 #include "PortClimateAdvisoryService.h"
 #include <cmath>
 
+PortClimateAdvisoryService::PortClimateAdvisoryService(QObject *parent)
+    : QObject(parent)
+{
+}
+
+PortClimateAdvisoryService *PortClimateAdvisoryService::create(QQmlEngine *engine, QJSEngine *)
+{
+    static PortClimateAdvisoryService *instance = nullptr;
+    if (!instance) {
+        instance = new PortClimateAdvisoryService(engine);
+    }
+    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
+}
+
 static void setTemps(PortClimate &climate, int minC, int maxC) {
     climate.tempMinC = minC;
     climate.tempMaxC = maxC;

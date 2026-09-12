@@ -67,6 +67,25 @@ private slots:
         QVERIFY(!calc.isOverweight("missing"));
         QCOMPARE(calc.remainingAllowanceKg("missing"), 0.0);
     }
+
+    void testDefaultBagsAndProperties()
+    {
+        LuggageBalanceCalculator calc;
+        // Default initialized: checked (23kg limit, 3.5kg tare) & carryon (10kg limit, 2.0kg tare)
+        QCOMPARE(calc.checkedLimit(), 23.0);
+        QCOMPARE(calc.carryOnLimit(), 10.0);
+        QCOMPARE(calc.checkedWeight(), 3.5);
+        QCOMPARE(calc.carryOnWeight(), 2.0);
+        QVERIFY(!calc.isCheckedOver());
+        QVERIFY(!calc.isCarryOnOver());
+        QCOMPARE(calc.checkedRemaining(), 19.5);
+        QCOMPARE(calc.carryOnRemaining(), 8.0);
+
+        calc.addItemWeight("checked", 20.0, 1);
+        QCOMPARE(calc.checkedWeight(), 23.5);
+        QVERIFY(calc.isCheckedOver());
+        QCOMPARE(calc.checkedRemaining(), 0.0);
+    }
 };
 
 QTEST_MAIN(tst_luggage_balance)

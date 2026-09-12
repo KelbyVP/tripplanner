@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QDate>
 #include <QObject>
+#include <QQmlEngine>
 #include <QString>
 #include <QVector>
 
@@ -43,12 +44,26 @@ private:
 class PrepareViewModel : public QObject
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Prepare)
+    QML_SINGLETON
+
     Q_PROPERTY(RequirementListModel* requirementModel READ requirementModel CONSTANT)
+    Q_PROPERTY(QString emptyLine READ emptyLine CONSTANT)
 
 public:
+    explicit PrepareViewModel(QObject *parent = nullptr);
     explicit PrepareViewModel(ITripRepository *repository, QObject *parent = nullptr);
 
+    static PrepareViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    using CreateAttach = void (*)(PrepareViewModel *);
+    static void setCreateAttach(CreateAttach fn);
+
+    void setTripRepository(ITripRepository *repo);
+    ITripRepository *tripRepository() const { return m_repository; }
+
     RequirementListModel *requirementModel() const;
+    QString emptyLine() const { return QStringLiteral("No entry requirements pending"); }
 
     Q_INVOKABLE void setPassportExpiry(const QDate &expiry);
     Q_INVOKABLE void setNationality(const QString &nationality);
@@ -59,8 +74,8 @@ public slots:
 private:
     void evaluate();
 
-    ITripRepository *m_repository;
-    RequirementListModel *m_model;
+    ITripRepository *m_repository{nullptr};
+    RequirementListModel *m_model{nullptr};
     QDate m_passportExpiry;
     QString m_nationality;
 };

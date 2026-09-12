@@ -52,6 +52,18 @@ void RequirementListModel::setRequirements(const QVector<EntryRequirement> &reqs
     endResetModel();
 }
 
+namespace {
+PrepareViewModel::CreateAttach g_prepareAttach = nullptr;
+}
+
+PrepareViewModel::PrepareViewModel(QObject *parent)
+    : QObject(parent)
+    , m_repository(nullptr)
+    , m_model(new RequirementListModel(this))
+    , m_nationality("US")
+{
+}
+
 PrepareViewModel::PrepareViewModel(ITripRepository *repository, QObject *parent)
     : QObject(parent)
     , m_repository(repository)
@@ -63,6 +75,38 @@ PrepareViewModel::PrepareViewModel(ITripRepository *repository, QObject *parent)
             this, &PrepareViewModel::refresh);
         refresh();
     }
+}
+
+PrepareViewModel *PrepareViewModel::create(QQmlEngine *engine, QJSEngine *)
+{
+    static PrepareViewModel *instance = nullptr;
+    if (!instance) {
+        instance = new PrepareViewModel(engine);
+        if (g_prepareAttach) {
+            g_prepareAttach(instance);
+        }
+    }
+    QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
+    return instance;
+}
+
+void PrepareViewModel::setCreateAttach(CreateAttach fn)
+{
+    g_prepareAttach = fn;
+}
+
+void PrepareViewModel::setTripRepository(ITripRepository *repo)
+{
+    if (m_repository == repo)
+        return;
+    if (m_repository)
+        disconnect(&m_repository->notifier(), nullptr, this, nullptr);
+    m_repository = repo;
+    if (m_repository) {
+        connect(&m_repository->notifier(), &TripRepositorySignals::changed,
+            this, &PrepareViewModel::refresh);
+    }
+    refresh();
 }
 
 RequirementListModel *PrepareViewModel::requirementModel() const
