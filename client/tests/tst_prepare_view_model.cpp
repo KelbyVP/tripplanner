@@ -195,10 +195,18 @@ void TstPrepareViewModel::testEmptyLineAndSingletonAccess()
     PrepareViewModel prepareDefault;
     QCOMPARE(prepareDefault.emptyLine(), QStringLiteral("No entry requirements pending"));
     QVERIFY(prepareDefault.tripRepository() == nullptr);
+    QVERIFY(prepareDefault.isEmpty());
 
+    QSignalSpy spy(&prepareDefault, &PrepareViewModel::requirementsChanged);
     FakeTripRepository fake;
     prepareDefault.setTripRepository(&fake);
     QCOMPARE(prepareDefault.tripRepository(), &fake);
+    QVERIFY(prepareDefault.isEmpty());
+
+    fake.setDayRows(escapeDays());
+    prepareDefault.refresh();
+    QVERIFY(!prepareDefault.isEmpty());
+    QVERIFY(spy.count() > 0);
 }
 
 QTEST_MAIN(TstPrepareViewModel)

@@ -48,6 +48,8 @@ private slots:
     void testSuccessfulRedemption();
     void testErrorTransformations();
     void testHeadlessBootstrap();
+    void testInFlightGuardPreventsRetries();
+    void testInviteFromArguments();
 };
 
 void TstOnboardingVm::initTestCase()
@@ -109,8 +111,14 @@ void TstOnboardingVm::testCodeNormalization()
 
     QCOMPARE(vm.normalizeCode(QStringLiteral("  River  Nacho Gulp Plywood ")),
              QStringLiteral("river-nacho-gulp-plywood"));
-    QCOMPARE(vm.normalizeCode(QStringLiteral("River,Nacho")),
-             QStringLiteral("river,nacho"));
+    QCOMPARE(vm.normalizeCode(QStringLiteral("River,Nacho,Gulp,Plywood")),
+             QStringLiteral("river-nacho-gulp-plywood"));
+    QCOMPARE(vm.normalizeCode(QStringLiteral("river.nacho.gulp.plywood")),
+             QStringLiteral("river-nacho-gulp-plywood"));
+    QCOMPARE(vm.normalizeCode(QStringLiteral("river · nacho · gulp · plywood")),
+             QStringLiteral("river-nacho-gulp-plywood"));
+    QCOMPARE(vm.normalizeCode(QStringLiteral("\"river\" 'nacho' (gulp) [plywood]")),
+             QStringLiteral("river-nacho-gulp-plywood"));
 }
 
 void TstOnboardingVm::testSuccessfulRedemption()
@@ -215,6 +223,45 @@ void TstOnboardingVm::testHeadlessBootstrap()
     qputenv("TP_INVITE_CODE", "");
     OnboardingViewModel vm3(channel2);
     QVERIFY(!vm3.processHeadlessBootstrap(QStringLiteral("  ")));
+}
+
+void TstOnboardingVm::testInFlightGuardPreventsRetries()
+{
+    FakeArtworkTransport fake;
+    // Do not provide a reply immediately so request stays in flight
+    DeviceRegisterChannel channel(fake);
+    channel.setBaseUrl(kHost);
+    OnboardingViewModel vm(channel);
+
+    vm.redeemCode(QStringLiteral("first-code-one-two"));
+    QVERIFY(vm.inFlight());
+
+    // Attempting a second redemption or retry while in-flight must be safely ignored
+    vm.redeemCode(QStringLiteral("second-code-three-four"));
+    // The underlying channel only has the first call queued
+    QCOMPARE(fake.calls().size(), 1);
+    const ArtworkCall call = fake.calls().at(0);
+    const QJsonObject body = QJsonDocument::fromJson(call.json).object();
+    QCOMPARE(body.value(QStringLiteral("code")).toString(), QStringLiteral("first-code-one-two"));
+}
+
+void TstOnboardingVm::testInviteFromArguments()
+{
+    // Normal flag followed by code
+    QStringList args1 = { QStringLiteral("app.exe"), QStringLiteral("--invite"), QStringLiteral("word-word-word-word") };
+    QCOMPARE(OnboardingViewModel::inviteFromArguments(args1), QStringLiteral("word-word-word-word"));
+
+    // Trailing --invite flag with no following argument
+    QStringList args2 = { QStringLiteral("app.exe"), QStringLiteral("--invite") };
+    QVERIFY(OnboardingViewModel::inviteFromArguments(args2).isEmpty());
+
+    // Flag with empty string
+    QStringList args3 = { QStringLiteral("app.exe"), QStringLiteral("--invite"), QStringLiteral("   ") };
+    QVERIFY(OnboardingViewModel::inviteFromArguments(args3).isEmpty());
+
+    // No --invite flag present
+    QStringList args4 = { QStringLiteral("app.exe"), QStringLiteral("--fullscreen") };
+    QVERIFY(OnboardingViewModel::inviteFromArguments(args4).isEmpty());
 }
 
 QTEST_MAIN(TstOnboardingVm)

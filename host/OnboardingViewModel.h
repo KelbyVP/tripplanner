@@ -42,6 +42,9 @@ public:
     /// redemption was started.
     bool processHeadlessBootstrap(const QString &cliCode = QString());
 
+    /// Extracts --invite value from arguments list, or empty if not present / empty.
+    static QString inviteFromArguments(const QStringList &args = QStringList());
+
     /// Pure normalization used by redeemCode; exposed for direct unit tests.
     static QString normalizeCode(const QString &raw);
 

@@ -48,6 +48,7 @@ class PrepareViewModel : public QObject
     QML_SINGLETON
 
     Q_PROPERTY(RequirementListModel* requirementModel READ requirementModel CONSTANT)
+    Q_PROPERTY(bool isEmpty READ isEmpty NOTIFY requirementsChanged)
     Q_PROPERTY(QString emptyLine READ emptyLine CONSTANT)
 
 public:
@@ -63,6 +64,7 @@ public:
     ITripRepository *tripRepository() const { return m_repository; }
 
     RequirementListModel *requirementModel() const;
+    bool isEmpty() const;
     QString emptyLine() const { return QStringLiteral("No entry requirements pending"); }
 
     Q_INVOKABLE void setPassportExpiry(const QDate &expiry);
@@ -70,6 +72,9 @@ public:
 
 public slots:
     void refresh();
+
+signals:
+    void requirementsChanged();
 
 private:
     void evaluate();

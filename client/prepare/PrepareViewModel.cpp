@@ -114,6 +114,11 @@ RequirementListModel *PrepareViewModel::requirementModel() const
     return m_model;
 }
 
+bool PrepareViewModel::isEmpty() const
+{
+    return !m_model || m_model->rowCount() == 0;
+}
+
 void PrepareViewModel::setPassportExpiry(const QDate &expiry)
 {
     m_passportExpiry = expiry;
@@ -133,12 +138,18 @@ void PrepareViewModel::refresh()
 
 void PrepareViewModel::evaluate()
 {
-    if (!m_repository)
+    if (!m_repository) {
+        if (m_model && m_model->rowCount() > 0) {
+            m_model->setRequirements({});
+            emit requirementsChanged();
+        }
         return;
+    }
 
     QVector<DayRow> days = m_repository->days();
     if (days.isEmpty()) {
         m_model->setRequirements({});
+        emit requirementsChanged();
         return;
     }
 
@@ -206,4 +217,5 @@ void PrepareViewModel::evaluate()
     }
 
     m_model->setRequirements(reqs);
+    emit requirementsChanged();
 }

@@ -12,34 +12,29 @@ QString normalized(const QString &raw)
 {
     const QString trimmed = raw.trimmed().toLower();
     QString result;
-    bool inSpace = false;
+    bool inSeparator = false;
     for (const QChar ch : trimmed) {
-        if (ch.isSpace()) {
-            if (!inSpace) {
-                result.append(QLatin1Char('-'));
-                inSpace = true;
-            }
-        } else {
+        if (ch.isLetterOrNumber()) {
             result.append(ch);
-            inSpace = false;
+            inSeparator = false;
+        } else if (ch.isSpace() || ch == QLatin1Char('-') || ch == QLatin1Char(',') || ch == QLatin1Char('.') || ch == QLatin1Char('_') || ch == QLatin1Char('/') || ch == QLatin1Char('\\') || ch == QChar(0x00B7)) {
+            // Convert any whitespace, commas, dots, slashes, middle dots, or hyphens into a single hyphen delimiter
+            if (!result.isEmpty() && !inSeparator) {
+                result.append(QLatin1Char('-'));
+                inSeparator = true;
+            }
         }
+        // Other stray characters (e.g. quotes, brackets) are discarded
     }
+    // Trim trailing hyphen if any
+    while (result.endsWith(QLatin1Char('-')))
+        result.chop(1);
     return result;
 }
 
 QString envCode()
 {
     return QString::fromLocal8Bit(qgetenv("TP_INVITE_CODE")).trimmed();
-}
-
-QString inviteFromArguments()
-{
-    const QStringList args = QCoreApplication::arguments();
-    for (int i = 0; i < args.size() - 1; ++i) {
-        if (args.at(i) == QLatin1String("--invite"))
-            return args.at(i + 1).trimmed();
-    }
-    return {};
 }
 
 bool hasWordUsed(const QString &error)
@@ -126,6 +121,9 @@ QString OnboardingViewModel::normalizeCode(const QString &raw)
 
 void OnboardingViewModel::redeemCode(const QString &code)
 {
+    if (m_inFlight || m_channel.inFlight())
+        return;
+
     const QString normalizedCode = normalized(code);
     if (normalizedCode.isEmpty()) {
         m_errorMessage = QStringLiteral("Enter all 4 words of your invite code.");
@@ -145,6 +143,19 @@ void OnboardingViewModel::retry()
 {
     if (!m_lastCode.isEmpty())
         redeemCode(m_lastCode);
+}
+
+QString OnboardingViewModel::inviteFromArguments(const QStringList &args)
+{
+    const QStringList effectiveArgs = args.isEmpty() ? QCoreApplication::arguments() : args;
+    for (int i = 0; i < effectiveArgs.size(); ++i) {
+        if (effectiveArgs.at(i) == QLatin1String("--invite")) {
+            if (i + 1 < effectiveArgs.size())
+                return effectiveArgs.at(i + 1).trimmed();
+            return QString();
+        }
+    }
+    return QString();
 }
 
 bool OnboardingViewModel::processHeadlessBootstrap(const QString &cliCode)
