@@ -8,6 +8,11 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QtCore/qcoreapplication_platform.h>
+#endif
+
 namespace {
 
 QVector<int> parseVersionSegments(const QString &ver)
@@ -63,11 +68,34 @@ bool UpdateService::isNewerVersion(const QString &remoteVer, const QString &curr
 
 void UpdateService::checkForUpdate()
 {
+#ifdef Q_OS_ANDROID
+    QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (context.isValid()) {
+        QJniObject pm = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
+        QJniObject pkgName = context.callObjectMethod("getPackageName", "()Ljava/lang/String;");
+        if (pm.isValid() && pkgName.isValid()) {
+            QJniObject pkgInfo = pm.callObjectMethod(
+                "getPackageInfo",
+                "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;",
+                pkgName.object<jstring>(),
+                jint(0));
+            if (pkgInfo.isValid()) {
+                jlong verCode = pkgInfo.callMethod<jlong>("getLongVersionCode");
+                if (verCode > 0) {
+                    m_currentVersionCode = static_cast<int>(verCode);
+                }
+            }
+        }
+    }
+#endif
+
     QUrl url(m_baseUrl);
     QString path = url.path();
     if (path.endsWith(QLatin1Char('/')))
         path.chop(1);
     url.setPath(path + QStringLiteral("/latest.json"));
+
+    qInfo() << "[UpdateService] Checking for updates at:" << url.toString() << "currentVersionCode:" << m_currentVersionCode;
 
     QNetworkRequest req(url);
     QNetworkReply *reply = m_nam.get(req);
@@ -75,12 +103,14 @@ void UpdateService::checkForUpdate()
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "[UpdateService] Check failed:" << reply->errorString();
             emit checkFailed(reply->errorString());
             return;
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         if (!doc.isObject()) {
+            qWarning() << "[UpdateService] Invalid JSON in manifest";
             emit checkFailed(QStringLiteral("Invalid JSON in manifest"));
             return;
         }
@@ -113,6 +143,7 @@ void UpdateService::checkForUpdate()
             available = isNewerVersion(info.version, m_currentVersion);
         }
 
+        qInfo() << "[UpdateService] Update checked. Available:" << available << "remoteCode:" << info.versionCode << "currentCode:" << m_currentVersionCode;
         emit updateChecked(available, info);
     });
 }

@@ -74,6 +74,8 @@ bool UpdateApplier::applyPackage(const QString &packagePath, QString *errorOut)
                        | 0x10000000 /* FLAG_ACTIVITY_NEW_TASK */;
     intent.callObjectMethod("addFlags", "(I)Landroid/content/Intent;", flags);
 
+    qInfo() << "[UpdateApplier] Launching package installer for URI:" << uri.toString();
+
     QJniObject pm = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
     bool allowed = true;
     if (pm.isValid()) {

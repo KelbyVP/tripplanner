@@ -13,6 +13,12 @@ Popup {
     anchors.centerIn: Overlay.overlay
     width: Math.min(Overlay.overlay ? Overlay.overlay.width - 32 : 360, 360)
     padding: 20
+    visible: true
+    Component.onCompleted: open()
+    onClosed: {
+        if (Update.hasUpdate)
+            Update.dismiss()
+    }
 
     background: Rectangle {
         color: Skin.card

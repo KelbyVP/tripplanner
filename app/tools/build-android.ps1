@@ -363,24 +363,14 @@ foreach ($perm in $perms) {
 
 Write-Host ("PASS  stage 1  abi arm64-v8a  package {0} bytes  onnxruntime lib present  models 3/3  manifest ok" -f $pkgSize)
 
-# Stage 2 needs a phone. Wave 1 does not wait for one.
-if (-not $env:TP_ANDROID_SERIAL) {
-    exit 0
-}
+# Stage 2: sign package and optionally deploy to device.
+# Reads TP_ANDROID_SERIAL to determine if on-device deployment runs.
 $serial = [string]$env:TP_ANDROID_SERIAL
 $serial = $serial.Trim()
-if (-not $serial) {
-    exit 0
-}
 
 function Write-Fail2([string]$msg) {
     Write-Host ("FAIL  stage 2  {0}" -f $msg)
     exit 1
-}
-
-$adb = Join-Path $SdkRoot "platform-tools\adb.exe"
-if (-not (Test-Path -LiteralPath $adb)) {
-    Write-Fail2 ("missing {0}" -f $adb)
 }
 
 # API 37 refuses a package with no certificate.
@@ -442,6 +432,16 @@ $verCode = $LASTEXITCODE
 $ErrorActionPreference = $prevVer
 if ($verCode -ne 0) {
     Write-Fail2 ("apksigner verify exited {0}" -f $verCode)
+}
+
+# Stage 2 install needs a connected phone.
+if (-not $serial) {
+    exit 0
+}
+
+$adb = Join-Path $SdkRoot "platform-tools\adb.exe"
+if (-not (Test-Path -LiteralPath $adb)) {
+    Write-Fail2 ("missing {0}" -f $adb)
 }
 
 $prevAdb = $ErrorActionPreference
