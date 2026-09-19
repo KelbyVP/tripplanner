@@ -18,6 +18,8 @@ class TravelItemViewModel : public QObject
     Q_PROPERTY(QString activeTravelerId READ activeTravelerId WRITE setActiveTravelerId NOTIFY activeTravelerIdChanged)
     Q_PROPERTY(bool isSyncing READ isSyncing NOTIFY isSyncingChanged)
     Q_PROPERTY(QStringList availableTravelers READ availableTravelers CONSTANT)
+    Q_PROPERTY(int revision READ revision NOTIFY itemsUpdated)
+    Q_PROPERTY(QString lastSyncError READ lastSyncError NOTIFY lastSyncErrorChanged)
 
 public:
     explicit TravelItemViewModel(QObject *parent = nullptr);
@@ -33,7 +35,9 @@ public:
     void setActiveTravelerId(const QString &travelerId);
 
     bool isSyncing() const;
+    QString lastSyncError() const;
     QStringList availableTravelers() const;
+    int revision() const { return m_revision; }
 
     Q_INVOKABLE QVariantList itemsForDate(const QString &date) const;
     Q_INVOKABLE QVariantMap itemById(const QString &id) const;
@@ -72,9 +76,11 @@ signals:
     void activeTravelerIdChanged();
     void isSyncingChanged();
     void itemsUpdated();
+    void lastSyncErrorChanged();
 
 private:
     QString m_activeFilter{QStringLiteral("mine")}; // "mine" or "all"
     QString m_activeTravelerId;
+    int m_revision{0};
     TravelItemStore *m_store{nullptr};
 };

@@ -18,6 +18,9 @@ private slots:
     void testLocalSaveAndLoad();
     void testFilteringByDateAndTraveler();
     void testCloneForTraveler();
+    void testCloneToAllTravelers();
+    void testSaveAndFindHotelWithConfirmation();
+    void testRevisionAndFilterReactivity();
     void testShareTextFormatting();
 };
 
@@ -104,6 +107,116 @@ void TstTravelItemStore::testCloneForTraveler()
     QCOMPARE(kelbyItems.size(), 1);
     QCOMPARE(kelbyItems.first().travelerId, QStringLiteral("kelby"));
     QCOMPARE(kelbyItems.first().data().value(QStringLiteral("seat")).toString(), QStringLiteral("23A"));
+}
+
+void TstTravelItemStore::testCloneToAllTravelers()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    vm.saveFlight(QStringLiteral("master_flight"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("kelby"),
+                  QStringLiteral("Delta"),
+                  QStringLiteral("1422"),
+                  QStringLiteral("SNA"),
+                  QStringLiteral("07:15 AM"),
+                  QStringLiteral("JFK"),
+                  QStringLiteral("03:45 PM"),
+                  QStringLiteral("CONF999"),
+                  QStringLiteral("23A"),
+                  QStringLiteral(""));
+
+    // Clone to Jill
+    vm.cloneForTraveler(QStringLiteral("master_flight"), QStringLiteral("jill"), QStringLiteral("23B"));
+    // Clone to Clint
+    vm.cloneForTraveler(QStringLiteral("master_flight"), QStringLiteral("clint"), QStringLiteral("24A"));
+    // Clone to Dawnell
+    vm.cloneForTraveler(QStringLiteral("master_flight"), QStringLiteral("dawnell"), QStringLiteral("24B"));
+
+    QVector<TravelItem> jillItems = store.itemsForDate(QStringLiteral("2026-09-23"), QStringLiteral("jill"), false);
+    QCOMPARE(jillItems.size(), 1);
+    QCOMPARE(jillItems.first().data().value(QStringLiteral("seat")).toString(), QStringLiteral("23B"));
+
+    QVector<TravelItem> clintItems = store.itemsForDate(QStringLiteral("2026-09-23"), QStringLiteral("clint"), false);
+    QCOMPARE(clintItems.size(), 1);
+    QCOMPARE(clintItems.first().data().value(QStringLiteral("seat")).toString(), QStringLiteral("24A"));
+
+    QVector<TravelItem> dawnellItems = store.itemsForDate(QStringLiteral("2026-09-23"), QStringLiteral("dawnell"), false);
+    QCOMPARE(dawnellItems.size(), 1);
+    QCOMPARE(dawnellItems.first().data().value(QStringLiteral("seat")).toString(), QStringLiteral("24B"));
+}
+
+void TstTravelItemStore::testSaveAndFindHotelWithConfirmation()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    vm.saveHotel(QStringLiteral("hotel_nyc"),
+                 QStringLiteral("2026-09-23"),
+                 QStringLiteral("2026-09-26"),
+                 QStringLiteral("all"),
+                 QStringLiteral("Marriott Marquis"),
+                 QStringLiteral("1535 Broadway, New York, NY"),
+                 QStringLiteral("MAR-8877"),
+                 QStringLiteral("King Bed"),
+                 QStringLiteral("Times Square view"));
+
+    TravelItem item = store.findItem(QStringLiteral("hotel_nyc"));
+    QCOMPARE(item.id, QStringLiteral("hotel_nyc"));
+    QCOMPARE(item.itemType, QStringLiteral("hotel"));
+    QCOMPARE(item.date, QStringLiteral("2026-09-23"));
+    QCOMPARE(item.endDate, QStringLiteral("2026-09-26"));
+    QCOMPARE(item.data().value(QStringLiteral("confirmation")).toString(), QStringLiteral("MAR-8877"));
+
+    QString text = vm.shareText(QStringLiteral("hotel_nyc"));
+    QVERIFY(text.contains(QStringLiteral("Marriott Marquis")));
+    QVERIFY(text.contains(QStringLiteral("1535 Broadway")));
+    QVERIFY(text.contains(QStringLiteral("Confirmation: MAR-8877")));
+}
+
+void TstTravelItemStore::testRevisionAndFilterReactivity()
+{
+    TravelItemStore store;
+    TravelItemViewModel vm(&store);
+
+    int startRev = vm.revision();
+
+    // Saving flight increments revision
+    vm.saveFlight(QStringLiteral("flight_rev"),
+                  QStringLiteral("2026-09-23"),
+                  QStringLiteral("kelby"),
+                  QStringLiteral("Delta"),
+                  QStringLiteral("100"),
+                  QStringLiteral("SNA"),
+                  QStringLiteral("08:00 AM"),
+                  QStringLiteral("JFK"),
+                  QStringLiteral("04:00 PM"),
+                  QStringLiteral("ABC"),
+                  QStringLiteral("1A"),
+                  QStringLiteral(""));
+    QVERIFY(vm.revision() > startRev);
+
+    // Changing filter increments revision
+    int revAfterSave = vm.revision();
+    vm.setActiveFilter(QStringLiteral("all"));
+    QCOMPARE(vm.activeFilter(), QStringLiteral("all"));
+    QVERIFY(vm.revision() > revAfterSave);
+
+    // Cloning increments revision
+    int revAfterFilter = vm.revision();
+    vm.cloneForTraveler(QStringLiteral("flight_rev"), QStringLiteral("jill"), QStringLiteral("1B"));
+    QVERIFY(vm.revision() > revAfterFilter);
+
+    // Deleting increments revision
+    int revAfterClone = vm.revision();
+    vm.deleteItem(QStringLiteral("flight_rev"));
+    QVERIFY(vm.revision() > revAfterClone);
+
+    // Refresh increments revision
+    int revAfterDelete = vm.revision();
+    vm.refresh();
+    QVERIFY(vm.revision() > revAfterDelete);
 }
 
 void TstTravelItemStore::testShareTextFormatting()

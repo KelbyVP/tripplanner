@@ -45,11 +45,14 @@ public:
 
     void refreshRemote();
     bool isSyncing() const { return m_isSyncing; }
+    QString lastError() const { return m_lastError; }
     void setStoragePath(const QString &path);
 
 signals:
     void itemsChanged();
     void syncStatusChanged(bool isSyncing);
+    void syncFailed(const QString &error);
+    void lastErrorChanged();
 
 private:
     void loadLocal();
@@ -62,4 +65,5 @@ private:
     QNetworkAccessManager m_nam;
     bool m_isSyncing{false};
     QString m_storagePath;
+    QString m_lastError;
 };

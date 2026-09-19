@@ -18,9 +18,11 @@ Popup {
     property string editingId: ""
     property string itemDate: ""
     property string itemType: "flight" // "flight" or "hotel"
-    property string selectedTraveler: "all" // "kelby", "jill", "clint", "dawnell", "all"
+    property string selectedTraveler: "all"
+    property bool isCloning: false
 
     function openForNew(date, type) {
+        sheet.isCloning = false
         sheet.editingId = ""
         sheet.itemDate = date
         sheet.itemType = type ? type : "flight"
@@ -39,6 +41,7 @@ Popup {
         hotelNameInput.text = ""
         hotelAddressInput.text = ""
         checkOutDateInput.text = ""
+        hotelConfInput.text = ""
 
         sheet.open()
     }
@@ -47,6 +50,7 @@ Popup {
         var item = Travel.itemById(id)
         if (!item || !item.id) return
 
+        sheet.isCloning = false
         sheet.editingId = item.id
         sheet.itemDate = item.date
         sheet.itemType = item.itemType
@@ -65,14 +69,23 @@ Popup {
         hotelNameInput.text = item.hotelName ? item.hotelName : ""
         hotelAddressInput.text = item.address ? item.address : ""
         checkOutDateInput.text = item.endDate ? item.endDate : ""
+        hotelConfInput.text = item.confirmation ? item.confirmation : ""
 
         sheet.open()
     }
 
     function openForClone(id) {
         openForEdit(id)
+        sheet.isCloning = true
         sheet.editingId = "" // Clears ID so it saves as a new cloned item
-        sheet.selectedTraveler = (sheet.selectedTraveler === "kelby") ? "jill" : "kelby"
+        
+        var current = sheet.selectedTraveler
+        if (current === "kelby") sheet.selectedTraveler = "jill"
+        else if (current === "jill") sheet.selectedTraveler = "kelby"
+        else if (current === "clint") sheet.selectedTraveler = "dawnell"
+        else if (current === "dawnell") sheet.selectedTraveler = "clint"
+        else sheet.selectedTraveler = "jill"
+
         seatInput.text = "" // Prompts for new seat
     }
 
@@ -99,8 +112,11 @@ Popup {
             spacing: 12
 
             Text {
-                text: sheet.editingId.length > 0 ? ("Edit " + (sheet.itemType === "flight" ? "Flight" : "Hotel"))
-                                                : ("Add " + (sheet.itemType === "flight" ? "Flight" : "Hotel"))
+                text: sheet.editingId.length > 0 
+                    ? ("Edit " + (sheet.itemType === "flight" ? "Flight" : "Hotel"))
+                    : (sheet.isCloning 
+                        ? ("Clone " + (sheet.itemType === "flight" ? "Flight" : "Hotel"))
+                        : ("Add " + (sheet.itemType === "flight" ? "Flight" : "Hotel")))
                 color: Skin.navy
                 font.family: Skin.fontSerif
                 font.pixelSize: Theme.sp(20)
@@ -301,6 +317,12 @@ Popup {
                         placeholderText: "Check-out Date (YYYY-MM-DD)"
                         font.pixelSize: Theme.sp(13)
                     }
+                    TextField {
+                        id: hotelConfInput
+                        Layout.fillWidth: true
+                        placeholderText: "Confirmation #"
+                        font.pixelSize: Theme.sp(13)
+                    }
                 }
             }
 
@@ -406,7 +428,7 @@ Popup {
                                     sheet.selectedTraveler,
                                     hotelNameInput.text,
                                     hotelAddressInput.text,
-                                    confInput.text,
+                                    hotelConfInput.text,
                                     "",
                                     notesInput.text
                                 )

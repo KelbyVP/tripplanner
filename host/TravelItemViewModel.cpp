@@ -78,9 +78,15 @@ void TravelItemViewModel::setStore(TravelItemStore *store)
         disconnect(m_store, nullptr, this, nullptr);
     m_store = store;
     if (m_store) {
-        connect(m_store, &TravelItemStore::itemsChanged, this, &TravelItemViewModel::itemsUpdated);
+        connect(m_store, &TravelItemStore::itemsChanged, this, [this]() {
+            m_revision++;
+            emit itemsUpdated();
+        });
         connect(m_store, &TravelItemStore::syncStatusChanged, this, &TravelItemViewModel::isSyncingChanged);
+        connect(m_store, &TravelItemStore::syncFailed, this, &TravelItemViewModel::lastSyncErrorChanged);
+        connect(m_store, &TravelItemStore::lastErrorChanged, this, &TravelItemViewModel::lastSyncErrorChanged);
     }
+    m_revision++;
     emit itemsUpdated();
 }
 
@@ -97,6 +103,7 @@ void TravelItemViewModel::setActiveFilter(const QString &filter)
 {
     if (m_activeFilter != filter) {
         m_activeFilter = filter;
+        m_revision++;
         emit activeFilterChanged();
         emit itemsUpdated();
     }
@@ -106,6 +113,7 @@ void TravelItemViewModel::setActiveTravelerId(const QString &travelerId)
 {
     if (m_activeTravelerId != travelerId) {
         m_activeTravelerId = travelerId;
+        m_revision++;
         emit activeTravelerIdChanged();
         emit itemsUpdated();
     }
@@ -114,6 +122,11 @@ void TravelItemViewModel::setActiveTravelerId(const QString &travelerId)
 bool TravelItemViewModel::isSyncing() const
 {
     return m_store ? m_store->isSyncing() : false;
+}
+
+QString TravelItemViewModel::lastSyncError() const
+{
+    return m_store ? m_store->lastError() : QString();
 }
 
 QStringList TravelItemViewModel::availableTravelers() const
@@ -381,4 +394,6 @@ void TravelItemViewModel::refresh()
 {
     if (m_store)
         m_store->refreshRemote();
+    m_revision++;
+    emit itemsUpdated();
 }

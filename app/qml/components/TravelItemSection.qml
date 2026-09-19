@@ -10,7 +10,12 @@ Column {
     id: section
     spacing: 8
 
-    readonly property var items: Travel.itemsForDate(Today.currentDateIso)
+    readonly property var items: {
+        var _rev = Travel.revision;
+        var _filter = Travel.activeFilter;
+        var _date = Today.currentDateIso;
+        return Travel.itemsForDate(_date);
+    }
 
     Row {
         width: parent.width

@@ -246,16 +246,29 @@ void TravelItemStore::pushRemote(const TravelItem &item, bool isNew)
 
     QJsonObject body = item.toJson();
 
+    QNetworkReply *reply = nullptr;
     if (isNew) {
         url = QUrl(baseRemoteUrl());
         req.setUrl(url);
         QByteArray data = QJsonDocument(body).toJson(QJsonDocument::Compact);
-        m_nam.post(req, data);
+        reply = m_nam.post(req, data);
     } else {
         url = QUrl(baseRemoteUrl() + QStringLiteral("/") + item.id);
         req.setUrl(url);
         QByteArray data = QJsonDocument(body).toJson(QJsonDocument::Compact);
-        m_nam.sendCustomRequest(req, "PATCH", data);
+        reply = m_nam.sendCustomRequest(req, "PATCH", data);
+    }
+
+    if (reply) {
+        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+            reply->deleteLater();
+            if (reply->error() != QNetworkReply::NoError) {
+                m_lastError = QStringLiteral("Remote save failed: %1").arg(reply->errorString());
+                qWarning() << "[TravelItemStore]" << m_lastError;
+                emit syncFailed(m_lastError);
+                emit lastErrorChanged();
+            }
+        });
     }
 }
 
@@ -263,7 +276,18 @@ void TravelItemStore::deleteRemote(const QString &id)
 {
     QUrl url(baseRemoteUrl() + QStringLiteral("/") + id);
     QNetworkRequest req(url);
-    m_nam.deleteResource(req);
+    QNetworkReply *reply = m_nam.deleteResource(req);
+    if (reply) {
+        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+            reply->deleteLater();
+            if (reply->error() != QNetworkReply::NoError) {
+                m_lastError = QStringLiteral("Remote delete failed: %1").arg(reply->errorString());
+                qWarning() << "[TravelItemStore]" << m_lastError;
+                emit syncFailed(m_lastError);
+                emit lastErrorChanged();
+            }
+        });
+    }
 }
 
 void TravelItemStore::refreshRemote()
@@ -285,12 +309,21 @@ void TravelItemStore::refreshRemote()
         emit syncStatusChanged(false);
 
         if (reply->error() != QNetworkReply::NoError) {
+            m_lastError = QStringLiteral("Sync failed: %1").arg(reply->errorString());
+            qWarning() << "[TravelItemStore]" << m_lastError;
+            emit syncFailed(m_lastError);
+            emit lastErrorChanged();
             return;
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        if (!doc.isObject())
+        if (!doc.isObject()) {
+            m_lastError = QStringLiteral("Sync failed: invalid JSON payload");
+            qWarning() << "[TravelItemStore]" << m_lastError;
+            emit syncFailed(m_lastError);
+            emit lastErrorChanged();
             return;
+        }
 
         QJsonArray remoteItems = doc.object().value(QStringLiteral("items")).toArray();
         bool changed = false;

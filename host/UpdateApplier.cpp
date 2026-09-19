@@ -57,13 +57,9 @@ bool UpdateApplier::applyPackage(const QString &packagePath, QString *errorOut)
         file.object());
 
     if (!uri.isValid()) {
-        uri = QJniObject::callStaticObjectMethod(
-            "android/net/Uri", "fromFile", "(Ljava/io/File;)Landroid/net/Uri;",
-            file.object());
-    }
-    if (!uri.isValid()) {
         if (errorOut)
-            *errorOut = QStringLiteral("Cannot create content URI for APK");
+            *errorOut = QStringLiteral("FileProvider failed to create content URI for APK");
+        qCritical() << "[UpdateApplier] FileProvider.getUriForFile returned null for" << packagePath;
         return false;
     }
 
