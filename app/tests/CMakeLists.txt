@@ -58,7 +58,8 @@ tp_add_qml_test(tst_qml_app
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     LIBRARIES
         TripPlannerCore TripPlannerCoreplugin
-        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerClientplugin)
+        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerClientplugin
+        TripPlannerNetwork)
 
 # TDD 01 step 3.12, gap S32. The width-class matrix is its own ctest so
 # client/tools/width_class_check.ps1 can run it as a named gate step and print
@@ -68,4 +69,5 @@ tp_add_qml_test(tst_qml_width_matrix
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml-matrix"
     LIBRARIES
         TripPlannerCore TripPlannerCoreplugin
-        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerClientplugin)
+        TripPlannerTodayplugin TripPlannerLeaveByplugin TripPlannerPortsplugin TripPlannerPackplugin TripPlannerMemoriesplugin TripPlannerClientplugin
+        TripPlannerNetwork)

@@ -1,0 +1,65 @@
+#pragma once
+
+#include <QDateTime>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QString>
+#include <QVector>
+
+struct TravelItem
+{
+    QString id;
+    QString tripId{QStringLiteral("escape-2026")};
+    QString itemType; // "flight" or "hotel"
+    QString date;     // YYYY-MM-DD
+    QString endDate;  // YYYY-MM-DD (optional, for hotel checkout)
+    QString travelerId{QStringLiteral("all")}; // "all", "kelby", "jill", "clint", "dawnell"
+    QString authorId;
+    QString title;
+    QString details;
+    QString dataJson;
+    QDateTime updated;
+
+    QJsonObject data() const;
+    void setData(const QJsonObject &obj);
+    QJsonObject toJson() const;
+    static TravelItem fromJson(const QJsonObject &obj);
+};
+
+class TravelItemStore : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit TravelItemStore(QObject *parent = nullptr);
+    static TravelItemStore *instance();
+
+    QVector<TravelItem> items() const { return m_items; }
+    QVector<TravelItem> itemsForDate(const QString &date, const QString &travelerId = QString(), bool includeAll = true) const;
+
+    TravelItem findItem(const QString &id) const;
+    void saveItem(const TravelItem &item);
+    void removeItem(const QString &id);
+    void clear();
+
+    void refreshRemote();
+    bool isSyncing() const { return m_isSyncing; }
+    void setStoragePath(const QString &path);
+
+signals:
+    void itemsChanged();
+    void syncStatusChanged(bool isSyncing);
+
+private:
+    void loadLocal();
+    void saveLocal();
+    void pushRemote(const TravelItem &item, bool isNew);
+    void deleteRemote(const QString &id);
+    QString storagePath() const;
+
+    QVector<TravelItem> m_items;
+    QNetworkAccessManager m_nam;
+    bool m_isSyncing{false};
+    QString m_storagePath;
+};

@@ -235,6 +235,7 @@ qt_add_qml_module(TripPlannerCore
         qml/components/PersonSearch.qml
         qml/components/ReviewTray.qml
         qml/components/ReviewBanner.qml
+        qml/components/TravelItemSection.qml
     RESOURCES
         ${TP_CLIENT_ASSETS}/fixtures/escape_day6.json
         ${TP_CLIENT_ASSETS}/fixtures/escape_full_journey.json

@@ -9,6 +9,8 @@
 #include "Fonts.h"
 #include "FrameViewModel.h"
 #include "OnboardingViewModel.h"
+#include "TravelItemViewModel.h"
+#include "UpdateViewModel.h"
 
 #include <QtQuickTest>
 #include <QCoreApplication>
@@ -30,6 +32,12 @@ public slots:
         settings.sync();
         qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
         qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
+        qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Travel", 1, 0, "Travel", &TravelItemViewModel::create);
+        qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner", 1, 0, "Travel", &TravelItemViewModel::create);
+        qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Skin", 1, 0, "Travel", &TravelItemViewModel::create);
+        qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Update", 1, 0, "Update", &UpdateViewModel::create);
+        qmlRegisterSingletonType<UpdateViewModel>("TripPlanner", 1, 0, "Update", &UpdateViewModel::create);
+        qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Skin", 1, 0, "Update", &UpdateViewModel::create);
         loadBundledFonts();
         // The persistent frame names the trip the screens paint. This suite
         // builds no ArtworkSession, so it hands the frame the design fixture

@@ -58,6 +58,7 @@ class TodayViewModel : public QObject
     QML_SINGLETON
 
     Q_PROPERTY(QString dateLabel READ dateLabel NOTIFY dateLabelChanged)
+    Q_PROPERTY(QString currentDateIso READ currentDateIso NOTIFY journalChanged)
     Q_PROPERTY(QString fixtureBanner READ fixtureBanner NOTIFY fixtureChanged)
     Q_PROPERTY(QString syncChip READ syncChip NOTIFY syncChanged)
     Q_PROPERTY(QString journalLine READ journalLine NOTIFY journalChanged)
@@ -108,6 +109,7 @@ public:
     void setArtworkState(const QString &state);
 
     QString dateLabel() const;
+    QString currentDateIso() const;
     QString fixtureBanner() const;
     /// app-spec 5.2 chip. Empty while the day is live, idle, or still checking;
     /// a glyph once the repository is serving rows it could not refresh (K5).

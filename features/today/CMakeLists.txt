@@ -28,4 +28,5 @@ qt_add_qml_module(TripPlannerToday
         qml/OccasionSheet.qml
         qml/JournalPhoto.qml
         qml/CaptureBar.qml
+        qml/TravelItemCard.qml
 )

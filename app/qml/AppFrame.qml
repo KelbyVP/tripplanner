@@ -10,6 +10,7 @@ import TripPlanner.Memories
 import TripPlanner.Screening
 import TripPlanner.Money
 import TripPlanner.Skin
+import TripPlanner.Update
 
 // The phone shell: one tab stack over one bottom nav. Leave-by is a stack
 // push from Today, not a tab.
@@ -71,7 +72,10 @@ Item {
 
     onWidthChanged: Viewport.setViewport(frame.width, frame.height)
     onHeightChanged: Viewport.setViewport(frame.width, frame.height)
-    Component.onCompleted: Viewport.setViewport(frame.width, frame.height)
+    Component.onCompleted: {
+        Viewport.setViewport(frame.width, frame.height)
+        Update.checkForUpdate()
+    }
 
     // TDD 01 6.4.5, gap S29. The shortcut set is built from the action table,
     // not written out here, and only the enabled rows get a chord - so a device
@@ -137,6 +141,13 @@ Item {
                 z: 10
                 active: !Onboarding.isOnboarded
                 sourceComponent: onboardingOverlayPage
+            }
+
+            Loader {
+                anchors.fill: parent
+                z: 20
+                active: Update.hasUpdate
+                sourceComponent: updateDialogPage
             }
 
             ColumnLayout {
@@ -266,6 +277,11 @@ Item {
                     frame.closeScreening()
                 }
             }
+            TravelItemSection {
+                parent: todayScreen.travelSlot
+                anchors.left: parent.left
+                anchors.right: parent.right
+            }
         }
     }
 
@@ -346,6 +362,11 @@ Item {
     Component {
         id: onboardingOverlayPage
         OnboardingOverlay {}
+    }
+
+    Component {
+        id: updateDialogPage
+        UpdateDialog {}
     }
 
     // Brief 19 PR 6, K4. `Share this day with the trip` is live only while the

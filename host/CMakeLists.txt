@@ -28,6 +28,11 @@ set(TP_NETWORK_SOURCES
     ArtworkSession.cpp
     QNetworkArtworkTransport.cpp
     BlockedQmlNetwork.cpp
+    TravelItemStore.cpp
+    TravelItemViewModel.cpp
+    UpdateService.cpp
+    UpdateApplier.cpp
+    UpdateViewModel.cpp
 )
 qt_add_library(TripPlannerNetwork STATIC ${TP_NETWORK_SOURCES})
 target_include_directories(TripPlannerNetwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

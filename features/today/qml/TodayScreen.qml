@@ -16,6 +16,7 @@ Item {
     // AppFrame reparents ReviewBanner here so the banner sits on Today, never
     // as an overlay sibling that covers journalLine / leaveByCue.
     readonly property alias bannerSlot: bannerSlotItem
+    readonly property alias travelSlot: travelSlotItem
 
     Rectangle {
         anchors.fill: parent
@@ -251,10 +252,18 @@ Item {
                     }
                 }
 
+                Item {
+                    id: travelSlotItem
+                    x: 14
+                    y: diaryHead.y + diaryHead.height + 8
+                    width: diary.width - 28
+                    height: childrenRect.height
+                }
+
                 Column {
                     id: entries
                     x: 0
-                    y: diaryHead.y + diaryHead.height
+                    y: travelSlotItem.y + travelSlotItem.height + 6
                     width: diary.width
                     spacing: 0
 

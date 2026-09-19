@@ -351,7 +351,8 @@ $perms = @(
     "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
     "android.permission.INTERNET",
     "android.permission.POST_NOTIFICATIONS",
-    "android.permission.ACCESS_NETWORK_STATE"
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.REQUEST_INSTALL_PACKAGES"
 )
 foreach ($perm in $perms) {
     $needle = "name='{0}'" -f $perm

@@ -8,31 +8,13 @@
       "date": "2026-09-23",
       "dayKind": "embark",
       "portTitle": "New York, USA",
-      "postcardNote": "outbound flight to New York",
+      "postcardNote": "travel to New York",
       "occasions": [
         {
-          "time": "6:30 AM",
-          "name": "Flight departure",
-          "note": "SNA / LAX / GEG",
-          "detail": "Morning departure flights to New York City. Check in early with travel documents."
-        },
-        {
-          "time": "3:30 PM",
-          "name": "Arrive in NYC",
-          "note": "JFK / EWR / LGA",
-          "detail": "Touch down in New York. Gather luggage and take transfer into Manhattan."
-        },
-        {
-          "time": "5:30 PM",
-          "name": "Hotel check-in",
-          "note": "Manhattan",
-          "detail": "Check in to hotel, unpack and settle in."
-        },
-        {
-          "time": "7:30 PM",
-          "name": "Welcome dinner",
-          "note": "Manhattan",
-          "detail": "Welcome dinner to kick off our transatlantic voyage journey."
+          "time": "TBD",
+          "name": "Travel day",
+          "note": "tap to add flight / hotel",
+          "detail": "Use '+ Add Flight' or '+ Add Hotel' to enter confirmed travel details."
         }
       ]
     },
@@ -41,37 +23,13 @@
       "date": "2026-09-24",
       "dayKind": "port",
       "portTitle": "New York City, USA",
-      "postcardNote": "exploring Manhattan",
+      "postcardNote": "in New York City",
       "occasions": [
         {
-          "time": "8:30 AM",
-          "name": "Breakfast",
-          "note": "NYC Deli",
-          "detail": "Classic New York bagels and coffee."
-        },
-        {
-          "time": "10:30 AM",
-          "name": "Central Park walk",
-          "note": "Midtown",
-          "detail": "Stroll through Central Park and Midtown Manhattan. Comfortable walking shoes."
-        },
-        {
-          "time": "1:00 PM",
-          "name": "Lunch",
-          "note": "Midtown",
-          "detail": "Lunch stop in Midtown."
-        },
-        {
-          "time": "3:30 PM",
-          "name": "Times Square & Midtown",
-          "note": "Midtown",
-          "detail": "Explore Times Square, Rockefeller Center, and Fifth Avenue."
-        },
-        {
-          "time": "7:00 PM",
-          "name": "Dinner",
-          "note": "Midtown Manhattan",
-          "detail": "Group dinner in Manhattan."
+          "time": "TBD",
+          "name": "New York City",
+          "note": "free day",
+          "detail": "Exploring New York City before cruise embarkation."
         }
       ]
     },
@@ -80,37 +38,13 @@
       "date": "2026-09-25",
       "dayKind": "port",
       "portTitle": "New York City, USA",
-      "postcardNote": "the day before embarkation",
+      "postcardNote": "day before embarkation",
       "occasions": [
         {
-          "time": "9:00 AM",
-          "name": "Breakfast",
-          "note": "Cafe",
-          "detail": "Morning coffee and breakfast."
-        },
-        {
-          "time": "11:00 AM",
-          "name": "High Line & Hudson Yards",
-          "note": "West Side",
-          "detail": "Walk the High Line elevated park to Hudson Yards."
-        },
-        {
-          "time": "1:30 PM",
-          "name": "Chelsea Market",
-          "note": "Chelsea",
-          "detail": "Lunch and food hall exploration at Chelsea Market."
-        },
-        {
-          "time": "4:30 PM",
-          "name": "Cruise prep & bag tags",
-          "note": "Hotel",
-          "detail": "Attach Norwegian Escape luggage tags and prepare embarkation documents."
-        },
-        {
-          "time": "7:00 PM",
-          "name": "Pre-cruise dinner",
-          "note": "Manhattan",
-          "detail": "Relaxing dinner before tomorrow's boarding."
+          "time": "TBD",
+          "name": "New York City",
+          "note": "pre-cruise day",
+          "detail": "Exploring New York City before cruise embarkation."
         }
       ]
     },
@@ -583,37 +517,13 @@
       "date": "2026-10-13",
       "dayKind": "port",
       "portTitle": "Barcelona, Spain",
-      "postcardNote": "exploring Barcelona",
+      "postcardNote": "stay in Barcelona",
       "occasions": [
         {
-          "time": "9:00 AM",
-          "name": "Breakfast",
-          "note": "Cafe con leche",
-          "detail": "Morning breakfast and pastries in Barcelona."
-        },
-        {
-          "time": "10:30 AM",
-          "name": "Sagrada Familia",
-          "note": "Eixample",
-          "detail": "Visit Antoni Gaudi's masterwork basilica. Bring camera."
-        },
-        {
-          "time": "1:30 PM",
-          "name": "Tapas lunch",
-          "note": "Gothic Quarter",
-          "detail": "Authentic Catalan tapas in the Gothic Quarter."
-        },
-        {
-          "time": "4:00 PM",
-          "name": "Las Ramblas & Port Vell",
-          "note": "Waterfront",
-          "detail": "Afternoon stroll down Las Ramblas to the waterfront."
-        },
-        {
-          "time": "7:30 PM",
-          "name": "Farewell dinner",
-          "note": "El Born",
-          "detail": "Celebratory farewell dinner in El Born."
+          "time": "TBD",
+          "name": "Barcelona",
+          "note": "post-cruise stay",
+          "detail": "Exploring Barcelona following cruise disembarkation."
         }
       ]
     },
@@ -622,25 +532,13 @@
       "date": "2026-10-14",
       "dayKind": "disembark",
       "portTitle": "Travel Home",
-      "postcardNote": "flying home from Barcelona",
+      "postcardNote": "return travel home",
       "occasions": [
         {
-          "time": "7:30 AM",
-          "name": "Airport transfer",
-          "note": "BCN El Prat",
-          "detail": "Taxi to Barcelona-El Prat Airport. Allow plenty of time for international security."
-        },
-        {
-          "time": "10:45 AM",
-          "name": "Flight departure",
-          "note": "BCN to USA",
-          "detail": "Transatlantic flight home (Kelby & Jill to Orange County; Clint & Dawnell to Spokane)."
-        },
-        {
-          "time": "7:30 PM",
-          "name": "Home arrival",
-          "note": "Home",
-          "detail": "Arrive safely home with memories of a magnificent journey."
+          "time": "TBD",
+          "name": "Travel home",
+          "note": "tap to add return flight",
+          "detail": "Use '+ Add Flight' to enter confirmed return travel details."
         }
       ]
     }

@@ -32,6 +32,8 @@
 #include "screening/Tier0Screen.h"
 #include "platform/ISleepCounters.h"
 #include "speech/SpeechController.h"
+#include "TravelItemViewModel.h"
+#include "UpdateViewModel.h"
 
 #include <QDateTime>
 #include <QStandardPaths>
@@ -248,6 +250,12 @@ int main(int argc, char *argv[])
 
     qmlRegisterSingletonInstance("TripPlanner", 1, 0, "Onboarding", OnboardingViewModel::instance());
     qmlRegisterSingletonInstance("TripPlanner.Skin", 1, 0, "Onboarding", OnboardingViewModel::instance());
+    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Travel", 1, 0, "Travel", &TravelItemViewModel::create);
+    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner", 1, 0, "Travel", &TravelItemViewModel::create);
+    qmlRegisterSingletonType<TravelItemViewModel>("TripPlanner.Skin", 1, 0, "Travel", &TravelItemViewModel::create);
+    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Update", 1, 0, "Update", &UpdateViewModel::create);
+    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner", 1, 0, "Update", &UpdateViewModel::create);
+    qmlRegisterSingletonType<UpdateViewModel>("TripPlanner.Skin", 1, 0, "Update", &UpdateViewModel::create);
 
     OnboardingViewModel::instance()->processHeadlessBootstrap();
 

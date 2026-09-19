@@ -1,0 +1,80 @@
+#pragma once
+
+#include <QObject>
+#include <QQmlEngine>
+#include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+
+class TravelItemStore;
+
+class TravelItemViewModel : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Travel)
+    QML_SINGLETON
+
+    Q_PROPERTY(QString activeFilter READ activeFilter WRITE setActiveFilter NOTIFY activeFilterChanged)
+    Q_PROPERTY(QString activeTravelerId READ activeTravelerId WRITE setActiveTravelerId NOTIFY activeTravelerIdChanged)
+    Q_PROPERTY(bool isSyncing READ isSyncing NOTIFY isSyncingChanged)
+    Q_PROPERTY(QStringList availableTravelers READ availableTravelers CONSTANT)
+
+public:
+    explicit TravelItemViewModel(QObject *parent = nullptr);
+    explicit TravelItemViewModel(TravelItemStore *store, QObject *parent = nullptr);
+    static TravelItemViewModel *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    void setStore(TravelItemStore *store);
+
+    QString activeFilter() const { return m_activeFilter; }
+    void setActiveFilter(const QString &filter);
+
+    QString activeTravelerId() const { return m_activeTravelerId; }
+    void setActiveTravelerId(const QString &travelerId);
+
+    bool isSyncing() const;
+    QStringList availableTravelers() const;
+
+    Q_INVOKABLE QVariantList itemsForDate(const QString &date) const;
+    Q_INVOKABLE QVariantMap itemById(const QString &id) const;
+
+    Q_INVOKABLE void saveFlight(const QString &id,
+                                const QString &date,
+                                const QString &travelerId,
+                                const QString &airline,
+                                const QString &flightNumber,
+                                const QString &departureAirport,
+                                const QString &departureTime,
+                                const QString &arrivalAirport,
+                                const QString &arrivalTime,
+                                const QString &confirmation,
+                                const QString &seat,
+                                const QString &notes);
+
+    Q_INVOKABLE void saveHotel(const QString &id,
+                               const QString &checkInDate,
+                               const QString &checkOutDate,
+                               const QString &travelerId,
+                               const QString &hotelName,
+                               const QString &address,
+                               const QString &confirmation,
+                               const QString &roomType,
+                               const QString &notes);
+
+    Q_INVOKABLE void deleteItem(const QString &id);
+    Q_INVOKABLE void cloneForTraveler(const QString &id, const QString &targetTravelerId, const QString &newSeat);
+    Q_INVOKABLE QString shareText(const QString &id) const;
+    Q_INVOKABLE void shareItem(const QString &id);
+    Q_INVOKABLE void refresh();
+
+signals:
+    void activeFilterChanged();
+    void activeTravelerIdChanged();
+    void isSyncingChanged();
+    void itemsUpdated();
+
+private:
+    QString m_activeFilter{QStringLiteral("mine")}; // "mine" or "all"
+    QString m_activeTravelerId;
+    TravelItemStore *m_store{nullptr};
+};

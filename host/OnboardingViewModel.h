@@ -48,7 +48,7 @@ public:
     Q_INVOKABLE void retry();
 
     /// Direct offline onboarding: pairs device with one of the four travelers
-    /// (kelby, jill, clint, dawnell) without requiring Tailscale or PocketBase.
+    /// (kelby, jill, clint, dawnell) without requiring Tailscale or remote server.
     Q_INVOKABLE void selectTraveler(const QString &travelerKey);
 
     /// Headless bootstrap. Prefers a non-empty cliCode, else reads --invite

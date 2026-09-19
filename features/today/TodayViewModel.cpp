@@ -525,6 +525,14 @@ QString TodayViewModel::dateLabel() const
     return QLocale::c().toString(day->date, QStringLiteral("dddd, MMMM d"));
 }
 
+QString TodayViewModel::currentDateIso() const
+{
+    const DayRow *day = visibleDayRow();
+    if (!day || !day->date.isValid())
+        return QString();
+    return day->date.toString(Qt::ISODate);
+}
+
 QString TodayViewModel::fixtureBanner() const
 {
     if (!m_repo || m_repo->source() != Source::Fixture)

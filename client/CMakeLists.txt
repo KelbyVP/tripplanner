@@ -169,6 +169,8 @@ qt_add_qml_module(TripPlannerClient
         qml/capture/CameraView.qml
         qml/capture/ImportSheet.qml
         qml/onboarding/OnboardingOverlay.qml
+        qml/update/UpdateDialog.qml
+        qml/travel/TravelItemSheet.qml
 )
 
 qt_add_qml_module(TripPlannerPorts
